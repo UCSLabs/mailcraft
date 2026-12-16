@@ -8,6 +8,8 @@ use crate::plural::Rule;
 #[test]
 fn estonian_is_offered_by_its_own_name_and_chosen_for_its_locales() {
     assert!(Lang::available().contains(&Lang::Estonian));
+    assert_eq!(Lang::Estonian.code(), "et");
+    assert_eq!(Lang::Estonian.native_name(), "Eesti");
     assert_eq!(Lang::Estonian.picker_name(), "Eesti (eelvaade)");
     assert_eq!(Lang::from_pref("auto", Some("et_EE.UTF-8")), Lang::Estonian);
     assert_eq!(Lang::from_pref("auto", Some("et-EE")), Lang::Estonian);
