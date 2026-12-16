@@ -4602,3 +4602,53 @@ fn a_pick_that_cannot_be_mirrored_holds_nothing_back_from_the_own_books() {
     assert_eq!(listed, 12, "the own book is listed in one pass: {listed} listings");
     nothing_written(&server);
 }
+
+/// The mark grows once more when it must — and a server can name a folder with exactly what
+/// the WIDER mark produces. The grown pass is checked like every other: its answer joins the
+/// next comparison, a pre-named folder drawn into a collision takes its own path's mark, and
+/// no row keeps a label another folder was named with (#1270 review round 20 follow-up).
+#[test]
+fn a_wider_mark_colliding_with_a_named_folder_is_checked_before_the_loop_rests() {
+    let ancestor = "x".repeat(240);
+    let deep_a = format!("{}A{}", "x".repeat(130), "x".repeat(109));
+    let deep_b = format!("{}B{}", "x".repeat(130), "x".repeat(109));
+    let under = |deep: &str| vec![ancestor.clone(), deep.to_owned(), "Operations".to_owned()];
+    let cut = |deep: &str| path_label(&under(deep), "Holidays");
+    // (What the first pass leaves the pair's first row looking like.)
+    let pair = vec![(under(&deep_a), "Holidays".to_owned()), (under(&deep_b), "Holidays".to_owned())];
+    let mut first = vec![
+        PublicFolder { id: "pf-a".to_owned(), name: cut(&deep_a), kind: PublicFolderKind::Calendar },
+        PublicFolder { id: "pf-b".to_owned(), name: cut(&deep_b), kind: PublicFolderKind::Calendar },
+    ];
+    distinct_labels(&mut first, &pair);
+    let marked8 = first[0].name.clone();
+    assert_ne!(marked8, cut(&deep_a), "the pair is told apart by a mark: {marked8}");
+    // (What the grown mark would hand the same row: the server named a root calendar that.)
+    let mut whole_a = under(&deep_a);
+    whole_a.push("Holidays".to_owned());
+    let mark = path_mark(&whole_a);
+    let base: String = cut(&deep_a).chars().take(222).collect();
+    let marked16 = format!("{base} #{}", mark.get(..16).unwrap_or(mark.as_str()));
+    assert_ne!(marked8, marked16, "the two marks read apart: {marked8} vs {marked16}");
+    let paths = vec![
+        (under(&deep_a), "Holidays".to_owned()),
+        (under(&deep_b), "Holidays".to_owned()),
+        (Vec::new(), marked8.clone()),
+        (Vec::new(), marked16.clone()),
+    ];
+    let mut found = vec![
+        PublicFolder { id: "pf-a".to_owned(), name: cut(&deep_a), kind: PublicFolderKind::Calendar },
+        PublicFolder { id: "pf-b".to_owned(), name: cut(&deep_b), kind: PublicFolderKind::Calendar },
+        PublicFolder { id: "pf-c".to_owned(), name: marked8, kind: PublicFolderKind::Calendar },
+        PublicFolder { id: "pf-d".to_owned(), name: marked16, kind: PublicFolderKind::Calendar },
+    ];
+    distinct_labels(&mut found, &paths);
+    for (left, right) in [(0, 1), (0, 2), (0, 3), (1, 2), (1, 3), (2, 3)] {
+        assert_ne!(found[left].name, found[right].name, "row {} and row {} read apart: {} vs {}", left, right, found[left].name, found[right].name);
+    }
+    for row in &found {
+        assert!(row.name.chars().count() <= mailcraft_model::MAX_PUBLIC_NAME, "{} chars: {}", row.name.chars().count(), row.name);
+    }
+    let result = mailcraft_model::sync::EwsDirectoryResult { public_listing: Some(found), ..Default::default() };
+    result.check().expect("the listing is one the engine will take in");
+}

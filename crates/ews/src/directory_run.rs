@@ -2067,6 +2067,20 @@ impl<E: HttpExchange> Run<'_, E> {
                     // the read from claiming to be whole (#1270 review).)
                     if mis.get() {
                         log::info!("ews calendar: a batch answered out of order; its by-name items read one at a time");
+                        // (A row that already came back as an item is the server's word the
+                        // series stands, recorded before the one-at-a-time confirmations below
+                        // can stop the retry: a 401 behind it must not leave the caller's older
+                        // removal of this id in force just because `took` never ran
+                        // (#1270 review round 20 follow-up).)
+                        for (id, item) in get.ids().iter().zip(items.iter()) {
+                            if expected.iter().any(|k| k == id)
+                                && !answered.contains(id)
+                                && let directory::Got::Item(event) = item
+                                && wanted(event)
+                            {
+                                answered.push(id.clone());
+                            }
+                        }
                         for (id, item) in get.ids().iter().zip(items.iter_mut()) {
                             if !matches!(item, directory::Got::Failed) || !by_name.contains(id) {
                                 continue;

@@ -1782,3 +1782,78 @@ fn a_stopped_retry_clears_the_removal_its_batch_had_listed() {
     assert_eq!(ids, ["a"], "the cut read stands as it was — the trial download isn't committed: {ids:?}");
     assert_eq!(room.events, 1, "the trial room isn't committed: {:?}", room.events);
 }
+
+/// A batch asked for known series by name answers only part of it: the row that came back as
+/// an item is the server's word the series stands — but the confirmation of the omitted row
+/// meets HTTP 401 before `took` ever runs. Were that word lost with the stopped retry, the
+/// older removal of the ANSWERED series would travel home. The batch's own positives are
+/// recorded before the confirmations go out (#1270 review round 20 follow-up).
+#[test]
+fn a_stopped_confirmation_clears_the_removal_its_batch_had_answered() {
+    use mailcraft_model::remote::RemoteEvent;
+    let master = r#"<t:CalendarItem><t:ItemId Id="s" ChangeKey="k"/><t:Subject>s</t:Subject><t:Start>2026-10-14T09:00:00Z</t:Start><t:End>2026-10-14T10:00:00Z</t:End><t:CalendarItemType>RecurringMaster</t:CalendarItemType></t:CalendarItem>"#;
+    // (The listing omits both known series, so the retry asks for both by name; the batch's
+    // answer carries the one ResponseMessage for `s` — the count mismatch puts every row's
+    // place in question — and the confirmation of the omitted `t` meets the 401.)
+    let answers = vec![view(""), whole(&[Some(master.to_owned())])];
+    let server = AfterAnswers401 { answers: Mutex::new(answers.into_iter().collect()) };
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
+    static CANCEL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    let mut run = crate::run::Run {
+        client: &client,
+        exchange: &server,
+        cancel: &CANCEL,
+        wait: Box::leak(Box::new(|_| true)),
+        shape: crate::items::Shape::Full,
+        flag_lacking: false,
+        preview_lacking: false,
+        read_unsaid: false,
+        own: Default::default(),
+        reread_folders: false,
+        needs_change_key: false,
+        recipients_unsaid: false,
+        one_at_a_time: crate::run::ONE_AT_A_TIME,
+        sends: 0,
+        send_cap: usize::MAX,
+        route: None,
+        routes: Default::default(),
+        page: crate::run::PAGE,
+        page_said: false,
+        store: crate::folder::Store::Primary,
+        on_screen: &crate::run::no_folder,
+    };
+    let request = mailcraft_model::sync::EwsDirectoryRequest {
+        account: 1,
+        from: 0,
+        to: 2_000_000_000,
+        series: vec![mailcraft_model::remote::CalendarAsk {
+            calendar: String::new(),
+            series: vec!["s".to_owned(), "t".to_owned()],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let held = |id: &str| RemoteEvent { id: id.to_owned(), ..Default::default() };
+    let had = mailcraft_model::remote::EventsDownload { events: vec![held("a")], gone: vec!["s".to_owned(), "t".to_owned()], ..Default::default() };
+    let mut out = mailcraft_model::sync::EwsDirectoryResult { events: vec![had], ..Default::default() };
+    let mut room = crate::directory_run::EventsRoom::for_tests(1, 1 << 20);
+    let cut = [crate::directory_run::CutCalendar {
+        folder: calendar_folder(),
+        calendar: String::new(),
+        group: String::new(),
+        from: 0,
+        to: 2_000_000_000,
+        plain: false,
+    }];
+    let stopped = crate::standin::block_on(run.read_calendars_again(&request, &mut out, &mut room, &cut));
+    assert!(matches!(stopped, Some(Err(crate::run::Asked::Stop(crate::run::Stop::Auth)))), "the 401 stops the run");
+    assert!(
+        out.events[0].gone.iter().all(|said| said != "s"),
+        "the batch answered the series: the older removal doesn't travel home with the stop: {:?}",
+        out.events[0].gone
+    );
+    assert!(out.events[0].gone.iter().any(|said| said == "t"), "the series nobody answered for keeps its removal: {:?}", out.events[0].gone);
+    let ids: Vec<&str> = out.events[0].events.iter().map(|e| e.id.as_str()).collect();
+    assert_eq!(ids, ["a"], "the cut read stands as it was — the trial download isn't committed: {ids:?}");
+    assert_eq!(room.events, 1, "the trial room isn't committed: {:?}", room.events);
+}

@@ -259,6 +259,7 @@ fn distinct_labels(found: &mut [PublicFolder], paths: &[(Vec<String>, String)]) 
     let marks: Vec<String> = wholes.iter().map(|w| path_mark(w)).collect();
     let bases: Vec<String> = found.iter().map(|row| row.name.clone()).collect();
     let mut width = 8usize;
+    let mut marked: std::collections::HashSet<usize> = Default::default();
     loop {
         let mut groups: std::collections::HashMap<String, Vec<usize>> = Default::default();
         for (i, row) in found.iter().enumerate() {
@@ -276,7 +277,24 @@ fn distinct_labels(found: &mut [PublicFolder], paths: &[(Vec<String>, String)]) 
         if collided.is_empty() {
             break;
         }
-        for i in collided {
+        // (A row that already carries a mark of this width stands as it is — re-marking hands
+        // it the same text again; the rows a collision newly drew in take their own mark. When
+        // a pass added nobody, the mark grows once more, and the answer the grown pass leaves
+        // is checked like every other: a server can name a folder with what the wider mark
+        // looks like too. Only when the mark stands at its bound and every row of a collision
+        // carries it does the loop rest — the paths behind that collision are then the same
+        // path twice, which no mark of it can tell apart (#1270 review round 20 follow-up).)
+        let fresh: Vec<usize> = collided.iter().copied().filter(|i| !marked.contains(i)).collect();
+        let to_mark: Vec<usize> = if !fresh.is_empty() {
+            fresh
+        } else if width < 16 {
+            width = width.saturating_mul(2);
+            collided
+        } else {
+            break;
+        };
+        for i in to_mark {
+            marked.insert(i);
             let Some(mark) = marks.get(i).and_then(|m| m.get(..width)) else { continue };
             let suffix = format!(" #{mark}");
             let bound = MAX_PUBLIC_NAME.saturating_sub(suffix.chars().count());
@@ -285,10 +303,6 @@ fn distinct_labels(found: &mut [PublicFolder], paths: &[(Vec<String>, String)]) 
                 row.name = format!("{base}{suffix}");
             }
         }
-        if width >= 16 {
-            break;
-        }
-        width = width.saturating_mul(2);
     }
 }
 
