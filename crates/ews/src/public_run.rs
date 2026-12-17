@@ -318,7 +318,7 @@ fn distinct_labels<S: Borrow<str> + Clone + PartialEq>(found: &mut [PublicFolder
 /// contact whose own row said the server has it no longer leaves the held copies with their room
 /// and joins the removal words — whether or not an earlier read had named it gone already
 /// (#1270 review round 29).
-fn take_confirmed_gone(book: &mut ContactsDownload, confirmed: &[String], room: &mut ContactsRoom) {
+pub(crate) fn take_confirmed_gone(book: &mut ContactsDownload, confirmed: &[String], room: &mut ContactsRoom) {
     book.contacts.retain(|c| {
         let stays = !confirmed.iter().any(|g| g == &c.id);
         if !stays {
@@ -662,7 +662,7 @@ impl<E: HttpExchange> Run<'_, E> {
                     let known: &[String] = request
                         .series
                         .iter()
-                        .find(|ask| ask.calendar == picked.id && ask.group == mailcraft_model::PUBLIC_GROUP)
+                        .find(|ask| ask.calendar == picked.id && mailcraft_model::is_public_group(&ask.group))
                         .map(|ask| ask.series.as_slice())
                         .unwrap_or_default();
                     if events.spent() {
@@ -1238,6 +1238,10 @@ impl<E: HttpExchange> Run<'_, E> {
         // in no contact list, so its reappearance is the shift `all_ids` can't see — a contact
         // moved up where the step ahead would step over it (#1270 review round 28).)
         let mut raw_named: std::collections::HashSet<String> = std::collections::HashSet::new();
+        // (What is left of the raw rows' byte budget: past it the repeat check keeps no row and
+        // the book's word is withheld ([`crate::directory_run::MAX_RAW_LISTING_BYTES`],
+        // #1270 review round 32).)
+        let mut raw_left = crate::directory_run::MAX_RAW_LISTING_BYTES;
         // (Whether any page said a total that isn't a count: the terminal page's good count
         // can't make up for it - the listing is not the evidence of what the book holds
         // (#1270 review).)
@@ -1307,6 +1311,14 @@ impl<E: HttpExchange> Run<'_, E> {
             // its deletions is withheld (#1270 review round 28).)
             for (row, raw) in page.raw.iter().enumerate() {
                 let step_back = row == 0 && seam.as_deref() == Some(raw.as_str()) && page.first_listed.as_deref() == Some(raw.as_str());
+                if raw.len() > raw_left {
+                    // (The budget is spent: the pages go on being read, but what the raw rows
+                    // could say about the listing's steadiness is withheld (#1270 review
+                    // round 32).)
+                    junk = true;
+                    continue;
+                }
+                raw_left = raw_left.saturating_sub(raw.len());
                 if !raw_named.insert(raw.clone()) && !step_back {
                     junk = true;
                 }
@@ -1392,6 +1404,12 @@ impl<E: HttpExchange> Run<'_, E> {
                 // worth another round; an empty page that says it is the last stays whole
                 // (#1365 review).)
                 junk |= moved == 0 && !page.last;
+                // (A page that carried neither an `Items` container nor a count lists nothing
+                // and counts nothing: not the server's word that the book is empty. The walk
+                // stops as if ended, so the listing stays withheld — completeness and the
+                // deletion credit alike — and relisting would meet the same silent page
+                // (#1270 review round 32).)
+                junk |= page.payload_missing;
                 // (A terminal page counting a fuller listing than the walk reached, counting
                 // the one entry back in: the server holds entries it didn't put in front of
                 // the walk, so this page says nothing of what the book holds — the folder

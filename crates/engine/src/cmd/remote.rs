@@ -2812,7 +2812,13 @@ fn calendar_for(mailbox: &mut Mailbox, account: Id, remote: &str, group: &str) -
     // spacing the host sent (#1270 review round 28).)
     let wants_public = mailcraft_model::is_public_group(group) && can_have_public;
     let is_public_row = |calendar: &mailcraft_model::Calendar| mailcraft_model::is_public_group(&calendar.group) && can_have_public;
-    let of_its_kind = |calendar: &mailcraft_model::Calendar| group.is_empty() || is_public_row(calendar) == wants_public;
+    // (White space alone names no group, exactly the way the merge's admission reads it — the
+    // same `clean_name` question. A raw `is_empty` here made a white-space-only group a named
+    // ordinary one: the admission took the download as group-less, the row selection did not,
+    // and a read that only a mirror answers for built a fresh editable row beside it
+    // (#1270 review round 32).)
+    let names_group = mailcraft_model::clean_name(group).is_some();
+    let of_its_kind = |calendar: &mailcraft_model::Calendar| !names_group || is_public_row(calendar) == wants_public;
     // (Rows answering under one server id are taken by kind, not by storage order: a group-less
     // download the directory wrapper admitted because an ordinary row stands (ews_directory)
     // lands on that row — ordinary appointments onto the mirror would have its sweep answer for
@@ -3290,15 +3296,29 @@ pub fn merge_events(mailbox: &mut Mailbox, download: &EventsDownload, offset_at:
     let resolves = |c: &&mailcraft_model::Calendar| {
         c.origin.account == account && c.origin.id == remote_calendar && (!names_group || (c.group == mailcraft_model::PUBLIC_GROUP) == says_public)
     };
-    if exchange_account
-        && mailbox
-            .calendars
-            .iter()
-            .find(|c| resolves(c) && c.group != mailcraft_model::PUBLIC_GROUP)
-            .or_else(|| mailbox.calendars.iter().find(|c| resolves(c)))
-            .is_some_and(|c| c.group == mailcraft_model::PUBLIC_GROUP && mailbox.calendars.iter().filter(|o| o.id == c.id).count() > 1)
-    {
-        return Err(bad("the public folder's calendar shares its number with another calendar; close the folder and open it again to read it"));
+    let chosen = mailbox
+        .calendars
+        .iter()
+        .find(|c| resolves(c) && c.group != mailcraft_model::PUBLIC_GROUP)
+        .or_else(|| mailbox.calendars.iter().find(|c| resolves(c)));
+    // (One local number held by two rows tells nothing about which row an appointment under it
+    // belongs to: the mirror's own read merges onto its row, and the ordinary read's index and
+    // sweep claim the very same number. The mirror side deferred the merge here already; the
+    // ordinary row defers too while a public folder's calendar shares its number — closing and
+    // reopening the folder gives the calendars numbers of their own. An ordinary row whose
+    // number no mirror shares is taken as before, and a number shared only with another
+    // ordinary row stays the repaired file's own question (#1270 review round 32).)
+    let shared_number = chosen.is_some_and(|c| {
+        if c.group == mailcraft_model::PUBLIC_GROUP {
+            mailbox.calendars.iter().filter(|o| o.id == c.id).count() > 1
+        } else {
+            mailbox.calendars.iter().any(|o| o.id == c.id && o.group == mailcraft_model::PUBLIC_GROUP)
+        }
+    });
+    if exchange_account && shared_number {
+        return Err(bad(
+            "the calendar this read answers for shares its number with another calendar; close the public folder and open it again to give the calendars numbers of their own",
+        ));
     }
     let (calendar, new_calendar) = calendar_for(mailbox, account, remote_calendar, &download.group)?;
     let mut merged = Merged { calendar, new_calendar, ..Default::default() };

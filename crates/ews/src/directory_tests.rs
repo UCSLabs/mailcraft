@@ -299,6 +299,25 @@ fn a_contact_page_lists_ids_and_counts_what_came() {
     assert!(written.contains(r#"<t:FolderId Id="folder-9"/>"#) && !written.contains("DistinguishedFolderId"), "{written}");
 }
 
+/// A successful `FindItem` answer that carries neither an `Items` container nor a
+/// `TotalItemsInView` lists nothing and counts nothing: that is not the server's word that the
+/// book is empty, and no absence may follow from it. An explicit empty `Items` under a total
+/// of zero is that word, and a page that counted without carrying rows is at least not
+/// silent (#1270 review round 32).
+#[test]
+fn a_find_answer_without_items_or_count_says_nothing() {
+    let reply = answer("FindItem", "<m:RootFolder IncludesLastItemInRange=\"true\"/>");
+    let page = FindContacts::new("folder-9", 0, 512).answer(&reply).unwrap();
+    assert!(page.payload_missing, "a page with neither rows nor a count carries no inventory: {page:?}");
+    assert!(page.last && page.listed == 0, "the walk itself still ends where the server says it does");
+    let reply = answer("FindItem", "<m:RootFolder IncludesLastItemInRange=\"true\" TotalItemsInView=\"0\"><t:Items/></m:RootFolder>");
+    let page = FindContacts::new("folder-9", 0, 512).answer(&reply).unwrap();
+    assert!(!page.payload_missing && page.last && page.total == Some(0), "an explicit empty listing stays an empty book");
+    let reply = answer("FindItem", "<m:RootFolder IncludesLastItemInRange=\"true\" TotalItemsInView=\"0\"/>");
+    let page = FindContacts::new("folder-9", 0, 512).answer(&reply).unwrap();
+    assert!(!page.payload_missing, "a page that counted is not the both-silent one");
+}
+
 /// A contact read whole: its dictionaries keep the labels their server keys stand for, and the
 /// rest of what the model keeps comes with it.
 #[test]
@@ -500,10 +519,13 @@ fn an_answer_with_more_rows_than_asks_settles_nothing() {
     );
     let got = GetContactItems::new(&[("c-1".to_string(), String::new())]).answer(&reply).unwrap();
     assert!(matches!(got[0], GotContact::Failed), "a row of two contacts can't say which one was asked: {got:?}");
+    // (With their times: read_calendar only takes an item that carries its start, so without
+    // these the rows would fail on the reader's own rules and prove nothing about the
+    // guards (#1270 review round 32).)
     let two_rows = format!(
         "<?xml version=\"1.0\"?><s:Envelope xmlns:s=\"{SOAP}\" xmlns:m=\"{MESSAGES}\" xmlns:t=\"{TYPES}\"><s:Body><m:GetItemResponse><m:ResponseMessages>\
-         <m:GetItemResponseMessage ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode><m:Items><t:CalendarItem><t:ItemId Id=\"e-1\" ChangeKey=\"k\"/><t:Subject>First</t:Subject><t:CalendarItemType>Single</t:CalendarItemType></t:CalendarItem></m:Items></m:GetItemResponseMessage>\
-         <m:GetItemResponseMessage ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode><m:Items><t:CalendarItem><t:ItemId Id=\"e-2\" ChangeKey=\"k\"/><t:Subject>Second</t:Subject><t:CalendarItemType>Single</t:CalendarItemType></t:CalendarItem></m:Items></m:GetItemResponseMessage>\
+         <m:GetItemResponseMessage ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode><m:Items><t:CalendarItem><t:ItemId Id=\"e-1\" ChangeKey=\"k\"/><t:Subject>First</t:Subject><t:Start>2026-10-14T09:00:00Z</t:Start><t:End>2026-10-14T10:00:00Z</t:End><t:CalendarItemType>Single</t:CalendarItemType></t:CalendarItem></m:Items></m:GetItemResponseMessage>\
+         <m:GetItemResponseMessage ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode><m:Items><t:CalendarItem><t:ItemId Id=\"e-2\" ChangeKey=\"k\"/><t:Subject>Second</t:Subject><t:Start>2026-10-15T09:00:00Z</t:Start><t:End>2026-10-15T10:00:00Z</t:End><t:CalendarItemType>Single</t:CalendarItemType></t:CalendarItem></m:Items></m:GetItemResponseMessage>\
          </m:ResponseMessages></m:GetItemResponse></s:Body></s:Envelope>"
     );
     let reply = Reply::parse(two_rows.as_bytes()).unwrap();
@@ -511,9 +533,31 @@ fn an_answer_with_more_rows_than_asks_settles_nothing() {
     assert!(matches!(got[0], Got::Failed), "the calendar read fails a longer answer the same way: {got:?}");
     let reply = answer(
         "GetItem",
-        "<m:Items><t:CalendarItem><t:ItemId Id=\"e-1\" ChangeKey=\"k\"/><t:Subject>First</t:Subject><t:CalendarItemType>Single</t:CalendarItemType></t:CalendarItem>\
-         <t:CalendarItem><t:ItemId Id=\"e-2\" ChangeKey=\"k\"/><t:Subject>Second</t:Subject><t:CalendarItemType>Single</t:CalendarItemType></t:CalendarItem></m:Items>",
+        "<m:Items><t:CalendarItem><t:ItemId Id=\"e-1\" ChangeKey=\"k\"/><t:Subject>First</t:Subject><t:Start>2026-10-14T09:00:00Z</t:Start><t:End>2026-10-14T10:00:00Z</t:End><t:CalendarItemType>Single</t:CalendarItemType></t:CalendarItem>\
+         <t:CalendarItem><t:ItemId Id=\"e-2\" ChangeKey=\"k\"/><t:Subject>Second</t:Subject><t:Start>2026-10-15T09:00:00Z</t:Start><t:End>2026-10-15T10:00:00Z</t:End><t:CalendarItemType>Single</t:CalendarItemType></t:CalendarItem></m:Items>",
     );
     let got = GetCalendarItems::new(&["e-1".to_string()]).answer(&reply).unwrap();
     assert!(matches!(got[0], Got::Failed), "and a calendar row of two items says nothing: {got:?}");
+}
+
+/// A success row with two `m:Items` containers carries an item nobody asked for beside the one
+/// in the first: reading the first alone answers the ask while the stranger rides along unread
+/// — possibly the very item the listing left out and the merge would take away. One container,
+/// one item, or the row says nothing (#1270 review round 32).
+#[test]
+fn a_row_with_two_item_containers_settles_nothing() {
+    let reply = answer(
+        "GetItem",
+        "<m:Items><t:Contact><t:ItemId Id=\"c-1\" ChangeKey=\"k\"/><t:DisplayName>First</t:DisplayName></t:Contact></m:Items>\
+         <m:Items><t:Contact><t:ItemId Id=\"c-2\" ChangeKey=\"k\"/><t:DisplayName>Second</t:DisplayName></t:Contact></m:Items>",
+    );
+    let got = GetContactItems::new(&[("c-1".to_string(), String::new())]).answer(&reply).unwrap();
+    assert!(matches!(got[0], GotContact::Failed), "the second container is no stranger's place: {got:?}");
+    let reply = answer(
+        "GetItem",
+        "<m:Items><t:CalendarItem><t:ItemId Id=\"e-1\" ChangeKey=\"k\"/><t:Subject>First</t:Subject><t:Start>2026-10-14T09:00:00Z</t:Start><t:End>2026-10-14T10:00:00Z</t:End><t:CalendarItemType>Single</t:CalendarItemType></t:CalendarItem></m:Items>\
+         <m:Items><t:CalendarItem><t:ItemId Id=\"e-2\" ChangeKey=\"k\"/><t:Subject>Second</t:Subject><t:Start>2026-10-15T09:00:00Z</t:Start><t:End>2026-10-15T10:00:00Z</t:End><t:CalendarItemType>Single</t:CalendarItemType></t:CalendarItem></m:Items>",
+    );
+    let got = GetCalendarItems::new(&["e-1".to_string()]).answer(&reply).unwrap();
+    assert!(matches!(got[0], Got::Failed), "and the calendar read fails the doubled row the same way: {got:?}");
 }

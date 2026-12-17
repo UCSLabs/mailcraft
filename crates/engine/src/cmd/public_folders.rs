@@ -238,7 +238,7 @@ pub(crate) fn forget(mb: &mut Mailbox, account: Id, id: &str) -> Result<(usize, 
     // row claims it — and where a survivor claims it for another account, the closed account's
     // own events still leave: the survivor can't be theirs, and keeping them would strand them
     // on a calendar that no longer reads as their mirror (#1270, #1365 review).)
-    let is_mirror = |c: &Calendar| c.origin.account == account && c.origin.id == id && c.group == mailcraft_model::PUBLIC_GROUP;
+    let is_mirror = |c: &Calendar| c.origin.account == account && c.origin.id == id && mailcraft_model::is_public_group(&c.group);
     let mirrors: Vec<Id> = mb.calendars.iter().filter(|c| is_mirror(c)).map(|c| c.id).collect();
     let mut events = 0usize;
     if !mirrors.is_empty() {
@@ -765,8 +765,12 @@ pub(crate) fn run_public_stay(out: &mut Mailbox, now: &Mailbox, touched: &crate:
             // whose number no other row shares, and the pick stays retired either way
             // (#1270 review, round 19).)
             let id_free = out.calendars.iter().all(|c| c.id != made.id);
+            // (The retiring rows leave with this replacement, so the table counts without them
+            // first: at a full table whose replacement retires a row of the same folder there is
+            // already a place for it, and evicting an unrelated calendar here handed the owner
+            // back one row short of what replacing alone leaves (#1270 review round 32).)
             if id_free
-                && settled_count(out, now) >= super::remote::MAX_CALENDARS
+                && settled_count(out, now).saturating_sub(retiring) >= super::remote::MAX_CALENDARS
                 && let Some(gone) = free_place(out, now, touched)
             {
                 super::remote::forget_calendars(out, &[gone]);

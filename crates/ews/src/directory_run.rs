@@ -35,6 +35,7 @@ use crate::directory::{self, Answer};
 use crate::error::ResponseCode;
 use crate::folder::{DistinguishedFolder, FindFolder, FolderId, FolderInfo, GetFolder};
 use crate::http::HttpExchange;
+use crate::public_run::take_confirmed_gone;
 use crate::run::{Asked, Run, Stop};
 use crate::soap::Element;
 
@@ -64,6 +65,12 @@ const MAX_LISTING_RETAIN: usize = 10_000;
 /// stable book names none; a server that moved more than this between the reads waits for the
 /// next run (#1270 review).
 const MAX_GONE_CONFIRMED: usize = 1_000;
+/// The bytes of raw listed ids one book's walk may keep for its seam checks: pages whose rows
+/// all carry a maximal id would otherwise have the walk hold a hundred MiB of strings while it
+/// keeps no contact at all. Past the budget the walk goes on reading within the other caps, but
+/// its word about the listing's steadiness is withheld and the book stays incomplete
+/// (#1270 review round 32).
+pub(crate) const MAX_RAW_LISTING_BYTES: usize = 1 << 20;
 
 /// The contacts this run created, by the book they were pushed into (empty: the run's main
 /// book): a create the server confirmed names an id the mailbox holds now, though its snapshot
@@ -1009,8 +1016,14 @@ impl<E: HttpExchange> Run<'_, E> {
                         // series stands on its own just as it does after a failed retry: the
                         // held copy leaves with its room and the download carries the word —
                         // the trial room is still thrown away with the retry, and the stop
-                        // still goes up (#1270 review round 30).)
-                        apply_gone(old, &confirmed_gone, room);
+                        // still goes up (#1270 review round 30) — only while nothing this retry
+                        // answered for existence contradicts it. A series its listing named is
+                        // recorded as standing, so the words stay apart on their own today (only
+                        // an unlisted series is ever row-confirmed); the filter keeps a widened
+                        // recording from ever resuming a removal against a series the retry
+                        // itself saw (#1270 review round 32).)
+                        let stands: Vec<String> = confirmed_gone.iter().filter(|said| !newer.iter().any(|found| found == *said)).cloned().collect();
+                        apply_gone(old, &stands, room);
                     }
                     return Err(Asked::Stop(stop));
                 }
@@ -1023,8 +1036,10 @@ impl<E: HttpExchange> Run<'_, E> {
                     if let Some(old) = at.and_then(|at| out.events.get_mut(at)) {
                         old.gone.retain(|kept| !newer.iter().any(|found| found == kept));
                         // (The same confirmed removals cross a plain failure boundary (#1270
-                        // review round 30).)
-                        apply_gone(old, &confirmed_gone, room);
+                        // review round 30) — only while a later view answer hasn't brought the
+                        // series back (#1270 review round 32).)
+                        let stands: Vec<String> = confirmed_gone.iter().filter(|said| !newer.iter().any(|found| found == *said)).cloned().collect();
+                        apply_gone(old, &stands, room);
                     }
                     continue;
                 }
@@ -1244,6 +1259,9 @@ impl<E: HttpExchange> Run<'_, E> {
         // the step back shows the listing moved even though a distribution list stands in no
         // contact list the walk keeps (#1270 review round 28).)
         let mut raw_named: std::collections::HashSet<String> = std::collections::HashSet::new();
+        // (What is left of the raw rows' byte budget: past it the repeat check keeps no row and
+        // the book stays incomplete ([`MAX_RAW_LISTING_BYTES`], #1270 review round 32).)
+        let mut raw_left = MAX_RAW_LISTING_BYTES;
         // (The total the first page with a readable one reported: a later page that reports no
         // count, or one that differs, can't make the count the walk checks the end against
         // unreadable or different — the first page's word stands, and a clash says the listing
@@ -1288,6 +1306,14 @@ impl<E: HttpExchange> Run<'_, E> {
             // return (#1270 review round 28).)
             for (row, raw) in page.raw.iter().enumerate() {
                 let step_back = row == 0 && seam.as_deref() == Some(raw.as_str()) && page.first_listed.as_deref() == Some(raw.as_str());
+                if raw.len() > raw_left {
+                    // (The budget is spent: the row is read and the pages go on, but what the
+                    // raw rows could say about the listing's steadiness is withheld (#1270
+                    // review round 32).)
+                    capped = true;
+                    continue;
+                }
+                raw_left = raw_left.saturating_sub(raw.len());
                 if !raw_named.insert(raw.clone()) && !step_back {
                     capped = true;
                 }
@@ -1326,6 +1352,10 @@ impl<E: HttpExchange> Run<'_, E> {
                 // the count the pages reported, not the last page's own words: a terminal page
                 // that says no total must not erase the one an earlier page gave (#1270 review,
                 // round 28).)
+                // (A page that carried neither an `Items` container nor a count lists nothing
+                // and counts nothing: not the server's word that the book is empty, and no
+                // absence may follow from its silence (#1270 review round 32).)
+                capped |= page.payload_missing;
                 capped |= page.total_invalid
                     || totals_clash
                     || reported.is_some_and(|total| {
@@ -1476,11 +1506,23 @@ impl<E: HttpExchange> Run<'_, E> {
                     // gone on its strength (#1270 review).)
                     None => have.keys().all(|id| listed_ids.contains(id.as_str())),
                 };
-            let (contacts, whole, _capped, _hole, missing) = match self.read_contacts_whole(&rest, room, true, false, usize::MAX, usize::MAX).await {
-                Ok(answer) => answer,
-                Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
-                Err(_) => continue,
-            };
+            // (The fetch's own confirmations, kept apart from the answer: a later request that
+            // stops the continuation takes the answer with it, but the rows already answered are
+            // the server's word — the book loses exactly those copies and the stop still goes
+            // up, as the public re-read does (#1270 review round 32).)
+            let mut brought_gone: Vec<String> = Vec::new();
+            let (contacts, whole, _capped, _hole, missing) =
+                match self.read_contacts_whole_reporting(&rest, room, true, false, usize::MAX, usize::MAX, &mut brought_gone).await {
+                    Ok(answer) => answer,
+                    Err(Asked::Stop(stop)) => {
+                        take_confirmed_gone(download, &brought_gone, room);
+                        return Err(Asked::Stop(stop));
+                    }
+                    Err(_) => {
+                        take_confirmed_gone(download, &brought_gone, room);
+                        continue;
+                    }
+                };
             download.contacts.extend(contacts);
             // (The listing named these ids and the server's own row said it no longer has them:
             // the merge removes exactly those, whether or not the rest of this book reads whole
@@ -1490,7 +1532,8 @@ impl<E: HttpExchange> Run<'_, E> {
                     download.gone.push(id);
                 }
             }
-            let mut whole = match self.reread_contacts(&mut download.contacts, &changed, room, &mut Vec::new()).await {
+            let mut reread_gone: Vec<String> = Vec::new();
+            let mut whole = match self.reread_contacts(&mut download.contacts, &changed, room, &mut reread_gone).await {
                 // (The own books have no round to wait for: whether the room or the server cut
                 // the re-read changes nothing here.)
                 Ok((again, _cut, missing)) => {
@@ -1513,8 +1556,18 @@ impl<E: HttpExchange> Run<'_, E> {
                     }
                     whole && again
                 }
-                Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
-                Err(_) => false,
+                // (The confirmations the rows already gave cross the stop and the plain failure
+                // too, as the public re-read carries them: a stopped continuation that kept
+                // them in a buffer nobody reads left the engine applying an incomplete download
+                // with the stale copy in it (#1270 review round 32).)
+                Err(Asked::Stop(stop)) => {
+                    take_confirmed_gone(download, &reread_gone, room);
+                    return Err(Asked::Stop(stop));
+                }
+                Err(_) => {
+                    take_confirmed_gone(download, &reread_gone, room);
+                    false
+                }
             };
             // (A listing of several pages agrees with itself at the seams alone: every contact
             // the book was seen or known to hold and this listing leaves out is asked for by its
@@ -1591,10 +1644,13 @@ impl<E: HttpExchange> Run<'_, E> {
                         // are asked about, and the ones the server is sure not to have are named
                         // gone one by one — the merge removes exactly those while the rest of the
                         // candidates wait unverified, and the next refresh finds fewer of them
-                        // (#1270 review round 20).)
+                        // (#1270 review round 20). A later request that stops this read carries
+                        // the answers it already gave into the book before the stop goes up
+                        // (#1270 review round 32).)
                         let asked: Vec<(String, String)> = candidates.iter().take(MAX_GONE_CONFIRMED).cloned().collect();
                         let left_over = candidates.len() > asked.len();
-                        match self.read_contacts_whole(&asked, room, true, true, usize::MAX, usize::MAX).await {
+                        let mut confirm_gone: Vec<String> = Vec::new();
+                        match self.read_contacts_whole_reporting(&asked, room, true, true, usize::MAX, usize::MAX, &mut confirm_gone).await {
                             Ok((found, found_whole, _capped, _hole, missing)) => {
                                 // (A candidate the server answered "not there" to is its own
                                 // word even when a later batch left a hole: named gone, and the
@@ -1658,8 +1714,14 @@ impl<E: HttpExchange> Run<'_, E> {
                                     false
                                 }
                             }
-                            Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
-                            Err(_) => false,
+                            Err(Asked::Stop(stop)) => {
+                                take_confirmed_gone(download, &confirm_gone, room);
+                                return Err(Asked::Stop(stop));
+                            }
+                            Err(_) => {
+                                take_confirmed_gone(download, &confirm_gone, room);
+                                false
+                            }
                         }
                     };
                 }
@@ -1768,8 +1830,16 @@ impl<E: HttpExchange> Run<'_, E> {
             if get.ids().is_empty() {
                 continue;
             }
-            match self.ask(&get.element(), &|reply| get.answer(reply)).await {
-                Ok(items) => {
+            match self.ask(&get.element(), &|reply| get.answer(reply).map(|items| (items, get.carries_extra(reply)))).await {
+                Ok((items, extra)) => {
+                    if extra {
+                        // (The answer carried a contact nobody asked for: the retries below can
+                        // settle every asked id on their own, and the stranger's word — maybe
+                        // the very contact the listing left out while it stands on the server —
+                        // is lost in them. The book stays not whole, so absence takes nothing
+                        // away until a listing settles the inventory (#1270 review round 32).)
+                        whole = false;
+                    }
                     // (An answer of several ids can't say whose row an error was: the failed
                     // rows of a multi-id batch are asked again one at a time, where a "not
                     // found" can't stand in for another contact's; a single-id batch answers

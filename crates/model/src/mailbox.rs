@@ -4929,7 +4929,7 @@ impl Mailbox {
         // and that calendar is nobody's mirror to clear (#1270 review).)
         let exchange: HashSet<Id> = self.accounts.iter().filter(|a| a.kind == crate::AccountKind::Exchange).map(|a| a.id).collect();
         let is_gone = |c: &Calendar| {
-            c.group == crate::PUBLIC_GROUP && exchange.contains(&c.origin.account) && !shown_cal.contains(&(c.origin.account, c.origin.id.clone()))
+            crate::is_public_group(&c.group) && exchange.contains(&c.origin.account) && !shown_cal.contains(&(c.origin.account, c.origin.id.clone()))
         };
         // (Rows go by what each row is, never by the local id or the server id alone: an ordinary
         // calendar the file gave a stale mirror's id stands with its events — and events leave
@@ -5080,7 +5080,7 @@ impl Mailbox {
         // are, whatever their group is called (#1270 review).)
         let mut made_read = 0usize;
         for c in &mut self.calendars {
-            if c.group == crate::PUBLIC_GROUP
+            if crate::is_public_group(&c.group)
                 && exchange.contains(&c.origin.account)
                 && shown_cal.contains(&(c.origin.account, c.origin.id.clone()))
                 && c.rights != crate::Rights::Read
@@ -6733,6 +6733,30 @@ impl Mailbox {
     /// loop, every message is in a folder, every event in a calendar. Returns what was fixed.
     pub fn repair(&mut self) -> Vec<String> {
         let mut fixed = Vec::new();
+        // (A public mirror is its label: a file that saved the group padded gets the label
+        // back before any repair asks who is a mirror — the renumbering, the stale-cache
+        // cleanup, the queued-edit guard and the Close all read this group, and the series
+        // asks carry it to the server, which knows one spelling. Only an Exchange account's
+        // rows, or one whose account is gone, are mirrors; another server's calendar that
+        // happens to carry the label stays ordinary (#1270 review round 32).)
+        {
+            let exchange: HashSet<Id> = self.accounts.iter().filter(|a| a.kind == crate::AccountKind::Exchange).map(|a| a.id).collect();
+            let alive: HashSet<Id> = self.accounts.iter().map(|a| a.id).collect();
+            let mut labelled = 0usize;
+            for c in &mut self.calendars {
+                if c.origin.account != 0
+                    && (exchange.contains(&c.origin.account) || !alive.contains(&c.origin.account))
+                    && crate::is_public_group(&c.group)
+                    && c.group != crate::PUBLIC_GROUP
+                {
+                    c.group = crate::PUBLIC_GROUP.to_owned();
+                    labelled += 1;
+                }
+            }
+            if labelled > 0 {
+                fixed.push("public folder calendar groups brought back to their label".to_string());
+            }
+        }
         // Nothing of an online archive is kept between runs of the program (#1818).
         if self.forget_archive_mail() {
             fixed.push("what was held of an online archive taken away; it is read from the server again".to_string());
@@ -7404,6 +7428,19 @@ impl Mailbox {
                 fixed.push("an account id corrected".into());
             }
         }
+        // (A move's link names the deletion that waits for its Create (#1144): captured after
+        // the contact ids were repaired above and before any filter here drops a Create — the
+        // public-pair purge and the queue cleanup included. A destination Create this repair
+        // drops, its contact removed with a stale mirror or its pair rejected as public, still
+        // takes its source's Delete with it below, as the queue-cap cleanup does: the source
+        // copy would else be deleted from the server while no Create anywhere replaces it
+        // (#1270 review rounds 29, 30 and 32).)
+        let move_sources: Vec<(Id, Id)> = self
+            .contact_changes
+            .iter()
+            .filter(|c| c.kind == crate::contact_sync::ContactChangeKind::Create)
+            .filter_map(|c| self.contacts.get(&c.contact).filter(|x| x.moved_from != 0).map(|x| (c.contact, x.moved_from)))
+            .collect();
         // (The mirrors of an account that got a new id go with it: a stale public calendar whose
         // account was renumbered would otherwise keep its cached events for ever (#1270 review).)
         if !account_renamed.is_empty() {
@@ -7578,9 +7615,10 @@ impl Mailbox {
             let mut pair_count: HashMap<(Id, Id), usize> = HashMap::new();
             // (Rows and shown-pick public mirrors under each number: a shared number is one an
             // ordinary book may take over the contacts on only when every other row under it is
-            // such a mirror — the row the folder repair hands the number over from. A mirror
-            // whose account the rename will move is not yet seen as shown here, and the number
-            // then hands over nothing: the safe side of the question.)
+            // such a mirror — the row the folder repair hands the number over from. A mirror is
+            // seen as shown at the stage its pick stands at — under its account's repaired
+            // number — so a rename of the mirror's own account doesn't hide it (#1270 review
+            // round 32).)
             let shown_books: HashSet<(Id, String)> =
                 self.accounts.iter().flat_map(|a| a.opened_public.iter().map(move |o| (a.id, o.id.clone()))).collect();
             let mut rows_and_mirrors: HashMap<Id, (usize, usize)> = HashMap::new();
@@ -7590,7 +7628,17 @@ impl Mailbox {
                     *pair_count.entry((f.id, f.account)).or_default() += 1;
                     let every = rows_and_mirrors.entry(f.id).or_default();
                     every.0 += 1;
-                    if f.owner == crate::contact_sync::FolderOwner::Public && shown_books.contains(&(f.account, f.remote.clone())) {
+                    // (The pick is matched at the same stage of the account repair as the shown
+                    // books above: the picks were clamped onto the renamed accounts, so a mirror
+                    // whose account is being renamed is shown under the new number. Keying this
+                    // lookup by the saved number would leave such a mirror uncounted, and the
+                    // ordinary book beside it would hand over nothing while the folder repair
+                    // still takes its number — the contacts would stay behind (#1270 review
+                    // round 32). `pair_count` above stays keyed by the saved owner: the pair
+                    // the file wrote is what says whether the number was one book's alone.)
+                    if f.owner == crate::contact_sync::FolderOwner::Public
+                        && shown_books.contains(&(account_renamed.get(&f.account).copied().unwrap_or(f.account), f.remote.clone()))
+                    {
                         every.1 += 1;
                     }
                 }
@@ -8159,17 +8207,6 @@ impl Mailbox {
         if dropped > 0 {
             fixed.push(format!("{dropped} change(s) waiting for the mail server dropped"));
         }
-        // (A move's link names the deletion that waits for its Create (#1144): captured before
-        // either public-book purge runs, so a destination Create this repair drops — its contact
-        // removed with a stale mirror, say — still takes its source's Delete with it below, as
-        // the queue-cap cleanup does: the source copy would else be deleted from the server
-        // while no Create anywhere replaces it (#1270 review round 30).)
-        let move_sources: Vec<(Id, Id)> = self
-            .contact_changes
-            .iter()
-            .filter(|c| c.kind == crate::contact_sync::ContactChangeKind::Create)
-            .filter_map(|c| self.contacts.get(&c.contact).filter(|x| x.moved_from != 0).map(|x| (c.contact, x.moved_from)))
-            .collect();
         // (After the picks are clamped with their accounts above, and before the orphaning below:
         // a stale public calendar's events leave with it, they are not first moved to a calendar
         // of the mailbox's own and left there (#1270 review).)

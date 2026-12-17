@@ -210,8 +210,18 @@ pub fn ews_directory_request(
         match asked.iter_mut().find(|(id, public, _, _, _, _)| *id == calendar.origin.id && *public == public_row) {
             Some((_, _, _, rows, _, _)) => rows.push(calendar.id),
             // (The row's own group: an ordinary calendar and a mirror can answer to one
-            // server id, and the readers tell their asks apart by this (#1270 review).)
-            None => asked.push((calendar.origin.id.clone(), public_row, calendar.group.clone(), vec![calendar.id], cfrom, cto)),
+            // server id, and the readers tell their asks apart by this (#1270 review). A
+            // public ask carries the label itself: the server-side read matches the ask's
+            // group against it exactly, and a file that saved the group padded would else
+            // send the ask in as ordinary and lose the by-id lookups (#1270 review round 32).)
+            None => asked.push((
+                calendar.origin.id.clone(),
+                public_row,
+                if public_row { mailcraft_model::PUBLIC_GROUP.to_owned() } else { calendar.group.clone() },
+                vec![calendar.id],
+                cfrom,
+                cto,
+            )),
         }
     }
     let series: Vec<mailcraft_model::remote::CalendarAsk> = asked
@@ -344,7 +354,7 @@ pub fn apply_ews_directory(s: &mut Session, result: &EwsDirectoryResult) -> CmdR
     let opened: Vec<String> =
         a.opened_public.iter().filter(|o| o.kind == mailcraft_model::PublicFolderKind::Calendar).map(|o| o.id.trim().to_owned()).collect();
     let book_picks: Vec<String> =
-        a.opened_public.iter().filter(|o| o.kind == mailcraft_model::PublicFolderKind::Contacts).map(|o| o.id.clone()).collect();
+        a.opened_public.iter().filter(|o| o.kind == mailcraft_model::PublicFolderKind::Contacts).map(|o| o.id.trim().to_owned()).collect();
     let is_public = |c: &mailcraft_model::remote::RemoteCalendar| mailcraft_model::is_public_group(&c.group);
     let stale_public = |id: &str| !opened.iter().any(|o| o == id);
     let closed_public: Vec<String> = result
@@ -483,7 +493,7 @@ pub fn apply_ews_directory(s: &mut Session, result: &EwsDirectoryResult) -> CmdR
             // one of an address book: the same folder id picked as a calendar after a refreshed
             // listing changed its kind is no word that its books are wanted, and a late result
             // would make the folder and its contacts again (#1270 review).)
-            if says_public(download) && !download.folder.as_ref().is_some_and(|f| book_picks.contains(&f.id)) {
+            if says_public(download) && !download.folder.as_ref().is_some_and(|f| book_picks.iter().any(|pick| pick == f.id.trim())) {
                 continue;
             }
             contacts = contacts.saturating_add(download.contacts.len());

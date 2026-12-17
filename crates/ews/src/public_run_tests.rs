@@ -137,6 +137,9 @@ struct PublicServer {
     /// Answer pf-h1 with 20100 contacts (its listings after the first lack `c-h1-5`) and pf-h2
     /// with 20100: longer than a reconciliation listing may be trusted for.
     huge_reconcile: bool,
+    /// Answer pf-silent's listings with a success that carries neither an `Items` container
+    /// nor a `TotalItemsInView`: nothing listed, nothing counted.
+    silent_page: bool,
     /// Answer pf-lt1 and pf-lt2 with 6000 contacts each — their first reads fill the room —
     /// and pf-lt2's listings after the first with one terminal page naming one entry while it
     /// counts two: a page that promises more than it names is no evidence of the book.
@@ -254,6 +257,7 @@ impl PublicServer {
             spent_count: false,
             spent_mid: false,
             huge_reconcile: false,
+            silent_page: false,
             total_lie: false,
             contradiction_stops: false,
             total_small: false,
@@ -439,6 +443,14 @@ impl HttpExchange for PublicServer {
                 || (self.deny_calendar && body.contains("<m:CalendarView") && body.contains("Id=\"pf-holidays\"")))
         {
             Some(refused("FindItem", "ErrorAccessDenied"))
+        } else if find_item && self.silent_page && body.contains("Id=\"pf-silent\"") {
+            // (A success that lists nothing and counts nothing: not the server's word that
+            // the book is empty (#1270 review round 32).)
+            Some(response(
+                "FindItem",
+                "<m:FindItemResponseMessage ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode>\
+                 <m:RootFolder IncludesLastItemInRange=\"true\"/></m:FindItemResponseMessage>",
+            ))
         } else if find_item && self.stale_reuse && body.contains("Id=\"pf-stale\"") && !body.contains("<m:CalendarView") {
             // (The plain list, id and version only.)
             Some(items("<t:CalendarItem><t:ItemId Id=\"ev-s\" ChangeKey=\"K1\"/></t:CalendarItem>"))
@@ -1681,6 +1693,30 @@ fn the_public_read_answers_its_own_ask_when_an_ordinary_ask_shares_the_server_id
     let events = result.events.iter().find(|d| d.calendar == "pf-holidays").unwrap();
     assert!(events.gone.iter().any(|id| id == "s-gone"), "the public ask is the one this read answers: {events:?}");
     assert!(!events.gone.iter().any(|id| id == "s-own"), "the ordinary calendar's series is none of this read's business: {events:?}");
+    nothing_written(&server);
+}
+
+/// A public row's ask saved with a padded label is still the public row's ask: a read that
+/// matched the group by its exact spelling would let such an ask travel as an ordinary one and
+/// skip the by-id lookups, leaving a master the server deleted in the cache — the merge never
+/// removes recurring masters by absence (#1270 review round 32).
+#[test]
+fn a_padded_public_ask_is_answered_like_the_labelled_one() {
+    let server = PublicServer::new();
+    let public = vec![picked("pf-holidays", "Team / Holidays", PublicFolderKind::Calendar)];
+    let request = EwsDirectoryRequest {
+        public,
+        series: vec![mailcraft_model::remote::CalendarAsk {
+            calendar: "pf-holidays".into(),
+            group: " Public Folders ".into(),
+            series: vec!["s-gone".into()],
+        }],
+        ..request()
+    };
+    let result = run(&server, &request);
+    assert!(result.errors.is_empty(), "{:?}", result.errors);
+    let events = result.events.iter().find(|d| d.calendar == "pf-holidays").unwrap();
+    assert!(events.gone.iter().any(|id| id == "s-gone"), "the padded ask is the public read's own: {events:?}");
     nothing_written(&server);
 }
 
@@ -3298,13 +3334,38 @@ fn a_reconciliation_listing_past_the_id_cap_withholds_its_deletions() {
         .asked()
         .iter()
         .filter(|body| body.contains("<m:FindItem") && body.contains("Id=\"pf-h1"))
-        .map(|body| body.split("Offset=\"").nth(1).and_then(|rest| rest.split('"').next().and_then(|n| n.parse().ok())).unwrap_or(usize::MAX))
+        .map(|body| {
+            body.split("Offset=\"")
+                .nth(1)
+                .and_then(|rest| rest.split('"').next().and_then(|n| n.parse().ok()))
+                .expect("every listing request carries its offset")
+        })
         .collect();
-    assert!(offsets.iter().filter(|off| **off == 0).count() >= 2, "the listing-only pass starts at zero again: {offsets:?}");
+    let starts: Vec<usize> = offsets.iter().enumerate().filter(|(_, off)| **off == 0).map(|(at, _)| at).collect();
+    assert!(starts.len() >= 2, "the listing-only pass starts at zero again: {offsets:?}");
+    // (Past the restart itself: a sentinel for an unreadable offset, or the restart's own zero,
+    // must not stand in for a request that really crossed the cap (#1270 review round 32).)
     assert!(
-        offsets.iter().any(|off| *off > mailcraft_model::remote::MAX_CONTACTS - 512),
-        "and it reaches the page that crosses the id cap: {offsets:?}"
+        offsets[starts[1] + 1..].iter().any(|off| *off > mailcraft_model::remote::MAX_CONTACTS - 512),
+        "and the restarted walk reaches the page that crosses the id cap: {offsets:?}"
     );
+    nothing_written(&server);
+}
+
+/// A successful `FindItem` that carries neither an `Items` container nor a `TotalItemsInView`
+/// lists nothing and counts nothing: the walk ends where the server says it does, but the book
+/// isn't taken as an empty one — completeness and the deletion credit alike stay withheld, so
+/// no cached contact leaves on the strength of a page that said nothing (#1270 review
+/// round 32).
+#[test]
+fn a_silent_contacts_page_is_not_taken_for_an_empty_book() {
+    let server = PublicServer { silent_page: true, ..PublicServer::new() };
+    let mut request = request();
+    request.public = vec![picked("pf-silent", "Quiet book", PublicFolderKind::Contacts)];
+    let result = run(&server, &request);
+    let one = result.contacts.iter().find(|d| d.folder.as_ref().is_some_and(|f| f.id == "pf-silent")).expect("the book is told");
+    assert!(one.contacts.is_empty() && one.gone.is_empty(), "the silent page brings nothing: {} contacts", one.contacts.len());
+    assert!(!one.complete, "and the book isn't taken as read whole on its silence");
     nothing_written(&server);
 }
 

@@ -4242,3 +4242,137 @@ fn a_source_deletion_goes_when_the_purge_took_its_destination_contact() {
         mb.contact_changes.iter().map(|c| (c.kind, c.contact)).collect::<Vec<_>>()
     );
 }
+
+/// The same wait when the account renumbering runs the purge: a damaged public row saved under
+/// an ordinary book's pair makes the pair purge drop the destination Create — inside the
+/// renumbering's section, before the round-30 capture point. The link is read before any
+/// filter drops a Create, so the source deletion still goes with it and is never sent alone
+/// (#1270 review round 32).
+#[test]
+fn a_source_deletion_goes_when_the_renumbering_purged_its_destination_create() {
+    use crate::contact_sync::{ContactChange, ContactChangeKind, ContactFolder, FolderOwner};
+    let mut mb = Mailbox::default();
+    mb.accounts.push(Account { id: 1, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    // (An unrelated account beyond range makes the repair renumber — the section that purges
+    // the saved public pairs runs with it.)
+    mb.accounts.push(Account { id: OUT_OF_RANGE, email: "bob@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    mb.contact_folders.push(ContactFolder { id: 40, account: 1, remote: "books/ada".into(), owner: FolderOwner::Own, ..Default::default() });
+    // (Ada's ordinary destination book - and a damaged public row saved under its very pair:
+    // the pair purge takes every change against the pair, this Create included.)
+    mb.contact_folders.push(ContactFolder { id: 50, account: 1, remote: "books/ada-two".into(), owner: FolderOwner::Own, ..Default::default() });
+    mb.contact_folders.push(ContactFolder { id: 50, account: 1, remote: "pf-old".into(), owner: FolderOwner::Public, ..Default::default() });
+    let src_base = Contact { folder: 40, origin: Origin { account: 1, id: "c-src".into(), ..Default::default() }, ..Default::default() };
+    let src = mb.add_contact(src_base.clone());
+    let dest = mb.add_contact(Contact {
+        folder: 50,
+        origin: Origin { account: 1, id: "c-dest".into(), ..Default::default() },
+        moved_from: src,
+        ..Default::default()
+    });
+    // (The local copy of the source is gone already: only the server still needs telling.)
+    assert!(mb.remove_contact(src).is_ok(), "the local copy leaves");
+    mb.contact_changes.push(ContactChange {
+        account: 1,
+        kind: ContactChangeKind::Delete,
+        contact: src,
+        folder: 40,
+        remote: "c-src".into(),
+        base: Some(Box::new(src_base)),
+        ..Default::default()
+    });
+    mb.contact_changes.push(ContactChange { account: 1, kind: ContactChangeKind::Create, contact: dest, folder: 50, ..Default::default() });
+    let fixed = mb.repair();
+    assert!(fixed.iter().any(|m| m.contains("against a public book dropped")), "the pair purge ran and took the Create with it: {fixed:?}");
+    assert!(
+        mb.contact_changes.iter().all(|c| !(c.kind == ContactChangeKind::Delete && c.contact == src)),
+        "the source deletion goes with the Create the pair purge took — never sent alone: {:?}",
+        mb.contact_changes.iter().map(|c| (c.kind, c.contact)).collect::<Vec<_>>()
+    );
+}
+
+/// The same hand-over with both owners renumbered: the picks were clamped onto the renamed
+/// accounts, so a mirror whose account is being renamed stands under the new number among the
+/// shown books. Keying that lookup by the saved number would leave it uncounted and the
+/// ordinary book beside it handing over nothing, while the folder repair still takes the
+/// number — the contacts would stay behind (#1270 review round 32).
+#[test]
+fn a_contact_follows_its_book_when_both_owners_are_renumbered() {
+    use crate::contact_sync::{ContactFolder, FolderOwner};
+    use crate::{PublicFolder, PublicFolderKind};
+    let mut mb = Mailbox::default();
+    let mut ada = Account { id: OUT_OF_RANGE, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() };
+    ada.opened_public.push(PublicFolder { id: "pf-books".into(), name: "Team book".into(), kind: PublicFolderKind::Contacts });
+    mb.accounts.push(ada);
+    mb.accounts.push(Account { id: ALSO_OUT_OF_RANGE, email: "bob@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    // (Ada's shown mirror stands under 60 first; Bob's own book was saved under the same
+    // number. Both accounts are beyond range: each gets a number of its own.)
+    mb.contact_folders.push(ContactFolder {
+        id: 60,
+        account: OUT_OF_RANGE,
+        remote: "pf-books".into(),
+        owner: FolderOwner::Public,
+        ..Default::default()
+    });
+    mb.contact_folders.push(ContactFolder {
+        id: 60,
+        account: ALSO_OUT_OF_RANGE,
+        remote: "books/bob".into(),
+        owner: FolderOwner::Own,
+        ..Default::default()
+    });
+    let bobs = mb.add_contact(Contact {
+        folder: 60,
+        origin: Origin { account: ALSO_OUT_OF_RANGE, id: "c-bob".into(), ..Default::default() },
+        ..Default::default()
+    });
+    let mirrored = mb.add_contact(Contact {
+        folder: 60,
+        origin: Origin { account: OUT_OF_RANGE, id: "c-pf".into(), ..Default::default() },
+        ..Default::default()
+    });
+    mb.repair();
+    let new_ada = mb.accounts.iter().find(|a| a.email == "ada@example.org").map(|a| a.id).expect("Ada's account stands");
+    let new_bob = mb.accounts.iter().find(|a| a.email == "bob@example.org").map(|a| a.id).expect("Bob's account stands");
+    assert_ne!(new_ada, OUT_OF_RANGE, "Ada's account was renumbered");
+    assert_ne!(new_bob, ALSO_OUT_OF_RANGE, "Bob's account was renumbered");
+    let b = mb.contact(bobs).expect("Bob's contact stands");
+    assert_eq!((b.folder, b.origin.account), (60, new_bob), "his contact follows the book that keeps the number against the mirror");
+    assert!(mb.contact(mirrored).is_none(), "the mirror's cached row goes with the mirror the swap-in drops");
+    let book = mb.contact_folders.iter().find(|f| f.id == 60 && f.account == new_bob).expect("Bob's book under 60 stands");
+    assert_eq!(&book.owner, &FolderOwner::Own, "and it is Bob's own book now");
+}
+
+/// A mirror the file saved under a padded label is brought back to the label itself before any
+/// repair asks who is a mirror: the series asks carry this group to a server that knows one
+/// spelling, and the stale-cache cleanup, the rights repair and the Close all read it too.
+/// Another server's calendar that carries the label's name stays ordinary (#1270 review
+/// round 32).
+#[test]
+fn a_padded_public_group_is_repaired_to_the_label() {
+    use crate::{PublicFolder, PublicFolderKind};
+    let mut mb = Mailbox::default();
+    let mut ada = Account { id: 1, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() };
+    ada.opened_public.push(PublicFolder { id: "pf-days".into(), name: "Team days".into(), kind: PublicFolderKind::Calendar });
+    mb.accounts.push(ada);
+    mb.accounts.push(Account { id: 2, email: "bob@example.org".into(), kind: AccountKind::Microsoft, ..Default::default() });
+    mb.calendars.push(Calendar {
+        id: 30,
+        name: "Team days".into(),
+        group: " Public Folders ".into(),
+        origin: Origin { account: 1, id: "pf-days".into(), ..Default::default() },
+        ..Default::default()
+    });
+    mb.calendars.push(Calendar {
+        id: 31,
+        name: "Web group".into(),
+        group: "Public Folders".into(),
+        origin: Origin { account: 2, id: "cal-web".into(), ..Default::default() },
+        ..Default::default()
+    });
+    let fixed = mb.repair();
+    let mirror = mb.calendar(30).expect("the shown mirror stands");
+    assert_eq!(mirror.group, crate::PUBLIC_GROUP, "the Exchange row comes back to the label: {fixed:?}");
+    assert_eq!(mirror.rights, crate::Rights::Read, "and the label repair catches it for the rights pass too");
+    let web = mb.calendar(31).expect("the web row stands");
+    assert_eq!(web.group, "Public Folders", "another server's calendar with the label's name is nobody's mirror");
+}

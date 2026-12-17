@@ -4916,10 +4916,13 @@ fn a_public_download_is_refused_while_the_folder_shares_its_number() {
     assert!(s.mailbox.event(work).is_some(), "least of all Work's appointment, which an empty complete public read would have taken");
 }
 
-/// An ordinary download of `Work`, whose number a mirror shares, infers no deletion from what
-/// it doesn't name: an appointment under the number may be the mirror's (#1270 review).
+/// An ordinary download of `Work`, whose number a mirror shares, waits: an appointment under
+/// one number tells nobody which row it belongs to, so no merge may answer for it — neither a
+/// deletion inferred from absence nor anything else. The round-25 merge that promised to sweep
+/// nothing was one step short: the read defers until closing and reopening the folder gives the
+/// calendars numbers of their own (#1270 review round 32).
 #[test]
-fn an_ordinary_download_infers_no_deletion_under_a_shared_number() {
+fn an_ordinary_download_is_refused_while_a_mirror_shares_its_number() {
     let (mut s, account, work) = shared_number_session();
     let start = 1_791_795_600;
     let download = EventsDownload {
@@ -4933,17 +4936,52 @@ fn an_ordinary_download_infers_no_deletion_under_a_shared_number() {
         events: Vec::new(),
         ..Default::default()
     };
-    crate::cmd::remote::merge_events(&mut s.mailbox, &download, &|_| 0).unwrap();
-    assert!(s.mailbox.event(work).is_some(), "the appointment under the shared number stands");
+    let before = s.mailbox.events.len();
+    assert!(crate::cmd::remote::merge_events(&mut s.mailbox, &download, &|_| 0).is_err(), "the read waits while a mirror shares the number");
+    assert_eq!(s.mailbox.events.len(), before, "nothing was added or removed");
+    assert!(s.mailbox.event(work).is_some(), "least of all Work's appointment, which the empty complete read would have answered for");
 }
 
-/// `Work` shares its number with a mirror: its ordinary download still reconciles categories the
-/// server doesn't have (the change that sends them is queued), as for a number of its own — the
-/// classification is the resolved row's, not the number's (#1270 review).
+/// The shared-number deferral reaches only rows whose number a mirror shares: an ordinary row
+/// with a number of its own beside the mirror still reconciles categories the server doesn't
+/// have (the change that sends them is queued), as ever (#1270 review round 32).
 #[test]
-fn an_ordinary_download_of_a_number_sharer_still_queues_its_category_update() {
-    let (mut s, account, work) = shared_number_session();
+fn an_ordinary_download_of_an_exclusive_number_still_queues_its_category_update() {
+    use mailcraft_model::Event;
+    let (mut s, account) = session();
+    s.mailbox.account_mut(account).unwrap().opened_public.push(PublicFolder {
+        id: "pf-h".into(),
+        name: "Team".into(),
+        kind: PublicFolderKind::Calendar,
+    });
+    s.mailbox.calendars.push(Calendar {
+        id: 500,
+        name: "Team".into(),
+        group: "Public Folders".into(),
+        rights: Rights::Read,
+        origin: Origin { account, id: "pf-h".into(), ..Default::default() },
+        ..Default::default()
+    });
+    s.mailbox.calendars.push(Calendar {
+        id: 501,
+        name: "Work".into(),
+        rights: Rights::Edit,
+        origin: Origin { account, id: "own-work".into(), ..Default::default() },
+        ..Default::default()
+    });
     let start = 1_791_795_600;
+    let work = s
+        .mailbox
+        .add_event(Event {
+            calendar: 501,
+            title: "Planning".into(),
+            start: mailcraft_time::DateTime::from_timestamp(start, 0),
+            end: mailcraft_time::DateTime::from_timestamp(start + 3_600, 0),
+            origin: Origin { account, id: "ev-w".into(), change_key: "k1".into(), ..Default::default() },
+            categories: vec!["Blue".into()],
+            ..Default::default()
+        })
+        .unwrap();
     let download = EventsDownload {
         account,
         email: "ada@example.org".into(),
@@ -4971,51 +5009,20 @@ fn an_ordinary_download_of_a_number_sharer_still_queues_its_category_update() {
     );
 }
 
-/// One server id answers as a mirror stored before an ordinary row of the same local number:
-/// the group-less download joins the ordinary row, as `calendar_for` prefers, and the merge
+/// One server id answers as a mirror stored before an ordinary row. With numbers apart, the
+/// group-less download joins the ordinary row, as `calendar_for` prefers, and the merge
 /// classifies it by that row rather than by the mirror the table order shows first — the
 /// appointment's categories the server lacks still queue the update that sends them, and the
-/// read-only promise falls on the mirror's row, not on the number (#1270 review round 30).
+/// read-only promise stays on the mirror's row. With one shared number the same read defers:
+/// an appointment under that number could belong to either row, and the merge could answer for
+/// the mirror's day (#1270 review rounds 30 and 32).
 #[test]
-fn a_group_less_download_prefers_the_ordinary_row_though_a_mirror_stands_first() {
-    let (mut s, account) = session();
-    s.mailbox.account_mut(account).unwrap().opened_public.push(PublicFolder {
-        id: "pf-x".into(),
-        name: "Shared Number".into(),
-        kind: PublicFolderKind::Calendar,
-    });
-    // (The mirror stands first: the table order must not say what the download answered for.)
-    s.mailbox.calendars.push(Calendar {
-        id: 470,
-        name: "Shared Number".into(),
-        group: mailcraft_model::PUBLIC_GROUP.into(),
-        rights: Rights::Read,
-        origin: Origin { account, id: "pf-x".into(), ..Default::default() },
-        ..Default::default()
-    });
-    s.mailbox.calendars.push(Calendar {
-        id: 470,
-        name: "Shared Number".into(),
-        origin: Origin { account, id: "pf-x".into(), ..Default::default() },
-        ..Default::default()
-    });
+fn a_group_less_download_prefers_the_ordinary_row_and_defers_over_a_shared_number() {
     let start = 1_791_795_600;
-    let work = s
-        .mailbox
-        .add_event(mailcraft_model::Event {
-            calendar: 470,
-            title: "Planning".into(),
-            start: mailcraft_time::DateTime::from_timestamp(start, 0),
-            end: mailcraft_time::DateTime::from_timestamp(start + 3_600, 0),
-            origin: Origin { account, id: "ev-x".into(), change_key: "k1".into(), ..Default::default() },
-            categories: vec!["Blue".into()],
-            ..Default::default()
-        })
-        .unwrap();
-    let download = EventsDownload {
+    let download = |account: mailcraft_model::Id, calendar: &str| EventsDownload {
         account,
         email: "ada@example.org".into(),
-        calendar: "pf-x".into(),
+        calendar: calendar.into(),
         from: start - 86_400,
         to: start + 86_400,
         complete: false,
@@ -5031,17 +5038,112 @@ fn a_group_less_download_prefers_the_ordinary_row_though_a_mirror_stands_first()
         }],
         ..Default::default()
     };
-    crate::cmd::remote::merge_events(&mut s.mailbox, &download, &|_| 0).unwrap();
-    assert_eq!(s.mailbox.calendars.iter().filter(|c| c.id == 470 && c.group != mailcraft_model::PUBLIC_GROUP).count(), 1);
+    let session_with = |ordinary: mailcraft_model::Id| {
+        let (mut s, account) = session();
+        s.mailbox.account_mut(account).unwrap().opened_public.push(PublicFolder {
+            id: "pf-x".into(),
+            name: "Shared Number".into(),
+            kind: PublicFolderKind::Calendar,
+        });
+        // (The mirror stands first: the table order must not say what the download answered for.)
+        s.mailbox.calendars.push(Calendar {
+            id: 470,
+            name: "Shared Number".into(),
+            group: mailcraft_model::PUBLIC_GROUP.into(),
+            rights: Rights::Read,
+            origin: Origin { account, id: "pf-x".into(), ..Default::default() },
+            ..Default::default()
+        });
+        s.mailbox.calendars.push(Calendar {
+            id: ordinary,
+            name: "Shared Number".into(),
+            origin: Origin { account, id: "pf-x".into(), ..Default::default() },
+            ..Default::default()
+        });
+        let work = s
+            .mailbox
+            .add_event(mailcraft_model::Event {
+                calendar: ordinary,
+                title: "Planning".into(),
+                start: mailcraft_time::DateTime::from_timestamp(start, 0),
+                end: mailcraft_time::DateTime::from_timestamp(start + 3_600, 0),
+                origin: Origin { account, id: "ev-x".into(), change_key: "k1".into(), ..Default::default() },
+                categories: vec!["Blue".into()],
+                ..Default::default()
+            })
+            .unwrap();
+        (s, account, work)
+    };
+    // (The ordinary row with a number of its own: it answers, and its categories queue.)
+    let (mut s, account, work) = session_with(471);
+    let merged = crate::cmd::remote::merge_events(&mut s.mailbox, &download(account, "pf-x"), &|_| 0).unwrap();
+    assert_eq!(merged.calendar, 471, "the ordinary row answers, mirror order notwithstanding");
     assert!(
-        s.mailbox.calendars.iter().any(|c| c.id == 470 && c.group != mailcraft_model::PUBLIC_GROUP && c.rights == Rights::default()),
-        "the read-only promise fell on the mirror's row, not on the ordinary row beside it"
+        s.mailbox.calendars.iter().any(|c| c.id == 470 && c.group == mailcraft_model::PUBLIC_GROUP && c.rights == Rights::Read),
+        "the read-only promise stays the mirror's own"
+    );
+    assert!(
+        s.mailbox.calendars.iter().any(|c| c.id == 471 && c.rights == Rights::default()),
+        "the ordinary row keeps its editable rights: the number alone classifies nothing"
     );
     assert!(
         s.mailbox.event_changes.iter().any(|c| c.event == work && c.remote == "ev-x"),
         "the ordinary row's categories still queue their update: {:?}",
         s.mailbox.event_changes.len()
     );
+    // (The same rows on one shared number: ownership is ambiguous and the read waits.)
+    let (mut s, account, work) = session_with(470);
+    let before = s.mailbox.events.len();
+    assert!(crate::cmd::remote::merge_events(&mut s.mailbox, &download(account, "pf-x"), &|_| 0).is_err(), "one number, two rows: the merge defers");
+    assert_eq!(s.mailbox.events.len(), before, "and nothing was merged while it waited");
+    assert!(s.mailbox.event(work).is_some(), "the appointment under the shared number stands untouched");
+}
+
+/// A group that holds nothing but white space names no group, exactly as the empty one does:
+/// the read resolves like a group-less download — onto the read-only mirror standing under the
+/// server id — instead of treating the white space as an ordinary group name and building a
+/// fresh editable row beside the mirror, where the appointments would sit writable and outside
+/// the mirror's sweep (#1270 review round 32).
+#[test]
+fn a_white_space_only_group_resolves_like_no_group_at_all() {
+    let (mut s, account) = session();
+    s.mailbox.account_mut(account).unwrap().opened_public.push(PublicFolder {
+        id: "pf-w".into(),
+        name: "Team / Wide".into(),
+        kind: PublicFolderKind::Calendar,
+    });
+    s.mailbox.calendars.push(Calendar {
+        id: 480,
+        name: "Team / Wide".into(),
+        group: mailcraft_model::PUBLIC_GROUP.into(),
+        rights: Rights::Read,
+        origin: Origin { account, id: "pf-w".into(), ..Default::default() },
+        ..Default::default()
+    });
+    let start = 1_791_795_600;
+    let download = EventsDownload {
+        account,
+        email: "ada@example.org".into(),
+        calendar: "pf-w".into(),
+        group: " ".into(),
+        from: start - 86_400,
+        to: start + 86_400,
+        complete: false,
+        events: vec![RemoteEvent {
+            id: "ev-w".into(),
+            change_key: "k1".into(),
+            title: "Wide day".into(),
+            start,
+            end: start + 3_600,
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let before = s.mailbox.calendars.len();
+    let merged = crate::cmd::remote::merge_events(&mut s.mailbox, &download, &|_| 0).unwrap();
+    assert_eq!(merged.calendar, 480, "the white space is no group name: the mirror answers, as for the empty one");
+    assert_eq!(s.mailbox.calendars.len(), before, "no ordinary row was built beside the mirror");
+    assert!(s.mailbox.events.values().any(|e| e.calendar == 480 && e.title == "Wide day"), "the day joined the mirror");
 }
 
 /// A picked folder that has no cached row yet and is listed twice — as an ordinary calendar and
@@ -6170,4 +6272,61 @@ fn an_ordinary_replacement_that_does_not_fit_keeps_the_old_row_and_its_events() 
     assert!(out.calendars.iter().any(|c| c.id == 500 && c.origin.id == "pf-m"), "the old ordinary row stands: the replacement fits nowhere");
     assert!(out.calendars.iter().all(|c| c.id != 600), "and the replacement never lands half-way");
     assert_eq!(out.events.get(&kept).map(|e| e.calendar), Some(500), "the appointment keeps its calendar");
+}
+
+/// The same table full, but here the retiring row is the old row of the replacement's own
+/// folder: the replacement makes its own room, so no other calendar has to give up its place.
+/// Counting the eviction before the retirement evicted the unrelated removal all the same, and
+/// the undo handed back one row short of what replacing alone leaves (#1270 review round 32).
+#[test]
+fn an_ordinary_replacement_that_makes_its_own_room_evicts_no_other_row() {
+    use crate::undo::Touched;
+    let max = crate::cmd::remote::MAX_CALENDARS;
+    let (s, account) = session();
+    let mut out = s.mailbox.clone();
+    {
+        let a = out.account_mut(account).unwrap();
+        a.opened_public.push(PublicFolder { id: "pf-m".into(), name: "Merged".into(), kind: PublicFolderKind::Calendar });
+    }
+    for n in 0..max - 3 {
+        out.calendars.push(Calendar { id: 1000 + n as u64, name: format!("Own {n}"), ..Default::default() });
+    }
+    // (A calendar the sync removed since the snapshot: safe to evict, and needed by nobody.)
+    out.calendars.push(Calendar {
+        id: 700,
+        name: "Removed".into(),
+        origin: Origin { account, id: "sec-x".into(), ..Default::default() },
+        ..Default::default()
+    });
+    out.calendars.push(Calendar {
+        id: 500,
+        name: "Merged".into(),
+        origin: Origin { account, id: "pf-m".into(), ..Default::default() },
+        ..Default::default()
+    });
+    let kept = out
+        .add_event(mailcraft_model::Event {
+            calendar: 500,
+            origin: Origin { account, id: "ev-m".into(), ..Default::default() },
+            ..Default::default()
+        })
+        .unwrap();
+    assert_eq!(out.calendars.len(), max, "the table is full");
+    // (The current mailbox: the pick is gone, the sync's ordinary row stands, and the unrelated
+    // calendar the sync removed is gone from the live table too.)
+    let mut now = out.clone();
+    now.account_mut(account).unwrap().opened_public.clear();
+    now.calendars.retain(|c| c.id != 500 && c.id != 700);
+    now.calendars.push(Calendar {
+        id: 600,
+        name: "Merged".into(),
+        origin: Origin { account, id: "pf-m".into(), ..Default::default() },
+        ..Default::default()
+    });
+    super::run_public_stay(&mut out, &now, &Touched::default());
+    assert!(out.calendars.iter().any(|c| c.id == 700), "the unrelated removal keeps its place: the replacement retires a row of its own");
+    assert!(out.calendars.iter().any(|c| c.id == 600 && c.origin.id == "pf-m"), "the replacement lands");
+    assert!(out.calendars.iter().all(|c| c.id != 500), "the old row it retires is gone");
+    assert_eq!(out.calendars.len(), max, "and the table keeps its fullness");
+    assert_eq!(out.events.get(&kept).map(|e| e.calendar), Some(600), "the appointment follows the new number");
 }

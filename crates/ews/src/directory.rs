@@ -300,10 +300,10 @@ impl GetCalendarItems {
                 // fail and are asked again one at a time, where an answer can't carry a
                 // stranger along (#1270 review round 28).)
                 Ok(_) if too_many => Got::Failed,
-                Ok(node) => node
-                    .child_in(MESSAGES, "Items")
-                    // (A success row holds exactly one item: a second one is a stranger the
-                    // read didn't ask for, with the same gap (#1270 review round 28).)
+                Ok(node) => sole_items(node)
+                    // (A success row holds one container with one item: a second of either is a
+                    // stranger the read didn't ask for, with the same gap (#1270 review round
+                    // 28, containers round 32).)
                     .and_then(|items| {
                         let mut typed = items.children.iter().filter(|c| *c.namespace == *TYPES);
                         let (Some(only), None) = (typed.next(), typed.next()) else { return None };
@@ -328,6 +328,16 @@ impl GetCalendarItems {
         out.resize(self.ids.len(), Got::Failed);
         Ok(out)
     }
+}
+
+/// The one `m:Items` container of a success row: a row with a second container carries an
+/// item nobody asked for besides the one in the first — taking the first alone would answer
+/// the ask while a stranger rides along unread, which is what the single-container rule for
+/// typed items guards against one level in (#1270 review round 32).
+fn sole_items(node: &Node) -> Option<&Node> {
+    let mut containers = node.children.iter().filter(|child| child.is(MESSAGES, "Items"));
+    let (Some(only), None) = (containers.next(), containers.next()) else { return None };
+    Some(only)
 }
 
 /// Whether a `GetItem` answer can't be paired with the ids asked, place by place: a success
@@ -396,6 +406,11 @@ pub struct ContactsPage {
     /// same as leaving it out. The page's contacts stand, but nothing is taken for gone on the
     /// strength of a listing whose count can't be checked (#1270 review).
     pub total_invalid: bool,
+    /// The answer carried neither an `Items` container nor a `TotalItemsInView`: it listed no
+    /// entries and counted nothing — which is not the server's word that the book is empty. An
+    /// explicit empty `Items` with a total of zero says that; a page that says neither says
+    /// nothing, and no absence follows from it (#1270 review round 32).
+    pub payload_missing: bool,
 }
 
 impl std::fmt::Debug for ContactsPage {
@@ -464,7 +479,7 @@ impl FindContacts {
         let [message] = messages.as_slice() else { return Err(Error::Unexpected) };
         let node = message.ok()?;
         let root = node.child_in(MESSAGES, "RootFolder").ok_or(Error::Unexpected)?;
-        let mut page = ContactsPage::default();
+        let mut page = ContactsPage { payload_missing: root.child_in(TYPES, "Items").is_none(), ..Default::default() };
         if let Some(items) = root.child_in(TYPES, "Items") {
             for item in &items.children {
                 if *item.namespace != *TYPES {
@@ -491,6 +506,9 @@ impl FindContacts {
         }
         page.last = includes_last(root);
         let said = root.attribute("TotalItemsInView");
+        // (A page that left out its Items but counted the listing says the same thing an empty
+        // Items would; only the answer that says neither lists nothing and counts nothing.)
+        page.payload_missing &= said.is_none();
         page.total = said.and_then(|total| total.trim().parse().ok());
         page.total_invalid = said.is_some() && page.total.is_none();
         Ok(page)
@@ -567,6 +585,19 @@ impl GetContactItems {
         Element::new("m:GetItem").child(shape).child(ids)
     }
 
+    /// Whether the answer carried more rows than the ids asked: the extra row is a contact
+    /// nobody asked for — possibly one the listing left out while it still stands on the
+    /// server. The rows fail and the asked ones are read again one at a time, where each
+    /// answer can settle its one contact; the stranger's word is lost there, so a read that
+    /// retries must not take its inventory as settled on these answers' strength (#1270
+    /// review round 32).
+    pub fn carries_extra(&self, reply: &Reply) -> bool {
+        match reply.messages("GetItem") {
+            Ok(messages) => messages.len() > self.ids.len(),
+            Err(_) => false,
+        }
+    }
+
     /// Each contact asked for, in order: one the server answered with an error for fails alone.
     pub fn answer(&self, reply: &Reply) -> Result<Vec<GotContact>, Error> {
         let messages = reply.messages("GetItem")?;
@@ -586,10 +617,10 @@ impl GetContactItems {
                 // stands on the server, and answering as if the fetch settled only what was
                 // asked would let the merge take it away (#1270 review round 28).)
                 Ok(_) if too_many => GotContact::Failed,
-                Ok(node) => node
-                    .child_in(MESSAGES, "Items")
-                    // (A success row holds exactly one contact: a second one is a stranger the
-                    // read didn't ask for, with the same gap (#1270 review round 28).)
+                Ok(node) => sole_items(node)
+                    // (A success row holds one container with one contact: a second of either is
+                    // a stranger the read didn't ask for, with the same gap (#1270 review round
+                    // 28, containers round 32).)
                     .and_then(|items| {
                         let mut typed = items.children.iter().filter(|c| *c.namespace == *TYPES);
                         let (Some(only), None) = (typed.next(), typed.next()) else { return None };

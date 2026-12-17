@@ -1302,11 +1302,12 @@ fn an_ordinary_download_for_a_picked_folder_id_does_not_move_into_the_mirror() {
 }
 
 /// A repaired file can leave a picked folder's mirror and an ordinary calendar of the account
-/// under one server id and one local number. A group-less download resolves to the row the
-/// resolution settles on — the ordinary row when it stands first — and that row's kind alone
-/// classifies the merge: a mirror standing beside it is no word that the ordinary events wait
-/// in a read-only folder whose queue never empties. A category the server never heard of stays
-/// here and waits to go up (#1270 review round 20).
+/// under one server id, each on a number of its own. A group-less download resolves to the row
+/// the resolution settles on — the ordinary row — and that row's kind alone classifies the
+/// merge: a mirror standing beside it is no word that the ordinary events wait in a read-only
+/// folder whose queue never empties. A category the server never heard of stays here and waits
+/// to go up (#1270 review round 20; while the two rows shared one number the read was refused
+/// before it could classify — `a_gone_answer_asked_under_a_shared_number_removes_nothing`).
 #[test]
 fn a_mirror_beside_an_ordinary_row_does_not_classify_its_download_read_only() {
     let (mut s, account) = session();
@@ -1347,12 +1348,12 @@ fn a_mirror_beside_an_ordinary_row_does_not_classify_its_download_read_only() {
     };
     apply_ews_directory(&mut s, &first).unwrap();
     // The mailbox as repair can leave it: the owner picks a folder the ordinary calendar already
-    // answers to, and its mirror row shares that row's number.
+    // answers to, and the mirror row answers to the same server id beside it.
     s.mailbox.account_mut(account).unwrap().opened_public =
         vec![mailcraft_model::PublicFolder { id: "cal-1".into(), name: "Team / Room".into(), kind: mailcraft_model::PublicFolderKind::Calendar }];
     let ordinary = s.mailbox.calendars.iter().find(|c| c.origin.account == account && c.origin.id == "cal-1").unwrap().id;
     s.mailbox.calendars.push(mailcraft_model::Calendar {
-        id: ordinary,
+        id: ordinary + 100,
         name: "Team / Room".into(),
         visible: true,
         group: mailcraft_model::PUBLIC_GROUP.into(),
@@ -1491,9 +1492,10 @@ fn a_saved_mirror_is_asked_for_before_a_new_pick() {
 /// A picked folder's mirror and an ordinary calendar can share one local number after a repair.
 /// The ask of the one number takes in the other's series, and the server's NotFound answer comes
 /// back as an explicit gone for the mirror's own name: under a shared number the answer says
-/// nothing about which row it answers for, and nothing is removed. With the mirror row out of the
-/// way the ordinary calendar stands alone on the number, and its gone answer removes its series
-/// again (#1270 review round 20).
+/// nothing about which row it answers for, and nothing is removed — the whole read is refused
+/// until closing and reopening the folder gives the rows numbers of their own (#1270 review
+/// round 20, ordinary side widened in round 32). With the mirror row out of the way the ordinary
+/// calendar stands alone on the number, and its gone answer removes its series again.
 #[test]
 fn a_gone_answer_asked_under_a_shared_number_removes_nothing() {
     let (mut s, account) = session();
@@ -1537,12 +1539,10 @@ fn a_gone_answer_asked_under_a_shared_number_removes_nothing() {
         gone: names,
         ..Default::default()
     };
-    crate::cmd::remote::take_in_events(&mut s, &gone(vec!["s-mirror".into()])).unwrap();
-    assert!(
-        s.mailbox.events.values().any(|e| e.origin.id == "s-mirror"),
-        "the mirror's series stands: the ask under the shared number asked for it too, and the answer can't say whose it was"
-    );
-    assert!(s.mailbox.events.values().any(|e| e.origin.id == "s-work"), "and the ordinary series was not named");
+    let refused = crate::cmd::remote::take_in_events(&mut s, &gone(vec!["s-mirror".into()]));
+    assert!(refused.is_err(), "a gone under the shared number is refused: the answer can't say which row it answers for");
+    assert!(s.mailbox.events.values().any(|e| e.origin.id == "s-mirror"), "the refusal removes nothing: the mirror's series stands: {:?}", refused);
+    assert!(s.mailbox.events.values().any(|e| e.origin.id == "s-work"), "and the ordinary series was not named either");
     // (The mirror row out of the way, the number answers to the ordinary calendar alone.)
     s.mailbox.calendars.retain(|c| c.origin.id != "pf-room");
     crate::cmd::remote::take_in_events(&mut s, &gone(vec!["s-work".into()])).unwrap();
@@ -1721,6 +1721,31 @@ fn a_padded_server_id_meets_the_pick_it_belongs_to() {
         .find(|c| c.origin.account == account && c.origin.id.trim() == "pf-x" && c.group == mailcraft_model::PUBLIC_GROUP)
         .expect("the mirror stands");
     assert!(s.mailbox.events.values().any(|e| e.calendar == mirror.id && e.title == "Padded day"), "the padded download came into the mirror");
+}
+
+/// The server padded the id it reports for a picked address book too: `" pf-phones "` is the
+/// picked book `"pf-phones"`. The directory apply compares the ids trimmed, like the contacts
+/// merge and the calendar guard beside it do — on the raw text the padded download was passed
+/// over quietly, and the book's contacts never arrived (#1270 review round 32).
+#[test]
+fn a_padded_book_id_meets_the_contacts_pick_it_belongs_to() {
+    let (mut s, account) = session();
+    s.mailbox.account_mut(account).unwrap().opened_public =
+        vec![mailcraft_model::PublicFolder { id: "pf-phones".into(), name: "Phones".into(), kind: mailcraft_model::PublicFolderKind::Contacts }];
+    let contact = RemoteContact { id: "c-9".into(), display_name: "Grace H.".into(), ..Default::default() };
+    let book = RemoteContactFolder {
+        id: " pf-phones ".into(),
+        name: "Phones".into(),
+        owner: mailcraft_model::contact_sync::FolderOwner::Public,
+        writable: false,
+        ..Default::default()
+    };
+    let list = ContactsDownload { account, email: ME.into(), complete: true, contacts: vec![contact], folder: Some(book), ..Default::default() };
+    let said =
+        apply_ews_directory(&mut s, &EwsDirectoryResult { account, email: ME.into(), url: URL.into(), contacts: vec![list], ..Default::default() })
+            .unwrap();
+    assert_eq!(said["contacts"], json!(1), "the padded id is the pick's book: {said}");
+    assert!(s.mailbox.contacts.values().any(|c| c.origin.id == "c-9"), "the padded download came into the picked book");
 }
 
 /// A download that names no group is an ordinary calendar's read. Where the mailbox keeps only
