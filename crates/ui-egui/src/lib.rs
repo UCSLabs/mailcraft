@@ -773,6 +773,11 @@ pub struct Services {
     /// (File › Options › General, #1373). Absent in the browser, the tests, the sample and a run
     /// without preferences: none of those ever writes to that list.
     pub sign_in_start: Option<Box<dyn sign_in_start::Host>>,
+    /// The same list, for Remove MailCraft's data alone, in a run that doesn't offer the option
+    /// but removes the owner's real folders (the sample with preferences): an entry made by an
+    /// earlier run goes with the data, or MailCraft would start again at the next sign-in. Only
+    /// ever asked to remove it.
+    pub sign_in_start_removal: Option<Box<dyn sign_in_start::Host>>,
     /// Desktop: the settings folder, and the host's way of showing a folder in the system's file
     /// manager ([`data_removal::DataFolder`], File › Info › Open MailCraft's data folder, #460):
     /// the window shows the open mailbox's own folder instead when it is kept elsewhere. Absent in

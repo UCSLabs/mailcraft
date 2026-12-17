@@ -643,3 +643,27 @@ fn the_start_at_sign_in_goes_before_the_files() {
     // A removal cut short after the files must not leave MailCraft starting at the next sign-in.
     assert_eq!(log.lock().unwrap().as_slice(), ["start", "files"]);
 }
+
+#[test]
+fn a_run_without_the_option_still_removes_the_start_at_sign_in_with_the_data() {
+    // The sample with preferences: no option to turn on, but its removal erases the owner's real
+    // folders, so an entry an earlier run made goes too.
+    use crate::sign_in_start::{Host as StartHost, SignInStart};
+    struct Entry(Arc<Mutex<Vec<bool>>>);
+    impl StartHost for Entry {
+        fn read(&self) -> Result<SignInStart, String> {
+            Ok(if self.0.lock().unwrap().contains(&false) { SignInStart::Off } else { SignInStart::On })
+        }
+        fn set(&self, on: bool) -> Result<SignInStart, String> {
+            self.0.lock().unwrap().push(on);
+            Ok(if on { SignInStart::On } else { SignInStart::Off })
+        }
+    }
+    let asked: Arc<Mutex<Vec<bool>>> = Arc::default();
+    let (host, store) = (Host::default(), Store::default());
+    let mut a = app(&host, &store);
+    a.services.sign_in_start_removal = Some(Box::new(Entry(asked.clone())));
+    assert!(a.execute("ui.startAtSignIn", json!({"value": true})).is_err());
+    a.execute("ui.removeAllData", json!({})).unwrap();
+    assert_eq!(asked.lock().unwrap().as_slice(), [false], "only ever asked to remove it");
+}

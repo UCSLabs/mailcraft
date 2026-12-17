@@ -2049,6 +2049,9 @@ fn main() -> eframe::Result {
                 // File › Options › General › Start MailCraft when I sign in to Windows (#1373).
                 // Never for the sample or a run without preferences: test runs don't write there.
                 services.sign_in_start = sign_in_start::host(prefs_enabled() && !sample);
+                // The sample with preferences removes the owner's real data when asked: an entry
+                // made by an earlier run goes with it (removed only, never written).
+                services.sign_in_start_removal = if sample && prefs_enabled() { sign_in_start::removal() } else { None };
                 services.claim_mailbox =
                     claimer.map(|c| Box::new(move |path: &std::path::Path| c.claim(path)) as Box<dyn Fn(&std::path::Path) -> bool>);
                 let mut app = MailApp::new(session, services);

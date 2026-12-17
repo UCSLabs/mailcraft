@@ -110,7 +110,7 @@ impl MailApp {
     /// Remove MailCraft's data from this computer (#177) takes the entry out too. `None`: there
     /// was nothing to do, or it was done.
     pub(crate) fn forget_sign_in_start(&mut self) -> Option<String> {
-        let host = self.services.sign_in_start.as_ref()?;
+        let host = self.services.sign_in_start.as_ref().or(self.services.sign_in_start_removal.as_ref())?;
         if host.read() == Ok(SignInStart::Off) {
             return None;
         }

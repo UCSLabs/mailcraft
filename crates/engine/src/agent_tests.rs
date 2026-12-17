@@ -466,14 +466,13 @@ fn a_password_given_to_send_and_receive_is_the_owners_to_give() {
 }
 
 /// Start MailCraft when I sign in to Windows (#1373) outlives the window, in the system's own
-/// list: an agent turning it on (or toggling it) is asked every time, whatever `--allow settings`
-/// says; turning it off is an ordinary setting.
+/// list, shared by every copy the owner has: an agent changing it, on, off or toggled, is asked
+/// every time, whatever `--allow settings` says.
 #[test]
-fn turning_on_a_start_at_sign_in_is_asked_every_time() {
+fn a_start_at_sign_in_is_asked_every_time() {
     let s = Session::empty();
     assert_eq!(access("ui.startAtSignIn"), Some(Access::Owner(Class::Settings)));
-    for on in [json!({"value": true}), json!({})] {
-        assert_eq!(classify(&s, "ui.startAtSignIn", &on), Access::Asked(Class::Settings), "{on}");
+    for value in [json!({"value": true}), json!({}), json!({"value": false})] {
+        assert_eq!(classify(&s, "ui.startAtSignIn", &value), Access::Asked(Class::Settings), "{value}");
     }
-    assert_eq!(classify(&s, "ui.startAtSignIn", &json!({"value": false})), Access::Owner(Class::Settings));
 }

@@ -282,6 +282,18 @@ pub fn host(keeps_settings: bool) -> Option<Box<dyn Host>> {
     None
 }
 
+/// The list for Remove MailCraft's data alone, in a run that doesn't offer the option (the
+/// sample with preferences): no repair at start, and the window only ever asks it to remove.
+pub fn removal() -> Option<Box<dyn Host>> {
+    #[cfg(target_os = "windows")]
+    {
+        let exe = std::env::current_exe().ok()?;
+        Some(Box::new(SignInStartList::new(Registry, exe)))
+    }
+    #[cfg(not(target_os = "windows"))]
+    None
+}
+
 /// `mailcraft --forget-sign-in-start`, from the `.msi`'s uninstall. The exit code says nothing
 /// went wrong (0) or what did (1); the uninstall goes on either way.
 #[cfg(target_os = "windows")]
