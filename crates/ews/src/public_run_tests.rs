@@ -2660,6 +2660,131 @@ fn a_retry_listing_a_contact_again_clears_the_earlier_removal_word() {
     nothing_written(&server.inner);
 }
 
+/// A capacity-cut read that confirms a contact missing says so once when the retry's listing
+/// carries that contact again — even a listing that promises more than it brings. A partial
+/// listing proves nothing about what waits past its end, but the contact it carried stands on
+/// the server: the earlier word meets that evidence, not a confirmation. The download names
+/// nobody gone and stays a part-read; the engine's merge keeps the cached contact unless a
+/// later read confirms it missing again (#1270 review round 23).
+#[test]
+fn a_partial_retry_listing_a_contact_again_clears_the_earlier_removal_word() {
+    // (The heavy book's first pass answers `c-f-1` with ItemNotFound — asked in the batch and
+    // again one at a time — so the read tells it gone. The retry's listing holds it once more
+    // but ends as a terminal page counting further than the walk was shown — 250 of which it
+    // saw 200 — and its fetch only fails with a logon error: no row says the server let it go.)
+    struct Contradicting {
+        inner: PublicServer,
+        passes: std::sync::Mutex<usize>,
+    }
+    impl HttpExchange for Contradicting {
+        async fn exchange(&self, request: &HttpRequest) -> Result<HttpResponse, TransportError> {
+            let body = String::from_utf8_lossy(request.body()).into_owned();
+            if body.contains("<m:FindItem") && body.contains("Id=\"pf-fat\"") {
+                let answer = self.inner.exchange(request).await?;
+                let mut guard = self.passes.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+                *guard = guard.saturating_add(1);
+                // (From the retry's listing on: a terminal page whose count reaches beyond the
+                // listing's own end — it can't say what the book holds, only what it carried.)
+                if *guard >= 2 {
+                    let text = String::from_utf8_lossy(answer.body()).into_owned();
+                    return Ok(HttpResponse::new(200, text.replace("TotalItemsInView=\"200\"", "TotalItemsInView=\"250\"").into_bytes()));
+                }
+                return Ok(answer);
+            }
+            if body.contains("<m:GetItem") && body.contains("Id=\"c-f-1\"") {
+                let code = if *self.passes.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) <= 1 {
+                    "ErrorItemNotFound"
+                } else {
+                    "ErrorMailboxLogonFailed"
+                };
+                let ids: Vec<String> =
+                    body.split("Id=\"c-f-").skip(1).map(|rest| rest.chars().take_while(|c| c.is_ascii_digit()).collect::<String>()).collect();
+                let notes = "x".repeat(100_000);
+                let rows: String = ids
+                    .iter()
+                    .filter(|n| n.as_str() != "1")
+                    .map(|n| {
+                        format!(
+                            "<m:GetItemResponseMessage ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode><m:Items><t:Contact><t:ItemId Id=\"c-f-{n}\" ChangeKey=\"AQ==\"/><t:DisplayName>Heavy {n}</t:DisplayName><t:TextBody>{notes}</t:TextBody></t:Contact></m:Items></m:GetItemResponseMessage>"
+                        )
+                    })
+                    .collect();
+                let answer = rows + &error_message("GetItem", code);
+                return Ok(HttpResponse::new(200, response("GetItem", &answer).into_bytes()));
+            }
+            self.inner.exchange(request).await
+        }
+    }
+    let server = Contradicting { inner: PublicServer { fat: true, shares: true, ..PublicServer::new() }, passes: std::sync::Mutex::new(0) };
+    let mut request = request();
+    request.public = vec![picked("pf-fat", "Heavy book", PublicFolderKind::Contacts), picked("pf-small", "Small book", PublicFolderKind::Contacts)];
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
+    let cancel = std::sync::atomic::AtomicBool::new(false);
+    let result = crate::standin::block_on(crate::sync_directory(&client, &server, &request, &cancel, &mut |_| true)).unwrap();
+    let fat = result.contacts.iter().find(|d| d.folder.as_ref().is_some_and(|f| f.id == "pf-fat")).expect("the heavy book is told");
+    assert!(*server.passes.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) >= 2, "the cut book did get its retry round");
+    assert!(!fat.gone.iter().any(|g| g == "c-f-1"), "the partial retry listed c-f-1 again: the first pass' word settles nothing: {:?}", fat.gone);
+    assert!(!fat.contacts.iter().any(|c| c.id.as_str() == "c-f-1"), "the unreadable contact isn't held");
+    assert!(!fat.complete, "a listing that promises more than it brings leaves the book part-read");
+    nothing_written(&server.inner);
+}
+
+/// A run whose room stands spent while a book still waits: the listing-only pass that costs no
+/// room lists a contact an earlier read had named gone. No fetch follows over a spent room —
+/// the listing is the server's newest word, and it says the contact stands: the removal word
+/// settles here, and the cached copy waits for a later run to read it again (#1270 review
+/// round 23).
+#[test]
+fn a_spent_room_s_listing_pass_clears_a_removal_word_it_lists_again() {
+    // (Two books fill the run's room to the last contact. The first book's fetch answers
+    // `c-lt1-3` with ItemNotFound, so the read tells it gone while the book waits; the second
+    // book's second listing contradicts itself and frees no room, so the spent room never
+    // lets a fetch round run again — only the listing-only pass reads on.)
+    struct Unreadable {
+        inner: PublicServer,
+    }
+    impl HttpExchange for Unreadable {
+        async fn exchange(&self, request: &HttpRequest) -> Result<HttpResponse, TransportError> {
+            let body = String::from_utf8_lossy(request.body()).into_owned();
+            if body.contains("<m:GetItem") && body.contains("Id=\"c-lt1-3\"") {
+                let ids: Vec<String> = body
+                    .split("Id=\"c-lt")
+                    .skip(1)
+                    .map(|rest| rest.chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '-').collect::<String>())
+                    .collect();
+                let rows: String = ids
+                    .iter()
+                    .filter(|n| n.as_str() != "1-3")
+                    .map(|n| {
+                        format!(
+                            "<m:GetItemResponseMessage ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode><m:Items><t:Contact><t:ItemId Id=\"c-lt{n}\" ChangeKey=\"AQ==\"/><t:DisplayName>Person {n}</t:DisplayName></t:Contact></m:Items></m:GetItemResponseMessage>"
+                        )
+                    })
+                    .collect();
+                let answer = rows + &error_message("GetItem", "ErrorItemNotFound");
+                return Ok(HttpResponse::new(200, response("GetItem", &answer).into_bytes()));
+            }
+            self.inner.exchange(request).await
+        }
+    }
+    let server = Unreadable { inner: PublicServer { total_lie: true, ..PublicServer::new() } };
+    let mut request = request();
+    request.public =
+        vec![picked("pf-lt1", "First full book", PublicFolderKind::Contacts), picked("pf-lt2", "Second full book", PublicFolderKind::Contacts)];
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
+    let cancel = std::sync::atomic::AtomicBool::new(false);
+    let result = crate::standin::block_on(crate::sync_directory(&client, &server, &request, &cancel, &mut |_| true)).unwrap();
+    let one = result.contacts.iter().find(|d| d.folder.as_ref().is_some_and(|f| f.id == "pf-lt1")).expect("the first book is told");
+    assert_eq!(one.contacts.len(), 4_999, "the book keeps what it read: {}", one.contacts.len());
+    assert!(
+        !one.gone.iter().any(|g| g == "c-lt1-3"),
+        "the listing pass listed c-lt1-3 again: the fetch's older word settles nothing: {:?}",
+        one.gone
+    );
+    assert!(!one.complete, "a book the spent room left part-read says so");
+    nothing_written(&server.inner);
+}
+
 /// The run's room stands spent and the heavy books wait with what they hold: no retry round runs
 /// over a spent room, and no contact fits a room that is gone — while listing a book costs no
 /// room at all. That listing-only pass learns what the owner deleted since the first read, and
@@ -3064,7 +3189,7 @@ fn a_held_contact_listed_again_at_a_newer_version_goes_on_the_reread_list() {
     // contact on the reread list here — an unknown held version would already queue it from the
     // first page and hide the overlap path (#1365 review).)
     let seen = std::collections::HashMap::from([("c-h-1".to_owned(), "K1".to_owned()), ("c-h-2".to_owned(), "K1".to_owned())]);
-    let Some(Ok((contacts, complete, _retry, _listing, changed, _gone))) =
+    let Some(Ok((contacts, complete, _retry, _listing, _seen, changed, _gone))) =
         crate::standin::block_on(run.read_public_contacts(&folder, &mut room, 1, &seen, false))
     else {
         panic!("the book wasn't read");
@@ -3083,7 +3208,7 @@ fn an_unreadable_total_on_a_contacts_page_withholds_completeness_and_deletion_ev
     let server = ShortTotal { ids: &["c-a"], total: "bad" };
     let mut run = public_run(&client, &server);
     let mut room = crate::directory_run::ContactsRoom::new(0);
-    let Some(Ok((contacts, complete, _retry, listing, _changed, _gone))) = crate::standin::block_on(run.read_public_contacts(
+    let Some(Ok((contacts, complete, _retry, listing, _seen, _changed, _gone))) = crate::standin::block_on(run.read_public_contacts(
         &short_total_folder("pf-bad-first"),
         &mut room,
         1,
@@ -3098,7 +3223,7 @@ fn an_unreadable_total_on_a_contacts_page_withholds_completeness_and_deletion_ev
     let seen = std::collections::HashMap::from([("c-a".to_owned(), "K1".to_owned()), ("c-b".to_owned(), "K1".to_owned())]);
     let mut run = public_run(&client, &server);
     let mut room = crate::directory_run::ContactsRoom::new(0);
-    let Some(Ok((_c, _complete, _retry, listing, _changed, _gone))) =
+    let Some(Ok((_c, _complete, _retry, listing, _seen, _changed, _gone))) =
         crate::standin::block_on(run.read_public_contacts(&short_total_folder("pf-bad-again"), &mut room, 1, &seen, true))
     else {
         panic!("the book wasn't listed");
@@ -3204,7 +3329,7 @@ fn an_unreadable_total_on_an_early_contacts_page_withholds_completeness() {
     let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
     let mut run = public_run(&client, &BadFirst);
     let mut room = crate::directory_run::ContactsRoom::new(0);
-    let Some(Ok((contacts, complete, _retry, listing, _changed, _gone))) = crate::standin::block_on(run.read_public_contacts(
+    let Some(Ok((contacts, complete, _retry, listing, _seen, _changed, _gone))) = crate::standin::block_on(run.read_public_contacts(
         &short_total_folder("pf-bad-early"),
         &mut room,
         1,
@@ -3360,7 +3485,7 @@ fn a_contacts_page_silent_about_its_total_is_held_to_the_first_pages_count() {
     let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
     let mut run = public_run(&client, &SilentEnd);
     let mut room = crate::directory_run::ContactsRoom::new(10);
-    let Some(Ok((contacts, complete, _retry, listing, _changed, _gone))) =
+    let Some(Ok((contacts, complete, _retry, listing, _seen, _changed, _gone))) =
         crate::standin::block_on(run.read_public_contacts(&short_total_folder("pf-silent"), &mut room, 1, &std::collections::HashMap::new(), false))
     else {
         panic!("the book wasn't read");
@@ -3421,7 +3546,7 @@ fn a_short_count_over_a_held_contact_finishes_nothing_on_a_retry() {
     let mut run = public_run(&client, &server);
     let mut room = crate::directory_run::ContactsRoom::new(0);
     let seen = std::collections::HashMap::from([("c-held".to_owned(), "K1".to_owned())]);
-    let Some(Ok((contacts, complete, _retry, listing, _changed, _gone))) =
+    let Some(Ok((contacts, complete, _retry, listing, _seen, _changed, _gone))) =
         crate::standin::block_on(run.read_public_contacts(&short_total_folder("pf-retry"), &mut room, 1, &seen, false))
     else {
         panic!("the book wasn't read");
@@ -3441,7 +3566,7 @@ fn a_short_count_finishes_no_reconciliation() {
     let mut run = public_run(&client, &server);
     let mut room = crate::directory_run::ContactsRoom::new(0);
     let seen = std::collections::HashMap::from([("c-a".to_owned(), "K1".to_owned()), ("c-b".to_owned(), "K1".to_owned())]);
-    let Some(Ok((_contacts, _complete, _retry, listing, _changed, _gone))) =
+    let Some(Ok((_contacts, _complete, _retry, listing, _seen, _changed, _gone))) =
         crate::standin::block_on(run.read_public_contacts(&short_total_folder("pf-reconcile"), &mut room, 1, &seen, true))
     else {
         panic!("the book wasn't listed");
@@ -3493,7 +3618,7 @@ fn pages_that_count_the_same_book_differently_finish_nothing() {
     let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
     let mut run = public_run(&client, &ClashingTotals);
     let mut room = crate::directory_run::ContactsRoom::new(0);
-    let Some(Ok((contacts, complete, _retry, listing, _changed, _gone))) =
+    let Some(Ok((contacts, complete, _retry, listing, _seen, _changed, _gone))) =
         crate::standin::block_on(run.read_public_contacts(&short_total_folder("pf-clash"), &mut room, 1, &std::collections::HashMap::new(), false))
     else {
         panic!("the book wasn't read");
@@ -3553,7 +3678,7 @@ fn a_walk_that_runs_out_of_pages_is_not_relisted() {
     };
     let mut run = public_run(&client, &PageCap);
     let mut room = crate::directory_run::ContactsRoom::new(0);
-    let Some(Ok((contacts, complete, retry, listing, _changed, _gone))) =
+    let Some(Ok((contacts, complete, retry, listing, _seen, _changed, _gone))) =
         crate::standin::block_on(run.read_public_contacts(&folder, &mut room, 1, &std::collections::HashMap::new(), false))
     else {
         panic!("the book wasn't read");
@@ -3615,7 +3740,7 @@ fn a_page_capped_walk_whose_fetch_ran_out_of_room_is_relisted() {
     // cut short, the fetch is.)
     let base = crate::directory_run::kept_bytes(&mailcraft_model::remote::RemoteContact::default());
     let mut room = crate::directory_run::ContactsRoom::sized(10_000, 4 * base + 100);
-    let Some(Ok((contacts, complete, retry, listing, _changed, _gone))) =
+    let Some(Ok((contacts, complete, retry, listing, _seen, _changed, _gone))) =
         crate::standin::block_on(run.read_public_contacts(&folder, &mut room, 1, &std::collections::HashMap::new(), false))
     else {
         panic!("the book wasn't read");

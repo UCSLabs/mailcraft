@@ -3590,8 +3590,16 @@ pub fn merge_events(mailbox: &mut Mailbox, download: &EventsDownload, offset_at:
     if exclusive {
         for name in download.gone.iter().take(MAX_OUTCOMES).map(|name| clean_key(name)).filter(|name| !name.is_empty()) {
             if !waiting.contains_key(&name) && !shapes.contains_key(&name) && !ruleless.contains(&name) {
-                let of_it =
-                    |event: &&std::sync::Arc<Event>| event.origin.account == account && (event.origin.id == name || event.origin.series == name);
+                // (A mirror's gone answer speaks for the mirror's row: the server's name space
+                // crosses the account's folders, and an ordinary event under the same name on
+                // another calendar is not the folder's to remove. The exclusive number only
+                // rules out a shared local number, not the account's other calendars (#1270
+                // review round 23).)
+                let of_it = |event: &&std::sync::Arc<Event>| {
+                    event.origin.account == account
+                        && (event.origin.id == name || event.origin.series == name)
+                        && (!public_row || event.calendar == calendar)
+                };
                 going.extend(mailbox.events.values().filter(of_it).map(|event| event.id));
             }
         }

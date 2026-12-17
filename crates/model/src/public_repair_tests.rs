@@ -3557,3 +3557,193 @@ fn a_shared_folder_number_goes_to_the_ordinary_book_behind_the_mirror() {
         "the dropped mirror leaves no Public row for a closing to delete by"
     );
 }
+
+/// An ordinary calendar parked on the last number in range puts the allocator exactly on the
+/// first out-of-range number — the picked mirror's damaged one. Unless the appointments that
+/// cannot follow the mirror reserve the number, the allocator hands it back to the mirror and
+/// the appointment of the mailbox's own rides the mirror again, and the pick's closing deletes
+/// it with the cache (#1270 review round 23).
+#[test]
+fn a_renumbered_mirror_does_not_take_back_the_number_its_own_appointments_still_name() {
+    use crate::{PublicFolder, PublicFolderKind};
+    let mut mb = Mailbox::default();
+    let mut ada = Account { id: 7, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() };
+    ada.opened_public.push(PublicFolder { id: "pf-holidays".into(), name: "Public Holidays".into(), kind: PublicFolderKind::Calendar });
+    mb.accounts.push(ada);
+    mb.calendars.push(Calendar { id: AT_RANGE, name: "Work".into(), ..Default::default() });
+    mb.calendars.push(Calendar {
+        id: JUST_BEYOND,
+        name: "Public Holidays".into(),
+        group: PUBLIC_GROUP.into(),
+        rights: Rights::Read,
+        origin: Origin { account: 7, id: "pf-holidays".into(), ..Default::default() },
+        ..Default::default()
+    });
+    let cached = mb
+        .add_event(Event { calendar: JUST_BEYOND, origin: Origin { account: 7, id: "e-cached".into(), ..Default::default() }, ..Default::default() })
+        .unwrap();
+    let local = mb.add_event(Event { calendar: JUST_BEYOND, title: "Birthday".into(), ..Default::default() }).unwrap();
+    mb.repair();
+    let mirror = mb.calendars.iter().find(|c| c.origin.account == 7 && c.origin.id == "pf-holidays").expect("the picked mirror is repaired").id;
+    assert_ne!(mirror, JUST_BEYOND, "the mirror does not take its damaged number back: {mirror}");
+    assert_eq!(mb.event(cached).expect("the cached appointment stands").calendar, mirror, "it follows the mirror its account names");
+    let kept = mb.event(local).expect("the local appointment stands");
+    assert_ne!(kept.calendar, mirror, "the appointment of the mailbox's own does not ride the mirror");
+    assert!(
+        mb.calendars.iter().find(|c| c.id == kept.calendar).is_some_and(|c| c.group != PUBLIC_GROUP),
+        "it lives on an ordinary calendar the pick's closing leaves alone"
+    );
+}
+
+/// Two picked mirrors of different accounts share a number, and an appointment naming a third
+/// account blocks the split without ever entering the recovery: it follows no mirror, yet both
+/// mirrors stand, so orphan recovery passes it by — and closing the last pick would delete it
+/// with them. Where no row under the number answers for the owner, the all-mirror recovery
+/// gives it a calendar of its own (#1270 review round 23).
+#[test]
+fn an_appointment_naming_a_stranger_account_is_recovered_off_the_shared_mirrors() {
+    use crate::{PublicFolder, PublicFolderKind};
+    let mut mb = Mailbox::default();
+    for (id, email) in [(7, "ada@example.org"), (8, "bob@example.org")] {
+        let mut a = Account { id, email: email.into(), kind: AccountKind::Exchange, ..Default::default() };
+        a.opened_public.push(PublicFolder { id: "pf-x".into(), name: "X".into(), kind: PublicFolderKind::Calendar });
+        mb.accounts.push(a);
+        mb.calendars.push(Calendar {
+            id: 46,
+            name: "X".into(),
+            group: PUBLIC_GROUP.into(),
+            rights: Rights::Read,
+            origin: Origin { account: id, id: "pf-x".into(), ..Default::default() },
+            ..Default::default()
+        });
+    }
+    let appt =
+        mb.add_event(Event { calendar: 46, origin: Origin { account: 9, id: "e-x".into(), ..Default::default() }, ..Default::default() }).unwrap();
+    mb.repair();
+    let held = mb.event(appt).expect("the appointment stands");
+    assert_ne!(held.calendar, 46, "it no longer rides a number both picks take with them");
+    let home = mb.calendars.iter().find(|c| c.id == held.calendar).expect("its calendar stands");
+    assert_ne!(home.group, PUBLIC_GROUP, "it lives on an ordinary row no closing empties: {:?}", home.group);
+}
+
+/// A picked public mirror of one account stands under a number an ordinary book of another
+/// account was saved under too: the ordinary row takes the number. The mirror has its pick to
+/// rebuild it; the ordinary book has nothing — kept, it would also leave that account's own
+/// contacts filed into a read-only mirror of somebody else's book (#1270 review round 23).
+#[test]
+fn an_ordinary_book_of_another_account_takes_the_number_behind_a_picked_mirror() {
+    use crate::contact_sync::{ContactFolder, FolderOwner};
+    use crate::{PublicFolder, PublicFolderKind};
+    let mut mb = Mailbox::default();
+    let ada = Account { id: 7, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() };
+    let mut bob = Account { id: 8, email: "bob@example.org".into(), kind: AccountKind::Exchange, ..Default::default() };
+    bob.opened_public.push(PublicFolder { id: "pf-book".into(), name: "Team".into(), kind: PublicFolderKind::Contacts });
+    mb.accounts.push(ada);
+    mb.accounts.push(bob);
+    // (Bob's mirror was saved first, so it holds the number when Ada's own book comes along.)
+    mb.contact_folders.push(ContactFolder { id: 46, account: 8, remote: "pf-book".into(), owner: FolderOwner::Public, ..Default::default() });
+    mb.contact_folders.push(ContactFolder { id: 46, account: 7, ..Default::default() });
+    let cached = mb.add_contact(Contact { folder: 46, origin: Origin { account: 8, id: "c-m1".into(), ..Default::default() }, ..Default::default() });
+    let own = mb.add_contact(Contact { folder: 46, origin: Origin { account: 7, id: "c-a1".into(), ..Default::default() }, ..Default::default() });
+    mb.repair();
+    let row = mb.contact_folders.iter().find(|f| f.id == 46).expect("one book stands under the number");
+    assert_ne!(row.owner, FolderOwner::Public, "the mirror gives the number up: its pick rebuilds it under a free one");
+    assert_eq!(row.account, 7, "the book standing under the number is Ada's own");
+    assert_eq!(mb.contact(own).expect("Ada's contact stands").folder, 46, "and her contacts stay filed in her own book");
+    assert!(mb.contact(cached).is_none(), "the mirror's cached row goes with its book, not into Ada's");
+    let bob = mb.accounts.iter().find(|a| a.id == 8).expect("Bob's account stands");
+    assert_eq!(bob.opened_public.len(), 1, "Bob's pick stands for the mirror to be read back");
+}
+
+/// The cross-account handover takes one of the incoming account's cap slots: an account already
+/// at the cap keeps its mirror — the ordinary row it drops there had no room to stand in
+/// anyway, and taking the number past the cap would let one book grow the cap through a
+/// mirror (#1270 review round 23).
+#[test]
+fn an_ordinary_book_beyond_its_cap_does_not_take_the_number_behind_a_picked_mirror() {
+    use crate::contact_sync::{ContactFolder, FolderOwner, MAX_CONTACT_FOLDERS};
+    use crate::{PublicFolder, PublicFolderKind};
+    let mut mb = Mailbox::default();
+    let ada = Account { id: 7, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() };
+    let mut bob = Account { id: 8, email: "bob@example.org".into(), kind: AccountKind::Exchange, ..Default::default() };
+    bob.opened_public.push(PublicFolder { id: "pf-book".into(), name: "Team".into(), kind: PublicFolderKind::Contacts });
+    mb.accounts.push(ada);
+    mb.accounts.push(bob);
+    mb.contact_folders.push(ContactFolder { id: 46, account: 8, remote: "pf-book".into(), owner: FolderOwner::Public, ..Default::default() });
+    for n in 0..MAX_CONTACT_FOLDERS {
+        mb.contact_folders.push(ContactFolder { id: 100 + n as Id, account: 7, ..Default::default() });
+    }
+    // (Ada's book under the mirror's number is one past her account's cap.)
+    mb.contact_folders.push(ContactFolder { id: 46, account: 7, ..Default::default() });
+    mb.repair();
+    let row = mb.contact_folders.iter().find(|f| f.id == 46).expect("one book stands under the number");
+    assert_eq!(row.owner, FolderOwner::Public, "Ada's cap is full: the mirror keeps the number");
+    assert_eq!(row.account, 8, "the mirror stands for its next refresh to be re-read under a free number");
+    assert_eq!(mb.contact_folders.iter().filter(|f| f.account == 7).count(), MAX_CONTACT_FOLDERS, "Ada's books hold their cap");
+}
+
+/// A queued edit the file saved under a number that stood for the account's own picked mirror
+/// must not become sendable because an ordinary row of that account takes the number in the
+/// repair: the note was queued for a book upload only ever reads, and its server id names a
+/// public item — sent, it would edit somebody else's contact book (#1270 review round 23).
+#[test]
+fn a_queued_edit_for_a_swapped_out_mirror_never_becomes_sendable() {
+    use crate::contact_sync::{ContactChange, ContactChangeKind, ContactField, ContactFolder, FolderOwner};
+    use crate::{PublicFolder, PublicFolderKind};
+    let mut mb = Mailbox::default();
+    let mut ada = Account { id: 7, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() };
+    ada.opened_public.push(PublicFolder { id: "pf-book".into(), name: "Team".into(), kind: PublicFolderKind::Contacts });
+    mb.accounts.push(ada);
+    mb.contact_folders.push(ContactFolder { id: 50, account: 7, remote: "pf-book".into(), owner: FolderOwner::Public, ..Default::default() });
+    mb.contact_folders.push(ContactFolder { id: 50, account: 7, ..Default::default() });
+    let base = Contact { folder: 50, origin: Origin { account: 7, id: "c-1".into(), ..Default::default() }, ..Default::default() };
+    let contact = mb.add_contact(base.clone());
+    mb.contact_changes.push(ContactChange {
+        account: 7,
+        kind: ContactChangeKind::Change,
+        contact,
+        folder: 50,
+        remote: "c-1".into(),
+        fields: [ContactField::DisplayName].into_iter().collect(),
+        base: Some(Box::new(base)),
+        ..Default::default()
+    });
+    mb.repair();
+    let row = mb.contact_folders.iter().find(|f| f.id == 50).expect("the ordinary book stands under the number");
+    assert_ne!(row.owner, FolderOwner::Public, "the ordinary book took the number");
+    assert!(mb.contact_changes.is_empty(), "a note queued for the read-only mirror is no edit to send, swapped book or not");
+    assert!(mb.contact(contact).is_some(), "the contact itself stands");
+}
+
+/// The same note saved while a stale mirror — its pick already gone — stood under the number:
+/// the cache repair drops that row, and an ordinary book of the same account survives under
+/// the number. The note was queued for the mirror upload only ever reads; kept, the ordinary
+/// row would make it a sendable edit of a server item the owner may not write (#1270 review
+/// round 23).
+#[test]
+fn a_queued_edit_under_a_stale_mirror_s_number_never_becomes_sendable() {
+    use crate::contact_sync::{ContactChange, ContactChangeKind, ContactField, ContactFolder, FolderOwner};
+    let mut mb = Mailbox::default();
+    // (Ada's pick of the public book is gone from the account: the mirror row is stale.)
+    let ada = Account { id: 7, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() };
+    mb.accounts.push(ada);
+    mb.contact_folders.push(ContactFolder { id: 50, account: 7, remote: "pf-book".into(), owner: FolderOwner::Public, ..Default::default() });
+    mb.contact_folders.push(ContactFolder { id: 50, account: 7, ..Default::default() });
+    let base = Contact { folder: 50, origin: Origin { account: 7, id: "c-1".into(), ..Default::default() }, ..Default::default() };
+    let contact = mb.add_contact(base.clone());
+    mb.contact_changes.push(ContactChange {
+        account: 7,
+        kind: ContactChangeKind::Change,
+        contact,
+        folder: 50,
+        remote: "c-1".into(),
+        fields: [ContactField::DisplayName].into_iter().collect(),
+        base: Some(Box::new(base)),
+        ..Default::default()
+    });
+    mb.repair();
+    let row = mb.contact_folders.iter().find(|f| f.id == 50).expect("the ordinary book stands under the number");
+    assert_ne!(row.owner, FolderOwner::Public, "the stale mirror is gone and the ordinary book stands");
+    assert!(mb.contact_changes.is_empty(), "a note queued for the stale mirror is no edit to send, surviving book or not");
+    assert!(mb.contact(contact).is_some(), "the contact itself stands in the ordinary book");
+}

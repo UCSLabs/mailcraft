@@ -5619,6 +5619,9 @@ impl Session {
         // that path, and a step the run refuses after that point would leave the restored
         // mailbox without the file it saves back to (#1270 review round 22).)
         let path = self.path.clone();
+        // (And so does the dirty flag: a mailbox swap clears it with the mailbox, and the
+        // restored one may well hold unsaved changes (#1270 review round 23).)
+        let dirty = self.dirty;
         let list_before = self.list_of();
         // The counts as they stand before the command: only those are carried through read marks
         // alone ([`Session::keep_through_read_marks`]). Counts the command builds as it runs
@@ -5819,6 +5822,7 @@ impl Session {
                 // to the mailbox that stands stays keyed to it (#1270 review).)
                 self.openings = openings;
                 self.path = path;
+                self.dirty = dirty;
                 if let Some((history, redo, step)) = stacks {
                     self.put_back_step(id == "edit.redo", history, redo, step);
                 }

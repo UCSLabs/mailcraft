@@ -4840,13 +4840,16 @@ impl Mailbox {
     /// contacts and events a run brought. They are read-only mirrors of the server: kept on,
     /// they would sit as local copies of what only the server owns, in a book nobody can close
     /// (#1270 review). Picking the folder again reads it all back.
+    /// Answers beside the words what was fixed: the numbers the stale address books stood
+    /// under, and whose — the folder repair hands such a number to an ordinary book, and notes
+    /// queued under it were queued for the read-only mirror (#1270 review round 23).
     fn repair_public_caches(
         &mut self,
         account_renamed: &HashMap<Id, Id>,
         left_at_old: &HashSet<(Id, Id, String)>,
         kept_apart: (&HashSet<Id>, &HashSet<Id>),
         left_at_old_items: (&HashSet<Id>, &HashSet<Id>),
-    ) -> Vec<String> {
+    ) -> (Vec<String>, Vec<(Id, Id)>) {
         use crate::contact_sync::FolderOwner;
         let (kept_events, kept_contacts) = kept_apart;
         let (at_old_events, at_old_contacts) = left_at_old_items;
@@ -5084,14 +5087,15 @@ impl Mailbox {
         if made_read > 0 {
             fixed.push("public folder calendars set to read".into());
         }
-        fixed
+        (fixed, gone)
     }
 
     /// Contacts folders and their changes as a file may have them, put right (#1917): a file
     /// from before folders were kept has its accounts' contacts in each account's main folder;
     /// folders of accounts that are gone, or beyond the cap, go (their contacts are kept on
-    /// this computer); changes beyond the cap go, said.
-    fn repair_contact_folders(&mut self, renumber: (&HashMap<Id, Id>, &HashSet<Id>, &HashSet<Id>)) -> Vec<String> {
+    /// this computer); changes beyond the cap go, said. `stale_books` are the numbers the
+    /// public address books the cache repair just dropped stood under, and whose.
+    fn repair_contact_folders(&mut self, renumber: (&HashMap<Id, Id>, &HashSet<Id>, &HashSet<Id>), stale_books: &[(Id, Id)]) -> Vec<String> {
         use crate::contact_sync::{MAX_CONTACT_CHANGES, MAX_CONTACT_FOLDERS};
         let (account_renamed, kept_apart_contacts, at_old_contacts) = renumber;
         // (The owner a contact names, at the stage the book rows name theirs: a contact the
@@ -5122,6 +5126,11 @@ impl Mailbox {
         // of two accounts sharing a number still leave each contact's mirror to one account
         // (#1270 review round 20).)
         let mut dropped_plain: HashMap<Id, HashSet<Id>> = HashMap::new();
+        // (Numbers that stood under a public book at some point of this repair, and whose: a
+        // change queued for one was queued for a book upload only ever reads — kept notes must
+        // not become sendable because an ordinary row later takes the number (#1270 review
+        // round 23).)
+        let mut public_held: HashSet<(Id, Id)> = stale_books.iter().copied().collect();
         // (Only the folders that can be kept count towards an account's cap; each is cut to size
         // as one from a server is.)
         for f in before {
@@ -5137,33 +5146,48 @@ impl Mailbox {
                 }
                 _ => {
                     // (An ordinary book saved under a number a picked public mirror was saved
-                    // under first: the ordinary row takes the number. Ownership cannot tell the
-                    // two books' contacts apart, and closing the pick deletes by the Public row
-                    // — kept, it would take the ordinary book's contacts with the mirror's
-                    // cache. The pick stands, so the next refresh rebuilds the mirror under a
-                    // free number (#1270 review round 22).)
+                    // under first: the ordinary row takes the number, its own account's or
+                    // another's. Ownership cannot tell the two books' contacts apart, and
+                    // closing the pick deletes by the Public row — kept, it would take the
+                    // ordinary book's contacts with the mirror's cache. The pick stands, so the
+                    // next refresh rebuilds the mirror under a free number; an ordinary book
+                    // lost here has nothing to rebuild it. Across accounts the row is one more
+                    // book for its own account: it takes a number only while that account has
+                    // room in its cap, and the dropped mirror hands its slot back (#1270 review
+                    // rounds 22 and 23).)
                     if id != 0
                         && id <= MAX_ID
                         && accounts.contains(&f.account)
                         && f.owner != crate::contact_sync::FolderOwner::Public
                         && kept_at.get(&id).is_some_and(|at| {
                             let kept = &self.contact_folders[*at];
-                            kept.owner == crate::contact_sync::FolderOwner::Public
-                                && kept.account == f.account
-                                && shown.contains(&(kept.account, kept.remote.clone()))
+                            kept.owner == crate::contact_sync::FolderOwner::Public && shown.contains(&(kept.account, kept.remote.clone()))
                         })
                         && let Some(swap_in) = f.clone().tidied()
                     {
                         let at = kept_at[&id];
-                        let kept = std::mem::replace(&mut self.contact_folders[at], swap_in);
-                        dropped_mirrors.insert(id);
-                        mirror_accts.entry(id).or_default().insert(kept.account);
-                        changed = true;
-                        continue;
+                        let own_account = self.contact_folders[at].account == f.account;
+                        if own_account || per.get(&f.account).is_none_or(|n| *n < MAX_CONTACT_FOLDERS) {
+                            let kept = std::mem::replace(&mut self.contact_folders[at], swap_in);
+                            if let Some(n) = per.get_mut(&kept.account) {
+                                *n = n.saturating_sub(1);
+                            }
+                            *per.entry(f.account).or_default() += 1;
+                            public_held.insert((id, kept.account));
+                            dropped_mirrors.insert(id);
+                            mirror_accts.entry(id).or_default().insert(kept.account);
+                            changed = true;
+                            continue;
+                        }
                     }
                     changed = true;
                     if !dropped_ids.insert(id) {
                         shared_ids.insert(id);
+                    }
+                    // (A public row's number is marked as one a queued note could only have been
+                    // queued for a read-only book, shown pick or not (#1270 review round 23).)
+                    if id != 0 && f.owner == crate::contact_sync::FolderOwner::Public {
+                        public_held.insert((id, f.account));
                     }
                     // (Id 0 excepted: it is the folder of the contacts kept on this computer, and
                     // no dropped row — public or not — may empty it (#1365 review).)
@@ -5292,7 +5316,11 @@ impl Mailbox {
                 ContactChangeKind::Change => here && !c.remote.is_empty() && c.base.is_some() && !c.fields.is_empty(),
                 ContactChangeKind::Delete => !here && !c.remote.is_empty() && c.base.is_some(),
             };
-            whole && accounts.contains(&c.account) && owner.get(&c.folder) == Some(&c.account) && !public_books.contains(&c.folder)
+            whole
+                && accounts.contains(&c.account)
+                && owner.get(&c.folder) == Some(&c.account)
+                && !public_books.contains(&c.folder)
+                && !public_held.contains(&(c.folder, c.account))
         });
         if self.contact_changes.len() != before {
             fixed.push(format!("{} contact change(s) that couldn't be sent dropped", before - self.contact_changes.len()));
@@ -7116,13 +7144,35 @@ impl Mailbox {
             .iter()
             .flat_map(|a| a.opened_public.iter().filter(|o| o.kind == crate::PublicFolderKind::Calendar).map(move |p| (a.id, p.id.clone())))
             .collect();
+        // (A picked mirror's damaged number that appointments not following it still name:
+        // handing that number out again — even to the mirror itself — would leave those
+        // appointments riding the mirror, and the pick's closing would delete them with it.
+        // Reserved, the number ends up on no calendar, and the orphan pass moves what names it
+        // to one of the mailbox's own (#1270 review round 23).)
+        let unmatched_old: HashSet<Id> = self
+            .calendars
+            .iter()
+            .filter(|c| {
+                c.id != 0
+                    && !sane(&c.id)
+                    && c.group == crate::PUBLIC_GROUP
+                    && c.origin.account != 0
+                    && picked_calendars.contains(&(c.origin.account, c.origin.id.clone()))
+                    && self.events.values().any(|e| e.calendar == c.id && e.origin.account != c.origin.account)
+            })
+            .map(|c| c.id)
+            .collect();
         for c in &mut self.calendars {
             if c.id == 0 || !sane(&c.id) {
                 let old = c.id;
                 // (Never a number two calendars shared, and never one an orphan appointment
                 // still names: events naming it would be bound to this calendar instead of
                 // being kept as orphans (#1270, #1365 review).)
-                while self.next_id < Id::MAX && (bad_of.get(&self.next_id).is_some_and(|n| *n > 1) || orphan_refs.contains(&self.next_id)) {
+                while self.next_id < Id::MAX
+                    && (bad_of.get(&self.next_id).is_some_and(|n| *n > 1)
+                        || orphan_refs.contains(&self.next_id)
+                        || unmatched_old.contains(&self.next_id))
+                {
                     self.next_id = self.next_id.saturating_add(1);
                 }
                 c.id = self.next_id;
@@ -7570,7 +7620,13 @@ impl Mailbox {
                 if let Some(owner) = owner {
                     owners.entry(e.calendar).or_default().push(owner);
                 }
-                if owner.is_none_or(|owner| owner == 0) {
+                // (An owner no row under the number belongs to rides none of them either: it
+                // blocks the split yet waits on a row that closes with its pick. Unresolved,
+                // the mailbox's own, or an owner matching no row — the all-mirror recovery
+                // gives it a calendar of its own (#1270 review round 23).)
+                let follows_a_row = owner
+                    .is_some_and(|owner| owner != 0 && places.get(&e.calendar).is_some_and(|rows| rows.iter().any(|(_, account)| *account == owner)));
+                if !follows_a_row {
                     unsettled.entry(e.calendar).or_default().push(e.id);
                 }
             }
@@ -7983,12 +8039,13 @@ impl Mailbox {
         // (After the picks are clamped with their accounts above, and before the orphaning below:
         // a stale public calendar's events leave with it, they are not first moved to a calendar
         // of the mailbox's own and left there (#1270 review).)
-        fixed.extend(self.repair_public_caches(
+        let (cache_fixed, stale_books) = self.repair_public_caches(
             &account_renamed,
             &left_at_old,
             (&kept_apart_events, &kept_apart_contacts),
             (&left_at_old_events, &left_at_old_contacts),
-        ));
+        );
+        fixed.extend(cache_fixed);
         let known: HashSet<Id> = self.calendars.iter().map(|c| c.id).collect();
         if (self.calendars.is_empty() && !self.events.is_empty()) || self.events.values().any(|e| !known.contains(&e.calendar)) {
             // (Orphans go to a calendar of the mailbox's own, made when there is none: never to one
@@ -8017,7 +8074,7 @@ impl Mailbox {
         self.next_id = self.next_id.max(1);
         // Again once the accounts' ids are put right: one of them may have been taken twice.
         self.repair_default_account(&mut fixed);
-        fixed.extend(self.repair_contact_folders((&account_renamed, &kept_apart_contacts, &left_at_old_contacts)));
+        fixed.extend(self.repair_contact_folders((&account_renamed, &kept_apart_contacts, &left_at_old_contacts), &stale_books));
         fixed
     }
 

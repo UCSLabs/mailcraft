@@ -706,7 +706,7 @@ impl<E: HttpExchange> Run<'_, E> {
                     // nothing away.)
                     let left = books_left;
                     books_left = books_left.saturating_sub(1);
-                    let (contacts, complete, retry, _listing, _changed, gone) =
+                    let (contacts, complete, retry, _listing, _seen, _changed, gone) =
                         match self.read_public_contacts(&folder, room, left, &std::collections::HashMap::new(), false).await {
                             Ok(read) => read,
                             Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
@@ -715,7 +715,7 @@ impl<E: HttpExchange> Run<'_, E> {
                                     "Couldn't read an address book in the public folders: it may be gone, or not shared with you any more".to_owned(),
                                 );
                                 unread.push(picked.id.clone());
-                                (Vec::new(), false, false, None, Vec::new(), Vec::new())
+                                (Vec::new(), false, false, None, Default::default(), Vec::new(), Vec::new())
                             }
                         };
                     if retry {
@@ -855,7 +855,7 @@ impl<E: HttpExchange> Run<'_, E> {
                     // (The earlier reads' contacts stand as they were; the book isn't whole.)
                     Err(_) => continue,
                 };
-                let (contacts, complete, retry, listing, changed, gone) = more;
+                let (contacts, complete, retry, listing, seen, changed, gone) = more;
                 if let Some(book) = out
                     .contacts
                     .iter_mut()
@@ -873,13 +873,15 @@ impl<E: HttpExchange> Run<'_, E> {
                             stays
                         });
                     }
-                    // (A contact a retry lists again — in a finished listing or among the
+                    // (A contact a retry lists again — in a listing of any width or among the
                     // contacts it fetched — contradicts an earlier read's removal evidence: the
                     // row said the server no longer had it, the retry's listing now carries it,
-                    // even if this round can't fetch its fields. Its cached copy stands unless a
-                    // read confirms it missing once more, and the unreadable one keeps the book
-                    // from calling itself whole (#1270 review round 22).)
-                    book.gone.retain(|g| listing.as_ref().is_none_or(|l| !l.contains(g.as_str())) && !contacts.iter().any(|c| c.id == *g));
+                    // even if this round can't fetch its fields. A partial listing can't prove
+                    // absence but still proves presence; an explicit removal word from this
+                    // fetch, added below, takes precedence. Its cached copy stands unless a read
+                    // confirms it missing once more, and the unreadable one keeps the book from
+                    // calling itself whole (#1270 review rounds 22 and 23).)
+                    book.gone.retain(|g| !seen.contains(g.as_str()) && !contacts.iter().any(|c| c.id == *g));
                     // (A contact the server's own row said it no longer has, even where a later
                     // batch left a hole: it leaves the held copies too — the merge lets no
                     // contact the download itself carries answer for its own removal
@@ -1004,7 +1006,15 @@ impl<E: HttpExchange> Run<'_, E> {
                 .unwrap_or_default();
             self.route = self.routes.get(&picked.id).cloned();
             match self.read_public_contacts(&folder, room, 1, &seen, true).await {
-                Ok((_, _, _, listing, _, _)) => {
+                Ok((_, _, _, listing, observed, _, _)) => {
+                    // (The same positive word as in the retry rounds: a contact this listing
+                    // carries contradicts an earlier read's removal evidence, whole walk or
+                    // not — an engine merge of an earlier round may already have recorded the
+                    // removal, and this pass is the server's newer word (#1270 review
+                    // round 23).)
+                    if let Some(held) = out.contacts.iter_mut().find(|d| book(d)) {
+                        held.gone.retain(|g| !observed.contains(g.as_str()));
+                    }
                     if let (Some(listing), Some(held)) = (listing, out.contacts.iter_mut().find(|d| book(d))) {
                         // (The deletion credit: a contact a whole listing no longer names is
                         // gone from the server, and its room is there for the rounds below.)
@@ -1033,13 +1043,15 @@ impl<E: HttpExchange> Run<'_, E> {
     /// cut by the room, and neither the listing nor a read came back with a hole. The fourth is
     /// the whole listing as it stands now — every id the book listed, `seen` included — but only
     /// when the walk reached its end over a listing without junk; the merge of a second pass
-    /// drops what a complete listing no longer holds (#1270 review).
+    /// drops what a complete listing no longer holds (#1270 review). The fifth is every id the
+    /// walk carried, partial listing included: what it names stands on the server, which a
+    /// second pass may contradict an earlier read's removal word with (#1270 review round 23).
     /// `reconcile` reads the listing only: no contact is asked for and no share cut stops the
     /// walk, so a book that already holds contacts can learn what the server deleted since —
     /// the pass that hands room back when the run's room stands spent (#1270 review).
-    /// The sixth answer names every contact the server's own row said it no longer has, even
-    /// when a later batch left a hole: the caller names those gone and keeps the contacts that
-    /// stand (#1270 review round 21).
+    /// The sixth answer carries the contacts to read again, and the seventh names every contact
+    /// the server's own row said it no longer has, even when a later batch left a hole: the
+    /// caller names those gone and keeps the contacts that stand (#1270 review round 21).
     async fn read_public_contacts(
         &mut self,
         folder: &FolderInfo,
@@ -1048,7 +1060,15 @@ impl<E: HttpExchange> Run<'_, E> {
         seen: &std::collections::HashMap<String, String>,
         reconcile: bool,
     ) -> Result<
-        (Vec<mailcraft_model::remote::RemoteContact>, bool, bool, Option<std::collections::HashSet<String>>, Vec<(String, String)>, Vec<String>),
+        (
+            Vec<mailcraft_model::remote::RemoteContact>,
+            bool,
+            bool,
+            Option<std::collections::HashSet<String>>,
+            std::collections::HashSet<String>,
+            Vec<(String, String)>,
+            Vec<String>,
+        ),
         Asked,
     > {
         // (This book's share of what the run may still keep: a book that fills its share is read
@@ -1257,8 +1277,11 @@ impl<E: HttpExchange> Run<'_, E> {
         let retry = !complete && !junk && !hole && (stopped_early || out_of_room);
         // (The listing only says what the book holds when the walk saw it to the end and the
         // server left no unreadable entry in it — the same ground `complete` stands on.)
-        let listing = (listed && !junk).then_some(all_ids);
-        Ok((contacts, complete, retry, listing, changed, missing))
+        // (A walk short of that still names every contact it carried: a partial listing can't
+        // prove absence, but it can prove presence, and that word travels apart from the
+        // complete inventory (#1270 review round 23).)
+        let listing = (listed && !junk).then(|| all_ids.clone());
+        Ok((contacts, complete, retry, listing, all_ids, changed, missing))
     }
 }
 

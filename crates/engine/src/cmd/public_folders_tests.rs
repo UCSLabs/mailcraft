@@ -3286,12 +3286,13 @@ fn closing_a_public_book_rehomes_a_foreign_contact() {
 }
 
 /// Close after a repair over a file that held two folders under one local id: Ada's picked public
-/// book and Bob's own contacts folder. The repair keeps the picked book's row and drops the
-/// second one; closing the book then still takes only what is the book's: the contact naming Bob
-/// is not a row of Ada's book and goes to Bob's main contacts folder, while the book's own and
-/// the unmarked one — the repair left no other claim on the number — leave with it (#1365 review).
+/// book and Bob's own contacts folder. The repair hands the number to the ordinary row — the
+/// mirror has its pick to rebuild it, the ordinary book nothing — and the mirror's cached rows
+/// go with it; closing the pick afterwards finds no row of its own and takes nothing from the
+/// book that stands under the number now: not Bob's contact, and not the unmarked one either,
+/// which a standing book claims whatever number it wears (#1365 review, #1270 review round 23).
 #[test]
-fn closing_a_repaired_book_rehomes_the_foreign_contact_after_an_id_collision() {
+fn closing_a_repaired_book_leaves_the_ordinary_book_that_took_its_number() {
     use mailcraft_model::Contact;
     use mailcraft_model::contact_sync::{ContactFolder, FolderOwner};
     let (mut s, account) = session();
@@ -3314,18 +3315,21 @@ fn closing_a_repaired_book_rehomes_the_foreign_contact_after_an_id_collision() {
         ..Default::default()
     });
     let unmarked = s.mailbox.add_contact(Contact { folder: 60, ..Default::default() });
-    // (The repair first: ids are unique, so it keeps the picked book's row and drops the second
-    // row of the shared id; the close runs on what that left.)
+    // (The repair first: the shared number goes to the ordinary book — the mirror rebuilds from
+    // its standing pick and the ordinary book has nothing to rebuild it — with the mirror's
+    // cached rows; the close runs on what that left.)
     s.mailbox.repair();
+    let row = s.mailbox.contact_folders.iter().find(|f| f.id == 60).expect("one book stands under the number");
+    assert_ne!(row.owner, FolderOwner::Public, "the ordinary book took the number from the mirror");
+    assert_eq!(row.account, other, "the book standing under the number is Bob's own");
     crate::cmd::public_folders::forget(&mut s.mailbox, account, "pf-book").unwrap();
-    assert!(s.mailbox.contact(own).is_none(), "the book's own contact goes");
-    assert!(s.mailbox.contact(unmarked).is_none(), "and the unmarked one, whose folder link the repair left unambiguous");
-    let main = s.mailbox.ensure_main_contact_folder(other).unwrap();
-    let kept = s.mailbox.contact(foreign).expect("Bob's contact is not a row of Ada's book, even under a colliding id");
-    assert_eq!(kept.folder, main, "it lives in Bob's own contacts folder now");
+    assert!(s.mailbox.contact(own).is_none(), "the mirror's cached row went with its book in the repair");
+    assert!(s.mailbox.contact(unmarked).is_some(), "the unmarked one stands where a standing book claims it");
+    let kept = s.mailbox.contact(foreign).expect("Bob's contact stands in his own book, not a row of Ada's");
+    assert_eq!(kept.folder, 60, "it never left Bob's book");
     assert!(
         s.mailbox.contact_folders.iter().all(|f| !(f.account == account && f.owner == FolderOwner::Public && f.remote == "pf-book")),
-        "the book's row is the one that went"
+        "the mirror's row is the one that went"
     );
 }
 
@@ -4366,6 +4370,27 @@ fn a_refused_file_open_keeps_the_file_the_mailbox_saves_back_to() {
     s.agent = Some(crate::agent::Class::ALL.to_vec());
     assert!(s.run("file.open", &json!({"name": "older.mailcraft", "data": data})).is_err(), "the owner's held contact refuses the swap");
     assert_eq!(s.path.as_deref(), Some(std::path::Path::new("mailbox.mailcraft")), "the refused open leaves the save path where it was");
+}
+
+/// The mailbox swap clears the dirty flag with the mailbox; a refusal brings the old mailbox
+/// back with its unsaved changes, and they have to stay marked unsaved — else the host believes
+/// the file holds them and a later server cleanup could drop what was never written
+/// (#1270 review round 23).
+#[test]
+fn a_refused_file_open_keeps_unsaved_changes_marked_unsaved() {
+    let (mut s, _) = session();
+    s.path = Some("mailbox.mailcraft".into());
+    let contact = s.mailbox.add_contact(mailcraft_model::Contact::default());
+    let mut without = s.mailbox.clone();
+    let _ = without.remove_contact(contact);
+    let data = mailcraft_charset::base64::STANDARD.encode(crate::io::write_mailbox(&without).unwrap());
+    s.dirty = true;
+    s.owner_changing = vec![contact];
+    s.agent = Some(crate::agent::Class::ALL.to_vec());
+    assert!(!s.file_is_current(), "the held changes leave the file behind");
+    assert!(s.run("file.open", &json!({"name": "older.mailcraft", "data": data})).is_err(), "the owner's held contact refuses the swap");
+    assert!(!s.file_is_current(), "the restored mailbox still says its changes are unsaved");
+    assert!(s.dirty, "and the flag itself goes back with the mailbox");
 }
 
 /// A list that claims an unshown public folder is the main calendar before its real main

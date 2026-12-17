@@ -1549,6 +1549,60 @@ fn a_gone_answer_asked_under_a_shared_number_removes_nothing() {
     assert!(!s.mailbox.events.values().any(|e| e.origin.id == "s-work"), "an exclusive number is answered for as before");
 }
 
+/// A picked mirror's gone answer speaks for the mirror's own row: an ordinary event of the same
+/// account that the server happens to call by the same name stands on its own calendar and is
+/// not the mirror's to remove — the exclusive number only says no other row shares the mirror's
+/// local number, nothing about events on the account's other calendars (#1270 review round 23).
+#[test]
+fn a_public_gone_sweep_leaves_an_ordinary_event_under_the_same_server_name() {
+    let (mut s, account) = session();
+    s.clock.now = Some(NOW);
+    s.mailbox.account_mut(account).unwrap().opened_public =
+        vec![mailcraft_model::PublicFolder { id: "pf-x".into(), name: "Team".into(), kind: mailcraft_model::PublicFolderKind::Calendar }];
+    s.mailbox.calendars.push(mailcraft_model::Calendar {
+        id: 60,
+        name: "Work".into(),
+        rights: Rights::Edit,
+        origin: mailcraft_model::Origin { account, id: "cal-own".into(), ..Default::default() },
+        ..Default::default()
+    });
+    s.mailbox.calendars.push(mailcraft_model::Calendar {
+        id: 61,
+        name: "Team".into(),
+        group: mailcraft_model::PUBLIC_GROUP.into(),
+        rights: Rights::Read,
+        origin: mailcraft_model::Origin { account, id: "pf-x".into(), ..Default::default() },
+        ..Default::default()
+    });
+    let series = |id: mailcraft_model::Id, calendar: mailcraft_model::Id| {
+        std::sync::Arc::new(mailcraft_model::Event {
+            id,
+            calendar,
+            start: mailcraft_time::DateTime::from_timestamp(NOW, 0),
+            end: mailcraft_time::DateTime::from_timestamp(NOW + 900, 0),
+            origin: mailcraft_model::Origin { account, id: "s-x".into(), ..Default::default() },
+            recurrence: Some(mailcraft_model::Recurrence { freq: mailcraft_model::Freq::Daily, interval: 1, ..Default::default() }),
+            ..Default::default()
+        })
+    };
+    s.mailbox.events.insert(900, series(900, 60));
+    s.mailbox.events.insert(901, series(901, 61));
+    let download = EventsDownload {
+        account,
+        email: ME.into(),
+        calendar: "pf-x".into(),
+        group: mailcraft_model::PUBLIC_GROUP.into(),
+        from: NOW - DAY,
+        to: NOW + DAY,
+        complete: false,
+        gone: vec!["s-x".into()],
+        ..Default::default()
+    };
+    crate::cmd::remote::take_in_events(&mut s, &download).unwrap();
+    assert!(!s.mailbox.events.values().any(|e| e.calendar == 61), "the mirror's own series under the gone name goes");
+    assert!(s.mailbox.events.values().any(|e| e.calendar == 60), "the ordinary calendar's same-named series is the mirror's answer's reach");
+}
+
 /// The server padded the id it reports for a folder: `" pf-x "` is the picked folder `"pf-x"`.
 /// A descriptor and a download under the padded id belong to that pick's mirror, and their days
 /// are taken in; comparing the raw text would pass them by and leave the mirror's days stale
