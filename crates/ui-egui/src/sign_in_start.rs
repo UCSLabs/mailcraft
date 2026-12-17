@@ -128,7 +128,7 @@ impl MailApp {
     /// Something in the window waits for the owner (a sign-in, a question, an error to read, an
     /// agent's request to answer, a mailbox that opened with trouble and waits for Continue): a
     /// window hidden in the tray comes back for it rather than keep it waiting out of sight
-    /// (Send/Receive doesn't start by itself while a question is open).
+    /// (Send/Receive doesn't start by itself while a dialog is open).
     pub fn waits_for_owner(&self) -> bool {
         self.dialog.is_some() || !self.asking.is_empty() || self.opening.as_ref().is_some_and(crate::opening::Opening::holds)
     }

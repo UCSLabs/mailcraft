@@ -139,6 +139,14 @@ fn gate(app: &mut MailApp, req: &ControlRequest, id: &str, mut params: Value, al
         let people = crate::windows::event_window_people(app, &params);
         params["attendees"] = json!(people);
     }
+    // A toggle of the start at sign-in is asked about as the change it is now: the owner's Yes
+    // never turns it the other way after another window changed the list meanwhile.
+    if id == "ui.startAtLogin"
+        && params.get("value").is_none_or(Value::is_null)
+        && let (Some(Ok(state)), Some(map)) = (app.services.sign_in_start.as_ref().map(|host| host.read()), params.as_object_mut())
+    {
+        map.insert("value".into(), json!(state != crate::sign_in_start::SignInStart::On));
+    }
     let params = as_the_window_has_it(app, id, params);
     if let Some(why) = overwrites(app, id, &params) {
         return err(why);

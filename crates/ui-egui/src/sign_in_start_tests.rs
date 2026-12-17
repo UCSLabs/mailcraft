@@ -214,3 +214,17 @@ fn an_agents_question_brings_a_hidden_window_back() {
     assert!(app.waits_for_owner());
     assert_eq!(list.borrow().writes, 0);
 }
+
+#[test]
+fn an_agents_toggle_is_the_change_it_was_asked_about() {
+    let list = Rc::new(RefCell::new(List { state: Some(SignInStart::On), ..List::default() }));
+    let mut app = app_with(&list);
+    let (req, _rx) = crate::control::ControlRequest::new("engine.execute", json!({"command": "ui.startAtLogin", "params": {}}));
+    let out = crate::control::handle(&mut app, &egui::Context::default(), &req.from_agent(Vec::new()));
+    assert!(matches!(out, crate::control::Outcome::Pending));
+    assert_eq!(app.asking.front().unwrap().params["value"], false, "asked as turning it off");
+    // Another window turns it off meanwhile: the owner's Yes doesn't turn it back on.
+    list.borrow_mut().state = Some(SignInStart::Off);
+    crate::agent_gate::answer(&mut app, true);
+    assert_eq!(list.borrow().state, Some(SignInStart::Off));
+}
