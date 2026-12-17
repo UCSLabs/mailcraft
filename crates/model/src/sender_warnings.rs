@@ -188,6 +188,16 @@ pub fn dismissed(warnings: &[Warning], dismissed: &[String]) -> bool {
     banner_level(warnings).is_some() && warnings.iter().all(|w| dismissed.iter().any(|k| k == w.kind()))
 }
 
+/// Whether the owner may answer `warnings` with "It's them" (#2959), adding the sender's address
+/// to the contact whose name it carries: the name of someone they know, on an address none of
+/// theirs ([`NameReason::KnownName`]), is all the banner warns of. Never beside anything else
+/// (a failed check, of any policy; a lookalike domain; a brand; a link that goes somewhere else):
+/// those say the address itself may not be what it seems. The External tag is no warning.
+pub fn known_name_alone(warnings: &[Warning]) -> bool {
+    let known = |w: &Warning| matches!(w, Warning::NameHidesAddress { reason: NameReason::KnownName, .. });
+    warnings.iter().any(known) && warnings.iter().filter(|w| w.level() > Level::Tag).all(known)
+}
+
 /// What the warnings are measured against. Built by [`FactsBuilder`].
 #[derive(Clone, Debug, Default)]
 pub struct Facts {

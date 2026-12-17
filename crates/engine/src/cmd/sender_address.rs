@@ -1,0 +1,84 @@
+// SPDX-FileCopyrightText: MailCraft contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+//! "It's them" (#2959): the owner's answer to a sender warning that a message carries the name
+//! of someone they know on an address that isn't one of theirs
+//! ([`NameReason::KnownName`](mailcraft_model::sender_warnings::NameReason::KnownName)). The
+//! sender's address joins the addresses of the contact the name came from, so that later mail
+//! from it is that person's and is not warned of; an undo takes it away again.
+//!
+//! It decides whom MailCraft trusts, so it is the owner's own word: never an agent's, asked or
+//! not (`agent::NEVER`), and refused here too while an agent's command runs. It is offered only
+//! where the name is all the banner warns of
+//! ([`known_name_alone`](mailcraft_model::sender_warnings::known_name_alone)): never for the
+//! owner's own name, nor for a message whose server says its checks failed, whose domain looks
+//! like a known one, or that has any other warning or caution.
+
+use mailcraft_model::sender_warnings::{address_key, known_name_alone, name_key};
+use mailcraft_model::{Id, Labeled, Message};
+use serde_json::{Value, json};
+
+use super::{bad, contacts_remote, fail, needs_message};
+use crate::{CmdError, CmdResult, CommandSpec, Session, p};
+
+/// The most addresses a contact is given this way: as many as an edit of the contact keeps.
+const MAX_EMAILS: usize = 100;
+
+pub fn specs() -> Vec<CommandSpec> {
+    vec![
+        CommandSpec::new("people.addSenderAddress", "Add Sender's Address to Contact", "Reading Pane", add)
+            .params(r#"{"id"?: number (a message; default: the one being read), "contact"?: number (the contact whose name it carries, when more than one goes by that name)} — the owner's answer to a message warned of as carrying the name of someone they know on an address that isn't one of theirs (#2959): that it is them. The sender's address joins the contact's addresses, so that later mail from it is not warned of; undoable. Refused when that warning isn't all the message is warned of (a failed check, a lookalike domain, a link that goes somewhere else…), for the owner's own name, and for a contacts folder that can only be read. Answers {"contact", "address"}. Never for an agent"#)
+            .selection(needs_message),
+    ]
+}
+
+/// The contact the sender of `m` would be added to: the one whose name `m` carries, or of
+/// several, `contact`. Refused, with the reason, when the owner may not answer `m`'s warnings
+/// with "It's them" ([`known_name_alone`]) or no contact can take the address.
+pub fn contact_for(s: &mut Session, m: &Message, contact: Option<Id>) -> Result<Id, CmdError> {
+    if !known_name_alone(&s.sender_warnings(m, true)) {
+        return Err(fail("this message isn't warned of only for carrying the name of someone you know on another address"));
+    }
+    if address_key(&m.from.email).is_none() {
+        return Err(fail("the sender has no usable e-mail address"));
+    }
+    let key = name_key(&m.from.name).ok_or_else(|| fail("the sender's name is nobody's in your contacts"))?;
+    // As the warning found the name: a contact's name, on a contact with an address.
+    let named: Vec<Id> = s
+        .mailbox
+        .contacts
+        .values()
+        .filter(|c| c.emails.iter().any(|e| address_key(&e.value).is_some()) && name_key(&c.name()).as_deref() == Some(key.as_str()))
+        .map(|c| c.id)
+        .collect();
+    let id = match (contact, named.as_slice()) {
+        (Some(id), _) if named.contains(&id) => id,
+        (Some(_), _) => return Err(fail("that contact doesn't go by the sender's name")),
+        (None, [one]) => *one,
+        (None, []) => return Err(fail("the sender's name is nobody's in your contacts")),
+        (None, _) => return Err(bad("more than one contact goes by the sender's name: name one with `contact`")),
+    };
+    let c = s.mailbox.contact(id).ok_or_else(|| fail("the contact is gone"))?;
+    contacts_remote::changeable(&s.mailbox, c)?;
+    if c.emails.len() >= MAX_EMAILS {
+        return Err(fail("the contact has as many e-mail addresses as it can hold"));
+    }
+    Ok(id)
+}
+
+fn add(s: &mut Session, v: &Value) -> CmdResult {
+    // (Before anything is read: an agent is refused this whatever it names.)
+    if s.agent.is_some() {
+        return Err(fail("only the owner says that an address is someone's, in the window"));
+    }
+    let id = p::message_strict(v)?.or(s.reading()).ok_or_else(|| fail("select a message first"))?;
+    let contact = p::id_strict(v, "contact")?;
+    let m = s.mailbox.message(id).cloned().ok_or_else(|| failed!("no message with id {id}", id))?;
+    let contact = contact_for(s, &m, contact)?;
+    let address = m.from.email.trim().to_string();
+    let server = contacts_remote::server_copy(&s.mailbox, contact);
+    // The contact keeps whether an agent made it or gave it an address (#891): the owner vouched
+    // for this one address, not for what an agent put there.
+    s.mailbox.contact_mut(contact)?.emails.push(Labeled::new("other", address.clone()));
+    contacts_remote::note_contact(&mut s.mailbox, contact, server)?;
+    Ok(json!({"contact": contact, "address": address}))
+}

@@ -1206,6 +1206,11 @@ msgstr "Dodaj pošiljatelja"
 msgid "Add Sender to Contacts"
 msgstr "Dodaj pošiljatelja med stike"
 
+#. command label
+#: crates/engine/src/cmd/sender_address.rs
+msgid "Add Sender's Address to Contact"
+msgstr ""
+
 #. command label, interface
 #: crates/engine/src/cmd/shared.rs crates/ui-egui/src/dialogs.rs
 #, fuzzy
@@ -1413,6 +1418,11 @@ msgstr "Dodaj med opravila"
 #, fuzzy
 msgid "Add to calendar"
 msgstr "Dodaj v koledar"
+
+#. interface
+#: crates/ui-egui/src/reading/warnings.rs
+msgid "Add {address} to {name}'s contact, so that mail from it isn't warned of. Only if you know the address is theirs."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -9418,6 +9428,11 @@ msgstr "Preneseno je bilo, preden je MailCraft začel hraniti bajte, v katerih j
 msgid "It was sent with an older encryption that can't tell whether it was changed on the way, so its pictures are never downloaded."
 msgstr "Poslano je bilo s starejšim šifriranjem, ki ne more ugotoviti, ali je bilo na poti spremenjeno, zato se njegove slike nikoli ne prenesejo."
 
+#. interface
+#: crates/ui-egui/src/reading/warnings.rs
+msgid "It's them"
+msgstr ""
+
 #. android, command label, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/cmd/format.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -15593,7 +15608,7 @@ msgstr ""
 "za branje"
 
 #. command label, ribbon, ribbon location
-#: crates/engine/src/cmd/mail.rs crates/engine/src/cmd/view.rs crates/ui-egui/src/ribbon.rs
+#: crates/engine/src/cmd/mail.rs crates/engine/src/cmd/sender_address.rs crates/engine/src/cmd/view.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Reading Pane"
 msgstr "Podokno za branje"
@@ -27760,7 +27775,7 @@ msgid "no message is being written"
 msgstr "nobeno sporočilo se ne piše"
 
 #. what a command says
-#: crates/engine/src/cmd/attach_item.rs crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/check_again.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/item_from_message.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/mail_source.rs crates/engine/src/cmd/mod.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/save_all.rs crates/engine/src/cmd/save_picture.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/tasks.rs crates/engine/src/print.rs crates/engine/src/session.rs
+#: crates/engine/src/cmd/attach_item.rs crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/check_again.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/item_from_message.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/mail_source.rs crates/engine/src/cmd/mod.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/save_all.rs crates/engine/src/cmd/save_picture.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/sender_address.rs crates/engine/src/cmd/tasks.rs crates/engine/src/print.rs crates/engine/src/session.rs
 #, fuzzy
 msgid "no message with id {id}"
 msgstr "ni sporočila z identifikatorjem {id}"
@@ -28054,6 +28069,11 @@ msgid "only the headers of “{subject}” are here, so it can't be saved as a m
 msgstr "tukaj so samo glave „{subject}“, zato ga ni mogoče shraniti kot sporočilo"
 
 #. what a command says
+#: crates/engine/src/cmd/sender_address.rs
+msgid "only the owner says that an address is someone's, in the window"
+msgstr ""
+
+#. what a command says
 #: crates/engine/src/cmd/calendar/share.rs
 #, fuzzy
 msgid "only your own calendars can be put in a message"
@@ -28234,7 +28254,7 @@ msgid "select a conversation in conversation view first"
 msgstr "najprej izberite pogovor v pogledu pogovorov"
 
 #. what a command says, why a command can't run
-#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/check_again.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/item_from_message.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/mail_source.rs crates/engine/src/cmd/mod.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/save_all.rs crates/engine/src/cmd/save_picture.rs crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/unsubscribe.rs crates/engine/src/print.rs
+#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/check_again.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/item_from_message.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/mail_source.rs crates/engine/src/cmd/mod.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/save_all.rs crates/engine/src/cmd/save_picture.rs crates/engine/src/cmd/sender_address.rs crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/unsubscribe.rs crates/engine/src/print.rs
 #, fuzzy
 msgid "select a message first"
 msgstr "najprej izberite sporočilo"
@@ -28416,6 +28436,11 @@ msgstr "zadeva ali telo vsebuje {words}"
 #, fuzzy
 msgid "that account isn't an online archive"
 msgstr "ta račun ni spletni arhiv"
+
+#. what a command says
+#: crates/engine/src/cmd/sender_address.rs
+msgid "that contact doesn't go by the sender's name"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs
@@ -28814,7 +28839,12 @@ msgid "the connection couldn't be set up"
 msgstr "povezave ni bilo mogoče vzpostaviti"
 
 #. what a command says
-#: crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs
+#: crates/engine/src/cmd/sender_address.rs
+msgid "the contact has as many e-mail addresses as it can hold"
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/sender_address.rs
 #, fuzzy
 msgid "the contact is gone"
 msgstr "stika ni več"
@@ -29450,7 +29480,7 @@ msgid "the sender has no address to put on the list"
 msgstr "pošiljatelj nima naslova za seznam"
 
 #. what a command says
-#: crates/engine/src/cmd/item_from_message.rs crates/engine/src/cmd/people.rs
+#: crates/engine/src/cmd/item_from_message.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/sender_address.rs
 #, fuzzy
 msgid "the sender has no usable e-mail address"
 msgstr "pošiljatelj nima uporabnega e-poštnega naslova"
@@ -29460,6 +29490,11 @@ msgstr "pošiljatelj nima uporabnega e-poštnega naslova"
 #, fuzzy
 msgid "the sender's address is longer than a rule looks for ({n} characters)"
 msgstr "naslov pošiljatelja je daljši, kot ga pravilo išče ({n} znakov)"
+
+#. what a command says
+#: crates/engine/src/cmd/sender_address.rs
+msgid "the sender's name is nobody's in your contacts"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/selection.rs
@@ -30390,6 +30425,11 @@ msgstr "to sporočilo še ni preneseno: odprite ga, ko ste povezani, in nato nan
 #, fuzzy
 msgid "this message isn't downloaded: open it once you're online, then send it again"
 msgstr "to sporočilo ni preneseno: odprite ga, ko ste povezani, nato ga znova pošljite"
+
+#. what a command says
+#: crates/engine/src/cmd/sender_address.rs
+msgid "this message isn't warned of only for carrying the name of someone you know on another address"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_send.rs

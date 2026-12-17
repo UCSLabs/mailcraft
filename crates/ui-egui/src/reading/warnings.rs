@@ -13,7 +13,7 @@
 use egui::{Rect, Sense, Ui, vec2};
 use mailcraft_model::Message;
 use mailcraft_model::auth_results::Failed;
-use mailcraft_model::sender_warnings::{Level, NameReason, Warning, banner_level};
+use mailcraft_model::sender_warnings::{Level, NameReason, Warning, banner_level, known_name_alone};
 use serde_json::json;
 
 use super::Place;
@@ -145,6 +145,29 @@ fn close_button(ui: &mut Ui, label: &str, tip: &str, t: &Tokens) -> bool {
     resp.on_hover_text(tip).clicked()
 }
 
+/// The contact whose name `m` carries, and that name, when the owner may answer its warnings with
+/// "It's them" (#2959, `people.addSenderAddress`): the name of someone they know, on an address
+/// none of theirs, is all the banner warns of. The contacts are looked through once for each
+/// version of the mailbox, not at every frame.
+fn its_them(app: &mut MailApp, ui: &Ui, m: &Message, warnings: &[Warning]) -> Option<(u64, String)> {
+    if !known_name_alone(warnings) {
+        return None;
+    }
+    let at = (app.session.openings(), app.session.restored(), app.session.rev());
+    let key = egui::Id::new(("itsThem", m.id));
+    type Kept = ((u64, u64, u64), Option<(u64, String)>);
+    if let Some((seen, found)) = ui.data(|d| d.get_temp::<Kept>(key))
+        && seen == at
+    {
+        return found;
+    }
+    let found = mailcraft_engine::cmd::sender_address::contact_for(&mut app.session, m, None)
+        .ok()
+        .and_then(|id| app.session.mailbox.contact(id).map(|c| (id, c.name())));
+    ui.data_mut(|d| d.insert_temp::<Kept>(key, (at, found.clone())));
+    found
+}
+
 /// Whether the owner has opened the slim bar of a dismissed warning for `id`'s message again.
 fn reopened(ui: &Ui, id: u64) -> bool {
     ui.data(|d| d.get_temp::<bool>(egui::Id::unique(("senderWarningsOpen", id)))).unwrap_or(false)
@@ -162,6 +185,10 @@ fn reopen(ui: &Ui, id: u64, open: bool) {
 /// message). A caution then goes; a warning is kept as a slim bar, one line that opens the
 /// banner again with a click. A kind of warning that was not there when it was dismissed brings
 /// the whole banner back.
+///
+/// Where the name of someone the owner knows is all it warns of, "It's them" at the end of that
+/// line adds the sender's address to that person's contact (#2959): the owner's own click only,
+/// never one the control channel put in.
 pub(super) fn banner(app: &mut MailApp, ui: &mut Ui, m: &Message, place: Place, t: &Tokens) {
     let warnings = app.session.sender_warnings(m, true);
     let Some(level) = banner_level(&warnings) else { return };
@@ -179,8 +206,10 @@ pub(super) fn banner(app: &mut MailApp, ui: &mut Ui, m: &Message, place: Place, 
         return;
     }
     let links = warnings.iter().filter(|w| matches!(w, Warning::LinkMismatch { .. })).count();
+    let theirs = its_them(app, ui, m, &warnings);
     let mut link_said = false;
     let mut close = false;
+    let mut claimed: Option<egui::Response> = None;
     let shown = notice(hue, t).show(ui, |ui| {
         ui.set_width(ui.available_width());
         ui.spacing_mut().item_spacing = vec2(6.0, 3.0);
@@ -211,12 +240,31 @@ pub(super) fn banner(app: &mut MailApp, ui: &mut Ui, m: &Message, place: Place, 
                     ui.spacing_mut().item_spacing = vec2(6.0, 2.0);
                     ui.add(egui::Label::new(egui::RichText::new(title).font(semibold(11.5)).color(t.text)).wrap());
                     ui.add(egui::Label::new(egui::RichText::new(why).font(regular(11.5)).color(t.text_dim)).wrap());
+                    if let (Warning::NameHidesAddress { reason: NameReason::KnownName, .. }, Some((_, name))) = (w, &theirs) {
+                        let tip = crate::i18n::fmt(
+                            tl!("Add {address} to {name}'s contact, so that mail from it isn't warned of. Only if you know the address is theirs."),
+                            &[("address", &short(m.from.email.trim())), ("name", &short(name))],
+                        );
+                        // A few words that stay together, on the next line when this one is full.
+                        ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
+                        claimed = Some(ui.add(egui::Link::new(egui::RichText::new(tl!("It's them")).font(semibold(11.5)))).on_hover_text(tip));
+                    }
                 });
             });
         }
     });
     if place == Place::Pane {
         app.hit.add("senderWarnings", m.id, shown.response.rect);
+        if let Some(link) = &claimed {
+            app.hit.add("addSenderAddress", m.id, link.rect);
+        }
+    }
+    // (Not a click the control channel put in: whose an address is, is the owner's to say.)
+    if let (Some(link), Some((contact, _))) = (&claimed, &theirs)
+        && link.clicked()
+        && !app.driven
+    {
+        let _ = app.run("people.addSenderAddress", json!({"id": m.id, "contact": contact}));
     }
     if close {
         if dismissed {

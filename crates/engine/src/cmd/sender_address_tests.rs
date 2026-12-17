@@ -1,0 +1,166 @@
+// SPDX-FileCopyrightText: MailCraft contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+//! "It's them" (#2959): the owner's answer to a sender warning that a message carries the name
+//! of someone they know on an address that isn't one of theirs. The address joins that
+//! contact's, later mail from it is not warned of, and an undo takes it away again; never for
+//! an agent, the owner's own name, or a message warned of for anything else.
+//!
+//! The people, hosts and addresses are invented.
+
+use mailcraft_model::sync::{FolderDelta, SyncResult};
+use mailcraft_model::{Address, FolderKind, Id, Message};
+use serde_json::json;
+
+use crate::agent::{Access, Class, Verdict, access, check};
+use crate::{CmdError, Session};
+
+/// Avery's IMAP account at Lumen, whose Inbox has `messages` from its server. Ana is a contact by
+/// her own address, and a second contact has only her work address and no name, as the owner
+/// once kept it.
+fn session(messages: Vec<Message>) -> Session {
+    let mut s = Session::empty();
+    let a = s
+        .run("account.add", &json!({"email": "avery@lumen.example", "displayName": "Avery Quinn", "incoming": {"host": "imap.lumen.example"}}))
+        .unwrap()["id"]
+        .as_u64()
+        .unwrap();
+    s.run("people.new", &json!({"displayName": "Ana Example", "email": "ana@example.org"})).unwrap();
+    s.run("people.new", &json!({"email": "ana.example@work.example"})).unwrap();
+    let new = messages.into_iter().enumerate().map(|(i, m)| Message { uid: i as u32 + 1, ..m }).collect();
+    let result = SyncResult {
+        account: a,
+        folders: vec![FolderDelta {
+            id: None,
+            remote: "INBOX".into(),
+            kind: FolderKind::Inbox,
+            uid_validity: 7,
+            uid_seen: 50,
+            new,
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    s.run("sync.apply", &json!({"result": result})).unwrap();
+    s
+}
+
+fn mail(name: &str, email: &str, subject: &str) -> Message {
+    Message {
+        from: Address::new(name, email),
+        subject: subject.into(),
+        message_id: format!("{subject}@example.org"),
+        date: 100,
+        ..Default::default()
+    }
+}
+
+fn id_of(s: &Session, subject: &str) -> Id {
+    s.mailbox.messages.values().find(|m| m.subject == subject).map(|m| m.id).unwrap()
+}
+
+fn kinds(s: &mut Session, subject: &str) -> Vec<String> {
+    let m = s.mailbox.messages.get(&id_of(s, subject)).unwrap().clone();
+    s.sender_warnings(&m, true).iter().map(|w| w.kind().to_string()).collect()
+}
+
+/// The contact called `name`.
+fn contact(s: &Session, name: &str) -> mailcraft_model::Contact {
+    s.mailbox.contacts.values().find(|c| c.name() == name).map(|c| (**c).clone()).unwrap()
+}
+
+fn addresses(s: &Session, name: &str) -> Vec<String> {
+    contact(s, name).emails.iter().map(|e| e.value.clone()).collect()
+}
+
+#[test]
+fn its_them_adds_the_address_to_the_contact_and_later_mail_is_not_warned_of() {
+    let mut s = session(vec![mail("Ana Example", "ana.example@work.example", "Monday"), mail("Ana Example", "Ana.Example@work.example", "Tuesday")]);
+    // The contact that has the work address and no name doesn't stand for Ana's name.
+    assert_eq!(kinds(&mut s, "Monday"), ["nameHidesAddress", "external"]);
+    assert_eq!(kinds(&mut s, "Tuesday"), ["nameHidesAddress", "external"]);
+    let ana = contact(&s, "Ana Example").id;
+    let got = s.run("people.addSenderAddress", &json!({"id": id_of(&s, "Monday")})).unwrap();
+    assert_eq!(got, json!({"contact": ana, "address": "ana.example@work.example"}));
+    assert_eq!(addresses(&s, "Ana Example"), ["ana@example.org", "ana.example@work.example"]);
+    assert_eq!(contact(&s, "Ana Example").emails[1].label, "other");
+    // The owner's own hand: the contact is theirs, trusted as their contacts are.
+    assert!(!contact(&s, "Ana Example").by_agent);
+    // Neither message is warned of now, whatever the case of its address.
+    assert_eq!(kinds(&mut s, "Monday"), ["external"]);
+    assert_eq!(kinds(&mut s, "Tuesday"), ["external"]);
+    // Asked again, there is nothing to answer.
+    assert!(s.run("people.addSenderAddress", &json!({"id": id_of(&s, "Tuesday")})).is_err());
+    // Undo takes the address away again, and the warning comes back; redo puts it back.
+    assert!(s.undo());
+    assert_eq!(addresses(&s, "Ana Example"), ["ana@example.org"]);
+    assert_eq!(kinds(&mut s, "Tuesday"), ["nameHidesAddress", "external"]);
+    assert!(s.redo());
+    assert_eq!(kinds(&mut s, "Tuesday"), ["external"]);
+}
+
+#[test]
+fn the_message_being_read_is_taken_when_none_is_named() {
+    let mut s = session(vec![mail("Ana Example", "ana.example@work.example", "Monday")]);
+    s.run("mail.select", &json!({"id": id_of(&s, "Monday")})).unwrap();
+    s.run("people.addSenderAddress", &json!({})).unwrap();
+    assert_eq!(addresses(&s, "Ana Example"), ["ana@example.org", "ana.example@work.example"]);
+}
+
+#[test]
+fn never_beside_another_warning_nor_for_the_owners_own_name() {
+    let mut failed = mail("Ana Example", "ana.example@work.example", "Failed");
+    failed.headers = vec![("Authentication-Results".into(), "mx.lumen.example; dmarc=fail header.from=work.example".into())];
+    let mut s = session(vec![
+        failed,
+        // One letter from Ana's own domain.
+        mail("Ana Example", "ana@examp1e.org", "Lookalike"),
+        mail("Avery Quinn", "avery.quinn@freemail.example", "Own"),
+        mail("Ana Example", "ana@example.org", "Plain"),
+        mail("Robin Hale", "robin@freemail.example", "Stranger"),
+    ]);
+    assert!(kinds(&mut s, "Failed").contains(&"failedCheck".to_string()), "{:?}", kinds(&mut s, "Failed"));
+    assert!(kinds(&mut s, "Lookalike").contains(&"lookalikeSender".to_string()), "{:?}", kinds(&mut s, "Lookalike"));
+    assert!(kinds(&mut s, "Own").contains(&"nameHidesAddress".to_string()));
+    for subject in ["Failed", "Lookalike", "Own", "Plain", "Stranger"] {
+        let before = s.mailbox.clone();
+        let r = s.run("people.addSenderAddress", &json!({"id": id_of(&s, subject)}));
+        assert!(matches!(r, Err(CmdError::Failed(_))), "{subject}: {r:?}");
+        assert!(s.mailbox == before, "{subject} changed the mailbox");
+    }
+    assert_eq!(addresses(&s, "Ana Example"), ["ana@example.org"]);
+}
+
+#[test]
+fn of_several_contacts_by_the_name_the_one_named_is_taken() {
+    let mut s = session(vec![mail("Ana Example", "ana.example@work.example", "Monday")]);
+    let first = contact(&s, "Ana Example").id;
+    let second = s.run("people.new", &json!({"first": "Ana", "last": "Example", "email": "ana@home.example"})).unwrap()["id"].as_u64().unwrap();
+    let nameless = s.mailbox.contacts.values().find(|c| c.has_email("ana.example@work.example")).map(|c| c.id).unwrap();
+    let id = id_of(&s, "Monday");
+    // Which one is the owner's to say.
+    assert!(matches!(s.run("people.addSenderAddress", &json!({"id": id})), Err(CmdError::Params(_))));
+    // Not a contact of another name, nor one that isn't there, nor a contact named wrongly.
+    for wrong in [json!(nameless), json!(999_999), json!(null), json!("7"), json!(0)] {
+        assert!(s.run("people.addSenderAddress", &json!({"id": id, "contact": wrong})).is_err(), "{wrong}");
+    }
+    s.run("people.addSenderAddress", &json!({"id": id, "contact": second})).unwrap();
+    assert!(s.mailbox.contact(second).unwrap().has_email("ana.example@work.example"));
+    assert!(!s.mailbox.contact(first).unwrap().has_email("ana.example@work.example"));
+}
+
+/// Whose an address is decides whom MailCraft trusts: an agent may never say so, asked or not.
+#[test]
+fn an_agent_may_never_say_whose_an_address_is() {
+    assert_eq!(access("people.addSenderAddress"), Some(Access::Never));
+    let mut s = session(vec![mail("Ana Example", "ana.example@work.example", "Monday")]);
+    let params = json!({"id": id_of(&s, "Monday")});
+    let all = [Class::Send, Class::Delete, Class::Accounts, Class::Mailbox, Class::Settings, Class::Input];
+    assert!(matches!(check(&s, "people.addSenderAddress", &params, &all), Verdict::Refuse(_)));
+    // Run as an agent's all the same, it changes nothing.
+    s.agent = Some(all.to_vec());
+    let before = s.mailbox.clone();
+    assert!(s.run("people.addSenderAddress", &params).is_err());
+    assert!(s.mailbox == before);
+    s.agent = None;
+    assert_eq!(kinds(&mut s, "Monday"), ["nameHidesAddress", "external"]);
+}
