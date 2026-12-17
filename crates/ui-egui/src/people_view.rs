@@ -1009,10 +1009,23 @@ fn card_contact(app: &mut MailApp, ui: &mut Ui, c: &Contact) {
             .binary_search(&at)
             .is_ok()
             .then(|| tl!("Microsoft keeps one mobile, two home and two business numbers for a contact; this one stays on this computer."));
-        let (label, tip) = marked(&label_text(&p.label), "", why);
-        let line = field(ui, "phone", &one_line(&p.value, 200), &label, false);
-        if !tip.is_empty() {
-            line.on_hover_text(tip);
+        let shown = one_line(&p.value, 200);
+        // A number with enough digits to call is a link to the computer's phone program; what
+        // is called is the number as it is stored, not as it is shown.
+        match mailcraft_model::signature::tel(&p.value) {
+            Some(url) => {
+                let (label, tip) = marked(&label_text(&p.label), &crate::i18n::fmt(tl!("Call {number}"), &[("number", &shown)]), why);
+                if field(ui, "phone", &shown, &label, true).on_hover_text(tip).clicked() {
+                    ui.ctx().open_url(egui::OpenUrl::new_tab(url));
+                }
+            }
+            None => {
+                let (label, tip) = marked(&label_text(&p.label), "", why);
+                let line = field(ui, "phone", &shown, &label, false);
+                if !tip.is_empty() {
+                    line.on_hover_text(tip);
+                }
+            }
         }
     }
 }

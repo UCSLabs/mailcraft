@@ -3339,6 +3339,12 @@ msgid "Call"
 msgstr "დარეკვა"
 
 #. interface
+#: crates/ui-egui/src/people_view.rs
+#, fuzzy
+msgid "Call {number}"
+msgstr "დარეკვა: {number}"
+
+#. interface
 #: crates/ui-egui/src/address_book.rs
 #, fuzzy
 msgid "Can only be read"

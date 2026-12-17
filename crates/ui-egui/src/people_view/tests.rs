@@ -442,3 +442,16 @@ fn the_card_says_when_a_contact_is_the_agents() {
         assert_eq!(w.query_by_label_contains("Until you edit it").is_some(), shown, "{id}");
     }
 }
+
+/// #2895: a contact's phone row calls the number as it is stored, and a row with too few digits
+/// to call is no link.
+#[test]
+fn a_phone_row_calls_the_stored_number() {
+    use mailcraft_model::signature::tel;
+    assert_eq!(tel("(555) 555-0123").as_deref(), Some("tel:5555550123"));
+    assert_eq!(tel(" +44 (0)20 7946 0018 ").as_deref(), Some("tel:+442079460018"));
+    assert_eq!(tel("911").as_deref(), Some("tel:911"));
+    for none in ["", "ask at the desk", "12", "x"] {
+        assert_eq!(tel(none), None, "{none:?}");
+    }
+}
