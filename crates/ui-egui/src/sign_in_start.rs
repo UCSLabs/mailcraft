@@ -146,7 +146,9 @@ pub(crate) fn option(app: &mut MailApp, ui: &mut egui::Ui) {
             "MailCraft starts in the system tray when you sign in, with your mail loaded and kept in sync, and tells you when new mail arrives. Closing its window then keeps it running in the tray; choose Quit MailCraft from the icon's menu to exit."
         ));
     app.hit.add("optionStartAtSignIn", 0, switch.rect);
-    if switch.changed() {
+    // Only the owner's own hand ticks it: a click injected through the control channel changes
+    // nothing (an agent's `ui.startAtLogin` asks the owner every time).
+    if switch.changed() && !app.driven {
         let _ = app.run("ui.startAtLogin", json!({"value": on}));
     }
     // A change that failed is said where it was made (Options has no status bar): the box itself

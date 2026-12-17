@@ -213,6 +213,14 @@ impl Tray {
         }
     }
 
+    /// The window was brought up: a start at sign-in waits no more, and if the icon wasn't placed
+    /// yet, closing the window hides it only once it is.
+    fn end_wait(&mut self) {
+        if self.waiting.take().is_some() && !self.placed() {
+            self.needs_icon = true;
+        }
+    }
+
     pub fn available(&self) -> bool {
         self.can_hide && self.signals.online.load(Ordering::Relaxed) && self.backend.as_ref().is_some_and(backend::Backend::ready)
     }
@@ -270,7 +278,7 @@ impl Tray {
             || self.hidden && (focus || new_question || unreachable || !app.keeps_running_in_tray() && self.waiting.is_none())
         {
             self.show(ctx);
-            self.waiting = None;
+            self.end_wait();
         }
     }
 

@@ -302,6 +302,12 @@ fn a_start_at_sign_in_hides_at_once_and_is_shown_if_the_tray_never_comes() {
     shown.hidden = false;
     shown.wait_for_tray(&ctx, false, now + Duration::from_secs(1));
     assert!(shown.waiting.is_none());
+    // Brought up by another launch or a question while still waiting, before the icon was placed:
+    // closing the window doesn't hide it either.
+    let mut early = Tray::new(&ctx, true);
+    early.start_in_background(&ctx, now);
+    early.end_wait();
+    assert!(early.waiting.is_none() && early.needs_icon && !early.reachable());
     // The icon wasn't placed yet: closing the window doesn't hide it either.
     assert!(shown.needs_icon && !shown.reachable());
     // Brought up once the icon was there: closing hides it as usual.

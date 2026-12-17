@@ -174,6 +174,12 @@ fn the_checkbox_shows_the_list_in_light_and_dark() {
                 app,
             );
         harness.run_steps(4);
+        // A click injected through the control channel ticks nothing.
+        harness.state_mut().driven = true;
+        harness.get_by_label("Start MailCraft when I sign in to Windows").click();
+        harness.run_steps(4);
+        assert_eq!((list.borrow().state, list.borrow().writes), (None, 0), "an injected click changes nothing");
+        harness.state_mut().driven = false;
         harness.get_by_label("Start MailCraft when I sign in to Windows").click();
         harness.run_steps(4);
         assert_eq!(list.borrow().state, Some(SignInStart::On));
