@@ -17,20 +17,44 @@ struct Keys {
     refuse: bool,
     /// Writes are said to be done and then not kept (a policy putting the key back, say).
     forget: bool,
-    /// The value is removed elsewhere (another MailCraft window) after this many reads.
+    /// The value is removed elsewhere (another MailCraft window) after this many reads: at once
+    /// when nothing holds the keys, else once they are let go, as the other window waits its turn.
     gone_after: Cell<Option<u32>>,
+    held: Cell<bool>,
+    removal_waits: Cell<bool>,
+}
+
+/// The keys held ([`RunKeys::hold`]): a removal that waited goes through when they are let go.
+struct Held<'a>(&'a Keys);
+
+impl Drop for Held<'_> {
+    fn drop(&mut self) {
+        self.0.held.set(false);
+        if self.0.removal_waits.replace(false) {
+            *self.0.command.borrow_mut() = None;
+        }
+    }
 }
 
 fn denied() -> std::io::Error {
     std::io::Error::new(std::io::ErrorKind::PermissionDenied, "access is denied")
 }
 
-impl RunKeys for &Keys {
+impl<'a> RunKeys for &'a Keys {
+    type Held = Held<'a>;
+    fn hold(&self) -> std::io::Result<Held<'a>> {
+        assert!(!self.held.replace(true), "held twice");
+        Ok(Held(self))
+    }
     fn command(&self) -> std::io::Result<Option<String>> {
         let read = self.command.borrow().clone();
         match self.gone_after.get() {
             Some(0) => {
-                *self.command.borrow_mut() = None;
+                if self.held.get() {
+                    self.removal_waits.set(true);
+                } else {
+                    *self.command.borrow_mut() = None;
+                }
                 self.gone_after.set(None);
             }
             Some(n) => self.gone_after.set(Some(n - 1)),
@@ -118,20 +142,20 @@ fn paths_are_quoted_and_those_a_command_line_cant_carry_are_refused() {
 fn an_entry_naming_a_moved_copy_follows_it_and_keeps_task_managers_mark() {
     let moved =
         Keys { command: RefCell::new(Some(r#""E:\Old place\mailcraft.exe" --background"#.into())), approval: Some(vec![3]), ..Keys::default() };
-    assert!(list(&moved).follow_moved_copy(|_| false).unwrap());
+    assert!(list(&moved).follow_moved_copy(|_| true).unwrap());
     assert_eq!(moved.command.borrow().as_deref(), Some(format!("\"{EXE}\" --background").as_str()));
     // Still turned off: following the copy never turns it back on.
     assert_eq!(list(&moved).read(), Ok(SignInStart::TurnedOffBySystem));
     // Another copy that is still there keeps its entry.
     let other = Keys { command: RefCell::new(Some(r#""E:\Other\mailcraft.exe" --background"#.into())), ..Keys::default() };
-    assert!(!list(&other).follow_moved_copy(|_| true).unwrap());
+    assert!(!list(&other).follow_moved_copy(|_| false).unwrap());
     assert_eq!(other.command.borrow().as_deref(), Some(r#""E:\Other\mailcraft.exe" --background"#));
     // This copy without the argument gets it; a right entry and no entry are left alone.
     let bare = Keys { command: RefCell::new(Some(format!("\"{}\"", EXE.to_lowercase()))), ..Keys::default() };
-    assert!(list(&bare).follow_moved_copy(|_| true).unwrap());
-    assert!(!list(&bare).follow_moved_copy(|_| true).unwrap());
+    assert!(list(&bare).follow_moved_copy(|_| false).unwrap());
+    assert!(!list(&bare).follow_moved_copy(|_| false).unwrap());
     let none = Keys::default();
-    assert!(!list(&none).follow_moved_copy(|_| false).unwrap());
+    assert!(!list(&none).follow_moved_copy(|_| true).unwrap());
     assert_eq!(*none.command.borrow(), None);
 }
 
@@ -158,7 +182,7 @@ fn a_write_counts_only_if_the_list_holds_what_was_written() {
     assert_eq!(list(&other).set(true), Err("the entry wasn't kept".to_string()));
     // The same for a moved copy's entry being made to name this one.
     let moved = Keys { command: RefCell::new(Some(r#""D:\Old\mailcraft.exe" --background"#.into())), forget: true, ..Keys::default() };
-    assert!(list(&moved).follow_moved_copy(|_| false).is_err());
+    assert!(list(&moved).follow_moved_copy(|_| true).is_err());
 }
 
 #[test]
@@ -176,9 +200,24 @@ fn a_command_longer_than_windows_starts_is_never_written() {
 
 #[test]
 fn an_entry_removed_while_a_moved_copy_starts_stays_removed() {
-    // Read once to decide, then the owner turns the option off in another window.
-    let keys =
-        Keys { command: RefCell::new(Some(r#""D:\Old\mailcraft.exe" --background"#.into())), gone_after: Cell::new(Some(0)), ..Keys::default() };
-    assert_eq!(list(&keys).follow_moved_copy(|_| false).ok(), Some(false));
-    assert_eq!(*keys.command.borrow(), None);
+    // The owner turns the option off in another window while this one reads and rewrites the
+    // entry, at either of its two reads: that window waits its turn, so its removal comes last and stands.
+    for reads in 0..2 {
+        let keys = Keys {
+            command: RefCell::new(Some(r#""D:\Old\mailcraft.exe" --background"#.into())),
+            gone_after: Cell::new(Some(reads)),
+            ..Keys::default()
+        };
+        assert!(list(&keys).follow_moved_copy(|_| true).is_ok(), "{reads}");
+        assert_eq!(*keys.command.borrow(), None, "{reads}");
+        assert!(!keys.held.get());
+    }
+}
+
+#[test]
+fn a_copy_on_a_drive_taken_out_keeps_its_entry() {
+    // `gone` is false for a program whose drive isn't there: the entry isn't taken over.
+    let keys = Keys { command: RefCell::new(Some(r#""E:\Stick\mailcraft.exe" --background"#.into())), ..Keys::default() };
+    assert!(!list(&keys).follow_moved_copy(|_| false).unwrap());
+    assert_eq!(keys.command.borrow().as_deref(), Some(r#""E:\Stick\mailcraft.exe" --background"#));
 }

@@ -22,6 +22,10 @@ pub const FORGET: &str = "--forget-sign-in-start";
 
 /// The two values MailCraft has to do with. `Ok(None)`: not there.
 pub trait RunKeys {
+    /// Held while the value is read and changed, across processes: two MailCraft windows (on two
+    /// mailboxes) and the uninstall take turns, so none writes over what another just did.
+    type Held;
+    fn hold(&self) -> std::io::Result<Self::Held>;
     /// `Run\MailCraft`.
     fn command(&self) -> std::io::Result<Option<String>>;
     fn set_command(&self, command: &str) -> std::io::Result<()>;
@@ -88,11 +92,12 @@ impl<K: RunKeys> SignInStartList<K> {
         })
     }
 
-    /// At start: an entry that names a copy which is no longer there (a portable copy that was
-    /// moved) is made to name this one. One that names another copy still there is left alone,
-    /// so two copies never take it from each other; Task Manager's mark is kept either way.
-    /// `Ok(true)`: it was rewritten.
-    pub fn follow_moved_copy(&self, exists: impl Fn(&Path) -> bool) -> std::io::Result<bool> {
+    /// At start: an entry that names a copy which is gone (`gone`: a portable copy that was moved,
+    /// its drive still there) is made to name this one. One that names another copy still there,
+    /// or on a drive that isn't (a USB stick taken out), is left alone, so two copies never take
+    /// it from each other; Task Manager's mark is kept either way. `Ok(true)`: it was rewritten.
+    pub fn follow_moved_copy(&self, gone: impl Fn(&Path) -> bool) -> std::io::Result<bool> {
+        let _held = self.keys.hold()?;
         let Some(command) = self.keys.command()? else { return Ok(false) };
         let wanted = command_line(&self.exe).ok_or_else(|| std::io::Error::other("this copy's path can't be written as a command"))?;
         if command == wanted {
@@ -100,17 +105,12 @@ impl<K: RunKeys> SignInStartList<K> {
         }
         let named = program(&command);
         let stale = match &named {
-            Some(named) => !same(named, &self.exe) && !exists(named),
+            Some(named) => !same(named, &self.exe) && gone(named),
             None => true,
         };
         // (The same copy without `--background`, written by hand or by an older version, is
         // brought up to the one argument too.)
         if stale || named.is_some_and(|named| same(&named, &self.exe)) {
-            // Only over the entry just read: one removed meanwhile (the owner turned the option
-            // off in another MailCraft window) stays removed.
-            if self.keys.command()?.as_deref() != Some(command.as_str()) {
-                return Ok(false);
-            }
             self.keys.set_command(&wanted)?;
             self.kept(&wanted)?;
             return Ok(true);
@@ -128,6 +128,7 @@ impl<K: RunKeys> SignInStartList<K> {
 
     /// The `.msi`'s uninstall: the entry goes when it names this copy. `Ok(true)`: removed.
     pub fn forget_if_ours(&self) -> std::io::Result<bool> {
+        let _held = self.keys.hold()?;
         match self.keys.command()?.as_deref().and_then(program) {
             Some(named) if same(&named, &self.exe) => self.keys.remove_command().map(|()| true),
             _ => Ok(false),
@@ -141,6 +142,7 @@ impl<K: RunKeys> Host for SignInStartList<K> {
     }
 
     fn set(&self, on: bool) -> Result<SignInStart, String> {
+        let _held = self.keys.hold().map_err(|e| e.to_string())?;
         if on {
             let command = command_line(&self.exe)
                 .ok_or_else(|| "this copy of MailCraft is in a folder whose name can't be used, or is too long".to_string())?;
@@ -179,6 +181,19 @@ mod registry {
     }
 
     impl RunKeys for Registry {
+        /// A file in the owner's own temporary folder, locked while held (unlocked when closed).
+        type Held = std::fs::File;
+
+        fn hold(&self) -> std::io::Result<std::fs::File> {
+            let file = std::fs::OpenOptions::new()
+                .create(true)
+                .truncate(false)
+                .write(true)
+                .open(std::env::temp_dir().join("MailCraft-sign-in-start.lock"))?;
+            file.lock()?;
+            Ok(file)
+        }
+
         fn command(&self) -> std::io::Result<Option<String>> {
             let key = match RegKey::predef(HKEY_CURRENT_USER).open_subkey_with_flags(RUN, KEY_QUERY_VALUE) {
                 Ok(key) => key,
@@ -219,7 +234,9 @@ pub fn host(keeps_settings: bool) -> Option<Box<dyn Host>> {
         let exe = std::env::current_exe().ok()?;
         let list = SignInStartList::new(Registry, exe);
         // A portable copy that was moved: its entry follows it.
-        match list.follow_moved_copy(|p| p.exists()) {
+        // Gone: not there, on a drive that is (one taken out says nothing).
+        let gone = |p: &Path| !p.exists() && p.ancestors().last().is_some_and(Path::exists);
+        match list.follow_moved_copy(gone) {
             Ok(true) => log::info!("the entry in the programs started at sign-in now names this copy"),
             Ok(false) => {}
             Err(e) => log::warn!("the programs started at sign-in couldn't be checked: {e}"),
