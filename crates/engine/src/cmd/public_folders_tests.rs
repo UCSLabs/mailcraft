@@ -6042,6 +6042,54 @@ fn a_padded_public_label_for_an_unshown_folder_is_refused_like_the_plain_one() {
     assert!(s.mailbox.calendars.iter().all(|c| c.origin.id != "pf-holidays"), "no row raised from the dead");
 }
 
+/// The same padded label inside a run's answer: the calendar descriptor of a folder the owner
+/// doesn't show says `" Public Folders "`, and the events download that follows it leaves the
+/// group out. The closure check reads the group word the merge reads, so the pair raises
+/// nothing: the descriptor is passed over and the group-less events stay out instead of
+/// settling on an ordinary row for the closed folder (#1270 review round 31).
+#[test]
+fn a_padded_descriptor_and_group_less_events_do_not_raise_a_closed_public_calendar() {
+    let (mut s, account) = session();
+    let answer = EwsDirectoryResult {
+        account,
+        email: "ada@example.org".into(),
+        calendars: Some(CalendarsDownload {
+            account,
+            email: "ada@example.org".into(),
+            complete: true,
+            calendars: vec![
+                RemoteCalendar { id: "own-main".into(), name: String::new(), main: true, ..Default::default() },
+                RemoteCalendar {
+                    id: "pf-holidays".into(),
+                    name: "Team / Holidays".into(),
+                    group: " Public Folders ".into(),
+                    rights: Rights::Read,
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        events: vec![EventsDownload {
+            account,
+            email: "ada@example.org".into(),
+            calendar: "pf-holidays".into(),
+            group: String::new(),
+            from: 1_791_710_000,
+            to: 1_791_880_000,
+            complete: true,
+            events: vec![RemoteEvent { id: "ev-9".into(), title: "Late".into(), start: 1_791_750_000, end: 1_791_753_600, ..Default::default() }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &answer).unwrap();
+    assert!(
+        s.mailbox.calendars.iter().all(|c| c.origin.id != "pf-holidays"),
+        "the closed folder is neither raised by the padded descriptor nor by its events"
+    );
+    assert!(s.mailbox.events.values().all(|e| e.origin.id != "ev-9"), "the late appointment stays out");
+}
+
 /// A book read from a public folder whose pick the owner doesn't hold: the merge asked on its
 /// own refuses it, as the events merge refuses a closed calendar — closing the pick is the
 /// owner's word that the book is done with, and a payload that arrives late must not raise it
