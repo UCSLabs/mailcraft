@@ -2368,6 +2368,11 @@ msgstr "როგორც მიმღებები ხედავენ"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+msgid "Ascending"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Ask again"
 msgstr "ხელახლა მოთხოვნა"
@@ -5312,6 +5317,11 @@ msgstr "ნაგულისხმევი ანგარიში"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+msgid "Default sort"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Default spelling language"
 msgstr "ნაგულისხმევი მართლწერის ენა"
@@ -5531,6 +5541,11 @@ msgstr "წაშლა მას მხოლოდ თქვენი კა�
 #, fuzzy
 msgid "Department"
 msgstr "განყოფილება"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Descending"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/forms.rs crates/ui-egui/src/signatures.rs
@@ -21127,6 +21142,11 @@ msgstr "გასაღები, რომლითაც ის შეიქ�
 #, fuzzy
 msgid "The key was removed from this computer."
 msgstr "გასაღები ამ კომპიუტერიდან წაიშალა."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "The last one picked"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/favorites_sync.rs

@@ -2267,6 +2267,11 @@ msgstr "So, wie Empfänger es sehen"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+msgid "Ascending"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
 msgid "Ask again"
 msgstr "Erneut fragen"
 
@@ -5072,6 +5077,11 @@ msgstr "Standardkonto"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+msgid "Default sort"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Default spelling language"
 msgstr "Standardsprache der Rechtschreibprüfung"
@@ -5283,6 +5293,11 @@ msgstr "Durch das Löschen wird sie nur aus Ihrem Kalender entfernt. Der Organis
 #, fuzzy
 msgid "Department"
 msgstr "Abteilung"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Descending"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/forms.rs crates/ui-egui/src/signatures.rs
@@ -20039,6 +20054,11 @@ msgstr "Der Schlüssel, mit dem sie erstellt wurde, ist nicht zum Signieren zuge
 #: crates/ui-egui/src/security.rs
 msgid "The key was removed from this computer."
 msgstr "Der Schlüssel wurde von diesem Computer entfernt."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "The last one picked"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/favorites_sync.rs

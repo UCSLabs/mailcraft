@@ -2371,6 +2371,11 @@ msgstr "Jak to vidí příjemci"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+msgid "Ascending"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Ask again"
 msgstr "Zeptat se znovu"
@@ -5316,6 +5321,11 @@ msgstr "Výchozí účet"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+msgid "Default sort"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Default spelling language"
 msgstr "Výchozí jazyk kontroly pravopisu"
@@ -5536,6 +5546,11 @@ msgstr "Odstraněním ji odeberete jen ze svého kalendáře. Organizátor se ne
 #, fuzzy
 msgid "Department"
 msgstr "Oddělení"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Descending"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/forms.rs crates/ui-egui/src/signatures.rs
@@ -21160,6 +21175,11 @@ msgstr "Klíč, který ho vytvořil, nesmí podepisovat."
 #, fuzzy
 msgid "The key was removed from this computer."
 msgstr "Klíč byl z tohoto počítače odebrán."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "The last one picked"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/favorites_sync.rs

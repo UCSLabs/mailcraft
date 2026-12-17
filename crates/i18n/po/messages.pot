@@ -1967,6 +1967,11 @@ msgstr ""
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+msgid "Ascending"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
 msgid "Ask again"
 msgstr ""
 
@@ -4413,6 +4418,11 @@ msgstr ""
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+msgid "Default sort"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
 msgid "Default spelling language"
 msgstr ""
 
@@ -4593,6 +4603,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/forms.rs crates/ui-egui/src/merge_contacts.rs
 msgid "Department"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Descending"
 msgstr ""
 
 #. interface
@@ -17510,6 +17525,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/security.rs
 msgid "The key was removed from this computer."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "The last one picked"
 msgstr ""
 
 #. interface

@@ -2368,6 +2368,11 @@ msgstr "Como os destinatários veem"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+msgid "Ascending"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Ask again"
 msgstr "Perguntar de novo"
@@ -5313,6 +5318,11 @@ msgstr "Conta padrão"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+msgid "Default sort"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Default spelling language"
 msgstr "Idioma padrão de ortografia"
@@ -5532,6 +5542,11 @@ msgstr "Excluir tira só do seu calendário. O organizador não é informado de 
 #, fuzzy
 msgid "Department"
 msgstr "Departamento"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Descending"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/forms.rs crates/ui-egui/src/signatures.rs
@@ -21127,6 +21142,11 @@ msgstr "A chave que a fez não é uma que possa assinar."
 #, fuzzy
 msgid "The key was removed from this computer."
 msgstr "A chave foi removida deste computador."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "The last one picked"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/favorites_sync.rs

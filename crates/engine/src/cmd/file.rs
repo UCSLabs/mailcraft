@@ -649,6 +649,13 @@ fn options(s: &mut Session, v: &Value) -> CmdResult {
         Some(Value::String(w)) if w == "above" => prefs.after_removal = crate::session::AfterRemoval::Above,
         Some(_) => return Err(bad("`afterRemoval` is \"below\" or \"above\"")),
     }
+    // The sort a folder has when none was picked in it (#2828); null: the last one picked stays.
+    match v.get("defaultSort") {
+        None => {}
+        Some(Value::Null) => prefs.default_sort = None,
+        Some(spec) if spec.is_object() => prefs.default_sort = Some(super::view::sort_spec(spec)?),
+        Some(_) => return Err(bad("`defaultSort` is {by, descending, then}, or null")),
+    }
     if let Some(d) = v.get("readDelay") {
         let secs = d.as_u64().ok_or_else(|| bad("`readDelay` is a whole number of seconds"))?;
         prefs.read_delay = secs.min(u64::from(crate::session::READ_DELAY_MAX)) as u32;
@@ -679,6 +686,12 @@ fn options(s: &mut Session, v: &Value) -> CmdResult {
     if let Some(n) = p::u64(v, "syncMinutes") {
         prefs.sync_minutes = n.min(1440) as u32;
     }
+    let sort_changed = prefs.default_sort != s.prefs.default_sort;
     s.prefs = prefs;
+    // A new default starts every folder over, the one in view too: the owner just chose it.
+    if sort_changed {
+        s.own_sorts.clear();
+        s.use_folder_sort();
+    }
     serde_json::to_value(&s.prefs).map_err(|e| fail(e.to_string()))
 }

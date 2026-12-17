@@ -2373,6 +2373,11 @@ msgstr "Tak, jak widzą odbiorcy"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+msgid "Ascending"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Ask again"
 msgstr "Zapytaj ponownie"
@@ -5318,6 +5323,11 @@ msgstr "Konto domyślne"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+msgid "Default sort"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Default spelling language"
 msgstr "Domyślny język sprawdzania pisowni"
@@ -5538,6 +5548,11 @@ msgstr "Usunięcie usuwa spotkanie tylko z Twojego kalendarza. Organizator nie d
 #, fuzzy
 msgid "Department"
 msgstr "Dział"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Descending"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/forms.rs crates/ui-egui/src/signatures.rs
@@ -21162,6 +21177,11 @@ msgstr "Klucz, który go utworzył, nie może podpisywać."
 #, fuzzy
 msgid "The key was removed from this computer."
 msgstr "Klucz został usunięty z tego komputera."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "The last one picked"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/favorites_sync.rs

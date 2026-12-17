@@ -13,7 +13,7 @@ use super::people;
 use super::tasks_remote::keeps_tasks;
 use super::{bad, done, fail, mac_or};
 use crate::session::{MAX_THEN_BY, clean_then_by, enum_code, parse_enum};
-use crate::{CalView, CmdResult, CommandSpec, Filter, Module, Pane, Scope, Session, SortBy, SortKey, TaskFilter, ViewState, p};
+use crate::{CalView, CmdResult, CommandSpec, Filter, Module, Pane, Scope, Session, SortBy, SortKey, SortSpec, TaskFilter, ViewState, p};
 
 pub mod display;
 #[cfg(test)]
@@ -219,7 +219,17 @@ fn sort(s: &mut Session, v: &Value) -> CmdResult {
     s.view.sort = by;
     // An arrangement by one key (a column header, the menu) is by that key alone.
     s.view.then_by = then;
+    s.remember_sort();
     Ok(json!({"by": by, "descending": s.view.sort_descending, "then": s.view.then_by}))
+}
+
+/// A whole arrangement from `{by, descending, then}` (File › Options' default sort, #2828),
+/// read as `view.sort` reads its own params. Refused, never trimmed.
+pub(super) fn sort_spec(v: &Value) -> Result<SortSpec, crate::CmdError> {
+    let by = parse_enum::<SortBy>(p::req_str(v, "by")?)
+        .ok_or_else(|| bad("`by` is date, from, subject, size, importance, categories, attachments, flag or read"))?;
+    let then_by = then_keys(v, by)?;
+    Ok(SortSpec { by, descending: p::bool(v, "descending").unwrap_or(by.starts_high()), then_by })
 }
 
 /// The `then` keys of `view.sort` (#2828): none when it isn't given. Refused, not trimmed, when it
@@ -249,6 +259,7 @@ fn then_keys(v: &Value, primary: SortBy) -> Result<Vec<SortKey>, crate::CmdError
 
 fn reverse_sort(s: &mut Session, _: &Value) -> CmdResult {
     s.view.sort_descending = !s.view.sort_descending;
+    s.remember_sort();
     Ok(json!({"by": s.view.sort, "descending": s.view.sort_descending}))
 }
 
