@@ -21602,6 +21602,12 @@ msgid "The programs started when you sign in couldn't be read: {why}"
 msgstr "サインイン時に起動するプログラムを読み取れませんでした: {why}"
 
 #. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "The programs started when you sign in to Windows"
+msgstr "Windows へのサインイン時に起動するプログラム"
+
+#. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
 #, fuzzy
 msgid "The proposed end has to be after the proposed start."
@@ -32690,10 +32696,6 @@ msgstr "−バイナリ"
 #, fuzzy
 msgid "−Lines"
 msgstr "−行"
-
-#, fuzzy
-#~ msgid "The programs started when you sign in to Windows"
-#~ msgstr "Windows へのサインイン時に起動するプログラム"
 
 #, fuzzy
 #~ msgid "Exchange server and JMAP accounts are kept in sync once you have signed in to them after starting: their passwords aren't remembered."

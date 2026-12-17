@@ -21670,6 +21670,12 @@ msgid "The programs started when you sign in couldn't be read: {why}"
 msgstr "Nie udało się odczytać programów uruchamianych po zalogowaniu: {why}"
 
 #. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "The programs started when you sign in to Windows"
+msgstr "Programy uruchamiane po zalogowaniu do systemu Windows"
+
+#. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
 #, fuzzy
 msgid "The proposed end has to be after the proposed start."
@@ -33116,10 +33122,6 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Wiersze"
-
-#, fuzzy
-#~ msgid "The programs started when you sign in to Windows"
-#~ msgstr "Programy uruchamiane po zalogowaniu do systemu Windows"
 
 #, fuzzy
 #~ msgid "Exchange server and JMAP accounts are kept in sync once you have signed in to them after starting: their passwords aren't remembered."

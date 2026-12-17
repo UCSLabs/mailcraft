@@ -189,6 +189,10 @@ impl MailApp {
         self.session.close_all_composing();
         let Some(host) = self.services.data_wipe.as_ref() else { return Err(String::new()) };
         let mut report = host.erase(mailbox.as_deref());
+        // Once more after the files: another MailCraft window may have turned it on meanwhile.
+        if let Some(why) = self.forget_sign_in_start() {
+            report.failed.push((tl!("The programs started when you sign in to Windows").to_string(), Why::Io(why)));
+        }
         // Only now the sign-ins the system remembers: every entry MailCraft noted putting there,
         // whichever mailbox it was for, and those of the accounts here. What stays is listed.
         // (The private keys imported in File › Options › Security too, #30.)

@@ -21707,6 +21707,12 @@ msgid "The programs started when you sign in couldn't be read: {why}"
 msgstr "Programov, ki se zaženejo ob prijavi, ni bilo mogoče prebrati: {why}"
 
 #. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "The programs started when you sign in to Windows"
+msgstr "Programi, ki se zaženejo ob prijavi v Windows"
+
+#. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
 #, fuzzy
 msgid "The proposed end has to be after the proposed start."
@@ -33326,10 +33332,6 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Vrstice"
-
-#, fuzzy
-#~ msgid "The programs started when you sign in to Windows"
-#~ msgstr "Programi, ki se zaženejo ob prijavi v Windows"
 
 #, fuzzy
 #~ msgid "Exchange server and JMAP accounts are kept in sync once you have signed in to them after starting: their passwords aren't remembered."

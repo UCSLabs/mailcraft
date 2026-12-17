@@ -22,6 +22,8 @@ struct Keys {
     gone_after: Cell<Option<u32>>,
     held: Cell<bool>,
     removal_waits: Cell<bool>,
+    /// The list can't be read (the system refuses the query), though a removal goes through.
+    unreadable: bool,
 }
 
 /// The keys held ([`RunKeys::hold`]): a removal that waited goes through when they are let go.
@@ -47,6 +49,9 @@ impl<'a> RunKeys for &'a Keys {
         Ok(Held(self))
     }
     fn command(&self) -> std::io::Result<Option<String>> {
+        if self.unreadable {
+            return Err(denied());
+        }
         let read = self.command.borrow().clone();
         match self.gone_after.get() {
             Some(0) => {
@@ -251,4 +256,13 @@ fn a_copy_brought_back_and_turned_on_again_meanwhile_keeps_its_entry() {
     };
     assert_eq!(list(&keys).follow_moved_copy(gone).ok(), Some(false));
     assert_eq!(keys.command.borrow().as_deref(), Some(old));
+}
+
+#[test]
+fn a_removal_the_system_confirmed_stands_when_the_list_cant_be_read_back() {
+    let keys = Keys { command: RefCell::new(Some(r#""C:\MailCraft\mailcraft.exe" --background"#.into())), unreadable: true, ..Keys::default() };
+    assert_eq!(list(&keys).set(false), Ok(SignInStart::Off));
+    assert_eq!(*keys.command.borrow(), None);
+    // Turning it on still needs what was written read back.
+    assert!(list(&keys).set(true).is_err());
 }

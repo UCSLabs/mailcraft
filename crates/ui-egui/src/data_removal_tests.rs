@@ -692,3 +692,32 @@ fn an_entry_that_cant_be_removed_stops_the_removal_before_anything_goes() {
     assert!(!a.data_removed && a.session.path.is_some());
     assert!(store.get("password:avery@lumen.example").is_some());
 }
+
+#[test]
+fn an_entry_another_window_made_during_the_removal_goes_too() {
+    use crate::sign_in_start::{Host as StartHost, SignInStart};
+    let on: Arc<Mutex<bool>> = Arc::new(Mutex::new(true));
+    struct TurnedOnMeanwhile(Arc<Mutex<bool>>);
+    impl DataWipe for TurnedOnMeanwhile {
+        fn erase(&self, _: Option<&Path>) -> WipeReport {
+            *self.0.lock().unwrap() = true;
+            WipeReport::default()
+        }
+    }
+    struct Entry(Arc<Mutex<bool>>);
+    impl StartHost for Entry {
+        fn read(&self) -> Result<SignInStart, String> {
+            Ok(if *self.0.lock().unwrap() { SignInStart::On } else { SignInStart::Off })
+        }
+        fn set(&self, value: bool) -> Result<SignInStart, String> {
+            *self.0.lock().unwrap() = value;
+            self.read()
+        }
+    }
+    let (host, store) = (Host::default(), Store::default());
+    let mut a = app(&host, &store);
+    a.services.data_wipe = Some(Box::new(TurnedOnMeanwhile(on.clone())));
+    a.services.sign_in_start = Some(Box::new(Entry(on.clone())));
+    a.execute("ui.removeAllData", json!({})).unwrap();
+    assert!(!*on.lock().unwrap(), "the entry made meanwhile stayed");
+}

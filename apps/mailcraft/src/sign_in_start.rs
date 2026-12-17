@@ -168,6 +168,11 @@ impl<K: RunKeys> Host for SignInStartList<K> {
             self.kept(&command).map_err(|e| e.to_string())?;
         } else {
             self.keys.remove_command().map_err(|e| e.to_string())?;
+            // The system said it is gone (or was never there): a list that can't be read back
+            // just now doesn't make that a failure.
+            if self.keys.command().is_err() {
+                return Ok(SignInStart::Off);
+            }
         }
         // Read back: what the list says is what the window shows.
         let state = self.state().map_err(|e| e.to_string())?;

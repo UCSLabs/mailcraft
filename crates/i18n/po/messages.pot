@@ -17933,6 +17933,11 @@ msgid "The programs started when you sign in couldn't be read: {why}"
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/data_removal.rs
+msgid "The programs started when you sign in to Windows"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
 msgid "The proposed end has to be after the proposed start."
 msgstr ""
