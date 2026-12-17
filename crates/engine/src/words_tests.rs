@@ -1122,7 +1122,9 @@ mod attachment_text {
         crate::store::save(&path, &mb).unwrap();
         let mut s = session(&path);
         assert!(found(&mut s, "nothing-here").is_empty());
-        s.words().unwrap().set_attext(true);
+        // The option the way the app sets it: once words_in_step keeps the index's switch and
+        // the pref in step (part 3), a bare set_attext(true) is turned back off.
+        s.prefs.index_attachment_text = true;
         assert_eq!(found(&mut s, "budget"), ["Plan"]);
         // The kept body goes missing after the index was built.
         let kept = (**s.mailbox.messages.get(&id).unwrap()).clone();
