@@ -66,6 +66,17 @@ fn turning_it_on_and_off_changes_the_list_and_says_what_it_reads_back() {
 }
 
 #[test]
+fn a_toggle_is_refused_while_the_list_cant_be_read() {
+    let list = Rc::new(RefCell::new(List { state: Some(SignInStart::On), unreadable: true, ..List::default() }));
+    let mut app = app_with(&list);
+    let err = app.execute("ui.startAtLogin", json!({})).unwrap_err();
+    assert!(err.contains("access is denied"), "{err}");
+    assert_eq!((list.borrow().state, list.borrow().writes), (Some(SignInStart::On), 0));
+    // Told which way, it needs no reading.
+    assert_eq!(app.execute("ui.startAtLogin", json!({"value": false})).unwrap()["value"], false);
+}
+
+#[test]
 fn a_refused_change_is_said_and_never_shows_as_on() {
     let list = Rc::new(RefCell::new(List { refuse: true, ..List::default() }));
     let mut app = app_with(&list);

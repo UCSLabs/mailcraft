@@ -771,7 +771,10 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
   stay within such an agent's reach.
 - **Starting at sign-in (Windows, #1373)** writes one value, `MailCraft`, in the owner's own
   `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, and only on the owner's tick in File ›
-  Options (an agent is asked about it every time, whatever `--allow` says): the quoted path of the
+  Options or their own `ui.startAtLogin` (an agent is asked about it every time, whatever `--allow`
+  says; a script holding the control key is the owner, as for every command, so it can turn this
+  on without a question, and the entry outlasts the window and its key; `--control-agents-only`
+  has it asked about too): the quoted path of the
   running copy and `--background`, built from nothing a message or a server could give, and refused
   when the path holds a quote or a control character, or makes a command longer than Windows
   starts. Task Manager's own on/off mark is read and
@@ -779,7 +782,8 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
   never write it; Remove MailCraft's data removes it before anything else goes, and when it
   can't, removes nothing, so a removal cut short doesn't leave the entry starting
   MailCraft again; it removes it once more after the files, in case another MailCraft window
-  turned it on meanwhile (the entry is the Windows account's, not a window's: an owner who turns
+  turned it on meanwhile, whatever the value says by then (its name is MailCraft's, and any command
+  under it counts as the option being on; the entry is the Windows account's, not a window's: an owner who turns
   it on in another window after that, or during a removal then cut short, has it), and the
   `.msi`'s uninstall removes it. A copy that was moved rewrites only an entry worded as MailCraft
   writes it, never one the owner wrote. Started that way,

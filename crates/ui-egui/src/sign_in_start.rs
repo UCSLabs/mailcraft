@@ -74,7 +74,11 @@ impl MailApp {
         }
         let now = host.read();
         let want = match p.get("value") {
-            None => now != Ok(SignInStart::On),
+            // While the list can't be read there is no telling which way a toggle goes.
+            None => match &now {
+                Ok(state) => *state != SignInStart::On,
+                Err(e) => return Err(crate::i18n::fmt(tl!("The programs started when you sign in couldn't be read: {why}"), &[("why", e)])),
+            },
             Some(Value::Bool(value)) => *value,
             Some(_) => return Err("value must be a boolean".into()),
         };

@@ -14,6 +14,8 @@ use super::{QUIT, SYNC};
 use super::{SHOW, Signals};
 use mailcraft_ui_egui::i18n::{self, Lang};
 
+const TOOLTIP: &str = "MailCraft";
+
 pub struct Backend {
     icon: Option<TrayIcon>,
     show: MenuItem,
@@ -38,7 +40,7 @@ impl Backend {
             menu.append_items(&[&show, &sync, &PredefinedMenuItem::separator(), &quit])?;
             let icon = TrayIconBuilder::new()
                 .with_icon(plain.clone())
-                .with_tooltip("MailCraft")
+                .with_tooltip(TOOLTIP)
                 .with_menu(Box::new(menu))
                 .with_menu_on_left_click(cfg!(target_os = "macos"))
                 .build()?;
@@ -94,11 +96,13 @@ impl Backend {
     }
 
     /// The icon is in the tray itself. On Windows the icon can be made before the taskbar is up
-    /// (at sign-in): it is put in place when the taskbar comes, and until then the shell knows of
-    /// no place for it.
+    /// (at sign-in): it is put in place when the taskbar comes. Until then, and once the taskbar
+    /// is gone, the shell knows of no place for it and refuses to change it. One among the hidden
+    /// icons may have no place either, but the shell still takes a change to it (its tooltip, to
+    /// what it is already), and the owner can still click it.
     pub fn placed(&self) -> bool {
         #[cfg(target_os = "windows")]
-        return self.icon.as_ref().is_some_and(|icon| icon.rect().is_some());
+        return self.icon.as_ref().is_some_and(|icon| icon.rect().is_some() || icon.set_tooltip(Some(TOOLTIP)).is_ok());
         #[cfg(not(target_os = "windows"))]
         return self.icon.is_some();
     }
