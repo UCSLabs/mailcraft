@@ -187,7 +187,7 @@ fn hidden_windows_remain_reachable_and_quit_keeps_using_the_apps_save_path() {
             can_hide: true,
             waiting: None,
             owner_waited: false,
-            gave_up: false,
+            needs_icon: false,
         };
         let mut app = MailApp::new(mailcraft_engine::Session::new(mailcraft_model::Mailbox::default()), mailcraft_ui_egui::Services::default());
         app.ui.close_to_tray = true;
@@ -294,7 +294,7 @@ fn a_start_at_sign_in_hides_at_once_and_is_shown_if_the_tray_never_comes() {
     assert!(!tray.hidden && tray.waiting.is_none());
     // From then on, closing the window doesn't hide it while the icon isn't placed: there would
     // be no way back to it.
-    assert!(tray.gave_up && !tray.reachable());
+    assert!(tray.needs_icon && !tray.reachable());
 
     // The owner brought the window up meanwhile: the wait ends without anything more.
     let mut shown = Tray::new(&ctx, true);
@@ -302,4 +302,12 @@ fn a_start_at_sign_in_hides_at_once_and_is_shown_if_the_tray_never_comes() {
     shown.hidden = false;
     shown.wait_for_tray(&ctx, false, now + Duration::from_secs(1));
     assert!(shown.waiting.is_none());
+    // The icon wasn't placed yet: closing the window doesn't hide it either.
+    assert!(shown.needs_icon && !shown.reachable());
+    // Brought up once the icon was there: closing hides it as usual.
+    let mut placed_first = Tray::new(&ctx, true);
+    placed_first.start_in_background(&ctx, now);
+    placed_first.hidden = false;
+    placed_first.wait_for_tray(&ctx, true, now + Duration::from_secs(1));
+    assert!(!placed_first.needs_icon);
 }

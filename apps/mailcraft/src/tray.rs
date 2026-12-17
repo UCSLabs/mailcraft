@@ -163,16 +163,16 @@ pub struct Tray {
     waiting: Option<(Instant, Instant)>,
     /// Something in the window waited for the owner at the last frame ([`MailApp::waits_for_owner`]).
     owner_waited: bool,
-    /// A start at sign-in waited for the tray in vain and showed the window: from then on the
-    /// window is hidden only once the icon is placed.
-    gave_up: bool,
+    /// A start at sign-in whose window came up before the icon was placed (the wait was over, or
+    /// the owner brought it up): from then on the window is hidden only once the icon is placed.
+    needs_icon: bool,
 }
 
 impl Tray {
     /// Called on the GUI thread after eframe has created its window and event loop.
     pub fn new(ctx: &Context, can_hide: bool) -> Self {
         let signals = Arc::new(Signals { pending: AtomicU8::new(0), online: AtomicBool::new(false), ctx: ctx.clone() });
-        Self { backend: None, signals, hidden: false, can_hide, waiting: None, owner_waited: false, gave_up: false }
+        Self { backend: None, signals, hidden: false, can_hide, waiting: None, owner_waited: false, needs_icon: false }
     }
 
     /// A start at sign-in (`--background`, #1373): the window is hidden at once, in the pass whose
@@ -196,9 +196,11 @@ impl Tray {
         let Some((until, retry)) = self.waiting else { return };
         if !self.hidden || placed {
             self.waiting = None;
+            // Brought up before the icon was there: closing it hides it only once the icon is.
+            self.needs_icon = !placed;
         } else if now >= until {
             self.waiting = None;
-            self.gave_up = true;
+            self.needs_icon = true;
             log::warn!("the system tray didn't take MailCraft's icon in time: showing the window");
             self.show(ctx);
         } else {
@@ -216,9 +218,10 @@ impl Tray {
     }
 
     /// The window may be hidden into the tray: the tray is there, and, after a start at sign-in
-    /// that gave up waiting for it, the icon is placed too (hiding then would leave no way back).
+    /// whose window came up before the icon did, the icon is placed too (hiding then would leave
+    /// no way back).
     pub fn reachable(&self) -> bool {
-        self.available() && (!self.gave_up || self.placed())
+        self.available() && (!self.needs_icon || self.placed())
     }
 
     pub fn show(&mut self, ctx: &Context) {
