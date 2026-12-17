@@ -663,7 +663,7 @@ fn a_run_without_the_option_still_removes_the_start_at_sign_in_with_the_data() {
     let (host, store) = (Host::default(), Store::default());
     let mut a = app(&host, &store);
     a.services.sign_in_start_removal = Some(Box::new(Entry(asked.clone())));
-    assert!(a.execute("ui.startAtSignIn", json!({"value": true})).is_err());
+    assert!(a.execute("ui.startAtLogin", json!({"value": true})).is_err());
     a.execute("ui.removeAllData", json!({})).unwrap();
     assert_eq!(asked.lock().unwrap().as_slice(), [false], "only ever asked to remove it");
 }

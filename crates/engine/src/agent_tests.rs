@@ -471,8 +471,8 @@ fn a_password_given_to_send_and_receive_is_the_owners_to_give() {
 #[test]
 fn a_start_at_sign_in_is_asked_every_time() {
     let s = Session::empty();
-    assert_eq!(access("ui.startAtSignIn"), Some(Access::Owner(Class::Settings)));
+    assert_eq!(access("ui.startAtLogin"), Some(Access::Owner(Class::Settings)));
     for value in [json!({"value": true}), json!({}), json!({"value": false})] {
-        assert_eq!(classify(&s, "ui.startAtSignIn", &value), Access::Asked(Class::Settings), "{value}");
+        assert_eq!(classify(&s, "ui.startAtLogin", &value), Access::Asked(Class::Settings), "{value}");
     }
 }

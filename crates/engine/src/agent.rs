@@ -691,7 +691,7 @@ const SETTINGS: &[&str] = &[
     "ui.closeToTray",
     // Adds MailCraft to the programs Windows starts at sign-in (#1373): turning it on is asked
     // about every time (`classify`).
-    "ui.startAtSignIn",
+    "ui.startAtLogin",
     "ui.repliesInWindow",
     "ui.attachmentPictures",
     "ui.swipeAction",
@@ -986,7 +986,7 @@ pub fn classify(s: &Session, id: &str, params: &Value) -> Access {
         // Something that outlives the window, in the system's own list (#1373), shared by every
         // copy of MailCraft the owner has: an agent never changes it on a standing
         // `--allow settings`, on or off, only on the owner's yes each time.
-        "ui.startAtSignIn" => return Access::Asked(Class::Settings),
+        "ui.startAtLogin" => return Access::Asked(Class::Settings),
         "file.new" | "file.open" if owner_writing_any(s) || unsaved(params) => return Access::Asked(Class::Mailbox),
         "mail.removeImportedDuplicates" if p::bool(params, "preview") == Some(true) => return Access::Safe,
         _ => {}

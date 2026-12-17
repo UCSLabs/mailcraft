@@ -49,14 +49,14 @@ fn app_with(list: &Rc<RefCell<List>>) -> MailApp {
 fn turning_it_on_and_off_changes_the_list_and_says_what_it_reads_back() {
     let list = Rc::new(RefCell::new(List::default()));
     let mut app = app_with(&list);
-    let on = app.execute("ui.startAtSignIn", json!({"value": true})).unwrap();
+    let on = app.execute("ui.startAtLogin", json!({"value": true})).unwrap();
     assert_eq!(on, json!({"value": true, "state": "on"}));
     assert_eq!(list.borrow().state, Some(SignInStart::On));
     // A toggle turns it off again.
-    assert_eq!(app.execute("ui.startAtSignIn", json!({})).unwrap()["value"], false);
+    assert_eq!(app.execute("ui.startAtLogin", json!({})).unwrap()["value"], false);
     assert_eq!(list.borrow().state, Some(SignInStart::Off));
     for junk in [json!(null), json!(1), json!("true"), json!([]), json!({})] {
-        assert!(app.execute("ui.startAtSignIn", json!({"value": junk})).is_err());
+        assert!(app.execute("ui.startAtLogin", json!({"value": junk})).is_err());
     }
     assert_eq!(list.borrow().writes, 2);
 }
@@ -65,7 +65,7 @@ fn turning_it_on_and_off_changes_the_list_and_says_what_it_reads_back() {
 fn a_refused_change_is_said_and_never_shows_as_on() {
     let list = Rc::new(RefCell::new(List { refuse: true, ..List::default() }));
     let mut app = app_with(&list);
-    let err = app.execute("ui.startAtSignIn", json!({"value": true})).unwrap_err();
+    let err = app.execute("ui.startAtLogin", json!({"value": true})).unwrap_err();
     assert!(err.contains("access is denied"), "{err}");
     let said = app.status_msg.clone().map(|(text, _)| text).unwrap_or_default();
     assert!(said.contains("access is denied"), "{said}");
@@ -73,7 +73,7 @@ fn a_refused_change_is_said_and_never_shows_as_on() {
     // Said in File › Options too, which has no status bar, until a change goes through.
     assert_eq!(app.sign_in_start_failed, Some(true));
     list.borrow_mut().refuse = false;
-    app.execute("ui.startAtSignIn", json!({"value": true})).unwrap();
+    app.execute("ui.startAtLogin", json!({"value": true})).unwrap();
     assert_eq!(app.sign_in_start_failed, None);
 }
 
@@ -82,7 +82,7 @@ fn nothing_puts_the_entry_back_once_mailcrafts_data_is_removed() {
     let list = Rc::new(RefCell::new(List::default()));
     let mut app = app_with(&list);
     app.data_removed = true;
-    assert!(app.execute("ui.startAtSignIn", json!({"value": true})).is_err());
+    assert!(app.execute("ui.startAtLogin", json!({"value": true})).is_err());
     assert_eq!(list.borrow().writes, 0);
 }
 
@@ -91,14 +91,14 @@ fn what_task_manager_turned_off_is_shown_and_never_turned_back_on() {
     let list = Rc::new(RefCell::new(List { state: Some(SignInStart::TurnedOffBySystem), ..List::default() }));
     let mut app = app_with(&list);
     assert_eq!(app.sign_in_start_state(crate::now_ms()), Some(Ok(SignInStart::TurnedOffBySystem)));
-    let err = app.execute("ui.startAtSignIn", json!({"value": true})).unwrap_err();
+    let err = app.execute("ui.startAtLogin", json!({"value": true})).unwrap_err();
     assert!(err.contains("Task Manager"), "{err}");
     // A toggle reads it as off, so it asks to turn it on: refused the same way.
-    assert!(app.execute("ui.startAtSignIn", json!({})).is_err());
+    assert!(app.execute("ui.startAtLogin", json!({})).is_err());
     assert_eq!(list.borrow().writes, 0);
     assert_eq!(list.borrow().state, Some(SignInStart::TurnedOffBySystem));
     // Taking the entry out altogether is the owner's to do.
-    assert_eq!(app.execute("ui.startAtSignIn", json!({"value": false})).unwrap()["value"], false);
+    assert_eq!(app.execute("ui.startAtLogin", json!({"value": false})).unwrap()["value"], false);
 }
 
 #[test]
@@ -119,7 +119,7 @@ fn the_list_is_read_again_so_a_change_made_elsewhere_shows() {
 fn without_a_host_it_is_neither_offered_nor_run() {
     let mut app = MailApp::new(mailcraft_engine::Session::new(mailcraft_model::Mailbox::default()), Services::default());
     assert_eq!(app.sign_in_start_state(crate::now_ms()), None);
-    assert!(app.execute("ui.startAtSignIn", json!({"value": true})).is_err());
+    assert!(app.execute("ui.startAtLogin", json!({"value": true})).is_err());
     assert_eq!(app.forget_sign_in_start(), None);
 }
 
@@ -127,7 +127,7 @@ fn without_a_host_it_is_neither_offered_nor_run() {
 fn old_settings_load_with_the_option_off_and_nothing_of_it_is_saved() {
     let old: UiState = serde_json::from_value(json!({"theme": "dark", "closeToTray": false})).unwrap();
     let saved = serde_json::to_value(&old).unwrap();
-    assert!(saved.get("startAtSignIn").is_none() && saved.get("backgroundStart").is_none());
+    assert!(saved.get("startAtLogin").is_none() && saved.get("backgroundStart").is_none());
     let app = MailApp::new(mailcraft_engine::Session::new(mailcraft_model::Mailbox::default()), Services::default());
     assert!(!app.background_start);
     assert!(!app.keeps_running_in_tray());
@@ -207,7 +207,7 @@ fn a_question_brings_a_hidden_window_back() {
 fn an_agents_question_brings_a_hidden_window_back() {
     let list = Rc::new(RefCell::new(List::default()));
     let mut app = app_with(&list);
-    let (request, _answer) = crate::ControlRequest::new("engine.execute", json!({"command": "ui.startAtSignIn", "params": {"value": true}}));
+    let (request, _answer) = crate::ControlRequest::new("engine.execute", json!({"command": "ui.startAtLogin", "params": {"value": true}}));
     let request = request.from_agent(Vec::new());
     let _ = crate::agent_gate::screen(&mut app, &request, &[mailcraft_engine::agent::Class::Settings]);
     assert!(app.dialog.is_none() && !app.asking.is_empty(), "asked, not run");

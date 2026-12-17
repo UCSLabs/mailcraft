@@ -1770,7 +1770,7 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
     ("ui.googleClientId", "Google Desktop Application ID", "File › Options", r#"{"value": string (empty: the build's own)}"#),
     ("ui.rememberSignIn", "Remember Passwords and Sign-Ins", "File › Options", r#"{"value"?: bool (default: toggle)}"#),
     ("ui.closeToTray", "Close to system tray", "File › Options › General", r#"{"value"?: bool (default: toggle)}"#),
-    ("ui.startAtSignIn", "Start MailCraft when I sign in to Windows", "File › Options › General", r#"{"value"?: bool (default: toggle)}"#),
+    ("ui.startAtLogin", "Start MailCraft when I sign in to Windows", "File › Options › General", r#"{"value"?: bool (default: toggle)}"#),
     (
         "ui.importPrivateKey",
         "Import Your Certificate or Key",
@@ -3864,7 +3864,7 @@ impl MailApp {
                 self.ui.close_to_tray = value;
                 Ok(json!({"value": value}))
             }
-            "ui.startAtSignIn" => self.start_at_sign_in(p),
+            "ui.startAtLogin" => self.start_at_sign_in(p),
             "ui.rememberSignIn" => {
                 let on = p.get("value").and_then(Value::as_bool).unwrap_or(!self.ui.remember_sign_in);
                 self.ui.remember_sign_in = on;

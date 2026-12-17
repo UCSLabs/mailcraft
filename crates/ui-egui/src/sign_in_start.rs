@@ -61,7 +61,7 @@ impl MailApp {
         }
     }
 
-    /// `ui.startAtSignIn`: add MailCraft to the system's list of programs started at sign-in, or
+    /// `ui.startAtLogin`: add MailCraft to the system's list of programs started at sign-in, or
     /// take it out. `{"value"?: bool}` (default: toggle).
     pub(crate) fn start_at_sign_in(&mut self, p: &Value) -> Result<Value, String> {
         let Some(host) = self.services.sign_in_start.as_ref() else {
@@ -147,7 +147,7 @@ pub(crate) fn option(app: &mut MailApp, ui: &mut egui::Ui) {
         ));
     app.hit.add("optionStartAtSignIn", 0, switch.rect);
     if switch.changed() {
-        let _ = app.run("ui.startAtSignIn", json!({"value": on}));
+        let _ = app.run("ui.startAtLogin", json!({"value": on}));
     }
     // A change that failed is said where it was made (Options has no status bar): the box itself
     // shows what the list reads back.
