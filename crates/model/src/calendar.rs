@@ -167,6 +167,16 @@ pub const MAX_PUBLIC_STRETCH_DAYS: i64 = 700;
 /// the engine and the server read it, nothing of a mailbox stores it.
 pub const PUBLIC_GROUP: &str = "Public Folders";
 
+/// Whether a server's group words name the public folders: the group as [`clean_name`](crate::clean_name)
+/// keeps it is the label. A directory list is filed under that reading, so the same classifier
+/// asks everywhere a download or a descriptor says its group — a padded `" Public Folders "` is
+/// the label everywhere it stands, and an explicitly ordinary group stays ordinary
+/// (#1270 review round 28).
+#[must_use]
+pub fn is_public_group(group: &str) -> bool {
+    crate::clean_name(group).unwrap_or_default() == PUBLIC_GROUP
+}
+
 /// A shared mailbox open under an account whose calendar the account's server lists among the
 /// account's own calendars too (#70: a sharing invitation accepted in Outlook puts it there, under
 /// Shared Calendars), and what the owner said when MailCraft offered, once, to hide that copy:

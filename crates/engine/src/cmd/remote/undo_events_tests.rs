@@ -637,6 +637,7 @@ fn undo_carries_a_recovered_appointment_and_its_calendar_over_a_full_table() {
     assert_eq!(s.mailbox.event(second).unwrap().calendar, recovered, "…on the calendar it was recovered onto");
     assert!(s.mailbox.calendars.iter().any(|c| c.id == recovered), "and that calendar came across with it");
     assert_eq!(title(&s, first).as_deref(), Some("Budget review"), "the undone edit is back");
+    assert_eq!(title(&s, second).as_deref(), Some("Dentist II"), "the waiting title the recovery carried across survived the undo too");
     assert!(
         !ops(&s, account).iter().any(|(_, remote)| remote == "e-2"),
         "the note recovery dropped does not come back over the undo: {:?}",

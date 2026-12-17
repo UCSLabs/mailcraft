@@ -451,6 +451,13 @@ impl<E: HttpExchange> Run<'_, E> {
                 if page.total_invalid {
                     cut = true;
                 }
+                // (A page whose answer carried neither the folders nor a count: it says nothing
+                // about the view, and its claim to end it must not leave the picker telling the
+                // owner there is nothing to see — an empty tree is an empty container with a
+                // count of zero (#1270 review round 28).)
+                if page.payload_missing {
+                    cut = true;
+                }
                 // (The count a parent reported first is the one every later page is held to: a
                 // folder deleted between two requests moves the ones after it up, and the page
                 // that stepped over one says a smaller count at its end — which agrees with the
@@ -738,6 +745,11 @@ impl<E: HttpExchange> Run<'_, E> {
                     // nothing away.)
                     let left = books_left;
                     books_left = books_left.saturating_sub(1);
+                    // (What the server's own rows said about this book as its rows answered: a
+                    // later request stopping the read takes the contacts it brought with it,
+                    // but not this word — the held download goes into the result incomplete and
+                    // naming those gone, and the stop still goes up (#1270 review round 30).)
+                    let mut said_gone: Vec<String> = Vec::new();
                     let (contacts, complete, retry, _listing, _seen, _changed, gone) = match self
                         .read_public_contacts(
                             &folder,
@@ -746,12 +758,30 @@ impl<E: HttpExchange> Run<'_, E> {
                             &std::collections::HashMap::new(),
                             false,
                             &mut std::collections::HashSet::new(),
-                            &mut Vec::new(),
+                            &mut said_gone,
                         )
                         .await
                     {
                         Ok(read) => read,
-                        Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
+                        Err(Asked::Stop(stop)) => {
+                            out.contacts.push(ContactsDownload {
+                                account: request.account,
+                                email: request.email.clone(),
+                                complete: false,
+                                contacts: Vec::new(),
+                                gone: said_gone,
+                                folder: Some(RemoteContactFolder {
+                                    id: picked.id.clone(),
+                                    name,
+                                    owner: FolderOwner::Public,
+                                    writable: false,
+                                    ..Default::default()
+                                }),
+                                read_at: request.read_at,
+                                ..Default::default()
+                            });
+                            return Err(Asked::Stop(stop));
+                        }
                         Err(_) => {
                             out.errors.push(
                                 "Couldn't read an address book in the public folders: it may be gone, or not shared with you any more".to_owned(),
@@ -978,28 +1008,29 @@ impl<E: HttpExchange> Run<'_, E> {
                     // (Only contacts not here before are progress: reading one again is none.)
                     brought |= !contacts.is_empty();
                     book.contacts.extend(contacts);
-                    let (again, reread_cut) = match self.reread_contacts(&mut book.contacts, &changed, room).await {
+                    // (The re-read's confirmations cross the error boundary with it: what the
+                    // server's own rows already said before a later request stopped or failed
+                    // stands on its own — the book loses exactly the copies it did lose and
+                    // hands back their room, and the stop still goes up (#1270 review
+                    // round 30).)
+                    let mut reread_gone: Vec<String> = Vec::new();
+                    let (again, reread_cut) = match self.reread_contacts(&mut book.contacts, &changed, room, &mut reread_gone).await {
                         Ok((again, cut, missing)) => {
                             // (A held contact the server's own row now says it no longer has
                             // leaves with its removal word — the re-read's answer for these ids
                             // stands even where the rest of it came out incomplete; a refused
                             // one keeps its copy and the book (#1270 review round 26).)
-                            for id in missing {
-                                book.contacts.retain(|c| {
-                                    let stays = c.id != id;
-                                    if !stays {
-                                        room.free(c);
-                                    }
-                                    stays
-                                });
-                                if !book.gone.iter().any(|g| g == &id) {
-                                    book.gone.push(id);
-                                }
-                            }
+                            take_confirmed_gone(book, &missing, room);
                             (again, cut)
                         }
-                        Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
-                        Err(_) => (false, false),
+                        Err(Asked::Stop(stop)) => {
+                            take_confirmed_gone(book, &reread_gone, room);
+                            return Err(Asked::Stop(stop));
+                        }
+                        Err(_) => {
+                            take_confirmed_gone(book, &reread_gone, room);
+                            (false, false)
+                        }
                     };
                     book.complete |= complete && again;
                     // (Only a read the room cut short is worth another round — the listing's
@@ -1203,6 +1234,10 @@ impl<E: HttpExchange> Run<'_, E> {
         // (An entry the server listed but gave no usable id for: it is in nobody's list, so the
         // book isn't whole and none of its contacts may be taken for gone.)
         let mut junk = false;
+        // (Every row id the pages named, distribution lists included: a distribution list stands
+        // in no contact list, so its reappearance is the shift `all_ids` can't see — a contact
+        // moved up where the step ahead would step over it (#1270 review round 28).)
+        let mut raw_named: std::collections::HashSet<String> = std::collections::HashSet::new();
         // (Whether any page said a total that isn't a count: the terminal page's good count
         // can't make up for it - the listing is not the evidence of what the book holds
         // (#1270 review).)
@@ -1264,6 +1299,18 @@ impl<E: HttpExchange> Run<'_, E> {
             // goes on to carry this page's end for the next seam.)
             let seam = back_to.take();
             back_to = page.last_listed.clone();
+            // (Repeats checked against the raw rows, distribution lists included: the one repeat
+            // that isn't a shift is the entry the step back asked for again — the page's very
+            // first row, under the id the page before ended with. A distribution list stands in
+            // no contact list, so only here does its return show that the listing moved and a
+            // contact moved up; the contacts named go on being read, but the book's word about
+            // its deletions is withheld (#1270 review round 28).)
+            for (row, raw) in page.raw.iter().enumerate() {
+                let step_back = row == 0 && seam.as_deref() == Some(raw.as_str()) && page.first_listed.as_deref() == Some(raw.as_str());
+                if !raw_named.insert(raw.clone()) && !step_back {
+                    junk = true;
+                }
+            }
             // (A list longer than one book read keeps is not retained to its end: what doesn't fit
             // waits, and the book isn't whole — the cap the account's own books use (#1365 review).)
             let mut rows = page.ids.into_iter().enumerate();

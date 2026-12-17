@@ -357,8 +357,8 @@ impl MailApp {
     /// [`MailApp::poll_sync`].
     pub(crate) fn poll_ews(&mut self) {
         for _ in 0..4 {
-            let Some(MailRun::Ews { account, opening, pieces, picks, caches, .. }) = &self.sync_rx else { return };
-            let (account, opening, picks, caches) = (*account, *opening, picks.clone(), caches.clone());
+            let Some(MailRun::Ews { account, opening, pieces, picks, caches, browse }) = &self.sync_rx else { return };
+            let (account, opening, picks, caches, browse) = (*account, *opening, picks.clone(), caches.clone(), *browse);
             let piece = match pieces.try_recv() {
                 Ok(piece) => piece,
                 Err(TryRecvError::Empty) => return,
@@ -390,10 +390,19 @@ impl MailApp {
             if opening != self.session.openings() {
                 self.services.sync_cancel.store(true, Ordering::Relaxed);
                 if last {
+                    // (A same-file reload keeps a pending public-folder browse but invalidates the
+                    // run that was reading it: the listing still stands, so the account goes back
+                    // first in line and a fresh run asks the browse again, instead of the browse
+                    // waiting for a whole later round (#1270 review round 28). Results of the
+                    // previous opening stay refused here.)
+                    let retry_browse = browse && self.session.public_folders.get(&account).is_some_and(|listing| listing.asked);
                     (self.sync_rx, self.sync_run, self.sync_refused, self.sync_password) = (None, None, false, None);
                     // (Another mailbox: nothing of the folder look is about it any more.)
                     let _ = self.folder_look_ended(account);
                     self.session.sync_status.clear();
+                    if retry_browse {
+                        self.session.driver.round.put_back(account, true);
+                    }
                     return;
                 }
                 continue;

@@ -752,14 +752,35 @@ pub(crate) fn run_public_stay(out: &mut Mailbox, now: &Mailbox, touched: &crate:
                 })
                 .map(|c| c.id)
                 .collect();
-            if !older.is_empty() {
-                // (The older row goes by its identity, never by its number alone: a repaired
-                // file can leave an unrelated calendar under the same number, and that row
-                // stands through the replacement — undoing the conversion is no word to remove
-                // somebody else's calendar (#1270 review round 20).)
-                let same_folder =
-                    |c: &Calendar| c.origin.account == account && c.origin.id == made.origin.id && c.group != mailcraft_model::PUBLIC_GROUP;
+            // (The older rows that would give way, by identity never number alone: a repaired
+            // file can leave an unrelated calendar under the same number, and that row stands
+            // through the replacement — undoing the conversion is no word to remove somebody
+            // else's calendar (#1270 review round 20).)
+            let same_folder = |c: &Calendar| c.origin.account == account && c.origin.id == made.origin.id && c.group != mailcraft_model::PUBLIC_GROUP;
+            let retiring = out.calendars.iter().filter(|c| older.contains(&c.id) && same_folder(c)).count();
+            // (The table counts as the merge will leave it — the subscriptions of `now` in place
+            // of the snapshot's — so a place the merge frees is a place for the conversion too,
+            // as it is for the mirror below (#1270 review). A full table first asks a row the
+            // sync removed since the snapshot and the step left alone for its place — only one
+            // whose number no other row shares, and the pick stays retired either way
+            // (#1270 review, round 19).)
+            let id_free = out.calendars.iter().all(|c| c.id != made.id);
+            if id_free
+                && settled_count(out, now) >= super::remote::MAX_CALENDARS
+                && let Some(gone) = free_place(out, now, touched)
+            {
+                super::remote::forget_calendars(out, &[gone]);
+            }
+            // (The replacement stands only once it really fits — as things are, with an evicted
+            // place, or with the place of the old row. Not fitting keeps the old row and its
+            // appointments where they are: an appointment must never follow a number no row
+            // holds after the undo (#1270 review round 28).)
+            let standing = id_free
+                && (settled_count(out, now) < super::remote::MAX_CALENDARS
+                    || (retiring > 0 && settled_count(out, now).saturating_sub(retiring) < super::remote::MAX_CALENDARS));
+            if standing {
                 out.calendars.retain(|c| !(older.contains(&c.id) && same_folder(c)));
+                out.calendars.push(made.clone());
                 // (Appointments follow the old row's number only while that number stands free
                 // afterwards — the row was the only one it could mean. Another row still claims
                 // it, the number alone tells nobody's appointment from the next one's, and the
@@ -772,20 +793,6 @@ pub(crate) fn run_public_stay(out: &mut Mailbox, now: &Mailbox, touched: &crate:
                         }
                     }
                 }
-            }
-            // (The table counts as the merge will leave it — the subscriptions of `now` in place
-            // of the snapshot's — so a place the merge frees is a place for the conversion too,
-            // as it is for the mirror below (#1270 review). A full table first asks a row the
-            // sync removed since the snapshot and the step left alone for its place — only one
-            // whose number no other row shares, and the pick stays retired either way
-            // (#1270 review, round 19).)
-            if settled_count(out, now) >= super::remote::MAX_CALENDARS
-                && let Some(gone) = free_place(out, now, touched)
-            {
-                super::remote::forget_calendars(out, &[gone]);
-            }
-            if settled_count(out, now) < super::remote::MAX_CALENDARS && out.calendars.iter().all(|c| c.id != made.id) {
-                out.calendars.push(made.clone());
             }
         }
     }

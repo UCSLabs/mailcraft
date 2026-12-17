@@ -476,3 +476,44 @@ fn an_answer_naming_another_item_than_was_asked_fails() {
     let got = GetContactItems::new(&[("c-1".to_string(), String::new())]).answer(&reply).unwrap();
     assert!(matches!(got[0], GotContact::Failed), "{got:?}");
 }
+
+/// A `GetItem` answered with more rows than it was asked for can't pair its rows with the ids
+/// by place, and a success row carrying two items can't say which one stands for the ask: the
+/// answer fails as a whole rather than trusting an order the server never promised. An answer
+/// for fewer than were asked keeps working — the rows it does bring are still the server's own
+/// word for those ids (#1270 review round 28).
+#[test]
+fn an_answer_with_more_rows_than_asks_settles_nothing() {
+    let two_rows = format!(
+        "<?xml version=\"1.0\"?><s:Envelope xmlns:s=\"{SOAP}\" xmlns:m=\"{MESSAGES}\" xmlns:t=\"{TYPES}\"><s:Body><m:GetItemResponse><m:ResponseMessages>\
+         <m:GetItemResponseMessage ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode><m:Items><t:Contact><t:ItemId Id=\"c-1\" ChangeKey=\"k\"/><t:DisplayName>First</t:DisplayName></t:Contact></m:Items></m:GetItemResponseMessage>\
+         <m:GetItemResponseMessage ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode><m:Items><t:Contact><t:ItemId Id=\"c-2\" ChangeKey=\"k\"/><t:DisplayName>Second</t:DisplayName></t:Contact></m:Items></m:GetItemResponseMessage>\
+         </m:ResponseMessages></m:GetItemResponse></s:Body></s:Envelope>"
+    );
+    let reply = Reply::parse(two_rows.as_bytes()).unwrap();
+    let got = GetContactItems::new(&[("c-1".to_string(), String::new())]).answer(&reply).unwrap();
+    assert!(matches!(got[0], GotContact::Failed), "a longer answer than asks can't pair rows with ids: {got:?}");
+    let reply = answer(
+        "GetItem",
+        "<m:Items><t:Contact><t:ItemId Id=\"c-1\" ChangeKey=\"k\"/><t:DisplayName>First</t:DisplayName></t:Contact>\
+         <t:Contact><t:ItemId Id=\"c-2\" ChangeKey=\"k\"/><t:DisplayName>Second</t:DisplayName></t:Contact></m:Items>",
+    );
+    let got = GetContactItems::new(&[("c-1".to_string(), String::new())]).answer(&reply).unwrap();
+    assert!(matches!(got[0], GotContact::Failed), "a row of two contacts can't say which one was asked: {got:?}");
+    let two_rows = format!(
+        "<?xml version=\"1.0\"?><s:Envelope xmlns:s=\"{SOAP}\" xmlns:m=\"{MESSAGES}\" xmlns:t=\"{TYPES}\"><s:Body><m:GetItemResponse><m:ResponseMessages>\
+         <m:GetItemResponseMessage ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode><m:Items><t:CalendarItem><t:ItemId Id=\"e-1\" ChangeKey=\"k\"/><t:Subject>First</t:Subject><t:CalendarItemType>Single</t:CalendarItemType></t:CalendarItem></m:Items></m:GetItemResponseMessage>\
+         <m:GetItemResponseMessage ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode><m:Items><t:CalendarItem><t:ItemId Id=\"e-2\" ChangeKey=\"k\"/><t:Subject>Second</t:Subject><t:CalendarItemType>Single</t:CalendarItemType></t:CalendarItem></m:Items></m:GetItemResponseMessage>\
+         </m:ResponseMessages></m:GetItemResponse></s:Body></s:Envelope>"
+    );
+    let reply = Reply::parse(two_rows.as_bytes()).unwrap();
+    let got = GetCalendarItems::new(&["e-1".to_string()]).answer(&reply).unwrap();
+    assert!(matches!(got[0], Got::Failed), "the calendar read fails a longer answer the same way: {got:?}");
+    let reply = answer(
+        "GetItem",
+        "<m:Items><t:CalendarItem><t:ItemId Id=\"e-1\" ChangeKey=\"k\"/><t:Subject>First</t:Subject><t:CalendarItemType>Single</t:CalendarItemType></t:CalendarItem>\
+         <t:CalendarItem><t:ItemId Id=\"e-2\" ChangeKey=\"k\"/><t:Subject>Second</t:Subject><t:CalendarItemType>Single</t:CalendarItemType></t:CalendarItem></m:Items>",
+    );
+    let got = GetCalendarItems::new(&["e-1".to_string()]).answer(&reply).unwrap();
+    assert!(matches!(got[0], Got::Failed), "and a calendar row of two items says nothing: {got:?}");
+}

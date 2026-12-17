@@ -332,6 +332,11 @@ pub struct FoldersPage {
     /// same as leaving it out, and no ground for reading the page as a view of nothing (#1270
     /// review).
     pub total_invalid: bool,
+    /// The answer carried neither a `t:Folders` container nor a `TotalItemsInView` at all: an
+    /// answer that says nothing about the view, whatever its end flag claims. An empty tree is
+    /// told by an empty container with a count of zero, not by an answer with nothing in it
+    /// (#1270 review round 28).
+    pub payload_missing: bool,
 }
 
 impl std::fmt::Debug for FoldersPage {
@@ -395,6 +400,11 @@ impl FindFolder {
         let node = message.ok()?;
         let root = node.child_in(MESSAGES, "RootFolder").ok_or(Error::Unexpected)?;
         let mut page = FoldersPage::default();
+        let said = root.attribute("TotalItemsInView");
+        // (Neither the folders nor the count the view holds: the answer says nothing about the
+        // view, and its end flag alone must not read as a tree of nothing (#1270 review
+        // round 28).)
+        page.payload_missing = root.child_in(TYPES, "Folders").is_none() && said.is_none();
         if let Some(folders) = root.child_in(TYPES, "Folders") {
             for folder in &folders.children {
                 if *folder.namespace != *TYPES {
@@ -408,7 +418,6 @@ impl FindFolder {
                 }
             }
         }
-        let said = root.attribute("TotalItemsInView");
         page.total = said.and_then(|total| total.trim().parse().ok());
         page.total_invalid = said.is_some() && page.total.is_none();
         // (An `xs:boolean`: "0" says there is more, as "false" does.)

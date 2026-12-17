@@ -1060,7 +1060,8 @@ fn an_old_single_item_read_to_know_it_takes_no_room() {
     let ids = ["old".to_owned(), "now".to_owned()];
     let items = vec![directory::Got::Item(Box::new(old)), directory::Got::Item(Box::new(now))];
     let (mut out, mut gone, mut changed) = (Vec::new(), Vec::new(), Vec::new());
-    assert!(took(&ids, items, &mut out, &mut gone, &mut Vec::new(), &mut changed, &mut room, &[], &[], &|e| e.start < 2_000 && e.end >= 500));
+    assert!(took(&ids, items, &mut out, &mut gone, &mut Vec::new(), &mut Vec::new(), &mut changed, &mut room, &[], &[], &|e| e.start < 2_000
+        && e.end >= 500));
     assert_eq!(out.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(), ["now"]);
     assert!(gone.is_empty(), "an unknown id the stretch doesn't want is nobody's, not a gone");
     assert!(changed.is_empty(), "and nobody's a kind change");
@@ -1078,7 +1079,7 @@ fn a_known_series_that_came_back_as_an_out_of_window_single_is_gone() {
     let known = ["s-1".to_owned()];
     let items = vec![directory::Got::Item(Box::new(single))];
     let (mut out, mut gone, mut changed) = (Vec::new(), Vec::new(), Vec::new());
-    assert!(took(&ids, items, &mut out, &mut gone, &mut Vec::new(), &mut changed, &mut room, &known, &known, &|e| e.kind
+    assert!(took(&ids, items, &mut out, &mut gone, &mut Vec::new(), &mut Vec::new(), &mut changed, &mut room, &known, &known, &|e| e.kind
         == RemoteEventKind::SeriesMaster
         || (e.start < 2_000 && e.end >= 500)));
     assert!(out.is_empty(), "the out-of-window single takes no room of the stretch");
@@ -1100,7 +1101,7 @@ fn a_listed_known_series_that_came_back_as_an_out_of_window_single_is_gone_too()
     // (The `by_name` set is empty: the listing named this id, so it wasn't asked about by name.
     // ItemNotFound keeps its narrower rule — `gone` stays gated by `by_name` — while the kind
     // change rides the full expected set.)
-    assert!(took(&ids, items, &mut out, &mut gone, &mut Vec::new(), &mut changed, &mut room, &[], &expected, &|e| e.kind
+    assert!(took(&ids, items, &mut out, &mut gone, &mut Vec::new(), &mut Vec::new(), &mut changed, &mut room, &[], &expected, &|e| e.kind
         == RemoteEventKind::SeriesMaster
         || (e.start < 2_000 && e.end >= 500)));
     assert!(out.is_empty());
@@ -1119,7 +1120,8 @@ fn a_listed_id_the_server_does_not_have_leaves_the_read_incomplete() {
     let items = vec![directory::Got::Gone];
     let (mut out, mut gone, mut changed) = (Vec::new(), Vec::new(), Vec::new());
     assert!(
-        !took(&ids, items, &mut out, &mut gone, &mut Vec::new(), &mut changed, &mut room, &[], &expected, &|e| e.start < 2_000 && e.end >= 500),
+        !took(&ids, items, &mut out, &mut gone, &mut Vec::new(), &mut Vec::new(), &mut changed, &mut room, &[], &expected, &|e| e.start < 2_000
+            && e.end >= 500),
         "an expected id that isn't `by_name` doesn't answer with a gone of its own"
     );
     assert_eq!(gone, ["s-3"], "it is still told as gone — for the caller that reads a whole answer");
@@ -1213,6 +1215,7 @@ fn directory_run<'a, E: crate::http::HttpExchange>(client: &'a crate::Client, se
         needs_change_key: false,
         recipients_unsaid: false,
         one_at_a_time: crate::run::ONE_AT_A_TIME,
+        confirm_at_a_time: crate::run::CONFIRM_ONE_AT_A_TIME,
         sends: 0,
         send_cap: usize::MAX,
         route: None,
@@ -2142,14 +2145,14 @@ fn a_reread_the_room_cannot_hold_reports_a_capacity_cut() {
     let mut kept = vec![held.clone()];
     // (Room for the contact as it was held — and nothing for the body it grew.)
     let mut tight = ContactsRoom { contacts: 10, bytes: kept_bytes(&held) + 16, ..ContactsRoom::new(0) };
-    let Some(Ok((whole, cut, _))) = crate::standin::block_on(run.reread_contacts(&mut kept, &changed, &mut tight)) else {
+    let Some(Ok((whole, cut, _))) = crate::standin::block_on(run.reread_contacts(&mut kept, &changed, &mut tight, &mut Vec::new())) else {
         panic!("the re-read didn't answer")
     };
     assert!(!whole, "the grown contact isn't in the run yet");
     assert!(cut, "and the room, not the server, is why: the book is worth another round");
     // (The same re-read where the room has room to spare stands whole and asks for nothing.)
     let mut spare = ContactsRoom::new(0);
-    let Some(Ok((whole, cut, _))) = crate::standin::block_on(run.reread_contacts(&mut kept, &changed, &mut spare)) else {
+    let Some(Ok((whole, cut, _))) = crate::standin::block_on(run.reread_contacts(&mut kept, &changed, &mut spare, &mut Vec::new())) else {
         panic!("the re-read didn't answer")
     };
     assert!(whole && !cut, "with room the re-read stands whole: {whole}, {cut}");
@@ -2184,7 +2187,7 @@ fn a_reread_hands_the_confirmed_removal_to_its_caller() {
     let changed = [("c-r-1".to_owned(), "K2".to_owned()), ("c-r-2".to_owned(), "K2".to_owned())];
     let mut room = ContactsRoom::new(0);
     let before = room.spare();
-    let Some(Ok((whole, _cut, missing))) = crate::standin::block_on(run.reread_contacts(&mut kept, &changed, &mut room)) else {
+    let Some(Ok((whole, _cut, missing))) = crate::standin::block_on(run.reread_contacts(&mut kept, &changed, &mut room, &mut Vec::new())) else {
         panic!("the re-read didn't answer")
     };
     assert!(!whole, "the refused one keeps the read from standing whole");
@@ -2647,6 +2650,13 @@ fn a_fetched_contact_the_second_listing_steps_over_goes_with_the_room_it_used() 
     // (Room for exactly the six contacts the pages name and the one copy standing here: the room
     // the dropped copy gives back stands out at the end.)
     let mut room = ContactsRoom::sized(7, 20_000_000);
+    // (And the standing copy is charged its place, as the first pass charged it: without the
+    // charge the six reads leave a spare slot and the exact-fill case never falls out (#1270
+    // review round 28).)
+    assert!(
+        room.spend(&RemoteContact { id: "c-9".into(), change_key: "k".into(), ..Default::default() }, true),
+        "the copy standing here has a place"
+    );
     let mut listed = std::collections::HashMap::new();
     let before: Vec<(String, String)> = ["c-1", "c-2", "c-3", "c-4", "c-7", "c-6"].iter().map(|id| (id.to_string(), "k".to_owned())).collect();
     listed.insert(String::new(), Some(before));
@@ -2658,7 +2668,7 @@ fn a_fetched_contact_the_second_listing_steps_over_goes_with_the_room_it_used() 
     let own = out.contacts.into_iter().next().expect("the own book is told");
     assert!(!own.contacts.iter().any(|c| c.id == "c-9"), "the copy the server lost goes with the download: {:?}", own.contacts);
     assert!(own.complete, "the confirmation said the server has none of it: the book is whole: {own:?}");
-    assert_eq!(room.contacts, 2, "the read six left one place, and the dropped copy hands its own back");
+    assert_eq!(room.contacts, 1, "the six reads filled the room to the last place, and the dropped copy hands back the one it stood on");
 }
 
 /// Two contacts books under the root, the default one holding `c-1` and `c-2` on one last page.
@@ -2829,7 +2839,7 @@ fn a_by_name_negative_in_a_batch_that_names_nobody_is_confirmed_on_its_own() {
     let ids = ["s-a".to_owned(), "s-b".to_owned()];
     let by_name = ["s-b".to_owned()];
     let Some(Ok((events, whole, gone))) =
-        crate::standin::block_on(run.read_whole(&ids, &mut room, &by_name, &[], &mut changed, &|_| true, &mut answered))
+        crate::standin::block_on(run.read_whole(&ids, &mut room, &by_name, &[], &mut changed, &|_| true, &mut answered, &mut Vec::new()))
     else {
         panic!("the read didn't answer")
     };
@@ -3157,4 +3167,265 @@ fn a_first_pass_asks_about_the_contact_the_run_itself_just_made() {
         book.contacts
     );
     assert!(book.complete, "with the run's own contact confirmed, the two-page listing may claim the book whole: {book:?}");
+}
+
+/// A mail sign-in that's turned down skips the directory phase altogether: a public-folder
+/// listing asked in that request is settled as failed with its own token all the same, so the
+/// dialog doesn't wait on a result that is never sent. A request that asked no listing gets no
+/// directory piece either way (#1270 review round 30).
+#[test]
+fn a_skipped_directory_phase_still_settles_an_asked_browse() {
+    let standin = crate::standin::StandIn::new();
+    let wrong = crate::Client::new("https://mail.example.org/EWS/Exchange.asmx", crate::Secret::basic("ada", "not-the-password").unwrap()).unwrap();
+    let asked = mailcraft_model::sync::EwsMailRequest {
+        email: "ada@example.org".into(),
+        url: "https://mail.example.org/EWS/Exchange.asmx".into(),
+        list_folders: true,
+        directory: Some(Box::new(mailcraft_model::sync::EwsDirectoryRequest {
+            account: 1,
+            email: "ada@example.org".into(),
+            browse_public: true,
+            browse_token: 9,
+            ..Default::default()
+        })),
+        ..Default::default()
+    };
+    let cancel = std::sync::atomic::AtomicBool::new(false);
+    let mut pieces = Vec::new();
+    crate::standin::block_on(crate::sync_mail(&wrong, &standin, &asked, &cancel, &mut |_| true, &mut |piece| pieces.push(piece))).unwrap();
+    let settled =
+        pieces.iter().find_map(|piece| piece.directory.as_deref()).expect("the asked browse is settled even though the directory phase never came");
+    assert!(
+        settled.public_browsed && settled.public_browse_token == 9 && settled.public_listing.is_none(),
+        "failed, under the asked request's own token: {settled:?}"
+    );
+    assert!(!settled.errors.is_empty(), "and said as failed: {:?}", settled.errors);
+    // (A browse nobody asked for makes no result of its own.)
+    let plain = mailcraft_model::sync::EwsMailRequest {
+        directory: Some(Box::new(mailcraft_model::sync::EwsDirectoryRequest {
+            account: 1,
+            email: "ada@example.org".into(),
+            calendars: true,
+            ..Default::default()
+        })),
+        ..asked
+    };
+    let mut pieces = Vec::new();
+    crate::standin::block_on(crate::sync_mail(&wrong, &standin, &plain, &cancel, &mut |_| true, &mut |piece| pieces.push(piece))).unwrap();
+    assert!(pieces.iter().all(|piece| piece.directory.is_none()), "no browse asked, no browse settled: {pieces:?}");
+}
+
+/// A two-page book whose pages report their counts as the server writes them.
+struct ShiftingTotals {
+    /// The count the first page reports.
+    first: &'static str,
+    /// The count the last page reports; none when it says nothing.
+    last: Option<&'static str>,
+    /// The contacts the last page lists.
+    last_rows: &'static [&'static str],
+}
+
+impl crate::http::HttpExchange for ShiftingTotals {
+    async fn exchange(&self, request: &crate::http::HttpRequest) -> Result<crate::http::HttpResponse, crate::http::TransportError> {
+        let body = String::from_utf8_lossy(request.body()).into_owned();
+        let offset: u32 = body.split(r#"Offset=""#).nth(1).and_then(|rest| rest.split('"').next().and_then(|n| n.parse().ok())).unwrap_or(0);
+        let item = |id: &str| format!(r#"<t:Contact><t:ItemId Id="{id}" ChangeKey="k"/></t:Contact>"#);
+        let xml = if offset == 0 {
+            find_ok_text_total(&[item("c-1"), item("c-2")].concat(), false, self.first)
+        } else {
+            let rows: String = self.last_rows.iter().map(|id| item(id)).collect();
+            match self.last {
+                Some(total) => find_ok_text_total(&rows, true, total),
+                None => find_ok(&rows, true),
+            }
+        };
+        Ok(crate::http::HttpResponse::new(200, xml.into_bytes()))
+    }
+}
+
+/// A listing is held to the count its pages report: two pages counting one listing differently
+/// contradict each other the way a mid-walk shift does, even when the last page's count is
+/// exactly backed by what the walk came with — and a last page that says no count at all must
+/// not erase the count an earlier page gave (#1270 review round 28).
+#[test]
+fn a_listing_whose_pages_report_different_totals_is_not_whole() {
+    let client = calendar_client();
+    let folder = crate::folder::FolderInfo {
+        id: crate::folder::FolderId::new("people-1").unwrap(),
+        change_key: None,
+        display_name: "Contacts".into(),
+        total_count: None,
+        unread_count: None,
+        child_folder_count: None,
+        class: "IPF.Contact".into(),
+        rights: mailcraft_model::Rights::Edit,
+    };
+    fn listed_with<E: crate::http::HttpExchange>(client: &crate::Client, server: &E, folder: &crate::folder::FolderInfo) -> (Vec<String>, bool) {
+        let mut run = directory_run(client, server);
+        let Some(Ok((ids, listed, _pages))) = crate::standin::block_on(run.list_book_paged(folder, None)) else { panic!("the book wasn't listed") };
+        (ids.into_iter().map(|(id, _)| id).collect(), listed)
+    }
+    // (Pages that agree about the count of four: the walk holds four contacts and the count
+    // backs that up - the listing is whole.)
+    let (ids, listed) = listed_with(&client, &ShiftingTotals { first: "4", last: Some("4"), last_rows: &["c-2", "c-3", "c-4"] }, &folder);
+    assert_eq!(ids, ["c-1", "c-2", "c-3", "c-4"]);
+    assert!(listed, "pages that agree about the count leave the listing whole");
+    // (The last page counts four and the walk holds four - its word settles nothing by itself.
+    // The first page counted two: the pages contradict each other, which is what a listing
+    // that moved mid-walk looks like.)
+    let (_ids, listed) = listed_with(&client, &ShiftingTotals { first: "2", last: Some("4"), last_rows: &["c-2", "c-3", "c-4"] }, &folder);
+    assert!(!listed, "two pages counting one listing differently say the listing moved: {_ids:?}");
+    // (The first page counted three; the last page brings one contact and says no count at all:
+    // its silence must not erase the count the walk is held to - one short of three, somebody
+    // moved.)
+    let (_ids, listed) = listed_with(&client, &ShiftingTotals { first: "3", last: None, last_rows: &["c-2"] }, &folder);
+    assert!(!listed, "a last page without a count must not erase the first page's: {_ids:?}");
+}
+
+/// A two-page book whose pages come with distribution lists among their rows.
+struct ListsAcrossSeam;
+
+impl crate::http::HttpExchange for ListsAcrossSeam {
+    async fn exchange(&self, request: &crate::http::HttpRequest) -> Result<crate::http::HttpResponse, crate::http::TransportError> {
+        let body = String::from_utf8_lossy(request.body()).into_owned();
+        let offset: u32 = body.split(r#"Offset=""#).nth(1).and_then(|rest| rest.split('"').next()).and_then(|n| n.parse().ok()).unwrap_or(0);
+        let list = |id: &str| format!(r#"<t:DistributionList><t:ItemId Id="{id}" ChangeKey="k"/></t:DistributionList>"#);
+        let contact = |id: &str| format!(r#"<t:Contact><t:ItemId Id="{id}" ChangeKey="k"/></t:Contact>"#);
+        // (The step back re-lists the entry the page before ended with — the second page leading
+        // with the same distribution list is the seam working. Its other lead: the first page's
+        // first list, returned where it stood before nothing: the listing moved.)
+        let xml = if offset == 0 {
+            find_ok_text_total(&[list("g-1"), list("g-2")].concat(), false, "4")
+        } else {
+            find_ok_text_total(&[list("g-2"), list("g-1"), contact("c-3")].concat(), true, "4")
+        };
+        Ok(crate::http::HttpResponse::new(200, xml.into_bytes()))
+    }
+}
+
+/// The own book's walk checks its page seams by the raw rows, not only by the contacts it keeps:
+/// a distribution list back again away from the step-back row shows the listing moved between the
+/// two requests — a contact moved up with it, and the walk that trusts its kept contacts alone
+/// would call the shifted listing whole (#1270 review round 28).
+#[test]
+fn a_relisted_distribution_list_away_from_the_seam_cuts_the_own_listing() {
+    let client = calendar_client();
+    let folder = crate::folder::FolderInfo {
+        id: crate::folder::FolderId::new("people-9").unwrap(),
+        change_key: None,
+        display_name: "Contacts".into(),
+        total_count: None,
+        unread_count: None,
+        child_folder_count: None,
+        class: "IPF.Contact".into(),
+        rights: mailcraft_model::Rights::Edit,
+    };
+    let mut run = directory_run(&client, &ListsAcrossSeam);
+    let Some(Ok((ids, listed, _pages))) = crate::standin::block_on(run.list_book_paged(&folder, None)) else { panic!("the book wasn't listed") };
+    assert_eq!(ids.iter().map(|(id, _)| id.as_str()).collect::<Vec<_>>(), ["c-3"], "the contact the pages brought stands");
+    assert!(!listed, "a distribution list back away from the step back says the listing moved");
+}
+
+/// A batch whose rows settle nothing gets read again one at a time - and a confirmation read
+/// spends the allowance held apart for confirmations: the run's ordinary one-at-a-time budget
+/// can be spent before this book gets its turn (the calendars' reads take it), which must not
+/// leave the book's deletions unconfirmable. The ordinary read with no allowance left says the
+/// hole plainly instead of walking past the allowance (#1270 review round 28).
+#[test]
+fn a_confirmation_read_spends_its_own_one_at_a_time_allowance() {
+    struct BatchRefusedSinglesGone;
+    impl crate::http::HttpExchange for BatchRefusedSinglesGone {
+        async fn exchange(&self, request: &crate::http::HttpRequest) -> Result<crate::http::HttpResponse, crate::http::TransportError> {
+            let body = String::from_utf8_lossy(request.body()).into_owned();
+            let messages: String = if body.contains("Id=\"c-42-1\"") && body.contains("Id=\"c-42-2\"") {
+                // (A batch that settles nothing per row: neither row's word can be trusted.)
+                ["c-42-1", "c-42-2"]
+                    .iter()
+                    .map(|_| r#"<m:GetItemResponseMessage ResponseClass="Error"><m:MessageText>Not now.</m:MessageText><m:ResponseCode>ErrorInternalServerError</m:ResponseCode></m:GetItemResponseMessage>"#)
+                    .collect()
+            } else {
+                // (Alone, the server says plainly it has neither contact.)
+                ["c-42-1", "c-42-2"]
+                    .iter()
+                    .filter(|id| body.contains(&format!(r#"Id="{id}""#)))
+                    .map(|_| r#"<m:GetItemResponseMessage ResponseClass="Error"><m:MessageText>Gone.</m:MessageText><m:ResponseCode>ErrorItemNotFound</m:ResponseCode></m:GetItemResponseMessage>"#)
+                    .collect()
+            };
+            Ok(crate::http::HttpResponse::new(200, crate::standin::response("GetItem", &messages).into_bytes()))
+        }
+    }
+    let client = calendar_client();
+    let mut run = directory_run(&client, &BatchRefusedSinglesGone);
+    // (The ordinary allowance is spent - the calendars' reads took it before this book's turn.
+    // The confirmation allowance stands whole.)
+    run.one_at_a_time = 0;
+    let ids = [("c-42-1".to_owned(), "k".to_owned()), ("c-42-2".to_owned(), "k".to_owned())];
+    let mut room = ContactsRoom::new(10);
+    let Some(Ok((found, whole, cut, hole, missing))) =
+        crate::standin::block_on(run.read_contacts_whole(&ids, &mut room, true, true, usize::MAX, usize::MAX))
+    else {
+        panic!("the confirmation didn't answer")
+    };
+    assert!(
+        found.is_empty() && whole && !cut && !hole,
+        "the confirmation settles both gone on its own allowance: whole {whole} cut {cut} hole {hole}"
+    );
+    assert_eq!(missing, ["c-42-1".to_owned(), "c-42-2".to_owned()], "both gone answers are the server's own word: {missing:?}");
+    assert_eq!(run.one_at_a_time, 0, "the confirmation spent the allowance held apart, not the run's");
+    // (The same book read ordinarily with no allowance left: the failed rows can't be settled
+    // one at a time, and the read says so - a hole, not a budget silently walked past.)
+    let mut room = ContactsRoom::new(10);
+    let Some(Ok((found, whole, _cut, hole, missing))) =
+        crate::standin::block_on(run.read_contacts_whole(&ids, &mut room, true, false, usize::MAX, usize::MAX))
+    else {
+        panic!("the read didn't answer")
+    };
+    assert!(found.is_empty() && !whole && hole, "no ordinary allowance left is said as a hole: whole {whole} hole {hole}");
+    assert!(missing.is_empty(), "a settled nothing is no gone word: {missing:?}");
+    assert_eq!(run.confirm_at_a_time, crate::run::CONFIRM_ONE_AT_A_TIME - 2, "the confirmation spent two of its own: {}", run.confirm_at_a_time);
+}
+
+/// A re-read that stops mid-fallback keeps the gone word it already heard: the batch settled
+/// nothing, the first contact came back "not found", and the sign-in was refused at the second -
+/// the stop takes the read's answers with it, and a caller carrying partial results into the
+/// merge still gets the server's word about the first id (#1270 review round 30).
+#[test]
+fn a_re_read_stopped_mid_fallback_keeps_the_gone_it_confirmed() {
+    struct GoneThenRefused;
+    impl crate::http::HttpExchange for GoneThenRefused {
+        async fn exchange(&self, request: &crate::http::HttpRequest) -> Result<crate::http::HttpResponse, crate::http::TransportError> {
+            let body = String::from_utf8_lossy(request.body()).into_owned();
+            if body.contains("Id=\"c-45-1\"") && body.contains("Id=\"c-45-2\"") {
+                let messages: String = ["c-45-1", "c-45-2"]
+                    .iter()
+                    .map(|_| r#"<m:GetItemResponseMessage ResponseClass="Error"><m:MessageText>Not now.</m:MessageText><m:ResponseCode>ErrorInternalServerError</m:ResponseCode></m:GetItemResponseMessage>"#)
+                    .collect();
+                return Ok(crate::http::HttpResponse::new(200, crate::standin::response("GetItem", &messages).into_bytes()));
+            }
+            if body.contains("Id=\"c-45-1\"") {
+                return Ok(crate::http::HttpResponse::new(
+                    200,
+                    crate::standin::response(
+                        "GetItem",
+                        r#"<m:GetItemResponseMessage ResponseClass="Error"><m:MessageText>Gone.</m:MessageText><m:ResponseCode>ErrorItemNotFound</m:ResponseCode></m:GetItemResponseMessage>"#,
+                    )
+                    .into_bytes(),
+                ));
+            }
+            // (The sign-in is refused before the second contact's word comes.)
+            Ok(crate::http::HttpResponse::new(401, vec![]))
+        }
+    }
+    let client = calendar_client();
+    let mut run = directory_run(&client, &GoneThenRefused);
+    let mut kept = vec![
+        RemoteContact { id: "c-45-1".into(), change_key: "K1".into(), ..Default::default() },
+        RemoteContact { id: "c-45-2".into(), change_key: "K1".into(), ..Default::default() },
+    ];
+    let changed = [("c-45-1".to_owned(), "K2".to_owned()), ("c-45-2".to_owned(), "K2".to_owned())];
+    let mut room = ContactsRoom::new(0);
+    let mut said_gone: Vec<String> = Vec::new();
+    let stopped = crate::standin::block_on(run.reread_contacts(&mut kept, &changed, &mut room, &mut said_gone));
+    assert!(matches!(stopped, Some(Err(Asked::Stop(Stop::Auth)))), "the refusal stops the read");
+    assert_eq!(said_gone, ["c-45-1".to_owned()], "the gone the stop overtook is still named: {said_gone:?}");
 }

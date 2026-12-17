@@ -700,6 +700,7 @@ fn test_run<'a>(client: &'a crate::Client, server: &'a Script) -> crate::run::Ru
         needs_change_key: false,
         recipients_unsaid: false,
         one_at_a_time: crate::run::ONE_AT_A_TIME,
+        confirm_at_a_time: crate::run::CONFIRM_ONE_AT_A_TIME,
         sends: 0,
         send_cap: usize::MAX,
         route: None,
@@ -1656,6 +1657,7 @@ fn a_stopped_retry_clears_the_removal_its_probe_had_answered() {
         needs_change_key: false,
         recipients_unsaid: false,
         one_at_a_time: crate::run::ONE_AT_A_TIME,
+        confirm_at_a_time: crate::run::CONFIRM_ONE_AT_A_TIME,
         sends: 0,
         send_cap: usize::MAX,
         route: None,
@@ -1815,6 +1817,7 @@ fn a_stopped_retry_clears_the_removal_its_batch_had_listed() {
         needs_change_key: false,
         recipients_unsaid: false,
         one_at_a_time: crate::run::ONE_AT_A_TIME,
+        confirm_at_a_time: crate::run::CONFIRM_ONE_AT_A_TIME,
         sends: 0,
         send_cap: usize::MAX,
         route: None,
@@ -1885,6 +1888,7 @@ fn a_stopped_confirmation_clears_the_removal_its_batch_had_answered() {
         needs_change_key: false,
         recipients_unsaid: false,
         one_at_a_time: crate::run::ONE_AT_A_TIME,
+        confirm_at_a_time: crate::run::CONFIRM_ONE_AT_A_TIME,
         sends: 0,
         send_cap: usize::MAX,
         route: None,
@@ -1959,6 +1963,7 @@ fn a_stopped_confirmation_clears_the_removal_its_own_answer_had_lived() {
         needs_change_key: false,
         recipients_unsaid: false,
         one_at_a_time: crate::run::ONE_AT_A_TIME,
+        confirm_at_a_time: crate::run::CONFIRM_ONE_AT_A_TIME,
         sends: 0,
         send_cap: usize::MAX,
         route: None,
@@ -2006,4 +2011,75 @@ fn a_stopped_confirmation_clears_the_removal_its_own_answer_had_lived() {
     let ids: Vec<&str> = out.events[0].events.iter().map(|e| e.id.as_str()).collect();
     assert_eq!(ids, ["a"], "the cut read stands as it was — the trial download isn't committed: {ids:?}");
     assert_eq!(room.events, 1, "the trial room isn't committed: {:?}", room.events);
+}
+
+/// A by-name probe answered "not found" is the server's own word that the series is gone, and
+/// that word crosses a stop too: when the next confirmation meets a 401, the held copy leaves
+/// the cut read with the room it stood on and the download carries the removal — the trial room
+/// of the stopped retry is still thrown away, and the stop still goes up (#1270 review
+/// round 30).
+#[test]
+fn a_stopped_retry_carries_the_removal_its_by_name_probe_had_confirmed() {
+    use mailcraft_model::remote::RemoteEvent;
+    // (The listing omits both known series, so the retry asks for both by name; the batch's
+    // rows settle nothing per row and both are read one at a time: `s` comes back "not there" —
+    // the server's own word about a series it still stands named for — and `t`'s confirmation
+    // meets the 401.)
+    let answers = vec![view(""), whole(&[None, None]), whole(&[None])];
+    let server = AfterAnswers401 { answers: Mutex::new(answers.into_iter().collect()) };
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
+    static CANCEL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    let mut run = crate::run::Run {
+        client: &client,
+        exchange: &server,
+        cancel: &CANCEL,
+        wait: Box::leak(Box::new(|_| true)),
+        shape: crate::items::Shape::Full,
+        flag_lacking: false,
+        preview_lacking: false,
+        read_unsaid: false,
+        own: Default::default(),
+        reread_folders: false,
+        needs_change_key: false,
+        recipients_unsaid: false,
+        one_at_a_time: crate::run::ONE_AT_A_TIME,
+        confirm_at_a_time: crate::run::CONFIRM_ONE_AT_A_TIME,
+        sends: 0,
+        send_cap: usize::MAX,
+        route: None,
+        routes: Default::default(),
+        page: crate::run::PAGE,
+        page_said: false,
+        store: crate::folder::Store::Primary,
+        on_screen: &crate::run::no_folder,
+    };
+    let request = mailcraft_model::sync::EwsDirectoryRequest {
+        account: 1,
+        from: 0,
+        to: 2_000_000_000,
+        series: vec![mailcraft_model::remote::CalendarAsk {
+            calendar: String::new(),
+            series: vec!["s".to_owned(), "t".to_owned()],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let held = |id: &str| RemoteEvent { id: id.to_owned(), ..Default::default() };
+    let had = mailcraft_model::remote::EventsDownload { events: vec![held("a"), held("s")], gone: vec![], ..Default::default() };
+    let mut out = mailcraft_model::sync::EwsDirectoryResult { events: vec![had], ..Default::default() };
+    let mut room = crate::directory_run::EventsRoom::for_tests(1, 1 << 20);
+    let cut = [crate::directory_run::CutCalendar {
+        folder: calendar_folder(),
+        calendar: String::new(),
+        group: String::new(),
+        from: 0,
+        to: 2_000_000_000,
+        plain: false,
+    }];
+    let stopped = crate::standin::block_on(run.read_calendars_again(&request, &mut out, &mut room, &cut));
+    assert!(matches!(stopped, Some(Err(crate::run::Asked::Stop(crate::run::Stop::Auth)))), "the 401 stops the run");
+    assert!(out.events[0].gone.iter().any(|said| said == "s"), "the gone the probe confirmed stands across the stop: {:?}", out.events[0].gone);
+    let ids: Vec<&str> = out.events[0].events.iter().map(|e| e.id.as_str()).collect();
+    assert_eq!(ids, ["a"], "the confirmed series leaves the cut read: {ids:?}");
+    assert_eq!(room.events, 2, "the leaving copy hands its place back to the run: {:?}", room.events);
 }

@@ -171,8 +171,28 @@ impl<E: HttpExchange> Run<'_, E> {
         self.routes.clear();
         let Some(hierarchy) = hierarchy else { return Ok(()) };
         let Some((_, domain)) = request.email.trim().rsplit_once('@') else { return Ok(()) };
-        let folders: Vec<FolderId> =
-            request.public.iter().take(mailcraft_model::MAX_PUBLIC_FOLDERS).filter_map(|picked| FolderId::new(&picked.id)).collect();
+        // (Only the picks a content read can reach: the books past the room the mailbox still
+        // offers are skipped below before they are asked about, and a replica lookup that ends
+        // busy must not stop the run for a book nobody will read. The picks stay in the saved
+        // selection, and the skip is said where it happens; the owner's own listing request
+        // keeps its hierarchy walk whatever the room says (#1270 review round 28).)
+        let mut book_room = request.public_book_room.unwrap_or(usize::MAX);
+        let folders: Vec<FolderId> = request
+            .public
+            .iter()
+            .take(mailcraft_model::MAX_PUBLIC_FOLDERS)
+            .filter(|picked| {
+                if picked.kind != mailcraft_model::PublicFolderKind::Contacts {
+                    return true;
+                }
+                if !request.contacts || book_room == 0 {
+                    return false;
+                }
+                book_room -= 1;
+                true
+            })
+            .filter_map(|picked| FolderId::new(&picked.id))
+            .collect();
         if folders.is_empty() {
             return Ok(());
         }

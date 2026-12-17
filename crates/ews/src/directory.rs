@@ -288,14 +288,27 @@ impl GetCalendarItems {
         // found", which could take a living item away on another id's account. Those rows fail;
         // only a one-item answer, which can't be mispaired, settles them (#1270 review).)
         let ordered = !misordered(&messages, &self.ids);
+        let too_many = messages.len() > self.ids.len();
         let mut out: Vec<Got> = messages
             .iter()
             .zip(self.ids.iter())
             .map(|(message, asked)| match message.ok() {
+                // (An answer with more rows than were asked carried items nobody asked for:
+                // place by place it can't be paired, and a stranger it dropped may be an item
+                // the listing left out that still stands on the server — answering as if the
+                // fetch settled only what was asked would let the merge take it away. The rows
+                // fail and are asked again one at a time, where an answer can't carry a
+                // stranger along (#1270 review round 28).)
+                Ok(_) if too_many => Got::Failed,
                 Ok(node) => node
                     .child_in(MESSAGES, "Items")
-                    .and_then(|items| items.children.iter().find(|c| *c.namespace == *TYPES))
-                    .and_then(read_calendar)
+                    // (A success row holds exactly one item: a second one is a stranger the
+                    // read didn't ask for, with the same gap (#1270 review round 28).)
+                    .and_then(|items| {
+                        let mut typed = items.children.iter().filter(|c| *c.namespace == *TYPES);
+                        let (Some(only), None) = (typed.next(), typed.next()) else { return None };
+                        read_calendar(only)
+                    })
                     // (An item under another id than was asked for is not this one's answer: it
                     // may not stand in for the asked item, and the read of the asked one isn't
                     // whole (#1365 review).)
@@ -365,6 +378,11 @@ pub struct ContactsPage {
     pub contacts: usize,
     /// The id of the first item the server put in the page, contact or not.
     pub first_listed: Option<String>,
+    /// Every item id the server put in the page, contacts and distribution lists alike, in the
+    /// order listed: a distribution list is no contact and takes no place in `ids`, yet its
+    /// reappearance on a later page shows the listing moved exactly as a repeated contact does
+    /// — a contact moved up with it (#1270 review round 28).
+    pub raw: Vec<String>,
     /// The id of the last item the server put in the page, contact or not: the page-boundary
     /// check of a run compares these two, since the step back re-lists the page's last item
     /// whatever it was (#1365 review).
@@ -458,6 +476,9 @@ impl FindContacts {
                     // (The first item's id, or none: a later item's id must never stand in for
                     // an id-less first one — a run checks the overlap against it (#1365 review).)
                     page.first_listed = raw.clone();
+                }
+                if let Some(id) = raw.as_deref() {
+                    page.raw.push(id.to_owned());
                 }
                 page.last_listed = raw;
                 if item.is(TYPES, "Contact") {
@@ -554,15 +575,26 @@ impl GetContactItems {
         // living contact away on another id's account. Those rows are unread; only a correctly
         // paired answer settles them (#1270 review).)
         let ordered = !contacts_misordered(&messages, &self.ids);
+        let too_many = messages.len() > self.ids.len();
         let mut out: Vec<GotContact> = messages
             .iter()
             .take(self.ids.len())
             .zip(&self.ids)
             .map(|(message, asked)| match message.ok() {
+                // (As the calendar's read: an answer longer than the ask carried a contact
+                // nobody asked for — one may be the contact the listing left out that still
+                // stands on the server, and answering as if the fetch settled only what was
+                // asked would let the merge take it away (#1270 review round 28).)
+                Ok(_) if too_many => GotContact::Failed,
                 Ok(node) => node
                     .child_in(MESSAGES, "Items")
-                    .and_then(|items| items.children.iter().find(|c| *c.namespace == *TYPES))
-                    .and_then(read_contact)
+                    // (A success row holds exactly one contact: a second one is a stranger the
+                    // read didn't ask for, with the same gap (#1270 review round 28).)
+                    .and_then(|items| {
+                        let mut typed = items.children.iter().filter(|c| *c.namespace == *TYPES);
+                        let (Some(only), None) = (typed.next(), typed.next()) else { return None };
+                        read_contact(only)
+                    })
                     // (The item that came back is the one that was asked for: an answer naming
                     // another one is no answer for this, and the merge may not replace or drop
                     // the copy held on the strength of it (#1365 review).)

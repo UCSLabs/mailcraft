@@ -1464,6 +1464,7 @@ fn public_run<'a, E: crate::http::HttpExchange>(client: &'a crate::Client, serve
         needs_change_key: false,
         recipients_unsaid: false,
         one_at_a_time: crate::run::ONE_AT_A_TIME,
+        confirm_at_a_time: crate::run::CONFIRM_ONE_AT_A_TIME,
         sends: 0,
         send_cap: usize::MAX,
         route: None,
@@ -3289,6 +3290,21 @@ fn a_reconciliation_listing_past_the_id_cap_withholds_its_deletions() {
     assert_eq!(one.contacts.len(), 5_000, "the first read kept its share: {}", one.contacts.len());
     assert!(one.contacts.iter().any(|c| c.id.as_str() == "c-h1-5"), "a listing past the cap withholds its deletion evidence");
     assert!(!one.complete, "and the book keeps saying it isn't whole");
+    // (What proves the listing-only pass ran and not just the first read: the listing requests
+    // for this book. The first pass runs out of room at its share and stops paging there; only
+    // a reconciliation walk starts at offset zero again and keeps going to the page that
+    // crosses the id cap — where its deletion evidence stops (#1270 review round 28).)
+    let offsets: Vec<usize> = server
+        .asked()
+        .iter()
+        .filter(|body| body.contains("<m:FindItem") && body.contains("Id=\"pf-h1"))
+        .map(|body| body.split("Offset=\"").nth(1).and_then(|rest| rest.split('"').next().and_then(|n| n.parse().ok())).unwrap_or(usize::MAX))
+        .collect();
+    assert!(offsets.iter().filter(|off| **off == 0).count() >= 2, "the listing-only pass starts at zero again: {offsets:?}");
+    assert!(
+        offsets.iter().any(|off| *off > mailcraft_model::remote::MAX_CONTACTS - 512),
+        "and it reaches the page that crosses the id cap: {offsets:?}"
+    );
     nothing_written(&server);
 }
 
@@ -5518,5 +5534,199 @@ fn a_retry_stop_keeps_the_removal_the_retry_itself_confirmed() {
     );
     assert!(!fat.contacts.iter().any(|c| c.id.as_str() == "c-f-1"), "the contact isn't held");
     assert!(!fat.complete, "a fetch stopped mid-book leaves the book part-read");
+    nothing_written(&server.inner);
+}
+
+/// A hierarchy page whose answer carries neither the folders nor a count isn't a page about an
+/// empty folder — the payload may have been lost on the way: the listing says it is partial
+/// instead of promising a tree the walk never saw. A page that counts zero and brings its empty
+/// folders beside that is a whole answer (#1270 review round 28).
+#[test]
+fn a_hierarchy_page_without_folders_or_count_leaves_the_listing_partial() {
+    struct NoPayload {
+        inner: PublicServer,
+        payload: bool,
+    }
+    impl HttpExchange for NoPayload {
+        async fn exchange(&self, request: &HttpRequest) -> Result<HttpResponse, TransportError> {
+            let body = String::from_utf8_lossy(request.body()).into_owned();
+            if body.contains("<m:FindFolder") {
+                let root = if self.payload {
+                    r#"<m:RootFolder TotalItemsInView="0" IncludesLastItemInRange="true"><t:Folders/></m:RootFolder>"#
+                } else {
+                    r#"<m:RootFolder IncludesLastItemInRange="true"/>"#
+                };
+                let answer = format!(
+                    "<m:FindFolderResponseMessage ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode>\
+                     {root}</m:FindFolderResponseMessage>"
+                );
+                return Ok(HttpResponse::new(200, response("FindFolder", &answer).into_bytes()));
+            }
+            self.inner.exchange(request).await
+        }
+    }
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
+    let cancel = std::sync::atomic::AtomicBool::new(false);
+    let server = NoPayload { inner: PublicServer::new(), payload: false };
+    let request = EwsDirectoryRequest { browse_public: true, ..request() };
+    let result = crate::standin::block_on(crate::sync_directory(&client, &server, &request, &cancel, &mut |_| true)).unwrap();
+    assert!(result.public_listing.unwrap().is_empty(), "nothing was listed");
+    assert!(result.public_partial, "an answer without folders and without a count isn't an empty tree: the listing says it's partial");
+    // (The count of zero with its empty folders beside it: a whole answer about nothing.)
+    let server = NoPayload { inner: PublicServer::new(), payload: true };
+    let result = crate::standin::block_on(crate::sync_directory(&client, &server, &request, &cancel, &mut |_| true)).unwrap();
+    assert!(result.public_listing.unwrap().is_empty());
+    assert!(!result.public_partial, "a page that counts zero and brings its folders is whole");
+    nothing_written(&server.inner);
+}
+
+/// The replica lookup goes out before the reads: a contacts pick the mailbox has no place for
+/// anymore waits without its turn, and the lookup must skip it too — asking which mailbox holds
+/// the items of a book this run will never read spends a request on nothing (#1270 review
+/// round 28).
+#[test]
+fn a_pick_with_no_place_left_isnt_looked_up_for_a_replica() {
+    let mut first = request();
+    first.browse_public = true;
+    first.public =
+        vec![picked("pf-room-0", "First book", PublicFolderKind::Contacts), picked("pf-room-1", "Second book", PublicFolderKind::Contacts)];
+    // (One place left: the engine's count of the mailbox — the first pick gets it, the second
+    // waits.)
+    first.public_book_room = Some(1);
+    let server = PublicServer { routing: true, ..PublicServer::new() };
+    run(&server, &first);
+    let lookups: Vec<String> = server.asked().iter().filter(|b| b.contains("<m:GetFolder") && b.contains("0x6698")).cloned().collect();
+    assert!(!lookups.is_empty(), "the pick with a place is still looked up");
+    assert!(lookups.iter().all(|b| b.contains("Id=\"pf-room-0\"")), "the pick with a place travels in the lookup: {lookups:?}");
+    assert!(lookups.iter().all(|b| !b.contains("Id=\"pf-room-1\"")), "the pick with no place left isn't asked about at all: {lookups:?}");
+    // (Without a word from the engine the room is unbounded: both picks are looked up.)
+    let mut second = request();
+    second.browse_public = true;
+    second.public =
+        vec![picked("pf-room-0", "First book", PublicFolderKind::Contacts), picked("pf-room-1", "Second book", PublicFolderKind::Contacts)];
+    let server = PublicServer { routing: true, ..PublicServer::new() };
+    run(&server, &second);
+    let lookups: Vec<String> = server.asked().iter().filter(|b| b.contains("<m:GetFolder") && b.contains("0x6698")).cloned().collect();
+    assert!(
+        lookups.iter().any(|b| b.contains("Id=\"pf-room-0\"") && b.contains("Id=\"pf-room-1\"")),
+        "with room unbounded both picks travel: {lookups:?}"
+    );
+    nothing_written(&server);
+}
+
+/// The step back re-lists the row a page ended with — distribution lists included. A row back
+/// again away from the seam says the listing moved while it was walked, even when the contact
+/// rows alone never repeat: a list walked over such a shift says so instead of standing whole,
+/// while the book whose pages overlap at the seam only stays whole (#1270 review round 28).
+#[test]
+fn a_distribution_list_relisted_away_from_the_seam_says_the_listing_moved() {
+    struct ShiftedBooks {
+        inner: PublicServer,
+    }
+    impl HttpExchange for ShiftedBooks {
+        async fn exchange(&self, request: &HttpRequest) -> Result<HttpResponse, TransportError> {
+            let body = String::from_utf8_lossy(request.body()).into_owned();
+            let contact = |id: &str| format!("<t:Contact><t:ItemId Id=\"{id}\" ChangeKey=\"AQ==\"/></t:Contact>");
+            let list = |id: &str| format!("<t:DistributionList><t:ItemId Id=\"{id}\" ChangeKey=\"AQ==\"/></t:DistributionList>");
+            if body.contains("<m:FindItem") && body.contains("Id=\"pf-x\"") {
+                let first = body.contains("Offset=\"0\"");
+                let rows =
+                    if first { contact("c-x-1") + &list("g-x") + &contact("c-x-3") } else { contact("c-x-3") + &list("g-x") + &contact("c-x-5") };
+                return Ok(HttpResponse::new(200, items_raw(&rows, 5, !first).into_bytes()));
+            }
+            if body.contains("<m:FindItem") && body.contains("Id=\"pf-y\"") {
+                let first = body.contains("Offset=\"0\"");
+                let rows = if first {
+                    contact("c-y-1") + &list("g-y") + &contact("c-y-3")
+                } else {
+                    contact("c-y-3") + &contact("c-y-4") + &contact("c-y-5")
+                };
+                return Ok(HttpResponse::new(200, items_raw(&rows, 5, !first).into_bytes()));
+            }
+            if body.contains("<m:GetItem") && (body.contains("Id=\"c-x-") || body.contains("Id=\"c-y-")) {
+                let ids: Vec<String> = body
+                    .split("Id=\"c-")
+                    .skip(1)
+                    .map(|rest| rest.chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '-').collect::<String>())
+                    .collect();
+                let rows: String = ids
+                    .iter()
+                    .map(|n| {
+                        format!(
+                            "<m:GetItemResponseMessage ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode><m:Items><t:Contact><t:ItemId Id=\"c-{n}\" ChangeKey=\"AQ==\"/><t:DisplayName>Person {n}</t:DisplayName></t:Contact></m:Items></m:GetItemResponseMessage>"
+                        )
+                    })
+                    .collect();
+                return Ok(HttpResponse::new(200, response("GetItem", &rows).into_bytes()));
+            }
+            self.inner.exchange(request).await
+        }
+    }
+    let server = ShiftedBooks { inner: PublicServer::new() };
+    let mut request = request();
+    request.public = vec![picked("pf-x", "Shifted book", PublicFolderKind::Contacts), picked("pf-y", "Steady book", PublicFolderKind::Contacts)];
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
+    let cancel = std::sync::atomic::AtomicBool::new(false);
+    let result = crate::standin::block_on(crate::sync_directory(&client, &server, &request, &cancel, &mut |_| true)).unwrap();
+    let x = result.contacts.iter().find(|d| d.folder.as_ref().is_some_and(|f| f.id == "pf-x")).expect("the shifted book is told");
+    assert!(!x.complete, "the distribution list back on the second page away from the seam says somebody moved up: {x:?}");
+    assert!(x.gone.is_empty(), "a listing that moved says nothing about deletions: {:?}", x.gone);
+    let y = result.contacts.iter().find(|d| d.folder.as_ref().is_some_and(|f| f.id == "pf-y")).expect("the steady book is told");
+    assert!(y.complete, "the steady book's pages overlap at the seam only: {y:?}");
+    assert_eq!(y.contacts.len(), 4, "a distribution list stands in no contact list: {:?}", y.contacts);
+    nothing_written(&server.inner);
+}
+
+/// A first-pass read that stops mid-book keeps the gone word it confirmed before the stop: the
+/// batch settled nothing, one contact came back "not there", and the sign-in was refused at the
+/// next — the book rides into the merge part-read with the server's word about the confirmed
+/// one, instead of the stop taking that word along (#1270 review round 30).
+#[test]
+fn a_first_pass_stopped_mid_book_carries_the_gone_it_had_confirmed() {
+    struct GoneThenRefused {
+        inner: PublicServer,
+    }
+    impl HttpExchange for GoneThenRefused {
+        async fn exchange(&self, request: &HttpRequest) -> Result<HttpResponse, TransportError> {
+            let body = String::from_utf8_lossy(request.body()).into_owned();
+            if body.contains("<m:FindItem") && body.contains("Id=\"pf-s1\"") {
+                let rows = "<t:Contact><t:ItemId Id=\"c-s1-1\" ChangeKey=\"AQ==\"/></t:Contact>";
+                return Ok(HttpResponse::new(200, items_raw(rows, 1, true).into_bytes()));
+            }
+            if body.contains("<m:FindItem") && body.contains("Id=\"pf-s2\"") {
+                let rows = "<t:Contact><t:ItemId Id=\"c-s2-1\" ChangeKey=\"AQ==\"/></t:Contact>\
+                            <t:Contact><t:ItemId Id=\"c-s2-2\" ChangeKey=\"AQ==\"/></t:Contact>";
+                return Ok(HttpResponse::new(200, items_raw(rows, 2, true).into_bytes()));
+            }
+            if body.contains("<m:GetItem") && body.contains("Id=\"c-s1-1\"") {
+                let rows = "<m:GetItemResponseMessage ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode><m:Items><t:Contact><t:ItemId Id=\"c-s1-1\" ChangeKey=\"AQ==\"/><t:DisplayName>Standing</t:DisplayName></t:Contact></m:Items></m:GetItemResponseMessage>";
+                return Ok(HttpResponse::new(200, response("GetItem", rows).into_bytes()));
+            }
+            if body.contains("<m:GetItem") && body.contains("Id=\"c-s2-") {
+                if body.contains("Id=\"c-s2-1\"") && body.contains("Id=\"c-s2-2\"") {
+                    // (A batch that settles nothing per row: each row's word needs its own ask.)
+                    let rows = error_message("GetItem", "ErrorInternalServerError") + &error_message("GetItem", "ErrorInternalServerError");
+                    return Ok(HttpResponse::new(200, response("GetItem", &rows).into_bytes()));
+                }
+                if body.contains("Id=\"c-s2-1\"") {
+                    return Ok(HttpResponse::new(200, response("GetItem", &error_message("GetItem", "ErrorItemNotFound")).into_bytes()));
+                }
+                // (The sign-in is refused before the second contact's word comes.)
+                return Ok(HttpResponse::new(401, vec![]));
+            }
+            self.inner.exchange(request).await
+        }
+    }
+    let server = GoneThenRefused { inner: PublicServer::new() };
+    let mut request = request();
+    request.public = vec![picked("pf-s1", "Standing book", PublicFolderKind::Contacts), picked("pf-s2", "Stopped book", PublicFolderKind::Contacts)];
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
+    let cancel = std::sync::atomic::AtomicBool::new(false);
+    let result = crate::standin::block_on(crate::sync_directory(&client, &server, &request, &cancel, &mut |_| true)).unwrap();
+    assert!(result.auth_refused, "the confirmation met a refused sign-in");
+    let stopped =
+        result.contacts.iter().find(|d| d.folder.as_ref().is_some_and(|f| f.id == "pf-s2")).expect("the stopped book is told with its word");
+    assert_eq!(stopped.gone, ["c-s2-1".to_owned()], "the gone the stop overtook rides the partial download: {:?}", stopped.gone);
+    assert!(!stopped.complete, "a book stopped mid-read is part-read");
     nothing_written(&server.inner);
 }

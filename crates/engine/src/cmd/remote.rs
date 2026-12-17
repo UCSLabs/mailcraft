@@ -2807,8 +2807,11 @@ fn calendar_for(mailbox: &mut Mailbox, account: Id, remote: &str, group: &str) -
     // would exclude it from its own kind and have every refresh make it a second time (#1270
     // review round 21).)
     let can_have_public = mailbox.account(account).is_some_and(|a| a.kind == mailcraft_model::AccountKind::Exchange);
-    let wants_public = group == mailcraft_model::PUBLIC_GROUP && can_have_public;
-    let is_public_row = |calendar: &mailcraft_model::Calendar| calendar.group == mailcraft_model::PUBLIC_GROUP && can_have_public;
+    // (The group is read as the calendar list reads it: a padded label is the label, and the row
+    // made under it carries the exact one — every stored mirror says `Public Folders`, whatever
+    // spacing the host sent (#1270 review round 28).)
+    let wants_public = mailcraft_model::is_public_group(group) && can_have_public;
+    let is_public_row = |calendar: &mailcraft_model::Calendar| mailcraft_model::is_public_group(&calendar.group) && can_have_public;
     let of_its_kind = |calendar: &mailcraft_model::Calendar| group.is_empty() || is_public_row(calendar) == wants_public;
     // (Rows answering under one server id are taken by kind, not by storage order: a group-less
     // download the directory wrapper admitted because an ordinary row stands (ews_directory)
@@ -2841,13 +2844,17 @@ fn calendar_for(mailbox: &mut Mailbox, account: Id, remote: &str, group: &str) -
     // it: the default would let local edits queue against a folder that never takes them. Only
     // an account that can have public folders makes one: another server's group of that name is
     // an ordinary book, and its new calendar keeps the ordinary default (#1270 review).)
-    let rights =
-        if group == mailcraft_model::PUBLIC_GROUP && mailbox.account(account).is_some_and(|a| a.kind == mailcraft_model::AccountKind::Exchange) {
-            mailcraft_model::Rights::Read
-        } else {
-            Default::default()
-        };
-    mailbox.calendars.push(Calendar { id, name, color, visible: true, group: group.to_owned(), rights, origin, ..Default::default() });
+    let rights = if wants_public { mailcraft_model::Rights::Read } else { Default::default() };
+    mailbox.calendars.push(Calendar {
+        id,
+        name,
+        color,
+        visible: true,
+        group: if wants_public { mailcraft_model::PUBLIC_GROUP.to_owned() } else { group.to_owned() },
+        rights,
+        origin,
+        ..Default::default()
+    });
     Ok((id, true))
 }
 
@@ -3228,6 +3235,10 @@ pub fn merge_events(mailbox: &mut Mailbox, download: &EventsDownload, offset_at:
     // A calendar whose events can't be listed, only its free and busy times (#70), is shown as
     // that; one whose events can be listed again is at least read.
     let exchange_account = mailbox.account(account).is_some_and(|a| a.kind == mailcraft_model::AccountKind::Exchange);
+    // (The download's group as the calendar list reads it: the label is the label however padded,
+    // and white space alone says no group at all (#1270 review round 28).)
+    let says_public = mailcraft_model::is_public_group(&download.group);
+    let names_group = mailcraft_model::clean_name(&download.group).is_some();
     // (A download of the public folders for an id that stands for one of the account's own
     // calendars here: a server handing one folder id twice, or a run that couldn't check the
     // inventory. Taking it would make the owner's own calendar read-only — it is refused
@@ -3235,7 +3246,7 @@ pub fn merge_events(mailbox: &mut Mailbox, download: &EventsDownload, offset_at:
     // can be one: an id a Microsoft calendar happens to share is nobody's collision, the same
     // gate the rights check below holds to (#1365 review).)
     if exchange_account
-        && download.group == mailcraft_model::PUBLIC_GROUP
+        && says_public
         && mailbox
             .calendars
             .iter()
@@ -3252,7 +3263,7 @@ pub fn merge_events(mailbox: &mut Mailbox, download: &EventsDownload, offset_at:
     // group out is public too when the row it would merge into is a mirror (#1270, #1365
     // reviews).)
     if exchange_account
-        && (download.group == mailcraft_model::PUBLIC_GROUP
+        && (says_public
             || mailbox
                 .calendars
                 .iter()
@@ -3277,9 +3288,7 @@ pub fn merge_events(mailbox: &mut Mailbox, download: &EventsDownload, offset_at:
     // first, so a mirror stored before it must not refuse the download over its shared number
     // before the resolution ever reaches the ordinary row (#1270 review round 29).)
     let resolves = |c: &&mailcraft_model::Calendar| {
-        c.origin.account == account
-            && c.origin.id == remote_calendar
-            && (download.group.is_empty() || (c.group == mailcraft_model::PUBLIC_GROUP) == (download.group == mailcraft_model::PUBLIC_GROUP))
+        c.origin.account == account && c.origin.id == remote_calendar && (!names_group || (c.group == mailcraft_model::PUBLIC_GROUP) == says_public)
     };
     if exchange_account
         && mailbox
@@ -3293,27 +3302,25 @@ pub fn merge_events(mailbox: &mut Mailbox, download: &EventsDownload, offset_at:
     }
     let (calendar, new_calendar) = calendar_for(mailbox, account, remote_calendar, &download.group)?;
     let mut merged = Merged { calendar, new_calendar, ..Default::default() };
-    // (Whether the row this download resolved to is a public folder's, found by its identity: a
-    // number another calendar shares says nothing of which of the two this is. The first row of
-    // that identity is the one the resolution settled on — an `any` over the number would let a
-    // mirror standing beside an ordinary row of one number classify a download the ordinary row
-    // answered for (#1270 review, round 20).)
-    let public_row = exchange_account
-        && mailbox
-            .calendars
-            .iter()
-            .find(|c| c.id == calendar && c.origin.account == account && c.origin.id == remote_calendar)
-            .is_some_and(|c| c.group == mailcraft_model::PUBLIC_GROUP);
-    // (The row the resolution settled on, found by its identity: a damaged file can leave another
-    // calendar sharing the local number, and the first row by number alone could be that one —
-    // the read-only promise would then fall on an own calendar while the mirror kept its
-    // writable rights (#1270 review).)
-    if let Some(shown) =
-        mailbox.calendars.iter_mut().find(|shown| shown.id == calendar && shown.origin.account == account && shown.origin.id == remote_calendar)
-    {
+    // (The row the resolution settled on, by one predicate for every later question: admission,
+    // rights and the merge's classification all follow that one row. A damaged file can leave
+    // another calendar sharing the local number, and the first row by number alone could be that
+    // one — the read-only promise would then fall on an own calendar while the mirror kept its
+    // writable rights (#1270 review). And a group-less download prefers the ordinary row, as
+    // `calendar_for` does: a mirror stored before it must not classify this download's events as
+    // the mirror's, or the ordinary appointment's category update is suppressed by the merge
+    // (#1270 review rounds 20 and 30).)
+    let resolved = mailbox
+        .calendars
+        .iter()
+        .position(|c| c.id == calendar && resolves(&c) && c.group != mailcraft_model::PUBLIC_GROUP)
+        .or_else(|| mailbox.calendars.iter().position(|c| c.id == calendar && resolves(&c)))
+        .or_else(|| mailbox.calendars.iter().position(|c| c.id == calendar));
+    let public_row = exchange_account && resolved.is_some_and(|at| mailbox.calendars[at].group == mailcraft_model::PUBLIC_GROUP);
+    if let Some(shown) = resolved.map(|at| &mut mailbox.calendars[at]) {
         let rights = if download.free_busy {
             Rights::FreeBusy
-        } else if exchange_account && (download.group == mailcraft_model::PUBLIC_GROUP || shown.group == mailcraft_model::PUBLIC_GROUP) {
+        } else if exchange_account && (says_public || shown.group == mailcraft_model::PUBLIC_GROUP) {
             // (The read-only promise holds for a reused row too, and holds on the stored row's
             // own identity: a host's payload that leaves out the group finds an Exchange public
             // calendar just as read-only, while a Graph calendar's group of the same name is
@@ -3618,8 +3625,12 @@ pub fn merge_events(mailbox: &mut Mailbox, download: &EventsDownload, offset_at:
     }
     // What was kept of a series' occurrences when a series came as nothing but them: the series
     // has them now. (An occurrence that is an event of its own says which day it stands for.)
+    // (Only the calendar this download answers for: a mirror's series is no home for an
+    // occurrence an ordinary read cached as an event of its own on another calendar — that
+    // calendar's read, or its owner, decides what becomes of it (#1270 review round 28).)
     let absorbed = |event: &Event| {
         event.origin.account == account
+            && event.calendar == calendar
             && event.origin.occurrence.is_none()
             && event.recurrence.is_none()
             && !event.origin.series.is_empty()

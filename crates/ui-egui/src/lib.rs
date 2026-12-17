@@ -158,6 +158,8 @@ mod drag_pointer_tests;
 pub mod encryption;
 #[cfg(test)]
 mod encryption_tests;
+#[cfg(test)]
+mod ews_browse_retry_tests;
 pub mod ews_calendar;
 mod ews_folder_look;
 #[cfg(test)]

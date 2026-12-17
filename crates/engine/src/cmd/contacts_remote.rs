@@ -517,6 +517,17 @@ fn take_folder(mailbox: &mut Mailbox, account: Id, listed: Option<&RemoteContact
         let had = mailbox.main_contact_folder(account).is_some();
         return Ok((mailbox.ensure_main_contact_folder(account).ok_or_else(too_many)?, !had));
     };
+    // (A public book the owner closed: closing the pick is the owner's word that the book is done
+    // with, and a host payload that arrives late must not raise it and fill it again. The
+    // directory apply asks this of its picks and skips quietly; asked on its own, this merge
+    // refuses the same way the events merge refuses a closed calendar (#1270 review round 28).)
+    if listed.owner == mailcraft_model::contact_sync::FolderOwner::Public
+        && !mailbox
+            .account(account)
+            .is_some_and(|a| a.opened_public.iter().any(|o| o.kind == mailcraft_model::PublicFolderKind::Contacts && o.id.trim() == listed.id.trim()))
+    {
+        return Err(bad("the download names a public address book the owner doesn't have shown"));
+    }
     let folder = ContactFolder {
         account,
         remote: listed.id.clone(),

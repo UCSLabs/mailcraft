@@ -191,27 +191,35 @@ pub fn ews_directory_request(
     // (A picked public calendar keeps its place in the ask whatever the part says: a
     // calendar-only read is the one that reads their series alone (#1365 review).)
     let is_pick = |id: &str| public.iter().any(|picked| picked.kind == mailcraft_model::PublicFolderKind::Calendar && picked.id == id);
-    let series: Vec<mailcraft_model::remote::CalendarAsk> = s
-        .mailbox
-        .calendars
-        .iter()
-        .filter(|calendar| calendar.origin.account == account && !super::remote::from_dav(&s.mailbox, calendar))
-        .map(|calendar| {
-            // (A picked public calendar is read for its own, wider stretch — a series only that
-            // stretch expects must be asked about against it too, or a deleted one of its far
-            // days would go unmissed (#1365 review).)
-            // (Only for the row that is the public folder: an ordinary calendar that shares the
-            // pick's server id is read for the days asked for, and its series are asked about
-            // against those (#1270 review).)
-            let public_row = calendar.group == mailcraft_model::PUBLIC_GROUP && is_pick(&calendar.origin.id);
-            let (cfrom, cto) = if public_row { (public_from, public_to) } else { (from, to) };
-            mailcraft_model::remote::CalendarAsk {
-                calendar: calendar.origin.id.clone(),
-                // (The row's own group: an ordinary calendar and a mirror can answer to one
-                // server id, and the readers tell their asks apart by this (#1270 review).)
-                group: calendar.group.clone(),
-                series: super::remote::expected_series(s, calendar, cfrom, cto),
-            }
+    // (Rows answering to one server id as the same kind ask together: the reader answers an ask
+    // by that key alone, so two ordinary rows of one id split into two asks would leave the
+    // second's series unasked about — one ask carrying both rows' series, in event order across
+    // the rows before the cap falls (#1270 review round 30). A public-labeled pick keeps its
+    // wider stretch and stays apart from an ordinary row of the same id.)
+    let mut asked: Vec<(String, bool, String, Vec<mailcraft_model::Id>, i64, i64)> = Vec::new();
+    for calendar in s.mailbox.calendars.iter().filter(|calendar| calendar.origin.account == account && !super::remote::from_dav(&s.mailbox, calendar))
+    {
+        // (A picked public calendar is read for its own, wider stretch — a series only that
+        // stretch expects must be asked about against it too, or a deleted one of its far
+        // days would go unmissed (#1365 review).)
+        // (Only for the row that is the public folder: an ordinary calendar that shares the
+        // pick's server id is read for the days asked for, and its series are asked about
+        // against those (#1270 review).)
+        let public_row = mailcraft_model::is_public_group(&calendar.group) && is_pick(&calendar.origin.id);
+        let (cfrom, cto) = if public_row { (public_from, public_to) } else { (from, to) };
+        match asked.iter_mut().find(|(id, public, _, _, _, _)| *id == calendar.origin.id && *public == public_row) {
+            Some((_, _, _, rows, _, _)) => rows.push(calendar.id),
+            // (The row's own group: an ordinary calendar and a mirror can answer to one
+            // server id, and the readers tell their asks apart by this (#1270 review).)
+            None => asked.push((calendar.origin.id.clone(), public_row, calendar.group.clone(), vec![calendar.id], cfrom, cto)),
+        }
+    }
+    let series: Vec<mailcraft_model::remote::CalendarAsk> = asked
+        .into_iter()
+        .map(|(id, _, group, rows, cfrom, cto)| mailcraft_model::remote::CalendarAsk {
+            calendar: id,
+            group,
+            series: super::remote::expected_series_rows(s, account, &rows, cfrom, cto),
         })
         .filter(|ask| !ask.series.is_empty())
         .collect();
@@ -222,7 +230,7 @@ pub fn ews_directory_request(
     // one calendar per pick; the ordinary ones keep the room the run had on its own
     // (#1270 review, round 20).)
     let (mut picked_asks, mut ordinary_asks): (Vec<_>, Vec<_>) =
-        series.into_iter().partition(|ask| ask.group == mailcraft_model::PUBLIC_GROUP && is_pick(&ask.calendar));
+        series.into_iter().partition(|ask| mailcraft_model::is_public_group(&ask.group) && is_pick(&ask.calendar));
     picked_asks.truncate(mailcraft_model::MAX_PUBLIC_FOLDERS);
     ordinary_asks.truncate(mailcraft_model::remote::MAX_REMOTE_CALENDARS);
     picked_asks.extend(ordinary_asks);
@@ -337,7 +345,7 @@ pub fn apply_ews_directory(s: &mut Session, result: &EwsDirectoryResult) -> CmdR
         a.opened_public.iter().filter(|o| o.kind == mailcraft_model::PublicFolderKind::Calendar).map(|o| o.id.trim().to_owned()).collect();
     let book_picks: Vec<String> =
         a.opened_public.iter().filter(|o| o.kind == mailcraft_model::PublicFolderKind::Contacts).map(|o| o.id.clone()).collect();
-    let is_public = |c: &mailcraft_model::remote::RemoteCalendar| c.group == mailcraft_model::PUBLIC_GROUP;
+    let is_public = |c: &mailcraft_model::remote::RemoteCalendar| mailcraft_model::is_public_group(&c.group);
     let stale_public = |id: &str| !opened.iter().any(|o| o == id);
     let closed_public: Vec<String> = result
         .calendars
@@ -415,9 +423,11 @@ pub fn apply_ews_directory(s: &mut Session, result: &EwsDirectoryResult) -> CmdR
             .calendars
             .iter()
             .any(|c| c.origin.account == account && c.origin.id.trim() == wanted && c.group != mailcraft_model::PUBLIC_GROUP);
-        let says_ordinary = !download.group.is_empty() && download.group != mailcraft_model::PUBLIC_GROUP;
+        // (As the calendar list reads the group: a padded label is the label, white space names
+        // nothing, and only a named ordinary group stands on its own (#1270 review round 28).)
+        let says_ordinary = mailcraft_model::clean_name(&download.group).is_some_and(|group| group != mailcraft_model::PUBLIC_GROUP);
         if (closed_public.iter().any(|id| id == wanted) && !says_ordinary && !stored_ordinary)
-            || (download.group == mailcraft_model::PUBLIC_GROUP && !opened.iter().any(|o| o.as_str() == wanted))
+            || (mailcraft_model::is_public_group(&download.group) && !opened.iter().any(|o| o.as_str() == wanted))
         {
             continue;
         }
@@ -434,7 +444,7 @@ pub fn apply_ews_directory(s: &mut Session, result: &EwsDirectoryResult) -> CmdR
         // read — and a public download waits while only an ordinary row of the id stands,
         // because its descriptor hasn't come (#1270 review round 21).)
         let can_have_public = s.mailbox.account(account).is_some_and(|a| a.kind == mailcraft_model::AccountKind::Exchange);
-        let wants_public = download.group == mailcraft_model::PUBLIC_GROUP && can_have_public;
+        let wants_public = mailcraft_model::is_public_group(&download.group) && can_have_public;
         let of_its_kind = |c: &mailcraft_model::Calendar| (c.group == mailcraft_model::PUBLIC_GROUP && can_have_public) == wants_public;
         if opened.iter().any(|o| o.as_str() == wanted)
             && !says_ordinary

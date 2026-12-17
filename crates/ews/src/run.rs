@@ -153,6 +153,12 @@ impl Outcome {
 /// How many items, all told, a run asks for one at a time when the batch they were in failed.
 pub(crate) const ONE_AT_A_TIME: u32 = 200;
 
+/// How many contacts, all told, a run asks for one at a time to confirm an omission a listing
+/// claimed, apart from the budget everything else spends: calendar failures before a book is
+/// read must not leave its deletions unconfirmable, and a multi-id answer can't tell which of
+/// its contacts a "not found" means (#1270 review round 28).
+pub(crate) const CONFIRM_ONE_AT_A_TIME: u32 = 200;
+
 pub(crate) struct Run<'a, E: HttpExchange> {
     pub(crate) client: &'a Client,
     pub(crate) exchange: &'a E,
@@ -182,6 +188,10 @@ pub(crate) struct Run<'a, E: HttpExchange> {
     /// How many more items a batch `GetItem` failed for may be asked for one at a time this
     /// run (none once a batch's every item failed so too).
     pub(crate) one_at_a_time: u32,
+    /// The same allowance held apart for confirming omissions from a contacts listing, so a
+    /// spent run-wide budget can't leave a book's deletions unconfirmed ([`CONFIRM_ONE_AT_A_TIME`];
+    /// #1270 review round 28).
+    pub(crate) confirm_at_a_time: u32,
     /// How often a request was sent, those sent again for a busy server included.
     pub(crate) sends: usize,
     /// No request is sent again once [`Run::sends`] has reached this.
@@ -225,6 +235,7 @@ impl<'a, E: HttpExchange> Run<'a, E> {
             needs_change_key: false,
             recipients_unsaid: false,
             one_at_a_time: crate::run::ONE_AT_A_TIME,
+            confirm_at_a_time: crate::run::CONFIRM_ONE_AT_A_TIME,
             sends: 0,
             send_cap: usize::MAX,
             route: None,
@@ -709,6 +720,24 @@ async fn store_run<E: HttpExchange>(mut run: Run<'_, E>, request: &EwsMailReques
             result.events.len(),
             result.uploaded.as_ref().map_or(0, |upload| upload.outcomes.len()),
         );
+        emit(EwsMailResult { directory: Some(Box::new(result)), partial: true, ..base(request) });
+    } else if let Some(directory) = request.directory.as_deref().filter(|d| d.browse_public && !request.push_only) {
+        // (The directory phase never came — the mail sign-in was turned down, the owner stopped
+        // the run, or the server asked to be left alone: a listing the owner asked for is
+        // settled as failed here, with its own token, or the dialog would wait forever for a
+        // result that is never sent. Carrying the exact token keeps a newer browse unsettleed
+        // by this one; the dialog lets the owner ask again once the worker stops
+        // (#1270 review round 30).)
+        let mut result = mailcraft_model::sync::EwsDirectoryResult {
+            account: directory.account,
+            email: directory.email.clone(),
+            url: directory.url.clone(),
+            username: directory.username.clone(),
+            public_browsed: true,
+            public_browse_token: directory.browse_token,
+            ..Default::default()
+        };
+        result.errors.push("Couldn't list the public folders: the run stopped before the folders were asked".to_owned());
         emit(EwsMailResult { directory: Some(Box::new(result)), partial: true, ..base(request) });
     }
     // Then the conversations of mail listed before they were asked for (#795), unless the run was

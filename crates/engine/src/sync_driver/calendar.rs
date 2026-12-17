@@ -329,22 +329,26 @@ impl Session {
         let mut ordered: Vec<&Calendar> = self.mailbox.calendars.iter().filter(followed).collect();
         ordered.sort_by_key(|c| !c.origin.id.starts_with(OPENED_PREFIX));
         // (A second row of one and the same server calendar: the host answers the one ask that
-        // stands under that id, so the rows of one id and group are gathered under it first —
-        // dropped, a second row's series would never be asked about by name (#1270 review round
-        // 26). Collected together they stand in event order before the cap falls, so a row that
-        // fills the list cannot push another row's earlier series past the host's own cap
-        // (#1270 review round 29). Rows of one id in different groups stay separate asks, as the
-        // ask says: an Exchange public mirror and an ordinary row never share their series.)
-        let mut groups: Vec<(&str, &str, Vec<Id>)> = Vec::new();
+        // stands under that id, so the rows of one id are gathered under it — dropped, a second
+        // row's series would never be asked about by name (#1270 review round 26). Collected
+        // together they stand in event order before the cap falls, so a row that fills the list
+        // cannot push another row's earlier series past the host's own cap (#1270 review round
+        // 29). The one split the hosts keep is the public mirror from the ordinary row: a Graph
+        // run answers the first ask of an id whatever its group, and an Exchange run tells only
+        // these two kinds apart — so two ordinary rows of one id join one ask even when their
+        // groups differ, or the host would answer only the first and the other row's series
+        // would go unasked (#1270 review round 28).)
+        let mut groups: Vec<(&str, bool, &str, Vec<Id>)> = Vec::new();
         for calendar in ordered.into_iter().take(MAX_ASKED) {
-            match groups.iter_mut().find(|(id, group, _)| *id == calendar.origin.id && *group == calendar.group) {
-                Some((_, _, rows)) => rows.push(calendar.id),
-                None => groups.push((&calendar.origin.id, &calendar.group, vec![calendar.id])),
+            let public = mailcraft_model::is_public_group(&calendar.group);
+            match groups.iter_mut().find(|(id, was_public, _, _)| *id == calendar.origin.id && *was_public == public) {
+                Some((_, _, _, rows)) => rows.push(calendar.id),
+                None => groups.push((&calendar.origin.id, public, &calendar.group, vec![calendar.id])),
             }
         }
         groups
             .into_iter()
-            .map(|(id, group, rows)| CalendarAsk {
+            .map(|(id, _, group, rows)| CalendarAsk {
                 calendar: id.to_string(),
                 group: group.to_string(),
                 series: remote::expected_series_rows(self, account, &rows, from, to),
