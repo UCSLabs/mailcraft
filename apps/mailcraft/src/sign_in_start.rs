@@ -1,0 +1,229 @@
+// SPDX-FileCopyrightText: MailCraft contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+//! Start MailCraft when the owner signs in to Windows (#1373): one value, `MailCraft`, in the
+//! owner's own `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` (no administrator needed),
+//! naming this copy, quoted, with `--background`. Task Manager's Startup apps keeps its own on/off
+//! mark for that value in `…\Explorer\StartupApproved\Run`: read, never written, so what the owner
+//! turned off there stays off. Nothing else is written, and nothing leaves the computer.
+//!
+//! The keys are reached through [`RunKeys`], so that the tests never touch the real registry.
+
+use std::path::{Path, PathBuf};
+
+use mailcraft_ui_egui::sign_in_start::{Host, SignInStart};
+
+/// The value's name in both keys.
+pub const VALUE: &str = "MailCraft";
+/// The argument a start at sign-in is given: into the tray, without the window.
+pub const BACKGROUND: &str = "--background";
+/// The `.msi`'s uninstall runs the program with this, as the owner, before it removes it: the
+/// entry goes when it names the copy being removed (`packaging/windows/mailcraft.wxs`).
+pub const FORGET: &str = "--forget-sign-in-start";
+
+/// The two values MailCraft has to do with. `Ok(None)`: not there.
+pub trait RunKeys {
+    /// `Run\MailCraft`.
+    fn command(&self) -> std::io::Result<Option<String>>;
+    fn set_command(&self, command: &str) -> std::io::Result<()>;
+    /// Removing a value that isn't there is not an error.
+    fn remove_command(&self) -> std::io::Result<()>;
+    /// `StartupApproved\Run\MailCraft`, Task Manager's mark.
+    fn approval(&self) -> std::io::Result<Option<Vec<u8>>>;
+}
+
+/// The command line for `exe`: the path in quotes (it may have spaces), then `--background`.
+/// `None` for a path a command line can't carry as it is (a quote, a control character, not
+/// Unicode): nothing is written rather than something that would start something else.
+pub fn command_line(exe: &Path) -> Option<String> {
+    let path = exe.to_str()?;
+    if path.is_empty() || path.chars().any(|c| c == '"' || c.is_control()) {
+        return None;
+    }
+    Some(format!("\"{path}\" {BACKGROUND}"))
+}
+
+/// The program a command line names: the quoted path, or the first word of an unquoted one.
+pub fn program(command: &str) -> Option<PathBuf> {
+    let command = command.trim();
+    let path = match command.strip_prefix('"') {
+        Some(rest) => rest.split_once('"').map(|(path, _)| path)?,
+        None => command.split_whitespace().next()?,
+    };
+    (!path.is_empty()).then(|| PathBuf::from(path))
+}
+
+/// Task Manager's mark: the first byte's lowest bit set means turned off (`03…`, `07…`), clear
+/// means on (`02…`, `06…`). A mark too short to say is taken as on: the entry is there.
+pub fn turned_off(approval: &[u8]) -> bool {
+    approval.first().is_some_and(|b| b & 1 == 1)
+}
+
+fn same(a: &Path, b: &Path) -> bool {
+    a.as_os_str().to_string_lossy().eq_ignore_ascii_case(&b.as_os_str().to_string_lossy())
+}
+
+/// This copy's entry.
+pub struct SignInStartList<K> {
+    keys: K,
+    exe: PathBuf,
+}
+
+impl<K: RunKeys> SignInStartList<K> {
+    pub fn new(keys: K, exe: PathBuf) -> Self {
+        Self { keys, exe }
+    }
+
+    fn state(&self) -> std::io::Result<SignInStart> {
+        if self.keys.command()?.is_none() {
+            return Ok(SignInStart::Off);
+        }
+        Ok(match self.keys.approval()? {
+            Some(mark) if turned_off(&mark) => SignInStart::TurnedOffBySystem,
+            _ => SignInStart::On,
+        })
+    }
+
+    /// At start: an entry that names a copy which is no longer there (a portable copy that was
+    /// moved) is made to name this one. One that names another copy still there is left alone,
+    /// so two copies never take it from each other; Task Manager's mark is kept either way.
+    /// `Ok(true)`: it was rewritten.
+    pub fn follow_moved_copy(&self, exists: impl Fn(&Path) -> bool) -> std::io::Result<bool> {
+        let Some(command) = self.keys.command()? else { return Ok(false) };
+        let wanted = command_line(&self.exe).ok_or_else(|| std::io::Error::other("this copy's path can't be written as a command"))?;
+        if command == wanted {
+            return Ok(false);
+        }
+        let named = program(&command);
+        let stale = match &named {
+            Some(named) => !same(named, &self.exe) && !exists(named),
+            None => true,
+        };
+        // (The same copy without `--background`, written by hand or by an older version, is
+        // brought up to the one argument too.)
+        if stale || named.is_some_and(|named| same(&named, &self.exe)) {
+            self.keys.set_command(&wanted)?;
+            return Ok(true);
+        }
+        Ok(false)
+    }
+
+    /// The `.msi`'s uninstall: the entry goes when it names this copy. `Ok(true)`: removed.
+    pub fn forget_if_ours(&self) -> std::io::Result<bool> {
+        match self.keys.command()?.as_deref().and_then(program) {
+            Some(named) if same(&named, &self.exe) => self.keys.remove_command().map(|()| true),
+            _ => Ok(false),
+        }
+    }
+}
+
+impl<K: RunKeys> Host for SignInStartList<K> {
+    fn read(&self) -> Result<SignInStart, String> {
+        self.state().map_err(|e| e.to_string())
+    }
+
+    fn set(&self, on: bool) -> Result<SignInStart, String> {
+        if on {
+            let command = command_line(&self.exe).ok_or_else(|| "this copy of MailCraft is in a folder whose name can't be used".to_string())?;
+            self.keys.set_command(&command).map_err(|e| e.to_string())?;
+        } else {
+            self.keys.remove_command().map_err(|e| e.to_string())?;
+        }
+        // Read back: what the list says is what the window shows.
+        let state = self.state().map_err(|e| e.to_string())?;
+        match (on, state) {
+            (true, SignInStart::Off) => Err("the entry wasn't kept".into()),
+            (false, SignInStart::On | SignInStart::TurnedOffBySystem) => Err("the entry is still there".into()),
+            _ => Ok(state),
+        }
+    }
+}
+
+/// The owner's own registry.
+#[cfg(target_os = "windows")]
+pub struct Registry;
+
+#[cfg(target_os = "windows")]
+mod registry {
+    use winreg::RegKey;
+    use winreg::enums::{HKEY_CURRENT_USER, KEY_QUERY_VALUE, KEY_SET_VALUE};
+
+    use super::{Registry, RunKeys, VALUE};
+
+    const RUN: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
+    const APPROVED: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
+
+    fn absent<T>(e: std::io::Error) -> std::io::Result<Option<T>> {
+        if e.kind() == std::io::ErrorKind::NotFound { Ok(None) } else { Err(e) }
+    }
+
+    impl RunKeys for Registry {
+        fn command(&self) -> std::io::Result<Option<String>> {
+            let key = match RegKey::predef(HKEY_CURRENT_USER).open_subkey_with_flags(RUN, KEY_QUERY_VALUE) {
+                Ok(key) => key,
+                Err(e) => return absent(e),
+            };
+            key.get_value::<String, _>(VALUE).map(Some).or_else(absent)
+        }
+
+        fn set_command(&self, command: &str) -> std::io::Result<()> {
+            // (The key is there on every Windows; made if an odd profile lacks it.)
+            let (key, _) = RegKey::predef(HKEY_CURRENT_USER).create_subkey_with_flags(RUN, KEY_SET_VALUE)?;
+            key.set_value(VALUE, &command)
+        }
+
+        fn remove_command(&self) -> std::io::Result<()> {
+            let key = match RegKey::predef(HKEY_CURRENT_USER).open_subkey_with_flags(RUN, KEY_SET_VALUE) {
+                Ok(key) => key,
+                Err(e) => return absent::<()>(e).map(|_| ()),
+            };
+            key.delete_value(VALUE).or_else(|e| absent::<()>(e).map(|_| ()))
+        }
+
+        fn approval(&self) -> std::io::Result<Option<Vec<u8>>> {
+            let key = match RegKey::predef(HKEY_CURRENT_USER).open_subkey_with_flags(APPROVED, KEY_QUERY_VALUE) {
+                Ok(key) => key,
+                Err(e) => return absent(e),
+            };
+            key.get_raw_value(VALUE).map(|v| Some(v.bytes.into_owned())).or_else(absent)
+        }
+    }
+}
+
+/// The host for the window: on Windows, in a run that keeps its settings (never the sample nor
+/// a run without preferences), for the program that is running.
+pub fn host(keeps_settings: bool) -> Option<Box<dyn Host>> {
+    #[cfg(target_os = "windows")]
+    if keeps_settings {
+        let exe = std::env::current_exe().ok()?;
+        let list = SignInStartList::new(Registry, exe);
+        // A portable copy that was moved: its entry follows it.
+        match list.follow_moved_copy(|p| p.exists()) {
+            Ok(true) => log::info!("the entry in the programs started at sign-in now names this copy"),
+            Ok(false) => {}
+            Err(e) => log::warn!("the programs started at sign-in couldn't be checked: {e}"),
+        }
+        return Some(Box::new(list));
+    }
+    let _ = keeps_settings;
+    None
+}
+
+/// `mailcraft --forget-sign-in-start`, from the `.msi`'s uninstall. The exit code says nothing
+/// went wrong (0) or what did (1); the uninstall goes on either way.
+#[cfg(target_os = "windows")]
+pub fn forget_at_uninstall() -> i32 {
+    let Ok(exe) = std::env::current_exe() else { return 1 };
+    match SignInStartList::new(Registry, exe).forget_if_ours() {
+        Ok(_) => 0,
+        Err(_) => 1,
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn forget_at_uninstall() -> i32 {
+    0
+}
+
+#[cfg(test)]
+#[path = "sign_in_start_tests.rs"]
+mod tests;

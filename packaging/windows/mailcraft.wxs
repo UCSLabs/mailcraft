@@ -64,6 +64,19 @@
          removed again with the program. A Group Policy can set the same value instead. -->
     <Property Id="DISABLEAUTOMATICUPDATES" Secure="yes" />
 
+    <!-- Start MailCraft when I sign in to Windows (#1373) is a value the program writes in the
+         owner's own HKCU\Software\Microsoft\Windows\CurrentVersion\Run, on their tick alone; the
+         installer never writes it. Removing MailCraft (not an upgrade) runs the program once, as
+         the owner, before its files go, to take that value out when it names this copy
+         (its argument forget-sign-in-start, sign_in_start.rs; a comment cannot hold its two dashes). Whatever comes of it, the
+         uninstall goes on. -->
+    <CustomAction Id="ForgetSignInStart" FileRef="MailcraftExe" ExeCommand="--forget-sign-in-start"
+        Execute="immediate" Return="ignore" />
+    <InstallExecuteSequence>
+      <Custom Action="ForgetSignInStart" Before="InstallValidate"
+          Condition="REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
+    </InstallExecuteSequence>
+
     <StandardDirectory Id="ProgramFiles6432Folder">
       <Directory Id="INSTALLFOLDER" Name="MailCraft" />
     </StandardDirectory>

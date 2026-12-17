@@ -105,6 +105,17 @@ icon brings the window back too. On Linux and FreeBSD, enabling the option takes
 a restart on Wayland: MailCraft chooses X11/XWayland only with the option on and a reachable X11
 server, because winit 0.30 cannot hide a native Wayland window. Otherwise the usual backend
 selection is kept; on native Wayland the close button exits normally.
+On Windows, File › Options › General › Start MailCraft when I sign in to Windows (off by default,
+#1373) adds one entry, for the owner alone and without administrator rights, to the programs
+Windows starts at sign-in; that list is read back, so an entry turned off in Task Manager's Startup
+apps shows so and is never turned back on from MailCraft, and a change that fails is said and not
+shown as made. Started that way, MailCraft opens in the tray without showing its window or taking
+the keyboard, with the mailbox loaded and Send/Receive running; clicking the icon shows the window,
+and closing it keeps MailCraft in the tray whatever Close to system tray says. When the taskbar
+hasn't taken the icon within 30 seconds the window is shown, and a question that needs the owner
+(a sign-in, an error) brings the window back. A copy that was moved puts its entry right at its
+next start, Remove MailCraft's data and the `.msi`'s uninstall take it out, and the sample and runs
+without settings never write it. A second start at sign-in leaves a MailCraft already running alone.
 A small red circle at the top left of the tray icon indicates unread mail in the Inboxes of
 the owner’s own server accounts, following the account and folder scope of new-mail alerts.
 It clears when the last unread Inbox message is read or removed; reopening the window alone

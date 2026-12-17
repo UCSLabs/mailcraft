@@ -92,6 +92,16 @@ impl Backend {
     pub fn ready(&self) -> bool {
         self.icon.is_some()
     }
+
+    /// The icon is in the tray itself. On Windows the icon can be made before the taskbar is up
+    /// (at sign-in): it is put in place when the taskbar comes, and until then the shell knows of
+    /// no place for it.
+    pub fn placed(&self) -> bool {
+        #[cfg(target_os = "windows")]
+        return self.icon.as_ref().is_some_and(|icon| icon.rect().is_some());
+        #[cfg(not(target_os = "windows"))]
+        return self.icon.is_some();
+    }
 }
 
 #[cfg(target_os = "windows")]

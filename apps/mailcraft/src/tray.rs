@@ -8,6 +8,8 @@ use std::sync::{
     atomic::{AtomicBool, AtomicU8, Ordering},
 };
 
+use std::time::{Duration, Instant};
+
 use egui::{Context, ViewportCommand};
 use mailcraft_ui_egui::MailApp;
 
@@ -17,6 +19,13 @@ mod backend;
 #[cfg(any(target_os = "windows", target_os = "macos"))]
 #[path = "tray_native.rs"]
 mod backend;
+
+/// How long a start at sign-in waits for the system tray to take MailCraft's icon (#1373): the
+/// taskbar may come up after the programs it starts. Then the window is shown, so that MailCraft
+/// is never left running out of reach.
+const TRAY_WAIT: Duration = Duration::from_secs(30);
+/// How often a tray that couldn't be made at all is tried again meanwhile.
+const TRAY_RETRY: Duration = Duration::from_secs(2);
 
 const SHOW: u8 = 1;
 const QUIT: u8 = 2;
@@ -149,13 +158,53 @@ pub struct Tray {
     signals: Arc<Signals>,
     hidden: bool,
     can_hide: bool,
+    /// Started at sign-in: until when the tray is waited for, and when a tray that couldn't be
+    /// made is tried again.
+    waiting: Option<(Instant, Instant)>,
+    /// Something in the window waited for the owner at the last frame ([`MailApp::waits_for_owner`]).
+    owner_waited: bool,
 }
 
 impl Tray {
     /// Called on the GUI thread after eframe has created its window and event loop.
     pub fn new(ctx: &Context, can_hide: bool) -> Self {
         let signals = Arc::new(Signals { pending: AtomicU8::new(0), online: AtomicBool::new(false), ctx: ctx.clone() });
-        Self { backend: None, signals, hidden: false, can_hide }
+        Self { backend: None, signals, hidden: false, can_hide, waiting: None, owner_waited: false }
+    }
+
+    /// A start at sign-in (`--background`, #1373): the window is hidden at once, in the pass whose
+    /// end eframe shows it in (so it never comes up), and stays hidden once the tray has the icon.
+    pub fn start_in_background(&mut self, ctx: &Context, now: Instant) {
+        hide(ctx);
+        self.hidden = true;
+        self.waiting = Some((now + TRAY_WAIT, now + TRAY_RETRY));
+        ctx.request_repaint();
+    }
+
+    /// The icon is in the system tray, where the owner can click it.
+    fn placed(&self) -> bool {
+        self.available() && self.backend.as_ref().is_some_and(backend::Backend::placed)
+    }
+
+    /// While a start at sign-in waits for the tray: done once the icon is there or the owner has
+    /// brought the window up; the window is shown when the wait is over without one. A tray that
+    /// couldn't be made is made again now and then meanwhile.
+    fn wait_for_tray(&mut self, ctx: &Context, placed: bool, now: Instant) {
+        let Some((until, retry)) = self.waiting else { return };
+        if !self.hidden || placed {
+            self.waiting = None;
+        } else if now >= until {
+            self.waiting = None;
+            log::warn!("the system tray didn't take MailCraft's icon in time: showing the window");
+            self.show(ctx);
+        } else {
+            if now >= retry && self.backend.as_ref().is_some_and(|b| !b.ready()) {
+                // (`configure` starts it again on the next frame.)
+                self.backend = None;
+                self.waiting = Some((until, now + TRAY_RETRY));
+            }
+            ctx.request_repaint_after(Duration::from_millis(500));
+        }
     }
 
     pub fn available(&self) -> bool {
@@ -175,7 +224,9 @@ impl Tray {
     /// After the app's logic: tray actions and existing requests to focus the window (a
     /// notification, another launch, an unsaved-work question) restore a hidden window too.
     pub fn pump(&mut self, ctx: &Context, app: &mut MailApp) {
-        self.configure(app.ui.close_to_tray, backend::Backend::start);
+        // A start at sign-in keeps the tray whatever Close to system tray says: the icon is the
+        // way back to the window.
+        self.configure(app.keeps_running_in_tray() || self.waiting.is_some(), backend::Backend::start);
         let unread = self.backend.is_some() && has_unread(&mut app.session);
         if let Some(backend) = &mut self.backend {
             backend.poll(unread);
@@ -193,8 +244,20 @@ impl Tray {
         if pending & QUIT != 0 {
             app.quit_requested = true;
         }
-        if pending & (SHOW | QUIT) != 0 || app.quit_requested || self.hidden && (focus || !self.available() || !app.ui.close_to_tray) {
+        let placed = self.waiting.is_some() && self.placed();
+        self.wait_for_tray(ctx, placed, Instant::now());
+        // A question that came up while the window was hidden (a sign-in, an error to read) brings
+        // it back: Send/Receive waits while one is open.
+        let asks = app.waits_for_owner();
+        let new_question = asks && !self.owner_waited;
+        self.owner_waited = asks;
+        let unreachable = !self.available() && self.waiting.is_none();
+        if pending & (SHOW | QUIT) != 0
+            || app.quit_requested
+            || self.hidden && (focus || new_question || unreachable || !app.keeps_running_in_tray() && self.waiting.is_none())
+        {
             self.show(ctx);
+            self.waiting = None;
         }
     }
 
@@ -280,6 +343,9 @@ mod backend {
         }
         pub fn poll(&mut self, _: bool) {}
         pub fn ready(&self) -> bool {
+            false
+        }
+        pub fn placed(&self) -> bool {
             false
         }
     }

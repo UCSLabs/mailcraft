@@ -22,7 +22,26 @@ fn first_of(start: Start) -> Guard {
         Start::First(g) => g,
         Start::Handed => panic!("handed over"),
         Start::Unreachable(e) => panic!("unreachable: {e}"),
+        Start::Running => panic!("running already"),
     }
+}
+
+#[test]
+fn a_start_at_sign_in_leaves_a_running_mailcraft_alone() {
+    let mailbox = temp_mailbox("background");
+    let first = first_of(start(&mailbox, &[]));
+    // The second start, into the tray: nothing is handed over, so the first window stays where it is.
+    assert!(matches!(start_in_background(&mailbox), Start::Running));
+    assert_eq!(first.handed_over(), None);
+    // An ordinary start still brings it forward.
+    assert!(matches!(start(&mailbox, &[]), Start::Handed));
+    assert_eq!(first.handed_over(), Some(Handed::default()));
+    first.close();
+    drop(first);
+    // Alone, a start at sign-in is the first.
+    let again = first_of(start_in_background(&mailbox));
+    again.close();
+    let _ = std::fs::remove_dir_all(mailbox.parent().unwrap());
 }
 
 fn strings(list: &[&str]) -> Vec<String> {

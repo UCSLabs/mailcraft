@@ -1,0 +1,141 @@
+// SPDX-FileCopyrightText: MailCraft contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+//! The entry in the programs Windows starts at sign-in (#1373), on keys kept in memory: the real
+//! registry is never touched.
+
+use std::cell::RefCell;
+use std::path::{Path, PathBuf};
+
+use mailcraft_ui_egui::sign_in_start::{Host, SignInStart};
+
+use super::{RunKeys, SignInStartList, command_line, program, turned_off};
+
+#[derive(Default)]
+struct Keys {
+    command: RefCell<Option<String>>,
+    approval: Option<Vec<u8>>,
+    refuse: bool,
+    /// Writes are said to be done and then not kept (a policy putting the key back, say).
+    forget: bool,
+}
+
+fn denied() -> std::io::Error {
+    std::io::Error::new(std::io::ErrorKind::PermissionDenied, "access is denied")
+}
+
+impl RunKeys for &Keys {
+    fn command(&self) -> std::io::Result<Option<String>> {
+        Ok(self.command.borrow().clone())
+    }
+    fn set_command(&self, command: &str) -> std::io::Result<()> {
+        if self.refuse {
+            return Err(denied());
+        }
+        if !self.forget {
+            *self.command.borrow_mut() = Some(command.to_string());
+        }
+        Ok(())
+    }
+    fn remove_command(&self) -> std::io::Result<()> {
+        if self.refuse {
+            return Err(denied());
+        }
+        *self.command.borrow_mut() = None;
+        Ok(())
+    }
+    fn approval(&self) -> std::io::Result<Option<Vec<u8>>> {
+        Ok(self.approval.clone())
+    }
+}
+
+const EXE: &str = r"C:\Program Files\MailCraft\mailcraft.exe";
+
+fn list(keys: &Keys) -> SignInStartList<&Keys> {
+    SignInStartList::new(keys, PathBuf::from(EXE))
+}
+
+#[test]
+fn turning_it_on_writes_the_quoted_program_with_background_and_off_removes_it() {
+    let keys = Keys::default();
+    assert_eq!(list(&keys).read(), Ok(SignInStart::Off));
+    assert_eq!(list(&keys).set(true), Ok(SignInStart::On));
+    assert_eq!(keys.command.borrow().as_deref(), Some(r#""C:\Program Files\MailCraft\mailcraft.exe" --background"#));
+    assert_eq!(list(&keys).set(false), Ok(SignInStart::Off));
+    assert_eq!(*keys.command.borrow(), None);
+    // Off when it is off already is no error.
+    assert_eq!(list(&keys).set(false), Ok(SignInStart::Off));
+}
+
+#[test]
+fn a_refused_or_lost_write_is_an_error() {
+    let refused = Keys { refuse: true, ..Keys::default() };
+    assert_eq!(list(&refused).set(true), Err("access is denied".to_string()));
+    assert_eq!(list(&refused).read(), Ok(SignInStart::Off));
+    let lost = Keys { forget: true, ..Keys::default() };
+    assert!(list(&lost).set(true).is_err());
+    assert_eq!(list(&lost).read(), Ok(SignInStart::Off));
+}
+
+#[test]
+fn what_task_manager_turned_off_is_read_as_such_and_its_mark_never_written() {
+    for (mark, off) in
+        [(vec![3u8, 0, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8], true), (vec![7], true), (vec![2, 0, 0, 0], false), (vec![6], false), (vec![], false)]
+    {
+        assert_eq!(turned_off(&mark), off, "{mark:?}");
+        let keys = Keys { command: RefCell::new(Some(format!("\"{EXE}\" --background"))), approval: Some(mark), ..Keys::default() };
+        assert_eq!(list(&keys).read(), Ok(if off { SignInStart::TurnedOffBySystem } else { SignInStart::On }));
+    }
+}
+
+#[test]
+fn paths_are_quoted_and_those_a_command_line_cant_carry_are_refused() {
+    assert_eq!(
+        command_line(Path::new(r"D:\My Apps\Mail Craft\mailcraft.exe")).as_deref(),
+        Some(r#""D:\My Apps\Mail Craft\mailcraft.exe" --background"#)
+    );
+    for bad in ["", "C:\\a\"b\\mailcraft.exe", "C:\\a\nb\\mailcraft.exe", "C:\\a\u{0}b.exe"] {
+        assert_eq!(command_line(Path::new(bad)), None, "{bad:?}");
+    }
+    assert_eq!(program(r#""D:\My Apps\mailcraft.exe" --background"#), Some(PathBuf::from(r"D:\My Apps\mailcraft.exe")));
+    assert_eq!(program(r"C:\mailcraft.exe --background"), Some(PathBuf::from(r"C:\mailcraft.exe")));
+    for junk in ["", "   ", "\"", "\"unterminated", "\"\" x"] {
+        assert_eq!(program(junk), None, "{junk:?}");
+    }
+}
+
+#[test]
+fn an_entry_naming_a_moved_copy_follows_it_and_keeps_task_managers_mark() {
+    let moved =
+        Keys { command: RefCell::new(Some(r#""E:\Old place\mailcraft.exe" --background"#.into())), approval: Some(vec![3]), ..Keys::default() };
+    assert!(list(&moved).follow_moved_copy(|_| false).unwrap());
+    assert_eq!(moved.command.borrow().as_deref(), Some(format!("\"{EXE}\" --background").as_str()));
+    // Still turned off: following the copy never turns it back on.
+    assert_eq!(list(&moved).read(), Ok(SignInStart::TurnedOffBySystem));
+    // Another copy that is still there keeps its entry.
+    let other = Keys { command: RefCell::new(Some(r#""E:\Other\mailcraft.exe" --background"#.into())), ..Keys::default() };
+    assert!(!list(&other).follow_moved_copy(|_| true).unwrap());
+    assert_eq!(other.command.borrow().as_deref(), Some(r#""E:\Other\mailcraft.exe" --background"#));
+    // This copy without the argument gets it; a right entry and no entry are left alone.
+    let bare = Keys { command: RefCell::new(Some(format!("\"{}\"", EXE.to_lowercase()))), ..Keys::default() };
+    assert!(list(&bare).follow_moved_copy(|_| true).unwrap());
+    assert!(!list(&bare).follow_moved_copy(|_| true).unwrap());
+    let none = Keys::default();
+    assert!(!list(&none).follow_moved_copy(|_| false).unwrap());
+    assert_eq!(*none.command.borrow(), None);
+}
+
+#[test]
+fn the_uninstall_removes_only_this_copys_entry() {
+    let ours = Keys { command: RefCell::new(Some(format!("\"{}\" --background", EXE.to_uppercase()))), ..Keys::default() };
+    assert!(list(&ours).forget_if_ours().unwrap());
+    assert_eq!(*ours.command.borrow(), None);
+    let portable = Keys { command: RefCell::new(Some(r#""D:\Portable\mailcraft.exe" --background"#.into())), ..Keys::default() };
+    assert!(!list(&portable).forget_if_ours().unwrap());
+    assert!(portable.command.borrow().is_some());
+    assert!(!list(&Keys::default()).forget_if_ours().unwrap());
+}
+
+#[test]
+fn a_run_without_settings_has_no_host() {
+    assert!(super::host(false).is_none());
+}

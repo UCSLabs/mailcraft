@@ -180,7 +180,8 @@ fn hidden_windows_remain_reachable_and_quit_keeps_using_the_apps_save_path() {
     for action in ["click", "quit", "trayLost", "optionOff", "notification", "idle"] {
         let ctx = Context::default();
         let signals = Arc::new(Signals { pending: AtomicU8::new(0), online: AtomicBool::new(true), ctx: ctx.clone() });
-        let mut tray = Tray { backend: Some(backend::Backend::stand_in()), signals, hidden: true, can_hide: true };
+        let mut tray =
+            Tray { backend: Some(backend::Backend::stand_in()), signals, hidden: true, can_hide: true, waiting: None, owner_waited: false };
         let mut app = MailApp::new(mailcraft_engine::Session::new(mailcraft_model::Mailbox::default()), mailcraft_ui_egui::Services::default());
         app.ui.close_to_tray = true;
         match action {
@@ -253,4 +254,42 @@ fn appkit_hide_tracks_only_tray_closes_and_dock_unhide_ends_them() {
     assert!(tray.hidden, "the native hide wins over a viewport command queued before it");
     tray.after_frame_with_visibility(&ctx, Some(false));
     assert!(!tray.hidden, "the Dock's unhide ends the tray hide");
+}
+
+/// A start at sign-in (#1373): the window is hidden in its first pass and stays hidden once the
+/// tray has the icon; without a tray it is shown when the wait is over, never left out of reach.
+#[test]
+fn a_start_at_sign_in_hides_at_once_and_is_shown_if_the_tray_never_comes() {
+    let ctx = Context::default();
+    let now = std::time::Instant::now();
+    let mut tray = Tray::new(&ctx, true);
+    let out = ctx.run_logic(&egui::RawInput::default(), |ctx| tray.start_in_background(ctx, now));
+    let commands = out.viewport_commands.get(&egui::ViewportId::ROOT).cloned().unwrap_or_default();
+    assert!(commands.contains(&ViewportCommand::Visible(false)));
+    assert!(!commands.iter().any(|c| matches!(c, ViewportCommand::Focus | ViewportCommand::Visible(true))), "nothing takes the keyboard");
+    assert!(tray.hidden && tray.waiting.is_some());
+
+    // The tray takes the icon: done, still hidden.
+    let mut placed = Tray::new(&ctx, true);
+    placed.start_in_background(&ctx, now);
+    placed.wait_for_tray(&ctx, true, now + Duration::from_secs(3));
+    assert!(placed.hidden && placed.waiting.is_none());
+
+    // No tray yet: still hidden while it is waited for…
+    let out = ctx.run_logic(&egui::RawInput::default(), |ctx| tray.wait_for_tray(ctx, false, now + Duration::from_secs(29)));
+    let commands = out.viewport_commands.get(&egui::ViewportId::ROOT).cloned().unwrap_or_default();
+    assert!(!commands.contains(&ViewportCommand::Visible(true)));
+    assert!(tray.hidden && tray.waiting.is_some());
+    // …and shown when the wait is over.
+    let out = ctx.run_logic(&egui::RawInput::default(), |ctx| tray.wait_for_tray(ctx, false, now + TRAY_WAIT));
+    let commands = out.viewport_commands.get(&egui::ViewportId::ROOT).cloned().unwrap_or_default();
+    assert!(commands.contains(&ViewportCommand::Visible(true)));
+    assert!(!tray.hidden && tray.waiting.is_none());
+
+    // The owner brought the window up meanwhile: the wait ends without anything more.
+    let mut shown = Tray::new(&ctx, true);
+    shown.start_in_background(&ctx, now);
+    shown.hidden = false;
+    shown.wait_for_tray(&ctx, false, now + Duration::from_secs(1));
+    assert!(shown.waiting.is_none());
 }

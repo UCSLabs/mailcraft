@@ -89,6 +89,11 @@ impl Backend {
         }
     }
 
+    /// The desktop's tray has the icon once the service is up.
+    pub fn placed(&self) -> bool {
+        self.ready()
+    }
+
     pub fn ready(&self) -> bool {
         #[cfg(test)]
         if self.stand_in {
