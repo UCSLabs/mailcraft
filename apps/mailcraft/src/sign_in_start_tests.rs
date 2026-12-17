@@ -224,15 +224,31 @@ fn a_copy_on_a_drive_taken_out_keeps_its_entry() {
 }
 
 #[test]
-fn the_disk_is_looked_at_before_the_list_is_held() {
-    // A slow drive keeps nobody else waiting for the list.
+fn the_disk_is_looked_at_first_without_the_list_held() {
+    // A slow drive keeps nobody waiting for the list on an ordinary start: the first look is
+    // made before the hold, and only a rewrite looks again while holding it.
     let keys = Keys { command: RefCell::new(Some(r#""D:\Old\mailcraft.exe" --background"#.into())), ..Keys::default() };
-    let looked = Cell::new(false);
+    let looks = RefCell::new(Vec::new());
     let gone = |_: &Path| {
-        assert!(!keys.held.get(), "the disk was looked at while the list was held");
-        looked.set(true);
+        looks.borrow_mut().push(keys.held.get());
         true
     };
     assert_eq!(list(&keys).follow_moved_copy(gone).ok(), Some(true));
-    assert!(looked.get() && !keys.held.get());
+    assert_eq!(*looks.borrow(), [false, true]);
+    assert!(!keys.held.get());
+}
+
+#[test]
+fn a_copy_brought_back_and_turned_on_again_meanwhile_keeps_its_entry() {
+    // The old copy is gone at the first look, then the owner puts it back and turns the option
+    // on from it again: the same words as before. The look made while holding sees it back.
+    let old = r#""D:\Old\mailcraft.exe" --background"#;
+    let keys = Keys { command: RefCell::new(Some(old.into())), ..Keys::default() };
+    let looked = Cell::new(0);
+    let gone = |_: &Path| {
+        looked.set(looked.get() + 1);
+        looked.get() == 1
+    };
+    assert_eq!(list(&keys).follow_moved_copy(gone).ok(), Some(false));
+    assert_eq!(keys.command.borrow().as_deref(), Some(old));
 }

@@ -97,9 +97,11 @@ impl<K: RunKeys> SignInStartList<K> {
     /// or on a drive that isn't (a USB stick taken out), is left alone, so two copies never take
     /// it from each other; Task Manager's mark is kept either way. `Ok(true)`: it was rewritten.
     ///
-    /// `gone` looks at the disk (a network drive can be slow to answer), so it is asked before
-    /// the list is held, never while: the write then happens only if the entry is still the one
-    /// that was looked at.
+    /// `gone` looks at the disk (a network drive can be slow to answer), so it is first asked
+    /// before the list is held: most starts end there. When the entry is to be rewritten it is
+    /// asked once more while held, with the entry read again, so that one the owner made again
+    /// meanwhile (the same copy brought back and turned on again, the same words) stands. Anyone
+    /// else waits for the hold a moment at most ([`RunKeys::hold`]).
     pub fn follow_moved_copy(&self, gone: impl Fn(&Path) -> bool) -> std::io::Result<bool> {
         let Some(command) = self.keys.command()? else { return Ok(false) };
         let wanted = command_line(&self.exe).ok_or_else(|| std::io::Error::other("this copy's path can't be written as a command"))?;
@@ -113,12 +115,19 @@ impl<K: RunKeys> SignInStartList<K> {
         };
         // (The same copy without `--background`, written by hand or by an older version, is
         // brought up to the one argument too.)
-        if !stale && !named.is_some_and(|named| same(&named, &self.exe)) {
+        if !stale && !named.as_ref().is_some_and(|named| same(named, &self.exe)) {
             return Ok(false);
         }
         let _held = self.keys.hold()?;
-        // Changed or removed meanwhile (the owner turned it off in another window): left as it is.
+        // Changed or removed meanwhile (the owner turned it off in another window), or naming a
+        // copy that is back: left as it is.
         if self.keys.command()?.as_deref() != Some(command.as_str()) {
+            return Ok(false);
+        }
+        if let Some(named) = &named
+            && !same(named, &self.exe)
+            && !gone(named)
+        {
             return Ok(false);
         }
         self.keys.set_command(&wanted)?;

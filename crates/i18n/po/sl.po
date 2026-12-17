@@ -10581,6 +10581,12 @@ msgid "MailCraft couldn't be added to the programs started when you sign in: {wh
 msgstr "MailCrafta ni bilo mogoče dodati med programe, ki se zaženejo ob prijavi: {why}"
 
 #. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "MailCraft couldn't be removed from the programs started when you sign in ({why}): nothing was removed, try again"
+msgstr "MailCrafta ni bilo mogoče odstraniti iz programov, ki se zaženejo ob prijavi ({why}): nič ni bilo odstranjeno, poskusite znova"
+
+#. interface
 #: crates/ui-egui/src/sign_in_start.rs
 #, fuzzy
 msgid "MailCraft couldn't be removed from the programs started when you sign in."
@@ -21699,12 +21705,6 @@ msgstr "Zasebni ključ v tej datoteki ni šifriran, zato ga MailCraft ne shrani:
 #, fuzzy
 msgid "The programs started when you sign in couldn't be read: {why}"
 msgstr "Programov, ki se zaženejo ob prijavi, ni bilo mogoče prebrati: {why}"
-
-#. interface
-#: crates/ui-egui/src/data_removal.rs
-#, fuzzy
-msgid "The programs started when you sign in to Windows"
-msgstr "Programi, ki se zaženejo ob prijavi v Windows"
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
@@ -33326,6 +33326,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Vrstice"
+
+#, fuzzy
+#~ msgid "The programs started when you sign in to Windows"
+#~ msgstr "Programi, ki se zaženejo ob prijavi v Windows"
 
 #, fuzzy
 #~ msgid "Exchange server and JMAP accounts are kept in sync once you have signed in to them after starting: their passwords aren't remembered."

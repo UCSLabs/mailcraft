@@ -10536,6 +10536,12 @@ msgid "MailCraft couldn't be added to the programs started when you sign in: {wh
 msgstr "לא ניתן היה להוסיף את MailCraft לתוכניות שמופעלות בכניסה: {why}"
 
 #. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "MailCraft couldn't be removed from the programs started when you sign in ({why}): nothing was removed, try again"
+msgstr "לא ניתן היה להסיר את MailCraft מהתוכניות שמופעלות בעת הכניסה ({why}): שום דבר לא הוסר, נסה שוב"
+
+#. interface
 #: crates/ui-egui/src/sign_in_start.rs
 #, fuzzy
 msgid "MailCraft couldn't be removed from the programs started when you sign in."
@@ -21628,12 +21634,6 @@ msgstr "המפתח הפרטי בקובץ זה אינו מוצפן, ולכן Mail
 #, fuzzy
 msgid "The programs started when you sign in couldn't be read: {why}"
 msgstr "לא ניתן היה לקרוא את התוכניות שמופעלות בכניסה: {why}"
-
-#. interface
-#: crates/ui-egui/src/data_removal.rs
-#, fuzzy
-msgid "The programs started when you sign in to Windows"
-msgstr "התוכניות שמופעלות בכניסה ל-Windows"
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
@@ -32905,6 +32905,10 @@ msgstr "−בינארי"
 #, fuzzy
 msgid "−Lines"
 msgstr "−שורות"
+
+#, fuzzy
+#~ msgid "The programs started when you sign in to Windows"
+#~ msgstr "התוכניות שמופעלות בכניסה ל-Windows"
 
 #, fuzzy
 #~ msgid "Exchange server and JMAP accounts are kept in sync once you have signed in to them after starting: their passwords aren't remembered."

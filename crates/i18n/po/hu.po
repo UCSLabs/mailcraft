@@ -10517,6 +10517,12 @@ msgid "MailCraft couldn't be added to the programs started when you sign in: {wh
 msgstr "A MailCraftot nem sikerült hozzáadni a bejelentkezéskor induló programokhoz: {why}"
 
 #. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "MailCraft couldn't be removed from the programs started when you sign in ({why}): nothing was removed, try again"
+msgstr "A MailCraftot nem sikerült eltávolítani a bejelentkezéskor induló programok közül ({why}): semmi sem lett eltávolítva, próbálja újra"
+
+#. interface
 #: crates/ui-egui/src/sign_in_start.rs
 #, fuzzy
 msgid "MailCraft couldn't be removed from the programs started when you sign in."
@@ -21594,12 +21600,6 @@ msgstr "A fájlban található privát kulcs nincs titkosítva, így a MailCraft
 #, fuzzy
 msgid "The programs started when you sign in couldn't be read: {why}"
 msgstr "A bejelentkezéskor induló programokat nem sikerült beolvasni: {why}"
-
-#. interface
-#: crates/ui-egui/src/data_removal.rs
-#, fuzzy
-msgid "The programs started when you sign in to Windows"
-msgstr "A Windowsba való bejelentkezéskor induló programok"
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
@@ -32865,6 +32865,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Sorok"
+
+#, fuzzy
+#~ msgid "The programs started when you sign in to Windows"
+#~ msgstr "A Windowsba való bejelentkezéskor induló programok"
 
 #, fuzzy
 #~ msgid "Exchange server and JMAP accounts are kept in sync once you have signed in to them after starting: their passwords aren't remembered."

@@ -10515,6 +10515,12 @@ msgid "MailCraft couldn't be added to the programs started when you sign in: {wh
 msgstr "MailCraft をサインイン時に起動するプログラムに追加できませんでした: {why}"
 
 #. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "MailCraft couldn't be removed from the programs started when you sign in ({why}): nothing was removed, try again"
+msgstr "サインイン時に起動するプログラムから MailCraft を削除できませんでした ({why}): 何も削除されていません。もう一度お試しください"
+
+#. interface
 #: crates/ui-egui/src/sign_in_start.rs
 #, fuzzy
 msgid "MailCraft couldn't be removed from the programs started when you sign in."
@@ -21594,12 +21600,6 @@ msgstr "このファイル内の秘密鍵は暗号化されていないため、
 #, fuzzy
 msgid "The programs started when you sign in couldn't be read: {why}"
 msgstr "サインイン時に起動するプログラムを読み取れませんでした: {why}"
-
-#. interface
-#: crates/ui-egui/src/data_removal.rs
-#, fuzzy
-msgid "The programs started when you sign in to Windows"
-msgstr "Windows へのサインイン時に起動するプログラム"
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
@@ -32690,6 +32690,10 @@ msgstr "−バイナリ"
 #, fuzzy
 msgid "−Lines"
 msgstr "−行"
+
+#, fuzzy
+#~ msgid "The programs started when you sign in to Windows"
+#~ msgstr "Windows へのサインイン時に起動するプログラム"
 
 #, fuzzy
 #~ msgid "Exchange server and JMAP accounts are kept in sync once you have signed in to them after starting: their passwords aren't remembered."

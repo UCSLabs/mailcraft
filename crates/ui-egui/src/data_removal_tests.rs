@@ -667,3 +667,28 @@ fn a_run_without_the_option_still_removes_the_start_at_sign_in_with_the_data() {
     a.execute("ui.removeAllData", json!({})).unwrap();
     assert_eq!(asked.lock().unwrap().as_slice(), [false], "only ever asked to remove it");
 }
+
+#[test]
+fn an_entry_that_cant_be_removed_stops_the_removal_before_anything_goes() {
+    use crate::sign_in_start::{Host as StartHost, SignInStart};
+    struct Stuck;
+    impl StartHost for Stuck {
+        fn read(&self) -> Result<SignInStart, String> {
+            Ok(SignInStart::On)
+        }
+        fn set(&self, _: bool) -> Result<SignInStart, String> {
+            Err("access is denied".into())
+        }
+    }
+    let (host, store) = (Host::default(), Store::default());
+    let mut a = app(&host, &store);
+    a.services.sign_in_start = Some(Box::new(Stuck));
+    a.session.path = Some(PathBuf::from("/somewhere/mailbox.mailcraft"));
+    store.set("password:avery@lumen.example", "pw").unwrap();
+    let refused = a.execute("ui.removeAllData", json!({}));
+    assert!(refused.as_ref().is_err_and(|e| e.contains("access is denied")), "{refused:?}");
+    // Nothing was touched: the files, the sign-ins, the window's own state.
+    assert!(host.asked.lock().unwrap().is_empty(), "files went");
+    assert!(!a.data_removed && a.session.path.is_some());
+    assert!(store.get("password:avery@lumen.example").is_some());
+}

@@ -10522,6 +10522,12 @@ msgid "MailCraft couldn't be added to the programs started when you sign in: {wh
 msgstr "No se pudo agregar MailCraft a los programas que se inician al iniciar sesión: {why}"
 
 #. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "MailCraft couldn't be removed from the programs started when you sign in ({why}): nothing was removed, try again"
+msgstr "No se pudo quitar MailCraft de los programas que se inician al iniciar sesión ({why}): no se quitó nada, inténtelo de nuevo"
+
+#. interface
 #: crates/ui-egui/src/sign_in_start.rs
 #, fuzzy
 msgid "MailCraft couldn't be removed from the programs started when you sign in."
@@ -21600,12 +21606,6 @@ msgstr "La clave privada de este archivo no está cifrada, así que MailCraft no
 #, fuzzy
 msgid "The programs started when you sign in couldn't be read: {why}"
 msgstr "No se pudieron leer los programas que se inician al iniciar sesión: {why}"
-
-#. interface
-#: crates/ui-egui/src/data_removal.rs
-#, fuzzy
-msgid "The programs started when you sign in to Windows"
-msgstr "Los programas que se inician al iniciar sesión en Windows"
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
@@ -32865,6 +32865,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Líneas"
+
+#, fuzzy
+#~ msgid "The programs started when you sign in to Windows"
+#~ msgstr "Los programas que se inician al iniciar sesión en Windows"
 
 #, fuzzy
 #~ msgid "Exchange server and JMAP accounts are kept in sync once you have signed in to them after starting: their passwords aren't remembered."

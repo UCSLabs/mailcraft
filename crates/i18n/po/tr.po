@@ -10539,6 +10539,12 @@ msgid "MailCraft couldn't be added to the programs started when you sign in: {wh
 msgstr "MailCraft, oturum açıldığında başlatılan programlara eklenemedi: {why}"
 
 #. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "MailCraft couldn't be removed from the programs started when you sign in ({why}): nothing was removed, try again"
+msgstr "MailCraft, oturum açtığınızda başlatılan programlardan kaldırılamadı ({why}): hiçbir şey kaldırılmadı, yeniden deneyin"
+
+#. interface
 #: crates/ui-egui/src/sign_in_start.rs
 #, fuzzy
 msgid "MailCraft couldn't be removed from the programs started when you sign in."
@@ -21631,12 +21637,6 @@ msgstr "Bu dosyadaki özel anahtar şifrelenmemiş, bu nedenle MailCraft onu sak
 #, fuzzy
 msgid "The programs started when you sign in couldn't be read: {why}"
 msgstr "Oturum açıldığında başlatılan programlar okunamadı: {why}"
-
-#. interface
-#: crates/ui-egui/src/data_removal.rs
-#, fuzzy
-msgid "The programs started when you sign in to Windows"
-msgstr "Windows'ta oturum açıldığında başlatılan programlar"
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
@@ -32905,6 +32905,10 @@ msgstr "−İkili"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Satır"
+
+#, fuzzy
+#~ msgid "The programs started when you sign in to Windows"
+#~ msgstr "Windows'ta oturum açıldığında başlatılan programlar"
 
 #, fuzzy
 #~ msgid "Exchange server and JMAP accounts are kept in sync once you have signed in to them after starting: their passwords aren't remembered."

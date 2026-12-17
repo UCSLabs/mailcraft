@@ -168,6 +168,15 @@ impl MailApp {
                 std::thread::sleep(std::time::Duration::from_millis(20));
             }
         }
+        // MailCraft's entry in the programs started at sign-in (#1373) goes first, before anything
+        // is touched: a removal cut short half-way must not leave the computer starting MailCraft
+        // at the next sign-in, which would make its folders again. When it can't go, nothing does.
+        if let Some(why) = self.forget_sign_in_start() {
+            return Err(crate::i18n::fmt(
+                tl!("MailCraft couldn't be removed from the programs started when you sign in ({why}): nothing was removed, try again"),
+                &[("why", &why)],
+            ));
+        }
         // Nothing writes any more: no Send/Receive, no mailbox file, nothing remembered.
         self.data_removed = true;
         self.services.sync_cancel.store(true, std::sync::atomic::Ordering::Relaxed);
@@ -178,10 +187,6 @@ impl MailApp {
         let mailbox = self.session.path.take();
         self.autosave = false;
         self.session.close_all_composing();
-        // MailCraft's entry in the programs started at sign-in (#1373) goes first, before anything
-        // is erased: a removal cut short half-way must not leave the computer starting MailCraft
-        // at the next sign-in, which would make its folders again.
-        let sign_in_start = self.forget_sign_in_start();
         let Some(host) = self.services.data_wipe.as_ref() else { return Err(String::new()) };
         let mut report = host.erase(mailbox.as_deref());
         // Only now the sign-ins the system remembers: every entry MailCraft noted putting there,
@@ -193,9 +198,6 @@ impl MailApp {
                 crate::i18n::fmt(tl!("The system's credential store: {key}"), &[("key", &key)]),
                 Why::Io(tl!("it could not be removed").to_string()),
             ));
-        }
-        if let Some(why) = sign_in_start {
-            report.failed.push((tl!("The programs started when you sign in to Windows").to_string(), Why::Io(why)));
         }
         self.passwords.clear();
         self.dav_passwords.clear();
