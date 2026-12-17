@@ -175,21 +175,27 @@ mod registry {
 
     const RUN: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
     const APPROVED: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
+    /// Where Windows keeps the owner's folders, already expanded.
+    const FOLDERS: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\Shell Folders";
 
     fn absent<T>(e: std::io::Error) -> std::io::Result<Option<T>> {
         if e.kind() == std::io::ErrorKind::NotFound { Ok(None) } else { Err(e) }
     }
 
     impl RunKeys for Registry {
-        /// A file in the owner's own temporary folder, locked while held (unlocked when closed).
+        /// A file in the owner's local application data folder, locked while held (unlocked
+        /// when closed). The folder is read from the same hive as the list, not from the
+        /// environment, so every process that changes this owner's entry locks the same file.
         type Held = std::fs::File;
 
         fn hold(&self) -> std::io::Result<std::fs::File> {
-            let file = std::fs::OpenOptions::new()
-                .create(true)
-                .truncate(false)
-                .write(true)
-                .open(std::env::temp_dir().join("MailCraft-sign-in-start.lock"))?;
+            let folders = RegKey::predef(HKEY_CURRENT_USER).open_subkey_with_flags(FOLDERS, KEY_QUERY_VALUE)?;
+            let local: String = folders.get_value("Local AppData")?;
+            let local = std::path::PathBuf::from(local);
+            if !local.is_absolute() {
+                return Err(std::io::Error::other("the local application data folder isn't a full path"));
+            }
+            let file = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(local.join("MailCraft-sign-in-start.lock"))?;
             file.lock()?;
             Ok(file)
         }
