@@ -1439,6 +1439,11 @@ fn a_read_that_keeps_no_download_gives_its_room_back() {
         "the refused read left its charge where it belongs: {:?}",
         out.events.iter().map(|d| (&d.calendar, d.complete, d.events.len())).collect::<Vec<_>>()
     );
+    assert!(
+        read.events.iter().any(|e| e.id == "o-2"),
+        "the room the refused read gave back was usable, not just counted: {:?}",
+        read.events.iter().map(|e| e.id.as_str()).collect::<Vec<_>>()
+    );
 }
 
 /// The ordinary group isn't only on the list: a kept download names the group its ask came in
@@ -2137,17 +2142,56 @@ fn a_reread_the_room_cannot_hold_reports_a_capacity_cut() {
     let mut kept = vec![held.clone()];
     // (Room for the contact as it was held — and nothing for the body it grew.)
     let mut tight = ContactsRoom { contacts: 10, bytes: kept_bytes(&held) + 16, ..ContactsRoom::new(0) };
-    let Some(Ok((whole, cut))) = crate::standin::block_on(run.reread_contacts(&mut kept, &changed, &mut tight)) else {
+    let Some(Ok((whole, cut, _))) = crate::standin::block_on(run.reread_contacts(&mut kept, &changed, &mut tight)) else {
         panic!("the re-read didn't answer")
     };
     assert!(!whole, "the grown contact isn't in the run yet");
     assert!(cut, "and the room, not the server, is why: the book is worth another round");
     // (The same re-read where the room has room to spare stands whole and asks for nothing.)
     let mut spare = ContactsRoom::new(0);
-    let Some(Ok((whole, cut))) = crate::standin::block_on(run.reread_contacts(&mut kept, &changed, &mut spare)) else {
+    let Some(Ok((whole, cut, _))) = crate::standin::block_on(run.reread_contacts(&mut kept, &changed, &mut spare)) else {
         panic!("the re-read didn't answer")
     };
     assert!(whole && !cut, "with room the re-read stands whole: {whole}, {cut}");
+}
+
+/// A re-read that confirms one held contact gone while another is refused hands the confirmed
+/// removal to its caller — the copy it removes there takes its room back with it — while the
+/// refused one keeps its old copy and the read stays incomplete (#1270 review round 26).
+#[test]
+fn a_reread_hands_the_confirmed_removal_to_its_caller() {
+    struct GoneAndDenied;
+    impl crate::http::HttpExchange for GoneAndDenied {
+        async fn exchange(&self, request: &crate::http::HttpRequest) -> Result<crate::http::HttpResponse, crate::http::TransportError> {
+            let body = String::from_utf8_lossy(request.body()).into_owned();
+            let messages: String = ["c-r-1", "c-r-2"]
+                .iter()
+                .filter(|id| body.contains(&format!(r#"Id="{id}""#)))
+                .map(|id| match *id {
+                    "c-r-1" => r#"<m:GetItemResponseMessage ResponseClass="Error"><m:MessageText>Gone.</m:MessageText><m:ResponseCode>ErrorItemNotFound</m:ResponseCode></m:GetItemResponseMessage>"#.to_owned(),
+                    _ => r#"<m:GetItemResponseMessage ResponseClass="Error"><m:MessageText>Not now.</m:MessageText><m:ResponseCode>ErrorAccessDenied</m:ResponseCode></m:GetItemResponseMessage>"#.to_owned(),
+                })
+                .collect();
+            Ok(crate::http::HttpResponse::new(200, crate::standin::response("GetItem", &messages).into_bytes()))
+        }
+    }
+    let client = calendar_client();
+    let mut run = directory_run(&client, &GoneAndDenied);
+    let mut kept = vec![
+        RemoteContact { id: "c-r-1".into(), change_key: "K1".into(), ..Default::default() },
+        RemoteContact { id: "c-r-2".into(), change_key: "K1".into(), ..Default::default() },
+    ];
+    let changed = [("c-r-1".to_owned(), "K2".to_owned()), ("c-r-2".to_owned(), "K2".to_owned())];
+    let mut room = ContactsRoom::new(0);
+    let before = room.spare();
+    let Some(Ok((whole, _cut, missing))) = crate::standin::block_on(run.reread_contacts(&mut kept, &changed, &mut room)) else {
+        panic!("the re-read didn't answer")
+    };
+    assert!(!whole, "the refused one keeps the read from standing whole");
+    assert_eq!(missing, ["c-r-1".to_owned()], "the confirmed removal rides the answer to its caller");
+    assert!(kept.iter().any(|c| c.id == "c-r-1"), "the re-read itself leaves the copy: the caller removes it with its room");
+    assert!(kept.iter().any(|c| c.id == "c-r-2"), "and the refused one keeps its old copy");
+    assert_eq!(room.spare(), before, "the room moves only where a copy actually leaves");
 }
 
 /// The continuation's mailbox: a contacts root whose one book lists `c-1`, `c-2` and `c-3` on
@@ -2901,4 +2945,216 @@ fn more_deletions_than_one_run_confirms_go_forward_one_bounded_batch_at_a_time()
     assert_eq!(book.gone.len(), settled, "the continuation settles its own first budget of candidates too: {:?}", book.gone.len());
     assert!(!book.gone.contains(&"gone-1001".to_owned()), "and names no candidate it left unasked");
     assert!(!book.complete, "the book waits for the candidate that stands unverified: {:?}", book.complete);
+}
+
+/// The continuation's mailbox for a run that made a contact itself: its one book lists `c-1`,
+/// `c-2` and `c-3` — never the `made-9` the run created — and answers `GetItem` for `made-9`
+/// with a whole contact, or with "not there" when `gone_made` (#1270 review round 26).
+struct MadeAndListed {
+    /// `GetItem` answers `made-9` the way a server does when it has it no longer.
+    gone_made: bool,
+}
+
+impl crate::http::HttpExchange for MadeAndListed {
+    async fn exchange(&self, request: &crate::http::HttpRequest) -> Result<crate::http::HttpResponse, crate::http::TransportError> {
+        let body = String::from_utf8_lossy(request.body()).into_owned();
+        if body.contains("<m:GetFolder") {
+            let folder = r#"<t:ContactsFolder><t:FolderId Id="people-1" ChangeKey="k"/><t:DisplayName>Contacts</t:DisplayName></t:ContactsFolder>"#;
+            let answer = format!(
+                r#"<m:GetFolderResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Folders>{folder}</m:Folders></m:GetFolderResponseMessage>"#
+            );
+            return Ok(crate::http::HttpResponse::new(200, crate::standin::response("GetFolder", &answer).into_bytes()));
+        }
+        if body.contains("<m:FindFolder") {
+            let answer = r#"<m:FindFolderResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:RootFolder TotalItemsInView="0" IncludesLastItemInRange="true"><t:Folders/></m:RootFolder></m:FindFolderResponseMessage>"#;
+            return Ok(crate::http::HttpResponse::new(200, crate::standin::response("FindFolder", answer).into_bytes()));
+        }
+        if body.contains("<m:FindItem") {
+            let items: String =
+                ["c-1", "c-2", "c-3"].iter().map(|id| format!(r#"<t:Contact><t:ItemId Id="{id}" ChangeKey="k"/></t:Contact>"#)).collect();
+            return Ok(crate::http::HttpResponse::new(200, find_ok(&items, true).into_bytes()));
+        }
+        let ids: Vec<String> = body.split(r#"Id="c-"#).skip(1).map(|rest| rest.chars().take_while(|c| c.is_ascii_digit()).collect()).collect();
+        let mut messages: String = ids
+            .iter()
+            .map(|n| {
+                format!(
+                    r#"<m:GetItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Items><t:Contact><t:ItemId Id="c-{n}" ChangeKey="k"/><t:DisplayName>Person {n}</t:DisplayName></t:Contact></m:Items></m:GetItemResponseMessage>"#
+                )
+            })
+            .collect();
+        if body.contains(r#"Id="made-9""#) {
+            messages += if self.gone_made {
+                r#"<m:GetItemResponseMessage ResponseClass="Error"><m:MessageText>Gone.</m:MessageText><m:ResponseCode>ErrorItemNotFound</m:ResponseCode></m:GetItemResponseMessage>"#
+            } else {
+                r#"<m:GetItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Items><t:Contact><t:ItemId Id="made-9" ChangeKey="mk-9"/><t:DisplayName>New contact</t:DisplayName></t:Contact></m:Items></m:GetItemResponseMessage>"#
+            };
+        }
+        Ok(crate::http::HttpResponse::new(200, crate::standin::response("GetItem", &messages).into_bytes()))
+    }
+}
+
+/// A run that made a contact itself holds it in the mailbox from the server's answer on, though
+/// the request's snapshot of held contacts predates it: a second listing that steps over the new
+/// id must send it through the same confirmation as a held contact — found, it stands in the
+/// download; the server's own "not there" names it gone one by one; either way the book must not
+/// drop it on a whole list the run's own contact never passed (#1270 review round 26).
+#[test]
+fn a_continuation_confirms_the_contact_the_run_itself_just_made() {
+    use mailcraft_model::contact_sync::{ContactChangeKind, ContactOp, ContactOutcome, ContactResult, ContactsUploaded};
+    let told = |gone_made: bool| {
+        let client = calendar_client();
+        let server = MadeAndListed { gone_made };
+        let mut run = directory_run(&client, &server);
+        let request = mailcraft_model::sync::EwsDirectoryRequest {
+            account: 1,
+            email: "ada@example.org".into(),
+            contacts: true,
+            contact_held: Some(vec![mailcraft_model::sync::BookHeld { book: String::new(), ids: vec!["c-1".into(), "c-2".into()] }]),
+            ..Default::default()
+        };
+        let mut out = mailcraft_model::sync::EwsDirectoryResult::default();
+        out.contacts.push(mailcraft_model::remote::ContactsDownload {
+            account: 1,
+            email: "ada@example.org".into(),
+            contacts: vec![
+                RemoteContact { id: "c-1".into(), change_key: "k".into(), ..Default::default() },
+                RemoteContact { id: "c-2".into(), change_key: "k".into(), ..Default::default() },
+            ],
+            folder: Some(mailcraft_model::contact_sync::RemoteContactFolder { id: String::new(), name: "Contacts".into(), ..Default::default() }),
+            ..Default::default()
+        });
+        out.contacts_uploaded = Some(ContactsUploaded {
+            account: 1,
+            email: "ada@example.org".into(),
+            token_refused: false,
+            outcomes: vec![ContactOutcome {
+                op: ContactOp {
+                    kind: ContactChangeKind::Create,
+                    contact: 7,
+                    values: RemoteContact { display_name: "New contact".into(), ..Default::default() },
+                    ..Default::default()
+                },
+                result: ContactResult::Done,
+                remote: "made-9".into(),
+                change_key: "mk-9".into(),
+                ..Default::default()
+            }],
+        });
+        let mut room = ContactsRoom::new(0);
+        let mut listed = std::collections::HashMap::new();
+        listed.insert(String::new(), Some(vec![("c-1".to_owned(), "k".to_owned()), ("c-2".to_owned(), "k".to_owned())]));
+        let short = vec![String::new()];
+        let Some(Ok(())) =
+            crate::standin::block_on(run.read_own_continuation(&request, None, &mut out, &mut room, &short, Some("people-1"), &listed))
+        else {
+            panic!("the continuation didn't answer")
+        };
+        out.contacts.into_iter().next().expect("the own book is told")
+    };
+    let kept = told(false);
+    assert!(
+        kept.contacts.iter().any(|c| c.id == "made-9"),
+        "the contact the run made stands in the download where its confirmation read put it: {:?}",
+        kept.contacts
+    );
+    assert!(kept.complete, "with the run's own contact confirmed, the book may speak of what is gone: {kept:?}");
+    let said_gone = told(true);
+    assert!(said_gone.gone.iter().any(|g| g == "made-9"), "the server's own word names the run's new contact gone one by one: {said_gone:?}");
+    assert!(!said_gone.contacts.iter().any(|c| c.id == "made-9"), "and its copy leaves the download with the word: {:?}", said_gone.contacts);
+}
+
+/// A create answered by the server holds its contact in the mailbox from that answer on, though
+/// the request's snapshot predates it: a first listing of several pages that steps over the new
+/// id must ask about it like about a held contact before the book may claim to be whole — found,
+/// it stands in the download; the book never drops the contact the run itself just made
+/// (#1270 review round 26).
+#[test]
+fn a_first_pass_asks_about_the_contact_the_run_itself_just_made() {
+    use mailcraft_model::contact_sync::{ContactChangeKind, ContactOp, ContactsUpload};
+    struct MadeFirstPass;
+    impl crate::http::HttpExchange for MadeFirstPass {
+        async fn exchange(&self, request: &crate::http::HttpRequest) -> Result<crate::http::HttpResponse, crate::http::TransportError> {
+            let body = String::from_utf8_lossy(request.body()).into_owned();
+            let reply =
+                |operation: &str, message: &str| Ok(crate::http::HttpResponse::new(200, crate::standin::response(operation, message).into_bytes()));
+            if body.contains("<m:CreateItem") {
+                return reply(
+                    "CreateItem",
+                    r#"<m:CreateItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Items><t:Contact><t:ItemId Id="made-1" ChangeKey="mk-1"/></t:Contact></m:Items></m:CreateItemResponseMessage>"#,
+                );
+            }
+            if body.contains("<m:GetFolder") {
+                let folder =
+                    r#"<t:ContactsFolder><t:FolderId Id="people-1" ChangeKey="k"/><t:DisplayName>Contacts</t:DisplayName></t:ContactsFolder>"#;
+                return reply(
+                    "GetFolder",
+                    &format!(
+                        r#"<m:GetFolderResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Folders>{folder}</m:Folders></m:GetFolderResponseMessage>"#
+                    ),
+                );
+            }
+            if body.contains("<m:FindFolder") {
+                return reply(
+                    "FindFolder",
+                    r#"<m:FindFolderResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:RootFolder TotalItemsInView="0" IncludesLastItemInRange="true"><t:Folders/></m:RootFolder></m:FindFolderResponseMessage>"#,
+                );
+            }
+            if body.contains("<m:FindItem") {
+                // (Three contacts in two pages; neither names `made-1`: the create is newer than
+                // the listing's walk, as a contact moved in while the walk runs would be.)
+                let offset: u32 = body.split(r#"Offset=""#).nth(1).and_then(|rest| rest.split('"').next().and_then(|n| n.parse().ok())).unwrap_or(0);
+                let item = |id: &str| format!(r#"<t:Contact><t:ItemId Id="{id}" ChangeKey="k"/></t:Contact>"#);
+                let xml = if offset == 0 {
+                    find_ok_total(&[item("c-1"), item("c-2")].concat(), false, 3)
+                } else {
+                    find_ok_total(&[item("c-2"), item("c-3")].concat(), true, 3)
+                };
+                return Ok(crate::http::HttpResponse::new(200, xml.into_bytes()));
+            }
+            let ids: Vec<String> = body.split(r#"Id="c-"#).skip(1).map(|rest| rest.chars().take_while(|c| c.is_ascii_digit()).collect()).collect();
+            let mut messages: String = ids
+                .iter()
+                .map(|n| {
+                    format!(
+                        r#"<m:GetItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Items><t:Contact><t:ItemId Id="c-{n}" ChangeKey="k"/><t:DisplayName>Person {n}</t:DisplayName></t:Contact></m:Items></m:GetItemResponseMessage>"#
+                    )
+                })
+                .collect();
+            if body.contains(r#"Id="made-1""#) {
+                messages += r#"<m:GetItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Items><t:Contact><t:ItemId Id="made-1" ChangeKey="mk-1"/><t:DisplayName>New contact</t:DisplayName></t:Contact></m:Items></m:GetItemResponseMessage>"#;
+            }
+            Ok(crate::http::HttpResponse::new(200, crate::standin::response("GetItem", &messages).into_bytes()))
+        }
+    }
+    let exchange = MadeFirstPass;
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
+    let request = mailcraft_model::sync::EwsDirectoryRequest {
+        account: 1,
+        email: "ada@example.org".into(),
+        calendars: false,
+        contacts: true,
+        read_at: 1,
+        contact_changes: Some(ContactsUpload {
+            account: 1,
+            email: "ada@example.org".into(),
+            ops: vec![ContactOp {
+                kind: ContactChangeKind::Create,
+                contact: 7,
+                values: RemoteContact { display_name: "New contact".into(), ..Default::default() },
+                ..Default::default()
+            }],
+        }),
+        contact_held: Some(vec![mailcraft_model::sync::BookHeld { book: String::new(), ids: vec!["c-1".into(), "c-2".into()] }]),
+        ..Default::default()
+    };
+    let cancel = std::sync::atomic::AtomicBool::new(false);
+    let result = crate::standin::block_on(sync_directory(&client, &exchange, &request, &cancel, &mut |_| true)).unwrap();
+    let book = result.contacts.iter().find(|d| d.folder.as_ref().is_some_and(|f| f.name == "Contacts")).expect("the own book is told");
+    assert!(
+        book.contacts.iter().any(|c| c.id == "made-1"),
+        "the contact the run made stands in the download its confirmation read brought: {:?}",
+        book.contacts
+    );
+    assert!(book.complete, "with the run's own contact confirmed, the two-page listing may claim the book whole: {book:?}");
 }

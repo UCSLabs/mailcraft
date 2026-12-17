@@ -330,8 +330,15 @@ impl Session {
         let mut ordered: Vec<&Calendar> = self.mailbox.calendars.iter().filter(followed).collect();
         ordered.sort_by_key(|c| !c.origin.id.starts_with(OPENED_PREFIX));
         for calendar in ordered.into_iter().take(MAX_ASKED) {
-            if !asks.iter().any(|ask| ask.calendar == calendar.origin.id && ask.group == calendar.group) {
-                let series = remote::expected_series(self, calendar, from, to);
+            let series = remote::expected_series(self, calendar, from, to);
+            if let Some(ask) = asks.iter_mut().find(|ask| ask.calendar == calendar.origin.id && ask.group == calendar.group) {
+                // (A second row of one and the same server calendar: the host answers the one
+                // ask that stands under that id, so this row's series ride along with it —
+                // dropped, they would never be asked about by name (#1270 review round 26).
+                // Rows of one id in different groups stay separate asks, as the ask says.)
+                let fresh: Vec<_> = series.into_iter().filter(|id| !ask.series.contains(id)).collect();
+                ask.series.extend(fresh);
+            } else {
                 asks.push(CalendarAsk { calendar: calendar.origin.id.clone(), group: calendar.group.clone(), series });
             }
         }

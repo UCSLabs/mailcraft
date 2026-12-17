@@ -331,7 +331,16 @@ fn repair_clears_stale_public_caches_without_telling_ordinary_data_to_be_one() {
         origin: Origin { account, id: "pf-gone".into(), ..Default::default() },
         ..Default::default()
     });
-    s.mailbox.events.insert(880, std::sync::Arc::new(Event { id: 880, calendar: bad, title: "Old".into(), ..Default::default() }));
+    s.mailbox.events.insert(
+        880,
+        std::sync::Arc::new(Event {
+            id: 880,
+            calendar: bad,
+            title: "Old".into(),
+            origin: Origin { account, id: "old-1".into(), ..Default::default() },
+            ..Default::default()
+        }),
+    );
     s.mailbox.repair();
     assert!(s.mailbox.contact(777).is_some(), "contacts of an id an own book keeps stay with it");
     assert!(s.mailbox.contact_folders.iter().any(|f| f.id == 500 && f.owner == FolderOwner::Own), "the own book stands");
@@ -856,6 +865,48 @@ fn a_public_calendar_asks_for_its_series_across_its_own_wider_range() {
     assert!(request.series.iter().any(|ask| ask.calendar == "pf-holidays" && ask.series.iter().any(|id| id == "s-far")), "{:?}", request.series);
 }
 
+/// Two rows of one and the same server calendar: the host answers the one ask that stands under
+/// that id, so a second row's expected series ride along with it — dropped, a series only the
+/// second row holds would never be asked about by name. Rows of that id in another group (a
+/// public mirror beside an ordinary row) keep their own ask (#1270 review round 26).
+#[test]
+fn rows_of_one_server_calendar_carry_their_series_into_its_ask() {
+    let now = 1_765_000_000;
+    let (mut s, account) = session();
+    s.clock.now = Some(now);
+    let mut series = |calendar: u64, id: &str, group: &str| {
+        s.mailbox.calendars.push(Calendar {
+            id: calendar,
+            name: format!("Twin {calendar}"),
+            group: group.into(),
+            origin: Origin { account, id: "dup".into(), ..Default::default() },
+            ..Default::default()
+        });
+        s.mailbox
+            .add_event(mailcraft_model::Event {
+                calendar,
+                origin: Origin { account, id: id.into(), ..Default::default() },
+                start: mailcraft_time::DateTime::from_timestamp(now, 0),
+                end: mailcraft_time::DateTime::from_timestamp(now + 3_600, 0),
+                recurrence: Some(mailcraft_model::Recurrence { freq: mailcraft_model::Freq::Daily, count: Some(1), ..Default::default() }),
+                ..Default::default()
+            })
+            .unwrap();
+    };
+    series(401, "s-a", "");
+    series(402, "s-b", "");
+    series(403, "s-c", mailcraft_model::PUBLIC_GROUP);
+    let asks = s.calendar_asks(account, true, None);
+    let ordinary: Vec<_> = asks.iter().filter(|a| a.calendar == "dup" && a.group.is_empty()).collect();
+    let public: Vec<_> = asks.iter().filter(|a| a.calendar == "dup" && a.group == mailcraft_model::PUBLIC_GROUP).collect();
+    assert_eq!(ordinary.len(), 1, "the two rows of the ordinary calendar share its ask: {asks:?}");
+    assert_eq!(public.len(), 1, "the public mirror of the same id keeps its own ask: {asks:?}");
+    for id in ["s-a", "s-b"] {
+        assert!(ordinary[0].series.iter().any(|asked| asked == id), "the ask carries {id}: {:?}", ordinary[0].series);
+    }
+    assert_eq!(public[0].series, vec!["s-c".to_string()], "and only the mirror's own series ride its ask");
+}
+
 #[test]
 fn public_events_are_left_out_while_no_calendar_records_their_public_folder() {
     let (mut s, account) = session();
@@ -1008,6 +1059,29 @@ fn the_same_sign_in_spelled_otherwise_keeps_the_public_folders() {
     // (A different sign-in still clears.)
     s.run("account.edit", &json!({"id": account, "ews": {"url": "https://exchange.example.org/EWS/Exchange.asmx", "username": "EXAMPLE\\bob"}}))
         .unwrap();
+    assert!(s.mailbox.account(account).unwrap().opened_public.is_empty());
+}
+
+/// A named sign-in changed only in the case of a letter beyond ASCII is the same sign-in: the
+/// edit guard folds Unicode case, and the public-folder identity and the result check fold the
+/// same way — the listing and the shown folders stand through the edit (#1270 review round 26).
+#[test]
+fn a_case_only_change_beyond_ascii_keeps_the_public_folders() {
+    let (mut s, account) = session();
+    let ews = |name: &str| json!({"url": "https://exchange.example.org/EWS/Exchange.asmx", "username": name});
+    s.run("account.edit", &json!({"id": account, "ews": ews("EXAMPLE\\Élodie")})).unwrap();
+    s.run("publicFolders.list", &json!({"account": account})).unwrap();
+    let mut listed = result(account, Some(listing()), false);
+    listed.username = "EXAMPLE\\Élodie".into();
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &listed).unwrap();
+    s.run("publicFolders.open", &json!({"account": account, "id": "pf-holidays"})).unwrap();
+    // (The very same name, spelled with the lower-case letter the guard folds to.)
+    s.run("account.edit", &json!({"id": account, "ews": ews("example\\élodie")})).unwrap();
+    assert_eq!(s.mailbox.account(account).unwrap().opened_public.len(), 1, "the edit guard and the identity agree on one sign-in");
+    let listed = s.run("publicFolders.listed", &json!({"account": account})).unwrap();
+    assert_eq!(listed["listed"], true, "the listing stands through a case-only edit");
+    // (A genuinely different name — beyond the case fold — still clears.)
+    s.run("account.edit", &json!({"id": account, "ews": ews("example\\élodie2")})).unwrap();
     assert!(s.mailbox.account(account).unwrap().opened_public.is_empty());
 }
 
@@ -2025,7 +2099,19 @@ fn events_of_a_number_only_stale_public_calendars_shared_go_with_them() {
             ..Default::default()
         });
     }
-    s.mailbox.events.insert(880, std::sync::Arc::new(mailcraft_model::Event { id: 880, calendar: bad, title: "Stale".into(), ..Default::default() }));
+    // (The cached copy carries the server's name — a mirror item that lost only its account
+    // goes with the mirror; an appointment with no remote identity at all is the mailbox's own
+    // work and the orphan pass re-homes it instead (#1270 review round 26).)
+    s.mailbox.events.insert(
+        880,
+        std::sync::Arc::new(mailcraft_model::Event {
+            id: 880,
+            calendar: bad,
+            title: "Stale".into(),
+            origin: Origin { id: "stale-1".into(), ..Default::default() },
+            ..Default::default()
+        }),
+    );
     s.mailbox.repair();
     assert!(s.mailbox.events.values().all(|e| e.title != "Stale"), "{:?}", s.mailbox.events);
 }
@@ -4767,6 +4853,148 @@ fn a_public_read_without_a_group_settles_no_baseless_deletion_check_either() {
     assert_eq!(s.mailbox.event_checks.len(), 1, "the check waits for a read of its own calendar");
 }
 
+/// A public folder's read can carry its own event by the very id an ordinary calendar's update
+/// check waits on, and the folder's copy can match what was sent field for field. That is no
+/// answer about the ordinary calendar the write went to — it was never read; the check waits for
+/// a read of its own calendar (#1270 review round 26).
+#[test]
+fn a_public_read_verifies_no_ordinary_update_check_from_a_matching_folder_event() {
+    use mailcraft_model::remote::{EventChangeKind, EventCheck, EventFields};
+    let (mut s, account) = session();
+    s.mailbox.account_mut(account).unwrap().opened_public.push(PublicFolder {
+        id: "pf-h".into(),
+        name: "Team".into(),
+        kind: PublicFolderKind::Calendar,
+    });
+    s.mailbox.calendars.push(Calendar {
+        id: 400,
+        name: "Work".into(),
+        origin: Origin { account, id: "work".into(), ..Default::default() },
+        ..Default::default()
+    });
+    let event = s
+        .mailbox
+        .add_event(mailcraft_model::Event {
+            calendar: 400,
+            origin: Origin { account, id: "ev-x".into(), ..Default::default() },
+            ..Default::default()
+        })
+        .unwrap();
+    s.mailbox.event_checks.push(EventCheck {
+        account,
+        kind: EventChangeKind::Update,
+        event,
+        remote: "ev-x".into(),
+        fields: EventFields { title: Some("Standup II".into()), ..Default::default() },
+        ..Default::default()
+    });
+    let download = EventsDownload {
+        account,
+        email: "ada@example.org".into(),
+        calendar: "pf-h".into(),
+        group: mailcraft_model::PUBLIC_GROUP.into(),
+        from: 1,
+        to: 2_000_000_000,
+        complete: true,
+        events: vec![RemoteEvent { id: "ev-x".into(), title: "Standup II".into(), start: 1_782_892_800, end: 1_782_896_400, ..Default::default() }],
+        ..Default::default()
+    };
+    let merged = crate::cmd::remote::merge_events(&mut s.mailbox, &download, &|_| 0).unwrap();
+    assert_eq!(merged.verified, 0, "the folder's copy is no answer for the ordinary calendar's write");
+    assert_eq!(s.mailbox.event_checks.len(), 1, "the check waits for a read of its own calendar");
+}
+
+/// The control: a read of the ordinary calendar the check was sent to settles it as before —
+/// the guard above holds public reads out, not the calendar's own reads (#1270 review round 26).
+#[test]
+fn an_ordinary_read_still_verifies_the_update_check_a_public_read_must_not() {
+    use mailcraft_model::remote::{EventChangeKind, EventCheck, EventFields};
+    let (mut s, account) = session();
+    s.mailbox.calendars.push(Calendar {
+        id: 400,
+        name: "Work".into(),
+        origin: Origin { account, id: "work".into(), ..Default::default() },
+        ..Default::default()
+    });
+    let event = s
+        .mailbox
+        .add_event(mailcraft_model::Event {
+            calendar: 400,
+            origin: Origin { account, id: "ev-x".into(), ..Default::default() },
+            ..Default::default()
+        })
+        .unwrap();
+    s.mailbox.event_checks.push(EventCheck {
+        account,
+        kind: EventChangeKind::Update,
+        event,
+        remote: "ev-x".into(),
+        fields: EventFields { title: Some("Standup II".into()), ..Default::default() },
+        ..Default::default()
+    });
+    let download = EventsDownload {
+        account,
+        email: "ada@example.org".into(),
+        calendar: "work".into(),
+        from: 1,
+        to: 2_000_000_000,
+        complete: true,
+        events: vec![RemoteEvent { id: "ev-x".into(), title: "Standup II".into(), start: 1_782_892_800, end: 1_782_896_400, ..Default::default() }],
+        ..Default::default()
+    };
+    let merged = crate::cmd::remote::merge_events(&mut s.mailbox, &download, &|_| 0).unwrap();
+    assert_eq!(merged.verified, 1, "the calendar's own read answers for its own write");
+    assert!(s.mailbox.event_checks.is_empty(), "and the check is done");
+}
+
+/// Repair can leave two picked calendars of one account under one local number. Closing the
+/// first can't tell its cached appointments from the open pick's: the named copies leave with
+/// the closed pick — the open book reads its own again — while an appointment the server never
+/// named is the mailbox's own work and moves to a calendar of the mailbox's own before the
+/// number narrows (#1270 review round 26).
+#[test]
+fn closing_one_of_two_picks_sharing_a_number_clears_the_ambiguous_cache() {
+    let (mut s, account) = session();
+    for id in ["pf-a", "pf-b"] {
+        s.mailbox.account_mut(account).unwrap().opened_public.push(PublicFolder {
+            id: id.into(),
+            name: format!("{id} days"),
+            kind: PublicFolderKind::Calendar,
+        });
+    }
+    let mirror = |remote: &str| Calendar {
+        id: 46,
+        name: format!("{remote} days"),
+        group: mailcraft_model::PUBLIC_GROUP.into(),
+        rights: Rights::Read,
+        origin: Origin { account, id: remote.into(), ..Default::default() },
+        ..Default::default()
+    };
+    s.mailbox.calendars.push(mirror("pf-a"));
+    s.mailbox.calendars.push(mirror("pf-b"));
+    let a = s
+        .mailbox
+        .add_event(mailcraft_model::Event { calendar: 46, origin: Origin { account, id: "e-a".into(), ..Default::default() }, ..Default::default() })
+        .unwrap();
+    let b = s
+        .mailbox
+        .add_event(mailcraft_model::Event { calendar: 46, origin: Origin { account, id: "e-b".into(), ..Default::default() }, ..Default::default() })
+        .unwrap();
+    let local = s.mailbox.add_event(mailcraft_model::Event { calendar: 46, title: "Dentist".into(), ..Default::default() }).unwrap();
+    s.run("publicFolders.close", &json!({"account": account, "id": "pf-a"})).unwrap();
+    assert!(s.mailbox.calendars.iter().all(|c| c.origin.id != "pf-a"), "the closed pick's row goes");
+    assert!(s.mailbox.calendars.iter().any(|c| c.origin.id == "pf-b"), "the open pick stands");
+    assert!(s.mailbox.event(a).is_none(), "the closed pick's cached appointment goes");
+    assert!(s.mailbox.event(b).is_none(), "and the open pick's cache from the shared number — its next read brings it back");
+    let kept = s.mailbox.event(local).expect("the appointment the server never named stands");
+    assert_ne!(kept.calendar, 46, "and it leaves the shared number");
+    assert_ne!(
+        s.mailbox.calendar(kept.calendar).map(|c| c.group.clone()).unwrap_or_default(),
+        mailcraft_model::PUBLIC_GROUP,
+        "it lands on a calendar of the mailbox's own"
+    );
+}
+
 /// A repaired file can hold a picked mirror and an ordinary row under one number, account and
 /// remote id. A complete inventory that leaves the ordinary calendar out removes that row alone:
 /// the mirror and its cached appointments stand (#1270 review).
@@ -5102,4 +5330,149 @@ fn closing_a_book_keeps_a_foreign_contact_local_when_no_account_can_take_it() {
     assert_eq!(kept.folder, 0, "it sits in the local folder now: {}", kept.folder);
     assert_eq!(kept.origin.account, 0, "it names no account's server any more: {:?}", kept.origin);
     assert!(kept.origin.id.is_empty(), "and no server id: {:?}", kept.origin);
+}
+
+/// The run kept places of its contact room for the picked public books, but the engine applied
+/// the result in its own order: one new own book spent the account's last free folder row before
+/// the picked book was taken in, and the book the run had reserved a place for was refused for
+/// want of room. The picked books now go first; the new own book waits for a slot of the next
+/// run (#1270 review round 26).
+#[test]
+fn a_picked_public_book_takes_its_reserved_slot_before_a_new_own_book() {
+    use mailcraft_model::contact_sync::{ContactFolder, MAX_CONTACT_FOLDERS};
+    let (mut s, account) = session();
+    s.run("publicFolders.list", &json!({"account": account})).unwrap();
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(listing()), false)).unwrap();
+    s.run("publicFolders.open", &json!({"account": account, "id": "pf-phones"})).unwrap();
+    // (One free folder row is left to the account: enough for the picked book alone.)
+    let own = s.mailbox.contact_folders.iter().filter(|f| f.account == account).count();
+    assert!(own < MAX_CONTACT_FOLDERS, "the session starts below the cap: {own}");
+    s.mailbox.contact_folders.extend((own..MAX_CONTACT_FOLDERS.saturating_sub(1)).map(|n| ContactFolder {
+        id: 10_000 + n as u64,
+        account,
+        name: format!("Own book {n}"),
+        writable: true,
+        ..Default::default()
+    }));
+    let mut r = result(account, None, true);
+    // (A own book the mailbox has never seen, listed beside the picked public one.)
+    r.contacts.push(ContactsDownload {
+        account,
+        email: "ada@example.org".into(),
+        complete: true,
+        contacts: vec![RemoteContact { id: "c-own-1".into(), display_name: "Neighbor".into(), ..Default::default() }],
+        folder: Some(RemoteContactFolder { id: "own-new".into(), name: "Neighbors".into(), ..Default::default() }),
+        ..Default::default()
+    });
+    // (The own book is listed before the public one, as the run's own pass reads first.)
+    r.contacts.swap(1, 2);
+    let out = crate::cmd::ews_directory::apply_ews_directory(&mut s, &r).unwrap();
+    assert!(
+        s.mailbox.contact_folders.iter().any(|f| f.account == account && f.owner == FolderOwner::Public),
+        "the picked public book got the slot its run reserved: {:?}",
+        s.mailbox.contact_folders.iter().filter(|f| f.account == account).count()
+    );
+    assert!(
+        s.mailbox.contacts.values().any(|c| c.origin.account == account && c.origin.id == "c-1"),
+        "and its contacts stand in the book: {:?}",
+        out["errors"]
+    );
+    assert!(!s.mailbox.contact_folders.iter().any(|f| f.account == account && f.remote == "own-new"), "the new own book waits for a slot of its own");
+    assert!(!s.mailbox.contacts.values().any(|c| c.origin.account == account && c.origin.id == "c-own-1"), "and its contact waits with it");
+    assert_eq!(s.mailbox.contact_folders.iter().filter(|f| f.account == account).count(), MAX_CONTACT_FOLDERS, "the cap stands");
+}
+
+/// A public mirror and an ordinary appointment can carry one and the same name the server gives
+/// them. A complete ordinary read used to index both copies: it kept the mirror's in `known` and
+/// put its own calendar's into `extra` — and the sweep removed that one without the waiting
+/// change's protection, the next run dropping the edit queued for it as naming no event. An
+/// ordinary read now indexes ordinary rows only: both calendars keep their event, and the queued
+/// edit waits on (#1270 review round 27).
+#[test]
+fn an_ordinary_read_leaves_the_mirror_copy_of_a_matching_event_to_its_mirror() {
+    use mailcraft_model::remote::{EventChange, EventChangeKind};
+    let (mut s, account) = session();
+    s.mailbox.account_mut(account).unwrap().opened_public.push(PublicFolder {
+        id: "pf-h".into(),
+        name: "Team".into(),
+        kind: PublicFolderKind::Calendar,
+    });
+    s.mailbox.calendars.push(Calendar {
+        id: 400,
+        name: "Work".into(),
+        origin: Origin { account, id: "work".into(), ..Default::default() },
+        ..Default::default()
+    });
+    s.mailbox.calendars.push(Calendar {
+        id: 401,
+        name: "Team".into(),
+        group: mailcraft_model::PUBLIC_GROUP.into(),
+        origin: Origin { account, id: "pf-h".into(), ..Default::default() },
+        rights: Rights::Read,
+        ..Default::default()
+    });
+    let work = s
+        .mailbox
+        .add_event(mailcraft_model::Event {
+            calendar: 400,
+            origin: Origin { account, id: "s-x".into(), ..Default::default() },
+            title: "Standup".into(),
+            start: mailcraft_time::DateTime::from_timestamp(1_782_892_800, 0),
+            end: mailcraft_time::DateTime::from_timestamp(1_782_896_400, 0),
+            ..Default::default()
+        })
+        .unwrap();
+    let mirror = s
+        .mailbox
+        .add_event(mailcraft_model::Event {
+            calendar: 401,
+            origin: Origin { account, id: "s-x".into(), ..Default::default() },
+            title: "Standup".into(),
+            start: mailcraft_time::DateTime::from_timestamp(1_782_892_800, 0),
+            end: mailcraft_time::DateTime::from_timestamp(1_782_896_400, 0),
+            ..Default::default()
+        })
+        .unwrap();
+    // (An unsent edit of the ordinary calendar's copy.)
+    s.mailbox.event_changes.push(EventChange {
+        account,
+        kind: EventChangeKind::Update,
+        event: work,
+        remote: "s-x".into(),
+        base: Some(Box::new(mailcraft_model::Event { id: work, calendar: 400, ..Default::default() })),
+        ..Default::default()
+    });
+    // (A complete ordinary read of Work naming s-x — the mirror's copy answers to nobody here.)
+    let download = EventsDownload {
+        account,
+        email: "ada@example.org".into(),
+        calendar: "work".into(),
+        from: 0,
+        to: 2_000_000_000,
+        complete: true,
+        events: vec![RemoteEvent { id: "s-x".into(), title: "Standup".into(), start: 1_782_892_800, end: 1_782_896_400, ..Default::default() }],
+        ..Default::default()
+    };
+    let merged = crate::cmd::remote::merge_events(&mut s.mailbox, &download, &|_| 0).unwrap();
+    assert_eq!(merged.removed, 0, "the ordinary read sweeps nothing of the mirror's name space: {:?}", merged.removed);
+    assert!(s.mailbox.event(work).is_some(), "Work keeps its appointment, the mirror's copy is no extra of it: {:?}", s.mailbox.event(work));
+    assert!(s.mailbox.event(mirror).is_some(), "and the mirror keeps its copy for the mirror's own read to answer for");
+    assert_eq!(
+        s.mailbox.event(work).map(|e| e.calendar),
+        Some(400),
+        "the ordinary appointment stays on Work: {:?}",
+        s.mailbox.event(work).map(|e| e.calendar)
+    );
+    assert_eq!(
+        s.mailbox.event(mirror).map(|e| e.calendar),
+        Some(401),
+        "and the mirror's copy stays on the mirror: {:?}",
+        s.mailbox.event(mirror).map(|e| e.calendar)
+    );
+    assert!(
+        s.mailbox.event(work).is_some_and(|e| e.title == "Standup"),
+        "the waiting edit outranks the download: {:?}",
+        s.mailbox.event(work).map(|e| e.title.clone())
+    );
+    assert!(s.mailbox.event_changes.iter().any(|c| c.event == work && c.kind == EventChangeKind::Update), "and the edit still waits for the server");
 }

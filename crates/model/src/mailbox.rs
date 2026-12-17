@@ -5052,7 +5052,12 @@ impl Mailbox {
                         // mirror's own (#1270 review).)
                         let owner = meant(e.origin.account, at_old_events.contains(&e.id));
                         if e.origin.account == 0 {
-                            !surviving.contains(&e.calendar)
+                            // (An appointment the server never named is the mailbox's own work
+                            // sitting on a damaged reference, not a cached mirror item: it
+                            // stands and the orphan pass below re-homes it — only a copy that
+                            // carries the server's name goes with the mirror it came from
+                            // (#1270 review round 26).)
+                            !e.origin.id.is_empty() && !surviving.contains(&e.calendar)
                         } else {
                             removed_accts.get(&e.calendar).is_some_and(|s| s.contains(&owner)) && !survives_for(e.calendar, owner)
                         }
@@ -7006,6 +7011,12 @@ impl Mailbox {
             .iter()
             .filter(|(_, e)| {
                 only_stale.get(&e.calendar) == Some(&true)
+                    // (An appointment with no account and no server name is not a cached
+                    // mirror item — it is the mailbox's own work on a damaged reference, and
+                    // the orphan pass at the repair's end re-homes it. Only an ownerless copy
+                    // that carries the server's name goes with the stale mirrors (#1270 review
+                    // round 26).)
+                    && !(e.origin.account == 0 && e.origin.id.is_empty())
                     && (e.origin.account == 0 || stale_accts.get(&e.calendar).is_some_and(|s| s.contains(&e.origin.account)))
             })
             .map(|(id, _)| *id)

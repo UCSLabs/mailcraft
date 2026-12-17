@@ -65,6 +65,20 @@ const MAX_LISTING_RETAIN: usize = 10_000;
 /// next run (#1270 review).
 const MAX_GONE_CONFIRMED: usize = 1_000;
 
+/// The contacts this run created, by the book they were pushed into (empty: the run's main
+/// book): a create the server confirmed names an id the mailbox holds now, though its snapshot
+/// at request time held nothing of it — the omission checks ask about it like about a held
+/// contact (#1270 review round 26).
+fn created_contacts(out: &mailcraft_model::sync::EwsDirectoryResult) -> Vec<(String, String)> {
+    let Some(uploaded) = &out.contacts_uploaded else { return Vec::new() };
+    uploaded
+        .outcomes
+        .iter()
+        .filter(|o| o.op.kind == ContactChangeKind::Create && o.result == ContactResult::Done && !o.remote.trim().is_empty())
+        .map(|o| (o.op.folder.trim().to_owned(), o.remote.trim().to_owned()))
+        .collect()
+}
+
 /// What a run still has room for, spent as contacts come in.
 #[derive(Clone, Copy)]
 pub(crate) struct ContactsRoom {
@@ -836,6 +850,10 @@ impl<E: HttpExchange> Run<'_, E> {
         // listing it walked while keeping no contact at all (#1270 review).)
         let mut first_listed: std::collections::HashMap<String, Option<Vec<(String, String)>>> = std::collections::HashMap::new();
         let mut retain = MAX_LISTING_RETAIN;
+        // (Contacts this run made, by the book they went into: the mailbox holds them now,
+        // though the request's snapshot predates them — they join each book's held ids for the
+        // omission checks (#1270 review round 26).)
+        let created = created_contacts(out);
         for folder in folders.iter().take(own_places) {
             let main = default.as_ref().is_some_and(|default| default.id == folder.id);
             // (The main folder is named by nothing of its own, as a Microsoft account's contacts
@@ -865,9 +883,19 @@ impl<E: HttpExchange> Run<'_, E> {
                 continue;
             }
             // (What the mailbox holds in this book, if the caller said: a listing of several
-            // pages only gets its deletions confirmed against it (#1270 review).)
-            let held = request.contact_held.as_ref().map(|books| books.iter().find(|b| b.book == book.id).map(|b| b.ids.as_slice()).unwrap_or(&[]));
-            match self.read_book(folder, mailbox, &mut *room, held).await {
+            // pages only gets its deletions confirmed against it (#1270 review) — and what this
+            // run made counts as held from the moment the server named it (#1270 review
+            // round 26).)
+            let held: Option<Vec<String>> = request.contact_held.as_ref().map(|books| {
+                let mut ids: Vec<String> = books.iter().find(|b| b.book == book.id).map(|b| b.ids.clone()).unwrap_or_default();
+                for (made_book, id) in &created {
+                    if made_book == &book.id && !ids.iter().any(|h| h == id) {
+                        ids.push(id.clone());
+                    }
+                }
+                ids
+            });
+            match self.read_book(folder, mailbox, &mut *room, held.as_deref()).await {
                 Ok((contacts, complete, listed, gone)) => {
                     if keep_listings && !complete && !listed.is_empty() {
                         if listed.len() <= retain {
@@ -1044,28 +1072,26 @@ impl<E: HttpExchange> Run<'_, E> {
     }
 
     /// Read again the contacts of `kept` that `changed` names, each in its old copy's place.
-    /// Answers whether all of them are now as the server has them, and whether the room — not
-    /// the server — is why they aren't: a contact that outgrew its place while it was held can
-    /// fit once other books hand their bytes back (#1270 review).
+    /// Answers whether all of them are now as the server has them, whether the room — not
+    /// the server — is why they aren't, and which ids the server's own rows said it no longer
+    /// has: a confirmed removal the caller takes out of its download, hole or no hole, while a
+    /// refused one keeps its old copy and leaves the read incomplete (#1270 review, round 26).
     pub(crate) async fn reread_contacts(
         &mut self,
         kept: &mut Vec<RemoteContact>,
         changed: &[(String, String)],
         room: &mut ContactsRoom,
-    ) -> Result<(bool, bool), Asked> {
+    ) -> Result<(bool, bool, Vec<String>), Asked> {
         if changed.is_empty() {
-            return Ok((true, false));
+            return Ok((true, false, Vec::new()));
         }
         let named: std::collections::HashSet<&str> = changed.iter().map(|(id, _)| id.as_str()).collect();
         let old: std::collections::HashMap<String, usize> =
             kept.iter().filter(|c| named.contains(c.id.as_str())).map(|c| (c.id.clone(), kept_bytes(c))).collect();
         let mut places = room.places_of(&old);
-        // (The server's word that a changed contact is gone isn't taken here: this re-read only
-        // answers for the copies it brings, and the book's own passes name deletions.)
-        let (fresh, whole, out_of_room, hole, _missing) =
-            self.read_contacts_whole(changed, &mut places, false, false, usize::MAX, usize::MAX).await?;
+        let (fresh, whole, out_of_room, hole, missing) = self.read_contacts_whole(changed, &mut places, false, false, usize::MAX, usize::MAX).await?;
         let fitted = room.adopt(kept, &old, fresh, whole);
-        Ok((whole && fitted, (out_of_room || !fitted) && !hole))
+        Ok((whole && fitted, (out_of_room || !fitted) && !hole, missing))
     }
 
     /// One contacts folder: its contacts, whether the folder's whole list of them is here, the
@@ -1325,6 +1351,10 @@ impl<E: HttpExchange> Run<'_, E> {
         // (The two together can name more books than a result may: then nothing is said of what
         // is gone, rather than the whole result being refused or a cut list removing books.)
         out.contact_listed.retain(|p| p.books.len() <= mailcraft_model::contact_sync::MAX_CONTACT_FOLDERS);
+        // (Contacts this run made: the request's snapshot of what the mailbox holds predates
+        // them, so the confirmation offers them like the held ids it does carry (#1270 review
+        // round 26).)
+        let created = created_contacts(out);
         for folder in folders.iter().take(mailcraft_model::contact_sync::MAX_CONTACT_FOLDERS) {
             let main = default.as_ref().is_some_and(|default| default.id == folder.id);
             let book_id = if main { String::new() } else { folder.id.as_str().to_owned() };
@@ -1374,6 +1404,11 @@ impl<E: HttpExchange> Run<'_, E> {
             // contacts stand, and nothing is taken for gone on its strength; a listing of one page
             // can't have shifted between requests (#1270 review).)
             let first_still_listed = pages <= 1
+                // (A contact this run made is held by the mailbox from that answer on, though the
+                // first listing predates it: a listing that steps over it is held to as little
+                // as one that steps over a first-listed contact — the confirmation below asks
+                // about it too (#1270 review round 26).)
+                && created.iter().all(|(made_book, id)| made_book != &book_id || listed_ids.contains(id.as_str()))
                 && match first_listed.get(&book_id) {
                     Some(Some(before)) => before.iter().all(|(id, _)| listed_ids.contains(id.as_str())),
                     // (The first pass walked this book's listing but the run couldn't retain it:
@@ -1404,7 +1439,26 @@ impl<E: HttpExchange> Run<'_, E> {
             let mut whole = match self.reread_contacts(&mut download.contacts, &changed, room).await {
                 // (The own books have no round to wait for: whether the room or the server cut
                 // the re-read changes nothing here.)
-                Ok((again, _cut)) => whole && again,
+                Ok((again, _cut, missing)) => {
+                    // (A changed contact the server's own row said it no longer has leaves the
+                    // download with its removal word however the rest of the re-read came out:
+                    // the stale copy stands for nothing, its place is free again, and the merge
+                    // removes exactly this id — while a refused one keeps its copy and the
+                    // book stays not whole (#1270 review round 26).)
+                    for id in missing {
+                        download.contacts.retain(|c| {
+                            let stays = c.id != id;
+                            if !stays {
+                                room.free(c);
+                            }
+                            stays
+                        });
+                        if !download.gone.contains(&id) {
+                            download.gone.push(id);
+                        }
+                    }
+                    whole && again
+                }
                 Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
                 Err(_) => false,
             };
@@ -1459,6 +1513,16 @@ impl<E: HttpExchange> Run<'_, E> {
                         let held = books.iter().find(|b| b.book == book_id).map(|b| b.ids.as_slice()).unwrap_or_default();
                         for id in held {
                             offer(id, "");
+                        }
+                        // (A contact this run made is held by the mailbox now, though the
+                        // request was written before it existed: a second listing that steps
+                        // over it answers to the same confirmation as a held one — the merge
+                        // would else drop the contact the run itself just made (#1270 review
+                        // round 26).)
+                        for (made_book, id) in &created {
+                            if made_book == &book_id {
+                                offer(id, "");
+                            }
                         }
                     }
                     // (The caller doesn't say what the mailbox holds: a contact both listings
@@ -1582,6 +1646,24 @@ impl<E: HttpExchange> Run<'_, E> {
         cap_contacts: usize,
         cap_bytes: usize,
     ) -> Result<(Vec<RemoteContact>, bool, bool, bool, Vec<String>), Asked> {
+        self.read_contacts_whole_reporting(ids, room, own, confirm, cap_contacts, cap_bytes, &mut Vec::new()).await
+    }
+
+    /// As [`Self::read_contacts_whole`], with a sixth way the answers leave: every id a row said
+    /// the server no longer has goes into `said_gone` as it is read — a stop of a later fetch
+    /// takes the fifth answer with it, and a caller that carries partial results into the merge
+    /// must keep the server's word about these ids apart from the answer (#1270 review
+    /// round 27).
+    pub(crate) async fn read_contacts_whole_reporting(
+        &mut self,
+        ids: &[(String, String)],
+        room: &mut ContactsRoom,
+        own: bool,
+        confirm: bool,
+        cap_contacts: usize,
+        cap_bytes: usize,
+        said_gone: &mut Vec<String>,
+    ) -> Result<(Vec<RemoteContact>, bool, bool, bool, Vec<String>), Asked> {
         let mut out = Vec::new();
         let mut whole = true;
         // (The run holds as many contacts as one run may: what is left of the folder is not
@@ -1647,7 +1729,10 @@ impl<E: HttpExchange> Run<'_, E> {
                             // (Listed a moment ago and gone now: the server hasn't it — its own
                             // row's word, named for the caller even when a later batch leaves a
                             // hole (#1270 review, round 21).)
-                            directory::GotContact::Gone => missing.push(id.clone()),
+                            directory::GotContact::Gone => {
+                                missing.push(id.clone());
+                                said_gone.push(id.clone());
+                            }
                             // (The server has it and wouldn't say how — or the answer couldn't
                             // say whose row the error was: a multi-id row asks again on its own,
                             // and only that answer decides — a "not found" settled there is the
@@ -1695,7 +1780,10 @@ impl<E: HttpExchange> Run<'_, E> {
                                                     out_of_room = true;
                                                 }
                                             }
-                                            directory::GotContact::Gone => missing.push(id.clone()),
+                                            directory::GotContact::Gone => {
+                                                missing.push(id.clone());
+                                                said_gone.push(id.clone());
+                                            }
                                             directory::GotContact::Failed => {
                                                 hole = true;
                                                 whole = false;
@@ -1755,7 +1843,10 @@ impl<E: HttpExchange> Run<'_, E> {
                                                 break;
                                             }
                                         }
-                                        directory::GotContact::Gone => missing.push(id.clone()),
+                                        directory::GotContact::Gone => {
+                                            missing.push(id.clone());
+                                            said_gone.push(id.clone());
+                                        }
                                         directory::GotContact::Failed => {
                                             hole = true;
                                             whole = false;

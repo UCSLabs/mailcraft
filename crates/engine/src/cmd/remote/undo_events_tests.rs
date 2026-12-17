@@ -576,3 +576,42 @@ fn an_undo_that_a_zone_move_after_the_gate_makes_take_an_event_is_refused_to_an_
         assert_eq!(title(&s, first).as_deref(), Some("Budget review"), "{allow:?}");
     }
 }
+
+/// A run between the step and the undo can take a server's calendar away and recover an
+/// appointment whose edit still waits to go up onto a calendar of the mailbox's own: the undo
+/// carries that calendar and appointment across before it counts capacity — freeing a slot must
+/// not delete the only copy of the owner's unsent work (#1270 review round 26).
+#[test]
+fn undo_carries_a_recovered_appointment_and_its_calendar_over_a_full_table() {
+    let (mut s, account, first, second) = served();
+    // (An edit that waits to go up.)
+    run(&mut s, "calendar.edit", json!({"id": second, "title": "Dentist II"}));
+    // (A file may hold a fuller table than a merge fills.)
+    let mut spare = 900u64;
+    while s.mailbox.calendars.len() <= crate::cmd::remote::MAX_CALENDARS {
+        s.mailbox.calendars.push(mailcraft_model::Calendar {
+            id: spare,
+            name: format!("Spare {spare}"),
+            origin: mailcraft_model::Origin { account, id: format!("d-{spare}"), ..Default::default() },
+            ..Default::default()
+        });
+        spare += 1;
+    }
+    s.mailbox_changed();
+    // (The step to undo: it touches the other appointment alone.)
+    run(&mut s, "calendar.edit", json!({"id": first, "title": "Budget II"}));
+    // (What the run between did: the server took its calendar away, and the recovery moved the
+    // appointment with the waiting edit onto one of the mailbox's own.)
+    let cal = s.mailbox.event(first).unwrap().calendar;
+    let recovered = 5_000u64;
+    s.mailbox.calendars.retain(|c| c.id != cal);
+    s.mailbox.calendars.push(mailcraft_model::Calendar { id: recovered, name: "Calendar".into(), ..Default::default() });
+    s.mailbox.event_mut(second).unwrap().calendar = recovered;
+    s.mailbox_changed();
+    run(&mut s, "edit.undo", json!({}));
+    assert!(s.mailbox.event(second).is_some(), "the recovered appointment with the unsent edit survives the undo");
+    assert_eq!(s.mailbox.event(second).unwrap().calendar, recovered, "…on the calendar it was recovered onto");
+    assert!(s.mailbox.calendars.iter().any(|c| c.id == recovered), "and that calendar came across with it");
+    assert_eq!(title(&s, first).as_deref(), Some("Budget review"), "the undone edit is back");
+    assert!(ops(&s, account).iter().any(|(_, remote)| remote == "e-2"), "the waiting note still goes up: {:?}", ops(&s, account));
+}

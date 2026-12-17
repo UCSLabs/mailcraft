@@ -1026,10 +1026,24 @@ fn events_stay(out: &mut Mailbox, touched: &Touched, now: &Mailbox) {
             }
         }
     }
-    let calendars: BTreeSet<Id> = out.calendars.iter().map(|c| c.id).collect();
+    let mut calendars: BTreeSet<Id> = out.calendars.iter().map(|c| c.id).collect();
     for (id, e) in since {
         match e {
             Some(e) if calendars.contains(&e.calendar) => {
+                out.events.insert(id, e);
+            }
+            // (An appointment a sync recovered onto a calendar of the mailbox's own made since
+            // the snapshot — strays move there so an unsent edit of theirs survives — comes
+            // across with its calendar: dropped, the undo would be the only copy of the owner's
+            // work. A table overhang it makes, the capacity pass below lets a public calendar's
+            // cache give up (#1270 review round 26).)
+            Some(e) if now.calendar(e.calendar).is_some_and(|c| c.is_own()) => {
+                if let Some(c) = now.calendar(e.calendar)
+                    && !out.calendars.iter().any(|o| o.id == c.id)
+                {
+                    out.calendars.push(c.clone());
+                    calendars.insert(c.id);
+                }
                 out.events.insert(id, e);
             }
             Some(_) => {}

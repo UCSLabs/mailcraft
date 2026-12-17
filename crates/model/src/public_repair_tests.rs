@@ -33,7 +33,9 @@ fn a_stale_public_calendar_goes_when_its_account_is_renumbered() {
         origin: Origin { account: OUT_OF_RANGE, id: "pf-holidays".into(), ..Default::default() },
         ..Default::default()
     });
-    let event = mb.add_event(Event { calendar: 40, ..Default::default() }).unwrap();
+    let event = mb
+        .add_event(Event { calendar: 40, origin: Origin { account: OUT_OF_RANGE, id: "e-1".into(), ..Default::default() }, ..Default::default() })
+        .unwrap();
     mb.repair();
     assert!(mb.calendar(40).is_none(), "the mirror goes even though its account was renumbered by the repair itself");
     assert!(mb.event(event).is_none(), "and its cached events with it");
@@ -919,6 +921,58 @@ fn an_unpicked_mirror_saved_as_zero_takes_its_cached_events_with_it() {
     mb.repair();
     assert!(mb.event(cached).is_none(), "the mirror's cached event goes with the mirror");
     assert!(mb.event(local).is_some(), "an appointment kept on this computer is not the mirror's");
+}
+
+/// An appointment the server never named that sits on an unpicked mirror's damaged reference is
+/// the mailbox's own work: removing the mirror leaves it standing, and the orphan pass re-homes
+/// it — only copies that carry the server's name go with the mirror (#1270 review round 26).
+#[test]
+fn an_ownerless_appointment_on_a_removed_unpicked_mirror_is_rehomed() {
+    let mut mb = Mailbox::default();
+    mb.accounts.push(Account { id: 7, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    mb.calendars.push(Calendar { id: 40, name: "Work".into(), ..Default::default() });
+    mb.calendars.push(Calendar {
+        id: 46,
+        name: "Public Holidays".into(),
+        group: PUBLIC_GROUP.into(),
+        origin: Origin { account: 7, id: "pf-holidays".into(), ..Default::default() },
+        ..Default::default()
+    });
+    let local = mb.add_event(Event { calendar: 46, title: "Dentist".into(), ..Default::default() }).unwrap();
+    let cached =
+        mb.add_event(Event { calendar: 46, origin: Origin { account: 7, id: "e-1".into(), ..Default::default() }, ..Default::default() }).unwrap();
+    mb.repair();
+    assert!(mb.calendar(46).is_none(), "the unpicked mirror goes");
+    assert!(mb.event(cached).is_none(), "its cached copy goes with it");
+    assert!(mb.event(local).is_some(), "the appointment the server never named stands");
+    assert_eq!(mb.event(local).expect("the appointment stands").calendar, 40, "and the orphan pass re-homes it to the mailbox's own");
+}
+
+/// The same under a number only stale mirrors shared: no pass can tell whose a copy under it
+/// was, yet an appointment with no server name at all is still the mailbox's own work — it
+/// stands for the orphan pass while the named copies go (#1270 review round 26).
+#[test]
+fn an_ownerless_appointment_under_a_number_only_stale_mirrors_shared_is_rehomed() {
+    let mut mb = Mailbox::default();
+    mb.accounts.push(Account { id: 7, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    mb.calendars.push(Calendar { id: 40, name: "Work".into(), ..Default::default() });
+    for (name, remote) in [("Public Holidays", "pf-holidays"), ("Team days", "pf-team")] {
+        mb.calendars.push(Calendar {
+            id: OUT_OF_RANGE,
+            name: name.into(),
+            group: PUBLIC_GROUP.into(),
+            origin: Origin { account: 7, id: remote.into(), ..Default::default() },
+            ..Default::default()
+        });
+    }
+    let local = mb.add_event(Event { calendar: OUT_OF_RANGE, title: "Dentist".into(), ..Default::default() }).unwrap();
+    let cached = mb
+        .add_event(Event { calendar: OUT_OF_RANGE, origin: Origin { account: 7, id: "e-1".into(), ..Default::default() }, ..Default::default() })
+        .unwrap();
+    mb.repair();
+    assert!(mb.event(cached).is_none(), "the mirror's cached copy goes");
+    assert!(mb.event(local).is_some(), "the appointment the server never named stands");
+    assert_eq!(mb.event(local).expect("the appointment stands").calendar, 40, "and the orphan pass re-homes it to the mailbox's own");
 }
 
 /// The confirmation that a server saw a moved appointment's copy names its account too: a
@@ -2287,9 +2341,11 @@ fn a_contact_naming_another_account_survives_a_stale_public_book() {
 }
 
 /// An appointment naming another account is evidence it belongs to neither the removed mirror nor
-/// any survivor: it stays for orphan recovery, while the mirror's own cached appointments and the
-/// unmarked ones leave — as does a queued response whose saved copy names the mirror without an
-/// owner, while one naming another account stays queued (#1270, #1365 reviews).
+/// any survivor: it stays for orphan recovery, while the mirror's own cached appointments and an
+/// unaccounted copy that carries the server's name leave — as does a queued response whose saved
+/// copy names the mirror without an owner, while one naming another account stays queued (#1270,
+/// #1365 reviews). A copy with no server name at all is the mailbox's own work on a damaged
+/// reference and stands for the orphan pass (#1270 review round 26).
 #[test]
 fn an_appointment_naming_another_account_survives_a_stale_mirror() {
     use crate::remote::EventChange;
@@ -2307,7 +2363,8 @@ fn an_appointment_naming_another_account_survives_a_stale_mirror() {
         mb.add_event(Event { calendar: 46, origin: Origin { account: 1, id: "ev-1".into(), ..Default::default() }, ..Default::default() }).unwrap();
     let foreign =
         mb.add_event(Event { calendar: 46, origin: Origin { account: 2, id: "ev-2".into(), ..Default::default() }, ..Default::default() }).unwrap();
-    let unmarked = mb.add_event(Event { calendar: 46, ..Default::default() }).unwrap();
+    let named_without_account =
+        mb.add_event(Event { calendar: 46, origin: Origin { account: 0, id: "ev-old".into(), ..Default::default() }, ..Default::default() }).unwrap();
     mb.event_changes.push(EventChange {
         account: 1,
         event: 900,
@@ -2327,15 +2384,16 @@ fn an_appointment_naming_another_account_survives_a_stale_mirror() {
     });
     mb.repair();
     assert!(mb.event(own).is_none(), "the mirror's cached appointment goes");
-    assert!(mb.event(unmarked).is_none(), "and the unmarked one, which no other evidence can claim");
+    assert!(mb.event(named_without_account).is_none(), "and an unaccounted copy that carries the server's name goes with the mirror");
     assert!(mb.event(foreign).is_some(), "Bob's appointment on Ada's damaged number is nobody's mirror row");
     assert!(mb.event_changes.iter().all(|c| c.event != 900), "Ada's own queued response goes with the mirror, ownerless base notwithstanding");
     assert!(mb.event_changes.iter().any(|c| c.event == 901), "a saved copy naming Bob's account stays somebody else's");
 }
 
-/// Two stale mirrors sharing a broken number still take their own cached appointments, but an
-/// appointment naming a third account is evidence it belongs to neither — it stays for orphan
-/// recovery (#1270 review).
+/// Two stale mirrors sharing a broken number still take their own cached appointments and an
+/// unaccounted copy carrying the server's name, but an appointment naming a third account is
+/// evidence it belongs to neither — it stays for orphan recovery. A copy with no server name at
+/// all stands for the orphan pass (#1270 review, round 26).
 #[test]
 fn an_appointment_naming_a_third_account_survives_the_shared_bad_number_purge() {
     let mut mb = Mailbox::default();
@@ -2364,10 +2422,16 @@ fn an_appointment_naming_a_third_account_survives_the_shared_bad_number_purge() 
             ..Default::default()
         })
         .unwrap();
-    let unmarked = mb.add_event(Event { calendar: ALSO_OUT_OF_RANGE, ..Default::default() }).unwrap();
+    let named_without_account = mb
+        .add_event(Event {
+            calendar: ALSO_OUT_OF_RANGE,
+            origin: Origin { account: 0, id: "ev-old".into(), ..Default::default() },
+            ..Default::default()
+        })
+        .unwrap();
     mb.repair();
     assert!(mb.event(ada).is_none(), "a stale mirror's own cached appointment still goes");
-    assert!(mb.event(unmarked).is_none(), "and the unmarked one");
+    assert!(mb.event(named_without_account).is_none(), "and an unaccounted copy carrying the server's name with it");
     assert!(mb.event(third).is_some(), "an appointment naming a third account belongs to neither gone mirror");
 }
 
@@ -2498,7 +2562,16 @@ fn queued_writes_naming_a_number_only_stale_mirrors_shared_go_with_their_events(
             ..Default::default()
         });
     }
-    mb.events.insert(90, std::sync::Arc::new(Event { id: 90, calendar: ALSO_OUT_OF_RANGE, title: "Holiday".into(), ..Default::default() }));
+    mb.events.insert(
+        90,
+        std::sync::Arc::new(Event {
+            id: 90,
+            calendar: ALSO_OUT_OF_RANGE,
+            title: "Holiday".into(),
+            origin: Origin { account: 7, id: "e-9".into(), ..Default::default() },
+            ..Default::default()
+        }),
+    );
     let base = Event { calendar: ALSO_OUT_OF_RANGE, origin: Origin { account: 7, id: "e-9".into(), ..Default::default() }, ..Default::default() };
     mb.event_changes.push(EventChange {
         account: 7,

@@ -89,10 +89,12 @@ pub(crate) fn public_stretch(now: i64, from: i64, to: i64) -> (i64, i64) {
 pub fn read_as_now(mb: &Mailbox, account: Id, result: &EwsDirectoryResult) -> bool {
     // (Without a user name a run signs in as the address it was asked for, the account's own.)
     let Ok((a, _, server)) = ews_account(mb, account) else { return false };
-    let who = |username: &str, email: &str| if username.trim().is_empty() { email.trim().to_owned() } else { username.trim().to_owned() };
+    // (The same fold the edit guard and the public-folder identity use: a sign-in that differs
+    // only in the case of a letter beyond ASCII is the same sign-in here too, and a genuinely
+    // different name is still refused (#1270 review round 26).)
+    let who = |username: &str, email: &str| if username.trim().is_empty() { email.trim() } else { username.trim() }.to_lowercase();
     (result.url.is_empty() || result.url.trim() == server.url.trim())
-        && who(&result.username, if result.email.trim().is_empty() { &a.email } else { &result.email })
-            .eq_ignore_ascii_case(&who(&server.username, &a.email))
+        && who(&result.username, if result.email.trim().is_empty() { &a.email } else { &result.email }) == who(&server.username, &a.email)
 }
 
 /// The days on screen and [`MARGIN_DAYS`] either side, as instants.
@@ -453,18 +455,29 @@ pub fn apply_ews_directory(s: &mut Session, result: &EwsDirectoryResult) -> CmdR
     let calendars_refused = refused;
     // The contacts merge through the same code a Microsoft account's do, folder by folder.
     let mut contacts = 0usize;
-    for download in &result.contacts {
-        // (A public book closed meanwhile is passed over, like its calendar. The pick has to be
-        // one of an address book: the same folder id picked as a calendar after a refreshed
-        // listing changed its kind is no word that its books are wanted, and a late result
-        // would make the folder and its contacts again (#1270 review).)
-        if download.folder.as_ref().is_some_and(|f| f.owner == mailcraft_model::contact_sync::FolderOwner::Public && !book_picks.contains(&f.id)) {
-            continue;
-        }
-        contacts = contacts.saturating_add(download.contacts.len());
-        if let Err(e) = super::remote::apply_contacts(s, download) {
-            refused = refused.saturating_add(1);
-            said.push(e.to_string());
+    // (The public books go before the own ones: the run kept places of its contact room for the
+    // picked books, and a new own book of the same result must not spend the account's last free
+    // folder row before a picked book is taken in — the reservation counts the run's downloads,
+    // not the rows the engine already holds, so only the order keeps the reserved slot the
+    // pick's (#1270 review round 26). Books merge apart from each other; nothing but who takes a
+    // slot first follows from this order.)
+    let says_public = |download: &mailcraft_model::remote::ContactsDownload| {
+        download.folder.as_ref().is_some_and(|f| f.owner == mailcraft_model::contact_sync::FolderOwner::Public)
+    };
+    for public_pass in [true, false] {
+        for download in result.contacts.iter().filter(|d| says_public(d) == public_pass) {
+            // (A public book closed meanwhile is passed over, like its calendar. The pick has to be
+            // one of an address book: the same folder id picked as a calendar after a refreshed
+            // listing changed its kind is no word that its books are wanted, and a late result
+            // would make the folder and its contacts again (#1270 review).)
+            if says_public(download) && !download.folder.as_ref().is_some_and(|f| book_picks.contains(&f.id)) {
+                continue;
+            }
+            contacts = contacts.saturating_add(download.contacts.len());
+            if let Err(e) = super::remote::apply_contacts(s, download) {
+                refused = refused.saturating_add(1);
+                said.push(e.to_string());
+            }
         }
     }
     counts["contacts"] = json!(contacts);

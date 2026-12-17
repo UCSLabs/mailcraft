@@ -2762,27 +2762,34 @@ fn a_retry_listing_that_breaks_on_a_later_page_still_clears_the_removal_word() {
                 // walk asks the page behind it.)
                 if *guard >= 2 {
                     let text = String::from_utf8_lossy(answer.body()).into_owned();
-                    return Ok(HttpResponse::new(
-                        200,
-                        text.replace("IncludesLastItemInRange=\"true\"", "IncludesLastItemInRange=\"false\"").into_bytes(),
-                    ));
+                    // (The retry's listing also steps over `c-f-2`: what it never names keeps
+                    // its removal word through the stop (#1270 review round 27).)
+                    let text = text
+                        .replace("IncludesLastItemInRange=\"true\"", "IncludesLastItemInRange=\"false\"")
+                        .replace("<t:Contact><t:ItemId Id=\"c-f-2\" ChangeKey=\"AQ==\"/></t:Contact>", "");
+                    return Ok(HttpResponse::new(200, text.into_bytes()));
                 }
                 return Ok(answer);
             }
-            if body.contains("<m:GetItem") && body.contains("Id=\"c-f-1\"") {
+            if body.contains("<m:GetItem") && (body.contains("Id=\"c-f-1\"") || body.contains("Id=\"c-f-2\"")) {
+                // (A second confirmed-missing contact beside `c-f-1`: the stopped listing never
+                // names it, and its removal word must outlive the stop the sibling asserts pin
+                // (#1270 review round 27).)
                 let ids: Vec<String> =
                     body.split("Id=\"c-f-").skip(1).map(|rest| rest.chars().take_while(|c| c.is_ascii_digit()).collect::<String>()).collect();
                 let notes = "x".repeat(100_000);
                 let rows: String = ids
                     .iter()
-                    .filter(|n| n.as_str() != "1")
+                    .filter(|n| n.as_str() != "1" && n.as_str() != "2")
                     .map(|n| {
                         format!(
                             "<m:GetItemResponseMessage ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode><m:Items><t:Contact><t:ItemId Id=\"c-f-{n}\" ChangeKey=\"AQ==\"/><t:DisplayName>Heavy {n}</t:DisplayName><t:TextBody>{notes}</t:TextBody></t:Contact></m:Items></m:GetItemResponseMessage>"
                         )
                     })
                     .collect();
-                let answer = rows + &error_message("GetItem", "ErrorItemNotFound");
+                let errors: String =
+                    ids.iter().filter(|n| n.as_str() == "1" || n.as_str() == "2").map(|_| error_message("GetItem", "ErrorItemNotFound")).collect();
+                let answer = rows + &errors;
                 return Ok(HttpResponse::new(200, response("GetItem", &answer).into_bytes()));
             }
             self.inner.exchange(request).await
@@ -2805,6 +2812,7 @@ fn a_retry_listing_that_breaks_on_a_later_page_still_clears_the_removal_word() {
         "the broken retry listed c-f-1 on its first page: the first pass' word settles nothing: {:?}",
         fat.gone
     );
+    assert!(fat.gone.iter().any(|g| g == "c-f-2"), "the broken listing never named c-f-2: its removal word stands: {:?}", fat.gone);
     assert!(!fat.contacts.iter().any(|c| c.id.as_str() == "c-f-1"), "the unfetched contact isn't held");
     assert!(!fat.complete, "a listing that breaks mid-walk leaves the book part-read");
     nothing_written(&server.inner);
@@ -2843,27 +2851,34 @@ fn a_retry_listing_stopped_mid_walk_still_clears_the_removal_word() {
                 // walk asks the page behind it.)
                 if *guard >= 2 {
                     let text = String::from_utf8_lossy(answer.body()).into_owned();
-                    return Ok(HttpResponse::new(
-                        200,
-                        text.replace("IncludesLastItemInRange=\"true\"", "IncludesLastItemInRange=\"false\"").into_bytes(),
-                    ));
+                    // (The retry's listing also steps over `c-f-2`: what it never names keeps
+                    // its removal word through the stop (#1270 review round 27).)
+                    let text = text
+                        .replace("IncludesLastItemInRange=\"true\"", "IncludesLastItemInRange=\"false\"")
+                        .replace("<t:Contact><t:ItemId Id=\"c-f-2\" ChangeKey=\"AQ==\"/></t:Contact>", "");
+                    return Ok(HttpResponse::new(200, text.into_bytes()));
                 }
                 return Ok(answer);
             }
-            if body.contains("<m:GetItem") && body.contains("Id=\"c-f-1\"") {
+            if body.contains("<m:GetItem") && (body.contains("Id=\"c-f-1\"") || body.contains("Id=\"c-f-2\"")) {
+                // (A second confirmed-missing contact beside `c-f-1`: the stopped listing never
+                // names it, and its removal word must outlive the stop the sibling asserts pin
+                // (#1270 review round 27).)
                 let ids: Vec<String> =
                     body.split("Id=\"c-f-").skip(1).map(|rest| rest.chars().take_while(|c| c.is_ascii_digit()).collect::<String>()).collect();
                 let notes = "x".repeat(100_000);
                 let rows: String = ids
                     .iter()
-                    .filter(|n| n.as_str() != "1")
+                    .filter(|n| n.as_str() != "1" && n.as_str() != "2")
                     .map(|n| {
                         format!(
                             "<m:GetItemResponseMessage ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode><m:Items><t:Contact><t:ItemId Id=\"c-f-{n}\" ChangeKey=\"AQ==\"/><t:DisplayName>Heavy {n}</t:DisplayName><t:TextBody>{notes}</t:TextBody></t:Contact></m:Items></m:GetItemResponseMessage>"
                         )
                     })
                     .collect();
-                let answer = rows + &error_message("GetItem", "ErrorItemNotFound");
+                let errors: String =
+                    ids.iter().filter(|n| n.as_str() == "1" || n.as_str() == "2").map(|_| error_message("GetItem", "ErrorItemNotFound")).collect();
+                let answer = rows + &errors;
                 return Ok(HttpResponse::new(200, response("GetItem", &answer).into_bytes()));
             }
             self.inner.exchange(request).await
@@ -2887,6 +2902,7 @@ fn a_retry_listing_stopped_mid_walk_still_clears_the_removal_word() {
         "the stopped retry listed c-f-1 on its first page: the first pass' word settles nothing: {:?}",
         fat.gone
     );
+    assert!(fat.gone.iter().any(|g| g == "c-f-2"), "the stopped listing never named c-f-2: its removal word stands: {:?}", fat.gone);
     assert!(!fat.contacts.iter().any(|c| c.id.as_str() == "c-f-1"), "the unfetched contact isn't held");
     assert!(!fat.complete, "a walk stopped mid-way leaves the book part-read");
     nothing_written(&server.inner);
@@ -3493,9 +3509,15 @@ fn a_held_contact_listed_again_at_a_newer_version_goes_on_the_reread_list() {
     // contact on the reread list here — an unknown held version would already queue it from the
     // first page and hide the overlap path (#1365 review).)
     let seen = std::collections::HashMap::from([("c-h-1".to_owned(), "K1".to_owned()), ("c-h-2".to_owned(), "K1".to_owned())]);
-    let Some(Ok((contacts, complete, _retry, _listing, _seen, changed, _gone))) =
-        crate::standin::block_on(run.read_public_contacts(&folder, &mut room, 1, &seen, false, &mut std::collections::HashSet::new()))
-    else {
+    let Some(Ok((contacts, complete, _retry, _listing, _seen, changed, _gone))) = crate::standin::block_on(run.read_public_contacts(
+        &folder,
+        &mut room,
+        1,
+        &seen,
+        false,
+        &mut std::collections::HashSet::new(),
+        &mut Vec::new(),
+    )) else {
         panic!("the book wasn't read");
     };
     assert!(complete, "the listing walked to its end and nothing was left unreadable");
@@ -3519,6 +3541,7 @@ fn an_unreadable_total_on_a_contacts_page_withholds_completeness_and_deletion_ev
         &std::collections::HashMap::new(),
         false,
         &mut std::collections::HashSet::new(),
+        &mut Vec::new(),
     )) else {
         panic!("the book wasn't read");
     };
@@ -3535,6 +3558,7 @@ fn an_unreadable_total_on_a_contacts_page_withholds_completeness_and_deletion_ev
         &seen,
         true,
         &mut std::collections::HashSet::new(),
+        &mut Vec::new(),
     )) else {
         panic!("the book wasn't listed");
     };
@@ -3561,6 +3585,7 @@ fn a_share_cut_mid_page_still_records_the_contacts_the_page_named() {
         &std::collections::HashMap::new(),
         false,
         &mut observed,
+        &mut Vec::new(),
     )) else {
         panic!("the book wasn't read");
     };
@@ -3676,6 +3701,7 @@ fn an_unreadable_total_on_an_early_contacts_page_withholds_completeness() {
         &std::collections::HashMap::new(),
         false,
         &mut std::collections::HashSet::new(),
+        &mut Vec::new(),
     )) else {
         panic!("the book wasn't read");
     };
@@ -3833,6 +3859,7 @@ fn a_contacts_page_silent_about_its_total_is_held_to_the_first_pages_count() {
         &std::collections::HashMap::new(),
         false,
         &mut std::collections::HashSet::new(),
+        &mut Vec::new(),
     )) else {
         panic!("the book wasn't read");
     };
@@ -3899,6 +3926,7 @@ fn a_short_count_over_a_held_contact_finishes_nothing_on_a_retry() {
         &seen,
         false,
         &mut std::collections::HashSet::new(),
+        &mut Vec::new(),
     )) else {
         panic!("the book wasn't read");
     };
@@ -3924,6 +3952,7 @@ fn a_short_count_finishes_no_reconciliation() {
         &seen,
         true,
         &mut std::collections::HashSet::new(),
+        &mut Vec::new(),
     )) else {
         panic!("the book wasn't listed");
     };
@@ -3981,6 +4010,7 @@ fn pages_that_count_the_same_book_differently_finish_nothing() {
         &std::collections::HashMap::new(),
         false,
         &mut std::collections::HashSet::new(),
+        &mut Vec::new(),
     )) else {
         panic!("the book wasn't read");
     };
@@ -4046,6 +4076,7 @@ fn a_walk_that_runs_out_of_pages_is_not_relisted() {
         &std::collections::HashMap::new(),
         false,
         &mut std::collections::HashSet::new(),
+        &mut Vec::new(),
     )) else {
         panic!("the book wasn't read");
     };
@@ -4113,6 +4144,7 @@ fn a_page_capped_walk_whose_fetch_ran_out_of_room_is_relisted() {
         &std::collections::HashMap::new(),
         false,
         &mut std::collections::HashSet::new(),
+        &mut Vec::new(),
     )) else {
         panic!("the book wasn't read");
     };
@@ -5357,4 +5389,69 @@ fn the_mark_grows_to_sixteen_digits_when_two_paths_share_its_short_form() {
     assert_eq!(found[2].name, expect_c, "the pre-named folder took its own path's wide mark");
     let result = mailcraft_model::sync::EwsDirectoryResult { public_listing: Some(found), ..Default::default() };
     result.check().expect("the listing is one the engine will take in");
+}
+
+/// A stopped retry must not take back a removal this very retry confirmed: the first read says
+/// `c-f-1` is gone and runs out of room; the retry lists everybody again — `c-f-1` among them —
+/// and its fetch then hears the server's own "not there" for `c-f-1` before the next batch
+/// refuses the sign-in. The listing's contradiction of the removal is older than the
+/// confirmation that renews it: the word stands, the stop goes on, and the book stays
+/// part-read (#1270 review round 27).
+#[test]
+fn a_retry_stop_keeps_the_removal_the_retry_itself_confirmed() {
+    struct ConfirmedThenStop {
+        inner: PublicServer,
+        pages: std::sync::Mutex<usize>,
+    }
+    impl HttpExchange for ConfirmedThenStop {
+        async fn exchange(&self, request: &HttpRequest) -> Result<HttpResponse, TransportError> {
+            let body = String::from_utf8_lossy(request.body()).into_owned();
+            if body.contains("<m:FindItem") && body.contains("Id=\"pf-fat\"") {
+                let answer = self.inner.exchange(request).await?;
+                if body.contains("Offset=\"0\"") {
+                    let mut guard = self.pages.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+                    *guard = guard.saturating_add(1);
+                }
+                return Ok(HttpResponse::new(200, answer.body().to_vec()));
+            }
+            if body.contains("<m:GetItem") && body.contains("Id=\"c-f-") {
+                let retry = *self.pages.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) >= 2;
+                if retry && !body.contains("Id=\"c-f-1\"") {
+                    // (The batch behind the confirming one refuses the sign-in.)
+                    return Ok(HttpResponse::new(401, vec![]));
+                }
+                let ids: Vec<String> =
+                    body.split("Id=\"c-f-").skip(1).map(|rest| rest.chars().take_while(|c| c.is_ascii_digit()).collect::<String>()).collect();
+                let notes = "x".repeat(100_000);
+                let rows: String = ids
+                    .iter()
+                    .filter(|n| n.as_str() != "1")
+                    .map(|n| {
+                        format!(
+                            "<m:GetItemResponseMessage ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode><m:Items><t:Contact><t:ItemId Id=\"c-f-{n}\" ChangeKey=\"AQ==\"/><t:DisplayName>Heavy {n}</t:DisplayName><t:TextBody>{notes}</t:TextBody></t:Contact></m:Items></m:GetItemResponseMessage>"
+                        )
+                    })
+                    .collect();
+                let errors: String = ids.iter().filter(|n| n.as_str() == "1").map(|_| error_message("GetItem", "ErrorItemNotFound")).collect();
+                return Ok(HttpResponse::new(200, response("GetItem", &(rows + &errors)).into_bytes()));
+            }
+            self.inner.exchange(request).await
+        }
+    }
+    let server = ConfirmedThenStop { inner: PublicServer { fat: true, shares: true, ..PublicServer::new() }, pages: std::sync::Mutex::new(0) };
+    let mut request = request();
+    request.public = vec![picked("pf-fat", "Heavy book", PublicFolderKind::Contacts), picked("pf-small", "Small book", PublicFolderKind::Contacts)];
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
+    let cancel = std::sync::atomic::AtomicBool::new(false);
+    let result = crate::standin::block_on(crate::sync_directory(&client, &server, &request, &cancel, &mut |_| true)).unwrap();
+    assert!(result.auth_refused, "the batch behind the confirming one refused the sign-in");
+    let fat = result.contacts.iter().find(|d| d.folder.as_ref().is_some_and(|f| f.id == "pf-fat")).expect("the heavy book is told");
+    assert!(
+        fat.gone.iter().any(|g| g == "c-f-1"),
+        "the retry's own row said the server has c-f-1 no longer: the stop that follows doesn't take the confirmation back: {:?}",
+        fat.gone
+    );
+    assert!(!fat.contacts.iter().any(|c| c.id.as_str() == "c-f-1"), "the contact isn't held");
+    assert!(!fat.complete, "a fetch stopped mid-book leaves the book part-read");
+    nothing_written(&server.inner);
 }

@@ -3069,6 +3069,16 @@ fn check_sent(
         }
         let here = mailbox.events.values().find(|event| event.origin.account == account && event.origin.id == check.remote);
         let here = here.map(|event| event.as_ref().clone());
+        // (A public folder's read answers for its own events; a check whose appointment the
+        // mailbox keeps in another calendar it says nothing about — that calendar was never
+        // read, and a field-for-field match with the folder's copy would settle an ordinary
+        // calendar's write from a book the server merely shows. A check with no local copy is
+        // held to its base's calendar; a base-less one public reads could never settle
+        // anyway (#1270 review round 26).)
+        if public && !here.as_ref().is_some_and(|e| e.calendar == calendar) && !check.base.as_deref().is_some_and(|b| b.calendar == calendar) {
+            still.push(check);
+            continue;
+        }
         match (check.kind, theirs.get(check.remote.as_str())) {
             (EventChangeKind::Delete, found) => {
                 // Still there, itself or (a series) in one of its days?
@@ -3321,10 +3331,25 @@ pub fn merge_events(mailbox: &mut Mailbox, download: &EventsDownload, offset_at:
     // (#1270 review round 25).)
     let mut known: HashMap<String, Id> = HashMap::new();
     let mut extra: Vec<Id> = Vec::new();
+    // (And an ordinary read never indexes a mirror's events either: the mirror stands under its
+    // own row, and one appointment the mirror lists beside the ordinary calendar's is not the
+    // ordinary read's to keep or to sweep — indexing both left the ordinary read calling its own
+    // calendar's appointment the extra copy and removing it over its waiting change, whose queue
+    // entry the next run then dropped (#1270 review round 27). The mirror's read holds to its
+    // row alone above, and ordinary-to-ordinary moves keep reconciling here.)
+    let on_mirror = |event: &&std::sync::Arc<mailcraft_model::Event>| {
+        exchange_account
+            && mailbox.calendars.iter().any(|c| c.id == event.calendar && c.group == mailcraft_model::PUBLIC_GROUP)
+            // (A number an ordinary row answers to as much as a mirror carries its events for the
+            // ordinary read too: only what stands under a mirror's number alone leaves this
+            // index (#1270 review round 27).)
+            && !mailbox.calendars.iter().any(|c| c.id == event.calendar && c.group != mailcraft_model::PUBLIC_GROUP)
+    };
     for event in mailbox
         .events
         .values()
         .filter(|event| event.origin.account == account && !event.origin.id.is_empty() && (!public_row || event.calendar == calendar))
+        .filter(|event| public_row || !on_mirror(event))
     {
         extra.extend(known.insert(event.origin.id.clone(), event.id));
     }

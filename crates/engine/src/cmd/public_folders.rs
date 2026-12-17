@@ -73,8 +73,10 @@ pub fn eligible(account: &Account) -> bool {
 pub(crate) fn server_of(account: &Account) -> Option<(String, String)> {
     account.ews.as_ref().map(|e| {
         let who = if e.username.trim().is_empty() { account.email.as_str() } else { e.username.as_str() };
-        // (As `read_as_now` compares it: ASCII case aside.)
-        (e.url.trim().to_owned(), who.trim().to_ascii_lowercase())
+        // (One fold for the sign-in everywhere: the account edit guard, this identity and
+        // `read_as_now` all fold Unicode case, so a case-only edit is the same sign-in in all
+        // three and no new one in one of them alone (#1270 review round 26).)
+        (e.url.trim().to_owned(), who.trim().to_lowercase())
     })
 }
 
@@ -231,12 +233,51 @@ pub(crate) fn forget(mb: &mut Mailbox, account: Id, id: &str) -> Result<(usize, 
         let surviving: std::collections::HashSet<Id> = mb.calendars.iter().filter(|c| !is_mirror(c)).map(|c| c.id).collect();
         let claimed_same: std::collections::HashSet<Id> =
             mb.calendars.iter().filter(|c| !is_mirror(c) && c.origin.account == account).map(|c| c.id).collect();
+        // (The number one still-open public pick of this very account stands under beside the
+        // closed one: no appointment under it can be told between the two books. A copy that
+        // carries the server's name goes as the closed pick's cache does — the open book reads
+        // its own again — while an appointment the server never named is the mailbox's own
+        // work and goes to a calendar of the mailbox's own before the number narrows. Where
+        // the mailbox has none, even that one leaves rather than sit on a read-only row. A
+        // survivor that is an ordinary calendar keeps its say as before (#1270 review
+        // round 26).)
+        let open_picks: std::collections::HashSet<String> =
+            mb.account(account).map(|a| a.opened_public.iter().map(|o| o.id.clone()).collect()).unwrap_or_default();
+        let shared_book: std::collections::HashSet<Id> = mb
+            .calendars
+            .iter()
+            .filter(|c| {
+                !is_mirror(c) && c.origin.account == account && c.group == mailcraft_model::PUBLIC_GROUP && open_picks.contains(c.origin.id.as_str())
+            })
+            .map(|c| c.id)
+            .collect();
+        let home = if shared_book.is_empty() { None } else { mb.default_calendar() };
+        let rehomed: Vec<Id> = match home {
+            Some(home) => {
+                let ids: Vec<Id> = mb
+                    .events
+                    .values()
+                    .filter(|e| mirrors.contains(&e.calendar) && shared_book.contains(&e.calendar) && e.origin.account == 0 && e.origin.id.is_empty())
+                    .map(|e| e.id)
+                    .collect();
+                for id in &ids {
+                    if let Ok(event) = mb.event_mut(*id) {
+                        event.calendar = home;
+                    }
+                }
+                ids
+            }
+            None => Vec::new(),
+        };
         let doomed: Vec<Id> = mb
             .events
             .values()
             .filter(|e| {
                 mirrors.contains(&e.calendar)
-                    && (!surviving.contains(&e.calendar) || (!claimed_same.contains(&e.calendar) && e.origin.account == account))
+                    && !rehomed.contains(&e.id)
+                    && (!surviving.contains(&e.calendar)
+                        || (!claimed_same.contains(&e.calendar) && e.origin.account == account)
+                        || (shared_book.contains(&e.calendar) && (e.origin.account == 0 || e.origin.account == account)))
             })
             .map(|e| e.id)
             .collect();

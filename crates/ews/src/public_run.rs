@@ -232,7 +232,11 @@ fn distinct_labels<S: Borrow<str> + Clone + PartialEq>(found: &mut [PublicFolder
                     continue;
                 }
                 let other: &[char] = flats.get(o).map(Vec::as_slice).unwrap_or(&[]);
-                if let Some(d) = own.iter().zip(other.iter()).position(|(a, b)| a != b) {
+                // (Compared up to the label's bound only: a difference past it can't stand in
+                // any label, and the pair that parts beyond the bound belongs to the mark pass
+                // below — scanning the shared 8 KiB ancestor for every pair of its rows buys
+                // nothing (#1270 review round 26).)
+                if let Some(d) = own.iter().zip(other.iter()).take(MAX_PUBLIC_NAME).position(|(a, b)| a != b) {
                     keep = keep.max(d.saturating_add(1));
                 }
             }
@@ -715,7 +719,15 @@ impl<E: HttpExchange> Run<'_, E> {
                     let left = books_left;
                     books_left = books_left.saturating_sub(1);
                     let (contacts, complete, retry, _listing, _seen, _changed, gone) = match self
-                        .read_public_contacts(&folder, room, left, &std::collections::HashMap::new(), false, &mut std::collections::HashSet::new())
+                        .read_public_contacts(
+                            &folder,
+                            room,
+                            left,
+                            &std::collections::HashMap::new(),
+                            false,
+                            &mut std::collections::HashSet::new(),
+                            &mut Vec::new(),
+                        )
                         .await
                     {
                         Ok(read) => read,
@@ -865,7 +877,12 @@ impl<E: HttpExchange> Run<'_, E> {
                 // the book — the cached copy stands and a later run reads it again (#1270
                 // review round 24).)
                 let mut observed: std::collections::HashSet<String> = std::collections::HashSet::new();
-                let more = match self.read_public_contacts(&folder, room, left, &seen, false, &mut observed).await {
+                // (Every id this round's rows said the server no longer has, kept apart from the
+                // read's answer: a listing may walk over such a contact, yet the row spoken
+                // after it is the newer word — a stop of a later fetch must not take the
+                // confirmation away from the removal it confirms (#1270 review round 27).)
+                let mut confirmed_gone: Vec<String> = Vec::new();
+                let more = match self.read_public_contacts(&folder, room, left, &seen, false, &mut observed, &mut confirmed_gone).await {
                     Ok(read) => read,
                     // (A stopped walk is the server's word about the pages it did list just as
                     // an ordinary failure is: this stop carries the partial results into the
@@ -875,7 +892,7 @@ impl<E: HttpExchange> Run<'_, E> {
                         if let Some(book) = out.contacts.iter_mut().find(|d| {
                             d.account == request.account && d.folder.as_ref().is_some_and(|f| f.owner == FolderOwner::Public && f.id == picked.id)
                         }) {
-                            book.gone.retain(|g| !observed.contains(g.as_str()));
+                            book.gone.retain(|g| !observed.contains(g.as_str()) || confirmed_gone.iter().any(|c| c == g));
                         }
                         return Err(Asked::Stop(stop));
                     }
@@ -884,7 +901,7 @@ impl<E: HttpExchange> Run<'_, E> {
                         if let Some(book) = out.contacts.iter_mut().find(|d| {
                             d.account == request.account && d.folder.as_ref().is_some_and(|f| f.owner == FolderOwner::Public && f.id == picked.id)
                         }) {
-                            book.gone.retain(|g| !observed.contains(g.as_str()));
+                            book.gone.retain(|g| !observed.contains(g.as_str()) || confirmed_gone.iter().any(|c| c == g));
                         }
                         continue;
                     }
@@ -940,7 +957,25 @@ impl<E: HttpExchange> Run<'_, E> {
                     brought |= !contacts.is_empty();
                     book.contacts.extend(contacts);
                     let (again, reread_cut) = match self.reread_contacts(&mut book.contacts, &changed, room).await {
-                        Ok(answer) => answer,
+                        Ok((again, cut, missing)) => {
+                            // (A held contact the server's own row now says it no longer has
+                            // leaves with its removal word — the re-read's answer for these ids
+                            // stands even where the rest of it came out incomplete; a refused
+                            // one keeps its copy and the book (#1270 review round 26).)
+                            for id in missing {
+                                book.contacts.retain(|c| {
+                                    let stays = c.id != id;
+                                    if !stays {
+                                        room.free(c);
+                                    }
+                                    stays
+                                });
+                                if !book.gone.iter().any(|g| g == &id) {
+                                    book.gone.push(id);
+                                }
+                            }
+                            (again, cut)
+                        }
                         Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
                         Err(_) => (false, false),
                     };
@@ -1043,7 +1078,7 @@ impl<E: HttpExchange> Run<'_, E> {
             // on the server, and a removal an earlier read left settles on it (#1270 review
             // round 24).)
             let mut walked: std::collections::HashSet<String> = std::collections::HashSet::new();
-            match self.read_public_contacts(&folder, room, 1, &seen, true, &mut walked).await {
+            match self.read_public_contacts(&folder, room, 1, &seen, true, &mut walked, &mut Vec::new()).await {
                 Ok((_, _, _, listing, observed, _, _)) => {
                     // (The same positive word as in the retry rounds: a contact this listing
                     // carries contradicts an earlier read's removal evidence, whole walk or
@@ -1108,6 +1143,9 @@ impl<E: HttpExchange> Run<'_, E> {
     /// The sixth answer carries the contacts to read again, and the seventh names every contact
     /// the server's own row said it no longer has, even when a later batch left a hole: the
     /// caller names those gone and keeps the contacts that stand (#1270 review round 21).
+    /// `said_gone` grows as the rows answer: every id the server's own row said it no longer
+    /// has, kept apart from the read's answer so a stop of a later fetch can't take the word
+    /// away from a caller that carries partial results into the merge (#1270 review round 27).
     async fn read_public_contacts(
         &mut self,
         folder: &FolderInfo,
@@ -1116,6 +1154,7 @@ impl<E: HttpExchange> Run<'_, E> {
         seen: &std::collections::HashMap<String, String>,
         reconcile: bool,
         observed: &mut std::collections::HashSet<String>,
+        said_gone: &mut Vec<String>,
     ) -> Result<
         (
             Vec<mailcraft_model::remote::RemoteContact>,
@@ -1339,7 +1378,7 @@ impl<E: HttpExchange> Run<'_, E> {
             // deleted since, and the book's own contacts stand as they were (#1270 review).)
             (Vec::new(), false, false, false, Vec::new())
         } else {
-            self.read_contacts_whole(&ids, room, false, false, cap_contacts, cap_bytes).await?
+            self.read_contacts_whole_reporting(&ids, room, false, false, cap_contacts, cap_bytes, said_gone).await?
         };
         let complete = listed && whole && !junk;
         // (Anything short of whole that the server didn't leave a hole in was the room cutting
