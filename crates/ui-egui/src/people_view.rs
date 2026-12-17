@@ -947,6 +947,15 @@ fn card_kept_in(app: &MailApp, ui: &mut Ui, c: &Contact) {
         field(ui, "account", &line, "", false);
     }
     if let Some(change) = app.session.mailbox.contact_changes.iter().find(|change| change.contact == c.id) {
+        if change.unconfirmed != 0 {
+            ui.horizontal_top(|ui| {
+                let t = Tokens::get(ui.ctx());
+                let (icon, _) = ui.allocate_exact_size(vec2(24.0, 20.0), Sense::hover());
+                icons::paint(ui.painter(), Rect::from_center_size(icon.center(), vec2(16.0, 16.0)), "sync", t.text_dim, t.accent);
+                ui.add(egui::Label::new(RichText::new(tl!("Waiting for the server to confirm this contact")).font(regular(13.0))).wrap());
+            });
+            return;
+        }
         field(ui, "sync", tl!("Not sent yet"), "", false)
             .on_hover_text(tl!("This change is on this computer and goes to the server at the next Send/Receive."));
         // What the server last said, when it said no for now (it is tried again): a line of its
