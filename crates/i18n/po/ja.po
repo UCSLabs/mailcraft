@@ -6723,12 +6723,6 @@ msgid "Exchange server account"
 msgstr "Exchange サーバーのアカウント"
 
 #. interface
-#: crates/ui-egui/src/sign_in_start.rs
-#, fuzzy
-msgid "Exchange server and JMAP accounts are kept in sync once you have signed in to them after starting: their passwords aren't remembered."
-msgstr "Exchange サーバーと JMAP のアカウントは、起動後にサインインすると同期されます。これらのパスワードは記憶されません。"
-
-#. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Exchange server {host}"
@@ -10511,8 +10505,20 @@ msgstr "MailCraft には、以下のソフトウェアが含まれています�
 #. interface
 #: crates/ui-egui/src/sign_in_start.rs
 #, fuzzy
+msgid "MailCraft couldn't be added to the programs started when you sign in."
+msgstr "サインイン時に起動するプログラムに MailCraft を追加できませんでした。"
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
 msgid "MailCraft couldn't be added to the programs started when you sign in: {why}"
 msgstr "MailCraft をサインイン時に起動するプログラムに追加できませんでした: {why}"
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "MailCraft couldn't be removed from the programs started when you sign in."
+msgstr "サインイン時に起動するプログラムから MailCraft を削除できませんでした。"
 
 #. interface
 #: crates/ui-egui/src/sign_in_start.rs
@@ -10728,7 +10734,7 @@ msgstr "MailCraft は、このリストが配信停止用に示したアドレ�
 #: crates/ui-egui/src/sign_in_start.rs
 #, fuzzy
 msgid "MailCraft starts in the system tray when you sign in, with your mail loaded and kept in sync, and tells you when new mail arrives. Closing its window then keeps it running in the tray; choose Quit MailCraft from the icon's menu to exit."
-msgstr "サインインすると MailCraft がシステム トレイで起動し、メールを読み込んで同期した状態で新着メールをお知らせします。ウィンドウを閉じてもトレイで動作し続けます。終了するにはアイコンのメニューから [MailCraft を終了] を選びます。"
+msgstr "サインインすると MailCraft がシステム トレイで起動し、メールを読み込んで同期した状態で新着メールをお知らせします。ウィンドウを閉じてもトレイで動作し続けます。終了するにはアイコンのメニューから [MailCraft の終了] を選びます。"
 
 #. interface
 #: crates/ui-egui/src/opening.rs
@@ -10850,6 +10856,12 @@ msgstr "MailCraft のデータはすでに削除されています"
 #, fuzzy
 msgid "MailCraft's data has been removed: nothing is sent or received"
 msgstr "MailCraft のデータを削除しました。送受信は行われません"
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "MailCraft's data was removed from this computer"
+msgstr "MailCraft のデータはこのコンピューターから削除されました"
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -19119,6 +19131,12 @@ msgstr "再通知中"
 #, fuzzy
 msgid "Social"
 msgstr "ソーシャル"
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "Some accounts are kept in sync only once you have signed in to them after starting, because their passwords aren't remembered: JMAP accounts, and Exchange server accounts while \"Remember passwords and sign-ins on this computer\" is off."
+msgstr "一部のアカウントはパスワードが記憶されないため、起動後にサインインするまで同期されません: JMAP アカウント、および [このコンピューターにパスワードとサインインを記憶する] がオフの間の Exchange サーバー アカウントです。"
 
 #. interface
 #: crates/ui-egui/src/reading.rs
@@ -32672,6 +32690,10 @@ msgstr "−バイナリ"
 #, fuzzy
 msgid "−Lines"
 msgstr "−行"
+
+#, fuzzy
+#~ msgid "Exchange server and JMAP accounts are kept in sync once you have signed in to them after starting: their passwords aren't remembered."
+#~ msgstr "Exchange サーバーと JMAP のアカウントは、起動後にサインインすると同期されます。これらのパスワードは記憶されません。"
 
 #, fuzzy
 #~ msgid "Saving sends nothing itself. MailCraft then reads the servers on its own. Giving an account other servers can't be undone, and nor can anything done before it."

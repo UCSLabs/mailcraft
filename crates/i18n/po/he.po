@@ -6738,12 +6738,6 @@ msgid "Exchange server account"
 msgstr "חשבון שרת Exchange"
 
 #. interface
-#: crates/ui-egui/src/sign_in_start.rs
-#, fuzzy
-msgid "Exchange server and JMAP accounts are kept in sync once you have signed in to them after starting: their passwords aren't remembered."
-msgstr "חשבונות שרת Exchange ו-JMAP מסונכרנים לאחר שנכנסת אליהם אחרי ההפעלה: הסיסמאות שלהם אינן נשמרות."
-
-#. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Exchange server {host}"
@@ -10532,8 +10526,20 @@ msgstr "MailCraft כולל את רכיבי התוכנה שלהלן. ספריות
 #. interface
 #: crates/ui-egui/src/sign_in_start.rs
 #, fuzzy
+msgid "MailCraft couldn't be added to the programs started when you sign in."
+msgstr "לא ניתן היה להוסיף את MailCraft לתוכניות שמופעלות בעת הכניסה."
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
 msgid "MailCraft couldn't be added to the programs started when you sign in: {why}"
 msgstr "לא ניתן היה להוסיף את MailCraft לתוכניות שמופעלות בכניסה: {why}"
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "MailCraft couldn't be removed from the programs started when you sign in."
+msgstr "לא ניתן היה להסיר את MailCraft מהתוכניות שמופעלות בעת הכניסה."
 
 #. interface
 #: crates/ui-egui/src/sign_in_start.rs
@@ -10749,7 +10755,7 @@ msgstr "MailCraft שולח אל {host} את הכתובת שרשימת תפוצה
 #: crates/ui-egui/src/sign_in_start.rs
 #, fuzzy
 msgid "MailCraft starts in the system tray when you sign in, with your mail loaded and kept in sync, and tells you when new mail arrives. Closing its window then keeps it running in the tray; choose Quit MailCraft from the icon's menu to exit."
-msgstr "MailCraft מופעל במגש המערכת כשאתה נכנס, עם הדואר טעון ומסונכרן, ומודיע לך כשמגיע דואר חדש. סגירת החלון משאירה אותו פועל במגש; בחר יציאה מ-MailCraft בתפריט הסמל כדי לצאת."
+msgstr "MailCraft מופעל במגש המערכת כשאתה נכנס, עם הדואר טעון ומסונכרן, ומודיע לך כשמגיע דואר חדש. סגירת החלון משאירה אותו פועל במגש; בחר יציאה מ־MailCraft בתפריט הסמל כדי לצאת."
 
 #. interface
 #: crates/ui-egui/src/opening.rs
@@ -10872,6 +10878,12 @@ msgstr "הנתונים של MailCraft כבר הוסרו"
 #, fuzzy
 msgid "MailCraft's data has been removed: nothing is sent or received"
 msgstr "הנתונים של MailCraft הוסרו: דבר אינו נשלח או מתקבל"
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "MailCraft's data was removed from this computer"
+msgstr "הנתונים של MailCraft הוסרו מהמחשב הזה"
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -19150,6 +19162,12 @@ msgstr "נדחה"
 #, fuzzy
 msgid "Social"
 msgstr "רשתות חברתיות"
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "Some accounts are kept in sync only once you have signed in to them after starting, because their passwords aren't remembered: JMAP accounts, and Exchange server accounts while \"Remember passwords and sign-ins on this computer\" is off."
+msgstr "חלק מהחשבונות מסונכרנים רק אחרי שנכנסת אליהם לאחר ההפעלה, כי הסיסמאות שלהם לא נשמרות: חשבונות JMAP, וחשבונות שרת Exchange כל עוד „שמירת סיסמאות ופרטי התחברות במחשב זה” כבויה."
 
 #. interface
 #: crates/ui-egui/src/reading.rs
@@ -32887,6 +32905,10 @@ msgstr "−בינארי"
 #, fuzzy
 msgid "−Lines"
 msgstr "−שורות"
+
+#, fuzzy
+#~ msgid "Exchange server and JMAP accounts are kept in sync once you have signed in to them after starting: their passwords aren't remembered."
+#~ msgstr "חשבונות שרת Exchange ו-JMAP מסונכרנים לאחר שנכנסת אליהם אחרי ההפעלה: הסיסמאות שלהם אינן נשמרות."
 
 #, fuzzy
 #~ msgid "Saving sends nothing itself. MailCraft then reads the servers on its own. Giving an account other servers can't be undone, and nor can anything done before it."

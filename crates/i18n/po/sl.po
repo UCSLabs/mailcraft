@@ -6771,12 +6771,6 @@ msgid "Exchange server account"
 msgstr "Račun strežnika Exchange"
 
 #. interface
-#: crates/ui-egui/src/sign_in_start.rs
-#, fuzzy
-msgid "Exchange server and JMAP accounts are kept in sync once you have signed in to them after starting: their passwords aren't remembered."
-msgstr "Računi strežnika Exchange in JMAP se usklajujejo, ko se po zagonu prijavite vanje: njihova gesla se ne shranjujejo."
-
-#. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Exchange server {host}"
@@ -10577,8 +10571,20 @@ msgstr "MailCraft vsebuje spodnjo programsko opremo. Knjižnice Rust njegovega j
 #. interface
 #: crates/ui-egui/src/sign_in_start.rs
 #, fuzzy
+msgid "MailCraft couldn't be added to the programs started when you sign in."
+msgstr "MailCrafta ni bilo mogoče dodati med programe, ki se zaženejo ob prijavi."
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
 msgid "MailCraft couldn't be added to the programs started when you sign in: {why}"
 msgstr "MailCrafta ni bilo mogoče dodati med programe, ki se zaženejo ob prijavi: {why}"
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "MailCraft couldn't be removed from the programs started when you sign in."
+msgstr "MailCrafta ni bilo mogoče odstraniti iz programov, ki se zaženejo ob prijavi."
 
 #. interface
 #: crates/ui-egui/src/sign_in_start.rs
@@ -10794,7 +10800,7 @@ msgstr "MailCraft pošlje {host} naslov, ki ga je ta seznam navedel za odjavo in
 #: crates/ui-egui/src/sign_in_start.rs
 #, fuzzy
 msgid "MailCraft starts in the system tray when you sign in, with your mail loaded and kept in sync, and tells you when new mail arrives. Closing its window then keeps it running in the tray; choose Quit MailCraft from the icon's menu to exit."
-msgstr "MailCraft se ob prijavi zažene v sistemski vrstici, s pošto naloženo in usklajeno, in vas obvesti o novi pošti. Zaprtje okna ga nato pusti delovati v sistemski vrstici; za izhod v meniju ikone izberite Zapri MailCraft."
+msgstr "MailCraft se ob prijavi zažene v sistemski vrstici, s pošto naloženo in usklajeno, in vas obvesti o novi pošti. Zaprtje okna ga nato pusti delovati v sistemski vrstici; za izhod v meniju ikone izberite Končaj MailCraft."
 
 #. interface
 #: crates/ui-egui/src/opening.rs
@@ -10919,6 +10925,12 @@ msgstr "Podatki MailCrafta so že odstranjeni"
 #, fuzzy
 msgid "MailCraft's data has been removed: nothing is sent or received"
 msgstr "Podatki MailCrafta so odstranjeni: nič se ne pošilja in ne prejema"
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "MailCraft's data was removed from this computer"
+msgstr "Podatki MailCrafta so bili odstranjeni s tega računalnika"
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -19215,6 +19227,12 @@ msgstr "Odloženo"
 #, fuzzy
 msgid "Social"
 msgstr "Družabno"
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "Some accounts are kept in sync only once you have signed in to them after starting, because their passwords aren't remembered: JMAP accounts, and Exchange server accounts while \"Remember passwords and sign-ins on this computer\" is off."
+msgstr "Nekateri računi se po zagonu sinhronizirajo šele, ko se vanje prijavite, ker se njihova gesla ne shranijo: računi JMAP in računi strežnika Exchange, dokler je »Zapomni si gesla in prijave na tem računalniku« izklopljeno."
 
 #. interface
 #: crates/ui-egui/src/reading.rs
@@ -33308,6 +33326,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Vrstice"
+
+#, fuzzy
+#~ msgid "Exchange server and JMAP accounts are kept in sync once you have signed in to them after starting: their passwords aren't remembered."
+#~ msgstr "Računi strežnika Exchange in JMAP se usklajujejo, ko se po zagonu prijavite vanje: njihova gesla se ne shranjujejo."
 
 #, fuzzy
 #~ msgid "Saving sends nothing itself. MailCraft then reads the servers on its own. Giving an account other servers can't be undone, and nor can anything done before it."

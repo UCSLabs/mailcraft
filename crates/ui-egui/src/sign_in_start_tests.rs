@@ -70,6 +70,20 @@ fn a_refused_change_is_said_and_never_shows_as_on() {
     let said = app.status_msg.clone().map(|(text, _)| text).unwrap_or_default();
     assert!(said.contains("access is denied"), "{said}");
     assert_eq!(app.sign_in_start_state(crate::now_ms()), Some(Ok(SignInStart::Off)));
+    // Said in File › Options too, which has no status bar, until a change goes through.
+    assert_eq!(app.sign_in_start_failed, Some(true));
+    list.borrow_mut().refuse = false;
+    app.execute("ui.startAtSignIn", json!({"value": true})).unwrap();
+    assert_eq!(app.sign_in_start_failed, None);
+}
+
+#[test]
+fn nothing_puts_the_entry_back_once_mailcrafts_data_is_removed() {
+    let list = Rc::new(RefCell::new(List::default()));
+    let mut app = app_with(&list);
+    app.data_removed = true;
+    assert!(app.execute("ui.startAtSignIn", json!({"value": true})).is_err());
+    assert_eq!(list.borrow().writes, 0);
 }
 
 #[test]
@@ -187,4 +201,16 @@ fn a_question_brings_a_hidden_window_back() {
     assert!(!app.waits_for_owner());
     app.execute("ui.dialog", json!({"name": "about"})).unwrap();
     assert!(app.waits_for_owner());
+}
+
+#[test]
+fn an_agents_question_brings_a_hidden_window_back() {
+    let list = Rc::new(RefCell::new(List::default()));
+    let mut app = app_with(&list);
+    let (request, _answer) = crate::ControlRequest::new("engine.execute", json!({"command": "ui.startAtSignIn", "params": {"value": true}}));
+    let request = request.from_agent(Vec::new());
+    let _ = crate::agent_gate::screen(&mut app, &request, &[mailcraft_engine::agent::Class::Settings]);
+    assert!(app.dialog.is_none() && !app.asking.is_empty(), "asked, not run");
+    assert!(app.waits_for_owner());
+    assert_eq!(list.borrow().writes, 0);
 }

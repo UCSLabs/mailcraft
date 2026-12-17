@@ -6752,12 +6752,6 @@ msgid "Exchange server account"
 msgstr "Účet serveru Exchange"
 
 #. interface
-#: crates/ui-egui/src/sign_in_start.rs
-#, fuzzy
-msgid "Exchange server and JMAP accounts are kept in sync once you have signed in to them after starting: their passwords aren't remembered."
-msgstr "Účty serveru Exchange a JMAP se synchronizují, jakmile se k nim po spuštění přihlásíte: jejich hesla se nepamatují."
-
-#. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Exchange server {host}"
@@ -10552,8 +10546,20 @@ msgstr "MailCraft obsahuje níže uvedený software. Knihovny Rustu jeho jádra 
 #. interface
 #: crates/ui-egui/src/sign_in_start.rs
 #, fuzzy
+msgid "MailCraft couldn't be added to the programs started when you sign in."
+msgstr "MailCraft se nepodařilo přidat mezi programy spouštěné po přihlášení."
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
 msgid "MailCraft couldn't be added to the programs started when you sign in: {why}"
 msgstr "MailCraft se nepodařilo přidat k programům spouštěným při přihlášení: {why}"
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "MailCraft couldn't be removed from the programs started when you sign in."
+msgstr "MailCraft se nepodařilo odebrat z programů spouštěných po přihlášení."
 
 #. interface
 #: crates/ui-egui/src/sign_in_start.rs
@@ -10893,6 +10899,12 @@ msgstr "Data MailCraftu už byla odstraněna"
 #, fuzzy
 msgid "MailCraft's data has been removed: nothing is sent or received"
 msgstr "Data MailCraftu byla odstraněna: nic se neodesílá ani nepřijímá"
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "MailCraft's data was removed from this computer"
+msgstr "Data MailCraftu byla z tohoto počítače odstraněna"
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -19179,6 +19191,12 @@ msgstr "Odloženo"
 #, fuzzy
 msgid "Social"
 msgstr "Sociální sítě"
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "Some accounts are kept in sync only once you have signed in to them after starting, because their passwords aren't remembered: JMAP accounts, and Exchange server accounts while \"Remember passwords and sign-ins on this computer\" is off."
+msgstr "Některé účty se po spuštění synchronizují až poté, co se k nim přihlásíte, protože jejich hesla se nepamatují: účty JMAP a účty serveru Exchange, pokud je vypnuto „Pamatovat si hesla a přihlášení v tomto počítači“."
 
 #. interface
 #: crates/ui-egui/src/reading.rs
@@ -33096,6 +33114,10 @@ msgstr "−Binární"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Řádky"
+
+#, fuzzy
+#~ msgid "Exchange server and JMAP accounts are kept in sync once you have signed in to them after starting: their passwords aren't remembered."
+#~ msgstr "Účty serveru Exchange a JMAP se synchronizují, jakmile se k nim po spuštění přihlásíte: jejich hesla se nepamatují."
 
 #, fuzzy
 #~ msgid "Saving sends nothing itself. MailCraft then reads the servers on its own. Giving an account other servers can't be undone, and nor can anything done before it."

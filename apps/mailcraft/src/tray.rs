@@ -163,13 +163,16 @@ pub struct Tray {
     waiting: Option<(Instant, Instant)>,
     /// Something in the window waited for the owner at the last frame ([`MailApp::waits_for_owner`]).
     owner_waited: bool,
+    /// A start at sign-in waited for the tray in vain and showed the window: from then on the
+    /// window is hidden only once the icon is placed.
+    gave_up: bool,
 }
 
 impl Tray {
     /// Called on the GUI thread after eframe has created its window and event loop.
     pub fn new(ctx: &Context, can_hide: bool) -> Self {
         let signals = Arc::new(Signals { pending: AtomicU8::new(0), online: AtomicBool::new(false), ctx: ctx.clone() });
-        Self { backend: None, signals, hidden: false, can_hide, waiting: None, owner_waited: false }
+        Self { backend: None, signals, hidden: false, can_hide, waiting: None, owner_waited: false, gave_up: false }
     }
 
     /// A start at sign-in (`--background`, #1373): the window is hidden at once, in the pass whose
@@ -195,6 +198,7 @@ impl Tray {
             self.waiting = None;
         } else if now >= until {
             self.waiting = None;
+            self.gave_up = true;
             log::warn!("the system tray didn't take MailCraft's icon in time: showing the window");
             self.show(ctx);
         } else {
@@ -209,6 +213,12 @@ impl Tray {
 
     pub fn available(&self) -> bool {
         self.can_hide && self.signals.online.load(Ordering::Relaxed) && self.backend.as_ref().is_some_and(backend::Backend::ready)
+    }
+
+    /// The window may be hidden into the tray: the tray is there, and, after a start at sign-in
+    /// that gave up waiting for it, the icon is placed too (hiding then would leave no way back).
+    pub fn reachable(&self) -> bool {
+        self.available() && (!self.gave_up || self.placed())
     }
 
     pub fn show(&mut self, ctx: &Context) {
@@ -251,7 +261,7 @@ impl Tray {
         let asks = app.waits_for_owner();
         let new_question = asks && !self.owner_waited;
         self.owner_waited = asks;
-        let unreachable = !self.available() && self.waiting.is_none();
+        let unreachable = !self.reachable() && self.waiting.is_none();
         if pending & (SHOW | QUIT) != 0
             || app.quit_requested
             || self.hidden && (focus || new_question || unreachable || !app.keeps_running_in_tray() && self.waiting.is_none())

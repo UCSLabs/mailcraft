@@ -773,11 +773,13 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
   `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, and only on the owner's tick in File ›
   Options (an agent is asked about it every time, whatever `--allow` says): the quoted path of the
   running copy and `--background`, built from nothing a message or a server could give, and refused
-  when the path holds a quote or a control character. Task Manager's own on/off mark is read and
+  when the path holds a quote or a control character, or makes a command longer than Windows
+  starts. Task Manager's own on/off mark is read and
   never written, so what the owner turned off there stays off. The sample and runs without settings
   never write it; Remove MailCraft's data and the `.msi`'s uninstall remove it. Started that way,
   MailCraft runs as any start does: nothing secret is on its command line, and accounts whose
-  passwords are kept in memory only (Exchange server, JMAP) don't sync until the owner signs in. A
+  passwords are kept in memory only (JMAP, and Exchange server while Remember passwords and sign-ins is off) don't
+  sync until the owner signs in. A
   program running as the owner could change that value to start something else; that is malware
   running as the owner, out of scope below.
 

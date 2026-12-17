@@ -180,8 +180,15 @@ fn hidden_windows_remain_reachable_and_quit_keeps_using_the_apps_save_path() {
     for action in ["click", "quit", "trayLost", "optionOff", "notification", "idle"] {
         let ctx = Context::default();
         let signals = Arc::new(Signals { pending: AtomicU8::new(0), online: AtomicBool::new(true), ctx: ctx.clone() });
-        let mut tray =
-            Tray { backend: Some(backend::Backend::stand_in()), signals, hidden: true, can_hide: true, waiting: None, owner_waited: false };
+        let mut tray = Tray {
+            backend: Some(backend::Backend::stand_in()),
+            signals,
+            hidden: true,
+            can_hide: true,
+            waiting: None,
+            owner_waited: false,
+            gave_up: false,
+        };
         let mut app = MailApp::new(mailcraft_engine::Session::new(mailcraft_model::Mailbox::default()), mailcraft_ui_egui::Services::default());
         app.ui.close_to_tray = true;
         match action {
@@ -285,6 +292,9 @@ fn a_start_at_sign_in_hides_at_once_and_is_shown_if_the_tray_never_comes() {
     let commands = out.viewport_commands.get(&egui::ViewportId::ROOT).cloned().unwrap_or_default();
     assert!(commands.contains(&ViewportCommand::Visible(true)));
     assert!(!tray.hidden && tray.waiting.is_none());
+    // From then on, closing the window doesn't hide it while the icon isn't placed: there would
+    // be no way back to it.
+    assert!(tray.gave_up && !tray.reachable());
 
     // The owner brought the window up meanwhile: the wait ends without anything more.
     let mut shown = Tray::new(&ctx, true);

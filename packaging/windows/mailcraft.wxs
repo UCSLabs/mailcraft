@@ -68,12 +68,15 @@
          owner's own HKCU\Software\Microsoft\Windows\CurrentVersion\Run, on their tick alone; the
          installer never writes it. Removing MailCraft (not an upgrade) runs the program once, as
          the owner, before its files go, to take that value out when it names this copy
-         (its argument forget-sign-in-start, sign_in_start.rs; a comment cannot hold its two dashes). Whatever comes of it, the
-         uninstall goes on. -->
+         (its argument forget-sign-in-start, sign_in_start.rs; a comment cannot hold its two dashes):
+         after InstallValidate, where REMOVE is settled. Whatever comes of it, the uninstall goes on.
+         It reaches the account that uninstalls only: another Windows account's entry is left, and
+         names a program no longer there. An uninstall cancelled afterwards leaves the option off,
+         as File > Options shows; the owner ticks it again. -->
     <CustomAction Id="ForgetSignInStart" FileRef="MailcraftExe" ExeCommand="--forget-sign-in-start"
         Execute="immediate" Return="ignore" />
     <InstallExecuteSequence>
-      <Custom Action="ForgetSignInStart" Before="InstallValidate"
+      <Custom Action="ForgetSignInStart" After="InstallValidate"
           Condition="REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
     </InstallExecuteSequence>
 

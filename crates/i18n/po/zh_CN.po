@@ -6721,12 +6721,6 @@ msgid "Exchange server account"
 msgstr "Exchange 服务器账户"
 
 #. interface
-#: crates/ui-egui/src/sign_in_start.rs
-#, fuzzy
-msgid "Exchange server and JMAP accounts are kept in sync once you have signed in to them after starting: their passwords aren't remembered."
-msgstr "Exchange 服务器和 JMAP 帐户会在启动后你登录它们之后保持同步：不会记住它们的密码。"
-
-#. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Exchange server {host}"
@@ -10507,8 +10501,20 @@ msgstr "MailCraft 包含下列软件。其核心的 Rust 库及版本列在源�
 #. interface
 #: crates/ui-egui/src/sign_in_start.rs
 #, fuzzy
+msgid "MailCraft couldn't be added to the programs started when you sign in."
+msgstr "无法将 MailCraft 添加到登录时启动的程序中。"
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
 msgid "MailCraft couldn't be added to the programs started when you sign in: {why}"
 msgstr "无法将 MailCraft 添加到登录时启动的程序：{why}"
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "MailCraft couldn't be removed from the programs started when you sign in."
+msgstr "无法从登录时启动的程序中移除 MailCraft。"
 
 #. interface
 #: crates/ui-egui/src/sign_in_start.rs
@@ -10846,6 +10852,12 @@ msgstr "MailCraft 的数据已被删除"
 #, fuzzy
 msgid "MailCraft's data has been removed: nothing is sent or received"
 msgstr "MailCraft 的数据已被移除：无法发送或接收邮件"
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "MailCraft's data was removed from this computer"
+msgstr "MailCraft 的数据已从此计算机中移除"
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -19106,6 +19118,12 @@ msgstr "已暂缓"
 #, fuzzy
 msgid "Social"
 msgstr "社交"
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "Some accounts are kept in sync only once you have signed in to them after starting, because their passwords aren't remembered: JMAP accounts, and Exchange server accounts while \"Remember passwords and sign-ins on this computer\" is off."
+msgstr "由于密码不会被记住，某些账户在启动后只有在你登录后才会同步：JMAP 账户，以及在“记住此计算机上的密码和登录信息”关闭时的 Exchange 服务器账户。"
 
 #. interface
 #: crates/ui-egui/src/reading.rs
@@ -32667,6 +32685,10 @@ msgstr "−二进制"
 #, fuzzy
 msgid "−Lines"
 msgstr "−行"
+
+#, fuzzy
+#~ msgid "Exchange server and JMAP accounts are kept in sync once you have signed in to them after starting: their passwords aren't remembered."
+#~ msgstr "Exchange 服务器和 JMAP 帐户会在启动后你登录它们之后保持同步：不会记住它们的密码。"
 
 #, fuzzy
 #~ msgid "Saving sends nothing itself. MailCraft then reads the servers on its own. Giving an account other servers can't be undone, and nor can anything done before it."

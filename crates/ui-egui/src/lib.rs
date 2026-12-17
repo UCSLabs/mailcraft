@@ -2158,6 +2158,8 @@ pub struct MailApp {
     /// The last reading of the system's list of programs started at sign-in, and when
     /// ([`sign_in_start`]).
     pub(crate) sign_in_start_seen: Option<(Result<sign_in_start::SignInStart, String>, f64)>,
+    /// The last change asked of that list failed: `Some(wanted on)`, said in File › Options.
+    pub(crate) sign_in_start_failed: Option<bool>,
     /// The jobs that reach servers, put aside while the mailbox is unconfirmed.
     pub(crate) held: unconfirmed::Held,
     /// The file the window started with (the owner's own mailbox, or the one `--mailbox` named),
@@ -2615,6 +2617,7 @@ impl MailApp {
             software_drawing: false,
             background_start: false,
             sign_in_start_seen: None,
+            sign_in_start_failed: None,
             held: Default::default(),
             own_mailbox,
             secrets_trouble: None,

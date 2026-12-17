@@ -37,7 +37,8 @@ pub trait Host {
     /// What the system's list says now.
     fn read(&self) -> Result<SignInStart, String>;
     /// Add (`true`) or remove the entry, and say what the list says afterwards. An error means
-    /// the list could not be changed.
+    /// the change could not be made, or could not be confirmed: the window then reads the list
+    /// again and shows what it says, never the error's guess.
     fn set(&self, on: bool) -> Result<SignInStart, String>;
 }
 
@@ -66,6 +67,11 @@ impl MailApp {
         let Some(host) = self.services.sign_in_start.as_ref() else {
             return Err(tl!("Starting MailCraft when you sign in isn't available here").to_string());
         };
+        // MailCraft's data was removed from this computer, the entry with it: nothing puts it back
+        // before the window closes.
+        if self.data_removed {
+            return Err(tl!("MailCraft's data was removed from this computer").to_string());
+        }
         let now = host.read();
         let want = match p.get("value") {
             None => now != Ok(SignInStart::On),
@@ -86,6 +92,7 @@ impl MailApp {
             Err(_) => host.read(),
         };
         self.sign_in_start_seen = Some((after, crate::now_ms()));
+        self.sign_in_start_failed = done.as_ref().err().map(|_| want);
         match done {
             Ok(state) => Ok(json!({"value": state == SignInStart::On, "state": state.code()})),
             Err(e) => {
@@ -118,11 +125,12 @@ impl MailApp {
         self.ui.close_to_tray || self.background_start
     }
 
-    /// Something in the window waits for the owner (a sign-in, a question, an error to read): a
+    /// Something in the window waits for the owner (a sign-in, a question, an error to read, an
+    /// agent's request to answer, a mailbox that opened with trouble and waits for Continue): a
     /// window hidden in the tray comes back for it rather than keep it waiting out of sight
     /// (Send/Receive doesn't start by itself while a question is open).
     pub fn waits_for_owner(&self) -> bool {
-        self.dialog.is_some()
+        self.dialog.is_some() || !self.asking.is_empty() || self.opening.as_ref().is_some_and(crate::opening::Opening::holds)
     }
 }
 
@@ -141,6 +149,15 @@ pub(crate) fn option(app: &mut MailApp, ui: &mut egui::Ui) {
     if switch.changed() {
         let _ = app.run("ui.startAtSignIn", json!({"value": on}));
     }
+    // A change that failed is said where it was made (Options has no status bar): the box itself
+    // shows what the list reads back.
+    if let Some(want) = app.sign_in_start_failed {
+        ui.label(if want {
+            tl!("MailCraft couldn't be added to the programs started when you sign in.")
+        } else {
+            tl!("MailCraft couldn't be removed from the programs started when you sign in.")
+        });
+    }
     match state {
         Ok(SignInStart::TurnedOffBySystem) => {
             ui.label(tl!("Turned off in Task Manager's Startup apps. Turn MailCraft on there to start it when you sign in."));
@@ -150,16 +167,20 @@ pub(crate) fn option(app: &mut MailApp, ui: &mut egui::Ui) {
         }
         Ok(SignInStart::On) => {
             // What a start at sign-in can't do by itself, said where it is chosen: these accounts'
-            // passwords are kept in memory only, so they wait until the owner signs in to them.
-            let waiting = app
-                .session
-                .mailbox
-                .accounts
-                .iter()
-                .any(|a| !a.is_shared() && matches!(a.kind, mailcraft_model::AccountKind::Exchange | mailcraft_model::AccountKind::Jmap));
+            // passwords are kept in memory only (a JMAP account's always, an Exchange server
+            // account's while Remember sign-in is off), so they wait until the owner signs in.
+            let remembers = app.ui.remember_sign_in;
+            let waiting = app.session.mailbox.accounts.iter().any(|a| {
+                !a.is_shared()
+                    && match a.kind {
+                        mailcraft_model::AccountKind::Jmap => true,
+                        mailcraft_model::AccountKind::Exchange => !remembers,
+                        _ => false,
+                    }
+            });
             if waiting {
                 ui.label(tl!(
-                    "Exchange server and JMAP accounts are kept in sync once you have signed in to them after starting: their passwords aren't remembered."
+                    "Some accounts are kept in sync only once you have signed in to them after starting, because their passwords aren't remembered: JMAP accounts, and Exchange server accounts while \"Remember passwords and sign-ins on this computer\" is off."
                 ));
             }
         }

@@ -5597,11 +5597,6 @@ msgid "Exchange server account"
 msgstr ""
 
 #. interface
-#: crates/ui-egui/src/sign_in_start.rs
-msgid "Exchange server and JMAP accounts are kept in sync once you have signed in to them after starting: their passwords aren't remembered."
-msgstr ""
-
-#. interface
 #: crates/ui-egui/src/backstage.rs
 msgid "Exchange server {host}"
 msgstr ""
@@ -8736,7 +8731,17 @@ msgstr ""
 
 #. interface
 #: crates/ui-egui/src/sign_in_start.rs
+msgid "MailCraft couldn't be added to the programs started when you sign in."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
 msgid "MailCraft couldn't be added to the programs started when you sign in: {why}"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+msgid "MailCraft couldn't be removed from the programs started when you sign in."
 msgstr ""
 
 #. interface
@@ -9019,6 +9024,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/lib.rs
 msgid "MailCraft's data has been removed: nothing is sent or received"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+msgid "MailCraft's data was removed from this computer"
 msgstr ""
 
 #. interface
@@ -15863,6 +15873,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/nav.rs
 msgid "Social"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+msgid "Some accounts are kept in sync only once you have signed in to them after starting, because their passwords aren't remembered: JMAP accounts, and Exchange server accounts while \"Remember passwords and sign-ins on this computer\" is off."
 msgstr ""
 
 #. interface

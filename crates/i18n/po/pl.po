@@ -6754,12 +6754,6 @@ msgid "Exchange server account"
 msgstr "Konto serwera Exchange"
 
 #. interface
-#: crates/ui-egui/src/sign_in_start.rs
-#, fuzzy
-msgid "Exchange server and JMAP accounts are kept in sync once you have signed in to them after starting: their passwords aren't remembered."
-msgstr "Konta serwera Exchange i JMAP są synchronizowane po zalogowaniu się do nich po uruchomieniu: ich hasła nie są zapamiętywane."
-
-#. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Exchange server {host}"
@@ -10554,8 +10548,20 @@ msgstr "MailCraft zawiera poniższe oprogramowanie. Biblioteki Rust jego rdzenia
 #. interface
 #: crates/ui-egui/src/sign_in_start.rs
 #, fuzzy
+msgid "MailCraft couldn't be added to the programs started when you sign in."
+msgstr "Nie udało się dodać MailCraft do programów uruchamianych po zalogowaniu."
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
 msgid "MailCraft couldn't be added to the programs started when you sign in: {why}"
 msgstr "Nie udało się dodać MailCraft do programów uruchamianych po zalogowaniu: {why}"
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "MailCraft couldn't be removed from the programs started when you sign in."
+msgstr "Nie udało się usunąć MailCraft z programów uruchamianych po zalogowaniu."
 
 #. interface
 #: crates/ui-egui/src/sign_in_start.rs
@@ -10895,6 +10901,12 @@ msgstr "Dane MailCraft zostały już usunięte"
 #, fuzzy
 msgid "MailCraft's data has been removed: nothing is sent or received"
 msgstr "Dane MailCraft zostały usunięte: nic nie jest wysyłane ani odbierane"
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "MailCraft's data was removed from this computer"
+msgstr "Dane MailCraft zostały usunięte z tego komputera"
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -19181,6 +19193,12 @@ msgstr "Odłożono"
 #, fuzzy
 msgid "Social"
 msgstr "Społecznościowe"
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "Some accounts are kept in sync only once you have signed in to them after starting, because their passwords aren't remembered: JMAP accounts, and Exchange server accounts while \"Remember passwords and sign-ins on this computer\" is off."
+msgstr "Niektóre konta są synchronizowane dopiero po zalogowaniu się do nich po uruchomieniu, ponieważ ich hasła nie są zapamiętywane: konta JMAP oraz konta serwera Exchange, dopóki opcja „Zapamiętuj hasła i logowania na tym komputerze” jest wyłączona."
 
 #. interface
 #: crates/ui-egui/src/reading.rs
@@ -33098,6 +33116,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Wiersze"
+
+#, fuzzy
+#~ msgid "Exchange server and JMAP accounts are kept in sync once you have signed in to them after starting: their passwords aren't remembered."
+#~ msgstr "Konta serwera Exchange i JMAP są synchronizowane po zalogowaniu się do nich po uruchomieniu: ich hasła nie są zapamiętywane."
 
 #, fuzzy
 #~ msgid "Saving sends nothing itself. MailCraft then reads the servers on its own. Giving an account other servers can't be undone, and nor can anything done before it."

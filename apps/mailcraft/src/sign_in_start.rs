@@ -31,15 +31,20 @@ pub trait RunKeys {
     fn approval(&self) -> std::io::Result<Option<Vec<u8>>>;
 }
 
+/// The longest command Windows starts from the `Run` key, in UTF-16 units.
+pub const LONGEST: usize = 260;
+
 /// The command line for `exe`: the path in quotes (it may have spaces), then `--background`.
 /// `None` for a path a command line can't carry as it is (a quote, a control character, not
-/// Unicode): nothing is written rather than something that would start something else.
+/// Unicode) and for a command longer than Windows starts ([`LONGEST`]): nothing is written rather
+/// than something that would start something else, or nothing.
 pub fn command_line(exe: &Path) -> Option<String> {
     let path = exe.to_str()?;
     if path.is_empty() || path.chars().any(|c| c == '"' || c.is_control()) {
         return None;
     }
-    Some(format!("\"{path}\" {BACKGROUND}"))
+    let command = format!("\"{path}\" {BACKGROUND}");
+    (command.encode_utf16().count() <= LONGEST).then_some(command)
 }
 
 /// The program a command line names: the quoted path, or the first word of an unquoted one.
@@ -101,10 +106,24 @@ impl<K: RunKeys> SignInStartList<K> {
         // (The same copy without `--background`, written by hand or by an older version, is
         // brought up to the one argument too.)
         if stale || named.is_some_and(|named| same(&named, &self.exe)) {
+            // Only over the entry just read: one removed meanwhile (the owner turned the option
+            // off in another MailCraft window) stays removed.
+            if self.keys.command()?.as_deref() != Some(command.as_str()) {
+                return Ok(false);
+            }
             self.keys.set_command(&wanted)?;
+            self.kept(&wanted)?;
             return Ok(true);
         }
         Ok(false)
+    }
+
+    /// The command just written is the one the list holds.
+    fn kept(&self, wanted: &str) -> std::io::Result<()> {
+        match self.keys.command()? {
+            Some(command) if command == wanted => Ok(()),
+            _ => Err(std::io::Error::other("the entry wasn't kept")),
+        }
     }
 
     /// The `.msi`'s uninstall: the entry goes when it names this copy. `Ok(true)`: removed.
@@ -123,8 +142,11 @@ impl<K: RunKeys> Host for SignInStartList<K> {
 
     fn set(&self, on: bool) -> Result<SignInStart, String> {
         if on {
-            let command = command_line(&self.exe).ok_or_else(|| "this copy of MailCraft is in a folder whose name can't be used".to_string())?;
+            let command = command_line(&self.exe)
+                .ok_or_else(|| "this copy of MailCraft is in a folder whose name can't be used, or is too long".to_string())?;
             self.keys.set_command(&command).map_err(|e| e.to_string())?;
+            // What was written, not only that something is there.
+            self.kept(&command).map_err(|e| e.to_string())?;
         } else {
             self.keys.remove_command().map_err(|e| e.to_string())?;
         }

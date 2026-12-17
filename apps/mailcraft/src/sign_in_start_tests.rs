@@ -3,12 +3,12 @@
 //! The entry in the programs Windows starts at sign-in (#1373), on keys kept in memory: the real
 //! registry is never touched.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
 
 use mailcraft_ui_egui::sign_in_start::{Host, SignInStart};
 
-use super::{RunKeys, SignInStartList, command_line, program, turned_off};
+use super::{LONGEST, RunKeys, SignInStartList, command_line, program, turned_off};
 
 #[derive(Default)]
 struct Keys {
@@ -17,6 +17,8 @@ struct Keys {
     refuse: bool,
     /// Writes are said to be done and then not kept (a policy putting the key back, say).
     forget: bool,
+    /// The value is removed elsewhere (another MailCraft window) after this many reads.
+    gone_after: Cell<Option<u32>>,
 }
 
 fn denied() -> std::io::Error {
@@ -25,7 +27,16 @@ fn denied() -> std::io::Error {
 
 impl RunKeys for &Keys {
     fn command(&self) -> std::io::Result<Option<String>> {
-        Ok(self.command.borrow().clone())
+        let read = self.command.borrow().clone();
+        match self.gone_after.get() {
+            Some(0) => {
+                *self.command.borrow_mut() = None;
+                self.gone_after.set(None);
+            }
+            Some(n) => self.gone_after.set(Some(n - 1)),
+            None => {}
+        }
+        Ok(read)
     }
     fn set_command(&self, command: &str) -> std::io::Result<()> {
         if self.refuse {
@@ -138,4 +149,36 @@ fn the_uninstall_removes_only_this_copys_entry() {
 #[test]
 fn a_run_without_settings_has_no_host() {
     assert!(super::host(false).is_none());
+}
+
+#[test]
+fn a_write_counts_only_if_the_list_holds_what_was_written() {
+    // Something else (a policy) leaves its own value where MailCraft's was written: not On.
+    let other = Keys { command: RefCell::new(Some(String::new())), forget: true, ..Keys::default() };
+    assert_eq!(list(&other).set(true), Err("the entry wasn't kept".to_string()));
+    // The same for a moved copy's entry being made to name this one.
+    let moved = Keys { command: RefCell::new(Some(r#""D:\Old\mailcraft.exe" --background"#.into())), forget: true, ..Keys::default() };
+    assert!(list(&moved).follow_moved_copy(|_| false).is_err());
+}
+
+#[test]
+fn a_command_longer_than_windows_starts_is_never_written() {
+    let folder = "a".repeat(LONGEST);
+    let long = PathBuf::from(format!(r"C:\{folder}\mailcraft.exe"));
+    assert_eq!(command_line(&long), None);
+    let keys = Keys::default();
+    assert!(SignInStartList::new(&keys, long).set(true).is_err());
+    assert_eq!(*keys.command.borrow(), None);
+    // Right at the limit is fine.
+    let fits = format!(r"C:\{}.exe", "b".repeat(LONGEST - r#""C:\.exe" --background"#.len()));
+    assert_eq!(command_line(Path::new(&fits)).map(|c| c.encode_utf16().count()), Some(LONGEST));
+}
+
+#[test]
+fn an_entry_removed_while_a_moved_copy_starts_stays_removed() {
+    // Read once to decide, then the owner turns the option off in another window.
+    let keys =
+        Keys { command: RefCell::new(Some(r#""D:\Old\mailcraft.exe" --background"#.into())), gone_after: Cell::new(Some(0)), ..Keys::default() };
+    assert_eq!(list(&keys).follow_moved_copy(|_| false).ok(), Some(false));
+    assert_eq!(*keys.command.borrow(), None);
 }
