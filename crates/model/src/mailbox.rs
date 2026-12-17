@@ -5304,7 +5304,8 @@ impl Mailbox {
         // takes no room from one that can be sent.)
         use crate::contact_sync::ContactChangeKind;
         let before = self.contact_changes.len();
-        // (A new contact gone here may wait only once sent: it is the record that it isn't wanted.)
+        // (A new contact that isn't in its folder may wait only once sent: it is the record that it
+        // isn't wanted there. One that is in another folder, only where its address there is known.)
         let owner: HashMap<Id, Id> = self.contact_folders.iter().map(|f| (f.id, f.account)).collect();
         // (A public book is only ever read: a change saved for one is never sent — upload skips
         // it — and would sit against the cap for good. A book that is only read for the moment
@@ -5317,8 +5318,10 @@ impl Mailbox {
             let contact = contacts.get(&c.contact);
             let here = contact.is_some_and(|x| x.folder == c.folder);
             let whole = match c.kind {
-                ContactChangeKind::Create => c.remote.is_empty() && contact.map_or(c.sent && c.contact != 0, |_| here),
-                ContactChangeKind::Change => here && !c.remote.is_empty() && c.base.is_some() && !c.fields.is_empty(),
+                ContactChangeKind::Create => {
+                    c.remote.is_empty() && (here || (c.sent && c.contact != 0 && (contact.is_none() || !c.place.is_empty())))
+                }
+                ContactChangeKind::Change => here && !c.remote.is_empty() && c.base.is_some() && (!c.fields.is_empty() || c.unsure.is_some()),
                 ContactChangeKind::Delete => !here && !c.remote.is_empty() && c.base.is_some(),
             };
             whole
