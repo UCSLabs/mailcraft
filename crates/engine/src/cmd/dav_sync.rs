@@ -347,6 +347,9 @@ fn request(s: &mut Session, v: &Value) -> CmdResult {
     }
     for event in s.mailbox.events.values().filter(|e| e.origin.account == account.id && !e.origin.id.is_empty()) {
         let (Some(&at), href) = (by_calendar.get(&event.calendar), resource_of(&event.origin.id)) else { continue };
+        if needs_task_init.get(at).copied().unwrap_or(false) {
+            continue;
+        }
         let (Some(ask), Some(seen)) = (collections.get_mut(at), seen.get_mut(at)) else { continue };
         if href.is_empty() || ask.known.len() >= MAX_KNOWN || !seen.insert(href) {
             continue;
@@ -1032,7 +1035,7 @@ fn take_tasks_read(
         here.insert(task.origin.id.clone(), task.id);
         of_resource.entry(resource_of(&task.origin.id).to_string()).or_default().push(task.origin.id.clone());
     }
-    let gone_ids: HashSet<String> = s.mailbox.task_gone.iter().filter(|g| g.account == account).map(|g| g.id.clone()).collect();
+    let gone: Vec<(String, String)> = s.mailbox.task_gone.iter().filter(|g| g.account == account).map(|g| (g.id.clone(), g.uid.clone())).collect();
     let before = (took.added, took.updated, took.removed);
     let mut queue_changed = false;
     let mut all = read.changes.len() <= MAX_CHANGES;
@@ -1086,6 +1089,21 @@ fn take_tasks_read(
             }
             continue;
         }
+        for (_, task) in &mut fresh {
+            tidy_task(task);
+        }
+        if whole {
+            let fresh_uids: HashSet<&str> = fresh.iter().map(|(_, t)| t.uid.as_str()).collect();
+            let had = s.mailbox.task_gone.len();
+            s.mailbox.task_gone.retain(|g| {
+                !(g.account == account
+                    && g.list == collection
+                    && resource_of(&g.id) == resource_of(&change.href)
+                    && !g.uid.is_empty()
+                    && !fresh_uids.contains(g.uid.as_str()))
+            });
+            queue_changed |= s.mailbox.task_gone.len() != had;
+        }
         if fresh.is_empty() {
             if !has_calendar {
                 remember(s, account, collection, change, now, true);
@@ -1094,10 +1112,9 @@ fn take_tasks_read(
         }
         let mut partly = false;
         for (key, mut task) in fresh {
-            if gone_ids.contains(&key) {
+            if gone.iter().any(|(id, uid)| id == &key && (uid.is_empty() || uid == &task.uid)) {
                 continue;
             }
-            tidy_task(&mut task);
             task.origin = Origin { account, id: key.clone(), change_key: change.etag.clone(), ..Default::default() };
             task.list = collection.to_string();
             task.synced = Some(task.fields());

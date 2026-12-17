@@ -5024,7 +5024,12 @@ impl Mailbox {
     pub fn remove_task(&mut self, id: Id) -> Result<(), ModelError> {
         let task = self.tasks.remove(&id).ok_or(not_found("task", id))?;
         if task.origin.is_remote() && !task.origin.id.is_empty() && self.task_gone.len() < crate::task::MAX_TASK_GONE {
-            self.task_gone.push(crate::TaskGone { account: task.origin.account, id: task.origin.id.clone(), list: task.list.clone() });
+            self.task_gone.push(crate::TaskGone {
+                account: task.origin.account,
+                id: task.origin.id.clone(),
+                list: task.list.clone(),
+                uid: task.uid.clone(),
+            });
         }
         Ok(())
     }

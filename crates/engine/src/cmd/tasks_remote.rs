@@ -336,7 +336,12 @@ pub fn apply_task_outcomes(mailbox: &mut Mailbox, uploaded: &TasksUploaded) -> R
                     merged.added += 1;
                 } else if mailbox.task_gone.len() < mailcraft_model::MAX_TASK_GONE {
                     // Deleted here while it was being made: the server is told to delete it.
-                    mailbox.task_gone.push(mailcraft_model::TaskGone { account, id: outcome.id.clone(), list: outcome.list.clone() });
+                    mailbox.task_gone.push(mailcraft_model::TaskGone {
+                        account,
+                        id: outcome.id.clone(),
+                        list: outcome.list.clone(),
+                        ..Default::default()
+                    });
                 }
             }
             (TaskOpKind::Update, TaskResult::Done) => {
