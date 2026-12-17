@@ -787,7 +787,11 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
   turned it on meanwhile, whatever the value says by then (its name is MailCraft's, and any command
   under it counts as the option being on; the entry is the Windows account's, not a window's: an owner who turns
   it on in another window after that, or during a removal then cut short, has it), and the
-  `.msi`'s uninstall removes it. A copy that was moved rewrites only an entry worded as MailCraft
+  `.msi`'s uninstall removes it for the Windows account that uninstalls, when it can (the uninstall
+  goes on either way). Another account's entry stays, turned on, naming a program no longer there:
+  the installer can't reach that account's own settings. If MailCraft is installed again at the same
+  path, that account's next sign-in starts it again without being asked anew; that account's owner
+  turned it on and never off, and turns it off in File › Options or Task Manager's Startup apps. A copy that was moved rewrites only an entry worded as MailCraft
   writes it, never one the owner wrote. Started that way,
   MailCraft runs as any start does: nothing secret is on its command line, and accounts whose
   passwords are kept in memory only (JMAP, and Exchange server while Remember passwords and sign-ins is off) don't
