@@ -6741,6 +6741,12 @@ msgid "Exchange server account"
 msgstr "Exchange sunucusu hesabı"
 
 #. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "Exchange server and JMAP accounts are kept in sync once you have signed in to them after starting: their passwords aren't remembered."
+msgstr "Exchange sunucusu ve JMAP hesapları, başlattıktan sonra bunlarda oturum açtığınızda eşitlenir: parolaları hatırlanmaz."
+
+#. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Exchange server {host}"
@@ -10526,6 +10532,18 @@ msgstr "MailCraft bu sunucuda henüz bu şekilde oturum açamıyor (Kerberos ist
 msgid "MailCraft carries the software below. The Rust libraries of its core are listed with their versions in the source repository."
 msgstr "MailCraft aşağıdaki yazılımları içerir. Çekirdeğindeki Rust kütüphaneleri sürümleriyle birlikte kaynak deposunda listelenmiştir."
 
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "MailCraft couldn't be added to the programs started when you sign in: {why}"
+msgstr "MailCraft, oturum açıldığında başlatılan programlara eklenemedi: {why}"
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "MailCraft couldn't be removed from the programs started when you sign in: {why}"
+msgstr "MailCraft, oturum açıldığında başlatılan programlardan kaldırılamadı: {why}"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
 #, fuzzy
@@ -10731,6 +10749,12 @@ msgid "MailCraft sends {host} the address this list gave for unsubscribing, whic
 msgstr "MailCraft, {host} sunucusuna bu listenin abonelikten çıkmak için verdiği adresi gönderir — bu sizi ona tanıtabilir — ve başka hiçbir şey göndermez: çerez yok, oturum açma yok. Her bağlantıda olduğu gibi internet adresinizi de gösterir."
 
 #. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "MailCraft starts in the system tray when you sign in, with your mail loaded and kept in sync, and tells you when new mail arrives. Closing its window then keeps it running in the tray; choose Quit MailCraft from the icon's menu to exit."
+msgstr "MailCraft, oturum açtığınızda postanız yüklenmiş ve eşitlenmiş olarak sistem tepsisinde başlar ve yeni posta geldiğinde size haber verir. Penceresini kapatmak onu tepside çalışır durumda bırakır; çıkmak için simgenin menüsünden MailCraft'tan Çık'ı seçin."
+
+#. interface
 #: crates/ui-egui/src/opening.rs
 #, fuzzy
 msgid "MailCraft starts with an empty mailbox and leaves the file as it is."
@@ -10761,6 +10785,12 @@ msgid "MailCraft was started with {n} thing that isn't a mail link or a file it 
 msgid_plural "MailCraft was started with {n} things that aren't mail links or files it opens: they were left alone"
 msgstr[0] "MailCraft, posta bağlantısı veya açabildiği bir dosya olmayan {n} ögeyle başlatıldı: olduğu gibi bırakıldı"
 msgstr[1] "MailCraft, posta bağlantısı veya açabildiği bir dosya olmayan {n} ögeyle başlatıldı: oldukları gibi bırakıldı"
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "MailCraft was turned off in Task Manager's Startup apps. Turn it on there to start MailCraft when you sign in."
+msgstr "MailCraft, Görev Yöneticisi'nin başlangıç uygulamalarında kapatıldı. Oturum açtığınızda MailCraft'ın başlaması için onu orada açın."
 
 #. interface
 #: crates/ui-egui/src/server_sync.rs
@@ -19292,6 +19322,12 @@ msgstr "Başlat"
 msgid "Start In"
 msgstr "Başlatıldığı yer"
 
+#. command label, interface
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "Start MailCraft when I sign in to Windows"
+msgstr "Windows'ta oturum açtığımda MailCraft'ı başlat"
+
 #. interface
 #: crates/ui-egui/src/opening.rs
 #, fuzzy
@@ -19327,6 +19363,12 @@ msgstr "Baştan başla"
 #, fuzzy
 msgid "Start time:"
 msgstr "Başlangıç saati:"
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "Starting MailCraft when you sign in isn't available here"
+msgstr "MailCraft'ı oturum açıldığında başlatmak burada kullanılamıyor"
 
 #. interface
 #: crates/ui-egui/src/sync_panel.rs
@@ -21565,6 +21607,18 @@ msgstr "Yazıcı işi almadı. Açık ve bağlı olduğunu denetleyin ya da bunu
 #, fuzzy
 msgid "The private key in this file isn't encrypted, so MailCraft doesn't keep it: export it again with its key encrypted (AES), protected by a passphrase."
 msgstr "Bu dosyadaki özel anahtar şifrelenmemiş, bu nedenle MailCraft onu saklamaz: anahtarı parola tümceciğiyle korunan şifreli (AES) biçimde yeniden dışa aktarın."
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "The programs started when you sign in couldn't be read: {why}"
+msgstr "Oturum açıldığında başlatılan programlar okunamadı: {why}"
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "The programs started when you sign in to Windows"
+msgstr "Windows'ta oturum açıldığında başlatılan programlar"
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
@@ -24231,6 +24285,12 @@ msgstr "Dosya › Seçenekler bölümünden ek önizlemelerini açın."
 #, fuzzy
 msgid "Turned off by your organisation"
 msgstr "Kuruluşunuz tarafından kapatıldı"
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "Turned off in Task Manager's Startup apps. Turn MailCraft on there to start it when you sign in."
+msgstr "Görev Yöneticisi'nin başlangıç uygulamalarında kapatıldı. Oturum açtığınızda başlaması için MailCraft'ı orada açın."
 
 #. interface
 #: crates/ui-egui/src/people_view.rs

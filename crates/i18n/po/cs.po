@@ -6752,6 +6752,12 @@ msgid "Exchange server account"
 msgstr "Účet serveru Exchange"
 
 #. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "Exchange server and JMAP accounts are kept in sync once you have signed in to them after starting: their passwords aren't remembered."
+msgstr "Účty serveru Exchange a JMAP se synchronizují, jakmile se k nim po spuštění přihlásíte: jejich hesla se nepamatují."
+
+#. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Exchange server {host}"
@@ -10543,6 +10549,18 @@ msgstr "MailCraft se k tomuto serveru zatím takto přihlásit neumí (vyžaduje
 msgid "MailCraft carries the software below. The Rust libraries of its core are listed with their versions in the source repository."
 msgstr "MailCraft obsahuje níže uvedený software. Knihovny Rustu jeho jádra jsou s verzemi uvedeny ve zdrojovém repozitáři."
 
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "MailCraft couldn't be added to the programs started when you sign in: {why}"
+msgstr "MailCraft se nepodařilo přidat k programům spouštěným při přihlášení: {why}"
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "MailCraft couldn't be removed from the programs started when you sign in: {why}"
+msgstr "MailCraft se nepodařilo odebrat z programů spouštěných při přihlášení: {why}"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
 #, fuzzy
@@ -10748,6 +10766,12 @@ msgid "MailCraft sends {host} the address this list gave for unsubscribing, whic
 msgstr "MailCraft pošle na {host} adresu, kterou tato konference uvedla pro odhlášení odběru, což vás jí může identifikovat, a nic dalšího: žádné cookies, žádné přihlášení. Jako každé připojení ukáže také vaši internetovou adresu."
 
 #. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "MailCraft starts in the system tray when you sign in, with your mail loaded and kept in sync, and tells you when new mail arrives. Closing its window then keeps it running in the tray; choose Quit MailCraft from the icon's menu to exit."
+msgstr "MailCraft se při přihlášení spustí v oznamovací oblasti, s načtenou a synchronizovanou poštou, a oznámí příchod nové pošty. Zavřením okna pak dál běží v oznamovací oblasti; k ukončení zvolte v nabídce ikony Ukončit MailCraft."
+
+#. interface
 #: crates/ui-egui/src/opening.rs
 #, fuzzy
 msgid "MailCraft starts with an empty mailbox and leaves the file as it is."
@@ -10779,6 +10803,12 @@ msgid_plural "MailCraft was started with {n} things that aren't mail links or fi
 msgstr[0] "MailCraft byl spuštěn s {n} položkou, která není poštovní odkaz ani soubor, který otevírá: byla ponechána stranou"
 msgstr[1] "MailCraft byl spuštěn s {n} položkami, které nejsou poštovní odkazy ani soubory, které otevírá: byly ponechány stranou"
 msgstr[2] "MailCraft byl spuštěn s {n} položkami, které nejsou poštovní odkazy ani soubory, které otevírá: byly ponechány stranou"
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "MailCraft was turned off in Task Manager's Startup apps. Turn it on there to start MailCraft when you sign in."
+msgstr "MailCraft byl vypnut v aplikacích po spuštění ve Správci úloh. Zapněte ho tam, aby se MailCraft spouštěl při přihlášení."
 
 #. interface
 #: crates/ui-egui/src/server_sync.rs
@@ -19318,6 +19348,12 @@ msgstr "Začátek"
 msgid "Start In"
 msgstr "Spustit v"
 
+#. command label, interface
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "Start MailCraft when I sign in to Windows"
+msgstr "Spustit MailCraft při přihlášení do Windows"
+
 #. interface
 #: crates/ui-egui/src/opening.rs
 #, fuzzy
@@ -19353,6 +19389,12 @@ msgstr "Začít znovu"
 #, fuzzy
 msgid "Start time:"
 msgstr "Čas začátku:"
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "Starting MailCraft when you sign in isn't available here"
+msgstr "Spouštění MailCraftu při přihlášení tu není k dispozici"
 
 #. interface
 #: crates/ui-egui/src/sync_panel.rs
@@ -21594,6 +21636,18 @@ msgstr "Tiskárna úlohu nepřevzala. Zkontrolujte, zda je zapnutá a připojen�
 #, fuzzy
 msgid "The private key in this file isn't encrypted, so MailCraft doesn't keep it: export it again with its key encrypted (AES), protected by a passphrase."
 msgstr "Soukromý klíč v tomto souboru není šifrovaný, takže ho MailCraft neuchovává: exportujte ho znovu se šifrovaným klíčem (AES), chráněný heslem."
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "The programs started when you sign in couldn't be read: {why}"
+msgstr "Programy spouštěné při přihlášení se nepodařilo načíst: {why}"
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "The programs started when you sign in to Windows"
+msgstr "Programy spouštěné při přihlášení do Windows"
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
@@ -24278,6 +24332,12 @@ msgstr "Náhledy příloh zapněte v Soubor › Možnosti."
 #, fuzzy
 msgid "Turned off by your organisation"
 msgstr "Vypnuto vaší organizací"
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "Turned off in Task Manager's Startup apps. Turn MailCraft on there to start it when you sign in."
+msgstr "Vypnuto v aplikacích po spuštění ve Správci úloh. Zapněte tam MailCraft, aby se spouštěl při přihlášení."
 
 #. interface
 #: crates/ui-egui/src/people_view.rs

@@ -6727,6 +6727,12 @@ msgid "Exchange server account"
 msgstr "Kiszolgáló-fiók"
 
 #. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "Exchange server and JMAP accounts are kept in sync once you have signed in to them after starting: their passwords aren't remembered."
+msgstr "Az Exchange-kiszolgáló- és JMAP-fiókok akkor szinkronizálódnak, ha az indítás után bejelentkezett beléjük: a jelszavukat a program nem jegyzi meg."
+
+#. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Exchange server {host}"
@@ -10504,6 +10510,18 @@ msgstr "A MailCraft még nem tud bejelentkezni erre a szerverre (a Kerberos-t ak
 msgid "MailCraft carries the software below. The Rust libraries of its core are listed with their versions in the source repository."
 msgstr "A MailCraft az alábbi szoftvereket tartalmazza. A mag Rust-könyvtárai a verziószámukkal együtt a forráskód-tárolóban vannak felsorolva."
 
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "MailCraft couldn't be added to the programs started when you sign in: {why}"
+msgstr "A MailCraftot nem sikerült hozzáadni a bejelentkezéskor induló programokhoz: {why}"
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "MailCraft couldn't be removed from the programs started when you sign in: {why}"
+msgstr "A MailCraftot nem sikerült eltávolítani a bejelentkezéskor induló programok közül: {why}"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
 #, fuzzy
@@ -10709,6 +10727,12 @@ msgid "MailCraft sends {host} the address this list gave for unsubscribing, whic
 msgstr "A MailCraft {host} számára elküldi a lista által a leiratkozáshoz megadott címet, amely azonosíthatja Önt, és semmi mást: sem sütiket, sem bejelentkezést. Mint minden kapcsolat, ez is felfedi az internetcímét."
 
 #. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "MailCraft starts in the system tray when you sign in, with your mail loaded and kept in sync, and tells you when new mail arrives. Closing its window then keeps it running in the tray; choose Quit MailCraft from the icon's menu to exit."
+msgstr "A MailCraft bejelentkezéskor a tálcán, az értesítési területen indul, betöltött és szinkronizált levelekkel, és jelzi az új leveleket. Az ablak bezárása után tovább fut az értesítési területen; a kilépéshez válassza az ikon menüjében a MailCraft bezárása parancsot."
+
+#. interface
 #: crates/ui-egui/src/opening.rs
 #, fuzzy
 msgid "MailCraft starts with an empty mailbox and leaves the file as it is."
@@ -10739,6 +10763,12 @@ msgid "MailCraft was started with {n} thing that isn't a mail link or a file it 
 msgid_plural "MailCraft was started with {n} things that aren't mail links or files it opens: they were left alone"
 msgstr[0] "A MailCraft indításkor {n} olyan elemet kapott, amelyet nem tud megnyitni. Ezeket nem módosította."
 msgstr[1] "A MailCraft indításkor {n} olyan elemet kapott, amelyet nem tud megnyitni. Ezeket nem módosította."
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "MailCraft was turned off in Task Manager's Startup apps. Turn it on there to start MailCraft when you sign in."
+msgstr "A MailCraft ki lett kapcsolva a Feladatkezelő indítási alkalmazásai között. Kapcsolja be ott, hogy a MailCraft bejelentkezéskor elinduljon."
 
 #. interface
 #: crates/ui-egui/src/server_sync.rs
@@ -19255,6 +19285,12 @@ msgstr "Indítás"
 msgid "Start In"
 msgstr "Indítás itt"
 
+#. command label, interface
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "Start MailCraft when I sign in to Windows"
+msgstr "A MailCraft indítása a Windowsba való bejelentkezéskor"
+
 #. interface
 #: crates/ui-egui/src/opening.rs
 #, fuzzy
@@ -19290,6 +19326,12 @@ msgstr "Újrakezdés"
 #, fuzzy
 msgid "Start time:"
 msgstr "Kezdés:"
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "Starting MailCraft when you sign in isn't available here"
+msgstr "A MailCraft bejelentkezéskori indítása itt nem érhető el"
 
 #. interface
 #: crates/ui-egui/src/sync_panel.rs
@@ -21528,6 +21570,18 @@ msgstr "A nyomtató nem fogadta el a feladatot. Ellenőrizze, hogy be van-e kapc
 #, fuzzy
 msgid "The private key in this file isn't encrypted, so MailCraft doesn't keep it: export it again with its key encrypted (AES), protected by a passphrase."
 msgstr "A fájlban található privát kulcs nincs titkosítva, így a MailCraft nem tartja meg: exportálja újra a titkosított kulcsával (AES), amelyet egy jelszó véd."
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "The programs started when you sign in couldn't be read: {why}"
+msgstr "A bejelentkezéskor induló programokat nem sikerült beolvasni: {why}"
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "The programs started when you sign in to Windows"
+msgstr "A Windowsba való bejelentkezéskor induló programok"
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
@@ -24192,6 +24246,12 @@ msgstr "Kapcsolja be a melléklet előnézetét a File-ban › Beállítások."
 #, fuzzy
 msgid "Turned off by your organisation"
 msgstr "A szervezeted kikapcsolta."
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "Turned off in Task Manager's Startup apps. Turn MailCraft on there to start it when you sign in."
+msgstr "Kikapcsolva a Feladatkezelő indítási alkalmazásai között. Kapcsolja be ott a MailCraftot, hogy bejelentkezéskor elinduljon."
 
 #. interface
 #: crates/ui-egui/src/people_view.rs

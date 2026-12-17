@@ -6723,6 +6723,12 @@ msgid "Exchange server account"
 msgstr "Exchange サーバーのアカウント"
 
 #. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "Exchange server and JMAP accounts are kept in sync once you have signed in to them after starting: their passwords aren't remembered."
+msgstr "Exchange サーバーと JMAP のアカウントは、起動後にサインインすると同期されます。これらのパスワードは記憶されません。"
+
+#. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Exchange server {host}"
@@ -10502,6 +10508,18 @@ msgstr "MailCraft は、この方法ではこのサーバーにまだサイン�
 msgid "MailCraft carries the software below. The Rust libraries of its core are listed with their versions in the source repository."
 msgstr "MailCraft には、以下のソフトウェアが含まれています。コアの Rust ライブラリとそのバージョンは、ソース リポジトリに記載されています。"
 
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "MailCraft couldn't be added to the programs started when you sign in: {why}"
+msgstr "MailCraft をサインイン時に起動するプログラムに追加できませんでした: {why}"
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "MailCraft couldn't be removed from the programs started when you sign in: {why}"
+msgstr "MailCraft をサインイン時に起動するプログラムから削除できませんでした: {why}"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
 #, fuzzy
@@ -10707,6 +10725,12 @@ msgid "MailCraft sends {host} the address this list gave for unsubscribing, whic
 msgstr "MailCraft は、このリストが配信停止用に示したアドレスのみを{host}に送信します。これにより、利用者が特定される可能性があります。Cookie やサインイン情報は送信しません。通常の接続と同様に、インターネット上のアドレスも相手に伝わります。"
 
 #. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "MailCraft starts in the system tray when you sign in, with your mail loaded and kept in sync, and tells you when new mail arrives. Closing its window then keeps it running in the tray; choose Quit MailCraft from the icon's menu to exit."
+msgstr "サインインすると MailCraft がシステム トレイで起動し、メールを読み込んで同期した状態で新着メールをお知らせします。ウィンドウを閉じてもトレイで動作し続けます。終了するにはアイコンのメニューから [MailCraft を終了] を選びます。"
+
+#. interface
 #: crates/ui-egui/src/opening.rs
 #, fuzzy
 msgid "MailCraft starts with an empty mailbox and leaves the file as it is."
@@ -10736,6 +10760,12 @@ msgstr "MailCraft は、アドレスに対して一般的な場所を試しま�
 msgid "MailCraft was started with {n} thing that isn't a mail link or a file it opens: it was left alone"
 msgid_plural "MailCraft was started with {n} things that aren't mail links or files it opens: they were left alone"
 msgstr[0] "メールのリンクでも、開けるファイルでもないものが{n} 個指定されて MailCraft が起動しました。それらは無視されました"
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "MailCraft was turned off in Task Manager's Startup apps. Turn it on there to start MailCraft when you sign in."
+msgstr "MailCraft はタスク マネージャーのスタートアップ アプリでオフにされています。サインイン時に MailCraft を起動するには、そこでオンにしてください。"
 
 #. interface
 #: crates/ui-egui/src/server_sync.rs
@@ -19258,6 +19288,12 @@ msgstr "開始"
 msgid "Start In"
 msgstr "起動時の表示"
 
+#. command label, interface
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "Start MailCraft when I sign in to Windows"
+msgstr "Windows へのサインイン時に MailCraft を起動する"
+
 #. interface
 #: crates/ui-egui/src/opening.rs
 #, fuzzy
@@ -19293,6 +19329,12 @@ msgstr "最初からやり直す"
 #, fuzzy
 msgid "Start time:"
 msgstr "開始時刻:"
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "Starting MailCraft when you sign in isn't available here"
+msgstr "サインイン時の MailCraft の起動はここでは使えません"
 
 #. interface
 #: crates/ui-egui/src/sync_panel.rs
@@ -21528,6 +21570,18 @@ msgstr "プリンターがジョブを受け付けませんでした。電源が
 #, fuzzy
 msgid "The private key in this file isn't encrypted, so MailCraft doesn't keep it: export it again with its key encrypted (AES), protected by a passphrase."
 msgstr "このファイル内の秘密鍵は暗号化されていないため、MailCraft は保存しません。鍵を暗号化 (AES) し、パスフレーズで保護してから、もう一度エクスポートしてください。"
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "The programs started when you sign in couldn't be read: {why}"
+msgstr "サインイン時に起動するプログラムを読み取れませんでした: {why}"
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "The programs started when you sign in to Windows"
+msgstr "Windows へのサインイン時に起動するプログラム"
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
@@ -24176,6 +24230,12 @@ msgstr "添付ファイルのプレビューは、ファイル › オプショ�
 #, fuzzy
 msgid "Turned off by your organisation"
 msgstr "組織によって無効にされています"
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "Turned off in Task Manager's Startup apps. Turn MailCraft on there to start it when you sign in."
+msgstr "タスク マネージャーのスタートアップ アプリでオフになっています。サインイン時に起動するには、そこで MailCraft をオンにしてください。"
 
 #. interface
 #: crates/ui-egui/src/people_view.rs

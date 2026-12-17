@@ -5597,6 +5597,11 @@ msgid "Exchange server account"
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/sign_in_start.rs
+msgid "Exchange server and JMAP accounts are kept in sync once you have signed in to them after starting: their passwords aren't remembered."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/backstage.rs
 msgid "Exchange server {host}"
 msgstr ""
@@ -8729,6 +8734,16 @@ msgstr ""
 msgid "MailCraft carries the software below. The Rust libraries of its core are listed with their versions in the source repository."
 msgstr ""
 
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+msgid "MailCraft couldn't be added to the programs started when you sign in: {why}"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+msgid "MailCraft couldn't be removed from the programs started when you sign in: {why}"
+msgstr ""
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
 msgid "MailCraft couldn't open a browser for Microsoft's page."
@@ -8900,6 +8915,11 @@ msgid "MailCraft sends {host} the address this list gave for unsubscribing, whic
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/sign_in_start.rs
+msgid "MailCraft starts in the system tray when you sign in, with your mail loaded and kept in sync, and tells you when new mail arrives. Closing its window then keeps it running in the tray; choose Quit MailCraft from the icon's menu to exit."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/opening.rs
 msgid "MailCraft starts with an empty mailbox and leaves the file as it is."
 msgstr ""
@@ -8925,6 +8945,11 @@ msgid "MailCraft was started with {n} thing that isn't a mail link or a file it 
 msgid_plural "MailCraft was started with {n} things that aren't mail links or files it opens: they were left alone"
 msgstr[0] ""
 msgstr[1] ""
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+msgid "MailCraft was turned off in Task Manager's Startup apps. Turn it on there to start MailCraft when you sign in."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/server_sync.rs
@@ -15980,6 +16005,11 @@ msgstr ""
 msgid "Start In"
 msgstr ""
 
+#. command label, interface
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/sign_in_start.rs
+msgid "Start MailCraft when I sign in to Windows"
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/opening.rs
 msgid "Start Over and Replace It"
@@ -16008,6 +16038,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
 msgid "Start time:"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+msgid "Starting MailCraft when you sign in isn't available here"
 msgstr ""
 
 #. interface
@@ -17870,6 +17905,16 @@ msgstr ""
 #. what a command says
 #: crates/engine/src/private_keys.rs
 msgid "The private key in this file isn't encrypted, so MailCraft doesn't keep it: export it again with its key encrypted (AES), protected by a passphrase."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+msgid "The programs started when you sign in couldn't be read: {why}"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+msgid "The programs started when you sign in to Windows"
 msgstr ""
 
 #. interface
@@ -20081,6 +20126,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/updates.rs
 msgid "Turned off by your organisation"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+msgid "Turned off in Task Manager's Startup apps. Turn MailCraft on there to start it when you sign in."
 msgstr ""
 
 #. interface

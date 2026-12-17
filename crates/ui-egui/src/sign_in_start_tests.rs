@@ -1,0 +1,190 @@
+// SPDX-FileCopyrightText: MailCraft contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+//! Start MailCraft when I sign in to Windows (#1373): the system's list is the truth, a failed
+//! change never shows as made, and what the owner turned off in Task Manager stays off. A host in
+//! memory stands in for the registry.
+
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use serde_json::json;
+
+use crate::sign_in_start::{Host, SignInStart};
+use crate::{MailApp, Services, UiState};
+
+#[derive(Default)]
+struct List {
+    state: Option<SignInStart>,
+    refuse: bool,
+    writes: usize,
+}
+
+struct Fake(Rc<RefCell<List>>);
+
+impl Host for Fake {
+    fn read(&self) -> Result<SignInStart, String> {
+        Ok(self.0.borrow().state.unwrap_or(SignInStart::Off))
+    }
+    fn set(&self, on: bool) -> Result<SignInStart, String> {
+        let mut list = self.0.borrow_mut();
+        if list.refuse {
+            return Err("access is denied".into());
+        }
+        list.writes += 1;
+        let state = if on { SignInStart::On } else { SignInStart::Off };
+        list.state = Some(state);
+        Ok(state)
+    }
+}
+
+fn app_with(list: &Rc<RefCell<List>>) -> MailApp {
+    let services = Services { sign_in_start: Some(Box::new(Fake(list.clone()))), ..Services::default() };
+    let mut app = MailApp::new(mailcraft_engine::Session::new(mailcraft_model::Mailbox::default()), services);
+    app.session.driver.set_auto_sync(false);
+    app.autosave = false;
+    app
+}
+
+#[test]
+fn turning_it_on_and_off_changes_the_list_and_says_what_it_reads_back() {
+    let list = Rc::new(RefCell::new(List::default()));
+    let mut app = app_with(&list);
+    let on = app.execute("ui.startAtSignIn", json!({"value": true})).unwrap();
+    assert_eq!(on, json!({"value": true, "state": "on"}));
+    assert_eq!(list.borrow().state, Some(SignInStart::On));
+    // A toggle turns it off again.
+    assert_eq!(app.execute("ui.startAtSignIn", json!({})).unwrap()["value"], false);
+    assert_eq!(list.borrow().state, Some(SignInStart::Off));
+    for junk in [json!(null), json!(1), json!("true"), json!([]), json!({})] {
+        assert!(app.execute("ui.startAtSignIn", json!({"value": junk})).is_err());
+    }
+    assert_eq!(list.borrow().writes, 2);
+}
+
+#[test]
+fn a_refused_change_is_said_and_never_shows_as_on() {
+    let list = Rc::new(RefCell::new(List { refuse: true, ..List::default() }));
+    let mut app = app_with(&list);
+    let err = app.execute("ui.startAtSignIn", json!({"value": true})).unwrap_err();
+    assert!(err.contains("access is denied"), "{err}");
+    let said = app.status_msg.clone().map(|(text, _)| text).unwrap_or_default();
+    assert!(said.contains("access is denied"), "{said}");
+    assert_eq!(app.sign_in_start_state(crate::now_ms()), Some(Ok(SignInStart::Off)));
+}
+
+#[test]
+fn what_task_manager_turned_off_is_shown_and_never_turned_back_on() {
+    let list = Rc::new(RefCell::new(List { state: Some(SignInStart::TurnedOffBySystem), ..List::default() }));
+    let mut app = app_with(&list);
+    assert_eq!(app.sign_in_start_state(crate::now_ms()), Some(Ok(SignInStart::TurnedOffBySystem)));
+    let err = app.execute("ui.startAtSignIn", json!({"value": true})).unwrap_err();
+    assert!(err.contains("Task Manager"), "{err}");
+    // A toggle reads it as off, so it asks to turn it on: refused the same way.
+    assert!(app.execute("ui.startAtSignIn", json!({})).is_err());
+    assert_eq!(list.borrow().writes, 0);
+    assert_eq!(list.borrow().state, Some(SignInStart::TurnedOffBySystem));
+    // Taking the entry out altogether is the owner's to do.
+    assert_eq!(app.execute("ui.startAtSignIn", json!({"value": false})).unwrap()["value"], false);
+}
+
+#[test]
+fn the_list_is_read_again_so_a_change_made_elsewhere_shows() {
+    let list = Rc::new(RefCell::new(List::default()));
+    let mut app = app_with(&list);
+    assert_eq!(app.sign_in_start_state(1_000.0), Some(Ok(SignInStart::Off)));
+    list.borrow_mut().state = Some(SignInStart::TurnedOffBySystem);
+    // A moment later the reading stands; a little after that it is read again.
+    assert_eq!(app.sign_in_start_state(1_500.0), Some(Ok(SignInStart::Off)));
+    assert_eq!(app.sign_in_start_state(4_000.0), Some(Ok(SignInStart::TurnedOffBySystem)));
+    // A clock that went back reads again rather than trust an old reading.
+    list.borrow_mut().state = Some(SignInStart::On);
+    assert_eq!(app.sign_in_start_state(10.0), Some(Ok(SignInStart::On)));
+}
+
+#[test]
+fn without_a_host_it_is_neither_offered_nor_run() {
+    let mut app = MailApp::new(mailcraft_engine::Session::new(mailcraft_model::Mailbox::default()), Services::default());
+    assert_eq!(app.sign_in_start_state(crate::now_ms()), None);
+    assert!(app.execute("ui.startAtSignIn", json!({"value": true})).is_err());
+    assert_eq!(app.forget_sign_in_start(), None);
+}
+
+#[test]
+fn old_settings_load_with_the_option_off_and_nothing_of_it_is_saved() {
+    let old: UiState = serde_json::from_value(json!({"theme": "dark", "closeToTray": false})).unwrap();
+    let saved = serde_json::to_value(&old).unwrap();
+    assert!(saved.get("startAtSignIn").is_none() && saved.get("backgroundStart").is_none());
+    let app = MailApp::new(mailcraft_engine::Session::new(mailcraft_model::Mailbox::default()), Services::default());
+    assert!(!app.background_start);
+    assert!(!app.keeps_running_in_tray());
+}
+
+#[test]
+fn a_start_in_the_tray_keeps_running_there_when_closed() {
+    let mut app = MailApp::new(mailcraft_engine::Session::new(mailcraft_model::Mailbox::default()), Services::default());
+    app.background_start = true;
+    assert!(!app.ui.close_to_tray);
+    assert!(app.keeps_running_in_tray());
+}
+
+#[test]
+fn removing_mailcrafts_data_takes_the_entry_out_and_says_when_it_could_not() {
+    let list = Rc::new(RefCell::new(List { state: Some(SignInStart::On), ..List::default() }));
+    let mut app = app_with(&list);
+    assert_eq!(app.forget_sign_in_start(), None);
+    assert_eq!(list.borrow().state, Some(SignInStart::Off));
+    let refused = Rc::new(RefCell::new(List { state: Some(SignInStart::TurnedOffBySystem), refuse: true, ..List::default() }));
+    let mut app = app_with(&refused);
+    assert_eq!(app.forget_sign_in_start().as_deref(), Some("access is denied"));
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn the_checkbox_shows_the_list_in_light_and_dark() {
+    use egui_kittest::kittest::Queryable as _;
+    for theme in ["light", "dark"] {
+        let list = Rc::new(RefCell::new(List::default()));
+        let mut app = app_with(&list);
+        app.execute("ui.theme", json!({"value": theme})).unwrap();
+        app.execute("ui.backstage", json!({"value": true, "page": "options"})).unwrap();
+        let mut harness = egui_kittest::Harness::builder()
+            .with_accessibility_check(false)
+            .allow_missing_glyphs()
+            .with_size(egui::vec2(1280.0, 800.0))
+            .with_step_dt(1.0 / 60.0)
+            .build_ui_state(
+                |ui, app: &mut MailApp| {
+                    app.logic(ui.ctx());
+                    app.ui(ui);
+                },
+                app,
+            );
+        harness.run_steps(4);
+        harness.get_by_label("Start MailCraft when I sign in to Windows").click();
+        harness.run_steps(4);
+        assert_eq!(list.borrow().state, Some(SignInStart::On));
+        if let Ok(dir) = std::env::var("MAILCRAFT_SHOTS_DIR") {
+            harness.render().unwrap().save(std::path::Path::new(&dir).join(format!("sign-in-start-on-{theme}.png"))).unwrap();
+        }
+        // Turned off in Task Manager meanwhile: shown so, and the box can't turn it back on.
+        list.borrow_mut().state = Some(SignInStart::TurnedOffBySystem);
+        harness.state_mut().sign_in_start_seen = None;
+        harness.run_steps(4);
+        harness.get_by_label("Turned off in Task Manager's Startup apps. Turn MailCraft on there to start it when you sign in.");
+        if let Ok(dir) = std::env::var("MAILCRAFT_SHOTS_DIR") {
+            harness.render().unwrap().save(std::path::Path::new(&dir).join(format!("sign-in-start-turned-off-{theme}.png"))).unwrap();
+        }
+        harness.get_by_label("Start MailCraft when I sign in to Windows").click();
+        harness.run_steps(4);
+        assert_eq!(list.borrow().state, Some(SignInStart::TurnedOffBySystem));
+        assert_eq!(list.borrow().writes, 1);
+    }
+}
+
+#[test]
+fn a_question_brings_a_hidden_window_back() {
+    let mut app = MailApp::new(mailcraft_engine::Session::new(mailcraft_model::Mailbox::default()), Services::default());
+    assert!(!app.waits_for_owner());
+    app.execute("ui.dialog", json!({"name": "about"})).unwrap();
+    assert!(app.waits_for_owner());
+}

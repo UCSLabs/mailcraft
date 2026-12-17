@@ -84,6 +84,8 @@ pub mod auto_replies;
 mod auto_replies_ews_tests;
 #[cfg(test)]
 mod auto_replies_tests;
+#[cfg(test)]
+mod background_alerts_tests;
 pub mod backstage;
 #[cfg(test)]
 mod calendar_clipboard_wiring_tests;
@@ -350,6 +352,9 @@ mod shared_mailboxes;
 mod shared_permission;
 #[cfg(test)]
 mod shared_permission_tests;
+pub mod sign_in_start;
+#[cfg(test)]
+mod sign_in_start_tests;
 #[cfg(test)]
 mod signature_close_tests;
 #[cfg(test)]
@@ -764,6 +769,10 @@ pub struct Services {
     /// itself works in ([`data_removal::DataWipe`], File › Info › Remove MailCraft's data from
     /// this computer, #177). Absent in the browser and the tests.
     pub data_wipe: Option<Box<dyn data_removal::DataWipe>>,
+    /// Windows: MailCraft's one entry in the system's list of programs started at sign-in
+    /// (File › Options › General, #1373). Absent in the browser, the tests, the sample and a run
+    /// without preferences: none of those ever writes to that list.
+    pub sign_in_start: Option<Box<dyn sign_in_start::Host>>,
     /// Desktop: the settings folder, and the host's way of showing a folder in the system's file
     /// manager ([`data_removal::DataFolder`], File › Info › Open MailCraft's data folder, #460):
     /// the window shows the open mailbox's own folder instead when it is kept elsewhere. Absent in
@@ -1756,6 +1765,7 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
     ("ui.googleClientId", "Google Desktop Application ID", "File › Options", r#"{"value": string (empty: the build's own)}"#),
     ("ui.rememberSignIn", "Remember Passwords and Sign-Ins", "File › Options", r#"{"value"?: bool (default: toggle)}"#),
     ("ui.closeToTray", "Close to system tray", "File › Options › General", r#"{"value"?: bool (default: toggle)}"#),
+    ("ui.startAtSignIn", "Start MailCraft when I sign in to Windows", "File › Options › General", r#"{"value"?: bool (default: toggle)}"#),
     (
         "ui.importPrivateKey",
         "Import Your Certificate or Key",
@@ -2142,6 +2152,12 @@ pub struct MailApp {
     /// The window is drawn by the processor, not the graphics card (the host says so at start):
     /// said once, and the window's own repaints are held to a few a second ([`software`]).
     pub software_drawing: bool,
+    /// This run was started at sign-in, in the system tray (`--background`, #1373): closing the
+    /// window keeps it running there, whatever Close to system tray says.
+    pub background_start: bool,
+    /// The last reading of the system's list of programs started at sign-in, and when
+    /// ([`sign_in_start`]).
+    pub(crate) sign_in_start_seen: Option<(Result<sign_in_start::SignInStart, String>, f64)>,
     /// The jobs that reach servers, put aside while the mailbox is unconfirmed.
     pub(crate) held: unconfirmed::Held,
     /// The file the window started with (the owner's own mailbox, or the one `--mailbox` named),
@@ -2597,6 +2613,8 @@ impl MailApp {
             shared_address_judged: None,
             settings_unread: None,
             software_drawing: false,
+            background_start: false,
+            sign_in_start_seen: None,
             held: Default::default(),
             own_mailbox,
             secrets_trouble: None,
@@ -3838,6 +3856,7 @@ impl MailApp {
                 self.ui.close_to_tray = value;
                 Ok(json!({"value": value}))
             }
+            "ui.startAtSignIn" => self.start_at_sign_in(p),
             "ui.rememberSignIn" => {
                 let on = p.get("value").and_then(Value::as_bool).unwrap_or(!self.ui.remember_sign_in);
                 self.ui.remember_sign_in = on;

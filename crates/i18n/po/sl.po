@@ -6771,6 +6771,12 @@ msgid "Exchange server account"
 msgstr "Račun strežnika Exchange"
 
 #. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "Exchange server and JMAP accounts are kept in sync once you have signed in to them after starting: their passwords aren't remembered."
+msgstr "Računi strežnika Exchange in JMAP se usklajujejo, ko se po zagonu prijavite vanje: njihova gesla se ne shranjujejo."
+
+#. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Exchange server {host}"
@@ -10568,6 +10574,18 @@ msgstr "MailCraft se v ta strežnik tako še ne more prijaviti (zahteva Kerberos
 msgid "MailCraft carries the software below. The Rust libraries of its core are listed with their versions in the source repository."
 msgstr "MailCraft vsebuje spodnjo programsko opremo. Knjižnice Rust njegovega jedra so z različicami navedene v skladišču izvorne kode."
 
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "MailCraft couldn't be added to the programs started when you sign in: {why}"
+msgstr "MailCrafta ni bilo mogoče dodati med programe, ki se zaženejo ob prijavi: {why}"
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "MailCraft couldn't be removed from the programs started when you sign in: {why}"
+msgstr "MailCrafta ni bilo mogoče odstraniti iz programov, ki se zaženejo ob prijavi: {why}"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
 #, fuzzy
@@ -10773,6 +10791,12 @@ msgid "MailCraft sends {host} the address this list gave for unsubscribing, whic
 msgstr "MailCraft pošlje {host} naslov, ki ga je ta seznam navedel za odjavo in vas lahko pri njem prepozna, ter nič drugega: brez piškotkov, brez prijave. Kot vsaka povezava pokaže tudi vaš internetni naslov."
 
 #. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "MailCraft starts in the system tray when you sign in, with your mail loaded and kept in sync, and tells you when new mail arrives. Closing its window then keeps it running in the tray; choose Quit MailCraft from the icon's menu to exit."
+msgstr "MailCraft se ob prijavi zažene v sistemski vrstici, s pošto naloženo in usklajeno, in vas obvesti o novi pošti. Zaprtje okna ga nato pusti delovati v sistemski vrstici; za izhod v meniju ikone izberite Zapri MailCraft."
+
+#. interface
 #: crates/ui-egui/src/opening.rs
 #, fuzzy
 msgid "MailCraft starts with an empty mailbox and leaves the file as it is."
@@ -10805,6 +10829,12 @@ msgstr[0] "Ob zagonu MailCraft je {n} element, ki ni poštna povezava ali datote
 msgstr[1] "Ob zagonu MailCraft sta {n} elementa, ki nista poštni povezavi ali datoteki, ki ju odpre, bila izpuščena"
 msgstr[2] "Ob zagonu MailCraft so {n} elementi, ki niso poštne povezave ali datoteke, ki jih odpre, bili izpuščeni"
 msgstr[3] "Ob zagonu MailCraft je {n} elementov, ki niso poštne povezave ali datoteke, ki jih odpre, bilo izpuščenih"
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "MailCraft was turned off in Task Manager's Startup apps. Turn it on there to start MailCraft when you sign in."
+msgstr "MailCraft je bil izklopljen v zagonskih aplikacijah upravitelja opravil. Tam ga vklopite, da se MailCraft zažene ob prijavi."
 
 #. interface
 #: crates/ui-egui/src/server_sync.rs
@@ -19354,6 +19384,12 @@ msgstr "Začni"
 msgid "Start In"
 msgstr "Zaženi v"
 
+#. command label, interface
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "Start MailCraft when I sign in to Windows"
+msgstr "Zaženi MailCraft, ko se prijavim v Windows"
+
 #. interface
 #: crates/ui-egui/src/opening.rs
 #, fuzzy
@@ -19389,6 +19425,12 @@ msgstr "Začni znova"
 #, fuzzy
 msgid "Start time:"
 msgstr "Začetni čas:"
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "Starting MailCraft when you sign in isn't available here"
+msgstr "Zagon MailCrafta ob prijavi tu ni na voljo"
 
 #. interface
 #: crates/ui-egui/src/sync_panel.rs
@@ -21633,6 +21675,18 @@ msgstr "Tiskalnik ni sprejel opravila. Preverite, ali je vklopljen in povezan, a
 #, fuzzy
 msgid "The private key in this file isn't encrypted, so MailCraft doesn't keep it: export it again with its key encrypted (AES), protected by a passphrase."
 msgstr "Zasebni ključ v tej datoteki ni šifriran, zato ga MailCraft ne shrani: znova ga izvozite s šifriranim ključem (AES), zaščitenim z geslom."
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "The programs started when you sign in couldn't be read: {why}"
+msgstr "Programov, ki se zaženejo ob prijavi, ni bilo mogoče prebrati: {why}"
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "The programs started when you sign in to Windows"
+msgstr "Programi, ki se zaženejo ob prijavi v Windows"
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
@@ -24335,6 +24389,12 @@ msgstr "Vklopite predoglede prilog v Datoteka › Možnosti."
 #, fuzzy
 msgid "Turned off by your organisation"
 msgstr "Izklopila vaša organizacija"
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "Turned off in Task Manager's Startup apps. Turn MailCraft on there to start it when you sign in."
+msgstr "Izklopljeno v zagonskih aplikacijah upravitelja opravil. Tam vklopite MailCraft, da se zažene ob prijavi."
 
 #. interface
 #: crates/ui-egui/src/people_view.rs

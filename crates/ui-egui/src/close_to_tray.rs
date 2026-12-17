@@ -34,7 +34,7 @@ pub(crate) fn show(ctx: &Context, app: &mut MailApp) {
     if !ctx.data(|d| d.get_temp::<bool>(pending())).unwrap_or(false) {
         return;
     }
-    if !app.ui.close_to_tray {
+    if !app.keeps_running_in_tray() {
         ctx.data_mut(|d| d.remove::<bool>(pending()));
         return;
     }

@@ -6754,6 +6754,12 @@ msgid "Exchange server account"
 msgstr "Konto serwera Exchange"
 
 #. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "Exchange server and JMAP accounts are kept in sync once you have signed in to them after starting: their passwords aren't remembered."
+msgstr "Konta serwera Exchange i JMAP są synchronizowane po zalogowaniu się do nich po uruchomieniu: ich hasła nie są zapamiętywane."
+
+#. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Exchange server {host}"
@@ -10545,6 +10551,18 @@ msgstr "MailCraft nie potrafi jeszcze zalogować się do tego serwera w ten spos
 msgid "MailCraft carries the software below. The Rust libraries of its core are listed with their versions in the source repository."
 msgstr "MailCraft zawiera poniższe oprogramowanie. Biblioteki Rust jego rdzenia są wymienione wraz z wersjami w repozytorium źródłowym."
 
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "MailCraft couldn't be added to the programs started when you sign in: {why}"
+msgstr "Nie udało się dodać MailCraft do programów uruchamianych po zalogowaniu: {why}"
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "MailCraft couldn't be removed from the programs started when you sign in: {why}"
+msgstr "Nie udało się usunąć MailCraft z programów uruchamianych po zalogowaniu: {why}"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
 #, fuzzy
@@ -10750,6 +10768,12 @@ msgid "MailCraft sends {host} the address this list gave for unsubscribing, whic
 msgstr "MailCraft wysyła do {host} adres podany przez tę listę do rezygnacji z subskrypcji, który może Cię zidentyfikować, i nic poza tym: bez ciasteczek, bez logowania. Jak każde połączenie, ujawnia też Twój adres internetowy."
 
 #. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "MailCraft starts in the system tray when you sign in, with your mail loaded and kept in sync, and tells you when new mail arrives. Closing its window then keeps it running in the tray; choose Quit MailCraft from the icon's menu to exit."
+msgstr "MailCraft uruchamia się w zasobniku systemowym po zalogowaniu, z wczytaną i zsynchronizowaną pocztą, i powiadamia o nowych wiadomościach. Zamknięcie okna pozostawia go wtedy w zasobniku; aby zakończyć, wybierz Zakończ MailCraft z menu ikony."
+
+#. interface
 #: crates/ui-egui/src/opening.rs
 #, fuzzy
 msgid "MailCraft starts with an empty mailbox and leaves the file as it is."
@@ -10781,6 +10805,12 @@ msgid_plural "MailCraft was started with {n} things that aren't mail links or fi
 msgstr[0] "MailCraft uruchomiono z {n} elementem, który nie jest linkiem pocztowym ani plikiem otwieranym przez program: pominięto go"
 msgstr[1] "MailCraft uruchomiono z {n} elementami, które nie są linkami pocztowymi ani plikami otwieranymi przez program: pominięto je"
 msgstr[2] "MailCraft uruchomiono z {n} elementami, które nie są linkami pocztowymi ani plikami otwieranymi przez program: pominięto je"
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "MailCraft was turned off in Task Manager's Startup apps. Turn it on there to start MailCraft when you sign in."
+msgstr "MailCraft został wyłączony w aplikacjach autostartu Menedżera zadań. Włącz go tam, aby uruchamiać MailCraft po zalogowaniu."
 
 #. interface
 #: crates/ui-egui/src/server_sync.rs
@@ -19320,6 +19350,12 @@ msgstr "Start"
 msgid "Start In"
 msgstr "Uruchom w"
 
+#. command label, interface
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "Start MailCraft when I sign in to Windows"
+msgstr "Uruchamiaj MailCraft po zalogowaniu do systemu Windows"
+
 #. interface
 #: crates/ui-egui/src/opening.rs
 #, fuzzy
@@ -19355,6 +19391,12 @@ msgstr "Zacznij od nowa"
 #, fuzzy
 msgid "Start time:"
 msgstr "Godzina rozpoczęcia:"
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "Starting MailCraft when you sign in isn't available here"
+msgstr "Uruchamianie MailCraft po zalogowaniu nie jest tu dostępne"
 
 #. interface
 #: crates/ui-egui/src/sync_panel.rs
@@ -21596,6 +21638,18 @@ msgstr "Drukarka nie przyjęła zadania. Sprawdź, czy jest włączona i podłą
 #, fuzzy
 msgid "The private key in this file isn't encrypted, so MailCraft doesn't keep it: export it again with its key encrypted (AES), protected by a passphrase."
 msgstr "Klucz prywatny w tym pliku nie jest zaszyfrowany, więc MailCraft go nie zachowuje: wyeksportuj go ponownie z zaszyfrowanym kluczem (AES), chronionym hasłem."
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "The programs started when you sign in couldn't be read: {why}"
+msgstr "Nie udało się odczytać programów uruchamianych po zalogowaniu: {why}"
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "The programs started when you sign in to Windows"
+msgstr "Programy uruchamiane po zalogowaniu do systemu Windows"
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
@@ -24280,6 +24334,12 @@ msgstr "Włącz podglądy załączników w Plik › Opcje."
 #, fuzzy
 msgid "Turned off by your organisation"
 msgstr "Wyłączone przez Twoją organizację"
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "Turned off in Task Manager's Startup apps. Turn MailCraft on there to start it when you sign in."
+msgstr "Wyłączone w aplikacjach autostartu Menedżera zadań. Włącz tam MailCraft, aby uruchamiał się po zalogowaniu."
 
 #. interface
 #: crates/ui-egui/src/people_view.rs

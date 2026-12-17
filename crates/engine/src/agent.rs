@@ -689,6 +689,9 @@ const SETTINGS: &[&str] = &[
     "ui.senderImages",
     "ui.desktopAlerts",
     "ui.closeToTray",
+    // Adds MailCraft to the programs Windows starts at sign-in (#1373): turning it on is asked
+    // about every time (`classify`).
+    "ui.startAtSignIn",
     "ui.repliesInWindow",
     "ui.attachmentPictures",
     "ui.swipeAction",
@@ -980,6 +983,9 @@ pub fn classify(s: &Session, id: &str, params: &Value) -> Access {
     match id {
         "compose.discard" if writing => return Access::Asked(Class::Delete),
         "ui.closeWindow" if unsaved(params) => return Access::Asked(Class::Delete),
+        // Something that outlives the window, in the system's own list (#1373): an agent never
+        // adds MailCraft there on a standing `--allow settings`, only on the owner's yes each time.
+        "ui.startAtSignIn" if p::bool(params, "value") != Some(false) => return Access::Asked(Class::Settings),
         "file.new" | "file.open" if owner_writing_any(s) || unsaved(params) => return Access::Asked(Class::Mailbox),
         "mail.removeImportedDuplicates" if p::bool(params, "preview") == Some(true) => return Access::Safe,
         _ => {}

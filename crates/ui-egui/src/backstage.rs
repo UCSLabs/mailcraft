@@ -1013,6 +1013,8 @@ fn options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
         }
         #[cfg(any(target_os = "linux", target_os = "freebsd"))]
         ui.label(tl!("On Wayland, restart MailCraft after enabling this option. A reachable X11/XWayland server and a system tray are required."));
+        // Windows: started at sign-in, in the tray (#1373). Only where the host offers it.
+        crate::sign_in_start::option(app, ui);
     }
     // Mail, or what was open when MailCraft was closed (#1400).
     let pick = Choice {

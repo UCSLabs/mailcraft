@@ -190,6 +190,11 @@ impl MailApp {
                 Why::Io(tl!("it could not be removed").to_string()),
             ));
         }
+        // And MailCraft's entry in the programs started at sign-in (#1373): nothing would be there
+        // to start any more.
+        if let Some(why) = self.forget_sign_in_start() {
+            report.failed.push((tl!("The programs started when you sign in to Windows").to_string(), Why::Io(why)));
+        }
         self.passwords.clear();
         self.dav_passwords.clear();
         self.subscribed.forget_addresses();
