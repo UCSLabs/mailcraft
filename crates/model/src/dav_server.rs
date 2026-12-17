@@ -54,6 +54,10 @@ pub struct DavCollectionState {
     /// `VEVENT`+`VTODO` calendars after update.
     #[serde(skip_serializing_if = "std::ops::Not::not", default)]
     pub tasks_synced: bool,
+    /// Of an address book: a card that had changed was passed over, as its contact's deletion
+    /// waited. It is read from the start once none waits any more.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub afresh: bool,
 }
 
 /// Nothing is known of the owner's rights until the server has said, so a collection starts, and a
@@ -70,6 +74,7 @@ impl Default for DavCollectionState {
             sync_token: String::new(),
             ctag: String::new(),
             tasks_synced: false,
+            afresh: false,
         }
     }
 }
