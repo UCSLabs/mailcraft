@@ -71,7 +71,9 @@
          (its argument forget-sign-in-start, sign_in_start.rs; a comment cannot hold its two dashes):
          after InstallValidate, where REMOVE is settled. Whatever comes of it, the uninstall goes on.
          It reaches the account that uninstalls only: another Windows account's entry is left, and
-         names a program no longer there. An uninstall cancelled afterwards leaves the option off,
+         names a program no longer there. An update or a downgrade (UPGRADINGPRODUCTCODE) keeps
+         the value; a version from before the option opens its window at sign-in, and the owner
+         turns it off in Task Manager. An uninstall cancelled afterwards leaves the option off,
          as File > Options shows; the owner ticks it again. -->
     <CustomAction Id="ForgetSignInStart" FileRef="MailcraftExe" ExeCommand="--forget-sign-in-start"
         Execute="immediate" Return="ignore" />

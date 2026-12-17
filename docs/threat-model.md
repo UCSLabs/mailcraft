@@ -792,7 +792,12 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
   the installer can't reach that account's own settings. If MailCraft is installed again at the same
   path, that account's next sign-in starts it again without being asked anew; that account's owner
   turned it on and never off, and turns it off in File › Options or Task Manager's Startup apps. A copy that was moved rewrites only an entry worded as MailCraft
-  writes it, never one the owner wrote. Started that way,
+  writes it, never one the owner wrote. It can't tell the copy that was moved from another one: while
+  the entry names a copy that is gone from a drive that is there, any MailCraft the owner opens on
+  that account (with its settings kept) takes the entry over, turned on or off in Task Manager as it
+  was. Going back to an older version with the `.msi` keeps the entry, as an update does; a version
+  from before the option opens its window at sign-in instead of starting in the tray, and can't turn
+  it off itself: the owner turns it off in Task Manager's Startup apps. Started that way,
   MailCraft runs as any start does: nothing secret is on its command line, and accounts whose
   passwords are kept in memory only (JMAP, and Exchange server while Remember passwords and sign-ins is off) don't
   sync until the owner signs in. A
