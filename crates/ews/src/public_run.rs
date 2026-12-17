@@ -314,6 +314,25 @@ fn distinct_labels<S: Borrow<str> + Clone + PartialEq>(found: &mut [PublicFolder
     }
 }
 
+/// A round that stopped mid-read still holds the server's word in the rows it did read: a
+/// contact whose own row said the server has it no longer leaves the held copies with their room
+/// and joins the removal words — whether or not an earlier read had named it gone already
+/// (#1270 review round 29).
+fn take_confirmed_gone(book: &mut ContactsDownload, confirmed: &[String], room: &mut ContactsRoom) {
+    book.contacts.retain(|c| {
+        let stays = !confirmed.iter().any(|g| g == &c.id);
+        if !stays {
+            room.free(c);
+        }
+        stays
+    });
+    for id in confirmed {
+        if !book.gone.iter().any(|g| g == id) {
+            book.gone.push(id.clone());
+        }
+    }
+}
+
 impl<E: HttpExchange> Run<'_, E> {
     /// The public folders' part of a directory run: the ones picked are read, then the listing is
     /// made when it was asked for.
@@ -331,6 +350,7 @@ impl<E: HttpExchange> Run<'_, E> {
         // would otherwise leave it asked for and never made.)
         if request.browse_public {
             out.public_browsed = true;
+            out.public_browse_token = request.browse_token;
             self.route.clone_from(&hierarchy);
             let listed = self.list_public().await;
             self.route = None;
@@ -893,6 +913,7 @@ impl<E: HttpExchange> Run<'_, E> {
                             d.account == request.account && d.folder.as_ref().is_some_and(|f| f.owner == FolderOwner::Public && f.id == picked.id)
                         }) {
                             book.gone.retain(|g| !observed.contains(g.as_str()) || confirmed_gone.iter().any(|c| c == g));
+                            take_confirmed_gone(book, &confirmed_gone, room);
                         }
                         return Err(Asked::Stop(stop));
                     }
@@ -902,6 +923,7 @@ impl<E: HttpExchange> Run<'_, E> {
                             d.account == request.account && d.folder.as_ref().is_some_and(|f| f.owner == FolderOwner::Public && f.id == picked.id)
                         }) {
                             book.gone.retain(|g| !observed.contains(g.as_str()) || confirmed_gone.iter().any(|c| c == g));
+                            take_confirmed_gone(book, &confirmed_gone, room);
                         }
                         continue;
                     }

@@ -26,6 +26,10 @@ use crate::{CmdError, CmdResult, CommandSpec, Session, p};
 pub struct Listing {
     /// The owner asked for a listing that hasn't come yet: the account's next run makes it.
     pub asked: bool,
+    /// The number of the browse `asked` waits for: minted when the asking starts and kept while
+    /// it lasts — repeated asks join that browse and share its number. A listing settles only
+    /// the browse whose number its result carries (#1270 review round 29).
+    pub browse_token: u64,
     /// The calendars and address books the last listing found; `None` before one came.
     pub folders: Option<Vec<PublicFolder>>,
     /// The last listing that was asked for couldn't be made.
@@ -129,6 +133,14 @@ fn folder_json(folder: &PublicFolder, open: bool) -> Value {
 fn list(s: &mut Session, v: &Value) -> CmdResult {
     let account = account_of(s, v)?;
     let listing = s.public_folders.entry(account).or_default();
+    // (A call that finds a browse already on its way joins that browse: it keeps the browse's
+    // number, and the one answer settles it. A new browse takes the next number of the session
+    // — never reused, so the late answer to an earlier browse, or to another mailbox's, is a
+    // stranger's word here (#1270 review round 29).)
+    if !listing.asked {
+        s.browse_seq = s.browse_seq.wrapping_add(1).max(1);
+        listing.browse_token = s.browse_seq;
+    }
     listing.asked = true;
     listing.failed = false;
     Ok(json!({"account": account, "pending": true}))
@@ -484,8 +496,13 @@ pub(crate) fn after_run(s: &mut Session, result: &mailcraft_model::sync::EwsDire
     let account = result.account;
     // (A browse completion settles a browse this opening asked for and is waiting on: a result
     // that comes after another mailbox file was opened — same account number, address and
-    // server, but no browse asked for there — makes no listing in it (#1270 review).)
-    if result.public_browsed && s.public_folders.get(&account).is_some_and(|listing| listing.asked) {
+    // server, but no browse asked for there — makes no listing in it (#1270 review). And it
+    // settles only the browse that carries its number: a result of an earlier browse, or of
+    // another mailbox's browse made before the switch, is a stranger's answer here — even when
+    // this mailbox asked again with the very same settings (#1270 review round 29).)
+    if result.public_browsed
+        && s.public_folders.get(&account).is_some_and(|listing| listing.asked && listing.browse_token == result.public_browse_token)
+    {
         let listing = s.public_folders.entry(account).or_default();
         listing.asked = false;
         listing.failed = result.public_listing.is_none();

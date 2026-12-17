@@ -274,6 +274,9 @@ pub fn ews_directory_request(
         to,
         public,
         browse_public,
+        // (The run echoes this number on whatever listing it brings, and only that listing
+        // settles this browse (#1270 review round 29).)
+        browse_token: if browse_public { s.public_folders.get(&account).map_or(0, |listing| listing.browse_token) } else { 0 },
         public_book_room: Some(public_book_room),
         public_from,
         public_to,

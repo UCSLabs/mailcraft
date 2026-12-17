@@ -381,13 +381,28 @@ pub(crate) fn after_undo(mailbox: &mut Mailbox, now: &Mailbox, touched: &crate::
             now.contact_folder(c.folder)
                 .is_some_and(|f| f.owner == mailcraft_model::contact_sync::FolderOwner::Public && reclosed.contains(&(f.account, f.remote.clone())))
         });
+        // (A foreign contact the undo sets back into a reopened public book isn't that book's
+        // to restore: its server is another account's, and the book's account can neither tell
+        // it nor hold its change sendable. When the sync since took it away, its absence stands;
+        // when a change waits, the contact stays where that change can go up — the book's
+        // read-only rows could only drop the note or hold it forever (#1270 review round 29).
+        // One that still stands in the other account's book with nothing waiting comes back
+        // with the book, as the reopened book's own contacts do.)
+        let foreign_book = mailbox.contact(*id).is_some_and(|c| {
+            c.origin.account != 0
+                && mailbox.contact_folder(c.folder).is_some_and(|f| {
+                    f.owner == mailcraft_model::contact_sync::FolderOwner::Public
+                        && f.account != c.origin.account
+                        && restored.iter().any(|(acc, rid)| f.account == *acc && f.remote == *rid)
+                })
+        }) && (now.contact(*id).is_none() || waits(now, *id));
         let differs = match (mailbox.contact(*id), now.contact(*id)) {
             (Some(a), Some(b)) => !ContactField::changed(b, a).is_empty(),
             (a, b) => a.is_some() != b.is_some(),
         };
         if differs && reclosed_book {
             // (Local-only: the contact stays as the redone mailbox has it.)
-        } else if differs && !reopened_book && (shut(mailbox) || shut(now)) && !waits(now, *id) {
+        } else if foreign_book || (differs && !reopened_book && (shut(mailbox) || shut(now)) && !waits(now, *id)) {
             keep(mailbox, *id);
             read_only_kept += 1;
         } else if note_contact(mailbox, *id, server_copy(now, *id)).is_err() {

@@ -325,23 +325,30 @@ impl Session {
                 && !remote::from_dav(&self.mailbox, c)
                 && if shared { c.visible } else { c.origin.id.is_empty() || c.visible || directory || unseen.contains(&c.id) }
         };
-        let mut asks: Vec<CalendarAsk> = Vec::new();
         // (Those the owner opened by address first: they count within the same cap, #70.)
         let mut ordered: Vec<&Calendar> = self.mailbox.calendars.iter().filter(followed).collect();
         ordered.sort_by_key(|c| !c.origin.id.starts_with(OPENED_PREFIX));
+        // (A second row of one and the same server calendar: the host answers the one ask that
+        // stands under that id, so the rows of one id and group are gathered under it first —
+        // dropped, a second row's series would never be asked about by name (#1270 review round
+        // 26). Collected together they stand in event order before the cap falls, so a row that
+        // fills the list cannot push another row's earlier series past the host's own cap
+        // (#1270 review round 29). Rows of one id in different groups stay separate asks, as the
+        // ask says: an Exchange public mirror and an ordinary row never share their series.)
+        let mut groups: Vec<(&str, &str, Vec<Id>)> = Vec::new();
         for calendar in ordered.into_iter().take(MAX_ASKED) {
-            let series = remote::expected_series(self, calendar, from, to);
-            if let Some(ask) = asks.iter_mut().find(|ask| ask.calendar == calendar.origin.id && ask.group == calendar.group) {
-                // (A second row of one and the same server calendar: the host answers the one
-                // ask that stands under that id, so this row's series ride along with it —
-                // dropped, they would never be asked about by name (#1270 review round 26).
-                // Rows of one id in different groups stay separate asks, as the ask says.)
-                let fresh: Vec<_> = series.into_iter().filter(|id| !ask.series.contains(id)).collect();
-                ask.series.extend(fresh);
-            } else {
-                asks.push(CalendarAsk { calendar: calendar.origin.id.clone(), group: calendar.group.clone(), series });
+            match groups.iter_mut().find(|(id, group, _)| *id == calendar.origin.id && *group == calendar.group) {
+                Some((_, _, rows)) => rows.push(calendar.id),
+                None => groups.push((&calendar.origin.id, &calendar.group, vec![calendar.id])),
             }
         }
-        asks
+        groups
+            .into_iter()
+            .map(|(id, group, rows)| CalendarAsk {
+                calendar: id.to_string(),
+                group: group.to_string(),
+                series: remote::expected_series_rows(self, account, &rows, from, to),
+            })
+            .collect()
     }
 }

@@ -3067,8 +3067,11 @@ fn check_sent(
             still.push(check);
             continue;
         }
-        let here = mailbox.events.values().find(|event| event.origin.account == account && event.origin.id == check.remote);
-        let here = here.map(|event| event.as_ref().clone());
+        // (The check answers for its own appointment, by its local id: a copy the account
+        // holds under the same server name — a public folder's mirror of it — is neither
+        // "here" for it nor proof of where it stands; a check whose event is gone is
+        // held by the base it saved below (#1270 review round 29).)
+        let here = mailbox.event(check.event).filter(|event| event.origin.account == account && event.origin.id == check.remote).cloned();
         // (A public folder's read answers for its own events; a check whose appointment the
         // mailbox keeps in another calendar it says nothing about — that calendar was never
         // read, and a field-for-field match with the folder's copy would settle an ordinary
@@ -3270,15 +3273,20 @@ pub fn merge_events(mailbox: &mut Mailbox, download: &EventsDownload, offset_at:
     // number of its own, and only a download that joins the mirror waits for the mirror's
     // shared one. The predicate is the one `calendar_for` picks the row by (#1270 review
     // round 21).)
+    // (And the preference too: `calendar_for` takes the ordinary row of a group-less download
+    // first, so a mirror stored before it must not refuse the download over its shared number
+    // before the resolution ever reaches the ordinary row (#1270 review round 29).)
+    let resolves = |c: &&mailcraft_model::Calendar| {
+        c.origin.account == account
+            && c.origin.id == remote_calendar
+            && (download.group.is_empty() || (c.group == mailcraft_model::PUBLIC_GROUP) == (download.group == mailcraft_model::PUBLIC_GROUP))
+    };
     if exchange_account
         && mailbox
             .calendars
             .iter()
-            .find(|c| {
-                c.origin.account == account
-                    && c.origin.id == remote_calendar
-                    && (download.group.is_empty() || (c.group == mailcraft_model::PUBLIC_GROUP) == (download.group == mailcraft_model::PUBLIC_GROUP))
-            })
+            .find(|c| resolves(c) && c.group != mailcraft_model::PUBLIC_GROUP)
+            .or_else(|| mailbox.calendars.iter().find(|c| resolves(c)))
             .is_some_and(|c| c.group == mailcraft_model::PUBLIC_GROUP && mailbox.calendars.iter().filter(|o| o.id == c.id).count() > 1)
     {
         return Err(bad("the public folder's calendar shares its number with another calendar; close the folder and open it again to read it"));
@@ -3623,6 +3631,20 @@ pub fn merge_events(mailbox: &mut Mailbox, download: &EventsDownload, offset_at:
     // one whose rule can't be said here any more goes as a series, and its occurrences are
     // events of their own again.
     let mut going: Vec<Id> = old_way;
+    // (The numbers standing under a mirror's row alone, settled once: an ordinary download says
+    // nothing of events under them — the mirror's own read answers for those (#1270 review
+    // round 29).)
+    let mirror_only: std::collections::HashSet<Id> = if exchange_account && !public_row {
+        mailbox
+            .calendars
+            .iter()
+            .filter(|c| c.group == mailcraft_model::PUBLIC_GROUP)
+            .map(|c| c.id)
+            .filter(|id| !mailbox.calendars.iter().any(|o| o.id == *id && o.group != mailcraft_model::PUBLIC_GROUP))
+            .collect()
+    } else {
+        Default::default()
+    };
     // (Not under a number another calendar shares: the ask of the one number already took in the
     // other calendar's series, and its NotFound answer comes back as gone here. An event of the
     // number may be that other calendar's — neither a name the server calls gone nor a stretch it
@@ -3640,6 +3662,10 @@ pub fn merge_events(mailbox: &mut Mailbox, download: &EventsDownload, offset_at:
                     event.origin.account == account
                         && (event.origin.id == name || event.origin.series == name)
                         && (!public_row || event.calendar == calendar)
+                        // (The same line the index holds above: an ordinary download says
+                        // nothing of an appointment standing under a mirror's number alone —
+                        // the mirror's own read answers for it (#1270 review round 29).)
+                        && !mirror_only.contains(&event.calendar)
                 };
                 going.extend(mailbox.events.values().filter(of_it).map(|event| event.id));
             }
@@ -4412,13 +4438,13 @@ fn apply_favorites_command(s: &mut Session, v: &Value) -> CmdResult {
     apply_favorites(s, &download_of::<FavoritesDownload>(v)?)
 }
 
-/// The series of an account that the mailbox expects to happen between `from` and `to` (Unix
-/// seconds) in the calendar row `calendar`, by what the server calls them: for a host to ask
-/// about by name when a download of the stretch brings nothing of them. One row's series, never
-/// every row of the same server id: an ordinary calendar and a public mirror can answer to one
-/// id, and each read asks about the row it reads (#1270 review).
-pub fn expected_series(s: &Session, calendar: &Calendar, from: Timestamp, to: Timestamp) -> Vec<String> {
-    let account = calendar.origin.account;
+/// The series of `account` that the mailbox expects to happen between `from` and `to` (Unix
+/// seconds) in the calendar rows `rows`, by what the server calls them: for a host to ask about
+/// by name when a download of the stretch brings nothing of them. Rows that share one ask
+/// collect together here, so their series stand in event order across the rows before duplicates
+/// drop and the cap falls — a row that fills the list must not push another row's earlier series
+/// past the host's own cap (#1270 review round 29).
+pub fn expected_series_rows(s: &Session, account: Id, rows: &[Id], from: Timestamp, to: Timestamp) -> Vec<String> {
     let offset_at = offset_of(s);
     let day = |instant: Timestamp| DateTime::from_timestamp(instant, offset_at(instant)).date;
     let (first, last) = (day(from), day(to));
@@ -4426,10 +4452,27 @@ pub fn expected_series(s: &Session, calendar: &Calendar, from: Timestamp, to: Ti
         event.origin.account == account
             && !event.origin.id.is_empty()
             && event.recurrence.is_some()
-            && event.calendar == calendar.id
+            && rows.contains(&event.calendar)
             && !event.occurrences_in(first, last, &offset_at).is_empty()
     };
-    s.mailbox.events.values().filter(expected).map(|event| event.origin.id.clone()).take(MAX_SERIES).collect()
+    let mut out: Vec<String> = Vec::new();
+    for event in s.mailbox.events.values().filter(expected) {
+        let id = event.origin.id.clone();
+        if !out.contains(&id) {
+            out.push(id);
+            if out.len() >= MAX_SERIES {
+                break;
+            }
+        }
+    }
+    out
+}
+
+/// One row's expected series, by what the server calls them; see [`expected_series_rows`]. One
+/// row's series, never every row of the same server id: an ordinary calendar and a public mirror
+/// can answer to one id, and each read asks about the row it reads (#1270 review).
+pub fn expected_series(s: &Session, calendar: &Calendar, from: Timestamp, to: Timestamp) -> Vec<String> {
+    expected_series_rows(s, calendar.origin.account, &[calendar.id], from, to)
 }
 
 /// The download in a command's parameters.

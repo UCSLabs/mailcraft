@@ -5313,6 +5313,18 @@ impl Mailbox {
         let public_books: HashSet<Id> =
             self.contact_folders.iter().filter(|f| f.owner == crate::contact_sync::FolderOwner::Public).map(|f| f.id).collect();
         let contacts = &self.contacts;
+        // (A move's link names the deletion that waits for its Create (#1144): recorded before
+        // the filter below, so a destination Create this repair drops — a mirror sharing the
+        // destination book's id and account, say — takes its source's Delete with it too, as
+        // the queue-cap cleanup does: the source copy would else be deleted from the server
+        // while no Create anywhere replaces it. Moves whose Create stands wait on, not with
+        // (#1270 review round 29).)
+        let move_sources: Vec<(Id, Id)> = self
+            .contact_changes
+            .iter()
+            .filter(|c| c.kind == ContactChangeKind::Create)
+            .filter_map(|c| self.contacts.get(&c.contact).filter(|x| x.moved_from != 0).map(|x| (c.contact, x.moved_from)))
+            .collect();
         // (A new or changed contact that is here is in the note's folder; a deleted one isn't.)
         self.contact_changes.retain(|c| {
             let contact = contacts.get(&c.contact);
@@ -5330,6 +5342,13 @@ impl Mailbox {
                 && !public_books.contains(&c.folder)
                 && !public_held.contains(&(c.folder, c.account))
         });
+        // (The Creates this filter dropped: a move's source deletion loses its partner and
+        // goes with it, never sent alone.)
+        let standing: HashSet<Id> = self.contact_changes.iter().filter(|c| c.kind == ContactChangeKind::Create).map(|c| c.contact).collect();
+        let orphaned: HashSet<Id> = move_sources.iter().filter(|(made, _)| !standing.contains(made)).map(|(_, src)| *src).collect();
+        if !orphaned.is_empty() {
+            self.contact_changes.retain(|c| !(c.kind == ContactChangeKind::Delete && orphaned.contains(&c.contact)));
+        }
         if self.contact_changes.len() != before {
             fixed.push(format!("{} contact change(s) that couldn't be sent dropped", before - self.contact_changes.len()));
         }
@@ -7058,11 +7077,16 @@ impl Mailbox {
                 gone_names.get(&c.event).is_some_and(|(n, owner)| *owner == c.account && (named.is_empty() || n == named))
             };
             let names_mirror = |acc: Id, b: &crate::calendar::Event| {
-                let owner = if b.origin.account == 0 { acc } else { b.origin.account };
-                // (Only where every calendar under the number is one the repair removes: a
-                // surviving calendar of the same account under it may be the one the saved copy
-                // names, and its deletion or check waits (#1270 review).)
-                only_stale.get(&b.calendar) == Some(&true) && stale_accts.get(&b.calendar).is_some_and(|s| s.contains(&owner))
+                // (The base's owner must agree with the record's account, as the late purge
+                // holds: a damaged base naming another account's calendar under the doomed
+                // number drops nobody's deletion — that account's row is simply missing here
+                // and its change waits (#1270 review round 29).)
+                (b.origin.account == 0 || b.origin.account == acc)
+                    // (Only where every calendar under the number is one the repair removes: a
+                    // surviving calendar of the same account under it may be the one the saved
+                    // copy names, and its deletion or check waits (#1270 review).)
+                    && only_stale.get(&b.calendar) == Some(&true)
+                    && stale_accts.get(&b.calendar).is_some_and(|s| s.contains(&acc))
             };
             self.event_changes.retain(|c| !(c.base.as_deref().is_some_and(|b| names_mirror(c.account, b)) || names_gone(c)));
             self.event_checks.retain(|c| !c.base.as_deref().is_some_and(|b| names_mirror(c.account, b)));
@@ -7114,7 +7138,10 @@ impl Mailbox {
                 gone_names.get(&c.event).is_some_and(|(n, owner)| *owner == c.account && (named.is_empty() || n == named))
             };
             let names_mirror = |acc: Id, b: &crate::calendar::Event| {
-                b.calendar == 0 && (if b.origin.account == 0 { going.contains(&acc) } else { going.contains(&b.origin.account) })
+                // (As above: the base's owner must agree with the record's account — a base
+                // naming an account the repair leaves standing is somebody else's record and
+                // stands (#1270 review round 29).)
+                b.calendar == 0 && (b.origin.account == 0 || b.origin.account == acc) && going.contains(&acc)
             };
             self.event_changes.retain(|c| !(c.base.as_deref().is_some_and(|b| names_mirror(c.account, b)) || names_gone(c)));
             self.event_checks.retain(|c| !c.base.as_deref().is_some_and(|b| names_mirror(c.account, b)));
@@ -7163,7 +7190,7 @@ impl Mailbox {
         // appointments riding the mirror, and the pick's closing would delete them with it.
         // Reserved, the number ends up on no calendar, and the orphan pass moves what names it
         // to one of the mailbox's own (#1270 review round 23).)
-        let unmatched_old: HashSet<Id> = self
+        let damaged_picked: Vec<&Calendar> = self
             .calendars
             .iter()
             .filter(|c| {
@@ -7172,8 +7199,22 @@ impl Mailbox {
                     && c.group == crate::PUBLIC_GROUP
                     && c.origin.account != 0
                     && picked_calendars.contains(&(c.origin.account, c.origin.id.clone()))
-                    && self.events.values().any(|e| e.calendar == c.id && e.origin.account != c.origin.account)
             })
+            .collect();
+        // (The accounts events name under each number, indexed once: a damaged pick can match
+        // many saved rows, and asking the whole event table per row would walk it once per row
+        // (#1270 review round 29).)
+        let mut event_owners: HashMap<Id, HashSet<Id>> = HashMap::new();
+        if !damaged_picked.is_empty() {
+            for e in self.events.values() {
+                if e.calendar != 0 {
+                    event_owners.entry(e.calendar).or_default().insert(e.origin.account);
+                }
+            }
+        }
+        let unmatched_old: HashSet<Id> = damaged_picked
+            .iter()
+            .filter(|c| event_owners.get(&c.id).is_some_and(|owners| owners.iter().any(|account| *account != c.origin.account)))
             .map(|c| c.id)
             .collect();
         for c in &mut self.calendars {
@@ -7428,9 +7469,17 @@ impl Mailbox {
                 // (A live event is evidence only for the change that names it: a repair that keyed
                 // events anew can leave an unrelated event under the id of an absent one a
                 // deletion still waits for, and the server's name for the event tells the two
-                // apart — as the purge below holds it to (#1270 review).)
+                // apart — as the purge below holds it to (#1270 review). For a deletion the live
+                // event must also name the account the repair leaves the deletion under: a
+                // rekeyed mirror's event can take the id of the absent ordinary one, carry the
+                // same server name, and would else hide the deletion's ordinary base behind the
+                // mirror — the deletion then stays at the abandoned number and no upload selects
+                // it (#1270 review round 29).)
                 let named = if c.remote.is_empty() { c.series.as_str() } else { c.remote.as_str() };
-                let live = self.events.get(&c.event).filter(|e| named.is_empty() || e.origin.id == named);
+                let live = self.events.get(&c.event).filter(|e| {
+                    (named.is_empty() || e.origin.id == named)
+                        && (c.kind != crate::remote::EventChangeKind::Delete || e.origin.account == owner_now(c.account))
+                });
                 let mirror = match (live, c.base.as_ref()) {
                     (Some(e), _) => (e.calendar, e.origin.account),
                     (None, Some(b)) => {
@@ -7614,6 +7663,11 @@ impl Mailbox {
                 places.entry(c.id).or_default().push((i, c.origin.account));
             }
         }
+        // (The accounts the rows under each shared number belong to, a set once: a damaged file
+        // may leave ten thousand rows under one number, and walking the row list per event
+        // would hold the door for a billion comparisons (#1270 review round 29).)
+        let row_accounts: HashMap<Id, HashSet<Id>> =
+            places.iter().map(|(number, rows)| (*number, rows.iter().map(|(_, account)| *account).collect())).collect();
         // (The owner an event names for the split, at the stage the calendars name theirs: one
         // the account renumber left alone still means its account through the rename, and one
         // it moved names the repaired number. An event whose number the renumber could not
@@ -7645,8 +7699,7 @@ impl Mailbox {
                 // blocks the split yet waits on a row that closes with its pick. Unresolved,
                 // the mailbox's own, or an owner matching no row — the all-mirror recovery
                 // gives it a calendar of its own (#1270 review round 23).)
-                let follows_a_row = owner
-                    .is_some_and(|owner| owner != 0 && places.get(&e.calendar).is_some_and(|rows| rows.iter().any(|(_, account)| *account == owner)));
+                let follows_a_row = owner.is_some_and(|owner| owner != 0 && row_accounts.get(&e.calendar).is_some_and(|rows| rows.contains(&owner)));
                 if !follows_a_row {
                     unsettled.entry(e.calendar).or_default().push(e.id);
                 }

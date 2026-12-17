@@ -3865,3 +3865,265 @@ fn a_queued_deletion_in_a_shared_number_book_survives_the_renumber() {
     let note = mb.contact_changes.iter().find(|c| c.kind == ContactChangeKind::Delete).expect("the deletion waits on for the renumbered book");
     assert_eq!((note.account, note.folder), (fresh, 60), "the deletion names the account and the book it waited in");
 }
+
+/// A queued deletion whose damaged saved copy names the number of stale mirrors under ANOTHER
+/// account's owner is somebody else's record: the purge takes the mirror's own answers — a copy
+/// naming no owner included — and holds to the owner the late purge holds to. A copy naming the
+/// queue's own account still goes with its mirror (#1270 review round 29).
+#[test]
+fn a_saved_copy_naming_a_stale_account_under_a_shared_damaged_number_stands() {
+    use crate::remote::{EventChange, EventChangeKind, EventCheck};
+    let mut mb = Mailbox::default();
+    mb.accounts.push(Account { id: 1, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    mb.accounts.push(Account { id: 3, email: "cat@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    mb.accounts.push(Account { id: 8, email: "zoe@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    // (Two stale mirrors sharing the damaged number: the purge below runs on every row under
+    // it being a mirror's.)
+    for (account, remote) in [(1u64, "pf-holidays"), (3u64, "pf-other")] {
+        mb.calendars.push(Calendar {
+            id: ALSO_OUT_OF_RANGE,
+            name: "Public Holidays".into(),
+            group: PUBLIC_GROUP.into(),
+            origin: Origin { account, id: remote.into(), ..Default::default() },
+            ..Default::default()
+        });
+    }
+    // (Zoe's deletion, whose damaged copy names Ada's stale number under Ada's account.)
+    let base = |account: Id, id: &str| Event {
+        calendar: ALSO_OUT_OF_RANGE,
+        origin: Origin { account, id: id.into(), ..Default::default() },
+        ..Default::default()
+    };
+    mb.event_changes.push(EventChange {
+        account: 8,
+        kind: EventChangeKind::Delete,
+        event: 900,
+        remote: "ev-x".into(),
+        base: Some(Box::new(base(1, "ev-x"))),
+        ..Default::default()
+    });
+    mb.event_checks.push(EventCheck {
+        account: 8,
+        kind: EventChangeKind::Delete,
+        event: 901,
+        remote: "ev-y".into(),
+        base: Some(Box::new(base(1, "ev-y"))),
+        ..Default::default()
+    });
+    // (Ada's own response, naming the doomed number without an owner: the queue says whose it
+    // is, and it goes with the mirror.)
+    mb.event_changes.push(EventChange {
+        account: 1,
+        kind: EventChangeKind::Delete,
+        event: 902,
+        remote: "ev-z".into(),
+        base: Some(Box::new(base(0, "ev-z"))),
+        ..Default::default()
+    });
+    mb.repair();
+    assert!(mb.calendars.iter().all(|c| c.origin.id != "pf-holidays"), "the stale mirror went");
+    assert!(mb.event_changes.iter().any(|c| c.event == 900), "Zoe's deletion stands: the damaged copy names Ada's account, not hers");
+    assert!(mb.event_checks.iter().any(|c| c.event == 901), "and so does her check");
+    assert!(mb.event_changes.iter().all(|c| c.event != 902), "Ada's own answer goes with her mirror");
+}
+
+/// The zero-number purge likewise: a queued write whose saved copy names 0 under an account the
+/// repair is about to empty is somebody else's record while its owner stands — an identified
+/// mirror's records still go with it, and so does a copy naming no owner (#1270 review round 29).
+#[test]
+fn a_saved_copy_naming_a_going_account_under_zero_stands_for_its_own() {
+    use crate::remote::{EventChange, EventCheck};
+    let mut mb = Mailbox::default();
+    mb.accounts.push(Account { id: 7, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    mb.accounts.push(Account { id: 8, email: "zoe@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    mb.calendars.push(Calendar {
+        id: 0,
+        name: "Public Holidays".into(),
+        group: PUBLIC_GROUP.into(),
+        origin: Origin { account: 7, id: "pf-zero".into(), ..Default::default() },
+        ..Default::default()
+    });
+    let event =
+        mb.add_event(Event { calendar: 0, origin: Origin { account: 7, id: "ev-1".into(), ..Default::default() }, ..Default::default() }).unwrap();
+    // (Zoe's deletion under 0, its damaged copy naming Ada's account.)
+    mb.event_changes.push(EventChange {
+        account: 8,
+        event: 777,
+        base: Some(Box::new(Event {
+            id: 777,
+            calendar: 0,
+            origin: Origin { account: 7, id: "ev-x".into(), ..Default::default() },
+            ..Default::default()
+        })),
+        ..Default::default()
+    });
+    mb.event_checks.push(EventCheck {
+        account: 8,
+        event: 778,
+        base: Some(Box::new(Event {
+            id: 778,
+            calendar: 0,
+            origin: Origin { account: 7, id: "ev-y".into(), ..Default::default() },
+            ..Default::default()
+        })),
+        ..Default::default()
+    });
+    // (Ada's own, ownerless: the queue names her, and she is going.)
+    mb.event_changes.push(EventChange {
+        account: 7,
+        event: 779,
+        base: Some(Box::new(Event { id: 779, calendar: 0, ..Default::default() })),
+        ..Default::default()
+    });
+    mb.repair();
+    assert!(mb.event(event).is_none(), "Ada's cached zero-number appointment goes");
+    assert!(mb.event_changes.iter().all(|c| c.event != 779), "and her own queued response with it");
+    assert!(mb.event_changes.iter().any(|c| c.event == 777), "Zoe's deletion stands: the copy names Ada, and Ada is not Zoe");
+    assert!(mb.event_checks.iter().any(|c| c.event == 778), "and so does her check");
+}
+
+/// A rekeyed mirror appointment can take the local id of the absent ordinary one a deletion
+/// still waits for, and carry the very server name of it. For a deletion that is no longer
+/// enough: the live event must also name the account the repair leaves the deletion under, or
+/// the saved base decides — and the ordinary base sends the deletion along with its account's
+/// new number instead of leaving it at the abandoned one (#1270 review round 29).
+#[test]
+fn a_rekeyed_mirror_event_does_not_hide_a_deletion_under_another_account() {
+    use crate::remote::{EventChange, EventChangeKind};
+    use crate::{PublicFolder, PublicFolderKind};
+    let mut mb = Mailbox::default();
+    mb.accounts.push(Account { id: OUT_OF_RANGE, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    let mut bob = Account { id: 2, email: "bob@example.org".into(), kind: AccountKind::Exchange, ..Default::default() };
+    bob.opened_public.push(PublicFolder { id: "pf-x".into(), name: "Shared".into(), kind: PublicFolderKind::Calendar });
+    mb.accounts.push(bob);
+    mb.calendars.push(Calendar {
+        id: 46,
+        name: "Work".into(),
+        origin: Origin { account: OUT_OF_RANGE, id: "cal-1".into(), ..Default::default() },
+        ..Default::default()
+    });
+    mb.calendars.push(Calendar {
+        id: 47,
+        name: "Public X".into(),
+        group: PUBLIC_GROUP.into(),
+        origin: Origin { account: 2, id: "pf-x".into(), ..Default::default() },
+        ..Default::default()
+    });
+    // (The rekeyed: Ada's ordinary appointment is gone from here; the event standing under its
+    // id is Bob's mirror row, saved under the same server name.)
+    mb.events.insert(
+        90,
+        std::sync::Arc::new(Event {
+            id: 90,
+            calendar: 47,
+            origin: Origin { account: 2, id: "e-1".into(), ..Default::default() },
+            ..Default::default()
+        }),
+    );
+    mb.event_changes.push(EventChange {
+        account: OUT_OF_RANGE,
+        kind: EventChangeKind::Delete,
+        event: 90,
+        remote: "e-1".into(),
+        base: Some(Box::new(Event {
+            calendar: 46,
+            origin: Origin { account: OUT_OF_RANGE, id: "e-1".into(), ..Default::default() },
+            ..Default::default()
+        })),
+        ..Default::default()
+    });
+    mb.repair();
+    let fresh = mb.accounts.iter().find(|a| a.email == "ada@example.org").expect("Ada stands").id;
+    assert_ne!(fresh, OUT_OF_RANGE, "Ada's account was renumbered");
+    let change = mb.event_changes.iter().find(|c| c.event == 90).expect("the deletion waits on");
+    assert_eq!(
+        change.account, fresh,
+        "the deletion follows Ada's new number: Bob's rekeyed row under the absent one's id doesn't hide its ordinary base"
+    );
+    assert!(mb.event(90).is_some(), "and Bob's picked mirror keeps its appointment");
+}
+
+/// A move's Create dropped by repair takes its source's Delete with it, as the queue-cap
+/// cleanup does: the deletion alone would empty the server of a contact nothing creates again.
+/// A move whose Create stands waits on, untouched, and its link stands with it (#1270 review
+/// round 29).
+#[test]
+fn a_dropped_move_create_takes_its_source_deletion() {
+    use crate::contact_sync::{ContactChange, ContactChangeKind, ContactFolder, FolderOwner};
+    use crate::{PublicFolder, PublicFolderKind};
+    let mut mb = Mailbox::default();
+    let mut ada = Account { id: 7, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() };
+    ada.opened_public.push(PublicFolder { id: "pf-book".into(), name: "Team".into(), kind: PublicFolderKind::Contacts });
+    mb.accounts.push(ada);
+    // (The picked public row saved first under 50; the ordinary destination book shares the
+    // number and the account — repair swaps the ordinary row in and marks the number held.)
+    mb.contact_folders.push(ContactFolder { id: 50, account: 7, remote: "pf-book".into(), owner: FolderOwner::Public, ..Default::default() });
+    mb.contact_folders.push(ContactFolder {
+        id: 50,
+        account: 7,
+        remote: "books/oneself".into(),
+        owner: FolderOwner::Own,
+        writable: true,
+        ..Default::default()
+    });
+    mb.contact_folders.push(ContactFolder {
+        id: 40,
+        account: 7,
+        remote: "books/other".into(),
+        owner: FolderOwner::Own,
+        writable: true,
+        ..Default::default()
+    });
+    // (The move into the shared number: the source is gone from here and its deletion waits;
+    // the destination copy carries the link.)
+    let dest = mb.add_contact(Contact {
+        folder: 50,
+        origin: Origin { account: 7, id: "c-d".into(), ..Default::default() },
+        moved_from: 60,
+        ..Default::default()
+    });
+    mb.contact_changes.push(ContactChange {
+        account: 7,
+        kind: ContactChangeKind::Delete,
+        contact: 60,
+        folder: 40,
+        remote: "c-s".into(),
+        base: Some(Box::new(Contact { folder: 40, origin: Origin { account: 7, id: "c-s".into(), ..Default::default() }, ..Default::default() })),
+        ..Default::default()
+    });
+    mb.contact_changes.push(ContactChange { account: 7, kind: ContactChangeKind::Create, contact: dest, folder: 50, ..Default::default() });
+    // (An ordinary move waiting whole: both changes stand, and the link stands with them.)
+    let dest2 = mb.add_contact(Contact {
+        folder: 40,
+        origin: Origin { account: 7, id: "c-e".into(), ..Default::default() },
+        moved_from: 61,
+        ..Default::default()
+    });
+    mb.contact_changes.push(ContactChange {
+        account: 7,
+        kind: ContactChangeKind::Delete,
+        contact: 61,
+        folder: 40,
+        remote: "c-t".into(),
+        base: Some(Box::new(Contact { folder: 40, origin: Origin { account: 7, id: "c-t".into(), ..Default::default() }, ..Default::default() })),
+        ..Default::default()
+    });
+    mb.contact_changes.push(ContactChange { account: 7, kind: ContactChangeKind::Create, contact: dest2, folder: 40, ..Default::default() });
+    mb.repair();
+    assert!(
+        mb.contact_changes.iter().all(|c| !(c.kind == ContactChangeKind::Create && c.contact == dest)),
+        "the destination Create over the held number couldn't be sent and went: {:?}",
+        mb.contact_changes.iter().map(|c| (c.kind, c.contact)).collect::<Vec<_>>()
+    );
+    assert!(
+        mb.contact_changes.iter().all(|c| !(c.kind == ContactChangeKind::Delete && c.contact == 60)),
+        "its source deletion goes with it, never sent alone"
+    );
+    assert_eq!(mb.contact(dest).expect("the moved contact stands").moved_from, 0, "and the link that waited on the deletion is retired with it");
+    assert_eq!(
+        mb.contact_changes.iter().filter(|c| c.contact == 61 || c.contact == dest2).count(),
+        2,
+        "the ordinary move waits whole: both its changes stand"
+    );
+    assert_eq!(mb.contact(dest2).expect("its contact stands").moved_from, 61, "and its link stands with it");
+}

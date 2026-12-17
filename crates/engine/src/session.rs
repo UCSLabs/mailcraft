@@ -1578,6 +1578,12 @@ pub struct Session {
     /// post-run guard can refuse (an account removal, `cmd::account`) puts them aside here too,
     /// by the same rule.
     pub(crate) public_aside: Option<std::collections::HashMap<Id, crate::cmd::public_folders::Listing>>,
+    /// Counts the browses of the public folders this session asked for: every browse gets its
+    /// own number for its whole life, and a listing settles only the browse numbered on the
+    /// request it answers — so the late answer to one mailbox's browse can't settle another's,
+    /// even after a switch to a mailbox whose account reads the same settings (#1270 review
+    /// round 29). Never saved.
+    pub(crate) browse_seq: u64,
     pub(crate) history: Vec<Undo>,
     pub(crate) redo: Vec<Undo>,
     /// Counts every change to the steps to undo and redo ([`Session::undo_steps_moved`]).
@@ -1938,6 +1944,7 @@ impl Session {
             auto_replies: Default::default(),
             public_folders: Default::default(),
             public_aside: None,
+            browse_seq: 0,
             history: Vec::new(),
             redo: Vec::new(),
             steps_moved: 0,

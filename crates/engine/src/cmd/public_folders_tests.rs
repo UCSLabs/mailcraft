@@ -87,6 +87,13 @@ fn result(account: u64, browsed: Option<Vec<PublicFolder>>, public: bool) -> Ews
     }
 }
 
+/// Takes in a browse answer the way a run's comes in: the listing rides with the number of the
+/// browse the session is waiting for (#1270 review round 29).
+fn apply_browse(s: &mut Session, mut browse: EwsDirectoryResult) {
+    browse.public_browse_token = s.public_folders.get(&browse.account).map_or(0, |listing| listing.browse_token);
+    crate::cmd::ews_directory::apply_ews_directory(s, &browse).unwrap();
+}
+
 /// A run's answer with one appointment downloaded onto the account's own calendar, beside a
 /// browse that hasn't come: what a refused undo of the account's addition reaches (#1270 review).
 fn appointment_run(account: u64) -> EwsDirectoryResult {
@@ -123,7 +130,7 @@ fn a_listing_is_asked_for_by_the_next_run_and_answered_when_it_comes() {
     // A run that wasn't asked for it (started before) leaves the asking as it was.
     crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, None, false)).unwrap();
     assert_eq!(s.run("publicFolders.listed", &json!({"account": account})).unwrap()["pending"], true);
-    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(listing()), false)).unwrap();
+    apply_browse(&mut s, result(account, Some(listing()), false));
     let listed = s.run("publicFolders.listed", &json!({"account": account})).unwrap();
     assert_eq!(listed["pending"], false);
     assert_eq!(listed["folders"][0], json!({"id": "pf-holidays", "name": "Team / Holidays", "kind": "calendar", "open": false}));
@@ -134,6 +141,46 @@ fn a_listing_is_asked_for_by_the_next_run_and_answered_when_it_comes() {
     assert!(!serde_json::to_string(&s.mailbox).unwrap().contains("pf-holidays"));
 }
 
+/// A browse's listing settles the browse whose number it carries, and no other: an answer that
+/// belongs to an earlier browse — another mailbox's, or one's own before a second asking — is a
+/// stranger's word, while the browse keeps waiting (#1270 review round 29).
+#[test]
+fn a_browse_answer_only_settles_the_browse_it_carries_the_number_of() {
+    let (mut s, account) = session();
+    s.run("publicFolders.list", &json!({"account": account})).unwrap();
+    let request = crate::cmd::ews_directory::ews_directory_request(&s, account, Some(1), Some(2), Part::Whole, false).unwrap();
+    assert!(request.browse_public && request.browse_token != 0, "the run carries the browse's number: {:?}", request.browse_token);
+    // A call that finds the browse on its way joins that browse: the same number on the next run.
+    s.run("publicFolders.list", &json!({"account": account})).unwrap();
+    let joined = crate::cmd::ews_directory::ews_directory_request(&s, account, Some(1), Some(2), Part::Whole, false).unwrap();
+    assert_eq!(joined.browse_token, request.browse_token, "the second call joins the browse on its way");
+    // An answer bearing another browse's number passes by: the browse waits, and nothing of
+    // that listing shows.
+    let mut stranger = result(account, Some(listing()), false);
+    stranger.public_browse_token = request.browse_token + 1;
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &stranger).unwrap();
+    let waiting = s.run("publicFolders.listed", &json!({"account": account})).unwrap();
+    assert_eq!((waiting["pending"].clone(), waiting["listed"].clone()), (json!(true), json!(false)), "a stranger's listing is not taken in");
+    // The browse's own number settles it.
+    let mut own = result(account, Some(listing()), false);
+    own.public_browse_token = request.browse_token;
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &own).unwrap();
+    let listed = s.run("publicFolders.listed", &json!({"account": account})).unwrap();
+    assert_eq!((listed["pending"].clone(), listed["listed"].clone()), (json!(false), json!(true)));
+    // A second browse takes a new number, and an echo of the first answer settles nothing of it.
+    s.run("publicFolders.list", &json!({"account": account})).unwrap();
+    let second = crate::cmd::ews_directory::ews_directory_request(&s, account, Some(1), Some(2), Part::Whole, false).unwrap();
+    assert_ne!(second.browse_token, request.browse_token, "every browse its own number");
+    let mut echo = result(account, Some(listing()), false);
+    echo.public_browse_token = request.browse_token;
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &echo).unwrap();
+    assert_eq!(
+        s.run("publicFolders.listed", &json!({"account": account})).unwrap()["pending"],
+        true,
+        "the first browse's answer is not the second's"
+    );
+}
+
 #[test]
 fn a_listing_that_couldnt_be_made_says_so() {
     let (mut s, account) = session();
@@ -141,7 +188,7 @@ fn a_listing_that_couldnt_be_made_says_so() {
     let mut failed = result(account, None, false);
     failed.public_browsed = true;
     failed.errors.push("Couldn't list the public folders".into());
-    crate::cmd::ews_directory::apply_ews_directory(&mut s, &failed).unwrap();
+    apply_browse(&mut s, failed);
     let listed = s.run("publicFolders.listed", &json!({"account": account})).unwrap();
     assert_eq!((listed["pending"].clone(), listed["failed"].clone(), listed["listed"].clone()), (json!(false), json!(true), json!(false)));
 }
@@ -150,7 +197,7 @@ fn a_listing_that_couldnt_be_made_says_so() {
 fn a_public_calendar_and_book_picked_are_read_shown_read_only_and_removed_whole() {
     let (mut s, account) = session();
     s.run("publicFolders.list", &json!({"account": account})).unwrap();
-    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(listing()), false)).unwrap();
+    apply_browse(&mut s, result(account, Some(listing()), false));
     // Only a folder of the listing can be picked.
     assert!(s.run("publicFolders.open", &json!({"account": account, "id": "pf-elsewhere"})).is_err());
     let opened = s.run("publicFolders.open", &json!({"account": account, "id": "pf-holidays"})).unwrap();
@@ -196,7 +243,7 @@ fn a_public_calendar_and_book_picked_are_read_shown_read_only_and_removed_whole(
 fn a_read_of_the_calendar_alone_takes_the_public_calendars_and_no_listing() {
     let (mut s, account) = session();
     s.run("publicFolders.list", &json!({"account": account})).unwrap();
-    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(listing()), false)).unwrap();
+    apply_browse(&mut s, result(account, Some(listing()), false));
     s.run("publicFolders.open", &json!({"account": account, "id": "pf-holidays"})).unwrap();
     s.run("publicFolders.open", &json!({"account": account, "id": "pf-phones"})).unwrap();
     s.run("publicFolders.list", &json!({"account": account})).unwrap();
@@ -254,7 +301,7 @@ fn an_account_keeps_only_public_folders_that_can_be() {
 fn a_pick_the_load_clamp_drops_takes_its_cached_book_contacts_and_calendar_with_it() {
     let (mut s, account) = session();
     s.run("publicFolders.list", &json!({"account": account})).unwrap();
-    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(listing()), false)).unwrap();
+    apply_browse(&mut s, result(account, Some(listing()), false));
     s.run("publicFolders.open", &json!({"account": account, "id": "pf-phones"})).unwrap();
     s.run("publicFolders.open", &json!({"account": account, "id": "pf-holidays"})).unwrap();
     crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, None, true)).unwrap();
@@ -466,7 +513,7 @@ fn undoing_a_close_leaves_the_account_at_its_folder_cap() {
     use mailcraft_model::contact_sync::{ContactFolder, MAX_CONTACT_FOLDERS};
     let (mut s, account) = session();
     s.run("publicFolders.list", &json!({"account": account})).unwrap();
-    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(listing()), false)).unwrap();
+    apply_browse(&mut s, result(account, Some(listing()), false));
     s.run("publicFolders.open", &json!({"account": account, "id": "pf-phones"})).unwrap();
     crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, None, true)).unwrap();
     let contact = s.mailbox.contacts.values().find(|c| c.origin.account == account && c.origin.id == "c-1").unwrap().id;
@@ -508,7 +555,7 @@ fn a_later_undo_does_not_bring_back_a_contact_of_a_book_that_waits_for_room() {
     use mailcraft_model::contact_sync::{ContactFolder, MAX_CONTACT_FOLDERS};
     let (mut s, account) = session();
     s.run("publicFolders.list", &json!({"account": account})).unwrap();
-    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(listing()), false)).unwrap();
+    apply_browse(&mut s, result(account, Some(listing()), false));
     s.run("publicFolders.open", &json!({"account": account, "id": "pf-phones"})).unwrap();
     crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, None, true)).unwrap();
     let contact = s.mailbox.contacts.values().find(|c| c.origin.account == account && c.origin.id == "c-1").unwrap().id;
@@ -609,7 +656,7 @@ fn a_listing_row_of_another_kind_does_not_borrow_the_pick_of_the_same_id() {
     s.mailbox.account_mut(account).unwrap().opened_public =
         vec![PublicFolder { id: "pf-turn".into(), name: "Room".into(), kind: PublicFolderKind::Calendar }];
     let turned = result(account, Some(vec![PublicFolder { id: "pf-turn".into(), name: "Room".into(), kind: PublicFolderKind::Contacts }]), false);
-    crate::cmd::ews_directory::apply_ews_directory(&mut s, &turned).unwrap();
+    apply_browse(&mut s, turned);
     let listed = s.run("publicFolders.listed", &json!({"account": account})).unwrap();
     let rows = listed["folders"].as_array().unwrap();
     assert_eq!(rows.len(), 1, "the listing shows the folder as the server names it today");
@@ -632,7 +679,7 @@ fn a_public_book_for_an_account_whose_folders_are_full_is_refused_and_nothing_is
     use mailcraft_model::contact_sync::{ContactFolder, MAX_CONTACT_FOLDERS};
     let (mut s, account) = session();
     s.run("publicFolders.list", &json!({"account": account})).unwrap();
-    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(listing()), false)).unwrap();
+    apply_browse(&mut s, result(account, Some(listing()), false));
     s.run("publicFolders.open", &json!({"account": account, "id": "pf-phones"})).unwrap();
     let own = s.mailbox.contact_folders.iter().filter(|f| f.account == account).count();
     s.mailbox.contact_folders.extend((own..MAX_CONTACT_FOLDERS).map(|n| ContactFolder {
@@ -741,7 +788,7 @@ fn a_public_calendar_is_read_months_back_and_a_year_ahead_with_the_stretch_on_sc
     let request = crate::cmd::ews_directory::ews_directory_request(&s, account, Some(now), Some(now + DAY), Part::Whole, false).unwrap();
     assert_eq!((request.public_from, request.public_to), (0, 0));
     s.run("publicFolders.list", &json!({"account": account})).unwrap();
-    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(listing()), false)).unwrap();
+    apply_browse(&mut s, result(account, Some(listing()), false));
     s.run("publicFolders.open", &json!({"account": account, "id": "pf-holidays"})).unwrap();
     let request = crate::cmd::ews_directory::ews_directory_request(&s, account, Some(now), Some(now + DAY), Part::Whole, false).unwrap();
     assert!(request.public_from < request.from && request.public_to > request.to, "{request:?}");
@@ -775,7 +822,7 @@ fn result_of(account: u64, email: &str, browsed: Option<Vec<PublicFolder>>) -> E
 fn a_folder_closed_while_a_run_was_on_its_way_does_not_come_back_with_it() {
     let (mut s, account) = session();
     s.run("publicFolders.list", &json!({"account": account})).unwrap();
-    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(listing()), false)).unwrap();
+    apply_browse(&mut s, result(account, Some(listing()), false));
     s.run("publicFolders.open", &json!({"account": account, "id": "pf-holidays"})).unwrap();
     s.run("publicFolders.open", &json!({"account": account, "id": "pf-phones"})).unwrap();
     // The owner closes both while the run is already on its way.
@@ -806,10 +853,10 @@ fn a_question_names_the_folder_of_the_account_the_command_acts_on() {
         .as_u64()
         .unwrap();
     s.run("publicFolders.list", &json!({"account": a})).unwrap();
-    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(a, Some(listing()), false)).unwrap();
+    apply_browse(&mut s, result(a, Some(listing()), false));
     s.run("publicFolders.list", &json!({"account": b})).unwrap();
     let staff = vec![PublicFolder { id: "pf-holidays".into(), name: "Staff list".into(), kind: PublicFolderKind::Calendar }];
-    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result_of(b, "ben@example.org", Some(staff))).unwrap();
+    apply_browse(&mut s, result_of(b, "ben@example.org", Some(staff)));
     assert_eq!(
         crate::cmd::public_folders::described(&s, "publicFolders.open", &json!({"id": "pf-holidays"})),
         "the calendar \"Team / Holidays\" of ada@example.org"
@@ -837,7 +884,7 @@ fn a_public_calendar_asks_for_its_series_across_its_own_wider_range() {
     let (mut s, account) = session();
     s.clock.now = Some(now);
     s.run("publicFolders.list", &json!({"account": account})).unwrap();
-    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(listing()), false)).unwrap();
+    apply_browse(&mut s, result(account, Some(listing()), false));
     s.run("publicFolders.open", &json!({"account": account, "id": "pf-holidays"})).unwrap();
     // A series with its one and only day 200 days ahead: outside the day on screen, inside the
     // wide stretch a Send/Receive reads the public calendar for.
@@ -907,11 +954,58 @@ fn rows_of_one_server_calendar_carry_their_series_into_its_ask() {
     assert_eq!(public[0].series, vec!["s-c".to_string()], "and only the mirror's own series ride its ask");
 }
 
+/// Two rows of one server calendar, and the first row holds as many series as the host names in
+/// one probe: the second row's series, from an event that stands before every event of the
+/// first, takes the first place of the shared ask — appended behind a filled first row, the
+/// host's cap would never look at it, deleted or not (#1270 review round 29).
+#[test]
+fn an_early_series_from_a_second_row_outranks_the_list_a_first_row_filled() {
+    let now = 1_765_000_000;
+    let (mut s, account) = session();
+    s.clock.now = Some(now);
+    for calendar in [411u64, 412] {
+        s.mailbox.calendars.push(Calendar {
+            id: calendar,
+            name: format!("Twin {calendar}"),
+            origin: Origin { account, id: "dup".into(), ..Default::default() },
+            ..Default::default()
+        });
+    }
+    let mut recurring = |calendar: u64, id: String| {
+        s.mailbox
+            .add_event(mailcraft_model::Event {
+                calendar,
+                origin: Origin { account, id, ..Default::default() },
+                start: mailcraft_time::DateTime::from_timestamp(now, 0),
+                end: mailcraft_time::DateTime::from_timestamp(now + 3_600, 0),
+                recurrence: Some(mailcraft_model::Recurrence { freq: mailcraft_model::Freq::Daily, count: Some(1), ..Default::default() }),
+                ..Default::default()
+            })
+            .unwrap();
+    };
+    // The second row's series first: its local event id is the smaller one.
+    recurring(412, "s-early".into());
+    // Then the first row with two hundred series — as many as the host names in one probe.
+    for n in 0..200 {
+        recurring(411, format!("s-{n:03}"));
+    }
+    let asks = s.calendar_asks(account, true, None);
+    let ordinary: Vec<_> = asks.iter().filter(|a| a.calendar == "dup" && a.group.is_empty()).collect();
+    assert_eq!(ordinary.len(), 1, "{asks:?}");
+    assert_eq!(ordinary[0].series.len(), 201);
+    assert_eq!(
+        ordinary[0].series.first().map(String::as_str),
+        Some("s-early"),
+        "the earlier event's series holds the first probe slot: {:?}",
+        ordinary[0].series
+    );
+}
+
 #[test]
 fn public_events_are_left_out_while_no_calendar_records_their_public_folder() {
     let (mut s, account) = session();
     s.run("publicFolders.list", &json!({"account": account})).unwrap();
-    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(listing()), false)).unwrap();
+    apply_browse(&mut s, result(account, Some(listing()), false));
     s.run("publicFolders.open", &json!({"account": account, "id": "pf-holidays"})).unwrap();
     // (A run whose list of calendars names no main one is no whole of the account's own and
     // removes nothing — but the read-only public descriptors on it stand: the owner picked
@@ -938,7 +1032,7 @@ fn public_events_are_left_out_while_no_calendar_records_their_public_folder() {
 fn shown_public_folders_and_their_data_goes_when_the_exchange_server_changes() {
     let (mut s, account) = session();
     s.run("publicFolders.list", &json!({"account": account})).unwrap();
-    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(listing()), false)).unwrap();
+    apply_browse(&mut s, result(account, Some(listing()), false));
     s.run("publicFolders.open", &json!({"account": account, "id": "pf-holidays"})).unwrap();
     s.run("publicFolders.open", &json!({"account": account, "id": "pf-phones"})).unwrap();
     crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, None, true)).unwrap();
@@ -957,7 +1051,7 @@ fn shown_public_folders_and_their_data_goes_when_the_exchange_server_changes() {
     assert!(s.mailbox.contacts.values().all(|c| c.display_name != "Front desk"));
     // (An unchanged account keeps what is shown: the same settings edited back change nothing.)
     s.run("publicFolders.list", &json!({"account": account})).unwrap();
-    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(listing()), false)).unwrap();
+    apply_browse(&mut s, result(account, Some(listing()), false));
     s.run("publicFolders.open", &json!({"account": account, "id": "pf-holidays"})).unwrap();
     s.run("account.edit", &json!({"id": account, "displayName": "Ada L."})).unwrap();
     assert_eq!(s.mailbox.account(account).unwrap().opened_public.len(), 1);
@@ -967,7 +1061,7 @@ fn shown_public_folders_and_their_data_goes_when_the_exchange_server_changes() {
 fn changing_the_address_is_a_server_change_when_the_sign_in_is_the_address() {
     let (mut s, account) = session();
     s.run("publicFolders.list", &json!({"account": account})).unwrap();
-    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(listing()), false)).unwrap();
+    apply_browse(&mut s, result(account, Some(listing()), false));
     s.run("publicFolders.open", &json!({"account": account, "id": "pf-holidays"})).unwrap();
     // (The server names no user name, so the address is the sign-in: changing it signs in
     // somewhere else in the owner's name (#1365 review).)
@@ -988,7 +1082,7 @@ fn changing_the_address_is_a_server_change_when_the_sign_in_is_the_address() {
     for book in &mut again.contacts {
         book.email = "ada.two@example.org".into();
     }
-    crate::cmd::ews_directory::apply_ews_directory(&mut s, &again).unwrap();
+    apply_browse(&mut s, again);
     s.run("publicFolders.open", &json!({"account": account, "id": "pf-holidays"})).unwrap();
     s.run("account.edit", &json!({"id": account, "email": "ada.three@example.org"})).unwrap();
     assert_eq!(s.mailbox.account(account).unwrap().opened_public.len(), 1);
@@ -998,7 +1092,7 @@ fn changing_the_address_is_a_server_change_when_the_sign_in_is_the_address() {
 fn an_answer_over_the_old_server_is_worthless_although_the_new_one_lists_the_same_folder() {
     let (mut s, account) = session();
     s.run("publicFolders.list", &json!({"account": account})).unwrap();
-    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(listing()), false)).unwrap();
+    apply_browse(&mut s, result(account, Some(listing()), false));
     let params = json!({"account": account, "id": "pf-holidays"});
     let what = crate::agent::describe(&s, "publicFolders.open", &params);
     let shown = crate::agent::bind::Shown::new(&s, "publicFolders.open", &params, &what).unwrap();
@@ -1007,7 +1101,7 @@ fn an_answer_over_the_old_server_is_worthless_although_the_new_one_lists_the_sam
     // kind — behind it stands another folder than the one the owner was shown (#1270 review).)
     s.run("account.edit", &json!({"id": account, "ews": {"url": "https://backup.example.org/EWS/Exchange.asmx"}})).unwrap();
     s.run("publicFolders.list", &json!({"account": account})).unwrap();
-    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(listing()), false)).unwrap();
+    apply_browse(&mut s, result(account, Some(listing()), false));
     let refused = shown.check(&s, "publicFolders.open", &params).err().unwrap();
     assert!(refused.contains("has changed"), "{refused}");
 }
@@ -1019,13 +1113,13 @@ fn a_cut_public_listing_says_it_did_not_reach_every_folder() {
     // (A tree too wide for one walk: the listing is honest about the folders it left.)
     let mut cut = result(account, Some(listing()), false);
     cut.public_partial = true;
-    crate::cmd::ews_directory::apply_ews_directory(&mut s, &cut).unwrap();
+    apply_browse(&mut s, cut);
     let listed = s.run("publicFolders.listed", &json!({"account": account})).unwrap();
     assert_eq!(listed["truncated"], true);
     assert_eq!(listed["listed"], true);
     // (A walk that gets through takes the notice back.)
     s.run("publicFolders.list", &json!({"account": account})).unwrap();
-    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(listing()), false)).unwrap();
+    apply_browse(&mut s, result(account, Some(listing()), false));
     assert_eq!(s.run("publicFolders.listed", &json!({"account": account})).unwrap()["truncated"], false);
 }
 
@@ -1034,7 +1128,7 @@ fn the_same_sign_in_spelled_otherwise_keeps_the_public_folders() {
     let (mut s, account) = session();
     // (Address sign-in: no user name, the account's address signs in.)
     s.run("publicFolders.list", &json!({"account": account})).unwrap();
-    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(listing()), false)).unwrap();
+    apply_browse(&mut s, result(account, Some(listing()), false));
     s.run("publicFolders.open", &json!({"account": account, "id": "pf-holidays"})).unwrap();
     // (The server takes its sign-in however it is spelled, and a user name filled in with the
     // account's own address is the address sign-in (#1270 review).)
@@ -1050,7 +1144,7 @@ fn the_same_sign_in_spelled_otherwise_keeps_the_public_folders() {
     s.run("publicFolders.list", &json!({"account": account})).unwrap();
     let mut listed_run = result(account, Some(listing()), false);
     listed_run.username = "EXAMPLE\\ada".into();
-    crate::cmd::ews_directory::apply_ews_directory(&mut s, &listed_run).unwrap();
+    apply_browse(&mut s, listed_run);
     s.run("publicFolders.open", &json!({"account": account, "id": "pf-holidays"})).unwrap();
     // (A case-only change of the named sign-in is nobody's new sign-in.)
     s.run("account.edit", &json!({"id": account, "ews": {"url": "https://exchange.example.org/EWS/Exchange.asmx", "username": "example\\ADA"}}))
@@ -1073,7 +1167,7 @@ fn a_case_only_change_beyond_ascii_keeps_the_public_folders() {
     s.run("publicFolders.list", &json!({"account": account})).unwrap();
     let mut listed = result(account, Some(listing()), false);
     listed.username = "EXAMPLE\\Élodie".into();
-    crate::cmd::ews_directory::apply_ews_directory(&mut s, &listed).unwrap();
+    apply_browse(&mut s, listed);
     s.run("publicFolders.open", &json!({"account": account, "id": "pf-holidays"})).unwrap();
     // (The very same name, spelled with the lower-case letter the guard folds to.)
     s.run("account.edit", &json!({"id": account, "ews": ews("example\\élodie")})).unwrap();
@@ -1090,7 +1184,7 @@ fn undoing_the_server_edit_forgets_the_other_server_s_public_folders() {
     let (mut s, account) = session();
     s.run("account.edit", &json!({"id": account, "ews": {"url": "https://other.example.org/EWS/Exchange.asmx", "username": ""}})).unwrap();
     s.run("publicFolders.list", &json!({"account": account})).unwrap();
-    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(listing()), false)).unwrap();
+    apply_browse(&mut s, result(account, Some(listing()), false));
     // (The folders are shown without a step of their own and their items read after: the undo
     // then crosses the server change with the data really in the mailbox — a run's answer for a
     // folder nobody shows is dropped, and its absence would prove nothing (#1270 review).)
@@ -1114,7 +1208,7 @@ fn undoing_the_server_edit_forgets_the_other_server_s_public_folders() {
 fn undoing_the_open_forgets_what_a_run_brought_of_the_folder() {
     let (mut s, account) = session();
     s.run("publicFolders.list", &json!({"account": account})).unwrap();
-    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(listing()), false)).unwrap();
+    apply_browse(&mut s, result(account, Some(listing()), false));
     s.run("publicFolders.open", &json!({"account": account, "id": "pf-phones"})).unwrap();
     // (The run comes between the open and the undo: its contacts are in the mailbox outside any
     // undo step, and an undone open must not leave them under a folder nobody shows.)
@@ -1179,7 +1273,7 @@ fn an_own_calendar_of_the_same_id_as_a_listed_public_folder_survives_the_undo() 
     });
     s.run("account.edit", &json!({"id": account, "ews": {"url": "https://other.example.org/EWS/Exchange.asmx", "username": ""}})).unwrap();
     s.run("publicFolders.list", &json!({"account": account})).unwrap();
-    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(listing()), false)).unwrap();
+    apply_browse(&mut s, result(account, Some(listing()), false));
     s.run("edit.undo", &json!({})).unwrap();
     assert!(s.mailbox.calendars.iter().any(|c| c.id == id && c.group == "My Calendars"));
 }
@@ -1246,6 +1340,14 @@ fn a_refused_public_descriptor_keeps_the_own_calendar_from_the_removal_sweep() {
         visible: true,
         origin: Origin { account, id: "pf-holidays".into(), ..Default::default() },
         ..Default::default()
+    });
+    // (The folder is picked: the refusal must come from the collision with the cached own
+    // calendar, not from the unpicked-folder check standing in front of it (#1270 review
+    // round 29).)
+    s.mailbox.account_mut(account).unwrap().opened_public.push(PublicFolder {
+        id: "pf-holidays".into(),
+        name: "Team / Holidays".into(),
+        kind: PublicFolderKind::Calendar,
     });
     let event = s
         .mailbox
@@ -1490,7 +1592,7 @@ fn a_user_name_of_only_blanks_signs_in_with_the_address() {
     // signs in, as if the field were empty (#1270 review).)
     s.mailbox.account_mut(account).unwrap().ews.as_mut().unwrap().username = "  ".to_owned();
     s.run("publicFolders.list", &json!({"account": account})).unwrap();
-    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(listing()), false)).unwrap();
+    apply_browse(&mut s, result(account, Some(listing()), false));
     s.run("publicFolders.open", &json!({"account": account, "id": "pf-holidays"})).unwrap();
     s.run("account.edit", &json!({"id": account, "ews": {"url": "https://exchange.example.org/EWS/Exchange.asmx", "username": ""}})).unwrap();
     assert_eq!(s.mailbox.account(account).unwrap().opened_public.len(), 1);
@@ -1507,7 +1609,7 @@ fn a_user_name_of_only_blanks_signs_in_with_the_address() {
 fn an_account_that_is_no_id_is_refused_not_guessed() {
     let (mut s, account) = session();
     s.run("publicFolders.list", &json!({"account": account})).unwrap();
-    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(listing()), false)).unwrap();
+    apply_browse(&mut s, result(account, Some(listing()), false));
     s.run("publicFolders.open", &json!({"account": account, "id": "pf-holidays"})).unwrap();
     // (A value that is present but no id names no account: guessing would act on the first one
     // while another may carry the same folder id (#1365 review).)
@@ -1544,7 +1646,7 @@ fn a_rename_beyond_the_shown_text_is_another_question() {
     // question (#1270 review).)
     let deep = format!("{} / Holidays", "Annual leave planning ".repeat(6));
     let found = vec![PublicFolder { id: "pf-holidays".into(), name: deep, kind: PublicFolderKind::Calendar }];
-    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(found), false)).unwrap();
+    apply_browse(&mut s, result(account, Some(found), false));
     let params = json!({"account": account, "id": "pf-holidays"});
     let what = crate::agent::describe(&s, "publicFolders.open", &params);
     assert!(what.contains("Holidays"), "the leaf name stays in sight: {what}");
@@ -1559,7 +1661,7 @@ fn a_rename_beyond_the_shown_text_is_another_question() {
         name: format!("{} / On call", "Annual leave planning ".repeat(6)),
         kind: PublicFolderKind::Calendar,
     }];
-    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(renamed), false)).unwrap();
+    apply_browse(&mut s, result(account, Some(renamed), false));
     let refused = shown.check(&s, "publicFolders.open", &params).err().unwrap();
     assert!(refused.contains("has changed"), "{refused}");
 }
@@ -1573,14 +1675,14 @@ fn two_long_names_shown_alike_are_still_two_questions() {
     // folder guards the rest.)
     let stem = "Annual leave planning ".repeat(6);
     let found = vec![PublicFolder { id: "pf-holidays".into(), name: format!("Team / {stem}-AAA"), kind: PublicFolderKind::Calendar }];
-    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(found), false)).unwrap();
+    apply_browse(&mut s, result(account, Some(found), false));
     let params = json!({"account": account, "id": "pf-holidays"});
     let what = crate::agent::describe(&s, "publicFolders.open", &params);
     let shown = crate::agent::bind::Shown::new(&s, "publicFolders.open", &params, &what).unwrap();
     assert!(shown.check(&s, "publicFolders.open", &params).is_ok(), "unchanged");
     s.run("publicFolders.list", &json!({"account": account})).unwrap();
     let renamed = vec![PublicFolder { id: "pf-holidays".into(), name: format!("Team / {stem}-BBB"), kind: PublicFolderKind::Calendar }];
-    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(renamed), false)).unwrap();
+    apply_browse(&mut s, result(account, Some(renamed), false));
     let after = crate::agent::describe(&s, "publicFolders.open", &params);
     assert_ne!(after, what, "a name differing only past the head cut shows its tail: two questions, not one");
     let refused = shown.check(&s, "publicFolders.open", &params).err().unwrap();
@@ -1670,7 +1772,7 @@ fn a_refused_undo_keeps_the_asked_for_listing() {
 fn a_refused_removal_keeps_the_public_listing() {
     let (mut s, account) = session();
     s.run("publicFolders.list", &json!({"account": account})).unwrap();
-    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(listing()), false)).unwrap();
+    apply_browse(&mut s, result(account, Some(listing()), false));
     crate::cmd::ews_directory::apply_ews_directory(&mut s, &appointment_run(account)).unwrap();
     let event = downloaded_appointment(&s, account);
     s.owner_changing = vec![event];
@@ -1697,7 +1799,7 @@ fn a_refused_removal_keeps_the_public_listing() {
 fn a_refused_server_edit_keeps_the_public_listing() {
     let (mut s, account) = session();
     s.run("publicFolders.list", &json!({"account": account})).unwrap();
-    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(listing()), false)).unwrap();
+    apply_browse(&mut s, result(account, Some(listing()), false));
     s.run("publicFolders.open", &json!({"account": account, "id": "pf-holidays"})).unwrap();
     crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, None, true)).unwrap();
     // (The owner is changing an appointment of the shown folder: the server-edit cleanup reaches
@@ -1728,7 +1830,7 @@ fn a_refused_server_edit_keeps_the_public_listing() {
 fn undoing_an_unrelated_edit_keeps_an_open_folder_s_data() {
     let (mut s, account) = session();
     s.run("publicFolders.list", &json!({"account": account})).unwrap();
-    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(listing()), false)).unwrap();
+    apply_browse(&mut s, result(account, Some(listing()), false));
     s.run("publicFolders.open", &json!({"account": account, "id": "pf-holidays"})).unwrap();
     s.run("publicFolders.open", &json!({"account": account, "id": "pf-phones"})).unwrap();
     // (An undoable edit, and the first calendar download after its snapshot: the run's calendar
@@ -1755,7 +1857,7 @@ fn undoing_an_unrelated_edit_keeps_an_open_folder_s_data() {
 fn an_undo_before_the_clock_was_set_keeps_the_downloaded_events() {
     let (mut s, account) = session();
     s.run("publicFolders.list", &json!({"account": account})).unwrap();
-    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(listing()), false)).unwrap();
+    apply_browse(&mut s, result(account, Some(listing()), false));
     s.run("publicFolders.open", &json!({"account": account, "id": "pf-holidays"})).unwrap();
     s.run("publicFolders.open", &json!({"account": account, "id": "pf-phones"})).unwrap();
     // (The same, with the clock not yet stamped at the step: the first download brings the zone
@@ -1773,7 +1875,7 @@ fn an_undo_before_the_clock_was_set_keeps_the_downloaded_events() {
 fn the_undo_preview_names_the_contacts_an_undone_open_takes() {
     let (mut s, account) = session();
     s.run("publicFolders.list", &json!({"account": account})).unwrap();
-    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(listing()), false)).unwrap();
+    apply_browse(&mut s, result(account, Some(listing()), false));
     s.run("publicFolders.open", &json!({"account": account, "id": "pf-phones"})).unwrap();
     crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, None, true)).unwrap();
     let contact = s.mailbox.contacts.values().find(|c| c.origin.account == account && c.origin.id == "c-1").unwrap().id;
@@ -1808,7 +1910,7 @@ fn a_padded_folder_id_is_never_shown_nor_asked() {
         PublicFolder { id: " pf-holidays ".into(), name: "Team / Padded".into(), kind: PublicFolderKind::Calendar },
         PublicFolder { id: "pf-holidays".into(), name: "Team / Holidays".into(), kind: PublicFolderKind::Calendar },
     ];
-    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(found), false)).unwrap();
+    apply_browse(&mut s, result(account, Some(found), false));
     let shown = s.public_folders[&account].folders.clone().unwrap_or_default();
     assert_eq!(shown.iter().map(|f| f.id.as_str()).collect::<Vec<_>>(), ["pf-holidays"], "only an id the storage keeps unchanged is shown");
     // (A folder the listing left out is still a folder the tree holds: the listing says it isn't
@@ -1825,7 +1927,7 @@ fn a_padded_folder_id_is_never_shown_nor_asked() {
 fn the_undo_preview_keeps_the_events_that_came_before_the_clock_was_set() {
     let (mut s, account) = session();
     s.run("publicFolders.list", &json!({"account": account})).unwrap();
-    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(listing()), false)).unwrap();
+    apply_browse(&mut s, result(account, Some(listing()), false));
     s.run("publicFolders.open", &json!({"account": account, "id": "pf-holidays"})).unwrap();
     s.run("publicFolders.open", &json!({"account": account, "id": "pf-phones"})).unwrap();
     s.run("account.edit", &json!({"id": account, "name": "Ada L."})).unwrap();
@@ -1847,7 +1949,7 @@ fn the_undo_preview_keeps_the_events_that_came_before_the_clock_was_set() {
 fn the_undo_preview_keeps_the_events_of_a_calendar_a_sync_made_of_a_picked_folder() {
     let (mut s, account) = session();
     s.run("publicFolders.list", &json!({"account": account})).unwrap();
-    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(listing()), false)).unwrap();
+    apply_browse(&mut s, result(account, Some(listing()), false));
     s.run("publicFolders.open", &json!({"account": account, "id": "pf-holidays"})).unwrap();
     s.mailbox.zone = s.zone().id().to_owned();
     s.run("account.edit", &json!({"id": account, "name": "Ada L."})).unwrap();
@@ -1897,7 +1999,7 @@ fn the_undo_preview_keeps_the_events_of_a_calendar_a_sync_made_of_a_picked_folde
 fn the_undo_preview_keeps_the_events_of_a_shown_folder_s_new_calendar() {
     let (mut s, account) = session();
     s.run("publicFolders.list", &json!({"account": account})).unwrap();
-    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(listing()), false)).unwrap();
+    apply_browse(&mut s, result(account, Some(listing()), false));
     s.run("publicFolders.open", &json!({"account": account, "id": "pf-holidays"})).unwrap();
     s.run("publicFolders.open", &json!({"account": account, "id": "pf-phones"})).unwrap();
     s.mailbox.zone = s.zone().id().to_owned();
@@ -1917,7 +2019,7 @@ fn the_undo_preview_keeps_the_events_of_a_shown_folder_s_new_calendar() {
 fn undoing_a_close_brings_the_book_and_its_contact_back_whole() {
     let (mut s, account) = session();
     s.run("publicFolders.list", &json!({"account": account})).unwrap();
-    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(listing()), false)).unwrap();
+    apply_browse(&mut s, result(account, Some(listing()), false));
     s.run("publicFolders.open", &json!({"account": account, "id": "pf-phones"})).unwrap();
     crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, None, true)).unwrap();
     let contact = s.mailbox.contacts.values().find(|c| c.origin.account == account && c.origin.id == "c-1").unwrap().id;
@@ -1958,7 +2060,7 @@ fn undoing_a_close_brings_the_book_and_its_contact_back_whole() {
 fn late_public_events_for_a_closed_folder_make_no_calendar_even_without_a_calendar_list() {
     let (mut s, account) = session();
     s.run("publicFolders.list", &json!({"account": account})).unwrap();
-    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(listing()), false)).unwrap();
+    apply_browse(&mut s, result(account, Some(listing()), false));
     s.run("publicFolders.open", &json!({"account": account, "id": "pf-holidays"})).unwrap();
     crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, None, true)).unwrap();
     s.run("publicFolders.close", &json!({"account": account, "id": "pf-holidays"})).unwrap();
@@ -1986,7 +2088,7 @@ fn a_list_without_a_main_calendar_brings_only_picked_public_ones() {
 fn a_removed_account_leaves_no_listing_behind() {
     let (mut s, account) = session();
     s.run("publicFolders.list", &json!({"account": account})).unwrap();
-    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(listing()), false)).unwrap();
+    apply_browse(&mut s, result(account, Some(listing()), false));
     assert!(s.public_folders.contains_key(&account));
     s.run("account.remove", &json!({"id": account})).unwrap();
     assert!(!s.public_folders.contains_key(&account));
@@ -2025,7 +2127,7 @@ fn repair_leaves_an_ordinary_calendar_that_shares_a_stale_mirrors_server_id() {
 fn closing_a_book_a_file_held_twice_takes_the_contacts_of_both_rows() {
     let (mut s, account) = session();
     s.run("publicFolders.list", &json!({"account": account})).unwrap();
-    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(listing()), false)).unwrap();
+    apply_browse(&mut s, result(account, Some(listing()), false));
     s.run("publicFolders.open", &json!({"account": account, "id": "pf-phones"})).unwrap();
     crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, None, true)).unwrap();
     let mut second = s.mailbox.contact_folders.iter().find(|f| f.remote == "pf-phones").unwrap().clone();
@@ -2056,14 +2158,14 @@ fn a_reload_that_makes_the_account_ineligible_drops_the_asked_for_listing() {
 fn a_public_events_lost_category_is_not_queued_to_go_up() {
     let (mut s, account) = session();
     s.run("publicFolders.list", &json!({"account": account})).unwrap();
-    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(listing()), false)).unwrap();
+    apply_browse(&mut s, result(account, Some(listing()), false));
     s.run("publicFolders.open", &json!({"account": account, "id": "pf-holidays"})).unwrap();
     crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, None, true)).unwrap();
     let event = s.mailbox.events.values().find(|e| e.title == "Summer break").unwrap().id;
     s.mailbox.event_mut(event).unwrap().categories = vec!["Blue".into()];
     let mut again = result(account, None, true);
     again.events[0].has_categories = true;
-    crate::cmd::ews_directory::apply_ews_directory(&mut s, &again).unwrap();
+    apply_browse(&mut s, again);
     assert!(s.mailbox.event_changes.is_empty(), "{:?}", s.mailbox.event_changes);
 }
 
@@ -2133,7 +2235,7 @@ fn two_accounts_alike_in_address_label_and_host_are_told_apart_by_number() {
 fn an_item_of_a_public_calendar_is_not_forwarded_through_the_server() {
     let (mut s, account) = session();
     s.run("publicFolders.list", &json!({"account": account})).unwrap();
-    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(listing()), false)).unwrap();
+    apply_browse(&mut s, result(account, Some(listing()), false));
     s.run("publicFolders.open", &json!({"account": account, "id": "pf-holidays"})).unwrap();
     crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, None, true)).unwrap();
     let event = s.mailbox.events.values().find(|e| e.title == "Summer break").unwrap().id;
@@ -2154,7 +2256,7 @@ fn an_item_of_a_public_calendar_is_not_forwarded_through_the_server() {
 fn a_loaded_item_without_its_account_is_still_not_forwarded_from_a_public_calendar() {
     let (mut s, account) = session();
     s.run("publicFolders.list", &json!({"account": account})).unwrap();
-    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(listing()), false)).unwrap();
+    apply_browse(&mut s, result(account, Some(listing()), false));
     s.run("publicFolders.open", &json!({"account": account, "id": "pf-holidays"})).unwrap();
     crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, None, true)).unwrap();
     let event = s.mailbox.events.values().find(|e| e.title == "Summer break").unwrap().id;
@@ -2169,7 +2271,7 @@ fn a_loaded_item_without_its_account_is_still_not_forwarded_from_a_public_calend
 fn a_list_without_a_main_calendar_takes_no_calendar_under_an_address_books_id() {
     let (mut s, account) = session();
     s.run("publicFolders.list", &json!({"account": account})).unwrap();
-    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(listing()), false)).unwrap();
+    apply_browse(&mut s, result(account, Some(listing()), false));
     s.run("publicFolders.open", &json!({"account": account, "id": "pf-phones"})).unwrap();
     let mut odd = result(account, None, false);
     if let Some(list) = &mut odd.calendars {
@@ -2230,7 +2332,7 @@ fn the_undo_preview_names_a_public_event_a_full_calendar_table_has_no_place_for(
 fn a_list_of_public_calendars_alone_tidies_no_local_calendar_away() {
     let (mut s, account) = session();
     s.run("publicFolders.list", &json!({"account": account})).unwrap();
-    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(listing()), false)).unwrap();
+    apply_browse(&mut s, result(account, Some(listing()), false));
     s.run("publicFolders.open", &json!({"account": account, "id": "pf-holidays"})).unwrap();
     s.mailbox.calendars.push(Calendar { id: 4_242, name: "Calendar".into(), ..Default::default() });
     let mut only = result(account, None, true);
@@ -2247,12 +2349,12 @@ fn a_rename_in_the_part_of_a_name_that_is_not_shown_still_ends_the_yes() {
     s.run("publicFolders.list", &json!({"account": account})).unwrap();
     let name = |middle: &str| format!("Team / {}{middle}{}", "a".repeat(115), "b".repeat(30));
     let found = |middle: &str| vec![PublicFolder { id: "pf-holidays".into(), name: name(middle), kind: PublicFolderKind::Calendar }];
-    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(found("X")), false)).unwrap();
+    apply_browse(&mut s, result(account, Some(found("X")), false));
     let params = json!({"account": account, "id": "pf-holidays"});
     let what = crate::agent::describe(&s, "publicFolders.open", &params);
     let shown = crate::agent::bind::Shown::new(&s, "publicFolders.open", &params, &what).unwrap();
     s.run("publicFolders.list", &json!({"account": account})).unwrap();
-    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(found("Y")), false)).unwrap();
+    apply_browse(&mut s, result(account, Some(found("Y")), false));
     assert_eq!(crate::agent::describe(&s, "publicFolders.open", &params), what, "the question reads the same");
     assert!(shown.check(&s, "publicFolders.open", &params).is_err_and(|e| e.contains("has changed")));
 }
@@ -2510,7 +2612,7 @@ fn a_removed_calendar_under_a_shared_number_frees_no_place() {
 fn undoing_a_close_over_a_full_calendar_table_lets_the_mirror_wait_and_says_so() {
     let (mut s, account) = session();
     s.run("publicFolders.list", &json!({"account": account})).unwrap();
-    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(listing()), false)).unwrap();
+    apply_browse(&mut s, result(account, Some(listing()), false));
     s.run("publicFolders.open", &json!({"account": account, "id": "pf-holidays"})).unwrap();
     crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, None, true)).unwrap();
     let event = s.mailbox.events.values().find(|e| e.title == "Summer break").unwrap().id;
@@ -2537,7 +2639,7 @@ fn undoing_a_close_over_a_full_calendar_table_lets_the_mirror_wait_and_says_so()
 fn the_preview_sees_the_trim_take_an_unchanged_appointment_with_the_calendar_left_without_room() {
     let (mut s, account) = session();
     s.run("publicFolders.list", &json!({"account": account})).unwrap();
-    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(listing()), false)).unwrap();
+    apply_browse(&mut s, result(account, Some(listing()), false));
     // (A second pick, read whole before the step: its appointment changes with nothing below.
     // It stands before the pick being closed, so the trim's first shown calendar is this one.)
     s.mailbox.account_mut(account).unwrap().opened_public.push(PublicFolder {
@@ -2646,7 +2748,7 @@ fn a_slash_in_a_parent_folders_own_name_stays_with_it() {
         let name = format!("{} / {parent}/Team / {}", "x".repeat(60), "y".repeat(90));
         let found = vec![PublicFolder { id: "pf-holidays".into(), name, kind: PublicFolderKind::Calendar }];
         s.run("publicFolders.list", &json!({"account": account})).unwrap();
-        crate::cmd::ews_directory::apply_ews_directory(s, &result(account, Some(found), false)).unwrap();
+        apply_browse(s, result(account, Some(found), false));
         crate::agent::describe(s, "publicFolders.open", &json!({"account": account, "id": "pf-holidays"}))
     };
     let ops = asked(&mut s, "Ops");
@@ -2658,7 +2760,7 @@ fn a_slash_in_a_parent_folders_own_name_stays_with_it() {
 fn an_own_calendar_that_shares_a_picks_id_is_not_shown_for_it() {
     let (mut s, account) = session();
     s.run("publicFolders.list", &json!({"account": account})).unwrap();
-    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(listing()), false)).unwrap();
+    apply_browse(&mut s, result(account, Some(listing()), false));
     s.run("publicFolders.open", &json!({"account": account, "id": "pf-holidays"})).unwrap();
     s.mailbox.calendars.retain(|c| c.origin.id != "pf-holidays");
     s.mailbox.calendars.push(Calendar {
@@ -3432,7 +3534,7 @@ fn an_undo_without_room_for_the_book_keeps_the_rehomed_foreign_contact() {
     twin.email = "bob@example.org".into();
     let other = s.mailbox.add_account(twin);
     s.run("publicFolders.list", &json!({"account": account})).unwrap();
-    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(listing()), false)).unwrap();
+    apply_browse(&mut s, result(account, Some(listing()), false));
     s.run("publicFolders.open", &json!({"account": account, "id": "pf-phones"})).unwrap();
     crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, None, true)).unwrap();
     let book = s
@@ -3483,7 +3585,7 @@ fn redoing_a_close_rehomes_a_foreign_contact_and_reports_only_its_own_ones_gone(
     twin.email = "bob@example.org".into();
     let other = s.mailbox.add_account(twin);
     s.run("publicFolders.list", &json!({"account": account})).unwrap();
-    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(listing()), false)).unwrap();
+    apply_browse(&mut s, result(account, Some(listing()), false));
     s.run("publicFolders.open", &json!({"account": account, "id": "pf-phones"})).unwrap();
     crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, None, true)).unwrap();
     let book = s
@@ -3510,6 +3612,92 @@ fn redoing_a_close_rehomes_a_foreign_contact_and_reports_only_its_own_ones_gone(
     // rehomes the foreign contact once more — it takes away only the book's own.)
     assert!(s.undo_removes(true, own), "the book's own contact is one the redo takes");
     assert!(!s.undo_removes(true, foreign), "Bob's contact is rehomed, not lost: the redo snapshot keeps it");
+}
+
+/// Undoing a close must not raise a foreign contact a sync took away in the meantime: the
+/// reopened book is read-only and its account's server is not the one that had the card, so
+/// the undo there is no answer for its absence — only the book's own contacts come back with
+/// it (#1270 review round 29).
+#[test]
+fn undoing_a_close_leaves_gone_the_foreign_contact_the_sync_took_away() {
+    use mailcraft_model::Contact;
+    let (mut s, account) = session();
+    let mut twin = s.mailbox.account(account).unwrap().clone();
+    twin.email = "bob@example.org".into();
+    let other = s.mailbox.add_account(twin);
+    s.run("publicFolders.list", &json!({"account": account})).unwrap();
+    apply_browse(&mut s, result(account, Some(listing()), false));
+    s.run("publicFolders.open", &json!({"account": account, "id": "pf-phones"})).unwrap();
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, None, true)).unwrap();
+    let book = s
+        .mailbox
+        .contact_folders
+        .iter()
+        .find(|f| f.account == account && f.owner == FolderOwner::Public && f.remote == "pf-phones")
+        .map(|f| f.id)
+        .expect("the book came down");
+    let foreign = s.mailbox.add_contact(Contact {
+        folder: book,
+        origin: Origin { account: other, id: "c-b".into(), ..Default::default() },
+        ..Default::default()
+    });
+    s.run("publicFolders.close", &json!({"account": account, "id": "pf-phones"})).unwrap();
+    let main = s.mailbox.ensure_main_contact_folder(other).unwrap();
+    assert_eq!(s.mailbox.contact(foreign).unwrap().folder, main, "the close gave it Bob's main folder");
+    // (The sync between: Bob's server answered that it no longer has the card.)
+    s.mailbox.remove_contact(foreign).unwrap();
+    s.mailbox_changed();
+    s.run("edit.undo", &json!({})).unwrap();
+    assert!(pick_shown(&s, account, "pf-phones"), "the book comes back");
+    assert!(s.mailbox.contact(foreign).is_none(), "and Bob's gone contact stays gone");
+    assert!(s.mailbox.contact_changes.iter().all(|c| c.contact != foreign), "and nothing waits for Bob's server: {:?}", s.mailbox.contact_changes);
+}
+
+/// A change waiting for a foreign contact keeps the account that owns its server and stays
+/// sendable through an undo of the close: rebuilt against the reopened read-only book it could
+/// only be dropped — the local card would show the edit while Bob's server never hears of it
+/// (#1270 review round 29).
+#[test]
+fn undoing_a_close_keeps_a_foreign_contact_s_pending_change_on_its_own_account() {
+    use mailcraft_model::Contact;
+    let (mut s, account) = session();
+    let mut twin = s.mailbox.account(account).unwrap().clone();
+    twin.email = "bob@example.org".into();
+    let other = s.mailbox.add_account(twin);
+    s.run("publicFolders.list", &json!({"account": account})).unwrap();
+    apply_browse(&mut s, result(account, Some(listing()), false));
+    s.run("publicFolders.open", &json!({"account": account, "id": "pf-phones"})).unwrap();
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, None, true)).unwrap();
+    let book = s
+        .mailbox
+        .contact_folders
+        .iter()
+        .find(|f| f.account == account && f.owner == FolderOwner::Public && f.remote == "pf-phones")
+        .map(|f| f.id)
+        .expect("the book came down");
+    let foreign = s.mailbox.add_contact(Contact {
+        folder: book,
+        origin: Origin { account: other, id: "c-b".into(), ..Default::default() },
+        ..Default::default()
+    });
+    s.run("publicFolders.close", &json!({"account": account, "id": "pf-phones"})).unwrap();
+    let main = s.mailbox.ensure_main_contact_folder(other).unwrap();
+    // (An edit that waits to go up, made where the close put the card: Bob's own book. Noted
+    // directly — as a step it would stand between this mailbox and the close to undo.)
+    let before = s.mailbox.contact(foreign).unwrap().clone();
+    s.mailbox.contact_mut(foreign).unwrap().last = "Marsh".into();
+    crate::cmd::contacts_remote::note_contact(&mut s.mailbox, foreign, Some(before)).unwrap();
+    s.mailbox_changed();
+    assert!(
+        s.mailbox.contact_changes.iter().any(|c| c.contact == foreign && c.account == other),
+        "the change waits on Bob's account: {:?}",
+        s.mailbox.contact_changes
+    );
+    s.run("edit.undo", &json!({})).unwrap();
+    let note = s.mailbox.contact_changes.iter().find(|c| c.contact == foreign).expect("the waiting change stands through the undo");
+    assert_eq!(note.account, other, "…under the account whose server has the card");
+    assert_eq!(s.mailbox.contact(foreign).map(|c| c.folder), Some(main), "…in a book it can be sent from");
+    assert_eq!(s.mailbox.contact(foreign).map(|c| c.last.as_str()), Some("Marsh"), "…showing what the server is to be told");
 }
 
 /// A sync that turned a picked folder into an ordinary calendar did it outside any undo step:
@@ -4057,11 +4245,11 @@ fn the_shared_trim_drops_the_deletion_the_evicted_mirror_owned() {
 fn a_browse_result_nobody_asked_for_makes_no_listing() {
     let (mut s, account) = session();
     // (Nothing asked in this mailbox: the result belongs to an earlier opening.)
-    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(listing()), false)).unwrap();
+    apply_browse(&mut s, result(account, Some(listing()), false));
     assert!(s.public_folders.get(&account).is_none_or(|l| l.folders.is_none()), "no listing from a browse nobody asked for");
     // (The browse this opening asked for settles as ever.)
     s.run("publicFolders.list", &json!({"account": account})).unwrap();
-    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(listing()), false)).unwrap();
+    apply_browse(&mut s, result(account, Some(listing()), false));
     assert_eq!(s.public_folders.get(&account).and_then(|l| l.folders.as_ref()).map(Vec::len), Some(2), "the pending browse settles");
     assert!(!s.public_folders[&account].asked, "and is no longer pending");
 }
@@ -4339,7 +4527,7 @@ fn a_queued_edit_on_a_shared_number_survives_the_gone_sweep() {
 fn a_returning_public_calendar_waits_rather_than_take_a_number_sharer() {
     let (mut s, account) = session();
     s.run("publicFolders.list", &json!({"account": account})).unwrap();
-    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(listing()), false)).unwrap();
+    apply_browse(&mut s, result(account, Some(listing()), false));
     s.run("publicFolders.open", &json!({"account": account, "id": "pf-holidays"})).unwrap();
     crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, None, true)).unwrap();
     let row = |id: u64, remote: &str| Calendar {
@@ -4422,7 +4610,7 @@ fn a_refused_file_open_leaves_the_public_listing_standing() {
     let (mut s, account) = session();
     s.path = Some("mailbox.mailcraft".into());
     s.run("publicFolders.list", &json!({"account": account})).unwrap();
-    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(listing()), false)).unwrap();
+    apply_browse(&mut s, result(account, Some(listing()), false));
     s.run("publicFolders.open", &json!({"account": account, "id": "pf-holidays"})).unwrap();
     crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, None, true)).unwrap();
     let event = s.mailbox.events.values().find(|e| e.title == "Summer break").unwrap().id;
@@ -4611,7 +4799,7 @@ fn closing_a_book_with_a_contact_that_has_nowhere_to_go_is_refused() {
 fn an_open_or_over_the_limit_folder_reaches_no_approval() {
     let (mut s, account) = session();
     s.run("publicFolders.list", &json!({"account": account})).unwrap();
-    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(listing()), false)).unwrap();
+    apply_browse(&mut s, result(account, Some(listing()), false));
     let ask = json!({"account": account, "id": "pf-holidays"});
     assert!(crate::cmd::public_folders::target(&s, "publicFolders.open", &ask).is_some(), "a listed, unshown folder is asked about");
     s.run("publicFolders.open", &ask).unwrap();
@@ -4901,6 +5089,74 @@ fn a_public_read_verifies_no_ordinary_update_check_from_a_matching_folder_event(
     };
     let merged = crate::cmd::remote::merge_events(&mut s.mailbox, &download, &|_| 0).unwrap();
     assert_eq!(merged.verified, 0, "the folder's copy is no answer for the ordinary calendar's write");
+    assert_eq!(s.mailbox.event_checks.len(), 1, "the check waits for a read of its own calendar");
+}
+
+/// The guard reads the check's own appointment, not the first copy the account holds under
+/// the server's name: when the mirror's copy of the very event stands in the mailbox too — and
+/// answers to the read's own calendar — it must not settle the ordinary calendar's write on a
+/// field match either (#1270 review round 29).
+#[test]
+fn a_public_read_verifies_no_ordinary_update_check_though_the_mirror_holds_the_same_event() {
+    use mailcraft_model::remote::{EventChangeKind, EventCheck, EventFields};
+    let (mut s, account) = session();
+    s.mailbox.account_mut(account).unwrap().opened_public.push(PublicFolder {
+        id: "pf-h".into(),
+        name: "Team".into(),
+        kind: PublicFolderKind::Calendar,
+    });
+    s.mailbox.calendars.push(Calendar {
+        id: 400,
+        name: "Work".into(),
+        origin: Origin { account, id: "work".into(), ..Default::default() },
+        ..Default::default()
+    });
+    s.mailbox.calendars.push(Calendar {
+        id: 460,
+        name: "Team days".into(),
+        group: mailcraft_model::PUBLIC_GROUP.into(),
+        rights: Rights::Read,
+        origin: Origin { account, id: "pf-h".into(), ..Default::default() },
+        ..Default::default()
+    });
+    // (Added first so its local number is the lower: the old account-wide lookup walked the
+    // events in id order and met the mirror's copy before the ordinary one.)
+    s.mailbox
+        .add_event(mailcraft_model::Event {
+            calendar: 460,
+            origin: Origin { account, id: "ev-x".into(), ..Default::default() },
+            ..Default::default()
+        })
+        .unwrap();
+    let event = s
+        .mailbox
+        .add_event(mailcraft_model::Event {
+            calendar: 400,
+            origin: Origin { account, id: "ev-x".into(), ..Default::default() },
+            ..Default::default()
+        })
+        .unwrap();
+    s.mailbox.event_checks.push(EventCheck {
+        account,
+        kind: EventChangeKind::Update,
+        event,
+        remote: "ev-x".into(),
+        fields: EventFields { title: Some("Standup II".into()), ..Default::default() },
+        ..Default::default()
+    });
+    let download = EventsDownload {
+        account,
+        email: "ada@example.org".into(),
+        calendar: "pf-h".into(),
+        group: mailcraft_model::PUBLIC_GROUP.into(),
+        from: 1,
+        to: 2_000_000_000,
+        complete: true,
+        events: vec![RemoteEvent { id: "ev-x".into(), title: "Standup II".into(), start: 1_782_892_800, end: 1_782_896_400, ..Default::default() }],
+        ..Default::default()
+    };
+    let merged = crate::cmd::remote::merge_events(&mut s.mailbox, &download, &|_| 0).unwrap();
+    assert_eq!(merged.verified, 0, "the mirror's copy of the same name is no answer for the ordinary calendar's write");
     assert_eq!(s.mailbox.event_checks.len(), 1, "the check waits for a read of its own calendar");
 }
 
@@ -5280,7 +5536,7 @@ fn the_applied_listing_shows_the_labels_the_run_told_apart() {
         PublicFolder { id: "pf-a".into(), name: marked("00000001"), kind: PublicFolderKind::Calendar },
         PublicFolder { id: "pf-b".into(), name: marked("00000002"), kind: PublicFolderKind::Calendar },
     ];
-    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(rows), false)).unwrap();
+    apply_browse(&mut s, result(account, Some(rows), false));
     let listed = s.run("publicFolders.listed", &json!({"account": account})).unwrap();
     assert_eq!(listed["folders"][0]["name"], marked("00000001"), "{listed}");
     assert_eq!(listed["folders"][1]["name"], marked("00000002"), "{listed}");
@@ -5342,7 +5598,7 @@ fn a_picked_public_book_takes_its_reserved_slot_before_a_new_own_book() {
     use mailcraft_model::contact_sync::{ContactFolder, MAX_CONTACT_FOLDERS};
     let (mut s, account) = session();
     s.run("publicFolders.list", &json!({"account": account})).unwrap();
-    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(listing()), false)).unwrap();
+    apply_browse(&mut s, result(account, Some(listing()), false));
     s.run("publicFolders.open", &json!({"account": account, "id": "pf-phones"})).unwrap();
     // (One free folder row is left to the account: enough for the picked book alone.)
     let own = s.mailbox.contact_folders.iter().filter(|f| f.account == account).count();
@@ -5411,12 +5667,15 @@ fn an_ordinary_read_leaves_the_mirror_copy_of_a_matching_event_to_its_mirror() {
         rights: Rights::Read,
         ..Default::default()
     });
+    // (The local title differs from the server's: a merge that fell through to the download's
+    // replacement, ignoring the waiting edit, would change the title this test checks
+    // (#1270 review round 29).)
     let work = s
         .mailbox
         .add_event(mailcraft_model::Event {
             calendar: 400,
             origin: Origin { account, id: "s-x".into(), ..Default::default() },
-            title: "Standup".into(),
+            title: "Standup II".into(),
             start: mailcraft_time::DateTime::from_timestamp(1_782_892_800, 0),
             end: mailcraft_time::DateTime::from_timestamp(1_782_896_400, 0),
             ..Default::default()
@@ -5439,7 +5698,7 @@ fn an_ordinary_read_leaves_the_mirror_copy_of_a_matching_event_to_its_mirror() {
         kind: EventChangeKind::Update,
         event: work,
         remote: "s-x".into(),
-        base: Some(Box::new(mailcraft_model::Event { id: work, calendar: 400, ..Default::default() })),
+        base: Some(Box::new(mailcraft_model::Event { id: work, calendar: 400, title: "Standup".into(), ..Default::default() })),
         ..Default::default()
     });
     // (A complete ordinary read of Work naming s-x — the mirror's copy answers to nobody here.)
@@ -5470,9 +5729,122 @@ fn an_ordinary_read_leaves_the_mirror_copy_of_a_matching_event_to_its_mirror() {
         s.mailbox.event(mirror).map(|e| e.calendar)
     );
     assert!(
-        s.mailbox.event(work).is_some_and(|e| e.title == "Standup"),
-        "the waiting edit outranks the download: {:?}",
+        s.mailbox.event(work).is_some_and(|e| e.title == "Standup II"),
+        "the waiting edit outranks the download, whose copy is the server's older title: {:?}",
         s.mailbox.event(work).map(|e| e.title.clone())
     );
     assert!(s.mailbox.event_changes.iter().any(|c| c.event == work && c.kind == EventChangeKind::Update), "and the edit still waits for the server");
+}
+
+/// The wrapper admits a group-less download once an ordinary row of the name stands — and the
+/// merge's shared-number guard resolves the row the same way `calendar_for` does: the mirror
+/// stored first, sharing its number with a third calendar, must not refuse the download before
+/// the resolution can reach the ordinary row of its own (#1270 review round 29).
+#[test]
+fn an_ungrouped_download_beside_a_shared_mirror_takes_the_ordinary_row() {
+    let (mut s, account) = session();
+    s.mailbox.account_mut(account).unwrap().opened_public.push(PublicFolder {
+        id: "F".into(),
+        name: "Team".into(),
+        kind: PublicFolderKind::Calendar,
+    });
+    // (The mirror stands first and shares its number with an unrelated calendar; the ordinary
+    // row of the same server name has a number of its own.)
+    s.mailbox.calendars.push(Calendar {
+        id: 46,
+        name: "Team days".into(),
+        group: mailcraft_model::PUBLIC_GROUP.into(),
+        rights: Rights::Read,
+        origin: Origin { account, id: "F".into(), ..Default::default() },
+        ..Default::default()
+    });
+    s.mailbox.calendars.push(Calendar {
+        id: 46,
+        name: "Unrelated".into(),
+        origin: Origin { account, id: "elsewhere".into(), ..Default::default() },
+        ..Default::default()
+    });
+    s.mailbox.calendars.push(Calendar {
+        id: 47,
+        name: "Team".into(),
+        origin: Origin { account, id: "F".into(), ..Default::default() },
+        ..Default::default()
+    });
+    let download = EventsDownload {
+        account,
+        email: "ada@example.org".into(),
+        calendar: "F".into(),
+        from: 0,
+        to: 2_000_000_000,
+        complete: true,
+        events: vec![RemoteEvent { id: "e-1".into(), title: "Standup".into(), start: 1_782_892_800, end: 1_782_896_400, ..Default::default() }],
+        ..Default::default()
+    };
+    let merged = crate::cmd::remote::merge_events(&mut s.mailbox, &download, &|_| 0).unwrap();
+    assert_eq!(merged.calendar, 47, "the download joins the ordinary row, as the wrapper's word promised");
+    assert_eq!(s.mailbox.events.values().filter(|e| e.calendar == 47).count(), 1, "and its day lands on the ordinary row");
+    assert_eq!(s.mailbox.events.values().filter(|e| e.calendar == 46).count(), 0, "not on the mirror's number");
+}
+
+/// The same line the ordinary read's index holds, the explicit removal holds too: an ordinary
+/// download whose server says a name is gone removes its own calendar's copy — a mirror's copy
+/// of the same server name stands under the mirror's number and waits for the mirror's own
+/// answer (#1270 review round 29).
+#[test]
+fn an_ordinary_gone_leaves_the_mirror_copy_of_the_same_name_to_its_mirror() {
+    let (mut s, account) = session();
+    s.mailbox.account_mut(account).unwrap().opened_public.push(PublicFolder {
+        id: "pf-h".into(),
+        name: "Team".into(),
+        kind: PublicFolderKind::Calendar,
+    });
+    s.mailbox.calendars.push(Calendar {
+        id: 400,
+        name: "Work".into(),
+        origin: Origin { account, id: "work".into(), ..Default::default() },
+        ..Default::default()
+    });
+    s.mailbox.calendars.push(Calendar {
+        id: 401,
+        name: "Team".into(),
+        group: mailcraft_model::PUBLIC_GROUP.into(),
+        origin: Origin { account, id: "pf-h".into(), ..Default::default() },
+        rights: Rights::Read,
+        ..Default::default()
+    });
+    let work = s
+        .mailbox
+        .add_event(mailcraft_model::Event {
+            calendar: 400,
+            origin: Origin { account, id: "s-x".into(), ..Default::default() },
+            start: mailcraft_time::DateTime::from_timestamp(1_782_892_800, 0),
+            end: mailcraft_time::DateTime::from_timestamp(1_782_896_400, 0),
+            ..Default::default()
+        })
+        .unwrap();
+    let mirror = s
+        .mailbox
+        .add_event(mailcraft_model::Event {
+            calendar: 401,
+            origin: Origin { account, id: "s-x".into(), ..Default::default() },
+            start: mailcraft_time::DateTime::from_timestamp(1_782_892_800, 0),
+            end: mailcraft_time::DateTime::from_timestamp(1_782_896_400, 0),
+            ..Default::default()
+        })
+        .unwrap();
+    // (A complete ordinary read of Work that says the server no longer has s-x.)
+    let download = EventsDownload {
+        account,
+        email: "ada@example.org".into(),
+        calendar: "work".into(),
+        from: 0,
+        to: 2_000_000_000,
+        complete: true,
+        gone: vec!["s-x".into()],
+        ..Default::default()
+    };
+    let merged = crate::cmd::remote::merge_events(&mut s.mailbox, &download, &|_| 0).unwrap();
+    assert!(s.mailbox.event(work).is_none(), "the ordinary calendar's copy goes with the server's word");
+    assert!(s.mailbox.event(mirror).is_some(), "the mirror's copy of the same name is not the ordinary read's to remove: {:?}", merged.removed);
+    assert_eq!(merged.removed, 1, "and exactly the one copy left: {:?}", merged.removed);
 }

@@ -1499,9 +1499,10 @@ fn nothing_written(server: &PublicServer) {
 #[test]
 fn the_public_folders_calendars_and_address_books_are_listed_with_the_folders_they_lie_in() {
     let server = PublicServer::new();
-    let result = run(&server, &EwsDirectoryRequest { browse_public: true, ..request() });
+    let result = run(&server, &EwsDirectoryRequest { browse_public: true, browse_token: 9, ..request() });
     assert!(result.errors.is_empty(), "{:?}", result.errors);
     assert!(result.public_browsed);
+    assert_eq!(result.public_browse_token, 9, "the listing comes back with the browse's number (#1270 review round 29)");
     let listing = result.public_listing.unwrap();
     let seen: Vec<(&str, &str, PublicFolderKind)> = listing.iter().map(|f| (f.id.as_str(), f.name.as_str(), f.kind)).collect();
     // (The mail folders are walked through and not listed; the one the owner may not look into
@@ -5270,12 +5271,13 @@ fn a_pick_that_cannot_be_mirrored_holds_nothing_back_from_the_own_books() {
     nothing_written(&server);
 }
 
-/// The mark grows once more when it must — and a server can name a folder with exactly what
-/// the WIDER mark produces. The grown pass is checked like every other: its answer joins the
-/// next comparison, a pre-named folder drawn into a collision takes its own path's mark, and
-/// no row keeps a label another folder was named with (#1270 review round 20 follow-up).
+/// A server can name a folder with exactly the label a marking pass is about to produce. The
+/// answer of a pass joins the next comparison like every listing: the pre-named folder is drawn
+/// into that collision, takes its own path's mark, and no row keeps a label another folder was
+/// named with (#1270 review round 20 follow-up; the grown fifteen-digit case rests in
+/// [the_mark_grows_to_sixteen_digits_when_two_paths_share_its_short_form]).
 #[test]
-fn a_wider_mark_colliding_with_a_named_folder_is_checked_before_the_loop_rests() {
+fn a_label_a_pass_just_produced_collides_with_a_named_folder_before_the_loop_rests() {
     let ancestor = "x".repeat(240);
     let deep_a = format!("{}A{}", "x".repeat(130), "x".repeat(109));
     let deep_b = format!("{}B{}", "x".repeat(130), "x".repeat(109));
@@ -5290,26 +5292,27 @@ fn a_wider_mark_colliding_with_a_named_folder_is_checked_before_the_loop_rests()
     distinct_labels(&mut first, &pair);
     let marked8 = first[0].name.clone();
     assert_ne!(marked8, cut(&deep_a), "the pair is told apart by a mark: {marked8}");
-    // (What the grown mark would hand the same row: the server named a root calendar that.)
-    let mut whole_a = under(&deep_a);
-    whole_a.push("Holidays".to_owned());
-    let mark = path_mark(&whole_a);
-    let base: String = cut(&deep_a).chars().take(222).collect();
-    let marked16 = format!("{base} #{}", mark.get(..16).unwrap_or(mark.as_str()));
-    assert_ne!(marked8, marked16, "the two marks read apart: {marked8} vs {marked16}");
+    // (What the pass after the marking hands the pre-named root calendar: the marked label's
+    // front and the root's own mark inside the bound. The server named a second root calendar
+    // that — the very label the first one's marking is about to produce.)
+    let root_mark = path_mark(std::slice::from_ref(&marked8));
+    let base: String = marked8.chars().take(230).collect();
+    let reused = format!("{base} #{}", root_mark.get(..8).unwrap_or(root_mark.as_str()));
+    assert_ne!(marked8, reused, "the reused label reads apart from the mark it grows from: {marked8} vs {reused}");
     let paths = vec![
         (under(&deep_a), "Holidays".to_owned()),
         (under(&deep_b), "Holidays".to_owned()),
         (Vec::new(), marked8.clone()),
-        (Vec::new(), marked16.clone()),
+        (Vec::new(), reused.clone()),
     ];
     let mut found = vec![
         PublicFolder { id: "pf-a".to_owned(), name: cut(&deep_a), kind: PublicFolderKind::Calendar },
         PublicFolder { id: "pf-b".to_owned(), name: cut(&deep_b), kind: PublicFolderKind::Calendar },
         PublicFolder { id: "pf-c".to_owned(), name: marked8, kind: PublicFolderKind::Calendar },
-        PublicFolder { id: "pf-d".to_owned(), name: marked16, kind: PublicFolderKind::Calendar },
+        PublicFolder { id: "pf-d".to_owned(), name: reused.clone(), kind: PublicFolderKind::Calendar },
     ];
     distinct_labels(&mut found, &paths);
+    assert_ne!(found[3].name, reused, "the pre-named folder gave up the label a pass had just produced: {}", found[3].name);
     for (left, right) in [(0, 1), (0, 2), (0, 3), (1, 2), (1, 3), (2, 3)] {
         assert_ne!(found[left].name, found[right].name, "row {} and row {} read apart: {} vs {}", left, right, found[left].name, found[right].name);
     }
@@ -5391,37 +5394,80 @@ fn the_mark_grows_to_sixteen_digits_when_two_paths_share_its_short_form() {
     result.check().expect("the listing is one the engine will take in");
 }
 
-/// A stopped retry must not take back a removal this very retry confirmed: the first read says
-/// `c-f-1` is gone and runs out of room; the retry lists everybody again — `c-f-1` among them —
-/// and its fetch then hears the server's own "not there" for `c-f-1` before the next batch
-/// refuses the sign-in. The listing's contradiction of the removal is older than the
-/// confirmation that renews it: the word stands, the stop goes on, and the book stays
-/// part-read (#1270 review round 27).
+/// A stopped retry stands on its own word: the first listing puts `c-f-1` last and the fetch
+/// runs out of room before it — the first pass never asks about it — while `c-f-2` answers the
+/// first pass with its own "not there". The retry lists everybody again, `c-f-1` first: its
+/// one-at-a-time read confirms `c-f-1` gone, and the next batch refuses the sign-in. `c-f-1`
+/// stands on the retry's own confirmation alone — no older word ever named it — and `c-f-2`'s
+/// older word clears before the stop, against the retry's listing that carried it again
+/// (#1270 review round 27; the removal is a retry-only one and the stale word travels its own
+/// way per round 29).
 #[test]
 fn a_retry_stop_keeps_the_removal_the_retry_itself_confirmed() {
     struct ConfirmedThenStop {
         inner: PublicServer,
-        pages: std::sync::Mutex<usize>,
+        /// pf-fat listings answered: 1 = the first pass, 2+ = a retry.
+        listings: std::sync::atomic::AtomicUsize,
+        /// A first-pass GetItem asked about c-f-1 — the flow must never reach that.
+        first_pass_asked: std::sync::atomic::AtomicBool,
+        /// The retry's one-at-a-time read of c-f-1 was answered "not there".
+        confirmed: std::sync::atomic::AtomicBool,
+        /// A retry GetItem was refused while the confirmation stood.
+        stopped_after: std::sync::atomic::AtomicBool,
+    }
+    impl ConfirmedThenStop {
+        fn listed(&self, n: usize) -> Vec<usize> {
+            (0..200usize).filter(|i| *i != n).chain(std::iter::once(n)).collect()
+        }
     }
     impl HttpExchange for ConfirmedThenStop {
         async fn exchange(&self, request: &HttpRequest) -> Result<HttpResponse, TransportError> {
             let body = String::from_utf8_lossy(request.body()).into_owned();
             if body.contains("<m:FindItem") && body.contains("Id=\"pf-fat\"") {
-                let answer = self.inner.exchange(request).await?;
-                if body.contains("Offset=\"0\"") {
-                    let mut guard = self.pages.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-                    *guard = guard.saturating_add(1);
-                }
-                return Ok(HttpResponse::new(200, answer.body().to_vec()));
+                let n = self.listings.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                // (The first listing sends `c-f-1` last, where the room won't reach it; every
+                // retry leads with it, so its read comes before any other batch's.)
+                let order: Vec<usize> =
+                    if n == 0 { self.listed(1) } else { std::iter::once(1usize).chain((0..200usize).filter(|i| *i != 1)).collect() };
+                let many: String = order.iter().map(|i| format!("<t:Contact><t:ItemId Id=\"c-f-{i}\" ChangeKey=\"AQ==\"/></t:Contact>")).collect();
+                return Ok(HttpResponse::new(200, items_raw(&many, order.len() as u32, true).into_bytes()));
             }
             if body.contains("<m:GetItem") && body.contains("Id=\"c-f-") {
-                let retry = *self.pages.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) >= 2;
-                if retry && !body.contains("Id=\"c-f-1\"") {
-                    // (The batch behind the confirming one refuses the sign-in.)
-                    return Ok(HttpResponse::new(401, vec![]));
-                }
                 let ids: Vec<String> =
                     body.split("Id=\"c-f-").skip(1).map(|rest| rest.chars().take_while(|c| c.is_ascii_digit()).collect::<String>()).collect();
+                let first = self.listings.load(std::sync::atomic::Ordering::SeqCst) <= 1;
+                if first {
+                    if body.contains("Id=\"c-f-1\"") {
+                        self.first_pass_asked.store(true, std::sync::atomic::Ordering::SeqCst);
+                    }
+                    // (The first pass' rows: `c-f-2` says "not there" — in the batch and in the
+                    // one-at-a-time re-read of it; every other contact stands.)
+                    let notes = "x".repeat(100_000);
+                    let rows: String = ids
+                        .iter()
+                        .filter(|n| n.as_str() != "2")
+                        .map(|n| {
+                            format!(
+                                "<m:GetItemResponseMessage ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode><m:Items><t:Contact><t:ItemId Id=\"c-f-{n}\" ChangeKey=\"AQ==\"/><t:DisplayName>Heavy {n}</t:DisplayName><t:TextBody>{notes}</t:TextBody></t:Contact></m:Items></m:GetItemResponseMessage>"
+                            )
+                        })
+                        .collect();
+                    let errors: String = ids.iter().filter(|n| n.as_str() == "2").map(|_| error_message("GetItem", "ErrorItemNotFound")).collect();
+                    return Ok(HttpResponse::new(200, response("GetItem", &(rows + &errors)).into_bytes()));
+                }
+                if !body.contains("Id=\"c-f-1\"") {
+                    // (The batch behind the confirming one refuses the sign-in.)
+                    if self.confirmed.load(std::sync::atomic::Ordering::SeqCst) {
+                        self.stopped_after.store(true, std::sync::atomic::Ordering::SeqCst);
+                    }
+                    return Ok(HttpResponse::new(401, vec![]));
+                }
+                // (The retry's rows: `c-f-1` says "not there" — the batch can't say whose row
+                // it was, so the one-at-a-time re-read answers for it alone, and that is the
+                // individual confirmation.)
+                if ids.len() == 1 {
+                    self.confirmed.store(true, std::sync::atomic::Ordering::SeqCst);
+                }
                 let notes = "x".repeat(100_000);
                 let rows: String = ids
                     .iter()
@@ -5438,7 +5484,13 @@ fn a_retry_stop_keeps_the_removal_the_retry_itself_confirmed() {
             self.inner.exchange(request).await
         }
     }
-    let server = ConfirmedThenStop { inner: PublicServer { fat: true, shares: true, ..PublicServer::new() }, pages: std::sync::Mutex::new(0) };
+    let server = ConfirmedThenStop {
+        inner: PublicServer { fat: true, shares: true, ..PublicServer::new() },
+        listings: std::sync::atomic::AtomicUsize::new(0),
+        first_pass_asked: std::sync::atomic::AtomicBool::new(false),
+        confirmed: std::sync::atomic::AtomicBool::new(false),
+        stopped_after: std::sync::atomic::AtomicBool::new(false),
+    };
     let mut request = request();
     request.public = vec![picked("pf-fat", "Heavy book", PublicFolderKind::Contacts), picked("pf-small", "Small book", PublicFolderKind::Contacts)];
     let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
@@ -5448,8 +5500,21 @@ fn a_retry_stop_keeps_the_removal_the_retry_itself_confirmed() {
     let fat = result.contacts.iter().find(|d| d.folder.as_ref().is_some_and(|f| f.id == "pf-fat")).expect("the heavy book is told");
     assert!(
         fat.gone.iter().any(|g| g == "c-f-1"),
-        "the retry's own row said the server has c-f-1 no longer: the stop that follows doesn't take the confirmation back: {:?}",
+        "the retry's own row said the server has c-f-1 no longer: no older word named it, and the stop that follows doesn't take the confirmation back: {:?}",
         fat.gone
+    );
+    assert!(
+        !fat.gone.iter().any(|g| g == "c-f-2"),
+        "the first pass' word about c-f-2 stands for nothing against the retry's listing that carried it again: {:?}",
+        fat.gone
+    );
+    assert!(
+        !server.first_pass_asked.load(std::sync::atomic::Ordering::SeqCst),
+        "the first pass never asked about c-f-1: its removal is the retry's own word"
+    );
+    assert!(
+        server.confirmed.load(std::sync::atomic::Ordering::SeqCst) && server.stopped_after.load(std::sync::atomic::Ordering::SeqCst),
+        "the individual confirmation of c-f-1 was reached before the next batch refused the sign-in"
     );
     assert!(!fat.contacts.iter().any(|c| c.id.as_str() == "c-f-1"), "the contact isn't held");
     assert!(!fat.complete, "a fetch stopped mid-book leaves the book part-read");

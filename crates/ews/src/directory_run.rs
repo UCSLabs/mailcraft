@@ -422,7 +422,10 @@ pub async fn sync_directory<E: HttpExchange>(
     }
     // (A listing asked for that the run never came to is one that couldn't be made, not one
     // still on its way.)
-    out.public_browsed |= request.browse_public;
+    if request.browse_public {
+        out.public_browsed = true;
+        out.public_browse_token = request.browse_token;
+    }
     out.errors.truncate(mailcraft_model::sync::MAX_EWS_ERRORS);
     out
 }
@@ -2322,6 +2325,19 @@ impl<E: HttpExchange> Run<'_, E> {
                             match self.ask(&one.element(), &|reply| one.answer(reply)).await {
                                 Ok(single) => {
                                     if let Some(got) = single.into_iter().next() {
+                                        // (The same recording the batch answer's rows get above:
+                                        // an id whose row becomes a wanted item only through its
+                                        // own confirmation is just as settled to stand — a later
+                                        // confirmation stopping the run must not leave this id's
+                                        // older removal in force, and the stop still goes up
+                                        // whole (#1270 review round 29).)
+                                        if expected.iter().any(|k| k == id)
+                                            && !answered.contains(id)
+                                            && let directory::Got::Item(event) = &got
+                                            && wanted(event)
+                                        {
+                                            answered.push(id.clone());
+                                        }
                                         *item = got;
                                     }
                                 }

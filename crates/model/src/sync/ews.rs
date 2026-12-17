@@ -165,6 +165,11 @@ pub struct EwsDirectoryRequest {
     /// List the calendars and address books of the public folders, for the owner to pick from.
     #[serde(skip_serializing_if = "is_false")]
     pub browse_public: bool,
+    /// The number of the browse `browse_public` asks for: the session gives every browse its
+    /// own, and the listing that comes back settles only the browse numbered here
+    /// (`public_browse_token`; #1270 review round 29).
+    #[serde(skip_serializing_if = "is_zero_number")]
+    pub browse_token: u64,
     /// How many of the picked public address books a run may still take a result place for:
     /// the ones whose mirror the account already keeps, plus the places left among
     /// [`crate::contact_sync::MAX_CONTACT_FOLDERS`]. A pick beyond that can't be stored here,
@@ -201,6 +206,10 @@ pub struct EwsDirectoryRequest {
 }
 
 fn is_zero(value: &i64) -> bool {
+    *value == 0
+}
+
+fn is_zero_number(value: &u64) -> bool {
     *value == 0
 }
 
@@ -267,6 +276,10 @@ pub struct EwsDirectoryResult {
     /// one came, the asking is answered.
     #[serde(skip_serializing_if = "is_false")]
     pub public_browsed: bool,
+    /// The `browse_token` of the request that asked for this browse, echoed by the run: it
+    /// settles only the browse it was made for (#1270 review round 29).
+    #[serde(skip_serializing_if = "is_zero_number")]
+    pub public_browse_token: u64,
     /// The calendars and address books found in the public folders, when they were listed; `None`
     /// when they weren't asked for or couldn't be listed.
     #[serde(skip_serializing_if = "Option::is_none")]
