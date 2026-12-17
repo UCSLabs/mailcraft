@@ -302,6 +302,15 @@ fn escape(text: &str, query: bool) -> Result<String, HrefError> {
             i += 3;
             continue;
         }
+        // A bare `@` in a path is written as the servers write it, `%40` (Radicale answers
+        // `/name%40example.org/` to a login typed `name@example.org`; others may too). One form, so that an
+        // address typed one way matches the hrefs a server answers the other way (a bare `@` stayed
+        // bare, and nothing the server listed was "inside" it).
+        if b == b'@' && !query {
+            out.push_str("%40");
+            i += 1;
+            continue;
+        }
         let keep = b.is_ascii_alphanumeric()
             || matches!(b, b'-' | b'.' | b'_' | b'~' | b'!' | b'$' | b'&' | b'\'' | b'(' | b')' | b'*' | b'+' | b',' | b';' | b'=' | b':' | b'@')
             || (query && matches!(b, b'/' | b'?'));

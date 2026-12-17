@@ -20,6 +20,7 @@ fn resolves_the_forms_of_an_href() {
         ("/a//b/", "https://dav.example.org/a//b/"),
         ("/a%2db/%7euser/%41", "https://dav.example.org/a-b/~user/A"),
         ("/o%40example.org/", "https://dav.example.org/o%40example.org/"),
+        ("/o@example.org/", "https://dav.example.org/o%40example.org/"),
         ("/caf\u{e9}", "https://dav.example.org/caf%C3%A9"),
     ] {
         assert_eq!(o.resolve(BASE, href).as_deref(), Ok(want), "{href}");
@@ -153,4 +154,20 @@ fn loopback_is_foreign_only_to_a_loopback_origin() {
     let local = Origin::parse("http://127.0.0.1:9000").unwrap();
     assert_eq!(local.foreign("http://127.0.0.1:8/x").as_deref(), Some("http://127.0.0.1:8/x"));
     assert_eq!(local.foreign("http://remote.example.net/x"), None);
+}
+
+#[test]
+fn a_bare_at_sign_is_the_same_address_as_an_escaped_one() {
+    // A login that is an email address: the owner types `@`, the server answers `%40` (as Radicale
+    // does). Both must be one address, or nothing the server lists is "inside" the
+    // address that was typed (and the calendars were never found).
+    let o = o();
+    let typed = "https://dav.example.org/owner@example.org/";
+    assert!(o.is_within(typed, "/owner%40example.org/work/"));
+    assert!(o.is_within("https://dav.example.org/owner%40example.org/", "/owner@example.org/work/"));
+    assert_eq!(o.path(typed), o.path("https://dav.example.org/owner%40example.org/"));
+    assert!(!o.is_within(typed, "/owner%40example.net/work/"));
+    // An escaped slash stays refused, and an `@` in a query is left alone.
+    assert!(o.resolve(BASE, "/a%2Fb").is_err());
+    assert_eq!(o.resolve(BASE, "/x?u=a@b").as_deref(), Ok("https://dav.example.org/x?u=a@b"));
 }
