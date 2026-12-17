@@ -225,9 +225,11 @@ pub(crate) fn contents(app: &mut MailApp, ui: &mut Ui, window: u64, module: &mut
     inside(app, &ctx, window, layer, module, |app| {
         // What the main window's logic does each frame for the module it shows.
         app.poll_address_book(&ctx);
-        app.ews_calendar_tick(&ctx);
-        if shown == Module::Calendar {
-            app.calendar_window_tick_at(crate::now_ms());
+        if !app.data_removed {
+            app.ews_calendar_tick(&ctx);
+            if shown == Module::Calendar {
+                app.calendar_window_tick_at(crate::now_ms());
+            }
         }
         if keys {
             crate::calendar_view::after_search(app, &ctx);

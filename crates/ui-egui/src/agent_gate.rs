@@ -328,7 +328,7 @@ fn run(app: &mut MailApp, id: &str, params: Value, allow: &[Class], only: Option
     let owner = app.windows.dialog_for;
     let r = app.execute(id, params);
     // (The owner said yes to this one already.)
-    if asked {
+    if asked && id == "ui.dialog" && r.is_ok() {
         app.show_next_dialog();
     }
     app.session.agent = None;

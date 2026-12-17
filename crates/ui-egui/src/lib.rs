@@ -5217,6 +5217,8 @@ impl MailApp {
         let opening = self.session.openings();
         if opening != self.secrets_opening {
             self.secrets_opening = opening;
+            // (And whatever waits behind a form, which stays.)
+            self.dialog_next = None;
             // A question about the mailbox that was open goes with it: it names messages and
             // accounts by ids, which the other mailbox may have too (#503). So does a calendar
             // server's password being typed: it would be held for the other mailbox's account, and

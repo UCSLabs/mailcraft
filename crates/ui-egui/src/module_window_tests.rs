@@ -311,6 +311,12 @@ fn its_days_are_asked_of_the_server() {
     h.run_steps(8);
     assert_eq!(asked(), 1);
     assert_ne!(h.state().session.view.date, day, "the main window stays on its own days");
+    // Nothing is asked once MailCraft's data has been removed from the computer.
+    let jobs = server.lock().unwrap().jobs.len();
+    h.state_mut().data_removed = true;
+    h.state_mut().windows.module(w).expect("the window").view.date = mailcraft_time::Date::new(2031, 1, 16).unwrap();
+    h.run_steps(8);
+    assert_eq!(server.lock().unwrap().jobs.len(), jobs);
 }
 
 /// An agent that closes the window is held to the owner's yes when a form open in it has changes
@@ -464,4 +470,48 @@ fn a_dialog_opened_in_it_asks_before_it_takes_a_forms_place() {
     click(&mut h, at);
     assert!(matches!(h.state().dialog, Some(Dialog::GoToDate { .. })) && asks(&h).is_none());
     assert_eq!(crate::windows::dialog_owner(h.state()), Some(DialogOwner::Module(w)));
+}
+
+/// The dialog that waits for the answer goes with the mailbox it was opened on: another one may
+/// have the ids it names.
+#[test]
+fn a_dialog_that_waits_goes_with_its_mailbox() {
+    let mut h = window();
+    run(&mut h, "ui.dismissReminder", json!({"all": true}));
+    run(&mut h, "ui.dialog", json!({"name": "contact"}));
+    type_text(&mut h, "Nadia");
+    run(&mut h, "ui.dialog", json!({"name": "goToDate"}));
+    assert!(h.state().dialog_next.is_some());
+    h.state_mut().session.replace_mailbox(mailcraft_engine::sample::mailbox(NOW, 0), None);
+    h.run_steps(3);
+    assert!(h.state().dialog_next.is_none() && !matches!(h.state().dialog, Some(Dialog::GoToDate { .. })));
+}
+
+/// The owner's yes to an agent's command that then fails takes no form away, though another
+/// dialog waits for its place.
+#[test]
+fn a_command_that_fails_after_the_yes_leaves_the_form() {
+    use crate::control::{ControlRequest, Outcome};
+    let mut h = window();
+    run(&mut h, "ui.dismissReminder", json!({"all": true}));
+    let w = open(&mut h, "people");
+    run(&mut h, "mail.new", json!({}));
+    run(&mut h, "compose.popOut", json!({}));
+    let dialog = crate::dialogs::open_dialog(h.state_mut(), "contact", &json!({})).expect("the form");
+    h.state_mut().set_dialog(Some(dialog));
+    h.state_mut().windows.claim_dialog(DialogOwner::Module(w));
+    h.run_steps(4);
+    type_text(&mut h, "Nadia");
+    run(&mut h, "ui.dialog", json!({"name": "goToDate"}));
+    assert!(h.state().dialog_next.is_some() && h.state().windows.len() == 2);
+    // (It doesn't say what becomes of the message being written.)
+    let (req, answer) = ControlRequest::new("engine.execute", json!({"command": "ui.closeWindow", "params": {"all": true}}));
+    let req = req.from_agent(mailcraft_engine::agent::Class::ALL.to_vec());
+    assert!(matches!(crate::control::handle(h.state_mut(), &egui::Context::default(), &req), Outcome::Pending));
+    crate::agent_gate::answer(h.state_mut(), true);
+    let answer = answer.try_recv().expect("an answer");
+    assert!(answer.to_string().contains("say `save: true`"), "{answer}");
+    h.run_steps(3);
+    assert!(matches!(&h.state().dialog, Some(Dialog::Form(form)) if form.changed()), "the form stays");
+    assert!(h.state().dialog_next.is_some() && h.state().windows.len() == 2);
 }
