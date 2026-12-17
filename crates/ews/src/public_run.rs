@@ -706,18 +706,20 @@ impl<E: HttpExchange> Run<'_, E> {
                     // nothing away.)
                     let left = books_left;
                     books_left = books_left.saturating_sub(1);
-                    let (contacts, complete, retry, _listing, _seen, _changed, gone) =
-                        match self.read_public_contacts(&folder, room, left, &std::collections::HashMap::new(), false).await {
-                            Ok(read) => read,
-                            Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
-                            Err(_) => {
-                                out.errors.push(
-                                    "Couldn't read an address book in the public folders: it may be gone, or not shared with you any more".to_owned(),
-                                );
-                                unread.push(picked.id.clone());
-                                (Vec::new(), false, false, None, Default::default(), Vec::new(), Vec::new())
-                            }
-                        };
+                    let (contacts, complete, retry, _listing, _seen, _changed, gone) = match self
+                        .read_public_contacts(&folder, room, left, &std::collections::HashMap::new(), false, &mut std::collections::HashSet::new())
+                        .await
+                    {
+                        Ok(read) => read,
+                        Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
+                        Err(_) => {
+                            out.errors.push(
+                                "Couldn't read an address book in the public folders: it may be gone, or not shared with you any more".to_owned(),
+                            );
+                            unread.push(picked.id.clone());
+                            (Vec::new(), false, false, None, Default::default(), Vec::new(), Vec::new())
+                        }
+                    };
                     if retry {
                         // (Cut short by its share of the room: what the other picks leave unused
                         // goes to it at the run's end, over the contacts this read didn't keep
@@ -849,11 +851,24 @@ impl<E: HttpExchange> Run<'_, E> {
                     .map(|d| d.contacts.iter().map(|c| (c.id.clone(), c.change_key.clone())).collect())
                     .unwrap_or_default();
                 self.route = self.routes.get(&picked.id).cloned();
-                let more = match self.read_public_contacts(&folder, room, left, &seen, false).await {
+                // (What the walk lists before it fails is the server's word too: a later page's
+                // failure says nothing about the pages before it. The failed round merges
+                // nothing, yet its listing still contradicts a removal an earlier read left in
+                // the book — the cached copy stands and a later run reads it again (#1270
+                // review round 24).)
+                let mut observed: std::collections::HashSet<String> = std::collections::HashSet::new();
+                let more = match self.read_public_contacts(&folder, room, left, &seen, false, &mut observed).await {
                     Ok(read) => read,
                     Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
                     // (The earlier reads' contacts stand as they were; the book isn't whole.)
-                    Err(_) => continue,
+                    Err(_) => {
+                        if let Some(book) = out.contacts.iter_mut().find(|d| {
+                            d.account == request.account && d.folder.as_ref().is_some_and(|f| f.owner == FolderOwner::Public && f.id == picked.id)
+                        }) {
+                            book.gone.retain(|g| !observed.contains(g.as_str()));
+                        }
+                        continue;
+                    }
                 };
                 let (contacts, complete, retry, listing, seen, changed, gone) = more;
                 if let Some(book) = out
@@ -1005,7 +1020,11 @@ impl<E: HttpExchange> Run<'_, E> {
                 .map(|d| d.contacts.iter().map(|c| (c.id.clone(), c.change_key.clone())).collect())
                 .unwrap_or_default();
             self.route = self.routes.get(&picked.id).cloned();
-            match self.read_public_contacts(&folder, room, 1, &seen, true).await {
+            // (The same word on a failed walk: what its pages listed before the failure stands
+            // on the server, and a removal an earlier read left settles on it (#1270 review
+            // round 24).)
+            let mut walked: std::collections::HashSet<String> = std::collections::HashSet::new();
+            match self.read_public_contacts(&folder, room, 1, &seen, true, &mut walked).await {
                 Ok((_, _, _, listing, observed, _, _)) => {
                     // (The same positive word as in the retry rounds: a contact this listing
                     // carries contradicts an earlier read's removal evidence, whole walk or
@@ -1028,8 +1047,14 @@ impl<E: HttpExchange> Run<'_, E> {
                     }
                 }
                 Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
-                // (The book stands as it was; a later run reads it again.)
-                Err(_) => {}
+                // (The book stands as it was; a later run reads it again — yet the pages this
+                // walk listed before the failure still say who stands, and a removal word they
+                // contradict settles here.)
+                Err(_) => {
+                    if let Some(held) = out.contacts.iter_mut().find(|d| book(d)) {
+                        held.gone.retain(|g| !walked.contains(g.as_str()));
+                    }
+                }
             }
         }
         Ok(())
@@ -1046,6 +1071,9 @@ impl<E: HttpExchange> Run<'_, E> {
     /// drops what a complete listing no longer holds (#1270 review). The fifth is every id the
     /// walk carried, partial listing included: what it names stands on the server, which a
     /// second pass may contradict an earlier read's removal word with (#1270 review round 23).
+    /// `observed` grows as the walk goes: a later page's failure still leaves the caller every
+    /// id the walk listed before it — a page that failed says nothing about the ones before it,
+    /// and their word stands too (#1270 review round 24).
     /// `reconcile` reads the listing only: no contact is asked for and no share cut stops the
     /// walk, so a book that already holds contacts can learn what the server deleted since —
     /// the pass that hands room back when the run's room stands spent (#1270 review).
@@ -1059,6 +1087,7 @@ impl<E: HttpExchange> Run<'_, E> {
         books_left: usize,
         seen: &std::collections::HashMap<String, String>,
         reconcile: bool,
+        observed: &mut std::collections::HashSet<String>,
     ) -> Result<
         (
             Vec<mailcraft_model::remote::RemoteContact>,
@@ -1158,6 +1187,7 @@ impl<E: HttpExchange> Run<'_, E> {
                 // a listing names twice says its order moved between the requests and somebody
                 // moved up — even a held contact that needs no fetch (#1270 review).)
                 let seen_before = !all_ids.insert(id.0.clone());
+                observed.insert(id.0.clone());
                 junk |= seen_before && !overlap;
                 if reconcile {
                     // (Listing only: every id counts for what the book holds. A listing longer
