@@ -2808,13 +2808,21 @@ fn calendar_for(mailbox: &mut Mailbox, account: Id, remote: &str, group: &str) -
     // review round 21).)
     let can_have_public = mailbox.account(account).is_some_and(|a| a.kind == mailcraft_model::AccountKind::Exchange);
     let wants_public = group == mailcraft_model::PUBLIC_GROUP && can_have_public;
-    let of_its_kind = |calendar: &mailcraft_model::Calendar| {
-        group.is_empty() || (calendar.group == mailcraft_model::PUBLIC_GROUP && can_have_public) == wants_public
-    };
-    if let Some(calendar) =
-        mailbox.calendars.iter().find(|calendar| calendar.origin.account == account && calendar.origin.id == remote && of_its_kind(calendar))
-    {
-        return Ok((calendar.id, false));
+    let is_public_row = |calendar: &mailcraft_model::Calendar| calendar.group == mailcraft_model::PUBLIC_GROUP && can_have_public;
+    let of_its_kind = |calendar: &mailcraft_model::Calendar| group.is_empty() || is_public_row(calendar) == wants_public;
+    // (Rows answering under one server id are taken by kind, not by storage order: a group-less
+    // download the directory wrapper admitted because an ordinary row stands (ews_directory)
+    // lands on that row — ordinary appointments onto the mirror would have its sweep answer for
+    // days it never read. The mirror stays the fallback when no ordinary row answers, as the
+    // direct-host case leaves only the picked mirror (#1270 review round 22).)
+    let answering: Vec<(Id, bool)> = mailbox
+        .calendars
+        .iter()
+        .filter(|calendar| calendar.origin.account == account && calendar.origin.id == remote && of_its_kind(calendar))
+        .map(|calendar| (calendar.id, is_public_row(calendar)))
+        .collect();
+    if let Some((id, _)) = answering.iter().copied().find(|(_, public)| !*public).or_else(|| answering.first().copied()) {
+        return Ok((id, false));
     }
     if mailbox.calendars.len() >= MAX_CALENDARS {
         return Err(fail("there are too many calendars"));

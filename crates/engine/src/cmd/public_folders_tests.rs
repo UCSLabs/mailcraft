@@ -4349,6 +4349,25 @@ fn a_refused_file_open_leaves_the_public_listing_standing() {
     assert!(s.mailbox.events.values().any(|e| e.id == event), "and the appointment stands too");
 }
 
+/// `file.open` with `data` clears the file the mailbox saves back to, and a refusal brings the
+/// mailbox back — path and all: the owner's later edits must still reach the file the mailbox
+/// was opened from, not start a fresh unsaved one (#1270 review round 22).
+#[test]
+fn a_refused_file_open_keeps_the_file_the_mailbox_saves_back_to() {
+    let (mut s, _) = session();
+    s.path = Some("mailbox.mailcraft".into());
+    let contact = s.mailbox.add_contact(mailcraft_model::Contact::default());
+    // The file to open lacks the contact: bringing its mailbox would take the owner's held
+    // one away.
+    let mut without = s.mailbox.clone();
+    let _ = without.remove_contact(contact);
+    let data = mailcraft_charset::base64::STANDARD.encode(crate::io::write_mailbox(&without).unwrap());
+    s.owner_changing = vec![contact];
+    s.agent = Some(crate::agent::Class::ALL.to_vec());
+    assert!(s.run("file.open", &json!({"name": "older.mailcraft", "data": data})).is_err(), "the owner's held contact refuses the swap");
+    assert_eq!(s.path.as_deref(), Some(std::path::Path::new("mailbox.mailcraft")), "the refused open leaves the save path where it was");
+}
+
 /// A list that claims an unshown public folder is the main calendar before its real main
 /// descriptor: `tidy` lets the first claim settle which calendar the list calls main, and the
 /// refusal would then face a list whose main flag was already eaten — the no-main branch, the

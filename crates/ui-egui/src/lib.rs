@@ -3426,6 +3426,16 @@ impl MailApp {
                 self.favorites_due(account);
             }
         }
+        // A public folder the owner closed: the reads, waits and failures naming it leave with
+        // the close itself. The sweep alone would miss a folder closed and reopened between two
+        // of its looks — the selection stands as it was, and the old retry would delay the
+        // reopened folder's first read (#1270 review round 22).
+        if r.is_ok()
+            && id == "publicFolders.close"
+            && let Some(pick) = params.get("id").and_then(Value::as_str)
+        {
+            self.ews_calendar_pick_closed(params.get("account").and_then(Value::as_u64), pick);
+        }
         if let (Ok(_), Some(gone)) = (&r, leaving) {
             let account = gone.id;
             // The Google grants it holds in memory are taken before anything is forgotten (#2196).

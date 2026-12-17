@@ -684,6 +684,43 @@ fn closing_an_undownloaded_pick_takes_its_waits_with_it() {
     assert!(!a.ews_calendar.failures.contains_key(&(account, picked)), "the reopened folder waits for nothing");
 }
 
+/// The close itself, not a later sweep, calls the folder off: closed and reopened between two
+/// sweeps the selection stands as it was and the sweep can see nothing gone — only the close can
+/// take the old retry's wait with it, so the reopened folder's read starts at the next tick
+/// (#1270 review round 22).
+#[test]
+fn a_pick_closed_and_reopened_between_sweeps_is_read_at_once() {
+    let (mut a, account, _) = app(found);
+    let open = |a: &mut MailApp| {
+        a.session.mailbox.account_mut(account).unwrap().opened_public.push(mailcraft_model::PublicFolder {
+            id: "pf-1".into(),
+            name: "Holidays".into(),
+            kind: mailcraft_model::PublicFolderKind::Calendar,
+        });
+    };
+    open(&mut a);
+    a.ews_calendar_sweep(account); // (the selection is noted; it has no cache)
+    let picked = vec!["pf-1".to_owned()];
+    a.ews_calendar.failures.insert((account, picked.clone()), (3, 1.0));
+    a.ews_calendar.partial.entry(account).or_default().push(PartialRead {
+        stretch: (0, 10),
+        times: 1,
+        at: 1.0,
+        picks: picked.clone(),
+        ..Default::default()
+    });
+    // (The close, as the dialog runs it — and the reopen before any later sweep has looked.)
+    a.execute("publicFolders.close", json!({"account": account, "id": "pf-1"})).unwrap();
+    open(&mut a);
+    // (The tick's own sweep sees the selection as it was noted; the wait stands gone because the
+    // close took it, and the read starts.)
+    assert!(
+        a.ews_calendar_tick_at(2.0),
+        "the reopened folder's read starts at once: {:?}",
+        a.ews_calendar.failures.keys().cloned().collect::<Vec<_>>()
+    );
+}
+
 /// A read whose cache was removed on its way — the folder was closed — records no failure for the
 /// selection: reopened, the folder is read at once (#1270 review).
 #[test]

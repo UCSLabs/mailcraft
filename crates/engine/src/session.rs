@@ -5615,6 +5615,10 @@ impl Session {
         // the mailbox didn't really take would discard their answer for the mailbox that still
         // stands (#1270 review).)
         let openings = self.openings;
+        // (The file the mailbox is kept in goes back with it too: `file.open` with `data` clears
+        // that path, and a step the run refuses after that point would leave the restored
+        // mailbox without the file it saves back to (#1270 review round 22).)
+        let path = self.path.clone();
         let list_before = self.list_of();
         // The counts as they stand before the command: only those are carried through read marks
         // alone ([`Session::keep_through_read_marks`]). Counts the command builds as it runs
@@ -5814,6 +5818,7 @@ impl Session {
                 // (With the mailbox back, its opening number goes back too: pending work keyed
                 // to the mailbox that stands stays keyed to it (#1270 review).)
                 self.openings = openings;
+                self.path = path;
                 if let Some((history, redo, step)) = stacks {
                     self.put_back_step(id == "edit.redo", history, redo, step);
                 }

@@ -1662,6 +1662,59 @@ fn a_groupless_download_is_refused_where_only_a_mirror_of_the_pick_stands() {
     assert!(!s.mailbox.events.values().any(|e| e.calendar == mirror.id), "the mirror holds nothing of this read");
 }
 
+/// The wrapper admits a group-less download when an ordinary row of the server id stands — and
+/// the merge must land on that same row. A mirror stored ahead of it answers to the server id
+/// too, and the first row was the mirror's: ordinary appointments on it would join a read-only
+/// mirror whose sweep answers for days it never read. Rows are taken by kind, not by storage
+/// order (#1270 review round 22).
+#[test]
+fn a_groupless_download_takes_the_ordinary_row_behind_a_mirror_ahead_of_it() {
+    let (mut s, account) = session();
+    s.clock.now = Some(NOW);
+    s.mailbox.account_mut(account).unwrap().opened_public =
+        vec![mailcraft_model::PublicFolder { id: "pf-x".into(), name: "Team / Holidays".into(), kind: mailcraft_model::PublicFolderKind::Calendar }];
+    // (The mailbox as a damaged file leaves it: the picked mirror saved first, the ordinary
+    // calendar of the same server id second, each under a number of its own.)
+    s.mailbox.calendars.push(mailcraft_model::Calendar {
+        id: 46,
+        name: "Team / Holidays".into(),
+        group: mailcraft_model::PUBLIC_GROUP.into(),
+        rights: Rights::Read,
+        origin: mailcraft_model::Origin { account, id: "pf-x".into(), ..Default::default() },
+        ..Default::default()
+    });
+    s.mailbox.calendars.push(mailcraft_model::Calendar {
+        id: 47,
+        name: "Holidays".into(),
+        group: "My Calendars".into(),
+        rights: Rights::Edit,
+        origin: mailcraft_model::Origin { account, id: "pf-x".into(), ..Default::default() },
+        ..Default::default()
+    });
+    let start = 1_791_795_600;
+    let events = EventsDownload {
+        account,
+        email: ME.into(),
+        calendar: "pf-x".into(),
+        from: start - DAY,
+        to: start + DAY,
+        complete: true,
+        events: vec![RemoteEvent {
+            id: "ev-o".into(),
+            change_key: "k1".into(),
+            title: "Ordinary day".into(),
+            start,
+            end: start + 3_600,
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let said = apply_ews_directory(&mut s, &EwsDirectoryResult { account, email: ME.into(), events: vec![events], ..Default::default() }).unwrap();
+    assert_eq!(said["calendarsRefused"].as_u64(), Some(0), "the ordinary row admits the group-less read: {said}");
+    let held = s.mailbox.events.values().find(|e| e.title == "Ordinary day").expect("the appointment is held");
+    assert_eq!(held.calendar, 47, "the group-less download lands on the ordinary row, not the mirror stored ahead of it");
+}
+
 /// The guard before the merge judged the shared number by the first row of the server id: with
 /// the mirror — sharing its number with a file calendar — standing ahead of the ordinary row of
 /// the same id, an ordinary download was refused for a number it never joins. The guard resolves

@@ -2601,6 +2601,65 @@ fn a_contact_deleted_between_the_passes_doesnt_survive_the_whole() {
     nothing_written(&server);
 }
 
+/// A capacity-cut read that confirms a contact missing says so once: when the retry's listing
+/// carries that contact again — and this round can't fetch it either — the earlier word meets
+/// a contradiction, not a confirmation. The download names nobody gone and stays a part-read;
+/// the engine's merge keeps the cached contact unless a later read confirms it missing again
+/// (#1270 review round 22).
+#[test]
+fn a_retry_listing_a_contact_again_clears_the_earlier_removal_word() {
+    // (The heavy book's first pass answers `c-f-1` with ItemNotFound — asked in the batch and
+    // again one at a time — so the read tells it gone. The retry's listing holds it once more,
+    // and its fetch only fails with a logon error: no row says the server let it go.)
+    struct Contradicting {
+        inner: PublicServer,
+        passes: std::sync::Mutex<usize>,
+    }
+    impl HttpExchange for Contradicting {
+        async fn exchange(&self, request: &HttpRequest) -> Result<HttpResponse, TransportError> {
+            let body = String::from_utf8_lossy(request.body()).into_owned();
+            if body.contains("<m:FindItem") && body.contains("Id=\"pf-fat\"") {
+                let mut guard = self.passes.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+                *guard = guard.saturating_add(1);
+            }
+            if body.contains("<m:GetItem") && body.contains("Id=\"c-f-1\"") {
+                let code = if *self.passes.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) <= 1 {
+                    "ErrorItemNotFound"
+                } else {
+                    "ErrorMailboxLogonFailed"
+                };
+                let ids: Vec<String> =
+                    body.split("Id=\"c-f-").skip(1).map(|rest| rest.chars().take_while(|c| c.is_ascii_digit()).collect::<String>()).collect();
+                let notes = "x".repeat(100_000);
+                let rows: String = ids
+                    .iter()
+                    .filter(|n| n.as_str() != "1")
+                    .map(|n| {
+                        format!(
+                            "<m:GetItemResponseMessage ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode><m:Items><t:Contact><t:ItemId Id=\"c-f-{n}\" ChangeKey=\"AQ==\"/><t:DisplayName>Heavy {n}</t:DisplayName><t:TextBody>{notes}</t:TextBody></t:Contact></m:Items></m:GetItemResponseMessage>"
+                        )
+                    })
+                    .collect();
+                let answer = rows + &error_message("GetItem", code);
+                return Ok(HttpResponse::new(200, response("GetItem", &answer).into_bytes()));
+            }
+            self.inner.exchange(request).await
+        }
+    }
+    let server = Contradicting { inner: PublicServer { fat: true, shares: true, ..PublicServer::new() }, passes: std::sync::Mutex::new(0) };
+    let mut request = request();
+    request.public = vec![picked("pf-fat", "Heavy book", PublicFolderKind::Contacts), picked("pf-small", "Small book", PublicFolderKind::Contacts)];
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
+    let cancel = std::sync::atomic::AtomicBool::new(false);
+    let result = crate::standin::block_on(crate::sync_directory(&client, &server, &request, &cancel, &mut |_| true)).unwrap();
+    let fat = result.contacts.iter().find(|d| d.folder.as_ref().is_some_and(|f| f.id == "pf-fat")).expect("the heavy book is told");
+    assert!(*server.passes.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) >= 2, "the cut book did get its retry round");
+    assert!(!fat.gone.iter().any(|g| g == "c-f-1"), "the retry listed c-f-1 again: the first pass' word settles nothing: {:?}", fat.gone);
+    assert!(!fat.contacts.iter().any(|c| c.id.as_str() == "c-f-1"), "the unreadable contact isn't held");
+    assert!(!fat.complete, "the hole in the retry's fetch keeps the book from calling itself whole");
+    nothing_written(&server.inner);
+}
+
 /// The run's room stands spent and the heavy books wait with what they hold: no retry round runs
 /// over a spent room, and no contact fits a room that is gone — while listing a book costs no
 /// room at all. That listing-only pass learns what the owner deleted since the first read, and

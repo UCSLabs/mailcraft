@@ -330,6 +330,14 @@ pub(crate) struct CutCalendar {
     pub(crate) plain: bool,
 }
 
+/// Whether one cut calendar's read came whole: the download of the cut's own group answers for
+/// it. Ordinary retries carry the group their ask came in under, and a check on the empty group
+/// would leave a finished retry unseen — the list incomplete, and the calendars the server no
+/// longer lists beyond removal (#1270 review round 22).
+pub(crate) fn cut_read_whole(out: &mailcraft_model::sync::EwsDirectoryResult, cut: &CutCalendar) -> bool {
+    out.events.iter().any(|d| d.group == cut.group && d.calendar == cut.calendar && d.complete)
+}
+
 /// The bytes an event holds: the event itself, and every string and list kept of it.
 fn event_bytes(e: &RemoteEvent) -> usize {
     let text = |s: &String| s.len().saturating_add(size_of::<String>());
@@ -538,9 +546,8 @@ impl<E: HttpExchange> Run<'_, E> {
             if let Err(Asked::Stop(stop)) = self.read_calendars_again(request, out, &mut events_room, &cut_calendars).await {
                 return Err(Asked::Stop(stop));
             }
-            let whole = |cut: &CutCalendar| out.events.iter().any(|d| d.group.is_empty() && d.calendar == cut.calendar && d.complete);
             if only_room
-                && cut_calendars.iter().all(whole)
+                && cut_calendars.iter().all(|cut| cut_read_whole(out, cut))
                 && let Some(list) = &mut out.calendars
             {
                 list.complete = true;

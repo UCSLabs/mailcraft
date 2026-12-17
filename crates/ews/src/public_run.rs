@@ -873,6 +873,13 @@ impl<E: HttpExchange> Run<'_, E> {
                             stays
                         });
                     }
+                    // (A contact a retry lists again — in a finished listing or among the
+                    // contacts it fetched — contradicts an earlier read's removal evidence: the
+                    // row said the server no longer had it, the retry's listing now carries it,
+                    // even if this round can't fetch its fields. Its cached copy stands unless a
+                    // read confirms it missing once more, and the unreadable one keeps the book
+                    // from calling itself whole (#1270 review round 22).)
+                    book.gone.retain(|g| listing.as_ref().is_none_or(|l| !l.contains(g.as_str())) && !contacts.iter().any(|c| c.id == *g));
                     // (A contact the server's own row said it no longer has, even where a later
                     // batch left a hole: it leaves the held copies too — the merge lets no
                     // contact the download itself carries answer for its own removal

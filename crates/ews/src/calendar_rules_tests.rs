@@ -1240,6 +1240,40 @@ fn the_retry_confirms_against_the_ordinary_ask_beside_a_mirror_ask() {
     assert!(!out.events[0].gone.iter().any(|said| said == "s-mirror"), "the mirror's series is nobody's gone here: {:?}", out.events[0].gone);
 }
 
+/// The completeness check a finished retry answers for stands on the cut's own group: an
+/// ordinary retry carries the group its ask came in under, and a check on the empty group
+/// would leave the list short of whole after a finished retry — with it, the calendars the
+/// server no longer lists are beyond removal (#1270 review round 22).
+#[test]
+fn a_finished_ordinary_retry_wholes_the_list_by_its_own_group() {
+    fn download(group: &str, complete: bool) -> mailcraft_model::remote::EventsDownload {
+        mailcraft_model::remote::EventsDownload { calendar: "cal-1".into(), group: group.into(), complete, ..Default::default() }
+    }
+    fn out(downloads: Vec<mailcraft_model::remote::EventsDownload>) -> mailcraft_model::sync::EwsDirectoryResult {
+        mailcraft_model::sync::EwsDirectoryResult { events: downloads, ..Default::default() }
+    }
+    let cut = crate::directory_run::CutCalendar {
+        folder: calendar_folder(),
+        calendar: "cal-1".into(),
+        group: "My Calendars".into(),
+        from: 0,
+        to: 2_000_000_000,
+        plain: false,
+    };
+    assert!(
+        crate::directory_run::cut_read_whole(&out(vec![download("My Calendars", true)]), &cut),
+        "the finished ordinary retry answers for its cut"
+    );
+    assert!(
+        !crate::directory_run::cut_read_whole(&out(vec![download(mailcraft_model::PUBLIC_GROUP, true)]), &cut),
+        "a mirror's whole download is no word for the ordinary cut of the same id"
+    );
+    assert!(
+        !crate::directory_run::cut_read_whole(&out(vec![download("My Calendars", false)]), &cut),
+        "an unfinished retry of the right group leaves the check short"
+    );
+}
+
 /// A server that names no versions: an event read to know what it is is read again for the
 /// stretch, as it may have changed, and still takes one place.
 #[test]

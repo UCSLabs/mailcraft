@@ -5103,6 +5103,9 @@ impl Mailbox {
         let accounts: HashSet<Id> = self.accounts.iter().map(|a| a.id).collect();
         let mut per: HashMap<Id, usize> = HashMap::new();
         let mut seen: HashSet<Id> = HashSet::new();
+        // (Where each kept row stands in `self.contact_folders`, so a later ordinary row
+        // can take the number from a mirror saved under it first (#1270 review round 22).)
+        let mut kept_at: HashMap<Id, usize> = HashMap::new();
         let before = std::mem::take(&mut self.contact_folders);
         let mut changed = false;
         // (The picks still on the accounts: a public book the owner still holds but this pass
@@ -5128,10 +5131,36 @@ impl Mailbox {
                 Some(tidy) if per.get(&f.account).is_none_or(|n| *n < MAX_CONTACT_FOLDERS) => {
                     *per.entry(f.account).or_default() += 1;
                     seen.insert(id);
+                    kept_at.insert(id, self.contact_folders.len());
                     changed |= tidy != f;
                     self.contact_folders.push(tidy);
                 }
                 _ => {
+                    // (An ordinary book saved under a number a picked public mirror was saved
+                    // under first: the ordinary row takes the number. Ownership cannot tell the
+                    // two books' contacts apart, and closing the pick deletes by the Public row
+                    // — kept, it would take the ordinary book's contacts with the mirror's
+                    // cache. The pick stands, so the next refresh rebuilds the mirror under a
+                    // free number (#1270 review round 22).)
+                    if id != 0
+                        && id <= MAX_ID
+                        && accounts.contains(&f.account)
+                        && f.owner != crate::contact_sync::FolderOwner::Public
+                        && kept_at.get(&id).is_some_and(|at| {
+                            let kept = &self.contact_folders[*at];
+                            kept.owner == crate::contact_sync::FolderOwner::Public
+                                && kept.account == f.account
+                                && shown.contains(&(kept.account, kept.remote.clone()))
+                        })
+                        && let Some(swap_in) = f.clone().tidied()
+                    {
+                        let at = kept_at[&id];
+                        let kept = std::mem::replace(&mut self.contact_folders[at], swap_in);
+                        dropped_mirrors.insert(id);
+                        mirror_accts.entry(id).or_default().insert(kept.account);
+                        changed = true;
+                        continue;
+                    }
                     changed = true;
                     if !dropped_ids.insert(id) {
                         shared_ids.insert(id);
@@ -7080,6 +7109,13 @@ impl Mailbox {
         for c in &self.calendars {
             *pair_count.entry((c.id, c.origin.account)).or_default() += 1;
         }
+        // (The picked calendars: a mirror under one of these stands through the repair, and its
+        // number is only followed by events that name its account (#1270 review round 22).)
+        let picked_calendars: HashSet<(Id, String)> = self
+            .accounts
+            .iter()
+            .flat_map(|a| a.opened_public.iter().filter(|o| o.kind == crate::PublicFolderKind::Calendar).map(move |p| (a.id, p.id.clone())))
+            .collect();
         for c in &mut self.calendars {
             if c.id == 0 || !sane(&c.id) {
                 let old = c.id;
@@ -7091,7 +7127,21 @@ impl Mailbox {
                 }
                 c.id = self.next_id;
                 self.next_id = self.next_id.saturating_add(1);
-                if old != 0 && bad_of.get(&old).is_none_or(|n| *n <= 1) {
+                // (A picked public mirror is followed only by events that name its account,
+                // even when its old number was unique: a local appointment a damaged file left
+                // on the mirror's number is no resident of it, and binding it to the mirror
+                // would have the pick's closing delete an appointment nobody's mirror owns.
+                // Left on a number no calendar carries, the orphan pass gives it one of the
+                // mailbox's own. A stale mirror — one no pick protects — keeps the old word:
+                // it goes as a whole, and its cached events leave with it rather than wait in
+                // a calendar of the mailbox's own (#1270 review round 22).)
+                let picked_mirror =
+                    c.group == crate::PUBLIC_GROUP && c.origin.account != 0 && picked_calendars.contains(&(c.origin.account, c.origin.id.clone()));
+                if old != 0 && picked_mirror {
+                    if pair_count.get(&(old, c.origin.account)) == Some(&1) {
+                        renamed_pair.insert((old, c.origin.account), c.id);
+                    }
+                } else if old != 0 && bad_of.get(&old).is_none_or(|n| *n <= 1) {
                     renamed.insert(old, c.id);
                 } else if old != 0 && pair_count.get(&(old, c.origin.account)) == Some(&1) {
                     renamed_pair.insert((old, c.origin.account), c.id);
@@ -7531,15 +7581,6 @@ impl Mailbox {
         for number in shared {
             let Some(cals) = places.get(&number) else { continue };
             let accounts: HashSet<Id> = cals.iter().map(|(_, a)| *a).collect();
-            // (The mailbox's own appointment is nobody's mirror's resident: it neither settles
-            // the split nor stops it — under a number only mirrors stand under, the recovery
-            // below gives it a calendar of its own, and where an ordinary row stands under the
-            // number, that row keeps it (#1270 review round 21).)
-            let told_apart =
-                accounts.len() == cals.len() && owners.get(&number).is_none_or(|accs| accs.iter().all(|a| *a == 0 || accounts.contains(a)));
-            if !told_apart {
-                continue;
-            }
             // (An ordinary row takes the number from a mirror when there is one: an appointment
             // whose owner the split couldn't settle stays under the number it was saved, and that
             // number has to outlive the closing of a pick — a mirror's doesn't. Left on the
@@ -7590,6 +7631,18 @@ impl Mailbox {
                         rehomed += 1;
                     }
                 }
+            }
+            // (The mailbox's own appointment is nobody's mirror's resident: it neither settles
+            // the split nor stops it — under a number only mirrors stand under, the recovery
+            // above gives it a calendar of its own, and where an ordinary row stands under the
+            // number, that row keeps it (#1270 review round 21).)
+            // (The guard decides which events may settle onto one of the shared rows, nothing
+            // more: two mirrors of one account are not told apart, yet each closes with its
+            // pick, and the recovery above must not wait on that (#1270 review round 22).)
+            let told_apart =
+                accounts.len() == cals.len() && owners.get(&number).is_none_or(|accs| accs.iter().all(|a| *a == 0 || accounts.contains(a)));
+            if !told_apart {
+                continue;
             }
             for (place, account) in rows.iter().skip(1) {
                 while self.next_id < Id::MAX

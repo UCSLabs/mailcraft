@@ -221,6 +221,12 @@ impl MailApp {
                 gone.push(pick.clone());
             }
         }
+        self.ews_calendar_dropped(account, &gone);
+    }
+
+    /// What the sweep found gone: the reads, waits and failures naming one of `gone` for this
+    /// account leave; the ones of the picks that stand keep theirs.
+    fn ews_calendar_dropped(&mut self, account: Id, gone: &[String]) {
         if gone.is_empty() {
             return;
         }
@@ -232,6 +238,31 @@ impl MailApp {
             parts.retain(|part| !names_one(&part.picks));
         }
         self.ews_calendar.failures.retain(|(owner, picks), _| *owner != account || !names_one(picks));
+    }
+
+    /// The close itself calls a public folder off — not a later sweep: the sweep can only see a
+    /// selection that left, and a folder closed and reopened between two sweeps leaves the
+    /// selection as it was, so the old retry would still name the reopened folder's selection
+    /// and delay its first read. What names the pick goes with the close; the reads of the
+    /// standing picks keep theirs (#1270 review round 22). Without an account in the params the
+    /// engine took the window's own — every account's waits naming the pick go with it.
+    pub(crate) fn ews_calendar_pick_closed(&mut self, account: Option<Id>, pick: &str) {
+        let gone = [pick.to_owned()];
+        if let Some(account) = account {
+            self.ews_calendar_dropped(account, &gone);
+            return;
+        }
+        let accounts: Vec<Id> = self
+            .ews_calendar
+            .failures
+            .keys()
+            .map(|(a, _)| *a)
+            .chain(self.ews_calendar.read.keys().copied())
+            .chain(self.ews_calendar.partial.keys().copied())
+            .collect();
+        for account in accounts {
+            self.ews_calendar_dropped(account, &gone);
+        }
     }
 
     /// [`ews_calendar_tick`](Self::ews_calendar_tick) at `now` (milliseconds). Whether a job was started.
