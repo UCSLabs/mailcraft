@@ -1482,6 +1482,63 @@ fn a_generated_cut_and_its_kept_downloads_carry_the_ordinary_group() {
     );
 }
 
+/// An ordinary ask that comes in with no group is taken by the first read on its kind; the
+/// retry of a cut read has to take it the same way: a match that insists on the exact group
+/// label leaves the retry without the series the ask knew about, and their by-name checks go
+/// unsent (#1270 review round 25).
+#[test]
+fn a_groupless_ask_still_names_its_series_to_the_retry() {
+    struct Noted<E> {
+        inner: E,
+        bodies: Mutex<Vec<String>>,
+    }
+    impl<E: crate::http::HttpExchange> crate::http::HttpExchange for Noted<E> {
+        async fn exchange(&self, request: &crate::http::HttpRequest) -> Result<crate::http::HttpResponse, crate::http::TransportError> {
+            self.bodies.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).push(String::from_utf8_lossy(request.body()).into_owned());
+            self.inner.exchange(request).await
+        }
+    }
+    let exchange = Noted { inner: CalendarReads::new(false, false), bodies: Mutex::new(Vec::new()) };
+    let client = calendar_client();
+    let mut run = directory_run(&client, &exchange);
+    let request = mailcraft_model::sync::EwsDirectoryRequest {
+        account: 1,
+        email: "ada@example.org".into(),
+        url: "http://127.0.0.1/EWS/Exchange.asmx".into(),
+        calendars: true,
+        from: 1,
+        to: 2_000_000_000,
+        series: vec![mailcraft_model::remote::CalendarAsk {
+            calendar: "AAMkSecondDiaryAAA=".into(),
+            group: String::new(),
+            series: vec!["s-1".into()],
+        }],
+        ..Default::default()
+    };
+    let mut out = mailcraft_model::sync::EwsDirectoryResult::default();
+    // (Room for the first calendar's appointment alone: the second calendar's read never
+    // starts, and it is the retry that has to know the series.)
+    let mut room = EventsRoom { events: 1, ..EventsRoom::new() };
+    let mut cut = Vec::new();
+    let mut unlisted = Vec::new();
+    let Some(Ok(_)) = crate::standin::block_on(run.read_calendars(&request, None, &mut out, &mut room, &mut cut, &mut unlisted)) else {
+        panic!("the calendars weren't read")
+    };
+    assert_eq!(cut.len(), 1, "the second calendar waits for its read: {:?}", cut.iter().map(|c| &c.calendar).collect::<Vec<_>>());
+    let mut again = EventsRoom::new();
+    if !matches!(crate::standin::block_on(run.read_calendars_again(&request, &mut out, &mut again, &cut)), Some(Ok(()))) {
+        panic!("the retry didn't run through")
+    }
+    let second = out.events.iter().find(|d| d.calendar == "AAMkSecondDiaryAAA=").expect("the second calendar is told");
+    assert!(
+        second.events.iter().any(|e| e.id == "s-1" && e.kind == RemoteEventKind::SeriesMaster),
+        "the retry asks for the groupless ask's series by name: {:?}",
+        second.events.iter().map(|e| (&e.id, format!("{:?}", e.kind))).collect::<Vec<_>>()
+    );
+    let bodies = exchange.bodies.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clone();
+    assert!(bodies.iter().any(|body| body.contains("<m:GetItem") && body.contains("Id=\"s-1\"")), "and the by-name request goes out");
+}
+
 /// One day of the series `uid-1`, read whole, with no body: the test sizes the room by it.
 fn view_occurrence(id: &str) -> String {
     format!(

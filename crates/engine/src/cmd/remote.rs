@@ -3315,9 +3315,17 @@ pub fn merge_events(mailbox: &mut Mailbox, download: &EventsDownload, offset_at:
     // What the mailbox has from this account's server, by what the server calls it: a name is
     // one event's, whichever calendar it sits in here (one that strayed is put back in its own).
     // Two of the same (only a file from elsewhere could hold that) leave one.
+    // (A mirror's download only meets its mirror's events: the server's name space crosses its
+    // folders, and an ordinary appointment the public folder happens to call by the same name
+    // is not the mirror's to reuse or replace — the gone sweep below holds to the same line
+    // (#1270 review round 25).)
     let mut known: HashMap<String, Id> = HashMap::new();
     let mut extra: Vec<Id> = Vec::new();
-    for event in mailbox.events.values().filter(|event| event.origin.account == account && !event.origin.id.is_empty()) {
+    for event in mailbox
+        .events
+        .values()
+        .filter(|event| event.origin.account == account && !event.origin.id.is_empty() && (!public_row || event.calendar == calendar))
+    {
         extra.extend(known.insert(event.origin.id.clone(), event.id));
     }
     // What was changed or deleted here and not sent yet, by what the server calls the event; what
@@ -3506,7 +3514,11 @@ pub fn merge_events(mailbox: &mut Mailbox, download: &EventsDownload, offset_at:
                 // One that was made here: the server has it, though its answer never came (or is
                 // still on its way). It is that event, not a second one.
                 let mine = made.get(&remote.token).copied().filter(|_| !remote.token.is_empty() && remote.series.is_empty());
-                let mine = mine.filter(|id| mailbox.event(*id).is_some_and(|event| event.origin.account == account && event.origin.id.is_empty()));
+                let mine = mine.filter(|id| {
+                    mailbox.event(*id).is_some_and(|event| {
+                        event.origin.account == account && event.origin.id.is_empty() && (!public_row || event.calendar == calendar)
+                    })
+                });
                 if let Some(id) = mine {
                     adopt(mailbox, account, id, fresh, &remote.token, offset_at);
                     known.insert(remote.id.clone(), id);
@@ -3555,7 +3567,11 @@ pub fn merge_events(mailbox: &mut Mailbox, download: &EventsDownload, offset_at:
                 // A series that was made here, and is on the server before its answer came.
                 let token = series.iter().find(|master| master.id == *name).map(|master| master.token.clone()).unwrap_or_default();
                 let mine = made.get(&token).copied().filter(|_| !token.is_empty());
-                let mine = mine.filter(|id| mailbox.event(*id).is_some_and(|event| event.origin.account == account && event.origin.id.is_empty()));
+                let mine = mine.filter(|id| {
+                    mailbox.event(*id).is_some_and(|event| {
+                        event.origin.account == account && event.origin.id.is_empty() && (!public_row || event.calendar == calendar)
+                    })
+                });
                 if let Some(id) = mine {
                     adopt(mailbox, account, id, fresh, &token, offset_at);
                     known.insert(name.clone(), id);

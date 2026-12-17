@@ -1598,7 +1598,7 @@ fn a_folder_class_is_a_calendar_or_an_address_book_only_by_its_whole_name_or_a_k
 
 #[test]
 fn a_public_folders_name_is_one_line_and_capped() {
-    assert_eq!(path_label(&[], "  Holidays\r\n"), "Holidays");
+    assert_eq!(path_label::<String>(&[], "  Holidays\r\n"), "Holidays");
     assert_eq!(path_label(&["Team".to_owned()], "Holi\u{0}days"), "Team / Holi days");
     assert_eq!(path_label(&["Team".to_owned()], ""), "Team / Public folder");
     // (A parent that doesn't fit whole is dropped, not cut: half an ancestor name tells the
@@ -2810,6 +2810,88 @@ fn a_retry_listing_that_breaks_on_a_later_page_still_clears_the_removal_word() {
     nothing_written(&server.inner);
 }
 
+/// A capacity-cut read that confirms a contact missing says so once even when the retry's
+/// listing stops its walk mid-way — a refused sign-in at a later page. A stop carries the book's
+/// partial results into the result all the same, and it says nothing about the pages before it:
+/// the contact its first page carried stands on the server, and that word meets the earlier
+/// removal too — the download clears it before the stop goes on (#1270 review round 25).
+#[test]
+fn a_retry_listing_stopped_mid_walk_still_clears_the_removal_word() {
+    // (As the sibling test: the heavy book's first pass answers `c-f-1` with ItemNotFound, so
+    // the read tells it gone. The retry's listing holds c-f-1 on its first page and does not
+    // end there — and the page behind it answers with a refused sign-in: the walk stops, yet
+    // the page before it is the server's word about the contact that stands.)
+    struct Stopping {
+        inner: PublicServer,
+        pages: std::sync::Mutex<usize>,
+        behind: std::sync::Mutex<usize>,
+    }
+    impl HttpExchange for Stopping {
+        async fn exchange(&self, request: &HttpRequest) -> Result<HttpResponse, TransportError> {
+            let body = String::from_utf8_lossy(request.body()).into_owned();
+            if body.contains("<m:FindItem") && body.contains("Id=\"pf-fat\"") {
+                if !body.contains("Offset=\"0\"") {
+                    // (The page behind the listing's first one refuses the sign-in.)
+                    let mut guard = self.behind.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+                    *guard = guard.saturating_add(1);
+                    return Ok(HttpResponse::new(401, vec![]));
+                }
+                let answer = self.inner.exchange(request).await?;
+                let mut guard = self.pages.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+                *guard = guard.saturating_add(1);
+                // (From the retry's listing on: the first page doesn't end the listing — the
+                // walk asks the page behind it.)
+                if *guard >= 2 {
+                    let text = String::from_utf8_lossy(answer.body()).into_owned();
+                    return Ok(HttpResponse::new(
+                        200,
+                        text.replace("IncludesLastItemInRange=\"true\"", "IncludesLastItemInRange=\"false\"").into_bytes(),
+                    ));
+                }
+                return Ok(answer);
+            }
+            if body.contains("<m:GetItem") && body.contains("Id=\"c-f-1\"") {
+                let ids: Vec<String> =
+                    body.split("Id=\"c-f-").skip(1).map(|rest| rest.chars().take_while(|c| c.is_ascii_digit()).collect::<String>()).collect();
+                let notes = "x".repeat(100_000);
+                let rows: String = ids
+                    .iter()
+                    .filter(|n| n.as_str() != "1")
+                    .map(|n| {
+                        format!(
+                            "<m:GetItemResponseMessage ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode><m:Items><t:Contact><t:ItemId Id=\"c-f-{n}\" ChangeKey=\"AQ==\"/><t:DisplayName>Heavy {n}</t:DisplayName><t:TextBody>{notes}</t:TextBody></t:Contact></m:Items></m:GetItemResponseMessage>"
+                        )
+                    })
+                    .collect();
+                let answer = rows + &error_message("GetItem", "ErrorItemNotFound");
+                return Ok(HttpResponse::new(200, response("GetItem", &answer).into_bytes()));
+            }
+            self.inner.exchange(request).await
+        }
+    }
+    let server = Stopping {
+        inner: PublicServer { fat: true, shares: true, ..PublicServer::new() },
+        pages: std::sync::Mutex::new(0),
+        behind: std::sync::Mutex::new(0),
+    };
+    let mut request = request();
+    request.public = vec![picked("pf-fat", "Heavy book", PublicFolderKind::Contacts), picked("pf-small", "Small book", PublicFolderKind::Contacts)];
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
+    let cancel = std::sync::atomic::AtomicBool::new(false);
+    let result = crate::standin::block_on(crate::sync_directory(&client, &server, &request, &cancel, &mut |_| true)).unwrap();
+    assert!(result.auth_refused, "the page behind the retry's first refused the sign-in");
+    let fat = result.contacts.iter().find(|d| d.folder.as_ref().is_some_and(|f| f.id == "pf-fat")).expect("the heavy book is told");
+    assert!(*server.behind.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) >= 1, "the listing was asked for the page behind its first");
+    assert!(
+        !fat.gone.iter().any(|g| g == "c-f-1"),
+        "the stopped retry listed c-f-1 on its first page: the first pass' word settles nothing: {:?}",
+        fat.gone
+    );
+    assert!(!fat.contacts.iter().any(|c| c.id.as_str() == "c-f-1"), "the unfetched contact isn't held");
+    assert!(!fat.complete, "a walk stopped mid-way leaves the book part-read");
+    nothing_written(&server.inner);
+}
+
 /// A run whose room stands spent while a book still waits: the listing-only pass that costs no
 /// room lists a contact an earlier read had named gone. No fetch follows over a spent room —
 /// the listing is the server's newest word, and it says the contact stands: the removal word
@@ -2930,6 +3012,77 @@ fn a_spent_room_s_broken_listing_pass_still_clears_a_removal_word_it_listed() {
     assert!(
         !one.gone.iter().any(|g| g == "c-lt1-3"),
         "the broken listing pass listed c-lt1-3 on its first page: the fetch's older word settles nothing: {:?}",
+        one.gone
+    );
+    assert!(!one.complete, "a book the spent room left part-read says so");
+    nothing_written(&server.inner);
+}
+
+/// The spent room's listing-only pass that stops at a later page — a refused sign-in — still
+/// carries the word of the page it got: a contact it listed stands on the server, and the
+/// removal an earlier fetch left settles on that word — the download clears it before the stop
+/// goes on (#1270 review round 25).
+#[test]
+fn a_spent_room_s_stopped_listing_pass_still_clears_a_removal_word_it_listed() {
+    // (As the sibling test: two books fill the run's room to the last contact, and the first
+    // book's fetch answers `c-lt1-3` with ItemNotFound while the book waits. On top of that
+    // the spent room's listing pass of the first book meets a refused sign-in at its second
+    // page — the page before it listed c-lt1-3, and the stop says nothing about that page.)
+    struct Stopped {
+        inner: PublicServer,
+        second_pages: std::sync::Mutex<usize>,
+    }
+    impl HttpExchange for Stopped {
+        async fn exchange(&self, request: &HttpRequest) -> Result<HttpResponse, TransportError> {
+            let body = String::from_utf8_lossy(request.body()).into_owned();
+            if body.contains("<m:FindItem") && body.contains("Id=\"pf-lt1\"") && body.contains("Offset=\"511\"") {
+                let mut guard = self.second_pages.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+                *guard = guard.saturating_add(1);
+                // (The first pass's second page stands; the spent room's listing pass meets
+                // the refused sign-in at its own second page.)
+                if *guard >= 2 {
+                    return Ok(HttpResponse::new(401, vec![]));
+                }
+            }
+            if body.contains("<m:GetItem") && body.contains("Id=\"c-lt1-3\"") {
+                let ids: Vec<String> = body
+                    .split("Id=\"c-lt")
+                    .skip(1)
+                    .map(|rest| rest.chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '-').collect::<String>())
+                    .collect();
+                let rows: String = ids
+                    .iter()
+                    .filter(|n| n.as_str() != "1-3")
+                    .map(|n| {
+                        format!(
+                            "<m:GetItemResponseMessage ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode><m:Items><t:Contact><t:ItemId Id=\"c-lt{n}\" ChangeKey=\"AQ==\"/><t:DisplayName>Person {n}</t:DisplayName></t:Contact></m:Items></m:GetItemResponseMessage>"
+                        )
+                    })
+                    .collect();
+                let answer = rows + &error_message("GetItem", "ErrorItemNotFound");
+                return Ok(HttpResponse::new(200, response("GetItem", &answer).into_bytes()));
+            }
+            self.inner.exchange(request).await
+        }
+    }
+    let server = Stopped { inner: PublicServer { total_lie: true, ..PublicServer::new() }, second_pages: std::sync::Mutex::new(0) };
+    let mut request = request();
+    request.public =
+        vec![picked("pf-lt1", "First full book", PublicFolderKind::Contacts), picked("pf-lt2", "Second full book", PublicFolderKind::Contacts)];
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
+    let cancel = std::sync::atomic::AtomicBool::new(false);
+    let result = crate::standin::block_on(crate::sync_directory(&client, &server, &request, &cancel, &mut |_| true)).unwrap();
+    assert!(result.auth_refused, "the listing pass met a refused sign-in at the page behind its first");
+    let one = result.contacts.iter().find(|d| d.folder.as_ref().is_some_and(|f| f.id == "pf-lt1")).expect("the first book is told");
+    assert_eq!(one.contacts.len(), 4_999, "the book keeps what it read: {}", one.contacts.len());
+    assert_eq!(
+        *server.second_pages.lock().unwrap_or_else(|poisoned| poisoned.into_inner()),
+        2,
+        "the listing pass met its stop at the page behind its first"
+    );
+    assert!(
+        !one.gone.iter().any(|g| g == "c-lt1-3"),
+        "the stopped listing pass listed c-lt1-3 on its first page: the fetch's older word settles nothing: {:?}",
         one.gone
     );
     assert!(!one.complete, "a book the spent room left part-read says so");
@@ -3386,6 +3539,36 @@ fn an_unreadable_total_on_a_contacts_page_withholds_completeness_and_deletion_ev
         panic!("the book wasn't listed");
     };
     assert!(listing.is_none(), "so c-b is not credited as gone");
+}
+
+/// A listing the book's share cuts mid-page still says the page named every entry it carried:
+/// the share cut says which contacts the run couldn't keep, not which ones the server didn't
+/// name — a removal word for one the page named past the cut must not survive it
+/// (#1270 review round 25).
+#[test]
+fn a_share_cut_mid_page_still_records_the_contacts_the_page_named() {
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
+    let server = ShortTotal { ids: &["c-m-1", "c-m-2", "c-m-3", "c-m-4"], total: "4" };
+    let mut run = public_run(&client, &server);
+    // (Room for exactly one new contact: the walk queues c-m-1 and stops at c-m-2, while
+    // c-m-3 and c-m-4 stand on the page it had already decoded.)
+    let mut room = crate::directory_run::ContactsRoom::sized(1, usize::MAX);
+    let mut observed = std::collections::HashSet::new();
+    let Some(Ok((_contacts, complete, _retry, _listing, all_ids, _changed, _gone))) = crate::standin::block_on(run.read_public_contacts(
+        &short_total_folder("pf-cut"),
+        &mut room,
+        1,
+        &std::collections::HashMap::new(),
+        false,
+        &mut observed,
+    )) else {
+        panic!("the book wasn't read");
+    };
+    assert!(!complete, "a listing the share cut short is not the whole book");
+    for id in ["c-m-1", "c-m-2", "c-m-3", "c-m-4"] {
+        assert!(all_ids.iter().any(|seen| seen == id), "the page named {id} before the share ran out: {all_ids:?}");
+        assert!(observed.contains(id), "and the sink carries it for a later failed round: {observed:?}");
+    }
 }
 
 /// A contacts `GetItem` answer that can't be paired with the ids asked — here a "not found" and
@@ -4780,7 +4963,7 @@ fn two_deep_folders_whose_cut_labels_read_alike_get_their_whole_paths() {
     let mut found = vec![
         PublicFolder { id: "pf-a".to_owned(), name: label_a, kind: PublicFolderKind::Calendar },
         PublicFolder { id: "pf-b".to_owned(), name: label_b, kind: PublicFolderKind::Calendar },
-        PublicFolder { id: "pf-c".to_owned(), name: path_label(&[], "Alone"), kind: PublicFolderKind::Contacts },
+        PublicFolder { id: "pf-c".to_owned(), name: path_label::<String>(&[], "Alone"), kind: PublicFolderKind::Contacts },
     ];
     let paths = vec![
         (vec![deep_a, "Operations".to_owned()], "Holidays".to_owned()),

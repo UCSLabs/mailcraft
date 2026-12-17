@@ -1603,6 +1603,70 @@ fn a_public_gone_sweep_leaves_an_ordinary_event_under_the_same_server_name() {
     assert!(s.mailbox.events.values().any(|e| e.calendar == 60), "the ordinary calendar's same-named series is the mirror's answer's reach");
 }
 
+/// A mirror's download meets the mirror's own events: the server's name space crosses its
+/// folders, and an ordinary appointment of the same account that it happens to call by the same
+/// name is not the mirror's to reuse or replace. The download adds its copy to the mirror and
+/// leaves the ordinary appointment as it is (#1270 review round 25).
+#[test]
+fn a_public_download_leaves_an_ordinary_appointment_under_the_same_server_name() {
+    let (mut s, account) = session();
+    s.clock.now = Some(NOW);
+    s.mailbox.account_mut(account).unwrap().opened_public =
+        vec![mailcraft_model::PublicFolder { id: "pf-x".into(), name: "Team".into(), kind: mailcraft_model::PublicFolderKind::Calendar }];
+    s.mailbox.calendars.push(mailcraft_model::Calendar {
+        id: 60,
+        name: "Work".into(),
+        rights: Rights::Edit,
+        origin: mailcraft_model::Origin { account, id: "cal-own".into(), ..Default::default() },
+        ..Default::default()
+    });
+    s.mailbox.calendars.push(mailcraft_model::Calendar {
+        id: 61,
+        name: "Team".into(),
+        group: mailcraft_model::PUBLIC_GROUP.into(),
+        rights: Rights::Read,
+        origin: mailcraft_model::Origin { account, id: "pf-x".into(), ..Default::default() },
+        ..Default::default()
+    });
+    s.mailbox.events.insert(
+        900,
+        std::sync::Arc::new(mailcraft_model::Event {
+            id: 900,
+            calendar: 60,
+            title: "Doctor visit".into(),
+            start: mailcraft_time::DateTime::from_timestamp(NOW, 0),
+            end: mailcraft_time::DateTime::from_timestamp(NOW + 900, 0),
+            origin: mailcraft_model::Origin { account, id: "s-x".into(), ..Default::default() },
+            ..Default::default()
+        }),
+    );
+    let download = EventsDownload {
+        account,
+        email: ME.into(),
+        calendar: "pf-x".into(),
+        group: mailcraft_model::PUBLIC_GROUP.into(),
+        from: NOW - DAY,
+        to: NOW + DAY,
+        complete: false,
+        events: vec![RemoteEvent {
+            id: "s-x".into(),
+            title: "Team stand-up".into(),
+            start: NOW,
+            end: NOW + 900,
+            kind: RemoteEventKind::Single,
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    crate::cmd::remote::take_in_events(&mut s, &download).unwrap();
+    let own = s.mailbox.events.values().find(|e| e.calendar == 60).expect("the ordinary appointment stands on its own calendar");
+    assert_eq!(own.title, "Doctor visit", "and keeps what it is here");
+    assert_eq!(own.origin.id, "s-x");
+    let mirror = s.mailbox.events.values().find(|e| e.calendar == 61).expect("the mirror gets its own copy of the download");
+    assert_eq!(mirror.title, "Team stand-up");
+    assert_eq!(mirror.origin.id, "s-x");
+}
+
 /// The server padded the id it reports for a folder: `" pf-x "` is the picked folder `"pf-x"`.
 /// A descriptor and a download under the padded id belong to that pick's mirror, and their days
 /// are taken in; comparing the raw text would pass them by and leave the mirror's days stale

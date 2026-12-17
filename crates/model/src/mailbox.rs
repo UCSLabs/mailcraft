@@ -7509,14 +7509,21 @@ impl Mailbox {
                     if f.id != 0 && old != *new {
                         held_rows.push((f.id, *new));
                     }
-                    if f.id != 0 && book_count.get(&f.id).is_some_and(|n| *n == 1) {
-                        moved_books.insert((f.id, old), *new);
+                    if f.id != 0 {
+                        if book_count.get(&f.id).is_some_and(|n| *n == 1) {
+                            moved_books.insert((f.id, old), *new);
+                        }
                         // (Public excepted: a file may save a public book writable, and the
                         // folder repair below only marks it read-only afterwards — a queued
                         // edit must not ride a book the account may not write. An ordinary
                         // book holds its edits through a read-only spell, so its saved
                         // writability says nothing about the edit waiting in it
-                        // (#1365 review).)
+                        // (#1365 review). A shared number moves the edits too: a note waits
+                        // under (folder, account), and the account side tells which book it
+                        // waited in even when two books share the number — where the folder
+                        // repair lets a public mirror stand there in the ordinary book's
+                        // place, the note check below drops the moved note again
+                        // (#1270 review round 25).)
                         if f.owner != crate::contact_sync::FolderOwner::Public {
                             moved_editable.insert((f.id, old), *new);
                         }

@@ -21,7 +21,9 @@
 //! organisation's own Exchange Server sends such a request on to the public folder mailbox that
 //! has the folder.
 
+use std::borrow::Borrow;
 use std::collections::VecDeque;
+use std::sync::Arc;
 
 use mailcraft_model::contact_sync::{FolderOwner, RemoteContactFolder};
 use mailcraft_model::remote::{ContactsDownload, EventsDownload, RemoteCalendar};
@@ -85,7 +87,7 @@ pub(crate) fn clean_name(name: &str) -> String {
 /// otherwise get the same cut-off label (#1365 review). The folders are kept apart until the
 /// label is made — a slash is a character a folder's name may hold, and splitting the joined
 /// label on it would cut a name in two and give two folders one label (#1270 review).
-pub(crate) fn path_label(path: &[String], name: &str) -> String {
+pub(crate) fn path_label<S: Borrow<str>>(path: &[S], name: &str) -> String {
     let name = clean_name(name);
     if path.is_empty() {
         return name.chars().take(MAX_PUBLIC_NAME).collect::<String>().trim_end().to_owned();
@@ -102,11 +104,12 @@ pub(crate) fn path_label(path: &[String], name: &str) -> String {
     // (#1365 review).)
     let mut head = String::new();
     for seg in path.iter().rev() {
+        let seg: &str = seg.borrow();
         let need = seg.chars().count().saturating_add(if head.is_empty() { 0 } else { 3 });
         if head.chars().count().saturating_add(need) > room {
             break;
         }
-        head = if head.is_empty() { seg.clone() } else { format!("{seg} / {head}") };
+        head = if head.is_empty() { seg.to_owned() } else { format!("{seg} / {head}") };
     }
     // (When not even the nearest folder fits, its end is what is kept: two folders whose names
     // share a long start and differ at the end would otherwise both lose it, and the picker would
@@ -115,7 +118,7 @@ pub(crate) fn path_label(path: &[String], name: &str) -> String {
         && room > 1
         && let Some(nearest) = path.last()
     {
-        let tail: Vec<char> = nearest.chars().rev().take(room.saturating_sub(1)).collect();
+        let tail: Vec<char> = nearest.borrow().chars().rev().take(room.saturating_sub(1)).collect();
         head = format!("…{}", tail.into_iter().rev().collect::<String>());
     }
     if head.is_empty() { leaf } else { format!("{head} / {leaf}") }
@@ -126,9 +129,10 @@ pub(crate) fn path_label(path: &[String], name: &str) -> String {
 /// Each component's length is hashed before its characters, so a folder named "A / B" and a
 /// folder "A" holding a folder "B" — one text, two paths — carry different marks
 /// (#1270 review round 20 follow-up).
-fn path_mark(parts: &[String]) -> String {
+fn path_mark<S: Borrow<str>>(parts: &[S]) -> String {
     let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
     for part in parts {
+        let part: &str = part.borrow();
         for b in (part.chars().count() as u64).to_le_bytes() {
             hash ^= u64::from(b);
             hash = hash.wrapping_mul(0x100_0000_01b3);
@@ -153,7 +157,7 @@ fn path_mark(parts: &[String]) -> String {
 /// where the cut dropped what differs, and what [`path_label`] drops lies toward the path's
 /// start, which this keeps. A difference in the middle this cap drops is what [`distinct_labels`]
 /// puts back (#1270 review).
-fn whole_path_label(path: &[String], name: &str) -> String {
+fn whole_path_label<S: Borrow<str>>(path: &[S], name: &str) -> String {
     let whole = if path.is_empty() { name.to_owned() } else { format!("{} / {name}", path.join(" / ")) };
     if whole.chars().count() <= MAX_PUBLIC_NAME {
         return whole;
@@ -175,7 +179,7 @@ fn whole_path_label(path: &[String], name: &str) -> String {
 /// longer than the bound — gets a stable mark of the path; rows whose whole paths are the same
 /// are folders the server named twice under one parent — no label could tell them apart, and
 /// they keep the one they have.
-fn distinct_labels(found: &mut [PublicFolder], paths: &[(Vec<String>, String)]) {
+fn distinct_labels<S: Borrow<str> + Clone + PartialEq>(found: &mut [PublicFolder], paths: &[(Vec<S>, S)]) {
     let mut counts: std::collections::HashMap<String, usize> = Default::default();
     for row in found.iter() {
         let count = counts.entry(row.name.clone()).or_default();
@@ -186,7 +190,7 @@ fn distinct_labels(found: &mut [PublicFolder], paths: &[(Vec<String>, String)]) 
     }
     for (row, (path, name)) in found.iter_mut().zip(paths.iter()) {
         if counts.get(row.name.as_str()).is_some_and(|n| *n > 1) {
-            row.name = whole_path_label(path, name);
+            row.name = whole_path_label(path, name.borrow());
         }
     }
     // (The whole path's cap drops its middle — and two parents can differ only there, so the
@@ -199,7 +203,7 @@ fn distinct_labels(found: &mut [PublicFolder], paths: &[(Vec<String>, String)]) 
     // (The whole path keeps its component boundaries: a folder named "A / B" and a folder "A"
     // holding a folder "B" join to one text, yet they are two paths the server answered, and
     // only the components tell them apart (#1270 review round 20 follow-up).)
-    let wholes: Vec<Vec<String>> = paths
+    let wholes: Vec<Vec<S>> = paths
         .iter()
         .map(|(path, name)| {
             let mut parts = path.clone();
@@ -355,9 +359,13 @@ impl<E: HttpExchange> Run<'_, E> {
     async fn walk_public(&mut self) -> Result<(Vec<PublicFolder>, bool), Asked> {
         let mut found: Vec<PublicFolder> = Vec::new();
         // (The whole path and name behind each listed row, kept so a label two rows share can be
-        // rebuilt from enough of the path to tell them apart (#1270 review).)
-        let mut paths: Vec<(Vec<String>, String)> = Vec::new();
-        let mut queue: VecDeque<(Option<FolderId>, Vec<String>, usize)> = VecDeque::from([(None, Vec::new(), 0)]);
+        // rebuilt from enough of the path to tell them apart (#1270 review). The names stand
+        // behind an `Arc` each: the walk hands a folder's whole path to every child it queues
+        // and to every row that keeps one, and copies of the ancestors would multiply what the
+        // server itself named — one long name held by two thousand queue entries is the server's
+        // bytes times two thousand, not times one (#1270 review round 25).)
+        let mut paths: Vec<(Vec<Arc<str>>, Arc<str>)> = Vec::new();
+        let mut queue: VecDeque<(Option<FolderId>, Vec<Arc<str>>, usize)> = VecDeque::from([(None, Vec::new(), 0)]);
         let (mut looked_at, mut cut) = (0usize, false);
         while let Some((parent, path, depth)) = queue.pop_front() {
             let mut offset = 0u32;
@@ -443,8 +451,8 @@ impl<E: HttpExchange> Run<'_, E> {
                         break;
                     }
                     looked_at = looked_at.saturating_add(1);
-                    let shown = clean_name(&folder.display_name);
-                    let name = path_label(&path, &shown);
+                    let shown: Arc<str> = Arc::from(clean_name(&folder.display_name));
+                    let name = path_label(&path, shown.as_ref());
                     let mut below = path.clone();
                     below.push(shown.clone());
                     if let Some(kind) = kind_of(&folder.class)
@@ -546,7 +554,7 @@ impl<E: HttpExchange> Run<'_, E> {
         for picked in request.public.iter().take(MAX_PUBLIC_FOLDERS) {
             self.route = self.routes.get(&picked.id).cloned();
             let Some(id) = FolderId::new(&picked.id) else { continue };
-            let name = path_label(&[], &picked.name);
+            let name = path_label::<String>(&[], &picked.name);
             let folder = FolderInfo {
                 id,
                 change_key: None,
@@ -835,7 +843,7 @@ impl<E: HttpExchange> Run<'_, E> {
                 let folder = FolderInfo {
                     id,
                     change_key: None,
-                    display_name: path_label(&[], &picked.name),
+                    display_name: path_label::<String>(&[], &picked.name),
                     total_count: None,
                     unread_count: None,
                     child_folder_count: None,
@@ -859,7 +867,18 @@ impl<E: HttpExchange> Run<'_, E> {
                 let mut observed: std::collections::HashSet<String> = std::collections::HashSet::new();
                 let more = match self.read_public_contacts(&folder, room, left, &seen, false, &mut observed).await {
                     Ok(read) => read,
-                    Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
+                    // (A stopped walk is the server's word about the pages it did list just as
+                    // an ordinary failure is: this stop carries the partial results into the
+                    // merge, and removals the listed pages contradict clear here too
+                    // (#1270 review round 25).)
+                    Err(Asked::Stop(stop)) => {
+                        if let Some(book) = out.contacts.iter_mut().find(|d| {
+                            d.account == request.account && d.folder.as_ref().is_some_and(|f| f.owner == FolderOwner::Public && f.id == picked.id)
+                        }) {
+                            book.gone.retain(|g| !observed.contains(g.as_str()));
+                        }
+                        return Err(Asked::Stop(stop));
+                    }
                     // (The earlier reads' contacts stand as they were; the book isn't whole.)
                     Err(_) => {
                         if let Some(book) = out.contacts.iter_mut().find(|d| {
@@ -1006,7 +1025,7 @@ impl<E: HttpExchange> Run<'_, E> {
             let folder = FolderInfo {
                 id,
                 change_key: None,
-                display_name: path_label(&[], &picked.name),
+                display_name: path_label::<String>(&[], &picked.name),
                 total_count: None,
                 unread_count: None,
                 child_folder_count: None,
@@ -1046,7 +1065,16 @@ impl<E: HttpExchange> Run<'_, E> {
                         });
                     }
                 }
-                Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
+                // (A stop carries the partial results into the merge just as an ordinary
+                // failure does: the pages listed before it are the server's word, and the
+                // removals they contradict clear before the stop goes on
+                // (#1270 review round 25).)
+                Err(Asked::Stop(stop)) => {
+                    if let Some(held) = out.contacts.iter_mut().find(|d| book(d)) {
+                        held.gone.retain(|g| !walked.contains(g.as_str()));
+                    }
+                    return Err(Asked::Stop(stop));
+                }
                 // (The book stands as it was; a later run reads it again — yet the pages this
                 // walk listed before the failure still say who stands, and a removal word they
                 // contradict settles here.)
@@ -1177,7 +1205,8 @@ impl<E: HttpExchange> Run<'_, E> {
             back_to = page.last_listed.clone();
             // (A list longer than one book read keeps is not retained to its end: what doesn't fit
             // waits, and the book isn't whole — the cap the account's own books use (#1365 review).)
-            for (row, id) in page.ids.into_iter().enumerate() {
+            let mut rows = page.ids.into_iter().enumerate();
+            while let Some((row, id)) = rows.next() {
                 // (The only repeat that isn't a shift is the entry the step back asked for
                 // again: the page's first, under the very id the page before ended with. Where
                 // a distribution list stands at the seam the page's first contact is somebody
@@ -1195,6 +1224,14 @@ impl<E: HttpExchange> Run<'_, E> {
                     // contacts stand, and nothing is taken for deleted (#1270 review).)
                     if all_ids.len() > mailcraft_model::remote::MAX_CONTACTS {
                         over_ids = true;
+                        // (The rest of this decoded page counts as present all the same: the
+                        // server named them in front of the walk, and the listing's cap says
+                        // nothing about whether it stands — only about what the walk will
+                        // vouch for (#1270 review round 25).)
+                        for (_, rest) in rows.by_ref() {
+                            all_ids.insert(rest.0.clone());
+                            observed.insert(rest.0);
+                        }
                         break;
                     }
                     continue;
@@ -1223,6 +1260,14 @@ impl<E: HttpExchange> Run<'_, E> {
                     ids.push(id);
                 } else {
                     over = true;
+                    // (The page was already decoded and the rest of its entries are the
+                    // server's word that they stand, whatever the share could queue: an older
+                    // removal word for one of them must not survive this listing unseen
+                    // (#1270 review round 25).)
+                    for (_, rest) in rows.by_ref() {
+                        all_ids.insert(rest.0.clone());
+                        observed.insert(rest.0);
+                    }
                     break;
                 }
             }

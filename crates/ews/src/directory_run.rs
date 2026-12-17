@@ -928,11 +928,17 @@ impl<E: HttpExchange> Run<'_, E> {
             }
             // (The ask that belongs to this row: a cut public calendar's known series stand in
             // the public group's ask, an ordinary row's in its own — the group is what the
-            // engine sends with each (#1270 review round 19).)
+            // engine sends with each (#1270 review round 19). An ordinary ask may come in with
+            // no group at all and was taken by the first read on that; the retry holds to the
+            // same kinds the first read did, or a groupless ask leaves the retry without the
+            // series the first read was asked about and their by-name checks go missing
+            // (#1270 review round 25).)
             let known: &[String] = request
                 .series
                 .iter()
-                .find(|ask| ask.calendar == short.calendar && ask.group == short.group)
+                .find(|ask| {
+                    ask.calendar == short.calendar && (ask.group == mailcraft_model::PUBLIC_GROUP) == (short.group == mailcraft_model::PUBLIC_GROUP)
+                })
                 .map(|ask| ask.series.as_slice())
                 .unwrap_or_default();
             self.route = self.routes.get(&short.calendar).cloned();

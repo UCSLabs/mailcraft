@@ -3747,3 +3747,48 @@ fn a_queued_edit_under_a_stale_mirror_s_number_never_becomes_sendable() {
     assert!(mb.contact_changes.is_empty(), "a note queued for the stale mirror is no edit to send, surviving book or not");
     assert!(mb.contact(contact).is_some(), "the contact itself stands in the ordinary book");
 }
+
+/// A renumbered account's ordinary book shares its number with another account's picked
+/// mirror: the renumber used to hand its queued notes over only when no second book shared
+/// the number, and the note check then dropped the deletion for the number the note still
+/// named. A note waits under (folder, account), and the account side tells whose book it
+/// waited in even when the number is shared — the deletion rides the book it waited in, and
+/// where the folder repair lets a mirror stand there instead, it goes as before
+/// (#1270 review round 25).
+#[test]
+fn a_queued_deletion_in_a_shared_number_book_survives_the_renumber() {
+    use crate::contact_sync::{ContactChange, ContactChangeKind, ContactFolder, FolderOwner};
+    let mut mb = Mailbox::default();
+    let mut ada = Account { id: 1, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() };
+    ada.opened_public.push(PublicFolder { id: "pf-book".into(), name: "Team".into(), kind: PublicFolderKind::Contacts });
+    mb.accounts.push(ada);
+    mb.accounts.push(Account { id: OUT_OF_RANGE, email: "bob@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    // (Ada's mirror first: the folder repair swaps Bob's ordinary book into the number.)
+    mb.contact_folders.push(ContactFolder { id: 60, account: 1, remote: "pf-book".into(), owner: FolderOwner::Public, ..Default::default() });
+    mb.contact_folders.push(ContactFolder {
+        id: 60,
+        account: OUT_OF_RANGE,
+        remote: "books/bob".into(),
+        owner: FolderOwner::Own,
+        ..Default::default()
+    });
+    mb.contact_changes.push(ContactChange {
+        account: OUT_OF_RANGE,
+        kind: ContactChangeKind::Delete,
+        contact: 999,
+        folder: 60,
+        remote: "b-9".into(),
+        base: Some(Box::new(Contact {
+            folder: 60,
+            origin: Origin { account: OUT_OF_RANGE, id: "b-9".into(), ..Default::default() },
+            ..Default::default()
+        })),
+        ..Default::default()
+    });
+    mb.repair();
+    let row = mb.contact_folders.iter().find(|f| f.owner == FolderOwner::Own).expect("Bob's ordinary book stands");
+    let fresh = row.account;
+    assert_ne!(fresh, OUT_OF_RANGE, "and it stands under the number its renumbered account got");
+    let note = mb.contact_changes.iter().find(|c| c.kind == ContactChangeKind::Delete).expect("the deletion waits on for the renumbered book");
+    assert_eq!((note.account, note.folder), (fresh, 60), "the deletion names the account and the book it waited in");
+}
