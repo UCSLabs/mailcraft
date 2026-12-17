@@ -245,3 +245,35 @@ fn what_the_server_has_no_place_for_is_marked_on_the_card() {
         w.run();
     }
 }
+
+#[test]
+fn standalone_dav_accounts_contacts_are_remembered_for_that_account_only() {
+    let app = |home: &str| {
+        let now = 1_791_993_600;
+        let mut s = mailcraft_engine::Session::at(mailcraft_engine::sample::mailbox(now, 0), now, 0);
+        s.dav_enabled = true;
+        let mut a = MailApp::new(s, crate::Services::default());
+        let params = json!({"name": "DAV", "contactHomes": [home], "username": "alice"});
+        let id = a.execute("account.davAdd", params).unwrap()["id"].as_u64().unwrap();
+        a.session.mailbox.account_mut(id).unwrap().dav.as_mut().unwrap().collections.push(mailcraft_model::DavCollectionState {
+            href: format!("{home}ab/"),
+            name: "Address Book".into(),
+            contacts: true,
+            ..Default::default()
+        });
+        (a, id)
+    };
+    let (mut a, dav) = app("https://dav-a.example.org/contacts/");
+    assert_eq!(a.session.mailbox.account(dav).unwrap().email, "");
+    a.execute("view.peopleAccount", json!({"value": dav})).unwrap();
+    let saved = serde_json::to_string(&a.prefs()).unwrap();
+    // Same mailbox next time: that standalone DAV account's contacts are restored.
+    let (mut same, _) = app("https://dav-a.example.org/contacts/");
+    same.apply_prefs(serde_json::from_str(&saved).unwrap());
+    assert_eq!(same.session.view.people_account, AccountChoice::Account(dav));
+    // Another mailbox where the same id belongs to a different DAV server: falls back to All.
+    let (mut other, theirs) = app("https://dav-b.example.org/contacts/");
+    assert_eq!(theirs, dav);
+    other.apply_prefs(serde_json::from_str(&saved).unwrap());
+    assert_eq!(other.session.view.people_account, AccountChoice::All);
+}
