@@ -67,6 +67,12 @@ msgstr "„{line}“ SMTP-ის პასუხი არ არის"
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
+msgid "\"{name}\" has changes that aren't saved. Continue without saving them?"
+msgstr "„{name}“ შეიცავს შეუნახავ ცვლილებებს. გავაგრძელო შენახვის გარეშე?"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
 msgid "\"{name}\" has changes that aren't saved. Save them?"
 msgstr "„{name}“ შეიცავს შეუნახავ ცვლილებებს. შევინახო?"
 

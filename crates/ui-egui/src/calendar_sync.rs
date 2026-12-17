@@ -44,9 +44,6 @@ use crate::{CalendarCheckRequest, CalendarCheckResult, MailApp, now_ms};
 pub(crate) use mailcraft_engine::sync_driver::consent_wait;
 use mailcraft_engine::sync_driver::{AroundRefused, CalendarCame, CalendarFacts, CalendarPlan, CalendarTaken, Pacing, Start, calendar_every_ms};
 
-/// The stretch of each account's calendar a window last asked for, and when (milliseconds).
-pub(crate) type DaysAsked = std::collections::HashMap<Id, ((mailcraft_time::Timestamp, mailcraft_time::Timestamp), f64)>;
-
 /// The calendar's jobs on the host, in the window: the handles only. What is remembered of
 /// keeping the calendar current is in the session ([`mailcraft_engine::Session::driver`]).
 #[derive(Default)]
@@ -55,6 +52,9 @@ pub(crate) struct CalendarSync {
     pub(crate) jobs: CalendarJobs,
     /// A check of an account's calendar connection that the host is making.
     check_rx: Option<(Id, u64, Receiver<CalendarCheckResult>)>,
+    /// The stretches of each account's calendar that calendars in windows of their own asked for,
+    /// and when (milliseconds): two on the same days ask once.
+    asked: std::collections::HashMap<(Id, (mailcraft_time::Timestamp, mailcraft_time::Timestamp)), f64>,
 }
 
 impl CalendarSync {
@@ -63,6 +63,7 @@ impl CalendarSync {
     pub(crate) fn forget_jobs(&mut self) {
         self.jobs.forget();
         self.check_rx = None;
+        self.asked.clear();
     }
 }
 
@@ -169,16 +170,17 @@ impl MailApp {
 
     /// The days a calendar in a window of its own shows (#287), with its view in the session's
     /// place: asked for when they come into view, and as often as those of a calendar in front
-    /// after that. [`calendar_tick`](Self::calendar_tick) asks for the main window's. `asked`: what
-    /// this window last asked of each account, and when. Whether a job was started.
-    pub(crate) fn calendar_window_tick_at(&mut self, asked: &mut DaysAsked, now: f64) -> bool {
+    /// after that. [`calendar_tick`](Self::calendar_tick) asks for the main window's. Whether a job
+    /// was started.
+    pub(crate) fn calendar_window_tick_at(&mut self, now: f64) -> bool {
         if self.services.graph.is_none() || !self.session.driver.auto_sync() || self.offline() {
             return false;
         }
         let window = self.session.calendar_window();
         let every = calendar_every_ms(false, true);
+        self.calendar.asked.retain(|_, at| now - *at < every);
         for account in self.session.calendar_accounts() {
-            if asked.get(&account).is_some_and(|(days, at)| *days == window && now - at < every)
+            if self.calendar.asked.contains_key(&(account, window))
                 || !self.session.driver.calendar.book.patient(&Pacing::CALENDAR, account, now)
                 || self.session.shared_calendars_blocked(account)
             {
@@ -190,7 +192,7 @@ impl MailApp {
             }
             let Ok(plan) = self.session.calendar_stretch(account, window, false) else { continue };
             if self.calendar_job(&plan, now) {
-                asked.insert(account, (window, now));
+                self.calendar.asked.insert((account, window), now);
                 return true;
             }
         }

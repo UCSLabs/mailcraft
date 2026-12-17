@@ -327,6 +327,10 @@ fn run(app: &mut MailApp, id: &str, params: Value, allow: &[Class], only: Option
     app.session.only_shown = only;
     let owner = app.windows.dialog_for;
     let r = app.execute(id, params);
+    // (The owner said yes to this one already.)
+    if asked {
+        app.show_next_dialog();
+    }
     app.session.agent = None;
     app.session.owner_changing = Vec::new();
     app.session.only_shown = None;

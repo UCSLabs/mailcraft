@@ -305,6 +305,11 @@ fn its_days_are_asked_of_the_server() {
     assert!(h.state().session.driver.calendar.by_hand.contains(&account), "the Favorites asked for by hand wait for the next full job");
     h.run_steps(8);
     assert_eq!(asked(), 1);
+    // Another one on the same days doesn't ask again.
+    let other = open(&mut h, "calendar");
+    h.state_mut().windows.module(other).expect("the window").view.date = day;
+    h.run_steps(8);
+    assert_eq!(asked(), 1);
     assert_ne!(h.state().session.view.date, day, "the main window stays on its own days");
 }
 
@@ -354,4 +359,109 @@ fn an_agent_asks_before_it_closes_a_form_with_changes() {
             run(&mut h, "ui.closeWindow", json!({"window": w}));
         }
     }
+}
+
+/// The numbers of the windows, the one in front last.
+fn numbers(h: &mut Harness) -> Vec<u64> {
+    let ctx = h.ctx.clone();
+    let all = crate::control::inspect(h.state_mut(), &ctx)["windows"].clone();
+    all.as_array().unwrap().iter().filter_map(|w| w["id"].as_u64()).collect()
+}
+
+/// A double-click in it on an appointment that has a window already brings that window forward,
+/// and a time proposed for it goes into that window's fields.
+#[test]
+fn a_double_click_in_it_brings_the_appointments_window_forward() {
+    let mut h = window();
+    run(&mut h, "ui.dismissReminder", json!({"all": true}));
+    let lunch = h.state().session.mailbox.events.values().find(|e| e.title == "Lunch with Dev").expect("in the sample").id;
+    let its = run(&mut h, "ui.openWindow", json!({"event": lunch}))["window"].as_u64().unwrap();
+    let w = open(&mut h, "calendar");
+    let at = rect(&h, w, "event", lunch).expect("it is in the week").left_top() + egui::vec2(5.0, 5.0);
+    assert_eq!(numbers(&mut h), [its, w]);
+    h.event(egui::Event::PointerMoved(at));
+    h.step();
+    for pressed in [true, false, true, false] {
+        h.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: Modifiers::NONE });
+        h.step();
+    }
+    h.run_steps(3);
+    assert_eq!(numbers(&mut h), [w, its]);
+
+    let proposed = json!({"event": lunch, "proposed": {"start": "2026-10-20T10:00", "end": "2026-10-20T11:00"}});
+    let answer = crate::windows::while_laid_out(h.state_mut(), |app| app.execute("ui.openWindow", proposed)).unwrap();
+    assert_eq!((&answer["window"], &answer["already"]), (&json!(its), &json!(true)));
+    h.run_steps(3);
+    assert!(h.state_mut().windows.form_mut(its).expect("its form").changed());
+    assert_eq!(numbers(&mut h), [w, its]);
+}
+
+/// New Appointment in it says why nothing opens when as many windows are open as there may be.
+#[test]
+fn new_appointment_in_it_is_refused_at_the_bound() {
+    let mut h = window();
+    run(&mut h, "ui.dismissReminder", json!({"all": true}));
+    for _ in 1..MAX_WINDOWS {
+        open(&mut h, "people");
+    }
+    let w = open(&mut h, "calendar");
+    h.state_mut().status_msg = None;
+    let at = rect(&h, w, "ribbon", crate::ribbon::hit_id("newAppointment")).or_else(|| rect(&h, w, "ribbon", crate::ribbon::hit_id("calendar.new")));
+    click(&mut h, at.expect("New Appointment").center());
+    assert_eq!(h.state().windows.len(), MAX_WINDOWS);
+    let said = h.state().status_msg.as_ref().map(|(text, _)| text.as_str());
+    assert_eq!(said, Some("Too many windows are open: close one first"));
+}
+
+/// Run a command as a click in the window numbered `w` does.
+fn run_in(h: &mut Harness, w: u64, command: &str) {
+    let ctx = h.ctx.clone();
+    let app = h.state_mut();
+    let mut module = super::ModuleWindow::new(app, Module::Calendar);
+    std::mem::swap(app.windows.module(w).expect("the window"), &mut module);
+    super::inside(app, &ctx, w, None, &mut module, |app| app.run(command, json!({}))).unwrap();
+    std::mem::swap(app.windows.module(w).expect("the window"), &mut module);
+    h.run_steps(3);
+}
+
+/// A form with changes in the main window isn't lost to a dialog opened in a calendar of its own:
+/// the owner is asked, and the dialog comes up on their yes, in its window.
+#[test]
+fn a_dialog_opened_in_it_asks_before_it_takes_a_forms_place() {
+    let mut h = window();
+    run(&mut h, "ui.dismissReminder", json!({"all": true}));
+    let w = open(&mut h, "calendar");
+    let typed = |h: &Harness| matches!(&h.state().dialog, Some(Dialog::Form(form)) if form.unsaved().is_some_and(|u| u["title"] == "Nadia"));
+    let asks = |h: &Harness| rect(h, 0, "unsavedDiscard", 0);
+    // Nothing typed: nothing to ask about.
+    run(&mut h, "ui.dialog", json!({"name": "contact"}));
+    run_in(&mut h, w, "view.goToDate");
+    assert!(matches!(h.state().dialog, Some(Dialog::GoToDate { .. })) && asks(&h).is_none());
+
+    run(&mut h, "ui.dialog", json!({"name": "contact"}));
+    type_text(&mut h, "Nadia");
+    assert!(typed(&h));
+    for escape in [true, false] {
+        run_in(&mut h, w, "view.goToDate");
+        assert!(typed(&h) && asks(&h).is_some());
+        // Enter isn't a yes, and doesn't reach the form under the question.
+        h.key_press(Key::Enter);
+        h.run_steps(3);
+        assert!(typed(&h) && asks(&h).is_some());
+        if escape {
+            h.key_press(Key::Escape);
+            h.run_steps(3);
+        } else {
+            let at = rect(&h, 0, "unsavedCancel", 0).unwrap().center();
+            click(&mut h, at);
+        }
+        assert!(typed(&h) && asks(&h).is_none() && h.state().dialog_next.is_none());
+    }
+    type_text(&mut h, "!");
+    assert!(!typed(&h), "the form has the keyboard again");
+    run_in(&mut h, w, "view.goToDate");
+    let at = asks(&h).expect("the question").center();
+    click(&mut h, at);
+    assert!(matches!(h.state().dialog, Some(Dialog::GoToDate { .. })) && asks(&h).is_none());
+    assert_eq!(crate::windows::dialog_owner(h.state()), Some(DialogOwner::Module(w)));
 }

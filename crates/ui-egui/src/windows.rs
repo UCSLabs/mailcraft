@@ -185,9 +185,12 @@ pub struct Windows {
     /// on the next frame, so what the agent opened behind doesn't stay current
     /// ([`compose_window::follow_focus`]).
     pub(crate) restore: bool,
-    /// The windows taken out of `open` while they are laid out ([`show`]): their numbers, and the
-    /// message being written each shows, so that what runs inside one still finds them.
-    out: Vec<(u64, Option<u64>)>,
+    /// The windows taken out of `open` while they are laid out ([`show`]), so that what runs
+    /// inside one still finds them.
+    out: Vec<Out>,
+    /// What was asked of those meanwhile, done once they are back: to come forward, and to take up
+    /// another time proposed for their meeting.
+    later: Vec<(u64, Option<(mailcraft_time::DateTime, mailcraft_time::DateTime)>)>,
     /// A window of the system drew the dialog this frame, over itself: the main window doesn't.
     pub(crate) dialog_shown: bool,
     /// The window that opened the dialog that is open (Insert Link, Word Count… for a message being
@@ -229,6 +232,21 @@ pub struct Windows {
     /// When the main window, minimized, was last painted unseen for the windows' sake ([`wake`]),
     /// in milliseconds.
     woken: f64,
+}
+
+/// A window that is being laid out: its number, and what it shows.
+struct Out {
+    id: u64,
+    /// The message being written.
+    compose: Option<u64>,
+    /// [`What::subject`].
+    subject: Option<(bool, Id)>,
+}
+
+impl Out {
+    fn of(window: &Open) -> Self {
+        Out { id: window.id, compose: window.what.compose(), subject: window.what.subject() }
+    }
 }
 
 /// Whose window, other than the main one, opened the dialog that is open.
@@ -274,7 +292,7 @@ impl Windows {
 
     /// The window that shows `message`, by its number.
     pub fn of_message(&self, message: Id) -> Option<u64> {
-        self.open.iter().find(|w| matches!(w.what, What::Message { message: m, .. } if m == message)).map(|w| w.id)
+        self.showing((true, message))
     }
 
     /// The messages of the mailbox open in windows of their own.
@@ -290,12 +308,18 @@ impl Windows {
 
     /// The window that shows `event`, by its number.
     pub fn of_event(&self, event: Id) -> Option<u64> {
-        self.open.iter().find(|w| w.what.subject() == Some((false, event))).map(|w| w.id)
+        self.showing((false, event))
+    }
+
+    /// The window whose [`What::subject`] is `subject`, one being laid out too.
+    fn showing(&self, subject: (bool, Id)) -> Option<u64> {
+        let open = self.open.iter().find(|w| w.what.subject() == Some(subject)).map(|w| w.id);
+        open.or_else(|| self.out.iter().find(|w| w.subject == Some(subject)).map(|w| w.id))
     }
 
     /// Open a window for a message file ([`crate::opened_message`]); `Err` at the bound.
     pub(crate) fn add_file(&mut self, message: Arc<Message>, bytes: Arc<Vec<u8>>) -> Result<u64, String> {
-        if self.open.len() >= MAX_WINDOWS {
+        if self.full() {
             return Err(tl!("Too many windows are open: close one first").to_string());
         }
         Ok(self.add(What::File { message, bytes }))
@@ -341,7 +365,7 @@ impl Windows {
     /// The window that shows the message being written `compose`, by its number.
     pub fn of_compose(&self, compose: u64) -> Option<u64> {
         let open = self.open.iter().find(|w| w.what.compose() == Some(compose)).map(|w| w.id);
-        open.or_else(|| self.out.iter().find(|(_, c)| *c == Some(compose)).map(|(w, _)| *w))
+        open.or_else(|| self.out.iter().find(|w| w.compose == Some(compose)).map(|w| w.id))
     }
 
     /// Whether there is no room for another window.
@@ -355,6 +379,8 @@ impl Windows {
             let mut window = self.open.remove(at);
             window.raise = true;
             self.open.push(window);
+        } else if self.out.iter().any(|w| w.id == id) {
+            self.later.push((id, None));
         }
     }
 
@@ -421,7 +447,7 @@ fn open_message(app: &mut MailApp, id: Id) -> Result<Value, String> {
         app.windows.raise(window);
         return Ok(json!({"window": window, "message": id, "already": true}));
     }
-    if app.windows.len() >= MAX_WINDOWS {
+    if app.windows.full() {
         return Err(tl!("Too many windows are open: close one first").to_string());
     }
     let window = app.windows.add(What::Message { message: id, seen: m });
@@ -448,15 +474,15 @@ fn open_event(app: &mut MailApp, id: Id, p: &Value) -> Result<Value, String> {
         app.windows.raise(window);
         let time = |key: &str| proposed.and_then(|proposed| proposed.get(key)).and_then(Value::as_str).and_then(mailcraft_time::parse_iso);
         if let (Some((start, _)), Some((end, _))) = (time("start"), time("end")) {
-            let twelve = app.session.prefs.twelve_hour;
-            let open = app.windows.open.iter_mut().find(|w| w.id == window);
-            if let Some(form) = open.and_then(|w| w.what.form_mut()).and_then(Form::event_mut) {
-                form.take_proposal(start, end, twelve);
+            if app.windows.out.iter().any(|w| w.id == window) {
+                app.windows.later.push((window, Some((start, end))));
+            } else {
+                take_proposal(app, window, start, end);
             }
         }
         return Ok(json!({"window": window, "event": id, "already": true}));
     }
-    if app.windows.len() >= MAX_WINDOWS {
+    if app.windows.full() {
         return Err(tl!("Too many windows are open: close one first").to_string());
     }
     let mut which = json!({"id": id});
@@ -473,11 +499,20 @@ fn open_event(app: &mut MailApp, id: Id, p: &Value) -> Result<Value, String> {
     Ok(json!({"window": window, "event": id}))
 }
 
+/// Put the time proposed for its meeting into the form of the window numbered `window`.
+fn take_proposal(app: &mut MailApp, window: u64, start: mailcraft_time::DateTime, end: mailcraft_time::DateTime) {
+    let twelve = app.session.prefs.twelve_hour;
+    let open = app.windows.open.iter_mut().find(|w| w.id == window);
+    if let Some(form) = open.and_then(|w| w.what.form_mut()).and_then(Form::event_mut) {
+        form.take_proposal(start, end, twelve);
+    }
+}
+
 /// A window for an appointment (or, with `meeting`, a meeting) that is to be made, with what
 /// `p` says of it filled in: `title`, `start`, `end`, `allDay`, `calendar` and the other fields
 /// of `calendar.new`. Nothing is made until it is saved there.
 fn open_new(app: &mut MailApp, meeting: bool, p: &Value) -> Result<Value, String> {
-    if app.windows.len() >= MAX_WINDOWS {
+    if app.windows.full() {
         return Err(tl!("Too many windows are open: close one first").to_string());
     }
     let name = if meeting { "meeting" } else { "event" };
@@ -1023,6 +1058,7 @@ pub(crate) fn refocus_command(app: &MailApp, id: u64) -> Option<(egui::ViewportI
 pub fn show(app: &mut MailApp, ctx: &egui::Context) {
     if app.dialog.is_none() {
         app.windows.dialog_for = None;
+        app.show_next_dialog();
     }
     crate::reading::tick(app, ctx);
     note_focus(app, ctx);
@@ -1043,7 +1079,7 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
     }
     let embedded = ctx.embed_viewports();
     let mut open = std::mem::take(&mut app.windows.open);
-    app.windows.out = open.iter().map(|w| (w.id, w.what.compose())).collect();
+    app.windows.out = open.iter().map(Out::of).collect();
     // What a window shows may have gone since the last frame, or become something else.
     open.retain_mut(|w| match &mut w.what {
         What::Message { message, seen } => match app.session.mailbox.messages.get(message) {
@@ -1093,7 +1129,7 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
             closed
         };
         if closed {
-            app.windows.out.retain(|(w, _)| *w != window.id);
+            app.windows.out.retain(|w| w.id != window.id);
         } else {
             kept.push(window);
         }
@@ -1127,6 +1163,32 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
         ctx.request_repaint();
     }
     app.windows.open = kept;
+    if !app.windows.later.is_empty() {
+        do_later(app);
+        ctx.request_repaint();
+    }
+}
+
+/// What was asked of the windows while they were laid out ([`Windows::later`]).
+fn do_later(app: &mut MailApp) {
+    for (window, proposed) in std::mem::take(&mut app.windows.later) {
+        match proposed {
+            Some((start, end)) => take_proposal(app, window, start, end),
+            None => app.windows.raise(window),
+        }
+    }
+}
+
+/// Run `f` as if from inside a window that is being laid out ([`show`]).
+#[cfg(test)]
+pub(crate) fn while_laid_out<R>(app: &mut MailApp, f: impl FnOnce(&mut MailApp) -> R) -> R {
+    let open = std::mem::take(&mut app.windows.open);
+    app.windows.out = open.iter().map(Out::of).collect();
+    let out = f(app);
+    app.windows.out.clear();
+    app.windows.open = open;
+    do_later(app);
+    out
 }
 
 /// What a window is called: the message's subject, or the appointment's title and what it is.
@@ -1492,7 +1554,7 @@ pub(crate) fn show_dialog(app: &mut MailApp, ctx: &egui::Context) {
     // (Out of its place meanwhile, so that what the dialog runs has the windows to itself.)
     let Some(at) = app.windows.open.iter().position(|w| w.id == id) else { return crate::dialogs::show(app, ctx) };
     let mut window = app.windows.open.remove(at);
-    app.windows.out = vec![(id, None)];
+    app.windows.out = vec![Out { id, compose: None, subject: None }];
     if let What::Module(module) = &mut window.what {
         module_window::inside(app, ctx, id, Some(embedded_layer(id)), module, |app| crate::dialogs::show(app, ctx));
     }

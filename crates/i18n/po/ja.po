@@ -69,6 +69,12 @@ msgstr "「{line}」は SMTP の応答ではありません"
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
+msgid "\"{name}\" has changes that aren't saved. Continue without saving them?"
+msgstr "「{name}」に未保存の変更があります。保存せずに続行しますか?"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
 msgid "\"{name}\" has changes that aren't saved. Save them?"
 msgstr "「{name}」に未保存の変更があります。保存しますか?"
 

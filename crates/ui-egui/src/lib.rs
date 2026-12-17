@@ -2024,6 +2024,9 @@ pub struct MailApp {
     pub(crate) spelling_rev: u64,
     pub services: Services,
     pub dialog: Option<dialogs::Dialog>,
+    /// The dialog that is to take the place of a form with changes that aren't saved, while the
+    /// owner is asked about them ([`MailApp::set_dialog`]).
+    pub(crate) dialog_next: Option<dialogs::Next>,
     /// The contacts picked together in the People list with Ctrl (⌘ on a Mac) and a click, the
     /// selected one among them; empty when one contact alone is selected. The window's own: a
     /// command is given the ids (Merge Contacts…, #506).
@@ -2545,6 +2548,7 @@ impl MailApp {
             read_wait: None,
             services,
             dialog: None,
+            dialog_next: None,
             people_picked: Vec::new(),
             status_msg: None,
             integrated_titlebar: false,
@@ -2924,7 +2928,31 @@ impl MailApp {
     /// afterwards ([`windows::compose_window`]), and any other replacement is the main window's,
     /// drawn over the main window rather than over the compose window the previous one belonged to.
     /// The rules for that owner are on [`windows::Windows::dialog_for`].
+    /// A form with changes that aren't saved stays until the owner has said that they may go: there
+    /// is one dialog for all the windows, and another window than the form's isn't blocked by it.
     pub(crate) fn set_dialog(&mut self, next: Option<dialogs::Dialog>) {
+        let Some(next) = next else {
+            self.dialog_next = None;
+            return self.replace_dialog(None);
+        };
+        if matches!(&self.dialog, Some(dialogs::Dialog::Form(form)) if form.changed()) {
+            let owner = Some(module_window::here()).filter(|window| *window != 0).map(windows::DialogOwner::Module);
+            self.dialog_next = Some(dialogs::Next { dialog: next, owner, asked: false });
+            return;
+        }
+        self.replace_dialog(Some(next));
+    }
+
+    /// The dialog that waited for a form to go ([`MailApp::dialog_next`]) comes up in its place.
+    pub(crate) fn show_next_dialog(&mut self) {
+        let Some(next) = self.dialog_next.take() else { return };
+        self.replace_dialog(Some(next.dialog));
+        if let Some(owner) = next.owner {
+            self.windows.claim_dialog(owner);
+        }
+    }
+
+    fn replace_dialog(&mut self, next: Option<dialogs::Dialog>) {
         self.windows.dialog_gen = self.windows.dialog_gen.wrapping_add(1);
         self.windows.dialog_for = None;
         self.let_go_of_pin_question();
@@ -3072,8 +3100,7 @@ impl MailApp {
                     return Err(e);
                 }
             };
-            self.let_go_of_pin_question();
-            self.dialog = Some(dialogs::Dialog::Confirm { command: id.to_string(), params, ask: Box::new(ask) });
+            self.set_dialog(Some(dialogs::Dialog::Confirm { command: id.to_string(), params, ask: Box::new(ask) }));
             return Ok(json!({"pending": "confirm"}));
         }
         // In the browser, File › New and File › Open's first step: a copy of the mailbox kept

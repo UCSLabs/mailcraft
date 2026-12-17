@@ -70,6 +70,12 @@ msgstr "A \"{line}\" nem SMTP válasz."
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
+msgid "\"{name}\" has changes that aren't saved. Continue without saving them?"
+msgstr "A(z) „{name}” mentetlen módosításokat tartalmaz. Folytatja mentés nélkül?"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
 msgid "\"{name}\" has changes that aren't saved. Save them?"
 msgstr "A(z) „{name}” mentetlen módosításokat tartalmaz. Menti őket?"
 

@@ -62,6 +62,12 @@ msgstr "\"{line}\" n'est pas une réponse SMTP"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "\"{name}\" has changes that aren't saved. Continue without saving them?"
+msgstr "\"{name}\" contient des modifications non enregistrées. Continuer sans les enregistrer ?"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
 msgid "\"{name}\" has changes that aren't saved. Save them?"
 msgstr "\"{name}\" contient des modifications non enregistrées. Les enregistrer ?"
 

@@ -543,6 +543,7 @@ pub(super) fn contents(app: &mut MailApp, ui: &mut Ui, window: &mut Open, keyboa
     let before: Vec<u64> = app.session.all_composing().map(|c| c.id).collect();
     let dialog = app.dialog.is_some();
     let dialog_gen = app.windows.dialog_gen;
+    let next = app.dialog_next.take();
     let was = app.session.compose_id();
     app.session.show_compose(compose);
     let scope = app.hit.scope(id);
@@ -557,6 +558,11 @@ pub(super) fn contents(app: &mut MailApp, ui: &mut Ui, window: &mut Open, keyboa
         }
     });
     app.hit.scope(scope);
+    // One that waits for the owner's answer about a form open already, opened here: this window's.
+    match &mut app.dialog_next {
+        Some(opened) => opened.owner = Some(DialogOwner::Compose(compose)),
+        none => *none = next,
+    }
     let gone = app.session.composing_by_id(compose).is_none();
     let opened = app.session.all_composing().any(|c| !before.contains(&c.id));
     if app.dialog.is_some() && (!dialog || app.windows.dialog_gen != dialog_gen) {

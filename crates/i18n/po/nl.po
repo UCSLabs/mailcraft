@@ -67,6 +67,12 @@ msgstr "\"{line}\" is geen SMTP-antwoord"
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
+msgid "\"{name}\" has changes that aren't saved. Continue without saving them?"
+msgstr "„{name}” bevat wijzigingen die niet zijn opgeslagen. Wilt u doorgaan zonder deze op te slaan?"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
 msgid "\"{name}\" has changes that aren't saved. Save them?"
 msgstr "„{name}” bevat wijzigingen die niet zijn opgeslagen. Wilt u deze opslaan?"
 

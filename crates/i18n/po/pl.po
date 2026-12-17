@@ -67,6 +67,12 @@ msgstr "„{line}” nie jest odpowiedzią SMTP"
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
+msgid "\"{name}\" has changes that aren't saved. Continue without saving them?"
+msgstr "„{name}” ma niezapisane zmiany. Kontynuować bez zapisywania?"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
 msgid "\"{name}\" has changes that aren't saved. Save them?"
 msgstr "„{name}” ma niezapisane zmiany. Zapisać je?"
 

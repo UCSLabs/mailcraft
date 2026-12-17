@@ -66,6 +66,12 @@ msgstr "\"{line}\" אינה תשובת SMTP"
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
+msgid "\"{name}\" has changes that aren't saved. Continue without saving them?"
+msgstr "יש שינויים שלא נשמרו ב־\"{name}\". להמשיך בלי לשמור אותם?"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
 msgid "\"{name}\" has changes that aren't saved. Save them?"
 msgstr "יש שינויים שלא נשמרו ב־\"{name}\". לשמור אותם?"
 

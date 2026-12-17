@@ -67,6 +67,12 @@ msgstr "“{line}”不是 SMTP 回复"
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
+msgid "\"{name}\" has changes that aren't saved. Continue without saving them?"
+msgstr "“{name}”有未保存的更改。要继续而不保存吗？"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
 msgid "\"{name}\" has changes that aren't saved. Save them?"
 msgstr "“{name}”有未保存的更改。要保存吗？"
 
