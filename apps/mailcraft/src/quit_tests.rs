@@ -168,7 +168,7 @@ fn tray_frame(ctx: &Context, app: &mut MailApp, close: bool, available: bool) ->
     }
     let mut quit = false;
     let mut out = ctx.run_logic(&input, |ctx| {
-        quit = on_frame_with_tray(ctx, app, available, |ctx| take_over_close(ctx, || true));
+        quit = on_frame_with_tray(ctx, app, || available, |ctx| take_over_close(ctx, || true));
     });
     (quit, out.viewport_commands.remove(&ViewportId::ROOT).unwrap_or_default())
 }
@@ -195,7 +195,7 @@ fn the_first_close_stays_visible_until_the_owner_has_seen_the_tray_notice() {
     let mut input = RawInput::default();
     input.viewports.entry(ViewportId::ROOT).or_default().events.push(ViewportEvent::Close);
     let out = ctx.run_logic(&input, |ctx| {
-        on_frame_with_tray(ctx, &mut app, true, |_| panic!("a tray close must not terminate"));
+        on_frame_with_tray(ctx, &mut app, || true, |_| panic!("a tray close must not terminate"));
     });
     let commands = out.viewport_commands.get(&ViewportId::ROOT).unwrap();
     assert!(commands.contains(&ViewportCommand::CancelClose));

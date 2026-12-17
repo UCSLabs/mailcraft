@@ -112,7 +112,7 @@ apps shows so and is never turned back on from MailCraft, and a change that fail
 shown as made. Started that way, MailCraft opens in the tray without showing its window or taking
 the keyboard, with the mailbox loaded and Send/Receive running; clicking the icon shows the window,
 and closing it keeps MailCraft in the tray whatever Close to system tray says. When the taskbar
-hasn't taken the icon within 30 seconds the window is shown, and a question that needs the owner
+hasn't taken the icon within 30 seconds, or loses it later for as long, the window is shown, and a question that needs the owner
 (a sign-in, an error) brings the window back. A copy that was moved puts its entry right at its
 next start, Remove MailCraft's data and the `.msi`'s uninstall take it out, and the sample and runs
 without settings never write it. A second start at sign-in leaves a MailCraft already running alone.

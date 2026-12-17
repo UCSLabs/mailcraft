@@ -777,9 +777,12 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
   starts. Task Manager's own on/off mark is read and
   never written, so what the owner turned off there stays off. The sample and runs without settings
   never write it; Remove MailCraft's data removes it before anything else goes, and when it
-  can't, removes nothing, so a removal cut short doesn't leave this window's entry starting
+  can't, removes nothing, so a removal cut short doesn't leave the entry starting
   MailCraft again; it removes it once more after the files, in case another MailCraft window
-  turned it on meanwhile, and the `.msi`'s uninstall removes it. Started that way,
+  turned it on meanwhile (the entry is the Windows account's, not a window's: an owner who turns
+  it on in another window after that, or during a removal then cut short, has it), and the
+  `.msi`'s uninstall removes it. A copy that was moved rewrites only an entry worded as MailCraft
+  writes it, never one the owner wrote. Started that way,
   MailCraft runs as any start does: nothing secret is on its command line, and accounts whose
   passwords are kept in memory only (JMAP, and Exchange server while Remember passwords and sign-ins is off) don't
   sync until the owner signs in. A

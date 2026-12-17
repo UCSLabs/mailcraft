@@ -187,7 +187,7 @@ fn hidden_windows_remain_reachable_and_quit_keeps_using_the_apps_save_path() {
             can_hide: true,
             waiting: None,
             owner_waited: false,
-            needs_icon: false,
+            background: false,
         };
         let mut app = MailApp::new(mailcraft_engine::Session::new(mailcraft_model::Mailbox::default()), mailcraft_ui_egui::Services::default());
         app.ui.close_to_tray = true;
@@ -294,7 +294,7 @@ fn a_start_at_sign_in_hides_at_once_and_is_shown_if_the_tray_never_comes() {
     assert!(!tray.hidden && tray.waiting.is_none());
     // From then on, closing the window doesn't hide it while the icon isn't placed: there would
     // be no way back to it.
-    assert!(tray.needs_icon && !tray.reachable());
+    assert!(tray.background && !tray.reachable());
 
     // The owner brought the window up meanwhile: the wait ends without anything more.
     let mut shown = Tray::new(&ctx, true);
@@ -302,18 +302,37 @@ fn a_start_at_sign_in_hides_at_once_and_is_shown_if_the_tray_never_comes() {
     shown.hidden = false;
     shown.wait_for_tray(&ctx, false, now + Duration::from_secs(1));
     assert!(shown.waiting.is_none());
-    // Brought up by another launch or a question while still waiting, before the icon was placed:
-    // closing the window doesn't hide it either.
-    let mut early = Tray::new(&ctx, true);
-    early.start_in_background(&ctx, now);
-    early.end_wait();
-    assert!(early.waiting.is_none() && early.needs_icon && !early.reachable());
     // The icon wasn't placed yet: closing the window doesn't hide it either.
-    assert!(shown.needs_icon && !shown.reachable());
-    // Brought up once the icon was there: closing hides it as usual.
-    let mut placed_first = Tray::new(&ctx, true);
-    placed_first.start_in_background(&ctx, now);
-    placed_first.hidden = false;
-    placed_first.wait_for_tray(&ctx, true, now + Duration::from_secs(1));
-    assert!(!placed_first.needs_icon);
+    assert!(shown.background && !shown.reachable());
+}
+
+/// An icon that was placed and loses its place later (#1373): waited for again, then the window
+/// is shown.
+#[test]
+fn a_start_at_sign_in_whose_icon_is_lost_later_shows_the_window() {
+    let ctx = Context::default();
+    let now = std::time::Instant::now();
+    let mut tray = Tray::new(&ctx, true);
+    tray.start_in_background(&ctx, now);
+    tray.wait_for_tray(&ctx, true, now);
+    tray.watch_icon(true, true, now);
+    assert!(tray.hidden && tray.waiting.is_none(), "placed: nothing to wait for");
+    // Lost, and back within the wait (the taskbar started again): still hidden.
+    let lost = now + Duration::from_secs(3600);
+    tray.watch_icon(true, false, lost);
+    tray.wait_for_tray(&ctx, false, lost);
+    assert!(tray.hidden && tray.waiting.is_some());
+    tray.wait_for_tray(&ctx, true, lost + Duration::from_secs(5));
+    assert!(tray.hidden && tray.waiting.is_none());
+    // Lost for good: shown when the wait is over.
+    tray.watch_icon(true, false, lost);
+    tray.wait_for_tray(&ctx, false, lost + TRAY_WAIT);
+    assert!(!tray.hidden && tray.waiting.is_none());
+    // With the window up, or in a run the owner started, nothing is waited for.
+    tray.watch_icon(true, false, lost);
+    assert!(tray.waiting.is_none());
+    let mut ordinary = Tray::new(&ctx, true);
+    ordinary.hidden = true;
+    ordinary.watch_icon(true, false, lost);
+    assert!(ordinary.waiting.is_none());
 }

@@ -95,7 +95,9 @@ impl<K: RunKeys> SignInStartList<K> {
     /// At start: an entry that names a copy which is gone (`gone`: a portable copy that was moved,
     /// its drive still there) is made to name this one. One that names another copy still there,
     /// or on a drive that isn't (a USB stick taken out), is left alone, so two copies never take
-    /// it from each other; Task Manager's mark is kept either way. `Ok(true)`: it was rewritten.
+    /// it from each other; Task Manager's mark is kept either way. So is one that isn't word for
+    /// word what MailCraft writes: the owner wrote it, and may have named a mailbox in it.
+    /// `Ok(true)`: it was rewritten.
     ///
     /// `gone` looks at the disk (a network drive can be slow to answer), so it is first asked
     /// before the list is held: most starts end there. When the entry is to be rewritten it is
@@ -105,29 +107,14 @@ impl<K: RunKeys> SignInStartList<K> {
     pub fn follow_moved_copy(&self, gone: impl Fn(&Path) -> bool) -> std::io::Result<bool> {
         let Some(command) = self.keys.command()? else { return Ok(false) };
         let wanted = command_line(&self.exe).ok_or_else(|| std::io::Error::other("this copy's path can't be written as a command"))?;
-        if command == wanted {
-            return Ok(false);
-        }
-        let named = program(&command);
-        let stale = match &named {
-            Some(named) => !same(named, &self.exe) && gone(named),
-            None => true,
-        };
-        // (The same copy without `--background`, written by hand or by an older version, is
-        // brought up to the one argument too.)
-        if !stale && !named.as_ref().is_some_and(|named| same(named, &self.exe)) {
+        let Some(named) = program(&command).filter(|named| command_line(named).as_deref() == Some(command.as_str())) else { return Ok(false) };
+        if same(&named, &self.exe) || !gone(&named) {
             return Ok(false);
         }
         let _held = self.keys.hold()?;
         // Changed or removed meanwhile (the owner turned it off in another window), or naming a
         // copy that is back: left as it is.
-        if self.keys.command()?.as_deref() != Some(command.as_str()) {
-            return Ok(false);
-        }
-        if let Some(named) = &named
-            && !same(named, &self.exe)
-            && !gone(named)
-        {
+        if self.keys.command()?.as_deref() != Some(command.as_str()) || !gone(&named) {
             return Ok(false);
         }
         self.keys.set_command(&wanted)?;
@@ -169,17 +156,16 @@ impl<K: RunKeys> Host for SignInStartList<K> {
         } else {
             self.keys.remove_command().map_err(|e| e.to_string())?;
             // The system said it is gone (or was never there): a list that can't be read back
-            // just now doesn't make that a failure.
-            if self.keys.command().is_err() {
-                return Ok(SignInStart::Off);
-            }
+            // just now doesn't make that a failure. One look decides: no later one can fail.
+            return match self.keys.command() {
+                Ok(Some(_)) => Err("the entry is still there".into()),
+                Ok(None) | Err(_) => Ok(SignInStart::Off),
+            };
         }
         // Read back: what the list says is what the window shows.
-        let state = self.state().map_err(|e| e.to_string())?;
-        match (on, state) {
-            (true, SignInStart::Off) => Err("the entry wasn't kept".into()),
-            (false, SignInStart::On | SignInStart::TurnedOffBySystem) => Err("the entry is still there".into()),
-            _ => Ok(state),
+        match self.state().map_err(|e| e.to_string())? {
+            SignInStart::Off => Err("the entry wasn't kept".into()),
+            state => Ok(state),
         }
     }
 }
@@ -277,10 +263,11 @@ pub fn host(keeps_settings: bool) -> Option<Box<dyn Host>> {
         let exe = std::env::current_exe().ok()?;
         // A portable copy that was moved: its entry follows it. On a thread of its own, so the
         // mailbox never waits for it (it looks at the disk, and may wait for another window).
-        // Gone: not there, on a drive that is (one taken out says nothing).
+        // Gone: known not to be there (one that can't be looked at says nothing), on a drive that
+        // is (one taken out says nothing either).
         let moved = SignInStartList::new(Registry, exe.clone());
         let followed = std::thread::Builder::new().name("sign-in-start".into()).spawn(move || {
-            let gone = |p: &Path| !p.exists() && p.ancestors().last().is_some_and(Path::exists);
+            let gone = |p: &Path| matches!(p.try_exists(), Ok(false)) && p.ancestors().last().is_some_and(Path::exists);
             match moved.follow_moved_copy(gone) {
                 Ok(true) => log::info!("the entry in the programs started at sign-in now names this copy"),
                 Ok(false) => {}

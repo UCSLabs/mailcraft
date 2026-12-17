@@ -24,6 +24,8 @@ struct Keys {
     removal_waits: Cell<bool>,
     /// The list can't be read (the system refuses the query), though a removal goes through.
     unreadable: bool,
+    /// The list can be read this many times more, and then no longer.
+    readable_for: Cell<Option<u32>>,
 }
 
 /// The keys held ([`RunKeys::hold`]): a removal that waited goes through when they are let go.
@@ -51,6 +53,11 @@ impl<'a> RunKeys for &'a Keys {
     fn command(&self) -> std::io::Result<Option<String>> {
         if self.unreadable {
             return Err(denied());
+        }
+        match self.readable_for.get() {
+            Some(0) => return Err(denied()),
+            Some(n) => self.readable_for.set(Some(n - 1)),
+            None => {}
         }
         let read = self.command.borrow().clone();
         match self.gone_after.get() {
@@ -155,13 +162,29 @@ fn an_entry_naming_a_moved_copy_follows_it_and_keeps_task_managers_mark() {
     let other = Keys { command: RefCell::new(Some(r#""E:\Other\mailcraft.exe" --background"#.into())), ..Keys::default() };
     assert!(!list(&other).follow_moved_copy(|_| false).unwrap());
     assert_eq!(other.command.borrow().as_deref(), Some(r#""E:\Other\mailcraft.exe" --background"#));
-    // This copy without the argument gets it; a right entry and no entry are left alone.
-    let bare = Keys { command: RefCell::new(Some(format!("\"{}\"", EXE.to_lowercase()))), ..Keys::default() };
-    assert!(list(&bare).follow_moved_copy(|_| false).unwrap());
-    assert!(!list(&bare).follow_moved_copy(|_| false).unwrap());
+    // A right entry and no entry are left alone.
+    let right = Keys { command: RefCell::new(Some(format!("\"{EXE}\" --background"))), ..Keys::default() };
+    assert!(!list(&right).follow_moved_copy(|_| true).unwrap());
     let none = Keys::default();
     assert!(!list(&none).follow_moved_copy(|_| true).unwrap());
     assert_eq!(*none.command.borrow(), None);
+}
+
+#[test]
+fn an_entry_the_owner_wrote_is_never_rewritten() {
+    // It may name a mailbox: rewriting it would open another one at the next sign-in.
+    for command in [
+        format!("\"{EXE}\""),
+        format!("\"{EXE}\" --mailbox \"D:\\work.mailcraft\""),
+        format!("\"{EXE}\" --background --mailbox \"D:\\work.mailcraft\""),
+        "\"D:\\Old\\mailcraft.exe\" --background --mailbox work.mailcraft".to_string(),
+        "D:\\Old\\mailcraft.exe --background".to_string(),
+        String::new(),
+    ] {
+        let keys = Keys { command: RefCell::new(Some(command.clone())), ..Keys::default() };
+        assert_eq!(list(&keys).follow_moved_copy(|_| true).ok(), Some(false), "{command}");
+        assert_eq!(keys.command.borrow().as_deref(), Some(command.as_str()));
+    }
 }
 
 #[test]
@@ -263,6 +286,9 @@ fn a_removal_the_system_confirmed_stands_when_the_list_cant_be_read_back() {
     let keys = Keys { command: RefCell::new(Some(r#""C:\MailCraft\mailcraft.exe" --background"#.into())), unreadable: true, ..Keys::default() };
     assert_eq!(list(&keys).set(false), Ok(SignInStart::Off));
     assert_eq!(*keys.command.borrow(), None);
+    // Nor does a list that can be read once, to see it gone, and then no longer.
+    let once = Keys { command: RefCell::new(Some("x".into())), readable_for: Cell::new(Some(1)), ..Keys::default() };
+    assert_eq!(list(&once).set(false), Ok(SignInStart::Off));
     // Turning it on still needs what was written read back.
     assert!(list(&keys).set(true).is_err());
 }

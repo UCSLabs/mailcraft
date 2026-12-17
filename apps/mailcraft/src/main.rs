@@ -261,7 +261,7 @@ impl eframe::App for App {
         // Leaving (the close button, Quit, the Dock): a message being written asks first, then
         // the platform's own way out (`quit`). Last in `logic`, which runs while minimized too.
         self.6.pump(ctx, &mut self.0);
-        quit::on_frame(ctx, &mut self.0, self.6.reachable());
+        quit::on_frame(ctx, &mut self.0, || self.6.reachable());
         self.6.after_frame(ctx);
     }
     fn raw_input_hook(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput) {

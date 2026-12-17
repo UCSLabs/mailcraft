@@ -16,6 +16,7 @@ use crate::{MailApp, Services, UiState};
 struct List {
     state: Option<SignInStart>,
     refuse: bool,
+    unreadable: bool,
     writes: usize,
 }
 
@@ -23,6 +24,9 @@ struct Fake(Rc<RefCell<List>>);
 
 impl Host for Fake {
     fn read(&self) -> Result<SignInStart, String> {
+        if self.0.borrow().unreadable {
+            return Err("access is denied".into());
+        }
         Ok(self.0.borrow().state.unwrap_or(SignInStart::Off))
     }
     fn set(&self, on: bool) -> Result<SignInStart, String> {
@@ -223,14 +227,32 @@ fn an_agents_question_brings_a_hidden_window_back() {
 
 #[test]
 fn an_agents_toggle_is_the_change_it_was_asked_about() {
-    let list = Rc::new(RefCell::new(List { state: Some(SignInStart::On), ..List::default() }));
-    let mut app = app_with(&list);
-    let (req, _rx) = crate::control::ControlRequest::new("engine.execute", json!({"command": "ui.startAtLogin", "params": {}}));
-    let out = crate::control::handle(&mut app, &egui::Context::default(), &req.from_agent(Vec::new()));
-    assert!(matches!(out, crate::control::Outcome::Pending));
-    assert_eq!(app.asking.front().unwrap().params["value"], false, "asked as turning it off");
-    // Another window turns it off meanwhile: the owner's Yes doesn't turn it back on.
-    list.borrow_mut().state = Some(SignInStart::Off);
-    crate::agent_gate::answer(&mut app, true);
-    assert_eq!(list.borrow().state, Some(SignInStart::Off));
+    use crate::control::{ControlRequest, Outcome, handle};
+    // However the toggle is put: through `engine.execute` or by its own name, with no value, a
+    // null one, or no parameters at all.
+    for (method, params) in [
+        ("engine.execute", json!({"command": "ui.startAtLogin", "params": {}})),
+        ("engine.execute", json!({"command": "ui.startAtLogin", "params": {"value": null}})),
+        ("ui.startAtLogin", json!({})),
+        ("ui.startAtLogin", json!(null)),
+        ("ui.startAtLogin", json!([])),
+    ] {
+        let list = Rc::new(RefCell::new(List { state: Some(SignInStart::On), ..List::default() }));
+        let mut app = app_with(&list);
+        let (req, _rx) = ControlRequest::new(method, params.clone());
+        let out = handle(&mut app, &egui::Context::default(), &req.from_agent(Vec::new()));
+        assert!(matches!(out, Outcome::Pending), "{method} {params}");
+        assert_eq!(app.asking.front().unwrap().params["value"], false, "asked as turning it off: {method} {params}");
+        // Another window turns it off meanwhile: the owner's Yes doesn't turn it back on.
+        list.borrow_mut().state = Some(SignInStart::Off);
+        crate::agent_gate::answer(&mut app, true);
+        assert_eq!(list.borrow().state, Some(SignInStart::Off), "{method} {params}");
+
+        // While the list can't be read a toggle has no direction: refused, and nobody is asked.
+        list.borrow_mut().unreadable = true;
+        let (req, _rx) = ControlRequest::new(method, params.clone());
+        let out = handle(&mut app, &egui::Context::default(), &req.from_agent(Vec::new()));
+        assert!(matches!(out, Outcome::Done(ref v) if v["ok"] == false), "{method} {params}");
+        assert!(app.asking.is_empty());
+    }
 }
