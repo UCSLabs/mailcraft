@@ -309,7 +309,8 @@ impl StandIn {
         let layout = Layout::of(s.quirks.google);
         let url = request.url().to_owned();
         let on_origin = Origin::parse(&url).is_ok_and(|o| o == self.origin);
-        let path = if on_origin { self.origin.path(&url).unwrap_or_default() } else { String::new() };
+        // (A real server reads `@` and `%40` in a path as the same character; so does this one.)
+        let path = if on_origin { self.origin.path(&url).unwrap_or_default().replace('@', "%40") } else { String::new() };
         let sent = request.field("authorization");
         let expected = Secret::basic(&s.user, &s.password).unwrap_or_else(|_| Secret::new(""));
         let authorized = sent == Some(expected.expose());
