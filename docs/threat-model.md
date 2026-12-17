@@ -776,7 +776,8 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
   when the path holds a quote or a control character, or makes a command longer than Windows
   starts. Task Manager's own on/off mark is read and
   never written, so what the owner turned off there stays off. The sample and runs without settings
-  never write it; Remove MailCraft's data and the `.msi`'s uninstall remove it. Started that way,
+  never write it; Remove MailCraft's data removes it before any file goes (a removal cut short
+  never leaves MailCraft starting again), and the `.msi`'s uninstall removes it. Started that way,
   MailCraft runs as any start does: nothing secret is on its command line, and accounts whose
   passwords are kept in memory only (JMAP, and Exchange server while Remember passwords and sign-ins is off) don't
   sync until the owner signs in. A

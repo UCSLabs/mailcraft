@@ -201,8 +201,9 @@ fn a_command_longer_than_windows_starts_is_never_written() {
 #[test]
 fn an_entry_removed_while_a_moved_copy_starts_stays_removed() {
     // The owner turns the option off in another window while this one reads and rewrites the
-    // entry, at either of its two reads: that window waits its turn, so its removal comes last and stands.
-    for reads in 0..2 {
+    // entry, at any of its three reads: before the hold it is seen gone and left alone; during it,
+    // that window waits its turn, so its removal comes last and stands.
+    for reads in 0..3 {
         let keys = Keys {
             command: RefCell::new(Some(r#""D:\Old\mailcraft.exe" --background"#.into())),
             gone_after: Cell::new(Some(reads)),
@@ -220,4 +221,18 @@ fn a_copy_on_a_drive_taken_out_keeps_its_entry() {
     let keys = Keys { command: RefCell::new(Some(r#""E:\Stick\mailcraft.exe" --background"#.into())), ..Keys::default() };
     assert!(!list(&keys).follow_moved_copy(|_| false).unwrap());
     assert_eq!(keys.command.borrow().as_deref(), Some(r#""E:\Stick\mailcraft.exe" --background"#));
+}
+
+#[test]
+fn the_disk_is_looked_at_before_the_list_is_held() {
+    // A slow drive keeps nobody else waiting for the list.
+    let keys = Keys { command: RefCell::new(Some(r#""D:\Old\mailcraft.exe" --background"#.into())), ..Keys::default() };
+    let looked = Cell::new(false);
+    let gone = |_: &Path| {
+        assert!(!keys.held.get(), "the disk was looked at while the list was held");
+        looked.set(true);
+        true
+    };
+    assert_eq!(list(&keys).follow_moved_copy(gone).ok(), Some(true));
+    assert!(looked.get() && !keys.held.get());
 }

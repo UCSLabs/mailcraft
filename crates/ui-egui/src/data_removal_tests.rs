@@ -612,3 +612,34 @@ fn the_addresses_of_subscribed_calendars_in_memory_go_too() {
     a.run("ui.removeAllData", json!({"confirmed": true})).unwrap();
     assert!(a.subscribed.addresses_are_empty());
 }
+
+#[test]
+fn the_start_at_sign_in_goes_before_the_files() {
+    use crate::sign_in_start::{Host as StartHost, SignInStart};
+    let log: Arc<Mutex<Vec<&'static str>>> = Arc::default();
+    struct Ordered(Arc<Mutex<Vec<&'static str>>>);
+    impl DataWipe for Ordered {
+        fn erase(&self, _: Option<&Path>) -> WipeReport {
+            self.0.lock().unwrap().push("files");
+            WipeReport::default()
+        }
+    }
+    struct Started(Arc<Mutex<Vec<&'static str>>>);
+    impl StartHost for Started {
+        fn read(&self) -> Result<SignInStart, String> {
+            Ok(if self.0.lock().unwrap().contains(&"start") { SignInStart::Off } else { SignInStart::On })
+        }
+        fn set(&self, on: bool) -> Result<SignInStart, String> {
+            assert!(!on, "the removal turned it on");
+            self.0.lock().unwrap().push("start");
+            Ok(SignInStart::Off)
+        }
+    }
+    let (host, store) = (Host::default(), Store::default());
+    let mut a = app(&host, &store);
+    a.services.data_wipe = Some(Box::new(Ordered(log.clone())));
+    a.services.sign_in_start = Some(Box::new(Started(log.clone())));
+    a.execute("ui.removeAllData", json!({})).unwrap();
+    // A removal cut short after the files must not leave MailCraft starting at the next sign-in.
+    assert_eq!(log.lock().unwrap().as_slice(), ["start", "files"]);
+}

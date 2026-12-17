@@ -96,8 +96,11 @@ impl<K: RunKeys> SignInStartList<K> {
     /// its drive still there) is made to name this one. One that names another copy still there,
     /// or on a drive that isn't (a USB stick taken out), is left alone, so two copies never take
     /// it from each other; Task Manager's mark is kept either way. `Ok(true)`: it was rewritten.
+    ///
+    /// `gone` looks at the disk (a network drive can be slow to answer), so it is asked before
+    /// the list is held, never while: the write then happens only if the entry is still the one
+    /// that was looked at.
     pub fn follow_moved_copy(&self, gone: impl Fn(&Path) -> bool) -> std::io::Result<bool> {
-        let _held = self.keys.hold()?;
         let Some(command) = self.keys.command()? else { return Ok(false) };
         let wanted = command_line(&self.exe).ok_or_else(|| std::io::Error::other("this copy's path can't be written as a command"))?;
         if command == wanted {
@@ -110,12 +113,17 @@ impl<K: RunKeys> SignInStartList<K> {
         };
         // (The same copy without `--background`, written by hand or by an older version, is
         // brought up to the one argument too.)
-        if stale || named.is_some_and(|named| same(&named, &self.exe)) {
-            self.keys.set_command(&wanted)?;
-            self.kept(&wanted)?;
-            return Ok(true);
+        if !stale && !named.is_some_and(|named| same(&named, &self.exe)) {
+            return Ok(false);
         }
-        Ok(false)
+        let _held = self.keys.hold()?;
+        // Changed or removed meanwhile (the owner turned it off in another window): left as it is.
+        if self.keys.command()?.as_deref() != Some(command.as_str()) {
+            return Ok(false);
+        }
+        self.keys.set_command(&wanted)?;
+        self.kept(&wanted)?;
+        Ok(true)
     }
 
     /// The command just written is the one the list holds.
@@ -175,6 +183,8 @@ mod registry {
 
     const RUN: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
     const APPROVED: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
+    /// How long another process's hold is waited for.
+    const HOLD_WAIT: std::time::Duration = std::time::Duration::from_secs(2);
     /// Where Windows keeps the owner's folders, already expanded.
     const FOLDERS: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\Shell Folders";
 
@@ -196,8 +206,21 @@ mod registry {
                 return Err(std::io::Error::other("the local application data folder isn't a full path"));
             }
             let file = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(local.join("MailCraft-sign-in-start.lock"))?;
-            file.lock()?;
-            Ok(file)
+            // Waited for a little, never for ever: a change takes a moment, and one held longer
+            // than this is given up with an error rather than keep the window waiting.
+            let waited = std::time::Instant::now();
+            loop {
+                match file.try_lock() {
+                    Ok(()) => return Ok(file),
+                    Err(std::fs::TryLockError::WouldBlock) if waited.elapsed() < HOLD_WAIT => {
+                        std::thread::sleep(std::time::Duration::from_millis(20));
+                    }
+                    Err(std::fs::TryLockError::WouldBlock) => {
+                        return Err(std::io::Error::other("another MailCraft is changing the programs started at sign-in"));
+                    }
+                    Err(std::fs::TryLockError::Error(e)) => return Err(e),
+                }
+            }
         }
 
         fn command(&self) -> std::io::Result<Option<String>> {
@@ -238,16 +261,22 @@ pub fn host(keeps_settings: bool) -> Option<Box<dyn Host>> {
     #[cfg(target_os = "windows")]
     if keeps_settings {
         let exe = std::env::current_exe().ok()?;
-        let list = SignInStartList::new(Registry, exe);
-        // A portable copy that was moved: its entry follows it.
+        // A portable copy that was moved: its entry follows it. On a thread of its own, so the
+        // mailbox never waits for it (it looks at the disk, and may wait for another window).
         // Gone: not there, on a drive that is (one taken out says nothing).
-        let gone = |p: &Path| !p.exists() && p.ancestors().last().is_some_and(Path::exists);
-        match list.follow_moved_copy(gone) {
-            Ok(true) => log::info!("the entry in the programs started at sign-in now names this copy"),
-            Ok(false) => {}
-            Err(e) => log::warn!("the programs started at sign-in couldn't be checked: {e}"),
+        let moved = SignInStartList::new(Registry, exe.clone());
+        let followed = std::thread::Builder::new().name("sign-in-start".into()).spawn(move || {
+            let gone = |p: &Path| !p.exists() && p.ancestors().last().is_some_and(Path::exists);
+            match moved.follow_moved_copy(gone) {
+                Ok(true) => log::info!("the entry in the programs started at sign-in now names this copy"),
+                Ok(false) => {}
+                Err(e) => log::warn!("the programs started at sign-in couldn't be checked: {e}"),
+            }
+        });
+        if let Err(e) = followed {
+            log::warn!("the programs started at sign-in couldn't be checked: {e}");
         }
-        return Some(Box::new(list));
+        return Some(Box::new(SignInStartList::new(Registry, exe)));
     }
     let _ = keeps_settings;
     None

@@ -178,6 +178,10 @@ impl MailApp {
         let mailbox = self.session.path.take();
         self.autosave = false;
         self.session.close_all_composing();
+        // MailCraft's entry in the programs started at sign-in (#1373) goes first, before anything
+        // is erased: a removal cut short half-way must not leave the computer starting MailCraft
+        // at the next sign-in, which would make its folders again.
+        let sign_in_start = self.forget_sign_in_start();
         let Some(host) = self.services.data_wipe.as_ref() else { return Err(String::new()) };
         let mut report = host.erase(mailbox.as_deref());
         // Only now the sign-ins the system remembers: every entry MailCraft noted putting there,
@@ -190,9 +194,7 @@ impl MailApp {
                 Why::Io(tl!("it could not be removed").to_string()),
             ));
         }
-        // And MailCraft's entry in the programs started at sign-in (#1373): nothing would be there
-        // to start any more.
-        if let Some(why) = self.forget_sign_in_start() {
+        if let Some(why) = sign_in_start {
             report.failed.push((tl!("The programs started when you sign in to Windows").to_string(), Why::Io(why)));
         }
         self.passwords.clear();
