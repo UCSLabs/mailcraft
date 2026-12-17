@@ -694,6 +694,31 @@ fn an_entry_that_cant_be_removed_stops_the_removal_before_anything_goes() {
 }
 
 #[test]
+fn an_entry_that_wouldnt_start_mailcraft_doesnt_stop_the_removal_and_is_reported() {
+    use crate::sign_in_start::{Host as StartHost, SignInStart};
+    struct Stuck(Result<SignInStart, String>);
+    impl StartHost for Stuck {
+        fn read(&self) -> Result<SignInStart, String> {
+            self.0.clone()
+        }
+        fn set(&self, _: bool) -> Result<SignInStart, String> {
+            Err("access is denied".into())
+        }
+    }
+    // The list can't be read at all, or the owner turned the entry off in Task Manager.
+    for state in [Err("access is denied".to_string()), Ok(SignInStart::TurnedOffBySystem)] {
+        let (host, store) = (Host::default(), Store::default());
+        let mut a = app(&host, &store);
+        a.services.sign_in_start = Some(Box::new(Stuck(state.clone())));
+        store.set("password:avery@lumen.example", "pw").unwrap();
+        let done = a.execute("ui.removeAllData", json!({})).unwrap();
+        assert!(!host.asked.lock().unwrap().is_empty(), "{state:?}: the files stayed");
+        assert!(store.get("password:avery@lumen.example").is_none(), "{state:?}");
+        assert!(done["failed"].to_string().contains("access is denied"), "{state:?}: {done}");
+    }
+}
+
+#[test]
 fn an_entry_another_window_made_during_the_removal_goes_too() {
     use crate::sign_in_start::{Host as StartHost, SignInStart};
     let on: Arc<Mutex<bool>> = Arc::new(Mutex::new(true));

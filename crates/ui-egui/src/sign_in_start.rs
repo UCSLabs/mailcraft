@@ -123,6 +123,12 @@ impl MailApp {
         failed
     }
 
+    /// The system's list says MailCraft starts at the next sign-in.
+    pub(crate) fn starts_at_sign_in(&self) -> bool {
+        let host = self.services.sign_in_start.as_ref().or(self.services.sign_in_start_removal.as_ref());
+        host.is_some_and(|host| host.read() == Ok(SignInStart::On))
+    }
+
     /// The window keeps running in the system tray when closed: the owner asked for it, or this
     /// run was started at sign-in, in the tray, and the tray is the only way back to it.
     pub fn keeps_running_in_tray(&self) -> bool {

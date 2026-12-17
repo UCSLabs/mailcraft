@@ -170,8 +170,13 @@ impl MailApp {
         }
         // MailCraft's entry in the programs started at sign-in (#1373) goes first, before anything
         // is touched: a removal cut short half-way must not leave the computer starting MailCraft
-        // at the next sign-in, which would make its folders again. When it can't go, nothing does.
-        if let Some(why) = self.forget_sign_in_start() {
+        // at the next sign-in, which would make its folders again. When it can't go and the list
+        // says it would start MailCraft, nothing goes. One that can't be read, or is turned off in
+        // Task Manager, doesn't keep the owner from removing their data: it is tried again after
+        // the files, and what stays is in the report.
+        if let Some(why) = self.forget_sign_in_start()
+            && self.starts_at_sign_in()
+        {
             return Err(crate::i18n::fmt(
                 tl!("MailCraft couldn't be removed from the programs started when you sign in ({why}): nothing was removed, try again"),
                 &[("why", &why)],

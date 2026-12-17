@@ -780,8 +780,10 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
   starts. Task Manager's own on/off mark is read and
   never written, so what the owner turned off there stays off. The sample and runs without settings
   never write it; Remove MailCraft's data removes it before anything else goes, and when it
-  can't, removes nothing, so a removal cut short doesn't leave the entry starting
-  MailCraft again; it removes it once more after the files, in case another MailCraft window
+  can't while the list says it would start MailCraft, removes nothing, so a removal cut short
+  doesn't leave the entry starting MailCraft again (one turned off in Task Manager, or a list that
+  can't be read, doesn't keep the owner's data here: the removal goes on and says what stayed); it
+  removes it once more after the files, in case another MailCraft window
   turned it on meanwhile, whatever the value says by then (its name is MailCraft's, and any command
   under it counts as the option being on; the entry is the Windows account's, not a window's: an owner who turns
   it on in another window after that, or during a removal then cut short, has it), and the

@@ -24,7 +24,7 @@ mod backend;
 /// taskbar may come up after the programs it starts. Then the window is shown, so that MailCraft
 /// is never left running out of reach.
 const TRAY_WAIT: Duration = Duration::from_secs(30);
-/// How often a tray that couldn't be made at all is tried again meanwhile.
+/// How often an icon that couldn't be made, or that the tray didn't take, is made again meanwhile.
 const TRAY_RETRY: Duration = Duration::from_secs(2);
 
 const SHOW: u8 = 1;
@@ -158,8 +158,8 @@ pub struct Tray {
     signals: Arc<Signals>,
     hidden: bool,
     can_hide: bool,
-    /// Started at sign-in: until when the tray is waited for, and when a tray that couldn't be
-    /// made is tried again.
+    /// Started at sign-in: until when the tray is waited for, and when an icon that isn't
+    /// placed is made again.
     waiting: Option<(Instant, Instant)>,
     /// Something in the window waited for the owner at the last frame ([`MailApp::waits_for_owner`]).
     owner_waited: bool,
@@ -190,8 +190,8 @@ impl Tray {
     }
 
     /// While a start at sign-in waits for the tray: done once the icon is there or the owner has
-    /// brought the window up; the window is shown when the wait is over without one. A tray that
-    /// couldn't be made is made again now and then meanwhile.
+    /// brought the window up; the window is shown when the wait is over without one. An icon that
+    /// couldn't be made, or that the tray didn't take, is made again now and then meanwhile.
     fn wait_for_tray(&mut self, ctx: &Context, placed: bool, now: Instant) {
         let Some((until, retry)) = self.waiting else { return };
         if !self.hidden || placed {
@@ -201,7 +201,7 @@ impl Tray {
             log::warn!("the system tray didn't take MailCraft's icon in time: showing the window");
             self.show(ctx);
         } else {
-            if now >= retry && self.backend.as_ref().is_some_and(|b| !b.ready()) {
+            if now >= retry && self.backend.as_ref().is_some_and(|b| !b.placed()) {
                 // (`configure` starts it again on the next frame.)
                 self.backend = None;
                 self.waiting = Some((until, now + TRAY_RETRY));

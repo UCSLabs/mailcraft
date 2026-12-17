@@ -336,3 +336,19 @@ fn a_start_at_sign_in_whose_icon_is_lost_later_shows_the_window() {
     ordinary.watch_icon(true, false, lost);
     assert!(ordinary.waiting.is_none());
 }
+
+/// tray-icon keeps the first click handler for the whole run: the icon made last answers its
+/// clicks all the same (#1373).
+#[cfg(any(target_os = "windows", target_os = "macos"))]
+#[test]
+fn an_icon_made_again_answers_its_clicks() {
+    let signals = || Arc::new(Signals { pending: AtomicU8::new(0), online: AtomicBool::new(true), ctx: Context::default() });
+    let (first, second) = (signals(), signals());
+    backend::take_clicks(first.clone());
+    backend::clicked();
+    assert_eq!(first.pending.swap(0, Ordering::Relaxed), SHOW);
+    backend::take_clicks(second.clone());
+    backend::clicked();
+    assert_eq!(second.pending.load(Ordering::Relaxed), SHOW);
+    assert_eq!(first.pending.load(Ordering::Relaxed), 0, "the icon that is gone gets nothing");
+}
