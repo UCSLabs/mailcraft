@@ -164,3 +164,31 @@ fn an_agent_may_never_say_whose_an_address_is() {
     s.agent = None;
     assert_eq!(kinds(&mut s, "Monday"), ["nameHidesAddress", "external"]);
 }
+
+/// An agent's redo of the owner's "It's them", after the owner took it back, is the agent's
+/// doing: the contact is marked as the agent's (#891), so the address earns no trust from the
+/// owner's word, exactly as when an agent gives the contact that address with `people.edit`.
+#[test]
+fn an_agents_redo_of_its_them_leaves_the_contact_the_agents() {
+    let mut s = session(vec![mail("Ana Example", "ana.example@work.example", "Monday")]);
+    s.run("people.addSenderAddress", &json!({"id": id_of(&s, "Monday")})).unwrap();
+    assert!(!contact(&s, "Ana Example").by_agent);
+    assert!(s.undo());
+    // Putting back an address on a contact is what an agent may do anyway.
+    assert_eq!(check(&s, "edit.redo", &json!({}), &[]), Verdict::Run);
+    s.agent = Some(Vec::new());
+    s.run("edit.redo", &json!({})).unwrap();
+    s.agent = None;
+    assert_eq!(addresses(&s, "Ana Example"), ["ana@example.org", "ana.example@work.example"]);
+    assert!(contact(&s, "Ana Example").by_agent);
+    // The same as the agent's own edit of the contact.
+    let mut t = session(vec![mail("Ana Example", "ana.example@work.example", "Monday")]);
+    let ana = contact(&t, "Ana Example").id;
+    let edit = json!({"id": ana, "emails": [{"label": "work", "value": "ana@example.org"}, {"label": "other", "value": "ana.example@work.example"}]});
+    assert_eq!(check(&t, "people.edit", &edit, &[]), Verdict::Run);
+    t.agent = Some(Vec::new());
+    t.run("people.edit", &edit).unwrap();
+    t.agent = None;
+    assert!(contact(&t, "Ana Example").by_agent);
+    assert_eq!(kinds(&mut s, "Monday"), kinds(&mut t, "Monday"));
+}
