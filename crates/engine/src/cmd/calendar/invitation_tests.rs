@@ -4,8 +4,8 @@
 //! (a local calendar) or from the account that keeps it (a server): what a message says of the
 //! organizer is the sender's word.
 
-use mailcraft_model::remote::{EventChangeKind, EventsDownload, RemoteEvent};
-use mailcraft_model::{Address, Attachment, Attendee, FolderKind, Id, Message, Response};
+use mailcraft_model::remote::{CalendarsDownload, EventChangeKind, EventsDownload, RemoteCalendar, RemoteEvent};
+use mailcraft_model::{Address, Attachment, Attendee, CalendarOwner, FolderKind, Id, Message, Response, Rights};
 use mailcraft_time::{Date, DateTime, Timestamp};
 use serde_json::{Value, json};
 
@@ -214,6 +214,71 @@ fn an_exchange_uid_requires_the_whole_id_and_the_receiving_account() {
     assert_eq!(run(&mut s, "calendar.invitation", json!({"message": spoofed}))["blocked"], "mismatch");
     assert!(s.run("calendar.respond", &json!({"message": spoofed, "response": "decline"})).is_err());
     assert!(s.mailbox.event_changes.is_empty());
+}
+
+/// #2807: when the owner and a colleague were both invited, the account may list the colleague's
+/// calendar with a copy of the meeting under the same `UID`, wrapped by Exchange or plain. The
+/// owner's own copy is the one answered, even when the colleague's came first.
+#[test]
+fn the_owners_own_copy_is_answered_before_one_in_a_colleagues_calendar() {
+    for uid in [EXCHANGE_UID, "uid-1"] {
+        let (mut s, a) = session();
+        let owner = |address: &str, name: &str| Some(CalendarOwner { address: address.into(), name: name.into() });
+        let calendars = vec![
+            RemoteCalendar { id: "main".into(), name: "Calendar".into(), main: true, owner: owner("ada@example.org", "Ada"), ..Default::default() },
+            RemoteCalendar { id: "cy".into(), name: "Cy".into(), rights: Rights::Edit, owner: owner("cy@example.org", "Cy"), ..Default::default() },
+        ];
+        let listing = CalendarsDownload { account: a, email: "ada@example.org".into(), complete: true, calendars, ..Default::default() };
+        remote::apply_calendars(&mut s, &listing).unwrap();
+        let mut bring = |calendar: &str, id: &str| {
+            let copy = RemoteEvent { id: id.into(), uid: uid.into(), ..guest_meeting() };
+            let download = EventsDownload {
+                account: a,
+                email: "ada@example.org".into(),
+                calendar: calendar.into(),
+                from: clock(1, 0).to_timestamp(0),
+                to: clock(31, 0).to_timestamp(0),
+                complete: true,
+                events: vec![copy],
+                ..Default::default()
+            };
+            remote::apply_events(&mut s, &download).unwrap();
+            s.mailbox.events.values().find(|e| e.origin.id == id).unwrap().id
+        };
+        let theirs = bring("cy", "g-cy");
+        let mine = bring("", "g-1");
+        assert!(theirs < mine, "{uid}: the colleague's copy comes first");
+
+        let request = mail(&mut s, a, "bo@example.org", "REQUEST", "uid-1", "bo@example.org");
+        assert_eq!(run(&mut s, "calendar.invitation", json!({"message": request}))["event"], mine, "{uid}");
+        let answer = run(&mut s, "calendar.respond", json!({"message": request, "response": "tentative"}));
+        assert_eq!(answer["event"], mine, "{uid}");
+        let ops = remote::event_upload(&s, a).unwrap().ops;
+        assert_eq!(ops.iter().map(|op| op.remote.as_str()).collect::<Vec<_>>(), ["g-1"], "{uid}");
+
+        let cancel = mail(&mut s, a, "bo@example.org", "CANCEL", "uid-1", "bo@example.org");
+        assert_eq!(run(&mut s, "calendar.removeCancelled", json!({"message": cancel}))["removed"].as_u64(), Some(mine), "{uid}");
+        assert!(s.mailbox.event(theirs).is_some(), "{uid}");
+    }
+}
+
+/// #2807: a cancellation reaches a meeting kept under Exchange's wrapped ID as it does one kept
+/// under its own `UID`: a stranger's, naming the real organizer, changes nothing; the organizer's
+/// own removes it.
+#[test]
+fn a_cancellation_through_the_exchange_uid_calls_a_meeting_off_only_from_its_organizer() {
+    let (mut s, a) = session();
+    serve(&mut s, a, "ada@example.org", vec![RemoteEvent { uid: EXCHANGE_UID.into(), ..guest_meeting() }]);
+    let event = s.mailbox.events.values().find(|e| e.uid == EXCHANGE_UID).unwrap().id;
+    let spoofed = mail(&mut s, a, "mallory@example.org", "CANCEL", "uid-1", "bo@example.org");
+    assert!(!removable(&mut s, spoofed));
+    assert!(refused(&mut s, spoofed).contains("organizer"));
+    assert!(s.mailbox.event(event).is_some() && s.mailbox.event_changes.is_empty());
+
+    let cancel = mail(&mut s, a, "bo@example.org", "CANCEL", "uid-1", "bo@example.org");
+    assert!(removable(&mut s, cancel));
+    assert_eq!(run(&mut s, "calendar.removeCancelled", json!({"message": cancel}))["removed"].as_u64(), Some(event));
+    assert!(s.mailbox.event(event).is_none());
 }
 
 /// AU3-13: a meeting a server keeps is held to the same organizer checks as a local one. A

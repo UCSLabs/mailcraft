@@ -273,6 +273,9 @@ fn exchange_uid_matches(stored: &str, uid: &str) -> bool {
     let expected = size.to_le_bytes().into_iter().chain(TAG.iter().copied()).chain(uid.bytes()).chain(terminated.then_some(0));
     let (pairs, extra) = rest.as_bytes().as_chunks::<2>();
     let byte = |[hi, lo]: &[u8; 2]| Some(char::from(*hi).to_digit(16)? * 16 + char::from(*lo).to_digit(16)?);
+    // The UID's bytes are compared as they are, case and all, where a plain UID is compared
+    // without regard to case: Exchange keeps the bytes it was sent, so the organizer's own UID is
+    // in there exactly as the invitation gives it.
     extra.is_empty() && pairs.iter().map(byte).eq(expected.map(|b| Some(u32::from(b))))
 }
 
@@ -282,7 +285,8 @@ fn matches_uid(s: &Session, event: &Event, uid: &str, account: Id) -> bool {
 }
 
 /// The events of the calendar that have a `UID`, best first: the copy that the server of the
-/// message's own account keeps, a series before its changed days. With `dav` those a calendar
+/// message's own account keeps, the owner's own before one in somebody else's calendar, a series
+/// before its changed days. With `dav` those a calendar
 /// server (#209) has, without it the others.
 fn with_uid<'a>(s: &'a Session, uid: &str, account: Id, dav: bool) -> Vec<&'a Event> {
     let uid = uid.trim();
@@ -294,8 +298,13 @@ fn with_uid<'a>(s: &'a Session, uid: &str, account: Id, dav: bool) -> Vec<&'a Ev
     let same = |event: &&Arc<Event>| matches_uid(s, event, uid, account) && !s.mailbox.calendar(event.calendar).is_some_and(|c| c.is_subscribed());
     let mut found: Vec<&Event> =
         s.mailbox.events.values().filter(same).map(Arc::as_ref).filter(|event| of_dav(s, event) == dav).take(1_000).collect();
-    found
-        .sort_by_key(|event| (event.origin.account != account, event.recurrence.is_none() && !event.origin.series.is_empty(), event.start, event.id));
+    // (A copy in somebody else's calendar that the account lists, a colleague's or a shared
+    // mailbox's, comes after the owner's own: when both were invited, both copies have the `UID`,
+    // and what is answered or removed is the owner's.)
+    let theirs = |event: &Event| s.mailbox.calendar(event.calendar).is_some_and(|c| !remote::is_own_calendar(&s.mailbox, c));
+    found.sort_by_cached_key(|event| {
+        (event.origin.account != account, theirs(event), event.recurrence.is_none() && !event.origin.series.is_empty(), event.start, event.id)
+    });
     found
 }
 
