@@ -24,11 +24,13 @@ internal val LANGUAGES: List<LanguageOption> = listOf(
     LanguageOption("pl", "Polski"),
     LanguageOption("sl", "Slovenščina"),
     LanguageOption("cs", "Čeština"),
+    LanguageOption("ru", "Русский"),
     LanguageOption("ka", "ქართული"),
     LanguageOption("he", "עברית"),
     LanguageOption("pt-BR", "Português (Brasil)"),
     LanguageOption("pt-PT", "Português (Portugal)"),
     LanguageOption("tr", "Türkçe"),
+    LanguageOption("ru", "Русский"),
 )
 
 private fun normalizeTagPrimary(raw: String): String =

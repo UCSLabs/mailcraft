@@ -118,9 +118,9 @@ impl Row {
                 if run.new == 0 && run.sent == 0 {
                     return self.with_time(tl!("Done: up to date").to_string());
                 }
-                let mut line = i18n::fmt(tl!("Done: {n} new"), &[("n", &run.new.to_string())]);
+                let mut line = tln!(run.new, "Done: {n} new", "Done: {n} new");
                 if run.sent > 0 {
-                    line.push_str(&i18n::fmt(tl!(", {n} sent"), &[("n", &run.sent.to_string())]));
+                    line.push_str(&tln!(run.sent, ", {n} sent", ", {n} sent"));
                 }
                 self.with_time(line)
             }

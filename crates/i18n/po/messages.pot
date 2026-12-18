@@ -270,7 +270,9 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/sync_panel.rs
 msgid ", {n} sent"
-msgstr ""
+msgid_plural ", {n} sent"
+msgstr[0] ""
+msgstr[1] ""
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
@@ -4336,8 +4338,8 @@ msgstr ""
 msgid "Date received"
 msgstr ""
 
-#. android, command label, interface, name, ribbon
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs
+#. android, command label, name, ribbon
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/ribbon.rs
 msgid "Day"
 msgstr ""
 
@@ -4873,7 +4875,9 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/sync_panel.rs
 msgid "Done: {n} new"
-msgstr ""
+msgid_plural "Done: {n} new"
+msgstr[0] ""
+msgstr[1] ""
 
 #. interface
 #: crates/ui-egui/src/compose.rs
@@ -5069,7 +5073,7 @@ msgstr ""
 
 #. interface
 #: crates/ui-egui/src/graph_fetch.rs
-msgid "Downloading {done} of {all} · {large} large messages download when opened"
+msgid "Downloading {done} of {all} · {large}"
 msgstr ""
 
 #. interface, ribbon
@@ -5524,16 +5528,11 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. interface
-#: crates/ui-egui/src/subscribed.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/subscribed.rs
 msgid "Every {n} minute"
 msgid_plural "Every {n} minutes"
 msgstr[0] ""
 msgstr[1] ""
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
-msgid "Every {n} minutes"
-msgstr ""
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarMapping.kt
@@ -11358,8 +11357,8 @@ msgstr ""
 msgid "Oldest on top"
 msgstr ""
 
-#. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt crates/ui-egui/src/forms.rs
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt
 msgid "On"
 msgstr ""
 
@@ -14163,13 +14162,17 @@ msgstr ""
 
 #. interface
 #: crates/ui-egui/src/lib.rs
-msgid "Saving the mailbox… writing {done} of {total} bodies and attachments"
-msgstr ""
+msgid "Saving the mailbox… writing {done} of {n} body and attachment"
+msgid_plural "Saving the mailbox… writing {done} of {n} bodies and attachments"
+msgstr[0] ""
+msgstr[1] ""
 
 #. interface
 #: crates/ui-egui/src/lib.rs
-msgid "Saving the mailbox… {done} of {total} messages"
-msgstr ""
+msgid "Saving the mailbox… {done} of {n} message"
+msgid_plural "Saving the mailbox… {done} of {n} messages"
+msgstr[0] ""
+msgstr[1] ""
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -18658,8 +18661,10 @@ msgstr ""
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
-msgid "The {n} shared mailboxes opened through it are removed from this device too."
-msgstr ""
+msgid "The {n} shared mailbox opened through it is removed from this device too."
+msgid_plural "The {n} shared mailboxes opened through it are removed from this device too."
+msgstr[0] ""
+msgstr[1] ""
 
 #. interface
 #: crates/ui-egui/src/merge_contacts.rs
@@ -19622,6 +19627,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/reading/signature.rs
 msgid "This message's Digital signature can't be checked."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+msgid "This moves the appointment to {when}, in {to}."
 msgstr ""
 
 #. interface
@@ -20727,8 +20737,10 @@ msgstr ""
 
 #. interface
 #: crates/ui-egui/src/report_problem.rs
-msgid "What happened and what you expected come to {n} characters together: a report takes {max}."
-msgstr ""
+msgid "What happened and what you expected come to {n} character together: a report takes {max}."
+msgid_plural "What happened and what you expected come to {n} characters together: a report takes {max}."
+msgstr[0] ""
+msgstr[1] ""
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -22207,11 +22219,6 @@ msgstr ""
 msgid "couldn't reach {host}: {reason}"
 msgstr ""
 
-#. name
-#: crates/model/src/calendar.rs
-msgid "day"
-msgstr ""
-
 #. interface
 #: crates/ui-egui/src/forms.rs
 msgid "delete it"
@@ -22383,11 +22390,6 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/forms.rs
 msgid "high"
-msgstr ""
-
-#. interface
-#: crates/ui-egui/src/reminders.rs
-msgid "hours"
 msgstr ""
 
 #. name
@@ -22670,19 +22672,81 @@ msgstr ""
 msgid "message {id} keeps no original"
 msgstr ""
 
-#. interface
-#: crates/ui-egui/src/reminders.rs
-msgid "minutes"
-msgstr ""
-
 #. why a command can't run
 #: crates/engine/src/cmd/calendar/invitation.rs
 msgid "mismatch"
 msgstr ""
 
-#. name
-#: crates/model/src/calendar.rs
-msgid "month"
+#. date and time
+#: crates/i18n/src/date.rs
+msgctxt "month alone"
+msgid "April"
+msgstr ""
+
+#. date and time
+#: crates/i18n/src/date.rs
+msgctxt "month alone"
+msgid "August"
+msgstr ""
+
+#. date and time
+#: crates/i18n/src/date.rs
+msgctxt "month alone"
+msgid "December"
+msgstr ""
+
+#. date and time
+#: crates/i18n/src/date.rs
+msgctxt "month alone"
+msgid "February"
+msgstr ""
+
+#. date and time
+#: crates/i18n/src/date.rs
+msgctxt "month alone"
+msgid "January"
+msgstr ""
+
+#. date and time
+#: crates/i18n/src/date.rs
+msgctxt "month alone"
+msgid "July"
+msgstr ""
+
+#. date and time
+#: crates/i18n/src/date.rs
+msgctxt "month alone"
+msgid "June"
+msgstr ""
+
+#. date and time
+#: crates/i18n/src/date.rs
+msgctxt "month alone"
+msgid "March"
+msgstr ""
+
+#. date and time
+#: crates/i18n/src/date.rs
+msgctxt "month alone"
+msgid "May"
+msgstr ""
+
+#. date and time
+#: crates/i18n/src/date.rs
+msgctxt "month alone"
+msgid "November"
+msgstr ""
+
+#. date and time
+#: crates/i18n/src/date.rs
+msgctxt "month alone"
+msgid "October"
+msgstr ""
+
+#. date and time
+#: crates/i18n/src/date.rs
+msgctxt "month alone"
+msgid "September"
 msgstr ""
 
 #. why a mail server couldn't be used
@@ -23135,6 +23199,216 @@ msgstr ""
 msgid "on"
 msgstr ""
 
+#. date and time
+#: crates/i18n/src/date.rs
+msgid "on the fifth Friday"
+msgstr ""
+
+#. date and time
+#: crates/i18n/src/date.rs
+msgid "on the fifth Monday"
+msgstr ""
+
+#. date and time
+#: crates/i18n/src/date.rs
+msgid "on the fifth Saturday"
+msgstr ""
+
+#. date and time
+#: crates/i18n/src/date.rs
+msgid "on the fifth Sunday"
+msgstr ""
+
+#. date and time
+#: crates/i18n/src/date.rs
+msgid "on the fifth Thursday"
+msgstr ""
+
+#. date and time
+#: crates/i18n/src/date.rs
+msgid "on the fifth Tuesday"
+msgstr ""
+
+#. date and time
+#: crates/i18n/src/date.rs
+msgid "on the fifth Wednesday"
+msgstr ""
+
+#. date and time
+#: crates/i18n/src/date.rs
+msgid "on the first Friday"
+msgstr ""
+
+#. date and time
+#: crates/i18n/src/date.rs
+msgid "on the first Monday"
+msgstr ""
+
+#. date and time
+#: crates/i18n/src/date.rs
+msgid "on the first Saturday"
+msgstr ""
+
+#. date and time
+#: crates/i18n/src/date.rs
+msgid "on the first Sunday"
+msgstr ""
+
+#. date and time
+#: crates/i18n/src/date.rs
+msgid "on the first Thursday"
+msgstr ""
+
+#. date and time
+#: crates/i18n/src/date.rs
+msgid "on the first Tuesday"
+msgstr ""
+
+#. date and time
+#: crates/i18n/src/date.rs
+msgid "on the first Wednesday"
+msgstr ""
+
+#. date and time
+#: crates/i18n/src/date.rs
+msgid "on the fourth Friday"
+msgstr ""
+
+#. date and time
+#: crates/i18n/src/date.rs
+msgid "on the fourth Monday"
+msgstr ""
+
+#. date and time
+#: crates/i18n/src/date.rs
+msgid "on the fourth Saturday"
+msgstr ""
+
+#. date and time
+#: crates/i18n/src/date.rs
+msgid "on the fourth Sunday"
+msgstr ""
+
+#. date and time
+#: crates/i18n/src/date.rs
+msgid "on the fourth Thursday"
+msgstr ""
+
+#. date and time
+#: crates/i18n/src/date.rs
+msgid "on the fourth Tuesday"
+msgstr ""
+
+#. date and time
+#: crates/i18n/src/date.rs
+msgid "on the fourth Wednesday"
+msgstr ""
+
+#. date and time
+#: crates/i18n/src/date.rs
+msgid "on the last Friday"
+msgstr ""
+
+#. date and time
+#: crates/i18n/src/date.rs
+msgid "on the last Monday"
+msgstr ""
+
+#. date and time
+#: crates/i18n/src/date.rs
+msgid "on the last Saturday"
+msgstr ""
+
+#. date and time
+#: crates/i18n/src/date.rs
+msgid "on the last Sunday"
+msgstr ""
+
+#. date and time
+#: crates/i18n/src/date.rs
+msgid "on the last Thursday"
+msgstr ""
+
+#. date and time
+#: crates/i18n/src/date.rs
+msgid "on the last Tuesday"
+msgstr ""
+
+#. date and time
+#: crates/i18n/src/date.rs
+msgid "on the last Wednesday"
+msgstr ""
+
+#. date and time
+#: crates/i18n/src/date.rs
+msgid "on the second Friday"
+msgstr ""
+
+#. date and time
+#: crates/i18n/src/date.rs
+msgid "on the second Monday"
+msgstr ""
+
+#. date and time
+#: crates/i18n/src/date.rs
+msgid "on the second Saturday"
+msgstr ""
+
+#. date and time
+#: crates/i18n/src/date.rs
+msgid "on the second Sunday"
+msgstr ""
+
+#. date and time
+#: crates/i18n/src/date.rs
+msgid "on the second Thursday"
+msgstr ""
+
+#. date and time
+#: crates/i18n/src/date.rs
+msgid "on the second Tuesday"
+msgstr ""
+
+#. date and time
+#: crates/i18n/src/date.rs
+msgid "on the second Wednesday"
+msgstr ""
+
+#. date and time
+#: crates/i18n/src/date.rs
+msgid "on the third Friday"
+msgstr ""
+
+#. date and time
+#: crates/i18n/src/date.rs
+msgid "on the third Monday"
+msgstr ""
+
+#. date and time
+#: crates/i18n/src/date.rs
+msgid "on the third Saturday"
+msgstr ""
+
+#. date and time
+#: crates/i18n/src/date.rs
+msgid "on the third Sunday"
+msgstr ""
+
+#. date and time
+#: crates/i18n/src/date.rs
+msgid "on the third Thursday"
+msgstr ""
+
+#. date and time
+#: crates/i18n/src/date.rs
+msgid "on the third Tuesday"
+msgstr ""
+
+#. date and time
+#: crates/i18n/src/date.rs
+msgid "on the third Wednesday"
+msgstr ""
+
 #. why a mail server couldn't be used
 #: crates/net/src/graph/mail/smtp_send.rs crates/net/src/oauth.rs
 msgid "only a Microsoft sign-in sends this way"
@@ -23283,6 +23557,246 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/forms.rs
 msgid "recipient's address contains {words}"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+msgctxt "repeat editor: day N of the month"
+msgid "Day"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+msgctxt "repeat editor: on a date of the year"
+msgid "On"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+msgctxt "repeat interval, after its number"
+msgid "day"
+msgid_plural "days"
+msgstr[0] ""
+msgstr[1] ""
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+msgctxt "repeat interval, after its number"
+msgid "month"
+msgid_plural "months"
+msgstr[0] ""
+msgstr[1] ""
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+msgctxt "repeat interval, after its number"
+msgid "week"
+msgid_plural "weeks"
+msgstr[0] ""
+msgstr[1] ""
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+msgctxt "repeat interval, after its number"
+msgid "year"
+msgid_plural "years"
+msgstr[0] ""
+msgstr[1] ""
+
+#. what a command says
+#: crates/model/src/calendar.rs
+msgctxt "repeat rule"
+msgid ", until {date}"
+msgstr ""
+
+#. what a command says
+#: crates/model/src/calendar.rs
+msgctxt "repeat rule"
+msgid ", {n} time"
+msgid_plural ", {n} times"
+msgstr[0] ""
+msgstr[1] ""
+
+#. what a command says
+#: crates/model/src/calendar.rs
+msgctxt "repeat rule"
+msgid "Every day"
+msgstr ""
+
+#. what a command says
+#: crates/model/src/calendar.rs
+msgctxt "repeat rule"
+msgid "Every day on {days}"
+msgstr ""
+
+#. what a command says
+#: crates/model/src/calendar.rs
+msgctxt "repeat rule"
+msgid "Every month on day {day}"
+msgstr ""
+
+#. what a command says
+#: crates/model/src/calendar.rs
+msgctxt "repeat rule"
+msgid "Every month {on_nth}"
+msgstr ""
+
+#. what a command says
+#: crates/model/src/calendar.rs
+msgctxt "repeat rule"
+msgid "Every week on {days}"
+msgstr ""
+
+#. what a command says
+#: crates/model/src/calendar.rs
+msgctxt "repeat rule"
+msgid "Every year on {month} {day}"
+msgstr ""
+
+#. what a command says
+#: crates/model/src/calendar.rs
+msgctxt "repeat rule"
+msgid "Every year {on_nth} of {month}"
+msgstr ""
+
+#. what a command says
+#: crates/model/src/calendar.rs
+msgctxt "repeat rule"
+msgid "Every {n} day"
+msgid_plural "Every {n} days"
+msgstr[0] ""
+msgstr[1] ""
+
+#. what a command says
+#: crates/model/src/calendar.rs
+msgctxt "repeat rule"
+msgid "Every {n} day on {days}"
+msgid_plural "Every {n} days on {days}"
+msgstr[0] ""
+msgstr[1] ""
+
+#. what a command says
+#: crates/model/src/calendar.rs
+msgctxt "repeat rule"
+msgid "Every {n} month on day {day}"
+msgid_plural "Every {n} months on day {day}"
+msgstr[0] ""
+msgstr[1] ""
+
+#. what a command says
+#: crates/model/src/calendar.rs
+msgctxt "repeat rule"
+msgid "Every {n} month {on_nth}"
+msgid_plural "Every {n} months {on_nth}"
+msgstr[0] ""
+msgstr[1] ""
+
+#. what a command says
+#: crates/model/src/calendar.rs
+msgctxt "repeat rule"
+msgid "Every {n} week on {days}"
+msgid_plural "Every {n} weeks on {days}"
+msgstr[0] ""
+msgstr[1] ""
+
+#. what a command says
+#: crates/model/src/calendar.rs
+msgctxt "repeat rule"
+msgid "Every {n} year on {month} {day}"
+msgid_plural "Every {n} years on {month} {day}"
+msgstr[0] ""
+msgstr[1] ""
+
+#. what a command says
+#: crates/model/src/calendar.rs
+msgctxt "repeat rule"
+msgid "Every {n} year {on_nth} of {month}"
+msgid_plural "Every {n} years {on_nth} of {month}"
+msgstr[0] ""
+msgstr[1] ""
+
+#. what a command says
+#: crates/model/src/calendar.rs
+msgctxt "repeat rule: on the nth of several weekdays"
+msgid "on the {nth} {days}"
+msgstr ""
+
+#. what a command says
+#: crates/model/src/calendar.rs
+msgctxt "repeat rule: on these weekdays"
+msgid "Friday"
+msgstr ""
+
+#. what a command says
+#: crates/model/src/calendar.rs
+msgctxt "repeat rule: on these weekdays"
+msgid "Monday"
+msgstr ""
+
+#. what a command says
+#: crates/model/src/calendar.rs
+msgctxt "repeat rule: on these weekdays"
+msgid "Saturday"
+msgstr ""
+
+#. what a command says
+#: crates/model/src/calendar.rs
+msgctxt "repeat rule: on these weekdays"
+msgid "Sunday"
+msgstr ""
+
+#. what a command says
+#: crates/model/src/calendar.rs
+msgctxt "repeat rule: on these weekdays"
+msgid "Thursday"
+msgstr ""
+
+#. what a command says
+#: crates/model/src/calendar.rs
+msgctxt "repeat rule: on these weekdays"
+msgid "Tuesday"
+msgstr ""
+
+#. what a command says
+#: crates/model/src/calendar.rs
+msgctxt "repeat rule: on these weekdays"
+msgid "Wednesday"
+msgstr ""
+
+#. what a command says
+#: crates/model/src/calendar.rs
+msgctxt "repeat rule: ordinal"
+msgid "fifth"
+msgstr ""
+
+#. what a command says
+#: crates/model/src/calendar.rs
+msgctxt "repeat rule: ordinal"
+msgid "first"
+msgstr ""
+
+#. what a command says
+#: crates/model/src/calendar.rs
+msgctxt "repeat rule: ordinal"
+msgid "fourth"
+msgstr ""
+
+#. what a command says
+#: crates/model/src/calendar.rs
+msgctxt "repeat rule: ordinal"
+msgid "last"
+msgstr ""
+
+#. what a command says
+#: crates/model/src/calendar.rs
+msgctxt "repeat rule: ordinal"
+msgid "second"
+msgstr ""
+
+#. what a command says
+#: crates/model/src/calendar.rs
+msgctxt "repeat rule: ordinal"
+msgid "third"
 msgstr ""
 
 #. what a command says
@@ -25233,9 +25747,46 @@ msgstr ""
 msgid "was kept because the mailbox file beside it could not be removed: remove them together"
 msgstr ""
 
-#. name
-#: crates/model/src/calendar.rs
-msgid "week"
+#. date and time
+#: crates/i18n/src/date.rs
+msgctxt "weekday, one or two letters"
+msgid "Fri"
+msgstr ""
+
+#. date and time
+#: crates/i18n/src/date.rs
+msgctxt "weekday, one or two letters"
+msgid "Mon"
+msgstr ""
+
+#. date and time
+#: crates/i18n/src/date.rs
+msgctxt "weekday, one or two letters"
+msgid "Sat"
+msgstr ""
+
+#. date and time
+#: crates/i18n/src/date.rs
+msgctxt "weekday, one or two letters"
+msgid "Sun"
+msgstr ""
+
+#. date and time
+#: crates/i18n/src/date.rs
+msgctxt "weekday, one or two letters"
+msgid "Thu"
+msgstr ""
+
+#. date and time
+#: crates/i18n/src/date.rs
+msgctxt "weekday, one or two letters"
+msgid "Tue"
+msgstr ""
+
+#. date and time
+#: crates/i18n/src/date.rs
+msgctxt "weekday, one or two letters"
+msgid "Wed"
 msgstr ""
 
 #. interface
@@ -25336,11 +25887,6 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/send_later.rs
 msgid "working offline"
-msgstr ""
-
-#. name
-#: crates/model/src/calendar.rs
-msgid "year"
 msgstr ""
 
 #. what a command says
@@ -25540,11 +26086,6 @@ msgstr ""
 msgid "{calendar} · This calendar can only be read"
 msgstr ""
 
-#. interface
-#: crates/ui-egui/src/dialogs.rs
-msgid "{commands} commands; {percent}% of the feature catalog has one."
-msgstr ""
-
 #. what a command says
 #: crates/engine/src/session.rs
 msgid "{command} failed unexpectedly; nothing was changed"
@@ -25563,11 +26104,6 @@ msgstr ""
 #. what a command says
 #: crates/engine/src/cmd/contacts_move.rs
 msgid "{count} contacts are still being sent to their servers, among them {names}: try again shortly."
-msgstr ""
-
-#. interface
-#: crates/ui-egui/src/mail_view.rs
-msgid "{count} messages weren't searched in full: only their beginning is here until they download."
 msgstr ""
 
 #. interface
@@ -25683,11 +26219,6 @@ msgstr ""
 #. what a command says
 #: crates/i18n/src/lib.rs
 msgid "{language} (preview)"
-msgstr ""
-
-#. interface
-#: crates/ui-egui/src/graph_fetch.rs
-msgid "{large} large messages download when opened"
 msgstr ""
 
 #. interface
@@ -26218,6 +26749,13 @@ msgid "{n} changes to the calendar \"{name}\" are held here, not sent: this acco
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/dialogs.rs
+msgid "{n} command; {percent}% of the feature catalog has one."
+msgid_plural "{n} commands; {percent}% of the feature catalog has one."
+msgstr[0] ""
+msgstr[1] ""
+
+#. interface
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/chrome.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/lib.rs
 msgid "{n} contact"
 msgid_plural "{n} contacts"
@@ -26498,6 +27036,13 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. interface
+#: crates/ui-egui/src/graph_fetch.rs
+msgid "{n} large message downloads when opened"
+msgid_plural "{n} large messages download when opened"
+msgstr[0] ""
+msgstr[1] ""
+
+#. interface
 #: crates/ui-egui/src/import_tree.rs
 msgid "{n} mailbox file"
 msgid_plural "{n} mailbox files"
@@ -26669,6 +27214,13 @@ msgstr[1] ""
 #: crates/ui-egui/src/left_out.rs
 msgid "{n} message was left out because it failed to download."
 msgid_plural "{n} messages were left out because they failed to download."
+msgstr[0] ""
+msgstr[1] ""
+
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+msgid "{n} message wasn't searched in full: only its beginning is here until it downloads."
+msgid_plural "{n} messages weren't searched in full: only their beginning is here until they download."
 msgstr[0] ""
 msgstr[1] ""
 
@@ -26888,6 +27440,13 @@ msgid_plural "{n} people without an address"
 msgstr[0] ""
 msgstr[1] ""
 
+#. interface
+#: crates/ui-egui/src/reading/remote.rs
+msgid "{n} picture couldn't be downloaded."
+msgid_plural "{n} pictures couldn't be downloaded."
+msgstr[0] ""
+msgstr[1] ""
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt
 msgid "{n} picture in the message"
@@ -26901,11 +27460,6 @@ msgid "{n} picture of the original couldn't be put in your text (from the web, o
 msgid_plural "{n} pictures of the original couldn't be put in your text (from the web, or too large)."
 msgstr[0] ""
 msgstr[1] ""
-
-#. interface
-#: crates/ui-egui/src/reading/remote.rs
-msgid "{n} pictures couldn't be downloaded."
-msgstr ""
 
 #. interface
 #: crates/ui-egui/src/sync_panel.rs
@@ -27295,8 +27849,10 @@ msgstr ""
 
 #. interface
 #: crates/ui-egui/src/shared_mailboxes.rs
-msgid "{why}. {n} changes made in it here wait on this computer."
-msgstr ""
+msgid "{why}. {n} change made in it here waits on this computer."
+msgid_plural "{why}. {n} changes made in it here wait on this computer."
+msgstr[0] ""
+msgstr[1] ""
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs

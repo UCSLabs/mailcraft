@@ -1,0 +1,1 @@
+| 2026-12-08 | Russian (`ru`) as a preview interface language: `ru.po` with every text as a draft for review, the three Russian plural forms (`Rule::Russian`), dates written the Russian way (`11 октября 2026 г.`, `03.10.2025`, a 24-hour clock, weeks from Monday), the quote header of a reply, and Android's language list |

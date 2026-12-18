@@ -250,8 +250,12 @@ impl MailApp {
             let waiting = self.waiting_to_go(account);
             if waiting > 0 {
                 errors.push(crate::i18n::fmt(
-                    tl!("{why}. {n} changes made in it here wait on this computer."),
-                    &[("why", why.said()), ("n", &waiting.to_string())],
+                    &tln!(
+                        waiting,
+                        "{why}. {n} change made in it here waits on this computer.",
+                        "{why}. {n} changes made in it here wait on this computer."
+                    ),
+                    &[("why", why.said())],
                 ));
             }
         }

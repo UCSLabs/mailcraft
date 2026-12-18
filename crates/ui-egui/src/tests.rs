@@ -167,6 +167,10 @@ fn window_commands_validate() {
     a.services.system_locale = Some("cs-CZ".into());
     assert_eq!(a.execute("ui.language", json!({"language": "auto"})).unwrap()["inForce"], "cs");
     assert_eq!(a.session.interface_language, crate::i18n::Lang::Czech);
+    // Russian too.
+    a.services.system_locale = Some("ru-RU".into());
+    assert_eq!(a.execute("ui.language", json!({"language": "auto"})).unwrap()["inForce"], "ru");
+    assert_eq!(a.session.interface_language, crate::i18n::Lang::Russian);
     // Georgian too, and Automatic in Georgia follows it.
     assert_eq!(a.execute("ui.language", json!({"language": "ka"})).unwrap()["inForce"], "ka");
     a.services.system_locale = Some("ka-GE".into());
@@ -197,6 +201,11 @@ fn window_commands_validate() {
     a.services.system_locale = Some("tr-TR".into());
     assert_eq!(a.execute("ui.language", json!({"language": "auto"})).unwrap()["inForce"], "tr");
     assert_eq!(a.session.interface_language, crate::i18n::Lang::Turkish);
+    // Russian too, and Automatic in Russia follows it.
+    assert_eq!(a.execute("ui.language", json!({"language": "ru"})).unwrap()["inForce"], "ru");
+    a.services.system_locale = Some("ru-RU".into());
+    assert_eq!(a.execute("ui.language", json!({"language": "auto"})).unwrap()["inForce"], "ru");
+    assert_eq!(a.session.interface_language, crate::i18n::Lang::Russian);
     assert_eq!(a.execute("ui.language", json!({"language": "en"})).unwrap()["inForce"], "en");
     assert_eq!(a.execute("ui.interfaceSize", json!({"value": 9000})).unwrap()["value"], 200);
     assert!(a.execute("ui.interfaceSize", json!({"value": "big"})).is_err());

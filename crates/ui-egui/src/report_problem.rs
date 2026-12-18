@@ -463,8 +463,12 @@ impl Draft {
                 let units = self.typed.plain_body().trim().encode_utf16().count();
                 if units > mailcraft_model::report::MAX_TEXT {
                     let over = crate::i18n::fmt(
-                        tl!("What happened and what you expected come to {n} characters together: a report takes {max}."),
-                        &[("n", &units.to_string()), ("max", &mailcraft_model::report::MAX_TEXT.to_string())],
+                        &tln!(
+                            units,
+                            "What happened and what you expected come to {n} character together: a report takes {max}.",
+                            "What happened and what you expected come to {n} characters together: a report takes {max}."
+                        ),
+                        &[("max", &mailcraft_model::report::MAX_TEXT.to_string())],
                     );
                     ui.label(egui::RichText::new(over).color(t.orange).size(11.5));
                 }
