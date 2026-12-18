@@ -57,6 +57,25 @@ fn a_job_becomes_lp_arguments_with_the_file_last() {
     assert!(!usable_name("-dfoo") && !usable_name("a b") && usable_name("Office_Laser"));
 }
 
+#[test]
+fn the_printer_is_told_each_paper_by_its_name() {
+    for paper in ["A4", "Letter", "Legal", "A5"] {
+        let job = Job {
+            printer: "Office_Laser".into(),
+            title: String::new(),
+            pdf: Vec::new(),
+            copies: 1,
+            pages: None,
+            two_sided: false,
+            color: true,
+            paper,
+        };
+        let args = lp_args(&job, "/tmp/x/a.pdf");
+        let media = format!("media={paper}");
+        assert!(args.windows(2).any(|w| w[0] == "-o" && w[1] == media), "{args:?}");
+    }
+}
+
 #[cfg(unix)]
 #[test]
 fn a_program_still_running_at_a_deadline_already_past_is_stopped() {

@@ -489,6 +489,8 @@ mod many_folders_tests;
 #[cfg(test)]
 mod pop_out_tests;
 #[cfg(test)]
+mod print_layout_tests;
+#[cfg(test)]
 mod print_tests;
 #[cfg(test)]
 mod read_delay_tests;

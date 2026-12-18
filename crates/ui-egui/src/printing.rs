@@ -13,7 +13,7 @@ use egui::{RichText, Ui, vec2};
 use mailcraft_engine::print::{Labels, Request, What};
 use mailcraft_engine::print_views::CalendarStyle;
 use mailcraft_model::Id;
-use mailcraft_print::{Doc, Fonts, Options, Paper};
+use mailcraft_print::{Doc, Fonts, Options, PaperName};
 use serde_json::Value;
 
 use crate::MailApp;
@@ -49,7 +49,7 @@ pub struct Job {
     pub pages: Option<String>,
     pub two_sided: bool,
     pub color: bool,
-    /// `A4` or `Letter`.
+    /// The paper's name as the printer knows it: `A4`, `Letter`, `Legal` or `A5`.
     pub paper: &'static str,
 }
 
@@ -231,6 +231,17 @@ enum Layout {
     Done(Laid),
 }
 
+/// How a print is laid out: its paper and its calendar style. The dialog keeps the pages laid
+/// out for each it has shown (at most [`MAX_LAID`]), so that going back to one is at once.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Shape {
+    paper: PaperName,
+    month: bool,
+}
+
+/// The most layouts the dialog keeps: a long print's are large.
+const MAX_LAID: usize = 6;
+
 /// The Print dialog. What it prints is taken when it opens (the messages, laid out by the engine
 /// as documents), so that a change of the selection meanwhile, by a sync or an agent, prints
 /// nothing else than what the dialog counted. The pages are laid out on a thread of their own,
@@ -255,11 +266,12 @@ pub struct PrintDialog {
     copies: u32,
     all_pages: bool,
     range: String,
-    letter: bool,
+    paper: PaperName,
     two_sided: bool,
     color: bool,
-    /// The print on A4 and on Letter, in each calendar style, as far as it has been laid out.
-    laid: [Option<Layout>; 4],
+    /// The print in each shape it has been shown in, as far as it has been laid out, the
+    /// latest last.
+    laid: Vec<(Shape, Layout)>,
     /// It sent the job on its way to the printer (the window keeps it), and stays to hear how it went.
     sent: bool,
     error: String,
@@ -331,7 +343,7 @@ impl PrintDialog {
             background("printers", move || printers())
         });
         // The paper asked for, else the region's.
-        let letter = request.paper.unwrap_or_else(|| app.session.print_paper()) == Paper::LETTER;
+        let paper = request.paper.unwrap_or_else(|| app.session.print_paper());
         Some(PrintDialog {
             request,
             month,
@@ -345,10 +357,10 @@ impl PrintDialog {
             copies: 1,
             all_pages: true,
             range: String::new(),
-            letter,
+            paper,
             two_sided: false,
             color: true,
-            laid: [None, None, None, None],
+            laid: Vec::new(),
             sent: false,
             error: String::new(),
         })
@@ -380,12 +392,17 @@ impl PrintDialog {
         self.listing.is_some()
             || self.sending(app)
             || matches!(self.reads.get(usize::from(self.month.unwrap_or(false))), Some(Some(Read::Busy(_))))
-            || matches!(self.laid.get(self.slot()), Some(Some(Layout::Busy(_))))
+            || self.laid.iter().any(|(shape, layout)| *shape == self.shape() && matches!(layout, Layout::Busy(_)))
     }
 
-    /// The slot of the paper and calendar style chosen.
-    fn slot(&self) -> usize {
-        usize::from(self.letter) + 2 * usize::from(self.month.unwrap_or(false))
+    /// The paper it prints on.
+    pub fn paper(&self) -> PaperName {
+        self.paper
+    }
+
+    /// The shape chosen: the paper and the calendar style.
+    fn shape(&self) -> Shape {
+        Shape { paper: self.paper, month: self.month.unwrap_or(false) }
     }
 
     /// The print for the paper and style chosen: read, laid out, started, or picked up when it
@@ -411,38 +428,40 @@ impl PrintDialog {
             Some(Read::Done(Err(e))) => Err(e.clone()),
             _ => return None,
         };
-        let slot = self.slot();
-        let slot = self.laid.get_mut(slot)?;
-        if slot.is_none() {
-            let (docs, fonts) = match ready {
-                Ok(ready) => ready,
-                Err(e) => {
-                    *slot = Some(Layout::Done(Err(e)));
-                    return match slot {
-                        Some(Layout::Done(laid)) => Some(laid),
-                        _ => None,
-                    };
+        let shape = self.shape();
+        if !self.laid.iter().any(|(s, _)| *s == shape) {
+            let layout = match ready {
+                Err(e) => Layout::Done(Err(e)),
+                Ok((docs, fonts)) => {
+                    let options = self.options_for(shape);
+                    Layout::Busy(background("print-layout", move || {
+                        mailcraft_engine::print::render(&docs, &fonts, &options).map(|(bytes, pages, cut)| (Arc::new(bytes), pages, cut))
+                    }))
                 }
             };
-            let options = Options { paper: if self.letter { Paper::LETTER } else { Paper::A4 }, ..self.options.clone() };
-            let rx = background("print-layout", move || {
-                mailcraft_engine::print::render(&docs, &fonts, &options).map(|(bytes, pages, cut)| (Arc::new(bytes), pages, cut))
-            });
-            *slot = Some(Layout::Busy(rx));
+            // The oldest go first; the one being laid out stays.
+            while self.laid.len() >= MAX_LAID {
+                self.laid.remove(0);
+            }
+            self.laid.push((shape, layout));
         }
-        if let Some(Layout::Busy(rx)) = slot {
+        let (_, layout) = self.laid.iter_mut().find(|(s, _)| *s == shape)?;
+        if let Layout::Busy(rx) = layout {
             match rx.try_recv() {
-                Ok(laid) => *slot = Some(Layout::Done(laid)),
+                Ok(laid) => *layout = Layout::Done(laid),
                 Err(TryRecvError::Empty) => return None,
-                Err(TryRecvError::Disconnected) => {
-                    *slot = Some(Layout::Done(Err(tl!("The messages couldn't be laid out for printing.").to_string())))
-                }
+                Err(TryRecvError::Disconnected) => *layout = Layout::Done(Err(tl!("The messages couldn't be laid out for printing.").to_string())),
             }
         }
-        match slot {
-            Some(Layout::Done(laid)) => Some(laid),
-            _ => None,
+        match layout {
+            Layout::Done(laid) => Some(laid),
+            Layout::Busy(_) => None,
         }
+    }
+
+    /// How the pages are laid out in `shape`.
+    fn options_for(&self, shape: Shape) -> Options {
+        Options { paper: shape.paper.paper(), ..self.options.clone() }
     }
 
     /// What has come back from the threads: the printers, a job sent.
@@ -531,10 +550,10 @@ impl PrintDialog {
             }
             ui.label(tl!("Paper"));
             ui.horizontal(|ui| {
-                let a4 = ui.radio_value(&mut self.letter, false, "A4");
-                app.hit.add("printA4", 0, a4.rect);
-                let letter = ui.radio_value(&mut self.letter, true, tl!("Letter"));
-                app.hit.add("printLetter", 0, letter.rect);
+                for paper in PaperName::ALL {
+                    let b = ui.radio_value(&mut self.paper, paper, paper_label(paper));
+                    app.hit.add(paper_hit(paper), 0, b.rect);
+                }
             });
             ui.end_row();
             if can_print {
@@ -627,7 +646,7 @@ impl PrintDialog {
                     pages: (!self.all_pages).then(|| self.range.split_whitespace().collect::<String>()),
                     two_sided: self.two_sided,
                     color: self.color,
-                    paper: if self.letter { "Letter" } else { "A4" },
+                    paper: self.paper.media(),
                 };
                 // What the range picks is what prints, not the whole print (#2431).
                 let chosen = if self.all_pages { pages } else { pages_in_range(&self.range, pages) };
@@ -649,6 +668,26 @@ impl PrintDialog {
                 Err(tl!("Printing isn't available here: use Save as PDF instead.").to_string())
             }
         }
+    }
+}
+
+/// A paper's name as the dialog shows it: the ISO sizes as they are everywhere, the American ones
+/// in the interface language.
+pub fn paper_label(paper: PaperName) -> String {
+    match paper {
+        PaperName::A4 | PaperName::A5 => paper.media().to_string(),
+        PaperName::Letter => tl!("Letter").to_string(),
+        PaperName::Legal => tl!("Legal").to_string(),
+    }
+}
+
+/// The name a paper's button is found by (`ui_shot` scripts, tests).
+fn paper_hit(paper: PaperName) -> &'static str {
+    match paper {
+        PaperName::A4 => "printA4",
+        PaperName::Letter => "printLetter",
+        PaperName::Legal => "printLegal",
+        PaperName::A5 => "printA5",
     }
 }
 

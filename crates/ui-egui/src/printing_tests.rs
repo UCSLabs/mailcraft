@@ -383,3 +383,30 @@ fn the_report_of_a_cut_print_keeps_its_count_apart_from_the_range() {
     assert!(said.starts_with("Printing 2 pages on {printer}") && said.contains("Only the first 2000 pages"), "{said}");
     assert_eq!(printing_said(3, 3, false), "Printing 3 pages on {printer}");
 }
+
+#[test]
+fn legal_and_a5_are_offered_and_the_printer_is_told_the_paper() {
+    for (button, media, size) in [("printLegal", "Legal", "/MediaBox [0 0 612 1008]"), ("printA5", "A5", "/MediaBox [0 0 419.53 595.28]")] {
+        let (mut h, jobs, _) = window(true);
+        h.state_mut().run("file.print", json!({})).unwrap();
+        settle(&mut h);
+        press(&mut h, button);
+        settle(&mut h);
+        let Some(crate::dialogs::Dialog::Print(d)) = &h.state().dialog else { panic!("no dialog") };
+        assert_eq!(d.paper().media(), media);
+        press(&mut h, "printGo");
+        until(&mut h, || !jobs.lock().unwrap().is_empty());
+        let jobs = jobs.lock().unwrap();
+        assert_eq!(jobs[0].paper, media);
+        assert!(String::from_utf8_lossy(&jobs[0].pdf).contains(size), "{media}");
+    }
+}
+
+#[test]
+fn the_dialog_opens_on_the_paper_asked_for() {
+    let (mut h, _, _) = window(true);
+    h.state_mut().run("file.print", json!({"paper": "LEGAL"})).unwrap();
+    settle(&mut h);
+    let Some(crate::dialogs::Dialog::Print(d)) = &h.state().dialog else { panic!("no dialog") };
+    assert_eq!(d.paper(), mailcraft_print::PaperName::Legal);
+}

@@ -51,12 +51,72 @@ impl Paper {
     pub const A4: Paper = Paper { width: 595.28, height: 841.89 };
     /// US Letter, 8.5 × 11 in.
     pub const LETTER: Paper = Paper { width: 612.0, height: 792.0 };
+    /// US Legal, 8.5 × 14 in.
+    pub const LEGAL: Paper = Paper { width: 612.0, height: 1008.0 };
+    /// ISO A5, 148 × 210 mm.
+    pub const A5: Paper = Paper { width: 419.53, height: 595.28 };
 
     /// The paper of a region (an ISO 3166 code, any case): Letter in the United States, Canada,
     /// Mexico and the other countries that use it, A4 everywhere else.
     pub fn for_region(region: &str) -> Paper {
         const LETTER_REGIONS: &[&str] = &["US", "CA", "MX", "PH", "CL", "CO", "VE", "GT", "PR", "CR", "PA", "DO", "SV", "NI", "BZ"];
         if LETTER_REGIONS.iter().any(|r| r.eq_ignore_ascii_case(region.trim())) { Paper::LETTER } else { Paper::A4 }
+    }
+}
+
+/// The papers a print is laid out for, by the names a printer knows them by.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum PaperName {
+    #[default]
+    A4,
+    Letter,
+    Legal,
+    A5,
+}
+
+impl PaperName {
+    /// Every paper, in the order the Print dialog offers them.
+    pub const ALL: [PaperName; 4] = [PaperName::A4, PaperName::Letter, PaperName::Legal, PaperName::A5];
+
+    /// Its size, upright.
+    pub fn paper(self) -> Paper {
+        match self {
+            PaperName::A4 => Paper::A4,
+            PaperName::Letter => Paper::LETTER,
+            PaperName::Legal => Paper::LEGAL,
+            PaperName::A5 => Paper::A5,
+        }
+    }
+
+    /// The name the printer is told (an IPP/CUPS `media` name), which is also how it is shown.
+    pub fn media(self) -> &'static str {
+        match self {
+            PaperName::A4 => "A4",
+            PaperName::Letter => "Letter",
+            PaperName::Legal => "Legal",
+            PaperName::A5 => "A5",
+        }
+    }
+
+    /// The name commands give it by: `a4`, `letter`, `legal`, `a5`.
+    pub fn key(self) -> &'static str {
+        match self {
+            PaperName::A4 => "a4",
+            PaperName::Letter => "letter",
+            PaperName::Legal => "legal",
+            PaperName::A5 => "a5",
+        }
+    }
+
+    /// The paper `text` names ([`PaperName::key`], any case, white space round it ignored).
+    pub fn parse(text: &str) -> Option<PaperName> {
+        let text = text.trim();
+        PaperName::ALL.into_iter().find(|p| p.key().eq_ignore_ascii_case(text))
+    }
+
+    /// The paper of a region ([`Paper::for_region`]).
+    pub fn for_region(region: &str) -> PaperName {
+        if Paper::for_region(region) == Paper::LETTER { PaperName::Letter } else { PaperName::A4 }
     }
 }
 
@@ -149,5 +209,7 @@ pub fn page_text(docs: &[Doc], fonts: &Fonts, options: &Options) -> Result<Vec<S
     Ok(pages.iter().map(layout::Page::text).collect())
 }
 
+#[cfg(test)]
+mod paper_tests;
 #[cfg(test)]
 mod tests;

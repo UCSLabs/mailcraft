@@ -1,0 +1,1 @@
+- File › Print offers Legal and A5 paper beside A4 and Letter; the printer is told the paper, and Save as PDF makes pages that size ([#32](https://github.com/GITHUB_REPOSITORY/issues/32)).
