@@ -7,6 +7,8 @@
 //! turned off there stays off. Nothing else is written, and nothing leaves the computer.
 //!
 //! The keys are reached through [`RunKeys`], so that the tests never touch the real registry.
+// Elsewhere only the tests and `--forget-sign-in-start` reach the list: it is Windows's alone.
+#![cfg_attr(not(target_os = "windows"), allow(dead_code))]
 
 use std::path::{Path, PathBuf};
 
