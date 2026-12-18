@@ -642,6 +642,12 @@ pub fn combo(m: Modifiers, key: &str) -> String {
     s
 }
 
+/// The Polish keyboard types ś with Option+S. macOS needs the chord for text, even
+/// when it arrives as a key event before the text event (#2697).
+pub(crate) fn is_macos_option_s(ctx: &egui::Context, shortcut: &str) -> bool {
+    ctx.os() == egui::os::OperatingSystem::Mac && shortcut == "Alt+S"
+}
+
 /// The commands that move the focus in the message list (#426): the list scrolls to the row they
 /// move to, and with Shift they extend the selection.
 pub const MOVES_IN_LIST: &[&str] = &["mail.next", "mail.previous", "mail.first", "mail.last", "mail.pageDown", "mail.pageUp"];
@@ -862,6 +868,9 @@ pub fn global_shortcuts(app: &mut MailApp, ctx: &egui::Context) {
         // A `+` typed with Shift is the same key as one without.
         let modifiers = if name == "Plus" { Modifiers { shift: false, ..modifiers } } else { modifiers };
         let k = combo(modifiers, name);
+        if is_macos_option_s(ctx, &k) {
+            continue;
+        }
         if k == "Delete"
             && let Some(id) = module_delete(app)
         {
