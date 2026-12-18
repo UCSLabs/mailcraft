@@ -649,8 +649,8 @@ fn a_pending_draft_and_an_outbox_message_reopened_from_disk_go_up_with_their_rea
 
 /// #575 review: arranged by attachments, an invitation whose calendar part waits on disk, and a
 /// message whose HTML waits on disk with a picture it never shows, stay where they are when they
-/// are opened and when they are let go of again. The paperclip does change with what is read;
-/// the sort goes by the list of parts alone.
+/// are opened and when they are let go of again. Only the picture's paperclip changes when
+/// its HTML is read. The sort goes by the list of parts alone.
 #[test]
 fn arranged_by_attachments_opening_a_message_or_letting_it_go_never_moves_it() {
     let tmp = Temp::new("sort-files");
@@ -683,14 +683,15 @@ fn arranged_by_attachments_opening_a_message_or_letting_it_go_never_moves_it() {
     let order = |s: &mut Session| s.rows().iter().map(|r| r.id).collect::<Vec<_>>();
     let clips = |s: &Session| [invite, logo].map(|id| crate::columns::has_files(s.mailbox.message(id).unwrap()));
     let (before, clipped) = (order(&mut s), clips(&s));
+    assert_eq!(clipped, [false, false]);
     let at = before.iter().position(|&id| id == invite);
     s.run("mail.select", &json!({"id": invite})).unwrap();
 
-    // Opened: both are read whole, and their paperclips change.
+    // Both are read whole. The picture gets a paperclip.
     for id in [invite, logo] {
         assert!(s.load_message(id).unwrap());
     }
-    assert_eq!(clips(&s), clipped.map(|clip| !clip));
+    assert_eq!(clips(&s), [false, true]);
     let opened = order(&mut s);
     assert_eq!(opened, before);
     assert_eq!(opened.iter().position(|&id| id == invite), at);
@@ -811,6 +812,109 @@ fn arranged_by_attachments_a_servers_message_goes_by_what_its_server_said() {
     s.load_message(other).unwrap();
     assert!(!s.mailbox.message(attached).unwrap().attachments[0].is_loaded());
     assert_eq!((order(&mut s), clips(&s)), (before, [true, false]));
+}
+
+#[test]
+fn a_file_mailbox_keeps_its_calendar_paperclips_when_attachment_bytes_are_released() {
+    let tmp = Temp::new("calendar-paperclips");
+    let path = tmp.file();
+    let mut mb = mailbox(12);
+    let mut ids = mb.messages.keys().copied();
+    let cases = [ids.next().unwrap(), ids.next().unwrap(), ids.next().unwrap()];
+    let other = ids.find(|id| mb.message(*id).unwrap().body.text.len() > INLINE_MAX).unwrap();
+    let calendar = |method| {
+        let lines = "X-NOTE:Routine planning calendar.\r\n";
+        let pad = lines.repeat(INLINE_MAX / lines.len() + 1);
+        format!("BEGIN:VCALENDAR\r\nMETHOD:{method}\r\nBEGIN:VEVENT\r\n{pad}END:VEVENT\r\nEND:VCALENDAR\r\n").into_bytes()
+    };
+    for (id, method) in cases.into_iter().zip(["REQUEST", "PUBLISH", "REQUEST"]) {
+        let m = mb.message_mut(id).unwrap();
+        m.server_attachments = None;
+        m.attachments_changed_here = None;
+        m.attachments = vec![Attachment::new("calendar.ics", "text/calendar", calendar(method))];
+    }
+    mb.message_mut(cases[2]).unwrap().attachments.push(Attachment::new("agenda.pdf", "application/pdf", vec![7; 64]));
+    let clips = |mb: &Mailbox| cases.map(|id| crate::columns::has_files(mb.message(id).unwrap()));
+    assert_eq!(clips(&mb), [false, true, true]);
+
+    save(&path, &mb).unwrap();
+    clear_cache();
+    let mut session = session_without_bodies(&path);
+    assert!(cases.iter().all(|id| !session.mailbox.message(*id).unwrap().attachments[0].is_loaded()));
+    assert_eq!(clips(&session.mailbox), [false, true, true]);
+    for id in cases {
+        assert!(session.load_message(id).unwrap());
+    }
+    assert_eq!(clips(&session.mailbox), [false, true, true]);
+
+    session.loaded_budget = 1;
+    assert!(session.load_message(other).unwrap());
+    assert!(cases.iter().all(|id| !session.mailbox.message(*id).unwrap().attachments[0].is_loaded()));
+    assert_eq!(clips(&session.mailbox), [false, true, true]);
+    let kinds = cases.map(|id| crate::columns::meeting_mail(&session.mailbox.message(id).unwrap().attachments[0]));
+    let request = Some(mailcraft_model::MeetingMail::Request);
+    assert_eq!(kinds, [request, None, request], "let go of, the row keeps its mark");
+}
+
+/// A mailbox whose index names an oversized invitation on disk without classifying it.
+fn old_index_invitation(path: &Path) -> Id {
+    let mut mb = mailbox(2);
+    let id = *mb.messages.keys().next().unwrap();
+    let mut bytes = b"BEGIN:VCALENDAR\r\nMETHOD:REQUEST\r\n".to_vec();
+    bytes.resize(crate::session::MAX_CALENDAR_PART + 1, b'x');
+    let stored = stash(path, &Digest::of(&bytes), &bytes).unwrap();
+    let m = mb.message_mut(id).unwrap();
+    m.server_attachments = None;
+    m.attachments_changed_here = None;
+    // An older index names the bytes on disk without saying whether they are a meeting part.
+    m.attachments = vec![Attachment { kept: Some(stored), ..Attachment::new("invite.ics", "text/calendar", Vec::new()) }];
+    save(path, &mb).unwrap();
+    id
+}
+
+#[test]
+fn saving_an_oversized_invitation_from_an_old_index_learns_its_paperclip() {
+    let tmp = Temp::new("old-calendar-paperclip");
+    let path = tmp.file();
+    let id = old_index_invitation(&path);
+    let mut session = session_without_bodies(&path);
+    session.load_for_display(id).unwrap();
+    let clip = |s: &Session| {
+        let m = s.mailbox.message(id).unwrap();
+        assert!(!m.attachments[0].is_loaded());
+        crate::columns::has_files(m)
+    };
+    assert!(clip(&session));
+    assert!(session.file_is_current());
+    session.run("mail.saveAttachment", &json!({"id": id, "index": 0})).unwrap();
+    assert!(!clip(&session));
+    assert!(!session.file_is_current());
+    session.run("file.save", &json!({})).unwrap();
+    clear_cache();
+    assert!(!clip(&session_without_bodies(&path)));
+}
+
+#[test]
+fn undo_and_redo_of_a_flag_keep_the_learned_invitation_classification() {
+    use mailcraft_model::FlagStatus;
+
+    let tmp = Temp::new("undo-calendar-paperclip");
+    let path = tmp.file();
+    let id = old_index_invitation(&path);
+    let mut session = session_without_bodies(&path);
+    let state = |s: &Session| {
+        let m = s.mailbox.message(id).unwrap();
+        assert!(!m.attachments[0].is_loaded());
+        (m.flag, crate::columns::has_files(m))
+    };
+    assert_eq!(state(&session), (FlagStatus::None, true));
+    session.run("mail.toggleFlag", &json!({"id": id})).unwrap();
+    session.run("mail.saveAttachment", &json!({"id": id, "index": 0})).unwrap();
+    assert_eq!(state(&session), (FlagStatus::Flagged, false));
+    session.run("edit.undo", &json!({})).unwrap();
+    assert_eq!(state(&session), (FlagStatus::None, false));
+    session.run("edit.redo", &json!({})).unwrap();
+    assert_eq!(state(&session), (FlagStatus::Flagged, false));
 }
 
 /// #575 review: a file removed from an invitation whose calendar part is on disk: what is left

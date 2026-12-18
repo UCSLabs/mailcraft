@@ -1201,13 +1201,27 @@ fn namespaces_reads_every_group() {
         imap.capabilities = Some(vec!["IMAP4REV1".into(), "NAMESPACE".into()]);
         assert_eq!(imap.namespaces().unwrap().other_users.len(), other, "{answer}");
     }
+    // #2208: what was left out is said, so that no folder is taken for the account's own on a
+    // part of the answer; NIL groups leave nothing out.
+    for (answer, cut) in [
+        ("* NAMESPACE ((\"\" \"/\")) NIL NIL\r\nA0001 OK done\r\n", false),
+        ("* NAMESPACE ((\"\" \"/\")) NIL ((\"shared/\"))\r\nA0001 OK done\r\n", true),
+        ("* NAMESPACE ((\"\" \"/\")) \"x\" NIL\r\nA0001 OK done\r\n", true),
+        ("* NAMESPACE ((\"\" \"/\")) NIL\r\nA0001 OK done\r\n", true),
+    ] {
+        let mut s = Script::new(answer);
+        let mut imap = Imap::resume(&mut s);
+        imap.capabilities = Some(vec!["IMAP4REV1".into(), "NAMESPACE".into()]);
+        assert_eq!(imap.namespaces().unwrap().incomplete, cut, "{answer}");
+    }
 
     // Many namespaces: no more than are kept.
     let many: String = (0..100).map(|n| format!("(\"u{n}/\" \"/\")")).collect();
     let mut s = Script::new(format!("* NAMESPACE NIL ({many}) NIL\r\nA0001 OK done\r\n"));
     let mut imap = Imap::resume(&mut s);
     imap.capabilities = Some(vec!["IMAP4REV1".into(), "NAMESPACE".into()]);
-    assert_eq!(imap.namespaces().unwrap().other_users.len(), MAX_NAMESPACES);
+    let ns = imap.namespaces().unwrap();
+    assert_eq!((ns.other_users.len(), ns.incomplete), (MAX_NAMESPACES, true));
 }
 
 /// #1147: a token sign-in is followed by the `ID` command where the server offers it, as for a
@@ -1274,4 +1288,32 @@ fn a_mailbox_named_twice_has_the_flags_of_both() {
     merge_flags(&mut full, vec!["\\haschildren".into()]);
     assert_eq!(full.len(), MAX_FLAGS);
     assert!(full.iter().any(|f| f == "\\haschildren") && !full.iter().any(|f| f.eq_ignore_ascii_case("\\HasNoChildren")), "{full:?}");
+}
+
+/// #1700: a server that offers SPECIAL-USE is asked for its flags (RFC 6154 lets a plain LIST leave
+/// them out); one that refuses the question is listed plainly.
+#[test]
+fn a_special_use_server_is_asked_for_its_flags() {
+    let mut s = Script::new(
+        "* OK ready\r\n* CAPABILITY IMAP4rev1 SPECIAL-USE\r\nA0001 OK done\r\n* LIST (\\HasNoChildren \\Sent) \"/\" Gesendet\r\nA0002 OK done\r\n",
+    );
+    let mut imap = Imap::connect(&mut s).unwrap();
+    imap.capabilities().unwrap();
+    assert_eq!(imap.list().unwrap(), [mailbox("Gesendet", "Gesendet", Some('/'), &["\\HasNoChildren", "\\Sent"])]);
+    assert_eq!(s.sent(), "A0001 CAPABILITY\r\nA0002 LIST \"\" \"*\" RETURN (SPECIAL-USE)\r\n");
+
+    let mut s = Script::new(
+        "* OK ready\r\n* CAPABILITY IMAP4rev1 SPECIAL-USE\r\nA0001 OK done\r\nA0002 BAD what\r\n* LIST (\\HasNoChildren) \"/\" Sent\r\nA0003 OK done\r\n",
+    );
+    let mut imap = Imap::connect(&mut s).unwrap();
+    imap.capabilities().unwrap();
+    assert_eq!(imap.list().unwrap(), [mailbox("Sent", "Sent", Some('/'), &["\\HasNoChildren"])]);
+    assert_eq!(s.sent(), "A0001 CAPABILITY\r\nA0002 LIST \"\" \"*\" RETURN (SPECIAL-USE)\r\nA0003 LIST \"\" \"*\"\r\n");
+
+    // A server that doesn't offer it is listed as before.
+    let mut s = Script::new("* OK ready\r\n* CAPABILITY IMAP4rev1\r\nA0001 OK done\r\nA0002 OK done\r\n");
+    let mut imap = Imap::connect(&mut s).unwrap();
+    imap.capabilities().unwrap();
+    imap.list().unwrap();
+    assert_eq!(s.sent(), "A0001 CAPABILITY\r\nA0002 LIST \"\" \"*\"\r\n");
 }

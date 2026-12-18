@@ -270,6 +270,16 @@ pub(crate) fn show_in(app: &mut MailApp, ui: &mut Ui, window: Option<u64>, keybo
     if let Some(warning) = app.session.compose.as_ref().map(|c| c.signature_file_warning.clone()).filter(|w| !w.is_empty()) {
         ui.colored_label(t.orange, warning);
     }
+    if app.session.compose.as_ref().is_some_and(|c| c.names_left_out) {
+        // (Learnt from what the message opened to: no picture of it is an agent's, `issue_screenshots`.)
+        app.decrypted_drawn = Some(app.epoch);
+        ui.colored_label(
+            t.orange,
+            tl!(
+                "The message you are answering names people only inside its encryption, in Cc or Reply-To. They were not added to your reply: add them yourself if it should go to them."
+            ),
+        );
+    }
     if app.session.compose.as_ref().is_some_and(|c| c.format == mailcraft_engine::BodyFormat::Plain && c.has_pictures()) {
         ui.horizontal_wrapped(|ui| {
             ui.colored_label(t.orange, tl!("Pictures are not included in plain-text messages. Switch to HTML to include them."));
@@ -720,6 +730,7 @@ fn header_fields(app: &mut MailApp, ui: &mut Ui, c: &Shown, focus_to: bool) {
 fn signature(app: &mut MailApp, ui: &mut Ui) {
     let ctx = ui.ctx().clone();
     let Some(html) = editor::unedited_html_signature(app).map(str::to_string) else { return };
+    let parts = app.session.compose.as_ref().and_then(|c| c.signature.as_ref()).map(|s| s.parts.clone()).unwrap_or_default();
     if editor::html_signature(app).is_none() {
         let back = ui
             .link(tl!("Show signature as it is sent"))
@@ -736,13 +747,14 @@ fn signature(app: &mut MailApp, ui: &mut Ui) {
     type Kept = Vec<(egui::Id, std::sync::Arc<mailcraft_model::Message>)>;
     const KEPT: usize = 4;
     let key = egui::Id::unique("mailcraft-compose-signature");
-    let this = egui::Id::unique(&html);
+    let part_ids: Vec<_> = parts.iter().map(|p| (&p.content_id, std::sync::Arc::as_ptr(&p.data))).collect();
+    let this = egui::Id::unique((&html, part_ids));
     let known = ctx.data(|d| d.get_temp::<Kept>(key)).unwrap_or_default();
     let message = match known.iter().find(|(of, _)| *of == this) {
         Some((_, m)) => m.clone(),
         None => {
             // As it is sent: cleaned.
-            let m = std::sync::Arc::new(crate::signatures::message_of(mailcraft_engine::html::quotable(&html), &[], |_| String::new()));
+            let m = std::sync::Arc::new(crate::signatures::html_message_with_parts(&html, &parts));
             let mut known = known;
             if known.len() >= KEPT.max(app.windows.len().saturating_add(2)) {
                 known.remove(0);
