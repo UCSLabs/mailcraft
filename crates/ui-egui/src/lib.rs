@@ -2333,6 +2333,9 @@ pub struct MailApp {
     edit_keys_waited: bool,
     /// What agents want that waits for the owner's yes ([`agent_gate`]).
     pub(crate) asking: agent_gate::Questions,
+    /// Set when the File › Backstage page was opened or navigated to by an agent (`Session::agent`
+    /// set): keeps Settings › Signatures preview from dispatching outbound image fetches automatically.
+    pub(crate) backstage_agent: bool,
     styled: bool,
     /// The interface theme last installed in egui ([`theme::apply`]).
     applied_theme: Option<(egui::ThemePreference, theme::ThemeChoice)>,
@@ -2675,6 +2678,7 @@ impl MailApp {
             edit_keys: Vec::new(),
             edit_keys_waited: false,
             asking: Default::default(),
+            backstage_agent: false,
             styled: false,
             applied_theme: None,
             motion: motion::Tracker::default(),
@@ -3586,6 +3590,11 @@ impl MailApp {
                         return Some(Err(format!("no File page \"{page}\"")));
                     }
                     self.ui.backstage_page = page.to_string();
+                }
+                if !self.ui.backstage {
+                    self.backstage_agent = false;
+                } else if !was_open || s("page").is_some() {
+                    self.backstage_agent = self.session.agent.is_some();
                 }
                 Ok(json!({"value": self.ui.backstage, "page": self.ui.backstage_page}))
             }

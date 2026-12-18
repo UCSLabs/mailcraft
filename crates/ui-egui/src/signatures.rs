@@ -160,6 +160,9 @@ fn shrink(bytes: &[u8]) -> Option<(Vec<u8>, u32, &'static str)> {
 
 /// Open `name`, keeping what was changed in the one open now.
 fn choose(app: &mut MailApp, name: &str) {
+    if !app.driven && app.session.agent.is_none() {
+        app.backstage_agent = false;
+    }
     if app.session.signature_edit.as_ref().is_some_and(|e| e.dirty) && app.run("signature.save", json!({})).is_err() {
         return;
     }

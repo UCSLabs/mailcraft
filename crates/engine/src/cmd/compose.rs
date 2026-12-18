@@ -1902,11 +1902,13 @@ fn signature(s: &mut Session, v: &Value) -> CmdResult {
     let warning = signature_file_warning(s);
     let sig =
         sig.ok_or_else(|| if warning.is_empty() { fail("this account has no signature; add one in File › Options") } else { fail(warning.clone()) })?;
+    let from_agent = s.agent.is_some();
     let c = compose_mut(s)?;
     // In place of the one there, else where the caret is.
     let at = c.body.selection().head;
     put_signature(c, Some(&sig), at)?;
     c.signature_file_warning = warning;
+    c.agent_opened = from_agent;
     c.dirty = true;
     done()
 }

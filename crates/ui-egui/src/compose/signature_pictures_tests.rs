@@ -689,3 +689,70 @@ fn resent_message_restored_signature_follows_original_access_policy_without_draf
     assert_eq!(preview_picture_stats(&h.ctx), Some((true, 1, 0)));
     assert!(h.state().session.compose.as_ref().unwrap().draft.is_none());
 }
+
+#[test]
+fn agent_opened_compose_and_settings_signatures_stay_blocked_until_owner_acts() {
+    let mut a = app();
+    let direct_asked = hook_direct_pictures(&mut a, png(24, 24));
+    let imap = add_account(&mut a, "agent-check@lumen.example", "imap", false);
+    add_html_signature(
+        &mut a,
+        "AgentConfiguredSig",
+        r#"<p>Cfg <img src="https://cdn.lumen.example/agent-configured.png" alt="Cfg" width="40" height="40"></p>"#,
+    );
+    add_html_signature(
+        &mut a,
+        "OwnerPickedSig",
+        r#"<p>Owner <img src="https://cdn.lumen.example/owner-picked.png" alt="Owner" width="40" height="40"></p>"#,
+    );
+    a.execute("signature.defaults", json!({"account": imap, "new": "AgentConfiguredSig"})).unwrap();
+    let _ = a.execute("ui.dismissReminder", json!({"all": true}));
+
+    // An agent opening a compose without `Class::Send` must not trigger outbound signature fetches.
+    a.session.agent = Some(vec![]);
+    a.execute("mail.new", json!({"account": imap, "body": "Draft by agent"})).unwrap();
+    a.execute("compose.formatHtml", json!({})).unwrap();
+    a.session.agent = None;
+    assert!(a.session.compose.as_ref().unwrap().agent_opened);
+
+    let mut h = window(a);
+    settle(&mut h);
+    assert!(direct_asked.lock().unwrap().is_empty(), "agent-opened compose must never contact configured signature URLs");
+    assert_eq!(preview_picture_stats(&h.ctx), Some((true, 0, 1)));
+
+    // An agent opening File > Signatures (`ui.backstage`, `Access::Safe`) auto-opens the first
+    // signature and must also keep Settings preview blocked from contacting hosted URLs.
+    h.state_mut().session.mailbox.signatures.retain(|s| s.name == "AgentConfiguredSig" || s.name == "OwnerPickedSig");
+    h.state_mut().session.agent = Some(vec![]);
+    h.state_mut().execute("ui.backstage", json!({"value": true, "page": "signatures"})).unwrap();
+    h.state_mut().session.agent = None;
+    assert!(h.state().backstage_agent);
+    settle(&mut h);
+    assert!(direct_asked.lock().unwrap().is_empty(), "agent-opened backstage signatures must never contact hosted URLs");
+    assert_eq!(preview_picture_stats(&h.ctx), Some((true, 0, 1)));
+
+    // Leaving backstage and having the owner explicitly choose a signature restores normal loading.
+    h.state_mut().execute("ui.backstage", json!({"value": false})).unwrap();
+    assert!(!h.state().backstage_agent);
+    h.state_mut().execute("compose.signature", json!({"name": "OwnerPickedSig"})).unwrap();
+    assert!(!h.state().session.compose.as_ref().unwrap().agent_opened);
+    settle(&mut h);
+    assert_eq!(direct_asked.lock().unwrap().as_slice(), ["https://cdn.lumen.example/owner-picked.png"]);
+    assert_eq!(preview_picture_stats(&h.ctx), Some((true, 1, 0)));
+
+    // Modifying a fresh, unedited owner compose's signature as an agent (`owner_changed == false`)
+    // arms the agent block before dispatch.
+    h.state_mut().execute("compose.close", json!({"discard": true})).unwrap();
+    h.state_mut().execute("signature.defaults", json!({"account": imap, "new": "OwnerPickedSig"})).unwrap();
+    h.state_mut().execute("mail.new", json!({"account": imap})).unwrap();
+    assert!(!h.state().session.compose.as_ref().unwrap().agent_opened);
+    assert!(!h.state().session.compose.as_ref().unwrap().owner_changed);
+    h.state_mut().session.agent = Some(vec![]);
+    h.state_mut().execute("compose.signature", json!({"name": "AgentConfiguredSig"})).unwrap();
+    h.state_mut().execute("compose.formatHtml", json!({})).unwrap();
+    h.state_mut().session.agent = None;
+    assert!(h.state().session.compose.as_ref().unwrap().agent_opened);
+    settle(&mut h);
+    assert_eq!(direct_asked.lock().unwrap().as_slice(), ["https://cdn.lumen.example/owner-picked.png"]);
+    assert_eq!(preview_picture_stats(&h.ctx), Some((true, 0, 1)));
+}

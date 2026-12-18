@@ -447,6 +447,9 @@ fn signature_target_access(app: &MailApp, account: Id, origin: SignatureOrigin) 
             let Some(c) = app.session.all_composing().find(|c| c.id == id && c.account == account) else {
                 return Access::Blocked;
             };
+            if c.agent_opened {
+                return Access::Blocked;
+            }
             let matches_current = c.format == mailcraft_engine::BodyFormat::Html
                 && c.signature_unedited()
                 && c.signature.as_ref().is_some_and(|s| {
@@ -467,7 +470,8 @@ fn signature_target_access(app: &MailApp, account: Id, origin: SignatureOrigin) 
             Access::Allowed
         }
         SignatureOrigin::Settings(name_hash) => {
-            if app.ui.backstage
+            if !app.backstage_agent
+                && app.ui.backstage
                 && app.ui.backstage_page == "signatures"
                 && app.session.signature_edit.as_ref().is_some_and(|e| {
                     SignatureOrigin::for_settings(&e.signature.name) == SignatureOrigin::Settings(name_hash)
