@@ -148,4 +148,5 @@ deny = [
 unknown-registry = "deny"
 unknown-git = "deny"
 allow-registry = ["https://github.com/rust-lang/crates.io-index"]
-allow-git = ["https://github.com/UCSLabs/winit"]
+# LudaLunizz/winit only while the streamer-mode winit commit (#2918) is not on UCSLabs/winit yet.
+allow-git = ["https://github.com/UCSLabs/winit", "https://github.com/LudaLunizz/winit"]

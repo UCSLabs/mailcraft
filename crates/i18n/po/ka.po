@@ -19511,6 +19511,18 @@ msgid "Storage on this phone"
 msgstr "ამ ტელეფონის მეხსიერება"
 
 #. interface
+#: crates/ui-egui/src/streamer.rs
+#, fuzzy
+msgid "Streamer mode is on"
+msgstr "სტრიმერის რეჟიმი ჩართულია"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Streamer mode: hide MailCraft on"
+msgstr "სტრიმერის რეჟიმი: MailCraft-ის დამალვა ეკრანზე"
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Street"
@@ -25246,6 +25258,12 @@ msgstr "ონლაინ ჩატარდება თუ არა, ამ�
 #, fuzzy
 msgid "Which keys your GnuPG trusts fully, last read: {when}. It is read again when MailCraft comes back to the front, and by Refresh."
 msgstr "რომელ გასაღებებს ენდობა თქვენი GnuPG სრულად; ბოლოს წაკითხულია: {when}. ხელახლა იკითხება, როცა MailCraft წინა პლანზე დაბრუნდება, და „განახლებით“."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "While any screen is shared, MailCraft on this monitor shows a grey canvas and leaves your address out of its title. A monitor MailCraft can't name counts as this one."
+msgstr "სანამ რომელიმე ეკრანი გაზიარებულია, MailCraft ამ მონიტორზე აჩვენებს ნაცრისფერ ფონს და სათაურში თქვენს მისამართს არ აჩვენებს. მონიტორი, რომლის სახელსაც MailCraft ვერ იგებს, ამ მონიტორად ითვლება."
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs

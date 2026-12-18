@@ -117,6 +117,10 @@ mod quit;
 mod quit_macos;
 #[cfg(test)]
 mod rules_job_tests;
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
+mod screen_cast;
+#[cfg(all(test, any(target_os = "linux", target_os = "freebsd")))]
+mod screen_cast_tests;
 mod secrets;
 mod self_update;
 mod sender_images;
@@ -231,6 +235,8 @@ impl eframe::App for App {
             bar.pump(&mut self.0, ctx);
         }
         self.0.logic(ctx);
+        #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+        streamer(ctx, frame, &mut self.0);
         // Another mailbox file opened in the window (or File › New): the lock follows it (#517).
         if let Some(guard) = &self.4
             && !self.0.is_opening()
@@ -673,6 +679,26 @@ fn connected_monitors(frame: &eframe::Frame) -> (Vec<egui::Rect>, Option<egui::V
         egui::vec2(size.width, size.height)
     });
     (window_geometry::monitors_in_points(listed, scale as f32), current)
+}
+
+/// Streamer mode (`mailcraft_ui_egui::streamer`): the monitors to choose from, and whether the
+/// window is on the chosen one while a screen is shared. The watch for a shared screen starts
+/// only once a monitor is chosen.
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
+fn streamer(ctx: &egui::Context, frame: &eframe::Frame, app: &mut MailApp) {
+    let Some(window) = frame.winit_window() else { return };
+    app.streamer_screens = Some(window.available_monitors().filter_map(|m| m.name()).take(16).collect());
+    use mailcraft_ui_egui::streamer::{Drag, hides};
+    use winit::platform::wayland::WindowExtWayland as _;
+    let screen = &app.ui.streamer_screen;
+    let casting = !screen.is_empty() && screen_cast::casting(ctx);
+    // Every monitor the window is on, not only the first: half on the streamed one is on it.
+    let on: Vec<Option<String>> = window.current_monitors().into_iter().map(|m| m.name()).collect();
+    if !casting || (app.streamer_drag == Drag::Moving && !ctx.input(|i| i.pointer.any_down())) {
+        app.streamer_drag = Drag::None;
+    }
+    app.streamer_casting = casting;
+    app.streamer_hides = hides(screen, casting, &on, app.streamer_drag);
 }
 
 /// The monitors connected now, in the system's pixels with each one's scale, for the windows of

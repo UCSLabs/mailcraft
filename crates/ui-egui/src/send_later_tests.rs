@@ -86,6 +86,22 @@ fn the_undo_bar_shows_during_the_wait_and_undo_takes_the_message_back() {
 }
 
 #[test]
+fn streamer_modes_grey_window_keeps_undo_send_and_names_no_message() {
+    let (mut h, account) = window();
+    h.state_mut().run("sync.waitBeforeSending", json!({"seconds": 10})).unwrap();
+    write(&mut h, account);
+    let id = h.state_mut().run("compose.send", json!({})).unwrap()["id"].as_u64().unwrap();
+    h.state_mut().streamer_hides = true;
+    h.run_steps(3);
+    h.get_by_label("Streamer mode is on");
+    assert_eq!(h.query_all_by_label_contains("Quarterly plan").count(), 0, "nothing of the message");
+    h.get_by_label("Undo").click();
+    h.run_steps(4);
+    assert!(h.state().session.undo_send_wait().is_none(), "the wait is called off");
+    assert_eq!(h.state().session.compose.as_ref().and_then(|c| c.draft), Some(id), "the message is back to write");
+}
+
+#[test]
 fn ctrl_z_while_the_undo_bar_shows_takes_the_message_back() {
     let (mut h, account) = window();
     h.state_mut().run("sync.waitBeforeSending", json!({"seconds": 10})).unwrap();
