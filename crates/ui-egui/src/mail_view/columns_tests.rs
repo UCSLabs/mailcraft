@@ -4,6 +4,7 @@
 use super::*;
 use crate::people_view::testing;
 use egui::PointerButton;
+use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use mailcraft_engine::SortBy;
 
 #[test]
@@ -109,6 +110,112 @@ fn resizing_a_column_changes_width_without_sorting() {
     let after = w.state().session.prefs.columns.items.iter().find(|c| c.column == Column::From).unwrap().width;
     assert!(after > before, "{before} -> {after}");
     assert_eq!((w.state().session.view.sort, w.state().session.view.sort_descending), sort);
+}
+
+/// Press at `from`, move to `to` over a few frames, and let go.
+fn drag(w: &mut testing::Window, from: egui::Pos2, to: egui::Pos2) {
+    use egui::{Event, Modifiers};
+    w.run_steps(45);
+    w.input_mut().events.push(Event::PointerMoved(from));
+    w.step();
+    w.input_mut().events.push(Event::PointerButton { pos: from, button: PointerButton::Primary, pressed: true, modifiers: Modifiers::NONE });
+    w.step();
+    for k in 1..=6 {
+        w.input_mut().events.push(Event::PointerMoved(from + (to - from) * (k as f32 / 6.0)));
+        w.step();
+    }
+    w.input_mut().events.push(Event::PointerButton { pos: to, button: PointerButton::Primary, pressed: false, modifiers: Modifiers::NONE });
+    w.run_steps(2);
+}
+
+fn shown(w: &testing::Window) -> Vec<Column> {
+    w.state().session.prefs.columns.items.iter().map(|c| c.column).collect()
+}
+
+fn press(w: &mut testing::Window, kind: &str, id: u64) {
+    let at = w.state().hit.rect(kind, id).unwrap_or_else(|| panic!("no {kind} {id}")).center();
+    testing::click(w, at, PointerButton::Primary, 1);
+}
+
+#[test]
+fn show_columns_adds_moves_and_removes_as_outlooks_does() {
+    use Column::*;
+    let mut w = testing::window("view.mail");
+    w.state_mut().execute("ui.dismissReminder", json!({"all":true})).unwrap();
+    assert!(!w.state().session.prefs.columns.enabled);
+    w.state_mut().execute("ui.dialog", json!({"name": "showColumns"})).unwrap();
+    w.run_steps(2);
+    assert_eq!(testing::dialog(&w), Some("showColumns"));
+    // Size from the left goes to the end on the right, then up one.
+    press(&mut w, "columnAvailable", Size as u64);
+    press(&mut w, "columnsAdd", 0);
+    press(&mut w, "columnShown", Size as u64);
+    press(&mut w, "columnsUp", 0);
+    // From goes back to the left; Subject can't.
+    press(&mut w, "columnShown", From as u64);
+    press(&mut w, "columnsRemove", 0);
+    press(&mut w, "columnShown", Subject as u64);
+    press(&mut w, "columnsRemove", 0);
+    // Nothing changes before OK.
+    assert_eq!(shown(&w), [Importance, Attachments, From, Subject, Date, Flag]);
+    w.get_by_label("OK").click();
+    w.run_steps(2);
+    assert_eq!(testing::dialog(&w), None);
+    assert_eq!(shown(&w), [Importance, Attachments, Subject, Date, Size, Flag]);
+    assert!(w.state().session.prefs.columns.enabled, "OK shows the columns");
+}
+
+/// Show Columns chooses the message list's columns, so its button is only where that list is.
+#[test]
+fn add_columns_is_on_the_view_tab_only_with_the_message_list() {
+    let mut w = testing::window("view.mail");
+    let has = |w: &testing::Window| crate::ribbon::describe_tab(w.state(), "View").items().any(|item| item.key == "view.addColumns");
+    assert!(has(&w));
+    for module in ["view.people", "view.tasks", "view.calendar"] {
+        w.state_mut().execute(module, json!({})).unwrap();
+        assert!(!has(&w), "{module}");
+    }
+    w.state_mut().execute("view.mail", json!({})).unwrap();
+    assert!(has(&w));
+}
+
+#[test]
+fn cancel_leaves_the_columns_as_they_were() {
+    let mut w = testing::window("view.mail");
+    w.state_mut().execute("ui.dismissReminder", json!({"all":true})).unwrap();
+    let before = w.state().session.prefs.columns.clone();
+    w.state_mut().execute("ui.dialog", json!({"name": "showColumns"})).unwrap();
+    w.run_steps(2);
+    press(&mut w, "columnAvailable", Column::Size as u64);
+    press(&mut w, "columnsAdd", 0);
+    w.get_by_label("Cancel").click();
+    w.run_steps(2);
+    assert_eq!(testing::dialog(&w), None);
+    assert_eq!(w.state().session.prefs.columns, before);
+}
+
+#[test]
+fn a_heading_dragged_along_moves_and_one_dragged_off_goes() {
+    use Column::*;
+    let mut w = testing::window("view.mail");
+    w.state_mut().execute("ui.dismissReminder", json!({"all":true})).unwrap();
+    w.state_mut().execute("view.readingPane", json!({"value":"off"})).unwrap();
+    w.state_mut().execute("view.columns", json!({"enabled":true})).unwrap();
+    w.run_steps(3);
+    let sort = (w.state().session.view.sort, w.state().session.view.sort_descending);
+    let head = |w: &testing::Window, c: Column| w.state().hit.rect("columnHeader", c as u64).unwrap();
+    // From, dropped past Date's middle, goes after Date, though the drag strayed onto the rows.
+    let (from, date) = (head(&w, From), head(&w, Date));
+    drag(&mut w, from.center(), pos2(date.max.x - 5.0, date.max.y + 30.0));
+    assert_eq!(shown(&w), [Importance, Attachments, Subject, Date, From, Flag]);
+    // Flag, dragged down off the row, is taken away; Subject is not.
+    let flag = head(&w, Flag).center();
+    drag(&mut w, flag, flag + vec2(0.0, 120.0));
+    assert_eq!(shown(&w), [Importance, Attachments, Subject, Date, From]);
+    let subject = head(&w, Subject).center();
+    drag(&mut w, subject, subject + vec2(0.0, 120.0));
+    assert_eq!(shown(&w), [Importance, Attachments, Subject, Date, From]);
+    assert_eq!((w.state().session.view.sort, w.state().session.view.sort_descending), sort, "a drag doesn't sort");
 }
 
 #[test]
@@ -279,4 +386,196 @@ fn the_sort_arrow_points_up_while_the_arrangement_starts_where_it_naturally_does
     assert!(!crate::mail_view::direction_up(SortBy::Date, false));
     assert!(crate::mail_view::direction_up(SortBy::Subject, false), "A first");
     assert!(!crate::mail_view::direction_up(SortBy::Subject, true));
+}
+
+fn specs(columns: &[Column]) -> Vec<ColumnSpec> {
+    columns.iter().map(|c| ColumnSpec::new(*c)).collect()
+}
+
+fn order(specs: &[ColumnSpec]) -> Vec<Column> {
+    specs.iter().map(|s| s.column).collect()
+}
+
+/// Show Columns' OK applies what was changed in the dialog to the columns as they are by then.
+#[test]
+fn ok_applies_the_dialogs_changes_to_the_columns_as_they_are_now() {
+    use Column::*;
+    let base = [From, Subject, Date];
+    // Only an addition here: a reorder made meanwhile stays, and the new column follows its
+    // neighbour in the dialog.
+    let shown = specs(&[From, Subject, Size, Date]);
+    assert_eq!(order(&merged(&base, &shown, &specs(&[Subject, From, Date]))), [Subject, Size, From, Date]);
+    // Moved here: the dialog's order wins.
+    let shown = specs(&[Subject, From, Date]);
+    assert_eq!(order(&merged(&base, &shown, &specs(&[From, Date, Subject]))), [Subject, From, Date]);
+    // Added meanwhile: it stays, after the column before it then; moved here or not.
+    let current = specs(&[From, Flag, Subject, Date]);
+    assert_eq!(order(&merged(&base, &specs(&[From, Subject, Date, Size]), &current)), [From, Flag, Subject, Date, Size]);
+    assert_eq!(order(&merged(&base, &specs(&[Subject, From, Date]), &current)), [Subject, From, Flag, Date]);
+    // Removed meanwhile, untouched here: it stays removed, moved here or not.
+    let current = specs(&[Subject, Date]);
+    assert_eq!(order(&merged(&base, &specs(&[From, Subject, Date, Size]), &current)), [Subject, Date, Size]);
+    assert_eq!(order(&merged(&base, &specs(&[Date, From, Subject]), &current)), [Date, Subject]);
+    // Added both here and meanwhile: where it was put here, with the width it has now.
+    let mut current = specs(&[Size, From, Subject, Date]);
+    current[0].width = 99;
+    let next = merged(&base, &specs(&[From, Size, Subject, Date]), &current);
+    assert_eq!(order(&next), [From, Size, Subject, Date]);
+    assert_eq!(next.get(1).map(|s| s.width), Some(99));
+    // Removed here: it goes, whatever happened meanwhile.
+    assert_eq!(order(&merged(&base, &specs(&[Subject, Date]), &specs(&[Date, From, Subject]))), [Date, Subject]);
+    // A width changed meanwhile is kept.
+    let mut current = specs(&base);
+    current[2].width = 222;
+    let next = merged(&base, &specs(&[From, Subject, Date, Size]), &current);
+    assert_eq!(next.iter().find(|s| s.column == Date).map(|s| s.width), Some(222));
+}
+
+#[test]
+fn ok_keeps_what_an_agent_changed_while_show_columns_was_open() {
+    use Column::*;
+    let mut w = testing::window("view.mail");
+    w.state_mut().execute("ui.dismissReminder", json!({"all":true})).unwrap();
+    w.state_mut().execute("ui.dialog", json!({"name": "showColumns"})).unwrap();
+    w.run_steps(2);
+    // Meanwhile an agent adds Size and widens Date.
+    let mut items = w.state().session.prefs.columns.items.clone();
+    items.iter_mut().filter(|s| s.column == Date).for_each(|s| s.width = 150);
+    items.push(ColumnSpec::new(Size));
+    w.state_mut().execute("view.columns", json!({"items": items})).unwrap();
+    w.run_steps(2);
+    // Here Categories is added after From.
+    press(&mut w, "columnShown", From as u64);
+    press(&mut w, "columnAvailable", Categories as u64);
+    press(&mut w, "columnsAdd", 0);
+    w.get_by_label("OK").click();
+    w.run_steps(2);
+    assert_eq!(testing::dialog(&w), None);
+    assert_eq!(shown(&w), [Importance, Attachments, From, Categories, Subject, Date, Flag, Size]);
+    let date = w.state().session.prefs.columns.items.iter().find(|s| s.column == Date).map(|s| s.width);
+    assert_eq!(date, Some(150));
+    assert!(w.state().session.prefs.columns.enabled);
+}
+
+#[test]
+fn ok_with_nothing_changed_only_turns_the_columns_on() {
+    let mut w = testing::window("view.mail");
+    w.state_mut().execute("ui.dismissReminder", json!({"all":true})).unwrap();
+    w.state_mut().execute("ui.dialog", json!({"name": "showColumns"})).unwrap();
+    w.run_steps(2);
+    let mut items = w.state().session.prefs.columns.items.clone();
+    items.retain(|s| s.column != Column::Flag);
+    w.state_mut().execute("view.columns", json!({"items": items})).unwrap();
+    w.run_steps(2);
+    w.get_by_label("OK").click();
+    w.run_steps(2);
+    assert_eq!(w.state().session.prefs.columns.items, items, "an untouched dialog doesn't put Flag back");
+    assert!(w.state().session.prefs.columns.enabled);
+}
+
+/// With the reading pane beside it the list has no room for the columns, and Show Columns says so.
+#[test]
+fn show_columns_says_when_the_list_is_too_narrow_for_them() {
+    let mut w = testing::window("view.mail");
+    w.state_mut().execute("ui.dismissReminder", json!({"all":true})).unwrap();
+    let narrow = |w: &testing::Window| w.state().hit.rect("columnsTooNarrow", 0).is_some();
+    w.state_mut().execute("ui.dialog", json!({"name": "showColumns"})).unwrap();
+    w.run_steps(2);
+    assert!(narrow(&w), "beside the reading pane");
+    assert!(w.query_by_label_contains("move the reading pane").is_some());
+    w.state_mut().execute("view.readingPane", json!({"value":"off"})).unwrap();
+    w.run_steps(2);
+    assert!(!narrow(&w), "the whole width");
+    press(&mut w, "columnAvailable", Column::Size as u64);
+    press(&mut w, "columnsAdd", 0);
+    assert!(!narrow(&w), "Size still fits");
+    // Meanwhile an agent widens the columns so that they still fit as they are, and the dialog's
+    // own as it opened would too, but not with Size beside them: only the merged result is too
+    // wide, so the line measures that.
+    let (room, lane) = w.state().list_room.unwrap();
+    let mut current = w.state().session.prefs.columns.clone();
+    let mut extra = (room - width(&current, lane) - f32::from(Column::Size.width()) / 2.0).floor();
+    for spec in &mut current.items {
+        let more = extra.min(800.0 - f32::from(spec.width)).max(0.0);
+        spec.width += more as u16;
+        extra -= more;
+    }
+    assert!(fits(&current, room, lane));
+    w.state_mut().execute("view.columns", json!({"items": current.items})).unwrap();
+    w.run_steps(2);
+    assert!(narrow(&w), "the columns with Size are too wide now");
+    assert!(w.query_by_label_contains("move the reading pane").is_none(), "the pane is off");
+    // With no message list drawn there is nothing to measure.
+    w.state_mut().execute("view.calendar", json!({})).unwrap();
+    w.run_steps(2);
+    assert!(!narrow(&w), "no list in Calendar");
+}
+
+#[test]
+fn a_heading_dragged_left_goes_before_the_one_it_is_dropped_on() {
+    use Column::*;
+    let mut w = testing::window("view.mail");
+    w.state_mut().execute("ui.dismissReminder", json!({"all":true})).unwrap();
+    w.state_mut().execute("view.readingPane", json!({"value":"off"})).unwrap();
+    w.state_mut().execute("view.columns", json!({"enabled":true})).unwrap();
+    w.run_steps(3);
+    let head = |w: &testing::Window, c: Column| w.state().hit.rect("columnHeader", c as u64).unwrap();
+    // Date, dropped short of From's middle, goes before From.
+    let (date, from) = (head(&w, Date), head(&w, From));
+    drag(&mut w, date.center(), pos2(from.min.x + 5.0, from.center().y));
+    assert_eq!(shown(&w), [Importance, Attachments, Date, From, Subject, Flag]);
+}
+
+#[test]
+fn a_headings_menu_removes_its_column_but_never_subject() {
+    use Column::*;
+    let mut w = testing::window("view.mail");
+    w.state_mut().execute("ui.dismissReminder", json!({"all":true})).unwrap();
+    w.state_mut().execute("view.readingPane", json!({"value":"off"})).unwrap();
+    w.state_mut().execute("view.columns", json!({"enabled":true})).unwrap();
+    w.run_steps(3);
+    let flag = w.state().hit.rect("columnHeader", Flag as u64).unwrap().center();
+    testing::click(&mut w, flag, PointerButton::Secondary, 1);
+    w.run_steps(2);
+    w.get_by_label("Remove This Column").click();
+    w.run_steps(2);
+    assert_eq!(shown(&w), [Importance, Attachments, From, Subject, Date]);
+    let subject = w.state().hit.rect("columnHeader", Subject as u64).unwrap().center();
+    testing::click(&mut w, subject, PointerButton::Secondary, 1);
+    w.run_steps(2);
+    assert!(w.query_all_by_label("Remove This Column").next().is_some_and(|n| n.accesskit_node().is_disabled()), "greyed on Subject");
+}
+
+/// A heading dragged off the row passes over the rows; they don't light up or offer their quick
+/// actions while it does, as they would for the pointer alone.
+#[test]
+fn rows_stay_quiet_while_a_heading_is_dragged_over_them() {
+    use egui::{Event, Modifiers};
+    let mut w = testing::window("view.mail");
+    w.state_mut().execute("ui.dismissReminder", json!({"all":true})).unwrap();
+    w.state_mut().execute("view.readingPane", json!({"value":"off"})).unwrap();
+    w.state_mut().execute("view.columns", json!({"enabled":true})).unwrap();
+    w.run_steps(45);
+    let id = w.state_mut().session.rows().first().unwrap().id;
+    let row = w.state().hit.rect("message", id).unwrap();
+    let flag = w.state().hit.rect("columnHeader", Column::Flag as u64).unwrap().center();
+    let over_row = pos2(flag.x, row.center().y);
+    // The pointer alone over the row brings its quick actions.
+    w.input_mut().events.push(Event::PointerMoved(over_row));
+    w.run_steps(3);
+    assert!(w.state().hit.rect("messageDelete", id).is_some(), "hovering the row offers Delete");
+    // Flag's heading held and dragged down onto the same row: nothing.
+    w.input_mut().events.push(Event::PointerMoved(flag));
+    w.step();
+    w.input_mut().events.push(Event::PointerButton { pos: flag, button: PointerButton::Primary, pressed: true, modifiers: Modifiers::NONE });
+    w.step();
+    for k in 1..=6 {
+        w.input_mut().events.push(Event::PointerMoved(flag + (over_row - flag) * (k as f32 / 6.0)));
+        w.step();
+    }
+    w.run_steps(2);
+    assert!(w.state().hit.rect("messageDelete", id).is_none(), "no quick actions under a dragged heading");
+    assert!(w.state().hit.rect("messageFlag", id).is_none(), "no quick actions under a dragged heading");
+    w.input_mut().events.push(Event::PointerButton { pos: over_row, button: PointerButton::Primary, pressed: false, modifiers: Modifiers::NONE });
+    w.run_steps(2);
 }

@@ -1376,6 +1376,12 @@ fn folder(app: &MailApp) -> Tab {
 fn view(app: &MailApp) -> Tab {
     let v = &app.session.view;
     let mut tab = view_of_any(app);
+    if v.module != Module::Mail {
+        // Show Columns chooses the message list's columns, and that list is only in Mail.
+        for group in &mut tab.groups {
+            group.items.retain(|item| item.key != "view.addColumns");
+        }
+    }
     if v.module == Module::Calendar {
         // The calendar's own, in place of the messages' preview and sorting, which mean nothing
         // here: its four views, as Home has them (Outlook's View tab has them too, and that is
@@ -1426,6 +1432,7 @@ fn view_of_any(app: &MailApp) -> Tab {
             vec![
                 Item::big_menu("arrangeBy", "sort", "Arrange\nBy", "Arrange By", Menu::ArrangeBy).at(2, 2),
                 Item::big("reverseSort", "Reverse\nSort", "view.reverseSort", no()).at(2, 3),
+                Item::big("addColumns", "Add\nColumns", "ui.dialog", json!({"name": "showColumns"})).key("view.addColumns").at(2, 4),
             ],
         ),
         g("Search", vec![Item::big_menu("recentSearches", "recentSearches", "Recent\nSearches", "Recent Searches", Menu::RecentSearches).at(2, 4)]),
@@ -2147,7 +2154,7 @@ pub(crate) fn menu_contents(ui: &mut Ui, app: &mut MailApp, menu: Menu) {
             ui.separator();
             let one = app.session.prefs.one_line;
             mi_check(ui, app, "Single Line", one, "view.oneLine", json!({"value": !one}));
-            // Outlook's Single view: a heading for each column (#344).
+            // Outlook's Single view: a heading for each column, chosen with Add Columns (#344).
             let columns = app.session.prefs.columns.enabled;
             mi_check(ui, app, "Columns", columns, "view.columns", json!({"enabled": !columns}));
         }
