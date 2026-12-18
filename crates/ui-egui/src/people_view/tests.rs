@@ -443,15 +443,27 @@ fn the_card_says_when_a_contact_is_the_agents() {
     }
 }
 
-/// #2895: a contact's phone row calls the number as it is stored, and a row with too few digits
-/// to call is no link.
+/// #2895: a contact's phone row calls the number as it is stored, and a row that is no plain
+/// number is no link.
 #[test]
 fn a_phone_row_calls_the_stored_number() {
-    use mailcraft_model::signature::tel;
-    assert_eq!(tel("(555) 555-0123").as_deref(), Some("tel:5555550123"));
-    assert_eq!(tel(" +44 (0)20 7946 0018 ").as_deref(), Some("tel:+442079460018"));
-    assert_eq!(tel("911").as_deref(), Some("tel:911"));
-    for none in ["", "ask at the desk", "12", "x"] {
-        assert_eq!(tel(none), None, "{none:?}");
+    assert_eq!(call_target("(555) 555-0123").as_deref(), Some("tel:5555550123"));
+    assert_eq!(call_target(" +44 (0)20 7946 0018 ").as_deref(), Some("tel:+442079460018"));
+    assert_eq!(call_target("555.555.0123").as_deref(), Some("tel:5555550123"));
+    assert_eq!(call_target("911").as_deref(), Some("tel:911"));
+    // An extension, other words or digits of another script: calling the digits alone would
+    // call another number than the row shows.
+    for none in [
+        "",
+        "ask at the desk",
+        "12",
+        "x",
+        "(555) 555-0123 ext 4567",
+        "555-555-0123 x12",
+        "555-555-0123;ext=12",
+        "\u{660}\u{662}\u{660} 7946 0018",
+        "555-0123 (home)",
+    ] {
+        assert_eq!(call_target(none), None, "{none:?}");
     }
 }
