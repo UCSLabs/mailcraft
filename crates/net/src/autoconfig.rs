@@ -45,22 +45,28 @@ pub(crate) struct ClientConfig {
     /// empty when it says none, or names no incoming server that is taken. (An account has one
     /// user name, the one it reads its mail with: the outgoing server's is not read for it.)
     pub(crate) username: String,
+    /// The identity provider the document names (`oAuth2`'s `issuer`, as an `https://` address)
+    /// when the incoming server taken signs in with OAuth 2.0 (`authentication` `OAuth2`); empty
+    /// otherwise. Only ever offered to the owner: nothing signs in by itself because of it.
+    pub(crate) oauth_issuer: String,
 }
 
 /// The document isn't one this reads.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Malformed;
 
-/// Fetch the document at `url` and read it. `Ok(None)` when there is none there (any status
-/// but 200), or what is there is no document with a server in it. Connecting may take
-/// `patience`, and so may the answer ([`PATIENCE`], or what is left of the search's time).
-pub(crate) fn fetch(url: &str, patience: Duration) -> Result<Option<ClientConfig>, NetError> {
+/// Fetch the document at `url` and read it for the mail of `domain`. `Ok(None)` when there is
+/// none there (any status but 200), or what is there is no document with a server in it.
+/// Connecting may take `patience`, and so may the handshake and the answer ([`PATIENCE`], or
+/// what is left of the search's time). The host is one the domain's name led to, not one the
+/// owner chose: it is asked only at addresses of the public internet.
+pub(crate) fn fetch(url: &str, domain: &str, patience: Duration) -> Result<Option<ClientConfig>, NetError> {
     let url = Url::parse(url)?;
-    let answer = http::get(&url, &[("Accept", "application/xml, text/xml")], patience)?;
+    let answer = http::get_public(&url, &[("Accept", "application/xml, text/xml")], patience)?;
     if answer.status != 200 {
         return Ok(None);
     }
-    Ok(read(&answer.body).ok().flatten())
+    Ok(read(&answer.body, domain).ok().flatten())
 }
 
 /// The kind of element the reader is in, as far as it cares.
@@ -74,6 +80,11 @@ enum Tag {
     Port,
     SocketType,
     Username,
+    /// `authentication` of a server: how it signs in (`password-cleartext`, `OAuth2`).
+    Authentication,
+    /// `clientConfig/oAuth2`, and its `issuer`.
+    OAuth2,
+    OAuthIssuer,
     Other,
 }
 
@@ -84,12 +95,16 @@ struct Listed {
     port: String,
     socket_type: String,
     username: String,
+    /// It lists `OAuth2` among the ways it signs in.
+    oauth2: bool,
 }
 
 impl Listed {
-    /// The server, when it is a host at an encrypted port.
-    fn server(&self, usual: (u16, u16)) -> Option<Server> {
-        let host = domain_name(&self.hostname)?;
+    /// The server, when it is a host at an encrypted port. A host may be written with the
+    /// placeholder for the domain of the address (`imap.%EMAILDOMAIN%`, as the ISP database
+    /// writes some): `domain`, which is known and checked, stands in for it.
+    fn server(&self, usual: (u16, u16), domain: &str) -> Option<Server> {
+        let host = domain_name(&self.hostname.replace("%EMAILDOMAIN%", domain))?;
         let security = match self.socket_type.trim().to_ascii_uppercase().as_str() {
             "SSL" => Security::Tls,
             "STARTTLS" => Security::StartTls,
@@ -119,6 +134,8 @@ struct Walk {
     server: Option<(Listed, bool)>,
     incoming: Vec<Listed>,
     outgoing: Vec<Listed>,
+    /// The text of `oAuth2`'s `issuer`.
+    issuer: String,
 }
 
 impl Walk {
@@ -136,13 +153,17 @@ impl Walk {
             ([.., Tag::Server(_)], "port") => Tag::Port,
             ([.., Tag::Server(_)], "socketType") => Tag::SocketType,
             ([.., Tag::Server(_)], "username") => Tag::Username,
+            ([.., Tag::Server(_)], "authentication") => Tag::Authentication,
+            ([Tag::ClientConfig], "oAuth2") => Tag::OAuth2,
+            ([Tag::ClientConfig, Tag::OAuth2], "issuer") => Tag::OAuthIssuer,
             _ => Tag::Other,
         };
         if let Tag::Server(incoming) = tag {
             self.server = Some((Listed::default(), incoming));
         }
         self.stack.push(tag);
-        if matches!(tag, Tag::Hostname | Tag::Port | Tag::SocketType | Tag::Username) && self.field.is_none() {
+        if matches!(tag, Tag::Hostname | Tag::Port | Tag::SocketType | Tag::Username | Tag::Authentication | Tag::OAuthIssuer) && self.field.is_none()
+        {
             self.field = Some((String::new(), self.stack.len()));
             self.spoiled = false;
         }
@@ -155,6 +176,14 @@ impl Walk {
         if self.field.as_ref().is_some_and(|(_, at)| *at == depth) {
             let text = self.field.take().map(|(text, _)| text).unwrap_or_default();
             let text = if self.spoiled { String::new() } else { text.trim().to_string() };
+            if tag == Tag::OAuthIssuer && self.issuer.is_empty() {
+                self.issuer = text.clone();
+            }
+            if tag == Tag::Authentication
+                && let Some((server, _)) = &mut self.server
+            {
+                server.oauth2 |= text.eq_ignore_ascii_case("OAuth2");
+            }
             // (The first of a field is the one taken.)
             if let Some((server, _)) = &mut self.server {
                 let field = match tag {
@@ -202,18 +231,20 @@ fn kind_of(element: &BytesStart<'_>) -> String {
 
 /// The best of the servers listed: implicit TLS over STARTTLS, else the first listed; one
 /// without encryption or without a host is passed over.
-fn best(listed: &[Listed], usual: (u16, u16)) -> Option<(Server, &Listed)> {
-    let servers: Vec<(Server, &Listed)> = listed.iter().filter_map(|listed| listed.server(usual).map(|server| (server, listed))).collect();
+fn best<'a>(listed: &'a [Listed], usual: (u16, u16), domain: &str) -> Option<(Server, &'a Listed)> {
+    let servers: Vec<(Server, &Listed)> = listed.iter().filter_map(|listed| listed.server(usual, domain).map(|server| (server, listed))).collect();
     servers.iter().find(|(server, _)| server.security == Security::Tls).or_else(|| servers.first()).cloned()
 }
 
-/// The servers in the document `xml`. `Ok(None)` when it names no server that can be used.
-pub(crate) fn read(xml: &[u8]) -> Result<Option<ClientConfig>, Malformed> {
+/// The servers in the document `xml`, read for the mail of `domain`. `Ok(None)` when it names
+/// no server that can be used.
+pub(crate) fn read(xml: &[u8], domain: &str) -> Result<Option<ClientConfig>, Malformed> {
     let xml = String::from_utf8_lossy(xml);
     let mut reader = Reader::from_str(&xml);
     let config = reader.config_mut();
     (config.check_end_names, config.allow_unmatched_ends, config.expand_empty_elements) = (true, false, false);
-    let mut walk = Walk { stack: Vec::new(), field: None, spoiled: false, server: None, incoming: Vec::new(), outgoing: Vec::new() };
+    let mut walk =
+        Walk { stack: Vec::new(), field: None, spoiled: false, server: None, incoming: Vec::new(), outgoing: Vec::new(), issuer: String::new() };
     // Every event takes at least a byte of the document, which bounds the loop.
     for _ in 0..=xml.len() {
         match reader.read_event().map_err(|_| Malformed)? {
@@ -235,14 +266,40 @@ pub(crate) fn read(xml: &[u8]) -> Result<Option<ClientConfig>, Malformed> {
     if !walk.stack.is_empty() {
         return Err(Malformed);
     }
-    let incoming = best(&walk.incoming, (993, 143));
-    let outgoing = best(&walk.outgoing, (465, 587));
+    let incoming = best(&walk.incoming, (993, 143), domain);
+    let outgoing = best(&walk.outgoing, (465, 587), domain);
     if incoming.is_none() && outgoing.is_none() {
         return Ok(None);
     }
     // The user name is the incoming server's, and goes with it alone.
     let username = incoming.as_ref().map(|(_, listed)| listed.username.clone()).unwrap_or_default();
-    Ok(Some(ClientConfig { incoming: incoming.map(|(server, _)| server), outgoing: outgoing.map(|(server, _)| server), username }))
+    // The identity provider, for an incoming server that signs in with it, as an address.
+    let oauth2 = incoming.as_ref().is_some_and(|(_, listed)| listed.oauth2);
+    let oauth_issuer = if oauth2 { issuer_address(&walk.issuer) } else { String::new() };
+    Ok(Some(ClientConfig { incoming: incoming.map(|(server, _)| server), outgoing: outgoing.map(|(server, _)| server), username, oauth_issuer }))
+}
+
+/// `issuer` as an identity provider's address: as written when it is an `https://` one, a bare
+/// host name made one; empty when it is neither, or isn't one that can be used.
+fn issuer_address(issuer: &str) -> String {
+    let issuer = issuer.trim();
+    let address = if issuer.contains("://") {
+        issuer.to_string()
+    } else {
+        match domain_name(issuer) {
+            Some(host) => format!("https://{host}"),
+            None => return String::new(),
+        }
+    };
+    let usable = address.starts_with("https://") && !address.contains(['?', '#']) && mailcraft_model::oauth::endpoint(&address).is_ok();
+    if usable { address } else { String::new() }
+}
+
+/// For the fuzz target (`fuzz/fuzz_targets/autoconfig.rs`): the servers and the user name
+/// [`read`] takes from a document for the mail of `domain`, or nothing.
+#[doc(hidden)]
+pub fn read_for_fuzzing(xml: &[u8], domain: &str) -> Option<(Option<Server>, Option<Server>, String)> {
+    read(xml, domain).ok().flatten().map(|config| (config.incoming, config.outgoing, config.username))
 }
 
 #[cfg(test)]

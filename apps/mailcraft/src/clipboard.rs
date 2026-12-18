@@ -3,7 +3,9 @@
 //! The system's clipboard with HTML on it, for the body of a message being written
 //! ([`mailcraft_ui_egui::Services::clipboard`]): a copy puts the selection there as HTML of the
 //! set and as text, and a paste takes HTML when the clipboard has some (the engine reduces it to
-//! the set: nothing in it runs or is fetched). egui's own clipboard carries text only. Paste in a
+//! the set: nothing in it runs or is fetched; the one exception is a GIF picked in Windows' emoji
+//! panel, which the clipboard names by its web address and a paste downloads, `download_picture`).
+//! egui's own clipboard carries text only. Paste in a
 //! text's menu, for which no key press has the system hand over its text, reads the text here.
 //!
 //! Through `arboard`, which egui's window layer already uses: the Windows clipboard ("HTML
@@ -34,6 +36,11 @@ use crate::clipboard_mime::{HTML_MIMES, IMAGE_MIMES, MAX_HTML_BYTES, MAX_PICTURE
 
 /// The most HTML one paste takes, in bytes (the engine's own limit).
 const MAX_HTML: usize = 4 << 20;
+
+/// How long the download of the GIF a clipboard names by its web address goes on, on a thread of
+/// its own while the window runs: a picture of a few megabytes takes a moment, a server that
+/// doesn't answer is let go of (the still frame stays).
+const PASTE_PATIENCE: std::time::Duration = std::time::Duration::from_secs(5);
 
 /// The system's clipboard. `display` is the window's `wl_display` when it runs under Wayland.
 pub fn board(display: Option<std::ptr::NonNull<std::ffi::c_void>>) -> Option<Box<dyn RichClipboard>> {
@@ -152,6 +159,22 @@ impl RichClipboard for Board {
         r
     }
 
+    fn put_image(&self, bytes: &[u8]) -> Result<(), String> {
+        // Decoded only by the reading pane's guarded decoder: what is on a message is hostile.
+        let (width, height, pixels) = mailcraft_ui_egui::picture_rgba(bytes).ok_or("the picture can't be copied")?;
+        let data = arboard::ImageData { width, height, bytes: std::borrow::Cow::Owned(pixels) };
+        let r = self.with(|b| b.set_image(data));
+        // HTML kept beside an earlier text no longer belongs to what the clipboard holds.
+        #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+        if r.is_ok() {
+            self.fallback_html.clear();
+        }
+        if let Err(e) = &r {
+            log::warn!("the clipboard took no picture: {e}");
+        }
+        r
+    }
+
     fn html(&self) -> Option<String> {
         #[cfg(any(target_os = "linux", target_os = "freebsd"))]
         if let Some(wayland) = &self.wayland {
@@ -210,6 +233,12 @@ impl RichClipboard for Board {
         png(image.width, image.height, &image.bytes)
     }
 
+    /// Windows only: its emoji panel is the one place a GIF comes on the clipboard as its web
+    /// address beside a still frame (`mailcraft_ui_egui` `web_gif`). Elsewhere nothing is downloaded.
+    fn picture_downloader(&self) -> Option<mailcraft_ui_egui::PictureDownloader> {
+        cfg!(windows).then(|| std::sync::Arc::new(download_gif) as mailcraft_ui_egui::PictureDownloader)
+    }
+
     fn has_image(&self) -> bool {
         // Winit says from the types on offer, without a read; when it can't, read as before.
         #[cfg(any(target_os = "linux", target_os = "freebsd"))]
@@ -220,6 +249,33 @@ impl RichClipboard for Board {
         }
         self.image().is_some()
     }
+}
+
+/// The GIF at `url`, which the person picked in the emoji panel and pasted: on a thread of its own,
+/// given [`PASTE_PATIENCE`] and no more, and let go of when that goes by.
+fn download_gif(url: &str) -> Option<Vec<u8>> {
+    use mailcraft_net::pictures::{Cancel, fetch_secure_cancellable};
+    use std::sync::mpsc::{RecvTimeoutError, channel};
+    let cancel = Cancel::new();
+    let (finished, finish) = channel::<()>();
+    let timer = std::thread::Builder::new()
+        .spawn({
+            let cancel = cancel.clone();
+            move || {
+                if finish.recv_timeout(PASTE_PATIENCE) == Err(RecvTimeoutError::Timeout) {
+                    cancel.cancel();
+                }
+            }
+        })
+        // No timer, no download: a fetch nothing could stop would hold on for the default 30 s.
+        .map_err(|e| log::debug!("the GIF on the clipboard was not downloaded: no timer to stop it: {e}"))
+        .ok()?;
+    // Secure addresses alone, a redirect to `http://` included: what is asked for is never sent in the clear.
+    let got = fetch_secure_cancellable(url, &cancel);
+    // Dropping the sender wakes the timer, which then has nothing to cancel.
+    drop(finished);
+    let _ = timer.join();
+    got.map_err(|e| log::debug!("the GIF on the clipboard was not downloaded: {e}")).ok()
 }
 
 #[cfg(any(target_os = "linux", target_os = "freebsd"))]

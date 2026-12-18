@@ -54,6 +54,12 @@ enum Ran {
 /// running behind the window's back).
 #[cfg(unix)]
 fn output(program: &str, args: &[&str]) -> Ran {
+    output_by(program, args, Instant::now() + WAIT)
+}
+
+/// `output`, stopped at `deadline` (calls one after another share one).
+#[cfg(unix)]
+fn output_by(program: &str, args: &[&str], deadline: Instant) -> Ran {
     use std::io::Read;
     let Ok(mut child) = Command::new(program).args(args).env("LC_ALL", "C").stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn()
     else {
@@ -79,7 +85,6 @@ fn output(program: &str, args: &[&str]) -> Ran {
         }
         None => None,
     };
-    let deadline = Instant::now() + WAIT;
     let status = loop {
         match child.try_wait() {
             Ok(Some(status)) => break status,
@@ -97,8 +102,8 @@ fn output(program: &str, args: &[&str]) -> Ran {
 
 /// The standard output of `program args` when it ended well.
 #[cfg(unix)]
-fn answer(program: &str, args: &[&str]) -> Option<String> {
-    match output(program, args) {
+fn answer(program: &str, args: &[&str], deadline: Instant) -> Option<String> {
+    match output_by(program, args, deadline) {
         Ran::Done(text) => Some(text),
         Ran::Failed | Ran::TimedOut => None,
     }
@@ -107,9 +112,11 @@ fn answer(program: &str, args: &[&str]) -> Option<String> {
 /// The printers CUPS knows, the default first, each with its description where it has one.
 #[cfg(unix)]
 fn printers() -> Vec<Printer> {
-    let Some(names) = answer("lpstat", &["-e"]) else { return Vec::new() };
-    let default = answer("lpstat", &["-d"]).and_then(|d| parse_default(&d));
-    let described = answer("lpstat", &["-l", "-p"]).map(|d| parse_descriptions(&d)).unwrap_or_default();
+    // One deadline for the three calls: a cupsd that hangs costs [`WAIT`] once, not three times.
+    let deadline = Instant::now() + WAIT;
+    let Some(names) = answer("lpstat", &["-e"], deadline) else { return Vec::new() };
+    let default = answer("lpstat", &["-d"], deadline).and_then(|d| parse_default(&d));
+    let described = answer("lpstat", &["-l", "-p"], deadline).map(|d| parse_descriptions(&d)).unwrap_or_default();
     parse_printers(&names, default.as_deref(), &described)
 }
 
@@ -187,9 +194,11 @@ fn submit(opened: &crate::opened_files::Opened, job: Job) -> Result<(), PrintErr
     if job.pages.as_deref().is_some_and(|p| !valid_range(p)) {
         return Err(PrintError::Pages);
     }
-    let path = opened
-        .write(&format!("{}.pdf", if job.title.trim().is_empty() { "message" } else { job.title.as_str() }), &job.pdf)
-        .map_err(PrintError::File)?;
+    let path = opened.write(&format!("{}.pdf", if job.title.trim().is_empty() { "message" } else { job.title.as_str() }), &job.pdf).map_err(|e| {
+        // What the file writer says is about an attachment, in English: the dialog says it its own way.
+        log::warn!("couldn't write a print to its file: {e}");
+        PrintError::File(String::new())
+    })?;
     let path = path.to_str().ok_or_else(|| PrintError::File(String::new()))?.to_string();
     let args = lp_args(&job, &path);
     let refs: Vec<&str> = args.iter().map(String::as_str).collect();

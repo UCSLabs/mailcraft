@@ -33,14 +33,17 @@ const MAX_FINGERPRINT: usize = 256;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum KeySource {
-    /// From a Digitally signed message that arrived (#30 R9): learnt, nothing the owner did.
-    #[default]
-    Collected,
     /// Imported by the owner from a file (`keys.import`).
     Imported,
     /// One of several keys that arrived for an address, which the owner said to use (#30 part 7):
     /// by their word in the window, never a command's.
     Chosen,
+    /// From a Digitally signed message that arrived (#30 R9): learnt, nothing the owner did. Also
+    /// what a source a later build names is read as: kept, and trusted least (#2422; last, as
+    /// serde wants it).
+    #[default]
+    #[serde(other)]
+    Collected,
 }
 
 impl KeySource {
@@ -169,8 +172,9 @@ impl PublicKeys {
     /// caller has merged with the kept one so that a revocation is never lost: the bytes given
     /// stand), an imported one stays imported and becomes so when `key` is, and whether the
     /// owner marked it Verified stays as it was. A new key is never Verified, whatever `key`
-    /// says. Whether anything changed. A key too large, of no fingerprint, or for an empty or
-    /// overlong address isn't kept.
+    /// says. A key chosen for the address and format is one among the others again once another
+    /// of that format is imported (#2422). Whether anything changed. A key too large, of no
+    /// fingerprint, or for an empty or overlong address isn't kept.
     pub fn add(&mut self, address: &str, key: PublicKey) -> bool {
         self.insert(address, key, false)
     }
@@ -202,6 +206,7 @@ impl PublicKeys {
         } else {
             keys.push(key);
         }
+        end_overruled_choices(keys);
         keys.sort_by_key(|k| std::cmp::Reverse(k.seen));
         make_room(keys);
         let changed = *keys != before;
@@ -259,7 +264,8 @@ impl PublicKeys {
     }
 
     /// Mark the OpenPGP key `fingerprint` kept for `address` Verified, or not (#30 R6): for the
-    /// owner's own word in the window only. Whether it changed; never for an S/MIME key.
+    /// owner's own word in the window only: another key of the address chosen before is one among
+    /// the others again (#2422). Whether it changed; never for an S/MIME key.
     pub fn set_verified(&mut self, address: &str, fingerprint: &str, verified: bool) -> bool {
         let Some(key) = self.keys.get_mut(&key_of(address)).and_then(|keys| keys.iter_mut().find(|k| k.fingerprint == fingerprint)) else {
             return false;
@@ -268,6 +274,9 @@ impl PublicKeys {
             return false;
         }
         key.verified = verified;
+        if let Some(keys) = self.keys.get_mut(&key_of(address)) {
+            end_overruled_choices(keys);
+        }
         self.revision = fresh_revision();
         true
     }
@@ -303,31 +312,44 @@ impl PublicKeys {
     /// it came from as `from` has it, and Verified only when both say so.
     pub fn put_back(&mut self, from: &PublicKeys, names: &[KeyName]) {
         let mut changed = false;
-        for (address, format, fingerprint) in names {
-            let target = from.of(address).iter().find(|k| k.is(*format, fingerprint));
-            let current = self.keys.get_mut(address).and_then(|keys| keys.iter_mut().find(|k| k.is(*format, fingerprint)));
-            match (target, current) {
-                (Some(t), Some(c)) => {
-                    let verified = c.verified && t.verified;
-                    if c.source != t.source || c.verified != verified {
-                        c.source = t.source;
-                        c.verified = verified;
-                        changed = true;
-                    }
+        // Keys that go first, then those that change, then those that come back: one coming back
+        // never meets a key that is going (an imported one would end its choice again, and the
+        // cap evict it: CodeRabbit on #2453).
+        for pass in 0..3u8 {
+            for (address, format, fingerprint) in names {
+                let target = from.of(address).iter().find(|k| k.is(*format, fingerprint));
+                let current = self.keys.get_mut(address).and_then(|keys| keys.iter_mut().find(|k| k.is(*format, fingerprint)));
+                let step = match (&target, &current) {
+                    (None, Some(_)) => 0,
+                    (Some(_), Some(_)) => 1,
+                    _ => 2,
+                };
+                if step != pass {
+                    continue;
                 }
-                (Some(t), None) => {
-                    changed |= self.insert(address, PublicKey { verified: false, ..t.clone() }, false);
-                }
-                (None, Some(_)) => {
-                    if let Some(keys) = self.keys.get_mut(address) {
-                        keys.retain(|k| !k.is(*format, fingerprint));
-                        if keys.is_empty() {
-                            self.keys.remove(address);
+                match (target, current) {
+                    (Some(t), Some(c)) => {
+                        let verified = c.verified && t.verified;
+                        if c.source != t.source || c.verified != verified {
+                            c.source = t.source;
+                            c.verified = verified;
+                            changed = true;
                         }
                     }
-                    changed = true;
+                    (Some(t), None) => {
+                        changed |= self.insert(address, PublicKey { verified: false, ..t.clone() }, false);
+                    }
+                    (None, Some(_)) => {
+                        if let Some(keys) = self.keys.get_mut(address) {
+                            keys.retain(|k| !k.is(*format, fingerprint));
+                            if keys.is_empty() {
+                                self.keys.remove(address);
+                            }
+                        }
+                        changed = true;
+                    }
+                    (None, None) => {}
                 }
-                (None, None) => {}
             }
         }
         // At most one key chosen for an address and form, and the latest choice stands: one put back
@@ -373,6 +395,20 @@ impl PublicKeys {
                 }
                 None => break,
             }
+        }
+    }
+}
+
+/// A key chosen for an address and format (#30 part 7) is one among the others again once
+/// another of that format is imported or marked Verified: a choice is only ever made when the
+/// owner has vouched for none, and the key they vouched for since is the one to use, whichever
+/// was seen last (#2422). `choose` and `put_back` keep the same rule.
+fn end_overruled_choices(keys: &mut [PublicKey]) {
+    let vouched: Vec<(SignatureFormat, String)> =
+        keys.iter().filter(|k| k.verified || k.source == KeySource::Imported).map(|k| (k.format, k.fingerprint.clone())).collect();
+    for k in keys.iter_mut().filter(|k| k.source == KeySource::Chosen) {
+        if vouched.iter().any(|(format, fingerprint)| *format == k.format && *fingerprint != k.fingerprint) {
+            k.source = KeySource::Collected;
         }
     }
 }

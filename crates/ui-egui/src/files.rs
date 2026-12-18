@@ -112,6 +112,8 @@ fn export_name(app: &MailApp, id: &str, params: &Value) -> Option<String> {
             // Only the file's own name, cleaned: a message can name its attachment anything.
             mailcraft_engine::opening::save_name(&s.mailbox.message(id)?.attachments.get(index)?.name)
         }
+        // A picture of the message, or the bytes the window holds of one (its name only from its bytes).
+        "mail.savePicture" => mailcraft_engine::cmd::mail::save_picture::suggested_name(s, params)?,
         _ => return None,
     })
 }

@@ -175,10 +175,18 @@ impl Session {
     /// from its server is refused (its preview is all that is here, and printing that would leave
     /// the rest out unsaid). One with no server record has nothing to fetch, and prints what is
     /// here.
+    ///
+    /// An Encrypted message is refused, opened or not (#2423): what is stored is only its
+    /// envelope, and what it opens to is held in memory only (`crate::decrypt`), never written
+    /// out, which a print or a PDF would do.
     pub fn print_ids(&self, ids: &[Id]) -> Result<Vec<Id>, CmdError> {
         let ids = self.print_targets(ids)?;
         if ids.iter().filter_map(|id| self.mailbox.message(*id)).any(|m| m.unfetched && m.server.is_some()) {
             return Err(fail(NOT_HERE));
+        }
+        if let Some(m) = ids.iter().filter_map(|id| self.mailbox.message(*id)).find(|m| self.stored_encrypted(m)) {
+            let subject = m.subject.clone();
+            return Err(failed!("“{subject}” is Encrypted: what it says is held in memory only, so it isn't printed or saved as a PDF", subject));
         }
         Ok(ids)
     }
@@ -199,8 +207,9 @@ impl Session {
             What::Messages => Ok(Vec::new()),
             What::Calendar { from, to, style } => {
                 // A month in view prints that month: its grid's days of the months either side are
-                // shaded in it, not printed as months of their own.
-                let (view_from, view_to) = if self.view.calendar == crate::CalView::Month {
+                // shaded in it, not printed as months of their own. Chosen weeks print those weeks
+                // (#2431), each month they touch with its days outside them shaded.
+                let (view_from, view_to) = if self.view.calendar == crate::CalView::Month && self.view.selected_weeks().is_none() {
                     (self.view.date.start_of_month(), self.view.date.end_of_month())
                 } else {
                     crate::cmd::view::calendar_range(self)
@@ -309,6 +318,8 @@ impl Session {
 /// The bundled faces with those of `groups` behind them, read and checked once and kept while the
 /// files are the same.
 fn fonts_for(groups: Vec<Vec<std::path::PathBuf>>) -> Result<mailcraft_print::Fonts, CmdError> {
+    // lean: the last fonts stay until quit (the system's fallback faces can be tens of MB); drop
+    // them when the Print dialog closes if that ever matters.
     static KEPT: Mutex<Option<(Vec<Vec<std::path::PathBuf>>, mailcraft_print::Fonts)>> = Mutex::new(None);
     if let Ok(kept) = KEPT.lock()
         && let Some((known, fonts)) = kept.as_ref()
@@ -469,8 +480,12 @@ fn leave_out(doc: &mut Doc, gone: &std::collections::HashSet<String>, note: &str
 }
 
 /// `blocks` without the pictures at the addresses `gone`, inside tables too.
-fn without_pictures(blocks: &mut Vec<mailcraft_html::Block>, gone: &std::collections::HashSet<String>) {
+pub(crate) fn without_pictures(blocks: &mut Vec<mailcraft_html::Block>, gone: &std::collections::HashSet<String>) {
     blocks.retain(|b| !matches!(&b.kind, BlockKind::Image { src, .. } if gone.contains(src.trim())));
+    // What is first in its container isn't beside anything (the html crate's rule).
+    if let Some(first) = blocks.first_mut() {
+        first.beside = false;
+    }
     for b in blocks {
         if let BlockKind::Table(table) = &mut b.kind {
             for cell in table.rows.iter_mut().flat_map(|r| r.cells.iter_mut()) {

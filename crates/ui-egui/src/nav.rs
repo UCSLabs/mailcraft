@@ -351,6 +351,12 @@ fn list_under(tree: &HashMap<Option<Id>, Vec<&Folder>>, folded: &[Id], parent: O
     }
 }
 
+/// A folder's name is bold while it is selected or holds unread mail, and regular otherwise
+/// (#2199). A total in brackets (Drafts, Outbox, Junk Email) doesn't make it bold.
+pub(crate) fn name_font(count: Count, selected: bool) -> egui::FontId {
+    if selected || matches!(count, Count::Unread(n) if n > 0) { bold(NAME_SIZE) } else { regular(NAME_SIZE) }
+}
+
 /// What a folder shows beside its name.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Count {
@@ -748,7 +754,7 @@ fn folder_row(app: &mut MailApp, ui: &mut Ui, f: &Folder, depth: usize, has_chil
     }
     let y = r.center().y;
     let name_end = count_pill(ui, &t, r, count, selected);
-    let font = if selected { bold(NAME_SIZE) } else { regular(NAME_SIZE) };
+    let font = name_font(count, selected);
     paint_clipped(
         ui.painter(),
         pos2(x + NAME_LEFT, y),
@@ -978,7 +984,7 @@ fn gmail_row(app: &mut MailApp, ui: &mut Ui, inbox: Id, depth: usize, category: 
         name_end = pill.min.x - 6.0;
     }
     let name = gmail_name(category);
-    let font = if selected { bold(NAME_SIZE) } else { regular(NAME_SIZE) };
+    let font = name_font(Count::Unread(unread), selected);
     paint_clipped(
         ui.painter(),
         pos2(x + NAME_LEFT, y),
@@ -1020,7 +1026,7 @@ fn unified_row(app: &mut MailApp, ui: &mut Ui, kind: FolderKind, count: Count, s
     let x = r.min.x;
     let name_end = count_pill(ui, &t, r, count, selected);
     let name = unified_name(kind);
-    let font = if selected { bold(NAME_SIZE) } else { regular(NAME_SIZE) };
+    let font = name_font(count, selected);
     let ink = if selected { t.accent_soft_text } else { t.text };
     paint_clipped(ui.painter(), pos2(x + NAME_LEFT, r.center().y), (name_end - x - NAME_LEFT).max(0.0), name, font, ink);
     let said = match count {
@@ -1201,6 +1207,7 @@ pub fn folder_pane_strip(app: &mut MailApp, ui: &mut Ui) {
 /// The folder pane: favourites, then every account's folders.
 pub fn folder_pane(app: &mut MailApp, ui: &mut Ui) {
     let t = Tokens::get(ui.ctx());
+    crate::mail_view::restore_pane_width(ui, "folders", app.ui.folder_pane_width);
     let panel = egui::Panel::left("folders")
         .default_size(app.ui.folder_pane_width)
         .size_range(160.0..=420.0)
@@ -1376,7 +1383,7 @@ pub fn folder_pane(app: &mut MailApp, ui: &mut Ui) {
         });
         drag_ghost(app, ui);
     });
-    app.ui.folder_pane_width = shown.response.rect.width();
+    crate::mail_view::keep_pane_width(ui, "folders", &mut app.ui.folder_pane_width, shown.response.rect.width());
 }
 
 /// What the window calls a folder: in English always its own name; in another interface language,

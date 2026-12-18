@@ -186,8 +186,10 @@ pub fn message(m: &Value) -> Option<GraphMessage> {
     let sent = json::number(m.get("sd")).map_or(arrived, |ms| i64::try_from(ms / 1000).unwrap_or(arrived));
     let server = ServerMessage {
         id,
+        // A folder of another mailbox keeps its qualified id: the run's mail-folder set sorts
+        // the message out of this mailbox's pages instead of the read failing.
         folder: json::item_id(m.get("l"))?,
-        read: !has('u'),
+        read: Some(!has('u')),
         answered: has('r'),
         forwarded: has('w'),
         flag: if has('f') { FlagStatus::Flagged } else { FlagStatus::None },
@@ -215,7 +217,9 @@ pub fn message(m: &Value) -> Option<GraphMessage> {
         preview: json::line(m.get("fr")),
         has_attachments: Some(has('a')),
         draft: Some(has('d')),
+        delivery_receipt: None,
         cut,
         categories_cut,
+        sealed_listing: Default::default(),
     })
 }

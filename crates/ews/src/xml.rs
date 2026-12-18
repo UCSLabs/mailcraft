@@ -51,6 +51,11 @@ pub const MAX_BODY_TEXT: usize = 512 * 1024;
 /// has, which grows with the folder (a compressed list of the items it has told of): a large
 /// folder's runs to some tens of kilobytes.
 pub const MAX_SYNC_STATE: usize = 1024 * 1024;
+/// Longest text kept of the `Message` of an automatic reply, inside an `InternalReply` or an
+/// `ExternalReply` ([MS-OXWOOF]; bytes): its HTML, with room over the 128 000 bytes the schema
+/// advises, so that the reader that caps it can tell. Any other element named `Message` (an item
+/// of the types' namespace) has [`MAX_TEXT`].
+pub const MAX_MESSAGE_TEXT: usize = 256 * 1024;
 /// Longest text kept of a `Value` inside a `DictionaryValue` (bytes, counted as it reads once its
 /// references are resolved, like any text): a user configuration's entry, among them the HTML
 /// signature of Outlook on the web. That reader holds it to a smaller size of its own
@@ -300,11 +305,15 @@ impl Walk {
 
     fn text(&mut self, text: &str) -> Result<(), Malformed> {
         let text = clean(text);
-        let in_dictionary = self.stack.iter().rev().nth(1).is_some_and(|parent| parent.node.name == "DictionaryValue");
+        let parent = self.stack.iter().rev().nth(1).map(|parent| parent.node.name.as_str());
+        let in_dictionary = parent == Some("DictionaryValue");
+        let in_reply = matches!(parent, Some("InternalReply" | "ExternalReply"));
         let Some(open) = self.stack.last_mut() else { return Ok(()) };
         let cap = match open.node.name.as_str() {
             "MimeContent" => MAX_MIME_TEXT,
             "SyncState" => MAX_SYNC_STATE,
+            // (An automatic reply's HTML, [MS-OXWOOF]: the schema advises 128 000 bytes at most.)
+            "Message" if in_reply => MAX_MESSAGE_TEXT,
             "Value" if in_dictionary => MAX_DICTIONARY_TEXT,
             "Body" | "TextBody" => MAX_BODY_TEXT,
             _ => MAX_TEXT,

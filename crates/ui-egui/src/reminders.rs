@@ -113,18 +113,20 @@ fn lock(shared: &Mutex<Shared>) -> std::sync::MutexGuard<'_, Shared> {
 }
 
 /// What a reminder is known by: its event and the occurrence it is for. An event a server keeps
-/// is known by what the server calls it (or its UID), so that a read that gives it a new id here
-/// does not bring a dismissed reminder back.
+/// is known by its account and UID (or, without one, what the server calls it), so that a read
+/// that gives it a new id here, or a move to another calendar, does not bring a dismissed
+/// reminder back. One kept only here is known by its id: an invitation's UID is its sender's to
+/// choose, and two invitations could share one (#2432).
 pub(crate) fn key(app: &MailApp, event: u64, occurrence: &str) -> String {
     let identity = app.session.mailbox.event(event).map_or_else(
         || format!("id:{event}"),
         |e| {
-            if !e.uid.trim().is_empty() {
-                format!("uid:{}:{}:{}", e.origin.account, e.calendar, e.uid)
-            } else if !e.origin.id.trim().is_empty() {
-                format!("remote:{}:{}", e.origin.account, e.origin.id)
-            } else {
+            if e.origin.id.trim().is_empty() {
                 format!("id:{event}")
+            } else if !e.uid.trim().is_empty() {
+                format!("uid:{}:{}", e.origin.account, e.uid)
+            } else {
+                format!("remote:{}:{}", e.origin.account, e.origin.id)
             }
         },
     );
@@ -501,10 +503,14 @@ fn paint(ui: &mut egui::Ui, class: egui::ViewportClass, shared: &Mutex<Shared>) 
                 // Dismiss is as wide as its word needs in the interface language (64 at least).
                 let font = egui::TextStyle::Button.resolve(ui.style());
                 let wide = ui.fonts_mut(|f| f.layout_no_wrap(tl!("Dismiss").to_string(), font, t.text).size().x + 16.0).max(64.0);
+                // How soon or how long ago, measured in the interface language: the title stops
+                // short of it, whatever the window's width.
+                let soon = when(r.minutes);
+                let soon_wide = ui.fonts_mut(|f| f.layout_no_wrap(soon.clone(), regular(11.5), t.text).size().x);
                 crate::theme::paint_clipped(
                     ui.painter(),
                     egui::pos2(rect.min.x + 34.0, rect.min.y + 15.0),
-                    rect.width() - wide - 66.0 - aside,
+                    title_room(rect.width(), wide, aside, soon_wide),
                     name,
                     semibold(12.5),
                     t.text,
@@ -521,7 +527,7 @@ fn paint(ui: &mut egui::Ui, class: egui::ViewportClass, shared: &Mutex<Shared>) 
                 );
                 let color = if r.minutes <= 0 { t.red } else { t.text_dim };
                 let said = egui::pos2(rect.max.x - wide - 14.0 - aside, rect.min.y + 15.0);
-                ui.painter().text(said, Align2::RIGHT_CENTER, when(r.minutes), regular(11.5), color);
+                ui.painter().text(said, Align2::RIGHT_CENTER, soon, regular(11.5), color);
                 let button = egui::Rect::from_min_size(egui::pos2(rect.max.x - wide - 6.0, rect.center().y - 12.0), vec2(wide, 24.0));
                 // The link is shown where it leads, and followed only on the click.
                 let mut pressed = false;
@@ -573,6 +579,14 @@ fn paint(ui: &mut egui::Ui, class: egui::ViewportClass, shared: &Mutex<Shared>) 
     }
 }
 
+/// How wide a reminder's title is drawn in a row `row` wide: what is left of the row after the
+/// bell before it, Dismiss (`dismiss` wide) and Join (`aside`, 0 without one) after it, and how
+/// soon or how long ago (`said` wide), with a gap of 8, so the title stops short of that text
+/// instead of running under it in a narrow window.
+pub(crate) fn title_room(row: f32, dismiss: f32, aside: f32, said: f32) -> f32 {
+    (row - dismiss - 66.0 - aside - said - 8.0).max(20.0)
+}
+
 /// A message's follow-up reminder (#948): a flag, its subject and who it is about, and Dismiss.
 /// A double click opens the message. The subject is message text, drawn as text and clipped.
 fn paint_mail_row(
@@ -596,8 +610,8 @@ fn paint_mail_row(
     let ago = when(-row.minutes);
     let ago_wide = ui.fonts_mut(|f| f.layout_no_wrap(ago.clone(), regular(11.5), t.text).size().x);
     let room = rect.width() - wide - 66.0;
-    let title_room = (room - ago_wide - 8.0).max(20.0);
-    crate::theme::paint_clipped(ui.painter(), egui::pos2(rect.min.x + 34.0, rect.min.y + 15.0), title_room, name, semibold(12.5), t.text);
+    let title = title_room(rect.width(), wide, 0.0, ago_wide);
+    crate::theme::paint_clipped(ui.painter(), egui::pos2(rect.min.x + 34.0, rect.min.y + 15.0), title, name, semibold(12.5), t.text);
     let when_text = crate::dates::medium_time(row.local, twelve);
     let what = if row.no_reply { tl!("No reply yet") } else { tl!("Follow up") };
     let detail = if row.who.is_empty() { format!("{what} · {when_text}") } else { format!("{what} · {} · {when_text}", row.who) };

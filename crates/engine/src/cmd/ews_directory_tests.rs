@@ -1,10 +1,12 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! An Exchange server account's calendars as the engine works them out and takes them in, with
-//! results made by hand.
+//! An Exchange server account's calendars and address books as the engine works them out and
+//! takes them in, with results made by hand.
 
+use mailcraft_model::Labeled;
 use mailcraft_model::Rights;
-use mailcraft_model::remote::{CalendarsDownload, EventsDownload, RemoteCalendar, RemoteEvent, RemoteEventKind};
+use mailcraft_model::contact_sync::{ContactChange, ContactChangeKind, ContactOutcome, ContactResult, ContactsUploaded, RemoteContactFolder};
+use mailcraft_model::remote::{CalendarsDownload, ContactsDownload, EventsDownload, RemoteCalendar, RemoteContact, RemoteEvent, RemoteEventKind};
 use serde_json::json;
 
 use super::*;
@@ -413,4 +415,248 @@ fn a_result_for_no_user_name_is_not_one_for_the_account_s() {
     assert!(apply_ews_directory(&mut s, &result).is_err());
     result.username = " DOMAIN\\ada ".into();
     assert!(apply_ews_directory(&mut s, &result).is_ok());
+}
+
+/// The address books ride the same run: a Send/Receive reads them and takes what waits in the
+/// queue of contact changes along; the days on screen read calendars alone.
+#[test]
+fn a_send_receive_carries_the_address_books_and_the_contact_changes() {
+    let (mut s, account) = session();
+    // The account's main contacts folder, as its server's list says it is.
+    let seed = ContactsDownload { account, email: ME.into(), complete: true, ..Default::default() };
+    apply_ews_directory(&mut s, &EwsDirectoryResult { account, email: ME.into(), url: URL.into(), contacts: vec![seed], ..Default::default() })
+        .unwrap();
+    let made = s.run("people.new", &json!({"displayName": "Grace", "email": "grace@example.org"})).unwrap();
+    let id = made["id"].as_u64().unwrap();
+    let request = ews_directory_request(&s, account, None, None, Part::Whole, false).unwrap();
+    assert!(request.contacts, "a Send/Receive reads the address books too");
+    let ops = &request.contact_changes.as_ref().expect("the new contact waits to go").ops;
+    assert_eq!(ops.len(), 1);
+    assert_eq!(ops[0].kind, ContactChangeKind::Create);
+    assert_eq!(ops[0].contact, id);
+    // The days on screen read calendars alone: nothing about the contacts rides with them.
+    let calendar = ews_directory_request(&s, account, None, None, Part::Calendar, true).unwrap();
+    assert!(!calendar.contacts && calendar.contact_changes.is_none());
+    assert!(calendar.read_at > 0, "every list the run reads says when it was read");
+    let v = s.run("sync.ewsDirectoryRequest", &json!({"account": account, "calendarOnly": true})).unwrap();
+    // (A request that reads no address books says so by leaving `contacts` out.)
+    assert!(v.get("contacts").is_none_or(|c| c == &json!(false)), "{v}");
+    assert_eq!(v["contactChanges"], json!(null));
+}
+
+/// Contacts come down through the directory the way a Microsoft account's do; a list that isn't
+/// whole removes nothing, and a whole one without a contact says the server hasn't it.
+#[test]
+fn contacts_come_down_and_a_whole_list_removes_what_the_server_dropped() {
+    let (mut s, account) = session();
+    let contact = RemoteContact {
+        id: "c-1".into(),
+        display_name: "Grace H.".into(),
+        emails: vec![Labeled::new("Home", "grace@example.org")],
+        ..Default::default()
+    };
+    let list = ContactsDownload { account, email: ME.into(), complete: true, contacts: vec![contact], ..Default::default() };
+    let answer =
+        apply_ews_directory(&mut s, &EwsDirectoryResult { account, email: ME.into(), url: URL.into(), contacts: vec![list], ..Default::default() })
+            .unwrap();
+    assert_eq!(answer["contacts"], json!(1));
+    let here = s.mailbox.contacts.values().find(|c| c.origin.id == "c-1").expect("the contact is here");
+    assert_eq!(here.emails.first().map(|e| e.value.as_str()), Some("grace@example.org"));
+    assert!(s.mailbox.contact_folders.iter().any(|f| f.account == account && f.writable), "the main folder is kept as the server has it");
+    // A list that isn't whole removes nothing.
+    let partial = ContactsDownload { account, email: ME.into(), complete: false, contacts: Vec::new(), ..Default::default() };
+    apply_ews_directory(&mut s, &EwsDirectoryResult { account, email: ME.into(), url: URL.into(), contacts: vec![partial], ..Default::default() })
+        .unwrap();
+    assert!(s.mailbox.contacts.values().any(|c| c.origin.id == "c-1"));
+    // The whole list without it: the server doesn't have it.
+    let empty = ContactsDownload { account, email: ME.into(), complete: true, contacts: Vec::new(), ..Default::default() };
+    apply_ews_directory(&mut s, &EwsDirectoryResult { account, email: ME.into(), url: URL.into(), contacts: vec![empty], ..Default::default() })
+        .unwrap();
+    assert!(!s.mailbox.contacts.values().any(|c| c.origin.id == "c-1"));
+}
+
+/// A whole listing of the address books says which the server has: one it no longer lists goes
+/// with its contacts, and a change that waited inside stays on this computer, told to the owner.
+#[test]
+fn a_book_the_server_dropped_goes_and_a_pending_change_stays() {
+    let (mut s, account) = session();
+    let book = RemoteContactFolder { id: "ab-2".into(), name: "Second".into(), writable: true, ..Default::default() };
+    let one = RemoteContact { id: "r-1".into(), display_name: "Grace H.".into(), ..Default::default() };
+    let two = RemoteContact { id: "r-2".into(), display_name: "Ada L.".into(), ..Default::default() };
+    let list = ContactsDownload { account, email: ME.into(), complete: true, contacts: vec![one, two], folder: Some(book), ..Default::default() };
+    apply_ews_directory(&mut s, &EwsDirectoryResult { account, email: ME.into(), url: URL.into(), contacts: vec![list], ..Default::default() })
+        .unwrap();
+    let folder = s.mailbox.contact_folders.iter().find(|f| f.remote == "ab-2").expect("the second book is here").id;
+    let pending = s.mailbox.contacts.values().find(|c| c.origin.id == "r-1").unwrap().id;
+    s.mailbox.contact_changes.push(ContactChange { account, kind: ContactChangeKind::Change, contact: pending, folder, ..Default::default() });
+    // The next whole listing has the main book and no second one.
+    let place = mailcraft_model::sync::JmapContactPlace {
+        owner: mailcraft_model::contact_sync::FolderOwner::Own,
+        state: String::new(),
+        books: vec![String::new()],
+    };
+    let answer = apply_ews_directory(
+        &mut s,
+        &EwsDirectoryResult { account, email: ME.into(), url: URL.into(), contact_listed: vec![place], ..Default::default() },
+    )
+    .unwrap();
+    assert!(!s.mailbox.contact_folders.iter().any(|f| f.remote == "ab-2"), "the book the server dropped is gone");
+    assert!(!s.mailbox.contacts.values().any(|c| c.origin.id == "r-2"), "its untouched contact went with it");
+    let kept = s.mailbox.contact(pending).expect("the changed one is kept on this computer");
+    assert_eq!(kept.folder, 0, "unfiled until the owner puts it somewhere");
+    assert!(s.mailbox.contact_changes.is_empty(), "the change itself is worked off with the book");
+    assert!(answer["errors"].as_array().is_some_and(|e| !e.is_empty()), "the owner is told of the kept one");
+}
+
+/// A contact on its way into a book the server dropped goes back where it came from, and the
+/// original's deletion, which waited for it, is not sent.
+#[test]
+fn a_move_into_a_book_the_server_dropped_goes_back() {
+    let (mut s, account) = session();
+    let one = RemoteContact { id: "r-1".into(), display_name: "Grace H.".into(), ..Default::default() };
+    let main = ContactsDownload { account, email: ME.into(), complete: true, contacts: vec![one], ..Default::default() };
+    let book = RemoteContactFolder { id: "ab-2".into(), name: "Second".into(), writable: true, ..Default::default() };
+    let second = ContactsDownload { account, email: ME.into(), complete: true, folder: Some(book), ..Default::default() };
+    apply_ews_directory(
+        &mut s,
+        &EwsDirectoryResult { account, email: ME.into(), url: URL.into(), contacts: vec![main, second], ..Default::default() },
+    )
+    .unwrap();
+    let to = s.mailbox.contact_folders.iter().find(|f| f.remote == "ab-2").expect("the second book is here").id;
+    let original = s.mailbox.contacts.values().find(|c| c.origin.id == "r-1").unwrap().id;
+    let home = s.mailbox.contact(original).unwrap().folder;
+    s.run("people.moveToFolder", &json!({"ids": [original], "folder": to})).unwrap();
+    assert!(s.mailbox.contact_changes.iter().any(|c| c.kind == ContactChangeKind::Delete), "the original waits to go");
+    let place = mailcraft_model::sync::JmapContactPlace {
+        owner: mailcraft_model::contact_sync::FolderOwner::Own,
+        state: String::new(),
+        books: vec![String::new()],
+    };
+    let answer = apply_ews_directory(
+        &mut s,
+        &EwsDirectoryResult { account, email: ME.into(), url: URL.into(), contact_listed: vec![place], ..Default::default() },
+    )
+    .unwrap();
+    let back = s.mailbox.contacts.values().find(|c| c.origin.id == "r-1").expect("the server's copy is kept");
+    assert_eq!(back.folder, home);
+    assert_eq!(back.moved_from, 0);
+    assert!(
+        !s.mailbox.contact_changes.iter().any(|c| matches!(c.kind, ContactChangeKind::Delete | ContactChangeKind::Create)),
+        "neither the original's deletion nor the create waits any longer"
+    );
+    assert!(answer["errors"].as_array().is_some_and(|e| !e.is_empty()), "the owner is told");
+}
+
+/// What the server said of the contact changes comes back through the directory: a new one gets
+/// the server's name, and one whose answer said nothing of a name waits for a whole list rather
+/// than going up twice.
+#[test]
+fn contact_answers_come_back_through_the_directory() {
+    let (mut s, account) = session();
+    let seed = ContactsDownload { account, email: ME.into(), complete: true, ..Default::default() };
+    apply_ews_directory(&mut s, &EwsDirectoryResult { account, email: ME.into(), url: URL.into(), contacts: vec![seed], ..Default::default() })
+        .unwrap();
+    let made = s.run("people.new", &json!({"displayName": "Grace", "email": "grace@example.org"})).unwrap();
+    let id = made["id"].as_u64().unwrap();
+    let op = ews_directory_request(&s, account, None, None, Part::Whole, false).unwrap().contact_changes.unwrap().ops.swap_remove(0);
+    let outcome = ContactOutcome { op, result: ContactResult::Done, remote: "r-9".into(), change_key: "k-1".into(), ..Default::default() };
+    let uploaded = ContactsUploaded { account, email: ME.into(), outcomes: vec![outcome], ..Default::default() };
+    apply_ews_directory(
+        &mut s,
+        &EwsDirectoryResult { account, email: ME.into(), url: URL.into(), contacts_uploaded: Some(uploaded), ..Default::default() },
+    )
+    .unwrap();
+    assert_eq!(s.mailbox.contact(id).unwrap().origin.id, "r-9");
+    assert!(s.mailbox.contact_changes.is_empty(), "the note is worked off");
+    // A second new contact: the server said it made it without saying what it calls it.
+    let made = s.run("people.new", &json!({"displayName": "Ada"})).unwrap();
+    let id = made["id"].as_u64().unwrap();
+    let op = ews_directory_request(&s, account, None, None, Part::Whole, false).unwrap().contact_changes.unwrap().ops.swap_remove(0);
+    let outcome = ContactOutcome { op, result: ContactResult::Done, ..Default::default() };
+    let uploaded = ContactsUploaded { account, email: ME.into(), outcomes: vec![outcome], ..Default::default() };
+    apply_ews_directory(
+        &mut s,
+        &EwsDirectoryResult { account, email: ME.into(), url: URL.into(), contacts_uploaded: Some(uploaded), ..Default::default() },
+    )
+    .unwrap();
+    assert!(s.mailbox.contact(id).unwrap().origin.id.is_empty());
+    let request = ews_directory_request(&s, account, None, None, Part::Whole, false).unwrap();
+    assert!(request.contact_changes.is_none(), "the unconfirmed create waits for a whole list: {request:?}");
+    // A whole list read after the answer that doesn't show it: it goes up again.
+    let list = ContactsDownload { account, email: ME.into(), complete: true, read_at: s.now() + 60, ..Default::default() };
+    apply_ews_directory(&mut s, &EwsDirectoryResult { account, email: ME.into(), url: URL.into(), contacts: vec![list], ..Default::default() })
+        .unwrap();
+    let request = ews_directory_request(&s, account, None, None, Part::Whole, false).unwrap();
+    assert!(request.contact_changes.is_some(), "the create goes up again once a whole read rules it out");
+}
+
+/// A contacts list for another account is refused whole.
+#[test]
+fn a_contacts_list_for_another_account_is_refused() {
+    let (mut s, account) = session();
+    let list = ContactsDownload {
+        account: 999,
+        email: ME.into(),
+        complete: true,
+        contacts: vec![RemoteContact { id: "c-1".into(), display_name: "Nobody".into(), ..Default::default() }],
+        ..Default::default()
+    };
+    let result = EwsDirectoryResult { account, email: ME.into(), url: URL.into(), contacts: vec![list], ..Default::default() };
+    assert!(apply_ews_directory(&mut s, &result).is_err());
+    assert!(s.mailbox.contacts.is_empty());
+}
+
+/// An address book the merge refuses is no calendar refused: the calendars are still taken in
+/// whole, and their days aren't read again for it (#2416).
+#[test]
+fn an_address_book_refused_is_no_calendar_refused() {
+    let (mut s, account) = session();
+    let mut result = a_result(account);
+    let folder =
+        RemoteContactFolder { id: "book-1".into(), owner: mailcraft_model::contact_sync::FolderOwner::Person(String::new()), ..Default::default() };
+    result.contacts.push(ContactsDownload { account, email: ME.into(), folder: Some(folder), complete: true, ..Default::default() });
+    let said = apply_ews_directory(&mut s, &result).unwrap();
+    assert_eq!((said["refused"].as_u64(), said["calendarsRefused"].as_u64()), (Some(1), Some(0)));
+    // And a calendar refused is.
+    let mut result = a_result(account);
+    result.events.push(EventsDownload { account, email: ME.into(), calendar: "no such id".into(), from: 0, to: 10, ..Default::default() });
+    assert_eq!(apply_ews_directory(&mut s, &result).unwrap()["calendarsRefused"], 1);
+}
+
+/// The calendars count as taken in only when their list was taken in and no calendar was refused:
+/// a list that names no main calendar takes nothing in, nor does a run with no list (#2416 review).
+#[test]
+fn calendars_are_taken_only_when_their_list_was() {
+    let (mut s, account) = session();
+    assert_eq!(apply_ews_directory(&mut s, &a_result(account)).unwrap()["calendarsTaken"], true);
+    let mut result = a_result(account);
+    if let Some(list) = result.calendars.as_mut() {
+        list.calendars.iter_mut().for_each(|calendar| calendar.main = false);
+    }
+    assert_eq!(apply_ews_directory(&mut s, &result).unwrap()["calendarsTaken"], false, "no main calendar: nothing taken");
+    let result = EwsDirectoryResult { calendars: None, ..a_result(account) };
+    assert_eq!(apply_ews_directory(&mut s, &result).unwrap()["calendarsTaken"], false, "no list read");
+    let mut result = a_result(account);
+    result.events.push(EventsDownload { account, email: ME.into(), calendar: "no such id".into(), from: 0, to: 10, ..Default::default() });
+    assert_eq!(apply_ews_directory(&mut s, &result).unwrap()["calendarsTaken"], false, "a calendar refused");
+}
+
+/// A calendar the list names but the mailbox has no room for is not taken in: the calendars
+/// don't count as taken, so their days are read again (#2416 review).
+#[test]
+fn a_calendar_left_out_at_the_cap_is_not_taken() {
+    let (mut s, account) = session();
+    // The account's main calendar is here already; the mailbox then holds as many as it may (200).
+    assert_eq!(apply_ews_directory(&mut s, &a_result(account)).unwrap()["calendarsTaken"], true);
+    while s.mailbox.calendars.len() < 200 {
+        let id = s.mailbox.alloc_id();
+        s.mailbox.calendars.push(mailcraft_model::Calendar { id, ..Default::default() });
+    }
+    let mut result = a_result(account);
+    if let Some(list) = result.calendars.as_mut() {
+        list.calendars.push(RemoteCalendar { id: "cal-new".into(), rights: Rights::Edit, ..Default::default() });
+    }
+    assert_eq!(apply_ews_directory(&mut s, &result).unwrap()["calendarsTaken"], false);
+    // The same list with nothing to add is taken whole.
+    assert_eq!(apply_ews_directory(&mut s, &a_result(account)).unwrap()["calendarsTaken"], true);
 }

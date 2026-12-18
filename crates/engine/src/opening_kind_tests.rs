@@ -125,7 +125,8 @@ fn this_computer_is_judged_its_own_way() {
 
 /// Types a kind's name, a doubled kind ending in it, or a more particular type of its types can
 /// be given, which are refused on purpose: PostScript, a compressed drawing that runs scripts, a
-/// disk image, an HTML application, fonts, packages and the like, and a game cartridge's `.md`.
+/// disk image, an HTML application, fonts, packages and the like, a compressed network capture,
+/// and a game cartridge's `.md`.
 const REFUSED_ON_PURPOSE: &[&str] = &[
     "image/x-gzeps",
     "image/x-bzeps",
@@ -151,6 +152,22 @@ const REFUSED_ON_PURPOSE: &[&str] = &[
     "model/gltf+json",
     "application/x-genesis-rom",
     "application/x-sega-pico-rom",
+    // Compressed network captures (`*.pcap.gz`, `*.apc.gz` and the like), which Wireshark names.
+    "application/vnd.tcpdump.pcap",
+    "application/x-pcapng",
+    "application/ipfix",
+    "application/x-5view",
+    "application/x-apple-packetlogger",
+    "application/x-endace-erf",
+    "application/x-etherpeek",
+    "application/x-ixia-vwr",
+    "application/x-lanalyzer",
+    "application/x-micropross-mplog",
+    "application/x-netinstobserver",
+    "application/x-nettl",
+    "application/x-rtpdump",
+    "application/x-snoop",
+    "application/x-tektronix-rf5",
 ];
 
 #[test]

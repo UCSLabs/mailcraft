@@ -498,6 +498,9 @@ fn each_atom(faces: &mut FaceSet, spans: &[Span], para: &Para, each: impl FnMut(
         if sink.done {
             return;
         }
+        // A word goes on across spans (`foo<b>bar</b>` is one word): its next span starts a run
+        // of its own, for its style, but not an atom.
+        let mut fresh = true;
         let style = span_style(span, para);
         let size = span.size.map_or(para.size, |px| (f32::from(px) * PX).clamp(5.0, 48.0));
         let (asc, desc) = faces.extent(style);
@@ -571,10 +574,11 @@ fn each_atom(faces: &mut FaceSet, spans: &[Span], para: &Para, each: impl FnMut(
             let advance = placed.advance * size;
             let atom = if is_space { &mut gap } else { &mut word };
             atom.space = is_space;
-            let fits = atom.runs.last().is_some_and(|r| r.face == placed.face && r.fake_bold == placed.fake_bold && r.size == size);
+            let fits = !fresh && atom.runs.last().is_some_and(|r| r.face == placed.face && r.fake_bold == placed.fake_bold && r.size == size);
             if !fits {
                 atom.runs.push(make_run(placed.face, placed.fake_bold));
             }
+            fresh = false;
             if let Some(run) = atom.runs.last_mut() {
                 for _ in 0..repeat {
                     run.glyphs.push(gid);
@@ -589,9 +593,11 @@ fn each_atom(faces: &mut FaceSet, spans: &[Span], para: &Para, each: impl FnMut(
                 sink.give(&mut word);
             }
         }
-        sink.give(&mut word);
+        // Spaces end with the span; a word goes on into the next one.
         sink.give(&mut gap);
     }
+    sink.give(&mut word);
+    sink.give(&mut gap);
 }
 
 /// An atom too wide for a line, cut into pieces that fit `width`, character by character.
@@ -599,16 +605,19 @@ fn split_atom(atom: Atom, width: f32) -> Vec<Atom> {
     let mut out = Vec::new();
     let mut piece = Atom::default();
     for run in atom.runs {
+        // A run of its own for the piece, for its colour and the rest of its style.
+        let mut fresh = true;
         let per = if run.glyphs.is_empty() { 0.0 } else { run.width / run.glyphs.len() as f32 };
         let chars: Vec<char> = run.text.chars().collect();
         for (i, gid) in run.glyphs.iter().enumerate() {
             if piece.width + per > width && piece.width > 0.0 {
                 out.push(std::mem::take(&mut piece));
             }
-            let fits = piece.runs.last().is_some_and(|r| r.face == run.face && r.size == run.size);
+            let fits = !fresh && piece.runs.last().is_some_and(|r| r.face == run.face && r.size == run.size);
             if !fits {
                 piece.runs.push(Run { glyphs: Vec::new(), text: String::new(), width: 0.0, ..run.clone() });
             }
+            fresh = false;
             if let Some(r) = piece.runs.last_mut() {
                 r.glyphs.push(*gid);
                 if let Some(c) = chars.get(i) {
@@ -643,7 +652,7 @@ impl Breaker {
 
     fn finish(&mut self) {
         let line = &mut self.line;
-        while line.runs.last().is_some_and(|(_, r)| r.text.chars().all(|c| c == ' ')) {
+        while line.runs.last().is_some_and(|(_, r)| !r.text.is_empty() && r.text.chars().all(|c| c == ' ')) {
             if let Some((_, r)) = line.runs.pop() {
                 line.width -= r.width;
             }

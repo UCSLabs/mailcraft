@@ -187,6 +187,8 @@ fn mount(link: &Value, parent: &str, out: &mut Listing) {
             unread: clamp(unread),
             counted: total.is_some(),
             well_known: false,
+            // (As it is kept, cleaned as every server's folder name is, #454.)
+            name_cleaned: json::raw(link.get("name")).is_none_or(|raw| mailcraft_model::listed_folder_name(&raw).as_deref() != Some(raw.as_str())),
         });
     }
 }
@@ -227,10 +229,11 @@ fn walk(folder: &Value, parent: &str, depth: usize, out: &mut Listing) {
         out.complete = false;
         return;
     }
-    if !matches!(view, "" | "message" | "conversation") || id == CHATS {
-        return;
-    }
-    let here = if id == ROOT {
+    let here = if !matches!(view, "" | "message" | "conversation") || id == CHATS {
+        // No folder of mail, but one may lie in it: left unlisted, its messages would be taken
+        // for deleted. What lies in it hangs from the folder this one hangs from.
+        parent.to_string()
+    } else if id == ROOT {
         String::new()
     } else {
         let name: String = json::line(folder.get("name")).chars().take(MAX_NAME).collect();
@@ -255,6 +258,8 @@ fn walk(folder: &Value, parent: &str, depth: usize, out: &mut Listing) {
             unread: clamp(unread),
             counted: total.is_some(),
             well_known: own,
+            // (As it is kept, cleaned as every server's folder name is, #454.)
+            name_cleaned: json::raw(folder.get("name")).is_none_or(|raw| mailcraft_model::listed_folder_name(&raw).as_deref() != Some(raw.as_str())),
         });
         id
     };

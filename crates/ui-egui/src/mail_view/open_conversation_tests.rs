@@ -782,3 +782,56 @@ fn opened_in_a_window_with_the_pane_off_it_is_read_and_the_selection_stays() {
     assert!(s.mailbox.message(newer).unwrap().read);
     assert_eq!((s.sel.whole.clone(), s.sel.focus_row), (whole, focus));
 }
+
+#[test]
+fn unread_dot_does_not_overlap_the_conversation_arrow() {
+    let (mut w, newer, _, _) = release_checklist();
+    let first = w.state().session.mailbox.accounts[0].id;
+    w.state_mut().execute("account.add", json!({"email": "me@work.example"})).unwrap();
+    w.state_mut().execute("account.edit", json!({"id": first, "color": "#2F6FD0"})).unwrap();
+    w.state_mut().execute("ui.theme", json!({"value": "classicLight"})).unwrap();
+    w.state_mut().execute("view.allAccounts", json!({"kind": "inbox"})).unwrap();
+    w.state_mut().execute("mail.select", json!({"id": newer})).unwrap();
+    w.state_mut().execute("mail.markUnread", json!({"ids": [newer]})).unwrap();
+    w.run_steps(3);
+
+    let row = w.state().hit.rect("message", newer).unwrap();
+    let stripe = w.state().hit.rect("messageAccountColor", newer).unwrap();
+    let bar = w.state().hit.rect("messageSelectionBar", newer).unwrap();
+    let dot = w.state().hit.rect("messageUnreadDot", newer).unwrap();
+    let arrow = w.state().hit.rect("conversationArrow", newer).unwrap();
+    let sender = w.state().hit.rect("messageSender", newer).unwrap();
+    assert!(stripe.max.x <= bar.min.x, "stripe {stripe:?} overlaps selection bar {bar:?}");
+    assert!(bar.max.x < dot.min.x, "selection bar {bar:?} overlaps unread dot {dot:?}");
+    assert!(dot.max.x < arrow.min.x, "unread dot {dot:?} overlaps conversation arrow {arrow:?}");
+    assert!(arrow.max.x < row.min.x + super::TEXT_LEFT && arrow.max.x < sender.min.x, "arrow {arrow:?} overlaps sender/avatar {sender:?}");
+
+    // Clicking the right half of the unread dot toggles read/unread without opening the conversation.
+    let dot_right = egui::pos2(dot.max.x - 0.5, dot.center().y);
+    testing::click(&mut w, dot_right, PointerButton::Primary, 1);
+    w.run_steps(2);
+    assert!(w.state().session.mailbox.message(newer).unwrap().read, "clicking the unread dot marks the conversation read");
+    assert!(!w.state_mut().session.rows().iter().any(|r| r.id == newer && r.open), "clicking the unread dot does not open the conversation");
+
+    testing::click(&mut w, dot_right, PointerButton::Primary, 1);
+    w.run_steps(2);
+    assert!(!w.state().session.mailbox.message(newer).unwrap().read, "clicking the dot area again marks the newest message unread");
+
+    // In a single-line row without sender images, the arrow still ends before the sender's text.
+    w.state_mut().execute("view.oneLine", json!({"value": true})).unwrap();
+    w.run_steps(2);
+    let dot = w.state().hit.rect("messageUnreadDot", newer).unwrap();
+    let arrow = w.state().hit.rect("conversationArrow", newer).unwrap();
+    let sender = w.state().hit.rect("messageSender", newer).unwrap();
+    assert!(dot.max.x < arrow.min.x, "one-line unread dot {dot:?} overlaps arrow {arrow:?}");
+    assert!(arrow.max.x < sender.min.x, "one-line arrow {arrow:?} overlaps sender {sender:?}");
+
+    // In columns view, the unread dot, conversation arrow and first column also stay clear.
+    w.state_mut().execute("view.readingPane", json!({"value": "off"})).unwrap();
+    w.state_mut().execute("view.columns", json!({"enabled": true})).unwrap();
+    w.run_steps(3);
+    let row = w.state().hit.rect("message", newer).unwrap();
+    let dot = w.state().hit.rect("messageUnreadDot", newer).unwrap();
+    let arrow = w.state().hit.rect("conversationArrow", newer).unwrap();
+    assert!(dot.max.x < arrow.min.x && arrow.max.x < row.min.x + super::TEXT_LEFT, "columns dot {dot:?} / arrow {arrow:?}");
+}

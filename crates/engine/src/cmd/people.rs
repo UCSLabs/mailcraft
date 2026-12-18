@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! People: contacts.
 
-use mailcraft_model::{AccountChoice, Address, Contact, Id, Labeled, Mailbox, PostalAddress, clean_name};
+use mailcraft_model::{AccountChoice, Address, Contact, Id, Labeled, Mailbox, PostalAddress};
 use mailcraft_time::Date;
 use serde_json::{Value, json};
 
@@ -77,14 +77,15 @@ fn needs_changeable_contact(s: &Session) -> Option<&'static str> {
 }
 
 /// Whether the account's contacts are read from its server: a Microsoft account's, and a JMAP
-/// account's once its server has listed an address book (one that keeps none has nowhere to put
-/// a contact).
+/// account's or one's on a contacts server (CardDAV) once that server has listed an address book
+/// (one that keeps none has nowhere to put a contact).
 pub fn keeps_contacts(mailbox: &Mailbox, account: Id) -> bool {
     mailbox.account(account).is_some_and(|a| kept(mailbox, a))
 }
 
 fn kept(mailbox: &Mailbox, a: &mailcraft_model::Account) -> bool {
-    a.keeps_contacts() || (a.kind == mailcraft_model::AccountKind::Jmap && mailbox.contact_folders.iter().any(|f| f.account == a.id))
+    a.keeps_contacts()
+        || ((a.kind == mailcraft_model::AccountKind::Jmap || a.contacts_in_dav()) && mailbox.contact_folders.iter().any(|f| f.account == a.id))
 }
 
 /// The Exchange server accounts whose organisation's address list can be searched (#1262).
@@ -458,7 +459,7 @@ fn favorite(s: &mut Session, v: &Value) -> CmdResult {
 /// (#661), so that the two never differ.
 pub(crate) fn categorizing(s: &Session, v: &Value) -> Result<(Id, String, Id, bool), CmdError> {
     let id = target(s, v)?;
-    let name = clean_name(p::req_str(v, "category")?).ok_or_else(|| bad("`category` is empty"))?;
+    let name = mailcraft_model::remote::category_name(p::req_str(v, "category")?).ok_or_else(|| bad("`category` is empty"))?;
     let c = s.mailbox.contact(id).ok_or_else(|| failed!("no contact with id {id}", id))?;
     let (account, has) = (c.origin.account, c.categories.iter().any(|x| mailcraft_model::sync::same_category(x, &name)));
     Ok((id, name, account, p::bool(v, "value").unwrap_or(!has)))
@@ -470,6 +471,9 @@ fn categorize(s: &mut Session, v: &Value) -> CmdResult {
     let server = contacts_remote::server_copy(&s.mailbox, id);
     // The contact takes the spelling of its account's list; a new name joins that list.
     let spelling = super::category::spelled(s, account, &name, on)?;
+    if on && let Some(c) = s.mailbox.contact(id).filter(|c| super::category::has_own_spelling(&c.categories, &name)) {
+        return Ok(json!({"id": id, "categories": c.categories}));
+    }
     let c = s.mailbox.contact_mut(id)?;
     c.categories.retain(|x| !mailcraft_model::sync::same_category(x, &name));
     if on {

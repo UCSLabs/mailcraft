@@ -8,22 +8,26 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::{Account, Address, FlagStatus, FolderCounts, FolderKind, Id, Importance, Message};
+use crate::{Account, Address, FlagStatus, FolderCounts, FolderKind, Id, Importance, Message, Original};
 use mailcraft_time::Timestamp;
 
 mod directory;
 mod drafts;
 mod ews;
+mod imap_fetch;
 mod jmap;
 mod place;
 #[cfg(test)]
 mod problems_tests;
 mod progress;
 mod search;
+#[cfg(test)]
+mod tokens_tests;
 mod zimbra;
 pub use directory::*;
 pub use drafts::*;
 pub use ews::*;
+pub use imap_fetch::*;
 pub use jmap::*;
 pub use place::*;
 pub use progress::*;
@@ -43,9 +47,15 @@ pub struct FolderState {
     pub uid_seen: u32,
     /// The oldest UID of the newest messages the folder was last read down to: older ones were
     /// left out by the limit of how many to have here, and come down when it grows. Between this
-    /// and `uid_seen`, what isn't here left the folder here and is not asked for again. 0 until
-    /// the folder is read with it (a mailbox from before it was kept).
+    /// and `uid_seen`, what isn't here left the folder here and is not asked for again, except in
+    /// `uid_gaps`. 0 until the folder is read with it (a mailbox from before it was kept).
     pub uid_from: u32,
+    /// Stretches of UIDs, first and last, between `uid_from` and `uid_seen` whose messages the
+    /// limit left out (#2384): mail that came all at once to a folder read before, more of it
+    /// than the limit takes. What of them isn't here comes down when the limit grows, as what lies
+    /// below `uid_from` does.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub uid_gaps: Vec<(u32, u32)>,
     /// UIDs of the messages the mailbox has in this folder (to notice deletions and flag changes).
     pub known_uids: Vec<u32>,
     /// UIDs of messages here that are to be downloaded again, whole, to be read anew (#650:
@@ -66,6 +76,16 @@ pub struct FolderState {
 
 /// How many runs a message that fails to download is tried in before it is left out (#1581).
 pub const MAX_TRIES: u8 = 3;
+
+/// How the marker of the copy of a sent message that a run keeps in the server's mailbox for sent
+/// mail begins ([`SyncResult::filing`], #2657): a copy that waits to go up again with it stays in
+/// Sent Items whatever the server says of it.
+pub const SENT_COPY_MARKER: &str = "mailcraft-sent-";
+
+/// How the marker of the copy of a Digitally signed sent message begins (one of
+/// [`SENT_COPY_MARKER`]'s): it goes up again only as the signed bytes that went, never written
+/// afresh without its signature (#2657).
+pub const SENT_SIGNED_COPY_MARKER: &str = "mailcraft-sent-signed-";
 
 /// Most failing messages kept for one folder (#1581): a result can say anything.
 pub const MAX_FAILING: usize = 1000;
@@ -100,6 +120,11 @@ pub enum RemoteOp {
         to_folder: Id,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         create: Vec<String>,
+        /// The message's `Message-ID`, as it is kept here, for a folder that only exists here
+        /// (`create` isn't empty); empty for any other, or when it has none. With it the message is
+        /// found in the mailbox made for the folder by a run whose answer was never kept (#2036).
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        message_id: String,
     },
     /// The message that is `uid` in `from` was deleted for good.
     Delete { from: String, uid: u32 },
@@ -150,6 +175,12 @@ pub struct SyncRequest {
     /// account or from this computer (#451); after `ops`.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub places: Vec<ImapPlace>,
+    /// The account's mail to keep offline (#653): the earliest time a message arrived
+    /// (`INTERNALDATE`) for it to come down whole. Of an older one only its header and the start
+    /// of its text come, for a preview ([`Message::unfetched`]); it is fetched whole when it is
+    /// opened. Never in Drafts or the Outbox, never a draft. `None` brings everything whole.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub keep_since: Option<Timestamp>,
     /// Messages of a Gmail account's Inbox the owner moved to another of Gmail's categories here
     /// (#911), for Gmail's API: after `ops`, before anything is read. Only for an account that
     /// signs in with Google, and only while moves are switched on; empty otherwise.
@@ -191,6 +222,17 @@ pub struct ImapPlace {
     /// taken for this one only when it carries it.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub marker: String,
+}
+
+/// The signed bytes a sent message went as ([`SyncResult::signed_filing`], #2657).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SignedFiling {
+    pub message: Id,
+    pub original: Original,
+    /// How many files the message had when it went.
+    #[serde(default)]
+    pub attachments: usize,
 }
 
 impl SyncRequest {
@@ -252,6 +294,9 @@ pub struct Tokens {
     pub refresh: String,
     /// When the access token stops working (Unix seconds).
     pub expires_at: i64,
+    /// When it was handed out (Unix seconds); 0 when that isn't known. With [`Tokens::expires_at`]
+    /// it gives how long the token lives, which the margin before renewing can't exceed.
+    pub issued_at: i64,
     /// Who signed in, as the provider names them (may be empty): for the account's display name.
     pub name: String,
     /// The address the provider knows them by (may be empty).
@@ -283,7 +328,24 @@ impl Tokens {
     /// spare: one that runs out sooner is renewed before a job starts with it, not during it
     /// (#306). `now` is the wall clock, so time the computer spent asleep counts.
     pub fn fresh(&self, now: i64) -> bool {
-        !self.access.is_empty() && self.expires_at.saturating_sub(FRESH_MARGIN) > now
+        self.fresh_for(now, 0)
+    }
+
+    /// Whether the access token is still good for `wanted` seconds after `now`, with the margin
+    /// of [`Tokens::fresh`] to spare. Both together are never more than half the token's life:
+    /// an identity provider's tokens may live five minutes (Keycloak's own setting), and one just
+    /// handed out must count as fresh, or every renewal asks for the next at once.
+    pub fn fresh_for(&self, now: i64, wanted: i64) -> bool {
+        !self.access.is_empty() && self.expires_at.saturating_sub(self.margin(wanted)) > now
+    }
+
+    /// [`FRESH_MARGIN`] and `wanted`, at most half of how long the token lives when that is known.
+    fn margin(&self, wanted: i64) -> i64 {
+        let full = FRESH_MARGIN.saturating_add(wanted.max(0));
+        if self.issued_at <= 0 || self.expires_at <= self.issued_at {
+            return full;
+        }
+        full.min(self.expires_at.saturating_sub(self.issued_at) / 2)
     }
 
     /// Whether these are somebody else's than the account's whose address is `email` and whose
@@ -341,7 +403,17 @@ pub struct ServerMessage {
     pub id: String,
     /// The server id of the folder it is in.
     pub folder: String,
-    pub read: bool,
+    /// The read state as the server last said it, or `None` while it has never said one — some
+    /// answer shapes of one server leave the field out, and an omitted state was once read as
+    /// unread and turned a fresh-read folder's every read message unread (#1783). Nothing said
+    /// keeps the message as the mailbox has it; where the server's own state is needed to
+    /// compare — to work out what waits to go up, or to put back what a refusal took — nothing
+    /// said is the server holding the unread state a mail server has never contradicted. A
+    /// message brand new to the mailbox and said without a read state still arrives unread —
+    /// this keeps what is already here; asking every shape by name is what keeps new listings
+    /// from arriving without one at all (#1783).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub read: Option<bool>,
     /// The server's `$answered` and `$forwarded` marks as last said (JMAP keywords). A Graph
     /// server says neither: they stay false for a Microsoft account, and nothing is written.
     #[serde(skip_serializing_if = "is_false")]
@@ -391,6 +463,11 @@ pub struct ServerMessage {
     /// never will isn't asked at every run.
     #[serde(skip_serializing_if = "is_zero")]
     pub thread_tries: u32,
+    /// The folder here a move into was refused by the server, when the message couldn't be put
+    /// back (its folder there isn't one of the account's here): while it lies there the move isn't
+    /// asked again; moved anywhere else, it goes up as any move (#1928).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub refused_move: Option<Id>,
 }
 
 /// Most runs a message's server may refuse to say its conversation before it isn't asked again.
@@ -442,6 +519,12 @@ pub struct MovingOut {
     /// back to when its move into another mailbox of the same owner's is refused (#70).
     #[serde(skip_serializing_if = "String::is_empty")]
     pub folder: String,
+    /// What the server had said of the copy's read state when the move went out: a copy coming
+    /// back is restored with this, not with the local mark — the server's opinion is what the
+    /// next comparison measures against, and a mark that never went up must still be seen as
+    /// waiting (review, #2406).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub read: Option<bool>,
     /// The server said the copy left that folder (deleted, or moved on by another program) and
     /// hasn't shown it in another since: there may be nothing there to go back to (#451).
     #[serde(skip_serializing_if = "is_false")]
@@ -455,9 +538,24 @@ pub struct MovingOut {
 
 /// Whether two names are the same category's. Outlook's categories are matched by name and a
 /// mailbox can't have two whose names differ in case only, so neither can a message: names are
-/// compared without regard to case (in every script, not ASCII only).
+/// compared without regard to case (in every script, not ASCII only). A name with a control
+/// character in it is compared as the list of categories keeps it, with a space for each, trimmed
+/// ([`crate::remote::category_name`]): a message's category from Microsoft with a tab in it is the
+/// list's, and has its colour (#454).
 pub fn same_category(a: &str, b: &str) -> bool {
+    a == b || compared_spelling(a).chars().flat_map(char::to_lowercase).eq(compared_spelling(b).chars().flat_map(char::to_lowercase))
+}
+
+/// Whether two names are one category to its server: the same but for case. Two that only
+/// [`same_category`] takes for one (a tab against a space) are two there (#454).
+fn same_on_server(a: &str, b: &str) -> bool {
     a == b || a.chars().flat_map(char::to_lowercase).eq(b.chars().flat_map(char::to_lowercase))
+}
+
+/// A category's name as [`same_category`] compares it, but for case: one with a control character
+/// in it as the list keeps it, uncut, the rest as it is ([`crate::category_key`] adds the case).
+pub(crate) fn compared_spelling(name: &str) -> std::borrow::Cow<'_, str> {
+    if name.chars().any(char::is_control) { crate::remote::line(name, usize::MAX).into() } else { name.into() }
 }
 
 /// A message's categories after a run, when they were changed here and may have been changed on
@@ -465,7 +563,9 @@ pub fn same_category(a: &str, b: &str) -> bool {
 /// here since the last synced list (`synced`) is applied to the server's list as it is now, so
 /// that a category the server added meanwhile stays.
 ///
-/// - Names are matched as [`same_category`] does; a name given twice counts once.
+/// - Names are matched as [`same_category`] does; a name given twice counts once. Of the server's
+///   own names, only two that differ in case alone are one: two that differ by a tab against a
+///   space are two categories there, and both stay (#454).
 /// - The server's order is kept, with what was added here after it in the order it has here.
 /// - A category on the server's list is written as the server writes it; one added here as it
 ///   is written here.
@@ -474,8 +574,10 @@ pub fn merge_categories(synced: &[String], here: &[String], server: &[String]) -
     let has = |list: &[String], name: &str| list.iter().any(|c| same_category(c, name));
     let mut merged: Vec<String> = Vec::new();
     for name in server {
-        let taken_away = has(synced, name) && !has(here, name);
-        if !taken_away && !has(&merged, name) {
+        // (What was taken away is one of the server's own, by its rule: one it added meanwhile
+        // under another spelling of it stays, #454.)
+        let taken_away = synced.iter().any(|c| same_on_server(c, name)) && !has(here, name);
+        if !taken_away && !merged.iter().any(|c| same_on_server(c, name)) {
             merged.push(name.clone());
         }
     }
@@ -549,6 +651,11 @@ pub struct GraphFetchResult {
     /// The server could not be reached: whatever wasn't fetched waits until it can.
     #[serde(skip_serializing_if = "is_false")]
     pub offline: bool,
+    /// An IMAP server refused the sign-in itself (a wrong password, a token it no longer takes):
+    /// the window asks for no more of that account's messages this session, until the owner
+    /// signs in again with Send/Receive (#653).
+    #[serde(skip_serializing_if = "is_false")]
+    pub auth_refused: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub busy_for: Option<u32>,
     /// A Zimbra account's sign-in wants the code of the owner's authenticator app: the fetch is
@@ -612,6 +719,10 @@ pub struct FolderDelta {
     /// How far down the folder is read now ([`FolderState::uid_from`]), said by the last piece
     /// of it; 0 says nothing.
     pub uid_from: u32,
+    /// What the limit has left out above `uid_from` now ([`FolderState::uid_gaps`]), said by every
+    /// piece, each after what it brought; `None` says nothing.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub uid_gaps: Option<Vec<(u32, u32)>>,
     /// Newly downloaded messages (`uid` set; `folder` and `account` are filled in when applied).
     pub new: Vec<Message>,
     /// Current flags of messages the mailbox already had.
@@ -622,6 +733,11 @@ pub struct FolderDelta {
     /// the folder has been read whole once ([`crate::Folder::read_whole`]).
     #[serde(skip_serializing_if = "is_false")]
     pub complete: bool,
+    /// The limit of how many to have here left out messages newer than the folder's last reading:
+    /// one the server put there since may be missing from what was read even when it is
+    /// `complete` (#1884). The older ones a folder past the limit always leaves out don't set it.
+    #[serde(skip_serializing_if = "is_false")]
+    pub left_out: bool,
     /// With the piece that ends a folder's reading whole: what the server's STATUS said of it
     /// before it was read ([`crate::Folder::imap_status`], #276).
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -652,8 +768,8 @@ pub struct FolderDelta {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub failing_gone: Vec<u32>,
     /// For a Gmail account's Inbox: which of Gmail's categories each message of it is in, as
-    /// Gmail's searches said this run (#911), and Gmail's id of it. Said once, with the piece that
-    /// ends the folder's reading; empty from every other server and folder.
+    /// Gmail's searches said this run (#911), and Gmail's id of it. Older category updates may
+    /// follow the piece that ends the folder's reading (#2437). Empty from other servers and folders.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub gmail: Vec<GmailSorted>,
     /// For a folder of a Gmail account: Gmail's labels of the messages the mailbox already had
@@ -696,11 +812,14 @@ pub struct ListedFolder {
     pub parent: String,
     /// The last part of its name, as people read it.
     pub name: String,
-    /// It only holds other people's folders (#1863): a level above another user's or a shared
-    /// folder that the server lists as no mailbox, or doesn't list (Dovecot's `shared`,
-    /// `shared/alice`). Its folder here takes no mail and no new folder ([`crate::Folder::holds_only`]).
+    /// It only holds other folders: a level above a shared folder or a Gmail label that does not
+    /// have a mailbox of its own. It takes no mail and no new folder ([`crate::Folder::holds_only`]).
     #[serde(skip_serializing_if = "is_false")]
     pub holds_only: bool,
+    /// It is another user's, or one shared with everyone (RFC 2342: a mailbox in the server's
+    /// other users' or shared namespaces), or a level that only holds other folders (#2208).
+    #[serde(skip_serializing_if = "is_false")]
+    pub theirs: bool,
 }
 
 /// A flag change the server took on ([`RemoteOp::Flags`]): the flags that were set or cleared.
@@ -732,6 +851,9 @@ pub struct Moved {
     /// `UIDVALIDITY` of the mailbox `new_uid` belongs to; 0 when the server didn't say.
     #[serde(skip_serializing_if = "is_zero")]
     pub uid_validity: u32,
+    /// Nothing was moved: the message was no longer where it was to be moved from (#1884).
+    #[serde(skip_serializing_if = "is_false")]
+    pub gone: bool,
 }
 
 /// A deletion that is finished ([`RemoteOp::Delete`]): the message is gone from the server, or
@@ -796,6 +918,19 @@ pub struct SyncResult {
     /// run: the tree is there to see before its mail is.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub listed: Vec<ListedFolder>,
+    /// `listed` is every mailbox of mail the server named, not the first of them: a folder here
+    /// that follows a mailbox it leaves out is one the server no longer has under that name
+    /// ([`crate::Folder::unlisted`], #653).
+    #[serde(skip_serializing_if = "is_false")]
+    pub listed_all: bool,
+    /// The server's namespaces (RFC 2342), with the listing, when its NAMESPACE answer named
+    /// them all in plain ASCII (#2208): whose a folder the listing leaves out is.
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "lenient")]
+    pub namespaces: Option<ServerNamespaces>,
+    /// The run went through every folder it lists, reading each or finding it unchanged (#2208):
+    /// not one that only told the server what changed here, nor one called off.
+    #[serde(skip_serializing_if = "is_false")]
+    pub read_through: bool,
     /// Ids of Outbox messages that were sent.
     pub sent: Vec<Id>,
     /// Those of `sent` that have a copy in the server's mailbox for sent mail, or will have: put
@@ -810,6 +945,18 @@ pub struct SyncResult {
     /// (it wouldn't take it, or has no mailbox for sent mail): the copy here is the one there is.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub unfiled: Vec<Id>,
+    /// Those of `filed` whose copy this run puts there itself, each with the marker the copy
+    /// carries ([`SENT_COPY_MARKER`], #2657): said with `sent`, so that the mailbox keeps the copy
+    /// waiting to go up ([`crate::Queued::PlaceMessage`]) until it hears where the server put it
+    /// (`placed`). A run cut off before then leaves it waiting, and the next one looks for it by
+    /// its marker before it puts it there.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub filing: Vec<(Id, String)>,
+    /// Of `filing`, those Digitally signed ([`SENT_SIGNED_COPY_MARKER`]): the signed bytes each
+    /// went as, which only the run was handed, for its copy to go up as later; and how many files
+    /// it had then, so that the bytes never bring back one taken off it meanwhile (#2657).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub signed_filing: Vec<SignedFiling>,
     /// Outbox messages whose send was cut off after they were handed to the outgoing server
     /// (the connection broke, no answer came): whether they went is not known, so they are held
     /// for the owner, never sent again by itself (AU3-26).
@@ -823,6 +970,11 @@ pub struct SyncResult {
     /// held in the Outbox with why.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub unsigned: Vec<crate::signing::Unsigned>,
+    /// Outbox messages the outgoing server refused for good (a 5xx reply to the message, RFC 5321
+    /// §4.2.1), with what it said (#2347): not sent, and held in the Outbox with why, as the
+    /// same message sent again would be refused again. The run told the owner already.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub refused: Vec<(Id, String)>,
     /// What became of [`SyncRequest::ops`]. An op that isn't here failed (see `errors`) or wasn't
     /// tried, and is still to be pushed.
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -841,6 +993,16 @@ pub struct SyncResult {
     /// Messages the server wouldn't take (see `errors`).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub unplaced: Vec<Id>,
+    /// Copies of sent messages tried and not put there, for now (see `errors`): the server
+    /// couldn't take them just then (`[UNAVAILABLE]`, `[OVERQUOTA]`…), or they couldn't be looked
+    /// for first. Each waits for the next run, a few runs at most (#2657).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub deferred: Vec<Id>,
+    /// Copies of sent messages whose try ended where the server may have kept them all the same:
+    /// the line went during or after the APPEND (#2657 review). Each is also in `deferred`, or
+    /// waits from the run that sent it.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub maybe_placed: Vec<Id>,
     /// What became of [`SyncRequest::gmail_moves`]: the moves Gmail took (#911). One that isn't
     /// here failed (see `errors`) or wasn't tried, and is asked for again next time.
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -863,6 +1025,14 @@ pub struct SyncResult {
     /// `None` retains legacy host/provider token-expiry classification.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub auth_refused: Option<bool>,
+    /// The outgoing (SMTP) server refused the sign-in it was given (#1089): when that is the
+    /// password of its own, the window forgets that one rather than the account's.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub smtp_auth_refused: Option<bool>,
+    /// The outgoing (SMTP) server took the sign-in it was given (#1089): the window keeps that
+    /// password, even when bringing mail down afterwards failed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub smtp_signed_in: Option<bool>,
     /// The same problems as texts the window says in its language, for those a host said that
     /// way ([`SyncResult::problem`]); [`SyncResult::problems`] pairs them with `errors`. Never
     /// sent anywhere: an answer that crosses as JSON has the English only.
@@ -921,6 +1091,9 @@ impl SyncResult {
             + self.created.len()
             + self.placed.len()
             + self.unplaced.len()
+            + self.deferred.len()
+            // (A deferred one is counted once, whether its try may have kept it or not.)
+            + self.maybe_placed.iter().filter(|id| !self.deferred.contains(id)).count()
             + self.gmail_moved.len()
     }
 
@@ -932,9 +1105,12 @@ impl SyncResult {
             && self.sent.is_empty()
             && self.filed.is_empty()
             && self.unfiled.is_empty()
+            && self.filing.is_empty()
+            && self.signed_filing.is_empty()
             && self.unsure.is_empty()
             && self.blind_sent.is_empty()
             && self.unsigned.is_empty()
+            && self.refused.is_empty()
             && self.gmail_refused.is_empty()
             && self.gmail_unsent == 0
             && self.pushed_count() == 0)
@@ -950,23 +1126,33 @@ impl SyncResult {
             email: _,
             folders: _,
             listed: _,
+            listed_all: _,
+            namespaces: _,
+            read_through: _,
             sent: _,
             filed: _,
             unfiled: _,
+            filing: _,
+            signed_filing: _,
             unsure: _,
             blind_sent: _,
             unsigned: _,
+            refused: _,
             flagged: _,
             moved: _,
             deleted: _,
             created: _,
             placed: _,
             unplaced: _,
+            deferred: _,
+            maybe_placed: _,
             gmail_moved: _,
             gmail_refused: _,
             gmail_unsent: _,
             errors: _,
             auth_refused: _,
+            smtp_auth_refused: _,
+            smtp_signed_in: _,
             said: _,
             partial: _,
             progress: _,
@@ -982,26 +1168,34 @@ impl SyncResult {
         } else {
             self.auth_refused.or(later.auth_refused)
         };
+        self.smtp_auth_refused = self.smtp_auth_refused.or(later.smtp_auth_refused);
+        self.smtp_signed_in = self.smtp_signed_in.or(later.smtp_signed_in);
         (self.account, self.email) = (later.account, later.email);
         (self.partial, self.progress, self.step, self.stopped) = (later.partial, later.progress, later.step, later.stopped);
         self.timings.absorb(&later.timings);
         if !later.listed.is_empty() {
-            self.listed = later.listed;
+            (self.listed, self.listed_all, self.namespaces) = (later.listed, later.listed_all, later.namespaces);
         }
+        self.read_through |= later.read_through;
         self.sent.extend(later.sent);
         // A copy that didn't get there after all is one that was never said to.
         self.filed.retain(|id| !later.unfiled.contains(id));
         self.filed.extend(later.filed);
         self.unfiled.extend(later.unfiled);
+        self.filing.extend(later.filing);
+        self.signed_filing.extend(later.signed_filing);
         self.unsure.extend(later.unsure);
         self.blind_sent.extend(later.blind_sent);
         self.unsigned.extend(later.unsigned);
+        self.refused.extend(later.refused);
         self.flagged.extend(later.flagged);
         self.moved.extend(later.moved);
         self.deleted.extend(later.deleted);
         self.created.extend(later.created);
         self.placed.extend(later.placed);
         self.unplaced.extend(later.unplaced);
+        self.deferred.extend(later.deferred);
+        self.maybe_placed.extend(later.maybe_placed);
         self.gmail_moved.extend(later.gmail_moved);
         self.gmail_refused.extend(later.gmail_refused);
         self.gmail_unsent = self.gmail_unsent.saturating_add(later.gmail_unsent);
@@ -1020,10 +1214,12 @@ impl SyncResult {
                         uid_validity: _,
                         uid_seen,
                         uid_from,
+                        uid_gaps,
                         new,
                         flags,
                         removed,
                         complete,
+                        left_out,
                         status,
                         refetched,
                         refetch_done,
@@ -1040,6 +1236,10 @@ impl SyncResult {
                     if uid_from != 0 {
                         folder.uid_from = uid_from;
                     }
+                    // Each piece says what is left out after it: the latest is the one.
+                    if uid_gaps.is_some() {
+                        folder.uid_gaps = uid_gaps;
+                    }
                     folder.new.extend(new);
                     folder.flags.extend(flags);
                     folder.removed.extend(removed);
@@ -1052,6 +1252,7 @@ impl SyncResult {
                     folder.gmail.extend(gmail);
                     folder.gmail_labels.extend(gmail_labels);
                     folder.complete |= complete;
+                    folder.left_out |= left_out;
                     if status.is_some() {
                         folder.status = status;
                     }
@@ -1099,6 +1300,60 @@ pub fn summary_line_in(lang: mailcraft_i18n::Lang, error: Option<&str>, new: usi
 
 /// Most changes to folders one Graph run is asked to make; more go over several runs.
 pub const MAX_FOLDER_CHANGES: usize = 500;
+/// Where a server keeps the account's own mailboxes and others' (RFC 2342).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ServerNamespaces {
+    /// The account's own.
+    #[serde(default, deserialize_with = "lenient_list")]
+    pub personal: Vec<NamespacePrefix>,
+    /// Other users' and the shared ones.
+    #[serde(default, deserialize_with = "lenient_list")]
+    pub others: Vec<NamespacePrefix>,
+}
+
+/// A namespace's prefix as the server spells it, and its hierarchy delimiter.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NamespacePrefix {
+    pub prefix: String,
+    #[serde(default)]
+    pub delimiter: Option<char>,
+}
+
+/// Most namespaces [`ServerNamespaces::own`] looks at; past that it knows nothing (an answer
+/// given to `sync.apply` from outside may have any number).
+const MAX_NAMESPACES: usize = 64;
+
+impl ServerNamespaces {
+    /// Whether the mailbox `name` is the account's own: in a personal namespace and in none of
+    /// others'. A name in both, or an answer past [`MAX_NAMESPACES`], isn't.
+    pub fn own(&self, name: &str) -> bool {
+        if self.personal.len().saturating_add(self.others.len()) > MAX_NAMESPACES {
+            return false;
+        }
+        let personal = self.personal.iter().any(|ns| ns.prefix.is_empty() || in_namespace(name, &ns.prefix, ns.delimiter));
+        // An empty prefix of others' takes in every name; one that begins the name takes it in,
+        // whatever delimiter it is said to have (`shared/` with `.`).
+        personal && !self.others.iter().any(|ns| name.starts_with(&ns.prefix) || in_namespace(name, &ns.prefix, ns.delimiter))
+    }
+}
+
+/// Whether the mailbox named `raw` is in the namespace of `prefix`, or is its top. RFC 2342
+/// doesn't make a prefix end with its delimiter, so a name is in it only at a part's edge:
+/// under `shared` (or `shared/`) with `/` are `shared` and `shared/bob/x`, never `shared-notes`
+/// or `shared2/x`. A namespace with no delimiter (NIL) is flat: it has no parts to tell an edge
+/// by, only the prefix, so every name that begins with the prefix is in it.
+pub fn in_namespace(raw: &str, prefix: &str, delimiter: Option<char>) -> bool {
+    let Some(d) = delimiter else {
+        return raw.starts_with(prefix);
+    };
+    match prefix.strip_suffix(d) {
+        // `shared/`: everything under it, and `shared` itself.
+        Some(top) => raw.starts_with(prefix) || (!top.is_empty() && raw == top),
+        // `shared`: itself, and everything under `shared/`.
+        None => raw == prefix || raw.strip_prefix(prefix).is_some_and(|rest| rest.starts_with(d)),
+    }
+}
+
 /// Most folders a listing holds; a mailbox with more is listed in part (and nothing is removed
 /// for being missing from it).
 pub const MAX_LISTED_FOLDERS: usize = 10_000;
@@ -1257,6 +1512,11 @@ pub struct GraphMailRequest {
     /// What waits in the Outbox, sent after the drafts (R3.4.2).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub sends: Vec<SendUp>,
+    /// `sends` go over SMTP, never through Graph (#2603): the account is a personal Microsoft
+    /// account, whose mail Microsoft bounces when it is submitted through Graph. Each goes as its
+    /// own MIME ([`SendUp::mime`]); a host that can't send it so leaves it waiting.
+    #[serde(skip_serializing_if = "is_false")]
+    pub send_by_smtp: bool,
     /// Messages to make in its folders, moved or copied here from another mailbox of the same
     /// owner's (#70).
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -1468,6 +1728,11 @@ pub struct GraphMessage {
     /// here (#611).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub draft: Option<bool>,
+    /// Whether a draft asks for a delivery receipt (Graph's `isDeliveryReceiptRequested`). `None`
+    /// when the listing didn't say. Only a draft takes it: a request in mail that comes in is
+    /// never read into the message.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub delivery_receipt: Option<bool>,
     /// Some of its recipients (To, Cc) were left out as it was listed, past what is kept of one or
     /// as an address that can't be kept, or the end of its subject: a rule can't tell from it what
     /// they said until it is fetched ([`crate::Message::headers_cut`], #566).
@@ -1477,6 +1742,10 @@ pub struct GraphMessage {
     /// can't tell from it what they said, fetched or not ([`crate::Message::categories_cut`]).
     #[serde(skip_serializing_if = "is_false")]
     pub categories_cut: bool,
+    /// What its server listed of it, when it stores messages encrypted ([`crate::Message::sealed_listing`],
+    /// #1520).
+    #[serde(skip_serializing_if = "crate::SealedListing::is_empty", deserialize_with = "lenient_or_default")]
+    pub sealed_listing: crate::SealedListing,
 }
 
 /// One page of a folder's message delta, taken in whole with the link that goes on from it, so
@@ -1552,6 +1821,12 @@ pub struct GraphFolder {
     /// which can't be deleted or moved (#756).
     #[serde(skip_serializing_if = "is_false")]
     pub well_known: bool,
+    /// The server's own name for it isn't `name`: that is it cleaned to be kept here
+    /// ([`crate::listed_folder_name`]: two spaces in a row, a tab, a character that shows
+    /// nothing). A folder made here has on the server the name it was sent, so such a one is
+    /// never taken for it by its name (#454).
+    #[serde(skip_serializing_if = "is_false")]
+    pub name_cleaned: bool,
 }
 
 fn is_zero_usize(n: &usize) -> bool {
@@ -1748,6 +2023,19 @@ pub const LATE_SAVE: i64 = 24 * 3_600;
 /// Most markers the mailbox keeps looking for ([`ClearMarker`]); the oldest go first.
 pub const MAX_CLEAR_MARKERS: usize = 64;
 
+/// The longest marker ([`ClearMarker::marker`]): the longest the look for its clear copies takes
+/// (`MAX_MARKER` in the network crate's Graph drafts).
+pub const MAX_MARKER_LEN: usize = 100;
+
+impl ClearMarker {
+    /// Shaped as a marker MailCraft makes: letters, digits and dashes, at most
+    /// [`MAX_MARKER_LEN`]. One of any other shape (a file edited by hand) is never looked for:
+    /// the look refuses it before asking the server.
+    pub fn well_shaped(&self) -> bool {
+        !self.marker.is_empty() && self.marker.len() <= MAX_MARKER_LEN && self.marker.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+    }
+}
+
 /// How far a run's rename of a category has got ([`GraphMailResult::renaming`]).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -1768,6 +2056,9 @@ pub enum SharedRefusal {
     NoMailbox,
     /// `MailboxNotEnabledForRESTAPI`: the mailbox can't be reached through Microsoft Graph.
     NotThroughGraph,
+    /// `ErrorGroupIsUsedInNonGroupURI`: the address is a Microsoft 365 group's, whose mailbox
+    /// isn't a shared mailbox and is only at `/groups/{id}`, which isn't read yet (#2360; reading it is #2353).
+    IsGroup,
 }
 
 impl SharedRefusal {
@@ -1777,6 +2068,7 @@ impl SharedRefusal {
             SharedRefusal::NoAccess => "Microsoft won't open this shared mailbox for you: you need Full Access to it",
             SharedRefusal::NoMailbox => "Microsoft has no mailbox at this address",
             SharedRefusal::NotThroughGraph => "this mailbox can't be reached through Microsoft Graph (MailboxNotEnabledForRESTAPI)",
+            SharedRefusal::IsGroup => "this address is a Microsoft 365 group's, and MailCraft can't open a group's mailbox yet",
         }
     }
 }
@@ -1886,6 +2178,15 @@ mod tests {
     #[test]
     fn categories_are_matched_by_name_whatever_the_case_and_counted_once() {
         assert!(same_category("Red", "red") && same_category("ÉTÉ", "été") && !same_category("Red", "Red "));
+        // A name with a control character in it is the list's (#454); white space alone is not,
+        // nor is a long name its beginning. ("Red\t" is "Red", so not "Red ", as "Red" isn't.)
+        let long = "x".repeat(crate::MAX_NAME + 10);
+        assert!(same_category("Team\tA", "team a") && same_category(" Red\u{7}", "Red") && same_category("Team\r\nA", "Team\t\tA"));
+        assert!(!same_category("Team  A", "Team A") && !same_category("\u{7}", " ") && !same_category(&long, &long[..crate::MAX_NAME]));
+        assert!(!same_category("Red\t", "Red "));
+        for (a, b) in [("Team\tA", "team a"), ("Red\t", "Red "), ("Red", "RED"), (" Red\u{7}", "Red")] {
+            assert_eq!(same_category(a, b), crate::category_key(a) == crate::category_key(b), "{a:?} {b:?}");
+        }
         // Spelled differently here and there: the server's spelling, once.
         assert_eq!(merged(&[], &["blue"], &["Blue"]), ["Blue"]);
         // Taken away here under another spelling.
@@ -1893,6 +2194,14 @@ mod tests {
         // Duplicates in any list count once.
         assert_eq!(merged(&["Red", "red"], &["Red", "Red", "Green", "green"], &["Red", "RED", "Blue"]), ["Red", "Blue", "Green"]);
         assert_eq!(merged(&[], &[], &[]), Vec::<String>::new());
+        // Two of the server's that differ by a tab against a space are two there, and both stay as
+        // another is put on; one put on here that is one of them is there already (#454).
+        let both = ["Team A", "Team\tA"];
+        assert_eq!(merged(&both, &["Team A", "Team\tA", "Blue"], &both), ["Team A", "Team\tA", "Blue"]);
+        assert_eq!(merged(&["Team\tA"], &["Team\tA", "team a"], &["Team\tA"]), ["Team\tA"]);
+        assert_eq!(merged(&["Team A"], &[], &["Team A", "Team\tA"]), ["Team\tA"]);
+        // A spelling the server put on meanwhile is another category there, and stays.
+        assert_eq!(merged(&["Team A"], &[], &["Team\tA"]), ["Team\tA"]);
     }
 
     /// R3.3: the queue of copies and deletes for good, and a message being moved out of the
@@ -1979,8 +2288,24 @@ mod tests {
     fn changes_for_the_server_read_and_write_as_json() {
         let ops = vec![
             RemoteOp::Flags { folder: "INBOX".into(), uid: 7, read: Some(true), flagged: None, answered: Some(false) },
-            RemoteOp::Move { message: 12, from: "INBOX".into(), uid: 7, to: "Archive".into(), to_folder: 4, create: vec![] },
-            RemoteOp::Move { message: 13, from: "INBOX".into(), uid: 8, to: String::new(), to_folder: 5, create: vec!["Receipts".into()] },
+            RemoteOp::Move {
+                message: 12,
+                from: "INBOX".into(),
+                uid: 7,
+                to: "Archive".into(),
+                to_folder: 4,
+                create: vec![],
+                message_id: String::new(),
+            },
+            RemoteOp::Move {
+                message: 13,
+                from: "INBOX".into(),
+                uid: 8,
+                to: String::new(),
+                to_folder: 5,
+                create: vec!["Receipts".into()],
+                message_id: "receipt@mail.example".into(),
+            },
             RemoteOp::Delete { from: "Trash".into(), uid: 2 },
         ];
         assert_eq!(ops.iter().map(RemoteOp::mailbox).collect::<Vec<_>>(), ["INBOX", "INBOX", "INBOX", "Trash"]);
@@ -1989,7 +2314,8 @@ mod tests {
         // A flag that wasn't changed here isn't named at all.
         assert!(json.contains(r#"{"flags":{"folder":"INBOX","uid":7,"read":true,"answered":false}}"#), "{json}");
         assert!(json.contains(r#"{"move":{"message":12,"from":"INBOX","uid":7,"to":"Archive","toFolder":4}}"#), "{json}");
-        assert!(json.contains(r#""toFolder":5,"create":["Receipts"]"#) && json.contains(r#"{"delete":{"from":"Trash","uid":2}}"#), "{json}");
+        assert!(json.contains(r#""toFolder":5,"create":["Receipts"],"messageId":"receipt@mail.example"}"#), "{json}");
+        assert!(json.contains(r#"{"delete":{"from":"Trash","uid":2}}"#), "{json}");
         let back: SyncRequest = serde_json::from_str(&json).unwrap();
         assert_eq!(back.ops, req.ops);
         assert!(format!("{req:?}").contains("ops: 4") && !format!("{req:?}").contains("hunter2"));
@@ -1997,7 +2323,10 @@ mod tests {
 
         let result = SyncResult {
             flagged: vec![FlagsPushed { folder: "INBOX".into(), uid: 7, read: Some(true), ..Default::default() }],
-            moved: vec![Moved { message: 12, from: "INBOX".into(), uid: 7, to_folder: 4, new_uid: 31, uid_validity: 9 }, Moved::default()],
+            moved: vec![
+                Moved { message: 12, from: "INBOX".into(), uid: 7, to_folder: 4, new_uid: 31, uid_validity: 9, gone: false },
+                Moved { gone: true, ..Default::default() },
+            ],
             deleted: vec![Deleted { from: "Trash".into(), uid: 2 }],
             created: vec![Created { folder: 5, remote: "Receipts".into() }],
             filed: vec![3],

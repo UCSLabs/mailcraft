@@ -311,3 +311,96 @@ fn stop_calls_off_every_run_under_way() {
     assert!(a.services.sync_cancel.load(std::sync::atomic::Ordering::Relaxed), "the first run is told to stop");
     assert!(a.ews_extra.iter().all(|run| run.is_cancelled()), "and so are the ones beside it");
 }
+
+/// A run that only goes up reads no folder: a folder of its account that comes on screen while it
+/// goes waits for it (and for whatever else is at work), and is read after (#2367 review).
+#[test]
+fn a_folder_on_screen_waits_for_a_run_that_only_goes_up_and_is_read_after() {
+    use crate::ews_folder_look::SETTLE_MS;
+    let (mut a, jobs, pipes) = app();
+    a.session.prefs.sync_minutes = 5;
+    a.session.driver.set_auto_sync(true);
+    let reading = account(&mut a, "ada@example.org", "M1");
+    let other = account(&mut a, "bo@example.org", "M2");
+    assert_eq!(a.execute("ui.sync", json!({"account": reading, "password": "invented-password"})).unwrap()["started"], true);
+    delete_one(&mut a, other);
+    a.auto_sync();
+    assert!(a.ews_extra.iter().any(|run| run.account == other && run.push_only), "a run of its own goes up");
+    // The other account's Inbox comes on screen and stays there.
+    let inbox = a.session.mailbox.folder_of_kind(other, FolderKind::Inbox).unwrap();
+    a.session.view.folder = inbox;
+    let t0 = 1_000_000.0;
+    assert_eq!(a.folder_look_tick_at(t0), None);
+    assert_eq!(a.folder_look_tick_at(t0 + SETTLE_MS + 10.0), None, "it waits");
+    // The push ends, then the read of the first account: the folder is read now.
+    pipes.lock().unwrap()[&other].send(EwsMailResult { partial: false, ..piece(other, "bo@example.org") }).unwrap();
+    a.poll_sync();
+    assert!(a.ews_extra.is_empty());
+    assert_eq!(a.folder_look_tick_at(t0 + 5_000.0), None, "the first account's read is under way");
+    pipes.lock().unwrap()[&reading].send(EwsMailResult { partial: false, ..piece(reading, "ada@example.org") }).unwrap();
+    a.poll_sync();
+    assert!(!a.syncing());
+    let before = jobs.lock().unwrap().len();
+    assert_eq!(a.folder_look_tick_at(t0 + 6_000.0), Some(other), "read by itself after them");
+    assert_eq!(jobs.lock().unwrap().len(), before + 1);
+}
+
+/// A run beside the first reads its account's calendar and may send a change to it: no read of
+/// that calendar alone starts beside it, one in flight is called off when it starts, and the
+/// days it read count as read (#2418).
+#[test]
+fn a_run_beside_the_first_keeps_the_calendar_read_away() {
+    use mailcraft_model::remote::{CalendarsDownload, EventsDownload, RemoteCalendar};
+    use mailcraft_model::sync::EwsDirectoryResult;
+    let (mut a, _, pipes) = app();
+    let asked: Arc<Mutex<Vec<u64>>> = Default::default();
+    let seen = asked.clone();
+    a.services.ews_calendar = Some(Box::new(move |job: crate::ews_calendar::EwsCalendarJob| {
+        seen.lock().unwrap().push(job.request.account);
+        mpsc::channel().1
+    }));
+    a.session.view.module = mailcraft_engine::Module::Calendar;
+    let first = account(&mut a, "ada@example.org", "M1");
+    let second = account(&mut a, "bo@example.org", "M2");
+    let third = account(&mut a, "cy@example.org", "M3");
+    assert_eq!(a.execute("ui.sync", json!({"account": first})).unwrap()["started"], true);
+    a.session.driver.round.queue.push_back((second, false));
+    a.auto_sync();
+    assert!(a.ews_extra_for(second));
+    // The first run ends; the second goes on beside nothing.
+    pipes.lock().unwrap()[&first].send(EwsMailResult { partial: false, ..piece(first, "ada@example.org") }).unwrap();
+    a.poll_sync();
+    assert!(a.ews_extra_for(second) && a.sync_rx.is_none());
+    let window = a.session.calendar_window();
+    a.ews_calendar_was_read(first, window.0, window.1, crate::now_ms());
+    // Not the second's calendar: the third's.
+    assert!(a.ews_calendar_tick_at(crate::now_ms()));
+    assert_eq!(*asked.lock().unwrap(), [third]);
+    // The third's turn comes beside the second: its read is called off.
+    a.session.driver.round.queue.push_back((third, false));
+    a.auto_sync();
+    assert!(a.ews_extra_for(third) && !a.ews_calendar_reading());
+    // The second's calendar part comes whole and is taken in: those days count as read.
+    let events =
+        EventsDownload { account: second, email: "bo@example.org".into(), from: window.0, to: window.1, complete: true, ..Default::default() };
+    // (With the calendar list a run reads before its events: without it, nothing counts as read.)
+    let main = RemoteCalendar { id: "cal-main".into(), main: true, ..Default::default() };
+    let calendars =
+        CalendarsDownload { account: second, email: "bo@example.org".into(), complete: true, calendars: vec![main], ..Default::default() };
+    let directory = EwsDirectoryResult {
+        account: second,
+        email: "bo@example.org".into(),
+        calendars: Some(calendars),
+        events: vec![events],
+        ..Default::default()
+    };
+    let last = EwsMailResult { partial: false, directory: Some(Box::new(directory)), ..piece(second, "bo@example.org") };
+    pipes.lock().unwrap()[&second].send(last).unwrap();
+    a.poll_sync();
+    assert!(!a.ews_extra_for(second));
+    // (The next round, which queued them all, aside.)
+    a.call_off_ews_extras();
+    a.session.driver.round.queue.clear();
+    assert!(a.ews_calendar_tick_at(crate::now_ms()));
+    assert_eq!(*asked.lock().unwrap(), [third, third], "the second's days were read just now");
+}

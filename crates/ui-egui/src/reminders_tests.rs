@@ -210,3 +210,102 @@ fn a_dismissed_server_reminder_stays_dismissed_when_a_read_gives_it_a_new_id_her
     refresh(&mut app);
     assert!(app.reminders.showing.is_empty(), "the dismissal follows the server's item, not the local id");
 }
+
+/// The sample's events taken out, and `events` put in: their ids here.
+fn only(app: &mut MailApp, events: Vec<mailcraft_model::Event>) -> Vec<u64> {
+    let old: Vec<u64> = app.session.mailbox.events.keys().copied().collect();
+    for id in old {
+        app.session.mailbox.remove_event(id).unwrap();
+    }
+    events.into_iter().map(|e| app.session.mailbox.add_event(e).unwrap()).collect()
+}
+
+fn invitation(uid: &str, origin: &str) -> mailcraft_model::Event {
+    use mailcraft_time::DateTime;
+    let start = DateTime::from_timestamp(NOW, 0);
+    mailcraft_model::Event {
+        title: "Invited meeting".into(),
+        start,
+        end: start.add_minutes(30),
+        reminder_minutes: Some(15),
+        uid: uid.into(),
+        origin: mailcraft_model::Origin { account: if origin.is_empty() { 0 } else { 1 }, id: origin.into(), ..Default::default() },
+        ..Default::default()
+    }
+}
+
+/// #2432: a server's event moved to another calendar keeps its dismissal.
+#[test]
+fn a_dismissed_reminder_stays_dismissed_when_its_event_moves_to_another_calendar() {
+    let mut app = app();
+    let ids = only(&mut app, vec![invitation("meeting-uid", "remote-1")]);
+    let id = ids[0];
+    let start = mailcraft_time::DateTime::from_timestamp(NOW, 0).iso();
+    refresh(&mut app);
+    assert_eq!(dismiss(&mut app, Some((id, &start))), 1);
+    assert!(app.reminders.showing.is_empty());
+    let other = app.session.mailbox.event(id).unwrap().calendar + 1;
+    app.session.mailbox.event_mut(id).unwrap().calendar = other;
+    refresh(&mut app);
+    assert!(app.reminders.showing.is_empty(), "the move brought the dismissed reminder back");
+}
+
+/// #2432: an invitation's UID is the sender's to choose: two kept here only, with the same UID
+/// and start, are dismissed one by one.
+#[test]
+fn local_invitations_sharing_a_uid_are_dismissed_one_by_one() {
+    let mut app = app();
+    let ids = only(&mut app, vec![invitation("same-uid", ""), invitation("same-uid", "")]);
+    let start = mailcraft_time::DateTime::from_timestamp(NOW, 0).iso();
+    refresh(&mut app);
+    assert_eq!(app.reminders.showing.len(), 2);
+    assert_eq!(dismiss(&mut app, Some((ids[0], &start))), 1);
+    let left: Vec<u64> = app.reminders.showing.iter().map(|r| r.event).collect();
+    assert_eq!(left, vec![ids[1]], "one invitation's dismissal took the other's too");
+}
+
+/// Where the texts that start with `start` are drawn.
+fn drawn(shapes: &[egui::Shape], start: &str, out: &mut Vec<egui::Rect>) {
+    for s in shapes {
+        match s {
+            egui::Shape::Text(t) if t.galley.text().starts_with(start) => out.push(t.galley.rect.translate(t.pos.to_vec2())),
+            egui::Shape::Vec(v) => drawn(v, start, out),
+            _ => {}
+        }
+    }
+}
+
+/// A long title stops short of how long ago the reminder was, in a narrow window as in a wide
+/// one, with a Join button or without: it used to run under "2 hours ago" until the window was
+/// widened.
+#[test]
+fn a_long_title_stops_short_of_how_long_ago() {
+    let _language = crate::i18n::RestoreLanguage::hold();
+    let day = mailcraft_time::Date::new(2026, 12, 17).unwrap();
+    let start = mailcraft_time::DateTime::new(day, 2, 0, 0).unwrap();
+    let title = "Medicine Department Morning Report Meeting with a longer name still";
+    let reminder =
+        Reminder { event: 1, start, end: start, all_day: false, title: title.into(), location: "Conference Room 4th Floor".into(), minutes: -120 };
+    let ago = when(-120);
+    for join in [None, Some("https://meet.example.com/1".to_string())] {
+        for width in [340.0, 420.0, 640.0] {
+            let shared = Mutex::new(Shared { rows: vec![Row { reminder: reminder.clone(), join: join.clone() }], ..Default::default() });
+            let ctx = egui::Context::default();
+            let input = RawInput { screen_rect: Some(egui::Rect::from_min_size(pos2(0.0, 0.0), vec2(width, 200.0))), ..Default::default() };
+            let output = ctx.run_ui(input, |ui| paint(ui, egui::ViewportClass::Deferred, &shared));
+            let shapes: Vec<egui::Shape> = output.shapes.iter().map(|c| c.shape.clone()).collect();
+            output.drop_without_applying_deltas();
+            let (mut titles, mut agos) = (Vec::new(), Vec::new());
+            drawn(&shapes, "Medicine", &mut titles);
+            drawn(&shapes, &ago, &mut agos);
+            assert_eq!((titles.len(), agos.len()), (1, 1), "one title and one \"{ago}\" at {width}: {shapes:?}");
+            assert!(
+                titles[0].max.x + 4.0 <= agos[0].min.x,
+                "at {width} wide (Join: {}), the title ends at {} and \"{ago}\" starts at {}",
+                join.is_some(),
+                titles[0].max.x,
+                agos[0].min.x
+            );
+        }
+    }
+}

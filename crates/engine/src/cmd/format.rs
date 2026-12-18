@@ -8,7 +8,7 @@
 //! signature is open in File › Signatures they work on it instead ([`Session::doc`]).
 //! Positions count characters of the body's text, a paragraph break being one.
 
-use mailcraft_model::rich::{Align, Font, Format, ListKind, MAX_SIZE, MIN_SIZE, Paragraph, Run, Style, safe_color};
+use mailcraft_model::rich::{Align, Font, Format, ListKind, MAX_SIZE, MIN_SIZE, Mark, Paragraph, Run, Style, safe_color};
 use mailcraft_model::{ModelError, RichBody, RichText};
 use serde_json::{Value, json};
 
@@ -326,11 +326,19 @@ fn step_signature(s: &mut Session, redo: bool) -> Result<bool, CmdError> {
 }
 
 /// One step of the message being written. A step can put a picture's width back
-/// (`compose.picture.set`). Whether there was one.
+/// (`compose.picture.set`), or the original Edit Original or Remove Original took out
+/// (`quote_edit.rs`). Whether there was one.
 pub(super) fn step_compose_body(c: &mut Compose, redo: bool) -> bool {
-    let pictures = &mut c.pictures;
-    let swap = |mark| super::picture::swap_width(pictures, mark);
-    let done = if redo { c.body.redo_with(swap) } else { c.body.undo_with(swap) };
+    let Compose { body, pictures, quote, quote_away, attachments, .. } = c;
+    let swap = |mark: Mark| {
+        if mark.picture == super::quote_edit::QUOTE_STEP {
+            super::quote_edit::swap_quote(quote, quote_away, attachments);
+            mark
+        } else {
+            super::picture::swap_width(pictures, mark)
+        }
+    };
+    let done = if redo { body.redo_with(swap) } else { body.undo_with(swap) };
     c.dirty |= done;
     done
 }
@@ -617,11 +625,19 @@ fn paste(s: &mut Session, v: &Value) -> CmdResult {
     // nothing at all changes nothing, the selection included. Lines left blank on purpose are
     // something. (What is looked at is what would be pasted, once cleaned of what a text never
     // keeps.)
+    // (Pictures a copy in the reading pane wrote into the HTML as `data:` addresses are kept, in a
+    // message or a signature, where they stood in the text: `pasted_pictures`.)
+    let mut kept_pictures = 0;
     let from_html = match html {
         _ if own.is_some() => None,
         Some(html) if html.len() > MAX_PASTE => return Err(too_much()),
         Some(html) => {
-            let rich = if !plain && s.signature_edit.is_none() {
+            let with_pictures = if plain { None } else { super::pasted_pictures::take(html) };
+            let rich = if let Some(found) = &with_pictures {
+                let (rich, kept) = super::pasted_pictures::read(s, found)?;
+                kept_pictures = kept;
+                rich
+            } else if !plain && s.signature_edit.is_none() {
                 mailcraft_mime_model::rich::from_html_for_compose(html)
             } else {
                 mailcraft_mime_model::rich::from_html(html)
@@ -644,7 +660,7 @@ fn paste(s: &mut Session, v: &Value) -> CmdResult {
     let mut out = state(s);
     // A signature's pictures come from files only (nothing is fetched); say so when the paste
     // had some.
-    let pictures = s.signature_edit.is_some() && p::str(v, "html").is_some_and(|h| h.to_ascii_lowercase().contains("<img"));
+    let pictures = s.signature_edit.is_some() && p::str(v, "html").is_some_and(|h| h.to_ascii_lowercase().matches("<img").count() > kept_pictures);
     if pictures && let Some(o) = out.as_object_mut() {
         o.insert("note".into(), json!("pictures in what was pasted were left out: save each one and add it with Insert Picture"));
     }

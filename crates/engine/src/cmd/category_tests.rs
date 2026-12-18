@@ -1055,6 +1055,24 @@ fn the_beginning_of_a_long_name_the_item_carries_given_with_it_is_a_name_of_its_
     assert_eq!(names(&s, a), [start.as_str()]);
 }
 
+/// A long name given with tabs in it, cut as the list cuts it, is not taken for another long name
+/// the item has whose beginning is the same: it was cut, so it is the item's only as written
+/// whole (#454).
+#[test]
+fn a_long_name_with_tabs_in_it_is_cut_as_the_list_cuts_it() {
+    let (mut s, a, _) = rig();
+    read(&mut s, a, vec![]);
+    let start = "x".repeat(100);
+    let had = format!("{start}{}{}", " ".repeat(5), "y".repeat(30));
+    let given = format!("{start}{}{}", "\t".repeat(5), "y".repeat(20));
+    let event = event_of(&mut s, a);
+    s.mailbox.event_mut(event).unwrap().categories = vec![had.clone()];
+    s.run("calendar.edit", &json!({"id": event, "categories": [given]})).unwrap();
+    let carried = carried_by(&s, "calendar.edit", event);
+    assert_eq!(carried, [format!("{start}{}{}", " ".repeat(5), "y".repeat(15))]);
+    assert_ne!(carried, [had]);
+}
+
 /// Many copies of a long name the item carries, against many copies of its beginning, are
 /// matched in one read of each list, not each given name against each one carried.
 #[test]
