@@ -670,6 +670,79 @@ fn a_success_row_without_an_item_settles_no_calendar_item_as_gone() {
     }
 }
 
+/// A success row with a second `m:Items` container is two answers in one row: its first item
+/// may well name the id asked at its place, yet the row also carries a stranger — so it is no
+/// aligned answer, and the read must not call its inventory settled on such an answer's
+/// strength (#1270 review round 33).
+#[test]
+fn a_success_row_with_a_second_container_is_not_aligned() {
+    let item = |id: &str| format!(r#"<t:CalendarItem><t:ItemId Id="{id}" ChangeKey="K"/></t:CalendarItem>"#);
+    let row = |id: &str| {
+        format!(
+            r#"<m:GetItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Items>{}</m:Items></m:GetItemResponseMessage>"#,
+            item(id)
+        )
+    };
+    let row_two = format!(
+        r#"<m:GetItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Items>{}</m:Items><m:Items>{}</m:Items></m:GetItemResponseMessage>"#,
+        item("s-a"),
+        item("s-c")
+    );
+    let get = crate::directory::GetCalendarItems::new(&["s-a".to_owned(), "s-b".to_owned()]);
+    let reply = crate::reply::Reply::parse(response("GetItem", &format!("{row_two}{}", row("s-b"))).as_bytes()).unwrap();
+    assert!(get.misaligned(&reply), "a row with a second container is not one item's answer");
+    assert!(get.carries_extra(&reply), "and it carries a stranger the retries will lose");
+    // (A plain, well-paired answer of the same length carries nobody extra.)
+    let reply = crate::reply::Reply::parse(response("GetItem", &format!("{}{}", row("s-a"), row("s-b"))).as_bytes()).unwrap();
+    assert!(!get.misaligned(&reply), "a well-paired answer is aligned");
+    assert!(!get.carries_extra(&reply), "and the asked items' own word");
+}
+
+/// The batch asked A and B: A's row carries an appointment C in a second container, and the
+/// row count still matches the ask. The one-at-a-time retry recovers A, B's row stands — and
+/// the window would read whole while C's word is lost, so a cached C in the stretch would be
+/// taken away by absence (#1270 review round 33).
+#[test]
+fn a_calendar_row_with_a_second_container_leaves_the_window_not_whole() {
+    let item = |id: &str| {
+        format!(
+            r#"<t:CalendarItem><t:ItemId Id="{id}" ChangeKey="k"/><t:UID>uid-{id}</t:UID><t:Start>2026-10-14T09:00:00Z</t:Start><t:End>2026-10-14T10:00:00Z</t:End><t:CalendarItemType>RecurringMaster</t:CalendarItemType></t:CalendarItem>"#
+        )
+    };
+    let row = |id: &str| {
+        format!(
+            r#"<m:GetItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Items>{}</m:Items></m:GetItemResponseMessage>"#,
+            item(id)
+        )
+    };
+    let row_two = format!(
+        r#"<m:GetItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Items>{}</m:Items><m:Items>{}</m:Items></m:GetItemResponseMessage>"#,
+        item("a"),
+        item("c")
+    );
+    let known = ["a".to_owned(), "b".to_owned()];
+    // (Series list, the matched-count batch with the hidden stranger, A whole on its own, the
+    // empty stretch view.)
+    let server = Script::new(&[view(""), response("GetItem", &format!("{row_two}{}", row("b"))), whole(&[Some(item("a"))]), view("")]);
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
+    let mut run = test_run(&client, &server);
+    let Some(Ok(read)) = crate::standin::block_on(run.read_events(
+        &calendar_folder(),
+        "",
+        0,
+        2_000_000_000,
+        false,
+        &known,
+        &mut crate::directory_run::EventsRoom::for_tests(8, 1 << 20),
+    )) else {
+        panic!("not read")
+    };
+    let ids: Vec<&str> = read.events.iter().map(|e| e.id.as_str()).collect();
+    assert!(ids.contains(&"a") && ids.contains(&"b") && ids.len() == 2, "both asked items come through the retries: {:?}", read.events);
+    assert!(read.gone.is_empty(), "nothing is said gone on these answers: {:?}", read.gone);
+    assert!(!read.complete, "C's word is lost in the retries: the window isn't taken as settled");
+}
+
 fn calendar_folder() -> crate::folder::FolderInfo {
     crate::folder::FolderInfo {
         id: crate::folder::FolderId::new("f-1").unwrap(),
@@ -1239,6 +1312,59 @@ fn the_retry_confirms_against_the_ordinary_ask_beside_a_mirror_ask() {
     );
     assert!(out.events[0].gone.iter().any(|said| said == "s"), "the ordinary series leaves on the ordinary ask's answer: {:?}", out.events[0].gone);
     assert!(!out.events[0].gone.iter().any(|said| said == "s-mirror"), "the mirror's series is nobody's gone here: {:?}", out.events[0].gone);
+}
+
+/// The same with the mirror ask's group only padded: the padded label names the public group
+/// just the same, and its series stay the mirror's business — a lookup that compares the raw
+/// label takes the padded ask for an ordinary one and confirms the wrong series (#1270 review
+/// round 33).
+#[test]
+fn the_retry_confirms_against_the_ordinary_ask_beside_a_padded_mirror_ask() {
+    let single = |id: &str| {
+        format!(
+            r#"<t:CalendarItem><t:ItemId Id="{id}" ChangeKey="k"/><t:Start>2026-10-14T09:00:00Z</t:Start><t:End>2026-10-14T10:00:00Z</t:End><t:CalendarItemType>Single</t:CalendarItemType></t:CalendarItem>"#
+        )
+    };
+    let named = |id: &str| format!(r#"<t:CalendarItem><t:ItemId Id="{id}" ChangeKey="k"/></t:CalendarItem>"#);
+    let server = Script::new(&[view(""), whole(&[None]), view(&format!("{}{}", named("a"), named("z"))), whole(&[Some(single("a")), None])]);
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
+    let mut run = test_run(&client, &server);
+    let request = mailcraft_model::sync::EwsDirectoryRequest {
+        account: 1,
+        from: 0,
+        to: 2_000_000_000,
+        series: vec![
+            mailcraft_model::remote::CalendarAsk { calendar: String::new(), group: " Public Folders ".into(), series: vec!["s-mirror".to_owned()] },
+            mailcraft_model::remote::CalendarAsk { calendar: String::new(), group: "My Calendars".to_owned(), series: vec!["s".to_owned()] },
+        ],
+        ..Default::default()
+    };
+    let held = |id: &str| mailcraft_model::remote::RemoteEvent { id: id.to_owned(), ..Default::default() };
+    let had = mailcraft_model::remote::EventsDownload {
+        calendar: String::new(),
+        group: "My Calendars".to_owned(),
+        events: vec![held("a"), held("s")],
+        ..Default::default()
+    };
+    let mut out = mailcraft_model::sync::EwsDirectoryResult { events: vec![had], ..Default::default() };
+    let mut room = crate::directory_run::EventsRoom::for_tests(8, 1 << 20);
+    let cut = [crate::directory_run::CutCalendar {
+        folder: calendar_folder(),
+        calendar: String::new(),
+        group: "My Calendars".to_owned(),
+        from: 0,
+        to: 2_000_000_000,
+        plain: false,
+    }];
+    let Some(Ok(())) = crate::standin::block_on(run.read_calendars_again(&request, &mut out, &mut room, &cut)) else { panic!("not read") };
+    assert_eq!(
+        out.events[0].events.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(),
+        ["a"],
+        "the ordinary ask's series is the one confirmed gone: {:?}",
+        out.events[0]
+    );
+    assert!(out.events[0].gone.iter().any(|said| said == "s"), "the ordinary series leaves on the ordinary ask's answer: {:?}", out.events[0].gone);
+    assert!(!out.events[0].gone.iter().any(|said| said == "s-mirror"), "the padded mirror's series is nobody's gone here: {:?}", out.events[0].gone);
 }
 
 /// The completeness check a finished retry answers for stands on the cut's own group: an

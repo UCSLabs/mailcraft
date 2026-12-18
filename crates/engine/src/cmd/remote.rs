@@ -3312,7 +3312,15 @@ pub fn merge_events(mailbox: &mut Mailbox, download: &EventsDownload, offset_at:
         if c.group == mailcraft_model::PUBLIC_GROUP {
             mailbox.calendars.iter().filter(|o| o.id == c.id).count() > 1
         } else {
-            mailbox.calendars.iter().any(|o| o.id == c.id && o.group == mailcraft_model::PUBLIC_GROUP)
+            // (And the label makes a mirror only on an account that can have one: a Microsoft
+            // calendar repaired into a group named "Public Folders" shares the number without
+            // sharing the mirror's question — only a mirror standing on an Exchange account
+            // defers the ordinary read (#1270 review round 33, the rights rule of round 20).)
+            mailbox.calendars.iter().any(|o| {
+                o.id == c.id
+                    && o.group == mailcraft_model::PUBLIC_GROUP
+                    && mailbox.account(o.origin.account).is_some_and(|a| a.kind == mailcraft_model::AccountKind::Exchange)
+            })
         }
     });
     if exchange_account && shared_number {
@@ -3373,12 +3381,19 @@ pub fn merge_events(mailbox: &mut Mailbox, download: &EventsDownload, offset_at:
     // entry the next run then dropped (#1270 review round 27). The mirror's read holds to its
     // row alone above, and ordinary-to-ordinary moves keep reconciling here.)
     let on_mirror = |event: &&std::sync::Arc<mailcraft_model::Event>| {
+        // (A number a mirror answers to, even where an ordinary row answers to it as much: the
+        // read that would resolve to that ordinary row is refused over the shared number
+        // anyway, while a download for one of the run's other calendars used to carry such an
+        // event off to its own — the ordinary row's own appointment, or the mirror's copy,
+        // indistinguishable under the shared number. Move reconciliation keeps running between
+        // unambiguous ordinary numbers, and a label standing on an account that can't have
+        // mirrors is no mirror here either (#1270 review round 27, mixed numbers round 33).)
         exchange_account
-            && mailbox.calendars.iter().any(|c| c.id == event.calendar && c.group == mailcraft_model::PUBLIC_GROUP)
-            // (A number an ordinary row answers to as much as a mirror carries its events for the
-            // ordinary read too: only what stands under a mirror's number alone leaves this
-            // index (#1270 review round 27).)
-            && !mailbox.calendars.iter().any(|c| c.id == event.calendar && c.group != mailcraft_model::PUBLIC_GROUP)
+            && mailbox.calendars.iter().any(|c| {
+                c.id == event.calendar
+                    && c.group == mailcraft_model::PUBLIC_GROUP
+                    && mailbox.account(c.origin.account).is_some_and(|a| a.kind == mailcraft_model::AccountKind::Exchange)
+            })
     };
     for event in mailbox
         .events
@@ -3662,16 +3677,19 @@ pub fn merge_events(mailbox: &mut Mailbox, download: &EventsDownload, offset_at:
     // one whose rule can't be said here any more goes as a series, and its occurrences are
     // events of their own again.
     let mut going: Vec<Id> = old_way;
-    // (The numbers standing under a mirror's row alone, settled once: an ordinary download says
-    // nothing of events under them — the mirror's own read answers for those (#1270 review
-    // round 29).)
-    let mirror_only: std::collections::HashSet<Id> = if exchange_account && !public_row {
+    // (The numbers a mirror answers to, settled once — shared with an ordinary row or not: an
+    // ordinary download says nothing of events under them, and the read that would answer for
+    // the ordinary side is refused over the shared number anyway. A label on an account that
+    // can't have mirrors is no mirror (#1270 review round 29, mixed numbers round 33).)
+    let mirror_numbers: std::collections::HashSet<Id> = if exchange_account && !public_row {
         mailbox
             .calendars
             .iter()
-            .filter(|c| c.group == mailcraft_model::PUBLIC_GROUP)
+            .filter(|c| {
+                c.group == mailcraft_model::PUBLIC_GROUP
+                    && mailbox.account(c.origin.account).is_some_and(|a| a.kind == mailcraft_model::AccountKind::Exchange)
+            })
             .map(|c| c.id)
-            .filter(|id| !mailbox.calendars.iter().any(|o| o.id == *id && o.group != mailcraft_model::PUBLIC_GROUP))
             .collect()
     } else {
         Default::default()
@@ -3694,9 +3712,10 @@ pub fn merge_events(mailbox: &mut Mailbox, download: &EventsDownload, offset_at:
                         && (event.origin.id == name || event.origin.series == name)
                         && (!public_row || event.calendar == calendar)
                         // (The same line the index holds above: an ordinary download says
-                        // nothing of an appointment standing under a mirror's number alone —
-                        // the mirror's own read answers for it (#1270 review round 29).)
-                        && !mirror_only.contains(&event.calendar)
+                        // nothing of an appointment standing under a number a mirror answers
+                        // to — shared or not, the mirror's own read answers for it (#1270
+                        // review round 29, mixed numbers round 33).)
+                        && !mirror_numbers.contains(&event.calendar)
                 };
                 going.extend(mailbox.events.values().filter(of_it).map(|event| event.id));
             }

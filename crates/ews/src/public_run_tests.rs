@@ -1720,6 +1720,76 @@ fn a_padded_public_ask_is_answered_like_the_labelled_one() {
     nothing_written(&server);
 }
 
+/// The retry of a cut calendar reads the padded ask as its own too: the first read's share is
+/// filled by the listed masters and leaves the known deleted series unprobed; when the retry
+/// gets room, an exact group comparison would reject the padded ask, the retry would read
+/// without the by-name check, and the deleted master would stand — a complete window alone
+/// never removes recurring masters by absence (#1270 review round 33).
+#[test]
+fn the_retry_of_a_cut_padded_ask_probes_its_known_series() {
+    struct CutThenShort {
+        inner: PublicServer,
+        long_listing: std::sync::atomic::AtomicBool,
+    }
+    impl HttpExchange for CutThenShort {
+        async fn exchange(&self, request: &HttpRequest) -> Result<HttpResponse, TransportError> {
+            let body = String::from_utf8_lossy(request.body()).into_owned();
+            if body.contains("<m:FindItem")
+                && !body.contains("<m:CalendarView")
+                && body.contains("Id=\"pf-holidays\"")
+                && self.long_listing.swap(false, std::sync::atomic::Ordering::SeqCst)
+            {
+                // (Twenty-five masters - one GetItem batch, exactly the room the run gives.)
+                let masters = (0..25)
+                    .map(|n| {
+                        format!(
+                            "<t:CalendarItem><t:ItemId Id=\"m-{n}\" ChangeKey=\"K1\"/><t:Subject>M {n}</t:Subject>\
+                             <t:Start>2026-07-01T08:00:00Z</t:Start><t:End>2026-07-01T09:00:00Z</t:End>\
+                             <t:CalendarItemType>RecurringMaster</t:CalendarItemType><t:UID>uid-m-{n}</t:UID></t:CalendarItem>"
+                        )
+                    })
+                    .collect::<String>();
+                return Ok(HttpResponse::new(200, items_raw(&masters, 25, true).into_bytes()));
+            }
+            if body.contains("<m:GetItem") && body.contains("Id=\"m-") {
+                // (The long listing's masters come whole: they fill the first read's share,
+                // and its batch for the known series is never sent.)
+                let rows = (0..25)
+                    .map(|n| {
+                        format!(
+                            "<m:GetItemResponseMessage ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode>\
+                             <m:Items><t:CalendarItem><t:ItemId Id=\"m-{n}\" ChangeKey=\"K1\"/><t:Subject>M {n}</t:Subject>\
+                             <t:Start>2026-07-01T08:00:00Z</t:Start><t:End>2026-07-01T09:00:00Z</t:End>\
+                             <t:CalendarItemType>RecurringMaster</t:CalendarItemType><t:UID>uid-m-{n}</t:UID></t:CalendarItem></m:Items></m:GetItemResponseMessage>"
+                        )
+                    })
+                    .collect::<String>();
+                return Ok(HttpResponse::new(200, response("GetItem", &rows).into_bytes()));
+            }
+            self.inner.exchange(request).await
+        }
+    }
+    let server = CutThenShort { inner: PublicServer::new(), long_listing: std::sync::atomic::AtomicBool::new(true) };
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
+    let mut request = request();
+    request.public = vec![picked("pf-holidays", "Team / Holidays", PublicFolderKind::Calendar)];
+    request.series = vec![mailcraft_model::remote::CalendarAsk {
+        calendar: "pf-holidays".into(),
+        group: " Public Folders ".into(),
+        series: vec!["s-gone".into()],
+    }];
+    let mut run = public_run(&client, &server);
+    let mut out = mailcraft_model::sync::EwsDirectoryResult::default();
+    let mut room = crate::directory_run::ContactsRoom::new(0);
+    // (Room for exactly the twenty-five listed masters: the first read spends it on them and
+    // the known series' batch is never sent - the calendar enters the retry queue.)
+    let mut events = crate::directory_run::EventsRoom::for_tests(25, 1 << 20);
+    crate::standin::block_on(run.public_folders(&request, &mut out, &mut room, &mut events, &[])).unwrap().ok().unwrap();
+    let download = out.events.iter().find(|d| d.calendar == "pf-holidays").unwrap();
+    assert!(download.gone.iter().any(|id| id == "s-gone"), "the retry probed the padded ask's known series: {download:?}");
+    assert!(download.complete, "and it came whole on the second read");
+}
+
 /// A series the engine still holds that the server turned into a single appointment outside the
 /// stretch: the listing read asks for it by name, gets a kind the stretch doesn't want, and says
 /// the server no longer has it as a series — a recurring series is never removed for standing
@@ -3641,6 +3711,112 @@ fn an_unreadable_total_on_a_contacts_page_withholds_completeness_and_deletion_ev
         panic!("the book wasn't listed");
     };
     assert!(listing.is_none(), "so c-b is not credited as gone");
+}
+
+/// The public book's walk charges its raw budget only for ids it newly retains: a stable
+/// listing whose distinct ids fit stays whole and keeps its deletion evidence however many
+/// pages step back over the same seam row (#1270 review round 33).
+#[test]
+fn a_stable_public_seam_repeat_spends_no_raw_budget() {
+    struct SeamBook;
+    impl HttpExchange for SeamBook {
+        async fn exchange(&self, request: &HttpRequest) -> Result<HttpResponse, TransportError> {
+            let body = String::from_utf8_lossy(request.body()).into_owned();
+            if body.contains("<m:GetItem") {
+                return Ok(HttpResponse::new(
+                    200,
+                    contacts_whole(&[r#"<t:Contact><t:ItemId Id="c-3" ChangeKey="k"/><t:DisplayName>c-3</t:DisplayName></t:Contact>"#.to_owned()])
+                        .into_bytes(),
+                ));
+            }
+            let offset: u32 = body.split(r#"Offset=""#).nth(1).and_then(|rest| rest.split('"').next()).and_then(|n| n.parse().ok()).unwrap_or(0);
+            // (The same walk as the own book's: 1,023 distinct 1,024-byte ids and the short
+            // contact fit the 1 MiB budget; only the two seam repeats would tip an
+            // over-charging walk past it.)
+            let row = |n: u32| format!(r#"<t:DistributionList><t:ItemId Id="g-{:04x}{}" ChangeKey="k"/></t:DistributionList>"#, n, "0".repeat(1_018));
+            let xml = if offset == 0 {
+                items_raw_text(&(0..512).map(row).collect::<String>(), "1024", false)
+            } else if offset == 511 {
+                items_raw_text(&(511..1_023).map(row).collect::<String>(), "1024", false)
+            } else {
+                items_raw_text(&[row(1_022), r#"<t:Contact><t:ItemId Id="c-3" ChangeKey="k"/></t:Contact>"#.to_owned()].concat(), "1024", true)
+            };
+            Ok(HttpResponse::new(200, xml.into_bytes()))
+        }
+    }
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
+    let mut run = public_run(&client, &SeamBook);
+    let mut room = crate::directory_run::ContactsRoom::new(0);
+    let Some(Ok((contacts, complete, _retry, listing, _seen, _changed, _gone))) = crate::standin::block_on(run.read_public_contacts(
+        &short_total_folder("pf-seam-stable"),
+        &mut room,
+        1,
+        &std::collections::HashMap::new(),
+        false,
+        &mut std::collections::HashSet::new(),
+        &mut Vec::new(),
+    )) else {
+        panic!("the book wasn't read");
+    };
+    assert_eq!(contacts.len(), 1, "the contact the walk brought stands");
+    assert!(complete, "the distinct ids fit the budget and the seam's repeats cost nothing");
+    assert!(listing.is_some(), "and the walk speaks for the book: a repeat at the seam is no shift");
+}
+
+/// The raw-id budget spends the public walk too, and the next refresh hits the same cutoff.
+/// Absence still takes nothing from a walk without a listing to vouch for it - but the
+/// contacts it left out are asked for by their own ids, where each one-item answer is that
+/// id's word: a "not found" carries the deletion one contact forward while the book stays
+/// not whole (#1270 review round 33).
+#[test]
+fn a_junked_public_walk_still_confirms_its_left_out_contacts() {
+    struct HugeWalk;
+    impl HttpExchange for HugeWalk {
+        async fn exchange(&self, request: &HttpRequest) -> Result<HttpResponse, TransportError> {
+            let body = String::from_utf8_lossy(request.body()).into_owned();
+            if body.contains("<m:GetItem") {
+                let gone_row = r#"<m:GetItemResponseMessage ResponseClass="Error"><m:ResponseCode>ErrorItemNotFound</m:ResponseCode><m:Items/></m:GetItemResponseMessage>"#;
+                return Ok(HttpResponse::new(200, response("GetItem", gone_row).into_bytes()));
+            }
+            let offset: u32 = body.split(r#"Offset=""#).nth(1).and_then(|rest| rest.split('"').next()).and_then(|n| n.parse().ok()).unwrap_or(0);
+            let row = |n: u32| format!(r#"<t:DistributionList><t:ItemId Id="g-{:04x}{}" ChangeKey="k"/></t:DistributionList>"#, n, "0".repeat(1_018));
+            let xml = if offset == 0 {
+                items_raw_text(&(0..512).map(row).collect::<String>(), "1024", false)
+            } else if offset == 511 {
+                items_raw_text(&(511..1_023).map(row).collect::<String>(), "1024", false)
+            } else {
+                // (The seam repeat costs nothing; the two new 1,024-byte ids cross the budget.)
+                items_raw_text(&[row(1_022), row(1_023), row(1_024)].concat(), "1024", true)
+            };
+            Ok(HttpResponse::new(200, xml.into_bytes()))
+        }
+    }
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
+    let mut run = public_run(&client, &HugeWalk);
+    let mut out = EwsDirectoryResult::default();
+    out.contacts.push(ContactsDownload {
+        account: 1,
+        email: "ada@example.org".into(),
+        complete: false,
+        contacts: vec![mailcraft_model::remote::RemoteContact { id: "c-x".into(), change_key: "k".into(), ..Default::default() }],
+        gone: Vec::new(),
+        folder: Some(RemoteContactFolder {
+            id: "pf-huge".into(),
+            name: "Huge".into(),
+            owner: FolderOwner::Public,
+            writable: false,
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+    let mut room = crate::directory_run::ContactsRoom::new(50);
+    crate::standin::block_on(run.reconcile_books(1, &mut out, &[picked("pf-huge", "Team / Huge", PublicFolderKind::Contacts)], &mut room))
+        .unwrap()
+        .ok()
+        .unwrap();
+    let book = &out.contacts[0];
+    assert!(book.gone.iter().any(|g| g == "c-x"), "the junked walk's omission was confirmed by the id's own answer: {book:?}");
+    assert!(book.contacts.is_empty(), "and the confirmed copy leaves the book: {:?}", book.contacts);
 }
 
 /// A listing the book's share cuts mid-page still says the page named every entry it carried:

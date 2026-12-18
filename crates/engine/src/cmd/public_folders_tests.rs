@@ -6060,6 +6060,130 @@ fn an_ungrouped_download_beside_a_shared_mirror_takes_the_ordinary_row() {
     assert_eq!(s.mailbox.events.values().filter(|e| e.calendar == 46).count(), 0, "not on the mirror's number");
 }
 
+/// The number a Microsoft calendar shares with an ordinary Exchange row is nobody's mirror
+/// question: the repair keeps a Microsoft group as the ordinary group it is, and three rows
+/// can't split between two accounts — there is no public folder to close, so the refusal would
+/// give the owner no way forward. Only a label standing on an account that can have mirrors
+/// defers the download (#1270 review round 33).
+#[test]
+fn a_microsoft_row_named_public_folders_shares_no_mirrors_number() {
+    use mailcraft_model::{Account, AccountKind};
+    let (mut s, account) = session();
+    s.mailbox.accounts.push(Account {
+        id: 900,
+        name: "Graph".into(),
+        email: "graph@example.org".into(),
+        kind: AccountKind::Microsoft,
+        ..Default::default()
+    });
+    // (A repaired file: the ordinary Work and a Microsoft calendar that came in under a group
+    // of the same name as our public label, both under one local number.)
+    s.mailbox.calendars.push(Calendar {
+        id: 500,
+        name: "Work".into(),
+        origin: Origin { account, id: "work".into(), ..Default::default() },
+        ..Default::default()
+    });
+    s.mailbox.calendars.push(Calendar {
+        id: 500,
+        name: "Trips".into(),
+        group: mailcraft_model::PUBLIC_GROUP.into(),
+        origin: Origin { account: 900, id: "ms-trips".into(), ..Default::default() },
+        ..Default::default()
+    });
+    let download = EventsDownload {
+        account,
+        email: "ada@example.org".into(),
+        calendar: "work".into(),
+        group: "My Calendars".into(),
+        from: 0,
+        to: 2_000_000_000,
+        complete: true,
+        events: vec![RemoteEvent { id: "e-1".into(), title: "Standup".into(), start: 1_782_892_800, end: 1_782_896_400, ..Default::default() }],
+        ..Default::default()
+    };
+    let merged = crate::cmd::remote::merge_events(&mut s.mailbox, &download, &|_| 0).unwrap();
+    assert_eq!(merged.calendar, 500, "the Work read merges onto its own row: the Microsoft label shares the number, not the mirror's question");
+    assert_eq!(s.mailbox.events.values().filter(|e| e.calendar == 500 && e.origin.account == account).count(), 1, "and its day stands");
+}
+
+/// Work and a mirror sharing one number leaves the events under it indistinguishable — Work's
+/// own appointment and the mirror's copy answer to the same number, and the read that would
+/// resolve to Work is refused over the shared number. A download for the run's own third
+/// calendar, of its own exclusive number, must therefore neither replace an event off the
+/// mixed number into its calendar nor sweep one away with a "gone": the mirror's read answers
+/// for that number, and the refused Work read answers for its own (#1270 review round 33).
+#[test]
+fn an_ordinary_read_leaves_the_events_on_a_mixed_number_alone() {
+    let (mut s, account) = session();
+    s.mailbox.account_mut(account).unwrap().opened_public.push(PublicFolder {
+        id: "pf-h".into(),
+        name: "Team".into(),
+        kind: PublicFolderKind::Calendar,
+    });
+    s.mailbox.calendars.push(Calendar {
+        id: 500,
+        name: "Work".into(),
+        origin: Origin { account, id: "work".into(), ..Default::default() },
+        ..Default::default()
+    });
+    s.mailbox.calendars.push(Calendar {
+        id: 500,
+        name: "Team".into(),
+        group: mailcraft_model::PUBLIC_GROUP.into(),
+        origin: Origin { account, id: "pf-h".into(), ..Default::default() },
+        rights: Rights::Read,
+        ..Default::default()
+    });
+    s.mailbox.calendars.push(Calendar {
+        id: 501,
+        name: "Away".into(),
+        origin: Origin { account, id: "away".into(), ..Default::default() },
+        ..Default::default()
+    });
+    let on_mixed = s
+        .mailbox
+        .add_event(mailcraft_model::Event {
+            calendar: 500,
+            origin: Origin { account, id: "s-x".into(), ..Default::default() },
+            start: mailcraft_time::DateTime::from_timestamp(1_782_892_800, 0),
+            end: mailcraft_time::DateTime::from_timestamp(1_782_896_400, 0),
+            ..Default::default()
+        })
+        .unwrap();
+    let swept = s
+        .mailbox
+        .add_event(mailcraft_model::Event {
+            calendar: 500,
+            origin: Origin { account, id: "s-y".into(), ..Default::default() },
+            start: mailcraft_time::DateTime::from_timestamp(1_782_892_800, 0),
+            end: mailcraft_time::DateTime::from_timestamp(1_782_896_400, 0),
+            ..Default::default()
+        })
+        .unwrap();
+    // (The Away calendar's own read: it names s-x as one of its days and the server says it
+    // has s-y no longer - neither is the mixed number's to answer for.)
+    let download = EventsDownload {
+        account,
+        email: "ada@example.org".into(),
+        calendar: "away".into(),
+        group: "My Calendars".into(),
+        from: 0,
+        to: 2_000_000_000,
+        complete: true,
+        events: vec![RemoteEvent { id: "s-x".into(), title: "Standup".into(), start: 1_782_892_800, end: 1_782_896_400, ..Default::default() }],
+        gone: vec!["s-y".into()],
+        ..Default::default()
+    };
+    crate::cmd::remote::merge_events(&mut s.mailbox, &download, &|_| 0).unwrap();
+    assert_eq!(
+        s.mailbox.event(on_mixed).map(|e| e.calendar),
+        Some(500),
+        "the event on the mixed number is not replaced onto the read's own calendar"
+    );
+    assert!(s.mailbox.event(swept).is_some(), "and the number's other event stands over the gone of another calendar's read");
+}
+
 /// The same line the ordinary read's index holds, the explicit removal holds too: an ordinary
 /// download whose server says a name is gone removes its own calendar's copy — a mirror's copy
 /// of the same server name stands under the mirror's number and waits for the mirror's own
@@ -6329,4 +6453,46 @@ fn an_ordinary_replacement_that_makes_its_own_room_evicts_no_other_row() {
     assert!(out.calendars.iter().all(|c| c.id != 500), "the old row it retires is gone");
     assert_eq!(out.calendars.len(), max, "and the table keeps its fullness");
     assert_eq!(out.events.get(&kept).map(|e| e.calendar), Some(600), "the appointment follows the new number");
+}
+
+/// Past a full table one eviction frees no fit: the replacement stays out and the eviction
+/// would have cost a calendar for nothing — the removal keeps its place and the table keeps
+/// its rows (#1270 review round 33).
+#[test]
+fn an_over_full_table_evicts_nothing_for_a_replacement_that_cannot_fit() {
+    use crate::undo::Touched;
+    let max = crate::cmd::remote::MAX_CALENDARS;
+    let (s, account) = session();
+    let mut out = s.mailbox.clone();
+    {
+        let a = out.account_mut(account).unwrap();
+        a.opened_public.push(PublicFolder { id: "pf-m".into(), name: "Merged".into(), kind: PublicFolderKind::Calendar });
+    }
+    for n in 0..max - 2 {
+        out.calendars.push(Calendar { id: 1000 + n as u64, name: format!("Own {n}"), ..Default::default() });
+    }
+    // (A calendar the sync removed since the snapshot: the only row eviction could take.)
+    out.calendars.push(Calendar {
+        id: 700,
+        name: "Removed".into(),
+        origin: Origin { account, id: "sec-x".into(), ..Default::default() },
+        ..Default::default()
+    });
+    out.calendars.push(Calendar { id: 800, name: "Local".into(), ..Default::default() });
+    // (One row past the cap, and no old row of the folder to retire: retiring nothing, the
+    // freed place still leaves the table full.)
+    assert_eq!(out.calendars.len(), max + 1);
+    let mut now = out.clone();
+    now.account_mut(account).unwrap().opened_public.clear();
+    now.calendars.retain(|c| c.id != 700);
+    now.calendars.push(Calendar {
+        id: 600,
+        name: "Merged".into(),
+        origin: Origin { account, id: "pf-m".into(), ..Default::default() },
+        ..Default::default()
+    });
+    super::run_public_stay(&mut out, &now, &Touched::default());
+    assert!(out.calendars.iter().any(|c| c.id == 700), "the removal keeps its place: one eviction fits nothing here");
+    assert!(out.calendars.iter().all(|c| c.id != 600), "and the replacement stays out — the table has no place for it");
+    assert_eq!(out.calendars.len(), max + 1, "the table keeps every row it had");
 }

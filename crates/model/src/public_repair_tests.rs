@@ -4342,6 +4342,41 @@ fn a_contact_follows_its_book_when_both_owners_are_renumbered() {
     assert_eq!(&book.owner, &FolderOwner::Own, "and it is Bob's own book now");
 }
 
+/// The same hand-over when the mirror sharing the number is stale: its pick is gone and the
+/// folder repair removes its row, so the ordinary book alone keeps the number — and its contact
+/// must follow the renumbered book just as much. Left at the abandoned number, the next refresh
+/// indexes only the repaired one and adds the contact a second time (#1270 review round 33).
+#[test]
+fn a_contact_follows_its_book_when_the_shared_mirror_is_stale() {
+    use crate::contact_sync::{ContactFolder, FolderOwner};
+    let mut mb = Mailbox::default();
+    // (Ada is in range and her pick is gone: the row under 60 is a stale mirror. Bob's account
+    // is beyond range and gets a number of its own.)
+    mb.accounts.push(Account { id: 1, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    mb.accounts.push(Account { id: OUT_OF_RANGE, email: "bob@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    mb.contact_folders.push(ContactFolder { id: 60, account: 1, remote: "pf-books".into(), owner: FolderOwner::Public, ..Default::default() });
+    mb.contact_folders.push(ContactFolder {
+        id: 60,
+        account: OUT_OF_RANGE,
+        remote: "books/bob".into(),
+        owner: FolderOwner::Own,
+        ..Default::default()
+    });
+    let bobs = mb.add_contact(Contact {
+        folder: 60,
+        origin: Origin { account: OUT_OF_RANGE, id: "c-bob".into(), ..Default::default() },
+        ..Default::default()
+    });
+    let mirrored =
+        mb.add_contact(Contact { folder: 60, origin: Origin { account: 1, id: "c-pf".into(), ..Default::default() }, ..Default::default() });
+    let fixed = mb.repair();
+    let new_bob = mb.accounts.iter().find(|a| a.email == "bob@example.org").map(|a| a.id).expect("Bob's account stands");
+    assert_ne!(new_bob, OUT_OF_RANGE, "Bob's account was renumbered");
+    let b = mb.contact(bobs).expect("Bob's contact stands");
+    assert_eq!((b.folder, b.origin.account), (60, new_bob), "his contact follows the book whose stale mirror left the number: {fixed:?}");
+    assert!(mb.contact(mirrored).is_none(), "the stale mirror's cached row goes with the mirror: {:?}", mb.contacts.keys().collect::<Vec<_>>());
+}
+
 /// A mirror the file saved under a padded label is brought back to the label itself before any
 /// repair asks who is a mirror: the series asks carry this group to a server that knows one
 /// spelling, and the stale-cache cleanup, the rights repair and the Close all read it too.

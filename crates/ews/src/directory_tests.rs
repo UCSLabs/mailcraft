@@ -318,6 +318,81 @@ fn a_find_answer_without_items_or_count_says_nothing() {
     assert!(!page.payload_missing, "a page that counted is not the both-silent one");
 }
 
+/// A `FindItem` answer with two `t:Items` containers is two answers in one envelope: which of
+/// them holds the listing can't be known, and the page says nothing whatever the total says —
+/// an empty first container would else read as a whole empty book while the second names its
+/// contacts (#1270 review round 33).
+#[test]
+fn a_find_answer_with_two_items_containers_says_nothing() {
+    let reply = answer(
+        "FindItem",
+        "<m:RootFolder IncludesLastItemInRange=\"true\"><t:Items/><t:Items>\
+         <t:Contact><t:ItemId Id=\"c-2\" ChangeKey=\"k-2\"/></t:Contact></t:Items></m:RootFolder>",
+    );
+    let page = FindContacts::new("folder-9", 0, 512).answer(&reply).unwrap();
+    assert!(page.payload_missing, "a second container can hide contacts behind an empty first: {page:?}");
+    // (The count saves that neither: the ambiguity is which container is the listing.)
+    let reply = answer(
+        "FindItem",
+        "<m:RootFolder IncludesLastItemInRange=\"true\" TotalItemsInView=\"0\"><t:Items/><t:Items>\
+         <t:Contact><t:ItemId Id=\"c-2\" ChangeKey=\"k-2\"/></t:Contact></t:Items></m:RootFolder>",
+    );
+    let page = FindContacts::new("folder-9", 0, 512).answer(&reply).unwrap();
+    assert!(page.payload_missing, "two containers say nothing whatever the total says: {page:?}");
+    // (One container holding just what it holds is still a whole page.)
+    let reply = answer("FindItem", "<m:RootFolder IncludesLastItemInRange=\"true\"><t:Items/></m:RootFolder>");
+    let page = FindContacts::new("folder-9", 0, 512).answer(&reply).unwrap();
+    assert!(!page.payload_missing, "a single empty container under no total is an empty book: {page:?}");
+}
+
+/// A contacts `GetItem` answer with as many rows as were asked still carries a stranger when
+/// a success row holds a second container or a second contact: the row-count check alone
+/// misses it, and the retry that succeeds afterwards must not settle the inventory
+/// (#1270 review round 33).
+#[test]
+fn a_contacts_answer_hides_a_stranger_in_a_second_container() {
+    let contact = |id: &str| format!(r#"<t:Contact><t:ItemId Id="{id}" ChangeKey="k"/></t:Contact>"#);
+    let row = |id: &str| {
+        format!(
+            r#"<m:GetItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Items>{}</m:Items></m:GetItemResponseMessage>"#,
+            contact(id)
+        )
+    };
+    // (Rows as the server sends them: side by side under one ResponseMessages - the `answer`
+    // helper's one-message wrap would hide the pairing these tests are about.)
+    let rows = |rows: &str| {
+        format!(
+            "<?xml version=\"1.0\"?><s:Envelope xmlns:s=\"{SOAP}\" xmlns:m=\"{MESSAGES}\" xmlns:t=\"{TYPES}\"><s:Body><m:GetItemResponse><m:ResponseMessages>\
+             {rows}</m:ResponseMessages></m:GetItemResponse></s:Body></s:Envelope>"
+        )
+    };
+    let get = GetContactItems::new(&[("c-1".to_string(), String::new()), ("c-2".to_string(), String::new())]);
+    let row_two = format!(
+        r#"<m:GetItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Items>{}</m:Items><m:Items>{}</m:Items></m:GetItemResponseMessage>"#,
+        contact("c-1"),
+        contact("c-9")
+    );
+    let reply = Reply::parse(&rows(&format!("{row_two}{}", row("c-2"))).into_bytes()).unwrap();
+    assert!(get.carries_extra(&reply), "a counted answer with a second container still carries a stranger");
+    // (Two contacts in one container hide the stranger just as well.)
+    let reply = Reply::parse(
+        &rows(
+            &format!(
+                r#"<m:GetItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Items>{}{}</m:Items></m:GetItemResponseMessage>{}"#,
+                contact("c-1"),
+                contact("c-9"),
+                row("c-2")
+            ),
+        )
+        .into_bytes(),
+    )
+    .unwrap();
+    assert!(get.carries_extra(&reply), "and so does a second typed item in the first container");
+    // (A plain, well-paired answer of the same length carries nobody extra.)
+    let reply = Reply::parse(&rows(&format!("{}{}", row("c-1"), row("c-2"))).into_bytes()).unwrap();
+    assert!(!get.carries_extra(&reply), "the asked contacts' own word carries no extra");
+}
+
 /// A contact read whole: its dictionaries keep the labels their server keys stand for, and the
 /// rest of what the model keeps comes with it.
 #[test]

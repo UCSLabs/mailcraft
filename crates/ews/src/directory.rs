@@ -281,6 +281,17 @@ impl GetCalendarItems {
         }
     }
 
+    /// Whether the answer carried more than the items asked: an extra row, or a success row
+    /// with a second container or a second item — an item nobody asked for, possibly one the
+    /// listing left out while it still stands on the server. The rows fail and the asked items
+    /// are read again one at a time, where the stranger's word is lost, so a read that retries
+    /// must not take its inventory as settled on these answers' strength (#1270 review
+    /// round 33).
+    pub fn carries_extra(&self, reply: &Reply) -> bool {
+        let Ok(messages) = reply.messages("GetItem") else { return false };
+        messages.len() > self.ids.len() || messages.iter().any(|message| message.ok().is_ok_and(carries_stranger))
+    }
+
     /// Each item asked for, in order: one the server answered with an error for fails alone.
     pub fn answer(&self, reply: &Reply) -> Result<Vec<Got>, Error> {
         let messages = reply.messages("GetItem")?;
@@ -340,6 +351,17 @@ fn sole_items(node: &Node) -> Option<&Node> {
     Some(only)
 }
 
+/// Whether a success row carries more than the one item asked: a second `m:Items` container,
+/// or a second typed item standing in the first one. The row fails the sole-item check and the
+/// asked items are read again one at a time, where the stranger's word is lost — a read that
+/// retries must not take its inventory as settled on such answers' strength (#1270 review
+/// round 33).
+fn carries_stranger(node: &Node) -> bool {
+    let mut containers = node.children.iter().filter(|child| child.is(MESSAGES, "Items"));
+    let Some(first) = containers.next() else { return false };
+    containers.next().is_some() || first.children.iter().filter(|child| *child.namespace == *TYPES).take(2).count() > 1
+}
+
 /// Whether a `GetItem` answer can't be paired with the ids asked, place by place: a success
 /// naming an item other than the one asked at its place, or an answer for another number of
 /// items than were asked. The id a success names is read on its own — a body the calendar
@@ -355,11 +377,12 @@ fn misordered(messages: &[crate::reply::Message<'_>], ids: &[String]) -> bool {
         || (messages.len() > 1 && messages.iter().all(|message| message.ok().is_err()))
         || messages.iter().enumerate().any(|(place, message)| {
             let Ok(node) = message.ok() else { return false };
-            // (A success row holds exactly one item: one with none, or with several, can't say
-            // which of the asked ids it stands for, and no "not found" elsewhere in the answer
-            // may be paired with a place on its strength - the row may be the very item another
-            // row says is gone (#1270 review).)
-            let Some(items) = node.child_in(MESSAGES, "Items") else { return true };
+            // (A success row holds exactly one item in one container: one with none, with
+            // several, or with a second container, can't say which of the asked ids it stands
+            // for, and no "not found" elsewhere in the answer may be paired with a place on its
+            // strength - the row may be the very item another row says is gone (#1270 review,
+            // containers round 33).)
+            let Some(items) = sole_items(node) else { return true };
             let mut typed = items.children.iter().filter(|c| *c.namespace == *TYPES);
             let (Some(only), None) = (typed.next(), typed.next()) else { return true };
             // (An item whose id can't be read names nobody: the row is no proof of its place
@@ -479,7 +502,8 @@ impl FindContacts {
         let [message] = messages.as_slice() else { return Err(Error::Unexpected) };
         let node = message.ok()?;
         let root = node.child_in(MESSAGES, "RootFolder").ok_or(Error::Unexpected)?;
-        let mut page = ContactsPage { payload_missing: root.child_in(TYPES, "Items").is_none(), ..Default::default() };
+        let containers = root.children.iter().filter(|child| child.is(TYPES, "Items")).count();
+        let mut page = ContactsPage { payload_missing: containers != 1, ..Default::default() };
         if let Some(items) = root.child_in(TYPES, "Items") {
             for item in &items.children {
                 if *item.namespace != *TYPES {
@@ -507,8 +531,12 @@ impl FindContacts {
         page.last = includes_last(root);
         let said = root.attribute("TotalItemsInView");
         // (A page that left out its Items but counted the listing says the same thing an empty
-        // Items would; only the answer that says neither lists nothing and counts nothing.)
-        page.payload_missing &= said.is_none();
+        // Items would; only the answer that says neither lists nothing and counts nothing.
+        // Several `t:Items` containers are two answers in one envelope — which one holds the
+        // listing can't be known, and the page says nothing whatever the count says: an empty
+        // first container would else read as a whole empty book while the second names its
+        // contacts (#1270 review round 33).)
+        page.payload_missing &= containers > 1 || said.is_none();
         page.total = said.and_then(|total| total.trim().parse().ok());
         page.total_invalid = said.is_some() && page.total.is_none();
         Ok(page)
@@ -585,17 +613,16 @@ impl GetContactItems {
         Element::new("m:GetItem").child(shape).child(ids)
     }
 
-    /// Whether the answer carried more rows than the ids asked: the extra row is a contact
-    /// nobody asked for — possibly one the listing left out while it still stands on the
-    /// server. The rows fail and the asked ones are read again one at a time, where each
-    /// answer can settle its one contact; the stranger's word is lost there, so a read that
-    /// retries must not take its inventory as settled on these answers' strength (#1270
-    /// review round 32).
+    /// Whether the answer carried more than the contacts asked: an extra row, or a success row
+    /// with a second container or a second contact — a contact nobody asked for, possibly one
+    /// the listing left out while it still stands on the server. The rows fail and the asked
+    /// ones are read again one at a time, where each answer can settle its one contact; the
+    /// stranger's word is lost there — even a row-counted answer hides one in a second
+    /// container — so a read that retries must not take its inventory as settled on these
+    /// answers' strength (#1270 review round 32, containers round 33).
     pub fn carries_extra(&self, reply: &Reply) -> bool {
-        match reply.messages("GetItem") {
-            Ok(messages) => messages.len() > self.ids.len(),
-            Err(_) => false,
-        }
+        let Ok(messages) = reply.messages("GetItem") else { return false };
+        messages.len() > self.ids.len() || messages.iter().any(|message| message.ok().is_ok_and(carries_stranger))
     }
 
     /// Each contact asked for, in order: one the server answered with an error for fails alone.
@@ -651,11 +678,12 @@ fn contacts_misordered(messages: &[crate::reply::Message<'_>], ids: &[String]) -
     messages.len() != ids.len()
         || messages.iter().enumerate().any(|(place, message)| {
             let Ok(node) = message.ok() else { return false };
-            // (A success row holds exactly one item: one with none, or with several, can't say
-            // which of the asked ids it stands for, and no "not found" elsewhere in the answer
-            // may be paired with a place on its strength - the row may be the very item another
-            // row says is gone (#1270 review).)
-            let Some(items) = node.child_in(MESSAGES, "Items") else { return true };
+            // (A success row holds exactly one item in one container: one with none, with
+            // several, or with a second container, can't say which of the asked ids it stands
+            // for, and no "not found" elsewhere in the answer may be paired with a place on its
+            // strength - the row may be the very item another row says is gone (#1270 review,
+            // containers round 33).)
+            let Some(items) = sole_items(node) else { return true };
             let mut typed = items.children.iter().filter(|c| *c.namespace == *TYPES);
             let (Some(only), None) = (typed.next(), typed.next()) else { return true };
             // (An item whose id can't be read names nobody: the row is no proof of its place

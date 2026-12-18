@@ -1547,6 +1547,56 @@ fn a_groupless_ask_still_names_its_series_to_the_retry() {
     assert!(bodies.iter().any(|body| body.contains("<m:GetItem") && body.contains("Id=\"s-1\"")), "and the by-name request goes out");
 }
 
+/// An ordinary calendar's first read never asks a public mirror's series: a mirror ask whose
+/// group is only padded names the public group all the same, and its series belong to the
+/// mirror's read, not to the ordinary calendar that shares the server id (#1270 review round 33).
+#[test]
+fn a_padded_public_ask_never_names_its_series_to_the_ordinary_read() {
+    struct Noted<E> {
+        inner: E,
+        bodies: Mutex<Vec<String>>,
+    }
+    impl<E: crate::http::HttpExchange> crate::http::HttpExchange for Noted<E> {
+        async fn exchange(&self, request: &crate::http::HttpRequest) -> Result<crate::http::HttpResponse, crate::http::TransportError> {
+            self.bodies.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).push(String::from_utf8_lossy(request.body()).into_owned());
+            self.inner.exchange(request).await
+        }
+    }
+    let exchange = Noted { inner: CalendarReads::new(false, false), bodies: Mutex::new(Vec::new()) };
+    let client = calendar_client();
+    let mut run = directory_run(&client, &exchange);
+    let request = mailcraft_model::sync::EwsDirectoryRequest {
+        account: 1,
+        email: "ada@example.org".into(),
+        url: "http://127.0.0.1/EWS/Exchange.asmx".into(),
+        calendars: true,
+        from: 1,
+        to: 2_000_000_000,
+        series: vec![mailcraft_model::remote::CalendarAsk {
+            calendar: "AAMkSecondDiaryAAA=".into(),
+            group: " Public Folders ".into(),
+            series: vec!["s-1".into()],
+        }],
+        ..Default::default()
+    };
+    let mut out = mailcraft_model::sync::EwsDirectoryResult::default();
+    let mut room = EventsRoom::new();
+    let mut cut = Vec::new();
+    let mut unlisted = Vec::new();
+    let Some(Ok(_)) = crate::standin::block_on(run.read_calendars(&request, None, &mut out, &mut room, &mut cut, &mut unlisted)) else {
+        panic!("the calendars weren't read")
+    };
+    assert!(cut.is_empty(), "both calendars were read: {}", cut.len());
+    let bodies = exchange.bodies.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clone();
+    assert!(
+        !bodies.iter().any(|body| body.contains("<m:GetItem") && body.contains("Id=\"s-1\"")),
+        "the ordinary read never asks the mirror's series: {:?}",
+        bodies.iter().filter(|body| body.contains("<m:GetItem")).collect::<Vec<_>>()
+    );
+    let second = out.events.iter().find(|d| d.calendar == "AAMkSecondDiaryAAA=").expect("the second calendar is told");
+    assert!(second.gone.is_empty(), "and never marks it gone: {:?}", second.gone);
+}
+
 /// One day of the series `uid-1`, read whole, with no body: the test sizes the room by it.
 fn view_occurrence(id: &str) -> String {
     format!(
@@ -3329,7 +3379,8 @@ fn a_relisted_distribution_list_away_from_the_seam_cuts_the_own_listing() {
 /// The raw rows of a listing live under a byte budget: a book of page on page of 1,024-byte
 /// distribution-list ids could else make one walk hold a hundred megabytes of ids it keeps
 /// nothing of. Past the budget the walk stops retaining rows - and says the listing isn't
-/// whole, so no absence follows from it (#1270 review round 32).
+/// whole, so no absence follows from it (#1270 review round 32). The distinct ids cross the
+/// budget here, without counting the seam's repeats (#1270 review round 33).
 #[test]
 fn rows_past_the_raw_budget_leave_the_own_listing_incomplete() {
     struct RowsPastTheBudget;
@@ -3337,8 +3388,8 @@ fn rows_past_the_raw_budget_leave_the_own_listing_incomplete() {
         async fn exchange(&self, request: &crate::http::HttpRequest) -> Result<crate::http::HttpResponse, crate::http::TransportError> {
             let body = String::from_utf8_lossy(request.body()).into_owned();
             let offset: u32 = body.split(r#"Offset=""#).nth(1).and_then(|rest| rest.split('"').next()).and_then(|n| n.parse().ok()).unwrap_or(0);
-            // (Ids of exactly the longest the reader takes: 512 of them fill half the budget,
-            // the second page spends it, and the third can keep nothing of its rows.)
+            // (Ids of exactly the longest the reader takes: the two full pages of distinct ids
+            // leave one place in the budget, and the last page's new rows cross it.)
             let row = |n: u32| format!(r#"<t:DistributionList><t:ItemId Id="g-{:04x}{}" ChangeKey="k"/></t:DistributionList>"#, n, "0".repeat(1_018));
             let xml = if offset == 0 {
                 find_ok_text_total(&(0..512).map(row).collect::<String>(), false, "1024")
@@ -3346,7 +3397,11 @@ fn rows_past_the_raw_budget_leave_the_own_listing_incomplete() {
                 // (Leading with the page before's last, as the step back asks.)
                 find_ok_text_total(&(511..1_023).map(row).collect::<String>(), false, "1024")
             } else {
-                find_ok_text_total(&[row(1_022), r#"<t:Contact><t:ItemId Id="c-3" ChangeKey="k"/></t:Contact>"#.to_owned()].concat(), true, "1024")
+                find_ok_text_total(
+                    &[row(1_022), row(1_023), row(1_024), r#"<t:Contact><t:ItemId Id="c-3" ChangeKey="k"/></t:Contact>"#.to_owned()].concat(),
+                    true,
+                    "1024",
+                )
             };
             Ok(crate::http::HttpResponse::new(200, xml.into_bytes()))
         }
@@ -3366,6 +3421,115 @@ fn rows_past_the_raw_budget_leave_the_own_listing_incomplete() {
     let Some(Ok((ids, listed, _pages))) = crate::standin::block_on(run.list_book_paged(&folder, None)) else { panic!("the book wasn't listed") };
     assert_eq!(ids.iter().map(|(id, _)| id.as_str()).collect::<Vec<_>>(), ["c-3"], "the contact the pages brought stands");
     assert!(!listed, "a walk that stopped retaining raw rows says nothing of what the book holds");
+}
+
+/// The seam's expected repeat is a row the walk already holds: it costs no byte of the raw
+/// budget, so a stable listing whose distinct ids fit stays whole however many pages it
+/// steps back across (#1270 review round 33).
+#[test]
+fn a_stable_seam_repeat_spends_no_raw_budget() {
+    struct SeamRepeatsWithinBudget;
+    impl crate::http::HttpExchange for SeamRepeatsWithinBudget {
+        async fn exchange(&self, request: &crate::http::HttpRequest) -> Result<crate::http::HttpResponse, crate::http::TransportError> {
+            let body = String::from_utf8_lossy(request.body()).into_owned();
+            let offset: u32 = body.split(r#"Offset=""#).nth(1).and_then(|rest| rest.split('"').next()).and_then(|n| n.parse().ok()).unwrap_or(0);
+            // (1,023 distinct 1,024-byte ids and the short contact fit the 1 MiB budget with
+            // one id spare; the two seam repeats are what an over-charging walk would trip on.)
+            let row = |n: u32| format!(r#"<t:DistributionList><t:ItemId Id="g-{:04x}{}" ChangeKey="k"/></t:DistributionList>"#, n, "0".repeat(1_018));
+            let xml = if offset == 0 {
+                find_ok_text_total(&(0..512).map(row).collect::<String>(), false, "1024")
+            } else if offset == 511 {
+                find_ok_text_total(&(511..1_023).map(row).collect::<String>(), false, "1024")
+            } else {
+                find_ok_text_total(&[row(1_022), r#"<t:Contact><t:ItemId Id="c-3" ChangeKey="k"/></t:Contact>"#.to_owned()].concat(), true, "1024")
+            };
+            Ok(crate::http::HttpResponse::new(200, xml.into_bytes()))
+        }
+    }
+    let client = calendar_client();
+    let folder = crate::folder::FolderInfo {
+        id: crate::folder::FolderId::new("people-9").unwrap(),
+        change_key: None,
+        display_name: "Contacts".into(),
+        total_count: None,
+        unread_count: None,
+        child_folder_count: None,
+        class: "IPF.Contact".into(),
+        rights: mailcraft_model::Rights::Edit,
+    };
+    let mut run = directory_run(&client, &SeamRepeatsWithinBudget);
+    let Some(Ok((ids, listed, _pages))) = crate::standin::block_on(run.list_book_paged(&folder, None)) else { panic!("the book wasn't listed") };
+    assert_eq!(ids.iter().map(|(id, _)| id.as_str()).collect::<Vec<_>>(), ["c-3"], "the contact the pages brought stands");
+    assert!(listed, "the distinct ids fit the budget and the seam's repeats cost nothing");
+}
+
+/// The raw-id budget withholds what the pages could say about their steadiness - and the next
+/// refresh hits the very same cutoff, so a deleted contact would never get its confirmation
+/// from a listing that must stay no authority on absence. The ids the walk left out are asked
+/// for by their own id anyway: each one-item answer is that id's word, and its "not found"
+/// carries the deletion forward while the book stays not whole (#1270 review round 33).
+#[test]
+fn a_raw_budget_cut_walk_still_confirms_the_left_out_contacts() {
+    struct BudgetCutWalk;
+    impl crate::http::HttpExchange for BudgetCutWalk {
+        async fn exchange(&self, request: &crate::http::HttpRequest) -> Result<crate::http::HttpResponse, crate::http::TransportError> {
+            let body = String::from_utf8_lossy(request.body()).into_owned();
+            if body.contains("<m:GetItem") {
+                let contact = |id: &str| format!(r#"<t:Contact><t:ItemId Id="{id}" ChangeKey="k"/><t:DisplayName>{id}</t:DisplayName></t:Contact>"#);
+                let row = |inner: String| {
+                    format!(
+                        r#"<m:GetItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Items>{inner}</m:Items></m:GetItemResponseMessage>"#
+                    )
+                };
+                let gone_row = r#"<m:GetItemResponseMessage ResponseClass="Error"><m:ResponseCode>ErrorItemNotFound</m:ResponseCode><m:Items/></m:GetItemResponseMessage>"#;
+                let messages = if body.contains(r#"Id="c-gone""#) && body.contains(r#"Id="c-stands""#) {
+                    format!("{gone_row}{}", row(contact("c-stands")))
+                } else if body.contains(r#"Id="c-gone""#) {
+                    gone_row.to_owned()
+                } else if body.contains(r#"Id="c-stands""#) {
+                    row(contact("c-stands"))
+                } else {
+                    row(contact("c-3"))
+                };
+                return Ok(crate::http::HttpResponse::new(200, crate::standin::response("GetItem", &messages).into_bytes()));
+            }
+            let offset: u32 = body.split(r#"Offset=""#).nth(1).and_then(|rest| rest.split('"').next()).and_then(|n| n.parse().ok()).unwrap_or(0);
+            let row = |n: u32| format!(r#"<t:DistributionList><t:ItemId Id="g-{:04x}{}" ChangeKey="k"/></t:DistributionList>"#, n, "0".repeat(1_018));
+            let xml = if offset == 0 {
+                find_ok_text_total(&(0..512).map(row).collect::<String>(), false, "1024")
+            } else if offset == 511 {
+                find_ok_text_total(&(511..1_023).map(row).collect::<String>(), false, "1024")
+            } else {
+                // (Distinct ids crossing the budget on the last page, as in the walk test above.)
+                find_ok_text_total(
+                    &[row(1_022), row(1_023), row(1_024), r#"<t:Contact><t:ItemId Id="c-3" ChangeKey="k"/></t:Contact>"#.to_owned()].concat(),
+                    true,
+                    "1024",
+                )
+            };
+            Ok(crate::http::HttpResponse::new(200, xml.into_bytes()))
+        }
+    }
+    let client = calendar_client();
+    let folder = crate::folder::FolderInfo {
+        id: crate::folder::FolderId::new("people-9").unwrap(),
+        change_key: None,
+        display_name: "Contacts".into(),
+        total_count: None,
+        unread_count: None,
+        child_folder_count: None,
+        class: "IPF.Contact".into(),
+        rights: mailcraft_model::Rights::Edit,
+    };
+    let mut run = directory_run(&client, &BudgetCutWalk);
+    let mut room = ContactsRoom::new(50);
+    let held = ["c-3".to_owned(), "c-gone".to_owned(), "c-stands".to_owned()];
+    let Some(Ok((_contacts, whole, _ids, gone))) = crate::standin::block_on(run.read_book(&folder, None, &mut room, Some(&held))) else {
+        panic!("the book wasn't read")
+    };
+    assert!(!whole, "the budget still withholds the listing's word: the book isn't whole");
+    assert!(gone.iter().any(|g| g == "c-gone"), "the contacts the walk left out are asked about on their own: {gone:?}");
+    assert!(!gone.iter().any(|g| g == "c-stands"), "and one the server has is not gone: {gone:?}");
 }
 
 /// An answer that carries a contact nobody asked for leaves a gap the retries can't close:
@@ -3406,6 +3570,54 @@ fn an_answer_with_a_stranger_row_leaves_the_read_not_whole() {
     };
     assert_eq!(found.iter().map(|c| c.id.as_str()).collect::<Vec<_>>(), ["c-1", "c-2"], "both asked contacts came");
     assert!(!whole, "the stranger's word is lost in the retries: the book isn't taken as settled");
+}
+
+/// The same gap hides in an answer whose row count matches the ask: c-1's row carries c-9 in a
+/// second `m:Items` container. `sole_items` rejects the row and the one-at-a-time retry brings
+/// c-1 clean — every asked id settles on its own, and only the extra-payload flag remembers
+/// that c-9's word went unread (#1270 review round 33).
+#[test]
+fn a_second_items_container_in_a_contact_row_leaves_the_read_not_whole() {
+    struct BatchWithHiddenStranger;
+    impl crate::http::HttpExchange for BatchWithHiddenStranger {
+        async fn exchange(&self, request: &crate::http::HttpRequest) -> Result<crate::http::HttpResponse, crate::http::TransportError> {
+            let body = String::from_utf8_lossy(request.body()).into_owned();
+            let contact = |id: &str| format!(r#"<t:Contact><t:ItemId Id="{id}" ChangeKey="k"/><t:DisplayName>{id}</t:DisplayName></t:Contact>"#);
+            let row = |inner: String| {
+                format!(
+                    r#"<m:GetItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Items>{inner}</m:Items></m:GetItemResponseMessage>"#
+                )
+            };
+            let messages = if body.contains(r#"Id="c-1""#) && body.contains(r#"Id="c-2""#) {
+                // (One row per asked contact - and c-1's row carries c-9 in a second
+                // container, so the count still matches the ask.)
+                format!(
+                    r#"<m:GetItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Items>{}</m:Items><m:Items>{}</m:Items></m:GetItemResponseMessage>{}"#,
+                    contact("c-1"),
+                    contact("c-9"),
+                    row(contact("c-2"))
+                )
+            } else if body.contains(r#"Id="c-1""#) {
+                row(contact("c-1"))
+            } else {
+                row(contact("c-2"))
+            };
+            Ok(crate::http::HttpResponse::new(200, crate::standin::response("GetItem", &messages).into_bytes()))
+        }
+    }
+    let client = calendar_client();
+    let mut run = directory_run(&client, &BatchWithHiddenStranger);
+    let ids = [("c-1".to_owned(), "k".to_owned()), ("c-2".to_owned(), "k".to_owned())];
+    let mut room = ContactsRoom::new(10);
+    let Some(Ok((found, whole, _cut, _hole, _missing))) =
+        crate::standin::block_on(run.read_contacts_whole(&ids, &mut room, true, false, usize::MAX, usize::MAX))
+    else {
+        panic!("the read didn't answer")
+    };
+    // (c-2 settles on the batch, c-1 only through its retry — order is the read's, not the ask's.)
+    let ids: Vec<&str> = found.iter().map(|c| c.id.as_str()).collect();
+    assert!(ids.contains(&"c-1") && ids.contains(&"c-2") && ids.len() == 2, "both asked contacts came: {ids:?}");
+    assert!(!whole, "the count matched, yet a second container hid a stranger: the book isn't taken as settled");
 }
 
 /// A batch whose rows settle nothing gets read again one at a time - and a confirmation read
@@ -3587,4 +3799,82 @@ fn a_continuation_stopped_mid_reread_keeps_the_gone_it_confirmed() {
     assert!(book.contacts.iter().any(|c| c.id == "c-2"), "the refused one keeps its copy: {:?}", book.contacts);
     assert!(!book.contacts.iter().any(|c| c.id == "c-1"), "the gone one leaves the download with the stop: {:?}", book.contacts);
     assert!(!book.complete, "a stopped continuation is no whole book");
+}
+
+/// A continuation fetch whose row brings back a contact an earlier word placed among the gone,
+/// yet the byte budget refuses the copy, still carries the server's word: the row says the id
+/// stands, and that cancels the older "no longer there" — an engine acting on both words would
+/// remove a contact the server just said it has, while the refused copy keeps the book from
+/// claiming to be whole (#1270 review round 33).
+#[test]
+fn a_continuation_row_that_brought_a_gone_contact_back_cancels_its_gone_word() {
+    struct BroughtBack;
+    impl crate::http::HttpExchange for BroughtBack {
+        async fn exchange(&self, request: &crate::http::HttpRequest) -> Result<crate::http::HttpResponse, crate::http::TransportError> {
+            let body = String::from_utf8_lossy(request.body()).into_owned();
+            if body.contains("<m:GetFolder") {
+                let folder =
+                    r#"<t:ContactsFolder><t:FolderId Id="people-1" ChangeKey="k"/><t:DisplayName>Contacts</t:DisplayName></t:ContactsFolder>"#;
+                let answer = format!(
+                    r#"<m:GetFolderResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Folders>{folder}</m:Folders></m:GetFolderResponseMessage>"#
+                );
+                return Ok(crate::http::HttpResponse::new(200, crate::standin::response("GetFolder", &answer).into_bytes()));
+            }
+            if body.contains("<m:FindFolder") {
+                let answer = r#"<m:FindFolderResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:RootFolder TotalItemsInView="0" IncludesLastItemInRange="true"><t:Folders/></m:RootFolder></m:FindFolderResponseMessage>"#;
+                return Ok(crate::http::HttpResponse::new(200, crate::standin::response("FindFolder", answer).into_bytes()));
+            }
+            if body.contains("<m:FindItem") {
+                let items: String =
+                    ["c-2", "c-3"].iter().map(|id| format!(r#"<t:Contact><t:ItemId Id="{id}" ChangeKey="k"/></t:Contact>"#)).collect();
+                return Ok(crate::http::HttpResponse::new(200, find_ok(&items, true).into_bytes()));
+            }
+            if body.contains("<m:GetItem") {
+                // (Each brought contact carries a long name: the room below is free at the start
+                // yet too small for one of these copies.)
+                let contact = |id: &str| {
+                    format!(r#"<t:Contact><t:ItemId Id="{id}" ChangeKey="k"/><t:DisplayName>{id}{}</t:DisplayName></t:Contact>"#, "0".repeat(4_000))
+                };
+                let row = |inner: String| {
+                    format!(
+                        r#"<m:GetItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Items>{inner}</m:Items></m:GetItemResponseMessage>"#
+                    )
+                };
+                let messages = if body.contains(r#"Id="c-2""#) && body.contains(r#"Id="c-3""#) {
+                    format!("{}{}", row(contact("c-2")), row(contact("c-3")))
+                } else if body.contains(r#"Id="c-2""#) {
+                    row(contact("c-2"))
+                } else {
+                    row(contact("c-3"))
+                };
+                return Ok(crate::http::HttpResponse::new(200, crate::standin::response("GetItem", &messages).into_bytes()));
+            }
+            Ok(crate::http::HttpResponse::new(400, vec![]))
+        }
+    }
+    let client = calendar_client();
+    let mut run = directory_run(&client, &BroughtBack);
+    let request = mailcraft_model::sync::EwsDirectoryRequest { account: 1, email: "ada@example.org".into(), contacts: true, ..Default::default() };
+    let mut out = mailcraft_model::sync::EwsDirectoryResult::default();
+    out.contacts.push(mailcraft_model::remote::ContactsDownload {
+        account: 1,
+        email: "ada@example.org".into(),
+        gone: vec!["c-2".to_owned()],
+        folder: Some(mailcraft_model::contact_sync::RemoteContactFolder { id: String::new(), name: "Contacts".into(), ..Default::default() }),
+        ..Default::default()
+    });
+    // (One slot and room for a plain contact alone: the fetch asks on its confirmation word,
+    // yet every one of these fat copies is refused.)
+    let mut room = ContactsRoom::sized(1, 512);
+    let mut listed = std::collections::HashMap::new();
+    listed.insert(String::new(), Some(vec![("c-2".to_string(), "k".to_owned()), ("c-3".to_string(), "k".to_owned())]));
+    let short = vec![String::new()];
+    let Some(Ok(())) = crate::standin::block_on(run.read_own_continuation(&request, None, &mut out, &mut room, &short, Some("people-1"), &listed))
+    else {
+        panic!("the continuation didn't answer")
+    };
+    let book = out.contacts.into_iter().next().expect("the own book is told");
+    assert!(!book.gone.iter().any(|g| g == "c-2"), "the row that brought the contact back cancels the older word that it was gone: {:?}", book.gone);
+    assert!(book.contacts.is_empty(), "the byte budget refused every copy: {:?}", book.contacts);
+    assert!(!book.complete, "and a refused live copy keeps the book from claiming to be whole");
 }

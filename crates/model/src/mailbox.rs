@@ -7587,7 +7587,7 @@ impl Mailbox {
             // over nothing, and a contact moves only when its own origin names the account its
             // book came from (#1365 review). A number two books share moves its contacts too
             // once the pair of number and saved account was one book's alone and every other
-            // book under the number is a shown pick's public mirror — the row the folder repair
+            // book under the number is a public mirror, shown or stale — the row the folder repair
             // hands the number over from. The origin then tells whose row the contact is even
             // when the number doesn't, and the contact must follow its book and its queued
             // edit: a contact left at the abandoned number while its book and edit moved on
@@ -7613,32 +7613,25 @@ impl Mailbox {
             }
             let mut book_count: HashMap<Id, usize> = HashMap::new();
             let mut pair_count: HashMap<(Id, Id), usize> = HashMap::new();
-            // (Rows and shown-pick public mirrors under each number: a shared number is one an
-            // ordinary book may take over the contacts on only when every other row under it is
-            // such a mirror — the row the folder repair hands the number over from. A mirror is
-            // seen as shown at the stage its pick stands at — under its account's repaired
-            // number — so a rename of the mirror's own account doesn't hide it (#1270 review
-            // round 32).)
-            let shown_books: HashSet<(Id, String)> =
-                self.accounts.iter().flat_map(|a| a.opened_public.iter().map(move |o| (a.id, o.id.clone()))).collect();
+            // (Rows and public mirrors under each number: a shared number is one an ordinary
+            // book may take over the contacts on only when every other row under it is a public
+            // mirror — shown or stale. Neither kind survives as an ordinary book: a shown one's
+            // row stays read-only, a stale one's pick is gone and the folder repair removes the
+            // row — so neither is the row the contacts could stay behind with. Holding a stale
+            // mirror out would leave the ordinary book beside it handing over nothing while its
+            // number goes on serving the refresh under the repaired account, and the next fetch
+            // would add the left-behind contact as a second copy (#1270 review rounds 32 and
+            // 33).)
             let mut rows_and_mirrors: HashMap<Id, (usize, usize)> = HashMap::new();
             for f in &self.contact_folders {
                 *book_count.entry(f.id).or_default() += 1;
                 if f.id != 0 {
+                    // (`pair_count` stays keyed by the saved owner: the pair the file wrote is
+                    // what says whether the number was one book's alone.)
                     *pair_count.entry((f.id, f.account)).or_default() += 1;
                     let every = rows_and_mirrors.entry(f.id).or_default();
                     every.0 += 1;
-                    // (The pick is matched at the same stage of the account repair as the shown
-                    // books above: the picks were clamped onto the renamed accounts, so a mirror
-                    // whose account is being renamed is shown under the new number. Keying this
-                    // lookup by the saved number would leave such a mirror uncounted, and the
-                    // ordinary book beside it would hand over nothing while the folder repair
-                    // still takes its number — the contacts would stay behind (#1270 review
-                    // round 32). `pair_count` above stays keyed by the saved owner: the pair
-                    // the file wrote is what says whether the number was one book's alone.)
-                    if f.owner == crate::contact_sync::FolderOwner::Public
-                        && shown_books.contains(&(account_renamed.get(&f.account).copied().unwrap_or(f.account), f.remote.clone()))
-                    {
+                    if f.owner == crate::contact_sync::FolderOwner::Public {
                         every.1 += 1;
                     }
                 }
@@ -7664,9 +7657,9 @@ impl Mailbox {
                     if f.id != 0 {
                         // (The contacts follow the number when the number alone tells nobody's book
                         // from a next one's, or when this pair of number and saved account was one
-                        // ordinary book's alone and every other row under the number is a shown
-                        // pick's mirror — the row the folder repair hands the number from
-                        // (#1270 review round 28).)
+                        // ordinary book's alone and every other row under the number is a public
+                        // mirror, shown or stale — the row the folder repair hands the number
+                        // from (#1270 review rounds 28 and 33).)
                         let follows_shared = pair_count.get(&(f.id, old)).is_some_and(|n| *n == 1)
                             && f.owner != crate::contact_sync::FolderOwner::Public
                             && rows_and_mirrors.get(&f.id).is_some_and(|(rows, mirrors)| *rows > 1 && mirrors + 1 == *rows);

@@ -768,9 +768,12 @@ pub(crate) fn run_public_stay(out: &mut Mailbox, now: &Mailbox, touched: &crate:
             // (The retiring rows leave with this replacement, so the table counts without them
             // first: at a full table whose replacement retires a row of the same folder there is
             // already a place for it, and evicting an unrelated calendar here handed the owner
-            // back one row short of what replacing alone leaves (#1270 review round 32).)
+            // back one row short of what replacing alone leaves (#1270 review round 32). One
+            // eviction only helps at a table one place from fitting — past a full table even the
+            // freed place leaves the replacement out, and evicting then would only cost the
+            // owner a calendar the undo never placed anything over (#1270 review round 33).)
             if id_free
-                && settled_count(out, now).saturating_sub(retiring) >= super::remote::MAX_CALENDARS
+                && settled_count(out, now).saturating_sub(retiring) == super::remote::MAX_CALENDARS
                 && let Some(gone) = free_place(out, now, touched)
             {
                 super::remote::forget_calendars(out, &[gone]);

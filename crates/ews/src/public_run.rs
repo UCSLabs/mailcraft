@@ -1141,16 +1141,63 @@ impl<E: HttpExchange> Run<'_, E> {
                     if let Some(held) = out.contacts.iter_mut().find(|d| book(d)) {
                         held.gone.retain(|g| !observed.contains(g.as_str()));
                     }
-                    if let (Some(listing), Some(held)) = (listing, out.contacts.iter_mut().find(|d| book(d))) {
-                        // (The deletion credit: a contact a whole listing no longer names is
-                        // gone from the server, and its room is there for the rounds below.)
-                        held.contacts.retain(|c| {
-                            let stays = listing.contains(c.id.as_str());
-                            if !stays {
-                                room.free(c);
+                    if listing.is_some() {
+                        if let Some(held) = out.contacts.iter_mut().find(|d| book(d)) {
+                            // (The deletion credit: a contact a whole listing no longer names is
+                            // gone from the server, and its room is there for the rounds below.)
+                            held.contacts.retain(|c| {
+                                let stays = listing.as_ref().is_some_and(|listing| listing.contains(c.id.as_str()));
+                                if !stays {
+                                    room.free(c);
+                                }
+                                stays
+                            });
+                        }
+                    } else {
+                        // (A walk that reached its pages' end without a listing to vouch for -
+                        // the raw-id budget spent most often, which every refresh hits the same
+                        // way: absence still takes nothing, but the contacts this walk left out
+                        // are asked for by their own ids, where each answer is that id's word.
+                        // A "not found" takes the deletion one contact forward; the book stays
+                        // not whole (#1270 review round 33).)
+                        let candidates: Vec<(String, String)> = out
+                            .contacts
+                            .iter()
+                            .find(|d| book(d))
+                            .into_iter()
+                            .flat_map(|d| d.contacts.iter())
+                            .filter(|c| !walked.contains(c.id.as_str()))
+                            .map(|c| (c.id.clone(), c.change_key.clone()))
+                            .collect();
+                        if !candidates.is_empty() {
+                            let asked: Vec<(String, String)> = candidates.iter().take(crate::directory_run::MAX_GONE_CONFIRMED).cloned().collect();
+                            let mut confirm_gone: Vec<String> = Vec::new();
+                            let read = self
+                                .read_contacts_whole_reporting(&asked, room, false, true, usize::MAX, usize::MAX, &mut confirm_gone, &mut Vec::new())
+                                .await;
+                            // (The confirmations the rows already gave cross the stop and the
+                            // plain failure too, as everywhere else: a stopped pass that kept
+                            // them in a buffer nobody reads left the engine removing nothing
+                            // after the server had said it (#1270 review round 32).)
+                            let (found, stopped) = match read {
+                                Ok((found, _whole, _capped, _hole, _missing)) => (Some(found), None),
+                                Err(Asked::Stop(stop)) => (None, Some(stop)),
+                                Err(_) => (None, None),
+                            };
+                            if let Some(held) = out.contacts.iter_mut().find(|d| book(d)) {
+                                if let Some(found) = &found {
+                                    // (Contacts that stood come back unread: the book holds its
+                                    // copies already, and the read's spend was only to ask.)
+                                    for c in found {
+                                        room.free(c);
+                                    }
+                                }
+                                take_confirmed_gone(held, &confirm_gone, room);
                             }
-                            stays
-                        });
+                            if let Some(stop) = stopped {
+                                return Err(Asked::Stop(stop));
+                            }
+                        }
                     }
                 }
                 // (A stop carries the partial results into the merge just as an ordinary
@@ -1311,6 +1358,15 @@ impl<E: HttpExchange> Run<'_, E> {
             // its deletions is withheld (#1270 review round 28).)
             for (row, raw) in page.raw.iter().enumerate() {
                 let step_back = row == 0 && seam.as_deref() == Some(raw.as_str()) && page.first_listed.as_deref() == Some(raw.as_str());
+                if raw_named.contains(raw) {
+                    // (A row the walk already holds costs no byte of the budget — the seam's
+                    // expected repeat least of all; only a repeat deeper in the page says the
+                    // listing moved (#1270 review round 33).)
+                    if !step_back {
+                        junk = true;
+                    }
+                    continue;
+                }
                 if raw.len() > raw_left {
                     // (The budget is spent: the pages go on being read, but what the raw rows
                     // could say about the listing's steadiness is withheld (#1270 review
@@ -1318,10 +1374,8 @@ impl<E: HttpExchange> Run<'_, E> {
                     junk = true;
                     continue;
                 }
+                raw_named.insert(raw.clone());
                 raw_left = raw_left.saturating_sub(raw.len());
-                if !raw_named.insert(raw.clone()) && !step_back {
-                    junk = true;
-                }
             }
             // (A list longer than one book read keeps is not retained to its end: what doesn't fit
             // waits, and the book isn't whole — the cap the account's own books use (#1365 review).)
@@ -1465,7 +1519,7 @@ impl<E: HttpExchange> Run<'_, E> {
             // deleted since, and the book's own contacts stand as they were (#1270 review).)
             (Vec::new(), false, false, false, Vec::new())
         } else {
-            self.read_contacts_whole_reporting(&ids, room, false, false, cap_contacts, cap_bytes, said_gone).await?
+            self.read_contacts_whole_reporting(&ids, room, false, false, cap_contacts, cap_bytes, said_gone, &mut Vec::new()).await?
         };
         let complete = listed && whole && !junk;
         // (Anything short of whole that the server didn't leave a hole in was the room cutting
