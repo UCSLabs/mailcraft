@@ -86,7 +86,8 @@ sign-in once each time MailCraft starts, in a small window that holds nothing ba
 coming and the rest of the window works while it is open. **Switch to Google sign-in** opens
 the account's settings and starts the switch below; **Not now** closes it until the next start;
 **Don't show this again for this account** keeps it closed for that address (a Google account
-added later is still asked once). It appears only when the build can sign in with Google, never
+added later is still asked once). Ticked when you press Switch, it is kept only once the switch
+succeeds: a sign-in cancelled or refused leaves the suggestion able to come back. It appears only when the build can sign in with Google, never
 over another dialog, and never from the command line, MCP or the control channel. It sends
 nothing anywhere.
 

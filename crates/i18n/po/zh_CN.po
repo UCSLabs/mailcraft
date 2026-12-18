@@ -25236,8 +25236,8 @@ msgstr "Windows 将证书及其私钥保存在您的证书存储中，并在 Mai
 #. interface
 #: crates/ui-egui/src/google_suggestion.rs
 #, fuzzy
-msgid "With Google sign-in, MailCraft keeps no password for this account, only access that Google gave to MailCraft. Google's own checks, such as 2-Step Verification, apply when you sign in, and you can remove MailCraft's access alone from your Google Account's security page."
-msgstr "使用 Google 登录时，MailCraft 不保存此帐户的任何密码，只保存 Google 授予 MailCraft 的访问权限。登录时会应用 Google 自身的检查（例如两步验证），你也可以在 Google 帐号的安全页面中单独移除 MailCraft 的访问权限。"
+msgid "With Google sign-in, MailCraft keeps no password for this account's mail, only access that Google gave to MailCraft. Google's own checks, such as 2-Step Verification, apply when you sign in, and you can remove MailCraft's access alone from your Google Account's security page."
+msgstr "使用 Google 登录时，MailCraft 不保存此帐户邮件的任何密码，只保存 Google 授予 MailCraft 的访问权限。登录时会应用 Google 自身的检查（例如两步验证），你也可以在 Google 帐号的安全页面中单独移除 MailCraft 的访问权限。"
 
 #. interface
 #: crates/ui-egui/src/reading/remote.rs

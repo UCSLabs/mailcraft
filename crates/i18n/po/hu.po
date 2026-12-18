@@ -25268,8 +25268,8 @@ msgstr "A Windows a tanúsítvány-boltban tartja a tanúsítványt és a privá
 #. interface
 #: crates/ui-egui/src/google_suggestion.rs
 #, fuzzy
-msgid "With Google sign-in, MailCraft keeps no password for this account, only access that Google gave to MailCraft. Google's own checks, such as 2-Step Verification, apply when you sign in, and you can remove MailCraft's access alone from your Google Account's security page."
-msgstr "Google-bejelentkezéssel a MailCraft nem tárol jelszót ehhez a fiókhoz, csak a Google által a MailCraftnak adott hozzáférést. Bejelentkezéskor a Google saját ellenőrzései, például a kétlépcsős azonosítás, érvényesek, és a Google-fiók biztonsági oldalán csak a MailCraft hozzáférését is visszavonhatja."
+msgid "With Google sign-in, MailCraft keeps no password for this account's mail, only access that Google gave to MailCraft. Google's own checks, such as 2-Step Verification, apply when you sign in, and you can remove MailCraft's access alone from your Google Account's security page."
+msgstr "Google-bejelentkezéssel a MailCraft nem tárol jelszót ennek a fióknak a leveleihez, csak a Google által a MailCraftnak adott hozzáférést. Bejelentkezéskor a Google saját ellenőrzései, például a kétlépcsős azonosítás, érvényesek, és a Google-fiók biztonsági oldalán csak a MailCraft hozzáférését is visszavonhatja."
 
 #. interface
 #: crates/ui-egui/src/reading/remote.rs

@@ -24666,8 +24666,8 @@ msgstr "Windows conserve le certificat et sa clé privée dans votre magasin de 
 #. interface
 #: crates/ui-egui/src/google_suggestion.rs
 #, fuzzy
-msgid "With Google sign-in, MailCraft keeps no password for this account, only access that Google gave to MailCraft. Google's own checks, such as 2-Step Verification, apply when you sign in, and you can remove MailCraft's access alone from your Google Account's security page."
-msgstr "Avec la connexion Google, MailCraft ne conserve aucun mot de passe pour ce compte, seulement un accès que Google a accordé à MailCraft. Les contrôles de Google, comme la validation en deux étapes, s'appliquent à la connexion, et vous pouvez retirer l'accès de MailCraft seul depuis la page Sécurité de votre compte Google."
+msgid "With Google sign-in, MailCraft keeps no password for this account's mail, only access that Google gave to MailCraft. Google's own checks, such as 2-Step Verification, apply when you sign in, and you can remove MailCraft's access alone from your Google Account's security page."
+msgstr "Avec la connexion Google, MailCraft ne conserve aucun mot de passe pour le courrier de ce compte, seulement un accès que Google a accordé à MailCraft. Les contrôles de Google, comme la validation en deux étapes, s'appliquent à la connexion, et vous pouvez retirer l'accès de MailCraft seul depuis la page Sécurité de votre compte Google."
 
 #. interface
 #: crates/ui-egui/src/reading/remote.rs

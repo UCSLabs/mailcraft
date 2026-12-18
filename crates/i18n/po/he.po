@@ -25305,8 +25305,8 @@ msgstr "מערכת Windows שומרת את התעודה ואת המפתח הפר
 #. interface
 #: crates/ui-egui/src/google_suggestion.rs
 #, fuzzy
-msgid "With Google sign-in, MailCraft keeps no password for this account, only access that Google gave to MailCraft. Google's own checks, such as 2-Step Verification, apply when you sign in, and you can remove MailCraft's access alone from your Google Account's security page."
-msgstr "בהתחברות עם Google, ‏MailCraft לא שומר סיסמה לחשבון זה, אלא רק גישה ש-Google נתן ל-MailCraft. הבדיקות של Google עצמה, כמו אימות דו-שלבי, חלות בעת ההתחברות, ואפשר להסיר את הגישה של MailCraft בלבד מדף האבטחה של חשבון Google שלך."
+msgid "With Google sign-in, MailCraft keeps no password for this account's mail, only access that Google gave to MailCraft. Google's own checks, such as 2-Step Verification, apply when you sign in, and you can remove MailCraft's access alone from your Google Account's security page."
+msgstr "בהתחברות עם Google, ‏MailCraft לא שומר סיסמה לדואר של חשבון זה, אלא רק גישה ש-Google נתן ל-MailCraft. הבדיקות של Google עצמה, כמו אימות דו-שלבי, חלות בעת ההתחברות, ואפשר להסיר את הגישה של MailCraft בלבד מדף האבטחה של חשבון Google שלך."
 
 #. interface
 #: crates/ui-egui/src/reading/remote.rs

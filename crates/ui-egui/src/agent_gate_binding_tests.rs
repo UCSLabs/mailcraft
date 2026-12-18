@@ -278,7 +278,7 @@ const ROWS: &[(&str, &str, Setup)] = &[
     ("ui.dismissUpdateNotice", "{}", Setup::None),
     ("ui.dismissSettingsNotice", "{}", Setup::None),
     ("ui.dismissSoftwareNotice", "{}", Setup::None),
-    ("ui.dismissGoogleSignInSuggestion", r#"{"forGood": true}"#, Setup::None),
+    ("ui.dismissGoogleSignInSuggestion", r#"{"account": $account, "forGood": true}"#, Setup::None),
     // What is asked about only now and then (`agent::classify`).
     ("edit.undo", "{}", Setup::Step(false)),
     ("edit.redo", "{}", Setup::Step(true)),

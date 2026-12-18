@@ -25306,8 +25306,8 @@ msgstr "Windows, sertifikayı ve özel anahtarını sertifika deponuzda saklar; 
 #. interface
 #: crates/ui-egui/src/google_suggestion.rs
 #, fuzzy
-msgid "With Google sign-in, MailCraft keeps no password for this account, only access that Google gave to MailCraft. Google's own checks, such as 2-Step Verification, apply when you sign in, and you can remove MailCraft's access alone from your Google Account's security page."
-msgstr "Google ile oturum açmada MailCraft bu hesap için hiçbir şifre saklamaz, yalnızca Google'ın MailCraft'a verdiği erişimi tutar. Oturum açarken Google'ın 2 Adımlı Doğrulama gibi kendi denetimleri geçerlidir ve Google Hesabınızın güvenlik sayfasından yalnızca MailCraft'ın erişimini kaldırabilirsiniz."
+msgid "With Google sign-in, MailCraft keeps no password for this account's mail, only access that Google gave to MailCraft. Google's own checks, such as 2-Step Verification, apply when you sign in, and you can remove MailCraft's access alone from your Google Account's security page."
+msgstr "Google ile oturum açmada MailCraft bu hesabın e-postası için hiçbir şifre saklamaz, yalnızca Google'ın MailCraft'a verdiği erişimi tutar. Oturum açarken Google'ın 2 Adımlı Doğrulama gibi kendi denetimleri geçerlidir ve Google Hesabınızın güvenlik sayfasından yalnızca MailCraft'ın erişimini kaldırabilirsiniz."
 
 #. interface
 #: crates/ui-egui/src/reading/remote.rs

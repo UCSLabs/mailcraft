@@ -1682,6 +1682,7 @@ impl AccountSetup {
         match app.execute("account.edit", json!({"id": id, "auth": "oauth2", "provider": "google"})) {
             Ok(_) => {
                 app.adopt_tokens(id, tokens);
+                crate::google_suggestion::switched(app, id);
                 let _ = app.execute("ui.sync", json!({"account": id}));
                 self.done = true;
             }

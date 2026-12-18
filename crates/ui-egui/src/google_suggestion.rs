@@ -6,12 +6,15 @@
 //! coming, and it can be closed. **Switch to Google sign-in** opens the account's settings and
 //! starts the conversion that is there already; **Not now** closes it for this run; **Don't show
 //! this again** is kept in the settings for that address alone, so that an account added later
-//! is still asked once.
+//! is still asked once. Ticked when Switch is pressed, it is kept only once Google sign-in has
+//! taken the account's place: a switch called off or refused leaves it able to come back.
 //!
 //! It is put only by the window's own frame ([`offer`]): never by a command, the CLI, MCP or
 //! the control channel. Once per account per run, one account at a time, never over a dialog,
 //! a sign-in under way or a mailbox whose servers aren't confirmed, and only where this build can
-//! sign in with Google. Nothing is sent anywhere by it.
+//! sign in with Google; while one of those holds, a window already up is hidden and kept. It
+//! goes with the mailbox: another one put in its place may reuse its account ids. Nothing is sent
+//! anywhere by it.
 
 use std::collections::HashSet;
 
@@ -35,6 +38,9 @@ pub(crate) struct Suggestion {
     pub(crate) put: HashSet<Id>,
     /// Don't show this again, ticked.
     pub(crate) never: bool,
+    /// The account Switch was pressed for with Don't show this again ticked: its address is kept
+    /// only when its Google sign-in succeeds ([`switched`]).
+    pub(crate) switching: Option<Id>,
 }
 
 /// How an address is kept in the settings.
@@ -54,16 +60,19 @@ pub(crate) fn wanted(app: &MailApp, account: Id) -> bool {
         && !app.ui.google_suggestion_off.contains(&key(&a.email))
 }
 
-/// The next account to suggest Google sign-in for now, if any.
-pub(crate) fn due(app: &MailApp) -> Option<Id> {
-    if app.google_suggestion.on_screen.is_some()
-        || app.dialog.is_some()
+/// Whether the window is held back now: it is neither put up nor shown.
+fn held(app: &MailApp) -> bool {
+    app.dialog.is_some()
         || app.signing_in.is_some()
         || app.opening.is_some()
         || app.data_removed
         || app.is_unconfirmed()
         || !app.google_registration_ready()
-    {
+}
+
+/// The next account to suggest Google sign-in for now, if any.
+pub(crate) fn due(app: &MailApp) -> Option<Id> {
+    if app.google_suggestion.on_screen.is_some() || held(app) {
         return None;
     }
     app.session.mailbox.accounts.iter().map(|a| a.id).find(|id| !app.google_suggestion.put.contains(id) && wanted(app, *id))
@@ -78,39 +87,70 @@ pub(crate) fn offer(app: &mut MailApp) {
     }
 }
 
-/// `ui.dismissGoogleSignInSuggestion`: closes the window; with `forGood`, its address is not
-/// suggested again.
+/// Keep `account`'s address for Don't show this again.
+fn remember(app: &mut MailApp, account: Id) {
+    let Some(a) = app.session.mailbox.account(account) else { return };
+    let k = key(&a.email);
+    if !app.ui.google_suggestion_off.contains(&k) {
+        app.ui.google_suggestion_off.push(k);
+        let over = app.ui.google_suggestion_off.len().saturating_sub(MAX_KEPT);
+        app.ui.google_suggestion_off.drain(..over);
+    }
+}
+
+/// The settings' list as read from a file: addresses only (at most 254 characters), kept as
+/// [`key`] keeps them, once each, the newest [`MAX_KEPT`].
+pub(crate) fn sane(list: &mut Vec<String>) {
+    let mut seen = HashSet::new();
+    let mut kept: Vec<String> = list.iter().rev().map(|a| key(a)).filter(|a| a.chars().count() <= 254 && seen.insert(a.clone())).collect();
+    kept.truncate(MAX_KEPT);
+    kept.reverse();
+    *list = kept;
+}
+
+/// `ui.dismissGoogleSignInSuggestion {"account", "forGood"?}`: closes the window when it is about
+/// `account` (so that an answer given for one account never closes another's); with `forGood`,
+/// its address is not suggested again.
 pub(crate) fn dismiss(app: &mut MailApp, p: &Value) -> Result<Value, String> {
-    let Some(id) = app.google_suggestion.on_screen.take() else { return Ok(json!({"dismissed": false})) };
+    let Some(account) = p.get("account").and_then(Value::as_u64) else { return Err("account is required".into()) };
+    if app.google_suggestion.on_screen != Some(account) {
+        return Ok(json!({"dismissed": false}));
+    }
+    app.google_suggestion.on_screen = None;
     let for_good = p.get("forGood").and_then(Value::as_bool).unwrap_or(false);
-    if for_good && let Some(a) = app.session.mailbox.account(id) {
-        let k = key(&a.email);
-        if !app.ui.google_suggestion_off.contains(&k) {
-            app.ui.google_suggestion_off.push(k);
-            let over = app.ui.google_suggestion_off.len().saturating_sub(MAX_KEPT);
-            app.ui.google_suggestion_off.drain(..over);
-        }
+    if for_good {
+        remember(app, account);
     }
     Ok(json!({"dismissed": true, "forGood": for_good}))
 }
 
+/// `account` now signs in with Google (the switch in its settings succeeded): Don't show this
+/// again, ticked when Switch was pressed for it, is kept now.
+pub(crate) fn switched(app: &mut MailApp, account: Id) {
+    if app.google_suggestion.switching == Some(account) {
+        app.google_suggestion.switching = None;
+        remember(app, account);
+    }
+}
+
 /// Switch to Google sign-in: the account's settings, with the switch it offers started.
 fn switch(app: &mut MailApp, id: Id) {
-    if app.run("ui.dialog", json!({"name": "account", "id": id})).is_err() {
+    if let Err(e) = app.run("ui.dialog", json!({"name": "account", "id": id})) {
+        app.status(e);
         return;
     }
     app.with_account_dialog(|setup, app| setup.act(app, crate::account_setup::Action::ConvertToGoogle));
 }
 
-/// The window, while it is on screen. Hidden (and kept) while a dialog is up.
+/// The window, while it is on screen. Hidden (and kept) while it is held back ([`held`]).
 pub(crate) fn show(app: &mut MailApp, ctx: &egui::Context) {
     offer(app);
     let Some(id) = app.google_suggestion.on_screen else { return };
-    if app.dialog.is_some() {
+    if held(app) {
         return;
     }
     // (The account went, or was switched some other way.)
-    let Some(address) = app.session.mailbox.account(id).filter(|_| wanted(app, id)).map(|a| a.email.trim().to_string()) else {
+    let Some(address) = app.session.mailbox.account(id).filter(|_| wanted(app, id)).map(|a| mailcraft_names::shown(&a.email, 254)) else {
         app.google_suggestion.on_screen = None;
         return;
     };
@@ -122,7 +162,9 @@ pub(crate) fn show(app: &mut MailApp, ctx: &egui::Context) {
         .open(&mut open)
         .collapsible(false)
         .resizable(false)
-        .anchor(Align2::CENTER_CENTER, vec2(0.0, -40.0))
+        // (Not anchored: it can be moved off what the owner is reading.)
+        .pivot(Align2::CENTER_CENTER)
+        .default_pos(ctx.content_rect().center() - vec2(0.0, 40.0))
         .default_width(440.0)
         .min_width(440.0)
         .max_width(440.0)
@@ -137,7 +179,7 @@ pub(crate) fn show(app: &mut MailApp, ctx: &egui::Context) {
             ui.label(egui::RichText::new(first).color(t.text));
             ui.label(
                 egui::RichText::new(tl!(
-                    "With Google sign-in, MailCraft keeps no password for this account, only access that Google gave to MailCraft. Google's own checks, such as 2-Step Verification, apply when you sign in, and you can remove MailCraft's access alone from your Google Account's security page."
+                    "With Google sign-in, MailCraft keeps no password for this account's mail, only access that Google gave to MailCraft. Google's own checks, such as 2-Step Verification, apply when you sign in, and you can remove MailCraft's access alone from your Google Account's security page."
                 ))
                 .color(t.text),
             );
@@ -149,10 +191,18 @@ pub(crate) fn show(app: &mut MailApp, ctx: &egui::Context) {
             });
         });
     app.google_suggestion.never = never;
-    if go || later || !open {
-        let _ = app.run("ui.dismissGoogleSignInSuggestion", json!({"forGood": never}));
+    if (later || !open)
+        && let Err(e) = app.run("ui.dismissGoogleSignInSuggestion", json!({"account": id, "forGood": never}))
+    {
+        app.status(e);
     }
     if go {
+        // Don't show this again is kept only once the switch has succeeded ([`switched`]).
+        if let Err(e) = app.run("ui.dismissGoogleSignInSuggestion", json!({"account": id})) {
+            app.status(e);
+            return;
+        }
+        app.google_suggestion.switching = never.then_some(id);
         switch(app, id);
     }
 }

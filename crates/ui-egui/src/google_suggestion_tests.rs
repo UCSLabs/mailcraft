@@ -8,10 +8,11 @@ use std::sync::{Arc, Mutex, mpsc};
 use egui::accesskit::Role;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
-use mailcraft_model::Id;
+use mailcraft_model::sync::Tokens;
+use mailcraft_model::{GoaAccount, Id};
 use serde_json::json;
 
-use super::{due, offer};
+use super::{due, offer, sane};
 use crate::dialogs::Dialog;
 use crate::forms::Form;
 use crate::{MailApp, Services, Session, SignInRequest};
@@ -32,9 +33,16 @@ fn gmail(app: &mut MailApp, email: &str) -> Id {
         .unwrap()
 }
 
+type Answers = Arc<Mutex<Vec<mpsc::Sender<Result<Tokens, String>>>>>;
+
 /// The sample mailbox, a build that can sign in with Google (a stand-in host that records the
-/// sign-ins asked for and never answers), and one Gmail account on an app password.
+/// sign-ins asked for and answers only when told), and one Gmail account on an app password.
 fn setup() -> (MailApp, Id, Arc<Mutex<Vec<String>>>) {
+    let (app, id, asked, _) = setup_answered();
+    (app, id, asked)
+}
+
+fn setup_answered() -> (MailApp, Id, Arc<Mutex<Vec<String>>>, Answers) {
     let mut app = MailApp::new(Session::at(mailcraft_engine::sample::mailbox(NOW, 0), NOW, 0), Services::default());
     app.autosave = false;
     app.session.driver.set_auto_sync(false);
@@ -42,7 +50,8 @@ fn setup() -> (MailApp, Id, Arc<Mutex<Vec<String>>>) {
     app.services.google_client_secret = "synthetic-public-client-registration".into();
     let asked: Arc<Mutex<Vec<String>>> = Default::default();
     let log = asked.clone();
-    let waiting: Arc<Mutex<Vec<mpsc::Sender<_>>>> = Default::default();
+    let waiting: Answers = Default::default();
+    let answers = waiting.clone();
     app.services.sign_in = Some(Box::new(move |req: SignInRequest| {
         log.lock().unwrap().push(req.email.clone());
         let (tx, rx) = mpsc::channel();
@@ -50,7 +59,11 @@ fn setup() -> (MailApp, Id, Arc<Mutex<Vec<String>>>) {
         rx
     }));
     let id = gmail(&mut app, "owner@gmail.com");
-    (app, id, asked)
+    (app, id, asked, answers)
+}
+
+fn dismiss(app: &mut MailApp, id: Id, for_good: bool) -> serde_json::Value {
+    app.run("ui.dismissGoogleSignInSuggestion", json!({"account": id, "forGood": for_good})).unwrap()
 }
 
 #[test]
@@ -60,7 +73,7 @@ fn a_gmail_account_on_an_app_password_is_offered_google_sign_in_once_a_run() {
     offer(&mut app);
     assert_eq!(app.google_suggestion.on_screen, Some(id));
     // Not now: closed, and not put again in this run.
-    assert_eq!(app.run("ui.dismissGoogleSignInSuggestion", json!({})).unwrap()["dismissed"], true);
+    assert_eq!(dismiss(&mut app, id, false)["dismissed"], true);
     assert_eq!(app.google_suggestion.on_screen, None);
     assert_eq!(due(&app), None);
     assert!(app.prefs().google_suggestion_off.is_empty());
@@ -75,7 +88,7 @@ fn a_gmail_account_on_an_app_password_is_offered_google_sign_in_once_a_run() {
 fn dont_show_again_is_kept_for_that_address_alone() {
     let (mut app, id, _) = setup();
     offer(&mut app);
-    app.run("ui.dismissGoogleSignInSuggestion", json!({"forGood": true})).unwrap();
+    dismiss(&mut app, id, true);
     assert_eq!(app.prefs().google_suggestion_off, ["owner@gmail.com"]);
     let prefs = app.prefs();
     app.google_suggestion = Default::default();
@@ -85,6 +98,55 @@ fn dont_show_again_is_kept_for_that_address_alone() {
     let other = gmail(&mut app, "Second@Gmail.com");
     assert_eq!(due(&app), Some(other));
     assert_ne!(other, id);
+    // Kept as the address is compared: lower case.
+    offer(&mut app);
+    dismiss(&mut app, other, true);
+    assert_eq!(app.prefs().google_suggestion_off, ["owner@gmail.com", "second@gmail.com"]);
+}
+
+#[test]
+fn an_answer_for_one_account_never_closes_anothers() {
+    // Two eligible accounts: one at a time, the second only once the first is answered.
+    let (mut app, id, _) = setup();
+    let other = gmail(&mut app, "second@gmail.com");
+    offer(&mut app);
+    assert_eq!(app.google_suggestion.on_screen, Some(id));
+    assert_eq!(due(&app), None);
+    dismiss(&mut app, id, false);
+    offer(&mut app);
+    assert_eq!(app.google_suggestion.on_screen, Some(other));
+    // An answer given for the first (an agent's, approved late) leaves the second's window.
+    assert_eq!(dismiss(&mut app, id, true)["dismissed"], false);
+    assert_eq!(app.google_suggestion.on_screen, Some(other));
+    assert!(app.prefs().google_suggestion_off.is_empty());
+    assert!(app.run("ui.dismissGoogleSignInSuggestion", json!({"forGood": true})).is_err(), "the account is required");
+    assert_eq!(app.google_suggestion.on_screen, Some(other));
+}
+
+#[test]
+fn a_new_mailbox_starts_the_suggestion_afresh() {
+    let (mut app, id, _) = setup();
+    offer(&mut app);
+    assert_eq!(app.google_suggestion.on_screen, Some(id));
+    app.execute("file.new", json!({})).unwrap();
+    app.drop_secrets_if_replaced();
+    assert_eq!(app.google_suggestion.on_screen, None, "its account id is the old mailbox's");
+    assert!(app.google_suggestion.put.is_empty());
+    // An account here at an id the old mailbox's suggestion was put for is still asked.
+    let again = gmail(&mut app, "another@gmail.com");
+    assert_eq!(due(&app), Some(again));
+}
+
+#[test]
+fn the_kept_list_is_cleaned_as_it_is_read() {
+    let mut list = vec![" Old@Gmail.com ".to_string(), "x".repeat(255), "new@gmail.com".into(), "old@gmail.com".into()];
+    sane(&mut list);
+    assert_eq!(list, ["new@gmail.com", "old@gmail.com"]);
+    let mut many: Vec<String> = (0..250).map(|n| format!("a{n}@gmail.com")).collect();
+    sane(&mut many);
+    assert_eq!(many.len(), super::MAX_KEPT);
+    assert_eq!(many.first().map(String::as_str), Some("a50@gmail.com"), "the newest are kept");
+    assert_eq!(many.last().map(String::as_str), Some("a249@gmail.com"));
 }
 
 #[test]
@@ -92,6 +154,9 @@ fn nothing_is_offered_where_google_sign_in_cant_be_used() {
     // No registration in this build.
     let (mut app, _, _) = setup();
     app.services.google_client_id.clear();
+    assert_eq!(due(&app), None);
+    let (mut app, _, _) = setup();
+    app.services.google_client_secret.clear();
     assert_eq!(due(&app), None);
     // No host to sign in with (the browser build, the CLI's headless window).
     let (mut app, _, _) = setup();
@@ -105,6 +170,47 @@ fn nothing_is_offered_where_google_sign_in_cant_be_used() {
     let (mut app, id, _) = setup();
     app.execute("account.edit", json!({"id": id, "incoming": {"host":"imap.example.org","port":993,"security":"tls"}})).unwrap();
     assert_eq!(due(&app), None);
+    // One from GNOME Online Accounts, or a shared mailbox.
+    for change in [0, 1] {
+        let (mut app, id, _) = setup();
+        let other = app.session.mailbox.accounts.iter().map(|a| a.id).find(|a| *a != id).unwrap();
+        let a = app.session.mailbox.accounts.iter_mut().find(|a| a.id == id).unwrap();
+        if change == 0 {
+            a.goa = Some(GoaAccount { id: "synthetic".into(), provider: "google".into() });
+        } else {
+            a.shared_of = Some(other);
+        }
+        assert_eq!(due(&app), None);
+    }
+}
+
+#[test]
+fn never_while_the_mailbox_is_held_back() {
+    let (mut app, id, _) = setup();
+    app.data_removed = true;
+    assert_eq!(due(&app), None);
+    app.data_removed = false;
+    app.unconfirmed = true;
+    assert_eq!(due(&app), None);
+    app.unconfirmed = false;
+    let (_tx, rx) = mpsc::channel();
+    app.signing_in = Some(crate::SigningIn {
+        graph: false,
+        favorites: false,
+        quiet: true,
+        account: id,
+        snapshot: None,
+        shared: None,
+        sync: false,
+        browser: false,
+        opening: app.session.openings(),
+        client: String::new(),
+        rx,
+        cancel: Default::default(),
+    });
+    assert_eq!(due(&app), None);
+    app.signing_in = None;
+    assert_eq!(due(&app), Some(id));
 }
 
 #[test]
@@ -115,7 +221,7 @@ fn never_over_a_dialog_and_never_put_by_a_command() {
     app.dialog = None;
     // Commands, as the CLI, MCP and the control channel run them, never put it up.
     app.run("view.mail", json!({})).unwrap();
-    assert_eq!(app.run("ui.dismissGoogleSignInSuggestion", json!({"forGood": true})).unwrap()["dismissed"], false);
+    assert_eq!(dismiss(&mut app, id, true)["dismissed"], false);
     assert_eq!(app.google_suggestion.on_screen, None);
     assert!(app.prefs().google_suggestion_off.is_empty());
     assert_eq!(due(&app), Some(id));
@@ -157,15 +263,72 @@ fn the_window_holds_nothing_back_and_not_now_closes_it() {
 }
 
 #[test]
-fn switch_opens_the_accounts_settings_with_google_sign_in_started() {
-    let (app, id, asked) = setup();
+fn the_window_is_hidden_and_kept_while_it_is_held_back() {
+    let (app, id, _) = setup();
+    let mut h = window(app);
+    assert!(says(&h, "Switch to Google sign-in?"));
+    for hold in [0, 1] {
+        if hold == 0 {
+            h.state_mut().unconfirmed = true;
+        } else {
+            h.state_mut().data_removed = true;
+        }
+        h.run_steps(3);
+        assert!(!says(&h, "Switch to Google sign-in?"), "held back: not shown");
+        assert_eq!(h.state().google_suggestion.on_screen, Some(id), "but kept");
+        h.state_mut().unconfirmed = false;
+        h.state_mut().data_removed = false;
+        h.run_steps(3);
+        assert!(says(&h, "Switch to Google sign-in?"));
+    }
+}
+
+#[test]
+fn dont_show_again_with_not_now_is_kept() {
+    let (app, _, _) = setup();
     let mut h = window(app);
     h.get_by_role_and_label(Role::CheckBox, "Don't show this again for this account").click();
     h.run_steps(2);
-    h.get_by_role_and_label(Role::Button, "Switch to Google sign-in").click();
-    h.run_steps(5);
-    assert!(matches!(&h.state().dialog, Some(Dialog::Form(Form::Account(_)))));
-    assert_eq!(asked.lock().unwrap().as_slice(), ["owner@gmail.com"]);
+    h.get_by_role_and_label(Role::Button, "Not now").click();
+    h.run_steps(3);
     assert_eq!(h.state().prefs().google_suggestion_off, ["owner@gmail.com"]);
-    assert!(h.state().session.mailbox.account(id).is_some_and(|a| a.oauth.is_none()), "nothing changes until Google answers");
+}
+
+fn signed_in(email: &str) -> Tokens {
+    Tokens {
+        email: email.into(),
+        access: "synthetic-access-token".into(),
+        refresh: "synthetic-refresh-token".into(),
+        expires_at: mailcraft_time::now() + 3600,
+        name: "Synthetic Owner".into(),
+        ..Default::default()
+    }
+}
+
+/// Switch with Don't show this again ticked: kept only once Google sign-in has taken the app
+/// password's place; a sign-in called off or refused leaves it able to come back.
+#[test]
+fn switch_opens_the_accounts_settings_and_dont_show_again_waits_for_it_to_succeed() {
+    for works in [true, false] {
+        let (app, id, asked, answers) = setup_answered();
+        let mut h = window(app);
+        h.get_by_role_and_label(Role::CheckBox, "Don't show this again for this account").click();
+        h.run_steps(2);
+        h.get_by_role_and_label(Role::Button, "Switch to Google sign-in").click();
+        h.run_steps(5);
+        assert!(matches!(&h.state().dialog, Some(Dialog::Form(Form::Account(_)))));
+        assert_eq!(asked.lock().unwrap().as_slice(), ["owner@gmail.com"]);
+        assert!(h.state().prefs().google_suggestion_off.is_empty(), "not before the switch has worked");
+        assert!(h.state().session.mailbox.account(id).is_some_and(|a| a.oauth.is_none()), "nothing changes until Google answers");
+        let answer = if works { Ok(signed_in("owner@gmail.com")) } else { Err("The sign-in was cancelled".to_string()) };
+        answers.lock().unwrap()[0].send(answer).unwrap();
+        h.run_steps(6);
+        if works {
+            assert!(h.state().session.mailbox.account(id).is_some_and(|a| a.oauth.is_some()));
+            assert_eq!(h.state().prefs().google_suggestion_off, ["owner@gmail.com"]);
+        } else {
+            assert!(h.state().session.mailbox.account(id).is_some_and(|a| a.oauth.is_none()));
+            assert!(h.state().prefs().google_suggestion_off.is_empty(), "a failed switch lets it come back");
+        }
+    }
 }

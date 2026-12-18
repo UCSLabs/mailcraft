@@ -25357,8 +25357,8 @@ msgstr "Windows păstrează certificatul și cheia lui privată în depozitul dv
 #. interface
 #: crates/ui-egui/src/google_suggestion.rs
 #, fuzzy
-msgid "With Google sign-in, MailCraft keeps no password for this account, only access that Google gave to MailCraft. Google's own checks, such as 2-Step Verification, apply when you sign in, and you can remove MailCraft's access alone from your Google Account's security page."
-msgstr "Cu conectarea cu Google, MailCraft nu păstrează nicio parolă pentru acest cont, doar un acces acordat de Google pentru MailCraft. Verificările Google, precum verificarea în doi pași, se aplică la conectare și puteți elimina doar accesul MailCraft din pagina de securitate a Contului Google."
+msgid "With Google sign-in, MailCraft keeps no password for this account's mail, only access that Google gave to MailCraft. Google's own checks, such as 2-Step Verification, apply when you sign in, and you can remove MailCraft's access alone from your Google Account's security page."
+msgstr "Cu conectarea cu Google, MailCraft nu păstrează nicio parolă pentru e-mailul acestui cont, doar un acces acordat de Google pentru MailCraft. Verificările Google, precum verificarea în doi pași, se aplică la conectare și puteți elimina doar accesul MailCraft din pagina de securitate a Contului Google."
 
 #. interface
 #: crates/ui-egui/src/reading/remote.rs

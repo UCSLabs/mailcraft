@@ -2832,9 +2832,7 @@ impl MailApp {
         self.ui.collapsed_folders.truncate(10_000);
         self.ui.recent.truncate(20);
         self.ui.confirmed_mailboxes.truncate(200);
-        // (An address is at most 254 characters: anything longer in a settings file is no address.)
-        self.ui.google_suggestion_off.retain(|a| a.len() <= 320);
-        self.ui.google_suggestion_off.truncate(google_suggestion::MAX_KEPT);
+        google_suggestion::sane(&mut self.ui.google_suggestion_off);
         self.ui.signature_files.retain(|key, value| {
             key.len() <= 8192
                 && value.path.len() <= 4096
@@ -5284,6 +5282,8 @@ impl MailApp {
             // mailbox's accounts, goes too: its account ids may name others here (#661).
             self.sync_asking.clear();
             self.sync_declined.clear();
+            // So does the suggestion of Google sign-in: its account ids are the old mailbox's.
+            self.google_suggestion = Default::default();
             self.smtp_send_waits.clear();
             self.shared_page_given.clear();
             self.shared_send_refused.clear();
