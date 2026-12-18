@@ -176,6 +176,13 @@ fn only_mail_links_and_readable_files_of_kinds_mailcraft_opens_pass() {
     // Links: mailto in any case, as it came (the compose command reads it).
     assert_eq!(checked("mailto:maya@lumen.example?subject=Hi").as_deref(), Some("mailto:maya@lumen.example?subject=Hi"));
     assert_eq!(checked("MAILTO:maya@lumen.example").as_deref(), Some("MAILTO:maya@lumen.example"));
+    // A calendar link, when its address is one a subscription takes.
+    assert_eq!(checked("webcal://lumen.example/club.ics").as_deref(), Some("webcal://lumen.example/club.ics"));
+    assert_eq!(checked("WEBCALS://lumen.example/club.ics").as_deref(), Some("WEBCALS://lumen.example/club.ics"));
+    // A calendar link is no message file, whatever its address ends in: it doesn't count towards
+    // the message files opened at once.
+    assert!(!is_message_file("webcal://lumen.example/feed.eml") && !is_message_file("mailto:maya@lumen.example?subject=a.eml"));
+    assert!(is_message_file(&eml));
     for path in [&eml, &ics, &vcf, &mbox, &kept] {
         assert_eq!(checked(path).as_deref(), Some(path.as_str()), "{path}");
     }
@@ -190,6 +197,9 @@ fn only_mail_links_and_readable_files_of_kinds_mailcraft_opens_pass() {
         String::new(),
         "https://lumen.example/a.eml".to_string(),
         "javascript:alert(1)".to_string(),
+        "webcal://maya:secret@lumen.example/club.ics".to_string(),
+        "webcal://".to_string(),
+        "webcal://lumen.example/a b.ics".to_string(),
         "mailto:x@lumen.example\r\nBcc: y@evil.example".to_string(),
         "mailto:x@lumen.example\u{0}".to_string(),
         format!("mailto:{}", "a".repeat(MAX_ARG)),
