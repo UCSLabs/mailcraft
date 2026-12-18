@@ -1432,6 +1432,9 @@ pub struct Session {
     /// Who the owner sent mail to, as of the revision, opening and message count it was counted
     /// at (`cmd::compose::suggest`, #1803). In memory only.
     pub(crate) send_counts: std::sync::Mutex<Option<((u64, u64, usize), std::sync::Arc<crate::cmd::compose::SendCounts>)>>,
+    /// What the walks that count the changes waiting to go to each account's server found, chunk by
+    /// chunk of the messages (`cmd::graph_up::message_changes`, #2594). In memory only.
+    pub(crate) walk_memo: crate::cmd::graph_up::WalkMemo,
     /// The current message being written, if one is open: the one a command acts on when it names
     /// none (#286), shown in the reading pane.
     pub compose: Option<Compose>,
@@ -1883,6 +1886,7 @@ impl Session {
             lost_originals: std::sync::Mutex::default(),
             told_held: std::sync::Mutex::default(),
             send_counts: std::sync::Mutex::default(),
+            walk_memo: Default::default(),
             compose: None,
             composing: Vec::new(),
             compose_seq: 0,
