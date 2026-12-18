@@ -680,8 +680,8 @@ fn task_row(app: &mut MailApp, ui: &mut Ui, id: Id, copy: u16, rect: Rect, today
         let _ = app.execute("tasks.select", json!({"id": id}));
     }
     let importance = task.importance;
-    resp.context_menu(|ui| task_menu(app, ui, id, done, importance, today));
-    check_resp.context_menu(|ui| task_menu(app, ui, id, done, importance, today));
+    crate::rtl::context_menu(&resp, |ui| task_menu(app, ui, id, done, importance, today));
+    crate::rtl::context_menu(&check_resp, |ui| task_menu(app, ui, id, done, importance, today));
 }
 
 fn task_menu(app: &mut MailApp, ui: &mut Ui, id: Id, done: bool, importance: Importance, today: Date) {
@@ -690,12 +690,12 @@ fn task_menu(app: &mut MailApp, ui: &mut Ui, id: Id, done: bool, importance: Imp
     mi(ui, app, if done { "Mark Incomplete" } else { "Mark Complete" }, "tasks.complete", json!({"id": id}));
     mi(ui, app, "Edit", "tasks.edit", json!({}));
     ui.separator();
-    ui.menu_button(tl!("Due"), |ui| {
+    crate::rtl::menu_button(ui, tl!("Due"), |ui| {
         for (label, due) in due_choices(today) {
             mi(ui, app, label, "tasks.edit", json!({"id": id, "due": due.map(Date::iso)}));
         }
     });
-    ui.menu_button(tl!("Categorize"), |ui| {
+    crate::rtl::menu_button(ui, tl!("Categorize"), |ui| {
         let task = app.session.mailbox.task(id);
         let (account, carried) = (task.map(|t| t.origin.account), task.map(|t| t.categories.clone()).unwrap_or_default());
         crate::ribbon::category_menu(
@@ -802,8 +802,8 @@ fn message_row(app: &mut MailApp, ui: &mut Ui, f: &Flagged, copy: u16, rect: Rec
     if resp.double_clicked() {
         open_message(app, id);
     }
-    resp.context_menu(|ui| message_menu(app, ui, id, done, today));
-    check_resp.context_menu(|ui| message_menu(app, ui, id, done, today));
+    crate::rtl::context_menu(&resp, |ui| message_menu(app, ui, id, done, today));
+    crate::rtl::context_menu(&check_resp, |ui| message_menu(app, ui, id, done, today));
 }
 
 /// A menu item that runs a flag command on one message: Mail's own items are for the messages
@@ -827,7 +827,7 @@ fn message_menu(app: &mut MailApp, ui: &mut Ui, id: Id, done: bool, today: Date)
         ui.close();
     }
     ui.separator();
-    ui.menu_button(tl!("Due"), |ui| {
+    crate::rtl::menu_button(ui, tl!("Due"), |ui| {
         // A flag's due date is set, never taken away: No Date is not one of them.
         for (label, due) in due_choices(today).into_iter().filter_map(|(label, due)| due.map(|d| (label, d))) {
             message_item(ui, app, label, "mail.flag", json!({"ids": [id], "due": due.iso()}));

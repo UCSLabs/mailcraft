@@ -956,12 +956,12 @@ fn file_item(
     } else if resp.clicked() {
         crate::attachment_preview::queue_click(app, ui.ctx(), m.id, index);
     }
-    resp.context_menu(|ui| attachment_menu(ui, app, m.id, index));
+    crate::rtl::context_menu(&resp, |ui| attachment_menu(ui, app, m.id, index));
     // The `▾`: a click, or Enter or Space while it has the keyboard, opens the same menu.
     let label = crate::i18n::fmt(tl!("Attachment options for {name}"), &[("name", shown)]);
     drop.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
     let drop = drop.on_hover_text(tl!("Attachment options"));
-    egui::Popup::menu(&drop).show(|ui| attachment_menu(ui, app, m.id, index));
+    crate::rtl::popup_menu(&drop).show(|ui| attachment_menu(ui, app, m.id, index));
 }
 
 /// The key of attachment `index` of message `id` in the hit map (`attachment` for the chip,

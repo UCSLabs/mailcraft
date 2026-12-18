@@ -1624,7 +1624,7 @@ fn actions(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, id: u64, own_keys: 
                     if !own_keys {
                         app.hit.add("windowMove", m.id, move_button.rect);
                     }
-                    egui::Popup::menu(&move_button).show(|ui| {
+                    crate::rtl::popup_menu(&move_button).show(|ui| {
                         crate::ribbon::folder_menu_all_for_message(ui, app, m.id, |app, folder| {
                             moved = app.run("mail.move", json!({"ids": [m.id], "folder": folder})).is_ok();
                         });

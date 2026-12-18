@@ -240,7 +240,7 @@ fn details(app: &mut MailApp, ui: &mut Ui, d: &DigitalSignature, m: &Message, t:
             let resp = ui.add(egui::Button::new(egui::RichText::new(&name).font(regular(11.0)).color(t.text)).small());
             app.hit.add("signatureFile", m.id, resp.rect);
             let resp = resp.on_hover_text(tl!("Open or save the Digital signature"));
-            egui::Popup::menu(&resp).show(|ui| super::attachment_menu(ui, app, m.id, index));
+            crate::rtl::popup_menu(&resp).show(|ui| super::attachment_menu(ui, app, m.id, index));
         });
     }
 }

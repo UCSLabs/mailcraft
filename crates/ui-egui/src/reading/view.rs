@@ -877,7 +877,7 @@ pub fn paint(
             }
         }
         let (on_link, on_picture) = (state.menu_link(), state.menu_picture());
-        response.context_menu(|ui| asked = select::menu(ui, selected.is_some(), true, on_link.as_ref(), on_picture.as_ref()));
+        crate::rtl::context_menu(&response, |ui| asked = select::menu(ui, selected.is_some(), true, on_link.as_ref(), on_picture.as_ref()));
     }
     // While a drag selects, nothing pops up under it; nor over a menu, which opens right where
     // the pointer is.
