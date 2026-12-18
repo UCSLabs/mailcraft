@@ -41,6 +41,7 @@ use crate::changes::{CreateFolder, DeleteFolder, DeleteItem, DeleteMode, GetItem
 use crate::compose::{AddAttachments, CreateDraft, DraftContent, FindDraft, RemoveAttachments, SendMessage};
 use crate::delete_check::Found;
 use crate::error::ResponseCode;
+use crate::folder::Store;
 use crate::http::HttpExchange;
 use crate::run::{Asked, Run, base};
 
@@ -149,7 +150,7 @@ impl<E: HttpExchange> Run<'_, E> {
                 piece.changes.push(FolderChangeDone { change: change.clone(), outcome: ChangeOutcome::Refused { why } });
                 continue;
             }
-            if let Some(outcome) = self.folder_change(change, &mut made).await? {
+            if let Some(outcome) = self.folder_change(change, request.list_folders, &mut made).await? {
                 piece.changes.push(FolderChangeDone { change: change.clone(), outcome });
             }
         }
@@ -173,12 +174,14 @@ impl<E: HttpExchange> Run<'_, E> {
             // So do deletes, one request for each run of them.
             let together = plain_moves(rest);
             let deleting = plain_deletes(rest);
-            let (sent, outcomes): (Vec<&MessageChange>, Vec<Option<MessageOutcome>>) = if together.len() > 1 {
-                (together.iter().map(|(change, ..)| *change).collect(), self.moves(&together).await?)
+            // (What was done before a stop is kept with the piece, then the stop goes on up, #2417.)
+            let (sent, outcomes, ended): (Vec<&MessageChange>, Vec<Option<MessageOutcome>>, Result<(), Asked>) = if together.len() > 1 {
+                (together.iter().map(|(change, ..)| *change).collect(), self.moves(&together).await?, Ok(()))
             } else if deleting.len() > 1 {
-                (deleting.iter().map(|(change, _)| *change).collect(), self.deletes(&deleting).await?)
+                let (outcomes, ended) = self.deletes(&deleting).await;
+                (deleting.iter().map(|(change, _)| *change).collect(), outcomes, ended)
             } else {
-                (Vec::new(), Vec::new())
+                (Vec::new(), Vec::new(), Ok(()))
             };
             if !sent.is_empty() {
                 for (change, outcome) in sent.iter().zip(outcomes) {
@@ -186,6 +189,7 @@ impl<E: HttpExchange> Run<'_, E> {
                         piece.messages.push(MessageChangeDone { change: (*change).clone(), outcome, there: None });
                     }
                 }
+                ended?;
                 rest = rest.get(sent.len()..).unwrap_or_default();
                 continue;
             }
@@ -258,7 +262,8 @@ impl<E: HttpExchange> Run<'_, E> {
 
     // ---- folders ----
 
-    async fn folder_change(&mut self, change: &FolderChange, made: &mut HashMap<Id, String>) -> Result<Option<ChangeOutcome>, Asked> {
+    /// Asks for one change. `lists`: the run reads the folder list after what goes up.
+    async fn folder_change(&mut self, change: &FolderChange, lists: bool, made: &mut HashMap<Id, String>) -> Result<Option<ChangeOutcome>, Asked> {
         let folder = |id: &str, name: &str, parent: &str| GraphFolder {
             id: id.to_owned(),
             name: name.to_owned(),
@@ -327,15 +332,21 @@ impl<E: HttpExchange> Run<'_, E> {
                 // (A folder deleted here that the server keeps: a delta of the folder list wouldn't
                 // bring it back, so the list is read afresh.)
                 self.reread_folders |= matches!(change, FolderChange::Delete { .. });
+                let name = code.to_string();
+                // A folder to make that is there already isn't known here, and a delta wouldn't
+                // bring it either (#2797): read from its start, the list says which it is. Only
+                // where the list is read anyway: one it never brings (no folder of mail) then
+                // costs a longer answer in a run of every folder, not a list of its own.
+                self.reread_folders |=
+                    lists && self.store == Store::Primary && matches!(change, FolderChange::Create { .. }) && name == "ErrorFolderExists";
                 // One of the server's own folders that no distinguished name asked for tells
                 // apart (RSS Feeds, say; #1069): put back, and never offered for it again.
-                let name = code.to_string();
                 if mailcraft_model::sync::OWN_FOLDER_CODES.iter().any(|own| own.eq_ignore_ascii_case(&name)) {
                     return Ok(Some(ChangeOutcome::OwnFolder { why: why(&code) }));
                 }
                 Ok(Some(ChangeOutcome::Refused { why: why(&code) }))
             }
-            Err(Asked::Bad | Asked::Unreadable) => {
+            Err(Asked::Bad | Asked::Unreadable | Asked::TooLarge) => {
                 self.reread_folders |= matches!(change, FolderChange::Delete { .. });
                 Ok(Some(ChangeOutcome::Refused { why: "the server's answer couldn't be used".to_owned() }))
             }
@@ -421,25 +432,44 @@ impl<E: HttpExchange> Run<'_, E> {
         }
     }
 
-    /// Plain deletes asked in one request; what became of each, in order.
-    async fn deletes(&mut self, deletes: &[(&MessageChange, &str)]) -> Result<Vec<Option<MessageOutcome>>, Asked> {
+    /// Plain deletes asked in one request; what became of each, in order, as far as it got before
+    /// the run was to stop (then why).
+    async fn deletes(&mut self, deletes: &[(&MessageChange, &str)]) -> (Vec<Option<MessageOutcome>>, Result<(), Asked>) {
         let ids: Vec<&str> = deletes.iter().map(|(_, id)| *id).collect();
         let op = DeleteItem::many(&ids, DeleteMode::SoftDelete);
         log::info!("ews up: {} deletes asked in one request", ids.len());
         match self.ask(&op.element(), &|reply| op.answers(reply)).await {
-            Ok(answers) => Ok(answers
-                .into_iter()
-                .map(|answer| match answer {
-                    Ok(()) => Some(MessageOutcome::Done { categories: None, flag: None, folder: String::new(), id: String::new() }),
-                    // Busy beside deletes that were done: it is asked for again next run, not refused.
-                    Err(ResponseCode::ServerBusy) => None,
-                    Err(code) => settle(Asked::Code(code)).ok().flatten(),
-                })
-                .collect()),
-            Err(error) => {
-                let all = settle(error)?;
-                Ok(deletes.iter().map(|_| all.clone()).collect())
+            Ok(answers) => (
+                answers
+                    .into_iter()
+                    .map(|answer| match answer {
+                        Ok(()) => Some(MessageOutcome::Done { categories: None, flag: None, folder: String::new(), id: String::new() }),
+                        // Busy beside deletes that were done: it is asked for again next run, not refused.
+                        Err(ResponseCode::ServerBusy) => None,
+                        Err(code) => settle(Asked::Code(code)).ok().flatten(),
+                    })
+                    .collect(),
+                Ok(()),
+            ),
+            // (An answer that can't be read, or one short of a message for each, may follow
+            // deletes that were done: none is refused and put back for it. Each is asked alone,
+            // which a delete done already answers as gone, #2417.)
+            Err(Asked::Bad | Asked::Unreadable | Asked::TooLarge) => {
+                log::warn!("ews up: a batch of deletes got an answer that could not be read; each is asked alone");
+                let none = HashMap::new();
+                let mut each = Vec::with_capacity(deletes.len());
+                for (change, _) in deletes {
+                    match self.message_change(change, &none).await {
+                        Ok(outcome) => each.push(outcome),
+                        Err(stop) => return (each, Err(stop)),
+                    }
+                }
+                (each, Ok(()))
             }
+            Err(error) => match settle(error) {
+                Ok(all) => (deletes.iter().map(|_| all.clone()).collect(), Ok(())),
+                Err(stop) => (Vec::new(), Err(stop)),
+            },
         }
     }
 
@@ -563,6 +593,7 @@ impl<E: HttpExchange> Run<'_, E> {
             reply_to: up.reply_to.clone(),
             importance: up.importance,
             read_receipt: up.read_receipt,
+            delivery_receipt: up.delivery_receipt,
             ..ItemUpdate::default()
         };
         // (An adopted draft is written over whatever is there, named with the key it was found
@@ -636,6 +667,7 @@ impl<E: HttpExchange> Run<'_, E> {
             reply_to: up.reply_to.clone().unwrap_or_default(),
             importance: up.importance.unwrap_or_default(),
             read_receipt: up.read_receipt.unwrap_or_default(),
+            delivery_receipt: up.delivery_receipt.unwrap_or_default(),
             attachments: here.clone(),
             marker: up.marker.clone(),
         };
@@ -886,7 +918,7 @@ fn settle(error: Asked) -> Result<Option<MessageOutcome>, Asked> {
             log::warn!("ews up: the server refused a message change with {code}");
             Ok(Some(MessageOutcome::Refused { status: refused_status(&code) }))
         }
-        Asked::Bad | Asked::Unreadable => {
+        Asked::Bad | Asked::Unreadable | Asked::TooLarge => {
             log::warn!("ews up: a message change got an answer that could not be read");
             Ok(Some(MessageOutcome::Refused { status: 400 }))
         }

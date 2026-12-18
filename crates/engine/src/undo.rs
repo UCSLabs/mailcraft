@@ -39,7 +39,9 @@ use std::sync::Arc;
 use mailcraft_model::contact_sync::ContactField;
 use mailcraft_model::sync::RemoteFlags;
 use mailcraft_model::sync::{DraftState, MovingOut, ServerMessage, same_category};
-use mailcraft_model::{AccountKind, Calendar, Event, Folder, FolderKind, Id, Mailbox, Message, Pending, Queued, RETURNED_LISTINGS, category_key};
+use mailcraft_model::{
+    Account, AccountKind, Calendar, DavServer, Event, Folder, FolderKind, Id, Mailbox, Message, Pending, Queued, RETURNED_LISTINGS, category_key,
+};
 
 /// What a change did to the mail of the Microsoft accounts: the messages and folders it changed,
 /// as they were right after it (`None`: it took them away). Nothing for a mailbox without one.
@@ -83,6 +85,8 @@ pub(crate) struct Touched {
     /// The events it made, changed or took away, and those whose changes waiting to go to their
     /// servers it added, changed or took away (#1674): an undo puts back only those.
     changed_events: BTreeSet<Id>,
+    /// The calendars it made, took away, or gave to or took from a server (#209).
+    changed_calendars: BTreeSet<Id>,
 }
 
 /// What a change did to one account's own list of categories (#661): each category it made,
@@ -97,8 +101,7 @@ struct CategoryStep {
 }
 
 impl Touched {
-    /// The message `id` as the change left it, when it noted one: for letting go of its content.
-    #[cfg(not(target_arch = "wasm32"))]
+    /// The message `id` as the change left it, when it noted one, for updating its stored content.
     pub(crate) fn message_mut(&mut self, id: Id) -> Option<&mut Arc<Message>> {
         self.messages.get_mut(&id).and_then(Option::as_mut)
     }
@@ -342,6 +345,10 @@ pub(crate) fn touched(before: &Mailbox, after: &Mailbox) -> Touched {
         t.waiting.extend(changed(&after.pending, &t.pending_added));
         t.waiting.extend(changed(&before.pending, &t.pending_removed));
     }
+    let calendars =
+        |mb: &Mailbox| -> BTreeMap<Id, (Id, String)> { mb.calendars.iter().map(|c| (c.id, (c.origin.account, c.origin.id.clone()))).collect() };
+    let (was, is) = (calendars(before), calendars(after));
+    t.changed_calendars = was.keys().chain(is.keys()).filter(|id| was.get(id) != is.get(id)).copied().collect();
     t.categories = touched_categories(before, after);
     t.keys = after.public_keys.differences(&before.public_keys);
     t
@@ -419,7 +426,7 @@ fn shown(text: &str) -> String {
 
 /// The line about `items`, put in `lines` when there are any: `one` names the only one by its
 /// `key`, `many` counts them by `{n}`.
-fn said_of(lines: &mut Vec<String>, items: &[String], key: &str, one: &str, many: &str) {
+pub(crate) fn said_of(lines: &mut Vec<String>, items: &[String], key: &str, one: &str, many: &str) {
     match items {
         [] => {}
         [only] => lines.push(mailcraft_i18n::fmt(one, &[(key, &shown(only))])),
@@ -490,12 +497,69 @@ impl Said {
     }
 }
 
+/// `account`'s messages, by Message-ID, that `mb` keeps as sent, waiting for their server's copy to
+/// be listed ([`mailcraft_model::Message::sent_clear`]).
+fn kept_as_sent(mb: &Mailbox) -> HashSet<(Id, &str)> {
+    mb.messages.values().filter(|m| m.sent_clear && m.server.is_none()).map(|m| (m.account, m.message_id.as_str())).collect()
+}
+
+/// The sent copies to delete when listed (#2211) after an undo or redo to `out` from `now`. They are
+/// what the server has yet to list, not the owner's change: an undo never brings back one a listing
+/// has used up (that copy is gone, and the entry would delete a later item of that Message-ID in
+/// Sent Items for good), so `now`'s are kept, but for one whose message the undo brings back (it
+/// takes its copy again). A redo that deletes such a message again, its copy still to be listed,
+/// puts its entry back. A message the undo brings back as kept whose copy a listing has already
+/// deleted is kept no longer: it waits for no copy, and takes no later item for one.
+fn sent_copies_in_step(out: &mut Mailbox, now: &Mailbox) {
+    let target = std::mem::take(&mut out.sent_copies_unwanted);
+    let (kept_out, kept_now) = (kept_as_sent(out), kept_as_sent(now));
+    let mut list: Vec<_> = now.sent_copies_unwanted.iter().filter(|(a, id, _)| !kept_out.contains(&(*a, id.as_str()))).cloned().collect();
+    for entry in target {
+        let key = (entry.0, entry.1.as_str());
+        if !list.iter().any(|(a, id, _)| *a == key.0 && id == key.1) && kept_now.contains(&key) && !kept_out.contains(&key) {
+            list.push(entry);
+        }
+    }
+    let over = list.len().saturating_sub(mailcraft_model::MAX_SENT_COPIES_UNWANTED);
+    list.drain(..over);
+    // (A copy still waited for now is one the message brought back takes; any other was used up.)
+    let waiting: HashSet<(Id, &str)> = now.sent_copies_unwanted.iter().map(|(a, id, _)| (*a, id.as_str())).collect();
+    let used_up: Vec<Id> = out
+        .messages
+        .values()
+        .filter(|m| m.sent_clear && m.server.is_none() && !now.messages.contains_key(&m.id))
+        .filter(|m| out.folder(m.folder).is_none_or(|f| f.kind != FolderKind::Outbox))
+        .filter(|m| !waiting.contains(&(m.account, m.message_id.as_str())))
+        .map(|m| m.id)
+        .collect();
+    for id in used_up {
+        if let Ok(m) = out.message_mut(id) {
+            m.sent_clear = false;
+        }
+    }
+    out.sent_copies_unwanted = list;
+}
+
+/// What a JMAP account's server last said of itself is learnt, not done by the owner: an undo (or redo) to
+/// `out` keeps it as `now` has it, for an account at the same server (#1524: without it, the pictures
+/// of a server that fetches them would be downloaded past it). Under another address the server's "no" may
+/// be that address's alone, so only its "yes" is.
+fn servers_word_stays(out: &mut Mailbox, now: &Mailbox) {
+    for a in &mut out.accounts {
+        let at = |a: &Account| a.jmap.as_ref().map(|server| server.session.trim().to_string());
+        let Some(is) = now.account(a.id).filter(|is| at(is).is_some() && at(is) == at(a)) else { continue };
+        let same = is.email.trim().eq_ignore_ascii_case(a.email.trim());
+        a.encrypted_bodies = is.encrypted_bodies || (a.encrypted_bodies && !same);
+    }
+}
+
 /// `target`, the mailbox an undo (or redo) goes back to, with the Microsoft accounts' mail kept in
 /// step with `now`; `touched` is what the change being undone did. Answers the mailbox and what
 /// couldn't be undone, in words.
 pub(crate) fn keep_in_step(mut out: Mailbox, touched: &Touched, now: &Mailbox, lang: mailcraft_i18n::Lang) -> (Mailbox, Vec<String>) {
     // Ids are never given out twice, whatever the undo brings back.
     out.ids_after(now);
+    servers_word_stays(&mut out, now);
     // The certificates Digital signatures brought are what was learnt, not what the owner did
     // (#30): an undo leaves them, and puts back only the keys the change imported, removed or
     // changed, never taking a revocation away or marking a key Verified.
@@ -505,7 +569,23 @@ pub(crate) fn keep_in_step(mut out: Mailbox, touched: &Touched, now: &Mailbox, l
     // Reminders kept for a sent copy to come down are what was learnt of the server, not the owner's
     // change: an undo leaves them as they are now (#948).
     out.follow_ups_pending = now.follow_ups_pending.clone();
+    // Mail set aside with a folder its server deleted waits for the delta that lists it elsewhere
+    // (#2400): what the server did, not the owner, so an undo leaves it as it is now; but for the
+    // accounts the undo takes away, whose mail goes with them, and the categories the change
+    // renamed or removed on it, which go back as they were.
+    let mut parked = now.gone_with_folders.clone();
+    parked.retain(|(account, _), _| out.account(*account).is_some());
+    for (key, m) in &mut parked {
+        if let Some(was) = out.gone_with_folders.get(key)
+            && was.categories != m.categories
+        {
+            Arc::make_mut(m).categories.clone_from(&was.categories);
+        }
+    }
+    out.gone_with_folders = parked;
     returned(&mut out, now);
+    dav_books_stay(&mut out, now);
+    dav_stay(&mut out, touched, now);
     events_stay(&mut out, touched, now);
     subscribed_stay(&mut out, now);
     // A message handed to a server to be sent (AU3-26) is the run's until its answer comes: undo
@@ -521,6 +601,7 @@ pub(crate) fn keep_in_step(mut out: Mailbox, touched: &Touched, now: &Mailbox, l
         // that came since the change, #566).
         queue(&mut out, now, &g);
         waiting_as_now(&mut out, touched, now);
+        sent_copies_in_step(&mut out, now);
         return (out, said.lines(lang));
     }
     let dropped = folders(&mut out, touched, now, &g, &mut said);
@@ -544,6 +625,8 @@ pub(crate) fn keep_in_step(mut out: Mailbox, touched: &Touched, now: &Mailbox, l
     server_lists(&mut out, touched, now, &g, &mut said);
     out.favorites_from_server = now.favorites_from_server.clone();
     waiting_as_now(&mut out, touched, now);
+    // Last, once every step above has said which messages the undo brings back (#2211 review).
+    sent_copies_in_step(&mut out, now);
     (out, said.lines(lang))
 }
 
@@ -659,7 +742,7 @@ fn imap_back(out: &mut Mailbox, touched: &Touched, now: &Mailbox, g: &BTreeSet<I
         };
         bring_folder(out, now, folder);
         if let Ok(m) = out.message_mut(id) {
-            (m.folder, m.uid, m.synced) = (folder, uid, synced);
+            (m.folder, m.uid, m.synced, m.vanished) = (folder, uid, synced, c.vanished && uid == 0);
         }
         if target == folder {
             continue;
@@ -682,7 +765,7 @@ fn imap_back(out: &mut Mailbox, touched: &Touched, now: &Mailbox, g: &BTreeSet<I
         let Some(c) = now.message(*id) else { continue };
         bring_folder(out, now, c.folder);
         if let Ok(m) = out.message_mut(*id) {
-            (m.folder, m.uid, m.synced) = (c.folder, c.uid, c.synced);
+            (m.folder, m.uid, m.synced, m.vanished) = (c.folder, c.uid, c.synced, c.vanished);
         }
     }
     // (All at once; should that be refused, each on its own, a refused one where the server has it.)
@@ -738,7 +821,7 @@ fn subscribed_stay(out: &mut Mailbox, now: &Mailbox) {
 /// brought for the others since the change (one changed on its server, one new there, one deleted
 /// there) is not the change's to undo: it stays, and their servers are told nothing of it. An
 /// event in a calendar that `out` has not (of an account that the undo takes away again, or one a
-/// download listed since) is as `out` has it, and so are the changes and checks of an account
+/// download listed since, but for a calendar server's: [`dav_stay`]) is as `out` has it, and so are the changes and checks of an account
 /// that `out` has not. When the times have been moved to another clock since the change
 /// ([`Mailbox::rebase`]), the events and theirs are as `out` has them, all by its clock, and are
 /// moved to this one again after the undo (`Session::settle_zone`): times by two clocks in one
@@ -794,11 +877,91 @@ fn events_stay(out: &mut Mailbox, touched: &Touched, now: &Mailbox) {
             }
         }
     }
+    // A calendar server's calendar that comes back without its events (#209) is read from the start,
+    // not from where a read had got to.
+    let back: BTreeSet<(Id, String)> = dav_back(out, now).map(|(account, href)| (account, href.to_string())).collect();
+    for account in &mut out.accounts {
+        let id = account.id;
+        for state in account.dav.iter_mut().flat_map(|d| &mut d.collections).filter(|state| back.contains(&(id, state.href.clone()))) {
+            state.sync_token.clear();
+            state.ctag.clear();
+        }
+    }
     let accounts: BTreeSet<Id> = out.accounts.iter().map(|a| a.id).collect();
     let then = std::mem::take(&mut out.event_changes);
     out.event_changes = by_events(then, &now.event_changes, |c| c.event, mine, |c| accounts.contains(&c.account));
     let then = std::mem::take(&mut out.event_checks);
     out.event_checks = by_events(then, &now.event_checks, |c| c.event, mine, |c| accounts.contains(&c.account));
+}
+
+/// The calendars from a calendar server (#209) that a listing brought since the change: the undo (or
+/// redo) to `out` keeps them, with their events ([`events_stay`]), as it keeps what a download
+/// brought into the others. Not one the change itself made or took away, nor one of an account that
+/// `out` has not or has under other settings, nor one `out` has no room for.
+fn dav_staying<'a>(out: &Mailbox, touched: &Touched, now: &'a Mailbox) -> Vec<&'a Calendar> {
+    let server = |mb: &Mailbox, id: Id| mb.account(id).and_then(|a| a.dav.as_ref().map(|d| d.identity(&a.email)));
+    let of = |c: &Calendar| (c.origin.account, c.origin.id.clone());
+    let have: HashSet<(Id, String)> = out.calendars.iter().map(of).collect();
+    let since = |c: &&Calendar| {
+        crate::cmd::remote::from_dav(now, c)
+            && !touched.changed_calendars.contains(&c.id)
+            && out.calendar(c.id).is_none()
+            && !have.contains(&of(c))
+            && server(out, c.origin.account) == server(now, c.origin.account)
+    };
+    let room = crate::cmd::dav_sync::MAX_CALENDARS.saturating_sub(out.calendars.len());
+    now.calendars.iter().filter(since).take(room).collect()
+}
+
+/// Puts [`dav_staying`] into `out`, each with what its server's changes go on from; by another
+/// clock than the events' ([`events_stay`]) it comes without them, to be read from the start. After
+/// [`dav_books_stay`], so that a book gone since takes no room; nor does a calendar its server no longer
+/// lists, whose place it has when there is no other.
+fn dav_stay(out: &mut Mailbox, touched: &Touched, now: &Mailbox) {
+    for calendar in dav_staying(out, touched, now) {
+        let Some(listed) = now.account(calendar.origin.account).and_then(|a| a.dav.as_ref()).map(|d| &d.collections) else { continue };
+        let Some(mut state) = listed.iter().find(|c| !c.contacts && c.href == calendar.origin.id).cloned() else { continue };
+        if out.zone != now.zone {
+            state.sync_token.clear();
+            state.ctag.clear();
+        }
+        let Some(server) = out.account_mut(calendar.origin.account).ok().and_then(|a| a.dav.as_mut()) else { continue };
+        if let Some(have) = server.collections.iter_mut().find(|c| !c.contacts && c.href == state.href) {
+            *have = state;
+        } else {
+            if server.collections.len() >= DavServer::MAX_COLLECTIONS {
+                let Some(gone) = server.collections.iter().position(|c| !listed.iter().any(|now| now.href == c.href)) else { continue };
+                server.collections.remove(gone);
+            }
+            server.collections.push(state);
+        }
+        out.calendars.push(calendar.clone());
+    }
+}
+
+/// The address books of a contacts server (#209) stay as they are through an undo (or redo), as
+/// their contacts folders do ([`crate::cmd::contacts_remote::after_undo`]): one listed since is
+/// read on, and what was read isn't read again. Not those of an account under other settings.
+fn dav_books_stay(out: &mut Mailbox, now: &Mailbox) {
+    for account in &now.accounts {
+        let Some(dav) = account.dav.as_ref() else { continue };
+        let Ok(back) = out.account_mut(account.id) else { continue };
+        let Some(was) = back.dav.as_mut().filter(|was| !was.is_another_place(&back.email, dav, &account.email)) else { continue };
+        // (All of them, as their folders all stay. Of the calendars, those the server still has come
+        // first: what is here now fits, so one that is over the cap is one it no longer lists.)
+        let books: Vec<_> = dav.collections.iter().filter(|c| c.contacts).cloned().collect();
+        was.collections.retain(|c| !c.contacts);
+        was.collections.sort_by_key(|c| !dav.collections.iter().any(|now| !now.contacts && now.href == c.href));
+        was.collections.truncate(DavServer::MAX_COLLECTIONS.saturating_sub(books.len()));
+        was.collections.extend(books);
+    }
+}
+
+/// The calendars from a calendar server (#209) that an undo (or redo) from `now` to `out` has again, by
+/// account and address: they weren't here, or were the mailbox's own by then under the same id.
+pub(crate) fn dav_back<'a>(out: &'a Mailbox, now: &'a Mailbox) -> impl Iterator<Item = (Id, &'a str)> {
+    let same = |c: &Calendar| now.calendar(c.id).is_some_and(|n| (n.origin.account, &n.origin.id) == (c.origin.account, &c.origin.id));
+    out.calendars.iter().filter(move |c| crate::cmd::remote::from_dav(out, c) && !same(c)).map(|c| (c.origin.account, c.origin.id.as_str()))
 }
 
 /// Whether an undo (or redo) to `then` of a change that did `touched` has the event `id` as `then`
@@ -817,7 +980,9 @@ pub(crate) fn event_as_then(then: &Mailbox, touched: &Touched, now: &Mailbox, id
     if subscribed(now) == Some(true) {
         return false;
     }
-    then.zone != now.zone || touched.changed_events.contains(&id) || subscribed(then).is_none_or(|was| was)
+    // (One a calendar server listed since stays with its events.)
+    let stays = || dav_staying(then, touched, now).iter().any(|c| c.id == e.calendar);
+    then.zone != now.zone || touched.changed_events.contains(&id) || subscribed(then).unwrap_or_else(|| !stays())
 }
 
 /// `list` by the event each is about, in its order.
@@ -1224,8 +1389,10 @@ fn leave_alone(out: &mut Mailbox, touched: &Touched, now: &Mailbox, g: &BTreeSet
             (true, Some(c)) => {
                 let mut f = t;
                 (f.remote, f.uid_validity, f.uid_seen, f.uid_from) = (c.remote.clone(), c.uid_validity, c.uid_seen, c.uid_from);
-                (f.whole, f.server, f.awaiting_listing) = (c.whole, c.server.clone(), c.awaiting_listing);
-                f.imap_status = c.imap_status;
+                f.uid_gaps.clone_from(&c.uid_gaps);
+                (f.whole, f.server, f.awaiting_listing, f.unlisted, f.unlisted_runs) =
+                    (c.whole, c.server.clone(), c.awaiting_listing, c.unlisted, c.unlisted_runs);
+                (f.imap_status, f.theirs) = (c.imap_status, c.theirs);
                 kept.push(f);
             }
             (true, None) => kept.push(t),
@@ -1339,7 +1506,15 @@ fn keep_attached(
         .find(|at| out.pending.get(*at).is_some_and(|p| p.source().1 == 0));
     if let Some(p) = at.and_then(|at| out.pending.get_mut(at)) {
         match p {
-            Pending::Move { uid: u, synced, .. } => (*u, *synced) = (uid, synced.map(|flags| flags.at(uid))),
+            Pending::Move { message, uid: u, synced, .. } => {
+                (*u, *synced) = (uid, synced.map(|flags| flags.at(uid)));
+                let message = *message;
+                if out.message(message).is_some_and(|m| m.account == account)
+                    && let Ok(m) = out.message_mut(message)
+                {
+                    m.vanished = false;
+                }
+            }
             Pending::Delete { uid: u, .. } => *u = uid,
         }
         return;
@@ -1368,6 +1543,7 @@ fn keep_attached(
         && let Ok(m) = out.message_mut(id)
     {
         m.uid = uid;
+        m.vanished = false;
         m.synced = m.synced.map(|flags| flags.at(uid));
     }
 }
@@ -1580,11 +1756,19 @@ fn fields(t: &Message, a: &Message, c: &Arc<Message>, now: &Mailbox, g: &BTreeSe
                 marker: format!("mailcraft-place-{:x}-u-{source:016x}", c.id),
                 copy: false,
                 from: None,
+                tries: 0,
+                stored: false,
             });
             if first {
                 said.queued.push(Queued::DeleteMessage { account: c.account, id: placed.id.clone(), kept: None });
             } else {
-                m.moving_out = Some(MovingOut { account: c.account, id: placed.id.clone(), folder: placed.folder.clone(), ..Default::default() });
+                m.moving_out = Some(MovingOut {
+                    account: c.account,
+                    id: placed.id.clone(),
+                    folder: placed.folder.clone(),
+                    read: placed.read,
+                    ..Default::default()
+                });
             }
             (m.server, m.uid, m.synced) = (None, 0, None);
         } else if from_server {
@@ -1598,9 +1782,12 @@ fn fields(t: &Message, a: &Message, c: &Arc<Message>, now: &Mailbox, g: &BTreeSe
                 said.queued.push(Queued::DeleteMessage { account: c.account, id: placed.id.clone(), kept: None });
             }
             m.server = t.server.clone().filter(|s| s.id == out.id).or_else(|| {
+                // No server record to go back to: what the move-out remembered the server saying
+                // is all there is — silence for silence, a saying kept, as at every other
+                // restore (review, #2406).
                 Some(ServerMessage {
                     id: out.id.clone(),
-                    read: t.read,
+                    read: out.read,
                     flag: t.flag,
                     flag_due: t.flag_due,
                     categories: t.categories.clone(),
@@ -1651,7 +1838,8 @@ fn fields(t: &Message, a: &Message, c: &Arc<Message>, now: &Mailbox, g: &BTreeSe
             }
         }
     }
-    back!(subject, from, reply_to, to, cc, bcc, date, attachments, in_reply_to, references);
+    // (With its parts, whether they are its own, #1520.)
+    back!(subject, from, reply_to, to, cc, bcc, date, attachments, parts_sealed, sealed_listing, in_reply_to, references);
     // The body goes back as one with where it is kept and what the sender hid (#688): a body only
     // brought in from disk while the change ran differs from the one there before, which named
     // its text on disk; put back without that name, it would be no text at all.
@@ -1660,6 +1848,15 @@ fn fields(t: &Message, a: &Message, c: &Arc<Message>, now: &Mailbox, g: &BTreeSe
         m.kept = t.kept.clone();
         m.hidden_text = t.hidden_text.clone();
     }
+    // With its attachments, what stood for them (#575), whether or not the change changed that:
+    // the server's answer then, if it has said otherwise since.
+    if t.attachments != a.attachments && !m.draft {
+        m.attachments_changed_here = match t.attachments_changed_here {
+            None if m.server_attachments != t.server_attachments => t.server_attachments,
+            kept => kept,
+        };
+    }
+    back!(attachments_on_server);
     if t.account != c.account {
         m.folder = t.folder;
     }

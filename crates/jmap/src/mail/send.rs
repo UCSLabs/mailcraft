@@ -79,8 +79,8 @@ use std::collections::HashSet;
 use std::sync::atomic::Ordering;
 
 use mailcraft_mime_model::WriteOptions;
+use mailcraft_model::Message;
 use mailcraft_model::sync::{JmapMailResult, MAX_LISTED_FOLDERS, MAX_SENDS, SendDone, SendOutcome, SendUp};
-use mailcraft_model::{FlagStatus, Message};
 use serde_json::{Map, Value, json};
 
 use super::{LIST_BYTES, Outcome, Run, Stop, arguments, get, mail_request, refusal, said};
@@ -168,9 +168,9 @@ pub(super) fn recipients(message: &Message) -> Result<Vec<String>, &'static str>
 /// changes between two runs (a copy a first run left is known by its octets).
 pub(super) fn written(message: &Message) -> Vec<u8> {
     let date = if message.date == 0 { mailcraft_time::now() } else { message.date };
-    let message = Message { date, read: false, answered: false, flag: FlagStatus::None, ..message.clone() };
+    let message = Message { date, ..message.clone() };
     let options = WriteOptions { include_bcc: false, offset_minutes: mailcraft_time::local_offset_minutes(message.date) };
-    mailcraft_mime_model::write(&message, &options)
+    mailcraft_mime_model::write_to_send(&message, &options)
 }
 
 /// The identity to send as `email` with, of those an answer to `Identity/get` lists: its id.

@@ -3,7 +3,7 @@
 //! Writing in rich text through commands: the selection, typing, formatting, links, lists,
 //! alignment and undo inside the message, and messages written before rich text.
 
-use mailcraft_model::rich::{Align, ListKind, Selection};
+use mailcraft_model::rich::{Align, LINE_BREAK, ListKind, Selection};
 use mailcraft_time::{Date, DateTime};
 use serde_json::{Value, json};
 
@@ -26,6 +26,16 @@ fn compose(s: &Session) -> &Compose {
 fn mine(s: &Session) -> String {
     let text = compose(s).body.plain();
     text.split("\n\nAvery Quinn").next().unwrap_or("").to_string()
+}
+
+#[test]
+fn composing_body_is_a_newline_where_a_manual_break_is() {
+    let mut s = session();
+    run(&mut s, "mail.new", json!({}));
+    run(&mut s, "compose.type", json!({"text": format!("one{LINE_BREAK}two")}));
+    let body = run(&mut s, "view.inspect", json!({}))["composing"]["body"].as_str().unwrap().to_string();
+    assert!(body.starts_with("one\ntwo"), "{body:?}");
+    assert!(!body.contains(LINE_BREAK), "{body:?}");
 }
 
 #[test]

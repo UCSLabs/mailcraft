@@ -168,6 +168,10 @@ pub(crate) fn account_detail(app: &MailApp, a: &mailcraft_model::Account) -> Str
             );
             // How the owner signs in, when it isn't with a password.
             match &a.oauth {
+                // (An own identity provider is said in the reader's language, #1844 review.)
+                Some(o) if o.provider == mailcraft_model::OAuthProvider::Custom => {
+                    format!("{} · {servers}", tl!("Signs in with your identity provider"))
+                }
                 Some(o) => format!("{} · {servers}", crate::i18n::fmt(tl!("Signs in with {provider}"), &[("provider", o.provider.label())])),
                 None => servers,
             }
@@ -238,6 +242,7 @@ fn info(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     section(ui, tl!("Accounts"), t);
     // (Each shared mailbox right under the account it is opened through, a little in: #70.)
     let accounts: Vec<mailcraft_model::Account> = app.session.mailbox.accounts_in_order().into_iter().cloned().collect();
+    let own_accounts = accounts.iter().filter(|a| !a.is_shared()).count();
     for a in &accounts {
         let (row, _) = ui.allocate_exact_size(vec2(ui.available_width().min(560.0), 58.0), Sense::hover());
         let r = if a.is_shared() { Rect::from_min_max(pos2(row.min.x + 24.0, row.min.y), row.max) } else { row };
@@ -317,6 +322,34 @@ fn info(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
                 .clicked()
         {
             let _ = app.run("account.remove", json!({"id": a.id}));
+        }
+        // Which account new mail is written from, and the way to choose another (#775): with two
+        // accounts of the owner's at least, on each that can be the default.
+        if own_accounts > 1 {
+            let mb = &app.session.mailbox;
+            let line = if mb.default_account().is_some_and(|d| d.id == a.id) {
+                Some(true)
+            } else if mb.default_refusal(a).is_none() {
+                Some(false)
+            } else {
+                None
+            };
+            if let Some(is_default) = line {
+                crate::rtl::line(ui, |ui| {
+                    ui.add_space(36.0);
+                    if is_default {
+                        ui.label(egui::RichText::new(tl!("Default account")).font(regular(11.5)).color(t.text_dim))
+                            .on_hover_text(tl!("New mail is written from this account when no other account is in view"));
+                    } else if ui
+                        .link(tl!("Set as default"))
+                        .on_hover_text(tl!("Write new mail from this account when no other account is in view"))
+                        .clicked()
+                    {
+                        let _ = app.run("account.setDefault", json!({"id": a.id}));
+                    }
+                });
+                ui.add_space(4.0);
+            }
         }
         // Whether the owner's permission for a shared mailbox's calendars was given (#70); Ask
         // again is on the line of the account it is opened through.
@@ -405,6 +438,16 @@ fn info(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
             download_in_full(app, ui, a);
             // How far back mail is kept in full (#143), beside it.
             crate::rtl::line(ui, |ui| {
+                ui.add_space(12.0);
+                ui.label(tl!("Mail to keep offline:"));
+                crate::keep_offline::slider(app, ui, a.id, a.keep_offline);
+            });
+            ui.add_space(8.0);
+        }
+        // An IMAP account keeps a window of its mail too (#653): its messages come whole from
+        // its server when they are opened.
+        if a.kind == AccountKind::Imap {
+            ui.horizontal(|ui| {
                 ui.add_space(12.0);
                 ui.label(tl!("Mail to keep offline:"));
                 crate::keep_offline::slider(app, ui, a.id, a.keep_offline);
@@ -710,6 +753,50 @@ fn open(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     }
 }
 
+/// A row of File › Options whose value is picked from a list, set by a `ui.*` command that takes
+/// `{"value": code}`.
+struct Choice<'a, T> {
+    /// The picker's egui id.
+    id: &'static str,
+    /// Its name in the hit map.
+    hit: &'static str,
+    command: &'static str,
+    all: &'a [T],
+    cur: T,
+}
+
+/// Draws `pick` after `label`; `names` gives each value's English name and its code.
+fn choice_row<T: Copy + PartialEq>(
+    app: &mut MailApp,
+    ui: &mut Ui,
+    label: &str,
+    hover: &str,
+    pick: Choice<'_, T>,
+    names: fn(T) -> (&'static str, &'static str),
+) {
+    let mut rect = egui::Rect::NOTHING;
+    row(ui, label, |ui| {
+        let shown = tl!(names(pick.cur).0).to_string();
+        let combo = egui::ComboBox::from_id_salt(pick.id).selected_text(shown.clone()).show_ui(ui, |ui| {
+            for &v in pick.all {
+                let (name, code) = names(v);
+                if ui.selectable_label(v == pick.cur, tl!(name)).clicked() {
+                    let _ = app.run(pick.command, json!({"value": code}));
+                }
+            }
+        });
+        // (Its name for a screen reader: the row's label is painted.)
+        combo.response.widget_info(|| {
+            let mut info = egui::WidgetInfo::labeled(egui::Role::ComboBox, true, label);
+            info.current_text_value = Some(shown.clone());
+            info
+        });
+        rect = combo.response.rect;
+        combo.response.on_hover_text(hover);
+    });
+    app.hit.add(pick.hit, 0, rect);
+}
+
 /// A labelled row: the label on the left, the control after it.
 fn row(ui: &mut Ui, label: &str, add: impl FnOnce(&mut Ui)) {
     crate::rtl::line(ui, |ui| {
@@ -927,6 +1014,16 @@ fn options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
         #[cfg(any(target_os = "linux", target_os = "freebsd"))]
         ui.label(tl!("On Wayland, restart MailCraft after enabling this option. A reachable X11/XWayland server and a system tray are required."));
     }
+    // Mail, or what was open when MailCraft was closed (#1400).
+    let pick = Choice {
+        id: "opt_start_view",
+        hit: "optionStartView",
+        command: "ui.startView",
+        all: &crate::start_view::StartView::ALL,
+        cur: app.ui.start_view,
+    };
+    let hover = tl!("Mail, or the module that was open when MailCraft was closed: Mail, Calendar, People or Tasks.");
+    choice_row(app, ui, tl!("When MailCraft starts, show"), hover, pick, |s| (s.label(), s.code()));
     row(ui, tl!("Clock"), |ui| {
         let (chosen, twelve) = (app.session.prefs.clock_chosen, app.session.prefs.twelve_hour);
         let now = (chosen == Some(true)).then_some(twelve);
@@ -954,49 +1051,16 @@ fn options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
         });
     });
     // The greys of the dark theme (#1384): neutral, or tinted blue as before #1242.
-    let mut dark_style = egui::Rect::NOTHING;
-    row(ui, tl!("Dark theme"), |ui| {
-        let cur = app.ui.dark_style;
-        let combo = egui::ComboBox::from_id_salt("opt_dark_style").selected_text(tl!(cur.label())).show_ui(ui, |ui| {
-            for s in crate::theme::DarkStyle::ALL {
-                if ui.selectable_label(s == cur, tl!(s.label())).clicked() {
-                    let _ = app.run("ui.darkStyle", json!({"value": s.code()}));
-                }
-            }
-        });
-        let shown = tl!(cur.label()).to_string();
-        combo.response.widget_info(|| {
-            let mut info = egui::WidgetInfo::labeled(egui::Role::ComboBox, true, tl!("Dark theme"));
-            info.current_text_value = Some(shown.clone());
-            info
-        });
-        dark_style = combo.response.rect;
-        combo.response.on_hover_text(tl!("The greys the dark theme is drawn in: neutral, or tinted blue. The light theme stays as it is."));
-    });
-    app.hit.add("optionDarkStyle", 0, dark_style);
-    let mut animations = egui::Rect::NOTHING;
-    row(ui, tl!("Animations"), |ui| {
-        let cur = app.ui.animations;
-        let combo = egui::ComboBox::from_id_salt("opt_animations").selected_text(tl!(cur.label())).show_ui(ui, |ui| {
-            for m in crate::motion::Motion::ALL {
-                if ui.selectable_label(m == cur, tl!(m.label())).clicked() {
-                    let _ = app.run("ui.animations", json!({"value": m.code()}));
-                }
-            }
-        });
-        // (Its name for a screen reader: the row's label is painted.)
-        let shown = tl!(cur.label()).to_string();
-        combo.response.widget_info(|| {
-            let mut info = egui::WidgetInfo::labeled(egui::Role::ComboBox, true, tl!("Animations"));
-            info.current_text_value = Some(shown.clone());
-            info
-        });
-        animations = combo.response.rect;
-        combo.response.on_hover_text(tl!(
-            "Use system setting follows Animation effects in Windows' settings. Where MailCraft can't read the system's setting yet, animations play until you choose Never play."
-        ));
-    });
-    app.hit.add("optionAnimations", 0, animations);
+    let pick =
+        Choice { id: "opt_dark_style", hit: "optionDarkStyle", command: "ui.darkStyle", all: &crate::theme::DarkStyle::ALL, cur: app.ui.dark_style };
+    let hover = tl!("The greys the dark theme is drawn in: neutral, or tinted blue. The light theme stays as it is.");
+    choice_row(app, ui, tl!("Dark theme"), hover, pick, |s| (s.label(), s.code()));
+    let pick =
+        Choice { id: "opt_animations", hit: "optionAnimations", command: "ui.animations", all: &crate::motion::Motion::ALL, cur: app.ui.animations };
+    let hover = tl!(
+        "Use system setting follows Animation effects in Windows' settings. Where MailCraft can't read the system's setting yet, animations play until you choose Never play."
+    );
+    choice_row(app, ui, tl!("Animations"), hover, pick, |m| (m.label(), m.code()));
     let mut strong = app.ui.high_contrast;
     if ui.checkbox(&mut strong, tl!("High contrast")).on_hover_text(tl!("Stronger text and edges, in the light or the dark theme.")).changed() {
         let _ = app.run("ui.highContrast", json!({"on": strong}));
@@ -1070,6 +1134,50 @@ fn options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     if ui.checkbox(&mut mark, tl!("Mark a message as read when it is opened in the reading pane")).changed() {
         set(app, json!({"markReadOnOpen": mark}));
     }
+    row(ui, tl!("After moving or deleting"), |ui| {
+        use mailcraft_engine::AfterRemoval;
+        let label = |w: AfterRemoval| match w {
+            AfterRemoval::Below => tl!("Go to the message below"),
+            AfterRemoval::Above => tl!("Go to the message above"),
+        };
+        let current = prefs.after_removal;
+        let combo = egui::ComboBox::from_id_salt("opt_after_removal").selected_text(label(current)).show_ui(ui, |ui| {
+            for (w, code) in [(AfterRemoval::Below, "below"), (AfterRemoval::Above, "above")] {
+                if ui.selectable_label(w == current, label(w)).clicked() {
+                    set(app, json!({"afterRemoval": code}));
+                }
+            }
+        });
+        combo.response.widget_info(|| {
+            let mut info = egui::WidgetInfo::labeled(egui::Role::ComboBox, true, tl!("After moving or deleting"));
+            info.current_text_value = Some(label(current).to_string());
+            info
+        });
+    });
+    // How long it stays in the pane first (#1757): greyed while nothing is marked.
+    ui.add_enabled_ui(mark, |ui| {
+        let label = tl!("Mark it as read");
+        let when = |n: u32| if n == 0 { tl!("At once").to_string() } else { tln!(n, "After {n} second", "After {n} seconds") };
+        row(ui, label, |ui| {
+            let mut choices = vec![0u32, 2, 5, 10, 30, 60];
+            if !choices.contains(&prefs.read_delay) {
+                choices.push(prefs.read_delay);
+                choices.sort_unstable();
+            }
+            let combo = egui::ComboBox::from_id_salt("opt_read_delay").selected_text(when(prefs.read_delay)).show_ui(ui, |ui| {
+                for n in choices {
+                    if ui.selectable_label(n == prefs.read_delay, when(n)).clicked() {
+                        set(app, json!({"readDelay": n}));
+                    }
+                }
+            });
+            combo.response.widget_info(|| {
+                let mut info = egui::WidgetInfo::labeled(egui::Role::ComboBox, mark, label);
+                info.current_text_value = Some(when(prefs.read_delay));
+                info
+            });
+        });
+    });
     let mut quote = prefs.quote_on_reply;
     if ui.checkbox(&mut quote, tl!("Include the original message when replying")).changed() {
         set(app, json!({"quoteOnReply": quote}));

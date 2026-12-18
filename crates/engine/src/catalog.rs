@@ -14,6 +14,7 @@ File|Backstage|Info|file.info
 File|Backstage|Add Account|account.add
 File|Backstage|Account Settings|account.edit
 File|Backstage|Remove Account|account.remove
+File|Backstage|Set as Default Account|account.setDefault
 File|Backstage|Open Mailbox File|file.open
 File|Backstage|Save Mailbox|file.save
 File|Backstage|Save Mailbox As|file.saveAs
@@ -110,6 +111,7 @@ Home|Find|Find Related Messages|mail.findRelated
 Home|Find|Messages from Sender|mail.findFromSender
 Home|Actions|Add Sender to Contacts|people.fromMessage
 Home|Actions|View Source|mail.viewSource
+Home|Actions|Message Details|mail.details
 Home|Actions|Translate|mail.translate
 Home|Actions|Read Aloud|mail.readAloud
 Home|Actions|Resend Message|mail.resend
@@ -147,7 +149,7 @@ View|Arrangement|Message Preview|view.previewLines
 View|Arrangement|Arrange By|view.sort
 View|Arrangement|Reverse Sort|view.reverseSort
 View|Arrangement|Add Columns|view.columns
-View|Arrangement|Expand/Collapse Groups|view.groups
+View|Arrangement|Expand/Collapse Groups|view.collapseAllGroups
 View|Arrangement|Single Line|view.oneLine
 View|Layout|Folder Pane|view.folderPane
 View|Layout|Reading Pane|view.readingPane
@@ -236,6 +238,7 @@ Format Text|Format|Plain Text|compose.formatPlain
 Format Text|Format|Rich Text|compose.formatRich
 Format Text|Paragraph|Line Spacing|format.lineSpacing
 Format Text|Paragraph|Indent|format.indent
+Format Text|Paragraph|Align Text|format.align
 Format Text|Styles|Styles|format.styles
 Format Text|Editing|Find|edit.find
 Format Text|Editing|Replace|edit.replace
@@ -337,6 +340,7 @@ Tasks|Follow Up|Next Week|tasks.edit
 Tasks|Follow Up|No Date|tasks.edit
 Tasks|Follow Up|Custom|tasks.edit
 Tasks|Current View|Filter Tasks|view.taskFilter
+Tasks|Current View|To-Do List|view.todoList
 Tasks|Tags|Categorize|tasks.categorize
 Tasks|Tags|Private|tasks.private
 Tasks|Tags|High Importance|tasks.edit

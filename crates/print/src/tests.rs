@@ -613,3 +613,58 @@ fn a_rule_in_a_narrow_share_of_the_width_stays_on_the_page() {
     assert!(!ends.is_empty());
     assert!(ends.iter().all(|x| *x <= edge + 0.5), "a line ends past the margin: {ends:?}");
 }
+
+#[test]
+fn a_word_that_changes_style_partway_is_one_atom() {
+    let count = |html: &str| {
+        let mut faces = font::FaceSet::new(&fonts()).unwrap();
+        let mut pictures = picture::Pictures::default();
+        layout::ATOMS_MADE.with(|n| n.set(0));
+        layout::pages(&[doc(html)], &mut faces, &mut pictures, &Options::default());
+        layout::ATOMS_MADE.with(|n| n.get())
+    };
+    assert_eq!(count("<p>foo<b>bar</b></p>"), count("<p>foobar</p>"));
+    assert_eq!(count(r#"<p>(<a href="https://a.example">example</a>)</p>"#), count("<p>(example)</p>"));
+}
+
+#[test]
+fn a_blank_line_in_big_text_is_as_tall_as_the_text() {
+    let gap = |size: u32| {
+        let html = format!(r#"<p><span style="font-size:{size}px">a<br><br>b</span></p>"#);
+        let mut faces = font::FaceSet::new(&fonts()).unwrap();
+        let mut pictures = picture::Pictures::default();
+        let pages = layout::pages(&[doc(&html)], &mut faces, &mut pictures, &Options::default());
+        let y = |t: &str| {
+            pages[0].ops.iter().find_map(|op| match op {
+                layout::Op::Text { y, text, .. } if text == t => Some(*y),
+                _ => None,
+            })
+        };
+        (y("a").unwrap() - y("b").unwrap()).abs()
+    };
+    assert!(gap(40) > gap(16) * 2.0, "{} vs {}", gap(40), gap(16));
+}
+
+#[test]
+fn pictures_are_capped_by_the_bytes_they_take_too() {
+    // A 1x1 JPEG padded with a comment segment (up to 64 KB each) is a few pixels and many bytes.
+    let mut one = jpeg(1, 1);
+    let at = 2;
+    for _ in 0..8 {
+        let pad = [0xFF, 0xFE, 0xFF, 0xFF].into_iter().chain(std::iter::repeat_n(b'x', 65_533)).collect::<Vec<u8>>();
+        one.splice(at..at, pad);
+    }
+    assert!(picture::passes_through(&one).is_some());
+    let mut pictures = picture::Pictures::default();
+    pictures.start_doc();
+    let mut kept = 0usize;
+    // All alive at once, as a message's parts are: a picture is known again by where its bytes are.
+    let copies: Vec<Vec<u8>> = (0..200u8).map(|i| one.iter().copied().chain([i]).collect()).collect();
+    for copy in &copies {
+        if pictures.add(copy).is_some() {
+            kept += 1;
+        }
+    }
+    // 64 MB a document, about 0.5 MB each.
+    assert!(kept > 0 && kept < 200, "{kept}");
+}

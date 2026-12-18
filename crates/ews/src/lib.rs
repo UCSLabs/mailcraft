@@ -34,6 +34,11 @@
 //!   over an [`HttpExchange`] and hand the run back in pieces. A [`Store`] says whether the
 //!   folders are the mailbox's or its personal archive's (#1818); [`probe_archive`] asks whether
 //!   there is an archive.
+//! - [`oof`]: automatic replies (#2110), `GetUserOofSettings` and `SetUserOofSettings` of
+//!   [MS-OXWOOF], and [`oof::automatic_replies`], which reads, changes and reads them again.
+//! - [`directory`], [`directory_run`]: calendars: `FindFolder`, `FindItem` (with a
+//!   `CalendarView` for the days on screen), `CreateItem`, `UpdateItem` and `DeleteItem` for
+//!   appointments and meetings ([`sync_directory`]).
 //!
 //! Everything a server sends is hostile: nothing indexes into what came over the wire, and a
 //! server's ids stay behind types whose `Debug` shows nothing ([`FolderId`], [`Secret`]).
@@ -62,7 +67,16 @@ pub mod compose;
 mod delete_check;
 #[deny(missing_docs)]
 #[cfg_attr(not(test), deny(clippy::indexing_slicing, clippy::arithmetic_side_effects))]
+pub mod directory;
+#[deny(missing_docs)]
+#[cfg_attr(not(test), deny(clippy::indexing_slicing, clippy::arithmetic_side_effects))]
+pub mod directory_run;
+#[deny(missing_docs)]
+#[cfg_attr(not(test), deny(clippy::indexing_slicing, clippy::arithmetic_side_effects))]
 pub mod error;
+#[deny(missing_docs)]
+#[cfg_attr(not(test), deny(clippy::indexing_slicing, clippy::arithmetic_side_effects))]
+pub mod events;
 #[deny(missing_docs)]
 #[cfg_attr(not(test), deny(clippy::indexing_slicing, clippy::arithmetic_side_effects))]
 pub mod folder;
@@ -81,6 +95,9 @@ pub mod ntlm;
 #[deny(missing_docs)]
 #[cfg_attr(not(test), deny(clippy::indexing_slicing, clippy::arithmetic_side_effects))]
 pub mod oab;
+#[deny(missing_docs)]
+#[cfg_attr(not(test), deny(clippy::indexing_slicing, clippy::arithmetic_side_effects))]
+pub mod oof;
 #[deny(missing_docs)]
 #[cfg_attr(not(test), deny(clippy::indexing_slicing, clippy::arithmetic_side_effects))]
 pub mod reply;
@@ -115,6 +132,8 @@ pub mod standin_ntlm;
 #[cfg(any(test, feature = "stand-in"))]
 pub mod standin_oab;
 #[cfg(any(test, feature = "stand-in"))]
+pub mod standin_oof;
+#[cfg(any(test, feature = "stand-in"))]
 pub mod standin_userconfig;
 #[cfg(any(test, feature = "stand-in"))]
 pub mod standin_write;
@@ -122,15 +141,23 @@ pub mod standin_write;
 #[cfg(test)]
 mod archive_tests;
 #[cfg(test)]
+mod big_page_tests;
+#[cfg(test)]
 mod delete_check_tests;
 #[cfg(test)]
 mod exchange2010_tests;
+#[cfg(test)]
+mod folder_exists_tests;
 #[cfg(test)]
 mod hostile_tests;
 #[cfg(test)]
 mod items_tests;
 #[cfg(test)]
 mod mail_tests;
+#[cfg(test)]
+mod on_screen_tests;
+#[cfg(test)]
+mod oof_tests;
 #[cfg(test)]
 mod own_folders_tests;
 #[cfg(test)]
@@ -145,6 +172,8 @@ mod tests;
 mod threads_tests;
 #[cfg(test)]
 mod up_tests;
+#[cfg(test)]
+mod zimbra_tests;
 
 pub use auth::{AuthError, Scheme};
 pub use autodiscover::{ArchiveMailbox, Autodiscover, Consent, ConsentReason, Discovered, Failure, Outcome, SrvName, Step};
@@ -152,14 +181,17 @@ pub use basic::CredentialError;
 pub use changes::{DeleteMode, ItemUpdate};
 pub use client::Client;
 pub use compose::Unsendable;
+pub use directory::{Answer as MeetingAnswer, FindItems};
+pub use directory_run::sync_directory;
 pub use error::{Error, PolicyReason, ResponseClass, ResponseCode};
 pub use folder::{DistinguishedFolder, FolderId, FolderInfo, GetFolder, Store};
 pub use hierarchy::{HierarchyPage, SyncFolderHierarchy};
 pub use http::{EndpointError, HttpExchange, HttpRequest, HttpResponse, Method, Secret, TransportError};
-pub use items::{GetItemMime, GetItemRecipients, ItemsPage, Recipients, Shape, SyncFolderItems};
+pub use items::{GetItemListed, GetItemMime, GetItemRecipients, ItemsPage, Listed, Recipients, Shape, SyncFolderItems};
 pub use ntlm::{Credentials as NtlmCredentials, NtlmError};
+pub use oof::{Audience, GetUserOofSettings, OofRun, OofSettings, OofState, SetUserOofSettings, automatic_replies};
 pub use reply::{Message, Reply};
 pub use resolve::{Candidate, RecipientKind, ResolveNames, Resolved};
-pub use run::{ArchiveProbe, failed_run, fetch_messages, probe_archive, sync_mail};
+pub use run::{ArchiveProbe, failed_run, fetch_messages, probe_archive, sync_mail, sync_mail_following};
 pub use soap::{Element, Version};
 pub use userconfig::GetUserOptions;

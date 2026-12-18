@@ -248,6 +248,10 @@ pub fn apply_zimbra_mail(s: &mut Session, result: ZimbraMailResult) -> CmdResult
 
 fn take_in(s: &mut Session, result: ZimbraMailResult) -> CmdResult {
     result.check().map_err(|why| failed!("the result {why}", why = mailcraft_i18n::Arg::words(why)))?;
+    // Every result names its server (#2428): one that names none can't be told from one for another host.
+    if result.url.trim().is_empty() {
+        return Err(fail("the result names no Zimbra server"));
+    }
     let account = result.account;
     let name = receiving(&s.mailbox, account, &result.email, Some(&result.url), Some(&result.username))?;
     // A piece of a run that went on from another token than the account's: the mailbox has moved
@@ -291,7 +295,9 @@ fn take_in(s: &mut Session, result: ZimbraMailResult) -> CmdResult {
     let mut sent = 0usize;
     for done in &result.sent {
         let sent_at = s.now();
-        if super::graph_send::send_done_at(&mut s.mailbox, account, done, s.interface_language, &mut refused, Some(sent_at)) {
+        let mut notices = Vec::new();
+        if super::graph_send::send_done_at(&mut s.mailbox, account, done, s.interface_language, &mut refused, &mut notices, Some(sent_at)) {
+            refused.extend(notices);
             sent += usize::from(matches!(done.outcome, mailcraft_model::sync::SendOutcome::Sent));
             taken.updated += 1;
             s.graph_index = Default::default();
