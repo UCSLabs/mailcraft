@@ -56,6 +56,15 @@ impl Paper {
     /// ISO A5, 148 × 210 mm.
     pub const A5: Paper = Paper { width: 419.53, height: 595.28 };
 
+    /// The paper the way `orientation` has it: on its side (landscape) its width and height
+    /// change places.
+    pub fn turned(self, orientation: Orientation) -> Paper {
+        match orientation {
+            Orientation::Portrait => self,
+            Orientation::Landscape => Paper { width: self.height, height: self.width },
+        }
+    }
+
     /// The paper of a region (an ISO 3166 code, any case): Letter in the United States, Canada,
     /// Mexico and the other countries that use it, A4 everywhere else.
     pub fn for_region(region: &str) -> Paper {
@@ -117,6 +126,40 @@ impl PaperName {
     /// The paper of a region ([`Paper::for_region`]).
     pub fn for_region(region: &str) -> PaperName {
         if Paper::for_region(region) == Paper::LETTER { PaperName::Letter } else { PaperName::A4 }
+    }
+
+    /// Its size the way `orientation` has it.
+    pub fn sized(self, orientation: Orientation) -> Paper {
+        self.paper().turned(orientation)
+    }
+}
+
+/// Which way up the pages are printed: upright, or on their side. The printer is told the
+/// paper's name either way; the pages are as wide as the paper is turned.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Orientation {
+    #[default]
+    Portrait,
+    Landscape,
+}
+
+impl Orientation {
+    /// Both, in the order the Print dialog offers them.
+    pub const ALL: [Orientation; 2] = [Orientation::Portrait, Orientation::Landscape];
+
+    /// The name commands give it by: `portrait`, `landscape`.
+    pub fn key(self) -> &'static str {
+        match self {
+            Orientation::Portrait => "portrait",
+            Orientation::Landscape => "landscape",
+        }
+    }
+
+    /// The orientation `text` names ([`Orientation::key`], any case, white space round it
+    /// ignored).
+    pub fn parse(text: &str) -> Option<Orientation> {
+        let text = text.trim();
+        Orientation::ALL.into_iter().find(|o| o.key().eq_ignore_ascii_case(text))
     }
 }
 

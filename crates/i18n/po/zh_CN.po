@@ -9814,6 +9814,12 @@ msgstr "钥匙串"
 msgid "Label"
 msgstr "标签"
 
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Landscape"
+msgstr "横向"
+
 #. android, interface, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -14484,6 +14490,12 @@ msgstr "组织者：您自己的日历"
 msgid "Organizer: {name}"
 msgstr "组织者：{name}"
 
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Orientation"
+msgstr "方向"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt
 #, fuzzy
@@ -15089,6 +15101,12 @@ msgstr "弹出"
 #, fuzzy
 msgid "Pop Out"
 msgstr "弹出"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Portrait"
+msgstr "纵向"
 
 #. interface
 #: crates/ui-egui/src/forms.rs

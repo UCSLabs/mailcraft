@@ -9857,6 +9857,12 @@ msgstr "Keychain"
 msgid "Label"
 msgstr "Etichetă"
 
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Landscape"
+msgstr "Peisaj"
+
 #. android, interface, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -14537,6 +14543,12 @@ msgstr "Organizator: propriul calendar"
 msgid "Organizer: {name}"
 msgstr "Organizator: {name}"
 
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Orientation"
+msgstr "Orientare"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt
 #, fuzzy
@@ -15144,6 +15156,12 @@ msgstr ""
 #, fuzzy
 msgid "Pop Out"
 msgstr "Fereastră separată"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Portrait"
+msgstr "Portret"
 
 #. interface
 #: crates/ui-egui/src/forms.rs

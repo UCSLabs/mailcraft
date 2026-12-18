@@ -9859,6 +9859,12 @@ msgstr "Klíčenka"
 msgid "Label"
 msgstr "Popisek"
 
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Landscape"
+msgstr "Na šířku"
+
 #. android, interface, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -14539,6 +14545,12 @@ msgstr "Organizátor: váš vlastní kalendář"
 msgid "Organizer: {name}"
 msgstr "Organizátor: {name}"
 
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Orientation"
+msgstr "Orientace"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt
 #, fuzzy
@@ -15146,6 +15158,12 @@ msgstr ""
 #, fuzzy
 msgid "Pop Out"
 msgstr "Otevřít samostatně"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Portrait"
+msgstr "Na výšku"
 
 #. interface
 #: crates/ui-egui/src/forms.rs

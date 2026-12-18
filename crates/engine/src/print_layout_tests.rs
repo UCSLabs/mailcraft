@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! How a print is laid out (#32): the paper `file.print` and `file.saveAsPdf` are asked for.
+//! How a print is laid out (#32): the paper `file.print` and `file.saveAsPdf` are asked for, and
+//! which way up.
 use serde_json::{Value, json};
 
 use crate::Session;
@@ -59,4 +60,29 @@ fn without_a_paper_the_region_s_is_used() {
     assert_eq!(page_size(&s.run("file.saveAsPdf", &json!({"id": id})).unwrap()), (612.0, 792.0));
     s.date_region = Some("FR".into());
     assert!(near(page_size(&s.run("file.saveAsPdf", &json!({"id": id})).unwrap()), (595.28, 841.89)));
+}
+
+#[test]
+fn landscape_turns_the_pages_on_their_side() {
+    let (mut s, id) = sample();
+    for cmd in ["file.saveAsPdf", "file.print"] {
+        let letter = page_size(&s.run(cmd, &json!({"id": id, "paper": "letter", "orientation": "landscape"})).unwrap());
+        assert_eq!(letter, (792.0, 612.0), "{cmd}");
+        let legal = page_size(&s.run(cmd, &json!({"id": id, "paper": "legal", "orientation": "Landscape"})).unwrap());
+        assert_eq!(legal, (1008.0, 612.0), "{cmd}");
+        let a5 = page_size(&s.run(cmd, &json!({"id": id, "paper": "a5", "orientation": "LANDSCAPE"})).unwrap());
+        assert!(near(a5, (595.28, 419.53)), "{cmd}: {a5:?}");
+        let upright = page_size(&s.run(cmd, &json!({"id": id, "paper": "letter", "orientation": "portrait"})).unwrap());
+        assert_eq!(upright, (612.0, 792.0), "{cmd}");
+    }
+}
+
+#[test]
+fn an_orientation_not_known_is_refused() {
+    let (mut s, id) = sample();
+    for orientation in [json!("sideways"), json!(""), json!(true), json!(90)] {
+        for cmd in ["file.saveAsPdf", "file.print"] {
+            assert!(s.run(cmd, &json!({"id": id, "orientation": orientation})).is_err(), "{cmd} {orientation}");
+        }
+    }
 }

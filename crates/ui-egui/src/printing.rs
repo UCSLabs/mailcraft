@@ -13,7 +13,7 @@ use egui::{RichText, Ui, vec2};
 use mailcraft_engine::print::{Labels, Request, What};
 use mailcraft_engine::print_views::CalendarStyle;
 use mailcraft_model::Id;
-use mailcraft_print::{Doc, Fonts, Options, PaperName};
+use mailcraft_print::{Doc, Fonts, Options, Orientation, PaperName};
 use serde_json::Value;
 
 use crate::MailApp;
@@ -231,11 +231,12 @@ enum Layout {
     Done(Laid),
 }
 
-/// How a print is laid out: its paper and its calendar style. The dialog keeps the pages laid
+/// How a print is laid out: its paper, which way up, and its calendar style. The dialog keeps the pages laid
 /// out for each it has shown (at most [`MAX_LAID`]), so that going back to one is at once.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Shape {
     paper: PaperName,
+    orientation: Orientation,
     month: bool,
 }
 
@@ -267,6 +268,7 @@ pub struct PrintDialog {
     all_pages: bool,
     range: String,
     paper: PaperName,
+    orientation: Orientation,
     two_sided: bool,
     color: bool,
     /// The print in each shape it has been shown in, as far as it has been laid out, the
@@ -344,6 +346,7 @@ impl PrintDialog {
         });
         // The paper asked for, else the region's.
         let paper = request.paper.unwrap_or_else(|| app.session.print_paper());
+        let orientation = request.orientation;
         Some(PrintDialog {
             request,
             month,
@@ -358,6 +361,7 @@ impl PrintDialog {
             all_pages: true,
             range: String::new(),
             paper,
+            orientation,
             two_sided: false,
             color: true,
             laid: Vec::new(),
@@ -400,9 +404,14 @@ impl PrintDialog {
         self.paper
     }
 
-    /// The shape chosen: the paper and the calendar style.
+    /// Which way up it prints.
+    pub fn orientation(&self) -> Orientation {
+        self.orientation
+    }
+
+    /// The shape chosen: the paper, which way up, and the calendar style.
     fn shape(&self) -> Shape {
-        Shape { paper: self.paper, month: self.month.unwrap_or(false) }
+        Shape { paper: self.paper, orientation: self.orientation, month: self.month.unwrap_or(false) }
     }
 
     /// The print for the paper and style chosen: read, laid out, started, or picked up when it
@@ -461,7 +470,7 @@ impl PrintDialog {
 
     /// How the pages are laid out in `shape`.
     fn options_for(&self, shape: Shape) -> Options {
-        Options { paper: shape.paper.paper(), ..self.options.clone() }
+        Options { paper: shape.paper.sized(shape.orientation), ..self.options.clone() }
     }
 
     /// What has come back from the threads: the printers, a job sent.
@@ -554,6 +563,14 @@ impl PrintDialog {
                     let b = ui.radio_value(&mut self.paper, paper, paper_label(paper));
                     app.hit.add(paper_hit(paper), 0, b.rect);
                 }
+            });
+            ui.end_row();
+            ui.label(tl!("Orientation"));
+            ui.horizontal(|ui| {
+                let b = ui.radio_value(&mut self.orientation, Orientation::Portrait, tl!("Portrait"));
+                app.hit.add("printPortrait", 0, b.rect);
+                let b = ui.radio_value(&mut self.orientation, Orientation::Landscape, tl!("Landscape"));
+                app.hit.add("printLandscape", 0, b.rect);
             });
             ui.end_row();
             if can_print {

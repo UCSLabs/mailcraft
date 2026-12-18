@@ -71,3 +71,42 @@ fn a_longer_paper_holds_more_and_a_smaller_one_less() {
     assert!(count(PaperName::Legal) < count(PaperName::Letter), "Legal is longer than Letter");
     assert!(count(PaperName::A5) > count(PaperName::A4), "A5 is half of A4");
 }
+
+#[test]
+fn landscape_puts_every_paper_on_its_side() {
+    assert_eq!(PaperName::Letter.sized(Orientation::Landscape), Paper { width: 792.0, height: 612.0 });
+    assert_eq!(PaperName::Legal.sized(Orientation::Landscape), Paper { width: 1008.0, height: 612.0 });
+    assert_eq!(PaperName::A5.sized(Orientation::Landscape), Paper { width: 595.28, height: 419.53 });
+    assert_eq!(PaperName::A4.sized(Orientation::Landscape), Paper { width: 841.89, height: 595.28 });
+    for name in PaperName::ALL {
+        assert_eq!(name.sized(Orientation::Portrait), name.paper());
+        let turned = name.sized(Orientation::Landscape);
+        assert!(turned.width > turned.height, "{name:?} lies on its side");
+        let (bytes, _, _) = pdf(&[doc("<p>Hello</p>")], &fonts(), &Options { paper: turned, ..Options::default() }).unwrap();
+        let [_, _, w, h] = media_box(&bytes);
+        assert!((w - turned.width).abs() < 0.01 && (h - turned.height).abs() < 0.01, "{name:?}: {w} × {h}");
+    }
+}
+
+#[test]
+fn orientations_are_read_in_any_case_and_nothing_else_is() {
+    assert_eq!(Orientation::parse("Landscape"), Some(Orientation::Landscape));
+    assert_eq!(Orientation::parse(" PORTRAIT "), Some(Orientation::Portrait));
+    for bad in ["", "sideways", "land scape", "upright"] {
+        assert_eq!(Orientation::parse(bad), None, "{bad}");
+    }
+    assert_eq!(Orientation::default(), Orientation::Portrait);
+}
+
+#[test]
+fn a_page_on_its_side_holds_longer_lines_and_fewer_of_them() {
+    let words: String = (1..=60).map(|n| format!("word{n} ")).collect();
+    let body: String = (1..=120).map(|n| format!("<p>{n}: {words}</p>")).collect();
+    let pages = |o: Orientation| page_text(&[doc(&body)], &fonts(), &Options { paper: PaperName::Letter.sized(o), ..Options::default() }).unwrap();
+    let upright = pages(Orientation::Portrait);
+    let turned = pages(Orientation::Landscape);
+    let lines = |pages: &[String]| pages.iter().map(|p| p.lines().count()).sum::<usize>();
+    assert!(lines(&turned) < lines(&upright), "longer lines: fewer of them");
+    let first = |pages: &[String]| pages[0].lines().count();
+    assert!(first(&turned) < first(&upright), "a shorter page holds fewer lines");
+}

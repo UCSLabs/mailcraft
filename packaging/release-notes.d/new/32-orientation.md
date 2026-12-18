@@ -1,0 +1,1 @@
+- File › Print can print the pages on their side: Orientation, Portrait or Landscape, for every paper; Save as PDF and agents can ask for it too ([#32](https://github.com/GITHUB_REPOSITORY/issues/32)).

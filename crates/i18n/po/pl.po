@@ -9861,6 +9861,12 @@ msgstr "Pęk kluczy"
 msgid "Label"
 msgstr "Etykieta"
 
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Landscape"
+msgstr "Pozioma"
+
 #. android, interface, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -14541,6 +14547,12 @@ msgstr "Organizator: Twój własny kalendarz"
 msgid "Organizer: {name}"
 msgstr "Organizator: {name}"
 
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Orientation"
+msgstr "Orientacja"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt
 #, fuzzy
@@ -15148,6 +15160,12 @@ msgstr ""
 #, fuzzy
 msgid "Pop Out"
 msgstr "Otwórz w oknie"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Portrait"
+msgstr "Pionowa"
 
 #. interface
 #: crates/ui-egui/src/forms.rs

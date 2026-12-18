@@ -410,3 +410,28 @@ fn the_dialog_opens_on_the_paper_asked_for() {
     let Some(crate::dialogs::Dialog::Print(d)) = &h.state().dialog else { panic!("no dialog") };
     assert_eq!(d.paper(), mailcraft_print::PaperName::Legal);
 }
+
+#[test]
+fn landscape_turns_the_pages_and_the_printer_is_still_told_the_paper() {
+    let (mut h, jobs, _) = window(true);
+    h.state_mut().run("file.print", json!({"paper": "letter"})).unwrap();
+    settle(&mut h);
+    let Some(crate::dialogs::Dialog::Print(d)) = &h.state().dialog else { panic!("no dialog") };
+    assert_eq!(d.orientation(), mailcraft_print::Orientation::Portrait, "upright unless asked");
+    press(&mut h, "printLandscape");
+    settle(&mut h);
+    press(&mut h, "printGo");
+    until(&mut h, || !jobs.lock().unwrap().is_empty());
+    let jobs = jobs.lock().unwrap();
+    assert_eq!(jobs[0].paper, "Letter");
+    assert!(String::from_utf8_lossy(&jobs[0].pdf).contains("/MediaBox [0 0 792 612]"));
+}
+
+#[test]
+fn the_dialog_opens_the_way_up_it_is_asked_for() {
+    let (mut h, _, _) = window(true);
+    h.state_mut().run("file.print", json!({"orientation": "landscape"})).unwrap();
+    settle(&mut h);
+    let Some(crate::dialogs::Dialog::Print(d)) = &h.state().dialog else { panic!("no dialog") };
+    assert_eq!(d.orientation(), mailcraft_print::Orientation::Landscape);
+}

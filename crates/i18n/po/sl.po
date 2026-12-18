@@ -9884,6 +9884,12 @@ msgstr "Obesek ključev"
 msgid "Label"
 msgstr "Oznaka"
 
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Landscape"
+msgstr "Ležeče"
+
 #. android, interface, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -14568,6 +14574,12 @@ msgstr "Organizator: vaš lastni koledar"
 msgid "Organizer: {name}"
 msgstr "Organizator: {name}"
 
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Orientation"
+msgstr "Usmerjenost"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt
 #, fuzzy
@@ -15175,6 +15187,12 @@ msgstr ""
 #, fuzzy
 msgid "Pop Out"
 msgstr "Odpri v oknu"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Portrait"
+msgstr "Pokončno"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
