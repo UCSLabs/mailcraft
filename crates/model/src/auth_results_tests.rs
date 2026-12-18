@@ -1156,3 +1156,82 @@ fn a_line_ending_a_run_of_results_stays_when_a_file_is_read() {
     assert!(read.get(&m.id).is_some_and(|r| std::sync::Arc::ptr_eq(r, &m)), "split again on load");
     assert!(read.values().all(|r| r.headers == headers));
 }
+
+/// Ada's account at Zoho Mail, which writes its verdict only in `ARC-Authentication-Results`.
+fn zoho() -> Account {
+    Account {
+        kind: AccountKind::Imap,
+        email: "ada@studio.example".into(),
+        incoming: Some(Server { host: "imap.zoho.com".into(), port: 993, security: Security::Tls }),
+        ..Account::default()
+    }
+}
+
+/// As Zoho Mail writes it: an instance tag, no `header.d` on its DKIM clause, and the address the
+/// DMARC check judged in angle brackets. SPF is for the list's bounce domain, not the sender's.
+const ZOHO_PASS: &str = "i=2; mx.zohomail.com;\tdkim=pass;\tspf=pass (zohomail.com: domain of bounce.mailer.example designates 198.51.100.7 \
+                         as permitted sender)  smtp.mailfrom=b-1@bounce.mailer.example;\tarc=pass (i=1 dmarc=pass fromdomain=bank.example);\t\
+                         dmarc=pass header.from=<alerts@bank.example> (p=none dis=none)";
+const ZOHO_FAIL: &str = "i=1; mx.zohomail.com;\tdkim=none;\tspf=fail smtp.mailfrom=alerts@bank.example;\tdmarc=fail header.from=<alerts@bank.example> \
+                         (p=reject dis=none)";
+/// The hop at which Zoho took the mail in.
+const ZOHO_INTAKE: &str = "from mail.bank.example (mail.bank.example [198.51.100.7]) by mx.zohomail.com with SMTPS id 1796884106648; \
+                           Tue, 3 Nov 2026 02:00:01 -0800 (PST)";
+
+/// Zoho's mail: its verdict `arc` above its intake hop, what the sender wrote below.
+fn from_zoho(arc: &str, below: Vec<(String, String)>) -> Message {
+    let mut headers = vec![h("ARC-Authentication-Results", arc), h("Return-Path", "<b-1@bounce.mailer.example>"), h("Received", ZOHO_INTAKE)];
+    headers.extend(sent(below));
+    bank(headers)
+}
+
+#[test]
+fn zohos_own_arc_verdict_above_its_intake_hop_vouches_for_the_sender() {
+    let m = from_zoho(ZOHO_PASS, Vec::new());
+    assert!(vouched(Some(&zoho()), &m));
+    assert_eq!(failed_check(Some(&zoho()), &m), None);
+    assert_eq!(summary(Some(&zoho()), &m).and_then(|s| s.dmarc), Some("pass".into()));
+    // Its failure is a warning.
+    assert_eq!(failed_check(Some(&zoho()), &from_zoho(ZOHO_FAIL, Vec::new())), Some(Failed::Dmarc));
+    assert!(!vouched(Some(&zoho()), &from_zoho(ZOHO_FAIL, Vec::new())));
+}
+
+#[test]
+fn a_zoho_verdict_a_sender_could_have_written_is_not_believed() {
+    // Zoho wrote none; the sender wrote one with its id below the intake hop.
+    let mut headers = vec![h("Received", ZOHO_INTAKE)];
+    headers.extend(sent(vec![h("ARC-Authentication-Results", ZOHO_PASS)]));
+    assert!(!trusted(&zoho(), &bank(headers)));
+    // A message no server took in has no hop to go by.
+    assert!(!trusted(&zoho(), &bank(vec![h("ARC-Authentication-Results", ZOHO_PASS)])));
+    // Zoho writes no `Authentication-Results`, so one on its mail is a sender's, above the hop or not.
+    let plain = "mx.zohomail.com; dmarc=pass header.from=bank.example";
+    let mut headers = vec![h("Authentication-Results", plain), h("Received", ZOHO_INTAKE)];
+    headers.extend(sent(Vec::new()));
+    assert!(!trusted(&zoho(), &bank(headers)));
+    // Another service's id, or a value that is no ARC one (no instance tag), says nothing.
+    assert!(!trusted(&zoho(), &from_zoho("i=1; mx.google.com; dmarc=pass header.from=bank.example", Vec::new())));
+    assert!(!trusted(&zoho(), &from_zoho("mx.zohomail.com; dmarc=pass header.from=bank.example", Vec::new())));
+    assert!(!trusted(&zoho(), &from_zoho("i=x; mx.zohomail.com; dmarc=pass header.from=bank.example", Vec::new())));
+    // A pass for another domain is no pass for the sender.
+    assert!(!vouched(Some(&zoho()), &from_zoho("i=1; mx.zohomail.com; dmarc=pass header.from=<alerts@bank-alerts.example>", Vec::new())));
+}
+
+#[test]
+fn an_arc_verdict_is_read_only_for_a_provider_that_writes_no_other() {
+    // A server of one's own that seals ARC and wrote no `Authentication-Results`: its ARC header
+    // is not read, as before.
+    let arc = "i=1; mx.example.org; dmarc=pass header.from=bank.example";
+    let mut headers = vec![h("ARC-Authentication-Results", arc), h("Received", INTAKE)];
+    headers.extend(sent(Vec::new()));
+    assert!(!trusted(&own_server(), &bank(headers)));
+}
+
+#[test]
+fn a_judged_address_in_angle_brackets_reads_as_its_domain() {
+    // The server's own `Authentication-Results`, above its intake hop, naming the address it judged.
+    let bracketed = "mx.example.org; spf=pass smtp.mailfrom=bounce.mailer.example; dmarc=pass header.from=<alerts@bank.example>";
+    let mut headers = vec![h("Authentication-Results", bracketed), h("Received", INTAKE)];
+    headers.extend(sent(Vec::new()));
+    assert!(vouched(Some(&own_server()), &bank(headers)));
+}
