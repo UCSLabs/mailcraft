@@ -586,6 +586,15 @@ msgstr "Un calendar care arată doar când sunt ocupați oamenii nu are nimic ce
 msgid "A certificate or key to sign with is chosen"
 msgstr "Este ales un certificat sau o cheie pentru semnare"
 
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "A change still waiting to be sent to the previous calendar server is lost: {titles}."
+msgid_plural "Changes to {n} events still waiting to be sent to the previous calendar server are lost: {titles}."
+msgstr[0] "O modificare care încă aștepta să fie trimisă la serverul de calendar anterior s-a pierdut: {titles}."
+msgstr[1] "Modificările a {n} evenimente care încă așteptau să fie trimise la serverul de calendar anterior s-au pierdut: {titles}."
+msgstr[2] "Modificările a {n} de evenimente care încă așteptau să fie trimise la serverul de calendar anterior s-au pierdut: {titles}."
+
 #. what a command says
 #: crates/engine/src/sync_driver/calendar_plan.rs
 #, fuzzy
@@ -3289,6 +3298,12 @@ msgstr "Calendare și contacte"
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
+msgid "Calendars and contacts from another server: not set up"
+msgstr "Calendare și contacte de pe alt server: neconfigurate"
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
 msgid "Calendars and contacts: not set up"
 msgstr "Calendare și contacte: neconfigurate"
 
@@ -3297,6 +3312,12 @@ msgstr "Calendare și contacte: neconfigurate"
 #, fuzzy
 msgid "Calendars and contacts: {server}"
 msgstr "Calendare și contacte: {server}"
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Calendars from another server: not set up"
+msgstr "Calendare de pe alt server: neconfigurate"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -4550,10 +4571,34 @@ msgid "Contacts"
 msgstr "Contacte"
 
 #. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Contacts at this address aren't read for this kind of account."
+msgstr "Contactele de la această adresă nu sunt citite pentru acest tip de cont."
+
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts.rs
+#, fuzzy
+msgid "Contacts deleted here that may still be on the server, because it wasn't told: {n}."
+msgstr "Contacte șterse aici care pot fi încă pe server, deoarece acesta nu a fost anunțat: {n}."
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Contacts don't go to Deleted Items."
 msgstr "Contactele nu ajung în Elemente șterse."
+
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts.rs
+#, fuzzy
+msgid "Contacts kept on this computer, because what was changed in them wasn't sent: {n}."
+msgstr "Contacte păstrate pe acest computer, deoarece modificările lor nu au fost trimise: {n}."
+
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts.rs
+#, fuzzy
+msgid "Contacts that stay where they were, because they weren't moved to the server yet: {n}."
+msgstr "Contacte care rămân unde erau, deoarece nu fuseseră încă mutate pe server: {n}."
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/opening.rs crates/ui-egui/src/server_sync.rs
@@ -7428,8 +7473,8 @@ msgstr "Uitați imaginile păstrate; se descarcă din nou când le cereți."
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
-msgid "Forget these addresses and what was read from them. The calendars and contacts on the servers stay as they are."
-msgstr "Uitați aceste adrese și ce s-a citit din ele. Calendarele și contactele de pe servere rămân neschimbate."
+msgid "Forget these addresses and what was read from them. The calendars and contacts on the servers stay as they are. This can't be undone, and nor can anything done before it."
+msgstr "Uitați aceste adrese și ce s-a citit din ele. Calendarele și contactele de pe servere rămân neschimbate. Această acțiune nu poate fi anulată și nici ce s-a făcut înainte."
 
 #. ribbon, ribbon location
 #: crates/engine/src/cmd/format.rs crates/ui-egui/src/ribbon.rs
@@ -7835,6 +7880,12 @@ msgstr "Introduceți parola calendarelor și contactelor acestui cont. Nu se tri
 msgid "Give the report a title, on one line and in 200 characters at most."
 msgstr "Dați raportului un titlu, pe un rând și de cel mult 200 de caractere."
 
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Giving an account other servers can't be undone, and nor can anything done before it."
+msgstr "Schimbarea serverelor unui cont nu poate fi anulată și nici ce s-a făcut înainte."
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -8108,6 +8159,12 @@ msgstr "Conectarea Google are nevoie de serverul IMAP al Google"
 #, fuzzy
 msgid "Google sign-in was declined"
 msgstr "Conectarea Google a fost refuzată"
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Google's calendars and contacts can't be read this way. Type the addresses of another server that keeps some for you."
+msgstr "Calendarele și contactele Google nu pot fi citite astfel. Tastați adresele altui server pe care le aveți."
 
 #. interface
 #: crates/ui-egui/src/credits.rs
@@ -10612,6 +10669,12 @@ msgid "MailCraft has forgotten the sign-in of {address} on this computer. Micros
 msgstr "MailCraft a uitat conectarea pentru {address} pe acest computer. Microsoft o păstrează până expiră; pentru a o încheia acum, eliminați accesul MailCraft pe pagina Microsoft."
 
 #. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "MailCraft has no copy of this contact's card as its server sent it, so a change could lose something of it"
+msgstr "MailCraft nu are o copie a fișei acestui contact așa cum a trimis-o serverul, deci o modificare ar putea pierde ceva din ea"
+
+#. what a command says
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
 msgid "MailCraft hasn't read this rule from the server yet: change it after the next Send/Receive"
@@ -10622,6 +10685,12 @@ msgstr "MailCraft nu a citit încă această regulă de pe server: modificați-o
 #, fuzzy
 msgid "MailCraft holds as much from the calendar server of {account} as it can: some calendars or events were left out."
 msgstr "MailCraft păstrează de pe serverul de calendare al {account} cât poate: unele calendare sau evenimente au fost omise."
+
+#. interface
+#: crates/ui-egui/src/dav_contacts_job.rs
+#, fuzzy
+msgid "MailCraft holds as much from the contacts server of {account} as it can: some contacts were left out."
+msgstr "MailCraft păstrează de pe serverul de contacte al {account} cât poate: unele contacte au fost omise."
 
 #. interface
 #: crates/ui-egui/src/software.rs
@@ -12251,7 +12320,7 @@ msgid "New Mailbox"
 msgstr "Cutie poștală nouă"
 
 #. command label, interface
-#: crates/engine/src/cmd/calendar.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/forms.rs
+#: crates/engine/src/cmd/calendar.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "New Meeting"
 msgstr "Întâlnire nouă"
@@ -12643,6 +12712,18 @@ msgstr "Încă nicio sarcină finalizată."
 #, fuzzy
 msgid "No contacts from this account yet"
 msgstr "Încă niciun contact din acest cont"
+
+#. interface
+#: crates/ui-egui/src/dav_contacts_job.rs
+#, fuzzy
+msgid "No contacts were found at the address kept for {account}. File › Info says what to do."
+msgstr "Nu s-au găsit contacte la adresa păstrată pentru {account}. Fișier › Informații arată ce este de făcut."
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "No contacts were found at the contacts address: it may not be the address books' folder. Check it in Change…."
+msgstr "Nu s-au găsit contacte la adresa contactelor: poate că nu este folderul agendelor de adrese. Verificați-o în Modificare…."
 
 #. interface
 #: crates/ui-egui/src/people_view.rs
@@ -15166,6 +15247,18 @@ msgstr "Previzualizați fișierele numai dacă aveți încredere în expeditor."
 #, fuzzy
 msgid "Preview lines in the message list"
 msgstr "Rânduri de previzualizare în lista de mesaje"
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Preview: appointments and contacts can be changed here too where the server allows it."
+msgstr "Previzualizare: întâlnirile și contactele pot fi modificate și aici unde serverul permite."
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Preview: calendars and contacts are read-only for now."
+msgstr "Versiune de previzualizare: deocamdată calendarele și contactele sunt doar în citire."
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/security.rs
@@ -20439,6 +20532,12 @@ msgstr "Calendarul \"{name}\" este pe un server de calendare: această versiune 
 #. what a command says
 #: crates/engine/src/cmd/remote.rs
 #, fuzzy
+msgid "The calendar \"{name}\" is on a calendar server: this version reads it but can't send changes to it yet."
+msgstr "Calendarul \"{name}\" este pe un server de calendar: această versiune îl citește, dar nu îi poate trimite încă modificări."
+
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
 msgid "The calendar \"{name}\" on the calendar server can only be read: the server doesn't let this account change it."
 msgstr "Calendarul \"{name}\" de pe serverul de calendare poate fi doar citit: serverul nu permite acestui cont să îl modifice."
 
@@ -20582,19 +20681,21 @@ msgstr ""
 
 #. interface
 #: crates/ui-egui/src/dav_job.rs
+#, fuzzy
 msgid "The calendar server didn't take \"{title}\": it is kept in a calendar on this computer."
 msgid_plural "The calendar server didn't take {n} new events: they are kept in a calendar on this computer."
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "Serverul de calendare nu a acceptat \"{title}\": rămâne într-un calendar de pe acest computer."
+msgstr[1] "Serverul de calendare nu a acceptat {n} evenimente noi: rămân într-un calendar de pe acest computer."
+msgstr[2] "Serverul de calendare nu a acceptat {n} de evenimente noi: rămân într-un calendar de pe acest computer."
 
 #. interface
 #: crates/ui-egui/src/dav_job.rs
+#, fuzzy
 msgid "The calendar server kept \"{title}\": it was changed there, or can't be changed or deleted from here. It is shown again."
 msgid_plural "The calendar server kept {n} events: they were changed there, or can't be changed or deleted from here. They are shown again."
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "Serverul de calendare a păstrat \"{title}\": a fost modificat acolo sau nu poate fi modificat sau șters de aici. Este afișat din nou."
+msgstr[1] "Serverul de calendare a păstrat {n} evenimente: au fost modificate acolo sau nu pot fi modificate sau șterse de aici. Sunt afișate din nou."
+msgstr[2] "Serverul de calendare a păstrat {n} de evenimente: au fost modificate acolo sau nu pot fi modificate sau șterse de aici. Sunt afișate din nou."
 
 #. interface
 #: crates/ui-egui/src/dav_password_ask.rs
@@ -20825,6 +20926,24 @@ msgid "The contacts folder \"{name}\" can only be read: this contact can't be ch
 msgstr "Dosarul de contacte „{name}” poate fi doar citit: acest contact nu poate fi modificat sau șters aici."
 
 #. interface
+#: crates/ui-egui/src/dav_contacts_job.rs
+#, fuzzy
+msgid "The contacts server of {account} answered with errors, so some contacts may be out of date. MailCraft will try again later."
+msgstr "Serverul de contacte al {account} a răspuns cu erori, așa că unele contacte pot fi neactualizate. MailCraft va încerca din nou mai târziu."
+
+#. interface
+#: crates/ui-egui/src/dav_contacts_job.rs
+#, fuzzy
+msgid "The contacts server of {account} has a certificate that isn't trusted, so nothing was sent to it."
+msgstr "Serverul de contacte al {account} are un certificat care nu este de încredere, așa că nu i s-a trimis nimic."
+
+#. interface
+#: crates/ui-egui/src/dav_contacts_job.rs
+#, fuzzy
+msgid "The contacts server of {account} wouldn't sign in. MailCraft will try again later, or when the password changes."
+msgstr "Serverul de contacte al {account} nu a acceptat conectarea. MailCraft va încerca din nou mai târziu sau când se schimbă parola."
+
+#. interface
 #: crates/ui-egui/src/merge_contacts.rs
 #, fuzzy
 msgid "The contacts you picked"
@@ -20859,6 +20978,15 @@ msgstr "Ziua de dinainte"
 #, fuzzy
 msgid "The day of this meeting is not one the account's calendar can be asked about."
 msgstr "Ziua acestei întâlniri nu este una despre care poate fi întrebat calendarul contului."
+
+#. what a command says
+#: crates/engine/src/session.rs
+#, fuzzy
+msgid "The deletion of {n} event had been sent to its calendar server before it was undone: if the server took it, the event is gone."
+msgid_plural "The deletions of {n} events had been sent to their calendar server before they were undone: those it took are gone."
+msgstr[0] "Ștergerea a {n} eveniment fusese trimisă serverului de calendar înainte de a fi anulată: dacă serverul a executat-o, evenimentul nu mai există."
+msgstr[1] "Ștergerile a {n} evenimente fuseseră trimise serverului de calendar înainte de a fi anulate: cele pe care le-a șters nu mai există."
+msgstr[2] "Ștergerile a {n} evenimente fuseseră trimise serverului de calendar înainte de a fi anulate: cele pe care le-a șters nu mai există."
 
 #. interface
 #: crates/ui-egui/src/report_problem.rs
@@ -21344,6 +21472,12 @@ msgid "The message wasn't filed"
 msgstr "Mesajul nu a fost clasat"
 
 #. interface
+#: crates/ui-egui/src/compose.rs
+#, fuzzy
+msgid "The message you are answering names people only inside its encryption, in Cc or Reply-To. They were not added to your reply: add them yourself if it should go to them."
+msgstr "Mesajul la care răspundeți numește persoane doar în interiorul criptării, în Cc sau Răspuns către. Nu au fost adăugate la răspuns: adăugați-le dvs. dacă trebuie să ajungă și la ele."
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "The message you are writing has changes that aren't saved."
@@ -21814,6 +21948,12 @@ msgstr "Numele expeditorului arată {shown}, dar mesajul a venit de la {real}."
 msgid "The series needs a day to end by"
 msgstr "Seria are nevoie de o zi de încheiere"
 
+#. what a command says
+#: crates/engine/src/cmd/dav_sync.rs
+#, fuzzy
+msgid "The series would start on a day it doesn't repeat on: choose another day, or change its repetition too."
+msgstr "Seria ar începe într-o zi în care nu se repetă: alegeți altă zi sau modificați și repetarea."
+
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
@@ -22056,6 +22196,12 @@ msgstr "Răspunsul serverului nu a putut fi citit sau ducea către o destinație
 #, fuzzy
 msgid "The server's answer for automatic setup couldn't be read. Type the server's address in Server settings."
 msgstr "Răspunsul serverului pentru configurarea automată nu a putut fi citit. Scrieți adresa serverului în Setări server."
+
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "The server's card of {name} can't be read, so what was changed here waits."
+msgstr "Fișa lui {name} de pe server nu poate fi citită, așa că ce s-a modificat aici așteaptă."
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
@@ -22864,14 +23010,14 @@ msgstr "Aceasta și următoarele"
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs
 #, fuzzy
-msgid "This appointment's document from the calendar server isn't kept on this computer, so it can't be changed from here: change it on the server."
-msgstr "Documentul acestei programări de pe serverul de calendar nu este păstrat pe acest computer, deci nu poate fi modificat de aici: modificați-l pe server."
+msgid "This appointment's document from the calendar server isn't kept on this computer, so it can't be changed from here now. It is read again: try again in a few minutes, or change it on the server."
+msgstr "Documentul acestei programări de pe serverul de calendar nu este păstrat pe acest computer, așa că acum nu poate fi modificată de aici. Se citește din nou: încercați peste câteva minute sau modificați-o pe server."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs
 #, fuzzy
-msgid "This appointment's document from the calendar server isn't kept on this computer, so it can't be deleted from here: delete it on the server."
-msgstr "Documentul acestei programări de pe serverul de calendar nu este păstrat pe acest computer, deci nu poate fi ștearsă de aici: ștergeți-o pe server."
+msgid "This appointment's document from the calendar server isn't kept on this computer, so it can't be deleted from here now. It is read again: try again in a few minutes, or delete it on the server."
+msgstr "Documentul acestei programări de pe serverul de calendar nu este păstrat pe acest computer, așa că acum nu poate fi ștearsă de aici. Se citește din nou: încercați peste câteva minute sau ștergeți-o pe server."
 
 #. what a command says
 #: crates/engine/src/cmd/remote.rs
@@ -23012,7 +23158,13 @@ msgid "This build doesn't check for new versions."
 msgstr "Această versiune nu verifică dacă există versiuni noi."
 
 #. interface
-#: crates/ui-egui/src/calendar_view.rs
+#: crates/ui-egui/src/reading/remote.rs
+#, fuzzy
+msgid "This build shows pictures only in an account whose server downloads them: in others they stay placeholders."
+msgstr "Această versiune afișează imagini doar într-un cont al cărui server le descarcă: în celelalte rămân substituenți."
+
+#. interface
+#: crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "This calendar can only be read: new items can't go to it"
 msgstr "Acest calendar poate fi doar citit: elementele noi nu pot merge în el"
@@ -23294,6 +23446,12 @@ msgstr "Aceasta nu este întâlnirea altcuiva: un mesaj nu o poate anula."
 #, fuzzy
 msgid "This isn't an online meeting."
 msgstr "Aceasta nu este o întâlnire online."
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "This isn't for the account's own calendars. Type the address of another server that keeps calendars for you."
+msgstr "Aceasta nu este pentru calendarele proprii ale contului. Tastați adresa altui server pe care aveți calendare."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -23780,6 +23938,12 @@ msgstr "Această serie este încă pe drum spre serverul contului. Modificați u
 #: crates/engine/src/cmd/calendar.rs
 msgid "This series on a calendar server has a day changed on its own from this day on: change the days one by one, or the series on the server."
 msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/dav_sync.rs
+#, fuzzy
+msgid "This series repeats by a rule MailCraft shows only in part, so its time and repetition can't be changed from here: do that on the server."
+msgstr "Această serie se repetă după o regulă pe care MailCraft o afișează doar parțial, așa că ora și repetarea nu pot fi modificate de aici: faceți asta pe server."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs
@@ -26703,6 +26867,12 @@ msgid "category is {words}"
 msgstr "categoria este {words}"
 
 #. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "changes to contacts on a contacts server are not sent in this version"
+msgstr "modificările contactelor de pe un server de contacte nu sunt trimise în această versiune"
+
+#. what a command says
 #: crates/engine/src/cmd/send_later.rs
 #, fuzzy
 msgid "choose a time within a year"
@@ -27027,6 +27197,12 @@ msgstr "ore"
 msgid "iCloud"
 msgstr "iCloud"
 
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "iCloud needs an app-specific password, not your Apple Account password."
+msgstr "iCloud are nevoie de o parolă specifică aplicației, nu de parola contului Apple."
+
 #. name
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
@@ -27220,7 +27396,7 @@ msgid "it is damaged, or larger than can be shown"
 msgstr "este deteriorată sau mai mare decât se poate afișa"
 
 #. interface
-#: crates/ui-egui/src/reading/images.rs crates/ui-egui/src/reading/remote.rs
+#: crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/reading/images.rs crates/ui-egui/src/reading/remote.rs
 #, fuzzy
 msgid "it is too large to show"
 msgstr "este prea mare pentru afișare"
@@ -27302,6 +27478,12 @@ msgstr "contul său"
 #, fuzzy
 msgid "its address is on this computer or a private network"
 msgstr "adresa sa este pe acest computer sau într-o rețea privată"
+
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "its card has a photo, or something else that can't be moved to another kind of server and would be lost"
+msgstr "fișa sa conține o fotografie sau altceva ce nu poate fi mutat pe un alt tip de server și s-ar pierde"
 
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
@@ -27476,6 +27658,12 @@ msgstr "niciun cont nu are un server de calendare și contacte"
 #, fuzzy
 msgid "no account has a calendar server"
 msgstr "niciun cont nu are un server de calendar"
+
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts.rs
+#, fuzzy
+msgid "no account has a contacts server"
+msgstr "niciun cont nu are un server de contacte"
 
 #. what a command says
 #: crates/engine/src/cmd/view.rs
@@ -27730,7 +27918,7 @@ msgid "no signature named \"{name}\""
 msgstr "nu există semnătura numită „{name}”"
 
 #. what a command says
-#: crates/engine/src/cmd/rules_remote.rs crates/engine/src/cmd/tasks_remote.rs
+#: crates/engine/src/cmd/dav_contacts.rs crates/engine/src/cmd/rules_remote.rs crates/engine/src/cmd/tasks_remote.rs
 #, fuzzy
 msgid "no such account"
 msgstr "contul nu există"
@@ -28513,17 +28701,59 @@ msgstr "contul nu are nume de utilizator sau adresă de e-mail cu care să se co
 msgid "the account is gone"
 msgstr "contul nu mai există"
 
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account isn't signed in: press Send/Receive, then try again"
+msgstr "contul nu este conectat: apăsați Trimitere/primire, apoi încercați din nou"
+
 #. what a command says
 #: crates/engine/src/cmd/ews_mail.rs
 #, fuzzy
 msgid "the account {name} is the online archive of is gone"
 msgstr "contul {name} a cărui arhivă online este aceasta nu mai există"
 
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account's server couldn't be reached"
+msgstr "serverul contului nu a putut fi contactat"
+
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account's server couldn't download it"
+msgstr "serverul contului nu a putut să o descarce"
+
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account's server doesn't download pictures, and this build can't"
+msgstr "serverul contului nu descarcă imagini, iar această versiune nu poate"
+
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
 #, fuzzy
 msgid "the account's server has no usable name"
 msgstr "serverul contului nu are un nume utilizabil"
+
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account's server is being asked too often just now: try again later"
+msgstr "serverul contului primește prea multe cereri în acest moment: încercați din nou mai târziu"
+
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account's server refused to download it: press Send/Receive, then try again"
+msgstr "serverul contului a refuzat să o descarce: apăsați Trimitere/primire, apoi încercați din nou"
+
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "the address book doesn't take cards of the version this contact's is in, and changing that could lose something of it"
+msgstr "agenda nu acceptă fișe în versiunea fișei acestui contact, iar convertirea ar putea pierde ceva din ea"
 
 #. what a command says
 #: crates/mobile/src/error.rs
@@ -30019,6 +30249,12 @@ msgid "this account has no calendar server"
 msgstr "acest cont nu are un server de calendar"
 
 #. what a command says
+#: crates/engine/src/cmd/dav_contacts.rs
+#, fuzzy
+msgid "this account has no contacts server"
+msgstr "acest cont nu are un server de contacte"
+
+#. what a command says
 #: crates/engine/src/cmd/compose.rs
 #, fuzzy
 msgid "this account has no signature; add one in File › Options"
@@ -30085,10 +30321,22 @@ msgid "this build can't unsubscribe in one click"
 msgstr "această versiune nu se poate dezabona cu un clic"
 
 #. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "this can't be written into the contact's card on its server without losing something of it"
+msgstr "acest lucru nu poate fi scris în fișa contactului de pe server fără a pierde ceva din ea"
+
+#. what a command says
 #: crates/engine/src/cmd/people.rs
 #, fuzzy
 msgid "this contact has no e-mail address"
 msgstr "acest contact nu are adresă de e-mail"
+
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "this contact's server doesn't say which version of it there is, so a change could undo somebody else's"
+msgstr "serverul acestui contact nu spune ce versiune are, deci o modificare ar putea anula modificarea altcuiva"
 
 #. why a command can't run
 #: crates/engine/src/cmd/people.rs
@@ -30247,7 +30495,7 @@ msgid "this series has too many cancelled days"
 msgstr "această serie are prea multe zile anulate"
 
 #. what a command says
-#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/selection.rs
+#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar/selection.rs
 #, fuzzy
 msgid "this series has too many changed days"
 msgstr "această serie are prea multe zile modificate"
@@ -31133,6 +31381,12 @@ msgid "{name} is larger than {mb} MB"
 msgstr "{name} este mai mare de {mb} MB"
 
 #. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "{name} is made again on its server from what is shown here: a photo, or anything else its card had, isn't in it."
+msgstr "{name} este creat din nou pe serverul său din ceea ce se afișează aici: o fotografie sau orice altceva avea fișa nu este inclus."
+
+#. what a command says
 #: crates/engine/src/cmd/contacts_move.rs
 #, fuzzy
 msgid "{name} is still being sent to its server: try again shortly."
@@ -31281,6 +31535,24 @@ msgstr "{name} rămâne în partea de sus a folderelor contului"
 #, fuzzy
 msgid "{name} tentatively accepted this meeting."
 msgstr "{name} a acceptat provizoriu această întâlnire."
+
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "{name} was changed on the server after it was deleted here: it is back."
+msgstr "{name} a fost modificat pe server după ce a fost șters aici: este din nou prezent."
+
+#. what a command says
+#: crates/engine/src/cmd/contacts_remote.rs
+#, fuzzy
+msgid "{name} was changed on the server as well as here: it is as the server has it."
+msgstr "{name} a fost modificat atât pe server, cât și aici: este așa cum îl are serverul."
+
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "{name} was changed on the server before it could be deleted there: it is in {folder} too."
+msgstr "{name} a fost modificat pe server înainte de a putea fi șters acolo: este și în {folder}."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ShareLoad.kt
@@ -33003,12 +33275,12 @@ msgstr "−Linii"
 #~ msgstr "Un calendar al unui server de calendare acceptă de aici doar programări unice, încă nu serii. Păstrați seria într-un calendar de pe acest computer."
 
 #, fuzzy
-#~ msgid "A day of a series on a calendar server that was changed on its own can't be deleted from here yet: delete the whole series, or that day on the server."
-#~ msgstr "O zi a unei serii de pe un server de calendar modificată separat nu poate fi încă ștearsă de aici: ștergeți întreaga serie sau acea zi pe server."
+#~ msgid "A day of a series on a calendar server that was changed on its own can't be changed from here yet: change it on the server."
+#~ msgstr "O zi dintr-o serie modificată separat pe un server de calendar nu poate fi încă modificată de aici: modificați-o pe server."
 
 #, fuzzy
-#~ msgid "A series on a calendar server with a day changed on its own can't be changed from here yet: change it on the server."
-#~ msgstr "O serie de pe un server de calendar cu o zi modificată separat nu poate fi încă modificată de aici: modificați-o pe server."
+#~ msgid "A day of a series on a calendar server that was changed on its own can't be deleted from here yet: delete it on the server."
+#~ msgstr "O zi dintr-o serie modificată separat pe un server de calendar nu poate fi încă ștearsă de aici: ștergeți-o pe server."
 
 #, fuzzy
 #~ msgid "One day of a series on a calendar server can't be changed on its own from here yet: change the whole series, or that day on the server."
@@ -33027,8 +33299,47 @@ msgstr "−Linii"
 #~ msgstr "O zi dintr-o serie de pe un server de calendare nu poate fi încă ștearsă de aici: ștergeți toată seria sau acea zi pe server."
 
 #, fuzzy
-#~ msgid "The calendar \"{name}\" is on a calendar server: this version reads it but can't send changes to it yet."
-#~ msgstr "Calendarul \"{name}\" este pe un server de calendar: această versiune îl citește, dar nu îi poate trimite încă modificări."
+#~ msgid "Preview: calendars are read-only for now."
+#~ msgstr "Versiune de previzualizare: deocamdată calendarele sunt doar în citire."
+
+#, fuzzy
+#~ msgid "Saving sends nothing itself. MailCraft then reads the servers on its own. Giving an account other servers can't be undone, and nor can anything done before it."
+#~ msgstr "Salvarea nu trimite nimic singură. MailCraft citește apoi serverele pe cont propriu. Schimbarea serverelor unui cont nu poate fi anulată și nici ce s-a făcut înainte."
+
+#, fuzzy
+#~ msgid "Calendars from Google can't be read this way. Type the address of another server that keeps calendars for you."
+#~ msgstr "Calendarele Google nu pot fi citite astfel. Tastați adresa altui server pe care aveți calendare."
+
+#, fuzzy
+#~ msgid "Forget these addresses and what was read from them. The calendars and contacts on the servers stay as they are."
+#~ msgstr "Uitați aceste adrese și ce s-a citit din ele. Calendarele și contactele de pe servere rămân neschimbate."
+
+#, fuzzy
+#~ msgid "Saving sends nothing. Contacts aren't read yet: the address is kept for when they are."
+#~ msgstr "Salvarea nu trimite nimic. Contactele nu sunt citite încă: adresa este păstrată pentru când vor fi."
+
+#, fuzzy
+#~ msgid "Find signs in to one server at a time: leave one of the two addresses empty."
+#~ msgstr "Căutarea se conectează la un singur server odată: lăsați goală una dintre cele două adrese."
+
+#, fuzzy
+#~ msgid "Preview: calendars are read-only for now, and contacts aren't read yet."
+#~ msgstr "Versiune de previzualizare: deocamdată calendarele sunt doar în citire, iar contactele nu sunt citite încă."
+
+#, fuzzy
+#~ msgid "Saving sends nothing itself. MailCraft then reads the calendars on its own."
+#~ msgstr "Salvarea nu trimite nimic singură. MailCraft citește apoi calendarele pe cont propriu."
+
+#, fuzzy
+#~ msgid "The contacts are on another server. Its password isn't needed yet."
+#~ msgstr "Contactele sunt pe alt server. Parola lui nu este necesară încă."
+
+#, fuzzy
+#~ msgid "{n} calendar read"
+#~ msgid_plural "{n} calendars read"
+#~ msgstr[0] "{n} calendar citit"
+#~ msgstr[1] "{n} calendare citite"
+#~ msgstr[2] "{n} de calendare citite"
 
 #, fuzzy
 #~ msgid "a shared mailbox is kept in step as the account it is opened through is: change that account's"
@@ -33463,4 +33774,8 @@ msgstr "−Linii"
 #, fuzzy
 #~ msgid "Some messages couldn't be dragged out: those not downloaded whole, and any beyond the first 20. Save Message As takes those."
 #~ msgstr "Unele mesaje nu au putut fi trase în afara ferestrei: cele care nu sunt descărcate complet și toate cele de după primele 20. Salvați-le cu Salvare mesaj ca."
+
+#, fuzzy
+#~ msgid "Preview: appointments can be changed here too where the server allows it, and contacts are read-only for now."
+#~ msgstr "Previzualizare: întâlnirile pot fi modificate și aici unde serverul permite, iar contactele sunt deocamdată doar pentru citire."
 

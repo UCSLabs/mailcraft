@@ -357,6 +357,89 @@ fn the_reminder_is_found_by_the_owners_clock() {
     assert!(out.contains("20261124T230000Z") && out.contains("TRIGGER:-P1D") && !out.contains("-PT20M"), "{out}");
 }
 
+/// Which rules say the same when MailCraft writes them anew.
+#[test]
+fn a_rule_is_held_only_when_all_of_it_is_written_back() {
+    let with = |rule: &str| RAW.replace("SUMMARY:Alt\r\n", &format!("SUMMARY:Alt\r\nRRULE:{rule}\r\n"));
+    assert!(rule_held(RAW), "no rule");
+    // (It starts on Tuesday 1 December 2026.)
+    for held in [
+        "FREQ=DAILY",
+        "FREQ=WEEKLY;BYDAY=TU,FR;INTERVAL=1;WKST=SU",
+        "FREQ=WEEKLY;INTERVAL=2;BYDAY=TU;WKST=MO",
+        "FREQ=MONTHLY;BYMONTHDAY=1;COUNT=4",
+        "FREQ=MONTHLY;BYDAY=+1TU;UNTIL=20270501T080000Z",
+        "FREQ=MONTHLY;BYDAY=-1FR",
+        "FREQ=YEARLY;BYMONTH=12;BYMONTHDAY=1",
+        "freq=yearly;bymonth=12;byday=1tu",
+    ] {
+        assert!(rule_held(&with(held)), "{held}");
+    }
+    for part in [
+        "FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1",
+        "FREQ=MONTHLY;BYMONTHDAY=1,15",
+        "FREQ=MONTHLY;BYMONTHDAY=15",
+        "FREQ=MONTHLY;BYDAY=1MO,3MO",
+        "FREQ=MONTHLY;BYDAY=TU",
+        "FREQ=WEEKLY;INTERVAL=2;BYDAY=TU;WKST=SU",
+        "FREQ=WEEKLY;BYDAY=TU;BYMONTH=12",
+        "FREQ=DAILY;BYHOUR=9,15",
+        "FREQ=YEARLY;BYDAY=20MO",
+        "FREQ=YEARLY;BYDAY=1TU",
+        "FREQ=YEARLY;BYMONTHDAY=1",
+        "FREQ=HOURLY",
+        "FREQ=DAILY;FREQ=DAILY",
+    ] {
+        assert!(!rule_held(&with(part)), "{part}");
+    }
+}
+
+/// An end that comes before the series' time of day leaves that day out: the one before is the last.
+#[test]
+fn a_rule_that_ends_before_the_time_of_day_ends_a_day_earlier() {
+    let until = |end: &str| {
+        let raw = RAW.replace("SUMMARY:Alt\r\n", &format!("SUMMARY:Alt\r\nRRULE:FREQ=WEEKLY;UNTIL={end}\r\n"));
+        crate::parse(&raw, &|_| 0).events[0].recurrence.as_ref().and_then(|r| r.until).unwrap().iso()
+    };
+    // (It starts at 10:00 in Berlin.)
+    for (end, last) in [
+        ("20261215T000000Z", "2026-12-14"),
+        ("20261215T085959Z", "2026-12-14"),
+        ("20261215T090000Z", "2026-12-15"),
+        ("20261214T235959Z", "2026-12-14"),
+        ("20261215T095959", "2026-12-14"),
+        // Its first day is an occurrence whatever the end says.
+        ("20261201T000000Z", "2026-12-01"),
+        ("20261215", "2026-12-15"),
+        ("20261215T235959", "2026-12-15"),
+    ] {
+        assert_eq!(until(end), last, "{end}");
+    }
+}
+
+#[test]
+fn a_day_skipped_no_longer_is_taken_out_and_the_rest_named_anew() {
+    let d = |day| mailcraft_time::Date::new(2026, 12, day).unwrap();
+    let raw = RAW.replace("SUMMARY:Alt\r\n", "SUMMARY:Alt\r\nRRULE:FREQ=DAILY\r\nEXDATE:20261202T090000Z,20261203T090000Z\r\n");
+    let more = skip_days(&raw, d(1), &[d(2), d(3)], &[d(2), d(3), d(5)]).unwrap();
+    assert!(more.contains("EXDATE:20261202T090000Z,20261203T090000Z\r\n") && more.matches("EXDATE").count() == 2, "{more}");
+    let less = skip_days(&more, d(1), &[d(2), d(3), d(5)], &[d(5)]).unwrap();
+    assert!(less.matches("EXDATE").count() == 1 && less.contains("EXDATE;TZID=Europe/Berlin:20261205T"), "{less}");
+    assert_eq!(skip_days("BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n", d(1), &[], &[d(2)]), None);
+}
+
+proptest! {
+    #[test]
+    fn any_rule_and_any_start_is_looked_at_without_a_panic(rule in "\\PC{0,60}", start in "\\PC{0,40}", from in -800_000i64..3_000_000, to in -800_000i64..3_000_000) {
+        let raw = format!("BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nDTSTART{start}\r\nRRULE:{rule}\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n");
+        let _ = rule_held(&raw);
+        let day = |n| mailcraft_time::Date::new(2026, 1, 1).unwrap().add_days(n);
+        for doc in [raw.clone(), RAW.replace("SUMMARY:Alt\r\n", &format!("RRULE:{rule}\r\n"))] {
+            let _ = (rule_held(&doc), skip_days(&doc, day(from), &[], &[day(to)]));
+        }
+    }
+}
+
 /// A series with a day of its own changed is one series to [`shape`]; a changed day of another
 /// `UID`, or one without its series, is a day of its own MailCraft doesn't show.
 #[test]

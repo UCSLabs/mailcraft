@@ -22,6 +22,12 @@ pub fn parse_rrule(rule: &str) -> Option<Recurrence> {
     parse_with(rule, None)
 }
 
+/// The rule's `UNTIL`, as it is written.
+pub(crate) fn until(rule: &str) -> Option<When> {
+    let until = |part: &str| part.split_once('=').filter(|(key, _)| key.trim().eq_ignore_ascii_case("UNTIL")).map(|(_, v)| When::parse(v.trim()));
+    prefix(rule.trim(), MAX_RULE).split(';').take(MAX_PARTS).filter_map(until).last()?
+}
+
 /// [`parse_rrule`] for a rule read from a file: with `offset_at`, a UTC `UNTIL` gives its local day.
 pub(crate) fn parse_with(rule: &str, offset_at: Option<&dyn Fn(Timestamp) -> i32>) -> Option<Recurrence> {
     let rule = prefix(rule.trim(), MAX_RULE);

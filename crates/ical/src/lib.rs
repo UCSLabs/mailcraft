@@ -39,10 +39,12 @@ mod zones;
 use mailcraft_model::{Event, Task};
 use mailcraft_time::Timestamp;
 
-pub use patch::{Added, Instance, RULE_END, Shape, TIMES, floating, patch_event, patch_series, recurrence_id, series_from, shape};
+pub use patch::{
+    Added, Instance, RULE_END, Shape, TIMES, floating, patch_event, patch_series, recurrence_id, rule_held, series_from, shape, skip_days,
+};
 pub use read::{parse, parse_events};
 pub use rrule::{format_rrule, parse_rrule};
-pub use write::{write, write_in};
+pub use write::{write, write_in, write_series};
 
 /// What an iCalendar text holds.
 #[derive(Clone, Debug, Default, PartialEq)]

@@ -310,9 +310,7 @@ pub fn patch_event(raw: &str, fresh: &str, changed: &[&str], later: i64, offset_
     let mut adding = if reminder.is_none() { new_alarm.as_slice() } else { &[] };
     let taken: Vec<&Group<'_>> = new.iter().zip(&new_paths).filter(|(g, p)| wanted(g, p)).map(|(g, _)| g).collect();
     let have: Vec<String> = zones(&old, &old_paths).into_iter().map(|(tzid, _)| tzid).collect();
-    // (A skipped day is named in the series' zone, as `fresh` names it.)
-    let zoned = changed.contains(&"DTSTART") || changed.contains(&"EXDATE");
-    let missing: Vec<std::ops::Range<usize>> = if zoned { zones(&new, &new_paths) } else { Vec::new() }
+    let missing: Vec<std::ops::Range<usize>> = if timed || changed.contains(&"EXDATE") { zones(&new, &new_paths) } else { Vec::new() }
         .into_iter()
         .filter(|(tzid, _)| !tzid.is_empty() && !have.contains(tzid))
         .map(|(_, r)| r)
@@ -390,6 +388,98 @@ pub fn patch_event(raw: &str, fresh: &str, changed: &[&str], later: i64, offset_
             for line in &g.lines {
                 push(line);
             }
+        }
+    }
+    Some(out)
+}
+
+/// Whether MailCraft holds the whole rule of the series in `raw` (the server's document of one
+/// event): written back, it says what it says there. Not when a part of it is ignored on reading
+/// (`BYSETPOS` beside several days, several `BYMONTHDAY`, …); a part that only restates the start, or
+/// the default, is nothing lost.
+pub fn rule_held(raw: &str) -> bool {
+    held(raw).unwrap_or(true)
+}
+
+/// [`rule_held`]; `None` without a rule.
+fn held(raw: &str) -> Option<bool> {
+    let groups = groups(raw)?;
+    let paths = paths(&groups)?;
+    let line = |name: &str| groups.iter().zip(&paths).find(|(g, p)| is_event(p) && g.name == name).map(|(g, _)| unfolded(g));
+    let rule = line("RRULE")?;
+    let rule = rule.get(value_at(&rule)?..)?;
+    let start = line("DTSTART").and_then(|l| When::parse(l.get(value_at(&l)?..)?).map(When::wall));
+    let (Some(read), Some(start)) = (crate::parse_rrule(rule), start) else { return Some(false) };
+    let parts = |rule: &str| -> Vec<(String, Vec<String>)> {
+        let mut out = Vec::new();
+        for part in rule.split(';').filter(|p| !p.trim().is_empty()) {
+            let (key, value) = part.split_once('=').unwrap_or((part, ""));
+            let mut values: Vec<String> = value.split(',').map(|v| v.trim().trim_start_matches('+').to_ascii_uppercase()).collect();
+            values.sort();
+            values.dedup();
+            out.push((key.trim().to_ascii_uppercase(), values));
+        }
+        out
+    };
+    let (there, here) = (parts(rule), parts(&crate::rrule::format_for(&read, start, false)));
+    let is = |values: &[String], one: u32| matches!(values, [v] if v.parse() == Ok(one));
+    let month = matches!(read.freq, mailcraft_model::Freq::Monthly | mailcraft_model::Freq::Yearly);
+    let restates = |key: &str, values: &[String]| match key {
+        "INTERVAL" => is(values, 1),
+        // (The first day of the week matters only to weeks that are left out.)
+        "WKST" => read.interval <= 1 || read.freq != mailcraft_model::Freq::Weekly || matches!(values, [v] if v == "MO"),
+        // (Without its month, a yearly rule means that day of every month.)
+        "BYMONTHDAY" if read.freq == mailcraft_model::Freq::Yearly && !there.iter().any(|(k, _)| k == "BYMONTH") => false,
+        "BYMONTHDAY" => month && read.nth.is_none() && is(values, start.date.day.into()),
+        "BYMONTH" => read.freq == mailcraft_model::Freq::Yearly && is(values, start.date.month.into()),
+        _ => false,
+    };
+    let kept = there.iter().all(|(key, values)| match here.iter().find(|(k, _)| k == key) {
+        // (The end is the same day, however exactly it is given.)
+        Some((_, ours)) => key == "UNTIL" || ours == values,
+        None => restates(key, values),
+    });
+    Some(kept && here.iter().all(|(key, _)| there.iter().filter(|(k, _)| k == key).count() == 1))
+}
+
+/// `doc` (a calendar server's document of one series) skipping the days `now` instead of `was`, as
+/// [`mailcraft_model::Event::exceptions`] names them for a series that starts on `start` here. Each
+/// is named by the document's own `DTSTART`: its zone, its form and its time, or other programs
+/// would not find the occurrence. What it skips already stays as it is written, unless one of
+/// `was` is skipped no longer. `None` when it has no start that says how.
+pub fn skip_days(doc: &str, start: mailcraft_time::Date, was: &[mailcraft_time::Date], now: &[mailcraft_time::Date]) -> Option<String> {
+    let groups = groups(doc)?;
+    let paths = paths(&groups)?;
+    let first = groups.iter().zip(&paths).find(|(g, p)| is_event(p) && g.name == "DTSTART").map(|(g, _)| unfolded(g))?;
+    let value = value_at(&first)?;
+    // (`;TZID=…:` as it is there.)
+    let head = first.get("DTSTART".len()..value)?;
+    let at = When::parse(first.get(value..)?)?;
+    let named: std::collections::HashSet<_> = now.iter().collect();
+    let anew = was.iter().any(|day| !named.contains(day));
+    let mut seen: std::collections::HashSet<_> = if anew { Default::default() } else { was.iter().collect() };
+    let mut out = String::with_capacity(doc.len().saturating_add(now.len().saturating_mul(48)));
+    for (g, path) in groups.iter().zip(&paths) {
+        if g.name == "END" && path.len() == 1 && self::value(g).eq_ignore_ascii_case("VEVENT") {
+            for day in now.iter().filter(|day| seen.insert(day)) {
+                let t = at.wall();
+                let d = t.date.add_days(start.days_until(*day));
+                let date = format!("{:04}{:02}{:02}", d.year, d.month, d.day);
+                let time = format!("T{:02}{:02}{:02}", t.hour, t.minute, t.second);
+                let text = match at {
+                    When::Date(_) => date,
+                    When::Local(_) => date + &time,
+                    When::Utc(_) => date + &time + "Z",
+                };
+                crate::lines::fold(&mut out, &format!("EXDATE{head}{text}"));
+            }
+        }
+        if anew && is_event(path) && g.name == "EXDATE" {
+            continue;
+        }
+        for line in &g.lines {
+            out.push_str(line);
+            out.push_str("\r\n");
         }
     }
     Some(out)

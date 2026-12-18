@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The host's half of reading an account's calendars from a CalDAV server (#209, spec C5 and C9):
+//! The host's half of reading an account's calendars from a CalDAV server, and its contacts from a
+//! CardDAV one ([`DavAsk::contacts`]: the same read of address books) (#209):
 //! `PROPFIND`, `REPORT` and `GET` over the crate's TLS (`https`), the requests and answers
 //! of `mailcraft-dav`, and the decisions of `sync.davRequest` (what to ask) carried out; what came
 //! back is a [`DavDownload`], which the engine takes in (`sync.applyDav`).
@@ -57,7 +58,7 @@ use mailcraft_dav::href::{Origin, TrustedOrigin};
 use mailcraft_dav::http::{HttpExchange, HttpRequest, HttpResponse, Secret, TransportError};
 use mailcraft_dav::request::{Endpoint, Kind, MAX_MULTIGET, MAX_PAGE, RequestError};
 use mailcraft_dav::status::{self, Verdict};
-use mailcraft_model::dav_down::{MAX_CHANGES, MAX_READ, MAX_RESOURCES};
+use mailcraft_model::dav_down::{MAX_READ, MAX_RESOURCES, MAX_RUN_CHANGES, MAX_RUN_RAW};
 use mailcraft_model::{
     DavAsk, DavAskCollection, DavCalendar, DavChange, DavCreated, DavDeleted, DavDownload, DavGone, DavListing, DavProblem, DavPut, DavPutOver,
     DavRead, DavReadState, DavServer, DavUpdated, Rgb,
@@ -70,12 +71,18 @@ use crate::https;
 /// Most redirects followed for one request.
 pub const MAX_REDIRECTS: usize = 5;
 
+#[path = "dav_cards.rs"]
+mod cards;
+
 /// What one run may spend.
 #[derive(Clone, Debug)]
 pub struct Limits {
     /// Requests, redirects and the answer to a challenge included.
     pub requests: usize,
-    /// Bytes of documents taken in.
+    /// Changed and gone resources taken in, of all the collections together.
+    pub changes: usize,
+    /// Bytes of documents taken in, of all the collections together: the document that goes past
+    /// it is the last.
     pub raw_bytes: usize,
     /// Pages of one collection's changes.
     pub pages: usize,
@@ -87,7 +94,7 @@ pub struct Limits {
 
 impl Default for Limits {
     fn default() -> Self {
-        Limits { requests: 1_500, raw_bytes: 48 * 1024 * 1024, pages: 50, gets: 100, patience: Duration::from_secs(300) }
+        Limits { requests: 1_500, changes: MAX_RUN_CHANGES, raw_bytes: MAX_RUN_RAW, pages: 50, gets: 100, patience: Duration::from_secs(300) }
     }
 }
 
@@ -236,6 +243,13 @@ enum Got {
     NotNow,
 }
 
+/// Which of two problems of one run is said. A refused password is whatever else happened: unsaid, it
+/// would be sent again at every run, and the account could be locked. The run's own limits never
+/// hide what a server said. Else it is `first`.
+fn worse(first: DavProblem, other: DavProblem) -> DavProblem {
+    if first == DavProblem::Limits || other == DavProblem::WrongPassword { other } else { first }
+}
+
 struct Run<'a> {
     x: &'a dyn HttpExchange,
     user: String,
@@ -245,8 +259,12 @@ struct Run<'a> {
     now: i64,
     sites: Vec<Site>,
     requests: usize,
+    /// Changes taken in so far, of all the collections.
+    changes: usize,
+    /// Bytes of documents taken in so far.
     raw: usize,
     signed_in: Vec<String>,
+    refused: Vec<String>,
     skipped: u32,
     wait: u64,
     /// The last request ([`Run::call`]) was answered at another address than the one it was
@@ -257,13 +275,26 @@ struct Run<'a> {
     errors: bool,
     /// Why a change couldn't be sent: the run reads what it can still, then ends with it.
     write_stop: Option<DavProblem>,
+    /// What the collections hold ([`DavAsk::contacts`]).
+    kind: Kind,
+    /// The last request ([`Run::call`]) was a change that went out, and its answer doesn't say
+    /// whether it was done.
+    unsure: bool,
+    /// A collection stopped at a limit of its own: there is more of it to read.
+    more: bool,
 }
 
 /// Read what `ask` says through `x`. The passwords are asked for by origin, and only when that
 /// origin challenges ([`Passwords`]). `now` is Unix seconds (for a `Retry-After` date).
 pub fn run(ask: &DavAsk, passwords: Passwords<'_>, x: &dyn HttpExchange, now: i64, limits: &Limits) -> DavDownload {
-    let mut out =
-        DavDownload { account: ask.account, email: ask.email.clone(), server: ask.server.clone(), generation: ask.generation, ..Default::default() };
+    let mut out = DavDownload {
+        account: ask.account,
+        email: ask.email.clone(),
+        server: ask.server.clone(),
+        generation: ask.generation,
+        contacts: ask.contacts,
+        ..Default::default()
+    };
     let mut run = Run {
         x,
         user: ask.username.clone(),
@@ -273,13 +304,18 @@ pub fn run(ask: &DavAsk, passwords: Passwords<'_>, x: &dyn HttpExchange, now: i6
         now,
         sites: Vec::new(),
         requests: 0,
+        changes: 0,
         raw: 0,
+        more: false,
         signed_in: Vec::new(),
+        refused: Vec::new(),
         skipped: 0,
         wait: 0,
         redirected: false,
         errors: false,
         write_stop: None,
+        kind: if ask.contacts { Kind::AddressBook } else { Kind::Calendar },
+        unsure: false,
     };
     // A site for each origin a home of the settings is on, and for none else.
     let mut homes: Vec<&String> = Vec::new();
@@ -299,17 +335,27 @@ pub fn run(ask: &DavAsk, passwords: Passwords<'_>, x: &dyn HttpExchange, now: i6
     }
     if homes.is_empty() {
         out.problem = DavProblem::NotCalendarServer;
+        cards::not_sent(&ask.writes, &mut out.written);
         return out;
     }
-    let ended = run.work(ask, &homes, left_out, &mut out);
-    if let Err(Fail::Stop(problem)) = ended {
+    let ended = if ask.writes.is_empty() { run.work(ask, &homes, left_out, &mut out) } else { run.send(&ask.writes, &mut out.written) };
+    // Wherever the reading stopped, what stopped a change before isn't lost over it.
+    let stopped = match (ended, run.write_stop) {
+        (Err(Fail::Stop(problem)), Some(first)) => Some(worse(problem, first)),
+        (Err(Fail::Stop(problem)), None) => Some(problem),
+        (_, first) => first,
+    };
+    if let Some(problem) = stopped {
         out.problem = problem;
     } else if run.errors {
         // (So that the window says it, rather than the run going round the same failure quietly.)
         out.problem = DavProblem::ServerErrors;
+    } else if run.more {
+        out.problem = DavProblem::Limits;
     }
     out.wait = run.wait;
     out.signed_in = run.signed_in;
+    out.refused = run.refused;
     out.skipped = run.skipped;
     out
 }
@@ -329,6 +375,23 @@ impl Run<'_> {
     fn site_of(&self, url: &str) -> Option<usize> {
         let key = mailcraft_model::origin_of(url)?;
         self.sites.iter().position(|site| site.key == key)
+    }
+
+    /// The run is over once it has brought as many changes as it may.
+    fn room(&self) -> Result<(), Fail> {
+        if self.changes >= self.limits.changes { Err(Fail::Stop(DavProblem::Limits)) } else { Ok(()) }
+    }
+
+    /// Keeps one change, when there is room for it.
+    fn push(&mut self, out: &mut DavRead, change: DavChange) -> Result<(), Fail> {
+        self.room()?;
+        self.changes += 1;
+        out.changes.push(change);
+        Ok(())
+    }
+
+    fn push_gone(&mut self, out: &mut DavRead, hrefs: Vec<String>) -> Result<(), Fail> {
+        hrefs.into_iter().try_for_each(|href| self.push(out, DavChange { href, gone: true, ..Default::default() }))
     }
 
     fn skip(&mut self, count: usize) {
@@ -371,7 +434,11 @@ impl Run<'_> {
                         // (Gone: the calendar itself isn't there any more.)
                         Verdict::Gone | Verdict::Forbidden | Verdict::InsufficientStorage | Verdict::PreconditionRequired => DavPut::Refused,
                         Verdict::Other(code) if (400..500).contains(&code) => DavPut::Refused,
-                        _ => DavPut::NotNow,
+                        // (The server failed: said, as it is tried again.)
+                        _ => {
+                            self.errors = true;
+                            DavPut::NotNow
+                        }
                     };
                     if answer.outcome == DavPut::Created {
                         answer.etag = usable(response.header("etag"));
@@ -383,9 +450,12 @@ impl Run<'_> {
                 }
                 Err(Fail::Stop(problem)) => {
                     out.created.push(answer);
-                    self.write_stop.get_or_insert(problem);
+                    self.write_stopped(problem);
                 }
-                Err(_) => out.created.push(answer),
+                Err(_) => {
+                    self.errors = true;
+                    out.created.push(answer);
+                }
             }
         }
     }
@@ -421,15 +491,22 @@ impl Run<'_> {
                         Verdict::PreconditionFailed => DavGone::Changed,
                         Verdict::Forbidden | Verdict::PreconditionRequired => DavGone::Refused,
                         Verdict::Other(code) if (400..500).contains(&code) => DavGone::Refused,
-                        _ => DavGone::NotNow,
+                        // (The server failed: said, as it is tried again.)
+                        _ => {
+                            self.errors = true;
+                            DavGone::NotNow
+                        }
                     };
                     out.deleted.push(answer);
                 }
                 Err(Fail::Stop(problem)) => {
                     out.deleted.push(answer);
-                    self.write_stop.get_or_insert(problem);
+                    self.write_stopped(problem);
                 }
-                Err(_) => out.deleted.push(answer),
+                Err(_) => {
+                    self.errors = true;
+                    out.deleted.push(answer);
+                }
             }
         }
     }
@@ -465,15 +542,23 @@ impl Run<'_> {
                         Verdict::PreconditionFailed | Verdict::Gone => DavPutOver::Conflict,
                         Verdict::Forbidden | Verdict::InsufficientStorage | Verdict::PreconditionRequired => DavPutOver::Refused,
                         Verdict::Other(code) if (400..500).contains(&code) => DavPutOver::Refused,
-                        _ => DavPutOver::NotNow,
+                        // (The server failed: said, as it is tried again.)
+                        _ => {
+                            self.errors = true;
+                            DavPutOver::NotNow
+                        }
                     };
                     out.updated.push(answer);
                 }
                 Err(Fail::Stop(problem)) => {
                     out.updated.push(answer);
-                    self.write_stop.get_or_insert(problem);
+                    self.write_stopped(problem);
                 }
-                Err(_) => out.updated.push(answer),
+                // (Redirected, or an answer too large: said, as it is tried again.)
+                Err(_) => {
+                    self.errors = true;
+                    out.updated.push(answer);
+                }
             }
         }
     }
@@ -532,6 +617,10 @@ impl Run<'_> {
         }
         // The collections to read: those listed, else those that are known.
         let known: HashMap<&str, &DavAskCollection> = ask.collections.iter().map(|c| (c.href.as_str(), c)).collect();
+        // (Those it found in the order they are asked in, which gives each its turn at being the
+        // first: one may use up the run. One that isn't known yet comes before them.)
+        let turn: HashMap<&str, usize> = ask.collections.iter().enumerate().map(|(n, c)| (c.href.as_str(), n)).collect();
+        found.sort_by_key(|f| turn.get(f.calendar.href.as_str()).copied());
         let targets: Vec<(DavAskCollection, Option<&Found>)> = if ask.list_homes {
             found
                 .iter()
@@ -550,6 +639,7 @@ impl Run<'_> {
             ask.collections.iter().take(DavServer::MAX_COLLECTIONS).map(|c| (c.clone(), None)).collect()
         };
         for (collection, listed) in &targets {
+            self.room()?;
             let mut read = DavRead { href: collection.href.clone(), ..Default::default() };
             let ended = self.read_collection(collection, *listed, &mut read);
             if ended.is_err() {
@@ -565,7 +655,12 @@ impl Run<'_> {
                 return Err(Fail::Stop(problem));
             }
         }
-        self.write_stop.map_or(Ok(()), |problem| Err(Fail::Stop(problem)))
+        Ok(())
+    }
+
+    /// A change couldn't be sent, for `problem`.
+    fn write_stopped(&mut self, problem: DavProblem) {
+        self.write_stop = Some(self.write_stop.map_or(problem, |first| worse(first, problem)));
     }
 
     /// One request, with its challenge and its redirects. `build` makes the request for an address
@@ -592,7 +687,7 @@ impl Run<'_> {
         let mut target = url.to_string();
         let mut redirects = 0;
         let mut retried = false;
-        self.redirected = false;
+        (self.redirected, self.unsure) = (false, false);
         loop {
             if self.requests >= self.limits.requests || self.started.elapsed() >= self.limits.patience {
                 return Err(Fail::Stop(DavProblem::Limits));
@@ -620,17 +715,24 @@ impl Run<'_> {
                 Ok(response) => response,
                 Err(TransportError::Certificate) => return Err(Fail::Stop(DavProblem::Certificate)),
                 Err(TransportError::Unreachable) => return Err(Fail::Stop(DavProblem::Unreachable)),
-                Err(TransportError::BodyTooLarge) => return Err(Fail::TooLarge),
+                Err(TransportError::BodyTooLarge) => {
+                    self.unsure = !request.is_repeatable();
+                    return Err(Fail::TooLarge);
+                }
                 // (One more try of what may be asked twice.)
                 Err(TransportError::Failed) if request.is_repeatable() && !retried => {
                     retried = true;
                     continue;
                 }
-                Err(_) => return Err(Fail::Stop(DavProblem::Unreachable)),
+                Err(_) => {
+                    self.unsure = !request.is_repeatable();
+                    return Err(Fail::Stop(DavProblem::Unreachable));
+                }
             };
             match status::classify(&response, self.now) {
                 Verdict::Unauthorized => {
                     if sent_credential {
+                        self.refused.extend(self.sites.get(site).map(|held| held.key.clone()).filter(|key| !self.refused.contains(key)));
                         return Err(Fail::Stop(DavProblem::WrongPassword));
                     }
                     if !self.sites.get(site).is_some_and(|held| status::basic_may_answer(&response, &held.origin)) {
@@ -638,8 +740,13 @@ impl Run<'_> {
                     }
                     self.answer_challenge(site)?;
                 }
-                Verdict::Redirect(_) => {
+                Verdict::Redirect(status) => {
                     redirects += 1;
+                    // (303: look there for what came of it. It is not sent there again.)
+                    if status == 303 && !request.is_repeatable() {
+                        self.unsure = true;
+                        return Err(Fail::Stop(DavProblem::Redirected));
+                    }
                     let Some(held) = self.sites.get(site) else { return Err(Fail::Skip) };
                     let next = response.header("location").and_then(|location| held.origin.resolve(&target, location).ok());
                     match next {
@@ -650,6 +757,7 @@ impl Run<'_> {
                 }
                 Verdict::Wait(seconds) => {
                     self.wait = seconds;
+                    self.unsure = response.status() == 503 && !request.is_repeatable();
                     return Err(Fail::Stop(DavProblem::Busy));
                 }
                 _ => {
@@ -671,7 +779,9 @@ impl Run<'_> {
     fn answer_challenge(&mut self, site: usize) -> Result<(), Fail> {
         let Some(held) = self.sites.get(site) else { return Err(Fail::Skip) };
         let Some(password) = (self.passwords)(&held.key) else { return Err(Fail::Stop(DavProblem::NeedsPassword)) };
-        let Ok(secret) = Secret::basic(&self.user, &password) else { return Err(Fail::Stop(DavProblem::WrongPassword)) };
+        let Ok(secret) = Secret::basic(&self.user, &password) else {
+            return Err(Fail::Stop(DavProblem::WrongPassword));
+        };
         let authed = Endpoint::new(held.trusted.clone(), Some(secret));
         if let Some(held) = self.sites.get_mut(site) {
             held.authed = Some(authed);
@@ -722,7 +832,8 @@ impl Run<'_> {
         }
         let listed = Collections::from_listing(ms);
         whole &= !listed.capped && listed.skipped == 0;
-        Ok(Listed { found: listed.calendars.iter().map(found_of).collect(), whole, no_home: false })
+        let found = if self.kind == Kind::AddressBook { &listed.address_books } else { &listed.calendars };
+        Ok(Listed { found: found.iter().map(found_of).collect(), whole, no_home: false })
     }
 
     // ---- one collection -------------------------------------------------------------------
@@ -755,9 +866,16 @@ impl Run<'_> {
                     out.ctag = ctag.unwrap_or_default();
                     return Ok(());
                 }
-                Delta::Short => return Ok(()),
+                Delta::Short => {
+                    self.more = true;
+                    return Ok(());
+                }
                 Delta::Afresh { sync: still } => {
                     sync = still;
+                    // (What it had brought is dropped, and is no part of what the run brings.)
+                    self.changes = self.changes.saturating_sub(out.changes.len());
+                    let raw = out.changes.iter().filter_map(|change| change.raw.as_ref()).map(String::len).sum();
+                    self.raw = self.raw.saturating_sub(raw);
                     *out = DavRead { href: coll.href.clone(), state: DavReadState::Read, ..Default::default() };
                 }
             }
@@ -866,8 +984,10 @@ impl Run<'_> {
         let mut gets = 0usize;
         let mut pages = 0usize;
         loop {
-            // (A page that can never be taken in whole, the first: by token there is no way on.)
-            let stuck = |pages: usize| if pages == 0 { Delta::Afresh { sync: true } } else { Delta::Short };
+            // (A page that can never be taken in whole, the first: by token there is no way on.
+            // After others, they stand, and the next run meets it first.)
+            let afresh = |pages: usize, sync: bool| if pages == 0 { Delta::Afresh { sync } } else { Delta::Short };
+            let stuck = |pages: usize| afresh(pages, true);
             if pages >= self.limits.pages.max(1) {
                 return Ok(Delta::Short);
             }
@@ -881,11 +1001,11 @@ impl Run<'_> {
             }
             match status::classify(&response, self.now) {
                 Verdict::Multistatus => {}
-                Verdict::SyncTokenInvalid => return Ok(Delta::Afresh { sync: true }),
+                Verdict::SyncTokenInvalid => return Ok(stuck(pages)),
                 // A server that refuses the report (400, 403, 405, 501 and the like) is read by
                 // listing from now on; one that failed (5xx) may do it again later.
-                Verdict::Other(code) if code >= 500 && code != 501 => return Ok(Delta::Afresh { sync: true }),
-                _ => return Ok(Delta::Afresh { sync: false }),
+                Verdict::Other(code) if code >= 500 && code != 501 => return Ok(stuck(pages)),
+                _ => return Ok(afresh(pages, false)),
             }
             let Ok(ms) = self.multistatus(site, &response, &coll.href) else { return Ok(stuck(pages)) };
             self.skip(ms.skipped);
@@ -894,6 +1014,8 @@ impl Run<'_> {
             }
             let mut gone: Vec<String> = Vec::new();
             let mut wanted: Vec<(String, String)> = Vec::new();
+            // (Named by an earlier page: gone since, or another version by now, whatever was here.)
+            let named: HashSet<&str> = out.changes.iter().map(|c| c.href.as_str()).collect();
             for entry in ms.entries.iter().filter(|e| !e.is_base) {
                 if !self.inside(site, &coll.href, &entry.href) {
                     // (Never held here, so nothing here can be missing it.)
@@ -908,15 +1030,27 @@ impl Run<'_> {
                 // (One the server couldn't describe now is a change all the same: the page is
                 // taken in only once it has been read.)
                 let undescribed = !(200..300).contains(&entry.status);
-                if undescribed || changed(known, &entry.href, &etag) {
+                if undescribed || named.contains(entry.href.as_str()) || changed(known, &entry.href, &etag) {
                     wanted.push((entry.href.clone(), etag));
                 }
             }
-            if gone.len().saturating_add(wanted.len()) > MAX_CHANGES.saturating_sub(out.changes.len()) {
+            // (More deletions than any run holds: the page is never taken in whole.)
+            if gone.len() > self.limits.changes {
                 return Ok(stuck(pages));
             }
-            out.changes.extend(gone.into_iter().map(|href| DavChange { href, gone: true, ..Default::default() }));
-            if let Fetched::Partly = self.fetch(site, &coll.href, &wanted, &mut gets, out)? {
+            // The deletions first, so that nothing that happens to a document keeps them, and what
+            // goes makes room for what comes: those of what is here before any other, as they are
+            // not here at the next run, should it ask for this page again. But half a run's worth
+            // at most: the documents come then too, and once each of them is here, the rest fits.
+            // (An address the page also names as there is there, and not taken for gone.)
+            let there: HashSet<&str> = ms.entries.iter().filter(|e| !e.is_gone()).map(|e| e.href.as_str()).collect();
+            gone.retain(|href| !there.contains(href.as_str()));
+            gone.sort_by_key(|href| !known.contains_key(href.as_str()));
+            let rest = gone.split_off(gone.len().min(self.limits.changes / 2));
+            self.push_gone(out, gone)?;
+            let fetched = self.fetch(site, &coll.href, &wanted, &mut gets, out)?;
+            self.push_gone(out, rest)?;
+            if let Fetched::Partly = fetched {
                 return Ok(Delta::Short);
             }
             // The page is in, whole.
@@ -942,11 +1076,10 @@ impl Run<'_> {
         let etags: HashMap<&str, &str> = wanted.iter().map(|(h, e)| (h.as_str(), e.as_str())).collect();
         let mut single: Vec<String> = Vec::new();
         for batch in wanted.chunks(MAX_MULTIGET) {
-            if out.changes.len() >= MAX_CHANGES {
-                return Ok(Fetched::Partly);
-            }
+            self.room()?;
             let hrefs: Vec<&str> = batch.iter().map(|(h, _)| h.as_str()).collect();
-            let ms = match self.call(site, collection, &|ep, url| ep.multiget(Kind::Calendar, url, &hrefs)) {
+            let kind = self.kind;
+            let ms = match self.call(site, collection, &|ep, url| ep.multiget(kind, url, &hrefs)) {
                 Ok(response) if !self.redirected => self.multistatus(site, &response, collection).ok(),
                 Ok(_) | Err(Fail::Skip | Fail::TooLarge) => None,
                 Err(stop) => return Err(stop),
@@ -968,9 +1101,7 @@ impl Run<'_> {
                     continue;
                 }
                 if let Some(data) = &entry.data {
-                    if !self.take(out, &entry.href, entry.etag.as_deref().unwrap_or(asked), data.clone())? {
-                        return Ok(Fetched::Partly);
-                    }
+                    self.take(out, &entry.href, entry.etag.as_deref().unwrap_or(asked), data.clone())?;
                     got.insert(entry.href.clone());
                 }
             }
@@ -978,10 +1109,9 @@ impl Run<'_> {
         }
         let mut all = true;
         for href in single {
-            if out.changes.len() >= MAX_CHANGES {
-                return Ok(Fetched::Partly);
-            }
+            self.room()?;
             if *gets >= self.limits.gets {
+                self.more = true;
                 all = false;
                 break;
             }
@@ -989,14 +1119,12 @@ impl Run<'_> {
             match self.get(site, collection, &href)? {
                 Got::Doc(etag, body) => {
                     let etag = etag.as_deref().or_else(|| etags.get(href.as_str()).copied()).unwrap_or_default().to_string();
-                    if !self.take(out, &href, &etag, body)? {
-                        return Ok(Fetched::Partly);
-                    }
+                    self.take(out, &href, &etag, body)?;
                 }
                 // (Said, without its document, so that it is not asked for at every run.)
                 Got::Never => {
                     let etag = etags.get(href.as_str()).copied().unwrap_or_default().to_string();
-                    out.changes.push(DavChange { href, etag, raw: None, gone: false });
+                    self.push(out, DavChange { href, etag, raw: None, gone: false })?;
                 }
                 Got::NotNow => {
                     // lean: said as a problem each run, not counted per document; a count kept by
@@ -1032,19 +1160,12 @@ impl Run<'_> {
         }
     }
 
-    /// Keeps one document. False when the read holds as many changes as it may (the document is
-    /// not kept, and is asked for again at the next run). The run's bytes end the run, after this
-    /// document: each run takes at least one.
-    fn take(&mut self, out: &mut DavRead, href: &str, etag: &str, raw: String) -> Result<bool, Fail> {
-        if out.changes.len() >= MAX_CHANGES {
-            return Ok(false);
-        }
+    /// Keeps one document. The run's bytes end the run after this document: each run takes at
+    /// least one.
+    fn take(&mut self, out: &mut DavRead, href: &str, etag: &str, raw: String) -> Result<(), Fail> {
         self.raw = self.raw.saturating_add(raw.len());
-        out.changes.push(DavChange { href: href.to_string(), etag: etag.to_string(), raw: Some(raw), gone: false });
-        if self.raw > self.limits.raw_bytes {
-            return Err(Fail::Stop(DavProblem::Limits));
-        }
-        Ok(true)
+        self.push(out, DavChange { href: href.to_string(), etag: etag.to_string(), raw: Some(raw), gone: false })?;
+        if self.raw > self.limits.raw_bytes { Err(Fail::Stop(DavProblem::Limits)) } else { Ok(()) }
     }
 }
 
@@ -1082,6 +1203,17 @@ struct Listed {
     no_home: bool,
 }
 
+/// The vCard versions among an address book's `supported-address-data`, each once.
+fn versions_of(data: &[String]) -> Vec<String> {
+    let mut versions: Vec<String> = Vec::new();
+    for version in data.iter().filter_map(|d| d.split_once(';')).filter(|(kind, _)| kind.eq_ignore_ascii_case("text/vcard")).map(|(_, v)| v.trim()) {
+        if matches!(version, "3.0" | "4.0") && !versions.iter().any(|v| v == version) {
+            versions.push(version.to_string());
+        }
+    }
+    versions
+}
+
 fn found_of(entry: &Entry) -> Found {
     Found {
         calendar: DavCalendar {
@@ -1090,7 +1222,7 @@ fn found_of(entry: &Entry) -> Found {
             color: entry.color.map(|[r, g, b]| Rgb(r, g, b)),
             // (A server that says nothing of the owner's rights is taken as read-only.)
             read_only: entry.read_only.unwrap_or(true),
-            components: entry.components.clone().unwrap_or_default(),
+            components: if entry.is_addressbook { versions_of(&entry.address_data) } else { entry.components.clone().unwrap_or_default() },
         },
         ctag: entry.ctag.clone(),
         token: entry.sync_token.clone(),
