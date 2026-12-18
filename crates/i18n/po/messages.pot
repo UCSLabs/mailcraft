@@ -2775,6 +2775,11 @@ msgid "Call"
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/people_view.rs
+msgid "Call {number}"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/address_book.rs
 msgid "Can only be read"
 msgstr ""

@@ -861,6 +861,15 @@ pub(crate) fn section(ui: &mut Ui, title: &str) {
     ui.add_space(4.0);
 }
 
+/// What a click on a phone row calls: the number as a `tel:` link, when the row holds nothing
+/// but a number (its digits and the signs a number is written with). A row that says more, such
+/// as an extension, or that is written in other digits, is no link: what would be called is not
+/// what the row shows (#2895).
+pub(crate) fn call_target(number: &str) -> Option<String> {
+    let plain = number.chars().all(|c| c.is_ascii_digit() || matches!(c, ' ' | '\u{a0}' | '+' | '-' | '.' | '/' | '(' | ')'));
+    if plain { mailcraft_model::signature::tel(number) } else { None }
+}
+
 /// One line of a section: an icon, a value and its label. A `link` is a button.
 pub(crate) fn field(ui: &mut Ui, icon: &str, value: &str, label: &str, link: bool) -> egui::Response {
     let t = Tokens::get(ui.ctx());
@@ -1009,10 +1018,23 @@ fn card_contact(app: &mut MailApp, ui: &mut Ui, c: &Contact) {
             .binary_search(&at)
             .is_ok()
             .then(|| tl!("Microsoft keeps one mobile, two home and two business numbers for a contact; this one stays on this computer."));
-        let (label, tip) = marked(&label_text(&p.label), "", why);
-        let line = field(ui, "phone", &one_line(&p.value, 200), &label, false);
-        if !tip.is_empty() {
-            line.on_hover_text(tip);
+        let shown = one_line(&p.value, 200);
+        // A number with enough digits to call is a link to the computer's phone program; what
+        // is called is the number as it is stored, not as it is shown.
+        match call_target(&p.value) {
+            Some(url) => {
+                let (label, tip) = marked(&label_text(&p.label), &crate::i18n::fmt(tl!("Call {number}"), &[("number", &shown)]), why);
+                if field(ui, "phone", &shown, &label, true).on_hover_text(tip).clicked() {
+                    ui.ctx().open_url(egui::OpenUrl::new_tab(url));
+                }
+            }
+            None => {
+                let (label, tip) = marked(&label_text(&p.label), "", why);
+                let line = field(ui, "phone", &shown, &label, false);
+                if !tip.is_empty() {
+                    line.on_hover_text(tip);
+                }
+            }
         }
     }
 }
