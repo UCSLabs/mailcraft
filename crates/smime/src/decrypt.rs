@@ -30,8 +30,9 @@
 
 use aes::cipher::block_padding::Pkcs7;
 use aes::cipher::{BlockModeDecrypt, KeyIvInit};
+use aes_gcm::aead::array::Array;
 use aes_gcm::aead::consts::{U12, U13, U14, U15, U16};
-use aes_gcm::aead::{AeadInPlace, KeyInit, generic_array::GenericArray};
+use aes_gcm::aead::{AeadInOut, KeyInit};
 use const_oid::ObjectIdentifier;
 use der::Decode;
 use mailcraft_ber::{self as ber, Tlv};
@@ -129,7 +130,7 @@ pub fn is_enveloped(cms: &[u8]) -> bool {
         // (Told by its first bytes alone: too large to open, but still an Encrypted message.)
         return head_type(cms).is_some_and(|t| t == ENVELOPED_DATA || t == AUTH_ENVELOPED_DATA);
     }
-    let Some(der) = ber::to_der(cms) else { return false };
+    let Some(der) = ber::to_der_borrowed(cms) else { return false };
     content_info(&der).is_some_and(|(t, _)| t == ENVELOPED_DATA || t == AUTH_ENVELOPED_DATA)
 }
 
@@ -241,7 +242,9 @@ impl Cipher {
 struct Envelope<'a> {
     recipients: Vec<Recipient<'a>>,
     other_recipients: bool,
-    encrypted: Encrypted<'a>,
+    /// `None` when it can't be read (a cipher not known here): known once a recipient is the
+    /// owner, so a message for somebody else still says it isn't for the owner (#2421).
+    encrypted: Option<Encrypted<'a>>,
 }
 
 /// Opens the Encrypted message `cms` (the CMS of an `application/pkcs7-mime` part, decoded from
@@ -273,6 +276,7 @@ pub fn decrypt<E>(
                 continue;
             }
             matched = true;
+            let Some(encrypted) = &envelope.encrypted else { return Err(DecryptError::Failed) };
             if asked >= MAX_UNWRAPS {
                 return Err(DecryptError::Failed);
             }
@@ -281,8 +285,8 @@ pub fn decrypt<E>(
                 Unwrapped::Stop(e) => return Err(DecryptError::Holder(e)),
                 Unwrapped::Refused => {}
                 Unwrapped::Key(key) => {
-                    if let Some(content) = open(&envelope.encrypted, &key) {
-                        return Ok(Decrypted { content, certificate: index, authenticated: envelope.encrypted.cipher.authenticated() });
+                    if let Some(content) = open(encrypted, &key) {
+                        return Ok(Decrypted { content, certificate: index, authenticated: encrypted.cipher.authenticated() });
                     }
                 }
             }
@@ -337,8 +341,7 @@ fn read_envelope(content: Tlv<'_>, auth: bool) -> Option<Envelope<'_>> {
             _ => other_recipients = true,
         }
     }
-    let encrypted_info = fields.next()?;
-    let encrypted = read_encrypted(&encrypted_info, auth, &mut fields)?;
+    let encrypted = fields.next().and_then(|info| read_encrypted(&info, auth, &mut fields));
     Some(Envelope { recipients, other_recipients, encrypted })
 }
 
@@ -563,38 +566,36 @@ where
 fn gcm<C>(key: &[u8], encrypted: &Encrypted<'_>, auth: &Auth<'_>) -> Option<Zeroizing<Vec<u8>>>
 where
     C: aes_gcm::aes::cipher::BlockSizeUser<BlockSize = aes_gcm::aes::cipher::consts::U16>
-        + aes_gcm::aes::cipher::BlockEncrypt
-        + aes_gcm::aes::cipher::KeyInit
-        + aes_gcm::aes::cipher::BlockCipher,
+        + aes_gcm::aes::cipher::BlockCipherEncrypt
+        + aes_gcm::aes::cipher::KeyInit,
 {
     if encrypted.iv.len() != 12 || auth.tag.len() != auth.tag_len {
         return None;
     }
-    let nonce = GenericArray::from_slice(encrypted.iv);
+    let nonce = Array::<u8, U12>::try_from(encrypted.iv).ok()?;
     let aad = auth.attributes.as_deref().unwrap_or_default();
     let mut buffer = buffer_of(encrypted)?;
     // RFC 5084 §3.2: a tag of 12 to 16 octets.
     let ok = match auth.tag_len {
-        12 => gcm_open::<C, U12>(key, nonce, aad, &mut buffer, auth.tag)?,
-        13 => gcm_open::<C, U13>(key, nonce, aad, &mut buffer, auth.tag)?,
-        14 => gcm_open::<C, U14>(key, nonce, aad, &mut buffer, auth.tag)?,
-        15 => gcm_open::<C, U15>(key, nonce, aad, &mut buffer, auth.tag)?,
-        16 => gcm_open::<C, U16>(key, nonce, aad, &mut buffer, auth.tag)?,
+        12 => gcm_open::<C, U12>(key, &nonce, aad, &mut buffer, auth.tag)?,
+        13 => gcm_open::<C, U13>(key, &nonce, aad, &mut buffer, auth.tag)?,
+        14 => gcm_open::<C, U14>(key, &nonce, aad, &mut buffer, auth.tag)?,
+        15 => gcm_open::<C, U15>(key, &nonce, aad, &mut buffer, auth.tag)?,
+        16 => gcm_open::<C, U16>(key, &nonce, aad, &mut buffer, auth.tag)?,
         _ => false,
     };
     ok.then_some(buffer)
 }
 
 /// Whether `buffer` decrypts in place with AES-GCM and a tag of `T` octets.
-fn gcm_open<C, T>(key: &[u8], nonce: &GenericArray<u8, U12>, aad: &[u8], buffer: &mut [u8], tag: &[u8]) -> Option<bool>
+fn gcm_open<C, T>(key: &[u8], nonce: &Array<u8, U12>, aad: &[u8], buffer: &mut [u8], tag: &[u8]) -> Option<bool>
 where
     C: aes_gcm::aes::cipher::BlockSizeUser<BlockSize = aes_gcm::aes::cipher::consts::U16>
-        + aes_gcm::aes::cipher::BlockEncrypt
-        + aes_gcm::aes::cipher::KeyInit
-        + aes_gcm::aes::cipher::BlockCipher,
+        + aes_gcm::aes::cipher::BlockCipherEncrypt
+        + aes_gcm::aes::cipher::KeyInit,
     T: aes_gcm::TagSize,
 {
     let cipher = aes_gcm::AesGcm::<C, U12, T>::new_from_slice(key).ok()?;
-    let tag = GenericArray::<u8, T>::from_exact_iter(tag.iter().copied())?;
-    Some(cipher.decrypt_in_place_detached(nonce, aad, buffer, &tag).is_ok())
+    let tag = Array::<u8, T>::try_from(tag).ok()?;
+    Some(cipher.decrypt_inout_detached(nonce, aad, buffer.into(), &tag).is_ok())
 }

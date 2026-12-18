@@ -4,7 +4,7 @@
 //! server, what it made of it, and its rules merged. The server's side is written out by hand, as
 //! `mailcraft-net` brings it.
 
-use mailcraft_model::remote_rules::{RemoteRule, RuleOpKind, RuleOutcome, RuleResult, RulesDownload, RulesUploaded};
+use mailcraft_model::remote_rules::{RemoteRule, RuleOp, RuleOpKind, RuleOutcome, RuleResult, RulesDownload, RulesUploaded};
 use mailcraft_model::{Action, Address, Condition, FolderKind, Id, Keep, Message, Rule, ServerFolder};
 use serde_json::{Value, json};
 
@@ -74,19 +74,24 @@ fn all_taken(s: &mut Session, account: Id) -> Value {
     let outcomes = upload
         .ops
         .iter()
-        .map(|op| RuleOutcome {
-            kind: op.kind,
-            rule: op.rule,
-            id: if op.kind == RuleOpKind::Create { format!("made-{}", op.rule) } else { op.id.clone() },
-            result: RuleResult::Done,
-            enabled: op.enabled.or(op.body.as_ref().map(|b| b.enabled)),
-            sequence: op.sequence.or(op.body.as_ref().map(|b| b.sequence)),
-            status: 200,
-            error: String::new(),
-        })
+        .map(|op| told(op, if op.kind == RuleOpKind::Create { format!("made-{}", op.rule) } else { op.id.clone() }, "done"))
         .collect();
     let merged = apply_rule_changes(s, &answered(account, outcomes)).unwrap();
     json!({"messages": merged.messages, "done": merged.added + merged.updated + merged.removed})
+}
+
+/// What a host says of `op`: `result`, with the rule as it went given back, as
+/// `mailcraft-net` gives it.
+fn told(op: &RuleOp, id: String, result: &str) -> RuleOutcome {
+    serde_json::from_value(json!({
+        "kind": op.kind, "rule": op.rule, "id": id, "result": result,
+        // As mailcraft-net says it: a change's switch and place as it sent them; a creation's as
+        // the rule it made has them.
+        "enabled": if op.kind == RuleOpKind::Create { op.body.as_ref().map(|b| b.enabled) } else { op.enabled },
+        "sequence": if op.kind == RuleOpKind::Create { op.body.as_ref().map(|b| b.sequence) } else { op.sequence },
+        "status": 200, "body": op.body, "parts": op.parts,
+    }))
+    .unwrap()
 }
 
 fn arriving(s: &mut Session, account: Id, from: &str, subject: &str) -> Id {
@@ -1236,6 +1241,39 @@ fn the_owner_says_whether_a_new_rule_is_kept_on_the_server_and_is_told_why_it_ca
     );
     assert_eq!(super::rules::server_cannot_draft(&s, &json!({"account": 9_999})), None);
     assert_eq!(super::rules::server_cannot_draft(&s, &json!("junk")), None);
+}
+
+#[test]
+fn account_edit_accepts_goa_list_markers_without_changing_the_link() {
+    let (mut s, direct, _, _) = session();
+    let linked = run(
+        &mut s,
+        "account.add",
+        json!({
+            "email": "linked@example.org", "kind": "imap",
+        "incoming": {"host": "imap.example.org", "security": "tls"},
+        "outgoing": {"host": "smtp.example.org", "security": "tls"},
+        "goa": {"id": "linked", "provider": "imap_smtp"}
+        }),
+    )["id"]
+        .as_u64()
+        .unwrap();
+    assert!(s.run("account.edit", &json!({"id": direct, "auth": "goa"})).is_err());
+    for auth in ["goa", "GOA", " GoA "] {
+        run(&mut s, "account.edit", json!({"id": linked, "auth": auth, "displayName": "Linked sender"}));
+    }
+    assert_eq!(s.mailbox.account(linked).unwrap().display_name, "Linked sender");
+    assert!(s.run("account.edit", &json!({"id": linked, "auth": "password"})).is_err());
+    assert!(s.run("account.edit", &json!({"id": linked, "auth": "goa", "clientId": "other"})).is_err());
+    for id in [direct, linked] {
+        let before = s.mailbox.account(id).unwrap().clone();
+        run(&mut s, "account.edit", json!({"id": id, "goa": null, "displayName": "Mail owner"}));
+        let after = s.mailbox.account(id).unwrap();
+        assert_eq!(after.display_name, "Mail owner");
+        assert_eq!(after.oauth, before.oauth);
+        assert_eq!(after.goa, before.goa);
+        assert!(s.run("account.edit", &json!({"id": id, "goa": {"id": "other", "provider": "ms_graph"}})).is_err());
+    }
 }
 
 #[test]
@@ -2858,4 +2896,252 @@ fn a_junk_change_asked_as_a_send_needs_settings_too() {
     assert!(matches!(check(&s, "junk.remove", &params, &[]), Verdict::Ask(Class::Send, _)));
     assert!(matches!(check(&s, "junk.remove", &params, &[Class::Send]), Verdict::Ask(Class::Settings, _)));
     assert_eq!(check(&s, "junk.remove", &params, &[Class::Send, Class::Settings]), Verdict::Run);
+}
+
+#[test]
+fn a_rules_edit_made_here_survives_a_download_and_goes_up_and_the_rest_is_the_servers() {
+    let (mut s, account, _, _) = session();
+    merge_rules(&mut s.mailbox, &download(account, vec![remote("r1", "Invoices", 1)])).unwrap();
+    let id = s.mailbox.rules.iter().find(|r| r.name == "Invoices").unwrap().id;
+    run(&mut s, "rules.edit", json!({"id": id, "name": "Bills", "stop": true}));
+    // The server still has the old rule, and has changed the conditions meanwhile.
+    let mut there = remote("r1", "Invoices", 1);
+    there.conditions = vec![Condition::HasAttachment];
+    merge_rules(&mut s.mailbox, &download(account, vec![there])).unwrap();
+    let r = rule(&s, id);
+    assert_eq!((r.name.as_str(), r.stop, r.conditions.as_slice()), ("Bills", true, [Condition::HasAttachment].as_slice()));
+    assert!(r.changed_here(), "the name and the stop wait to go up");
+}
+
+// #1177 review. Invariant: what counts as on the server is what went there and was taken (or what
+// a download said); a change made here after it went stays to be sent, and a refusal puts back
+// only what went.
+
+/// A rule the server has, made here and taken there whole ("made-<id>"), its baseline set.
+fn taken_rule(s: &mut Session, account: Id) -> Id {
+    let id = add(s, account, "A", json!([{"type": "subjectContains", "value": "x"}]), json!([{"type": "markRead"}]));
+    all_taken(s, account);
+    assert!(rule(s, id).on_server() && !rule(s, id).changed_here(), "{:?}", rule(s, id));
+    id
+}
+
+fn op_for(s: &Session, account: Id, id: Id) -> RuleOp {
+    let upload = rule_upload(&s.mailbox, account).unwrap();
+    upload.ops.into_iter().find(|op| op.rule == id).unwrap_or_else(|| panic!("nothing to send for {id}"))
+}
+
+#[test]
+fn a_rule_made_there_counts_as_made_as_it_went_not_as_it_is_now() {
+    let (mut s, account, _, _) = session();
+    let id = add(&mut s, account, "B", json!([{"type": "subjectContains", "value": "x"}]), json!([{"type": "markRead"}]));
+    let went = op_for(&s, account, id);
+    assert_eq!(went.kind, RuleOpKind::Create);
+    run(&mut s, "rules.edit", json!({"id": id, "name": "C"}));
+    apply_rule_changes(&mut s, &answered(account, vec![told(&went, "made-1".into(), "done")])).unwrap();
+    let r = rule(&s, id);
+    assert_eq!((r.name.as_str(), r.server.as_ref().unwrap().synced_name.as_str()), ("C", "B"));
+    assert!(r.changed_here());
+    assert_eq!(op_for(&s, account, id).body.unwrap().name, "C");
+}
+
+#[test]
+fn a_change_taken_there_counts_as_sent_as_it_went_and_a_later_one_still_goes() {
+    let (mut s, account, _, _) = session();
+    let id = taken_rule(&mut s, account);
+    run(&mut s, "rules.edit", json!({"id": id, "name": "B"}));
+    let went = op_for(&s, account, id);
+    run(&mut s, "rules.edit", json!({"id": id, "name": "C"}));
+    apply_rule_changes(&mut s, &answered(account, vec![told(&went, went.id.clone(), "done")])).unwrap();
+    let r = rule(&s, id);
+    assert_eq!((r.name.as_str(), r.server.as_ref().unwrap().synced_name.as_str()), ("C", "B"));
+    assert_eq!(op_for(&s, account, id).body.unwrap().name, "C");
+    // Taken with nothing said of what went: nothing of it counts as sent.
+    let went = op_for(&s, account, id);
+    let mut bare = serde_json::to_value(told(&went, went.id.clone(), "done")).unwrap();
+    bare.as_object_mut().unwrap().remove("body");
+    let bare: RuleOutcome = serde_json::from_value(bare).unwrap();
+    apply_rule_changes(&mut s, &answered(account, vec![bare])).unwrap();
+    assert!(rule(&s, id).changed_here());
+}
+
+#[test]
+fn a_refusal_puts_back_what_went_and_keeps_a_change_made_since() {
+    let (mut s, account, _, _) = session();
+    let id = taken_rule(&mut s, account);
+    run(&mut s, "rules.edit", json!({"id": id, "name": "B"}));
+    let went = op_for(&s, account, id);
+    run(&mut s, "rules.edit", json!({"id": id, "name": "C"}));
+    apply_rule_changes(&mut s, &answered(account, vec![told(&went, went.id.clone(), "refused")])).unwrap();
+    assert_eq!(rule(&s, id).name, "C", "the change made since wasn't refused");
+    assert!(rule(&s, id).changed_here());
+    // With nothing changed since, the refused change is put back.
+    let went = op_for(&s, account, id);
+    apply_rule_changes(&mut s, &answered(account, vec![told(&went, went.id.clone(), "refused")])).unwrap();
+    assert_eq!(rule(&s, id).name, "A");
+    assert!(!rule(&s, id).changed_here());
+}
+
+#[test]
+fn exceptions_edited_here_go_to_the_server_and_a_download_keeps_them() {
+    let (mut s, account, _, _) = session();
+    let id = taken_rule(&mut s, account);
+    run(&mut s, "rules.edit", json!({"id": id, "exceptions": [{"type": "subjectContains", "value": "re"}]}));
+    assert!(rule(&s, id).changed_here());
+    let went = op_for(&s, account, id);
+    assert_eq!(went.body.as_ref().unwrap().exceptions.len(), 1);
+    // A download before it went keeps it.
+    let there = RemoteRule { id: went.id.clone(), name: "A".into(), sequence: rule(&s, id).server.as_ref().unwrap().sequence, ..remote("", "A", 0) };
+    let there = RemoteRule { conditions: vec![Condition::SubjectContains(vec!["x".into()])], ..there };
+    merge_rules(&mut s.mailbox, &download(account, vec![there])).unwrap();
+    assert_eq!(rule(&s, id).exceptions.len(), 1);
+    apply_rule_changes(&mut s, &answered(account, vec![told(&went, went.id.clone(), "done")])).unwrap();
+    assert!(!rule(&s, id).changed_here());
+}
+
+/// #1177 second review: a switch, a move, or a mailbox from before the server's parts were kept,
+/// sends no part of the rule; an edit sends the parts it changed alone. What was changed in
+/// Outlook on the web and not read yet stays as it is there.
+#[test]
+fn a_change_sends_the_parts_changed_here_and_no_others() {
+    let (mut s, account, _, _) = session();
+    let id = taken_rule(&mut s, account);
+    run(&mut s, "rules.enable", json!({"id": id, "value": false}));
+    let op = op_for(&s, account, id);
+    assert!(op.body.is_none(), "a switch alone: {op:?}");
+    run(&mut s, "rules.enable", json!({"id": id, "value": true}));
+    run(&mut s, "rules.edit", json!({"id": id, "name": "B"}));
+    let op = serde_json::to_value(op_for(&s, account, id)).unwrap();
+    assert_eq!(op["parts"], json!(["name"]));
+    // Saved before the server's parts were kept: switched, it sends the switch alone.
+    let r = s.mailbox.rules.iter_mut().find(|r| r.id == id).unwrap();
+    let server = r.server.as_mut().unwrap();
+    (server.synced_name, server.synced_conditions, server.synced_actions) = (String::new(), Vec::new(), Vec::new());
+    r.enabled = !server.synced_enabled;
+    let op = op_for(&s, account, id);
+    assert!(op.body.is_none(), "{op:?}");
+}
+
+/// #1177 third review: the parts that went advance alone, and a refusal puts back those alone.
+#[test]
+fn a_change_of_some_parts_advances_and_puts_back_those_parts_alone() {
+    let (mut s, account, _, _) = session();
+    let id = taken_rule(&mut s, account);
+    run(&mut s, "rules.edit", json!({"id": id, "name": "B"}));
+    let went = op_for(&s, account, id);
+    run(&mut s, "rules.edit", json!({"id": id, "conditions": [{"type": "subjectContains", "value": "y"}]}));
+    apply_rule_changes(&mut s, &answered(account, vec![told(&went, went.id.clone(), "done")])).unwrap();
+    let server = rule(&s, id).server.clone().unwrap();
+    assert_eq!(server.synced_name, "B");
+    assert_eq!(server.synced_conditions, vec![Condition::SubjectContains(vec!["x".into()])], "the conditions didn't go");
+    let next = serde_json::to_value(op_for(&s, account, id)).unwrap();
+    assert_eq!(next["parts"], json!(["conditions"]));
+    // Refused, the conditions are put back; a rename made since stays to go.
+    let went = op_for(&s, account, id);
+    run(&mut s, "rules.edit", json!({"id": id, "name": "C"}));
+    apply_rule_changes(&mut s, &answered(account, vec![told(&went, went.id.clone(), "refused")])).unwrap();
+    let r = rule(&s, id);
+    assert_eq!((r.name.as_str(), &r.conditions), ("C", &vec![Condition::SubjectContains(vec!["x".into()])]));
+    assert_eq!(serde_json::to_value(op_for(&s, account, id)).unwrap()["parts"], json!(["name"]));
+}
+
+/// #1177 third review: a rename in capitals alone is a change too.
+#[test]
+fn a_rename_in_capitals_alone_goes_to_the_server() {
+    let (mut s, account, _, _) = session();
+    let id = taken_rule(&mut s, account);
+    run(&mut s, "rules.edit", json!({"id": id, "name": "a"}));
+    assert!(rule(&s, id).changed_here());
+    assert_eq!(serde_json::to_value(op_for(&s, account, id)).unwrap()["parts"], json!(["name"]));
+    // A download before it goes keeps it waiting (the server still says "A").
+    let there = RemoteRule {
+        id: rule(&s, id).server.as_ref().unwrap().id.clone(),
+        sequence: rule(&s, id).server.as_ref().unwrap().sequence,
+        conditions: vec![Condition::SubjectContains(vec!["x".into()])],
+        ..remote("", "A", 0)
+    };
+    merge_rules(&mut s.mailbox, &download(account, vec![there.clone()])).unwrap();
+    assert_eq!(rule(&s, id).name, "a");
+    assert_eq!(serde_json::to_value(op_for(&s, account, id)).unwrap()["parts"], json!(["name"]));
+    // Renamed in capitals there, with nothing waiting here, it is the server's.
+    let went = op_for(&s, account, id);
+    apply_rule_changes(&mut s, &answered(account, vec![told(&went, went.id.clone(), "done")])).unwrap();
+    merge_rules(&mut s.mailbox, &download(account, vec![RemoteRule { name: "AA".into(), ..there }])).unwrap();
+    assert_eq!(rule(&s, id).name, "AA");
+    assert!(!rule(&s, id).changed_here());
+}
+
+/// #1177 third review: a rule that gained a part MailCraft doesn't know (in Outlook on the web)
+/// while it was renamed here is the server's: the rename can't go, is let go of and said, and
+/// nothing is left waiting that could never be sent.
+#[test]
+fn a_change_here_to_a_rule_that_gained_an_unknown_part_there_is_let_go_of_and_said() {
+    let (mut s, account, _, _) = session();
+    let id = taken_rule(&mut s, account);
+    run(&mut s, "rules.edit", json!({"id": id, "name": "Mine"}));
+    let server_id = rule(&s, id).server.as_ref().unwrap().id.clone();
+    let sequence = rule(&s, id).server.as_ref().unwrap().sequence;
+    let there = RemoteRule {
+        id: server_id,
+        name: "A".into(),
+        sequence,
+        enabled: true,
+        conditions: vec![Condition::SubjectContains(vec!["x".into()])],
+        actions: vec![Action::MarkRead],
+        unknown: vec!["forwardTo".into()],
+        ..Default::default()
+    };
+    let merged = merge_rules(&mut s.mailbox, &download(account, vec![there])).unwrap();
+    assert_eq!(rule(&s, id).name, "A");
+    assert!(merged.messages.iter().any(|m| m.contains("\"Mine\"") && m.contains("let go of")), "{:?}", merged.messages);
+    assert!(!rule(&s, id).changed_here());
+    assert!(rule_upload(&s.mailbox, account).unwrap().ops.is_empty());
+}
+
+#[test]
+fn account_add_links_only_password_based_imap_smtp_accounts_over_tls() {
+    let (mut s, _, _, _) = session();
+    let add = |provider: &str, incoming: &str, outgoing: &str| {
+        json!({
+            "email": "linked@example.org", "kind": "imap",
+            "incoming": {"host": "imap.example.org", "security": incoming},
+            "outgoing": {"host": "smtp.example.org", "security": outgoing},
+            "goa": {"id": "linked", "provider": provider}
+        })
+    };
+    // Sign-ins GNOME keeps as tokens, or servers that aren't IMAP and SMTP, could never be kept in step.
+    for provider in ["google", "windows_live", "ms_graph", "exchange", "owncloud", "unknown"] {
+        assert!(s.run("account.add", &add(provider, "tls", "tls")).is_err(), "{provider}");
+    }
+    // Nor is a password sent without encryption.
+    for (incoming, outgoing) in [("none", "tls"), ("tls", "none"), ("none", "none")] {
+        assert!(s.run("account.add", &add("imap_smtp", incoming, outgoing)).is_err(), "{incoming} {outgoing}");
+    }
+    let before = s.mailbox.accounts.len();
+    run(&mut s, "account.add", add("imap_smtp", "starttls", "tls"));
+    assert_eq!(s.mailbox.accounts.len(), before + 1);
+}
+
+#[test]
+fn a_move_whose_folder_the_server_cant_be_told_of_isnt_taken_off_the_servers_rule() {
+    let (mut s, account, _, news) = session();
+    let mut moves = remote("r3", "To news", 3);
+    moves.move_to = "news".into();
+    merge_rules(&mut s.mailbox, &download(account, vec![moves])).unwrap();
+    let id = s.mailbox.rules.iter().find(|r| r.name == "To news").unwrap().id;
+    assert_eq!(rule(&s, id).actions, [Action::MoveTo(news), Action::MarkRead]);
+    // (#2430) The folder no longer has the server's id: what the rule moves mail to can't be said.
+    s.mailbox.folder_mut(news).unwrap().server = None;
+    let edit = json!({"id": id, "actions": [{"type": "moveTo", "value": news}, {"type": "markRead"}, {"type": "delete"}]});
+    assert!(s.run("rules.edit", &edit).is_err(), "an edit of the actions would send them without the move");
+    assert_eq!(rule(&s, id).actions, [Action::MoveTo(news), Action::MarkRead]);
+    // Changed all the same (the stop flag goes with the actions): the actions don't go, the name does.
+    let r = s.mailbox.rules.iter_mut().find(|r| r.id == id).unwrap();
+    r.stop = true;
+    r.name = "To the news".into();
+    let upload = rule_upload(&s.mailbox, account).unwrap();
+    assert_eq!(upload.ops.len(), 1);
+    assert_eq!(upload.ops[0].parts, [mailcraft_model::RulePart::Name]);
+    // Only the stop flag: nothing goes.
+    s.mailbox.rules.iter_mut().find(|r| r.id == id).unwrap().name = "To news".into();
+    assert!(rule_upload(&s.mailbox, account).unwrap().ops.is_empty());
 }

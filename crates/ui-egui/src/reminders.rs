@@ -112,13 +112,34 @@ fn lock(shared: &Mutex<Shared>) -> std::sync::MutexGuard<'_, Shared> {
     shared.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// What a reminder is known by: its event and the occurrence it is for.
-pub(crate) fn key(event: u64, occurrence: &str) -> String {
-    format!("{event}@{occurrence}")
+/// What a reminder is known by: its event and the occurrence it is for. An event a server keeps
+/// is known by its account and UID (or, without one, what the server calls it), so that a read
+/// that gives it a new id here, or a move to another calendar, does not bring a dismissed
+/// reminder back. One kept only here is known by its id: an invitation's UID is its sender's to
+/// choose, and two invitations could share one (#2432).
+pub(crate) fn key(app: &MailApp, event: u64, occurrence: &str) -> String {
+    let identity = app.session.mailbox.event(event).map_or_else(
+        || format!("id:{event}"),
+        |e| {
+            if e.origin.id.trim().is_empty() {
+                format!("id:{event}")
+            } else if !e.uid.trim().is_empty() {
+                format!("uid:{}:{}", e.origin.account, e.uid)
+            } else {
+                format!("remote:{}:{}", e.origin.account, e.origin.id)
+            }
+        },
+    );
+    format!("{identity}@{occurrence}")
 }
 
-fn key_of(r: &Reminder) -> String {
-    key(r.event, &r.start.iso())
+fn key_of(app: &MailApp, r: &Reminder) -> String {
+    key(app, r.event, &r.start.iso())
+}
+
+/// The key reminders had before they were known by their server identity.
+fn old_key(r: &Reminder) -> String {
+    format!("{}@{}", r.event, r.start.iso())
 }
 
 /// `in 10 minutes`, `now`, `25 minutes ago`, `in 2 hours`, `3 days ago`.
@@ -145,7 +166,7 @@ pub fn tick(app: &mut MailApp, ctx: &egui::Context) {
     refresh(app);
     let mut fresh = Vec::new();
     for r in &app.reminders.showing {
-        if app.reminders.announced.insert(key_of(r)) {
+        if app.reminders.announced.insert(key_of(app, r)) {
             fresh.push(r.clone());
         }
     }
@@ -166,8 +187,17 @@ fn refresh(app: &mut MailApp) {
     let now = now_ms();
     app.reminders.snoozed.retain(|_, until| *until > now);
     let due = due_reminders(&app.session, app.session.local_now());
-    app.reminders.showing =
-        due.into_iter().filter(|r| !app.ui.dismissed_reminders.contains(&key_of(r)) && !app.reminders.snoozed.contains_key(&key_of(r))).collect();
+    app.reminders.showing = due
+        .into_iter()
+        .filter(|r| {
+            let key = key_of(app, r);
+            let old = old_key(r);
+            !app.ui.dismissed_reminders.contains(&key)
+                && !app.ui.dismissed_reminders.contains(&old)
+                && !app.reminders.snoozed.contains_key(&key)
+                && !app.reminders.snoozed.contains_key(&old)
+        })
+        .collect();
     app.reminders.mail = mail_rows(app);
 }
 
@@ -207,8 +237,8 @@ fn anything(app: &MailApp) -> bool {
 /// Dismiss one reminder (`event` and `occurrence`), or all that are showing.
 pub fn dismiss(app: &mut MailApp, one: Option<(u64, &str)>) -> usize {
     let keys: Vec<String> = match one {
-        Some((event, occurrence)) => vec![key(event, occurrence)],
-        None => app.reminders.showing.iter().map(key_of).collect(),
+        Some((event, occurrence)) => vec![key(app, event, occurrence)],
+        None => app.reminders.showing.iter().map(|r| key_of(app, r)).collect(),
     };
     let mut n = keys.len();
     for k in keys {
@@ -239,8 +269,8 @@ pub fn dismiss(app: &mut MailApp, one: Option<(u64, &str)>) -> usize {
 pub fn snooze(app: &mut MailApp, one: Option<(u64, &str)>, minutes: u64) -> usize {
     let until = now_ms() + minutes.clamp(1, 10_080) as f64 * 60_000.0;
     let keys: Vec<String> = match one {
-        Some((event, occurrence)) => vec![key(event, occurrence)],
-        None => app.reminders.showing.iter().map(key_of).collect(),
+        Some((event, occurrence)) => vec![key(app, event, occurrence)],
+        None => app.reminders.showing.iter().map(|r| key_of(app, r)).collect(),
     };
     let mut n = keys.len();
     for k in keys {
@@ -473,10 +503,14 @@ fn paint(ui: &mut egui::Ui, class: egui::ViewportClass, shared: &Mutex<Shared>) 
                 // Dismiss is as wide as its word needs in the interface language (64 at least).
                 let font = egui::TextStyle::Button.resolve(ui.style());
                 let wide = ui.fonts_mut(|f| f.layout_no_wrap(tl!("Dismiss").to_string(), font, t.text).size().x + 16.0).max(64.0);
+                // How soon or how long ago, measured in the interface language: the title stops
+                // short of it, whatever the window's width.
+                let soon = when(r.minutes);
+                let soon_wide = ui.fonts_mut(|f| f.layout_no_wrap(soon.clone(), regular(11.5), t.text).size().x);
                 crate::theme::paint_clipped(
                     ui.painter(),
                     egui::pos2(rect.min.x + 34.0, rect.min.y + 15.0),
-                    rect.width() - wide - 66.0 - aside,
+                    title_room(rect.width(), wide, aside, soon_wide),
                     name,
                     semibold(12.5),
                     t.text,
@@ -493,7 +527,7 @@ fn paint(ui: &mut egui::Ui, class: egui::ViewportClass, shared: &Mutex<Shared>) 
                 );
                 let color = if r.minutes <= 0 { t.red } else { t.text_dim };
                 let said = egui::pos2(rect.max.x - wide - 14.0 - aside, rect.min.y + 15.0);
-                ui.painter().text(said, Align2::RIGHT_CENTER, when(r.minutes), regular(11.5), color);
+                ui.painter().text(said, Align2::RIGHT_CENTER, soon, regular(11.5), color);
                 let button = egui::Rect::from_min_size(egui::pos2(rect.max.x - wide - 6.0, rect.center().y - 12.0), vec2(wide, 24.0));
                 // The link is shown where it leads, and followed only on the click.
                 let mut pressed = false;
@@ -545,6 +579,14 @@ fn paint(ui: &mut egui::Ui, class: egui::ViewportClass, shared: &Mutex<Shared>) 
     }
 }
 
+/// How wide a reminder's title is drawn in a row `row` wide: what is left of the row after the
+/// bell before it, Dismiss (`dismiss` wide) and Join (`aside`, 0 without one) after it, and how
+/// soon or how long ago (`said` wide), with a gap of 8, so the title stops short of that text
+/// instead of running under it in a narrow window.
+pub(crate) fn title_room(row: f32, dismiss: f32, aside: f32, said: f32) -> f32 {
+    (row - dismiss - 66.0 - aside - said - 8.0).max(20.0)
+}
+
 /// A message's follow-up reminder (#948): a flag, its subject and who it is about, and Dismiss.
 /// A double click opens the message. The subject is message text, drawn as text and clipped.
 fn paint_mail_row(
@@ -568,8 +610,8 @@ fn paint_mail_row(
     let ago = when(-row.minutes);
     let ago_wide = ui.fonts_mut(|f| f.layout_no_wrap(ago.clone(), regular(11.5), t.text).size().x);
     let room = rect.width() - wide - 66.0;
-    let title_room = (room - ago_wide - 8.0).max(20.0);
-    crate::theme::paint_clipped(ui.painter(), egui::pos2(rect.min.x + 34.0, rect.min.y + 15.0), title_room, name, semibold(12.5), t.text);
+    let title = title_room(rect.width(), wide, 0.0, ago_wide);
+    crate::theme::paint_clipped(ui.painter(), egui::pos2(rect.min.x + 34.0, rect.min.y + 15.0), title, name, semibold(12.5), t.text);
     let when_text = crate::dates::medium_time(row.local, twelve);
     let what = if row.no_reply { tl!("No reply yet") } else { tl!("Follow up") };
     let detail = if row.who.is_empty() { format!("{what} · {when_text}") } else { format!("{what} · {} · {when_text}", row.who) };

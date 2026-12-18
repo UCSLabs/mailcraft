@@ -380,3 +380,23 @@ fn a_version_6_key_without_a_direct_key_signature_is_no_key() {
     key.details.direct_signatures.clear();
     assert!(PublicKey::parse(&key.to_bytes().unwrap()).unwrap_or_default().is_empty());
 }
+
+/// CodeRabbit on #2236: a copy taken in for its revocations alone keeps a User ID's revocation: the
+/// other copy's certification of the address doesn't make it the key's again.
+#[test]
+fn a_user_id_revocation_is_taken_in_with_the_revocations_alone() {
+    let alice = secret(ALICE, Make::default());
+    let t = made(&alice);
+    let plain = SignedPublicKey::from(alice.clone());
+    let mut key = plain.clone();
+    let id = key.details.users[0].id.clone();
+    let revocation = config(&alice.primary_key, SignatureType::CertRevocation, t + 10, vec![])
+        .sign_certification(&alice.primary_key, &key.primary_key, &Password::empty(), Tag::UserId, &id)
+        .unwrap();
+    key.details.users[0].signatures.push(revocation);
+    let mut ring = ring_of(&plain);
+    assert_eq!(ring.keys()[0].addresses(), ["alice@example.org".to_string()]);
+    let revoked = ring_of(&key).keys()[0].clone();
+    assert!(ring.insert_revocations(&revoked));
+    assert!(ring.keys()[0].addresses().is_empty(), "revoked");
+}

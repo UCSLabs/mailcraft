@@ -335,3 +335,135 @@ fn moves_awaiting_their_copy_are_forgotten_with_the_account_they_went_into() {
     mb.remove_account(owner).unwrap();
     assert!(mb.moved_across.is_empty());
 }
+
+/// #2276: an online archive has no rules of its own, so its owner's are its rules. Run Rules Now
+/// over the archive's mail runs them, and so does a rule just made, run over it at once; mail
+/// coming into the archive is old mail, and no rule files it as it comes.
+#[test]
+fn the_owners_rules_run_over_the_archives_mail_only_when_the_owner_runs_them() {
+    let (mut mb, owner) = mailbox();
+    let archive = mb.add_archive(owner).unwrap();
+    let folder = archived(&mut mb, archive);
+    let id = mb.messages_in(folder).next().map(|m| m.id).unwrap();
+    let rule = mb.alloc_id();
+    let read = Rule {
+        id: rule,
+        name: "Read".into(),
+        enabled: true,
+        conditions: vec![Condition::SubjectContains(vec!["Budget".into()])],
+        actions: vec![Action::MarkRead],
+        account: owner,
+        ..Default::default()
+    };
+    mb.rules.push(read);
+    let clock = RuleClock { now: 0, zone: crate::time::Zone::fixed(0).unwrap(), due_hour: 17 };
+    assert_eq!(mb.rules_owner(archive), owner);
+    assert_eq!(mb.rules_owner(owner), owner);
+    for found in [true, false] {
+        let ran = if found { mb.apply_rules_found(id, &clock) } else { mb.apply_rules(id, &clock) };
+        assert!(ran.is_empty() && !mb.message(id).unwrap().read, "mail coming into the archive is left alone");
+    }
+    assert!(mb.run_rule(id, rule, &clock), "a rule just made runs over the archive's mail");
+    mb.message_mut(id).unwrap().read = false;
+    assert_eq!(mb.run_rules(id, true, &clock), ["Read"], "Run Rules Now runs the owner's rules");
+    assert!(mb.message(id).unwrap().read);
+}
+
+/// #2276: a rule an older MailCraft made for an online archive was in no list the Rules window
+/// shows and ran on no new mail: opened again, it is its owner's. One of the archive whose owner
+/// is gone goes with the archive, as an account's rules go with it.
+#[test]
+fn a_rule_made_for_the_archive_is_its_owners_once_the_mailbox_is_opened() {
+    let (mut mb, owner) = mailbox();
+    let archive = mb.add_archive(owner).unwrap();
+    let other = exchange(&mut mb, "grace@corp.example.org");
+    let orphan = mb.add_archive(other).unwrap();
+    let id = mb.alloc_id();
+    mb.rules.push(Rule {
+        id,
+        name: "Old".into(),
+        enabled: true,
+        conditions: vec![Condition::HasAttachment],
+        actions: vec![Action::MarkRead],
+        account: archive,
+        ..Default::default()
+    });
+    let lost = mb.alloc_id();
+    mb.rules.push(Rule {
+        id: lost,
+        name: "Lost".into(),
+        enabled: true,
+        conditions: vec![Condition::HasAttachment],
+        actions: vec![Action::MarkRead],
+        account: orphan,
+        ..Default::default()
+    });
+    // (A file may say the owner is gone.)
+    mb.account_mut(orphan).unwrap().archive_of = Some(other + 1_000);
+    let fixed = mb.repair();
+    assert!(fixed.iter().any(|f| f.contains("rules made for an online archive")), "{fixed:?}");
+    assert_eq!(mb.rules.iter().map(|r| (r.id, r.account)).collect::<Vec<_>>(), [(id, owner)]);
+    assert!(mb.rules_in_order(owner).iter().any(|i| mb.rules[*i].id == id), "it runs on the owner's new mail");
+    assert!(mb.repair().iter().all(|f| !f.contains("rules")), "once");
+}
+
+/// #2276, CodeRabbit on #2308: the owner's rule that looks for words in the header runs over the
+/// archive's mail too (Run Rules Now), so the archive's mail keeps its header as it came, as it
+/// did when the rule was the archive's. Another account's doesn't.
+#[test]
+fn the_owners_header_rule_keeps_the_archives_headers_as_they_came() {
+    let (mut mb, owner) = mailbox();
+    let archive = mb.add_archive(owner).unwrap();
+    let other = exchange(&mut mb, "grace@corp.example.org");
+    let folder = mb.add_folder(archive, None, "2019").unwrap();
+    let rule = mb.alloc_id();
+    mb.rules.push(Rule {
+        id: rule,
+        name: "Lists".into(),
+        enabled: true,
+        conditions: vec![Condition::HeaderContains(vec!["List-Id".into()])],
+        actions: vec![Action::MarkRead],
+        account: owner,
+        ..Default::default()
+    });
+    assert!(mb.keeps_header_as_it_came(owner) && mb.keeps_header_as_it_came(archive));
+    assert!(!mb.keeps_header_as_it_came(other));
+    let lines = "List-Id: <budget.corp.example.org>\n";
+    let id = mb.add_message(Message { folder, subject: "Budget 2019".into(), read_header: lines.into(), ..Default::default() }).unwrap();
+    assert_eq!(mb.message(id).unwrap().read_header, lines);
+    let clock = RuleClock { now: 0, zone: crate::time::Zone::fixed(0).unwrap(), due_hour: 17 };
+    assert_eq!(mb.run_rules(id, true, &clock), ["Lists"], "Run Rules Now finds the word in the header");
+}
+
+/// CodeRabbit on #2308: a file may number an account 0, which a rule's account 0 means every
+/// account by. Opened, no rule of the archive's becomes every account's, and no rule of every
+/// account's becomes one account's.
+#[test]
+fn an_account_a_file_numbers_0_gives_no_rule_away() {
+    let rule = |id, account| Rule {
+        id,
+        name: "Old".into(),
+        enabled: true,
+        conditions: vec![Condition::HasAttachment],
+        actions: vec![Action::MarkRead],
+        account,
+        ..Default::default()
+    };
+    // The owner numbered 0.
+    let (mut mb, owner) = mailbox();
+    let archive = mb.add_archive(owner).unwrap();
+    let id = mb.alloc_id();
+    mb.rules.push(rule(id, archive));
+    mb.account_mut(archive).unwrap().archive_of = Some(0);
+    mb.account_mut(owner).unwrap().id = 0;
+    mb.repair();
+    assert!(mb.rules.iter().all(|r| r.account != 0), "{:?}", mb.rules.iter().map(|r| r.account).collect::<Vec<_>>());
+    // The archive numbered 0.
+    let (mut mb, owner) = mailbox();
+    let archive = mb.add_archive(owner).unwrap();
+    let id = mb.alloc_id();
+    mb.rules.push(rule(id, 0));
+    mb.account_mut(archive).unwrap().id = 0;
+    mb.repair();
+    assert_eq!(mb.rules.iter().map(|r| r.account).collect::<Vec<_>>(), [0], "every account's still");
+}

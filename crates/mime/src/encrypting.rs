@@ -69,8 +69,10 @@ pub fn entity_to_encrypt(message: &Message) -> Vec<u8> {
         let (fields_read, _) = crate::header::split(&out, true);
         let binary = fields_read.get("content-transfer-encoding").is_some_and(|e| e.trim().eq_ignore_ascii_case("binary"));
         out.extend_from_slice(b"\r\n");
+        // (The empty line after the fields stays, even when the body is empty: #2222.)
+        let separated = out.len();
         out.extend_from_slice(&body);
-        while !binary && out.ends_with(b"\r\n\r\n") {
+        while !binary && out.len() > separated && out.ends_with(b"\r\n\r\n") {
             out.truncate(out.len().saturating_sub(2));
         }
         return out;

@@ -28,6 +28,7 @@ class LanguagesTest {
         assertEquals("pt-PT", coreLanguage("pt-PT-u-ca-gregory"))
         assertEquals("pt-PT", coreLanguage("pt-Latn-PT"))
         assertEquals("pt-BR", coreLanguage("pt-BR-x-pt"))
+        assertEquals("tr", coreLanguage("tr-TR"))
         assertEquals("en", coreLanguage("ja"))
         assertEquals("en", coreLanguage(""))
         assertEquals("en", coreLanguage(null))

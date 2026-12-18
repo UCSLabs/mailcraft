@@ -45,9 +45,13 @@ mod polish_tests;
 #[cfg(test)]
 mod portuguese_tests;
 #[cfg(test)]
+mod rtl_tests;
+#[cfg(test)]
 mod said_tests;
 #[cfg(test)]
 mod slovenian_tests;
+#[cfg(test)]
+mod turkish_tests;
 
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
@@ -87,6 +91,7 @@ pub enum Lang {
     PortugueseBrazil,
     /// European Portuguese, as spoken in Portugal (`pt_PT`).
     PortuguesePortugal,
+    Turkish,
     /// Accented look-alikes of the English text, for finding text that skips translation. Set by
     /// command only; never offered.
     Pseudo,
@@ -94,7 +99,7 @@ pub enum Lang {
 
 impl Lang {
     /// Every language there is a name for (whether or not it has a catalogue yet).
-    pub const ALL: [Lang; 18] = [
+    pub const ALL: [Lang; 19] = [
         Lang::English,
         Lang::French,
         Lang::German,
@@ -112,8 +117,14 @@ impl Lang {
         Lang::Hebrew,
         Lang::PortugueseBrazil,
         Lang::PortuguesePortugal,
+        Lang::Turkish,
         Lang::Pseudo,
     ];
+
+    /// Whether it is written from right to left (Hebrew only for now). Every layout that mirrors asks this.
+    pub fn is_rtl(self) -> bool {
+        matches!(self, Lang::Hebrew)
+    }
 
     /// Its code: `en`, `fr`, `pseudo` (the settings' and the commands' value; the `.po` file's name).
     pub fn code(self) -> &'static str {
@@ -135,6 +146,7 @@ impl Lang {
             Lang::Hebrew => "he",
             Lang::PortugueseBrazil => "pt_BR",
             Lang::PortuguesePortugal => "pt_PT",
+            Lang::Turkish => "tr",
             Lang::Pseudo => "pseudo",
         }
     }
@@ -186,6 +198,7 @@ impl Lang {
             } else {
                 Lang::PortugueseBrazil
             }),
+            "tr" => Some(Lang::Turkish),
             _ => None,
         }
     }
@@ -210,6 +223,7 @@ impl Lang {
             Lang::Hebrew => "עברית",
             Lang::PortugueseBrazil => "Português do Brasil",
             Lang::PortuguesePortugal => "Português europeu",
+            Lang::Turkish => "Türkçe",
             Lang::Pseudo => "Pseudo",
         }
     }
@@ -234,6 +248,7 @@ impl Lang {
                 | Lang::Hebrew
                 | Lang::PortugueseBrazil
                 | Lang::PortuguesePortugal
+                | Lang::Turkish
         )
     }
 
@@ -542,6 +557,7 @@ mod tests {
         }
         expected.push("Português do Brasil (pré-visualização)");
         expected.push("Português europeu (pré-visualização)");
+        expected.push("Türkçe (önizleme)");
         assert_eq!(names, expected);
         assert_eq!(Lang::from_pref("auto", Some("de_AT.UTF-8")), Lang::German);
         assert_eq!(Lang::from_pref("auto", Some("es-MX")), Lang::Spanish);
@@ -568,6 +584,8 @@ mod tests {
         assert_eq!(Lang::from_pref("pt_BR", None), Lang::PortugueseBrazil);
         assert_eq!(Lang::from_pref("auto", Some("pt_PT.UTF-8")), Lang::PortuguesePortugal);
         assert_eq!(Lang::from_pref("pt-PT", None), Lang::PortuguesePortugal);
+        assert_eq!(Lang::from_pref("auto", Some("tr_TR.UTF-8")), Lang::Turkish);
+        assert_eq!(Lang::from_pref("tr", None), Lang::Turkish);
     }
 
     #[test]

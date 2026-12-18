@@ -5,7 +5,7 @@
 //!
 //! A message the owner sent with Sign on carries the key it is to be signed with
 //! ([`Message::sign_with`]). Before a run sends anything (IMAP and SMTP, Microsoft Graph, an
-//! Exchange server), on the run's own thread, each such message is signed here: its signed part
+//! Exchange server; a JMAP run signs nothing yet and holds such a message), on the run's own thread, each such message is signed here: its signed part
 //! is written once ([`mailcraft_mime_model::signable`]), signed, and the `multipart/signed` body that
 //! results is kept as the bytes the message goes as ([`Message::original`]), so SMTP, the copy in
 //! Sent Items, Graph's `sendMail` and EWS's `MimeContent` all carry the same signed bytes. One
@@ -35,7 +35,7 @@ use std::time::Duration;
 
 use mailcraft_model::digital_signature::SignatureFormat;
 use mailcraft_model::signing::{SigningKey, Unsigned};
-use mailcraft_model::sync::{EwsMailResult, SendDone, SendOutcome, SendUp, SyncRequest, SyncResult};
+use mailcraft_model::sync::{EwsMailResult, SendUp, SyncRequest, SyncResult};
 use mailcraft_model::{Id, Message, Original};
 use mailcraft_ui_egui::digital_signatures::{SigningChoice, SigningHost};
 use mailcraft_ui_egui::own_keys::KeyPlace;
@@ -90,6 +90,7 @@ pub(crate) struct Host {
 }
 
 impl Host {
+    #[cfg_attr(not(any(target_os = "linux", target_os = "freebsd")), allow(dead_code))]
     pub(crate) fn pin_for(&self, token: &TokenRef) -> Option<Pin> {
         let pins = self.pins.lock().ok()?;
         pins.iter().find(|(t, _)| t == token).map(|(_, p)| Pin::new(p.expose().to_string()))
@@ -187,10 +188,10 @@ pub(crate) fn signed_run(
     });
 }
 
-/// What an Exchange run hands over first when some of its sends couldn't be signed: those held,
+/// What an Exchange run hands over first when some of its sends couldn't be signed: those to hold,
 /// with why. Never the last piece (`partial`), as for [`signed_run`]: the rest of the run follows.
-pub(crate) fn held_piece(account: Id, email: String, held: Vec<SendDone>) -> Option<EwsMailResult> {
-    (!held.is_empty()).then(|| EwsMailResult { account, email, sent: held, partial: true, ..Default::default() })
+pub(crate) fn held_piece(account: Id, email: String, unsigned: Vec<Unsigned>) -> Option<EwsMailResult> {
+    (!unsigned.is_empty()).then(|| EwsMailResult { account, email, unsigned, partial: true, ..Default::default() })
 }
 
 /// Sign the Outbox messages of an IMAP or a Graph run that are to be signed; those that can't be
@@ -204,25 +205,6 @@ pub(crate) fn sign_outbox(outbox: &mut Vec<Message>) -> Vec<Unsigned> {
 /// Once `stopped`, no more is signed ([`sign_outbox_with`]).
 pub(crate) fn sign_sends(sends: &mut Vec<SendUp>, stopped: &dyn Fn() -> bool) -> Vec<Unsigned> {
     sign_sends_with(sends, &|m| sign(&host(), m, now()), stopped)
-}
-
-/// What a run that answers each send says of one that couldn't be signed: held, with why.
-pub(crate) fn held_sends(unsigned: Vec<Unsigned>) -> Vec<SendDone> {
-    unsigned
-        .into_iter()
-        .map(|u| SendDone {
-            message: u.message,
-            outcome: SendOutcome::Held {
-                lost: false,
-                why: if u.encrypting {
-                    mailcraft_model::encrypting::held_unencrypted(&u.why)
-                } else {
-                    mailcraft_model::signing::held_unsigned(&u.why)
-                },
-            },
-            ..SendDone::default()
-        })
-        .collect()
 }
 
 /// Sign each message of `outbox` that is to be signed with `sign`; one that can't be is taken out
@@ -316,7 +298,7 @@ pub(crate) fn finish(m: &mut Message, entity: &[u8], kind: mailcraft_mime::Signa
     m.original = Original::new(body);
     if mailcraft_mime_model::signature_missing(m) {
         m.original = None;
-        return Err("the signed message is too large".into());
+        return Err("the signed message couldn't be kept to send (it may be too large)".into());
     }
     Ok(())
 }
@@ -498,14 +480,21 @@ pub(crate) fn gpg() -> Result<crate::own_keys::gnupg::Gpg, String> {
 }
 
 /// The public keys GnuPG has for `fingerprints` (`gpg --export`), at most [`MAX_EXPORT`] bytes.
-/// Each is a fingerprint in hex, checked, so nothing else reaches gpg's command line.
+/// Only [`exportable`] fingerprints reach gpg's command line.
 pub(crate) fn exported(gpg: &crate::own_keys::gnupg::Gpg, fingerprints: &[String]) -> Result<Vec<u8>, String> {
-    if fingerprints.is_empty() || fingerprints.iter().any(|f| f.is_empty() || f.len() > 64 || !f.bytes().all(|b| b.is_ascii_hexdigit())) {
+    let fingerprints = exportable(fingerprints);
+    if fingerprints.is_empty() {
         return Ok(Vec::new());
     }
     let mut args = vec!["--batch", "--no-tty", "--export-options", "export-minimal", "--export"];
-    args.extend(fingerprints.iter().map(String::as_str));
+    args.extend(fingerprints);
     crate::own_keys::gnupg::run_within(gpg.program(), &args, EXPORT_TIMEOUT, MAX_EXPORT)
+}
+
+/// The fingerprints that are one in hex, at most 64 digits: a malformed one is left out, not the
+/// rest with it (#2422).
+pub(crate) fn exportable(fingerprints: &[String]) -> Vec<&str> {
+    fingerprints.iter().map(String::as_str).filter(|f| !f.is_empty() && f.len() <= 64 && f.bytes().all(|b| b.is_ascii_hexdigit())).collect()
 }
 
 /// The fingerprints (hex) of the owner's own keys: those GnuPG has a private key for, as
@@ -523,19 +512,6 @@ pub(crate) fn agent_key(sexp: &mailcraft_assuan::Sexp) -> Option<mailcraft_openp
     let ecc = sexp.find("ecc")?;
     let curve = std::str::from_utf8(ecc.value("curve")?).ok()?;
     Some(mailcraft_openpgp::AgentKey::Ecc { curve, q: ecc.value("q")? })
-}
-
-/// The hash a key signs with: as large as its curve, SHA-256 for the rest.
-pub(crate) fn hash_for(agent: &mailcraft_openpgp::AgentKey<'_>) -> mailcraft_openpgp::HashAlgorithm {
-    use mailcraft_openpgp::HashAlgorithm as H;
-    match agent {
-        mailcraft_openpgp::AgentKey::Ecc { curve, .. } => match curve.trim_matches('"').to_ascii_lowercase().as_str() {
-            "nist p-384" | "nistp384" | "secp384r1" | "1.3.132.0.34" => H::Sha384,
-            "nist p-521" | "nistp521" | "secp521r1" | "1.3.132.0.35" => H::Sha512,
-            _ => H::Sha256,
-        },
-        mailcraft_openpgp::AgentKey::Rsa { .. } => H::Sha256,
-    }
 }
 
 /// What gpg-agent signed, as the OpenPGP packet takes it.
@@ -585,7 +561,7 @@ fn openpgp(entity: &[u8], key: &SigningKey, now: i64) -> Result<(String, &'stati
         if let Some(at) = candidates.iter().position(|c| c.matches(&found))
             && best.as_ref().is_none_or(|(b, _, _)| at < *b)
         {
-            best = Some((at, info.keygrip, hash_for(&found)));
+            best = Some((at, info.keygrip, found.hash()));
         }
     }
     let (at, keygrip, hash) = best.ok_or("gpg-agent doesn't hold the OpenPGP key's private key (insert its smartcard?)")?;

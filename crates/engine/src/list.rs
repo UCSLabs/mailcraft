@@ -45,6 +45,16 @@ pub struct Row {
     /// For a conversation's row: it is open, and its messages are listed under it.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub open: bool,
+    /// For a group the owner collapsed (#929): this row stands for the whole group, shown as its
+    /// heading alone, and this is how many rows of the list it stands for, as [`listed`] counts
+    /// them, so that the list's count doesn't change when a group collapses. `members` are all of
+    /// the group's messages, so that the heading can say how many and the list can tell what the
+    /// group hides; a conversation's messages in other folders are its row's `others` and are
+    /// counted no more here than they are in the list. The row itself is the switch that expands the group again and stands for no
+    /// message, its own included: no command acts on it ([`Session::acting_on`]), and nothing
+    /// the group hides stays selected ([`Session::drop_folded_selection`]).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub folded: Option<usize>,
 }
 
 impl Row {
@@ -60,6 +70,7 @@ impl Row {
             copy,
             under: None,
             open: false,
+            folded: None,
         }
     }
 
@@ -162,25 +173,47 @@ pub fn shown_preview_within(s: &crate::Session, m: &Message, max_chars: usize, b
 /// A row's heading, compared with the last row's as it is: the words of a date's are written
 /// only for the rows a heading starts at (two date groups never have the same words).
 #[derive(PartialEq)]
+/// Pinned is the program's own group, never joined to a sender or subject that is also called
+/// "Pinned" (#1318).
 enum Heading {
     Date(DateGroup),
+    Pinned,
     Words(String),
 }
 
 impl Heading {
     fn label(&self) -> String {
         match self {
-            Heading::Date(d) => d.label().to_string(),
+            Heading::Date(d) => d.heading(),
+            Heading::Pinned => "Pinned".into(),
             Heading::Words(w) => w.clone(),
         }
     }
 }
 
+/// The heading of the group message `id` is under, as the list in view writes it, or nothing
+/// where that message is in no group (#929): arranged by subject or by size the rows after
+/// Pinned have no heading of their own, and the heading above them is another group's. This is
+/// the message's own heading; a row listed under an open conversation is shown under that
+/// conversation's instead, which is the caller's to resolve.
+pub(crate) fn heading_of(s: &Session, id: Id) -> Option<String> {
+    let m = s.mailbox.message(id)?;
+    heading(s, m, s.today()).as_ref().map(Heading::label)
+}
+
 fn heading(s: &Session, m: &Message, today: Date) -> Option<Heading> {
     match s.view.sort {
-        SortBy::Date if !m.pinned => Some(Heading::Date(DateGroup::of(s.local(when(m)).date, today, s.prefs.week_start))),
+        _ if m.pinned => Some(Heading::Pinned),
+        SortBy::Date => Some(Heading::Date(date_group(s, m, today))),
         _ => group_label(s, m).map(Heading::Words),
     }
+}
+
+/// The date group of `m` seen from `today`: with older mail by month and year when the owner
+/// chose that (#929).
+fn date_group(s: &Session, m: &Message, today: Date) -> DateGroup {
+    let day = s.local(when(m)).date;
+    if s.prefs.older_by_month { DateGroup::of_by_month(day, today, s.prefs.week_start) } else { DateGroup::of(day, today, s.prefs.week_start) }
 }
 
 fn group_label(s: &Session, m: &Message) -> Option<String> {
@@ -188,8 +221,9 @@ fn group_label(s: &Session, m: &Message) -> Option<String> {
         return Some("Pinned".into());
     }
     match s.view.sort {
-        SortBy::Date => Some(DateGroup::of(s.local(when(m)).date, s.today(), s.prefs.week_start).label().to_string()),
-        SortBy::From => Some(m.from.display().to_string()),
+        SortBy::Date => Some(date_group(s, m, s.today()).heading()),
+        // In Sent Items, Drafts and the Outbox, who the mail is to, as it is sorted.
+        SortBy::From => Some(crate::columns::person(&s.mailbox, m)),
         SortBy::Importance => Some(
             match m.importance {
                 Importance::High => "High",
@@ -200,7 +234,7 @@ fn group_label(s: &Session, m: &Message) -> Option<String> {
         ),
         // Each row of a message arranged by categories has a heading of its own (`by_category`).
         SortBy::Categories => None,
-        SortBy::Subject | SortBy::Size => None,
+        SortBy::Subject | SortBy::Size | SortBy::Attachments | SortBy::Flag => None,
     }
 }
 
@@ -239,6 +273,14 @@ pub fn category_names(categories: &[String]) -> Vec<String> {
     names.sort();
     names.dedup();
     names
+}
+
+fn flag_order(flag: FlagStatus) -> u8 {
+    match flag {
+        FlagStatus::None => 0,
+        FlagStatus::Complete => 1,
+        FlagStatus::Flagged => 2,
+    }
 }
 
 /// The rows of the list in view, for a caller that can't fill the session's own
@@ -451,7 +493,7 @@ pub(crate) fn listing(
     if matches!(s.view.sort, SortBy::Date | SortBy::Importance | SortBy::Categories) {
         sort_by_dates(&mut shown, s.view.sort, desc);
     } else {
-        sort_by_words(&mut shown, s.view.sort, desc);
+        sort_by_words(mb, &mut shown, s.view.sort, desc);
     }
 
     if s.view.sort == SortBy::Categories {
@@ -512,29 +554,91 @@ pub(crate) fn listing(
         let direct = out.len() == shown.len() && out.iter().zip(&shown).all(|(r, m)| r.id == m.id);
         let mut last: Option<Heading> = None;
         let today = s.today();
+        // Where the rows go on without a heading after a group (arranged by subject or size, the
+        // rows after Pinned): no group goes on there (#929).
+        let mut no_heading = HashSet::new();
         for (i, row) in out.iter_mut().enumerate().filter(|(_, r)| r.under.is_none()) {
             let m = if direct { shown.get(i).copied() } else { mb.message(row.id) };
             let heading = m.and_then(|m| heading(s, m, today));
             if heading != last {
                 row.group = heading.as_ref().map(Heading::label);
+                if heading.is_none() {
+                    no_heading.insert(i);
+                }
                 last = heading;
             }
+        }
+        // The groups the owner collapsed in this folder, while nothing is searched for (#929).
+        // Arranged by categories nothing folds today either way, because those headings come from
+        // `by_category` and not from `heading`, so `folded` finds none to fold; the arrangement is
+        // named here all the same, where `collapse` and `can_collapse_all` name it, so that a
+        // change to how those rows are built can't quietly start folding a list in which a message
+        // is listed under each of its categories.
+        if Query::parse(&s.view.search).is_empty() && s.view.sort != SortBy::Categories && s.prefs.collapsed_in(s.view.folder).next().is_some() {
+            out = folded(s, out, &no_heading);
         }
     }
     (out, kept_only, unfetched, unsearched)
 }
 
-/// `shown` in the order of a sort by name or size (From, Subject, Size): pinned first, ids
-/// breaking ties. A sender's or a subject's name is folded once for each message, not at each
-/// comparison.
-fn sort_by_words(shown: &mut Vec<&Message>, sort: SortBy, desc: bool) {
+/// `rows` with each group the owner collapsed in the folder in view as one row (#929): its first
+/// row, standing for every message of the group ([`Row::folded`]).
+/// `no_heading` are the rows (by their place in `rows`) where the list goes on without a heading.
+fn folded(s: &Session, rows: Vec<Row>, no_heading: &HashSet<usize>) -> Vec<Row> {
+    let mut out: Vec<Row> = Vec::with_capacity(rows.len());
+    // Whether the rows now are of a collapsed group, whose first row is the last of `out`.
+    let mut folding = false;
+    for (i, row) in rows.into_iter().enumerate() {
+        if no_heading.contains(&i) {
+            folding = false;
+        }
+        if let Some(group) = &row.group {
+            folding = s.prefs.is_collapsed(s.view.folder, group);
+            if folding {
+                // A conversation's messages under it come with it (they are its members). The
+                // rows it stands for are counted as `listed` counts them: a message's second row
+                // (under a second category) not again.
+                let listed = usize::from(row.copy == 0);
+                out.push(Row { folded: Some(listed), open: false, under: None, copy: 0, ..row });
+                continue;
+            }
+        }
+        match out.last_mut() {
+            Some(head) if folding => {
+                // (A message listed under its open conversation is one of that row's members.)
+                if row.under.is_none() {
+                    head.members.extend(row.members);
+                    head.others.extend(row.others);
+                    head.unread = head.unread.saturating_add(row.unread);
+                    if row.copy == 0 {
+                        head.folded = head.folded.map(|n| n + 1);
+                    }
+                }
+            }
+            _ => out.push(row),
+        }
+    }
+    out
+}
+
+/// `shown` in the order of a sort by name, size, files or flag (From, Subject, Size,
+/// Attachments, Flag): pinned first, ids breaking ties. What a comparison needs that costs more
+/// than reading a field (a sender's or a subject's name folded, who a sent message is to, whether
+/// a message has files) is worked out once for each message, not at each comparison.
+fn sort_by_words(mb: &mailcraft_model::Mailbox, shown: &mut Vec<&Message>, sort: SortBy, desc: bool) {
     let name = |m: &Message| match sort {
-        SortBy::From => m.from.display().to_lowercase(),
+        // In Sent Items, Drafts and the Outbox, by who the mail is to, as the rows name them.
+        SortBy::From => crate::columns::person_key(mb, m),
         SortBy::Subject => m.topic().to_lowercase(),
         _ => String::new(),
     };
-    let mut keyed: Vec<(String, &Message)> = shown.iter().map(|m| (name(m), *m)).collect();
-    keyed.sort_by(|(an, a), (bn, b)| {
+    let rank = |m: &Message| match sort {
+        SortBy::Attachments => u8::from(crate::columns::sorts_with_files(m)),
+        SortBy::Flag => flag_order(m.flag),
+        _ => 0,
+    };
+    let mut keyed: Vec<(String, u8, &Message)> = shown.iter().map(|m| (name(m), rank(m), *m)).collect();
+    keyed.sort_by(|(an, ar, a), (bn, br, b)| {
         let key = match sort {
             // Within one sender or subject, newest first when the names run A to Z.
             SortBy::From | SortBy::Subject => an.cmp(bn).then(when(b).cmp(&when(a))),
@@ -542,6 +646,7 @@ fn sort_by_words(shown: &mut Vec<&Message>, sort: SortBy, desc: bool) {
             // counts as the smallest.
             // Within one size, newest first as within one sender (#1511).
             SortBy::Size => a.list_size().cmp(&b.list_size()).then(when(b).cmp(&when(a))),
+            SortBy::Attachments | SortBy::Flag => ar.cmp(br).then(when(a).cmp(&when(b))),
             SortBy::Importance => a.importance.cmp(&b.importance).then(when(a).cmp(&when(b))),
             // Newest first; `by_category` then lists each under its categories.
             SortBy::Categories => when(b).cmp(&when(a)),
@@ -554,7 +659,7 @@ fn sort_by_words(shown: &mut Vec<&Message>, sort: SortBy, desc: bool) {
         b.pinned.cmp(&a.pinned).then(key).then(b.id.cmp(&a.id))
     });
     shown.clear();
-    shown.extend(keyed.into_iter().map(|k| k.1));
+    shown.extend(keyed.into_iter().map(|k| k.2));
 }
 
 /// `shown` in the order of a sort by date, importance or categories, as [`sort_by_words`]
@@ -709,7 +814,45 @@ pub fn position_of(rows: &[Row], id: Id, copy: u16) -> Option<usize> {
 }
 
 /// How many messages (or conversations) the list shows: one listed under several categories
-/// counts once, and the messages listed under an open conversation are its row's.
+/// counts once, and the messages listed under an open conversation are its row's. A collapsed
+/// group (#929) counts what it stands for, as it did open.
 pub fn listed(rows: &[Row]) -> usize {
-    rows.iter().filter(|r| r.copy == 0 && r.under.is_none()).count()
+    rows.iter().filter(|r| r.copy == 0 && r.under.is_none()).map(|r| r.folded.unwrap_or(1)).sum()
+}
+
+/// Items arranged by categories, as Outlook lists them: each under each of its categories, those
+/// with none first, then the categories A to Z, in the order the items come in under each. Takes
+/// each item's id, its account and its categories; gives each row's heading (an index into the
+/// names given back, `None` for no category) and the names.
+pub fn items_by_category<'a>(s: &crate::Session, items: impl IntoIterator<Item = (Id, Id, &'a [String])>) -> (Vec<(Id, Option<u32>)>, Vec<String>) {
+    let items: Vec<(Id, Id, &[String])> = items.into_iter().collect();
+    let spelling = category_spellings(s, items.iter().map(|(_, account, categories)| (*account, *categories)));
+    // (the heading's folded name, the item)
+    let mut placed: Vec<(Option<String>, Id)> = Vec::new();
+    for (id, _, categories) in items {
+        let filed = category_names(categories);
+        if filed.is_empty() {
+            placed.push((None, id));
+        }
+        placed.extend(filed.into_iter().map(|name| (Some(name), id)));
+    }
+    // Stable, so under each heading the items keep the order they came in.
+    placed.sort_by(|a, b| a.0.cmp(&b.0));
+    let mut names: Vec<String> = Vec::new();
+    let mut last: Option<String> = None;
+    let rows = placed
+        .into_iter()
+        .map(|(name, id)| match name {
+            None => (id, None),
+            Some(name) => {
+                // Sorted by name, so a name not last seen is a new one, spelt as the mailbox spells it.
+                if last.as_ref() != Some(&name) {
+                    names.push(spelling.get(&name).map_or_else(|| name.clone(), |k| (*k).to_string()));
+                    last = Some(name);
+                }
+                (id, Some(u32::try_from(names.len().saturating_sub(1)).unwrap_or(u32::MAX)))
+            }
+        })
+        .collect();
+    (rows, names)
 }

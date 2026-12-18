@@ -45,7 +45,7 @@ fn the_stop_goes_with_the_mailbox_it_was_about() {
     app.run("compose.send", json!({})).unwrap();
     assert!(matches!(app.dialog, Some(Dialog::EncryptStop(_))));
     let other = app.session.mailbox.clone();
-    app.session.replace_mailbox(other);
+    app.session.replace_mailbox(other, None);
     app.drop_secrets_if_replaced();
     assert!(app.dialog.is_none());
 }
@@ -282,4 +282,55 @@ fn the_windows_send_receive_holds_a_message_kept_encrypted_in_the_outbox() {
     app.run("ui.sync", json!({"account": a, "quiet": true})).unwrap();
     assert_eq!(asked.lock().unwrap().as_slice(), [Vec::<u64>::new()], "the run was asked for, without it");
     assert_eq!(app.session.mailbox.message(id).unwrap().held, mailcraft_engine::cmd::graph_send::KEPT_ENCRYPTED_HELD);
+}
+
+/// #2222 (CodeRabbit on #1116): what Encrypt will do is worked out again when the account's
+/// always-sign setting changes, as what goes is planned from whether it is signed.
+#[test]
+fn the_line_is_worked_out_again_when_always_sign_changes() {
+    use mailcraft_engine::cmd::encrypting::Will;
+    let mut app = app();
+    assert!(crate::encryption::shown(&mut app).is_some());
+    let marker = Will::ClearBecause { addresses: vec!["marker@lumen.example".into()] };
+    if let Some((_, will)) = app.encryption_shown.as_mut() {
+        *will = marker;
+    }
+    let is_marker = |w: Option<Will>| matches!(w, Some(Will::ClearBecause { addresses }) if addresses == ["marker@lumen.example"]);
+    assert!(is_marker(crate::encryption::shown(&mut app)), "(kept while nothing changed)");
+    for a in &mut app.session.mailbox.accounts {
+        a.signing.always = true;
+    }
+    assert!(!is_marker(crate::encryption::shown(&mut app)));
+}
+
+/// #2422: past the twelve addresses and keys a key conflict names, the stop says how many more
+/// there are (Remove takes them too), as it does for recipients without a key.
+#[test]
+fn the_stop_says_how_many_conflicts_and_keys_it_doesnt_name() {
+    use egui_kittest::kittest::Queryable as _;
+    use mailcraft_engine::cmd::encrypting::{Candidate, KeyConflict};
+    let mut app = app();
+    let compose = app.session.compose_id().unwrap();
+    let candidates: Vec<Candidate> = (0..14).map(|i| Candidate { fingerprint: format!("{i:040X}"), seen: NOW }).collect();
+    let conflicts = (0..13).map(|i| KeyConflict { address: format!("r{i}@lumen.example"), candidates: candidates.clone() }).collect();
+    let shown = (0, String::new(), String::new(), String::new(), String::new());
+    app.dialog = Some(Dialog::EncryptStop(Box::new(crate::encryption::Stop {
+        addresses: Vec::new(),
+        conflicts,
+        format: SignatureFormat::OpenPgp,
+        compose,
+        shown,
+    })));
+    let mut h =
+        egui_kittest::Harness::builder().with_accessibility_check(false).allow_missing_glyphs().with_size(egui::vec2(1280.0, 2000.0)).build_ui_state(
+            |ui, app: &mut MailApp| {
+                let ctx = ui.ctx().clone();
+                app.logic(&ctx);
+                app.ui(ui);
+            },
+            app,
+        );
+    h.run_steps(4);
+    assert!(h.query_by_label("+1 more recipient").is_some(), "the thirteenth address is counted");
+    assert_eq!(h.query_all_by_label("+2 more keys").count(), 12, "the keys past twelve are counted, for each address named");
 }

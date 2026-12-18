@@ -67,7 +67,7 @@ fn app_with(count: usize) -> (MailApp, Vec<Id>, Arc<Stand>) {
     s.run("folder.select", &json!({"id": inbox})).unwrap();
     let host = Arc::new(Stand::default());
     // (Pictures can be downloaded in this build: the answer is never asked for.)
-    let services = Services { decrypting: Some(host.clone()), pictures: Some(Box::new(|_| channel().1)), ..Services::default() };
+    let services = Services { decrypting: Some(host.clone()), pictures: Some(Box::new(|_, _| channel().1)), ..Services::default() };
     let mut app = MailApp::new(s, services);
     app.autosave = false;
     app.session.driver.set_auto_sync(false);
@@ -532,4 +532,321 @@ fn what_the_owner_chose_goes_when_another_mailbox_takes_the_place_of_this_one() 
     app.clear_jobs_on_replace();
     assert!(app.decryption_needs_owner(ids[0]), "a choice made in the old mailbox outlived it");
     assert!(app.decrypt_dwell.is_empty() && app.decrypting.is_empty());
+}
+
+/// The pictures of an opened Encrypted message that the owner downloads are asked of the host
+/// to be held in memory only, never kept on disk (#2413), whatever the switch for keeping says.
+#[test]
+fn the_pictures_of_an_opened_message_are_never_asked_to_be_kept() {
+    let (mut app, ids, host) = app_with(1);
+    let id = ids[0];
+    let asked: Arc<Mutex<Vec<(String, bool)>>> = Arc::default();
+    let sink = asked.clone();
+    // Each download fails, as one whose server can't be reached does.
+    app.services.pictures = Some(Box::new(move |url: String, keep: bool| {
+        sink.lock().unwrap().push((url, keep));
+        let (tx, rx) = channel();
+        tx.send(Err("its server couldn't be reached".to_string())).unwrap();
+        rx
+    }));
+    let forgotten: Arc<Mutex<Vec<String>>> = Arc::default();
+    app.services.picture_cache = Some(Box::new(Cache(forgotten.clone())));
+    assert!(app.ui.keep_pictures, "keeping pictures is on by default");
+    app.run("mail.select", json!({"id": id})).unwrap();
+    let mut harness = super::tests::window(app, (1280.0, 1000.0));
+    harness.run_steps(4);
+    std::thread::sleep(std::time::Duration::from_millis(400));
+    harness.run_steps(3);
+    let waiting: Vec<_> = host.answers.lock().unwrap().drain(..).collect();
+    assert_eq!(waiting.len(), 1, "the message was not asked for");
+    for (_, tx) in waiting {
+        tx.send(Ok(plain(true))).unwrap();
+    }
+    harness.run_steps(6);
+    let at = harness.state().hit.rect("downloadPictures", id).expect("no way to ask for the pictures").center();
+    for pressed in [true, false] {
+        harness.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE });
+        harness.step();
+    }
+    harness.run_steps(6);
+    let wanted = ("https://tracker.example/p.png".to_string(), false);
+    assert_eq!(asked.lock().unwrap().clone(), vec![wanted.clone()]);
+    // Nor is the host's cache touched for it when it fails, here or on Try again.
+    harness.state_mut().run("ui.retryPictures", json!({"message": id})).unwrap();
+    harness.run_steps(6);
+    assert_eq!(asked.lock().unwrap().clone(), vec![wanted.clone(), wanted], "Try again asked nothing");
+    assert!(forgotten.lock().unwrap().is_empty(), "the host's cache was touched for an opened message's picture");
+}
+
+/// A stand-in for the host's picture cache: it notes what it is told to forget.
+struct Cache(Arc<Mutex<Vec<String>>>);
+
+impl crate::PictureCache for Cache {
+    fn usage(&self) -> (usize, u64) {
+        (0, 0)
+    }
+
+    fn forget(&self, url: &str) {
+        self.0.lock().unwrap().push(url.to_string());
+    }
+
+    fn clear(&self) -> Result<(), String> {
+        Ok(())
+    }
+}
+
+/// A picture an opened message was waiting for is not downloaded once the message has been let
+/// go of before its turn came: its address came from what the message opened to, and the stored
+/// message is judged by the switches, which never stood for it (#2413).
+#[test]
+fn a_picture_waiting_when_its_opened_message_is_let_go_of_is_not_downloaded() {
+    let (mut app, ids, host) = app_with(1);
+    let id = ids[0];
+    let asked: Arc<Mutex<Vec<(String, bool)>>> = Arc::default();
+    let sink = asked.clone();
+    app.services.pictures = Some(Box::new(move |url: String, keep: bool| {
+        sink.lock().unwrap().push((url, keep));
+        channel().1
+    }));
+    app.run("mail.select", json!({"id": id})).unwrap();
+    let mut harness = super::tests::window(app, (1280.0, 1000.0));
+    harness.run_steps(4);
+    std::thread::sleep(std::time::Duration::from_millis(400));
+    harness.run_steps(3);
+    for (_, tx) in host.answers.lock().unwrap().drain(..) {
+        tx.send(Ok(plain(true))).unwrap();
+    }
+    harness.run_steps(6);
+    let at = harness.state().hit.rect("downloadPictures", id).expect("no way to ask for the pictures").center();
+    harness.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed: true, modifiers: egui::Modifiers::NONE });
+    harness.step();
+    harness.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed: false, modifiers: egui::Modifiers::NONE });
+    // Frame by frame, until the picture waits for its turn.
+    for _ in 0..10 {
+        harness.step();
+        if harness.state().remote_pictures.waiting_len() > 0 {
+            break;
+        }
+    }
+    assert_eq!(harness.state().remote_pictures.waiting_len(), 1, "the picture never waited");
+    assert!(asked.lock().unwrap().is_empty());
+    // Let go of before its turn, with every switch on.
+    harness.state_mut().session.forget_decryption(id);
+    harness.state_mut().ui.download_pictures = true;
+    harness.run_steps(6);
+    assert_eq!(asked.lock().unwrap().clone(), Vec::<(String, bool)>::new(), "a picture of the let-go message was downloaded");
+}
+
+/// Try Again asks the owner's key holder again (a PIN or passphrase box): only for the owner's
+/// own click, never for one the control channel injected (#2423).
+#[test]
+fn an_injected_click_on_try_again_does_nothing_and_the_owners_opens_it_again() {
+    let (mut app, ids, host) = app_with(1);
+    let id = ids[0];
+    app.run("mail.select", json!({"id": id})).unwrap();
+    let mut harness = super::tests::window(app, (1280.0, 1000.0));
+    harness.run_steps(4);
+    std::thread::sleep(std::time::Duration::from_millis(400));
+    harness.run_steps(3);
+    let waiting: Vec<_> = host.answers.lock().unwrap().drain(..).collect();
+    assert_eq!(waiting.len(), 1, "the message was not asked for");
+    for (_, tx) in waiting {
+        tx.send(Err(Failure::Cancelled)).unwrap();
+    }
+    harness.run_steps(6);
+    let failed = |harness: &mut egui_kittest::Harness<'static, MailApp>| {
+        matches!(harness.state_mut().session.decryption(id), mailcraft_engine::decrypt::Decryption::Failed(_, Failure::Cancelled))
+    };
+    assert!(failed(&mut harness));
+    let at = harness.state().hit.rect("decryptAgain", id).expect("no Try Again").center();
+    let click = |harness: &mut egui_kittest::Harness<'static, MailApp>| {
+        for pressed in [true, false] {
+            harness.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE });
+            harness.step();
+        }
+        harness.run_steps(3);
+    };
+    // A click the control channel injected (the window marks such a frame driven).
+    harness.state_mut().driven = true;
+    click(&mut harness);
+    harness.state_mut().driven = false;
+    assert!(failed(&mut harness), "an injected click tried again");
+    click(&mut harness);
+    assert!(!failed(&mut harness), "the owner's click did not try again");
+}
+
+/// Save Picture As on an Encrypted message saves the bytes the window shows, never a part of the
+/// stored message that has the picture's address: that one is outside what was encrypted (#2423).
+#[test]
+fn save_picture_on_an_encrypted_message_sends_the_bytes_shown() {
+    let raw = "From: alice@smime.example\r\nTo: bob@smime.example\r\nSubject: Vault\r\nMIME-Version: 1.0\r\n\
+        Content-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\n\
+        Content-Type: application/pkcs7-mime; smime-type=enveloped-data; name=smime.p7m\r\nContent-Transfer-Encoding: base64\r\n\
+        Content-Disposition: attachment; filename=smime.p7m\r\n\r\nMA8GCSqGSIb3DQEHA6ACMAA=\r\n--b\r\n\
+        Content-Type: image/png\r\nContent-ID: <x>\r\nContent-Disposition: inline\r\nContent-Transfer-Encoding: base64\r\n\r\nAAAA\r\n--b--\r\n";
+    let mut mb = Mailbox::with_local_account("Bob", "bob@smime.example");
+    let inbox = mb.inbox().unwrap();
+    let mut m = mailcraft_mime_model::parse_fetched(raw.as_bytes());
+    m.folder = inbox;
+    let id = mb.add_message(m).unwrap();
+    let session = Session::at(mb, NOW, 0);
+    let shown = super::layout::PictureItem {
+        data: Arc::new(vec![1, 2, 3]),
+        alt: String::new(),
+        link: None,
+        paper: super::colors::Paper::window(&crate::theme::Tokens::light()),
+        cid: Some("cid:x".into()),
+    };
+    let params = super::select::Pick::new(id, &shown).params(&session);
+    assert_eq!(params, json!({"data": mailcraft_engine::cmd::base64_encode(&[1, 2, 3])}));
+}
+
+/// A meeting invitation beside what was encrypted is listed among the files that weren't, as the
+/// notice says: the opened message shows no meeting bar, so the file is the only way to it. Nor
+/// does the stored message's meeting part, numbered as the stored message's are, hide a file of
+/// what was opened (#2423).
+#[test]
+fn a_clear_invitation_beside_an_encrypted_message_is_listed_and_hides_no_file() {
+    let ics = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nMETHOD:REQUEST\r\nBEGIN:VEVENT\r\nUID:vault-1@smime.example\r\n\
+        DTSTART:20261020T090000Z\r\nDTEND:20261020T100000Z\r\nSUMMARY:Vault review\r\nORGANIZER:mailto:alice@smime.example\r\n\
+        ATTENDEE;PARTSTAT=NEEDS-ACTION:mailto:bob@smime.example\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+    let raw = format!(
+        "From: alice@smime.example\r\nTo: bob@smime.example\r\nSubject: Vault\r\nMIME-Version: 1.0\r\n\
+        Content-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\n\
+        Content-Type: application/pkcs7-mime; smime-type=enveloped-data; name=smime.p7m\r\nContent-Transfer-Encoding: base64\r\n\r\n\
+        MA8GCSqGSIb3DQEHA6ACMAA=\r\n--b\r\n\
+        Content-Type: text/calendar; method=REQUEST; name=invite.ics\r\nContent-Disposition: attachment; filename=invite.ics\r\n\r\n{ics}\r\n--b--\r\n"
+    );
+    let (mut app, _, host) = app_with(0);
+    let inbox = app.session.mailbox.inbox().unwrap();
+    let mut m = mailcraft_mime_model::parse_fetched(raw.as_bytes());
+    m.folder = inbox;
+    let id = app.session.mailbox.add_message(m).unwrap();
+    app.run("mail.select", json!({"id": id})).unwrap();
+    let mut harness = super::tests::window(app, (1280.0, 1000.0));
+    harness.run_steps(4);
+    std::thread::sleep(std::time::Duration::from_millis(400));
+    harness.run_steps(3);
+    // What was encrypted: text and a file of its own.
+    let inner = "Content-Type: multipart/mixed; boundary=i\r\n\r\n--i\r\nContent-Type: text/plain\r\n\r\nSee the file.\r\n--i\r\n\
+        Content-Type: application/pdf; name=secret.pdf\r\nContent-Disposition: attachment; filename=secret.pdf\r\nContent-Transfer-Encoding: base64\r\n\r\n\
+        JVBERi0xLjQK\r\n--i--\r\n";
+    let waiting: Vec<_> = host.answers.lock().unwrap().drain(..).collect();
+    assert_eq!(waiting.len(), 1, "the message was not asked for");
+    for (_, tx) in waiting {
+        tx.send(Ok(Plain { data: Zeroizing::new(inner.as_bytes().to_vec()), inline: false, signatures: Vec::new(), authenticated: true })).unwrap();
+    }
+    harness.state_mut().tick_decrypting(&egui::Context::default());
+    harness.run_steps(6);
+    let shown = |harness: &egui_kittest::Harness<'static, MailApp>, text: &str| {
+        egui_kittest::kittest::Queryable::query_by_label_contains(harness, text).is_some()
+    };
+    assert!(shown(&harness, "invite.ics") && shown(&harness, "not encrypted"), "the invitation isn't listed");
+    assert!(shown(&harness, "secret.pdf"), "a file of what was encrypted is hidden");
+}
+
+/// The list as it is drawn: what a row says of a message that is open, for an account whose server stores
+/// every message encrypted (#1520) and for any other; and that it goes with the message.
+#[test]
+fn the_row_of_an_opened_message_shows_its_words_only_where_the_server_cant_say() {
+    for by_server in [true, false] {
+        let (mut app, ids, _) = app_with(1);
+        app.overlay_scroll_bars = false;
+        app.session.mailbox.message_mut(ids[0]).unwrap().parts_sealed = by_server;
+        app.session.mailbox_changed();
+        let mut harness = egui_kittest::Harness::builder()
+            .with_accessibility_check(false)
+            .allow_missing_glyphs()
+            .with_size(egui::vec2(1280.0, 800.0))
+            .with_step_dt(1.0 / 60.0)
+            .build_ui_state(
+                |ui, app: &mut MailApp| {
+                    let ctx = ui.ctx().clone();
+                    app.logic(&ctx);
+                    app.ui(ui);
+                },
+                app,
+            );
+        harness.run_steps(4);
+        assert!(harness.state().hit.rect("message", ids[0]).is_some(), "the message is in view");
+        let line = |harness: &egui_kittest::Harness<'static, MailApp>| crate::mail_view::remembered_preview(&harness.ctx, ids[0]).unwrap_or_default();
+        let clip = |app: &MailApp| crate::reading::row_marks(&app.session, app.session.mailbox.message(ids[0]).unwrap()).1;
+        assert!(!line(&harness).contains(SECRET));
+        // (Its file is the encrypted message itself: no paperclip where every message has one.)
+        assert_eq!(clip(harness.state()), !by_server);
+        let s = &mut harness.state_mut().session;
+        let job = s.begin_decrypt(ids[0]).unwrap();
+        s.finish_decrypt(ids[0], job.token, Ok(plain(true)));
+        harness.state_mut().decrypted_drawn = None;
+        harness.run_steps(3);
+        assert_eq!(line(&harness).contains(SECRET), by_server);
+        if by_server {
+            assert!(harness.state().decrypted_drawn.is_some(), "a screenshot for an agent waits");
+        }
+        // Let go of, with its row and the reading pane drawn no more: the line is forgotten.
+        harness.state_mut().run("view.readingPane", json!({"value": "off"})).unwrap();
+        harness.state_mut().run("view.filter", json!({"value": "flagged"})).unwrap();
+        harness.run_steps(3);
+        assert_eq!(line(&harness).contains(SECRET), by_server, "kept while it is open");
+        harness.state_mut().session.forget_decryption(ids[0]);
+        harness.run_steps(3);
+        assert!(!line(&harness).contains(SECRET), "the words of a message that was let go of are still in the list");
+    }
+}
+
+/// A reply whose message names people only inside its encryption (#1520): the window says it left them
+/// out, without naming them, and no picture of that is given to an agent.
+#[test]
+fn a_reply_says_in_the_window_that_people_named_inside_were_left_out() {
+    let (mut app, ids, _) = app_with(1);
+    app.session.mailbox.message_mut(ids[0]).unwrap().parts_sealed = true;
+    app.session.mailbox_changed();
+    let job = app.session.begin_decrypt(ids[0]).unwrap();
+    let entity = b"Cc: cy@hidden.example\r\nContent-Type: text/plain\r\n\r\nHi\r\n".to_vec();
+    app.session.finish_decrypt(
+        ids[0],
+        job.token,
+        Ok(Plain { data: Zeroizing::new(entity), inline: false, signatures: Vec::new(), authenticated: true }),
+    );
+    app.run("mail.replyAll", json!({"id": ids[0]})).unwrap();
+    let mut harness = egui_kittest::Harness::builder()
+        .with_accessibility_check(false)
+        .allow_missing_glyphs()
+        .with_size(egui::vec2(1280.0, 800.0))
+        .with_step_dt(1.0 / 60.0)
+        .build_ui_state(
+            |ui, app: &mut MailApp| {
+                let ctx = ui.ctx().clone();
+                app.logic(&ctx);
+                app.ui(ui);
+            },
+            app,
+        );
+    harness.run_steps(4);
+    let shown = |harness: &egui_kittest::Harness<'static, MailApp>, text: &str| {
+        egui_kittest::kittest::Queryable::query_by_label_contains(harness, text).is_some()
+    };
+    assert!(shown(&harness, "only inside its encryption"), "the owner isn't told");
+    assert!(!shown(&harness, "cy@hidden.example"));
+    // Still there once the message is let go of, and an agent's picture waits.
+    harness.state_mut().session.forget_decryption(ids[0]);
+    harness.state_mut().decrypted_drawn = None;
+    harness.run_steps(3);
+    assert!(shown(&harness, "only inside its encryption"));
+    assert!(harness.state().decrypted_drawn.is_some());
+}
+
+/// Why an agent has no screenshot is true of a message open in the window, of a row of the list and of
+/// the line in a reply (#1520).
+#[test]
+fn an_agent_is_told_truly_why_it_has_no_screenshot_of_what_a_message_opened_to() {
+    let (mut app, _, _) = app_with(1);
+    let (tx, reply) = channel();
+    app.pending_shots.push((99, None, true, tx, f64::MAX, Some(0)));
+    app.decrypted_drawn = Some(app.epoch);
+    app.shot_images.lock().unwrap().push((99, Arc::new(egui::ColorImage::example())));
+    app.collect_screenshots();
+    let answer = reply.try_recv().unwrap();
+    let why = answer["error"].as_str().unwrap();
+    assert!(answer["ok"] == false && why.contains("Encrypted message") && !why.contains("was opened"), "{why}");
 }

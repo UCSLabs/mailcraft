@@ -44,7 +44,7 @@ fn item_from_message(s: &mut Session, v: &Value) -> CmdResult {
         Some("contact") => Kind::Contact,
         _ => return Err(bad("`as` is \"appointment\", \"task\" or \"contact\"")),
     };
-    let mid = p::message_strict(v)?.or(s.sel.focus()).ok_or_else(|| fail("select a message first"))?;
+    let mid = p::message_strict(v)?.or(s.reading()).ok_or_else(|| fail("select a message first"))?;
     if s.mailbox.message(mid).is_none() {
         return Err(failed!("no message with id {id}", id = mid));
     }

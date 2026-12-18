@@ -112,7 +112,7 @@ fn a_rule_waits_here_until_the_owner_allows_changing_the_rules_on_the_server() {
     let Some(crate::dialogs::Dialog::Confirm { command, params, ask }) = &app.dialog else { panic!("the owner is asked first") };
     assert_eq!((command.as_str(), params["account"].as_u64()), ("ui.allowSync", Some(owner)));
     assert!(ask.text.contains(OWNER) && ask.text.contains("stay on this computer"), "{}", ask.text);
-    assert!(ask.cancel.is_none());
+    assert_eq!(ask.cancel.as_deref(), Some("Not Now"));
     assert!(sign_ins.lock().unwrap().is_empty());
     // Not now: the server's rules are still read, as due, and nothing is sent.
     app.dialog = None;
@@ -241,8 +241,8 @@ fn a_held_key_deletes_one_rule() {
                 app,
             );
         h.run_steps(6);
-        // The dialog's ×, then the first rule's switch, up, down and Delete.
-        for _ in 0..5 {
+        // The dialog's ×, then the first rule's switch, up, down, Edit and Delete.
+        for _ in 0..6 {
             h.key_press(egui::Key::Tab);
             h.run_steps(2);
         }
@@ -342,7 +342,7 @@ fn an_answer_for_a_mailbox_closed_since_is_let_go_of() {
     answers.lock().unwrap().push_back(read_whole(owner, vec![server_rule("S1", "From the shop", 1)]));
     assert!(app.rules_tick_at(0.0));
     assert_eq!(*jobs.lock().unwrap(), [(owner, 0)]);
-    app.session.replace_mailbox(other);
+    app.session.replace_mailbox(other, None);
     app.poll_rules();
     assert!(app.session.mailbox.rules.is_empty(), "the other mailbox's server is not this one's");
     assert!(!app.rules.busy());

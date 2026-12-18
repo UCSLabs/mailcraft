@@ -319,7 +319,7 @@ fn another_mailbox_forgets_what_waited_and_what_was_on_its_way() {
         app.execute("account.setAutomaticReplies", json!({"account": owner, "status": "disabled"})).unwrap();
         let before = jobs.lock().unwrap().len();
         // Another mailbox, whose account has the same id.
-        app.session.replace_mailbox(mailcraft_model::Mailbox::with_local_account("", ""));
+        app.session.replace_mailbox(mailcraft_model::Mailbox::with_local_account("", ""), None);
         if noticed_first {
             app.drop_secrets_if_replaced();
         }
@@ -389,6 +389,7 @@ fn the_question_is_not_put_over_another_window() {
             note: None,
             cancel: None,
             tick: None,
+            focus_action: false,
             calendar: None,
             cut: None,
             listing: None,
@@ -434,6 +435,7 @@ fn a_change_the_owner_cant_be_asked_about_now_is_dropped_and_said() {
                     note: None,
                     cancel: None,
                     tick: None,
+                    focus_action: false,
                     calendar: None,
                     cut: None,
                     listing: None,

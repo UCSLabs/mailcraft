@@ -89,8 +89,14 @@ fn export_name(app: &MailApp, id: &str, params: &Value) -> Option<String> {
         // The message named (a Save As that waited for its download names it), else the selected,
         // by the name the command gives it.
         "file.exportMessage" => {
-            let message = params.get("id").and_then(Value::as_u64).and_then(|id| s.mailbox.message(id)).or_else(|| s.focused_message());
+            let message = params.get("id").and_then(Value::as_u64).and_then(|id| s.mailbox.message(id)).or_else(|| s.reading_message());
             message.map_or_else(|| clean("message", "eml"), mailcraft_engine::cmd::file::eml_name)
+        }
+        "file.saveAsPdf" => {
+            // Named as the command names it: params it refuses leave the selected messages' name.
+            let mut request = mailcraft_engine::cmd::file::print_request(s, params).unwrap_or_default();
+            request.labels = crate::printing::labels();
+            mailcraft_engine::cmd::file::print_name(s, &request)
         }
         "file.exportFolder" => clean(&s.mailbox.folder(s.view.folder).map(|f| f.name.clone()).unwrap_or_default(), "mbox"),
         "file.exportCalendar" => clean(
@@ -102,10 +108,12 @@ fn export_name(app: &MailApp, id: &str, params: &Value) -> Option<String> {
         "ui.reportProblem" if crate::report_problem::saves_file(params) => crate::report_problem::file_name(app),
         "mail.saveAttachment" => {
             let index = params.get("index").and_then(Value::as_u64)? as usize;
-            let id = params.get("id").and_then(Value::as_u64).or(s.sel.focus())?;
+            let id = params.get("id").and_then(Value::as_u64).or(s.reading())?;
             // Only the file's own name, cleaned: a message can name its attachment anything.
             mailcraft_engine::opening::save_name(&s.mailbox.message(id)?.attachments.get(index)?.name)
         }
+        // A picture of the message, or the bytes the window holds of one (its name only from its bytes).
+        "mail.savePicture" => mailcraft_engine::cmd::mail::save_picture::suggested_name(s, params)?,
         _ => return None,
     })
 }
@@ -143,7 +151,7 @@ pub(crate) fn intercept(app: &mut MailApp, id: &str, params: &Value) -> Option<R
     // (Of the message named, which a window of its own names whatever is selected; one with no
     // files to save says so without a folder being asked for.)
     let has_files = || {
-        let named = params.get("id").and_then(Value::as_u64).or(app.session.sel.focus());
+        let named = params.get("id").and_then(Value::as_u64).or(app.session.reading());
         named.and_then(|m| app.session.mailbox.message(m)).is_some_and(|m| m.listed_attachments().next().is_some())
     };
     if id == "mail.saveAllAttachments" && params.get("path").is_none() && has_files() {
@@ -337,6 +345,18 @@ pub(crate) fn saved_said(command: &str, v: &Value, name: &str) -> String {
             &[("name", name)],
         ),
         "file.exportMessage" => crate::i18n::fmt(tl!("Saved the message to {name}"), &[("name", name)]),
+        // A print cut at its last page is said, never silently kept short (#32).
+        "file.saveAsPdf" if v.get("truncated").and_then(Value::as_bool) == Some(true) => {
+            let n = v.get("maxPages").and_then(Value::as_u64).unwrap_or(0);
+            crate::i18n::fmt(
+                &tln!(
+                    n,
+                    "Saved {name}: only its first {n} page was written, the rest is left out",
+                    "Saved {name}: only its first {n} pages were written, the rest is left out"
+                ),
+                &[("name", name)],
+            )
+        }
         _ => crate::i18n::fmt(tl!("Saved {name}"), &[("name", name)]),
     }
 }
@@ -664,6 +684,9 @@ pub(crate) fn from_system(app: &mut MailApp, what: &str) {
     if is_mailto_link(what) {
         return dropped_path(app, what);
     }
+    if is_calendar_link(what) {
+        return subscribe_from_link(app, what);
+    }
     let path = local_path(what);
     match Format::from_extension(&path) {
         Some(Format::Eml) => {
@@ -701,6 +724,31 @@ pub(crate) fn save_opened(app: &mut MailApp, window: u64, m: &mailcraft_model::M
 /// Whether `text` is a `mailto:` link, by its scheme.
 fn is_mailto_link(text: &str) -> bool {
     text.trim().get(..7).is_some_and(|scheme| scheme.eq_ignore_ascii_case("mailto:"))
+}
+
+/// Whether `text` is a link to a calendar on the web as a browser hands one over: `webcal://` or
+/// `webcals://`. (An `https://` address is no such link: it could be anything.)
+pub fn is_calendar_link(text: &str) -> bool {
+    text.trim().split_once("://").is_some_and(|(scheme, _)| scheme.eq_ignore_ascii_case("webcal") || scheme.eq_ignore_ascii_case("webcals"))
+}
+
+/// A `webcal://` link the system handed over: Subscribe to Internet Calendar opens with the
+/// address in it, and nothing is read or kept until the owner presses Subscribe (a link is
+/// somebody else's: it never subscribes by itself). The address is checked as text first, and
+/// only its host is said (the rest may be a secret). A dialog that is open stays: the link is
+/// left alone, and the status bar says so.
+fn subscribe_from_link(app: &mut MailApp, link: &str) {
+    let host = match mailcraft_model::subscription::check_address(link) {
+        Ok(checked) => checked.host,
+        Err(problem) => return app.status(problem.message()),
+    };
+    if app.dialog.is_some() {
+        return app.status(tl!("A calendar link was left alone: close the open dialog, then open the link again"));
+    }
+    let Some(dialog) = crate::dialogs::open_dialog(app, "subscribe", &json!({"address": link.trim()})) else { return };
+    app.ui.backstage = false;
+    app.set_dialog(Some(dialog));
+    app.status(crate::i18n::fmt(tl!("A link to the calendar at {host}: nothing is read until you press Subscribe"), &[("host", &host)]));
 }
 
 /// The next calendar or contact file the system asked MailCraft to open, asked about once

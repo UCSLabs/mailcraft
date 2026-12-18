@@ -180,16 +180,29 @@ pub(crate) fn still_usable(format: SignatureFormat, key: &[u8], now: i64) -> boo
 /// How long the owner's own key found for an address is kept (a draft is saved every few seconds,
 /// and finding an OpenPGP key asks GnuPG).
 const OWN_KEY_KEPT: std::time::Duration = std::time::Duration::from_secs(300);
+/// How long a look for it that found none is kept: saves in between are refused at once, not each
+/// kept waiting on GnuPG again (#2222).
+// lean: the first look of each spell still runs on the save; off the UI thread if that is slow.
+const NOT_FOUND_KEPT: std::time::Duration = std::time::Duration::from_secs(60);
+
+/// What looking for the owner's own key does ([`own_key`]).
+type Look = fn(SignatureFormat, &str, Option<&str>, i64) -> Result<Vec<u8>, String>;
 
 /// Keeps a draft that is to be Encrypted Encrypted (#30 part 7): to the owner's own key alone, with
 /// the operating system's random numbers.
 pub(crate) struct DraftSealer {
-    found: std::sync::Mutex<Vec<(SignatureFormat, String, std::time::Instant, Vec<u8>)>>,
+    found: std::sync::Mutex<Vec<(SignatureFormat, String, std::time::Instant, Result<Vec<u8>, String>)>>,
+    look: Look,
 }
 
 impl DraftSealer {
     pub(crate) fn new() -> DraftSealer {
-        DraftSealer { found: std::sync::Mutex::new(Vec::new()) }
+        DraftSealer::looking_with(own_key)
+    }
+
+    /// One that finds the owner's own key with `look`.
+    pub(crate) fn looking_with(look: Look) -> DraftSealer {
+        DraftSealer { found: std::sync::Mutex::new(Vec::new()), look }
     }
 }
 
@@ -197,18 +210,23 @@ impl mailcraft_engine::cmd::encrypting::Sealer for DraftSealer {
     fn seal(&self, format: SignatureFormat, address: &str, entity: &[u8], now: i64) -> Result<Vec<u8>, String> {
         // (One kept is checked again at `now`: it may have expired since, CodeRabbit on #1116.)
         let kept = self.found.lock().ok().and_then(|f| {
-            f.iter().find(|(fm, a, at, _)| *fm == format && a == address && at.elapsed() < OWN_KEY_KEPT).map(|(_, _, _, key)| key.clone())
+            f.iter()
+                .find(|(fm, a, at, found)| *fm == format && a == address && at.elapsed() < if found.is_ok() { OWN_KEY_KEPT } else { NOT_FOUND_KEPT })
+                .map(|(_, _, _, found)| found.clone())
         });
-        let kept = kept.filter(|key| still_usable(format, key, now));
+        let kept = kept.filter(|found| match found {
+            Ok(key) => still_usable(format, key, now),
+            Err(_) => true,
+        });
         let key = match kept {
-            Some(key) => key,
+            Some(found) => found?,
             None => {
-                let key = own_key(format, address, None, now)?;
+                let found = (self.look)(format, address, None, now);
                 if let Ok(mut f) = self.found.lock() {
                     f.retain(|(fm, a, _, _)| !(*fm == format && a == address));
-                    f.push((format, address.to_string(), std::time::Instant::now(), key.clone()));
+                    f.push((format, address.to_string(), std::time::Instant::now(), found.clone()));
                 }
-                key
+                found?
             }
         };
         seal(format, entity, &[key], now, &mut random)

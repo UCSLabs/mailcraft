@@ -227,6 +227,23 @@ fn a_key_is_ranked_by_when_its_mail_arrived_and_never_by_its_date_header() {
     assert_eq!(s.mailbox.public_keys.of(ALICE)[0].seen, NOW - 86_400);
 }
 
+/// #2222: a message imported from a file takes its `Date:` as its arrival; a far-future one ranks
+/// its key no later than now.
+#[test]
+fn a_key_from_mail_that_says_it_arrives_later_is_ranked_now() {
+    let mut mb = Mailbox::with_local_account("Bob", "bob@example.org");
+    let inbox = mb.inbox().unwrap();
+    let mut m = mailcraft_mime_model::parse_fetched(&crlf(WITH_KEY));
+    m.folder = inbox;
+    (m.date, m.received) = (4_102_444_800, 4_102_444_800);
+    let id = mb.add_message(m).unwrap();
+    let mut s = Session::new(mb);
+    s.clock.now = Some(NOW);
+    let _ = said(&mut s, id);
+    settle(&mut s);
+    assert_eq!(s.mailbox.public_keys.of(ALICE)[0].seen, NOW);
+}
+
 #[test]
 fn a_draft_is_never_checked_and_keeps_nothing() {
     let mut mb = Mailbox::with_local_account("Bob", "bob@example.org");
@@ -256,6 +273,47 @@ fn a_revocation_reaches_the_same_key_kept_for_another_address() {
     assert_ne!(here, copy.data, "the revocation was taken in");
     assert_eq!(s.mailbox.public_keys.of("alice@other.example")[0].data, here);
 }
+
+/// #2222 (CodeRabbit on #1116): two copies of one key whose merge is too large to keep never lose
+/// the revocation the earlier one carries.
+#[test]
+fn a_revocation_is_never_lost_to_a_merge_too_large_to_keep() {
+    let (mut s, ids) = session_with(&[WITH_REVOKED]);
+    s.run("keys.import", &json!({"data": mailcraft_charset::base64::STANDARD.encode(ALICE_ASC)})).unwrap();
+    let plain = s.mailbox.public_keys.of(ALICE)[0].clone();
+    let _ = said(&mut s, ids[0]);
+    settle(&mut s);
+    let revoked = s.mailbox.public_keys.of(ALICE)[0].clone();
+    assert_ne!(revoked.data, plain.data);
+    let is_revoked = |k: &mailcraft_model::public_keys::PublicKey| mailcraft_openpgp::PublicKey::parse(&k.data).unwrap()[0].revoked();
+    assert!(is_revoked(&revoked));
+    let kept = crate::digital_signature::merged_within(&revoked, &plain, plain.data.len());
+    assert!(is_revoked(&kept), "the revoked copy, not the later plain one");
+    // When it fits, the whole merge.
+    assert!(is_revoked(&crate::digital_signature::merged_within(&revoked, &plain, usize::MAX)));
+}
+
+/// #2420: when the later copy with the earlier one's revocations is too large to keep, a subkey
+/// revocation the earlier copy carries is still kept: the earlier copy is.
+#[test]
+fn a_subkey_revocation_is_never_lost_to_a_merge_too_large_to_keep() {
+    let key = |hex: &str| {
+        let bytes: Vec<u8> = (0..hex.len()).step_by(2).map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap()).collect();
+        crate::digital_signature::kept_pgp_key(&mailcraft_openpgp::PublicKey::parse(&bytes).unwrap()[0], NOW).unwrap()
+    };
+    let (revoked, later) = (key(SUBKEY_REVOKED), key(WITH_ALIAS));
+    assert!(later.data.len() > revoked.data.len());
+    let merged = |limit| crate::digital_signature::merged_within(&revoked, &later, limit).data;
+    assert_eq!(merged(later.data.len()), revoked.data, "the copy with the revocation, not the later one");
+    assert_eq!(merged(revoked.data.len() - 1), revoked.data, "neither fits: still the one with the revocation");
+    assert!(merged(usize::MAX).len() > later.data.len(), "when it fits, the whole merge");
+}
+
+/// One key (a signing subkey, and an `Alias` User ID left out) with its subkey revoked, as
+/// binary packets in hex: made by `mailcraft-openpgp`'s test fixtures (`Make { subkey, alias }`).
+const SUBKEY_REVOKED: &str = "c633046b166c7f16092b06010401da470f01010740b22d5715a826160fd6d5ff06c453a67ef75b4fcd4d5855d72846fe862d8a2e6ccd19416c696365203c616c696365406578616d706c652e6f72673ec28604131608002e05026b166c7f1621046ddb253bdbbdb9493ea312f8f7fbe9c33d6ec3e4021b01021e01010b011501160127021901000a0910f7fbe9c33d6ec3e48b5200fa038c7d9abeff58dd5eb83c702b5bb61aa7b706bfaede45ab20129ef50da4153c0100aaeea9a3d2d447469757e5d67503cf03a47723ff46510463b10f478e7798fe03ce33046b166c7f16092b06010401da470f0101074065bc4a04873bca502b58a59ea2414df30fc322b0c7195196233fbbff13108561c2c02f04181608009705026b166c7f021b021621046ddb253bdbbdb9493ea312f8f7fbe9c33d6ec3e4762004191608001d05026b166c7f162104cf4dc5b19933cb3362eb7988ad02ba1aeeaae173000a0910ad02ba1aeeaae173836c00fd1c36926737a7683cec676f0e29558295e691fad977a02bc02beb2b0f4f00bbae00fc0bfd25c21a560c45e25440d42247a8eeeb41e69bea1528f91a39db565897780c000a0910f7fbe9c33d6ec3e43f5f0100e0182f69b11cc9a2c6bc8b870157ea1a6f87a7f95adad54b9a8167b1e75d01a900fb05d9e310c623aacedfb2cdcade40ec6f95872a40ac0ea5835d81c4a92da5fb0bc26b04281608001d05026b166c891621046ddb253bdbbdb9493ea312f8f7fbe9c33d6ec3e40000449400fd1d0314e3957ad331a18e075b68129f8f4189fb8f25f8783df2a50ffc4bfd2b900100aa3e9c338335fc3defa819268cca8b056d3aa4c132e7b38cfeba968e28b18301";
+/// The same key with its `Alias` User ID and no revocation.
+const WITH_ALIAS: &str = "c633046b166c7f16092b06010401da470f01010740b22d5715a826160fd6d5ff06c453a67ef75b4fcd4d5855d72846fe862d8a2e6ccd19416c696365203c616c696365406578616d706c652e6f72673ec28604131608002e05026b166c7f1621046ddb253bdbbdb9493ea312f8f7fbe9c33d6ec3e4021b01021e01010b011501160127021901000a0910f7fbe9c33d6ec3e48b5200fa038c7d9abeff58dd5eb83c702b5bb61aa7b706bfaede45ab20129ef50da4153c0100aaeea9a3d2d447469757e5d67503cf03a47723ff46510463b10f478e7798fe03cd19416c696173203c616c696173406578616d706c652e6f72673ec28304131608002b05026b166c7f1621046ddb253bdbbdb9493ea312f8f7fbe9c33d6ec3e4021b01021e01010b011501160127000a0910f7fbe9c33d6ec3e47cb30100ca5bc781b258912119e80cb94b4b5a7ef92f5ed87c6e61c1e5e293ba9d32a7ec0100a5f124c1bc036ebd98dee528e08f34f90625f9e20ed266657f4a1ae334e5b400ce33046b166c7f16092b06010401da470f0101074065bc4a04873bca502b58a59ea2414df30fc322b0c7195196233fbbff13108561c2c02f04181608009705026b166c7f021b021621046ddb253bdbbdb9493ea312f8f7fbe9c33d6ec3e4762004191608001d05026b166c7f162104cf4dc5b19933cb3362eb7988ad02ba1aeeaae173000a0910ad02ba1aeeaae173836c00fd1c36926737a7683cec676f0e29558295e691fad977a02bc02beb2b0f4f00bbae00fc0bfd25c21a560c45e25440d42247a8eeeb41e69bea1528f91a39db565897780c000a0910f7fbe9c33d6ec3e43f5f0100e0182f69b11cc9a2c6bc8b870157ea1a6f87a7f95adad54b9a8167b1e75d01a900fb05d9e310c623aacedfb2cdcade40ec6f95872a40ac0ea5835d81c4a92da5fb0b";
 
 #[test]
 fn a_revocation_in_a_message_reaches_the_kept_key() {

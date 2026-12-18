@@ -7,7 +7,7 @@ use std::cell::RefCell;
 
 use mailcraft_dav::http::{HttpExchange, HttpRequest, HttpResponse, TransportError};
 use mailcraft_dav::standin::{Quirks, StandIn};
-use mailcraft_model::{DavAsk, DavAskCollection, DavKnown, DavProblem, DavRead, DavReadState};
+use mailcraft_model::{DavAsk, DavAskCollection, DavKnown, DavProblem, DavRead, DavReadState, DavWrite, DavWriteKind, DavWriteResult};
 
 use super::*;
 
@@ -276,14 +276,14 @@ fn a_resource_over_a_megabyte_is_read_whole_for_showing_and_one_over_two_is_neve
 #[test]
 fn a_collection_with_more_than_one_run_takes_goes_on_at_the_next_run() {
     let s = server();
-    let total = mailcraft_model::dav_down::MAX_CHANGES + 300;
+    let total = mailcraft_model::dav_down::MAX_RUN_CHANGES + 300;
     for i in 0..total {
         s.put_directly("shared", &format!("{i}.ics"), "BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n").unwrap();
     }
     let out = read(&s, &ask(&s, true, Vec::new()));
     let shared = out.collections.iter().find(|c| c.href == s.collection_url("shared")).unwrap();
     assert!(!shared.complete && shared.sync_token.is_empty());
-    assert_eq!(shared.changes.len(), mailcraft_model::dav_down::MAX_CHANGES);
+    assert_eq!((shared.changes.len(), out.problem), (mailcraft_model::dav_down::MAX_RUN_CHANGES, DavProblem::Limits));
     // The next run is told what is here, and brings the rest.
     let known: Vec<(String, String)> = shared.changes.iter().map(|c| (c.href.clone(), c.etag.clone())).collect();
     let known: Vec<(&str, &str)> = known.iter().map(|(h, e)| (h.as_str(), e.as_str())).collect();
@@ -451,20 +451,192 @@ fn a_change_pass_with_more_deletions_than_a_read_holds_starts_over_by_listing_an
         ask
     };
     // Exactly the cap fits.
-    let out = run(&ask(), &Held::new(Some(PASSWORD)).lookup(), &server(MAX_CHANGES), NOW, &Limits::default());
+    let out = run(&ask(), &Held::new(Some(PASSWORD)).lookup(), &server(MAX_RUN_CHANGES), NOW, &Limits::default());
     let fits = &out.collections[0];
-    assert!(fits.complete && fits.members.is_none() && fits.sync_token == "new" && fits.changes.len() == MAX_CHANGES);
+    assert!(fits.complete && fits.members.is_none() && fits.sync_token == "new" && fits.changes.len() == MAX_RUN_CHANGES);
     // One more does not: the page is not taken in part (its last deletion would be passed over
     // for good). The collection is listed afresh, and what is not in it is found by its absence.
-    let out = run(&ask(), &Held::new(Some(PASSWORD)).lookup(), &server(MAX_CHANGES + 1), NOW, &Limits::default());
+    let out = run(&ask(), &Held::new(Some(PASSWORD)).lookup(), &server(MAX_RUN_CHANGES + 1), NOW, &Limits::default());
     let over = &out.collections[0];
     assert!(over.complete, "{:?}", over.sync_token);
     assert_eq!((over.sync_token.as_str(), over.members.as_ref().map(Vec::len)), ("fresh", Some(3)));
     assert!(over.changes.iter().all(|c| !c.gone), "nothing of the page that couldn't be taken whole");
 }
+fn gone(name: &str) -> String {
+    format!("<d:response><d:href>/cal/work/{name}</d:href><d:status>HTTP/1.1 404 Not Found</d:status></d:response>")
+}
+
+fn documents(request: &HttpRequest) -> HttpResponse {
+    let wanted = asked(&String::from_utf8_lossy(request.body()));
+    multistatus(&wanted.iter().map(|n| member(&format!("/cal/work/{n}"), "\"1\"", Some(DOC))).collect::<String>())
+}
+
+/// [`collection_ask`] from the token `t1`, with `known` here.
+fn from_token(known: &[&str]) -> DavAsk {
+    let mut ask = collection_ask();
+    ask.collections[0].sync_token = "t1".into();
+    ask.collections[0].known = known.iter().map(|n| DavKnown { href: format!("{ORIGIN}/cal/work/{n}"), etag: "\"1\"".into() }).collect();
+    ask
+}
+
+/// What the server says is deleted is said at once, whatever keeps the documents of the same page
+/// from coming; and the page is asked for again until all of it came.
+#[test]
+fn deletions_come_before_the_documents_of_their_page() {
+    let page = format!("{}{}<d:sync-token>t2</d:sync-token>", listing_of(12), gone("old.ics"));
+    let ask = from_token(&["old.ics"]);
+    let held = Held::new(Some(PASSWORD));
+    let limits = Limits { changes: 10, raw_bytes: 1_000_000, ..Limits::default() };
+    for fails in [None, Some(500), Some(503)] {
+        let page = page.clone();
+        let x = Scripted::new(move |request| match (kind(request), fails) {
+            ("sync", _) => multistatus(&page),
+            ("state", _) => multistatus(""),
+            (_, Some(code)) => HttpResponse::new(code, Vec::new()),
+            _ => documents(request),
+        });
+        let out = run(&ask, &held.lookup(), &x, NOW, &limits);
+        let work = &out.collections[0];
+        assert!(work.changes[0].gone && work.changes[0].href.ends_with("/old.ics"), "{fails:?}: {:?}", out.problem);
+        assert!(!work.complete && work.sync_token == "t1" && work.members.is_none(), "{fails:?}");
+        assert_eq!(work.changes.len(), if fails.is_none() { 10 } else { 1 });
+    }
+}
+
+/// As many deletions as a run holds, of which none is known to be here, and documents too: each run
+/// gets further all the same.
+#[test]
+fn a_page_of_deletions_that_fill_a_run_still_gets_its_documents() {
+    let page = format!("{}{}<d:sync-token>t2</d:sync-token>", listing_of(12), (0..10).map(|n| gone(&format!("gone{n}.ics"))).collect::<String>());
+    let x = Scripted::new(move |request| match kind(request) {
+        "sync" => multistatus(&page),
+        "state" => multistatus(""),
+        _ => documents(request),
+    });
+    let mut here: Vec<String> = Vec::new();
+    for n in 1.. {
+        assert!(n < 6, "it doesn't get on: {here:?}");
+        let ask = from_token(&here.iter().map(String::as_str).collect::<Vec<_>>());
+        let out = run(&ask, &Held::new(Some(PASSWORD)).lookup(), &x, NOW, &Limits { changes: 10, ..Limits::default() });
+        let work = &out.collections[0];
+        assert!(work.changes.len() <= 10 && work.members.is_none());
+        here.extend(names(work));
+        if work.complete {
+            assert_eq!((work.sync_token.as_str(), here.len()), ("t2", 12));
+            assert_eq!(work.changes.iter().filter(|c| c.gone).count(), 10);
+            return;
+        }
+    }
+}
+
+/// A page that names one address both ways (no server should): what is there now is read, and no
+/// deletion comes after it.
+#[test]
+fn an_address_that_is_both_deleted_and_changed_is_read() {
+    let names: String = (0..9).map(|n| gone(&format!("{n}.ics"))).collect();
+    let x = Scripted::new(move |request| match kind(request) {
+        "sync" => multistatus(&format!("{names}{}<d:sync-token>t2</d:sync-token>", listing_of(9))),
+        "state" => multistatus(""),
+        _ => documents(request),
+    });
+    // Also once it is here as it is there, so that nothing of it is asked for.
+    let here: Vec<String> = (0..9).map(|n| format!("{n}.ics")).collect();
+    for known in [Vec::new(), here.iter().map(String::as_str).collect()] {
+        let out = run(&from_token(&known), &Held::new(Some(PASSWORD)).lookup(), &x, NOW, &Limits { changes: 10, ..Limits::default() });
+        assert!(out.collections[0].complete && out.collections[0].changes.iter().all(|c| !c.gone), "{known:?}");
+    }
+}
+
+/// Deleted on one page and there again on a later one, as the same version as was here: it is read.
+#[test]
+fn what_a_later_page_names_again_after_its_deletion_is_read() {
+    let x = Scripted::new(move |request| match kind(request) {
+        "sync" if String::from_utf8_lossy(request.body()).contains(">t1<") => multistatus(&format!(
+            "{}<d:response><d:href>/cal/work/</d:href><d:status>HTTP/1.1 507 Insufficient Storage</d:status></d:response><d:sync-token>t2</d:sync-token>",
+            gone("0.ics")
+        )),
+        "sync" => multistatus(&format!("{}<d:sync-token>t3</d:sync-token>", listing_of(2))),
+        "state" => multistatus(""),
+        _ => documents(request),
+    });
+    let out = run(&from_token(&["0.ics", "1.ics"]), &Held::new(Some(PASSWORD)).lookup(), &x, NOW, &Limits::default());
+    let work = &out.collections[0];
+    assert!(work.complete && work.sync_token == "t3", "{work:?}");
+    // (The other one is as it was here: not asked for.)
+    let said: Vec<(bool, bool)> = work.changes.iter().map(|c| (c.gone, c.href.ends_with("/0.ics"))).collect();
+    assert_eq!(said, [(true, true), (false, true)], "{work:?}");
+}
+
+/// Changed on one page and, by a later one, again the version that was here: the later one is read,
+/// or what was here would stay as the first page had it.
+#[test]
+fn what_a_later_page_names_as_it_was_before_is_read_again() {
+    let x = Scripted::new(move |request| match kind(request) {
+        "sync" if String::from_utf8_lossy(request.body()).contains(">t1<") => multistatus(&format!(
+            "{}<d:response><d:href>/cal/work/</d:href><d:status>HTTP/1.1 507 Insufficient Storage</d:status></d:response><d:sync-token>t2</d:sync-token>",
+            member("/cal/work/0.ics", "&quot;2&quot;", None)
+        )),
+        "sync" => multistatus(&format!("{}<d:sync-token>t3</d:sync-token>", listing_of(1))),
+        "state" => multistatus(""),
+        _ => documents(request),
+    });
+    let out = run(&from_token(&["0.ics"]), &Held::new(Some(PASSWORD)).lookup(), &x, NOW, &Limits::default());
+    let work = &out.collections[0];
+    assert!(work.complete && work.sync_token == "t3", "{work:?}");
+    assert_eq!(work.changes.iter().filter(|c| c.href.ends_with("/0.ics")).count(), 2, "{work:?}");
+}
+
+/// What a later page fails with doesn't throw away the pages before it: the next run goes on from
+/// there, and lists the collection when the failure is the first thing it meets.
+#[test]
+fn a_later_page_that_fails_every_time_leaves_the_pages_before_it_taken_in() {
+    for (code, body) in [(403, "<d:error xmlns:d=\"DAV:\"><d:valid-sync-token/></d:error>"), (500, ""), (501, ""), (403, "")] {
+        let x = Scripted::new(move |request| match kind(request) {
+            "sync" if String::from_utf8_lossy(request.body()).contains(">t1<") => multistatus(&format!(
+                "{}<d:response><d:href>/cal/work/</d:href><d:status>HTTP/1.1 507 Insufficient Storage</d:status></d:response><d:sync-token>t2</d:sync-token>",
+                listing_of(3)
+            )),
+            "sync" => HttpResponse::new(code, body.as_bytes().to_vec()),
+            "members" => multistatus(&format!("{}{}", base("/cal/work/", "200 OK"), listing_of(5))),
+            "state" => multistatus(""),
+            _ => documents(request),
+        });
+        let limits = Limits { changes: 5, ..Limits::default() };
+        let out = run(&from_token(&[]), &Held::new(Some(PASSWORD)).lookup(), &x, NOW, &limits);
+        let work = &out.collections[0];
+        assert_eq!((work.sync_token.as_str(), work.changes.len(), work.complete), ("t2", 3, false), "{code}: {work:?}");
+        assert!(work.members.is_none() && out.problem == DavProblem::Limits, "{code}");
+        let mut ask = from_token(&["0.ics", "1.ics", "2.ics"]);
+        ask.collections[0].sync_token = "t2".into();
+        let out = run(&ask, &Held::new(Some(PASSWORD)).lookup(), &x, NOW, &limits);
+        let work = &out.collections[0];
+        assert!(work.complete && work.members.as_ref().map(Vec::len) == Some(5) && work.changes.len() == 2, "{code}: {work:?}");
+    }
+}
+
+/// What was read by changes and is dropped for a whole listing doesn't count against the run.
+#[test]
+fn a_pass_that_is_dropped_gives_back_what_it_had_taken_of_the_run() {
+    let x = Scripted::new(move |request| match kind(request) {
+        // (Cut short, with no token to go on from.)
+        "sync" => multistatus(&format!(
+            "{}<d:response><d:href>/cal/work/</d:href><d:status>HTTP/1.1 507 Insufficient Storage</d:status></d:response>",
+            listing_of(3)
+        )),
+        "members" => multistatus(&format!("{}{}", base("/cal/work/", "200 OK"), listing_of(5))),
+        "state" => multistatus(""),
+        _ => documents(request),
+    });
+    for limits in [Limits { changes: 5, ..Limits::default() }, Limits { raw_bytes: 5 * DOC.len(), ..Limits::default() }] {
+        let out = run(&from_token(&[]), &Held::new(Some(PASSWORD)).lookup(), &x, NOW, &limits);
+        let work = &out.collections[0];
+        assert!(work.complete && work.changes.len() == 5 && out.problem == DavProblem::None, "{:?}: {}", out.problem, work.changes.len());
+    }
+}
+
 #[test]
 fn a_change_pass_with_more_changes_than_a_read_holds_goes_on_at_the_next_run() {
-    let count = MAX_CHANGES + 1;
+    let count = MAX_RUN_CHANGES + 1;
     let server = || {
         Scripted::new(move |request| match kind(request) {
             // (A server that sends all of them, whatever it was asked for.)
@@ -483,15 +655,14 @@ fn a_change_pass_with_more_changes_than_a_read_holds_goes_on_at_the_next_run() {
     ask.collections[0].sync_token = "old".into();
     let first = run(&ask, &Held::new(Some(PASSWORD)).lookup(), &server(), NOW, &Limits::default());
     let first = &first.collections[0];
-    assert!(!first.complete && first.changes.len() == MAX_CHANGES);
-    assert!(first.sync_token.is_empty(), "the token is of no use: the next run lists the collection");
+    assert!(!first.complete && first.changes.len() == MAX_RUN_CHANGES);
+    assert_eq!(first.sync_token, "old", "the page is asked for again");
     // The engine took them in, and says what is here.
-    let mut ask = collection_ask();
     ask.collections[0].known = first.changes.iter().map(|c| DavKnown { href: c.href.clone(), etag: c.etag.clone() }).collect();
     let second = run(&ask, &Held::new(Some(PASSWORD)).lookup(), &server(), NOW, &Limits::default());
     let second = &second.collections[0];
     assert_eq!(second.changes.len(), 1, "only what is not here yet");
-    assert!(second.complete && second.members.as_ref().map(Vec::len) == Some(count), "so it is done now");
+    assert!(second.complete && second.members.is_none() && second.sync_token == "new", "so it is done now");
 }
 
 #[test]
@@ -614,6 +785,10 @@ fn a_wrong_password_stops_the_run_after_one_try() {
     assert_eq!(out.problem, DavProblem::WrongPassword);
     assert_eq!(x.seen.borrow().len(), 2, "one without, one with the credential: no more (lockouts)");
     assert!(out.signed_in.is_empty());
+    assert_eq!(out.refused, [ORIGIN]);
+    // Under a user name that Basic can't carry, it isn't sent: nobody refused it.
+    let out = run(&DavAsk { username: "a:b".into(), ..collection_ask() }, &held.lookup(), &x, NOW, &Limits::default());
+    assert!(out.problem == DavProblem::WrongPassword && out.refused.is_empty());
 }
 
 #[test]
@@ -633,6 +808,39 @@ fn a_challenge_that_isnt_basic_gets_no_password() {
     let out = run(&collection_ask(), &held.lookup(), &x, NOW, &Limits::default());
     assert_eq!(out.problem, DavProblem::UnsupportedSignIn);
     assert!(held.asked.borrow().is_empty());
+}
+
+/// iCloud's hosts sometimes ask with a scheme of their own and no Basic (#2689).
+const ICLOUD_SCHEME: &str = "X-MobileMe-AuthToken realm=\"MMCalDav\"";
+
+#[test]
+fn icloud_s_401_without_basic_is_answered_once_and_only_on_its_own_hosts() {
+    let ask_at = |origin: &str| DavAsk {
+        homes: vec![format!("{origin}/cal/")],
+        collections: vec![DavAskCollection { href: format!("{origin}/cal/work/"), ..Default::default() }],
+        ..collection_ask()
+    };
+    for origin in ["https://caldav.icloud.com", "https://p07-caldav.icloud.com"] {
+        // The password is taken.
+        let x = Scripted::new(|request| match request.field("authorization") {
+            None => HttpResponse::new(401, Vec::new()).with_field("www-authenticate", ICLOUD_SCHEME),
+            Some(_) => multistatus(""),
+        });
+        let out = run(&ask_at(origin), &Held::new(Some(PASSWORD)).lookup(), &x, NOW, &Limits::default());
+        assert_eq!(out.signed_in, vec![origin.to_string()]);
+        // It is refused: no second try.
+        let x = challenge(ICLOUD_SCHEME);
+        let out = run(&ask_at(origin), &Held::new(Some("wrong")).lookup(), &x, NOW, &Limits::default());
+        assert_eq!(out.problem, DavProblem::WrongPassword);
+        assert_eq!(x.seen.borrow().len(), 2, "one without, one with the credential: no more (lockouts)");
+    }
+    for origin in [ORIGIN, "https://caldav.icloud.com.example.org", "https://xicloud.com", "https://caldav.icloud.com:8443"] {
+        let x = challenge(ICLOUD_SCHEME);
+        let held = Held::new(Some(PASSWORD));
+        let out = run(&ask_at(origin), &held.lookup(), &x, NOW, &Limits::default());
+        assert_eq!(out.problem, DavProblem::UnsupportedSignIn, "{origin}");
+        assert!(held.asked.borrow().is_empty() && x.seen.borrow().iter().all(|(_, credential)| !credential), "{origin}");
+    }
 }
 
 #[test]
@@ -735,7 +943,7 @@ fn hostile_answers_never_panic_and_never_hold_more_than_the_caps() {
         let mut ask = collection_ask();
         ask.list_homes = true;
         let out = run(&ask, &held.lookup(), &x, NOW, &Limits::default());
-        assert!(out.collections.iter().all(|c| c.changes.len() <= mailcraft_model::dav_down::MAX_CHANGES));
+        assert!(out.collections.iter().all(|c| c.changes.len() <= mailcraft_model::dav_down::MAX_RUN_CHANGES));
     }
 }
 
@@ -903,7 +1111,7 @@ mod property {
             ask.list_homes = list;
             let held = Held::new(Some(PASSWORD));
             let out = run(&ask, &held.lookup(), &x, NOW, &Limits::default());
-            prop_assert!(out.collections.iter().all(|c| c.changes.len() <= mailcraft_model::dav_down::MAX_CHANGES));
+            prop_assert!(out.collections.iter().all(|c| c.changes.len() <= mailcraft_model::dav_down::MAX_RUN_CHANGES));
             prop_assert!(out.wait <= 600);
             prop_assert!(x.seen.borrow().iter().all(|(url, _)| url.starts_with(ORIGIN)));
             prop_assert!(held.asked.borrow().iter().all(|origin| origin == ORIGIN));
@@ -1215,6 +1423,44 @@ fn r6_a_document_or_a_home_that_keeps_failing_is_said_as_a_problem() {
 }
 
 #[test]
+fn an_address_that_is_no_home_or_holds_no_calendar_is_said_as_the_address_s() {
+    let mut ask = collection_ask();
+    ask.list_homes = true;
+    let known = std::mem::take(&mut ask.collections);
+    let problem = |ask: &DavAsk, answer: fn(&HttpRequest) -> HttpResponse| {
+        let out = run(ask, &Held::new(Some(PASSWORD)).lookup(), &Scripted::new(answer), NOW, &Limits::default());
+        (out.problem, out.listing.is_some_and(|l| l.complete))
+    };
+    // (A listing that failed is never whole: nothing here is taken to be gone for it.)
+    assert_eq!(problem(&ask, |_| HttpResponse::new(400, Vec::new())), (DavProblem::NotCalendarServer, false));
+    assert_eq!(problem(&ask, |_| HttpResponse::new(404, Vec::new())), (DavProblem::NotCalendarServer, false));
+    assert_eq!(problem(&ask, |_| HttpResponse::new(405, Vec::new())), (DavProblem::NotCalendarServer, false));
+    assert_eq!(problem(&ask, |_| HttpResponse::new(410, Vec::new())), (DavProblem::NotCalendarServer, false));
+    assert_eq!(problem(&ask, |_| home_listing("")), (DavProblem::NotCalendarServer, true));
+    // Anything else keeps its meaning.
+    assert_eq!(problem(&ask, |_| HttpResponse::new(500, Vec::new())).0, DavProblem::ServerErrors);
+    assert_eq!(problem(&ask, |_| HttpResponse::new(503, Vec::new())).0, DavProblem::Busy);
+    assert_eq!(problem(&ask, |_| HttpResponse::new(403, Vec::new())).0, DavProblem::ServerErrors);
+    assert_eq!(problem(&ask, |_| multistatus("")).0, DavProblem::None, "an answer that says nothing of the home");
+    assert_eq!(
+        problem(&ask, |_| HttpResponse::new(401, Vec::new()).with_field("www-authenticate", "Basic realm=\"x\"")).0,
+        DavProblem::WrongPassword
+    );
+    // One home of two: the other is read, and the trouble is said as before.
+    ask.homes.push("https://cal.example.org/cal/".into());
+    let one = |request: &HttpRequest| match request.url().starts_with(ORIGIN) {
+        true => HttpResponse::new(400, Vec::new()),
+        false if request.url().ends_with("/cal/") => home_listing(&calendar_child("/cal/work/")),
+        false => multistatus(""),
+    };
+    assert_eq!(problem(&ask, one).0, DavProblem::ServerErrors);
+    ask.homes.pop();
+    // A calendar is kept here from the address: it is the right one.
+    ask.collections = known;
+    assert_eq!(problem(&ask, |_| HttpResponse::new(400, Vec::new())), (DavProblem::ServerErrors, false));
+}
+
+#[test]
 fn r6_a_listed_calendar_the_engine_has_no_room_for_is_not_read() {
     let x = Scripted::new(|request| {
         if request.field("depth") == Some("1") && request.url().ends_with("/cal/") {
@@ -1237,4 +1483,284 @@ fn r6_the_generation_asked_under_comes_back_with_the_download() {
     ask.generation = 3;
     let x = Scripted::new(|_| multistatus(""));
     assert_eq!(run(&ask, &Held::new(Some(PASSWORD)).lookup(), &x, NOW, &Limits::default()).generation, 3);
+}
+
+// ---- address books (D8) ---------------------------------------------------------------------
+
+fn card(uid: &str) -> String {
+    format!("BEGIN:VCARD\r\nVERSION:3.0\r\nUID:{uid}\r\nFN:{uid}\r\nN:{uid};;;;\r\nEND:VCARD\r\n")
+}
+
+fn ask_contacts(list: bool, collections: Vec<DavAskCollection>) -> DavAsk {
+    DavAsk {
+        account: 7,
+        email: USER.into(),
+        username: USER.into(),
+        homes: vec![format!("{ORIGIN}/dav/card/owner/")],
+        contacts: true,
+        list_homes: list,
+        collections,
+        ..Default::default()
+    }
+}
+
+#[test]
+fn a_contacts_read_lists_address_books_and_reads_their_cards() {
+    for quirks in [Quirks::default(), Quirks { no_sync_collection: true, ..Quirks::default() }] {
+        let s = server();
+        s.set_quirks(quirks);
+        s.add_address_book("team", "Team", true);
+        s.put_directly("people", "a.vcf", &card("a")).unwrap();
+        s.put_directly("people", "b.vcf", &card("b")).unwrap();
+        let out = read(&s, &ask_contacts(true, Vec::new()));
+        assert_eq!((out.problem, out.contacts), (DavProblem::None, true));
+        let listing = out.listing.as_ref().unwrap();
+        let mut listed: Vec<(&str, bool)> = listing.calendars.iter().map(|c| (c.name.as_str(), c.read_only)).collect();
+        listed.sort();
+        assert_eq!(listed, [("People", false), ("Team", true)], "address books alone");
+        assert!(listing.complete && !listing.capped);
+        assert_eq!(listing.calendars[0].components, ["3.0", "4.0"]);
+        let people = out.collections.iter().find(|c| c.href == s.collection_url("people")).unwrap();
+        assert_eq!(names(people), ["a.vcf", "b.vcf"]);
+        assert!(people.complete && people.members.as_ref().is_some_and(|m| m.len() == 2));
+        assert!(people.changes.iter().all(|c| c.raw.as_deref().is_some_and(|r| r.contains("BEGIN:VCARD")) && !c.etag.is_empty()));
+        // What changed since.
+        let a = format!("{}a.vcf", s.collection_url("people"));
+        let etag = s.etag_of("people", "a.vcf").unwrap();
+        let state = next(people, &[(a.as_str(), etag.as_str())]);
+        s.remove_directly("people", "b.vcf");
+        s.put_directly("people", "c.vcf", &card("c")).unwrap();
+        let second = read(&s, &ask_contacts(false, vec![state]));
+        assert_eq!(names(&second.collections[0]), ["c.vcf"]);
+    }
+}
+
+// ---- contacts up (D9) -------------------------------------------------------------------------
+
+/// The stand-in, behind a connection that loses things.
+struct Lossy<'a> {
+    server: &'a StandIn,
+    /// Writes that arrive, and their answer doesn't.
+    lose_answer: bool,
+    /// What a write is answered instead, unseen by the server.
+    instead: Option<(u16, &'static str)>,
+}
+
+impl HttpExchange for Lossy<'_> {
+    fn exchange(&self, request: &HttpRequest) -> Result<HttpResponse, TransportError> {
+        let write = matches!(request.method().as_str(), "PUT" | "DELETE");
+        if let (true, Some((status, location))) = (write, self.instead) {
+            return Ok(HttpResponse::new(status, Vec::new()).with_field("location", location));
+        }
+        let answer = self.server.exchange(request);
+        if write && self.lose_answer && answer.as_ref().is_ok_and(|r| r.status() != 401) {
+            return Err(TransportError::Lost);
+        }
+        answer
+    }
+}
+
+fn write(s: &StandIn, kind: DavWriteKind, name: &str, raw: &str) -> DavWrite {
+    let collection = s.collection_url("people");
+    let etag = s.etag_of("people", name).unwrap_or_default();
+    DavWrite { contact: 3, kind, href: format!("{collection}{name}"), collection, etag, raw: raw.into() }
+}
+
+fn send(s: &StandIn, x: &dyn HttpExchange, writes: Vec<DavWrite>) -> DavDownload {
+    let ask = DavAsk { writes, ..ask_contacts(false, Vec::new()) };
+    let out = run(&ask, &Held::new(Some(PASSWORD)).lookup(), x, NOW, &Limits::default());
+    assert!(s.violations().is_empty(), "{:?}", s.violations());
+    assert_eq!(out.written.len(), ask.writes.len(), "each write has an answer");
+    assert!(out.collections.is_empty() && out.listing.is_none());
+    out
+}
+
+#[test]
+fn contacts_go_up_and_the_card_is_read_back() {
+    for quirks in [Quirks::default(), Quirks { no_put_etag: true, ..Quirks::default() }] {
+        let s = server();
+        s.set_quirks(quirks);
+        let out = send(&s, &s, vec![write(&s, DavWriteKind::Create, "n.vcf", &card("n"))]);
+        assert_eq!((out.problem, out.written[0].result), (DavProblem::None, DavWriteResult::Written));
+        let back = out.written[0].card.as_ref().unwrap();
+        assert_eq!((Some(back.etag.clone()), back.raw.clone()), (s.etag_of("people", "n.vcf"), s.body_of("people", "n.vcf")));
+        let changed = card("n").replace("FN:n", "FN:Nadia");
+        let out = send(&s, &s, vec![write(&s, DavWriteKind::Change, "n.vcf", &changed)]);
+        assert_eq!(out.written[0].result, DavWriteResult::Written);
+        assert_eq!(s.body_of("people", "n.vcf").unwrap(), changed);
+        let out = send(&s, &s, vec![write(&s, DavWriteKind::Look, "n.vcf", ""), write(&s, DavWriteKind::Delete, "n.vcf", "")]);
+        assert_eq!((out.written[0].result, out.written[1].result), (DavWriteResult::Looked, DavWriteResult::Written));
+        assert!(out.written[1].card.as_ref().unwrap().gone && s.count("people") == 0);
+        // What is gone is said to be.
+        let mut late = write(&s, DavWriteKind::Delete, "n.vcf", "");
+        late.etag = "\"old\"".into();
+        let look = write(&s, DavWriteKind::Look, "n.vcf", "");
+        let out = send(&s, &s, vec![late, look]);
+        assert_eq!((out.written[0].result, out.written[1].result), (DavWriteResult::Written, DavWriteResult::Looked));
+        assert!(out.written[1].card.as_ref().unwrap().gone);
+    }
+}
+
+#[test]
+fn a_version_that_moved_on_is_never_written_over() {
+    let s = server();
+    s.put_directly("people", "a.vcf", &card("a")).unwrap();
+    let change = write(&s, DavWriteKind::Change, "a.vcf", &card("mine"));
+    let delete = write(&s, DavWriteKind::Delete, "a.vcf", "");
+    s.put_directly("people", "a.vcf", &card("theirs")).unwrap();
+    let create = write(&s, DavWriteKind::Create, "a.vcf", &card("new"));
+    let out = send(&s, &s, vec![change, delete, create]);
+    for one in &out.written {
+        assert_eq!((one.result, one.status), (DavWriteResult::Conflict, 412), "{:?}", one.kind);
+        assert_eq!(one.card.as_ref().unwrap().raw, Some(card("theirs")));
+    }
+    assert_eq!(s.body_of("people", "a.vcf").unwrap(), card("theirs"));
+}
+
+#[test]
+fn a_lost_answer_is_said_and_the_write_is_not_sent_twice() {
+    let s = server();
+    s.put_directly("people", "a.vcf", &card("a")).unwrap();
+    let before = s.writes();
+    let wire = Lossy { server: &s, lose_answer: true, instead: None };
+    let writes = vec![write(&s, DavWriteKind::Change, "a.vcf", &card("b")), write(&s, DavWriteKind::Create, "c.vcf", &card("c"))];
+    let out = send(&s, &wire, writes);
+    assert_eq!((out.written[0].result, out.written[1].result), (DavWriteResult::Unsure, DavWriteResult::NotSent));
+    assert_eq!((out.problem, s.writes() - before), (DavProblem::Unreachable, 1));
+    // The same of an answer that says nothing for certain.
+    for (status, result, problem) in [
+        (500, DavWriteResult::Unsure, DavProblem::ServerErrors),
+        (502, DavWriteResult::Unsure, DavProblem::ServerErrors),
+        (503, DavWriteResult::Unsure, DavProblem::Busy),
+        (303, DavWriteResult::Unsure, DavProblem::Redirected),
+        (429, DavWriteResult::NotSent, DavProblem::Busy),
+        (507, DavWriteResult::Refused, DavProblem::None),
+        (403, DavWriteResult::Refused, DavProblem::None),
+        (409, DavWriteResult::Refused, DavProblem::None),
+        (423, DavWriteResult::NotSent, DavProblem::ServerErrors),
+        (425, DavWriteResult::NotSent, DavProblem::ServerErrors),
+        (408, DavWriteResult::Unsure, DavProblem::ServerErrors),
+    ] {
+        let wire = Lossy { server: &s, lose_answer: false, instead: Some((status, "/dav/card/owner/")) };
+        let out = send(&s, &wire, vec![write(&s, DavWriteKind::Change, "a.vcf", &card("d"))]);
+        assert_eq!((out.written[0].result, out.problem), (result, problem), "{status}");
+    }
+    let wire = Lossy { server: &s, lose_answer: false, instead: Some((404, "")) };
+    let mut create = write(&s, DavWriteKind::Create, "e.vcf", &card("e"));
+    assert_eq!(send(&s, &wire, vec![create.clone()]).written[0].result, DavWriteResult::Refused, "no such address book");
+    // Never away from the homes' origin, nor out of its address book.
+    create.href = "https://evil.example/e.vcf".into();
+    let mut outside = write(&s, DavWriteKind::Delete, "../work/a.ics", "");
+    outside.etag = "\"1\"".into();
+    let seen = s.seen().len();
+    let out = send(&s, &s, vec![create, outside]);
+    assert!(out.written.iter().all(|w| w.result == DavWriteResult::Refused));
+    assert_eq!(s.seen().len(), seen);
+    // Another origin in a redirect gets neither the card nor the password.
+    let wire = Lossy { server: &s, lose_answer: false, instead: Some((307, "https://evil.example/a.vcf")) };
+    let out = send(&s, &wire, vec![write(&s, DavWriteKind::Change, "a.vcf", &card("d"))]);
+    assert_ne!(out.written[0].result, DavWriteResult::Written);
+    assert_eq!(s.body_of("people", "a.vcf").unwrap(), card("b"));
+}
+
+/// A new card a server sends on to another address of its own goes there, once.
+#[test]
+fn a_new_card_goes_where_the_server_sends_it_on_to() {
+    let home = "https://dav.example.org/card/ada/people/";
+    let x = Scripted::new(|request| {
+        let there = request.url().ends_with("/card/moved/n.vcf");
+        match (request.method().as_str(), there) {
+            (_, false) => HttpResponse::new(307, Vec::new()).with_field("location", "/card/moved/n.vcf"),
+            ("PUT", true) => HttpResponse::new(201, Vec::new()),
+            _ => HttpResponse::new(200, card("n").into_bytes()).with_field("etag", "\"1\""),
+        }
+    });
+    let one = DavWrite {
+        contact: 3,
+        kind: DavWriteKind::Create,
+        href: format!("{home}n.vcf"),
+        collection: home.into(),
+        raw: card("n"),
+        ..Default::default()
+    };
+    let ask = DavAsk { homes: vec!["https://dav.example.org/card/ada/".into()], writes: vec![one], ..ask_contacts(false, Vec::new()) };
+    let out = run(&ask, &Held::new(Some(PASSWORD)).lookup(), &x, NOW, &Limits::default());
+    assert_eq!((out.written[0].result, out.problem, x.seen.borrow().len()), (DavWriteResult::Written, DavProblem::None, 4));
+}
+
+#[test]
+fn without_a_password_nothing_is_sent() {
+    let s = server();
+    s.put_directly("people", "a.vcf", &card("a")).unwrap();
+    let ask = DavAsk { writes: vec![write(&s, DavWriteKind::Change, "a.vcf", &card("b"))], ..ask_contacts(false, Vec::new()) };
+    for password in [None, Some("wrong")] {
+        let out = run(&ask, &Held::new(password).lookup(), &s, NOW, &Limits::default());
+        assert_eq!(out.written[0].result, DavWriteResult::NotSent);
+        assert_ne!(out.problem, DavProblem::None);
+        // (The server that refused one is named, so that the window lets go of that password.)
+        assert_eq!(out.refused, password.map(|_| ORIGIN.to_string()).into_iter().collect::<Vec<_>>());
+    }
+    assert_eq!(s.body_of("people", "a.vcf").unwrap(), card("a"));
+}
+
+/// `202` is no answer yet: the card is looked at later, whatever was asked.
+#[test]
+fn what_is_taken_to_be_done_later_is_not_said_to_be_done() {
+    let s = server();
+    s.put_directly("people", "a.vcf", &card("a")).unwrap();
+    for kind in [DavWriteKind::Change, DavWriteKind::Delete] {
+        let wire = Lossy { server: &s, lose_answer: false, instead: Some((202, "")) };
+        let out = send(&s, &wire, vec![write(&s, kind, "a.vcf", &card("b"))]);
+        let one = &out.written[0];
+        assert_eq!((one.result, one.status, one.card.is_none(), out.problem), (DavWriteResult::Unsure, 0, true, DavProblem::None), "{kind:?}");
+    }
+}
+
+/// A card isn't gone because nothing is where the server sends a request for it on to.
+#[test]
+fn nothing_where_a_redirect_leads_is_no_word_of_the_card() {
+    let home = "https://dav.example.org/card/ada/people/";
+    let x = Scripted::new(|request| match request.url().ends_with("/card/ada/people/moved.vcf") {
+        true => HttpResponse::new(404, Vec::new()),
+        false => HttpResponse::new(307, Vec::new()).with_field("location", "/card/ada/people/moved.vcf"),
+    });
+    for kind in [DavWriteKind::Look, DavWriteKind::Change, DavWriteKind::Delete] {
+        let raw = if kind == DavWriteKind::Change { card("n") } else { String::new() };
+        let one = DavWrite { contact: 3, kind, href: format!("{home}n.vcf"), collection: home.into(), etag: "\"1\"".into(), raw };
+        let ask = DavAsk { homes: vec!["https://dav.example.org/card/ada/".into()], writes: vec![one], ..ask_contacts(false, Vec::new()) };
+        let out = run(&ask, &Held::new(Some(PASSWORD)).lookup(), &x, NOW, &Limits::default());
+        assert_eq!((out.written[0].result, out.written[0].card.is_none()), (DavWriteResult::NotSent, true), "{kind:?}");
+    }
+}
+
+/// A change refused for its version (412) wasn't done, also when the card there can't be read then;
+/// of a new card that isn't known.
+#[test]
+fn a_change_refused_for_its_version_is_known_not_to_be_done() {
+    let home = "https://dav.example.org/card/ada/people/";
+    let x = Scripted::new(|request| HttpResponse::new(if request.method().as_str() == "PUT" { 412 } else { 500 }, Vec::new()));
+    for (kind, result) in [(DavWriteKind::Change, DavWriteResult::Conflict), (DavWriteKind::Create, DavWriteResult::Unsure)] {
+        let one = DavWrite { contact: 3, kind, href: format!("{home}n.vcf"), collection: home.into(), etag: "\"1\"".into(), raw: card("n") };
+        let ask = DavAsk { homes: vec!["https://dav.example.org/card/ada/".into()], writes: vec![one], ..ask_contacts(false, Vec::new()) };
+        let out = run(&ask, &Held::new(Some(PASSWORD)).lookup(), &x, NOW, &Limits::default());
+        assert_eq!((out.written[0].result, out.written[0].card.is_none()), (result, true));
+    }
+}
+
+/// The cards read back count as a read's do: what is over waits for the next run, and what was done
+/// is said.
+#[test]
+fn the_cards_read_back_are_held_to_the_runs_bytes() {
+    let s = server();
+    for name in ["a.vcf", "b.vcf", "c.vcf"] {
+        s.put_directly("people", name, &card(name)).unwrap();
+    }
+    let writes = ["a.vcf", "b.vcf", "c.vcf"].map(|name| write(&s, DavWriteKind::Look, name, "")).to_vec();
+    let ask = DavAsk { writes, ..ask_contacts(false, Vec::new()) };
+    let limits = Limits { raw_bytes: card("a.vcf").len() + 1, ..Limits::default() };
+    let out = run(&ask, &Held::new(Some(PASSWORD)).lookup(), &s, NOW, &limits);
+    let results: Vec<DavWriteResult> = out.written.iter().map(|w| w.result).collect();
+    assert_eq!(results, [DavWriteResult::Looked, DavWriteResult::Looked, DavWriteResult::NotSent]);
+    assert!(out.written[1].card.is_some() && out.written[2].card.is_none());
+    assert_eq!(out.problem, DavProblem::Limits);
 }

@@ -22,4 +22,5 @@
     <locale android:name="he" />
     <locale android:name="pt-BR" />
     <locale android:name="pt-PT" />
+    <locale android:name="tr" />
 </locale-config>

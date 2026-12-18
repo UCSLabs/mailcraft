@@ -121,7 +121,9 @@ pub fn will_encrypt(s: &Session, c: &Compose) -> Will {
     let recipients = addresses_of(&[&to, &cc, &bcc]);
     let visible = addresses_of(&[&to, &cc]);
     let blind: Vec<String> = recipients.iter().filter(|a| !visible.contains(a)).cloned().collect();
-    let sign = super::signing::will_sign(s, c).ok().flatten();
+    // (To be signed with no key that can: planned as the run plans it, with the key it then
+    // carries, `signing::no_usable_key`, #2424.)
+    let sign = super::signing::will_sign(s, c).unwrap_or_else(|_| Some(super::signing::no_usable_key()));
     plan_with(&s.mailbox, account, &recipients, &blind, sign.as_ref(), c.encrypt, s.now())
 }
 
@@ -159,26 +161,25 @@ pub fn plan_with(
     if recipients.is_empty() {
         return Will::Clear;
     }
+    let own = account.email.trim().to_lowercase();
     // Past what is Encrypted: refused when asked; under the account's setting, refused too when
     // every recipient has a key (it would otherwise go in the clear for the limit alone, CodeRabbit
-    // on #1116), and in the clear as ever when one has none. (More recipients than the key store
-    // holds addresses for: one of them has none.)
-    let over = if recipients.len() >= MAX_ENCRYPT_TO {
+    // on #1116), and in the clear as ever when one has none. Every recipient's key and the owner's
+    // own (once, when the owner is a recipient too: #2222). Never in the clear before several keys
+    // for a recipient are looked for, however many there are (#2222).
+    let keys = recipients.len().saturating_add(usize::from(!recipients.contains(&own)));
+    let over = if keys > MAX_ENCRYPT_TO {
         Some(TOO_MANY)
     } else if blind.len() > mailcraft_model::encrypting::MAX_BLIND {
         Some(TOO_MANY_BLIND)
     } else {
         None
     };
-    if let Some(why) = over {
-        if asked {
-            return Will::Refused(why);
-        }
-        if recipients.len() > mailcraft_model::public_keys::MAX_KEY_ADDRESSES.saturating_add(1) {
-            return Will::Clear;
-        }
+    if let Some(why) = over
+        && asked
+    {
+        return Will::Refused(why);
     }
-    let own = account.email.trim().to_lowercase();
     // The form it is Encrypted in: the one it is signed in; else the one the account signs with,
     // else S/MIME, and the other one when that is the one every recipient has a key for.
     let first = sign.map(|k| k.format).or(account.signing.key.as_ref().map(|k| k.format)).unwrap_or(SignatureFormat::Smime);
@@ -340,9 +341,13 @@ fn encrypt(s: &mut Session, v: &Value) -> CmdResult {
     };
     let c = s.compose.as_ref().ok_or_else(|| fail("no message is being written"))?;
     let account = s.mailbox.account(c.account).or(s.mailbox.default_account()).cloned();
-    // (Without a choice of its own: as it would go now, a recipient's key missing or not.)
-    let now = c.encrypt.unwrap_or_else(|| matches!(will_encrypt(s, c), Will::Encrypted { .. } | Will::Conflict { .. }));
-    let on = wanted.unwrap_or(!now);
+    // (Without a choice of its own: as it would go now, a recipient's key missing or not; one
+    // refused past a limit under the account's setting is on, as its draft is kept: #2222. Worked
+    // out only when no value is given.)
+    let on = match wanted {
+        Some(on) => on,
+        None => !c.encrypt.unwrap_or_else(|| matches!(will_encrypt(s, c), Will::Encrypted { .. } | Will::Conflict { .. } | Will::Refused(_))),
+    };
     if on && account.as_ref().is_some_and(|a| !can_encrypt(a)) {
         return Err(fail(NOT_HERE));
     }
@@ -444,7 +449,7 @@ pub trait Sealer: Send + Sync {
 }
 
 /// Why a draft kept Encrypted can't be opened to edit yet.
-pub const SEALED_DRAFT: &str = "this draft is kept Encrypted to your own key, and opening it to edit needs decrypting, which this version of MailCraft can't do yet: what you wrote is safe here, and it can still be deleted";
+pub const SEALED_DRAFT: &str = "this draft is kept Encrypted to your own key, and opening a draft kept Encrypted to edit isn't possible in this version of MailCraft yet: what you wrote is safe here, and it can still be deleted";
 
 /// Keep the draft `m` Encrypted (#30 part 7): what it holds of the owner's text and files becomes an
 /// Encrypted message to the owner's own key ([`Message::original`]), the body it keeps is a note, and

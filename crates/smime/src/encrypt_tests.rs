@@ -213,12 +213,38 @@ fn a_certificate_with_an_oaep_key_is_encrypted_to_with_oaep() {
     assert!(key.decrypt(rsa::Oaep::<sha2::Sha512>::new(), info.enc_key.as_bytes()).is_err());
     let cek = key.decrypt(rsa::Oaep::<sha2::Sha256>::new(), info.enc_key.as_bytes()).unwrap();
     assert_eq!(cek.len(), 32);
-    // The same with SHA-512.
-    let sha512 = oaep_cert(&plain, Some(oaep_params("2.16.840.1.101.3.4.2.3")));
-    let cms = encrypt(&request(std::slice::from_ref(&sha512)), &mut os).unwrap();
-    let data = ContentInfo::from_der(&cms).unwrap().content.decode_as::<EnvelopedData>().unwrap();
-    let RecipientInfo::Ktri(info) = data.recip_infos.0.iter().next().unwrap() else { panic!("key transport") };
-    assert!(key.decrypt(rsa::Oaep::<sha2::Sha512>::new(), info.enc_key.as_bytes()).is_ok());
+}
+
+/// #2421: every OAEP certificate that is encrypted to is one this crate's own decrypt opens, so
+/// the owner's copy in Sent Items (and a MailCraft recipient) can always be read; the hashes it
+/// can't read (SHA-224, SHA-384, SHA-512) are refused on encrypting, not written.
+#[test]
+fn every_oaep_hash_encrypted_to_is_one_decrypt_reads() {
+    use crate::{KeyTransport, Unwrapped};
+    let ca = root("Example Root");
+    let key = rsa_key(2048);
+    let plain = encryption_cert("ada@example.org", key, &ca);
+    let read = [(None, KeyTransport::OaepSha1), (Some("2.16.840.1.101.3.4.2.1"), KeyTransport::OaepSha256)];
+    for (hash, expected) in read {
+        let cert = oaep_cert(&plain, hash.map(oaep_params));
+        assert_eq!(can_encrypt_to(&cert, NOW), Ok(()), "{hash:?}");
+        let cms = encrypt(&request(std::slice::from_ref(&cert)), &mut os).unwrap();
+        let opened = crate::decrypt(&cms, &[&cert], |_, transport, wrapped| {
+            assert_eq!(transport, expected, "{hash:?}");
+            let cek = match transport {
+                KeyTransport::OaepSha1 => key.decrypt(rsa::Oaep::<sha1::Sha1>::new(), wrapped),
+                KeyTransport::OaepSha256 => key.decrypt(rsa::Oaep::<sha2::Sha256>::new(), wrapped),
+                KeyTransport::Pkcs1v15 => return Unwrapped::<()>::Refused,
+            };
+            cek.map_or(Unwrapped::Refused, |k| Unwrapped::Key(zeroize::Zeroizing::new(k)))
+        });
+        assert_eq!(opened.map(|d| d.content.to_vec()).ok().as_deref(), Some(CONTENT), "{hash:?}");
+    }
+    for hash in ["1.3.14.3.2.26", "2.16.840.1.101.3.4.2.4", "2.16.840.1.101.3.4.2.2", "2.16.840.1.101.3.4.2.3"] {
+        let cert = oaep_cert(&plain, Some(oaep_params(hash)));
+        assert!(can_encrypt_to(&cert, NOW).is_err(), "{hash}");
+        assert!(matches!(encrypt(&request(std::slice::from_ref(&cert)), &mut os), Err(EncryptError::Certificate(_))), "{hash}");
+    }
 }
 
 /// CodeRabbit on #1116: an OAEP key with no parameters (RFC 5756) takes RFC 4055's defaults,
@@ -350,4 +376,25 @@ fn make_the_testdata() {
         let der = encryption_cert(address, key, &ca);
         std::fs::write(format!("{}/testdata/{name}.enc.der", env!("CARGO_MANIFEST_DIR")), der).unwrap();
     }
+}
+
+/// #2222: a certificate with a critical extension that isn't known is never encrypted to, nor
+/// imported (RFC 5280 §4.2).
+#[test]
+fn a_certificate_with_an_unknown_critical_extension_is_not_encrypted_to() {
+    let ca = root("Example Root");
+    let key = rsa_key(2048);
+    let mut p = crate::sign_tests::params("Ada");
+    p.not_after = rcgen::date_time_ymd(2060, 1, 1);
+    p.serial_number = Some(rcgen::SerialNumber::from(77_777u64));
+    p.subject_alt_names = vec![rcgen::SanType::Rfc822Name("ada@example.org".try_into().unwrap())];
+    p.key_usages = vec![rcgen::KeyUsagePurpose::KeyEncipherment];
+    p.extended_key_usages = vec![rcgen::ExtendedKeyUsagePurpose::EmailProtection];
+    let mut ext = rcgen::CustomExtension::from_oid_content(&[1, 3, 6, 1, 4, 1, 99999, 3], vec![0x05, 0x00]);
+    ext.set_criticality(true);
+    p.custom_extensions = vec![ext];
+    let odd = p.signed_by(&rsa_public(key), &rcgen::Issuer::new(ca.params.clone(), &ca.key)).unwrap().der().to_vec();
+    assert_eq!(can_encrypt_to(&odd, NOW), Err("it has a critical extension that isn't known here"));
+    assert!(crate::import::certificate_info(&odd).unwrap().unknown_critical);
+    assert!(!crate::import::certificate_info(&encryption_cert("ada@example.org", key, &ca)).unwrap().unknown_critical);
 }

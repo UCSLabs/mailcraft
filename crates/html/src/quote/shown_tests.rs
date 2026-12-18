@@ -488,6 +488,43 @@ fn only_the_pictures_the_pane_drew_are_carried() {
     assert!(!carried.contains("SUMMARY") && !carried.contains("ABBR"), "{carried}");
 }
 
+/// A picture in a stray cell, then one in a box or a table after it: the pane draws them in the
+/// order they were written, as the quote carries them; a box or a table there ends the table the
+/// stray cell started, as text does (the first case is one proptest found).
+#[test]
+fn a_quote_keeps_the_order_the_pane_drew_its_pictures_in() {
+    let (e, f) = ("<img src=\"https://p.example/e.png\" alt=\"E\">", "<img src=\"https://p.example/f.png\" alt=\"F\">");
+    for html in [
+        format!("<td>{e}</td><div style=\"background-image:url(data:image/png;base64,AAAA)\"><img class=t{}", &f[4..]),
+        format!("<td>{e}</td><div style=\"background:#f00\">{f}</div>"),
+        format!("<td>{e}</td><table><tr><td>{f}</td></tr></table>"),
+        format!("<table><tr><td>{e}</td></tr><div style=\"background:#f00\">{f}</div></table>"),
+    ] {
+        assert_pictures_within(&html, &[Env::for_pane(1.0, false)]);
+        assert_pictures_within(&html, &[]);
+    }
+}
+
+/// What is hidden after a stray cell stays hidden: a table, a box, text or a picture inside it
+/// doesn't end the hidden element along with the table the stray cell started.
+#[test]
+fn hidden_content_after_a_stray_cell_stays_hidden() {
+    for hide in ["<div hidden>", "<div style=\"display:none\">"] {
+        for inner in [
+            "<table><tr><td>SECRET</td></tr></table>",
+            "<div style=\"background:#f00\">SECRET</div>",
+            "SECRET",
+            "<img src=\"https://img.example/x.png\" alt=\"SECRET\">",
+        ] {
+            let html = format!("<td>A</td>{hide}{inner}</div><p>B</p>");
+            assert_eq!(shown(&html), "AB", "{html}");
+            for q in quoted(&html) {
+                assert!(!q.contains("SECRET") && !q.contains('S'), "{html}: {q}");
+            }
+        }
+    }
+}
+
 /// Text of a size the reading pane shows (a percentage under a large parent) is quoted.
 #[test]
 fn text_the_pane_shows_at_its_largest_size_is_quoted() {

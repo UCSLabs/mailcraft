@@ -66,6 +66,66 @@ pub struct JmapFetchJob {
     pub cancel: Arc<AtomicBool>,
 }
 
+/// A picture a message of the account has on the web, which the host is to have the account's server
+/// fetch ([`crate::Services::jmap_pictures`], #1524).
+pub struct JmapPictureJob {
+    /// The account: its address, its session's, and how its secret is sent.
+    pub email: String,
+    pub session: String,
+    pub bearer: bool,
+    /// As for a run ([`JmapJob::secret`]); empty also when none was typed yet.
+    pub secret: String,
+    /// The picture's address, as the message gave it.
+    pub url: String,
+    /// Whether the host may look in and keep it in its picture cache ([`crate::Services::pictures`]).
+    pub keep: bool,
+    /// Why the server is **not to be asked** now, when it isn't: it turned the credential down, or asked to
+    /// be left alone. The host then looks in its picture cache alone, and this is its answer otherwise.
+    pub hold: Option<NoPicture>,
+}
+
+/// Why a picture didn't come through the account's server. What each says reads on after
+/// "couldn't be downloaded:".
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum NoPicture {
+    /// No password or token at hand: nothing was sent.
+    SignIn,
+    /// The server turned the password or token down when the account's session was asked for: the account is
+    /// signed out, as when a run is turned down.
+    Refused,
+    /// It let the session be read, and answered the picture's own request as if the password or token were no
+    /// good. That may be what the picture's host said, passed on, so the account stays signed in: only its
+    /// pictures wait, until it has another secret or a Send/Receive went well with this one.
+    Denied,
+    /// The server asks to be left alone, for so many seconds when it said so.
+    Busy(Option<u32>),
+    TooLarge,
+    Unreachable,
+    /// The server couldn't, or wouldn't.
+    Failed,
+    /// The server doesn't offer to, and the host can't download pictures itself (the browser).
+    NotOffered,
+    /// The server doesn't offer to, and the host's own download failed: why, in the host's words.
+    Direct(String),
+}
+
+impl NoPicture {
+    /// In the window's language: our own words, nothing the server said, no address.
+    pub fn words(self) -> String {
+        match self {
+            NoPicture::Direct(why) => return why,
+            NoPicture::SignIn | NoPicture::Refused => tl!("the account isn't signed in: press Send/Receive, then try again"),
+            NoPicture::Denied => tl!("the account's server refused to download it: press Send/Receive, then try again"),
+            NoPicture::Busy(_) => tl!("the account's server is being asked too often just now: try again later"),
+            NoPicture::TooLarge => tl!("it is too large to show"),
+            NoPicture::Unreachable => tl!("the account's server couldn't be reached"),
+            NoPicture::Failed => tl!("the account's server couldn't download it"),
+            NoPicture::NotOffered => tl!("the account's server doesn't download pictures, and this build can't"),
+        }
+        .to_string()
+    }
+}
+
 impl MailApp {
     /// The secret a job of the JMAP account `account` goes with, when one is at hand: the one
     /// typed this session, or none (empty) when the host holds the credential.
@@ -75,6 +135,24 @@ impl MailApp {
             return Some(String::new());
         }
         self.passwords.get(&account).cloned()
+    }
+
+    /// The server of the JMAP account `account` turned its secret down: it is forgotten, the next
+    /// Send/Receive asks for it again (the host for its own), and no round by itself goes back until
+    /// then. A run's end ([`MailApp::poll_jmap`]) and a watch's ([`crate::idle_watch`], #1522) alike.
+    pub(crate) fn jmap_secret_refused(&mut self, account: Id) {
+        self.passwords.remove(&account);
+        self.jmap_refused.insert(account);
+        self.remote_pictures.refusal_heard(account);
+    }
+
+    /// The owner is told that the server of `account` turned its sign-in down, in the status bar and in the
+    /// account's problems, when no run of its own says so.
+    pub(crate) fn say_turned_down(&mut self, account: Id) {
+        let name = self.session.mailbox.account(account).map(|a| a.name.clone()).unwrap_or_default();
+        let said = mailcraft_i18n::said!("The server turned down the sign-in for {name}: sign in again", name);
+        self.status(said.in_lang(crate::i18n::current()));
+        self.note_said_problems(account, vec![said], true);
     }
 
     /// A Send/Receive of the JMAP account `account`; `p` may carry the password the owner has
@@ -99,6 +177,7 @@ impl MailApp {
             return Err(tl!("This build can't connect to mail servers").to_string());
         }
         self.services.sync_cancel.store(false, Ordering::Relaxed);
+        self.remote_pictures.run_started(account, &secret);
         // What it sends is marked so, on disk, before it leaves (AU3-26).
         let pieces = self.hand_jmap(account, JmapJob { request, secret, cancel: self.services.sync_cancel.clone() })?;
         self.sync_refused = false;
@@ -161,6 +240,7 @@ impl MailApp {
                 }
             };
             let (last, mut whole) = (!piece.partial, piece.whole);
+            let went_well = piece.whole;
             // Another mailbox took the place of the one the run was for: its accounts are other
             // accounts, whatever their ids and addresses, and what the run brings is nobody's. The
             // run is called off, and what comes of it until its end is thrown away.
@@ -208,13 +288,15 @@ impl MailApp {
                 self.session.driver.round.queue.push_front((whose, quiet));
             }
             if std::mem::take(&mut self.sync_refused) {
-                // Turned down: the next Send/Receive asks for it again (the host for its own), and
-                // no round by itself goes back until then.
-                self.passwords.remove(&account);
-                self.jmap_refused.insert(account);
-            } else if whole {
-                // And nothing is left of the last run's problems.
-                self.note_sync_problems(account, &[], true);
+                self.jmap_secret_refused(account);
+            } else {
+                if went_well {
+                    self.remote_pictures.run_went_well(account);
+                }
+                if whole {
+                    // And nothing is left of the last run's problems.
+                    self.note_sync_problems(account, &[], true);
+                }
             }
             self.note_pushed(account);
             // What still waits after a run whose changes were all made never went with it (a

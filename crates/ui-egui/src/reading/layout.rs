@@ -216,6 +216,9 @@ pub struct TextItem {
     pub join: Join,
     /// What a copy that starts at its beginning writes in front of it: a list item's marker.
     pub lead: String,
+    /// The spans the text was made of, as the message gave them (their own colours and sizes, not
+    /// the pane's): a copy writes them as HTML, so that what it is pasted into keeps the look.
+    pub spans: Arc<[Span]>,
     /// Over one of the message's own pictures, painted as it is, whose colours aren't looked at:
     /// the colour of a thin edge round each letter, black or white, whichever stands further from
     /// the text's own, so that no picture can hide it (GHSA-xh67-66vf-wmp6: what the pane shows is
@@ -242,6 +245,9 @@ pub struct PictureItem {
     pub alt: String,
     pub link: Option<Arc<str>>,
     pub paper: Paper,
+    /// The picture's address when it is a part of the message (`cid:`): Save Picture As names the
+    /// part (and its file name) rather than carrying the bytes.
+    pub cid: Option<Arc<str>>,
 }
 
 /// What stands where a picture is not shown: it is not the message's own (and was not asked
@@ -494,6 +500,8 @@ impl Cx<'_> {
         }
         let src = picture.src.trim();
         let bytes = picture.data.as_ref().map(|p| p.0.clone()).or_else(|| self.parts.as_ref().and_then(|p| p.find(src)).map(|(_, a)| a.data.clone()));
+        // A drawing (#565) is shown as the picture of an `<img>` only, not behind a box.
+        let bytes = bytes.filter(|data| !mailcraft_html::looks_like_svg(data));
         let (data, size) = bytes.and_then(|data| self.pictures.size(&data, self.frame).map(|size| (data, size)))?;
         self.stats.behind += 1;
         Some(Behind { slot: self.slot(), data, size })
@@ -912,8 +920,17 @@ fn text_from(cx: &mut Cx<'_>, block: &Block, x: f32, y: f32, width: f32, paper: 
         };
         begun = true;
         let halo = paper.picture.then(|| one_halo(&mut job, cx.t.text));
-        let item =
-            TextItem { job: Arc::new(job), anchor, links, paper: paper.fill, chars: u32::try_from(chars).unwrap_or(u32::MAX), join, lead, halo };
+        let item = TextItem {
+            job: Arc::new(job),
+            anchor,
+            links,
+            paper: paper.fill,
+            chars: u32::try_from(chars).unwrap_or(u32::MAX),
+            join,
+            lead,
+            spans: Arc::from(piece.as_slice()),
+            halo,
+        };
         cx.push_seg(Rect::from_min_size(pos2(x, y), vec2(width, height)), ItemKind::Text(item));
         cx.work += chars;
         cx.stats.texts += 1;
@@ -982,7 +999,17 @@ fn list_marker(cx: &mut Cx<'_>, marker: &Marker, depth: u8, y: f32, side: Hang, 
     };
     let rect = Rect::from_min_size(pos2(at_x, y), galley.size());
     // Not a text of the message: it is not selected, and a copy writes it with its item.
-    let number = TextItem { job: Arc::new(job), anchor: 0.0, links: Vec::new(), paper, chars: 0, join: Join::default(), lead: String::new(), halo };
+    let number = TextItem {
+        job: Arc::new(job),
+        anchor: 0.0,
+        links: Vec::new(),
+        paper,
+        chars: 0,
+        join: Join::default(),
+        lead: String::new(),
+        spans: Arc::from(Vec::<Span>::new()),
+        halo,
+    };
     cx.push(rect, ItemKind::Text(number));
 }
 
@@ -1065,6 +1092,8 @@ fn picture_tile<'a>(cx: &mut Cx<'_>, block: &'a Block, room: f32, padding: f32, 
     }
     // (The pictures behind boxes count against the same cap: one message's pictures in all.)
     let bytes = bytes.filter(|_| cx.stats.pictures.saturating_add(cx.stats.behind) < images::MAX_PICTURES_PER_MESSAGE);
+    // An SVG drawing is read on a thread of its own: until it is, it is on its way, not broken.
+    let reading = bytes.as_ref().is_some_and(|data| cx.pictures.is_reading(data, cx.frame));
     let natural = bytes.and_then(|data| cx.pictures.size(&data, cx.frame).map(|size| (data, size)));
     let asked = |v: &Option<u16>| v.map(f32::from).filter(|v| *v >= 1.0);
     if let Some((data, [w, h])) = natural {
@@ -1098,7 +1127,7 @@ fn picture_tile<'a>(cx: &mut Cx<'_>, block: &'a Block, room: f32, padding: f32, 
     } else {
         cx.ctx.fonts_mut(|f| f.layout_no_wrap(label.clone(), regular(CHIP_FONT), Color32::WHITE).size().x) + 10.0
     };
-    if shown {
+    if shown && !reading {
         cx.stats.placeholders += 1;
         if !mailcraft_html::is_embedded(src) {
             cx.stats.remote += 1;
@@ -1106,7 +1135,7 @@ fn picture_tile<'a>(cx: &mut Cx<'_>, block: &'a Block, room: f32, padding: f32, 
     }
     // One that was asked for and is on its way keeps the room it says it needs, so that the
     // message does not jump when it comes.
-    if let (true, Some(w), Some(h)) = (asked_for, asked(width), asked(height)) {
+    if let (true, Some(w), Some(h)) = (asked_for || reading, asked(width), asked(height)) {
         let scale = (room / w).min(MAX_PICTURE_HEIGHT / h).min(1.0);
         let size = vec2((w * scale).max(1.0), (h * scale).max(1.0));
         return Tile { size, block, padding: None, data: None, label, described, wanted: w.min(super::MAX_BODY_WIDTH) };
@@ -1169,7 +1198,10 @@ fn put_tile(cx: &mut Cx<'_>, tile: &Tile<'_>, rect: Rect, paper: Paper, said: &m
     let rect = tile.padding.map_or(rect, |pad| Rect::from_min_max(rect.min + vec2(pad.left, pad.top), rect.max - vec2(pad.right, pad.bottom)));
     let link = link.as_deref().map(Arc::from);
     match &tile.data {
-        Some(data) => cx.push_seg(rect, ItemKind::Picture(PictureItem { data: data.clone(), alt: tile.label.clone(), link, paper })),
+        Some(data) => {
+            let cid = src.trim_start().get(..4).filter(|scheme| scheme.eq_ignore_ascii_case("cid:")).map(|_| Arc::from(src.trim()));
+            cx.push_seg(rect, ItemKind::Picture(PictureItem { data: data.clone(), alt: tile.label.clone(), link, paper, cid }));
+        }
         None => {
             let remote = !mailcraft_html::is_embedded(src);
             // A picture that is not shown is copied as its description, when it has one;
@@ -1766,6 +1798,27 @@ fn columns(cx: &mut Cx<'_>, table: &Table, grid: &Grid<'_>, depth: usize) -> Col
     out
 }
 
+/// A fixed-width, one-column wrapper makes room for a wider fixed-width table in its cell.
+fn nested_table_width(table: &Table, grid: &Grid<'_>) -> f32 {
+    if grid.columns != 1 || !matches!(table.width, Some(Length::Px(_))) {
+        return 0.0;
+    }
+    let ruled = ruled(table);
+    grid.cells
+        .iter()
+        .flat_map(|placed| {
+            let pad = padding(table, ruled, placed.cell).across();
+            placed.cell.blocks.iter().filter_map(move |block| match &block.kind {
+                BlockKind::Table(inner) => match inner.width {
+                    Some(Length::Px(width)) => Some(f32::from(width) + pad),
+                    _ => None,
+                },
+                _ => None,
+            })
+        })
+        .fold(0.0, f32::max)
+}
+
 fn table_extent(cx: &mut Cx<'_>, table: &Table, depth: usize) -> Extent {
     if depth >= MAX_NESTING {
         return Extent { min: MIN_WIDTH, max: WIDE };
@@ -1781,7 +1834,7 @@ fn table_extent(cx: &mut Cx<'_>, table: &Table, depth: usize) -> Extent {
     // A percentage sets the drawn width once there is a containing width. It doesn't make
     // the table's contents wider when measuring an auto-sized parent.
     if let Some(Length::Px(w)) = table.width {
-        extent.max = f32::from(w).max(extent.min);
+        extent.max = f32::from(w).max(extent.min).max(nested_table_width(table, &grid));
     }
     Extent { min: extent.min.min(WIDE), max: extent.max.clamp(extent.min.min(WIDE), WIDE) }
 }
@@ -1796,9 +1849,9 @@ fn column_widths(cx: &mut Cx<'_>, table: &Table, grid: &Grid<'_>, room: f32, dep
         Some(Length::Percent(p)) => Some(room * f32::from(p.min(100)) / 100.0),
         None => None,
     };
-    // One column that is told its width needs no measuring.
+    // Other one-column tables with a given width still need no content measurement.
     if let (1, Some(width)) = (n, asked) {
-        let width = width.max(MIN_CELL.min(room));
+        let width = width.max(nested_table_width(table, grid).min(room)).max(MIN_CELL.min(room));
         return Some((vec![width], width));
     }
     let mut columns = columns(cx, table, grid, depth);

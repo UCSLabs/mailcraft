@@ -214,3 +214,205 @@ fn an_always_move_name_follows_the_folder_when_rules_for_is_switched() {
         assert_eq!(f.name, if own { "Alice's mail" } else { "Alice to Archive" });
     }
 }
+
+/// #2276: Always Move Messages From on a message in an online archive fills the New rule in for
+/// the archive's owner, whose rules are the archive's, with the archive's folder to run it over;
+/// added, it runs there, as one made from the owner's own mail runs over theirs.
+#[test]
+fn always_move_from_an_online_archives_mail_fills_in_its_owners_rule() {
+    let mut s = Session::empty();
+    let ews = json!({"url": "https://mail.corp.example/EWS/Exchange.asmx"});
+    let owner = s.run("account.add", &json!({"email": "ada@corp.example", "kind": "exchange", "ews": ews})).unwrap()["id"].as_u64().unwrap();
+    let archive = s.mailbox.add_archive(owner).unwrap();
+    let old = s.mailbox.add_folder(archive, None, "2019").unwrap();
+    let kept = s.mailbox.add_folder(owner, None, "Kept").unwrap();
+    let from = mailcraft_model::Address::new("Kit", "kit@example.org");
+    let m = s.mailbox.add_message(mailcraft_model::Message { folder: old, account: archive, from, ..Default::default() }).unwrap();
+    s.view.folder = old;
+    let f = RulesForm::new(&s, &json!({"folder": kept, "id": m}));
+    assert_eq!((f.account, f.name.as_str()), (owner, "Kit to Kept"));
+    assert_eq!(f.run_in.as_ref().map(|(folder, _)| *folder), Some(old));
+    assert!(f.then_run);
+    let (command, params) = f.command();
+    let rule = s.run(command, &params).unwrap()["id"].as_u64().unwrap();
+    assert_eq!(s.mailbox.rules.iter().find(|r| r.id == rule).map(|r| r.account), Some(owner));
+    assert_eq!(s.run("rules.run", &json!({"folder": old, "id": rule})).unwrap()["matched"], 1);
+}
+
+/// #2276, CodeRabbit on #2308: the Rules window's Run Rules Now, showing the rules of an online
+/// archive's owner, runs them over the archive's folder in view, as they run there from the
+/// ribbon; over another account's, its own Inbox.
+#[test]
+fn run_rules_now_in_the_rules_window_runs_the_owners_rules_over_the_archive_in_view() {
+    let mut s = Session::empty();
+    let ews = json!({"url": "https://mail.corp.example/EWS/Exchange.asmx"});
+    let owner = s.run("account.add", &json!({"email": "ada@corp.example", "kind": "exchange", "ews": ews})).unwrap()["id"].as_u64().unwrap();
+    let other = s.run("account.add", &json!({"email": "kit@corp.example", "kind": "exchange", "ews": ews})).unwrap()["id"].as_u64().unwrap();
+    let archive = s.mailbox.add_archive(owner).unwrap();
+    let old = s.mailbox.add_folder(archive, None, "2019").unwrap();
+    let mb = &s.mailbox;
+    let (inbox, theirs) = (mb.folder_of_kind(owner, FolderKind::Inbox), mb.folder_of_kind(other, FolderKind::Inbox));
+    assert_eq!(RulesForm::run_rules_now_over(mb, owner, old), Some(old));
+    assert_eq!(RulesForm::run_rules_now_over(mb, other, old), theirs);
+    assert_eq!(RulesForm::run_rules_now_over(mb, owner, theirs.unwrap()), inbox);
+}
+
+#[test]
+fn a_rule_opened_to_edit_is_saved_as_it_was_with_its_exceptions_and_alert() {
+    let mut s = session();
+    let archive = folder_id(&s, "Archive");
+    let made = json!({
+        "name": "Kept", "stop": true, "alert": true,
+        "conditions": [
+            {"type": "from", "value": ["a@example.org", "b@example.org"]},
+            {"type": "sizeBetween", "value": {"min": 1, "max": 50}},
+            {"type": "sensitivity", "value": "private"},
+        ],
+        "exceptions": [{"type": "subjectContains", "value": "re"}, {"type": "flagged"}],
+        "actions": [{"type": "copyTo", "value": archive}, {"type": "flagFor", "value": "today"}],
+    });
+    let id = s.run("rules.add", &made).unwrap()["id"].as_u64().unwrap();
+    let before = s.mailbox.rules.iter().find(|r| r.id == id).cloned().unwrap();
+    assert!(RulesForm::can_edit(&before));
+    let f = RulesForm::new(&s, &json!({"edit": id}));
+    assert!(f.is_editing() && f.open);
+    let (command, params) = f.command();
+    assert_eq!(command, "rules.edit");
+    s.run(command, &params).unwrap();
+    assert_eq!(s.mailbox.rules.iter().find(|r| r.id == id), Some(&before));
+    // Taking the exceptions and the alert away is a change an edit carries too.
+    let mut f = f;
+    f.unless.clear();
+    f.alert = false;
+    let (command, params) = f.command();
+    s.run(command, &params).unwrap();
+    let after = s.mailbox.rules.iter().find(|r| r.id == id).unwrap();
+    assert!(after.exceptions.is_empty() && !after.alert);
+}
+
+#[test]
+fn a_word_with_a_semicolon_is_not_shown_in_the_builder() {
+    let rule = Rule { account: 1, conditions: vec![Condition::SubjectContains(vec!["a;b".into()])], ..Default::default() };
+    assert!(!RulesForm::can_edit(&rule));
+}
+
+// #1177 review. Invariant: Save sends exactly what the builder shows, for the rule it shows.
+
+#[test]
+fn an_edited_rule_says_where_it_is_to_be_kept() {
+    let mut s = session();
+    let account = s.mailbox.folder(s.view.folder).unwrap().account;
+    let archive = folder_id(&s, "Archive");
+    let made = json!({"name": "Here", "account": account, "server": false,
+        "conditions": [{"type": "subjectContains", "value": "x"}], "actions": [{"type": "moveTo", "value": archive}]});
+    let id = s.run("rules.add", &made).unwrap()["id"].as_u64().unwrap();
+    let mut f = RulesForm::new(&s, &json!({"edit": id}));
+    assert_eq!(f.command().1["server"], json!(false));
+    // "Keep on the server" ticked: the edit says so.
+    f.server = true;
+    assert_eq!(f.command().1["server"], json!(true));
+}
+
+#[test]
+fn another_account_in_rules_for_ends_the_edit() {
+    let mut s = session();
+    let [a, b] = ["a@example.org", "b@example.org"].map(|email| s.run("account.add", &json!({"email": email})).unwrap()["id"].as_u64().unwrap());
+    let inbox = s.mailbox.folder_of_kind(a, FolderKind::Inbox).unwrap();
+    let made = json!({"name": "A's", "account": a, "conditions": [{"type": "subjectContains", "value": "x"}], "actions": [{"type": "moveTo", "value": inbox}]});
+    let id = s.run("rules.add", &made).unwrap()["id"].as_u64().unwrap();
+    let mut f = RulesForm::new(&s, &json!({"edit": id}));
+    assert!(f.is_editing());
+    f.choose(&s.mailbox, b);
+    assert!(!f.is_editing(), "a's rule is not saved from b's list");
+    assert_ne!(f.command().1.get("id"), Some(&json!(id)));
+}
+
+#[test]
+fn a_rule_whose_folder_is_gone_is_shown_so_and_not_saved_until_one_is_chosen() {
+    let mut s = session();
+    let account = s.mailbox.folder(s.view.folder).unwrap().account;
+    let gone = s.mailbox.add_folder(account, None, "Old projects").unwrap();
+    let made = json!({"name": "Old", "account": account, "server": false,
+        "conditions": [{"type": "subjectContains", "value": "x"}], "actions": [{"type": "moveTo", "value": gone}]});
+    let id = s.run("rules.add", &made).unwrap()["id"].as_u64().unwrap();
+    s.mailbox.folders.retain(|f| f.id != gone);
+    let mut f = RulesForm::new(&s, &json!({"edit": id}));
+    assert_eq!(f.acts[0].folder, gone, "not swapped for another folder");
+    assert!(f.lacks().is_some(), "not saved while the folder is gone");
+    f.acts[0].folder = folder_id(&s, "Archive");
+    assert!(f.lacks().is_none());
+}
+
+#[test]
+fn a_rule_for_every_account_is_not_opened_to_edit() {
+    let rule = Rule { account: 0, conditions: vec![Condition::SubjectContains(vec!["x".into()])], ..Default::default() };
+    assert!(!RulesForm::can_edit(&rule));
+}
+
+/// #1177 third review: a rule the server has whose parts aren't known here yet is edited once
+/// the next look has read them.
+#[test]
+fn a_server_rule_with_no_baseline_yet_is_not_opened_to_edit() {
+    let server = mailcraft_model::ServerRule { id: "r1".into(), ..Default::default() };
+    let mut rule = Rule { account: 1, conditions: vec![Condition::SubjectContains(vec!["x".into()])], server: Some(server), ..Default::default() };
+    assert!(!RulesForm::can_edit(&rule));
+    rule.server.as_mut().unwrap().synced_conditions = rule.conditions.clone();
+    assert!(RulesForm::can_edit(&rule));
+}
+
+// #1177 fourth review. Invariant: a save changes only the parts the owner changed in the editor,
+// and keeps the rule where the builder says it will be.
+
+#[test]
+fn a_save_keeps_what_changed_in_the_rule_while_the_editor_was_open() {
+    let mut s = session();
+    let account = s.mailbox.folder(s.view.folder).unwrap().account;
+    let (archive, inbox) = (folder_id(&s, "Archive"), s.mailbox.folder_of_kind(account, FolderKind::Inbox).unwrap());
+    let made = json!({"name": "Old", "account": account, "server": false,
+        "conditions": [{"type": "subjectContains", "value": "x"}], "actions": [{"type": "moveTo", "value": archive}]});
+    let id = s.run("rules.add", &made).unwrap()["id"].as_u64().unwrap();
+    let mut f = RulesForm::new(&s, &json!({"edit": id}));
+    // Meanwhile another command sends its mail elsewhere.
+    s.run("rules.edit", &json!({"id": id, "actions": [{"type": "moveTo", "value": inbox}]})).unwrap();
+    f.name = "New".to_string();
+    let (command, params) = f.saved(None);
+    assert_eq!(command, "rules.edit");
+    for part in ["conditions", "exceptions", "actions", "stop", "alert"] {
+        assert!(params.get(part).is_none(), "{part} wasn't changed in the editor: {params}");
+    }
+    s.run(command, &params).unwrap();
+    let r = s.mailbox.rules.iter().find(|r| r.id == id).unwrap();
+    assert_eq!((r.name.as_str(), &r.actions), ("New", &vec![mailcraft_model::Action::MoveTo(inbox)]));
+}
+
+#[test]
+fn a_save_says_the_rule_runs_here_when_the_builder_says_the_server_cant_keep_it() {
+    let mut s = session();
+    let account = s.mailbox.folder(s.view.folder).unwrap().account;
+    let archive = folder_id(&s, "Archive");
+    let made = json!({"name": "R", "account": account,
+        "conditions": [{"type": "subjectContains", "value": "x"}], "actions": [{"type": "moveTo", "value": archive}]});
+    let id = s.run("rules.add", &made).unwrap()["id"].as_u64().unwrap();
+    let mut f = RulesForm::new(&s, &json!({"edit": id}));
+    f.server = true;
+    let can = ("a@example.org".to_string(), None);
+    assert_eq!(f.saved(Some(&can)).1["server"], json!(true));
+    let cannot = ("a@example.org".to_string(), Some(NotOnServer::Flag));
+    assert_eq!(f.saved(Some(&cannot)).1["server"], json!(false), "the builder says it runs on this computer");
+}
+
+#[test]
+fn a_save_keeps_where_the_rule_was_moved_while_the_editor_was_open() {
+    let mut s = session();
+    let account = s.mailbox.folder(s.view.folder).unwrap().account;
+    let archive = folder_id(&s, "Archive");
+    let made = json!({"name": "Old", "account": account, "server": false,
+        "conditions": [{"type": "subjectContains", "value": "x"}], "actions": [{"type": "moveTo", "value": archive}]});
+    let id = s.run("rules.add", &made).unwrap()["id"].as_u64().unwrap();
+    let mut f = RulesForm::new(&s, &json!({"edit": id}));
+    f.name = "New".to_string();
+    let can = ("a@example.org".to_string(), None);
+    assert!(f.saved(Some(&can)).1.get("server").is_none(), "where it is kept wasn't changed in the editor");
+    let cannot = ("a@example.org".to_string(), Some(NotOnServer::Flag));
+    assert_eq!(f.saved(Some(&cannot)).1["server"], json!(false));
+}
