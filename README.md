@@ -75,9 +75,8 @@ reconnection, development registration overrides and common restrictions. It dis
 Google's application client ID/secret from your account password, and test-user access from
 Workspace administrator policy. Use the primary Google address for the account; Workspace
 aliases are not supported as OAuth account identities. Development registration secrets come
-from the build or process environment; File → Options offers only the public client ID. The
-official MailCraft registration and public Google verification remain release requirements;
-this desktop work does not add browser Gmail.
+from the build or process environment; File → Options offers only the public client ID. Google has
+verified MailCraft's own registration; this desktop work does not add browser Gmail.
 
 ## What it looks like
 

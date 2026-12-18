@@ -381,10 +381,10 @@ coverage; this does not imply that every negative policy was forced on a real us
 The desktop flow and its documentation do not implement browser Gmail, Google Calendar or
 Google Contacts.
 
-Code review can proceed with a development registration. Public rollout still needs the
-maintainer-owned registration and the applicable [Google restricted-scope verification][verification]
-work. Development/testing has different verification requirements; a successful test-user
-sign-in is not public-app approval. See [release readiness](releasing.md#google-desktop-oauth-release-readiness).
+Google has verified MailCraft's own registration ([Google restricted-scope verification][verification]),
+which public rollout needed. Code review can still proceed with a development registration;
+development/testing has different verification requirements, and a successful test-user
+sign-in there is not public-app approval. See [release readiness](releasing.md#google-desktop-oauth-release-readiness).
 
 ## Revision history
 

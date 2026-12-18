@@ -58,7 +58,7 @@ fn setup_answered() -> (MailApp, Id, Arc<Mutex<Vec<String>>>, Answers) {
         waiting.lock().unwrap().push(tx);
         rx
     }));
-    let id = gmail(&mut app, "owner@gmail.com");
+    let id = gmail(&mut app, "owner@example.org");
     (app, id, asked, answers)
 }
 
@@ -89,26 +89,26 @@ fn dont_show_again_is_kept_for_that_address_alone() {
     let (mut app, id, _) = setup();
     offer(&mut app);
     dismiss(&mut app, id, true);
-    assert_eq!(app.prefs().google_suggestion_off, ["owner@gmail.com"]);
+    assert_eq!(app.prefs().google_suggestion_off, ["owner@example.org"]);
     let prefs = app.prefs();
     app.google_suggestion = Default::default();
     app.apply_prefs(prefs);
     assert_eq!(due(&app), None);
     // An app-password account added later is still asked once.
-    let other = gmail(&mut app, "Second@Gmail.com");
+    let other = gmail(&mut app, "Second@Example.org");
     assert_eq!(due(&app), Some(other));
     assert_ne!(other, id);
     // Kept as the address is compared: lower case.
     offer(&mut app);
     dismiss(&mut app, other, true);
-    assert_eq!(app.prefs().google_suggestion_off, ["owner@gmail.com", "second@gmail.com"]);
+    assert_eq!(app.prefs().google_suggestion_off, ["owner@example.org", "second@example.org"]);
 }
 
 #[test]
 fn an_answer_for_one_account_never_closes_anothers() {
     // Two eligible accounts: one at a time, the second only once the first is answered.
     let (mut app, id, _) = setup();
-    let other = gmail(&mut app, "second@gmail.com");
+    let other = gmail(&mut app, "second@example.org");
     offer(&mut app);
     assert_eq!(app.google_suggestion.on_screen, Some(id));
     assert_eq!(due(&app), None);
@@ -133,20 +133,20 @@ fn a_new_mailbox_starts_the_suggestion_afresh() {
     assert_eq!(app.google_suggestion.on_screen, None, "its account id is the old mailbox's");
     assert!(app.google_suggestion.put.is_empty());
     // An account here at an id the old mailbox's suggestion was put for is still asked.
-    let again = gmail(&mut app, "another@gmail.com");
+    let again = gmail(&mut app, "another@example.org");
     assert_eq!(due(&app), Some(again));
 }
 
 #[test]
 fn the_kept_list_is_cleaned_as_it_is_read() {
-    let mut list = vec![" Old@Gmail.com ".to_string(), "x".repeat(255), "new@gmail.com".into(), "old@gmail.com".into()];
+    let mut list = vec![" Old@Example.org ".to_string(), "x".repeat(255), "new@example.org".into(), "old@example.org".into()];
     sane(&mut list);
-    assert_eq!(list, ["new@gmail.com", "old@gmail.com"]);
-    let mut many: Vec<String> = (0..250).map(|n| format!("a{n}@gmail.com")).collect();
+    assert_eq!(list, ["new@example.org", "old@example.org"]);
+    let mut many: Vec<String> = (0..250).map(|n| format!("a{n}@example.org")).collect();
     sane(&mut many);
     assert_eq!(many.len(), super::MAX_KEPT);
-    assert_eq!(many.first().map(String::as_str), Some("a50@gmail.com"), "the newest are kept");
-    assert_eq!(many.last().map(String::as_str), Some("a249@gmail.com"));
+    assert_eq!(many.first().map(String::as_str), Some("a50@example.org"), "the newest are kept");
+    assert_eq!(many.last().map(String::as_str), Some("a249@example.org"));
 }
 
 #[test]
@@ -249,7 +249,7 @@ fn the_window_holds_nothing_back_and_not_now_closes_it() {
     let (app, id, asked) = setup();
     let mut h = window(app);
     assert_eq!(h.state().google_suggestion.on_screen, Some(id));
-    assert!(says(&h, "owner@gmail.com signs in with an app password"));
+    assert!(says(&h, "owner@example.org signs in with an app password"));
     assert!(h.state().dialog.is_none(), "no dialog, no shade: the window behind keeps working");
     // The window behind still takes commands while it is up.
     h.state_mut().run("view.calendar", json!({})).unwrap();
@@ -291,7 +291,7 @@ fn dont_show_again_with_not_now_is_kept() {
     h.run_steps(2);
     h.get_by_role_and_label(Role::Button, "Not now").click();
     h.run_steps(3);
-    assert_eq!(h.state().prefs().google_suggestion_off, ["owner@gmail.com"]);
+    assert_eq!(h.state().prefs().google_suggestion_off, ["owner@example.org"]);
 }
 
 fn signed_in(email: &str) -> Tokens {
@@ -317,15 +317,15 @@ fn switch_opens_the_accounts_settings_and_dont_show_again_waits_for_it_to_succee
         h.get_by_role_and_label(Role::Button, "Switch to Google sign-in").click();
         h.run_steps(5);
         assert!(matches!(&h.state().dialog, Some(Dialog::Form(Form::Account(_)))));
-        assert_eq!(asked.lock().unwrap().as_slice(), ["owner@gmail.com"]);
+        assert_eq!(asked.lock().unwrap().as_slice(), ["owner@example.org"]);
         assert!(h.state().prefs().google_suggestion_off.is_empty(), "not before the switch has worked");
         assert!(h.state().session.mailbox.account(id).is_some_and(|a| a.oauth.is_none()), "nothing changes until Google answers");
-        let answer = if works { Ok(signed_in("owner@gmail.com")) } else { Err("The sign-in was cancelled".to_string()) };
+        let answer = if works { Ok(signed_in("owner@example.org")) } else { Err("The sign-in was cancelled".to_string()) };
         answers.lock().unwrap()[0].send(answer).unwrap();
         h.run_steps(6);
         if works {
             assert!(h.state().session.mailbox.account(id).is_some_and(|a| a.oauth.is_some()));
-            assert_eq!(h.state().prefs().google_suggestion_off, ["owner@gmail.com"]);
+            assert_eq!(h.state().prefs().google_suggestion_off, ["owner@example.org"]);
         } else {
             assert!(h.state().session.mailbox.account(id).is_some_and(|a| a.oauth.is_none()));
             assert!(h.state().prefs().google_suggestion_off.is_empty(), "a failed switch lets it come back");
