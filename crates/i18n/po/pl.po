@@ -14100,7 +14100,7 @@ msgid "Only you choose how this account signs, in the window"
 msgstr "Tylko Ty wybierasz, jak to konto podpisuje, w oknie"
 
 #. android, interface, ribbon
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reading/encrypted.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reading/encrypted.rs crates/ui-egui/src/reading/select.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "Open"
 msgstr "Otwórz"
@@ -14126,6 +14126,11 @@ msgstr "Otwórz i eksportuj"
 #, fuzzy
 msgid "Open Attachment"
 msgstr "Otwórz załącznik"
+
+#. command label
+#: crates/engine/src/cmd/mail.rs
+msgid "Open Attachment With…"
+msgstr ""
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -14193,6 +14198,11 @@ msgstr "Otwórz plik skrzynki pocztowej"
 msgid "Open Microsoft's page"
 msgstr "Otwórz stronę Microsoft"
 
+#. command label
+#: crates/ui-egui/src/lib.rs
+msgid "Open Picture"
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
@@ -14222,6 +14232,11 @@ msgstr "Otwórz kalendarz udostępniony"
 #, fuzzy
 msgid "Open Shared Calendar…"
 msgstr "Otwórz kalendarz udostępniony…"
+
+#. interface
+#: crates/ui-egui/src/reading.rs crates/ui-egui/src/reading/select.rs
+msgid "Open With…"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -15577,7 +15592,7 @@ msgstr ""
 "czytania"
 
 #. command label, ribbon, ribbon location
-#: crates/engine/src/cmd/mail.rs crates/engine/src/cmd/view.rs crates/ui-egui/src/ribbon.rs
+#: crates/engine/src/cmd/mail.rs crates/engine/src/cmd/view.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Reading Pane"
 msgstr "Okienko czytania"
@@ -23846,6 +23861,11 @@ msgstr "Ta synchronizacja potrzebuje około {needed}. Ten telefon ma wolne {free
 #, fuzzy
 msgid "This system has no place MailCraft knows for S/MIME certificates with a private key."
 msgstr "Ten system nie ma miejsca znanego programowi MailCraft dla certyfikatów S/MIME z kluczem prywatnym."
+
+#. interface
+#: crates/ui-egui/src/attachment_open.rs
+msgid "This system has no window to pick the program a file opens with."
+msgstr ""
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskDraft.kt

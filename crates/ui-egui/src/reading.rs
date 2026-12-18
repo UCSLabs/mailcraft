@@ -980,6 +980,10 @@ pub(super) fn attachment_menu(ui: &mut Ui, app: &mut MailApp, id: u64, index: us
         ui.close();
     }
     crate::widgets::mi(ui, app, "Open", "mail.openAttachment", json!({"id": id, "index": index}));
+    // (Only where the system has a window to pick the program in, #288.)
+    if app.services.open_file_with.is_some() {
+        crate::widgets::mi(ui, app, "Open With…", "mail.openAttachmentWith", json!({"id": id, "index": index}));
+    }
     crate::widgets::mi(ui, app, "Save As…", "mail.saveAttachment", json!({"id": id, "index": index}));
     crate::widgets::mi(ui, app, "Save All Attachments…", "mail.saveAllAttachments", json!({"id": id}));
     crate::widgets::mi(ui, app, "Remove Attachment", "mail.removeAttachment", json!({"id": id, "index": index}));

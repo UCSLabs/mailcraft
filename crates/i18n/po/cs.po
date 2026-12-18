@@ -14098,7 +14098,7 @@ msgid "Only you choose how this account signs, in the window"
 msgstr "Jak tento účet podepisuje, vybíráte jen vy, v okně"
 
 #. android, interface, ribbon
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reading/encrypted.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reading/encrypted.rs crates/ui-egui/src/reading/select.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "Open"
 msgstr "Otevřít"
@@ -14124,6 +14124,11 @@ msgstr "Otevřít a exportovat"
 #, fuzzy
 msgid "Open Attachment"
 msgstr "Otevřít přílohu"
+
+#. command label
+#: crates/engine/src/cmd/mail.rs
+msgid "Open Attachment With…"
+msgstr ""
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -14191,6 +14196,11 @@ msgstr "Otevřít soubor poštovní schránky"
 msgid "Open Microsoft's page"
 msgstr "Otevřít stránku Microsoftu"
 
+#. command label
+#: crates/ui-egui/src/lib.rs
+msgid "Open Picture"
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
@@ -14220,6 +14230,11 @@ msgstr "Otevřít sdílený kalendář"
 #, fuzzy
 msgid "Open Shared Calendar…"
 msgstr "Otevřít sdílený kalendář…"
+
+#. interface
+#: crates/ui-egui/src/reading.rs crates/ui-egui/src/reading/select.rs
+msgid "Open With…"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -15575,7 +15590,7 @@ msgstr ""
 "čtení"
 
 #. command label, ribbon, ribbon location
-#: crates/engine/src/cmd/mail.rs crates/engine/src/cmd/view.rs crates/ui-egui/src/ribbon.rs
+#: crates/engine/src/cmd/mail.rs crates/engine/src/cmd/view.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Reading Pane"
 msgstr "Podokno čtení"
@@ -23844,6 +23859,11 @@ msgstr "Tato synchronizace potřebuje asi {needed}. Tento telefon má volných {
 #, fuzzy
 msgid "This system has no place MailCraft knows for S/MIME certificates with a private key."
 msgstr "Tento systém nemá místo, které by MailCraft znal, pro certifikáty S/MIME se soukromým klíčem."
+
+#. interface
+#: crates/ui-egui/src/attachment_open.rs
+msgid "This system has no window to pick the program a file opens with."
+msgstr ""
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskDraft.kt

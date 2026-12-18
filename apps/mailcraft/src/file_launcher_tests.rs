@@ -114,6 +114,30 @@ fn a_file_the_desktop_takes_for_its_kind_is_opened_by_the_same_desktop() {
     assert_eq!((r.unwrap_err().kind(), ran), (std::io::ErrorKind::TimedOut, vec!["gio".to_string()]));
 }
 
+/// #288: Open With asks Windows' own window, started as a program with the path as its one file
+/// argument; where the system has no such window nothing is started, and a path that isn't
+/// absolute is refused before anything is.
+#[test]
+fn open_with_asks_the_windows_window_and_nothing_elsewhere() {
+    let p = r"C:\Users\u\AppData\Local\MailCraft\Attachments\1-2-0\1\a b.png";
+    let commands = commands_for(Opener::Explorer, Target::FileWith, Path::new(p));
+    assert_eq!(programs(&commands), ["rundll32.exe"]);
+    assert_eq!(args(&commands[0]), ["shell32.dll,OpenAs_RunDLL", p]);
+    // No other system has one that a path alone starts.
+    for opener in [Opener::MacOpen, Opener::XdgOpen] {
+        assert!(commands_for(opener, Target::FileWith, Path::new("/tmp/x.png")).is_empty(), "{opener:?}");
+    }
+    // Never read as an option, or as a path in the program's own folder.
+    for bad in ["-h", "x.png", "", r"..\x.png", "/tmp/x.png"] {
+        assert!(commands_for(Opener::Explorer, Target::FileWith, Path::new(bad)).is_empty(), "{bad}");
+    }
+    assert_eq!(can_choose_program(), cfg!(windows));
+    // With no window to ask, nothing is started and the reason is said.
+    if !cfg!(windows) {
+        assert_eq!(open_with_detached(Path::new("/tmp/x.png")).unwrap_err().kind(), std::io::ErrorKind::Unsupported);
+    }
+}
+
 #[test]
 fn inside_flatpak_a_kind_of_several_types_is_not_opened() {
     // The portal types the file again outside, by the computer's own database.

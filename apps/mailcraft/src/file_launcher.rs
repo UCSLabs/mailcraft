@@ -19,6 +19,11 @@
 //!   doesn't recognise it always goes by what is in the file. A folder with `xdg-open <path>`
 //!   (the desktop's opener), or else `gio` or `kde-open`.
 //!
+//! Open With (#288) asks the system which program to use, where it has a window for that:
+//! **Windows:** `rundll32.exe shell32.dll,OpenAs_RunDLL <path>`, the "How do you want to open
+//! this file?" window, again started as a program with the path as one argument. Nowhere else
+//! ([`can_choose_program`]).
+//!
 //! The path must be absolute, so it can never be read as an option (a Unix path starts with `/`,
 //! a Windows one with a drive letter and `:\` or with `\\`), and nothing in it is looked at by a
 //! shell. Anything else is refused.
@@ -74,7 +79,17 @@ fn absolute_for(opener: Opener, path: &Path) -> bool {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Target {
     File,
+    /// A file, with the program the owner picks in the system's own "Open with" window.
+    FileWith,
     Folder,
+}
+
+/// Whether this platform has a window of the system's own to pick the program a file opens with
+/// (Open With, #288). Windows has one that a program can ask for; macOS and the desktops of Linux
+/// and the BSDs have none that can be started with a file's path alone, so the entry is left out
+/// there rather than shown and failing.
+pub(crate) fn can_choose_program() -> bool {
+    Opener::this_platform() == Opener::Explorer
 }
 
 /// The commands that open `path` with `opener`, in the order they are tried; none for a path that
@@ -85,6 +100,9 @@ pub(crate) fn commands_for(opener: Opener, target: Target, path: &Path) -> Vec<C
     }
     // `xdg-open` refuses `--` as an unknown option, so it is given the path alone.
     let programs: Vec<(&str, &[&str])> = match (opener, target) {
+        // The system's "Open with" window: Windows' own dialog, started as a program (no shell).
+        (Opener::Explorer, Target::FileWith) => vec![("rundll32.exe", &["shell32.dll,OpenAs_RunDLL"])],
+        (Opener::MacOpen | Opener::XdgOpen, Target::FileWith) => Vec::new(),
         (Opener::Explorer, _) => vec![("explorer.exe", &[])],
         (Opener::MacOpen, _) => vec![("open", &["--"])],
         (Opener::XdgOpen, Target::File) => TYPED.iter().map(|(_, _, opener, args)| (*opener, *args)).collect(),
@@ -264,6 +282,16 @@ pub(crate) fn open_detached(path: &Path) -> std::io::Result<()> {
     let name = path.file_name().and_then(OsStr::to_str).unwrap_or_default();
     let kinds = kinds_for(name, in_flatpak())?;
     open_typed(path, kinds, typer_output, Command::spawn).map(reap)
+}
+
+/// Ask the system which program to open the file at `path` with, and open it with that one
+/// (Open With, #288), leaving the system's window running on its own. Only where
+/// [`can_choose_program`]; anywhere else `Unsupported`, and nothing is started.
+pub(crate) fn open_with_detached(path: &Path) -> std::io::Result<()> {
+    if !can_choose_program() {
+        return Err(std::io::Error::new(std::io::ErrorKind::Unsupported, "this system has no window to pick a program"));
+    }
+    start_detached(Target::FileWith, path)
 }
 
 /// Open `path` as `target` and leave the opener running on its own.

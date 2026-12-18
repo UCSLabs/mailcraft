@@ -657,7 +657,7 @@ pub fn confirmation(app: &MailApp, id: &str, params: &Value) -> Option<Question>
         "ui.unsubscribe" => crate::reading::unsubscribe::question(app, params),
         // (Several messages' question asks the engine what goes: `MailApp::run` asks it.)
         // An Office file with macros, or a web page, from a message (#126).
-        "mail.openAttachment" => {
+        "mail.openAttachment" | "mail.openAttachmentWith" => {
             let (title, text, action) = crate::attachment_open::question(app, params)?;
             question(&title, text, &action)
         }
@@ -1130,6 +1130,9 @@ pub(crate) fn pin_targets(app: &MailApp, id: &str, mut params: Value) -> Value {
         // (#1207); `null` reads as the selection there too.
         // (Never a collapsed group's row, which stands for no message, #929.)
         "ui.unsubscribe" if params.get("message").is_none_or(Value::is_null) => app.session.reading().map(|m| ("message", json!(m))),
+        // The message whose file the question was about, not whatever is selected when the owner
+        // says yes.
+        "mail.openAttachment" | "mail.openAttachmentWith" if !named("id") && !named("ids") => app.session.reading().map(|m| ("id", json!(m))),
         "ui.unsubscribeMany" if params.get("ids").is_none_or(Value::is_null) => Some(("ids", json!(app.session.selected_alone_now()))),
         _ => counted_set,
     };

@@ -1615,6 +1615,11 @@ fn services(
         // folder and opened with the system's program for its kind (#126).
         open_file: opened_files()
             .map(|opened| Box::new(move |name: &str, bytes: &[u8]| opened.open(name, bytes)) as Box<dyn Fn(&str, &[u8]) -> Result<(), String>>),
+        // Open With (#288): the same, with the program the owner picks in the system's own window;
+        // only where the system has one.
+        open_file_with: opened_files()
+            .filter(|_| file_launcher::can_choose_program())
+            .map(|opened| Box::new(move |name: &str, bytes: &[u8]| opened.open_with(name, bytes)) as Box<dyn Fn(&str, &[u8]) -> Result<(), String>>),
         attachment_preview,
         // File › Print (#32): the system's printers, and a PDF sent to one.
         print: opened_files().and_then(printers::host),

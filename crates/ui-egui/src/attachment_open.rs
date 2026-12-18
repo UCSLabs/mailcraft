@@ -19,7 +19,11 @@ use sha2::{Digest as _, Sha256};
 use crate::MailApp;
 
 pub(crate) const OPEN: &str = "mail.openAttachment";
+/// Open With… (#288): the same file, with the program the owner picks in the system's own window.
+pub(crate) const OPEN_WITH: &str = "mail.openAttachmentWith";
 pub(crate) const OPEN_DRAFT: &str = "ui.openDraftAttachment";
+/// A picture the message shows in its text, opened (or opened with…) like an attachment (#288).
+pub(crate) const OPEN_PICTURE: &str = "ui.openPicture";
 
 /// The attachment the params name: its message, its index and its name.
 fn target(app: &MailApp, p: &Value) -> Result<(Id, usize, String), String> {
@@ -107,17 +111,46 @@ pub fn sandbox_kind_text() -> String {
 /// `mail.openAttachment` from the window, the control channel or a test.
 pub(crate) fn ui_command(app: &mut MailApp, id: &str, p: &Value) -> Option<Result<Value, String>> {
     match id {
-        OPEN => Some(open(app, p)),
+        OPEN => Some(open(app, p, false)),
+        OPEN_WITH => Some(open(app, p, true)),
         OPEN_DRAFT => Some(open_draft(app, p)),
+        OPEN_PICTURE => Some(open_picture(app, p)),
         _ => None,
     }
 }
 
-fn open(app: &mut MailApp, p: &Value) -> Result<Value, String> {
+fn open(app: &mut MailApp, p: &Value, with: bool) -> Result<Value, String> {
     let (message, index, name) = target(app, p)?;
     let file = checked_file(&name, p, false)?;
+    // (Before the file is read: a system with no window to pick a program in opens nothing.)
+    check_with(app, with)?;
     let bytes = app.session.read_attachment(message, index).map_err(|e| e.to_string())?;
-    handoff(app, file, &bytes, false)
+    handoff(app, file, &bytes, false, with)
+}
+
+/// What the owner is told when Open With… is asked where the system has no window for it.
+fn check_with(app: &MailApp, with: bool) -> Result<(), String> {
+    if with && app.services.open_file_with.is_none() {
+        return Err(tl!("This system has no window to pick the program a file opens with.").into());
+    }
+    Ok(())
+}
+
+/// `ui.openPicture`: a picture a message shows in its text, opened with the computer's program for
+/// pictures, or (`"with": true`) with the program the owner picks. Its bytes and name are read as
+/// Save Picture As reads them (a PNG, JPEG, GIF or WebP by its own bytes, never what its name says),
+/// and it is written and opened as an attachment is: a picture is never opened as anything but a
+/// picture.
+fn open_picture(app: &mut MailApp, p: &Value) -> Result<Value, String> {
+    let with = p.get("with").and_then(Value::as_bool).unwrap_or(false);
+    let mut named = p.clone();
+    if let Some(map) = named.as_object_mut() {
+        map.remove("with");
+    }
+    let (bytes, file) =
+        mailcraft_engine::cmd::mail::save_picture::picture_file(&app.session, &named).map_err(|e| e.in_lang(crate::i18n::current()))?;
+    check_with(app, with)?;
+    handoff(app, file, &bytes, false, with)
 }
 
 fn open_draft(app: &mut MailApp, p: &Value) -> Result<Value, String> {
@@ -128,7 +161,7 @@ fn open_draft(app: &mut MailApp, p: &Value) -> Result<Value, String> {
     }
     let read = app.session.attachment_reader(attachment).map_err(|e| e.to_string())?;
     let bytes = read().map_err(|e| e.to_string())?;
-    handoff(app, file, &bytes, true)
+    handoff(app, file, &bytes, true, false)
 }
 
 fn checked_file(name: &str, p: &Value, draft: bool) -> Result<String, String> {
@@ -148,7 +181,17 @@ fn checked_file(name: &str, p: &Value, draft: bool) -> Result<String, String> {
     Ok(opening::file_name(name))
 }
 
-fn handoff(app: &mut MailApp, file: String, bytes: &[u8], draft: bool) -> Result<Value, String> {
+fn handoff(app: &mut MailApp, file: String, bytes: &[u8], draft: bool, with: bool) -> Result<Value, String> {
+    if with {
+        let open_file_with = app
+            .services
+            .open_file_with
+            .as_ref()
+            .ok_or_else(|| tl!("This system has no window to pick the program a file opens with.").to_string())?;
+        open_file_with(&file, bytes)?;
+        app.status(crate::i18n::fmt(tl!("Opening {name}"), &[("name", &file)]));
+        return Ok(json!({"name": file, "opened": true}));
+    }
     if let Some(open_file) = &app.services.open_file {
         open_file(&file, bytes)?;
         app.status(crate::i18n::fmt(tl!("Opening {name}"), &[("name", &file)]));
