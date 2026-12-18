@@ -300,6 +300,12 @@ pub(crate) fn list_marks(m: &Message) -> (Option<&'static str>, bool) {
     (meeting, mailcraft_engine::columns::has_files(m))
 }
 
+/// [`list_marks`] of the message `m` of the list. One whose server stores every message encrypted goes
+/// by what it opened to, and has no marks until it is open (#1520).
+pub(crate) fn row_marks(session: &mailcraft_engine::Session, m: &Message) -> (Option<&'static str>, bool) {
+    session.row_view(m).map_or_else(|| list_marks(m), |opened| list_marks(&opened))
+}
+
 /// Whether an attachment of a message is the calendar part its bar stands for: that one is not
 /// listed with the files.
 pub(super) fn stands_for(info: Option<&Info>, index: usize) -> bool {
@@ -656,7 +662,14 @@ fn headlines(app: &MailApp, info: &Info) -> Vec<(&'static str, String, bool)> {
                 lines.push(("info", tl!("This message didn't come from the address of the meeting's organizer.").to_string(), false));
             }
             if !info.removable {
-                lines.push(("calendar", tl!("It is not on your calendar.").to_string(), false));
+                // (What a calendar server's calendar shows, #209, is on the calendar, and only read here.)
+                let mailbox = &app.session.mailbox;
+                let calendar = info.event.and_then(|id| mailbox.event(id)).and_then(|event| mailbox.calendar(event.calendar));
+                lines.push(if calendar.is_some_and(|c| mailcraft_engine::cmd::remote::from_dav(mailbox, c)) {
+                    ("private", tl!("This meeting is in a calendar that can't be changed from here.").to_string(), false)
+                } else {
+                    ("calendar", tl!("It is not on your calendar.").to_string(), false)
+                });
             }
         }
         "reply" => {
