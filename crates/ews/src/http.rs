@@ -336,6 +336,12 @@ impl HttpResponse {
     pub fn body(&self) -> &[u8] {
         &self.body
     }
+
+    /// The body, taking it: no second copy of what may be a whole message is made while the
+    /// response is still held.
+    pub fn into_body(self) -> Vec<u8> {
+        self.body
+    }
 }
 
 impl fmt::Debug for HttpResponse {
