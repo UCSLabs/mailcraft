@@ -268,6 +268,7 @@ fn put_signature(c: &mut Compose, sig: Option<&Signature>, at: usize) -> Result<
             html: sig.html().map(str::to_string),
             as_text: false,
             restored: false,
+            restored_from: None,
         }),
         _ => None,
     };
@@ -1462,6 +1463,7 @@ fn reopened(s: &Session, m: &Message) -> Compose {
     let signature = restored.filter(|(_, signature, _)| rich.as_ref().and_then(RichText::signature).as_ref() == Some(&signature.text)).map(
         |(_, mut signature, _)| {
             signature.name = s.mailbox.account(m.account).map(|a| a.signature.clone()).unwrap_or_default();
+            signature.restored_from = Some(m.id);
             for part in &signature.parts {
                 if let Some(index) = attachments.iter().position(|a| a.content_id == part.content_id && Arc::ptr_eq(&a.data, &part.data)) {
                     attachments.remove(index);

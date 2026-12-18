@@ -665,7 +665,10 @@ fn styled(request: &Request, month: Option<bool>) -> Request {
 /// pictures the owner has let show: they print as the reading pane shows them (#2264). Nothing is
 /// fetched to print.
 fn shown_pictures(app: &MailApp, request: &mut Request) {
-    use crate::reading::{Access, remote};
+    use std::collections::{HashMap, HashSet};
+
+    use crate::reading::{Access, images::Transport, remote};
+
     request.pictures_shown = request
         .ids
         .iter()
@@ -675,5 +678,21 @@ fn shown_pictures(app: &MailApp, request: &mut Request) {
     let Some(ctx) = app.ctx.as_ref().filter(|_| !request.pictures_shown.is_empty()) else { return };
     let pictures = crate::reading::images::Pictures::of(ctx);
     let pictures = pictures.lock().unwrap_or_else(|e| e.into_inner());
-    request.web_pictures = pictures.remote_ready().map(|(url, data)| (url.to_string(), data.clone())).collect();
+    let mut transports: HashSet<Transport> = HashSet::new();
+    let mut by_transport: HashMap<Transport, HashMap<String, Arc<Vec<u8>>>> = HashMap::new();
+    for id in &request.pictures_shown {
+        let Some(m) = app.session.mailbox.message(*id) else { continue };
+        let transport = remote::transport(app, m);
+        transports.insert(transport);
+        let ready = by_transport
+            .entry(transport)
+            .or_insert_with(|| pictures.remote_ready_for(transport).map(|(url, data)| (url.to_string(), data.clone())).collect());
+        request.web_pictures_by_message.insert(*id, ready.clone());
+    }
+    if transports.len() == 1
+        && let Some(only) = transports.into_iter().next()
+        && let Some(ready) = by_transport.remove(&only)
+    {
+        request.web_pictures = ready;
+    }
 }

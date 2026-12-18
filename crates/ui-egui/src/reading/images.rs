@@ -432,10 +432,10 @@ impl Pictures {
         self.remote_peek_for(Transport::Direct, url)
     }
 
-    /// The pictures from the web that have come, by their address (a print takes them as they
-    /// are: nothing is fetched to print).
-    pub fn remote_ready(&self) -> impl Iterator<Item = (&str, &Arc<Vec<u8>>)> {
-        self.remote.values().flat_map(|entries| {
+    /// The pictures from the web that have come over `transport`, by their address (a print takes
+    /// them as they are: nothing is fetched to print).
+    pub fn remote_ready_for(&self, transport: Transport) -> impl Iterator<Item = (&str, &Arc<Vec<u8>>)> {
+        self.remote.get(&transport).into_iter().flat_map(|entries| {
             entries.iter().filter_map(|(url, entry)| match &entry.state {
                 Remote::Ready(data) => Some((url.as_ref(), data)),
                 Remote::Failed(_) => None,

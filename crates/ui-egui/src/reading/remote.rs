@@ -455,11 +455,11 @@ fn signature_target_access(app: &MailApp, account: Id, origin: SignatureOrigin) 
             if !matches_current {
                 return Access::Blocked;
             }
-            if c.signature.as_ref().is_some_and(|s| s.restored) {
-                let Some(draft) = c.draft.and_then(|draft_id| app.session.mailbox.message(draft_id)) else {
+            if let Some(sig) = c.signature.as_ref().filter(|s| s.restored) {
+                let Some(origin_msg) = sig.restored_from.or(c.draft).and_then(|msg_id| app.session.mailbox.message(msg_id)) else {
                     return Access::Blocked;
                 };
-                return match access(app, draft) {
+                return match access(app, origin_msg) {
                     Access::Allowed => Access::Allowed,
                     Access::Blocked | Access::Unavailable => Access::Blocked,
                 };
@@ -487,13 +487,21 @@ pub(crate) fn signature_access(app: &MailApp, m: &Message, origin: SignatureOrig
     signature_target_access(app, m.account, origin)
 }
 
+fn target_transport(app: &MailApp, target: Target) -> Option<Transport> {
+    match target {
+        Target::Message(id) => Some(transport(app, app.session.mailbox.messages.get(&id)?)),
+        Target::Signature { account, .. } => Some(account_transport(app, account)),
+    }
+}
+
 /// Ask the host for the picture at `url` on behalf of `target`, by the way its account has: the
-/// one place an address goes out from. A server that turned the account's credential down is sent
+/// one place an address goes out from, returning the transport actually called alongside its
+/// receiver. A server that turned the account's credential down is sent
 /// nothing more until the owner gives another (a message with many pictures would be as many failed
 /// sign-ins, and lock the account), nor is one that asked to be left alone until that is over,
 /// nor one that refused the picture itself until a Send/Receive went well: the host only looks for
 /// what it kept.
-fn ask(app: &MailApp, target: Target, url: String, keep: bool, now: f64) -> Option<Answer> {
+fn ask(app: &MailApp, target: Target, url: String, keep: bool, now: f64) -> Option<(Transport, Answer)> {
     let account = match target {
         Target::Message(id) => app.session.mailbox.messages.get(&id)?.account,
         Target::Signature { account, .. } => {
@@ -503,7 +511,9 @@ fn ask(app: &MailApp, target: Target, url: String, keep: bool, now: f64) -> Opti
             account
         }
     };
-    let Some(account) = by_server_account(app, account) else { return Some(Answer::Direct(app.services.pictures.as_ref()?(url, keep))) };
+    let Some(account) = by_server_account(app, account) else {
+        return Some((Transport::Direct, Answer::Direct(app.services.pictures.as_ref()?(url, keep))));
+    };
     let (session, bearer) = account.jmap.as_ref().map(|server| (server.session.clone(), server.bearer)).unwrap_or_default();
     // (None at hand: the host may have the picture from before, and says what is missing otherwise.)
     let secret = app.jmap_secret(account.id).unwrap_or_default();
@@ -518,7 +528,7 @@ fn ask(app: &MailApp, target: Target, url: String, keep: bool, now: f64) -> Opti
     let asked = hold.is_none().then(|| secret.clone());
     let job = JmapPictureJob { email: account.email.clone(), session, bearer, secret, url, keep, hold };
     let answer = app.services.jmap_pictures.as_ref()?(job);
-    Some(Answer::Server(FromServer { answer, of, secret: asked }))
+    Some((Transport::Server(account.id), Answer::Server(FromServer { answer, of, secret: asked })))
 }
 
 /// Whether a server left alone until `until` still is. (One further off than it can have asked for is of a clock that
@@ -689,6 +699,9 @@ pub fn tick(app: &mut MailApp, ctx: &egui::Context) {
                 // The rest is asked for again by its message, for as long as that is on screen.
                 break;
             }
+            if target_transport(app, target) != Some(transport) {
+                continue;
+            }
             // Each (transport, address) once: not one already on its way or resolved on that transport.
             if state.flying.iter().any(|flight| flight.transport == transport && flight.url == url)
                 || pictures.remote_peek_for(transport, &url).is_some()
@@ -702,9 +715,9 @@ pub fn tick(app: &mut MailApp, ctx: &egui::Context) {
                 Target::Message(message) => !opened && app.session.decrypted_authenticated(message).is_none(),
                 Target::Signature { .. } => true,
             };
-            let Some(answer) = ask(app, target, url.to_string(), keep, now) else { continue };
+            let Some((actual_transport, answer)) = ask(app, target, url.to_string(), keep, now) else { continue };
             app.remote_pictures.spend(target, 1, 0);
-            app.remote_pictures.flying.push(Flight { target, transport, url, answer, since: now, keep });
+            app.remote_pictures.flying.push(Flight { target, transport: actual_transport, url, answer, since: now, keep });
         }
     }
     if !app.remote_pictures.flying.is_empty() {

@@ -1034,6 +1034,11 @@ pub struct InsertedSignature {
     /// picture-access policy instead of loading automatically.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub restored: bool,
+    /// Originating mailbox message ID for a restored signature, kept separately from `Compose::draft`
+    /// so resent messages follow the originating message's picture-access policy without being
+    /// treated as draft edits.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub restored_from: Option<Id>,
 }
 
 /// A signature open in File › Signatures (R4.5.3): edited as a message's body is, by the

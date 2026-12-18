@@ -581,3 +581,111 @@ fn failed_encrypted_transport_does_not_block_direct_download_for_same_url() {
     assert_eq!(direct_asked.lock().unwrap().as_slice(), ["https://cdn.lumen.example/shared-logo.png"]);
     assert_eq!(preview_picture_stats(&h.ctx), Some((true, 1, 0)));
 }
+
+#[test]
+fn changing_account_transport_before_dispatch_drops_stale_request_and_records_actual_transport() {
+    use crate::reading::images::{Pictures, Transport};
+
+    let mut a = app();
+    let direct_asked = hook_direct_pictures(&mut a, png(24, 24));
+    let jmap_asked = hook_jmap_pictures(&mut a, png(24, 24));
+    let acct = add_account(&mut a, "flip@lumen.example", "jmap", false);
+    add_html_signature(&mut a, "FlipSig", r#"<p>Flip <img src="https://cdn.lumen.example/flip-sig.png" alt="Flip" width="40" height="40"></p>"#);
+    a.execute("signature.defaults", json!({"account": acct, "new": "FlipSig"})).unwrap();
+
+    let inbox = a.session.mailbox.folder_of_kind(acct, mailcraft_model::FolderKind::Inbox).unwrap();
+    let msg_id = a
+        .session
+        .mailbox
+        .add_message(mailcraft_model::Message {
+            account: acct,
+            folder: inbox,
+            subject: "Inbound flip".into(),
+            body: mailcraft_model::Body {
+                html: Some(r#"<p>Msg <img src="https://cdn.lumen.example/flip-msg.png" alt="Msg" width="40" height="40"></p>"#.into()),
+                ..Default::default()
+            },
+            ..Default::default()
+        })
+        .unwrap();
+    a.ui.download_pictures = true;
+    a.execute("sync.offline", json!({"value": true})).unwrap();
+    a.execute("mail.select", json!({"id": msg_id})).unwrap();
+
+    // 1. Received message path (`Target::Message`): queue under `Transport::Direct`, then flip `encrypted_bodies`.
+    let mut h = window(a);
+    assert_eq!(h.state().remote_pictures.waiting_len(), 1);
+    assert!(direct_asked.lock().unwrap().is_empty());
+    assert!(jmap_asked.lock().unwrap().is_empty());
+
+    h.state_mut().session.mailbox.account_mut(acct).unwrap().encrypted_bodies = true;
+    h.state_mut().execute("sync.offline", json!({"value": false})).unwrap();
+    settle(&mut h);
+
+    // 2. Signature path (`Target::Signature`): reset account back to direct, queue offline, then flip again.
+    h.state_mut().session.mailbox.account_mut(acct).unwrap().encrypted_bodies = false;
+    h.state_mut().execute("sync.offline", json!({"value": true})).unwrap();
+    h.state_mut().execute("mail.new", json!({"account": acct, "body": "Hello"})).unwrap();
+    h.state_mut().execute("compose.formatHtml", json!({})).unwrap();
+    h.run_steps(3);
+    assert_eq!(h.state().remote_pictures.waiting_len(), 1);
+
+    h.state_mut().session.mailbox.account_mut(acct).unwrap().encrypted_bodies = true;
+    h.state_mut().execute("sync.offline", json!({"value": false})).unwrap();
+    settle(&mut h);
+
+    assert!(direct_asked.lock().unwrap().is_empty(), "stale Transport::Direct requests must never hit the direct downloader");
+    let jmap_urls: Vec<String> = jmap_asked.lock().unwrap().iter().map(|j| j.url.clone()).collect();
+    assert!(jmap_urls.iter().any(|u| u == "https://cdn.lumen.example/flip-msg.png"), "got {jmap_urls:?}");
+    assert!(jmap_urls.iter().any(|u| u == "https://cdn.lumen.example/flip-sig.png"), "got {jmap_urls:?}");
+    assert_eq!(jmap_urls.len(), 2);
+
+    let pictures = Pictures::of(&h.ctx);
+    let pictures = pictures.lock().unwrap();
+    assert!(pictures.remote_peek_for(Transport::Direct, "https://cdn.lumen.example/flip-msg.png").is_none());
+    assert!(pictures.remote_peek_for(Transport::Direct, "https://cdn.lumen.example/flip-sig.png").is_none());
+    assert!(pictures.remote_peek_for(Transport::Server(acct), "https://cdn.lumen.example/flip-msg.png").is_some());
+    assert!(pictures.remote_peek_for(Transport::Server(acct), "https://cdn.lumen.example/flip-sig.png").is_some());
+}
+
+#[test]
+fn resent_message_restored_signature_follows_original_access_policy_without_draft() {
+    let mut a = app();
+    let direct_asked = hook_direct_pictures(&mut a, png(24, 24));
+    let imap = add_account(&mut a, "sender@lumen.example", "imap", false);
+    let sent = a.session.mailbox.folder_of_kind(imap, mailcraft_model::FolderKind::Sent).unwrap();
+    let html = r#"<p>Sent body</p><!--mailcraft-signature--><p>Signed <img src="https://cdn.lumen.example/resend-sig.png" alt="Logo" width="40" height="40"></p><!--/mailcraft-signature-->"#;
+    let sent_id = a
+        .session
+        .mailbox
+        .add_message(mailcraft_model::Message {
+            account: imap,
+            folder: sent,
+            from: mailcraft_model::Address::new("Owner", "sender@lumen.example"),
+            subject: "Previously sent".into(),
+            body: mailcraft_model::Body { text: "Sent body\n\nSigned".into(), html: Some(html.into()), ..Default::default() },
+            ..Default::default()
+        })
+        .unwrap();
+
+    a.execute("mail.resend", json!({"id": sent_id})).unwrap();
+    {
+        let compose = a.session.compose.as_ref().unwrap();
+        assert!(compose.draft.is_none(), "resend must not keep c.draft pointing at the sent original");
+        let sig = compose.signature.as_ref().unwrap();
+        assert!(sig.restored);
+        assert_eq!(sig.restored_from, Some(sent_id));
+    }
+
+    let mut h = window(a);
+    settle(&mut h);
+    assert!(direct_asked.lock().unwrap().is_empty(), "resent restored signature must follow blocked original message policy");
+    assert_eq!(preview_picture_stats(&h.ctx), Some((true, 0, 1)));
+
+    // Explicitly allowing the originating sent message's pictures unlocks the resent preview while keeping `draft` `None`.
+    h.state_mut().execute("ui.downloadPictures", json!({"message": sent_id})).unwrap();
+    settle(&mut h);
+    assert_eq!(direct_asked.lock().unwrap().as_slice(), ["https://cdn.lumen.example/resend-sig.png"]);
+    assert_eq!(preview_picture_stats(&h.ctx), Some((true, 1, 0)));
+    assert!(h.state().session.compose.as_ref().unwrap().draft.is_none());
+}
