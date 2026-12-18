@@ -1,0 +1,1 @@
+- On Linux and the BSDs, File › Print can hand the print to your desktop's own print dialog: Print using the system dialog ([#32](https://github.com/GITHUB_REPOSITORY/issues/32)).

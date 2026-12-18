@@ -13609,6 +13609,12 @@ msgid "Nothing was done: what you were asked about has changed since. Ask again.
 msgstr "Nic se neudělalo: to, na co jste byli dotázáni, se mezitím změnilo. Zkuste to znovu."
 
 #. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Nothing was printed: the system's print dialog was cancelled."
+msgstr "Nic se nevytisklo: systémový dialog tisku byl zrušen."
+
+#. interface
 #: crates/ui-egui/src/opening.rs
 #, fuzzy
 msgid "Nothing was replaced: another mailbox opened in this window since you were asked. Ask again."
@@ -15344,6 +15350,18 @@ msgstr "Tisknout barevně"
 #, fuzzy
 msgid "Print on both sides"
 msgstr "Tisknout oboustranně"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Print using the system dialog"
+msgstr "Tisknout pomocí systémového dialogu"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Printed through the system's print dialog"
+msgstr "Vytištěno přes systémový dialog tisku"
 
 #. interface
 #: crates/ui-egui/src/printing.rs
@@ -22534,6 +22552,12 @@ msgstr "Úložiště přihlašovacích údajů systému si ho uchová na příš
 msgid "The system's credential store: {key}"
 msgstr "Úložiště přihlašovacích údajů systému: {key}"
 
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "The system's print dialog couldn't print this. Print from here, or Save as PDF instead."
+msgstr "Systémový dialog tisku tohle nemohl vytisknout. Vytiskněte to odsud, nebo místo toho použijte Uložit jako PDF."
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Tasks.kt
 #, fuzzy
@@ -25035,6 +25059,12 @@ msgstr "Čekání na schválení se nečekaně zastavilo"
 #, fuzzy
 msgid "Waiting for the system's credential store…"
 msgstr "Čeká se na úložiště přihlašovacích údajů systému…"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Waiting for the system's print dialog…"
+msgstr "Čeká se na systémový dialog tisku…"
 
 #. what a command says
 #: crates/engine/src/cmd/contacts_remote.rs

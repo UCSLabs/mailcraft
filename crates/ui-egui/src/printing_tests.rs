@@ -34,6 +34,7 @@ fn window(printers: bool) -> (Window, Jobs, Arc<Mutex<Vec<String>>>) {
                 sink.lock().unwrap().push(job);
                 Ok(())
             }),
+            system_dialog: None,
         });
     }
     let opened: Arc<Mutex<Vec<String>>> = Default::default();
@@ -572,4 +573,64 @@ fn a_remembered_paper_no_longer_known_leaves_the_region_s() {
     h.state_mut().run("file.print", json!({})).unwrap();
     settle(&mut h);
     assert_eq!(print_dialog(&h).paper(), mailcraft_print::PaperName::Letter);
+}
+
+/// A system print dialog that answers `answer`, and what it was handed.
+fn system_dialog(h: &mut Window, answer: Result<(), crate::printing::PrintError>) -> Arc<Mutex<Vec<crate::printing::SystemJob>>> {
+    let handed: Arc<Mutex<Vec<crate::printing::SystemJob>>> = Default::default();
+    let sink = handed.clone();
+    if let Some(host) = h.state_mut().services.print.as_mut() {
+        host.system_dialog = Some(Arc::new(move |job| {
+            sink.lock().unwrap().push(job);
+            answer.clone()
+        }));
+    }
+    handed
+}
+
+#[test]
+fn the_system_dialog_gets_the_pages_as_laid_out_here() {
+    let (mut h, jobs, _) = window(true);
+    let handed = system_dialog(&mut h, Ok(()));
+    h.state_mut().run("file.print", json!({})).unwrap();
+    settle(&mut h);
+    press(&mut h, "printA5");
+    settle(&mut h);
+    press(&mut h, "printSystemDialog");
+    until(&mut h, || !handed.lock().unwrap().is_empty());
+    settle(&mut h);
+    assert!(h.state().dialog.is_none(), "done once the system dialog printed");
+    let handed = handed.lock().unwrap();
+    assert_eq!(handed[0].title, "Your October invoice is ready");
+    assert!(String::from_utf8_lossy(&handed[0].pdf).contains("/MediaBox [0 0 419.53 595.28]"));
+    assert!(jobs.lock().unwrap().is_empty(), "nothing went to a printer of MailCraft's");
+    assert_eq!(status(&h), "Printed through the system's print dialog");
+    assert_eq!(h.state().ui.print.paper, "a5", "remembered as a print");
+}
+
+#[test]
+fn a_cancelled_system_dialog_prints_nothing_and_says_so() {
+    let (mut h, jobs, _) = window(true);
+    let handed = system_dialog(&mut h, Err(crate::printing::PrintError::Cancelled));
+    h.state_mut().run("file.print", json!({})).unwrap();
+    settle(&mut h);
+    press(&mut h, "printSystemDialog");
+    until(&mut h, || !handed.lock().unwrap().is_empty());
+    settle(&mut h);
+    assert_eq!(h.state().dialog.as_ref().map(|d| d.name()), Some("print"), "the Print dialog stays");
+    assert!(jobs.lock().unwrap().is_empty());
+    let said = crate::printing::PrintError::Cancelled.said();
+    assert!(said.starts_with("Nothing was printed"), "{said}");
+    assert_eq!(print_dialog(&h).error(), said, "and says so");
+    assert!(h.state().hit.rect_in(0, "printGo", 0).is_some());
+}
+
+#[test]
+fn without_a_system_dialog_there_is_no_link() {
+    let (mut h, _, _) = window(true);
+    h.state_mut().run("file.print", json!({})).unwrap();
+    settle(&mut h);
+    h.run_steps(3);
+    assert!(h.state().hit.rect_in(0, "printGo", 0).is_some());
+    assert!(h.state().hit.rect_in(0, "printSystemDialog", 0).is_none());
 }

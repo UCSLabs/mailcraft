@@ -13562,6 +13562,12 @@ msgid "Nothing was done: what you were asked about has changed since. Ask again.
 msgstr "何も実行されませんでした: 確認を求めた内容がその後に変更されました。もう一度確認してください。"
 
 #. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Nothing was printed: the system's print dialog was cancelled."
+msgstr "何も印刷されませんでした。システムの印刷ダイアログがキャンセルされました。"
+
+#. interface
 #: crates/ui-egui/src/opening.rs
 #, fuzzy
 msgid "Nothing was replaced: another mailbox opened in this window since you were asked. Ask again."
@@ -15295,6 +15301,18 @@ msgstr "カラーで印刷"
 #, fuzzy
 msgid "Print on both sides"
 msgstr "両面印刷"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Print using the system dialog"
+msgstr "システムのダイアログで印刷"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Printed through the system's print dialog"
+msgstr "システムの印刷ダイアログで印刷しました"
 
 #. interface
 #: crates/ui-egui/src/printing.rs
@@ -22454,6 +22472,12 @@ msgstr "MailCraft にサインイン情報の記憶を許可すると、シス�
 msgid "The system's credential store: {key}"
 msgstr "システムの資格情報ストア: {key}"
 
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "The system's print dialog couldn't print this. Print from here, or Save as PDF instead."
+msgstr "システムの印刷ダイアログでは印刷できませんでした。ここから印刷するか、代わりに PDF として保存してください。"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Tasks.kt
 #, fuzzy
@@ -24922,6 +24946,12 @@ msgstr "承認の待機が予期せず停止しました"
 #, fuzzy
 msgid "Waiting for the system's credential store…"
 msgstr "システムの資格情報ストアを待っています…"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Waiting for the system's print dialog…"
+msgstr "システムの印刷ダイアログを待っています…"
 
 #. what a command says
 #: crates/engine/src/cmd/contacts_remote.rs

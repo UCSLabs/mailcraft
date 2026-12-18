@@ -49,7 +49,8 @@
 //! one in front), and `{"typePassword": "text"}` types into the password field in front.
 //! `{"host": {"ownKeys": true}}` lists two made-up keys of the owner's in File › Options › Security (#30).
 //! `{"host": {"printers": true}}` has two made-up printers for File › Print (#32), the first the
-//! default, as a host lists them; a job sent to one is taken and goes nowhere.
+//! default, as a host lists them, and a system print dialog, as on Linux; a job sent to either
+//! is taken and goes nowhere.
 //! `{"host": {"pictures": true}}` lets pictures on the web be downloaded, each a drawn stand-in
 //! (nothing is fetched), so that the pictures bar offers what it does in the app.
 //! `{"host": {"tasksWork": true}}` has every Microsoft account's To Do work, so that the window
@@ -781,6 +782,8 @@ fn main() {
                 ]
             }),
             submit: std::sync::Arc::new(|_job| Ok(())),
+            // The system's print dialog, as Linux has it: it takes the print and prints nothing.
+            system_dialog: Some(std::sync::Arc::new(|_job| Ok(()))),
         });
     }
     // The owner's own keys (#30), when a line says (`{"host": {"ownKeys": true}}`): a smartcard's

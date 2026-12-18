@@ -57,6 +57,14 @@ pub struct Job {
     pub paper: &'static str,
 }
 
+/// A print handed to the system's own print dialog: the pages as MailCraft laid them out, and
+/// their title. The printer, the copies and the pages are chosen there.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SystemJob {
+    pub title: String,
+    pub pdf: Vec<u8>,
+}
+
 /// Why the host printed nothing, said in the interface language ([`PrintError::said`]).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PrintError {
@@ -70,6 +78,10 @@ pub enum PrintError {
     Refused,
     /// The printer didn't answer in time: the job may still print.
     NoAnswer,
+    /// The owner cancelled the system's print dialog.
+    Cancelled,
+    /// The system's print dialog couldn't be opened, or ended without printing.
+    SystemDialog,
 }
 
 impl PrintError {
@@ -83,17 +95,24 @@ impl PrintError {
             PrintError::NoAnswer => {
                 tl!("The printer didn't answer in time. The job may still print: look at the print queue before printing again.").to_string()
             }
+            PrintError::Cancelled => tl!("Nothing was printed: the system's print dialog was cancelled.").to_string(),
+            PrintError::SystemDialog => tl!("The system's print dialog couldn't print this. Print from here, or Save as PDF instead.").to_string(),
         }
     }
 }
 
-/// Desktop: what the system offers for printing. Both are called on a thread of their own, never
+/// Desktop: what the system offers for printing. Each is called on a thread of its own, never
 /// the window's: each may wait for the system.
 pub struct Host {
     /// The printers, the default first; empty when there are none or they can't be listed.
     pub printers: Arc<dyn Fn() -> Vec<Printer> + Send + Sync>,
     /// Send a job to its printer. An error says why nothing was printed.
     pub submit: Arc<dyn Fn(Job) -> Result<(), PrintError> + Send + Sync>,
+    /// Hand a print to the system's own print dialog, which prints it if the owner presses its
+    /// Print, and answer when that dialog is done ([`PrintError::Cancelled`] when it was
+    /// cancelled); `None` where there is none to hand it to (Linux and the BSDs have one, through
+    /// the desktop portal). The Print dialog then offers "Print using the system dialog".
+    pub system_dialog: Option<Arc<dyn Fn(SystemJob) -> Result<(), PrintError> + Send + Sync>>,
 }
 
 /// `work` done on a thread of its own, its answer to be picked up from the receiver; in the
@@ -283,6 +302,8 @@ pub struct PrintDialog {
     laid: Vec<(Shape, Layout)>,
     /// It sent the job on its way to the printer (the window keeps it), and stays to hear how it went.
     sent: bool,
+    /// The job it sent went to the system's print dialog, which is open until the owner is done.
+    via_system: bool,
     error: String,
 }
 
@@ -419,6 +440,7 @@ impl PrintDialog {
             color: last.color,
             laid: Vec::new(),
             sent: false,
+            via_system: false,
             error: String::new(),
         })
     }
@@ -470,6 +492,11 @@ impl PrintDialog {
     /// Both sides (and on the short edge), and in colour: as it is set to print.
     pub fn sides_and_color(&self) -> (bool, bool, bool) {
         (self.two_sided, self.short_edge, self.color)
+    }
+
+    /// What it says went wrong with the last print it sent, if anything did.
+    pub fn error(&self) -> &str {
+        &self.error
     }
 
     /// The copies and the pages (`None`: all) it is set to print.
@@ -559,6 +586,7 @@ impl PrintDialog {
         }
         let Some(answer) = answered(app) else { return false };
         self.sent = false;
+        self.via_system = false;
         match answer {
             Ok(said) => {
                 app.status(said);
@@ -702,7 +730,9 @@ impl PrintDialog {
             }
         }
         let sending = self.sending(app);
-        if sending {
+        if sending && self.via_system {
+            ui.label(RichText::new(tl!("Waiting for the system's print dialog…")).color(t.text_dim));
+        } else if sending {
             ui.label(RichText::new(tl!("Sending to the printer…")).color(t.text_dim));
         }
         if !self.error.is_empty() {
@@ -711,6 +741,19 @@ impl PrintDialog {
         let range_ok = self.all_pages || valid_range(&self.range);
         // (Nor while a job an earlier Print dialog sent is still on its way.)
         let ready = matches!(laid, Some(Ok(_))) && app.print_job.is_none() && self.listing.is_none();
+        // The system's own print dialog, where there is one: it gets the pages as laid out here,
+        // and its printer, copies and pages are chosen there.
+        if app.services.print.as_ref().is_some_and(|h| h.system_dialog.is_some()) {
+            ui.add_space(2.0);
+            let link = ui.add_enabled(ready && !sending, egui::Link::new(tl!("Print using the system dialog")));
+            app.hit.add("printSystemDialog", 0, link.rect);
+            if link.clicked()
+                && let Some(Ok((pdf, _, _))) = &laid
+            {
+                self.error.clear();
+                self.system_print(app, pdf);
+            }
+        }
         ui.add_space(4.0);
         button_row(ui, |ui| {
             // Not while a job is on its way: the dialog stays to hear how it went.
@@ -736,6 +779,18 @@ impl PrintDialog {
             }
         });
         done
+    }
+
+    /// Hand the print to the system's own print dialog, on a thread of its own: what to say comes
+    /// when that dialog is done.
+    fn system_print(&mut self, app: &mut MailApp, pdf: &Arc<Vec<u8>>) {
+        let Some(hand) = app.services.print.as_ref().and_then(|h| h.system_dialog.clone()) else { return };
+        app.ui.print = self.remembered();
+        let job = SystemJob { title: self.name.trim_end_matches(".pdf").to_string(), pdf: pdf.as_ref().clone() };
+        let said = tl!("Printed through the system's print dialog").to_string();
+        app.print_job = Some(Sending { answer: background("print-system-dialog", move || hand(job)), said });
+        self.sent = true;
+        self.via_system = true;
     }
 
     /// The choices the next print starts with.

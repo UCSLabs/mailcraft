@@ -13586,6 +13586,12 @@ msgid "Nothing was done: what you were asked about has changed since. Ask again.
 msgstr "דבר לא נעשה: מה שנשאלת עליו השתנה מאז. יש לשאול שוב."
 
 #. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Nothing was printed: the system's print dialog was cancelled."
+msgstr "דבר לא הודפס: חלון ההדפסה של המערכת בוטל."
+
+#. interface
 #: crates/ui-egui/src/opening.rs
 #, fuzzy
 msgid "Nothing was replaced: another mailbox opened in this window since you were asked. Ask again."
@@ -15320,6 +15326,18 @@ msgstr "הדפסה בצבע"
 #, fuzzy
 msgid "Print on both sides"
 msgstr "הדפסה משני הצדדים"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Print using the system dialog"
+msgstr "הדפסה באמצעות חלון ההדפסה של המערכת"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Printed through the system's print dialog"
+msgstr "הודפס דרך חלון ההדפסה של המערכת"
 
 #. interface
 #: crates/ui-egui/src/printing.rs
@@ -22495,6 +22513,12 @@ msgstr "מאגר האישורים של המערכת שומר אותה לפעם �
 msgid "The system's credential store: {key}"
 msgstr "מאגר פרטי ההתחברות של המערכת: {key}"
 
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "The system's print dialog couldn't print this. Print from here, or Save as PDF instead."
+msgstr "חלון ההדפסה של המערכת לא הצליח להדפיס את זה. הדפיסו מכאן, או השתמשו ב־שמירה כ־PDF במקום."
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Tasks.kt
 #, fuzzy
@@ -24979,6 +25003,12 @@ msgstr "ההמתנה לאישור הופסקה באופן בלתי צפוי"
 #, fuzzy
 msgid "Waiting for the system's credential store…"
 msgstr "ממתין למאגר פרטי ההתחברות של המערכת…"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Waiting for the system's print dialog…"
+msgstr "ממתין לחלון ההדפסה של המערכת…"
 
 #. what a command says
 #: crates/engine/src/cmd/contacts_remote.rs

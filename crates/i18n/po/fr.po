@@ -13076,6 +13076,12 @@ msgid "Nothing was done: what you were asked about has changed since. Ask again.
 msgstr "Rien n'a été fait : ce sur quoi vous avez été interrogé a changé depuis. Recommencez."
 
 #. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Nothing was printed: the system's print dialog was cancelled."
+msgstr "Rien n’a été imprimé : la boîte de dialogue d’impression du système a été annulée."
+
+#. interface
 #: crates/ui-egui/src/opening.rs
 #, fuzzy
 msgid "Nothing was replaced: another mailbox opened in this window since you were asked. Ask again."
@@ -14792,6 +14798,18 @@ msgstr "Imprimer en couleur"
 #, fuzzy
 msgid "Print on both sides"
 msgstr "Imprimer en recto verso"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Print using the system dialog"
+msgstr "Imprimer avec la boîte de dialogue du système"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Printed through the system's print dialog"
+msgstr "Imprimé via la boîte de dialogue d’impression du système"
 
 #. interface
 #: crates/ui-egui/src/printing.rs
@@ -21884,6 +21902,12 @@ msgstr "Le magasin d'identifiants du système le conserve pour la prochaine fois
 msgid "The system's credential store: {key}"
 msgstr "Le magasin d'identifiants du système : {key}"
 
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "The system's print dialog couldn't print this. Print from here, or Save as PDF instead."
+msgstr "La boîte de dialogue d’impression du système n’a pas pu l’imprimer. Imprimez d’ici, ou utilisez plutôt Enregistrer au format PDF."
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Tasks.kt
 #, fuzzy
@@ -24350,6 +24374,12 @@ msgstr "L'attente de l'approbation s'est arrêtée de façon inattendue"
 #, fuzzy
 msgid "Waiting for the system's credential store…"
 msgstr "En attente du magasin d'informations d'identification du système…"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Waiting for the system's print dialog…"
+msgstr "En attente de la boîte de dialogue d’impression du système…"
 
 #. what a command says
 #: crates/engine/src/cmd/contacts_remote.rs

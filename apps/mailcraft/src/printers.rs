@@ -30,7 +30,12 @@ const MAX_PRINTERS: usize = 200;
 /// Printing through CUPS, when the system has it.
 #[cfg(unix)]
 pub fn host(opened: &'static crate::opened_files::Opened) -> Option<mailcraft_ui_egui::printing::Host> {
-    Some(Host { printers: Arc::new(printers), submit: Arc::new(move |job| submit(opened, job)) })
+    Some(Host {
+        printers: Arc::new(printers),
+        submit: Arc::new(move |job| submit(opened, job)),
+        // Linux and the BSDs: the desktop's own print dialog too (none on macOS).
+        system_dialog: crate::print_portal::system_dialog(opened),
+    })
 }
 
 /// No printing of our own on Windows yet: the window opens the PDF in the system's viewer.

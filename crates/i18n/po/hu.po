@@ -13563,6 +13563,12 @@ msgid "Nothing was done: what you were asked about has changed since. Ask again.
 msgstr "Semmi sem történt: amire rákérdeztünk, azóta megváltozott. Próbálja újra."
 
 #. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Nothing was printed: the system's print dialog was cancelled."
+msgstr "Semmi sem lett kinyomtatva: a rendszer nyomtatási párbeszédablakát megszakították."
+
+#. interface
 #: crates/ui-egui/src/opening.rs
 #, fuzzy
 msgid "Nothing was replaced: another mailbox opened in this window since you were asked. Ask again."
@@ -15297,6 +15303,18 @@ msgstr "Színes nyomtatás"
 #, fuzzy
 msgid "Print on both sides"
 msgstr "Kétoldalas nyomtatás"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Print using the system dialog"
+msgstr "Nyomtatás a rendszer párbeszédablakával"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Printed through the system's print dialog"
+msgstr "Kinyomtatva a rendszer nyomtatási párbeszédablakával"
 
 #. interface
 #: crates/ui-egui/src/printing.rs
@@ -22461,6 +22479,12 @@ msgstr "A rendszer hitelesítőadat-tárolója megőrzi a következő alkalomra,
 msgid "The system's credential store: {key}"
 msgstr "A rendszer hiteles boltja: {key}"
 
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "The system's print dialog couldn't print this. Print from here, or Save as PDF instead."
+msgstr "A rendszer nyomtatási párbeszédablaka ezt nem tudta kinyomtatni. Nyomtasson innen, vagy használja helyette a Mentés PDF-ként lehetőséget."
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Tasks.kt
 #, fuzzy
@@ -24944,6 +24968,12 @@ msgstr "Várva a jóváhagyás váratlanul leállt"
 #, fuzzy
 msgid "Waiting for the system's credential store…"
 msgstr "Várakozás a rendszer hitelesítőadat-tárolójára…"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Waiting for the system's print dialog…"
+msgstr "Várakozás a rendszer nyomtatási párbeszédablakára…"
 
 #. what a command says
 #: crates/engine/src/cmd/contacts_remote.rs

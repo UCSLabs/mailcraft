@@ -13589,6 +13589,12 @@ msgid "Nothing was done: what you were asked about has changed since. Ask again.
 msgstr "Hiçbir şey yapılmadı: sorulan öğeler o zamandan beri değişti. Yeniden deneyin."
 
 #. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Nothing was printed: the system's print dialog was cancelled."
+msgstr "Hiçbir şey yazdırılmadı: sistemin yazdırma iletişim kutusu iptal edildi."
+
+#. interface
 #: crates/ui-egui/src/opening.rs
 #, fuzzy
 msgid "Nothing was replaced: another mailbox opened in this window since you were asked. Ask again."
@@ -15323,6 +15329,18 @@ msgstr "Renkli yazdır"
 #, fuzzy
 msgid "Print on both sides"
 msgstr "Her iki yüze yazdır"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Print using the system dialog"
+msgstr "Sistem iletişim kutusuyla yazdır"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Printed through the system's print dialog"
+msgstr "Sistemin yazdırma iletişim kutusuyla yazdırıldı"
 
 #. interface
 #: crates/ui-egui/src/printing.rs
@@ -22498,6 +22516,12 @@ msgstr "MailCraft'ın oturum açma bilgilerini hatırlamasına izin verdiğinizd
 msgid "The system's credential store: {key}"
 msgstr "Sistemin kimlik bilgisi deposu: {key}"
 
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "The system's print dialog couldn't print this. Print from here, or Save as PDF instead."
+msgstr "Sistemin yazdırma iletişim kutusu bunu yazdıramadı. Buradan yazdırın veya bunun yerine PDF olarak kaydedin."
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Tasks.kt
 #, fuzzy
@@ -24982,6 +25006,12 @@ msgstr "Onay bekleme beklenmedik şekilde durdu"
 #, fuzzy
 msgid "Waiting for the system's credential store…"
 msgstr "Sistemin kimlik bilgisi deposu bekleniyor…"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Waiting for the system's print dialog…"
+msgstr "Sistemin yazdırma iletişim kutusu bekleniyor…"
 
 #. what a command says
 #: crates/engine/src/cmd/contacts_remote.rs

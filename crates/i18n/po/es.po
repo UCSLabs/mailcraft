@@ -13571,6 +13571,12 @@ msgid "Nothing was done: what you were asked about has changed since. Ask again.
 msgstr "No se ha hecho nada: lo que se le preguntó ha cambiado desde entonces. Vuelva a intentarlo."
 
 #. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Nothing was printed: the system's print dialog was cancelled."
+msgstr "No se imprimió nada: se canceló el cuadro de diálogo de impresión del sistema."
+
+#. interface
 #: crates/ui-egui/src/opening.rs
 #, fuzzy
 msgid "Nothing was replaced: another mailbox opened in this window since you were asked. Ask again."
@@ -15305,6 +15311,18 @@ msgstr "Imprimir en color"
 #, fuzzy
 msgid "Print on both sides"
 msgstr "Imprimir a doble cara"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Print using the system dialog"
+msgstr "Imprimir con el cuadro de diálogo del sistema"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Printed through the system's print dialog"
+msgstr "Impreso con el cuadro de diálogo de impresión del sistema"
 
 #. interface
 #: crates/ui-egui/src/printing.rs
@@ -22467,6 +22485,12 @@ msgstr "El almacén de credenciales del sistema la guarda para la próxima vez s
 msgid "The system's credential store: {key}"
 msgstr "El almacén de credenciales del sistema: {key}"
 
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "The system's print dialog couldn't print this. Print from here, or Save as PDF instead."
+msgstr "El cuadro de diálogo de impresión del sistema no pudo imprimir esto. Imprima desde aquí o use Guardar como PDF."
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Tasks.kt
 #, fuzzy
@@ -24947,6 +24971,12 @@ msgstr "La espera de la aprobación se detuvo de forma inesperada"
 #, fuzzy
 msgid "Waiting for the system's credential store…"
 msgstr "Esperando al almacén de credenciales del sistema…"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Waiting for the system's print dialog…"
+msgstr "Esperando al cuadro de diálogo de impresión del sistema…"
 
 #. what a command says
 #: crates/engine/src/cmd/contacts_remote.rs

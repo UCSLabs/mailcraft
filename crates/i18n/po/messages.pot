@@ -11264,6 +11264,11 @@ msgid "Nothing was done: what you were asked about has changed since. Ask again.
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/printing.rs
+msgid "Nothing was printed: the system's print dialog was cancelled."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/opening.rs
 msgid "Nothing was replaced: another mailbox opened in this window since you were asked. Ask again."
 msgstr ""
@@ -12704,6 +12709,16 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/printing.rs
 msgid "Print on both sides"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+msgid "Print using the system dialog"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+msgid "Printed through the system's print dialog"
 msgstr ""
 
 #. interface
@@ -18651,6 +18666,11 @@ msgstr ""
 msgid "The system's credential store: {key}"
 msgstr ""
 
+#. interface
+#: crates/ui-egui/src/printing.rs
+msgid "The system's print dialog couldn't print this. Print from here, or Save as PDF instead."
+msgstr ""
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Tasks.kt
 msgid "The tasks could not be read."
@@ -20708,6 +20728,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/lib.rs
 msgid "Waiting for the system's credential store…"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+msgid "Waiting for the system's print dialog…"
 msgstr ""
 
 #. what a command says

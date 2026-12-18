@@ -13611,6 +13611,12 @@ msgid "Nothing was done: what you were asked about has changed since. Ask again.
 msgstr "Nic nie zostało zrobione: to, o co pytano, zmieniło się od tego czasu. Spróbuj ponownie."
 
 #. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Nothing was printed: the system's print dialog was cancelled."
+msgstr "Nic nie wydrukowano: systemowe okno drukowania zostało anulowane."
+
+#. interface
 #: crates/ui-egui/src/opening.rs
 #, fuzzy
 msgid "Nothing was replaced: another mailbox opened in this window since you were asked. Ask again."
@@ -15346,6 +15352,18 @@ msgstr "Drukuj w kolorze"
 #, fuzzy
 msgid "Print on both sides"
 msgstr "Drukuj dwustronnie"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Print using the system dialog"
+msgstr "Drukuj za pomocą okna systemowego"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Printed through the system's print dialog"
+msgstr "Wydrukowano za pomocą systemowego okna drukowania"
 
 #. interface
 #: crates/ui-egui/src/printing.rs
@@ -22536,6 +22554,12 @@ msgstr "Magazyn poświadczeń systemu zachowa je na następny raz, jeśli pozwol
 msgid "The system's credential store: {key}"
 msgstr "Magazyn poświadczeń systemu: {key}"
 
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "The system's print dialog couldn't print this. Print from here, or Save as PDF instead."
+msgstr "Systemowe okno drukowania nie mogło tego wydrukować. Wydrukuj stąd albo użyj opcji Zapisz jako PDF."
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Tasks.kt
 #, fuzzy
@@ -25037,6 +25061,12 @@ msgstr "Oczekiwanie na zatwierdzenie nieoczekiwanie się zakończyło"
 #, fuzzy
 msgid "Waiting for the system's credential store…"
 msgstr "Oczekiwanie na magazyn poświadczeń systemu…"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Waiting for the system's print dialog…"
+msgstr "Oczekiwanie na systemowe okno drukowania…"
 
 #. what a command says
 #: crates/engine/src/cmd/contacts_remote.rs

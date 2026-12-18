@@ -12890,6 +12890,12 @@ msgid "Nothing was done: what you were asked about has changed since. Ask again.
 msgstr "Es wurde nichts getan: Das, wonach Sie gefragt wurden, hat sich inzwischen geändert. Versuchen Sie es erneut."
 
 #. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Nothing was printed: the system's print dialog was cancelled."
+msgstr "Es wurde nichts gedruckt: Der Druckdialog des Systems wurde abgebrochen."
+
+#. interface
 #: crates/ui-egui/src/opening.rs
 #, fuzzy
 msgid "Nothing was replaced: another mailbox opened in this window since you were asked. Ask again."
@@ -14514,6 +14520,18 @@ msgstr "Farbig drucken"
 #, fuzzy
 msgid "Print on both sides"
 msgstr "Beidseitig drucken"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Print using the system dialog"
+msgstr "Über den Systemdialog drucken"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Printed through the system's print dialog"
+msgstr "Über den Druckdialog des Systems gedruckt"
 
 #. interface
 #: crates/ui-egui/src/printing.rs
@@ -21342,6 +21360,12 @@ msgstr "Der Anmeldedatenspeicher des Systems bewahrt es für das nächste Mal au
 msgid "The system's credential store: {key}"
 msgstr "Der Anmeldeinformationsspeicher des Systems: {key}"
 
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "The system's print dialog couldn't print this. Print from here, or Save as PDF instead."
+msgstr "Der Druckdialog des Systems konnte das nicht drucken. Drucken Sie von hier aus oder verwenden Sie stattdessen „Als PDF speichern“."
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Tasks.kt
 #, fuzzy
@@ -23723,6 +23747,12 @@ msgstr "Das Warten auf die Genehmigung wurde unerwartet abgebrochen"
 #, fuzzy
 msgid "Waiting for the system's credential store…"
 msgstr "Warten auf die Anmeldeinformationsverwaltung des Systems…"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Waiting for the system's print dialog…"
+msgstr "Warten auf den Druckdialog des Systems…"
 
 #. what a command says
 #: crates/engine/src/cmd/contacts_remote.rs

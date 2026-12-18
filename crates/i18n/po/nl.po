@@ -13183,6 +13183,12 @@ msgid "Nothing was done: what you were asked about has changed since. Ask again.
 msgstr "Er is niets gedaan: waar u naar gevraagd werd, is sindsdien veranderd. Probeer het opnieuw."
 
 #. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Nothing was printed: the system's print dialog was cancelled."
+msgstr "Er is niets afgedrukt: het afdrukvenster van het systeem is geannuleerd."
+
+#. interface
 #: crates/ui-egui/src/opening.rs
 #, fuzzy
 msgid "Nothing was replaced: another mailbox opened in this window since you were asked. Ask again."
@@ -14881,6 +14887,18 @@ msgstr "In kleur afdrukken"
 #, fuzzy
 msgid "Print on both sides"
 msgstr "Dubbelzijdig afdrukken"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Print using the system dialog"
+msgstr "Afdrukken via het systeemvenster"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Printed through the system's print dialog"
+msgstr "Afgedrukt via het afdrukvenster van het systeem"
 
 #. interface
 #: crates/ui-egui/src/printing.rs
@@ -21894,6 +21912,12 @@ msgstr "De referentieopslag van het systeem bewaart het voor de volgende keer al
 msgid "The system's credential store: {key}"
 msgstr "De referentieopslag van het systeem: {key}"
 
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "The system's print dialog couldn't print this. Print from here, or Save as PDF instead."
+msgstr "Het afdrukvenster van het systeem kon dit niet afdrukken. Druk vanaf hier af, of gebruik in plaats daarvan Opslaan als pdf."
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Tasks.kt
 #, fuzzy
@@ -24348,6 +24372,12 @@ msgstr "Het wachten op de goedkeuring is onverwacht gestopt"
 #, fuzzy
 msgid "Waiting for the system's credential store…"
 msgstr "Wachten op de referentieopslag van het systeem…"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Waiting for the system's print dialog…"
+msgstr "Wachten op het afdrukvenster van het systeem…"
 
 #. what a command says
 #: crates/engine/src/cmd/contacts_remote.rs

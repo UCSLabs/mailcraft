@@ -13637,6 +13637,12 @@ msgid "Nothing was done: what you were asked about has changed since. Ask again.
 msgstr "Nič ni bilo storjeno: to, o čemer ste bili vprašani, se je medtem spremenilo. Vprašajte znova."
 
 #. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Nothing was printed: the system's print dialog was cancelled."
+msgstr "Nič ni bilo natisnjeno: sistemsko pogovorno okno za tiskanje je bilo preklicano."
+
+#. interface
 #: crates/ui-egui/src/opening.rs
 #, fuzzy
 msgid "Nothing was replaced: another mailbox opened in this window since you were asked. Ask again."
@@ -15373,6 +15379,18 @@ msgstr "Natisni barvno"
 #, fuzzy
 msgid "Print on both sides"
 msgstr "Natisni obojestransko"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Print using the system dialog"
+msgstr "Natisni s sistemskim pogovornim oknom"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Printed through the system's print dialog"
+msgstr "Natisnjeno prek sistemskega pogovornega okna za tiskanje"
 
 #. interface
 #: crates/ui-egui/src/printing.rs
@@ -22580,6 +22598,12 @@ msgstr "Shramba poverilnic sistema ga shrani za naslednjič, če MailCraftu dovo
 msgid "The system's credential store: {key}"
 msgstr "Sistemska shramba poverilnic: {key}"
 
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "The system's print dialog couldn't print this. Print from here, or Save as PDF instead."
+msgstr "Sistemsko pogovorno okno za tiskanje tega ni moglo natisniti. Natisnite od tukaj ali pa uporabite Shrani kot PDF."
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Tasks.kt
 #, fuzzy
@@ -25096,6 +25120,12 @@ msgstr "Čakanje na odobritev se je nepričakovano ustavilo"
 #, fuzzy
 msgid "Waiting for the system's credential store…"
 msgstr "Čakanje na sistemsko shrambo poverilnic…"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Waiting for the system's print dialog…"
+msgstr "Čakanje na sistemsko pogovorno okno za tiskanje …"
 
 #. what a command says
 #: crates/engine/src/cmd/contacts_remote.rs

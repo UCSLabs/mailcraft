@@ -13586,6 +13586,12 @@ msgid "Nothing was done: what you were asked about has changed since. Ask again.
 msgstr "არაფერი გაკეთებულა: ის, რაზეც გკითხეთ, მას შემდეგ შეიცვალა. სცადეთ თავიდან."
 
 #. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Nothing was printed: the system's print dialog was cancelled."
+msgstr "არაფერი დაიბეჭდა: სისტემის ბეჭდვის დიალოგი გაუქმდა."
+
+#. interface
 #: crates/ui-egui/src/opening.rs
 #, fuzzy
 msgid "Nothing was replaced: another mailbox opened in this window since you were asked. Ask again."
@@ -15320,6 +15326,18 @@ msgstr "ფერადად ბეჭდვა"
 #, fuzzy
 msgid "Print on both sides"
 msgstr "ორივე მხარეს ბეჭდვა"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Print using the system dialog"
+msgstr "სისტემური დიალოგით ბეჭდვა"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Printed through the system's print dialog"
+msgstr "დაიბეჭდა სისტემის ბეჭდვის დიალოგით"
 
 #. interface
 #: crates/ui-egui/src/printing.rs
@@ -22493,6 +22511,12 @@ msgstr "სისტემის ავტორიზაციის მონ�
 msgid "The system's credential store: {key}"
 msgstr "სისტემის ავტორიზაციის მონაცემების საცავი: {key}"
 
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "The system's print dialog couldn't print this. Print from here, or Save as PDF instead."
+msgstr "სისტემის ბეჭდვის დიალოგმა ვერ დაბეჭდა. დაბეჭდეთ აქედან, ან გამოიყენეთ PDF-ად შენახვა."
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Tasks.kt
 #, fuzzy
@@ -24978,6 +25002,12 @@ msgstr "დამტკიცების მოლოდინი მოულ�
 #, fuzzy
 msgid "Waiting for the system's credential store…"
 msgstr "სისტემის ავტორიზაციის მონაცემების საცავის მოლოდინი…"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Waiting for the system's print dialog…"
+msgstr "სისტემის ბეჭდვის დიალოგის მოლოდინი…"
 
 #. what a command says
 #: crates/engine/src/cmd/contacts_remote.rs
