@@ -13,7 +13,7 @@ use egui::{RichText, Ui, vec2};
 use mailcraft_engine::print::{Labels, Request, What};
 use mailcraft_engine::print_views::CalendarStyle;
 use mailcraft_model::Id;
-use mailcraft_print::{Doc, Fonts, Options, Orientation, PaperName};
+use mailcraft_print::{Doc, Fonts, Margins, Options, Orientation, PaperName};
 use serde_json::Value;
 
 use crate::MailApp;
@@ -231,12 +231,13 @@ enum Layout {
     Done(Laid),
 }
 
-/// How a print is laid out: its paper, which way up, and its calendar style. The dialog keeps the pages laid
+/// How a print is laid out: its paper, which way up, its margins, and its calendar style. The dialog keeps the pages laid
 /// out for each it has shown (at most [`MAX_LAID`]), so that going back to one is at once.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Shape {
     paper: PaperName,
     orientation: Orientation,
+    margins: Margins,
     month: bool,
 }
 
@@ -269,6 +270,7 @@ pub struct PrintDialog {
     range: String,
     paper: PaperName,
     orientation: Orientation,
+    margins: Margins,
     two_sided: bool,
     color: bool,
     /// The print in each shape it has been shown in, as far as it has been laid out, the
@@ -347,6 +349,7 @@ impl PrintDialog {
         // The paper asked for, else the region's.
         let paper = request.paper.unwrap_or_else(|| app.session.print_paper());
         let orientation = request.orientation;
+        let margins = request.margins.unwrap_or_default();
         Some(PrintDialog {
             request,
             month,
@@ -362,6 +365,7 @@ impl PrintDialog {
             range: String::new(),
             paper,
             orientation,
+            margins,
             two_sided: false,
             color: true,
             laid: Vec::new(),
@@ -409,9 +413,14 @@ impl PrintDialog {
         self.orientation
     }
 
-    /// The shape chosen: the paper, which way up, and the calendar style.
+    /// The margins it prints with.
+    pub fn margins(&self) -> Margins {
+        self.margins
+    }
+
+    /// The shape chosen: the paper, which way up, the margins, and the calendar style.
     fn shape(&self) -> Shape {
-        Shape { paper: self.paper, orientation: self.orientation, month: self.month.unwrap_or(false) }
+        Shape { paper: self.paper, orientation: self.orientation, margins: self.margins, month: self.month.unwrap_or(false) }
     }
 
     /// The print for the paper and style chosen: read, laid out, started, or picked up when it
@@ -470,7 +479,7 @@ impl PrintDialog {
 
     /// How the pages are laid out in `shape`.
     fn options_for(&self, shape: Shape) -> Options {
-        Options { paper: shape.paper.sized(shape.orientation), ..self.options.clone() }
+        Options { paper: shape.paper.sized(shape.orientation), margins: shape.margins, ..self.options.clone() }
     }
 
     /// What has come back from the threads: the printers, a job sent.
@@ -571,6 +580,19 @@ impl PrintDialog {
                 app.hit.add("printPortrait", 0, b.rect);
                 let b = ui.radio_value(&mut self.orientation, Orientation::Landscape, tl!("Landscape"));
                 app.hit.add("printLandscape", 0, b.rect);
+            });
+            ui.end_row();
+            ui.label(tl!("Margins"));
+            ui.horizontal(|ui| {
+                for margins in Margins::ALL {
+                    let (label, hit) = match margins {
+                        Margins::Normal => (tl!("Normal"), "printMarginsNormal"),
+                        Margins::Narrow => (tl!("Narrow"), "printMarginsNarrow"),
+                        Margins::Minimum => (tl!("Minimum"), "printMarginsMinimum"),
+                    };
+                    let b = ui.radio_value(&mut self.margins, margins, label);
+                    app.hit.add(hit, 0, b.rect);
+                }
             });
             ui.end_row();
             if can_print {

@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The papers a print is laid out for (#32): their names, sizes and what the printer is told.
+//! The papers a print is laid out for (#32): their names, sizes and what the printer is told,
+//! which way up, and the margins round the text.
 use super::*;
 
 /// The MediaBox of a PDF's first page, as its four numbers.
@@ -109,4 +110,84 @@ fn a_page_on_its_side_holds_longer_lines_and_fewer_of_them() {
     assert!(lines(&turned) < lines(&upright), "longer lines: fewer of them");
     let first = |pages: &[String]| pages[0].lines().count();
     assert!(first(&turned) < first(&upright), "a shorter page holds fewer lines");
+}
+
+#[test]
+fn margins_are_named_and_measured() {
+    assert_eq!(Margins::ALL.map(Margins::points), [54.0, 36.0, 18.0]);
+    assert_eq!(Margins::default(), Margins::Normal);
+    assert_eq!(Options::default().margins, Margins::Normal);
+    for m in Margins::ALL {
+        assert_eq!(Margins::parse(&m.key().to_uppercase()), Some(m));
+    }
+    for bad in ["", "wide", "none", "0", "narrow margins"] {
+        assert_eq!(Margins::parse(bad), None, "{bad}");
+    }
+}
+
+#[test]
+fn every_paper_upright_and_turned_holds_every_margin() {
+    for name in PaperName::ALL {
+        for orientation in Orientation::ALL {
+            for margins in Margins::ALL {
+                let paper = name.sized(orientation);
+                assert!(layout::fits(paper, margins.points()), "{name:?} {orientation:?} {margins:?}");
+                let options = Options { paper, margins, ..Options::default() };
+                let (_, pages, _) = pdf(&[doc("<p>Hello</p>")], &fonts(), &options).unwrap();
+                assert_eq!(pages, 1, "{name:?} {orientation:?} {margins:?}");
+            }
+        }
+    }
+}
+
+/// The lines of text on the first page laid out with `margins`: where each starts and its
+/// baseline, without the page number.
+fn first_page(body: &str, margins: Margins) -> (Vec<layout::Page>, Vec<(f32, f32, String)>) {
+    let options = Options { paper: Paper::LETTER, margins, page_label: "PageNumber{n}".into(), ..Options::default() };
+    let mut faces = font::FaceSet::new(&fonts()).unwrap();
+    let mut pictures = picture::Pictures::default();
+    let pages = layout::pages(&[doc(body)], &mut faces, &mut pictures, &options);
+    let runs = pages[0]
+        .ops
+        .iter()
+        .filter_map(|op| match op {
+            layout::Op::Text { x, y, text, .. } => Some((*x, *y, text.clone())),
+            _ => None,
+        })
+        .collect();
+    (pages, runs)
+}
+
+#[test]
+fn narrower_margins_hold_more_on_a_line_and_on_a_page() {
+    let words: String = (1..=80).map(|n| format!("word{n} ")).collect();
+    let body: String = (1..=150).map(|n| format!("<p>{n}: {words}</p>")).collect();
+    let count = |margins: Margins| {
+        let options = Options { paper: Paper::LETTER, margins, ..Options::default() };
+        let pages = page_text(&[doc(&body)], &fonts(), &options).unwrap();
+        let lines: usize = pages.iter().map(|p| p.lines().count()).sum();
+        (pages.len(), lines)
+    };
+    let (normal_pages, normal_lines) = count(Margins::Normal);
+    let (narrow_pages, narrow_lines) = count(Margins::Narrow);
+    let (least_pages, least_lines) = count(Margins::Minimum);
+    assert!(least_lines < narrow_lines && narrow_lines < normal_lines, "more on each line: {least_lines} {narrow_lines} {normal_lines}");
+    assert!(least_pages < narrow_pages && narrow_pages < normal_pages, "more on each page: {least_pages} {narrow_pages} {normal_pages}");
+}
+
+#[test]
+fn the_text_keeps_inside_its_margins_and_the_page_number_in_the_bottom_one() {
+    let words: String = (1..=80).map(|n| format!("word{n} ")).collect();
+    let body: String = (1..=150).map(|n| format!("<p>{n}: {words}</p>")).collect();
+    for margins in Margins::ALL {
+        let m = margins.points();
+        let (_, runs) = first_page(&body, margins);
+        let (label, text): (Vec<_>, Vec<_>) = runs.into_iter().partition(|(_, _, t)| t.starts_with("PageNumber"));
+        assert!(text.iter().all(|(x, y, _)| *x >= m - 0.01 && *y >= m && *y <= Paper::LETTER.height - m), "{margins:?}");
+        let least_left = text.iter().map(|(x, _, _)| *x).fold(f32::MAX, f32::min);
+        assert!((least_left - m).abs() < 0.5, "the text starts at the margin: {least_left} for {m}");
+        let (x, y, _) = label.first().cloned().unwrap();
+        assert!(y > Paper::LETTER.height - m && y < Paper::LETTER.height, "{margins:?}: the page number at {y}");
+        assert!(x < Paper::LETTER.width - m, "{margins:?}");
+    }
 }

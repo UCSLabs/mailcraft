@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! How a print is laid out (#32): the paper `file.print` and `file.saveAsPdf` are asked for, and
-//! which way up.
+//! How a print is laid out (#32): the paper `file.print` and `file.saveAsPdf` are asked for,
+//! which way up, and the margins.
 use serde_json::{Value, json};
 
 use crate::Session;
@@ -83,6 +83,35 @@ fn an_orientation_not_known_is_refused() {
     for orientation in [json!("sideways"), json!(""), json!(true), json!(90)] {
         for cmd in ["file.saveAsPdf", "file.print"] {
             assert!(s.run(cmd, &json!({"id": id, "orientation": orientation})).is_err(), "{cmd} {orientation}");
+        }
+    }
+}
+
+#[test]
+fn narrower_margins_print_on_fewer_pages() {
+    let (mut s, _) = sample();
+    let inbox = s.mailbox.inbox().unwrap();
+    let words: String = (1..=60).map(|n| format!("word{n} ")).collect();
+    let mut m = mailcraft_model::Message { folder: inbox, subject: "Long".into(), ..Default::default() };
+    m.body.html = Some((1..=120).map(|n| format!("<p>{n}: {words}</p>")).collect::<String>());
+    let id = s.mailbox.add_message(m).unwrap();
+    let pages = |s: &mut Session, margins: &str| s.run("file.saveAsPdf", &json!({"id": id, "margins": margins})).unwrap()["pages"].as_u64().unwrap();
+    let normal = s.run("file.saveAsPdf", &json!({"id": id})).unwrap()["pages"].as_u64().unwrap();
+    assert_eq!(pages(&mut s, "normal"), normal, "normal is the default");
+    let narrow = pages(&mut s, "Narrow");
+    let least = pages(&mut s, "MINIMUM");
+    assert!(least < narrow && narrow < normal, "{least} {narrow} {normal}");
+    let r = s.run("file.print", &json!({"id": id, "margins": "minimum", "paper": "a5", "orientation": "landscape"})).unwrap();
+    assert!(near(page_size(&r), (595.28, 419.53)));
+}
+
+#[test]
+fn margins_not_known_are_refused() {
+    let (mut s, id) = sample();
+    for margins in [json!("wide"), json!(""), json!(18), json!(null), json!({"top": 1})] {
+        for cmd in ["file.saveAsPdf", "file.print"] {
+            let r = s.run(cmd, &json!({"id": id, "margins": margins}));
+            assert_eq!(r.is_err(), !margins.is_null(), "{cmd} {margins}");
         }
     }
 }

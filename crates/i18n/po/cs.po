@@ -11020,6 +11020,12 @@ msgstr "bře"
 msgid "March"
 msgstr "března"
 
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Margins"
+msgstr "Okraje"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingToolbar.kt
 #, fuzzy
@@ -11592,6 +11598,12 @@ msgid "Minimize"
 msgstr "Minimalizovat"
 
 #. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Minimum"
+msgstr "Nejmenší"
+
+#. interface
 #: crates/ui-egui/src/address_book.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Mobile"
@@ -12083,6 +12095,12 @@ msgstr "Názvy a barvy pro třídění pošty, událostí, lidí a úkolů"
 #, fuzzy
 msgid "Names or addresses, separated by ;"
 msgstr "Jména nebo adresy oddělené ;"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Narrow"
+msgstr "Úzké"
 
 #. ribbon location
 #: crates/engine/src/cmd/item_from_message.rs crates/engine/src/cmd/view.rs

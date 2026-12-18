@@ -10662,6 +10662,12 @@ msgstr "mrt"
 msgid "March"
 msgstr "maart"
 
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Margins"
+msgstr "Marges"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingToolbar.kt
 #, fuzzy
@@ -11215,6 +11221,12 @@ msgid "Minimize"
 msgstr "Minimaliseer"
 
 #. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Minimum"
+msgstr "Minimaal"
+
+#. interface
 #: crates/ui-egui/src/address_book.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Mobile"
@@ -11688,6 +11700,12 @@ msgstr "Namen en kleuren om e-mail, gebeurtenissen, personen en taken in te dele
 #, fuzzy
 msgid "Names or addresses, separated by ;"
 msgstr "Namen of adressen, gescheiden door ;"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Narrow"
+msgstr "Smal"
 
 #. ribbon location
 #: crates/engine/src/cmd/item_from_message.rs crates/engine/src/cmd/view.rs

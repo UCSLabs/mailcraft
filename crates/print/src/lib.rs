@@ -163,6 +163,47 @@ impl Orientation {
     }
 }
 
+/// The room left round the text of a page. The page number is in the middle of the bottom one.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Margins {
+    /// ¾ inch.
+    #[default]
+    Normal,
+    /// ½ inch.
+    Narrow,
+    /// ¼ inch.
+    Minimum,
+}
+
+impl Margins {
+    /// Every margin, widest first, in the order the Print dialog offers them.
+    pub const ALL: [Margins; 3] = [Margins::Normal, Margins::Narrow, Margins::Minimum];
+
+    /// Each margin, in points.
+    pub fn points(self) -> f32 {
+        match self {
+            Margins::Normal => 54.0,
+            Margins::Narrow => 36.0,
+            Margins::Minimum => 18.0,
+        }
+    }
+
+    /// The name commands give it by: `normal`, `narrow`, `minimum`.
+    pub fn key(self) -> &'static str {
+        match self {
+            Margins::Normal => "normal",
+            Margins::Narrow => "narrow",
+            Margins::Minimum => "minimum",
+        }
+    }
+
+    /// The margins `text` names ([`Margins::key`], any case, white space round it ignored).
+    pub fn parse(text: &str) -> Option<Margins> {
+        let text = text.trim();
+        Margins::ALL.into_iter().find(|m| m.key().eq_ignore_ascii_case(text))
+    }
+}
+
 /// One thing to print: a message, with its header lines.
 #[derive(Clone, Debug, Default)]
 pub struct Doc {
@@ -182,6 +223,8 @@ pub struct Doc {
 #[derive(Clone, Debug)]
 pub struct Options {
     pub paper: Paper,
+    /// The room round each page's text.
+    pub margins: Margins,
     /// The document's title in its properties.
     pub title: String,
     /// The line at the foot of each page, with `{n}` for its number and `{m}` for the count;
@@ -191,7 +234,7 @@ pub struct Options {
 
 impl Default for Options {
     fn default() -> Options {
-        Options { paper: Paper::A4, title: String::new(), page_label: "{n} / {m}".into() }
+        Options { paper: Paper::A4, margins: Margins::Normal, title: String::new(), page_label: "{n} / {m}".into() }
     }
 }
 
@@ -202,7 +245,7 @@ pub enum Error {
     Font,
     /// There is nothing to print.
     Empty,
-    /// The paper is too small for the margins and a line of text (or not a size at all).
+    /// The paper is too small for its margins and a line of text (or not a size at all).
     Paper,
 }
 
@@ -227,7 +270,7 @@ pub fn pdf(docs: &[Doc], fonts: &Fonts, options: &Options) -> Result<(Vec<u8>, u
     if docs.is_empty() {
         return Err(Error::Empty);
     }
-    if !layout::fits(options.paper) {
+    if !layout::fits(options.paper, options.margins.points()) {
         return Err(Error::Paper);
     }
     let mut faces = font::FaceSet::new(fonts).ok_or(Error::Font)?;
@@ -243,7 +286,7 @@ pub fn page_text(docs: &[Doc], fonts: &Fonts, options: &Options) -> Result<Vec<S
     if docs.is_empty() {
         return Err(Error::Empty);
     }
-    if !layout::fits(options.paper) {
+    if !layout::fits(options.paper, options.margins.points()) {
         return Err(Error::Paper);
     }
     let mut faces = font::FaceSet::new(fonts).ok_or(Error::Font)?;

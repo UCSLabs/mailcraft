@@ -435,3 +435,35 @@ fn the_dialog_opens_the_way_up_it_is_asked_for() {
     let Some(crate::dialogs::Dialog::Print(d)) = &h.state().dialog else { panic!("no dialog") };
     assert_eq!(d.orientation(), mailcraft_print::Orientation::Landscape);
 }
+
+#[test]
+fn narrower_margins_are_laid_out_and_sent() {
+    let (mut h, jobs, _) = window(true);
+    h.state_mut().run("file.print", json!({})).unwrap();
+    settle(&mut h);
+    let Some(crate::dialogs::Dialog::Print(d)) = &h.state().dialog else { panic!("no dialog") };
+    assert_eq!(d.margins(), mailcraft_print::Margins::Normal, "normal unless asked");
+    press(&mut h, "printMarginsMinimum");
+    settle(&mut h);
+    let Some(crate::dialogs::Dialog::Print(d)) = &h.state().dialog else { panic!("no dialog") };
+    assert_eq!(d.margins(), mailcraft_print::Margins::Minimum);
+    press(&mut h, "printGo");
+    until(&mut h, || !jobs.lock().unwrap().is_empty());
+    let request = mailcraft_engine::print::Request {
+        ids: vec![INVOICE],
+        margins: Some(mailcraft_print::Margins::Minimum),
+        labels: crate::printing::labels(),
+        ..Default::default()
+    };
+    let (pdf, ..) = h.state().session.print_pdf(&request).unwrap();
+    assert_eq!(jobs.lock().unwrap()[0].pdf, pdf, "the pages sent are laid out with the margins chosen");
+}
+
+#[test]
+fn the_dialog_opens_with_the_margins_asked_for() {
+    let (mut h, _, _) = window(true);
+    h.state_mut().run("file.print", json!({"margins": "narrow"})).unwrap();
+    settle(&mut h);
+    let Some(crate::dialogs::Dialog::Print(d)) = &h.state().dialog else { panic!("no dialog") };
+    assert_eq!(d.margins(), mailcraft_print::Margins::Narrow);
+}

@@ -1,0 +1,1 @@
+- File › Print has Margins: Normal, Narrow or Minimum, to fit more on each page; Save as PDF and agents can ask for them too ([#32](https://github.com/GITHUB_REPOSITORY/issues/32)).

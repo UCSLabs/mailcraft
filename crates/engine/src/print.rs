@@ -12,7 +12,7 @@ use std::sync::{Arc, Mutex};
 
 use mailcraft_html::{BlockKind, Env};
 use mailcraft_model::{Id, Message};
-use mailcraft_print::{Doc, Face, Options, Orientation, PaperName};
+use mailcraft_print::{Doc, Face, Margins, Options, Orientation, PaperName};
 
 use crate::cmd::fail;
 use crate::{CmdError, Session};
@@ -142,6 +142,8 @@ pub struct Request {
     pub paper: Option<PaperName>,
     /// Upright (the default) or on its side.
     pub orientation: Orientation,
+    /// `None`: the normal margins (the window: the last print's).
+    pub margins: Option<Margins>,
     /// Pictures from the web the window already has, by their address: they print in the
     /// messages of `pictures_shown`, those whose pictures the owner has let show. Nothing is
     /// fetched to print (`docs/mail-privacy-rules.md`).
@@ -305,6 +307,7 @@ impl Session {
         let title = docs.first().map(|d| d.title.clone()).unwrap_or_default();
         Options {
             paper: request.paper.unwrap_or_else(|| self.print_paper()).sized(request.orientation),
+            margins: request.margins.unwrap_or_default(),
             title,
             page_label: request.labels.page.clone(),
         }

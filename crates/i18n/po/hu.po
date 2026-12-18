@@ -10980,6 +10980,12 @@ msgstr "márc."
 msgid "March"
 msgstr "március"
 
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Margins"
+msgstr "Margók"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingToolbar.kt
 #, fuzzy
@@ -11551,6 +11557,12 @@ msgid "Minimize"
 msgstr "Kis méret"
 
 #. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Minimum"
+msgstr "Minimális"
+
+#. interface
 #: crates/ui-egui/src/address_book.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Mobile"
@@ -12039,6 +12051,12 @@ msgstr "A levelek, események, személyek és feladatok válogatásának neve é
 #, fuzzy
 msgid "Names or addresses, separated by ;"
 msgstr "Nevek vagy címek pontosvesszővel elválasztva"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Narrow"
+msgstr "Keskeny"
 
 #. ribbon location
 #: crates/engine/src/cmd/item_from_message.rs crates/engine/src/cmd/view.rs
