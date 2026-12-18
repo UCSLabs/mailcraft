@@ -683,6 +683,10 @@ pub struct EwsMailResult {
     /// it never got as far as the server's offer.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub signed_in_with: String,
+    /// The server offers only older encryption, which the account's owner hasn't agreed to
+    /// (#1881): the run stopped there, and the window offers the choice in the account's settings.
+    #[serde(skip_serializing_if = "is_false")]
+    pub older_offered: bool,
     /// How long this piece's part of the run took, and how many requests it made (#276, #748):
     /// measured by the host, which makes the requests.
     #[serde(skip_serializing_if = "Timings::is_empty")]
@@ -894,6 +898,7 @@ impl EwsMailResult {
             self.progress = piece.progress;
         }
         self.auth_refused |= piece.auth_refused;
+        self.older_offered |= piece.older_offered;
         if !piece.untrusted.is_empty() {
             self.untrusted = piece.untrusted;
         }
@@ -990,6 +995,7 @@ impl std::fmt::Debug for EwsMailResult {
             .field("auth_refused", &self.auth_refused)
             .field("untrusted", &!self.untrusted.is_empty())
             .field("signed_in_with", &self.signed_in_with)
+            .field("older_offered", &self.older_offered)
             .field("timings", &self.timings)
             .field("directory", &self.directory.is_some())
             .field("archive", &self.archive)

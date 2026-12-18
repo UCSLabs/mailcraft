@@ -584,14 +584,16 @@ fn secure_with_system<'a>(
     verifier: Option<Arc<dyn ServerCertVerifier>>,
     handshake: Duration,
 ) -> Result<Stream<'a>, NetError> {
-    use schannel::schannel_cred::{Direction, SchannelCred};
+    use schannel::schannel_cred::{Direction, Protocol, SchannelCred};
     use schannel::tls_stream::{Builder, HandshakeError};
     let failed = |reason: Text| NetError::Tls { host: host.to_string(), reason };
     let name = ServerName::try_from(host.to_string()).map_err(|_| failed(said!("its name isn't one a certificate can be checked against")))?;
     let io = tcp.read_timeout().ok().flatten().unwrap_or(IO_TIMEOUT).min(IO_TIMEOUT);
     let timed = Timed { tcp, deadline: Some(Instant::now() + handshake), io };
-    // The system's own settings for an outgoing connection: which protocols and suites it uses is its choice.
-    let cred = SchannelCred::builder().acquire(Direction::Outbound).map_err(|e| failed(handshake_problem(&e)))?;
+    // TLS 1.2 only, whatever the system would allow: never below the floor every connection keeps
+    // (and TLS 1.3 has no CBC suites to come here for). Which of TLS 1.2's suites is the system's choice.
+    let cred =
+        SchannelCred::builder().enabled_protocols(&[Protocol::Tls12]).acquire(Direction::Outbound).map_err(|e| failed(handshake_problem(&e)))?;
     let mut builder = Builder::new();
     builder.domain(host);
     builder.verify_callback(move |checked| {

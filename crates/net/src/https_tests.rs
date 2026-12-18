@@ -82,6 +82,11 @@ impl Server {
 
 /// The server settings for a self-signed certificate, and its DER.
 fn self_signed(names: &[&str], from: i32, to: i32) -> (Arc<ServerConfig>, Vec<u8>) {
+    self_signed_speaking(names, from, to, rustls::DEFAULT_VERSIONS)
+}
+
+/// [`self_signed`], speaking only the TLS versions `versions`.
+fn self_signed_speaking(names: &[&str], from: i32, to: i32, versions: &[&'static rustls::SupportedProtocolVersion]) -> (Arc<ServerConfig>, Vec<u8>) {
     let mut params = CertificateParams::new(names.iter().map(|n| n.to_string()).collect::<Vec<_>>()).unwrap();
     params.distinguished_name.push(rcgen::DnType::CommonName, names.first().copied().unwrap_or("server"));
     params.distinguished_name.push(rcgen::DnType::OrganizationName, "Example Org");
@@ -94,7 +99,7 @@ fn self_signed(names: &[&str], from: i32, to: i32) -> (Arc<ServerConfig>, Vec<u8
     let cert = params.self_signed(&key).unwrap();
     let der = cert.der().to_vec();
     let config = ServerConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
-        .with_safe_default_protocol_versions()
+        .with_protocol_versions(versions)
         .unwrap()
         .with_no_client_auth()
         .with_single_cert(vec![CertificateDer::from(der.clone())], PrivatePkcs8KeyDer::from(key.serialize_der()).into())
@@ -183,6 +188,26 @@ fn with_older_encryption_agreed_a_certificate_is_still_offered_for_trust_and_the
     let other = cert::fingerprint(&make(&["localhost"], "x", None, (year() - 1, 1, 1), (year() + 1, 1, 1)));
     assert!(matches!(problem(older(&other)), CertificateProblem::Changed(_)));
     assert_eq!(server.asked(), 1);
+}
+
+/// The system's TLS, used only with the owner's yes to older encryption, is held to TLS 1.2,
+/// whatever the system would allow (#1881 review): never below the floor every connection keeps,
+/// and TLS 1.3 has no CBC suites to come there for. A server that speaks only TLS 1.3 is not
+/// reached that way; one that speaks TLS 1.2 is.
+#[cfg(windows)]
+#[test]
+fn the_system_s_tls_is_held_to_tls_1_2() {
+    let older = |url: &str, trusted: &str| {
+        let fields = [("Accept", "text/xml")];
+        send(&Request { method: "POST", url, fields: &fields, body: b"<a/>", max_response: 4096, trusted, older_encryption: true })
+    };
+    let (config, der) = self_signed_speaking(&["localhost"], year() - 1, year() + 1, &[&rustls::version::TLS13]);
+    let only13 = Server::start(config);
+    assert!(older(&only13.url(), &cert::fingerprint(&der)).is_err(), "TLS 1.3 is not spoken over the system's TLS");
+    assert_eq!(only13.asked(), 0);
+    let (config, der) = self_signed_speaking(&["localhost"], year() - 1, year() + 1, &[&rustls::version::TLS12]);
+    let twelve = Server::start(config);
+    assert_eq!(older(&twelve.url(), &cert::fingerprint(&der)).unwrap().status, 200);
 }
 
 #[test]

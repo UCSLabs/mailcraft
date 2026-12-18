@@ -334,10 +334,17 @@ mod tests {
             self.send(line);
             self.recv()
         }
-        /// The server closed the connection.
+        /// The server closed the connection: an end of the stream, or (Windows, when the server
+        /// closes with something of ours still unread) a reset. A read that only timed out is no
+        /// close.
         fn closed(&mut self) -> bool {
+            use std::io::ErrorKind;
             let mut r = String::new();
-            matches!(self.0.read_line(&mut r), Ok(0))
+            match self.0.read_line(&mut r) {
+                Ok(0) => true,
+                Err(e) => matches!(e.kind(), ErrorKind::ConnectionReset | ErrorKind::ConnectionAborted),
+                Ok(_) => false,
+            }
         }
     }
 
