@@ -3563,6 +3563,7 @@ dependencies = [
  "drag",
  "eframe",
  "egui",
+ "egui-winit",
  "encoding_rs",
  "fmv-macos-events",
  "image",
