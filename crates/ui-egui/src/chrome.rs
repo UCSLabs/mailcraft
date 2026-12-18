@@ -87,6 +87,19 @@ const MAC_LIGHTS_LEFT: f32 = 10.0;
 /// Where title-bar content starts to the right of the traffic lights.
 pub const MAC_CONTENT_LEFT: f32 = MAC_LIGHTS_LEFT + 2.0 * MAC_LIGHT_PITCH + MAC_LIGHT + (MAC_TITLE_BAR - MAC_LIGHT) / 2.0;
 
+/// What the empty search box says. In mail it gives examples of the query language, but not with
+/// Clean Header (`ui.cleanHeader`).
+pub(crate) fn search_hint(app: &MailApp) -> &'static str {
+    match app.session.view.module {
+        Module::People if app.address_book_shown().is_some() => tl!("Search the address list"),
+        Module::People => tl!("Search people"),
+        // Calendar and Tasks have no search of their own yet: what is typed looks in the mail.
+        Module::Calendar | Module::Tasks => tl!("Search mail"),
+        Module::Mail if app.ui.clean_header => tl!("Search mail"),
+        Module::Mail => tl!("Search mail (try from:, has:attachment, is:unread)"),
+    }
+}
+
 /// The search box: typing filters the message list as you go, or in People the contacts, which
 /// have a search of their own (#366); Escape clears it. In mail, a list under it offers what the
 /// word being typed may be (#308; `search_suggest`), and Escape closes that first; and the button
@@ -158,13 +171,7 @@ fn search_box(app: &mut MailApp, ui: &mut Ui, rect: Rect) {
         }
     }
     let panel = app.advanced_search.is_some();
-    let hint = match app.session.view.module {
-        Module::People if app.address_book_shown().is_some() => tl!("Search the address list"),
-        Module::People => tl!("Search people"),
-        // Calendar and Tasks have no search of their own yet: what is typed looks in the mail.
-        Module::Calendar | Module::Tasks => tl!("Search mail"),
-        Module::Mail => tl!("Search mail (try from:, has:attachment, is:unread)"),
-    };
+    let hint = search_hint(app);
     // The tabs' size in the tall box of the title row; the small one in the macOS title bar.
     let font = if rect.height() >= SEARCH_BOX { regular(13.0) } else { TypeRung::Control.regular() };
     // Keywords as pills (#196), drawn under the text in a place kept for them.
@@ -403,10 +410,13 @@ pub fn title_bar(app: &mut MailApp, ui: &mut Ui) {
                     if resp.on_hover_text(tip).clicked() {
                         let _ = app.run("ui.backstage", json!({"value": true, "page": "info"}));
                     }
-                    ui.add_space(8.0);
-                    diagnostics_pill(ui, app, avatar_h.min(PILL));
-                    ui.add_space(4.0);
-                    report_pill(ui, app, avatar_h.min(PILL));
+                    // Clean Header leaves them to Help (`ui.cleanHeader`).
+                    if !app.ui.clean_header {
+                        ui.add_space(8.0);
+                        diagnostics_pill(ui, app, avatar_h.min(PILL));
+                        ui.add_space(4.0);
+                        report_pill(ui, app, avatar_h.min(PILL));
+                    }
                     right_start = ui.min_rect().min.x;
                 });
             });
