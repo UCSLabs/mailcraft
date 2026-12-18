@@ -306,12 +306,13 @@ pub fn switch(s: &mut Session, account: Id) -> Result<Switched, CmdError> {
     }
     // Nothing the IMAP server was still to be told is told anybody now.
     mb.pending.retain(|p| p.account() != account);
+    let calendars = super::dav_sync::calendars_here(mb, account);
     let a = mb.account_mut(account).map_err(|e| fail(e.to_string()))?;
     a.kind = AccountKind::Microsoft;
     (a.incoming, a.outgoing) = (None, None);
     // (Microsoft keeps its calendars through Graph: no calendar and contacts server of its own.
     // What one gave is kept as the mailbox's own, #2280 review.)
-    let dav_collections: Vec<String> = a.dav.take().into_iter().flat_map(|d| d.collections).map(|c| c.href).collect();
+    let dav_collections: Vec<String> = a.dav.take().into_iter().flat_map(|d| d.collections).map(|c| c.href).chain(calendars).collect();
     a.graph_switch = GraphSwitch::NotAsked;
     mb.keep_dav_as_own(account, &dav_collections);
     super::dav_sync::forget_server(s, account);
@@ -365,6 +366,13 @@ pub(super) fn kept_folder_again(mb: &mut Mailbox, of: &Account) -> Result<Kept, 
         Some(f) => Ok(Kept { account: local, folder: f.id }),
         None => kept_folder(mb, of),
     }
+}
+
+/// The folder [`kept_folder_again`] would use, when it is there already: none is made (#2208).
+pub(super) fn kept_folder_there(mb: &Mailbox, of: &Account) -> Option<Kept> {
+    let local = mb.accounts.iter().find(|a| a.kind == AccountKind::Local)?.id;
+    let base = kept_name(of);
+    mb.folders.iter().find(|f| f.account == local && f.parent.is_none() && same_name(&f.name, &base)).map(|f| Kept { account: local, folder: f.id })
 }
 
 /// Two folder names that are one to the mailbox: Unicode case aside, as `Mailbox::name_taken` has it.
