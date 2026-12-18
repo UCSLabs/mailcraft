@@ -776,7 +776,13 @@ fn signature(app: &mut MailApp, ui: &mut Ui) {
     let below = Rect::everything_below(top);
     ui.scope(|ui| {
         ui.set_clip_rect(ui.clip_rect().intersect(below));
-        crate::reading::show_signature_view(app, ui, &message, crate::reading::Place::Preview, crate::reading::SignatureOrigin::Compose(compose_id));
+        crate::reading::show_signature_view(
+            app,
+            ui,
+            &message,
+            crate::reading::Place::Preview,
+            crate::reading::SignatureOrigin::for_compose(compose_id, &html),
+        );
     });
     let shown = Rect::from_min_max(pos2(ui.min_rect().min.x, top), pos2(ui.min_rect().max.x, ui.cursor().min.y));
     app.hit.add("composeSignature", 0, shown);

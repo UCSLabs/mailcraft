@@ -267,6 +267,7 @@ fn put_signature(c: &mut Compose, sig: Option<&Signature>, at: usize) -> Result<
             text,
             html: sig.html().map(str::to_string),
             as_text: false,
+            restored: false,
         }),
         _ => None,
     };
@@ -1359,7 +1360,7 @@ fn restored_signature<'h>(m: &Message, html: &'h str) -> Option<(&'h str, Insert
     let text = mailcraft_mime_model::rich::from_html(&cleaned);
     // Match signature.html's stand-in for a logo alone, including its alt text.
     let text = if text.to_plain().trim().is_empty() { RichText::from_plain(mailcraft_html::to_text(&cleaned).trim()) } else { text };
-    Some((before, InsertedSignature { text, html: Some(cleaned), parts, ..Default::default() }, after))
+    Some((before, InsertedSignature { text, html: Some(cleaned), parts, restored: true, ..Default::default() }, after))
 }
 
 /// The message being written made again from `m` (a draft opened, a sent message to send again):

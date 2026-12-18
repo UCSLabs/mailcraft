@@ -45,7 +45,7 @@ use mailcraft_model::{Account, Id, Message};
 use serde_json::{Value, json};
 
 use super::Place;
-use super::images::{self, Pictures, Remote};
+use super::images::{self, Pictures, Remote, Transport};
 use super::view::Doc;
 use crate::jmap_mail::{JmapPictureJob, NoPicture};
 use crate::theme::{Tokens, regular, semibold};
@@ -101,21 +101,31 @@ fn mark(m: &Message) -> Mark {
     (m.id, m.date, hasher.finish())
 }
 
+fn hash_str(text: &str) -> u64 {
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    text.hash(&mut hasher);
+    hasher.finish()
+}
+
 /// Which compose draft or settings preview a signature request belongs to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum SignatureOrigin {
-    /// A compose draft (`Compose::id`).
-    Compose(Id),
+    /// A compose draft (`Compose::id`) paired with the hash of its unedited HTML signature
+    /// so replacing or editing away the signature drops stale queued fetches.
+    Compose { id: Id, html_hash: u64 },
     /// A signature open in File › Signatures, hashed case-insensitively by name.
     Settings(u64),
 }
 
 impl SignatureOrigin {
+    /// Identify a compose signature preview by its draft id and current unedited HTML.
+    pub(crate) fn for_compose(id: Id, html: &str) -> Self {
+        Self::Compose { id, html_hash: hash_str(html) }
+    }
+
     /// Identify a signature open in File › Signatures by its case-folded name.
     pub(crate) fn for_settings(name: &str) -> Self {
-        let mut hasher = std::collections::hash_map::DefaultHasher::new();
-        name.to_ascii_lowercase().hash(&mut hasher);
-        Self::Settings(hasher.finish())
+        Self::Settings(hash_str(&name.to_ascii_lowercase()))
     }
 }
 
@@ -132,6 +142,7 @@ enum Target {
 /// A picture the host is downloading.
 struct Flight {
     target: Target,
+    transport: Transport,
     url: Arc<str>,
     answer: Answer,
     /// When it was asked for (milliseconds).
@@ -204,8 +215,8 @@ pub struct RemotePictures {
     asked: VecDeque<Mark>,
     /// Addresses that messages on screen are waiting for. Gathered while they are laid out and
     /// taken up at the next frame: what is no longer on screen is no longer asked for. With
-    /// whether it was an opened Encrypted message's (#2413).
-    waiting: Vec<(Target, Arc<str>, bool)>,
+    /// its download channel and whether it was an opened Encrypted message's (#2413).
+    waiting: Vec<(Target, Transport, Arc<str>, bool)>,
     flying: Vec<Flight>,
     /// Pictures on their way from an account's server that are no longer wanted, and since when: still listened
     /// to for what the server says of the account.
@@ -411,9 +422,69 @@ pub fn available(app: &MailApp, m: &Message) -> bool {
     available_account(app, m.account)
 }
 
-/// Whether this build can download pictures for a signature message attributed to `m.account`.
-pub fn available_signature(app: &MailApp, m: &Message) -> bool {
-    available_signature_account(app, m.account)
+/// Which download channel carries pictures for `account` (`Direct` vs per-account `Server`).
+pub(crate) fn account_transport(app: &MailApp, account: Id) -> Transport {
+    if by_server_account(app, account).is_some() { Transport::Server(account) } else { Transport::Direct }
+}
+
+/// Which download channel carries pictures for message `m`.
+pub(crate) fn transport(app: &MailApp, m: &Message) -> Transport {
+    account_transport(app, m.account)
+}
+
+/// Whether the preview identified by `(account, origin)` may automatically fetch its hosted
+/// signature pictures: blocked for unconfirmed mailboxes, unavailable transports, stale/edited
+/// signatures, and draft-restored signatures unless the underlying draft allows remote pictures.
+fn signature_target_access(app: &MailApp, account: Id, origin: SignatureOrigin) -> Access {
+    if !available_signature_account(app, account) {
+        return Access::Unavailable;
+    }
+    if app.unconfirmed {
+        return Access::Blocked;
+    }
+    match origin {
+        SignatureOrigin::Compose { id, html_hash } => {
+            let Some(c) = app.session.all_composing().find(|c| c.id == id && c.account == account) else {
+                return Access::Blocked;
+            };
+            let matches_current = c.format == mailcraft_engine::BodyFormat::Html
+                && c.signature_unedited()
+                && c.signature.as_ref().is_some_and(|s| {
+                    !s.as_text && s.html.as_deref().is_some_and(|h| SignatureOrigin::for_compose(id, h) == SignatureOrigin::Compose { id, html_hash })
+                });
+            if !matches_current {
+                return Access::Blocked;
+            }
+            if c.signature.as_ref().is_some_and(|s| s.restored) {
+                let Some(draft) = c.draft.and_then(|draft_id| app.session.mailbox.message(draft_id)) else {
+                    return Access::Blocked;
+                };
+                return match access(app, draft) {
+                    Access::Allowed => Access::Allowed,
+                    Access::Blocked | Access::Unavailable => Access::Blocked,
+                };
+            }
+            Access::Allowed
+        }
+        SignatureOrigin::Settings(name_hash) => {
+            if app.ui.backstage
+                && app.ui.backstage_page == "signatures"
+                && app.session.signature_edit.as_ref().is_some_and(|e| {
+                    SignatureOrigin::for_settings(&e.signature.name) == SignatureOrigin::Settings(name_hash)
+                        && crate::signatures::preview_account(app, &e.signature.name) == account
+                })
+            {
+                Access::Allowed
+            } else {
+                Access::Blocked
+            }
+        }
+    }
+}
+
+/// Whether signature preview `m` at `origin` may automatically download hosted pictures.
+pub(crate) fn signature_access(app: &MailApp, m: &Message, origin: SignatureOrigin) -> Access {
+    signature_target_access(app, m.account, origin)
 }
 
 /// Ask the host for the picture at `url` on behalf of `target`, by the way its account has: the
@@ -426,7 +497,7 @@ fn ask(app: &MailApp, target: Target, url: String, keep: bool, now: f64) -> Opti
     let account = match target {
         Target::Message(id) => app.session.mailbox.messages.get(&id)?.account,
         Target::Signature { account, .. } => {
-            if account != 0 && app.session.mailbox.account(account).is_none() {
+            if app.unconfirmed || (account != 0 && app.session.mailbox.account(account).is_none()) {
                 return None;
             }
             account
@@ -529,7 +600,7 @@ pub fn tick(app: &mut MailApp, ctx: &egui::Context) {
         ctx.request_repaint();
     }
     let now = crate::now_ms();
-    let mut landed: Vec<(Target, Arc<str>, Result<Vec<u8>, Arc<str>>, bool)> = Vec::new();
+    let mut landed: Vec<(Target, Transport, Arc<str>, Result<Vec<u8>, Arc<str>>, bool)> = Vec::new();
     let mut heard: Vec<(FromServer, NoPicture)> = Vec::new();
     for flight in std::mem::take(&mut state.flying) {
         let answer = match flight.answer.try_recv() {
@@ -559,7 +630,7 @@ pub fn tick(app: &mut MailApp, ctx: &egui::Context) {
                 continue;
             }
         };
-        landed.push((flight.target, flight.url, answer, flight.keep));
+        landed.push((flight.target, flight.transport, flight.url, answer, flight.keep));
     }
     for (server, since) in std::mem::take(&mut state.left) {
         match server.answer.try_recv() {
@@ -571,7 +642,7 @@ pub fn tick(app: &mut MailApp, ctx: &egui::Context) {
     if !landed.is_empty() {
         let pictures = Pictures::of(ctx);
         let mut pictures = pictures.lock().unwrap_or_else(|e| e.into_inner());
-        for (target, url, answer, keep) in landed {
+        for (target, transport, url, answer, keep) in landed {
             state.spend(target, 0, answer.as_ref().map_or(0, Vec::len));
             // Whatever came is a stranger's bytes: a picture within the limits, or nothing.
             let outcome = match answer {
@@ -580,11 +651,13 @@ pub fn tick(app: &mut MailApp, ctx: &egui::Context) {
                 Ok(bytes) => Err(Arc::from(images::not_a_picture(&bytes))),
                 Err(why) => Err(why),
             };
-            if let (Err(_), Some(kept), true) = (&outcome, &app.services.picture_cache, keep) {
+            if let (Err(_), Some(kept), true) = (&outcome, &app.services.picture_cache, keep)
+                && transport == Transport::Direct
+            {
                 // Whatever the host may have kept from there is no use: it is not kept on.
                 kept.forget(&url);
             }
-            pictures.set_remote(url, outcome.map_or_else(Remote::Failed, |bytes| Remote::Ready(Arc::new(bytes))), frame);
+            pictures.set_remote_for(transport, url, outcome.map_or_else(Remote::Failed, |bytes| Remote::Ready(Arc::new(bytes))), frame);
         }
         ctx.request_repaint();
     }
@@ -597,20 +670,7 @@ pub fn tick(app: &mut MailApp, ctx: &egui::Context) {
     let waiting = std::mem::take(&mut app.remote_pictures.waiting);
     let allowed = |target: &Target| match *target {
         Target::Message(message) => app.session.mailbox.messages.get(&message).is_some_and(|m| access(app, m) == Access::Allowed),
-        Target::Signature { account, origin } => {
-            available_signature_account(app, account)
-                && match origin {
-                    SignatureOrigin::Compose(id) => app.session.all_composing().any(|c| c.id == id && c.account == account),
-                    SignatureOrigin::Settings(name_hash) => {
-                        app.ui.backstage
-                            && app.ui.backstage_page == "signatures"
-                            && app.session.signature_edit.as_ref().is_some_and(|e| {
-                                SignatureOrigin::for_settings(&e.signature.name) == SignatureOrigin::Settings(name_hash)
-                                    && crate::signatures::preview_account(app, &e.signature.name) == account
-                            })
-                    }
-                }
-        }
+        Target::Signature { account, origin } => signature_target_access(app, account, origin) == Access::Allowed,
     };
     // A picture of an opened Encrypted message that has been let go of since is not asked for:
     // its address came from what the message opened to, which the switches never stand for.
@@ -618,19 +678,22 @@ pub fn tick(app: &mut MailApp, ctx: &egui::Context) {
         Target::Message(message) => !opened || app.session.decrypted_authenticated(message).is_some(),
         Target::Signature { .. } => true,
     };
-    let waiting: Vec<(Target, Arc<str>, bool)> =
-        waiting.into_iter().filter(|(target, _, opened)| still_opened(target, *opened) && allowed(target)).collect();
+    let waiting: Vec<(Target, Transport, Arc<str>, bool)> =
+        waiting.into_iter().filter(|(target, _, _, opened)| still_opened(target, *opened) && allowed(target)).collect();
     if !waiting.is_empty() && !app.session.prefs.offline {
         let pictures = Pictures::of(ctx);
         let pictures = pictures.lock().unwrap_or_else(|e| e.into_inner());
-        for (target, url, opened) in waiting {
+        for (target, transport, url, opened) in waiting {
             let state = &app.remote_pictures;
             if state.flying.len() >= AT_A_TIME {
                 // The rest is asked for again by its message, for as long as that is on screen.
                 break;
             }
-            // Each address once: not one that is on its way, nor one whose fate is known.
-            if state.flying.iter().any(|flight| flight.url == url) || pictures.remote_peek(&url).is_some() || state.spent(target).out() {
+            // Each (transport, address) once: not one already on its way or resolved on that transport.
+            if state.flying.iter().any(|flight| flight.transport == transport && flight.url == url)
+                || pictures.remote_peek_for(transport, &url).is_some()
+                || state.spent(target).out()
+            {
                 continue;
             }
             // What an Encrypted message opened to is held in memory only, never kept on disk
@@ -641,7 +704,7 @@ pub fn tick(app: &mut MailApp, ctx: &egui::Context) {
             };
             let Some(answer) = ask(app, target, url.to_string(), keep, now) else { continue };
             app.remote_pictures.spend(target, 1, 0);
-            app.remote_pictures.flying.push(Flight { target, url, answer, since: now, keep });
+            app.remote_pictures.flying.push(Flight { target, transport, url, answer, since: now, keep });
         }
     }
     if !app.remote_pictures.flying.is_empty() {
@@ -653,17 +716,28 @@ pub fn tick(app: &mut MailApp, ctx: &egui::Context) {
 /// they are asked for, and say how they are coming along.
 pub fn want(app: &mut MailApp, ctx: &egui::Context, m: &Message, doc: &Doc) -> Progress {
     let opened = app.session.decrypted_authenticated(m.id).is_some();
-    want_target(app, ctx, Target::Message(m.id), opened, Some(m.id), doc)
+    want_target(app, ctx, Target::Message(m.id), transport(app, m), opened, Some(m.id), doc)
 }
 
 /// The owner's signature for `m.account` is on screen and may show the pictures it refers to on
 /// the web: note which of them are still to come so that they are asked for through `m.account`
-/// while `origin` still shows it.
+/// while `origin` still shows it and policy permits.
 pub(crate) fn want_signature(app: &mut MailApp, ctx: &egui::Context, m: &Message, origin: SignatureOrigin, doc: &Doc) -> Progress {
-    want_target(app, ctx, Target::Signature { account: m.account, origin }, false, None, doc)
+    if signature_access(app, m, origin) != Access::Allowed {
+        return Progress::default();
+    }
+    want_target(app, ctx, Target::Signature { account: m.account, origin }, account_transport(app, m.account), false, None, doc)
 }
 
-fn want_target(app: &mut MailApp, ctx: &egui::Context, target: Target, opened: bool, retry_id: Option<Id>, doc: &Doc) -> Progress {
+fn want_target(
+    app: &mut MailApp,
+    ctx: &egui::Context,
+    target: Target,
+    transport: Transport,
+    opened: bool,
+    retry_id: Option<Id>,
+    doc: &Doc,
+) -> Progress {
     let mut progress = Progress { total: doc.remote.len().saturating_add(doc.remote_left_out), left_out: doc.remote_left_out, ..Progress::default() };
     if doc.remote.is_empty() {
         return progress;
@@ -679,10 +753,12 @@ fn want_target(app: &mut MailApp, ctx: &egui::Context, target: Target, opened: b
         app.remote_pictures.retry.swap_remove(at);
         let mut again = 0;
         for url in &doc.remote {
-            if pictures.forget_failure(url) {
+            if pictures.forget_failure_for(transport, url) {
                 again += 1;
                 // (Not for what an Encrypted message opened to: the host's cache is not touched.)
-                if let Some(kept) = app.services.picture_cache.as_ref().filter(|_| !opened) {
+                if transport == Transport::Direct
+                    && let Some(kept) = app.services.picture_cache.as_ref().filter(|_| !opened)
+                {
                     kept.forget(url);
                 }
             }
@@ -693,15 +769,15 @@ fn want_target(app: &mut MailApp, ctx: &egui::Context, target: Target, opened: b
     let out = state.spent(target).out();
     let mut queued = false;
     for url in &doc.remote {
-        match pictures.remote(url, frame) {
+        match pictures.remote_for(transport, url, frame) {
             Some(Remote::Ready(_)) => progress.ready += 1,
             Some(Remote::Failed(_)) => progress.failed += 1,
-            None if state.flying.iter().any(|flight| flight.url == *url) => progress.waiting += 1,
+            None if state.flying.iter().any(|flight| flight.transport == transport && flight.url == *url) => progress.waiting += 1,
             None if out => progress.left_out += 1,
             None => {
                 progress.waiting += 1;
-                if state.waiting.len() < MAX_WAITING && !state.waiting.iter().any(|(_, waiting, _)| waiting == url) {
-                    state.waiting.push((target, url.clone(), opened));
+                if state.waiting.len() < MAX_WAITING && !state.waiting.iter().any(|(_, t, waiting, _)| *t == transport && waiting == url) {
+                    state.waiting.push((target, transport, url.clone(), opened));
                     queued = true;
                 }
             }

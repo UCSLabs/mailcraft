@@ -504,14 +504,14 @@ fn let_go_of_quotes(app: &MailApp, ctx: &egui::Context) {
 pub(crate) fn show_signature_view(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, place: Place, origin: SignatureOrigin) {
     let ctx = ui.ctx().clone();
     remote::tick(app, &ctx);
-    let can_download = remote::available_signature(app, m);
+    let policy = remote::signature_access(app, m, origin);
+    let can_download = policy != Access::Unavailable;
     let doc = view::doc_shown(&ctx, m, place, can_download, view::env_of(app, ui, place));
-    let access = if !can_download {
-        Access::Unavailable
-    } else if doc.remote.is_empty() {
-        Access::Blocked
-    } else {
-        Access::Allowed
+    let access = match policy {
+        Access::Unavailable => Access::Unavailable,
+        Access::Blocked => Access::Blocked,
+        Access::Allowed if doc.remote.is_empty() => Access::Blocked,
+        Access::Allowed => Access::Allowed,
     };
     if access == Access::Allowed {
         remote::want_signature(app, &ctx, m, origin, &doc);

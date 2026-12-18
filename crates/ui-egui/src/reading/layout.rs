@@ -294,6 +294,8 @@ pub struct Laid {
     width: f32,
     /// Pictures from the web that have been downloaded are shown (the owner asked for them).
     remote: bool,
+    /// Which channel caches web pictures for this message or preview.
+    pub(crate) transport: images::Transport,
     /// The message brings its own design for a dark window, which this theme is: its colours
     /// are the sender's, and not turned over unless they cannot be read.
     sender_dark: bool,
@@ -329,6 +331,11 @@ impl Laid {
     /// whose owner asked for them. Without this they are placeholders, downloaded or not.
     pub fn showing_remote(self, remote: bool) -> Laid {
         Laid { remote, ..self }
+    }
+
+    /// Which channel's downloaded web pictures this layout reads from.
+    pub fn remote_transport(self, transport: images::Transport) -> Laid {
+        Laid { transport, ..self }
     }
 
     /// The same, for a message with its own design for dark windows ([`Tokens::sender_dark`]).
@@ -373,6 +380,7 @@ impl Laid {
             parts: message.map(|m| mailcraft_model::shown::PartIndex::new(&m.attachments)),
             pictures,
             remote: self.remote,
+            transport: self.transport,
             frame: images::frame(ctx),
             items: std::mem::take(&mut self.items),
             segs: std::mem::take(&mut self.segs),
@@ -413,6 +421,7 @@ struct Cx<'a> {
     pictures: &'a mut Pictures,
     /// Pictures from the web are shown when they have come.
     remote: bool,
+    transport: images::Transport,
     frame: u64,
     items: Vec<Item>,
     /// Where the things that can be selected are in `items`.
@@ -1086,7 +1095,7 @@ fn picture_tile<'a>(cx: &mut Cx<'_>, block: &'a Block, room: f32, padding: f32, 
     let mut bytes = data.as_ref().map(|p| p.0.clone()).or_else(|| cx.parts.as_ref().and_then(|p| p.find(src)).map(|(_, a)| a.data.clone()));
     if bytes.is_none()
         && asked_for
-        && let Some(images::Remote::Ready(data)) = cx.pictures.remote(src.trim(), cx.frame)
+        && let Some(images::Remote::Ready(data)) = cx.pictures.remote_for(cx.transport, src.trim(), cx.frame)
     {
         bytes = Some(data);
     }

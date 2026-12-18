@@ -228,6 +228,8 @@ struct Key {
     /// How many of the message's pictures from the web had come when it was made; `None` while
     /// they are not shown at all.
     remote: Option<usize>,
+    /// Which download channel's web pictures this layout reads (`Direct` vs `Server(id)`).
+    transport: images::Transport,
     /// The message fonts egui had ([`crate::fonts::generation`]): a font the message asked for
     /// came, or turned out not to be had.
     fonts: u64,
@@ -512,6 +514,7 @@ pub fn show(app: &mut MailApp, ui: &mut Ui, message: &Arc<Message>, place: Place
     let showing = access == Access::Allowed && !entry.doc.remote.is_empty();
     // The zoom is the owner's for the message being read (`view.zoom`), not for a quote or a preview.
     let zoom = if matches!(place, Place::Pane | Place::Window(_)) { f32::from(app.session.prefs.zoom_percent()) / 100.0 } else { 1.0 };
+    let transport = super::remote::transport(app, message);
     let key = Key {
         width: width as u32,
         zoom: zoom.to_bits(),
@@ -521,7 +524,9 @@ pub fn show(app: &mut MailApp, ui: &mut Ui, message: &Arc<Message>, place: Place
         japanese: crate::theme::japanese_preferred(&ctx),
         scale: ctx.pixels_per_point().to_bits(),
         line: ctx.fonts_mut(|f| f.row_height(&regular(super::layout::BASE_SIZE))).to_bits(),
-        remote: showing.then(|| entry.doc.remote.iter().filter(|url| matches!(pictures.remote_peek(url), Some(Remote::Ready(_)))).count()),
+        remote: showing
+            .then(|| entry.doc.remote.iter().filter(|url| matches!(pictures.remote_peek_for(transport, url), Some(Remote::Ready(_)))).count()),
+        transport,
         fonts: {
             // What the fonts' threads brought is taken in first (#600).
             crate::fonts::tick(&ctx);
@@ -539,6 +544,7 @@ pub fn show(app: &mut MailApp, ui: &mut Ui, message: &Arc<Message>, place: Place
                 key,
                 Laid::new(width)
                     .showing_remote(showing)
+                    .remote_transport(transport)
                     .on_light_page(light)
                     .sender_dark(entry.doc.sender_dark)
                     .cut(entry.doc.cuts.clone())
@@ -551,8 +557,13 @@ pub fn show(app: &mut MailApp, ui: &mut Ui, message: &Arc<Message>, place: Place
         }
     } else {
         entry.key = Some(key);
-        entry.laid =
-            Laid::new(width).showing_remote(showing).on_light_page(light).sender_dark(entry.doc.sender_dark).cut(entry.doc.cuts.clone()).zoomed(zoom);
+        entry.laid = Laid::new(width)
+            .showing_remote(showing)
+            .remote_transport(transport)
+            .on_light_page(light)
+            .sender_dark(entry.doc.sender_dark)
+            .cut(entry.doc.cuts.clone())
+            .zoomed(zoom);
         entry.next = None;
         #[cfg(test)]
         {
@@ -842,7 +853,7 @@ pub fn paint(
                 // be had is marked as such where it would have been, and says why when pointed at.
                 let came = (access == Access::Allowed && placeholder.remote).then(|| {
                     let store = pictures.get_or_insert_with(|| Pictures::of(&ctx));
-                    store.lock().unwrap_or_else(|e| e.into_inner()).remote_peek(placeholder.src.trim()).cloned()
+                    store.lock().unwrap_or_else(|e| e.into_inner()).remote_peek_for(laid.transport, placeholder.src.trim()).cloned()
                 });
                 let came = came.flatten();
                 stand_in(&painter, rect, &placeholder.label, placeholder.paper, t, matches!(came, Some(Remote::Failed(_))));

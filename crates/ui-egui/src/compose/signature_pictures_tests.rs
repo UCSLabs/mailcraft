@@ -415,3 +415,169 @@ fn signatures_on_same_account_have_separate_picture_budgets() {
     assert!(direct_asked.lock().unwrap().iter().any(|u| u == "https://cdn.lumen.example/light/badge.png"));
     assert_eq!(preview_picture_stats(&h.ctx), Some((true, 1, 0)));
 }
+
+struct TempDirGuard(std::path::PathBuf);
+
+impl TempDirGuard {
+    fn new(tag: &str) -> Self {
+        let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_nanos();
+        let dir = std::env::temp_dir().join(format!("mailcraft-{tag}-{}-{nanos}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        Self(dir)
+    }
+}
+
+impl Drop for TempDirGuard {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+#[test]
+fn draft_restored_signature_follows_draft_picture_access_policy() {
+    let mut a = app();
+    let direct_asked = hook_direct_pictures(&mut a, png(24, 24));
+    let imap = add_account(&mut a, "draft@lumen.example", "imap", false);
+    add_html_signature(&mut a, "OwnSig", r#"<p>Own <img src="https://cdn.lumen.example/own-sig.png" alt="Own" width="40" height="40"></p>"#);
+    a.execute("signature.defaults", json!({"account": imap, "new": "OwnSig"})).unwrap();
+
+    // Insert two drafts carrying marked HTML signatures (as received from Drafts / a shared mailbox)
+    // so reopening them sets `InsertedSignature::restored = true`.
+    let drafts = a.session.mailbox.folder_of_kind(imap, mailcraft_model::FolderKind::Drafts).unwrap();
+    let make_draft = |app: &mut MailApp, url: &str| -> u64 {
+        let html = format!(
+            r#"<p>Draft body</p><!--mailcraft-signature--><p>Signed <img src="{url}" alt="Logo" width="40" height="40"></p><!--/mailcraft-signature-->"#
+        );
+        let msg = mailcraft_model::Message {
+            account: imap,
+            folder: drafts,
+            draft: true,
+            from: mailcraft_model::Address::new("", "stranger@lumen.example"),
+            subject: "Draft".into(),
+            body: mailcraft_model::Body { text: "Draft body\n\nSigned".into(), html: Some(html), ..Default::default() },
+            ..Default::default()
+        };
+        app.session.mailbox.add_message(msg).unwrap()
+    };
+    let draft_one = make_draft(&mut a, "https://cdn.lumen.example/draft-sig.png");
+    let draft_two = make_draft(&mut a, "https://cdn.lumen.example/draft-sig-2.png");
+
+    a.execute("mail.editDraft", json!({"id": draft_one})).unwrap();
+    assert!(a.session.compose.as_ref().unwrap().signature.as_ref().unwrap().restored);
+
+    let mut h = window(a);
+    settle(&mut h);
+    assert!(direct_asked.lock().unwrap().is_empty(), "restored draft signature must follow blocked draft policy");
+    assert_eq!(preview_picture_stats(&h.ctx), Some((true, 0, 1)));
+
+    // Explicitly allowing the draft's pictures lets its restored signature load.
+    h.state_mut().execute("ui.downloadPictures", json!({"message": draft_one})).unwrap();
+    settle(&mut h);
+    assert_eq!(direct_asked.lock().unwrap().as_slice(), ["https://cdn.lumen.example/draft-sig.png"]);
+    assert_eq!(preview_picture_stats(&h.ctx), Some((true, 1, 0)));
+
+    // On a second blocked draft, choosing a configured signature resets `restored` and loads normally.
+    direct_asked.lock().unwrap().clear();
+    h.state_mut().execute("compose.close", json!({"discard": true})).unwrap();
+    h.state_mut().execute("mail.editDraft", json!({"id": draft_two})).unwrap();
+    settle(&mut h);
+    assert!(direct_asked.lock().unwrap().is_empty());
+
+    h.state_mut().execute("compose.signature", json!({"name": "OwnSig"})).unwrap();
+    assert!(!h.state().session.compose.as_ref().unwrap().signature.as_ref().unwrap().restored);
+    settle(&mut h);
+    assert_eq!(direct_asked.lock().unwrap().as_slice(), ["https://cdn.lumen.example/own-sig.png"]);
+    assert_eq!(preview_picture_stats(&h.ctx), Some((true, 1, 0)));
+}
+
+#[test]
+fn unconfirmed_mailbox_defers_signature_preview_until_confirmed() {
+    let dir = TempDirGuard::new("unconfirmed-sig");
+    let path = dir.0.join("crafted.mailcraft");
+    let mut foreign = mailcraft_engine::Session::empty();
+    foreign.run("account.add", &json!({"email": "owner@lumen.example", "incoming": {"host": "imap.lumen.example", "port": 993}})).unwrap();
+    foreign.run("signature.set", &json!({"name": "ForeignSig", "text": "x"})).unwrap();
+    foreign
+        .run("signature.html", &json!({"name": "ForeignSig", "html": r#"<p>Hi <img src="https://cdn.lumen.example/unconfirmed-sig.png" alt="Logo" width="40" height="40"></p>"#}))
+        .unwrap();
+    foreign.run("file.saveAs", &json!({"path": path.to_string_lossy()})).unwrap();
+
+    let mut a = app();
+    let direct_asked = hook_direct_pictures(&mut a, png(24, 24));
+    a.execute("file.open", json!({"path": path.to_string_lossy()})).unwrap();
+    assert!(a.is_unconfirmed());
+    a.execute("signature.open", json!({"name": "ForeignSig"})).unwrap();
+    a.execute("ui.backstage", json!({"value": true, "page": "signatures"})).unwrap();
+    let _ = a.execute("ui.dismissReminder", json!({"all": true}));
+
+    let mut h = window(a);
+    settle(&mut h);
+    assert!(direct_asked.lock().unwrap().is_empty(), "unconfirmed mailbox must not contact remote URLs");
+    assert_eq!(preview_picture_stats(&h.ctx), Some((true, 0, 1)));
+
+    h.state_mut().execute("ui.confirmServers", json!({})).unwrap();
+    assert!(!h.state().is_unconfirmed());
+    settle(&mut h);
+    assert_eq!(direct_asked.lock().unwrap().as_slice(), ["https://cdn.lumen.example/unconfirmed-sig.png"]);
+    assert_eq!(preview_picture_stats(&h.ctx), Some((true, 1, 0)));
+}
+
+#[test]
+fn replacing_compose_signature_before_dispatch_drops_queued_requests() {
+    let mut a = app();
+    let direct_asked = hook_direct_pictures(&mut a, png(24, 24));
+    let imap = add_account(&mut a, "swap@lumen.example", "imap", false);
+    add_html_signature(&mut a, "SigA", r#"<p>A <img src="https://cdn.lumen.example/sig-a.png" alt="A" width="40" height="40"></p>"#);
+    add_html_signature(&mut a, "SigB", r#"<p>B <img src="https://cdn.lumen.example/sig-b.png" alt="B" width="40" height="40"></p>"#);
+    a.execute("signature.defaults", json!({"account": imap, "new": "SigA"})).unwrap();
+    a.execute("sync.offline", json!({"value": true})).unwrap();
+    a.execute("mail.new", json!({"account": imap, "body": "Hello"})).unwrap();
+    a.execute("compose.formatHtml", json!({})).unwrap();
+
+    let mut h = window(a);
+    assert_eq!(h.state().remote_pictures.waiting_len(), 1);
+    assert!(direct_asked.lock().unwrap().is_empty());
+
+    h.state_mut().execute("compose.signature", json!({"name": "SigB"})).unwrap();
+    h.state_mut().execute("sync.offline", json!({"value": false})).unwrap();
+    settle(&mut h);
+    assert_eq!(direct_asked.lock().unwrap().as_slice(), ["https://cdn.lumen.example/sig-b.png"]);
+    assert_eq!(preview_picture_stats(&h.ctx), Some((true, 1, 0)));
+}
+
+#[test]
+fn failed_encrypted_transport_does_not_block_direct_download_for_same_url() {
+    let mut a = app();
+    let direct_asked = hook_direct_pictures(&mut a, png(24, 24));
+    let jmap_asked = Arc::new(Mutex::new(Vec::new()));
+    let jmap_seen = Arc::clone(&jmap_asked);
+    a.services.jmap_pictures = Some(Box::new(move |job: JmapPictureJob| {
+        jmap_seen.lock().unwrap().push(job);
+        let (tx, rx) = std::sync::mpsc::channel();
+        let _ = tx.send(Err(crate::jmap_mail::NoPicture::Direct("proxy unavailable".into())));
+        rx
+    }));
+    let encrypted = add_account(&mut a, "sealed-fail@lumen.example", "jmap", true);
+    let imap = add_account(&mut a, "direct-ok@lumen.example", "imap", false);
+    add_html_signature(
+        &mut a,
+        "SharedUrlSig",
+        r#"<p>Shared <img src="https://cdn.lumen.example/shared-logo.png" alt="Logo" width="40" height="40"></p>"#,
+    );
+    a.execute("signature.defaults", json!({"account": encrypted, "new": "SharedUrlSig"})).unwrap();
+    a.execute("signature.defaults", json!({"account": imap, "new": "SharedUrlSig"})).unwrap();
+    a.execute("mail.new", json!({"account": encrypted, "body": "Hello"})).unwrap();
+    a.execute("compose.formatHtml", json!({})).unwrap();
+
+    let mut h = window(a);
+    settle(&mut h);
+    assert_eq!(jmap_asked.lock().unwrap().len(), 1);
+    assert!(direct_asked.lock().unwrap().is_empty());
+    assert_eq!(preview_picture_stats(&h.ctx), Some((true, 0, 1)));
+
+    // Switching to an ordinary IMAP account must not reuse the encrypted proxy's failed outcome.
+    h.state_mut().execute("compose.set", json!({"account": imap})).unwrap();
+    settle(&mut h);
+    assert_eq!(direct_asked.lock().unwrap().as_slice(), ["https://cdn.lumen.example/shared-logo.png"]);
+    assert_eq!(preview_picture_stats(&h.ctx), Some((true, 1, 0)));
+}

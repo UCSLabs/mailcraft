@@ -1029,6 +1029,11 @@ pub struct InsertedSignature {
     /// message and goes out in place of the HTML (`compose.signatureAsText`).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub as_text: bool,
+    /// Restored from an existing message (such as a reopened draft or resent message) rather than
+    /// inserted from the owner's configured signatures: hosted pictures follow the message's
+    /// picture-access policy instead of loading automatically.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub restored: bool,
 }
 
 /// A signature open in File › Signatures (R4.5.3): edited as a message's body is, by the
