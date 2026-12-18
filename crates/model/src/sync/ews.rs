@@ -220,6 +220,10 @@ fn is_zero_number(value: &u64) -> bool {
 pub struct BookHeld {
     /// The book as the run names it: empty for the account's main one.
     pub book: String,
+    /// Whether this is a picked public folder's book. An ordinary folder and a public one can
+    /// carry the same remote id, and each book's held ids answer to the book of their own
+    /// owner (#1270 review round 35).
+    pub public: bool,
     /// The ids of the contacts the mailbox holds there.
     pub ids: Vec<String>,
 }

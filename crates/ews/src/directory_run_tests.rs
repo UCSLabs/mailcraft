@@ -2405,8 +2405,9 @@ fn a_continuation_listing_of_several_pages_without_a_first_listing_is_not_whole(
             account: 1,
             email: "ada@example.org".into(),
             contacts: true,
-            contact_held: held
-                .map(|ids| vec![mailcraft_model::sync::BookHeld { book: String::new(), ids: ids.iter().map(|id| (*id).to_owned()).collect() }]),
+            contact_held: held.map(|ids| {
+                vec![mailcraft_model::sync::BookHeld { book: String::new(), public: false, ids: ids.iter().map(|id| (*id).to_owned()).collect() }]
+            }),
             ..Default::default()
         };
         let mut out = mailcraft_model::sync::EwsDirectoryResult::default();
@@ -2484,7 +2485,11 @@ fn a_single_page_continuation_confirms_the_contact_its_listing_left_out() {
             account: 1,
             email: "ada@example.org".into(),
             contacts: true,
-            contact_held: Some(vec![mailcraft_model::sync::BookHeld { book: String::new(), ids: held.iter().map(|id| id.to_string()).collect() }]),
+            contact_held: Some(vec![mailcraft_model::sync::BookHeld {
+                book: String::new(),
+                public: false,
+                ids: held.iter().map(|id| id.to_string()).collect(),
+            }]),
             ..Default::default()
         };
         let mut out = mailcraft_model::sync::EwsDirectoryResult::default();
@@ -2721,7 +2726,7 @@ fn a_fetched_contact_the_second_listing_steps_over_goes_with_the_room_it_used() 
         account: 1,
         email: "ada@example.org".into(),
         contacts: true,
-        contact_held: Some(vec![mailcraft_model::sync::BookHeld { book: String::new(), ids: vec!["c-9".to_owned()] }]),
+        contact_held: Some(vec![mailcraft_model::sync::BookHeld { book: String::new(), public: false, ids: vec!["c-9".to_owned()] }]),
         ..Default::default()
     };
     let mut out = mailcraft_model::sync::EwsDirectoryResult::default();
@@ -2996,7 +3001,7 @@ fn more_deletions_than_one_run_confirms_go_forward_one_bounded_batch_at_a_time()
         account: 1,
         email: "ada@example.org".into(),
         contacts: true,
-        contact_held: Some(vec![mailcraft_model::sync::BookHeld { book: String::new(), ids: held.clone() }]),
+        contact_held: Some(vec![mailcraft_model::sync::BookHeld { book: String::new(), public: false, ids: held.clone() }]),
         ..Default::default()
     };
     // (The first pass: a book listed over two pages, whole at its seam.)
@@ -3105,7 +3110,7 @@ fn a_continuation_confirms_the_contact_the_run_itself_just_made() {
             account: 1,
             email: "ada@example.org".into(),
             contacts: true,
-            contact_held: Some(vec![mailcraft_model::sync::BookHeld { book: String::new(), ids: vec!["c-1".into(), "c-2".into()] }]),
+            contact_held: Some(vec![mailcraft_model::sync::BookHeld { book: String::new(), public: false, ids: vec!["c-1".into(), "c-2".into()] }]),
             ..Default::default()
         };
         let mut out = mailcraft_model::sync::EwsDirectoryResult::default();
@@ -3240,7 +3245,7 @@ fn a_first_pass_asks_about_the_contact_the_run_itself_just_made() {
                 ..Default::default()
             }],
         }),
-        contact_held: Some(vec![mailcraft_model::sync::BookHeld { book: String::new(), ids: vec!["c-1".into(), "c-2".into()] }]),
+        contact_held: Some(vec![mailcraft_model::sync::BookHeld { book: String::new(), public: false, ids: vec!["c-1".into(), "c-2".into()] }]),
         ..Default::default()
     };
     let cancel = std::sync::atomic::AtomicBool::new(false);
@@ -4066,7 +4071,7 @@ fn a_confirmation_that_refused_a_left_out_contact_cancels_its_gone_word() {
         account: 1,
         email: "ada@example.org".into(),
         contacts: true,
-        contact_held: Some(vec![mailcraft_model::sync::BookHeld { book: String::new(), ids: vec!["c-8".to_owned()] }]),
+        contact_held: Some(vec![mailcraft_model::sync::BookHeld { book: String::new(), public: false, ids: vec!["c-8".to_owned()] }]),
         ..Default::default()
     };
     let mut out = mailcraft_model::sync::EwsDirectoryResult::default();
@@ -4195,7 +4200,7 @@ fn a_stop_in_the_confirmation_publishes_the_book_it_already_read() {
         email: "ada@example.org".into(),
         url: "http://127.0.0.1/EWS/Exchange.asmx".into(),
         contacts: true,
-        contact_held: Some(vec![mailcraft_model::sync::BookHeld { book: String::new(), ids: vec!["c-8".to_owned()] }]),
+        contact_held: Some(vec![mailcraft_model::sync::BookHeld { book: String::new(), public: false, ids: vec!["c-8".to_owned()] }]),
         ..Default::default()
     };
     let cancel = std::sync::atomic::AtomicBool::new(false);
@@ -4208,4 +4213,261 @@ fn a_stop_in_the_confirmation_publishes_the_book_it_already_read() {
     let ids: Vec<&str> = book.contacts.iter().map(|c| c.id.as_str()).collect();
     assert_eq!(ids, ["c-1", "c-2"], "the contacts the book did read ride with it: {ids:?}");
     assert!(book.gone.iter().all(|g| g != "c-8"), "the refused question says nothing about c-8: {:?}", book.gone);
+}
+
+/// A batch that refused one row and answered another with a contact too big for the room: the
+/// refused row's one-at-a-time retry used to win a fresh request after the room had said it was
+/// done with, and a contact standing there was even kept — a copy the read had just refused
+/// room for. A row refused for size stops the asking for its siblings too: nothing of this run
+/// could keep what they answer, and the budget belongs to a book that still has room
+/// (#1270 review round 35).
+#[test]
+fn a_row_is_not_asked_alone_after_a_sibling_refused_for_size() {
+    struct RefusedAndOversized {
+        asked: std::sync::Mutex<usize>,
+    }
+    impl crate::http::HttpExchange for RefusedAndOversized {
+        async fn exchange(&self, request: &crate::http::HttpRequest) -> Result<crate::http::HttpResponse, crate::http::TransportError> {
+            let body = String::from_utf8_lossy(request.body()).into_owned();
+            *self.asked.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) += 1;
+            if body.contains(r#"Id="c-fat""#) {
+                let big = "0".repeat(8_000);
+                let refused = r#"<m:GetItemResponseMessage ResponseClass="Error"><m:MessageText>Not now.</m:MessageText><m:ResponseCode>ErrorAccessDenied</m:ResponseCode></m:GetItemResponseMessage>"#;
+                let fat = format!(
+                    r#"<m:GetItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Items><t:Contact><t:ItemId Id="c-fat" ChangeKey="k"/><t:DisplayName>Heavy</t:DisplayName><t:TextBody>{big}</t:TextBody></t:Contact></m:Items></m:GetItemResponseMessage>"#
+                );
+                return Ok(crate::http::HttpResponse::new(200, crate::standin::response("GetItem", &format!("{refused}{fat}")).into_bytes()));
+            }
+            // (Alone, the refused row's contact stands and would fit: the stop must keep the
+            // question from being asked at all.)
+            Ok(crate::http::HttpResponse::new(
+                200,
+                crate::standin::response(
+                    "GetItem",
+                    r#"<m:GetItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Items><t:Contact><t:ItemId Id="c-8" ChangeKey="k"/><t:DisplayName>Standing</t:DisplayName></t:Contact></m:Items></m:GetItemResponseMessage>"#,
+                )
+                .into_bytes(),
+            ))
+        }
+    }
+    let client = calendar_client();
+    let server = RefusedAndOversized { asked: std::sync::Mutex::new(0) };
+    let mut run = directory_run(&client, &server);
+    // (The room stands free; the read's own byte share is what the oversized contact
+    // outgrows - the stop comes from the share, not from a room spent whole.)
+    let mut room = ContactsRoom::sized(10, 1_000_000);
+    let Some(Ok((found, whole, out_of_room, hole, _missing))) = crate::standin::block_on(run.read_contacts_whole_reporting(
+        &[("c-8".into(), "k".into()), ("c-fat".into(), "k".into())],
+        &mut room,
+        false,
+        false,
+        false,
+        usize::MAX,
+        6_000,
+        &mut Vec::new(),
+        &mut Vec::new(),
+        &mut Vec::new(),
+    )) else {
+        panic!("the read didn't answer")
+    };
+    assert!(out_of_room && !whole && !hole, "the oversized sibling cut the read: cut {out_of_room} whole {whole} hole {hole}");
+    assert!(found.is_empty(), "the refused row isn't asked alone after the stop, let alone kept: {found:?}");
+    assert_eq!(*server.asked.lock().unwrap_or_else(|poisoned| poisoned.into_inner()), 1, "one batch, and no fresh request behind the capacity stop");
+}
+
+/// A confirmation read that finds a live copy too big to keep stops retaining — but not asking:
+/// the rows behind it are owed their word, and a "not found" among them costs no slot. Cutting
+/// the read at the unkeepable copy left that deletion unconfirmed, and the engine removed
+/// nothing (#1270 review round 35).
+#[test]
+fn a_confirmation_keeps_asking_past_a_live_copy_it_cannot_keep() {
+    struct FatThenGone;
+    impl crate::http::HttpExchange for FatThenGone {
+        async fn exchange(&self, request: &crate::http::HttpRequest) -> Result<crate::http::HttpResponse, crate::http::TransportError> {
+            let body = String::from_utf8_lossy(request.body()).into_owned();
+            let big = "0".repeat(8_000);
+            let mut rows = String::new();
+            if body.contains(r#"Id="c-fat""#) {
+                rows.push_str(&format!(
+                    r#"<m:GetItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Items><t:Contact><t:ItemId Id="c-fat" ChangeKey="k"/><t:DisplayName>Heavy</t:DisplayName><t:TextBody>{big}</t:TextBody></t:Contact></m:Items></m:GetItemResponseMessage>"#
+                ));
+            }
+            if body.contains(r#"Id="c-g""#) {
+                rows.push_str(r#"<m:GetItemResponseMessage ResponseClass="Error"><m:MessageText>Gone.</m:MessageText><m:ResponseCode>ErrorItemNotFound</m:ResponseCode></m:GetItemResponseMessage>"#);
+            }
+            if body.contains(r#"Id="c-s""#) {
+                rows.push_str(r#"<m:GetItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Items><t:Contact><t:ItemId Id="c-s" ChangeKey="k"/><t:DisplayName>Small</t:DisplayName></t:Contact></m:Items></m:GetItemResponseMessage>"#);
+            }
+            Ok(crate::http::HttpResponse::new(200, crate::standin::response("GetItem", &rows).into_bytes()))
+        }
+    }
+    let client = calendar_client();
+    let mut run = directory_run(&client, &FatThenGone);
+    // (Room for one minimal copy: the fat answer behind it can't be kept, and neither can the
+    // small one after it — but both of their words are owed.)
+    let mut room = ContactsRoom::sized(1, 6_000);
+    let mut said_gone = Vec::new();
+    let mut stood = Vec::new();
+    let Some(Ok((found, whole, out_of_room, hole, missing))) = crate::standin::block_on(run.read_contacts_whole_reporting(
+        &[("c-fat".into(), "k".into()), ("c-g".into(), "k".into()), ("c-s".into(), "k".into())],
+        &mut room,
+        false,
+        true,
+        false,
+        usize::MAX,
+        usize::MAX,
+        &mut said_gone,
+        &mut stood,
+        &mut Vec::new(),
+    )) else {
+        panic!("the confirmation didn't answer")
+    };
+    assert!(found.is_empty(), "nothing fits this room: {found:?}");
+    assert!(!whole && out_of_room && !hole, "the read says the room cut it, not the server: whole {whole} cut {out_of_room} hole {hole}");
+    assert_eq!(missing, ["c-g".to_owned()], "the gone behind the unkeepable copy was asked all the same: {missing:?}");
+    assert_eq!(said_gone, ["c-g".to_owned()], "and named for the caller carrying partial results: {said_gone:?}");
+    assert!(stood.contains(&"c-fat".to_owned()) && stood.contains(&"c-s".to_owned()), "both live rows said the server has them: {stood:?}");
+}
+
+/// A continuation fetch had kept newly listed contacts when a request refused the sign-in: the
+/// stopped continuation publishes them on the download it leaves behind — the engine applies
+/// that incomplete download as the book stands, and fetches the server had already answered for
+/// must not vanish with the error (#1270 review round 35).
+#[test]
+fn a_continuation_fetch_that_stops_publishes_what_it_kept() {
+    struct ThirtyThenRefused;
+    impl crate::http::HttpExchange for ThirtyThenRefused {
+        async fn exchange(&self, request: &crate::http::HttpRequest) -> Result<crate::http::HttpResponse, crate::http::TransportError> {
+            let body = String::from_utf8_lossy(request.body()).into_owned();
+            if body.contains("<m:GetFolder") {
+                let folder =
+                    r#"<t:ContactsFolder><t:FolderId Id="people-1" ChangeKey="k"/><t:DisplayName>Contacts</t:DisplayName></t:ContactsFolder>"#;
+                let answer = format!(
+                    r#"<m:GetFolderResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Folders>{folder}</m:Folders></m:GetFolderResponseMessage>"#
+                );
+                return Ok(crate::http::HttpResponse::new(200, crate::standin::response("GetFolder", &answer).into_bytes()));
+            }
+            if body.contains("<m:FindFolder") {
+                let answer = r#"<m:FindFolderResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:RootFolder TotalItemsInView="0" IncludesLastItemInRange="true"><t:Folders/></m:RootFolder></m:FindFolderResponseMessage>"#;
+                return Ok(crate::http::HttpResponse::new(200, crate::standin::response("FindFolder", answer).into_bytes()));
+            }
+            if body.contains("<m:FindItem") {
+                let items: String = (0..30).map(|i| format!(r#"<t:Contact><t:ItemId Id="c-{i}" ChangeKey="k"/></t:Contact>"#)).collect();
+                return Ok(crate::http::HttpResponse::new(200, find_ok_total(&items, true, 30).into_bytes()));
+            }
+            let ids: Vec<usize> = body
+                .split(r#"Id="c-"#)
+                .skip(1)
+                .map(|rest| rest.chars().take_while(|c| c.is_ascii_digit()).collect::<String>().parse().unwrap_or(0))
+                .collect();
+            if ids.iter().any(|n| *n >= 25) {
+                // (The sign-in is refused before the second batch's answers come.)
+                return Ok(crate::http::HttpResponse::new(401, vec![]));
+            }
+            let messages: String = ids
+                .iter()
+                .map(|n| format!(r#"<m:GetItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Items><t:Contact><t:ItemId Id="c-{n}" ChangeKey="k"/><t:DisplayName>Person {n}</t:DisplayName></t:Contact></m:Items></m:GetItemResponseMessage>"#))
+                .collect();
+            Ok(crate::http::HttpResponse::new(200, crate::standin::response("GetItem", &messages).into_bytes()))
+        }
+    }
+    let client = calendar_client();
+    let mut run = directory_run(&client, &ThirtyThenRefused);
+    let request = mailcraft_model::sync::EwsDirectoryRequest { account: 1, email: "ada@example.org".into(), contacts: true, ..Default::default() };
+    let mut out = mailcraft_model::sync::EwsDirectoryResult::default();
+    out.contacts.push(mailcraft_model::remote::ContactsDownload {
+        account: 1,
+        email: "ada@example.org".into(),
+        folder: Some(mailcraft_model::contact_sync::RemoteContactFolder { id: String::new(), name: "Contacts".into(), ..Default::default() }),
+        ..Default::default()
+    });
+    let mut room = ContactsRoom::sized(1_000, 8_000_000);
+    let short = vec![String::new()];
+    let stopped = crate::standin::block_on(run.read_own_continuation(
+        &request,
+        None,
+        &mut out,
+        &mut room,
+        &short,
+        Some("people-1"),
+        &std::collections::HashMap::new(),
+    ));
+    assert!(matches!(stopped, Some(Err(Asked::Stop(Stop::Auth)))), "the refusal stops the continuation");
+    let book = out.contacts.into_iter().next().expect("the own book is told");
+    assert_eq!(book.contacts.len(), 25, "the first batch's fetches ride the stop onto the download: {}", book.contacts.len());
+    assert!(!book.complete, "a stopped continuation is no whole book");
+}
+
+/// A continuation's confirmation kept a candidate's newer copy when a later request refused the
+/// sign-in: the newer copy rides into the book in place of the older one, whose room comes back
+/// — the read spent its place on the fetch, and a stop that dropped it left the book with the
+/// stale copy the server had already answered past (#1270 review round 35).
+#[test]
+fn a_stopped_continuation_confirmation_replaces_the_copy_it_kept() {
+    struct RenewedThenRefused;
+    impl crate::http::HttpExchange for RenewedThenRefused {
+        async fn exchange(&self, request: &crate::http::HttpRequest) -> Result<crate::http::HttpResponse, crate::http::TransportError> {
+            let body = String::from_utf8_lossy(request.body()).into_owned();
+            if body.contains("<m:GetFolder") {
+                let folder =
+                    r#"<t:ContactsFolder><t:FolderId Id="people-1" ChangeKey="k"/><t:DisplayName>Contacts</t:DisplayName></t:ContactsFolder>"#;
+                let answer = format!(
+                    r#"<m:GetFolderResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Folders>{folder}</m:Folders></m:GetFolderResponseMessage>"#
+                );
+                return Ok(crate::http::HttpResponse::new(200, crate::standin::response("GetFolder", &answer).into_bytes()));
+            }
+            if body.contains("<m:FindFolder") {
+                let answer = r#"<m:FindFolderResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:RootFolder TotalItemsInView="0" IncludesLastItemInRange="true"><t:Folders/></m:RootFolder></m:FindFolderResponseMessage>"#;
+                return Ok(crate::http::HttpResponse::new(200, crate::standin::response("FindFolder", answer).into_bytes()));
+            }
+            if body.contains("<m:FindItem") {
+                // (The second listing names nothing: everything the book held is a candidate.)
+                return Ok(crate::http::HttpResponse::new(200, find_ok_total("", true, 0).into_bytes()));
+            }
+            if body.contains(r#"Id="c-z25""#) {
+                // (The sign-in is refused with the last candidate still unasked.)
+                return Ok(crate::http::HttpResponse::new(401, vec![]));
+            }
+            let mut messages = String::new();
+            if body.contains(r#"Id="c-1""#) {
+                messages.push_str(r#"<m:GetItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Items><t:Contact><t:ItemId Id="c-1" ChangeKey="k2"/><t:DisplayName>Renewed one</t:DisplayName></t:Contact></m:Items></m:GetItemResponseMessage>"#);
+            }
+            for n in 1..=25 {
+                if body.contains(&format!(r#"Id="c-z{n}""#)) {
+                    messages.push_str(&format!(r#"<m:GetItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Items><t:Contact><t:ItemId Id="c-z{n}" ChangeKey="k"/><t:DisplayName>Person z{n}</t:DisplayName></t:Contact></m:Items></m:GetItemResponseMessage>"#));
+                }
+            }
+            Ok(crate::http::HttpResponse::new(200, crate::standin::response("GetItem", &messages).into_bytes()))
+        }
+    }
+    let client = calendar_client();
+    let mut run = directory_run(&client, &RenewedThenRefused);
+    let mut request =
+        mailcraft_model::sync::EwsDirectoryRequest { account: 1, email: "ada@example.org".into(), contacts: true, ..Default::default() };
+    let mut held_ids = vec!["c-1".to_owned()];
+    held_ids.extend((1..=25).map(|n| format!("c-z{n}")));
+    request.contact_held = Some(vec![mailcraft_model::sync::BookHeld { book: String::new(), ids: held_ids, public: false }]);
+    let mut out = mailcraft_model::sync::EwsDirectoryResult::default();
+    out.contacts.push(mailcraft_model::remote::ContactsDownload {
+        account: 1,
+        email: "ada@example.org".into(),
+        contacts: vec![RemoteContact { id: "c-1".into(), change_key: "k".into(), display_name: "Old one".into(), ..Default::default() }],
+        folder: Some(mailcraft_model::contact_sync::RemoteContactFolder { id: String::new(), name: "Contacts".into(), ..Default::default() }),
+        ..Default::default()
+    });
+    let mut room = ContactsRoom::sized(1_000, 8_000_000);
+    let mut listed = std::collections::HashMap::new();
+    listed.insert(String::new(), Some(vec![("c-1".to_string(), "k".to_owned())]));
+    let short = vec![String::new()];
+    let stopped = crate::standin::block_on(run.read_own_continuation(&request, None, &mut out, &mut room, &short, Some("people-1"), &listed));
+    assert!(matches!(stopped, Some(Err(Asked::Stop(Stop::Auth)))), "the refusal stops the confirmation");
+    let book = out.contacts.into_iter().next().expect("the own book is told");
+    let renewed = book.contacts.iter().find(|c| c.id == "c-1").expect("the candidate stands with the copy the confirmation kept");
+    assert_eq!(renewed.display_name, "Renewed one", "the newer copy took the older one's place: {}", renewed.display_name);
+    assert!(
+        book.contacts.iter().any(|c| c.id == "c-z1"),
+        "the other kept fetches ride the stop too: {:?}",
+        book.contacts.iter().map(|c| c.id.as_str()).collect::<Vec<_>>()
+    );
+    assert!(!book.complete, "a stopped confirmation vouches for nothing beyond its answers");
 }

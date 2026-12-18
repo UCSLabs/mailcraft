@@ -911,7 +911,9 @@ impl<E: HttpExchange> Run<'_, E> {
             // run made counts as held from the moment the server named it (#1270 review
             // round 26).)
             let held: Option<Vec<String>> = request.contact_held.as_ref().map(|books| {
-                let mut ids: Vec<String> = books.iter().find(|b| b.book == book.id).map(|b| b.ids.clone()).unwrap_or_default();
+                // (Only the books of this run's own owner answer here: an ordinary folder and a
+                // picked public one can carry the same remote id (#1270 review round 35).)
+                let mut ids: Vec<String> = books.iter().find(|b| b.book == book.id && !b.public).map(|b| b.ids.clone()).unwrap_or_default();
                 for (made_book, id) in &created {
                     if made_book == &book.id && !ids.iter().any(|h| h == id) {
                         ids.push(id.clone());
@@ -1642,6 +1644,11 @@ impl<E: HttpExchange> Run<'_, E> {
             // byte budget refused still says the server has it, and that word cancels an
             // older "no longer there" for the same id (#1270 review round 33).)
             let mut brought_stood: Vec<String> = Vec::new();
+            // (What this fetch kept before a later request stopped it: the first pass carries
+            // its fetches across the stop into the book, and the continuation must not lose
+            // the newly fetched ones either - the engine applies this download as the book
+            // stands (#1270 review round 35).)
+            let mut stop_contacts: Vec<RemoteContact> = Vec::new();
             let (contacts, whole, _capped, _hole, missing) = match self
                 .read_contacts_whole_reporting(
                     &rest,
@@ -1653,7 +1660,7 @@ impl<E: HttpExchange> Run<'_, E> {
                     usize::MAX,
                     &mut brought_gone,
                     &mut brought_stood,
-                    &mut Vec::new(),
+                    &mut stop_contacts,
                 )
                 .await
             {
@@ -1661,6 +1668,7 @@ impl<E: HttpExchange> Run<'_, E> {
                 Err(Asked::Stop(stop)) => {
                     cancel_confirmed_stood(download, &brought_stood);
                     take_confirmed_gone(download, &brought_gone, room);
+                    download.contacts.extend(std::mem::take(&mut stop_contacts));
                     return Err(Asked::Stop(stop));
                 }
                 Err(_) => {
@@ -1764,7 +1772,7 @@ impl<E: HttpExchange> Run<'_, E> {
                 }
                 match &request.contact_held {
                     Some(books) => {
-                        let held = books.iter().find(|b| b.book == book_id).map(|b| b.ids.as_slice()).unwrap_or_default();
+                        let held = books.iter().find(|b| b.book == book_id && !b.public).map(|b| b.ids.as_slice()).unwrap_or_default();
                         for id in held {
                             offer(id, "");
                         }
@@ -1803,6 +1811,11 @@ impl<E: HttpExchange> Run<'_, E> {
                         // fit says the contact stands just as surely as one that came in
                         // (#1270 review round 34).)
                         let mut confirm_stood: Vec<String> = Vec::new();
+                        // (What the confirmation kept before a later request stopped it: a
+                        // candidate's newer copy rides into the book in place of the older one,
+                        // whose room comes back - the read spent its place, the stop must not
+                        // lose the fetch (#1270 review round 35).)
+                        let mut confirm_partial: Vec<RemoteContact> = Vec::new();
                         match self
                             .read_contacts_whole_reporting(
                                 &asked,
@@ -1814,7 +1827,7 @@ impl<E: HttpExchange> Run<'_, E> {
                                 usize::MAX,
                                 &mut confirm_gone,
                                 &mut confirm_stood,
-                                &mut Vec::new(),
+                                &mut confirm_partial,
                             )
                             .await
                         {
@@ -1885,6 +1898,16 @@ impl<E: HttpExchange> Run<'_, E> {
                             Err(Asked::Stop(stop)) => {
                                 cancel_confirmed_stood(download, &confirm_stood);
                                 take_confirmed_gone(download, &confirm_gone, room);
+                                for c in std::mem::take(&mut confirm_partial) {
+                                    download.contacts.retain(|old| {
+                                        let stays = old.id != c.id;
+                                        if !stays {
+                                            room.free(old);
+                                        }
+                                        stays
+                                    });
+                                    download.contacts.push(c);
+                                }
                                 return Err(Asked::Stop(stop));
                             }
                             Err(_) => {
@@ -1989,11 +2012,13 @@ impl<E: HttpExchange> Run<'_, E> {
         };
         let mut batches = ids.chunks(directory::GET_BATCH);
         'batches: for batch in batches.by_ref().take(MAX_CONTACT_BATCHES) {
-            if out_of_room || (!confirm && (room.spent() || (own && room.own_spent()) || !fits(taken, taken_bytes))) {
+            if (out_of_room && !confirm) || (!confirm && (room.spent() || (own && room.own_spent()) || !fits(taken, taken_bytes))) {
                 // (Capacity is why this batch isn't asked for - the same reason a refusal
                 // inside a batch says so. A read whose last requested batch filled the room
                 // exactly never reaches here, and stays whole (#1365 review). A confirmation
-                // read goes on asking: its gone answers need no slot (#1270 review round 19).)
+                // read goes on asking even after a live copy stopped being keepable: its gone
+                // answers need no slot, and it stops retaining without stopping the asking
+                // (#1270 review rounds 19 and 35).)
                 out_of_room |= !confirm && (room.spent() || (own && room.own_spent()) || !fits(taken, taken_bytes));
                 whole = false;
                 break;
@@ -2040,13 +2065,21 @@ impl<E: HttpExchange> Run<'_, E> {
                                     // keep costs no room (#1270 review round 34).)
                                     continue;
                                 }
-                                if fits_one(taken, taken_bytes, &contact) && room.spend(&contact, own) {
+                                if !out_of_room && fits_one(taken, taken_bytes, &contact) && room.spend(&contact, own) {
                                     taken = taken.saturating_add(1);
                                     taken_bytes = taken_bytes.saturating_add(kept_bytes(&contact));
                                     out.push(*contact);
                                 } else {
                                     out_of_room = true;
-                                    break;
+                                    whole = false;
+                                    if !confirm {
+                                        break;
+                                    }
+                                    // (A confirmation read that can't keep this copy keeps
+                                    // asking the rows behind it: the refusal says the room is
+                                    // done with, not the server's word about the rest - their
+                                    // "not found"s are owed, and none of them is a copy to
+                                    // keep any more (#1270 review round 35).)
                                 }
                             }
                             // (Listed a moment ago and gone now: the server hasn't it — its own
@@ -2075,10 +2108,14 @@ impl<E: HttpExchange> Run<'_, E> {
                     if !unread.is_empty() {
                         log::info!("ews contacts: a batch settled nothing per row; its failed rows read one at a time");
                         for id in unread {
-                            // (No room left for another: a capacity stop, not a hole, and not a
-                            // budget unit spent on a request nothing of this run could keep —
-                            // but these rows settle nothing now, and the list isn't whole.)
-                            if !confirm && (room.spent() || (own && room.own_spent()) || !fits(taken, taken_bytes)) {
+                            // (No room left for another - or the batch behind this row already
+                            // said the room is done with: a capacity stop either way, not a
+                            // hole, and not a budget unit spent on a request nothing of this
+                            // run could keep. A row refused for size must not win a fresh
+                            // request and a retained copy after that stop (#1270 review
+                            // round 35) - but these rows settle nothing now, and the list
+                            // isn't whole.)
+                            if !confirm && (out_of_room || room.spent() || (own && room.own_spent()) || !fits(taken, taken_bytes)) {
                                 out_of_room = true;
                                 whole = false;
                                 break;
@@ -2107,12 +2144,13 @@ impl<E: HttpExchange> Run<'_, E> {
                                                 if ask_only {
                                                     continue;
                                                 }
-                                                if fits_one(taken, taken_bytes, &contact) && room.spend(&contact, own) {
+                                                if !out_of_room && fits_one(taken, taken_bytes, &contact) && room.spend(&contact, own) {
                                                     taken = taken.saturating_add(1);
                                                     taken_bytes = taken_bytes.saturating_add(kept_bytes(&contact));
                                                     out.push(*contact);
                                                 } else {
                                                     out_of_room = true;
+                                                    whole = false;
                                                 }
                                             }
                                             directory::GotContact::Gone => {
@@ -2135,7 +2173,7 @@ impl<E: HttpExchange> Run<'_, E> {
                                     whole = false;
                                 }
                             }
-                            if out_of_room {
+                            if out_of_room && !confirm {
                                 break;
                             }
                         }
@@ -2188,13 +2226,16 @@ impl<E: HttpExchange> Run<'_, E> {
                                             if ask_only {
                                                 continue;
                                             }
-                                            if fits_one(taken, taken_bytes, &contact) && room.spend(&contact, own) {
+                                            if !out_of_room && fits_one(taken, taken_bytes, &contact) && room.spend(&contact, own) {
                                                 taken = taken.saturating_add(1);
                                                 taken_bytes = taken_bytes.saturating_add(kept_bytes(&contact));
                                                 out.push(*contact);
                                             } else {
                                                 out_of_room = true;
-                                                break;
+                                                whole = false;
+                                                if !confirm {
+                                                    break;
+                                                }
                                             }
                                         }
                                         directory::GotContact::Gone => {
@@ -2218,7 +2259,7 @@ impl<E: HttpExchange> Run<'_, E> {
                                 whole = false;
                             }
                         }
-                        if out_of_room {
+                        if out_of_room && !confirm {
                             break;
                         }
                     }
@@ -2239,7 +2280,7 @@ impl<E: HttpExchange> Run<'_, E> {
                     whole = false;
                 }
             }
-            if out_of_room {
+            if out_of_room && !confirm {
                 whole = false;
                 break 'batches;
             }

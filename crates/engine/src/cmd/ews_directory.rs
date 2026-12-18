@@ -269,6 +269,7 @@ pub fn ews_directory_request(
             .filter(|f| f.account == account)
             .map(|f| mailcraft_model::sync::BookHeld {
                 book: f.remote.clone(),
+                public: f.owner == mailcraft_model::contact_sync::FolderOwner::Public,
                 ids: s
                     .mailbox
                     .contacts

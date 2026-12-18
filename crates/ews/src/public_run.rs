@@ -318,6 +318,22 @@ fn distinct_labels<S: Borrow<str> + Clone + PartialEq>(found: &mut [PublicFolder
 /// contact whose own row said the server has it no longer leaves the held copies with their room
 /// and joins the removal words — whether or not an earlier read had named it gone already
 /// (#1270 review round 29).
+/// The first [`crate::directory_run::MAX_GONE_CONFIRMED`] of `candidates`, taken from a window
+/// that starts where the run's start time points into the list: candidates that all stand
+/// leave the cache never, so a fixed window would ask the same ones on every refresh while a
+/// deleted one behind them waits unseen; the rotation reaches further as time passes
+/// (#1270 review round 35).
+fn rotate_window(candidates: &[(String, String)], seed: i64) -> Vec<(String, String)> {
+    let n = candidates.len();
+    if n == 0 {
+        return Vec::new();
+    }
+    let span = i64::try_from(n).unwrap_or(i64::MAX);
+    let off = usize::try_from(seed.rem_euclid(span)).unwrap_or(0);
+    let take = n.min(crate::directory_run::MAX_GONE_CONFIRMED);
+    candidates.iter().cycle().skip(off).take(take).cloned().collect()
+}
+
 pub(crate) fn take_confirmed_gone(book: &mut ContactsDownload, confirmed: &[String], room: &mut ContactsRoom) {
     book.contacts.retain(|c| {
         let stays = !confirmed.iter().any(|g| g == &c.id);
@@ -574,6 +590,10 @@ impl<E: HttpExchange> Run<'_, E> {
         // (Books the room cut short: rounds over just those, so capacity the other picks left
         // unused reaches them (#1270 review).)
         let mut filled: Vec<PublicFolder> = Vec::new();
+        // (What the latest walk of each waiting book carried: when the rounds end with a book
+        // still waiting and no listing pass ran, its by-id question is asked against these ids
+        // (#1270 review round 35).)
+        let mut last_seen: std::collections::HashMap<String, std::collections::HashSet<String>> = std::collections::HashMap::new();
         // (Books whose read failed outright: they are said as such, and must not also be
         // counted among the ones the room left short (#1270 review).)
         let mut unread: Vec<String> = Vec::new();
@@ -750,6 +770,11 @@ impl<E: HttpExchange> Run<'_, E> {
                     // but not this word — the held download goes into the result incomplete and
                     // naming those gone, and the stop still goes up (#1270 review round 30).)
                     let mut said_gone: Vec<String> = Vec::new();
+                    // (What the fetch kept before a later request stopped it: those contacts ride
+                    // into the published book — the first pass of the own books does the same,
+                    // and a stopped public read must not lose its fetches either (#1270 review
+                    // round 35).)
+                    let mut stop_contacts: Vec<mailcraft_model::remote::RemoteContact> = Vec::new();
                     let (contacts, complete, retry, _listing, seen, _changed, gone) = match self
                         .read_public_contacts(
                             &folder,
@@ -759,6 +784,7 @@ impl<E: HttpExchange> Run<'_, E> {
                             false,
                             &mut std::collections::HashSet::new(),
                             &mut said_gone,
+                            &mut stop_contacts,
                         )
                         .await
                     {
@@ -768,7 +794,7 @@ impl<E: HttpExchange> Run<'_, E> {
                                 account: request.account,
                                 email: request.email.clone(),
                                 complete: false,
-                                contacts: Vec::new(),
+                                contacts: std::mem::take(&mut stop_contacts),
                                 gone: said_gone,
                                 folder: Some(RemoteContactFolder {
                                     id: picked.id.clone(),
@@ -794,6 +820,9 @@ impl<E: HttpExchange> Run<'_, E> {
                         // (Cut short by its share of the room: what the other picks leave unused
                         // goes to it at the run's end, over the contacts this read didn't keep
                         // (#1270 review).)
+                        // (What this walk carried, kept for the book's by-id question should the
+                        // rounds end with it still waiting (#1270 review round 35).)
+                        last_seen.insert(picked.id.clone(), seen.clone());
                         filled.push(picked.clone());
                     }
                     out.contacts.push(ContactsDownload {
@@ -821,7 +850,7 @@ impl<E: HttpExchange> Run<'_, E> {
                     // stays not whole, so the listing still removes nothing (#1270 review
                     // round 34).)
                     if !complete && !retry {
-                        self.confirm_left_out(out, &picked.id, &seen, room, request.contact_held.as_deref()).await?;
+                        self.confirm_left_out(out, &picked.id, &seen, room, request.contact_held.as_deref(), request.read_at).await?;
                     }
                 }
             }
@@ -874,7 +903,7 @@ impl<E: HttpExchange> Run<'_, E> {
         // below. One pass per run: a second listing of a stable book brings nothing new.)
         let mut reconciled = false;
         if room.spent() {
-            self.reconcile_books(request.account, out, &waiting, room, request.contact_held.as_deref()).await?;
+            self.reconcile_books(request.account, out, &waiting, room, request.contact_held.as_deref(), request.read_at).await?;
             reconciled = true;
         }
         for _round in 0..MAX_RETRY_ROUNDS {
@@ -888,7 +917,7 @@ impl<E: HttpExchange> Run<'_, E> {
                 // (The room spent while the rounds were running: a book whose turn never came
                 // gets its one listing-only pass here too — a deletion hands room back and the
                 // rounds go on with it (#1270 review).)
-                self.reconcile_books(request.account, out, &waiting, room, request.contact_held.as_deref()).await?;
+                self.reconcile_books(request.account, out, &waiting, room, request.contact_held.as_deref(), request.read_at).await?;
                 reconciled = true;
                 continue;
             }
@@ -941,7 +970,14 @@ impl<E: HttpExchange> Run<'_, E> {
                 // after it is the newer word — a stop of a later fetch must not take the
                 // confirmation away from the removal it confirms (#1270 review round 27).)
                 let mut confirmed_gone: Vec<String> = Vec::new();
-                let more = match self.read_public_contacts(&folder, room, left, &seen, false, &mut observed, &mut confirmed_gone).await {
+                // (What this round's fetch kept before a later request stopped it: the round's
+                // stop carries them into the book, as the first pass's does (#1270 review
+                // round 35).)
+                let mut stop_contacts: Vec<mailcraft_model::remote::RemoteContact> = Vec::new();
+                let more = match self
+                    .read_public_contacts(&folder, room, left, &seen, false, &mut observed, &mut confirmed_gone, &mut stop_contacts)
+                    .await
+                {
                     Ok(read) => read,
                     // (A stopped walk is the server's word about the pages it did list just as
                     // an ordinary failure is: this stop carries the partial results into the
@@ -953,6 +989,10 @@ impl<E: HttpExchange> Run<'_, E> {
                         }) {
                             book.gone.retain(|g| !observed.contains(g.as_str()) || confirmed_gone.iter().any(|c| c == g));
                             take_confirmed_gone(book, &confirmed_gone, room);
+                            // (The fetches this round kept ride with the stop into the book: the
+                            // merge is an incomplete read that carries them, not one that lost
+                            // them with the answer (#1270 review round 35).)
+                            book.contacts.extend(std::mem::take(&mut stop_contacts));
                         }
                         return Err(Asked::Stop(stop));
                     }
@@ -968,7 +1008,7 @@ impl<E: HttpExchange> Run<'_, E> {
                         // round ends incomplete: the pages this walk did list say who stands,
                         // and the cached ids they left out get their by-id answer
                         // (#1270 review round 34).)
-                        self.confirm_left_out(out, &picked.id, &observed, room, request.contact_held.as_deref()).await?;
+                        self.confirm_left_out(out, &picked.id, &observed, room, request.contact_held.as_deref(), request.read_at).await?;
                         continue;
                     }
                 };
@@ -1062,9 +1102,13 @@ impl<E: HttpExchange> Run<'_, E> {
                     // a junked or raw-budget listing is no capacity wait — would else end the
                     // run with its cached contacts unasked, as the first pass's books do
                     // (#1270 review round 34).)
-                    self.confirm_left_out(out, &picked.id, &seen, room, request.contact_held.as_deref()).await?;
+                    self.confirm_left_out(out, &picked.id, &seen, room, request.contact_held.as_deref(), request.read_at).await?;
                 }
                 if waits {
+                    // (What this round's walk carried: the book still waits, and if the rounds
+                    // end without a listing pass this is its latest word on who stood
+                    // (#1270 review round 35).)
+                    last_seen.insert(picked.id.clone(), seen.clone());
                     still.push(picked);
                 }
             }
@@ -1094,7 +1138,20 @@ impl<E: HttpExchange> Run<'_, E> {
         // pass a spent room at a round's top gets, before the run reports on itself
         // (#1270 review).)
         if room.spent() && !reconciled {
-            self.reconcile_books(request.account, out, &waiting, room, request.contact_held.as_deref()).await?;
+            self.reconcile_books(request.account, out, &waiting, room, request.contact_held.as_deref(), request.read_at).await?;
+        } else {
+            // (A book the rounds gave up on without a listing pass — its remaining contact outgrew
+            // even the whole room, while the room's bytes still stood above the smallest a contact
+            // could be, so `spent()` never said so — got neither the listing pass's confirmations
+            // nor a round's own: its cached contacts the walks left out would wait unasked on
+            // every refresh. The same bounded by-id question the finished books get, against the
+            // latest walk's observations; the book stays not whole, so absence still takes nothing
+            // (#1270 review round 35).)
+            for picked in waiting.iter() {
+                let walked = std::collections::HashSet::new();
+                let seen = last_seen.get(&picked.id).unwrap_or(&walked);
+                self.confirm_left_out(out, &picked.id, seen, room, request.contact_held.as_deref(), request.read_at).await?;
+            }
         }
         // (A picked book the run couldn't finish shows only part of itself, and the owner must
         // know it's a part: nothing of it is taken for gone, and the next run reads on. Only
@@ -1131,6 +1188,7 @@ impl<E: HttpExchange> Run<'_, E> {
         waiting: &[PublicFolder],
         room: &mut ContactsRoom,
         contact_held: Option<&[mailcraft_model::sync::BookHeld]>,
+        seed: i64,
     ) -> Result<(), Asked> {
         for picked in waiting {
             let book =
@@ -1139,7 +1197,7 @@ impl<E: HttpExchange> Run<'_, E> {
             // confirmation even when this run's download of the book is empty
             // (#1270 review round 34).)
             let held_ids: Vec<String> =
-                contact_held.and_then(|books| books.iter().find(|b| b.book == picked.id)).map(|b| b.ids.clone()).unwrap_or_default();
+                contact_held.and_then(|books| books.iter().find(|b| b.book == picked.id && b.public)).map(|b| b.ids.clone()).unwrap_or_default();
             if !out.contacts.iter().any(book) || (!out.contacts.iter().any(|d| book(d) && !d.contacts.is_empty()) && held_ids.is_empty()) {
                 continue;
             }
@@ -1165,7 +1223,7 @@ impl<E: HttpExchange> Run<'_, E> {
             // on the server, and a removal an earlier read left settles on it (#1270 review
             // round 24).)
             let mut walked: std::collections::HashSet<String> = std::collections::HashSet::new();
-            match self.read_public_contacts(&folder, room, 1, &seen, true, &mut walked, &mut Vec::new()).await {
+            match self.read_public_contacts(&folder, room, 1, &seen, true, &mut walked, &mut Vec::new(), &mut Vec::new()).await {
                 Ok((_, _, _, listing, observed, _, _)) => {
                     // (The same positive word as in the retry rounds: a contact this listing
                     // carries contradicts an earlier read's removal evidence, whole walk or
@@ -1213,7 +1271,11 @@ impl<E: HttpExchange> Run<'_, E> {
                             }
                         }
                         if !candidates.is_empty() {
-                            let asked: Vec<(String, String)> = candidates.iter().take(crate::directory_run::MAX_GONE_CONFIRMED).cloned().collect();
+                            // (The asked window rotates with the run's start, as in
+                            // `confirm_left_out`: a standing prefix doesn't spend every
+                            // refresh's budget while a deletion behind it waits unseen
+                            // (#1270 review round 35).)
+                            let asked = rotate_window(&candidates, seed);
                             let mut confirm_gone: Vec<String> = Vec::new();
                             let mut confirm_stood: Vec<String> = Vec::new();
                             // (Presence and absence only: an oversized live copy would else cut
@@ -1283,9 +1345,17 @@ impl<E: HttpExchange> Run<'_, E> {
     /// that waits for no capacity retry: every cached id the walk left out is asked by its own
     /// id, where each answer is that id's word — presence and absence only, no copies kept and
     /// no room spent, so one oversized live copy can neither cut the pass nor spend what the
-    /// run can't hold. The book's gone words gain the "not found"s and lose what the server
-    /// answered with a body; the book stays not whole, so its listing still removes nothing.
-    /// A stop carries the confirmations into the book before going up (#1270 review round 34).
+    /// run can't hold. The book's gone words gain the "not found"s (with the download's copy of
+    /// each going along with its room, so the merge hears the removal over the body the run
+    /// fetched earlier) and lose what the server answered with a body; the book stays not whole,
+    /// so its listing still removes nothing. A stop carries the confirmations into the book
+    /// before going up (#1270 review round 34).
+    /// More candidates than one run confirms: the asked window rotates with the run's start
+    /// (`seed`), so a long prefix of contacts that all stand doesn't spend every refresh's
+    /// budget over and over while the deleted one behind it waits unseen — the next refresh
+    /// reaches further into the list (#1270 review round 35). Candidates outside the window stay
+    /// unverified: the book isn't whole and nothing outside the answers is taken for gone.
+    #[allow(clippy::too_many_arguments)]
     async fn confirm_left_out(
         &mut self,
         out: &mut EwsDirectoryResult,
@@ -1293,13 +1363,16 @@ impl<E: HttpExchange> Run<'_, E> {
         walked: &std::collections::HashSet<String>,
         room: &mut ContactsRoom,
         contact_held: Option<&[mailcraft_model::sync::BookHeld]>,
+        seed: i64,
     ) -> Result<(), Asked> {
         let Some(held) = out.contacts.iter_mut().find(|d| d.folder.as_ref().is_some_and(|f| f.owner == FolderOwner::Public && f.id == picked_id))
         else {
             return Ok(());
         };
         let candidates: Vec<(String, String)> = contact_held
-            .and_then(|books| books.iter().find(|b| b.book == picked_id))
+            // (Only the public book of this name: an ordinary folder can carry the same remote
+            // id, and its cached contacts answer to its own read (#1270 review round 35).)
+            .and_then(|books| books.iter().find(|b| b.book == picked_id && b.public))
             .map(|b| b.ids.clone())
             .unwrap_or_default()
             .into_iter()
@@ -1309,7 +1382,7 @@ impl<E: HttpExchange> Run<'_, E> {
         if candidates.is_empty() {
             return Ok(());
         }
-        let asked: Vec<(String, String)> = candidates.iter().take(crate::directory_run::MAX_GONE_CONFIRMED).cloned().collect();
+        let asked = rotate_window(&candidates, seed);
         let mut confirm_gone: Vec<String> = Vec::new();
         let mut confirm_stood: Vec<String> = Vec::new();
         let read = self
@@ -1327,12 +1400,12 @@ impl<E: HttpExchange> Run<'_, E> {
             )
             .await;
         // (The answers the decoded rows already gave stand whatever came after them: they join
-        // and clear the book's words before a stop or a failure goes up.)
-        for id in confirm_gone {
-            if !held.gone.iter().any(|said| said == &id) {
-                held.gone.push(id);
-            }
-        }
+        // and clear the book's words before a stop or a failure goes up. A confirmed "not
+        // there" also takes the download's own copy of that id out with its room: the engine
+        // lets no contact the download carries answer for its own removal, so leaving a body
+        // fetched before the deletion here would silently cancel the removal word (#1270 review
+        // round 35).)
+        take_confirmed_gone(held, &confirm_gone, room);
         crate::directory_run::cancel_confirmed_stood(held, &confirm_stood);
         if let Err(Asked::Stop(stop)) = read {
             return Err(Asked::Stop(stop));
@@ -1363,6 +1436,10 @@ impl<E: HttpExchange> Run<'_, E> {
     /// `said_gone` grows as the rows answer: every id the server's own row said it no longer
     /// has, kept apart from the read's answer so a stop of a later fetch can't take the word
     /// away from a caller that carries partial results into the merge (#1270 review round 27).
+    /// `stop_contacts`: when a request stops the fetch, the contacts it had kept move into it
+    /// before the stop goes up — the caller publishes them with the book, as the own books'
+    /// reads do (#1270 review round 35).
+    #[allow(clippy::too_many_arguments)]
     async fn read_public_contacts(
         &mut self,
         folder: &FolderInfo,
@@ -1372,6 +1449,7 @@ impl<E: HttpExchange> Run<'_, E> {
         reconcile: bool,
         observed: &mut std::collections::HashSet<String>,
         said_gone: &mut Vec<String>,
+        stop_contacts: &mut Vec<mailcraft_model::remote::RemoteContact>,
     ) -> Result<
         (
             Vec<mailcraft_model::remote::RemoteContact>,
@@ -1637,7 +1715,7 @@ impl<E: HttpExchange> Run<'_, E> {
             // deleted since, and the book's own contacts stand as they were (#1270 review).)
             (Vec::new(), false, false, false, Vec::new())
         } else {
-            self.read_contacts_whole_reporting(&ids, room, false, false, false, cap_contacts, cap_bytes, said_gone, &mut Vec::new(), &mut Vec::new())
+            self.read_contacts_whole_reporting(&ids, room, false, false, false, cap_contacts, cap_bytes, said_gone, &mut Vec::new(), stop_contacts)
                 .await?
         };
         let complete = listed && whole && !junk;

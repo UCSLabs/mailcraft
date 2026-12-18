@@ -197,6 +197,15 @@ struct PublicServer {
     /// The own book's listing after the public turn leaves its last contact out; asked for on
     /// its own, the server says it no longer has it.
     own_gone: bool,
+    /// Answer pf-ta and pf-tb with 6000 contacts each — together more than one run holds — and
+    /// answer the mailbox-cached `c-z-gone` as gone: the room runs out between the picks, both
+    /// books leave the rounds waiting, and the cached id no walk ever listed is still asked by
+    /// its own id before the run reports (#1270 review round 35).
+    tail_confirm: bool,
+    /// Answer a `GetItem` for `c-h9-<n>` with those contacts standing, and `c-h9-1000` as gone:
+    /// behind a live prefix of a thousand, the deletion only comes into the confirmation's
+    /// window when the run's start rotates it (#1270 review round 35).
+    rotate: bool,
     /// Every request's address, body and `X-AnchorMailbox` and `X-PublicFolderMailbox`.
     sent: Mutex<Vec<(String, String, String, String)>>,
     /// Whether each request sent was one the run treats as optional, in the order of `sent`.
@@ -274,6 +283,8 @@ impl PublicServer {
             replica_line: false,
             replica_tls: false,
             own_gone: false,
+            tail_confirm: false,
+            rotate: false,
             sent: Mutex::new(Vec::new()),
             optional: Mutex::new(Vec::new()),
             listings: Mutex::new(0),
@@ -925,6 +936,29 @@ impl HttpExchange for PublicServer {
                 rows.push_str(r#"<m:GetItemResponseMessage ResponseClass="Error"><m:ResponseCode>ErrorItemNotFound</m:ResponseCode><m:Items/></m:GetItemResponseMessage>"#);
             }
             Some(response("GetItem", &rows))
+        } else if find_item && self.tail_confirm && (body.contains("Id=\"pf-ta\"") || body.contains("Id=\"pf-tb\"")) {
+            // (Six thousand contacts each: together more than one run may hold, so both books
+            // wait for room they never get (#1270 review round 35).)
+            let a = body.contains("Id=\"pf-ta\"");
+            let off: usize = body.split("Offset=\"").nth(1).and_then(|rest| rest.split('"').next().and_then(|n| n.parse().ok())).unwrap_or(0);
+            let end = off.saturating_add(512).min(6_000);
+            let page: String = (off..end)
+                .map(|i| format!("<t:Contact><t:ItemId Id=\"c-r{}-{i}\" ChangeKey=\"AQ==\"/></t:Contact>", if a { 'a' } else { 'b' }))
+                .collect();
+            Some(items_raw(&page, 6_000, end >= 6_000))
+        } else if body.contains("<m:GetItem") && self.tail_confirm && body.contains("Id=\"c-r") {
+            let ids: Vec<String> = body
+                .split("Id=\"c-r")
+                .skip(1)
+                .map(|rest| rest.chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '-').collect::<String>())
+                .collect();
+            let xml: Vec<String> = ids
+                .iter()
+                .map(|n| format!("<t:Contact><t:ItemId Id=\"c-r{n}\" ChangeKey=\"AQ==\"/><t:DisplayName>Person {n}</t:DisplayName></t:Contact>"))
+                .collect();
+            Some(contacts_whole(&xml))
+        } else if body.contains("<m:GetItem") && self.tail_confirm && body.contains("Id=\"c-z-gone\"") {
+            Some(refused("GetItem", "ErrorItemNotFound"))
         } else if find_item && self.shift && body.contains("Id=\"pf-shift\"") {
             // (Ten contacts on the first page; every later page comes back empty: an item went
             // between the two requests, so the second page can't lead with the first one's
@@ -1318,6 +1352,22 @@ impl HttpExchange for PublicServer {
                 })
                 .collect();
             Some(items_raw(&page, shown as u32, end >= shown))
+        } else if body.contains("<m:GetItem") && self.rotate && body.contains("Id=\"c-h9-") {
+            // (A thousand standing contacts and the deletion behind them: only a window that
+            // rotates past the prefix ever asks the gone one (#1270 review round 35).)
+            let ids: Vec<String> =
+                body.split("Id=\"c-h9-").skip(1).map(|rest| rest.chars().take_while(|c| c.is_ascii_digit()).collect::<String>()).collect();
+            let mut rows = String::new();
+            for n in &ids {
+                if n == "1000" {
+                    rows.push_str(r#"<m:GetItemResponseMessage ResponseClass="Error"><m:ResponseCode>ErrorItemNotFound</m:ResponseCode><m:Items/></m:GetItemResponseMessage>"#);
+                } else {
+                    rows.push_str(&format!(
+                        "<m:GetItemResponseMessage ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode><m:Items><t:Contact><t:ItemId Id=\"c-h9-{n}\" ChangeKey=\"AQ==\"/><t:DisplayName>Person {n}</t:DisplayName></t:Contact></m:Items></m:GetItemResponseMessage>"
+                    ));
+                }
+            }
+            Some(response("GetItem", &rows))
         } else if body.contains("<m:GetItem") && self.huge_reconcile && body.contains("Id=\"c-h") {
             let ids: Vec<String> = body
                 .split("Id=\"c-h")
@@ -1481,8 +1531,11 @@ fn run(server: &PublicServer, request: &EwsDirectoryRequest) -> EwsDirectoryResu
     // sync would keep to: the fixture's own book stands for that mailbox (#1270 review).)
     let mut request = request.clone();
     if request.contacts && request.contact_held.is_none() && server.own_big > 0 {
-        request.contact_held =
-            Some(vec![mailcraft_model::sync::BookHeld { book: String::new(), ids: (0..server.own_big).map(|i| format!("c-w-{i}")).collect() }]);
+        request.contact_held = Some(vec![mailcraft_model::sync::BookHeld {
+            book: String::new(),
+            public: false,
+            ids: (0..server.own_big).map(|i| format!("c-w-{i}")).collect(),
+        }]);
     }
     crate::standin::block_on(crate::sync_directory(&client, server, &request, &cancel, &mut |_| true)).unwrap()
 }
@@ -3696,6 +3749,7 @@ fn a_held_contact_listed_again_at_a_newer_version_goes_on_the_reread_list() {
         false,
         &mut std::collections::HashSet::new(),
         &mut Vec::new(),
+        &mut Vec::new(),
     )) else {
         panic!("the book wasn't read");
     };
@@ -3754,6 +3808,7 @@ fn a_split_contacts_page_is_not_mended_by_a_clean_end() {
         false,
         &mut std::collections::HashSet::new(),
         &mut Vec::new(),
+        &mut Vec::new(),
     )) else {
         panic!("the book wasn't read");
     };
@@ -3772,7 +3827,7 @@ fn a_split_pick_asks_about_the_cached_contacts_its_listing_left_out() {
     let server = PublicServer { split_held: true, ..PublicServer::new() };
     let mut request = request();
     request.public = vec![picked("pf-split", "Split book", PublicFolderKind::Contacts)];
-    request.contact_held = Some(vec![mailcraft_model::sync::BookHeld { book: "pf-split".into(), ids: vec!["c-q-held".to_owned()] }]);
+    request.contact_held = Some(vec![mailcraft_model::sync::BookHeld { book: "pf-split".into(), ids: vec!["c-q-held".to_owned()], public: true }]);
     let result = run(&server, &request);
     let book = result.contacts.iter().find(|d| d.folder.as_ref().is_some_and(|f| f.id == "pf-split")).expect("the pick is told");
     assert!(!book.complete, "the split listing never claims wholeness");
@@ -3803,6 +3858,7 @@ fn an_unreadable_total_on_a_contacts_page_withholds_completeness_and_deletion_ev
         false,
         &mut std::collections::HashSet::new(),
         &mut Vec::new(),
+        &mut Vec::new(),
     )) else {
         panic!("the book wasn't read");
     };
@@ -3819,6 +3875,7 @@ fn an_unreadable_total_on_a_contacts_page_withholds_completeness_and_deletion_ev
         &seen,
         true,
         &mut std::collections::HashSet::new(),
+        &mut Vec::new(),
         &mut Vec::new(),
     )) else {
         panic!("the book wasn't listed");
@@ -3867,6 +3924,7 @@ fn a_stable_public_seam_repeat_spends_no_raw_budget() {
         &std::collections::HashMap::new(),
         false,
         &mut std::collections::HashSet::new(),
+        &mut Vec::new(),
         &mut Vec::new(),
     )) else {
         panic!("the book wasn't read");
@@ -3923,7 +3981,7 @@ fn a_junked_public_walk_still_confirms_its_left_out_contacts() {
         ..Default::default()
     });
     let mut room = crate::directory_run::ContactsRoom::new(50);
-    crate::standin::block_on(run.reconcile_books(1, &mut out, &[picked("pf-huge", "Team / Huge", PublicFolderKind::Contacts)], &mut room, None))
+    crate::standin::block_on(run.reconcile_books(1, &mut out, &[picked("pf-huge", "Team / Huge", PublicFolderKind::Contacts)], &mut room, None, 0))
         .unwrap()
         .ok()
         .unwrap();
@@ -3990,13 +4048,14 @@ fn a_reconciliation_confirmation_asks_past_an_oversized_live_copy() {
     let mut room = crate::directory_run::ContactsRoom::sized(1, crate::directory_run::kept_bytes(&mailcraft_model::remote::RemoteContact::default()));
     // (c-gone2 stands in the mailbox cache only: the confirmation asks the cache's ids too,
     // not just the copies this run happened to fetch.)
-    let held = [mailcraft_model::sync::BookHeld { book: "pf-fat2".into(), ids: vec!["c-gone2".to_owned()] }];
+    let held = [mailcraft_model::sync::BookHeld { book: "pf-fat2".into(), ids: vec!["c-gone2".to_owned()], public: true }];
     crate::standin::block_on(run.reconcile_books(
         1,
         &mut out,
         &[picked("pf-fat2", "Team / Fat", PublicFolderKind::Contacts)],
         &mut room,
         Some(&held),
+        0,
     ))
     .unwrap()
     .ok()
@@ -4007,6 +4066,11 @@ fn a_reconciliation_confirmation_asks_past_an_oversized_live_copy() {
         book.contacts.iter().any(|c| c.id == "c-fat"),
         "the live copy the server answered stands on the server - and the confirmation kept no second copy: {:?}",
         book.contacts
+    );
+    assert_eq!(
+        book.contacts.iter().filter(|c| c.id == "c-fat").count(),
+        1,
+        "exactly one copy of the live contact stands: the ask-only confirmation reports its standing and keeps none of its own (#1270 review round 35)"
     );
 }
 
@@ -4030,6 +4094,7 @@ fn a_share_cut_mid_page_still_records_the_contacts_the_page_named() {
         &std::collections::HashMap::new(),
         false,
         &mut observed,
+        &mut Vec::new(),
         &mut Vec::new(),
     )) else {
         panic!("the book wasn't read");
@@ -4146,6 +4211,7 @@ fn an_unreadable_total_on_an_early_contacts_page_withholds_completeness() {
         &std::collections::HashMap::new(),
         false,
         &mut std::collections::HashSet::new(),
+        &mut Vec::new(),
         &mut Vec::new(),
     )) else {
         panic!("the book wasn't read");
@@ -4305,6 +4371,7 @@ fn a_contacts_page_silent_about_its_total_is_held_to_the_first_pages_count() {
         false,
         &mut std::collections::HashSet::new(),
         &mut Vec::new(),
+        &mut Vec::new(),
     )) else {
         panic!("the book wasn't read");
     };
@@ -4372,6 +4439,7 @@ fn a_short_count_over_a_held_contact_finishes_nothing_on_a_retry() {
         false,
         &mut std::collections::HashSet::new(),
         &mut Vec::new(),
+        &mut Vec::new(),
     )) else {
         panic!("the book wasn't read");
     };
@@ -4397,6 +4465,7 @@ fn a_short_count_finishes_no_reconciliation() {
         &seen,
         true,
         &mut std::collections::HashSet::new(),
+        &mut Vec::new(),
         &mut Vec::new(),
     )) else {
         panic!("the book wasn't listed");
@@ -4455,6 +4524,7 @@ fn pages_that_count_the_same_book_differently_finish_nothing() {
         &std::collections::HashMap::new(),
         false,
         &mut std::collections::HashSet::new(),
+        &mut Vec::new(),
         &mut Vec::new(),
     )) else {
         panic!("the book wasn't read");
@@ -4521,6 +4591,7 @@ fn a_walk_that_runs_out_of_pages_is_not_relisted() {
         &std::collections::HashMap::new(),
         false,
         &mut std::collections::HashSet::new(),
+        &mut Vec::new(),
         &mut Vec::new(),
     )) else {
         panic!("the book wasn't read");
@@ -4589,6 +4660,7 @@ fn a_page_capped_walk_whose_fetch_ran_out_of_room_is_relisted() {
         &std::collections::HashMap::new(),
         false,
         &mut std::collections::HashSet::new(),
+        &mut Vec::new(),
         &mut Vec::new(),
     )) else {
         panic!("the book wasn't read");
@@ -6209,4 +6281,228 @@ fn a_first_pass_stopped_mid_book_carries_the_gone_it_had_confirmed() {
     assert_eq!(stopped.gone, ["c-s2-1".to_owned()], "the gone the stop overtook rides the partial download: {:?}", stopped.gone);
     assert!(!stopped.complete, "a book stopped mid-read is part-read");
     nothing_written(&server.inner);
+}
+
+/// A picked book the rounds gave up on — its remaining contacts outgrew what the run could
+/// hold, and the one listing pass a spent room triggers had already run — still answers for the
+/// contacts the mailbox holds in it: the cached id no walk ever listed is asked by its own id
+/// before the run reports, and the book stays not whole (#1270 review round 35).
+#[test]
+fn a_book_the_rounds_gave_up_on_still_answers_for_its_cached_contacts() {
+    let server = PublicServer { tail_confirm: true, ..PublicServer::new() };
+    let mut request = request();
+    request.public = vec![picked("pf-ta", "Book A", PublicFolderKind::Contacts), picked("pf-tb", "Book B", PublicFolderKind::Contacts)];
+    request.contact_held = Some(vec![mailcraft_model::sync::BookHeld { book: "pf-ta".into(), ids: vec!["c-z-gone".to_owned()], public: true }]);
+    let result = run(&server, &request);
+    let book = result.contacts.iter().find(|d| d.folder.as_ref().is_some_and(|f| f.id == "pf-ta")).expect("the first book is told");
+    assert!(!book.complete, "the room ran out before either book was through");
+    assert!(book.gone.iter().any(|g| g == "c-z-gone"), "the cached contact the walks left out was asked once the rounds were over: {:?}", book.gone);
+}
+
+/// The mailbox says it holds contacts in a book of this remote id — in an ordinary folder and in
+/// the picked public one alike. The confirmation about the public pick asks the public book's
+/// ids only: the ordinary folder's cached contacts answer to its own read, and a held lookup
+/// that took the first book of the id would spend the pick's budget on the wrong book
+/// (#1270 review round 35).
+#[test]
+fn an_own_book_of_the_same_remote_id_does_not_answer_for_the_public_pick() {
+    struct TwinBook {
+        asked: Mutex<Vec<String>>,
+    }
+    impl crate::http::HttpExchange for TwinBook {
+        async fn exchange(&self, request: &HttpRequest) -> Result<HttpResponse, TransportError> {
+            let body = String::from_utf8_lossy(request.body()).into_owned();
+            self.asked.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).push(body.clone());
+            let mut rows = String::new();
+            if body.contains(r#"Id="c-dup-pub""#) {
+                rows.push_str(r#"<m:GetItemResponseMessage ResponseClass="Error"><m:ResponseCode>ErrorItemNotFound</m:ResponseCode><m:Items/></m:GetItemResponseMessage>"#);
+            }
+            if body.contains(r#"Id="c-dup-own""#) {
+                rows.push_str(r#"<m:GetItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Items><t:Contact><t:ItemId Id="c-dup-own" ChangeKey="k"/><t:DisplayName>Own twin</t:DisplayName></t:Contact></m:Items></m:GetItemResponseMessage>"#);
+            }
+            Ok(HttpResponse::new(200, response("GetItem", &rows).into_bytes()))
+        }
+    }
+    let server = TwinBook { asked: Mutex::new(Vec::new()) };
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
+    let mut run = public_run(&client, &server);
+    let mut out = EwsDirectoryResult::default();
+    out.contacts.push(ContactsDownload {
+        account: 1,
+        email: "ada@example.org".into(),
+        folder: Some(RemoteContactFolder {
+            id: "pf-dup".into(),
+            name: "Twin".into(),
+            owner: FolderOwner::Public,
+            writable: false,
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+    // (The own book stands first in the list: an unqualified lookup takes it and asks the wrong
+    // book's cached contacts for the public pick (#1270 review round 35).)
+    let held = [
+        mailcraft_model::sync::BookHeld { book: "pf-dup".into(), ids: vec!["c-dup-own".to_owned()], public: false },
+        mailcraft_model::sync::BookHeld { book: "pf-dup".into(), ids: vec!["c-dup-pub".to_owned()], public: true },
+    ];
+    let mut room = crate::directory_run::ContactsRoom::sized(5, 60_000);
+    crate::standin::block_on(run.confirm_left_out(&mut out, "pf-dup", &std::collections::HashSet::new(), &mut room, Some(&held), 0))
+        .unwrap()
+        .ok()
+        .unwrap();
+    let book = &out.contacts[0];
+    assert!(book.gone.iter().any(|g| g == "c-dup-pub"), "the public book's cached contact was confirmed against the pick: {:?}", book.gone);
+    let touched = server.asked.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).iter().filter(|b| b.contains("c-dup-own")).count();
+    assert_eq!(touched, 0, "the ordinary folder's cached id is its own read's business, not this pick's");
+}
+
+/// More cached contacts face the bounded confirmation than one run asks about, and a thousand
+/// of them stand in a row: a window that always starts at the head spends every refresh's
+/// budget on the prefix while the deletion behind it waits unseen. The window rotates with the
+/// run's start, so the next refresh reaches one contact further (#1270 review round 35).
+#[test]
+fn the_confirmation_window_rotates_with_the_run() {
+    let server = PublicServer { huge_reconcile: true, rotate: true, ..PublicServer::new() };
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
+    let mut run = public_run(&client, &server);
+    let ids: Vec<String> = (0..=1_000).map(|i| format!("c-h9-{i}")).collect();
+    let held = [mailcraft_model::sync::BookHeld { book: "pf-h9".into(), ids, public: true }];
+    let mut out = EwsDirectoryResult::default();
+    out.contacts.push(ContactsDownload {
+        account: 1,
+        email: "ada@example.org".into(),
+        folder: Some(RemoteContactFolder {
+            id: "pf-h9".into(),
+            name: "Rotate".into(),
+            owner: FolderOwner::Public,
+            writable: false,
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+    let book = &[picked("pf-h9", "Rotate", PublicFolderKind::Contacts)];
+    let mut room = crate::directory_run::ContactsRoom::sized(1, crate::directory_run::kept_bytes(&mailcraft_model::remote::RemoteContact::default()));
+    crate::standin::block_on(run.reconcile_books(1, &mut out, book, &mut room, Some(&held), 0)).unwrap().ok().unwrap();
+    assert!(out.contacts[0].gone.is_empty(), "a run at zero asks the first thousand and the deletion behind them waits: {:?}", out.contacts[0].gone);
+    let mut room = crate::directory_run::ContactsRoom::sized(1, crate::directory_run::kept_bytes(&mailcraft_model::remote::RemoteContact::default()));
+    crate::standin::block_on(run.reconcile_books(1, &mut out, book, &mut room, Some(&held), 1)).unwrap().ok().unwrap();
+    assert!(
+        out.contacts[0].gone.iter().any(|g| g == "c-h9-1000"),
+        "the next run's window slides along the live prefix and reaches the deletion behind it: {:?}",
+        out.contacts[0].gone
+    );
+    assert!(!out.contacts[0].complete, "a window that didn't ask about every candidate vouches for nothing else");
+}
+
+/// The by-id confirmation says a contact is gone — yet the run had fetched a copy of it earlier
+/// and the book still carries it. The engine lets no carried body answer for its own removal:
+/// the confirmed gone leaves the download with its room, or the merge hears both words and
+/// removes nothing after the server had said it (#1270 review round 35).
+#[test]
+fn a_left_out_confirmation_takes_the_fetched_copy_with_its_gone_word() {
+    struct StaleGone;
+    impl crate::http::HttpExchange for StaleGone {
+        async fn exchange(&self, request: &HttpRequest) -> Result<HttpResponse, TransportError> {
+            let body = String::from_utf8_lossy(request.body()).into_owned();
+            assert!(body.contains(r#"Id="c-lc-gone""#), "the confirmation asks the cached id: {body}");
+            Ok(HttpResponse::new(200, refused("GetItem", "ErrorItemNotFound").into_bytes()))
+        }
+    }
+    let server = StaleGone;
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
+    let mut run = public_run(&client, &server);
+    let mut out = EwsDirectoryResult::default();
+    out.contacts.push(ContactsDownload {
+        account: 1,
+        email: "ada@example.org".into(),
+        contacts: vec![mailcraft_model::remote::RemoteContact {
+            id: "c-lc-gone".into(),
+            change_key: "k".into(),
+            display_name: "Stale".into(),
+            ..Default::default()
+        }],
+        folder: Some(RemoteContactFolder {
+            id: "pf-lc".into(),
+            name: "Left out".into(),
+            owner: FolderOwner::Public,
+            writable: false,
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+    let held = [mailcraft_model::sync::BookHeld { book: "pf-lc".into(), ids: vec!["c-lc-gone".to_owned()], public: true }];
+    let mut room = crate::directory_run::ContactsRoom::sized(5, 60_000);
+    crate::standin::block_on(run.confirm_left_out(&mut out, "pf-lc", &std::collections::HashSet::new(), &mut room, Some(&held), 0))
+        .unwrap()
+        .ok()
+        .unwrap();
+    let book = &out.contacts[0];
+    assert!(book.gone.iter().any(|g| g == "c-lc-gone"), "the server's own row names the id gone: {:?}", book.gone);
+    assert!(
+        book.contacts.iter().all(|c| c.id != "c-lc-gone"),
+        "the confirmed gone leaves the download: a carried copy would answer for its own removal: {:?}",
+        book.contacts
+    );
+}
+
+/// A public book's fetch had kept contacts when a request refused the sign-in: those fetches
+/// move into the caller's buffer before the stop goes up — a first pass publishes them with the
+/// book as the incomplete read it is, rather than losing everything the server had already
+/// answered (#1270 review round 35).
+#[test]
+fn a_stopped_public_fetch_publishes_what_it_had_kept() {
+    struct ThirtyThenRefused;
+    impl crate::http::HttpExchange for ThirtyThenRefused {
+        async fn exchange(&self, request: &HttpRequest) -> Result<HttpResponse, TransportError> {
+            let body = String::from_utf8_lossy(request.body()).into_owned();
+            if body.contains("<m:FindItem") {
+                let page: String = (0..30).map(|i| format!("<t:Contact><t:ItemId Id=\"c-f7-{i}\" ChangeKey=\"AQ==\"/></t:Contact>")).collect();
+                return Ok(HttpResponse::new(200, items_raw(&page, 30, true).into_bytes()));
+            }
+            let ids: Vec<usize> = body
+                .split("Id=\"c-f7-")
+                .skip(1)
+                .map(|rest| rest.chars().take_while(|c| c.is_ascii_digit()).collect::<String>().parse().unwrap_or(0))
+                .collect();
+            if ids.iter().any(|n| *n >= 25) {
+                // (The sign-in is refused before the second batch's answers come.)
+                return Ok(HttpResponse::new(401, vec![]));
+            }
+            let xml: Vec<String> = ids
+                .iter()
+                .map(|n| format!("<t:Contact><t:ItemId Id=\"c-f7-{n}\" ChangeKey=\"AQ==\"/><t:DisplayName>Person {n}</t:DisplayName></t:Contact>"))
+                .collect();
+            Ok(HttpResponse::new(200, contacts_whole(&xml).into_bytes()))
+        }
+    }
+    let server = ThirtyThenRefused;
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
+    let mut run = public_run(&client, &server);
+    let folder = crate::folder::FolderInfo {
+        id: crate::folder::FolderId::new("pf-f7").unwrap(),
+        change_key: None,
+        display_name: "Stopped book".into(),
+        total_count: None,
+        unread_count: None,
+        child_folder_count: None,
+        class: "IPF.Contact".into(),
+        rights: mailcraft_model::Rights::Read,
+    };
+    let mut room = crate::directory_run::ContactsRoom::sized(1_000, 8_000_000);
+    let mut observed = std::collections::HashSet::new();
+    let mut said_gone = Vec::new();
+    let mut stop_contacts = Vec::new();
+    let stopped = crate::standin::block_on(run.read_public_contacts(
+        &folder,
+        &mut room,
+        1,
+        &std::collections::HashMap::new(),
+        false,
+        &mut observed,
+        &mut said_gone,
+        &mut stop_contacts,
+    ));
+    assert!(matches!(stopped, Some(Err(crate::run::Asked::Stop(crate::run::Stop::Auth)))), "the refusal stops the fetch");
+    assert_eq!(stop_contacts.len(), 25, "the first batch's fetches ride the stop into the caller's buffer: {}", stop_contacts.len());
+    assert!(stop_contacts.iter().all(|c| c.id.starts_with("c-f7-")), "and they are this book's contacts");
 }
