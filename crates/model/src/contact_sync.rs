@@ -102,6 +102,16 @@ pub struct ContactFolder {
     /// Where the server's list of changes was last read up to; empty until it was.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub delta: String,
+    /// How many by-id confirmation windows this book has spent: its own reads step the window
+    /// along, so a deletion waiting behind the window is reached even when other reads — the
+    /// days on screen, another account's books — run between two reads of this book
+    /// (#1270 review round 37).
+    #[serde(skip_serializing_if = "is_zero_u64")]
+    pub confirm_cursor: u64,
+}
+
+fn is_zero_u64(value: &u64) -> bool {
+    *value == 0
 }
 
 /// The name a main contacts folder is given until its server says another.

@@ -203,15 +203,6 @@ pub struct EwsDirectoryRequest {
     /// to a new contact is found again.
     #[serde(skip_serializing_if = "is_zero")]
     pub read_at: i64,
-    /// Which directory read of this session this is: the by-id confirmation windows of the
-    /// public books slide by their own width with it, so consecutive reads step through a
-    /// book's cached contacts whatever their spacing (#1270 review round 36).
-    #[serde(skip_serializing_if = "is_zero_u64")]
-    pub rotate_step: u64,
-}
-
-fn is_zero_u64(value: &u64) -> bool {
-    *value == 0
 }
 
 fn is_zero(value: &i64) -> bool {
@@ -235,6 +226,11 @@ pub struct BookHeld {
     pub public: bool,
     /// The ids of the contacts the mailbox holds there.
     pub ids: Vec<String>,
+    /// How many by-id confirmation windows this book has spent: the engine steps it with every
+    /// read of this book alone, so the window slides along the book's cached contacts whatever
+    /// other reads run between two of its own (#1270 review round 37).
+    #[serde(skip_serializing_if = "is_zero_number")]
+    pub cursor: u64,
 }
 
 /// What an Exchange server run brought for its calendar and address books.

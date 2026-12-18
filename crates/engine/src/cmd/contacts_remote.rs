@@ -663,8 +663,15 @@ pub fn merge_contacts(mailbox: &mut Mailbox, download: &ContactsDownload) -> Res
         let mut remote = remote.clone();
         remote.tidy();
         let mut fresh = contact_from_remote(&remote);
-        // Somebody with no name, company or address would be an empty line in the list.
-        if remote.id.is_empty() || fresh.name().is_empty() || !seen.insert(remote.id.clone()) {
+        if remote.id.is_empty() || !seen.insert(remote.id.clone()) {
+            merged.skipped += 1;
+            continue;
+        }
+        // Somebody with no name, company or address would be an empty line in the list — yet
+        // the server answered this id with a body, so the id is known to stand: it joins `seen`
+        // above, or a whole list would lose a contact it just saw and drop a Delete queued
+        // here for it without the server ever having been told (#1270 review round 37).
+        if fresh.name().is_empty() {
             merged.skipped += 1;
             continue;
         }

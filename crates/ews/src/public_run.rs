@@ -319,11 +319,17 @@ fn distinct_labels<S: Borrow<str> + Clone + PartialEq>(found: &mut [PublicFolder
 /// and joins the removal words — whether or not an earlier read had named it gone already
 /// (#1270 review round 29).
 /// The first [`crate::directory_run::MAX_GONE_CONFIRMED`] of `candidates`, taken from a window
-/// that slides by its own width with `step`, the number of directory reads this session has
-/// asked for: candidates that all stand leave the cache never, so a fixed window would ask the
-/// same ones on every refresh while a deleted one behind them waits unseen. A clock would be no
-/// carrier — runs an hour apart over a list whose length divides an hour would point at the
-/// same window every time; consecutive reads always move this one (#1270 review rounds 35–36).
+/// that slides by [`crate::run::CONFIRM_ONE_AT_A_TIME`] — what one read can put to the server
+/// one at a time — with `step`, the book's own confirmation cursor: candidates that all stand
+/// leave the cache never, so a fixed window would ask the same ones on every refresh while a
+/// deleted one behind them waits unseen. Sliding by the window's own width would not be enough
+/// either: a prefix of contacts that each need a lookup of their own and stay unresolved spends
+/// every window's budget from its head, and a deletion behind that prefix waits unseen in every
+/// window that holds it — at the confirmation budget's stride the prefix walks out of the head's
+/// reach within a few reads and every candidate sits at it with a fresh budget (#1270 review
+/// rounds 35–37). A clock would be no carrier — runs an hour apart over a list whose length
+/// divides an hour would point at the same window every time; this book's own reads move this
+/// one.
 fn rotate_window(candidates: &[(String, String)], step: u64) -> Vec<(String, String)> {
     let n = candidates.len();
     if n == 0 {
@@ -331,8 +337,8 @@ fn rotate_window(candidates: &[(String, String)], step: u64) -> Vec<(String, Str
     }
     let take = n.min(crate::directory_run::MAX_GONE_CONFIRMED);
     let span = u64::try_from(n).unwrap_or(u64::MAX);
-    let width = u64::try_from(take).unwrap_or(u64::MAX);
-    let off = usize::try_from(step.wrapping_mul(width).rem_euclid(span)).unwrap_or(0);
+    let stride = u64::try_from(n.min(crate::run::CONFIRM_ONE_AT_A_TIME as usize)).unwrap_or(u64::MAX);
+    let off = usize::try_from(step.wrapping_mul(stride).rem_euclid(span)).unwrap_or(0);
     candidates.iter().cycle().skip(off).take(take).cloned().collect()
 }
 
@@ -852,7 +858,7 @@ impl<E: HttpExchange> Run<'_, E> {
                     // stays not whole, so the listing still removes nothing (#1270 review
                     // round 34).)
                     if !complete && !retry {
-                        self.confirm_left_out(out, &picked.id, &seen, room, request.contact_held.as_deref(), request.rotate_step).await?;
+                        self.confirm_left_out(out, &picked.id, &seen, room, request.contact_held.as_deref()).await?;
                     }
                 }
             }
@@ -905,7 +911,7 @@ impl<E: HttpExchange> Run<'_, E> {
         // below. One pass per run: a second listing of a stable book brings nothing new.)
         let mut reconciled = false;
         if room.spent() {
-            self.reconcile_books(request.account, out, &waiting, room, request.contact_held.as_deref(), request.rotate_step, &mut last_seen).await?;
+            self.reconcile_books(request.account, out, &waiting, room, request.contact_held.as_deref(), &mut last_seen).await?;
             reconciled = true;
         }
         for _round in 0..MAX_RETRY_ROUNDS {
@@ -919,8 +925,7 @@ impl<E: HttpExchange> Run<'_, E> {
                 // (The room spent while the rounds were running: a book whose turn never came
                 // gets its one listing-only pass here too — a deletion hands room back and the
                 // rounds go on with it (#1270 review).)
-                self.reconcile_books(request.account, out, &waiting, room, request.contact_held.as_deref(), request.rotate_step, &mut last_seen)
-                    .await?;
+                self.reconcile_books(request.account, out, &waiting, room, request.contact_held.as_deref(), &mut last_seen).await?;
                 reconciled = true;
                 continue;
             }
@@ -1011,7 +1016,7 @@ impl<E: HttpExchange> Run<'_, E> {
                         // round ends incomplete: the pages this walk did list say who stands,
                         // and the cached ids they left out get their by-id answer
                         // (#1270 review round 34).)
-                        self.confirm_left_out(out, &picked.id, &observed, room, request.contact_held.as_deref(), request.rotate_step).await?;
+                        self.confirm_left_out(out, &picked.id, &observed, room, request.contact_held.as_deref()).await?;
                         continue;
                     }
                 };
@@ -1105,7 +1110,7 @@ impl<E: HttpExchange> Run<'_, E> {
                     // a junked or raw-budget listing is no capacity wait — would else end the
                     // run with its cached contacts unasked, as the first pass's books do
                     // (#1270 review round 34).)
-                    self.confirm_left_out(out, &picked.id, &seen, room, request.contact_held.as_deref(), request.rotate_step).await?;
+                    self.confirm_left_out(out, &picked.id, &seen, room, request.contact_held.as_deref()).await?;
                 }
                 if waits {
                     // (What this round's walk carried: the book still waits, and if the rounds
@@ -1141,7 +1146,7 @@ impl<E: HttpExchange> Run<'_, E> {
         // pass a spent room at a round's top gets, before the run reports on itself
         // (#1270 review).)
         if room.spent() && !reconciled {
-            self.reconcile_books(request.account, out, &waiting, room, request.contact_held.as_deref(), request.rotate_step, &mut last_seen).await?;
+            self.reconcile_books(request.account, out, &waiting, room, request.contact_held.as_deref(), &mut last_seen).await?;
         } else {
             // (A book the rounds gave up on without a listing pass — its remaining contact outgrew
             // even the whole room, while the room's bytes still stood above the smallest a contact
@@ -1153,7 +1158,7 @@ impl<E: HttpExchange> Run<'_, E> {
             for picked in waiting.iter() {
                 let walked = std::collections::HashSet::new();
                 let seen = last_seen.get(&picked.id).unwrap_or(&walked);
-                self.confirm_left_out(out, &picked.id, seen, room, request.contact_held.as_deref(), request.rotate_step).await?;
+                self.confirm_left_out(out, &picked.id, seen, room, request.contact_held.as_deref()).await?;
             }
         }
         // (A picked book the run couldn't finish shows only part of itself, and the owner must
@@ -1194,7 +1199,6 @@ impl<E: HttpExchange> Run<'_, E> {
         waiting: &[PublicFolder],
         room: &mut ContactsRoom,
         contact_held: Option<&[mailcraft_model::sync::BookHeld]>,
-        step: u64,
         last_seen: &mut std::collections::HashMap<String, std::collections::HashSet<String>>,
     ) -> Result<(), Asked> {
         for picked in waiting {
@@ -1203,8 +1207,12 @@ impl<E: HttpExchange> Run<'_, E> {
             // (What the mailbox cache holds in this book: candidates for the by-id
             // confirmation even when this run's download of the book is empty
             // (#1270 review round 34).)
-            let held_ids: Vec<String> =
-                contact_held.and_then(|books| books.iter().find(|b| b.book == picked.id && b.public)).map(|b| b.ids.clone()).unwrap_or_default();
+            let held_book = contact_held.and_then(|books| books.iter().find(|b| b.book == picked.id && b.public));
+            let held_ids: Vec<String> = held_book.map(|b| b.ids.clone()).unwrap_or_default();
+            // (The book's own cursor steps with every read of this book alone: other runs —
+            // the days on screen, the other accounts' books — can't pin the window over a
+            // standing prefix, only this book's reads move it on (#1270 review round 37).)
+            let step = held_book.map_or(0, |b| b.cursor);
             if !out.contacts.iter().any(book) || (!out.contacts.iter().any(|d| book(d) && !d.contacts.is_empty()) && held_ids.is_empty()) {
                 continue;
             }
@@ -1283,11 +1291,6 @@ impl<E: HttpExchange> Run<'_, E> {
                             // refresh's budget while a deletion behind it waits unseen
                             // (#1270 review round 35).)
                             let asked = rotate_window(&candidates, step);
-                            // (Known now, whatever the answers say one by one: the final
-                            // confirmation loop asks this book from this same knowledge and must
-                            // not spend a second window on the ids this pass just put to the
-                            // server (#1270 review round 36).)
-                            last_seen.entry(picked.id.clone()).or_default().extend(asked.iter().map(|(id, _)| id.clone()));
                             let mut confirm_gone: Vec<String> = Vec::new();
                             let mut confirm_stood: Vec<String> = Vec::new();
                             // (Presence and absence only: an oversized live copy would else cut
@@ -1308,6 +1311,16 @@ impl<E: HttpExchange> Run<'_, E> {
                                     &mut Vec::new(),
                                 )
                                 .await;
+                            // (Known to the final confirmation now where an answer settled an id:
+                            // that pass asks this book from this knowledge and must not spend a
+                            // second window on ids the server just answered. What stayed
+                            // unsettled — an ambiguous negative whose lookup of its own the
+                            // allowance couldn't afford — is no answer at all, and the final pass
+                            // asks it as the candidate it still is (#1270 review rounds 36–37).)
+                            let settled = last_seen.entry(picked.id.clone()).or_default();
+                            for id in confirm_stood.iter().chain(confirm_gone.iter()) {
+                                settled.insert(id.clone());
+                            }
                             // (The confirmations the rows already gave cross the stop and the
                             // plain failure too, as everywhere else: a stopped pass that kept
                             // them in a buffer nobody reads left the engine removing nothing
@@ -1365,12 +1378,13 @@ impl<E: HttpExchange> Run<'_, E> {
     /// fetched earlier) and lose what the server answered with a body; the book stays not whole,
     /// so its listing still removes nothing. A stop carries the confirmations into the book
     /// before going up (#1270 review round 34).
-    /// More candidates than one run confirms: the asked window slides by its own width with
-    /// `step`, this session's directory-read number, so a long prefix of contacts that all
-    /// stand doesn't spend every refresh's budget over and over while the deleted one behind it
-    /// waits unseen — the next refresh reaches the candidates behind this window (#1270 review
-    /// rounds 35–36). Candidates outside the window stay unverified: the book isn't whole and
-    /// nothing outside the answers is taken for gone.
+    /// More candidates than one run confirms: the asked window slides by the confirmation
+    /// budget with `step`, this book's own cursor, so a long prefix of contacts that all stand
+    /// — or that each need a lookup of their own the run's allowance can't reach — doesn't spend
+    /// every refresh's budget from the window's head while the deleted one behind it waits
+    /// unseen: the book's own reads walk the head along the candidates (#1270 review rounds
+    /// 35–37). Candidates outside the window stay unverified: the book isn't whole and nothing
+    /// outside the answers is taken for gone.
     #[allow(clippy::too_many_arguments)]
     async fn confirm_left_out(
         &mut self,
@@ -1379,16 +1393,16 @@ impl<E: HttpExchange> Run<'_, E> {
         walked: &std::collections::HashSet<String>,
         room: &mut ContactsRoom,
         contact_held: Option<&[mailcraft_model::sync::BookHeld]>,
-        step: u64,
     ) -> Result<(), Asked> {
         let Some(held) = out.contacts.iter_mut().find(|d| d.folder.as_ref().is_some_and(|f| f.owner == FolderOwner::Public && f.id == picked_id))
         else {
             return Ok(());
         };
-        let candidates: Vec<(String, String)> = contact_held
+        let held_book = contact_held
             // (Only the public book of this name: an ordinary folder can carry the same remote
             // id, and its cached contacts answer to its own read (#1270 review round 35).)
-            .and_then(|books| books.iter().find(|b| b.book == picked_id && b.public))
+            .and_then(|books| books.iter().find(|b| b.book == picked_id && b.public));
+        let candidates: Vec<(String, String)> = held_book
             .map(|b| b.ids.clone())
             .unwrap_or_default()
             .into_iter()
@@ -1402,6 +1416,10 @@ impl<E: HttpExchange> Run<'_, E> {
         // book, and a lookup sent over the route a previous book left behind can answer
         // "no such item" for contacts that stand on this book's mailbox (#1270 review round 36).)
         self.route = self.routes.get(picked_id).cloned();
+        // (The book's own cursor steps with every read of this book alone, so other runs
+        // between two of its own can't pin the window over a standing prefix (#1270 review
+        // round 37).)
+        let step = held_book.map_or(0, |b| b.cursor);
         let asked = rotate_window(&candidates, step);
         let mut confirm_gone: Vec<String> = Vec::new();
         let mut confirm_stood: Vec<String> = Vec::new();

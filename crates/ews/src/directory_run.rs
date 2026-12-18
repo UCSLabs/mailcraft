@@ -2530,6 +2530,18 @@ impl<E: HttpExchange> Run<'_, E> {
         // (The same for this read's answers: what came back is the server's word, whatever the
         // rest of the read makes of it (#1270 review).)
         answered_out.extend(answered.iter().cloned());
+        // (And the view's word about a series the listing's read already answered for stands is
+        // later than that listing: an id this read retired as a kind the stretch doesn't want
+        // leaves the answered set, so a stop in a later batch retires it — the caller's stop
+        // handler clears the older removal and applies this one — just as a view that finished
+        // whole settles the kind change on its own. A view that answered the id as an item the
+        // stretch wants keeps its newer word: existence still cancels an older retirement
+        // (#1270 review round 37).)
+        for id in said_gone.iter() {
+            if !answered.iter().any(|found| found == id) {
+                answered_out.retain(|found| found != id);
+            }
+        }
         let (mut events, all_read, _) = view_read?;
         // (An item that couldn't be read whole is not here: the list isn't whole, so nothing
         // missing from it is taken for gone.)
@@ -2718,6 +2730,19 @@ impl<E: HttpExchange> Run<'_, E> {
                             && wanted(event)
                         {
                             answered.push(id.clone());
+                        }
+                        // (And the kind word `took` takes from a matched row, recorded at the
+                        // same moment: a series the batch already answers as something the
+                        // stretch doesn't want has lost its series word, and a stop behind it —
+                        // a 401 on the next row's lookup of its own — must not leave the cached
+                        // recurrence standing because `took` never ran (#1270 review round 37).)
+                        if expected.iter().any(|k| k == id)
+                            && let directory::Got::Item(event) = item
+                            && !wanted(event)
+                            && event.kind != RemoteEventKind::SeriesMaster
+                            && !said_gone.iter().any(|said| said == id)
+                        {
+                            said_gone.push(id.clone());
                         }
                     }
                     // (An answer settles nothing it can't pair: no row it failed, and no

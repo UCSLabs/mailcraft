@@ -2410,7 +2410,12 @@ fn a_continuation_listing_of_several_pages_without_a_first_listing_is_not_whole(
             email: "ada@example.org".into(),
             contacts: true,
             contact_held: held.map(|ids| {
-                vec![mailcraft_model::sync::BookHeld { book: String::new(), public: false, ids: ids.iter().map(|id| (*id).to_owned()).collect() }]
+                vec![mailcraft_model::sync::BookHeld {
+                    book: String::new(),
+                    public: false,
+                    ids: ids.iter().map(|id| (*id).to_owned()).collect(),
+                    cursor: 0,
+                }]
             }),
             ..Default::default()
         };
@@ -2493,6 +2498,7 @@ fn a_single_page_continuation_confirms_the_contact_its_listing_left_out() {
                 book: String::new(),
                 public: false,
                 ids: held.iter().map(|id| id.to_string()).collect(),
+                cursor: 0,
             }]),
             ..Default::default()
         };
@@ -2730,7 +2736,7 @@ fn a_fetched_contact_the_second_listing_steps_over_goes_with_the_room_it_used() 
         account: 1,
         email: "ada@example.org".into(),
         contacts: true,
-        contact_held: Some(vec![mailcraft_model::sync::BookHeld { book: String::new(), public: false, ids: vec!["c-9".to_owned()] }]),
+        contact_held: Some(vec![mailcraft_model::sync::BookHeld { book: String::new(), public: false, ids: vec!["c-9".to_owned()], cursor: 0 }]),
         ..Default::default()
     };
     let mut out = mailcraft_model::sync::EwsDirectoryResult::default();
@@ -3005,7 +3011,7 @@ fn more_deletions_than_one_run_confirms_go_forward_one_bounded_batch_at_a_time()
         account: 1,
         email: "ada@example.org".into(),
         contacts: true,
-        contact_held: Some(vec![mailcraft_model::sync::BookHeld { book: String::new(), public: false, ids: held.clone() }]),
+        contact_held: Some(vec![mailcraft_model::sync::BookHeld { book: String::new(), public: false, ids: held.clone(), cursor: 0 }]),
         ..Default::default()
     };
     // (The first pass: a book listed over two pages, whole at its seam.)
@@ -3114,7 +3120,12 @@ fn a_continuation_confirms_the_contact_the_run_itself_just_made() {
             account: 1,
             email: "ada@example.org".into(),
             contacts: true,
-            contact_held: Some(vec![mailcraft_model::sync::BookHeld { book: String::new(), public: false, ids: vec!["c-1".into(), "c-2".into()] }]),
+            contact_held: Some(vec![mailcraft_model::sync::BookHeld {
+                book: String::new(),
+                public: false,
+                ids: vec!["c-1".into(), "c-2".into()],
+                cursor: 0,
+            }]),
             ..Default::default()
         };
         let mut out = mailcraft_model::sync::EwsDirectoryResult::default();
@@ -3249,7 +3260,12 @@ fn a_first_pass_asks_about_the_contact_the_run_itself_just_made() {
                 ..Default::default()
             }],
         }),
-        contact_held: Some(vec![mailcraft_model::sync::BookHeld { book: String::new(), public: false, ids: vec!["c-1".into(), "c-2".into()] }]),
+        contact_held: Some(vec![mailcraft_model::sync::BookHeld {
+            book: String::new(),
+            public: false,
+            ids: vec!["c-1".into(), "c-2".into()],
+            cursor: 0,
+        }]),
         ..Default::default()
     };
     let cancel = std::sync::atomic::AtomicBool::new(false);
@@ -4075,7 +4091,7 @@ fn a_confirmation_that_refused_a_left_out_contact_cancels_its_gone_word() {
         account: 1,
         email: "ada@example.org".into(),
         contacts: true,
-        contact_held: Some(vec![mailcraft_model::sync::BookHeld { book: String::new(), public: false, ids: vec!["c-8".to_owned()] }]),
+        contact_held: Some(vec![mailcraft_model::sync::BookHeld { book: String::new(), public: false, ids: vec!["c-8".to_owned()], cursor: 0 }]),
         ..Default::default()
     };
     let mut out = mailcraft_model::sync::EwsDirectoryResult::default();
@@ -4204,7 +4220,7 @@ fn a_stop_in_the_confirmation_publishes_the_book_it_already_read() {
         email: "ada@example.org".into(),
         url: "http://127.0.0.1/EWS/Exchange.asmx".into(),
         contacts: true,
-        contact_held: Some(vec![mailcraft_model::sync::BookHeld { book: String::new(), public: false, ids: vec!["c-8".to_owned()] }]),
+        contact_held: Some(vec![mailcraft_model::sync::BookHeld { book: String::new(), public: false, ids: vec!["c-8".to_owned()], cursor: 0 }]),
         ..Default::default()
     };
     let cancel = std::sync::atomic::AtomicBool::new(false);
@@ -4450,7 +4466,7 @@ fn a_stopped_continuation_confirmation_replaces_the_copy_it_kept() {
         mailcraft_model::sync::EwsDirectoryRequest { account: 1, email: "ada@example.org".into(), contacts: true, ..Default::default() };
     let mut held_ids = vec!["c-1".to_owned()];
     held_ids.extend((1..=25).map(|n| format!("c-z{n}")));
-    request.contact_held = Some(vec![mailcraft_model::sync::BookHeld { book: String::new(), ids: held_ids, public: false }]);
+    request.contact_held = Some(vec![mailcraft_model::sync::BookHeld { book: String::new(), ids: held_ids, public: false, cursor: 0 }]);
     let mut out = mailcraft_model::sync::EwsDirectoryResult::default();
     out.contacts.push(mailcraft_model::remote::ContactsDownload {
         account: 1,
@@ -4548,6 +4564,59 @@ fn a_kind_flip_is_carried_over_a_stop_in_the_row_by_row_asks() {
     ));
     assert!(matches!(stop, Some(Err(Asked::Stop(Stop::Auth)))), "the second row's ask meets 401");
     assert_eq!(said_gone, ["s-flip".to_owned()], "the kind flip the batch never reached rides the stop: {said_gone:?}");
+}
+
+/// A mixed batch: one row answers an expected series whole — as a kind the stretch doesn't
+/// want — while the next row fails and, asked about by name, is read again and meets a 401.
+/// The stop returns from inside the confirmation loop, before `took` ever sees the batch, so
+/// the answered row's kind flip must already stand in the `said_gone` sink the moment its row
+/// comes back (#1270 review round 37).
+#[test]
+fn a_kind_flip_the_batch_answered_is_carried_over_a_stop_in_the_same_batch() {
+    use crate::standin::response;
+
+    /// Answers 200 with its written-down answers and HTTP 401 after they run out.
+    struct Until401 {
+        answers: Mutex<std::collections::VecDeque<String>>,
+    }
+    impl crate::http::HttpExchange for Until401 {
+        fn exchange(
+            &self,
+            _request: &crate::http::HttpRequest,
+        ) -> impl Future<Output = Result<crate::http::HttpResponse, crate::http::TransportError>> {
+            let body = self.answers.lock().unwrap().pop_front();
+            ready(match body {
+                Some(body) => Ok(crate::http::HttpResponse::new(200, body.into_bytes())),
+                None => Ok(crate::http::HttpResponse::new(401, Vec::new())),
+            })
+        }
+    }
+
+    let single = r#"<m:GetItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Items><t:CalendarItem><t:ItemId Id="s-mix" ChangeKey="k"/><t:Start>2026-11-02T10:00:00Z</t:Start><t:End>2026-11-02T11:00:00Z</t:End><t:CalendarItemType>Single</t:CalendarItemType></t:CalendarItem></m:Items></m:GetItemResponseMessage>"#;
+    let failed = r#"<m:GetItemResponseMessage ResponseClass="Error"><m:ResponseCode>ErrorMailboxStoreUnavailable</m:ResponseCode><m:Items/></m:GetItemResponseMessage>"#;
+    let server = Until401 { answers: Mutex::new(std::collections::VecDeque::from([response("GetItem", &format!("{single}{failed}"))])) };
+    let client = calendar_client();
+    let mut run = directory_run(&client, &server);
+    let mut room = EventsRoom::keeping_back(0);
+    let (mut changed, mut answered, mut said_gone) = (Vec::new(), Vec::new(), Vec::new());
+    let ids = ["s-mix".to_owned(), "s-stop".to_owned()];
+    let by_name = ["s-stop".to_owned()];
+    let expected = ["s-mix".to_owned(), "s-stop".to_owned()];
+    // (The batch answers `s-mix` as a single where a series was expected and fails `s-stop`'s
+    // row; only the failed one is read again, and that ask meets the 401.)
+    let stop = crate::standin::block_on(run.read_whole(
+        &ids,
+        &mut room,
+        &by_name,
+        &expected,
+        &mut changed,
+        &|e| e.kind == RemoteEventKind::SeriesMaster,
+        &mut answered,
+        &mut said_gone,
+    ));
+    assert!(matches!(stop, Some(Err(Asked::Stop(Stop::Auth)))), "the by-name ask meets 401");
+    assert!(changed.is_empty(), "the stop returns before `took` ever sees the batch");
+    assert_eq!(said_gone, ["s-mix".to_owned()], "the kind flip the batch answered rides the stop: {said_gone:?}");
 }
 
 /// The confirmation asks presence and absence only: a live copy the room could hold is kept

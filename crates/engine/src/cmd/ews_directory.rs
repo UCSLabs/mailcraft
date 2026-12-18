@@ -270,6 +270,7 @@ pub fn ews_directory_request(
             .map(|f| mailcraft_model::sync::BookHeld {
                 book: f.remote.clone(),
                 public: f.owner == mailcraft_model::contact_sync::FolderOwner::Public,
+                cursor: f.confirm_cursor,
                 ids: {
                     let mut ids: Vec<String> = s
                         .mailbox
@@ -324,11 +325,6 @@ pub fn ews_directory_request(
         contact_changes,
         contact_held,
         read_at: s.now(),
-        // (Every directory read this session asks for gets the next number: the public books'
-        // by-id confirmation windows slide by their own width with it, so a deletion behind a
-        // live prefix comes into some window's view however the runs are spaced (#1270 review
-        // round 36).)
-        rotate_step: s.directory_seq.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
         background,
     })
 }
@@ -522,6 +518,18 @@ pub fn apply_ews_directory(s: &mut Session, result: &EwsDirectoryResult) -> CmdR
             // would make the folder and its contacts again (#1270 review).)
             if says_public(download) && !download.folder.as_ref().is_some_and(|f| book_picks.iter().any(|pick| pick == f.id.trim())) {
                 continue;
+            }
+            // (This book's confirmation cursor steps with this read alone: the by-id window
+            // slides one step per read of this book, so the days on screen and the other
+            // accounts' runs can't pin the window over a standing prefix — only a read of the
+            // book itself moves on (#1270 review round 37).)
+            if says_public(download)
+                && let Some(f) = download.folder.as_ref()
+                && let Some(folder) = s.mailbox.contact_folders.iter_mut().find(|cf| {
+                    cf.account == download.account && cf.owner == mailcraft_model::contact_sync::FolderOwner::Public && cf.remote == f.id.trim()
+                })
+            {
+                folder.confirm_cursor = folder.confirm_cursor.saturating_add(1);
             }
             contacts = contacts.saturating_add(download.contacts.len());
             if let Err(e) = super::remote::apply_contacts(s, download) {

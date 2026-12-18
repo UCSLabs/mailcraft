@@ -494,6 +494,70 @@ fn a_pending_delete_stays_held_until_the_server_answers() {
     assert!(ids_of("").contains(&"c-1".to_owned()), "the Delete the queue still holds stays held: {held:?}");
 }
 
+/// The by-id confirmation window slides with the book's own cursor: a read of a book steps
+/// that book's cursor alone. Reads of the calendar days and of another account's books run
+/// between two of its own must move nothing — a counter they all shared would let them pin the
+/// window over a standing prefix of cached contacts, and the deletion behind it would wait
+/// forever (#1270 review round 37).
+#[test]
+fn the_confirmation_cursor_walks_with_the_books_own_reads() {
+    use mailcraft_model::contact_sync::{ContactFolder, FolderOwner};
+    let (mut s, account) = session();
+    let book_pick = |n: usize| mailcraft_model::PublicFolder {
+        id: format!("pf-book-{n}"),
+        name: format!("Book {n}"),
+        kind: mailcraft_model::PublicFolderKind::Contacts,
+    };
+    s.mailbox.contact_folders.push(ContactFolder { id: 999, account, remote: "pf-book-0".into(), owner: FolderOwner::Public, ..Default::default() });
+    s.mailbox.contact_folders.push(ContactFolder { id: 998, account, remote: "pf-book-1".into(), owner: FolderOwner::Public, ..Default::default() });
+    s.mailbox.account_mut(account).unwrap().opened_public = vec![book_pick(0), book_pick(1)];
+    let cursor_of = |s: &Session, remote: &str| -> u64 {
+        s.mailbox.contact_folders.iter().find(|f| f.remote == remote).map(|f| f.confirm_cursor).unwrap_or(u64::MAX)
+    };
+    let cursor_in_request = |s: &Session, book: &str| -> u64 {
+        let request = ews_directory_request(s, account, None, None, Part::Whole, false).unwrap();
+        request
+            .contact_held
+            .expect("a contacts read carries the books' cursors")
+            .iter()
+            .find(|b| b.book == book)
+            .map(|b| b.cursor)
+            .unwrap_or(u64::MAX)
+    };
+    assert_eq!((cursor_in_request(&s, "pf-book-0"), cursor_in_request(&s, "pf-book-1")), (0, 0), "a book never read asks its first window");
+    // (A read of the first book alone.)
+    let one = RemoteContact { id: "c-p0".into(), display_name: "Grace H.".into(), ..Default::default() };
+    let list = ContactsDownload {
+        account,
+        email: ME.into(),
+        complete: true,
+        contacts: vec![one],
+        folder: Some(RemoteContactFolder { id: "pf-book-0".into(), name: "Book 0".into(), owner: FolderOwner::Public, ..Default::default() }),
+        ..Default::default()
+    };
+    apply_ews_directory(&mut s, &EwsDirectoryResult { account, email: ME.into(), url: URL.into(), contacts: vec![list], ..Default::default() })
+        .unwrap();
+    assert_eq!(cursor_of(&s, "pf-book-0"), 1, "the read book's own cursor steps");
+    assert_eq!(cursor_of(&s, "pf-book-1"), 0, "the book this read didn't bring waits with its own");
+    assert_eq!((cursor_in_request(&s, "pf-book-0"), cursor_in_request(&s, "pf-book-1")), (1, 0), "the next request carries each book's own");
+    // (A calendar-only read of the same account: days on screen move no book's window.)
+    apply_ews_directory(&mut s, &EwsDirectoryResult { account, email: ME.into(), url: URL.into(), ..Default::default() }).unwrap();
+    assert_eq!(cursor_of(&s, "pf-book-0"), 1, "a read without this book's contacts steps nothing");
+    // (The other book's read steps its own cursor, leaving the first where it stands.)
+    let two = RemoteContact { id: "c-p1".into(), display_name: "Ada L.".into(), ..Default::default() };
+    let list = ContactsDownload {
+        account,
+        email: ME.into(),
+        complete: true,
+        contacts: vec![two],
+        folder: Some(RemoteContactFolder { id: "pf-book-1".into(), name: "Book 1".into(), owner: FolderOwner::Public, ..Default::default() }),
+        ..Default::default()
+    };
+    apply_ews_directory(&mut s, &EwsDirectoryResult { account, email: ME.into(), url: URL.into(), contacts: vec![list], ..Default::default() })
+        .unwrap();
+    assert_eq!((cursor_of(&s, "pf-book-0"), cursor_of(&s, "pf-book-1")), (1, 1), "each book walks its own cursor, one step per own read");
+}
+
 /// Contacts come down through the directory the way a Microsoft account's do; a list that isn't
 /// whole removes nothing, and a whole one without a contact says the server hasn't it.
 #[test]

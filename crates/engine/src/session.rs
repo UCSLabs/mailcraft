@@ -1584,11 +1584,6 @@ pub struct Session {
     /// even after a switch to a mailbox whose account reads the same settings (#1270 review
     /// round 29). Never saved.
     pub(crate) browse_seq: u64,
-    /// Counts the directory reads this session asked for: the public books' by-id
-    /// confirmation windows slide by their own width with every read, so consecutive runs
-    /// step through a book's cached contacts whatever their spacing (#1270 review round 36).
-    /// Never saved.
-    pub(crate) directory_seq: std::sync::atomic::AtomicU64,
     pub(crate) history: Vec<Undo>,
     pub(crate) redo: Vec<Undo>,
     /// Counts every change to the steps to undo and redo ([`Session::undo_steps_moved`]).
@@ -1950,7 +1945,6 @@ impl Session {
             public_folders: Default::default(),
             public_aside: None,
             browse_seq: 0,
-            directory_seq: std::sync::atomic::AtomicU64::new(0),
             history: Vec::new(),
             redo: Vec::new(),
             steps_moved: 0,
