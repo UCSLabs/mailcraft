@@ -1,0 +1,234 @@
+// SPDX-FileCopyrightText: MailCraft contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+//! Hosted (`http:` / `https:`) images and icons in HTML signatures load in the composer body and
+//! in File › Signatures › Preview for every kind of account.
+
+use std::sync::{Arc, Mutex};
+
+use serde_json::json;
+
+use super::tests::{Window, app, window};
+use crate::MailApp;
+use crate::jmap_mail::JmapPictureJob;
+use crate::reading::preview_picture_stats;
+
+fn png(w: u32, h: u32) -> Vec<u8> {
+    let img = image::RgbaImage::from_pixel(w, h, image::Rgba([0x1f, 0x73, 0xb7, 0xff]));
+    let mut out = std::io::Cursor::new(Vec::new());
+    image::DynamicImage::ImageRgba8(img).write_to(&mut out, image::ImageFormat::Png).unwrap();
+    out.into_inner()
+}
+
+/// Add an account of `kind` (`imap`, `local`, `microsoft`, `exchange`, `jmap`) and return its id.
+fn add_account(a: &mut MailApp, email: &str, kind: &str, encrypted_bodies: bool) -> u64 {
+    let mut params = json!({"email": email, "kind": kind});
+    match kind {
+        "imap" => params["incoming"] = json!({"host": "imap.lumen.example"}),
+        "exchange" => params["ews"] = json!({"url": "https://ews.lumen.example/EWS/Exchange.asmx"}),
+        "jmap" => {
+            params["jmap"] = json!({"session": "https://jmap.lumen.example/.well-known/jmap"});
+        }
+        _ => {}
+    }
+    let id = a.execute("account.add", params).unwrap()["id"].as_u64().unwrap();
+    if encrypted_bodies {
+        a.session.mailbox.account_mut(id).unwrap().encrypted_bodies = true;
+    }
+    id
+}
+
+fn add_html_signature(a: &mut MailApp, name: &str, html: &str) {
+    a.execute("signature.set", json!({"name": name, "text": "x"})).unwrap();
+    a.execute("signature.html", json!({"name": name, "html": html})).unwrap();
+}
+
+/// Wire a synchronous fake host picture service (`Services::pictures`) and return the recorded URLs.
+fn hook_direct_pictures(a: &mut MailApp, bytes: Vec<u8>) -> Arc<Mutex<Vec<String>>> {
+    let asked = Arc::new(Mutex::new(Vec::new()));
+    let seen = Arc::clone(&asked);
+    a.services.pictures = Some(Box::new(move |url, _keep| {
+        seen.lock().unwrap().push(url);
+        let (tx, rx) = std::sync::mpsc::channel();
+        let _ = tx.send(Ok(bytes.clone()));
+        rx
+    }));
+    asked
+}
+
+/// Wire a synchronous fake encrypted-JMAP picture service (`Services::jmap_pictures`).
+fn hook_jmap_pictures(a: &mut MailApp, bytes: Vec<u8>) -> Arc<Mutex<Vec<JmapPictureJob>>> {
+    let asked = Arc::new(Mutex::new(Vec::new()));
+    let seen = Arc::clone(&asked);
+    a.services.jmap_pictures = Some(Box::new(move |job: JmapPictureJob| {
+        seen.lock().unwrap().push(job);
+        let (tx, rx) = std::sync::mpsc::channel();
+        let _ = tx.send(Ok(bytes.clone()));
+        rx
+    }));
+    asked
+}
+
+fn six_icon_signature_html(prefix: &str) -> String {
+    format!(
+        r#"<table>
+            <tr><td><img src="https://cdn.lumen.example/{prefix}/logo.png" alt="Logo" width="120" height="40"></td></tr>
+            <tr><td><b>Avery Quinn</b></td></tr>
+            <tr><td>
+                <a href="https://lumen.example"><img src="https://cdn.lumen.example/{prefix}/wa.png" alt="Chat" width="16" height="16"></a>
+                <img src="http://cdn.lumen.example/{prefix}/phone.png" alt="Phone" width="16" height="16">
+                <img src="https://cdn.lumen.example/{prefix}/mail.png" alt="Email" width="16" height="16">
+                <img src="https://cdn.lumen.example/{prefix}/web.png" alt="Website" width="16" height="16">
+                <img src="https://cdn.lumen.example/{prefix}/x.png" alt="Social" width="16" height="16">
+            </td></tr>
+        </table>"#
+    )
+}
+
+fn settle(h: &mut Window) {
+    // 6 images in batches of AT_A_TIME = 4 need a few frames plus one layout frame.
+    h.run_steps(10);
+}
+
+#[test]
+fn html_signature_remote_images_load_in_compose_for_every_account_kind() {
+    let mut a = app();
+    let direct_asked = hook_direct_pictures(&mut a, png(24, 24));
+    let jmap_asked = hook_jmap_pictures(&mut a, png(24, 24));
+
+    let accounts = [
+        ("imap@lumen.example", "imap", "imap"),
+        ("ms@lumen.example", "microsoft", "ms"),
+        ("ews@lumen.example", "exchange", "ews"),
+        ("local@lumen.example", "local", "loc"),
+        ("plain-jmap@lumen.example", "jmap", "pjmap"),
+    ];
+    let mut ids = Vec::new();
+    for (email, kind, tag) in accounts {
+        let id = add_account(&mut a, email, kind, false);
+        let sig_name = format!("Sig-{tag}");
+        add_html_signature(&mut a, &sig_name, &six_icon_signature_html(tag));
+        a.execute("signature.defaults", json!({"account": id, "new": sig_name})).unwrap();
+        ids.push((id, tag));
+    }
+
+    let first = ids[0].0;
+    a.execute("mail.new", json!({"account": first, "body": "Hello"})).unwrap();
+    a.execute("compose.formatHtml", json!({})).unwrap();
+    let mut h = window(a);
+
+    for (id, tag) in &ids {
+        h.state_mut().execute("compose.set", json!({"account": id})).unwrap();
+        settle(&mut h);
+        assert_eq!(preview_picture_stats(&h.ctx), Some((true, 6, 0)), "account {tag}");
+    }
+    assert!(jmap_asked.lock().unwrap().is_empty(), "non-encrypted accounts use direct picture service");
+    let urls = direct_asked.lock().unwrap();
+    for (_, tag) in &ids {
+        assert!(urls.iter().any(|u| u.contains(&format!("/{tag}/logo.png"))), "missing {tag} logo: {urls:?}");
+        assert!(urls.iter().any(|u| u.starts_with(&format!("http://cdn.lumen.example/{tag}/phone.png"))), "missing {tag} http icon: {urls:?}");
+    }
+}
+
+#[test]
+fn image_only_html_signature_loads_without_text() {
+    let mut a = app();
+    let asked = hook_direct_pictures(&mut a, png(120, 40));
+    add_html_signature(&mut a, "Banner", r#"<img src="https://cdn.lumen.example/banner.png" width="120" height="40">"#);
+    a.execute("signature.defaults", json!({"new": "Banner"})).unwrap();
+    a.execute("mail.new", json!({"body": "Hello"})).unwrap();
+    a.execute("compose.formatHtml", json!({})).unwrap();
+    let mut h = window(a);
+    settle(&mut h);
+    assert_eq!(preview_picture_stats(&h.ctx), Some((true, 1, 0)));
+    assert_eq!(asked.lock().unwrap().as_slice(), ["https://cdn.lumen.example/banner.png"]);
+}
+
+#[test]
+fn html_signature_remote_images_load_in_pop_out_compose_window() {
+    let mut a = app();
+    let asked = hook_direct_pictures(&mut a, png(24, 24));
+    let imap = add_account(&mut a, "popout@lumen.example", "imap", false);
+    add_html_signature(&mut a, "Lumen", &six_icon_signature_html("pop"));
+    a.execute("signature.defaults", json!({"account": imap, "new": "Lumen"})).unwrap();
+    let compose = a.execute("mail.new", json!({"account": imap, "body": "Best regards,"})).unwrap()["compose"].as_u64().unwrap();
+    a.execute("compose.formatHtml", json!({})).unwrap();
+    a.execute("compose.popOut", json!({"compose": compose})).unwrap();
+    let mut h = window(a);
+    settle(&mut h);
+    assert_eq!(preview_picture_stats(&h.ctx), Some((true, 6, 0)));
+    assert_eq!(asked.lock().unwrap().len(), 6);
+}
+
+#[test]
+fn encrypted_jmap_account_signature_routes_through_server_proxy() {
+    let mut a = app();
+    let direct_asked = hook_direct_pictures(&mut a, png(24, 24));
+    let jmap_asked = hook_jmap_pictures(&mut a, png(24, 24));
+
+    let encrypted = add_account(&mut a, "sealed@lumen.example", "jmap", true);
+    let imap = add_account(&mut a, "open@lumen.example", "imap", false);
+    let html = r#"<p>Encrypted team<br><img src="https://cdn.lumen.example/sealed-logo.png" alt="Logo" width="80" height="30"></p>"#;
+    add_html_signature(&mut a, "Corp", html);
+    a.execute("signature.defaults", json!({"account": encrypted, "new": "Corp"})).unwrap();
+    a.execute("signature.defaults", json!({"account": imap, "new": "Corp"})).unwrap();
+
+    // Even when Services::pictures is absent (as on the web build), an encrypted JMAP account loads its signature.
+    a.execute("mail.new", json!({"account": encrypted, "body": "Hi"})).unwrap();
+    a.execute("compose.formatHtml", json!({})).unwrap();
+    a.services.pictures = None;
+    let mut h = window(a);
+    settle(&mut h);
+
+    assert_eq!(preview_picture_stats(&h.ctx), Some((true, 1, 0)));
+    assert!(direct_asked.lock().unwrap().is_empty());
+    let jmap_jobs = jmap_asked.lock().unwrap();
+    assert_eq!(jmap_jobs.len(), 1);
+    assert_eq!(jmap_jobs[0].email, "sealed@lumen.example");
+    assert_eq!(jmap_jobs[0].url, "https://cdn.lumen.example/sealed-logo.png");
+    drop(jmap_jobs);
+
+    // Switching to an IMAP account with no direct downloader falls back to unavailable placeholders cleanly.
+    h.state_mut().execute("compose.set", json!({"account": imap})).unwrap();
+    settle(&mut h);
+    assert_eq!(preview_picture_stats(&h.ctx), Some((true, 0, 1)));
+    assert_eq!(jmap_asked.lock().unwrap().len(), 1);
+}
+
+#[test]
+fn html_signature_preview_in_settings_loads_remote_images() {
+    let mut a = app();
+    let asked = hook_direct_pictures(&mut a, png(24, 24));
+    let html = r#"<p>Setting preview <img src="https://cdn.lumen.example/settings-logo.png" alt="Logo" width="40" height="40"></p>"#;
+    add_html_signature(&mut a, "SettingsSig", html);
+    a.execute("signature.open", json!({"name": "SettingsSig"})).unwrap();
+    a.execute("ui.backstage", json!({"value": true, "page": "signatures"})).unwrap();
+
+    let mut h = window(a);
+    // Dismiss sample reminders that might overlap if present, then let remote download complete.
+    let _ = h.state_mut().execute("ui.dismissReminder", json!({"all": true}));
+    settle(&mut h);
+    assert_eq!(preview_picture_stats(&h.ctx), Some((true, 1, 0)));
+    assert_eq!(asked.lock().unwrap().as_slice(), ["https://cdn.lumen.example/settings-logo.png"]);
+}
+
+#[test]
+fn offline_defers_signature_remote_images_until_online() {
+    let mut a = app();
+    let asked = hook_direct_pictures(&mut a, png(24, 24));
+    let html = r#"<p>Sig <img src="https://cdn.lumen.example/offline-logo.png" alt="Logo" width="40" height="40"></p>"#;
+    add_html_signature(&mut a, "OfflineSig", html);
+    a.execute("signature.defaults", json!({"new": "OfflineSig"})).unwrap();
+    a.execute("sync.offline", json!({"value": true})).unwrap();
+    a.execute("mail.new", json!({"body": "Hello"})).unwrap();
+    a.execute("compose.formatHtml", json!({})).unwrap();
+
+    let mut h = window(a);
+    settle(&mut h);
+    assert!(asked.lock().unwrap().is_empty(), "must not fetch while offline");
+    assert_eq!(preview_picture_stats(&h.ctx), Some((true, 0, 1)));
+
+    h.state_mut().execute("sync.offline", json!({"value": false})).unwrap();
+    settle(&mut h);
+    assert_eq!(preview_picture_stats(&h.ctx), Some((true, 1, 0)));
+    assert_eq!(asked.lock().unwrap().as_slice(), ["https://cdn.lumen.example/offline-logo.png"]);
+}

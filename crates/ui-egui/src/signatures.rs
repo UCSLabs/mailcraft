@@ -595,6 +595,25 @@ pub(crate) fn message_of(
     }
 }
 
+/// Which account's picture transport to use when previewing `sig_name`: first an account that
+/// assigns that signature and whose transport is available here, else the default or any usable
+/// account, else `0` (the direct downloader when present).
+fn preview_account(app: &MailApp, sig_name: &str) -> mailcraft_model::Id {
+    let mb = &app.session.mailbox;
+    let uses = |a: &mailcraft_model::Account| a.signature.eq_ignore_ascii_case(sig_name) || a.reply_signature().eq_ignore_ascii_case(sig_name);
+    let usable = |a: &mailcraft_model::Account| {
+        if a.encrypted_bodies { app.services.jmap_pictures.is_some() } else { app.services.pictures.is_some() }
+    };
+    mb.accounts
+        .iter()
+        .filter(|a| !a.is_archive())
+        .find(|a| uses(a) && usable(a))
+        .or_else(|| mb.default_account().filter(|a| usable(a)))
+        .or_else(|| mb.accounts.iter().filter(|a| !a.is_archive()).find(|a| usable(a)))
+        .map(|a| a.id)
+        .unwrap_or(0)
+}
+
 /// A sample reply in which the signature is shown as recipients see it, and its plain-text form.
 /// It follows the window's light or dark.
 fn preview(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
@@ -611,9 +630,11 @@ fn preview(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
             }
         }
     }
+    let account = preview_account(app, &sig.name);
     let ctx = ui.ctx().clone();
     let key = egui::Id::unique("mailcraft-signature-preview");
     let stamp = (
+        account,
         mailcraft_model::signature::text_hash(sig.body()),
         format!("{:?}", sig.layout),
         sig.pictures().iter().map(|p| (p.id, p.width, p.alt.clone(), p.data.clone())).collect::<Vec<_>>(),
@@ -635,6 +656,7 @@ fn preview(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
                 Some(html) => html_message(html),
                 None => message_of(mailcraft_engine::mime::rich::signature_html(&sig, &cid), sig.pictures(), cid),
             };
+            message.account = account;
             if let Some(html) = &mut message.body.html {
                 *html = format!("<p>{}</p>\r\n{html}", tl!("Thanks, Thursday at ten works for me. I'll bring the drawings."));
             }
@@ -648,7 +670,7 @@ fn preview(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
         egui::Frame::NONE.fill(t.surface).stroke(egui::Stroke::new(1.0, t.border)).inner_margin(10.0).show(ui, |ui| {
             // Its own scrolling area, so that what it senses (selecting its text) stays inside it.
             egui::ScrollArea::vertical().id_salt("signature_preview").max_height(320.0).auto_shrink([false, true]).show(ui, |ui| {
-                crate::reading::show_plain_view(app, ui, &message, crate::reading::Place::Preview);
+                crate::reading::show_signature_view(app, ui, &message, crate::reading::Place::Preview);
             });
         });
         ui.label(egui::RichText::new(tl!("In a plain-text message")).font(regular(11.5)).color(t.text_dim));

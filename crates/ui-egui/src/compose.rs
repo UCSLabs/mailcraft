@@ -27,6 +27,8 @@ mod picture_tests;
 #[cfg(test)]
 mod several_tests;
 #[cfg(test)]
+mod signature_pictures_tests;
+#[cfg(test)]
 mod signature_room_tests;
 #[cfg(test)]
 mod tests;
@@ -725,12 +727,15 @@ fn header_fields(app: &mut MailApp, ui: &mut Ui, c: &Shown, focus_to: bool) {
 }
 
 /// An HTML signature as it goes out, under the owner's text in place of its simpler copy
-/// ([`editor::html_signature`]): read-only, its pictures on the web not fetched, with a way to
-/// edit it as text instead, and back while that copy is unedited.
+/// ([`editor::html_signature`]): read-only, its pictures on the web downloaded for the account it
+/// is sent from, with a way to edit it as text instead, and back while that copy is unedited.
 fn signature(app: &mut MailApp, ui: &mut Ui) {
     let ctx = ui.ctx().clone();
     let Some(html) = editor::unedited_html_signature(app).map(str::to_string) else { return };
-    let parts = app.session.compose.as_ref().and_then(|c| c.signature.as_ref()).map(|s| s.parts.clone()).unwrap_or_default();
+    let (account, parts) = match app.session.compose.as_ref() {
+        Some(c) => (c.account, c.signature.as_ref().map(|s| s.parts.clone()).unwrap_or_default()),
+        None => (0, Vec::new()),
+    };
     if editor::html_signature(app).is_none() {
         let back = ui
             .link(tl!("Show signature as it is sent"))
@@ -748,13 +753,15 @@ fn signature(app: &mut MailApp, ui: &mut Ui) {
     const KEPT: usize = 4;
     let key = egui::Id::unique("mailcraft-compose-signature");
     let part_ids: Vec<_> = parts.iter().map(|p| (&p.content_id, std::sync::Arc::as_ptr(&p.data))).collect();
-    let this = egui::Id::unique((&html, part_ids));
+    let this = egui::Id::unique((account, &html, part_ids));
     let known = ctx.data(|d| d.get_temp::<Kept>(key)).unwrap_or_default();
     let message = match known.iter().find(|(of, _)| *of == this) {
         Some((_, m)) => m.clone(),
         None => {
             // As it is sent: cleaned.
-            let m = std::sync::Arc::new(crate::signatures::html_message_with_parts(&html, &parts));
+            let mut m = crate::signatures::html_message_with_parts(&html, &parts);
+            m.account = account;
+            let m = std::sync::Arc::new(m);
             let mut known = known;
             if known.len() >= KEPT.max(app.windows.len().saturating_add(2)) {
                 known.remove(0);
@@ -769,7 +776,7 @@ fn signature(app: &mut MailApp, ui: &mut Ui) {
     let below = Rect::everything_below(top);
     ui.scope(|ui| {
         ui.set_clip_rect(ui.clip_rect().intersect(below));
-        crate::reading::show_plain_view(app, ui, &message, crate::reading::Place::Preview);
+        crate::reading::show_signature_view(app, ui, &message, crate::reading::Place::Preview);
     });
     let shown = Rect::from_min_max(pos2(ui.min_rect().min.x, top), pos2(ui.min_rect().max.x, ui.cursor().min.y));
     app.hit.add("composeSignature", 0, shown);

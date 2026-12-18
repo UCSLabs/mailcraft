@@ -101,9 +101,18 @@ fn mark(m: &Message) -> Mark {
     (m.id, m.date, hasher.finish())
 }
 
+/// Whose download queue and per-message/signature limits a request belongs to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Target {
+    /// A message kept in the mailbox (`Message::id`).
+    Message(Id),
+    /// The owner's HTML signature preview, fetched through `account` (or `0` when none fits).
+    Signature(Id),
+}
+
 /// A picture the host is downloading.
 struct Flight {
-    message: Id,
+    target: Target,
     url: Arc<str>,
     answer: Answer,
     /// When it was asked for (milliseconds).
@@ -177,7 +186,7 @@ pub struct RemotePictures {
     /// Addresses that messages on screen are waiting for. Gathered while they are laid out and
     /// taken up at the next frame: what is no longer on screen is no longer asked for. With
     /// whether it was an opened Encrypted message's (#2413).
-    waiting: Vec<(Id, Arc<str>, bool)>,
+    waiting: Vec<(Target, Arc<str>, bool)>,
     flying: Vec<Flight>,
     /// Pictures on their way from an account's server that are no longer wanted, and since when: still listened
     /// to for what the server says of the account.
@@ -187,7 +196,7 @@ pub struct RemotePictures {
     /// The accounts whose server let the session be read and then refused a picture ([`NoPicture::Denied`]): the
     /// secret it went with, and whether a Send/Receive with that one has started since.
     denied: HashMap<Asked, (String, bool)>,
-    spent: VecDeque<(Id, Spent)>,
+    spent: VecDeque<(Target, Spent)>,
     /// The frame arrivals were last looked for in.
     ticked: Option<u64>,
     /// Messages whose failed pictures the owner wants tried again: seen to when they are next
@@ -249,12 +258,12 @@ impl RemotePictures {
         self.waiting.len()
     }
 
-    fn spent(&self, message: Id) -> Spent {
-        self.spent.iter().find(|(id, _)| *id == message).map(|(_, spent)| *spent).unwrap_or_default()
+    fn spent(&self, target: Target) -> Spent {
+        self.spent.iter().find(|(id, _)| *id == target).map(|(_, spent)| *spent).unwrap_or_default()
     }
 
-    fn spend(&mut self, message: Id, asked: usize, bytes: usize) {
-        match self.spent.iter_mut().find(|(id, _)| *id == message) {
+    fn spend(&mut self, target: Target, asked: usize, bytes: usize) {
+        match self.spent.iter_mut().find(|(id, _)| *id == target) {
             Some((_, spent)) => {
                 spent.asked = spent.asked.saturating_add(asked);
                 spent.bytes = spent.bytes.saturating_add(bytes);
@@ -263,14 +272,14 @@ impl RemotePictures {
                 if self.spent.len() >= MAX_SPENT {
                     self.spent.pop_front();
                 }
-                self.spent.push_back((message, Spent { asked, bytes }));
+                self.spent.push_back((target, Spent { asked, bytes }));
             }
         }
     }
 
-    /// Give `message` back what `asked` of its pictures cost: they are to be asked for again.
-    fn refund(&mut self, message: Id, asked: usize) {
-        if let Some((_, spent)) = self.spent.iter_mut().find(|(id, _)| *id == message) {
+    /// Give `target` back what `asked` of its pictures cost: they are to be asked for again.
+    fn refund(&mut self, target: Target, asked: usize) {
+        if let Some((_, spent)) = self.spent.iter_mut().find(|(id, _)| *id == target) {
             spent.asked = spent.asked.saturating_sub(asked);
         }
     }
@@ -355,27 +364,36 @@ fn contact_unvouched(app: &MailApp, m: &Message) -> bool {
     !in_junk(app, m) && !app.ui.download_pictures && contact_sender(app, m) && !vouched(app.session.mailbox.account(m.account), m)
 }
 
-/// The account `m` is in now, when its server stores every message encrypted: that server is asked for
-/// the message's pictures, and nobody else (#1524). The account's own flag says so, kept in the mailbox
-/// from the server's last word. Not the message's (`parts_sealed`): that one goes along to an account
-/// that has no such server, and a message brought into this one hasn't got it.
-fn by_server<'a>(app: &'a MailApp, m: &Message) -> Option<&'a Account> {
-    app.session.mailbox.account(m.account).filter(|a| a.encrypted_bodies)
+/// The account `account`, when its server stores every message encrypted: that server is asked
+/// for the account's pictures, and nobody else (#1524). The account's own flag says so, kept in
+/// the mailbox from the server's last word. Not a message's (`parts_sealed`): that one goes along
+/// to an account that has no such server, and a message brought into this one hasn't got it.
+fn by_server_account(app: &MailApp, account: Id) -> Option<&Account> {
+    app.session.mailbox.account(account).filter(|a| a.encrypted_bodies)
+}
+
+/// Whether this build can download pictures for `account` at all.
+fn available_account(app: &MailApp, account: Id) -> bool {
+    if by_server_account(app, account).is_some() { app.services.jmap_pictures.is_some() } else { app.services.pictures.is_some() }
 }
 
 /// Whether this build can download the pictures of `m` at all.
 pub fn available(app: &MailApp, m: &Message) -> bool {
-    if by_server(app, m).is_some() { app.services.jmap_pictures.is_some() } else { app.services.pictures.is_some() }
+    available_account(app, m.account)
 }
 
-/// Ask the host for the picture at `url` of `message`, by the way its account has: the one place an
-/// address goes out from. A server that turned the account's credential down is sent nothing more until the owner
-/// gives another (a message with many pictures would be as many failed sign-ins, and lock the account), nor is one
-/// that asked to be left alone until that is over, nor one that refused the picture itself until a Send/Receive went
-/// well: the host only looks for what it kept.
-fn ask(app: &MailApp, message: Id, url: String, keep: bool, now: f64) -> Option<Answer> {
-    let m = app.session.mailbox.messages.get(&message)?;
-    let Some(account) = by_server(app, m) else { return Some(Answer::Direct(app.services.pictures.as_ref()?(url, keep))) };
+/// Ask the host for the picture at `url` on behalf of `target`, by the way its account has: the
+/// one place an address goes out from. A server that turned the account's credential down is sent
+/// nothing more until the owner gives another (a message with many pictures would be as many failed
+/// sign-ins, and lock the account), nor is one that asked to be left alone until that is over,
+/// nor one that refused the picture itself until a Send/Receive went well: the host only looks for
+/// what it kept.
+fn ask(app: &MailApp, target: Target, url: String, keep: bool, now: f64) -> Option<Answer> {
+    let account = match target {
+        Target::Message(id) => app.session.mailbox.messages.get(&id)?.account,
+        Target::Signature(account) => account,
+    };
+    let Some(account) = by_server_account(app, account) else { return Some(Answer::Direct(app.services.pictures.as_ref()?(url, keep))) };
     let (session, bearer) = account.jmap.as_ref().map(|server| (server.session.clone(), server.bearer)).unwrap_or_default();
     // (None at hand: the host may have the picture from before, and says what is missing otherwise.)
     let secret = app.jmap_secret(account.id).unwrap_or_default();
@@ -472,7 +490,7 @@ pub fn tick(app: &mut MailApp, ctx: &egui::Context) {
         ctx.request_repaint();
     }
     let now = crate::now_ms();
-    let mut landed: Vec<(Id, Arc<str>, Result<Vec<u8>, Arc<str>>, bool)> = Vec::new();
+    let mut landed: Vec<(Target, Arc<str>, Result<Vec<u8>, Arc<str>>, bool)> = Vec::new();
     let mut heard: Vec<(FromServer, NoPicture)> = Vec::new();
     for flight in std::mem::take(&mut state.flying) {
         let answer = match flight.answer.try_recv() {
@@ -502,7 +520,7 @@ pub fn tick(app: &mut MailApp, ctx: &egui::Context) {
                 continue;
             }
         };
-        landed.push((flight.message, flight.url, answer, flight.keep));
+        landed.push((flight.target, flight.url, answer, flight.keep));
     }
     for (server, since) in std::mem::take(&mut state.left) {
         match server.answer.try_recv() {
@@ -514,8 +532,8 @@ pub fn tick(app: &mut MailApp, ctx: &egui::Context) {
     if !landed.is_empty() {
         let pictures = Pictures::of(ctx);
         let mut pictures = pictures.lock().unwrap_or_else(|e| e.into_inner());
-        for (message, url, answer, keep) in landed {
-            state.spend(message, 0, answer.as_ref().map_or(0, Vec::len));
+        for (target, url, answer, keep) in landed {
+            state.spend(target, 0, answer.as_ref().map_or(0, Vec::len));
             // Whatever came is a stranger's bytes: a picture within the limits, or nothing.
             let outcome = match answer {
                 Ok(bytes) if bytes.len() > MAX_BYTES => Err(Arc::from(tl!("it is too large to show"))),
@@ -538,31 +556,40 @@ pub fn tick(app: &mut MailApp, ctx: &egui::Context) {
     // What was wanted a frame ago is asked for now, if its message may still show it: a say-so
     // that was taken back in between is taken back for these too.
     let waiting = std::mem::take(&mut app.remote_pictures.waiting);
-    let allowed = |message: &Id| app.session.mailbox.messages.get(message).is_some_and(|m| access(app, m) == Access::Allowed);
+    let allowed = |target: &Target| match *target {
+        Target::Message(message) => app.session.mailbox.messages.get(&message).is_some_and(|m| access(app, m) == Access::Allowed),
+        Target::Signature(account) => available_account(app, account),
+    };
     // A picture of an opened Encrypted message that has been let go of since is not asked for:
     // its address came from what the message opened to, which the switches never stand for.
-    let still_opened = |message: &Id, opened: bool| !opened || app.session.decrypted_authenticated(*message).is_some();
-    let waiting: Vec<(Id, Arc<str>, bool)> =
-        waiting.into_iter().filter(|(message, _, opened)| still_opened(message, *opened) && allowed(message)).collect();
+    let still_opened = |target: &Target, opened: bool| match *target {
+        Target::Message(message) => !opened || app.session.decrypted_authenticated(message).is_some(),
+        Target::Signature(_) => true,
+    };
+    let waiting: Vec<(Target, Arc<str>, bool)> =
+        waiting.into_iter().filter(|(target, _, opened)| still_opened(target, *opened) && allowed(target)).collect();
     if !waiting.is_empty() && !app.session.prefs.offline {
         let pictures = Pictures::of(ctx);
         let pictures = pictures.lock().unwrap_or_else(|e| e.into_inner());
-        for (message, url, opened) in waiting {
+        for (target, url, opened) in waiting {
             let state = &app.remote_pictures;
             if state.flying.len() >= AT_A_TIME {
                 // The rest is asked for again by its message, for as long as that is on screen.
                 break;
             }
             // Each address once: not one that is on its way, nor one whose fate is known.
-            if state.flying.iter().any(|flight| flight.url == url) || pictures.remote_peek(&url).is_some() || state.spent(message).out() {
+            if state.flying.iter().any(|flight| flight.url == url) || pictures.remote_peek(&url).is_some() || state.spent(target).out() {
                 continue;
             }
             // What an Encrypted message opened to is held in memory only, never kept on disk
             // (#2413): not its pictures, nor the addresses they came from.
-            let keep = !opened && app.session.decrypted_authenticated(message).is_none();
-            let Some(answer) = ask(app, message, url.to_string(), keep, now) else { continue };
-            app.remote_pictures.spend(message, 1, 0);
-            app.remote_pictures.flying.push(Flight { message, url, answer, since: now, keep });
+            let keep = match target {
+                Target::Message(message) => !opened && app.session.decrypted_authenticated(message).is_none(),
+                Target::Signature(_) => true,
+            };
+            let Some(answer) = ask(app, target, url.to_string(), keep, now) else { continue };
+            app.remote_pictures.spend(target, 1, 0);
+            app.remote_pictures.flying.push(Flight { target, url, answer, since: now, keep });
         }
     }
     if !app.remote_pictures.flying.is_empty() {
@@ -573,6 +600,17 @@ pub fn tick(app: &mut MailApp, ctx: &egui::Context) {
 /// `m` is on screen and may show its pictures: note which of them are still to come, so that
 /// they are asked for, and say how they are coming along.
 pub fn want(app: &mut MailApp, ctx: &egui::Context, m: &Message, doc: &Doc) -> Progress {
+    let opened = app.session.decrypted_authenticated(m.id).is_some();
+    want_target(app, ctx, Target::Message(m.id), opened, Some(m.id), doc)
+}
+
+/// The owner's signature for `m.account` is on screen and may show the pictures it refers to on
+/// the web: note which of them are still to come so that they are asked for through `m.account`.
+pub fn want_signature(app: &mut MailApp, ctx: &egui::Context, m: &Message, doc: &Doc) -> Progress {
+    want_target(app, ctx, Target::Signature(m.account), false, None, doc)
+}
+
+fn want_target(app: &mut MailApp, ctx: &egui::Context, target: Target, opened: bool, retry_id: Option<Id>, doc: &Doc) -> Progress {
     let mut progress = Progress { total: doc.remote.len().saturating_add(doc.remote_left_out), left_out: doc.remote_left_out, ..Progress::default() };
     if doc.remote.is_empty() {
         return progress;
@@ -580,11 +618,11 @@ pub fn want(app: &mut MailApp, ctx: &egui::Context, m: &Message, doc: &Doc) -> P
     let frame = images::frame(ctx);
     let pictures = Pictures::of(ctx);
     let mut pictures = pictures.lock().unwrap_or_else(|e| e.into_inner());
-    // A picture of what an Encrypted message opened to is held in memory only (#2413).
-    let opened = app.session.decrypted_authenticated(m.id).is_some();
     // "Try again": what failed of this message's pictures is forgotten, here and by the host,
     // and so asked for once more, below.
-    if let Some(at) = app.remote_pictures.retry.iter().position(|id| *id == m.id) {
+    if let Some(id) = retry_id
+        && let Some(at) = app.remote_pictures.retry.iter().position(|entry| *entry == id)
+    {
         app.remote_pictures.retry.swap_remove(at);
         let mut again = 0;
         for url in &doc.remote {
@@ -596,10 +634,11 @@ pub fn want(app: &mut MailApp, ctx: &egui::Context, m: &Message, doc: &Doc) -> P
                 }
             }
         }
-        app.remote_pictures.refund(m.id, again);
+        app.remote_pictures.refund(target, again);
     }
     let state = &mut app.remote_pictures;
-    let out = state.spent(m.id).out();
+    let out = state.spent(target).out();
+    let mut queued = false;
     for url in &doc.remote {
         match pictures.remote(url, frame) {
             Some(Remote::Ready(_)) => progress.ready += 1,
@@ -609,12 +648,15 @@ pub fn want(app: &mut MailApp, ctx: &egui::Context, m: &Message, doc: &Doc) -> P
             None => {
                 progress.waiting += 1;
                 if state.waiting.len() < MAX_WAITING && !state.waiting.iter().any(|(_, waiting, _)| waiting == url) {
-                    state.waiting.push((m.id, url.clone(), opened));
+                    state.waiting.push((target, url.clone(), opened));
+                    queued = true;
                 }
             }
         }
     }
-    if progress.waiting > 0 {
+    if queued && !app.session.prefs.offline && state.flying.len() < AT_A_TIME {
+        ctx.request_repaint();
+    } else if progress.waiting > 0 {
         ctx.request_repaint_after(std::time::Duration::from_millis(250));
     }
     progress
