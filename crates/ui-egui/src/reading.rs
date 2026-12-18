@@ -84,6 +84,7 @@ use mailcraft_model::{FlagStatus, Importance, Message, format_list_capped};
 use serde_json::json;
 
 pub(crate) use invitation::{options as invitation_options, question as invitation_question, row_marks};
+pub(crate) use remote::SignatureOrigin;
 pub use remote::{Access, PATIENCE_MS as PICTURE_PATIENCE_MS, RemotePictures};
 pub use select::Selections;
 pub(crate) use select::{inspect as selection_inspect, scroll_of, select_all_params};
@@ -499,11 +500,11 @@ fn let_go_of_quotes(app: &MailApp, ctx: &egui::Context) {
 
 /// The owner's signature `m` shown read-only through the display blocks at `place`
 /// ([`Place::Preview`]): its own pictures and the pictures on the web that the signature itself
-/// names, downloaded through the host's service for `m.account`.
-pub(crate) fn show_signature_view(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, place: Place) {
+/// names, downloaded through the host's service for `m.account` while `origin` still shows it.
+pub(crate) fn show_signature_view(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, place: Place, origin: SignatureOrigin) {
     let ctx = ui.ctx().clone();
     remote::tick(app, &ctx);
-    let can_download = remote::available(app, m);
+    let can_download = remote::available_signature(app, m);
     let doc = view::doc_shown(&ctx, m, place, can_download, view::env_of(app, ui, place));
     let access = if !can_download {
         Access::Unavailable
@@ -513,7 +514,7 @@ pub(crate) fn show_signature_view(app: &mut MailApp, ui: &mut Ui, m: &Arc<Messag
         Access::Allowed
     };
     if access == Access::Allowed {
-        remote::want_signature(app, &ctx, m, &doc);
+        remote::want_signature(app, &ctx, m, origin, &doc);
     }
     view::show(app, ui, m, place, access);
 }

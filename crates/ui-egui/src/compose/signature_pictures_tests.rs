@@ -286,3 +286,132 @@ fn settings_preview_skips_leading_archive_account_for_unassigned_signature() {
     assert_eq!(preview_picture_stats(&h.ctx), Some((true, 1, 0)));
     assert_eq!(direct_asked.lock().unwrap().as_slice(), ["https://cdn.lumen.example/archive-skip.png"]);
 }
+
+struct TempHtmlFile(std::path::PathBuf);
+
+impl TempHtmlFile {
+    fn new(tag: &str, html: &str) -> Self {
+        let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_nanos();
+        let path = std::env::temp_dir().join(format!("mailcraft-{tag}-{}-{nanos}.html", std::process::id()));
+        std::fs::write(&path, html).unwrap();
+        Self(path)
+    }
+
+    fn path_str(&self) -> String {
+        self.0.to_string_lossy().into_owned()
+    }
+}
+
+impl Drop for TempHtmlFile {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
+#[test]
+fn settings_preview_for_linked_file_keeps_assigned_encrypted_account() {
+    let mut a = app();
+    let direct_asked = hook_direct_pictures(&mut a, png(24, 24));
+    let jmap_asked = hook_jmap_pictures(&mut a, png(24, 24));
+    let imap = add_account(&mut a, "open@lumen.example", "imap", false);
+    let encrypted = add_account(&mut a, "sealed-file@lumen.example", "jmap", true);
+    a.session.mailbox.default_account_id = imap;
+
+    let file = TempHtmlFile::new(
+        "linked-file-sig",
+        r#"<p>From linked file <img src="https://cdn.lumen.example/linked-file-sig.png" alt="Logo" width="40" height="40"></p>"#,
+    );
+    a.execute("signature.set", json!({"name": "SealedFileSig", "text": "x"})).unwrap();
+    a.execute("signature.defaults", json!({"account": encrypted, "new": "SealedFileSig"})).unwrap();
+    a.execute("ui.signatureFile", json!({"name": "SealedFileSig", "enabled": true, "path": file.path_str()})).unwrap();
+    a.execute("signature.open", json!({"name": "SealedFileSig"})).unwrap();
+    a.execute("ui.backstage", json!({"value": true, "page": "signatures"})).unwrap();
+    let _ = a.execute("ui.dismissReminder", json!({"all": true}));
+
+    let mut h = window(a);
+    settle(&mut h);
+    assert!(
+        direct_asked.lock().unwrap().is_empty(),
+        "linked file preview must preserve original signature name and never fall back to IMAP direct download"
+    );
+    let jmap_jobs = jmap_asked.lock().unwrap();
+    assert_eq!(jmap_jobs.len(), 1);
+    assert_eq!(jmap_jobs[0].email, "sealed-file@lumen.example");
+    assert_eq!(jmap_jobs[0].url, "https://cdn.lumen.example/linked-file-sig.png");
+    assert_eq!(preview_picture_stats(&h.ctx), Some((true, 1, 0)));
+}
+
+#[test]
+fn removing_encrypted_account_before_dispatch_never_falls_back_to_direct() {
+    let mut a = app();
+    let direct_asked = hook_direct_pictures(&mut a, png(24, 24));
+    let jmap_asked = hook_jmap_pictures(&mut a, png(24, 24));
+    let encrypted = add_account(&mut a, "sealed-removed@lumen.example", "jmap", true);
+    let html = r#"<p>Sig <img src="https://cdn.lumen.example/removed-account.png" alt="Logo" width="40" height="40"></p>"#;
+    add_html_signature(&mut a, "RemovedAcctSig", html);
+    a.execute("signature.defaults", json!({"account": encrypted, "new": "RemovedAcctSig"})).unwrap();
+
+    // Build the harness first so its warm-up frames run before compose queues the image, letting
+    // us remove the account right between `want_signature` and `remote::tick`'s dispatch.
+    let mut h = window(a);
+    h.state_mut().execute("mail.new", json!({"account": encrypted, "body": "Hello"})).unwrap();
+    h.state_mut().execute("compose.formatHtml", json!({})).unwrap();
+    h.run_steps(1);
+    assert_eq!(h.state().remote_pictures.waiting_len(), 1);
+    assert!(direct_asked.lock().unwrap().is_empty());
+    assert!(jmap_asked.lock().unwrap().is_empty());
+
+    // Remove the account record while compose still references its non-zero id before tick dispatches.
+    h.state_mut().session.mailbox.accounts.retain(|acc| acc.id != encrypted);
+    settle(&mut h);
+    assert!(direct_asked.lock().unwrap().is_empty(), "removed non-zero account must never fall back to direct fetcher");
+    assert!(jmap_asked.lock().unwrap().is_empty());
+    assert_eq!(preview_picture_stats(&h.ctx), Some((true, 0, 1)));
+}
+
+#[test]
+fn switching_signature_in_settings_drops_queued_requests() {
+    let mut a = app();
+    let direct_asked = hook_direct_pictures(&mut a, png(24, 24));
+    add_html_signature(&mut a, "FirstSig", r#"<p>First <img src="https://cdn.lumen.example/first-sig.png" alt="Logo" width="40" height="40"></p>"#);
+    add_html_signature(
+        &mut a,
+        "SecondSig",
+        r#"<p>Second <img src="https://cdn.lumen.example/second-sig.png" alt="Logo" width="40" height="40"></p>"#,
+    );
+    a.execute("sync.offline", json!({"value": true})).unwrap();
+    a.execute("signature.open", json!({"name": "FirstSig"})).unwrap();
+    a.execute("ui.backstage", json!({"value": true, "page": "signatures"})).unwrap();
+    let _ = a.execute("ui.dismissReminder", json!({"all": true}));
+
+    let mut h = window(a);
+    assert_eq!(h.state().remote_pictures.waiting_len(), 1);
+    assert!(direct_asked.lock().unwrap().is_empty());
+
+    h.state_mut().execute("signature.open", json!({"name": "SecondSig"})).unwrap();
+    h.state_mut().execute("sync.offline", json!({"value": false})).unwrap();
+    settle(&mut h);
+    assert_eq!(direct_asked.lock().unwrap().as_slice(), ["https://cdn.lumen.example/second-sig.png"]);
+    assert_eq!(preview_picture_stats(&h.ctx), Some((true, 1, 0)));
+}
+
+#[test]
+fn signatures_on_same_account_have_separate_picture_budgets() {
+    let mut a = app();
+    let direct_asked = hook_direct_pictures(&mut a, png(8, 8));
+    let imgs: String = (0..61).map(|i| format!(r#"<img src="https://cdn.lumen.example/heavy/{i}.png" alt="I{i}" width="16" height="16">"#)).collect();
+    add_html_signature(&mut a, "HeavySig", &format!("<p>{imgs}</p>"));
+    add_html_signature(&mut a, "LightSig", r#"<p><img src="https://cdn.lumen.example/light/badge.png" alt="Badge" width="16" height="16"></p>"#);
+    a.execute("signature.open", json!({"name": "HeavySig"})).unwrap();
+    a.execute("ui.backstage", json!({"value": true, "page": "signatures"})).unwrap();
+    let _ = a.execute("ui.dismissReminder", json!({"all": true}));
+
+    let mut h = window(a);
+    h.run_steps(25);
+    assert_eq!(direct_asked.lock().unwrap().len(), 60);
+
+    h.state_mut().execute("signature.open", json!({"name": "LightSig"})).unwrap();
+    settle(&mut h);
+    assert!(direct_asked.lock().unwrap().iter().any(|u| u == "https://cdn.lumen.example/light/badge.png"));
+    assert_eq!(preview_picture_stats(&h.ctx), Some((true, 1, 0)));
+}

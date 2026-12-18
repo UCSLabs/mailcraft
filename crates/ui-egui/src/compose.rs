@@ -732,9 +732,9 @@ fn header_fields(app: &mut MailApp, ui: &mut Ui, c: &Shown, focus_to: bool) {
 fn signature(app: &mut MailApp, ui: &mut Ui) {
     let ctx = ui.ctx().clone();
     let Some(html) = editor::unedited_html_signature(app).map(str::to_string) else { return };
-    let (account, parts) = match app.session.compose.as_ref() {
-        Some(c) => (c.account, c.signature.as_ref().map(|s| s.parts.clone()).unwrap_or_default()),
-        None => (0, Vec::new()),
+    let (compose_id, account, parts) = match app.session.compose.as_ref() {
+        Some(c) => (c.id, c.account, c.signature.as_ref().map(|s| s.parts.clone()).unwrap_or_default()),
+        None => return,
     };
     if editor::html_signature(app).is_none() {
         let back = ui
@@ -776,7 +776,7 @@ fn signature(app: &mut MailApp, ui: &mut Ui) {
     let below = Rect::everything_below(top);
     ui.scope(|ui| {
         ui.set_clip_rect(ui.clip_rect().intersect(below));
-        crate::reading::show_signature_view(app, ui, &message, crate::reading::Place::Preview);
+        crate::reading::show_signature_view(app, ui, &message, crate::reading::Place::Preview, crate::reading::SignatureOrigin::Compose(compose_id));
     });
     let shown = Rect::from_min_max(pos2(ui.min_rect().min.x, top), pos2(ui.min_rect().max.x, ui.cursor().min.y));
     app.hit.add("composeSignature", 0, shown);

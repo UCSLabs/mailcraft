@@ -101,13 +101,32 @@ fn mark(m: &Message) -> Mark {
     (m.id, m.date, hasher.finish())
 }
 
+/// Which compose draft or settings preview a signature request belongs to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum SignatureOrigin {
+    /// A compose draft (`Compose::id`).
+    Compose(Id),
+    /// A signature open in File › Signatures, hashed case-insensitively by name.
+    Settings(u64),
+}
+
+impl SignatureOrigin {
+    /// Identify a signature open in File › Signatures by its case-folded name.
+    pub(crate) fn for_settings(name: &str) -> Self {
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        name.to_ascii_lowercase().hash(&mut hasher);
+        Self::Settings(hasher.finish())
+    }
+}
+
 /// Whose download queue and per-message/signature limits a request belongs to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Target {
     /// A message kept in the mailbox (`Message::id`).
     Message(Id),
-    /// The owner's HTML signature preview, fetched through `account` (or `0` when none fits).
-    Signature(Id),
+    /// The owner's HTML signature preview, fetched through `account` (or `0` when none fits)
+    /// for a specific [`SignatureOrigin`].
+    Signature { account: Id, origin: SignatureOrigin },
 }
 
 /// A picture the host is downloading.
@@ -377,9 +396,24 @@ fn available_account(app: &MailApp, account: Id) -> bool {
     if by_server_account(app, account).is_some() { app.services.jmap_pictures.is_some() } else { app.services.pictures.is_some() }
 }
 
+/// Whether this build can download pictures for a signature attributed to `account`.
+/// Unlike `0` (used when no usable non-archive account exists in the mailbox), a non-zero
+/// `account` whose record was removed never falls back to [`Services::pictures`].
+fn available_signature_account(app: &MailApp, account: Id) -> bool {
+    if account != 0 && app.session.mailbox.account(account).is_none() {
+        return false;
+    }
+    available_account(app, account)
+}
+
 /// Whether this build can download the pictures of `m` at all.
 pub fn available(app: &MailApp, m: &Message) -> bool {
     available_account(app, m.account)
+}
+
+/// Whether this build can download pictures for a signature message attributed to `m.account`.
+pub fn available_signature(app: &MailApp, m: &Message) -> bool {
+    available_signature_account(app, m.account)
 }
 
 /// Ask the host for the picture at `url` on behalf of `target`, by the way its account has: the
@@ -391,7 +425,12 @@ pub fn available(app: &MailApp, m: &Message) -> bool {
 fn ask(app: &MailApp, target: Target, url: String, keep: bool, now: f64) -> Option<Answer> {
     let account = match target {
         Target::Message(id) => app.session.mailbox.messages.get(&id)?.account,
-        Target::Signature(account) => account,
+        Target::Signature { account, .. } => {
+            if account != 0 && app.session.mailbox.account(account).is_none() {
+                return None;
+            }
+            account
+        }
     };
     let Some(account) = by_server_account(app, account) else { return Some(Answer::Direct(app.services.pictures.as_ref()?(url, keep))) };
     let (session, bearer) = account.jmap.as_ref().map(|server| (server.session.clone(), server.bearer)).unwrap_or_default();
@@ -558,15 +597,26 @@ pub fn tick(app: &mut MailApp, ctx: &egui::Context) {
     let waiting = std::mem::take(&mut app.remote_pictures.waiting);
     let allowed = |target: &Target| match *target {
         Target::Message(message) => app.session.mailbox.messages.get(&message).is_some_and(|m| access(app, m) == Access::Allowed),
-        Target::Signature(account) => {
-            available_account(app, account) && (app.session.all_composing().any(|c| c.account == account) || app.session.signature_edit.is_some())
+        Target::Signature { account, origin } => {
+            available_signature_account(app, account)
+                && match origin {
+                    SignatureOrigin::Compose(id) => app.session.all_composing().any(|c| c.id == id && c.account == account),
+                    SignatureOrigin::Settings(name_hash) => {
+                        app.ui.backstage
+                            && app.ui.backstage_page == "signatures"
+                            && app.session.signature_edit.as_ref().is_some_and(|e| {
+                                SignatureOrigin::for_settings(&e.signature.name) == SignatureOrigin::Settings(name_hash)
+                                    && crate::signatures::preview_account(app, &e.signature.name) == account
+                            })
+                    }
+                }
         }
     };
     // A picture of an opened Encrypted message that has been let go of since is not asked for:
     // its address came from what the message opened to, which the switches never stand for.
     let still_opened = |target: &Target, opened: bool| match *target {
         Target::Message(message) => !opened || app.session.decrypted_authenticated(message).is_some(),
-        Target::Signature(_) => true,
+        Target::Signature { .. } => true,
     };
     let waiting: Vec<(Target, Arc<str>, bool)> =
         waiting.into_iter().filter(|(target, _, opened)| still_opened(target, *opened) && allowed(target)).collect();
@@ -587,7 +637,7 @@ pub fn tick(app: &mut MailApp, ctx: &egui::Context) {
             // (#2413): not its pictures, nor the addresses they came from.
             let keep = match target {
                 Target::Message(message) => !opened && app.session.decrypted_authenticated(message).is_none(),
-                Target::Signature(_) => true,
+                Target::Signature { .. } => true,
             };
             let Some(answer) = ask(app, target, url.to_string(), keep, now) else { continue };
             app.remote_pictures.spend(target, 1, 0);
@@ -607,9 +657,10 @@ pub fn want(app: &mut MailApp, ctx: &egui::Context, m: &Message, doc: &Doc) -> P
 }
 
 /// The owner's signature for `m.account` is on screen and may show the pictures it refers to on
-/// the web: note which of them are still to come so that they are asked for through `m.account`.
-pub fn want_signature(app: &mut MailApp, ctx: &egui::Context, m: &Message, doc: &Doc) -> Progress {
-    want_target(app, ctx, Target::Signature(m.account), false, None, doc)
+/// the web: note which of them are still to come so that they are asked for through `m.account`
+/// while `origin` still shows it.
+pub(crate) fn want_signature(app: &mut MailApp, ctx: &egui::Context, m: &Message, origin: SignatureOrigin, doc: &Doc) -> Progress {
+    want_target(app, ctx, Target::Signature { account: m.account, origin }, false, None, doc)
 }
 
 fn want_target(app: &mut MailApp, ctx: &egui::Context, target: Target, opened: bool, retry_id: Option<Id>, doc: &Doc) -> Progress {

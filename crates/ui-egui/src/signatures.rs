@@ -599,7 +599,7 @@ pub(crate) fn message_of(
 /// assigns that signature (preferring an encrypted-body account when present so an unavailable
 /// JMAP proxy never falls back to direct download); for unassigned signatures, follow the default
 /// non-archive account (keeping an encrypted default), else the first usable non-archive account.
-fn preview_account(app: &MailApp, sig_name: &str) -> mailcraft_model::Id {
+pub(crate) fn preview_account(app: &MailApp, sig_name: &str) -> mailcraft_model::Id {
     let mb = &app.session.mailbox;
     let uses = |a: &mailcraft_model::Account| a.signature.eq_ignore_ascii_case(sig_name) || a.reply_signature().eq_ignore_ascii_case(sig_name);
     let usable = |a: &mailcraft_model::Account| {
@@ -636,11 +636,13 @@ fn preview_account(app: &MailApp, sig_name: &str) -> mailcraft_model::Id {
 /// It follows the window's light or dark.
 fn preview(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     let Some(e) = app.session.signature_edit.as_ref() else { return };
+    // Keep the editor's signature name: loading a linked file replaces `sig.name` with a generic label.
+    let original_name = e.signature.name.clone();
     let mut sig = e.signature.clone();
     if sig.set_body(e.body.text().clone()).is_err() {
         return;
     }
-    if let Some(file) = crate::signature_files::preview(app, &sig.name) {
+    if let Some(file) = crate::signature_files::preview(app, &original_name) {
         match file {
             Ok(loaded) => sig = loaded,
             Err(why) => {
@@ -648,7 +650,7 @@ fn preview(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
             }
         }
     }
-    let account = preview_account(app, &sig.name);
+    let account = preview_account(app, &original_name);
     let ctx = ui.ctx().clone();
     let key = egui::Id::unique("mailcraft-signature-preview");
     let stamp = (
@@ -688,7 +690,13 @@ fn preview(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
         egui::Frame::NONE.fill(t.surface).stroke(egui::Stroke::new(1.0, t.border)).inner_margin(10.0).show(ui, |ui| {
             // Its own scrolling area, so that what it senses (selecting its text) stays inside it.
             egui::ScrollArea::vertical().id_salt("signature_preview").max_height(320.0).auto_shrink([false, true]).show(ui, |ui| {
-                crate::reading::show_signature_view(app, ui, &message, crate::reading::Place::Preview);
+                crate::reading::show_signature_view(
+                    app,
+                    ui,
+                    &message,
+                    crate::reading::Place::Preview,
+                    crate::reading::SignatureOrigin::for_settings(&original_name),
+                );
             });
         });
         ui.label(egui::RichText::new(tl!("In a plain-text message")).font(regular(11.5)).color(t.text_dim));
