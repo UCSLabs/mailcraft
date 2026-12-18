@@ -1247,6 +1247,9 @@ pub struct UiState {
     pub sync_panel_height: f32,
     /// Folders shown collapsed in the folder pane.
     pub collapsed_folders: Vec<Id>,
+    /// The arrangement picked in each mail folder, while File › Options has a default sort (#2828).
+    #[serde(deserialize_with = "mailcraft_engine::lenient_folder_sorts")]
+    pub folder_sorts: Vec<mailcraft_engine::FolderSort>,
     /// Mailbox files opened lately, most recent first.
     pub recent: Vec<String>,
     /// The application (client) id Microsoft knows this installation by, for accounts that sign
@@ -1376,6 +1379,7 @@ impl Default for UiState {
             sync_panel_width: sync_panel::WIDTH,
             sync_panel_height: 0.0,
             collapsed_folders: Vec::new(),
+            folder_sorts: Vec::new(),
             recent: Vec::new(),
             microsoft_client_id: String::new(),
             google_client_id: String::new(),
@@ -2774,6 +2778,7 @@ impl MailApp {
         ui.window = ui.window.map(|window| window.scaled(ui.interface_size.zoom_factor().recip()));
         ui.options = self.session.prefs.clone();
         ui.view = self.session.view.clone();
+        ui.folder_sorts = self.session.folder_sorts();
         // All Accounts only while it is what the list shows (#625).
         ui.view.unified = mailcraft_engine::unified::of(&self.session);
         ui.task_account_address = self.choice_address(ui.view.task_account);
@@ -2850,6 +2855,7 @@ impl MailApp {
         }
         (v.sort, v.sort_descending, v.conversations, v.reading_pane, v.folder_pane, v.calendar, v.task_filter) =
             (saved.sort, saved.sort_descending, saved.conversations, saved.reading_pane, saved.folder_pane, saved.calendar, saved.task_filter);
+        v.then_by = mailcraft_engine::clean_then_by(v.sort, saved.then_by);
         // How People and Tasks are arranged, likewise.
         v.people_sort = saved.people_sort;
         v.task_sort = saved.task_sort;
@@ -2873,6 +2879,9 @@ impl MailApp {
         {
             (v.folder, v.unified) = (anchor, Some(kind));
         }
+        // A default sort of File › Options is how the list opens (#2828), a folder's own sort kept from the last run first.
+        self.session.restore_folder_sorts(std::mem::take(&mut self.ui.folder_sorts));
+        self.session.use_folder_sort();
     }
 
     /// Whether a command exists and is enabled.

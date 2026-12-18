@@ -2380,6 +2380,11 @@ msgstr "Como os destinatários veem"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+msgid "Ascending"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Ask again"
 msgstr "Perguntar de novo"
@@ -3169,6 +3174,11 @@ msgstr "Por De"
 #, fuzzy
 msgid "By Importance"
 msgstr "Por Importância"
+
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+msgid "By Read"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
@@ -5320,6 +5330,11 @@ msgstr "Conta padrão"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+msgid "Default sort"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Default spelling language"
 msgstr "Idioma padrão de ortografia"
@@ -5539,6 +5554,11 @@ msgstr "Excluir tira só do seu calendário. O organizador não é informado de 
 #, fuzzy
 msgid "Department"
 msgstr "Departamento"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Descending"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/forms.rs crates/ui-egui/src/signatures.rs
@@ -13063,7 +13083,7 @@ msgid "Nobody, or more than one of your contacts, matches: {names}"
 msgstr "Ninguém, ou mais de um dos seus contatos, corresponde: {names}"
 
 #. android, interface, name, what a command says
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsSummaries.kt crates/engine/src/cmd/tasks/status.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/date_picker.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/swipe.rs crates/ui-egui/src/tasks_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsSummaries.kt crates/engine/src/cmd/tasks/status.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/date_picker.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/swipe.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "None"
 msgstr "Nenhuma"
@@ -15490,8 +15510,8 @@ msgstr "Intervalo"
 msgid "React"
 msgstr "Reagir"
 
-#. interface
-#: crates/ui-egui/src/advanced_search.rs
+#. interface, name
+#: crates/engine/src/session.rs crates/ui-egui/src/advanced_search.rs
 #, fuzzy
 msgid "Read"
 msgstr "Lidas"
@@ -15513,6 +15533,11 @@ msgstr "Ler Convite"
 #, fuzzy
 msgid "Read again for each new message. If unavailable, the usual signature is used."
 msgstr "Lida novamente para cada nova mensagem. Se indisponível, usa-se a assinatura habitual."
+
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+msgid "Read on top"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/advanced_search.rs
@@ -21131,6 +21156,11 @@ msgid "The key was removed from this computer."
 msgstr "A chave foi removida deste computador."
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "The last one picked"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/favorites_sync.rs
 #, fuzzy
 msgid "The link is on the clipboard: send it to your organisation's administrator"
@@ -22517,6 +22547,11 @@ msgstr "Os detalhes são iguais; o contato mantido não perde nada."
 #, fuzzy
 msgid "Theme"
 msgstr "Tema"
+
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+msgid "Then By"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -24425,6 +24460,11 @@ msgstr "Não lidas"
 #, fuzzy
 msgid "Unread messages in the folder itself"
 msgstr "Mensagens não lidas na própria pasta"
+
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+msgid "Unread on top"
+msgstr ""
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs

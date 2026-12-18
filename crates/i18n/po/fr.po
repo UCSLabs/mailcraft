@@ -2108,6 +2108,11 @@ msgstr "Tel que les destinataires le voient"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+msgid "Ascending"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
 msgid "Ask again"
 msgstr "Redemander"
 
@@ -2864,6 +2869,11 @@ msgstr "Par expéditeur"
 #, fuzzy
 msgid "By Importance"
 msgstr "Par importance"
+
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+msgid "By Read"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
@@ -4951,6 +4961,11 @@ msgstr "Compte par défaut"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+msgid "Default sort"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Default spelling language"
 msgstr "Langue de vérification par défaut"
@@ -5164,6 +5179,11 @@ msgstr "La supprimer la retire uniquement de votre calendrier. L'organisateur n'
 #, fuzzy
 msgid "Department"
 msgstr "Service"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Descending"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/forms.rs crates/ui-egui/src/signatures.rs
@@ -12557,7 +12577,7 @@ msgid "Nobody, or more than one of your contacts, matches: {names}"
 msgstr "Aucun de vos contacts, ou plusieurs d'entre eux, ne correspond : {names}"
 
 #. android, interface, name, what a command says
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsSummaries.kt crates/engine/src/cmd/tasks/status.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/date_picker.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/swipe.rs crates/ui-egui/src/tasks_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsSummaries.kt crates/engine/src/cmd/tasks/status.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/date_picker.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/swipe.rs crates/ui-egui/src/tasks_view.rs
 msgid "None"
 msgstr "Aucun"
 
@@ -14958,8 +14978,8 @@ msgstr "Plage"
 msgid "React"
 msgstr "Réagir"
 
-#. interface
-#: crates/ui-egui/src/advanced_search.rs
+#. interface, name
+#: crates/engine/src/session.rs crates/ui-egui/src/advanced_search.rs
 #, fuzzy
 msgid "Read"
 msgstr "Lu"
@@ -14981,6 +15001,11 @@ msgstr "Lire l'invitation"
 #, fuzzy
 msgid "Read again for each new message. If unavailable, the usual signature is used."
 msgstr "Relu pour chaque nouveau message. S'il est indisponible, la signature habituelle est utilisée."
+
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+msgid "Read on top"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/advanced_search.rs
@@ -20522,6 +20547,11 @@ msgid "The key was removed from this computer."
 msgstr "La clé a été retirée de cet ordinateur."
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "The last one picked"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/favorites_sync.rs
 #, fuzzy
 msgid "The link is on the clipboard: send it to your organisation's administrator"
@@ -21906,6 +21936,11 @@ msgstr "Leurs informations sont identiques ; le contact conservé ne perd rien."
 #: crates/ui-egui/src/ribbon.rs
 msgid "Theme"
 msgstr "Thème"
+
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+msgid "Then By"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -23803,6 +23838,11 @@ msgstr "Non lu"
 #, fuzzy
 msgid "Unread messages in the folder itself"
 msgstr "Messages non lus du dossier lui-même"
+
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+msgid "Unread on top"
+msgstr ""
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs

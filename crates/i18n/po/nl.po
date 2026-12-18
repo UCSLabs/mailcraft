@@ -2309,6 +2309,11 @@ msgstr "Zoals ontvangers het zien"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+msgid "Ascending"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Ask again"
 msgstr "Opnieuw vragen"
@@ -3080,6 +3085,11 @@ msgstr "Op Van"
 #, fuzzy
 msgid "By Importance"
 msgstr "Op belang"
+
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+msgid "By Read"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
@@ -5162,6 +5172,11 @@ msgstr "Standaardaccount"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+msgid "Default sort"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Default spelling language"
 msgstr "Standaardtaal voor spellingcontrole"
@@ -5371,6 +5386,11 @@ msgstr "Als u dit verwijdert, verdwijnt het alleen uit uw agenda. De organisator
 #, fuzzy
 msgid "Department"
 msgstr "Afdeling"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Descending"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/forms.rs crates/ui-egui/src/signatures.rs
@@ -12664,7 +12684,7 @@ msgid "Nobody, or more than one of your contacts, matches: {names}"
 msgstr "Niemand, of meer dan één van uw contactpersonen, komt overeen: {names}"
 
 #. android, interface, name, what a command says
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsSummaries.kt crates/engine/src/cmd/tasks/status.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/date_picker.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/swipe.rs crates/ui-egui/src/tasks_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsSummaries.kt crates/engine/src/cmd/tasks/status.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/date_picker.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/swipe.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "None"
 msgstr "Geen"
@@ -15047,8 +15067,8 @@ msgstr "Bereik"
 msgid "React"
 msgstr "Reageren"
 
-#. interface
-#: crates/ui-egui/src/advanced_search.rs
+#. interface, name
+#: crates/engine/src/session.rs crates/ui-egui/src/advanced_search.rs
 #, fuzzy
 msgid "Read"
 msgstr "Gelezen"
@@ -15069,6 +15089,11 @@ msgstr "Uitnodiging lezen"
 #, fuzzy
 msgid "Read again for each new message. If unavailable, the usual signature is used."
 msgstr "Wordt voor elk nieuw bericht opnieuw gelezen. Als het niet beschikbaar is, wordt de gebruikelijke handtekening gebruikt."
+
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+msgid "Read on top"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/advanced_search.rs
@@ -20533,6 +20558,11 @@ msgid "The key was removed from this computer."
 msgstr "De sleutel is van deze computer verwijderd."
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "The last one picked"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/favorites_sync.rs
 #, fuzzy
 msgid "The link is on the clipboard: send it to your organisation's administrator"
@@ -21916,6 +21946,11 @@ msgstr "De gegevens zijn hetzelfde; de behouden contactpersoon verliest niets."
 #: crates/ui-egui/src/ribbon.rs
 msgid "Theme"
 msgstr "Thema"
+
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+msgid "Then By"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -23800,6 +23835,11 @@ msgstr "Ongelezen"
 #, fuzzy
 msgid "Unread messages in the folder itself"
 msgstr "Ongelezen berichten in de map zelf"
+
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+msgid "Unread on top"
+msgstr ""
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs

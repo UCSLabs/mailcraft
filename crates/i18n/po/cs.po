@@ -2383,6 +2383,11 @@ msgstr "Jak to vidí příjemci"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+msgid "Ascending"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Ask again"
 msgstr "Zeptat se znovu"
@@ -3173,6 +3178,11 @@ msgstr "Podle odesílatele"
 #, fuzzy
 msgid "By Importance"
 msgstr "Podle důležitosti"
+
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+msgid "By Read"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
@@ -5323,6 +5333,11 @@ msgstr "Výchozí účet"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+msgid "Default sort"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Default spelling language"
 msgstr "Výchozí jazyk kontroly pravopisu"
@@ -5543,6 +5558,11 @@ msgstr "Odstraněním ji odeberete jen ze svého kalendáře. Organizátor se ne
 #, fuzzy
 msgid "Department"
 msgstr "Oddělení"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Descending"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/forms.rs crates/ui-egui/src/signatures.rs
@@ -13087,7 +13107,7 @@ msgid "Nobody, or more than one of your contacts, matches: {names}"
 msgstr "Neodpovídá nikdo, nebo více vašich kontaktů: {names}"
 
 #. android, interface, name, what a command says
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsSummaries.kt crates/engine/src/cmd/tasks/status.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/date_picker.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/swipe.rs crates/ui-egui/src/tasks_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsSummaries.kt crates/engine/src/cmd/tasks/status.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/date_picker.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/swipe.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "None"
 msgstr "Žádné"
@@ -15516,8 +15536,8 @@ msgstr "Rozsah"
 msgid "React"
 msgstr "Reagovat"
 
-#. interface
-#: crates/ui-egui/src/advanced_search.rs
+#. interface, name
+#: crates/engine/src/session.rs crates/ui-egui/src/advanced_search.rs
 #, fuzzy
 msgid "Read"
 msgstr "Přečtené"
@@ -15539,6 +15559,11 @@ msgstr "Přečíst pozvánku"
 #, fuzzy
 msgid "Read again for each new message. If unavailable, the usual signature is used."
 msgstr "Čte se znovu pro každou novou zprávu. Pokud není dostupný, použije se obvyklý podpis."
+
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+msgid "Read on top"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/advanced_search.rs
@@ -21164,6 +21189,11 @@ msgid "The key was removed from this computer."
 msgstr "Klíč byl z tohoto počítače odebrán."
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "The last one picked"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/favorites_sync.rs
 #, fuzzy
 msgid "The link is on the clipboard: send it to your organisation's administrator"
@@ -22557,6 +22587,11 @@ msgstr "Jejich údaje jsou stejné; ponechaný kontakt nic neztratí."
 #, fuzzy
 msgid "Theme"
 msgstr "Motiv"
+
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+msgid "Then By"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -24476,6 +24511,11 @@ msgstr "Nepřečtené"
 #, fuzzy
 msgid "Unread messages in the folder itself"
 msgstr "Nepřečtené zprávy v samotné složce"
+
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+msgid "Unread on top"
+msgstr ""
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs

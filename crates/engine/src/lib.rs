@@ -105,9 +105,9 @@ pub use mailcraft_mime_model as mime;
 pub use mailcraft_model as model;
 pub use mailcraft_time as time;
 pub use session::{
-    AfterRemoval, BodyFormat, BodyLater, BodyRead, CalView, Clock, Compose, ComposeMode, Doc, Drawn, Filter, InsertedSignature, MAX_SELECTED_EVENTS,
-    Missing, Module, Pane, Part, PeopleSort, Prefs, Quote, READ_DELAY_MAX, ReadIn, Scope, SelectedEvent, Selection, Session, SignatureEdit, SortBy,
-    Stays, TaskFilter, TaskSort, ViewState, WordIndex,
+    AfterRemoval, BodyFormat, BodyLater, BodyRead, CalView, Clock, Compose, ComposeMode, Doc, Drawn, Filter, FolderSort, InsertedSignature,
+    MAX_SELECTED_EVENTS, MAX_THEN_BY, Missing, Module, Pane, Part, PeopleSort, Prefs, Quote, READ_DELAY_MAX, ReadIn, Scope, SelectedEvent, Selection,
+    Session, SignatureEdit, SortBy, SortKey, SortSpec, Stays, TaskFilter, TaskSort, ViewState, WordIndex, clean_then_by, lenient_folder_sorts,
 };
 
 /// What a message says instead of text that couldn't be read back from where the mailbox keeps
@@ -457,6 +457,8 @@ mod conversations_tests;
 #[cfg(test)]
 mod counts_tests;
 #[cfg(test)]
+mod default_sort_tests;
+#[cfg(test)]
 mod draft_in_thread_tests;
 #[cfg(test)]
 mod ews_account_tests;
@@ -482,6 +484,8 @@ mod import_tests;
 mod import_tree_progress_tests;
 #[cfg(test)]
 mod import_tree_tests;
+#[cfg(test)]
+mod list_multi_sort_tests;
 #[cfg(test)]
 mod list_sort_tests;
 #[cfg(test)]

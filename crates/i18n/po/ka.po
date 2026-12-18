@@ -2380,6 +2380,11 @@ msgstr "როგორც მიმღებები ხედავენ"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+msgid "Ascending"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Ask again"
 msgstr "ხელახლა მოთხოვნა"
@@ -3169,6 +3174,11 @@ msgstr "გამგზავნის მიხედვით"
 #, fuzzy
 msgid "By Importance"
 msgstr "პრიორიტეტის მიხედვით"
+
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+msgid "By Read"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
@@ -5319,6 +5329,11 @@ msgstr "ნაგულისხმევი ანგარიში"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+msgid "Default sort"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Default spelling language"
 msgstr "ნაგულისხმევი მართლწერის ენა"
@@ -5538,6 +5553,11 @@ msgstr "წაშლა მას მხოლოდ თქვენი კა�
 #, fuzzy
 msgid "Department"
 msgstr "განყოფილება"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Descending"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/forms.rs crates/ui-egui/src/signatures.rs
@@ -13064,7 +13084,7 @@ msgid "Nobody, or more than one of your contacts, matches: {names}"
 msgstr "შესაბამისი არავინ ან თქვენი ერთზე მეტი კონტაქტია: {names}"
 
 #. android, interface, name, what a command says
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsSummaries.kt crates/engine/src/cmd/tasks/status.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/date_picker.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/swipe.rs crates/ui-egui/src/tasks_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsSummaries.kt crates/engine/src/cmd/tasks/status.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/date_picker.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/swipe.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "None"
 msgstr "არცერთი"
@@ -15491,8 +15511,8 @@ msgstr "პერიოდი"
 msgid "React"
 msgstr "რეაქცია"
 
-#. interface
-#: crates/ui-egui/src/advanced_search.rs
+#. interface, name
+#: crates/engine/src/session.rs crates/ui-egui/src/advanced_search.rs
 #, fuzzy
 msgid "Read"
 msgstr "წაკითხული"
@@ -15514,6 +15534,11 @@ msgstr "მოწვევის წაკითხვა"
 #, fuzzy
 msgid "Read again for each new message. If unavailable, the usual signature is used."
 msgstr "ყოველი ახალი წერილისთვის ხელახლა იკითხება. თუ ფაილი მიუწვდომელია, გამოიყენება ჩვეულებრივი ხელმოწერა."
+
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+msgid "Read on top"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/advanced_search.rs
@@ -21131,6 +21156,11 @@ msgid "The key was removed from this computer."
 msgstr "გასაღები ამ კომპიუტერიდან წაიშალა."
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "The last one picked"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/favorites_sync.rs
 #, fuzzy
 msgid "The link is on the clipboard: send it to your organisation's administrator"
@@ -22516,6 +22546,11 @@ msgstr "მათი დეტალები ერთნაირია; დ�
 #, fuzzy
 msgid "Theme"
 msgstr "თემა"
+
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+msgid "Then By"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -24424,6 +24459,11 @@ msgstr "წაუკითხავი"
 #, fuzzy
 msgid "Unread messages in the folder itself"
 msgstr "წაუკითხავი წერილები თავად საქაღალდეში"
+
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+msgid "Unread on top"
+msgstr ""
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
