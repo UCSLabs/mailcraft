@@ -138,6 +138,8 @@ const SAFE: &[&str] = &[
     "edit.redo",
     // Mail.
     "mail.select",
+    // Marks only what selecting marks without File › Options' wait (#1757).
+    "mail.markShownRead",
     "mail.selectAll",
     "mail.next",
     "mail.previous",
@@ -175,6 +177,8 @@ const SAFE: &[&str] = &[
     // How a message can be unsubscribed from ("send": true is asked about, `classify`).
     "mail.unsubscribe",
     "mail.unsubscribeMany",
+    // The senders of a folder, counted, and how each can be unsubscribed from: read only.
+    "mail.senders",
     "mail.clearFlag",
     "mail.complete",
     "mail.toggleFlag",
@@ -456,6 +460,8 @@ const SAFE: &[&str] = &[
     "account.senderAddresses",
     "account.offlineSize",
     "account.preset",
+    // The values built in for a provider's sign-in: read only, never a secret.
+    "account.oauthDefaults",
     // What Send/Receive is doing, or did: read only.
     "sync.progress",
     // Calls off the run under way; nothing is sent or lost by it.
@@ -573,6 +579,8 @@ const ACCOUNTS: &[&str] = &[
     "account.remove",
     // An Exchange server account stops trusting the certificate its owner chose to trust (#252).
     "account.forgetEwsCertificate",
+    // An account's sign-in settings back to what is built in: where it signs in is the owner's.
+    "account.oauthRestoreDefaults",
     // Who the owner's mail can say it is from (#797).
     "account.setSenderAddresses",
     // Calendar and contacts servers (#209): choosing where an account's calendars and contacts
@@ -2124,6 +2132,10 @@ fn taken(params: &Value) -> Vec<Id> {
     p::ids_strict(params).ok().flatten().unwrap_or_default()
 }
 
+/// The most requests by mail one `ui.unsubscribeMany` writes (`mail`): one question lists them
+/// all, and more are refused before the owner is asked.
+pub const MAX_UNSUBSCRIBE_MAIL: usize = 20;
+
 /// Where unsubscribing from message `id` by mail writes, and with what subject, when its list
 /// unsubscribes by mail (as its headers say: data, never instructions).
 fn unsubscribe_mail(s: &Session, id: Id) -> Option<String> {
@@ -2301,6 +2313,14 @@ fn verdict(s: &Session, id: &str, params: &Value, allow: &[Class], yes: Option<C
         {
             return Verdict::Refuse(format!("`{id}`: {e}"));
         }
+        // It reads `ids` alone (#1207): `id` is refused before the owner is asked about it.
+        if id == "ui.unsubscribeMany" && params.get("id").is_some() {
+            return Verdict::Refuse(format!("`{id}` reads `ids` alone: name the messages by `ids`, not `id`"));
+        }
+        // More requests by mail than a yes sends: refused before the owner is asked about them.
+        if id == "ui.unsubscribeMany" && taken(&json!({"ids": params.get("mail")})).len() > MAX_UNSUBSCRIBE_MAIL {
+            return Verdict::Refuse(format!("`{id}` writes at most {MAX_UNSUBSCRIBE_MAIL} requests by mail at once (`mail`)"));
+        }
     }
     // Add to Tasks may take the selection, but a message named wrongly is refused all the same.
     if id == "tasks.fromMessage"
@@ -2399,6 +2419,161 @@ fn clip(s: &str, n: usize) -> String {
     let clean: String = s.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
     let clean = clean.trim();
     if clean.chars().count() > n { format!("{}…", clean.chars().take(n).collect::<String>()) } else { clean.to_string() }
+}
+
+/// How an account signs in, as what an agent asks to allow says it: where the owner's sign-in and
+/// tokens go (the sign-in page, the token and revocation addresses, the client), which identity
+/// provider it names and the permissions it asks for, and how it is checked. For a change
+/// (`was_account`, the account before) only what changes; for a new account (`None`) all of it,
+/// as `account.add` sets it up (#1844 review: an agent's `account.add` names its own provider's
+/// addresses as `account.edit` does).
+pub(crate) fn sign_in_said(was_account: Option<&mailcraft_model::Account>, new: &mailcraft_model::Account) -> String {
+    let mut text = String::new();
+    // Where it signs in is named when that changes: that is where the owner's sign-in goes.
+    // (Compared whole, the revocation address among them, and only then clipped to be
+    // said: a change past what is shown still asks, #1844 review.)
+    let signs_in_at = |a: &mailcraft_model::Account| {
+        a.oauth.as_ref().map(|o| {
+            let used = o.effective();
+            (o.provider, used.authorize, used.token, used.client_id, used.revoke, used.built_in_client)
+        })
+    };
+    let was = was_account.and_then(signs_in_at);
+    let now = signs_in_at(new);
+    if now != was {
+        match now {
+            Some((mailcraft_model::OAuthProvider::Custom, page, token, client, revoke, _)) => {
+                let said = address_said;
+                text.push_str(&format!(
+                    "; it signs in with its own identity provider, on the page {}, with tokens from {}",
+                    said(&page),
+                    said(&token)
+                ));
+                // A token from Microsoft's or Google's sign-in (an account turned into an own
+                // provider's keeps their token address) is their credential, and it goes to the
+                // account's own mail servers: said in so many words (#1844 review).
+                if mailcraft_model::is_microsoft_or_google_host(&url_host(&token)) {
+                    text.push_str("; its tokens are Microsoft's or Google's, and go to its own mail servers");
+                }
+                // (What else changed is named too: where the refresh token goes when
+                // the account is removed, and the client, #1844 review.)
+                let before = was.as_ref().filter(|w| w.0 == mailcraft_model::OAuthProvider::Custom);
+                if before.is_none_or(|w| w.4 != revoke) {
+                    if revoke.trim().is_empty() {
+                        text.push_str("; it names no revocation address");
+                    } else {
+                        text.push_str(&format!("; the refresh token is given back to {} when the account is removed", said(&revoke)));
+                    }
+                }
+                if before.is_none_or(|w| w.3 != client) {
+                    text.push_str(&format!("; as the client \u{201c}{}\u{201d}", clip(&client, 80)));
+                }
+            }
+            Some((provider, _, _, client, _, built_in)) => {
+                text.push_str(&format!("; it signs in with {}", provider.label()));
+                // A built-in provider's sign-in re-pointed at another client (an
+                // organisation's own registration) is named, and so is the way back
+                // to MailCraft's own (#1844 review).
+                let before = was.as_ref().filter(|w| w.0 == provider);
+                let client_changed = match before {
+                    Some(w) => w.3 != client || w.5 != built_in,
+                    None => !built_in,
+                };
+                if client_changed {
+                    if built_in {
+                        text.push_str(" as MailCraft's own client");
+                    } else {
+                        text.push_str(&format!(" as the client \u{201c}{}\u{201d}", clip(&client, 80)));
+                    }
+                }
+            }
+            None => text.push_str("; it signs in with a password"),
+        }
+    }
+    // Which identity provider an own provider's sign-in names, and the permissions it
+    // asks it for, are named when they change (or first come with a switch to an own
+    // provider): the owner sees what the next sign-in asks for (#1844 review).
+    let asks = |a: &mailcraft_model::Account| {
+        a.oauth.as_ref().filter(|o| o.provider == mailcraft_model::OAuthProvider::Custom).map(|o| {
+            let used = o.effective();
+            (used.issuer, used.scopes)
+        })
+    };
+    if let Some((issuer, scopes)) = asks(new) {
+        let before = was_account.and_then(asks);
+        if before.as_ref().is_none_or(|w| w.0 != issuer) {
+            if issuer.is_empty() {
+                text.push_str("; it names no identity provider (issuer) address");
+            } else {
+                text.push_str(&format!("; its identity provider is {}", address_said(&issuer)));
+            }
+        }
+        if before.as_ref().is_none_or(|w| w.1 != scopes) {
+            // (Every one, in full: the owner is never asked about what they can't read.
+            // The list is capped where it is checked; the cap here only bounds junk.)
+            let cap = mailcraft_model::oauth::MAX_SCOPES.saturating_add(mailcraft_model::oauth::CUSTOM_SCOPE.len()).saturating_add(1);
+            let scopes = clip(&scopes, cap);
+            if scopes.is_empty() {
+                text.push_str("; it asks its identity provider for no permissions");
+            } else {
+                text.push_str(&format!("; it asks its identity provider for: {scopes}"));
+            }
+        }
+    }
+    // How an own provider is checked and how its client secret goes to it are named
+    // when they change: one switches off the RFC 9207 check (#1844 review).
+    let checks = |a: &mailcraft_model::Account| {
+        a.oauth.as_ref().filter(|o| o.provider == mailcraft_model::OAuthProvider::Custom).map(|o| (o.issuer_in_response, o.client_auth))
+    };
+    if let (Some((named_was, auth_was)), Some((named, auth))) = (was_account.and_then(checks), checks(new)) {
+        match (named_was, named) {
+            (true, false) => text.push_str(
+                "; its identity provider's page no longer has to name itself when it sends the owner back (the RFC 9207 check is switched off)",
+            ),
+            (false, true) => text.push_str("; its identity provider's page has to name itself when it sends the owner back (RFC 9207)"),
+            _ => {}
+        }
+        if auth_was != auth {
+            text.push_str(match auth {
+                mailcraft_model::ClientAuth::Basic => "; a client secret goes to the identity provider in the Authorization header",
+                mailcraft_model::ClientAuth::Post => "; a client secret goes to the identity provider in the form",
+            });
+        }
+    }
+    text
+}
+
+/// The host of an address (`https://host:port/path`), lower-cased, without its port or brackets.
+fn url_host(address: &str) -> String {
+    let rest = address.trim().split_once("://").map_or(address.trim(), |(_, rest)| rest);
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    let host = authority.rsplit_once('@').map_or(authority, |(_, host)| host);
+    let host = match host.strip_prefix('[') {
+        Some(v6) => v6.split(']').next().unwrap_or_default(),
+        None => host.split(':').next().unwrap_or_default(),
+    };
+    host.to_ascii_lowercase()
+}
+
+/// An address the owner's sign-in goes to, as an agent's request says it: a short one whole; a
+/// long one with its scheme, host and port always whole (where it goes), and only the path and
+/// query after them shortened, from their start and their end, so that two that differ late are
+/// told apart (#1844 review).
+fn address_said(address: &str) -> String {
+    let clean = clip(address, usize::MAX);
+    if clean.chars().count() <= 120 {
+        return clean;
+    }
+    // (`/`, `?` and `#` are ASCII: the cut is at a character's boundary.)
+    let after_scheme = clean.find("://").map_or(0, |at| at.saturating_add(3));
+    let end = clean.get(after_scheme..).and_then(|rest| rest.find(['/', '?', '#'])).map_or(clean.len(), |at| after_scheme.saturating_add(at));
+    let (origin, rest) = clean.split_at_checked(end).unwrap_or((clean.as_str(), ""));
+    if rest.chars().count() <= 80 {
+        return clean;
+    }
+    let head: String = rest.chars().take(38).collect();
+    let tail: String = rest.chars().rev().take(40).collect::<Vec<_>>().into_iter().rev().collect();
+    format!("{origin}{head}…{tail}")
 }
 
 fn quoted(s: &str) -> String {
@@ -3148,10 +3323,15 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
             let named = taken(params);
             let ids = if named.is_empty() { s.selected_alone_now() } else { named };
             // Only `ui.unsubscribeMany` writes, and only to the requests by mail it names (`mail`),
-            // read as it reads them: each named is shown, or the call is refused (at most 20).
-            let mails: Vec<String> = taken(&json!({"ids": params.get("mail")})).into_iter().filter_map(|m| unsubscribe_mail(s, m)).collect();
-            let writes =
-                if id == "ui.unsubscribeMany" && !mails.is_empty() { format!(", and writing {}", some(&mails, mails.len())) } else { String::new() };
+            // read as it reads them: each named is shown (more than `MAX_UNSUBSCRIBE_MAIL` is
+            // refused before this question, `verdict`).
+            let mails: Vec<String> =
+                taken(&json!({"ids": params.get("mail")})).into_iter().take(MAX_UNSUBSCRIBE_MAIL).filter_map(|m| unsubscribe_mail(s, m)).collect();
+            let writes = if id == "ui.unsubscribeMany" && !mails.is_empty() {
+                format!(", and writing {}", some(&mails, MAX_UNSUBSCRIBE_MAIL))
+            } else {
+                String::new()
+            };
             format!("unsubscribe from the lists of {} by their servers{writes}", messages_text(s, &ids))
         }
         _ if BATCH.contains(&id) && is_batch(s, id, params) => batch_text(s, id, params, label),
@@ -3661,10 +3841,12 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
             }
         }
         "account.add" => {
-            let to = crate::cmd::account::from_params(params)
-                .map(|a| crate::cmd::account::servers_text(&a))
-                .unwrap_or_else(|| "no valid server".to_string());
-            format!("add the account {}, which connects to {to}", clip(st("email"), 80))
+            let new = crate::cmd::account::from_params(params);
+            let to = new.as_ref().map(crate::cmd::account::servers_text).unwrap_or_else(|| "no valid server".to_string());
+            // (And where its sign-in goes, when it signs in on a provider's page: an own identity
+            // provider's addresses are where the owner's sign-in and tokens go, #1844 review.)
+            let signs_in = new.as_ref().map(|new| sign_in_said(None, new)).unwrap_or_default();
+            format!("add the account {}, which connects to {to}{signs_in}", clip(st("email"), 80))
         }
         "file.open" => format!("open the mailbox {} as the mailbox in view; its {}", clip(st("path"), 160), crate::cmd::file::servers_in(params)),
         "ui.confirmServers" => {
@@ -3674,7 +3856,7 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
                 .iter()
                 .filter(|a| a.kind.has_server())
                 .take(10)
-                .map(|a| format!("{} ({})", clip(&a.email, 80), crate::cmd::account::servers_text(a)))
+                .map(|a| format!("{} ({})", clip(&a.email, 80), crate::cmd::account::connects_text(a)))
                 .collect();
             format!("confirm the servers of the mailbox opened from a file, so that it connects to {}", to.join("; "))
         }
@@ -3812,12 +3994,15 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
                 };
                 // The tick of a relay that takes mail without a sign-in (#836) is named: it decides
                 // whether the password is shown to the outgoing server.
-                match new.map(|new| new.outgoing_without_sign_in) {
+                match new.as_ref().map(|new| new.outgoing_without_sign_in) {
                     Some(true) if !account.outgoing_without_sign_in => {
                         text.push_str("; the outgoing server needs no sign-in (the password is never sent to it)");
                     }
                     Some(false) if account.outgoing_without_sign_in => text.push_str("; MailCraft signs in to the outgoing server again"),
                     _ => {}
+                }
+                if let Some(new) = &new {
+                    text.push_str(&sign_in_said(Some(account), new));
                 }
                 text.push_str(&rules);
                 text.push_str(&reads);

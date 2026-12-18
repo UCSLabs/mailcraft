@@ -597,6 +597,7 @@ fn test_run<'a>(client: &'a crate::Client, server: &'a Script) -> crate::run::Ru
         page: crate::run::PAGE,
         page_said: false,
         store: crate::folder::Store::Primary,
+        on_screen: &crate::run::no_folder,
     }
 }
 

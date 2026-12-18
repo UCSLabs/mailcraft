@@ -167,7 +167,7 @@ fn a_refused_sign_in_asks_the_owner_again_and_an_account_of_another_kind_is_the_
     let h = host();
     let c = ctx(&store, 10_000.0);
     assert!(matches!(sr.what_to_run(&h, &mut s, &c), Step::Started { .. }));
-    assert_eq!(until_over(&mut sr, &mut s, &c), Taken::SignInAgain { account: id, consent: false });
+    assert_eq!(until_over(&mut sr, &mut s, &c), Taken::SignInAgain { account: id, consent: false, errors: Vec::new() });
 
     let (mut imap, _) = session(AccountKind::Imap);
     let mut sr = SendReceive::new();
@@ -533,4 +533,27 @@ fn a_run_refused_for_its_sign_in_still_takes_in_what_went_with_the_accounts_own(
     assert_eq!(until_over(&mut sr, &mut s, &c), Taken::WrongPerson { account: id });
     assert_eq!(store.get(&key).as_deref(), Some("mine"), "the stranger's tokens are not kept");
     assert!(s.mailbox.message(message).is_none_or(|m| m.folder != outbox), "sent, and gone from the Outbox");
+}
+
+/// A personal account's mail that waits for permission to go over SMTP (#2603): what the run read
+/// is taken in, and the owner is asked to sign in again (with consent), never told it is done.
+#[test]
+fn mail_waiting_for_permission_to_go_over_smtp_asks_the_owner() {
+    let (mut s, id) = session(AccountKind::Microsoft);
+    let store = Store::default();
+    store.set(&secret_key("refresh", s.mailbox.account(id).unwrap()), "r").unwrap();
+    let mut sr = SendReceive::with_runner(|req| GraphResult {
+        account: req.account.id,
+        smtp_consent_needed: true,
+        mail: Some(GraphMailResult { account: req.account.id, ..Default::default() }),
+        errors: vec!["Couldn't bring a folder down".into()],
+        ..Default::default()
+    });
+    let h = host();
+    let c = ctx(&store, 10_000.0);
+    assert!(matches!(sr.what_to_run(&h, &mut s, &c), Step::Started { .. }));
+    assert_eq!(
+        until_over(&mut sr, &mut s, &c),
+        Taken::SignInAgain { account: id, consent: true, errors: vec!["Couldn't bring a folder down".into()] }
+    );
 }

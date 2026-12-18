@@ -116,7 +116,7 @@ pub(crate) fn ui_command(app: &mut MailApp, id: &str, p: &Value) -> Option<Resul
 fn open(app: &mut MailApp, p: &Value) -> Result<Value, String> {
     let (message, index, name) = target(app, p)?;
     let file = checked_file(&name, p, false)?;
-    let bytes = app.session.content(message, mailcraft_engine::Part::Attachment(index)).map_err(|e| e.to_string())?;
+    let bytes = app.session.read_attachment(message, index).map_err(|e| e.to_string())?;
     handoff(app, file, &bytes, false)
 }
 

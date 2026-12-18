@@ -84,3 +84,66 @@ fn nothing_is_made_above_a_standard_folder_or_under_a_level_the_server_doesnt_li
     assert_eq!(at(listed, "Old"), None);
     assert_eq!(at(listed, "Old/2019"), Some(("Old", "2019", false)));
 }
+
+/// Only the levels the server lists are made (found in review on a Dovecot server): `A` above a
+/// listed `A/B` is not, and `A/B` names it by its path, as a folder whose parent isn't listed does.
+#[test]
+fn a_level_above_a_closed_one_is_made_only_when_it_is_listed() {
+    let mut world = bridge();
+    world.mailboxes.extend([
+        mailbox("A/B", "\\Noselect \\HasChildren"),
+        mailbox("A/B/C", "\\HasNoChildren"),
+        mailbox("X", "\\Noselect \\HasChildren"),
+        mailbox("X/Y", "\\Noselect \\HasChildren"),
+        mailbox("X/Y/Z", "\\HasNoChildren"),
+    ]);
+    let imap = Fake::imap(world);
+    let result = sync(&request(&imap));
+    assert!(result.errors.is_empty(), "{:?}", result.errors);
+    let listed = &result.listed;
+    assert_eq!(at(listed, "A"), None);
+    assert_eq!(at(listed, "A/B"), Some(("A", "B", true)));
+    assert_eq!(at(listed, "A/B/C"), Some(("A/B", "C", false)));
+    // Every level listed: the whole chain is there.
+    assert_eq!(at(listed, "X"), Some(("", "X", true)));
+    assert_eq!(at(listed, "X/Y"), Some(("X", "Y", true)));
+    assert_eq!(at(listed, "X/Y/Z"), Some(("X/Y", "Z", false)));
+}
+
+/// A level that isn't listed takes no place from one that is: with room for one more folder, the
+/// listed `A/B` has it.
+#[test]
+fn the_last_place_in_a_listing_goes_to_the_level_the_server_lists() {
+    let own = |name: String, flags: &[&str]| Mailbox {
+        raw: name.clone(),
+        name,
+        delimiter: Some('/'),
+        flags: flags.iter().map(|f| f.to_string()).collect(),
+    };
+    let mut mailboxes = vec![own("A/B".into(), &["\\Noselect"]), own("A/B/C".into(), &[])];
+    mailboxes.extend((0..MAX_FOLDERS - 2).map(|n| own(format!("F{n}"), &[])));
+    let others = Others::default();
+    let plan = planned(&mailboxes, &[], false, &others);
+    assert_eq!(plan.len(), MAX_FOLDERS - 1);
+    let listed = listed_among(&plan, &others, false, &mailboxes);
+    assert_eq!(listed.len(), MAX_FOLDERS);
+    assert_eq!(at(&listed, "A/B"), Some(("A", "B", true)));
+    assert_eq!(at(&listed, "A/B/C"), Some(("A/B", "C", false)));
+}
+
+/// Gmail's labels have a rule of their own: its closed `[Gmail]` is never shown, even above a
+/// folder that isn't a standard one.
+#[test]
+fn gmails_closed_level_is_left_out() {
+    let own = |name: &str, flags: &[&str]| Mailbox {
+        raw: name.into(),
+        name: name.into(),
+        delimiter: Some('/'),
+        flags: flags.iter().map(|f| f.to_string()).collect(),
+    };
+    let mailboxes = [own("INBOX", &[]), own("[Gmail]", &["\\Noselect"]), own("[Gmail]/Important", &["\\Important"])];
+    let others = Others::default();
+    let plan = planned(&mailboxes, &[], false, &others);
+    let listed = listed_among(&plan, &others, true, &mailboxes);
+    assert_eq!(at(&listed, "[Gmail]"), None);
+}
