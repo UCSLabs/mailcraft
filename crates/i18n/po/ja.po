@@ -554,6 +554,12 @@ msgstr "JMAP アカウントのメールは、まだ再通知できません。"
 msgid "A brand's name on another address."
 msgstr "別のアドレスにあるブランドの名前。"
 
+#. interface
+#: crates/ui-egui/src/account_setup/help.rs
+#, fuzzy
+msgid "A build made with its own Google registration that is still in testing lets only that registration's test users sign in, and their sign-ins may last only seven days."
+msgstr "テスト中の独自の Google 登録でビルドしたものは、その登録のテストユーザーしかサインインできず、そのサインインは 7 日しか続かない場合があります。"
+
 #. what a command says
 #: crates/engine/src/sync_driver/calendar_plan.rs
 #, fuzzy
@@ -5708,6 +5714,12 @@ msgid "Dismiss All"
 msgstr "すべて消去"
 
 #. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Dismiss Google Sign-In Suggestion"
+msgstr "Google サインインの提案を閉じる"
+
+#. command label
 #: crates/engine/src/cmd/followup.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Dismiss Reminder"
@@ -5844,6 +5856,12 @@ msgstr "返信を送信しない"
 #, fuzzy
 msgid "Don't send automatic replies"
 msgstr "自動応答を送信しない"
+
+#. interface
+#: crates/ui-egui/src/google_suggestion.rs
+#, fuzzy
+msgid "Don't show this again for this account"
+msgstr "このアカウントでは今後表示しない"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -6193,12 +6211,6 @@ msgstr "明日が期限"
 #, fuzzy
 msgid "Due {when}"
 msgstr "期限: {when}"
-
-#. interface
-#: crates/ui-egui/src/account_setup/help.rs
-#, fuzzy
-msgid "During development, Google may restrict sign-in to approved test users. In testing mode, Google refresh tokens may expire after seven days."
-msgstr "開発中は、Google が承認済みのテスト ユーザーにサインインを制限する場合があります。テスト モードでは、Google の更新トークンが 7 日で失効することがあります。"
 
 #. interface
 #: crates/ui-egui/src/forms.rs crates/ui-egui/src/merge_contacts.rs
@@ -8037,8 +8049,8 @@ msgstr "Google が、変更されていないこのアカウントを確認で�
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
 #, fuzzy
-msgid "Google did not return to MailCraft. If you saw Error 403 or Access blocked because the app is in testing, ask the developer to add you as a test user. If your organization blocked it, ask its Workspace administrator. Otherwise, retry. Mail and settings are unchanged."
-msgstr "Google から MailCraft に戻りませんでした。エラー 403 や、アプリがテスト中のためアクセスがブロックされたという表示が出た場合は、開発者にテスト ユーザーとして追加してもらってください。組織によってブロックされている場合は、Workspace の管理者にお問い合わせください。それ以外の場合は再試行してください。メールと設定は変更されていません。"
+msgid "Google did not return to MailCraft. If you saw Error 403 or Access blocked, your organization may block MailCraft (ask its Workspace administrator), or a build with its own Google registration may let only its test users in. Otherwise, retry. Mail and settings are unchanged."
+msgstr "Google から MailCraft に戻りませんでした。エラー 403 または「アクセスがブロックされました」が表示された場合、組織が MailCraft をブロックしているか（Workspace 管理者に問い合わせてください）、独自の Google 登録を持つビルドがテストユーザーしか許可していない可能性があります。それ以外の場合はもう一度お試しください。メールと設定は変更されていません。"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -8075,12 +8087,6 @@ msgstr "このビルドでは Google のサインインが構成されていま�
 #, fuzzy
 msgid "Google sign-in is not configured for this build. Use an app password instead."
 msgstr "このビルドでは Google のサインインが構成されていません。代わりにアプリ パスワードを使用してください。"
-
-#. interface
-#: crates/ui-egui/src/account_setup.rs
-#, fuzzy
-msgid "Google sign-in is open only to invited testers while Google reviews MailCraft."
-msgstr "Google が MailCraft を審査している間、Google のサインインは招待されたテスターのみ利用できます。"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -8515,22 +8521,10 @@ msgid "Identity provider (issuer)"
 msgstr "ID プロバイダー (発行者)"
 
 #. interface
-#: crates/ui-egui/src/account_setup/help.rs
-#, fuzzy
-msgid "If Google says the app is in testing, ask the developer to add your email as a test user. If your organization blocks MailCraft, ask its Workspace administrator. Those pages may not return here: cancel, then retry when access is granted or use an app password if allowed."
-msgstr "Google からアプリがテスト中と表示された場合は、開発者にメール アドレスをテスト ユーザーとして追加してもらってください。組織が MailCraft をブロックしている場合は、Workspace の管理者にお問い合わせください。これらのページからここに戻らない場合があります。その場合はキャンセルし、アクセスが許可されてから再試行するか、許可されていればアプリ パスワードを使用してください。"
-
-#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "If Google's page says the setting isn't available, either 2-Step Verification is off or the account doesn't allow app passwords (some work or school accounts, accounts with Advanced Protection, and accounts whose 2-Step Verification uses only security keys)."
 msgstr "Google のページにこの設定は使用できないと表示される場合は、2 段階認証プロセスがオフになっているか、アプリ パスワードを使えないアカウントです (一部の職場や学校のアカウント、高度な保護機能プログラムを使っているアカウント、2 段階認証プロセスにセキュリティ キーだけを使っているアカウント)。"
-
-#. interface
-#: crates/ui-egui/src/account_setup/help.rs
-#, fuzzy
-msgid "If MailCraft is still in Google's testing mode, ask its developer to add this address to the Test users list. If your organization blocked access, ask your Google Workspace administrator. Your mailbox was not changed."
-msgstr "MailCraft がまだ Google のテスト モードの場合は、開発者にこのアドレスをテスト ユーザー リストに追加してもらってください。組織がアクセスをブロックしている場合は、Google Workspace の管理者にお問い合わせください。メールボックスは変更されていません。"
 
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
@@ -8609,6 +8603,18 @@ msgstr "自分の管理者アカウントがある場合は、最初の選択肢
 #, fuzzy
 msgid "If you have one, paste its application (client) ID here. It comes from a Microsoft Entra app registration: a public client with the redirect URI http://localhost, for accounts in any directory and personal accounts."
 msgstr "お持ちの場合は、アプリケーション (クライアント) ID をここに貼り付けてください。これは Microsoft Entra アプリの登録から取得します。リダイレクト URI を http://localhost にしたパブリック クライアントで、任意のディレクトリのアカウントと個人用アカウントに対応します。"
+
+#. interface
+#: crates/ui-egui/src/account_setup/help.rs
+#, fuzzy
+msgid "If your organization blocked access, ask your Google Workspace administrator to allow MailCraft. A build made with its own Google registration that is still in testing lets only its test users sign in. Your mailbox was not changed."
+msgstr "組織がアクセスをブロックした場合は、Google Workspace 管理者に MailCraft を許可するよう依頼してください。テスト中の独自の Google 登録を持つビルドは、そのテストユーザーしかサインインできません。メールボックスは変更されていません。"
+
+#. interface
+#: crates/ui-egui/src/account_setup/help.rs
+#, fuzzy
+msgid "If your organization uses Google Workspace and blocks MailCraft, ask its administrator to allow it. Those pages may not return here: cancel, then retry once access is granted, or use an app password if your account allows one."
+msgstr "組織が Google Workspace を使用していて MailCraft をブロックしている場合は、管理者に許可を依頼してください。それらのページからここに戻らないことがあります。キャンセルし、アクセスが許可されてから再試行するか、アカウントで許可されていればアプリ パスワードを使用してください。"
 
 #. command label, interface
 #: crates/ui-egui/src/lib.rs crates/ui-egui/src/spelling.rs crates/ui-egui/src/spelling_dialog.rs
@@ -13256,7 +13262,7 @@ msgid "Not much room on this phone"
 msgstr "このスマートフォンの空き容量が少なくなっています"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TasksScreen.kt crates/ui-egui/src/account_setup/help.rs crates/ui-egui/src/task_sync.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TasksScreen.kt crates/ui-egui/src/account_setup/help.rs crates/ui-egui/src/google_suggestion.rs crates/ui-egui/src/task_sync.rs
 #, fuzzy
 msgid "Not now"
 msgstr "あとで"
@@ -19643,10 +19649,16 @@ msgid "Switch"
 msgstr "切り替え"
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/google_suggestion.rs
 #, fuzzy
 msgid "Switch to Google sign-in"
 msgstr "Google サインインに切り替え"
+
+#. interface
+#: crates/ui-egui/src/google_suggestion.rs
+#, fuzzy
+msgid "Switch to Google sign-in?"
+msgstr "Google サインインに切り替えますか？"
 
 #. interface
 #: crates/ui-egui/src/compose.rs
@@ -25232,6 +25244,12 @@ msgid "Windows keeps the certificate and its private key in your certificate sto
 msgstr "Windows は証明書と秘密鍵を証明書ストアに保管し、MailCraft が使用する前に確認を求めます。"
 
 #. interface
+#: crates/ui-egui/src/google_suggestion.rs
+#, fuzzy
+msgid "With Google sign-in, MailCraft keeps no password for this account, only access that Google gave to MailCraft. Google's own checks, such as 2-Step Verification, apply when you sign in, and you can remove MailCraft's access alone from your Google Account's security page."
+msgstr "Google サインインでは、MailCraft はこのアカウントのパスワードを保持せず、Google が MailCraft に与えたアクセスだけを保持します。サインイン時には 2 段階認証プロセスなど Google 自身の確認が適用され、Google アカウントのセキュリティ ページから MailCraft のアクセスだけを削除できます。"
+
+#. interface
 #: crates/ui-egui/src/reading/remote.rs
 #, fuzzy
 msgid "With this off, nothing about pictures from the web is written to this computer's disk. They are held in memory only while MailCraft runs, and dropped when the window is hidden or you clear pictures. A picture is then downloaded again when it is next needed, so its server may see more openings. Pictures already kept stay until you clear them."
@@ -30681,6 +30699,12 @@ msgid "{address} looks like {like}, which you write to, but isn't the same addre
 msgstr "{address}は宛先にしたことのある {like}に似ていますが、同じアドレスではありません。"
 
 #. interface
+#: crates/ui-egui/src/google_suggestion.rs
+#, fuzzy
+msgid "{address} signs in with an app password: a 16-character code that gives full access to your mail, from anywhere it is used, until it is revoked. Google recommends its own sign-in instead."
+msgstr "{address} はアプリ パスワードでサインインしています。これは 16 文字のコードで、使われる場所がどこであっても、取り消されるまでメールへの完全なアクセスを与えます。Google は代わりに Google 自身のサインインを推奨しています。"
+
+#. interface
 #: crates/ui-egui/src/shared_mailboxes.rs
 #, fuzzy
 msgid "{address}: {error}. It will try again at the next Send/Receive."
@@ -32714,6 +32738,26 @@ msgstr "−バイナリ"
 #, fuzzy
 msgid "−Lines"
 msgstr "−行"
+
+#, fuzzy
+#~ msgid "During development, Google may restrict sign-in to approved test users. In testing mode, Google refresh tokens may expire after seven days."
+#~ msgstr "開発中は、Google が承認済みのテスト ユーザーにサインインを制限する場合があります。テスト モードでは、Google の更新トークンが 7 日で失効することがあります。"
+
+#, fuzzy
+#~ msgid "Google did not return to MailCraft. If you saw Error 403 or Access blocked because the app is in testing, ask the developer to add you as a test user. If your organization blocked it, ask its Workspace administrator. Otherwise, retry. Mail and settings are unchanged."
+#~ msgstr "Google から MailCraft に戻りませんでした。エラー 403 や、アプリがテスト中のためアクセスがブロックされたという表示が出た場合は、開発者にテスト ユーザーとして追加してもらってください。組織によってブロックされている場合は、Workspace の管理者にお問い合わせください。それ以外の場合は再試行してください。メールと設定は変更されていません。"
+
+#, fuzzy
+#~ msgid "Google sign-in is open only to invited testers while Google reviews MailCraft."
+#~ msgstr "Google が MailCraft を審査している間、Google のサインインは招待されたテスターのみ利用できます。"
+
+#, fuzzy
+#~ msgid "If Google says the app is in testing, ask the developer to add your email as a test user. If your organization blocks MailCraft, ask its Workspace administrator. Those pages may not return here: cancel, then retry when access is granted or use an app password if allowed."
+#~ msgstr "Google からアプリがテスト中と表示された場合は、開発者にメール アドレスをテスト ユーザーとして追加してもらってください。組織が MailCraft をブロックしている場合は、Workspace の管理者にお問い合わせください。これらのページからここに戻らない場合があります。その場合はキャンセルし、アクセスが許可されてから再試行するか、許可されていればアプリ パスワードを使用してください。"
+
+#, fuzzy
+#~ msgid "If MailCraft is still in Google's testing mode, ask its developer to add this address to the Test users list. If your organization blocked access, ask your Google Workspace administrator. Your mailbox was not changed."
+#~ msgstr "MailCraft がまだ Google のテスト モードの場合は、開発者にこのアドレスをテスト ユーザー リストに追加してもらってください。組織がアクセスをブロックしている場合は、Google Workspace の管理者にお問い合わせください。メールボックスは変更されていません。"
 
 #, fuzzy
 #~ msgid "Saving sends nothing itself. MailCraft then reads the servers on its own. Giving an account other servers can't be undone, and nor can anything done before it."

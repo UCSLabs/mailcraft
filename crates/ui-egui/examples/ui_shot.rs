@@ -47,6 +47,8 @@
 //! (#209): it asks once about `dav.example.net`, and on a yes finds two calendars and an address
 //! book there (nothing is sent). `{"click": "label"}` clicks the last thing with that label (the
 //! one in front), and `{"typePassword": "text"}` types into the password field in front.
+//! `{"host": {"google": true}}` gives the build a made-up Google registration, so that Google sign-in is
+//! offered (and a Gmail account on an app password is offered the switch, #984).
 //! `{"host": {"ownKeys": true}}` lists two made-up keys of the owner's in File › Options › Security (#30).
 //! `{"host": {"printers": true}}` has two made-up printers for File › Print (#32), the first the
 //! default, as a host lists them; a job sent to one is taken and goes nowhere.
@@ -762,6 +764,11 @@ fn main() {
         open: Box::new(|_| Ok(())),
     });
     // The organisation has turned updating by itself off for the computer.
+    // A made-up Google registration (#984): Google sign-in is offered, and nobody signs in.
+    if lines.iter().any(|l| l.pointer("/host/google").and_then(serde_json::Value::as_bool) == Some(true)) {
+        services.google_client_id = "synthetic-native.apps.googleusercontent.com".into();
+        services.google_client_secret = "synthetic-public-client-registration".into();
+    }
     services.updates_turned_off_by_organisation = lines.iter().any(|l| l.pointer("/host/updates").and_then(|v| v.as_str()) == Some("organisation"));
     // A newly installed version that didn't start twice running, with the one before it kept.
     if let Some(kept) =

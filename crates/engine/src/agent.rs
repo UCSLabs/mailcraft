@@ -697,6 +697,7 @@ const SETTINGS: &[&str] = &[
     "ui.dismissUpdateNotice",
     "ui.dismissSettingsNotice",
     "ui.dismissSoftwareNotice",
+    "ui.dismissGoogleSignInSuggestion",
 ];
 
 const NEVER: &[&str] = &[

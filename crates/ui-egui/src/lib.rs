@@ -71,6 +71,7 @@ mod attachment_menu_tests;
 mod attachment_open;
 #[cfg(test)]
 mod attachment_preview_rtl_tests;
+mod google_suggestion;
 #[cfg(test)]
 mod keep_pictures_tests;
 #[cfg(test)]
@@ -648,10 +649,6 @@ pub struct Services {
     /// Desktop registration supplied by the host's build or process environment. Kept in
     /// memory, never in UI preferences; not an owner access or refresh token.
     pub google_client_secret: String,
-    /// While Google reviews the project's registration (Testing mode), only the testers added to
-    /// it by hand can sign in with Google, and anyone else gets Google's "Access blocked" page: so
-    /// a new Gmail account starts on an app password, Google sign-in second with how to join.
-    pub google_testers_only: bool,
     /// Desktop: whether the system plays animations (Windows' Animation effects), for
     /// File › Options › Animations › Use system setting (#1183). `None` where the system says
     /// nothing MailCraft reads: animations then play unless the owner turns them off.
@@ -1321,6 +1318,9 @@ pub struct UiState {
     /// The public facts of the private keys imported in File › Options › Security (#30): never
     /// a key or a passphrase, which the system's credential store holds ([`own_keys`]).
     pub imported_keys: Vec<own_keys::ImportedKey>,
+    /// The Google accounts (their addresses, in lower case) whose suggestion to switch from an app
+    /// password to Google sign-in the owner said Don't show this again for ([`google_suggestion`], #984).
+    pub google_suggestion_off: Vec<String>,
 }
 
 /// A format from a newer version must not discard the rest of the owner's settings.
@@ -1383,6 +1383,7 @@ impl Default for UiState {
             sign_ins_bound: false,
             remembered_keys: Vec::new(),
             confirmed_mailboxes: Vec::new(),
+            google_suggestion_off: Vec::new(),
             dismissed_reminders: Vec::new(),
             advanced_filters: Default::default(),
             download_pictures: false,
@@ -1956,6 +1957,12 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
         r#"{} — puts away the line that says the window is drawn by the processor, not the graphics card, which uses a lot of processor time; said once, kept in the settings. Answers {"dismissed": bool}"#,
     ),
     (
+        "ui.dismissGoogleSignInSuggestion",
+        "Dismiss Google Sign-In Suggestion",
+        "Window",
+        r#"{"forGood"?: bool} — closes the window that suggests a Google account on an app password switch to Google sign-in; with `forGood`, it isn't shown again for that account (kept in the settings). The window is put only by the window itself, never by a command. Answers {"dismissed": bool, "forGood": bool}"#,
+    ),
+    (
         "ui.dismissUpdateNotice",
         "Dismiss Update Notice",
         "Above the status bar",
@@ -2186,6 +2193,8 @@ pub struct MailApp {
     /// whose question went away unanswered in this session (not put again by itself).
     pub(crate) sync_asking: std::collections::HashSet<Id>,
     pub(crate) sync_declined: std::collections::HashSet<Id>,
+    /// The suggestion to move a Google account off its app password, in this run (#984).
+    pub(crate) google_suggestion: google_suggestion::Suggestion,
     /// The personal Microsoft accounts whose mail waits to go over SMTP for the owner's permission
     /// (#2603, [`smtp_permission`]).
     pub(crate) smtp_send_waits: std::collections::HashSet<Id>,
@@ -2616,6 +2625,7 @@ impl MailApp {
             sync_next: false,
             sync_asking: Default::default(),
             sync_declined: Default::default(),
+            google_suggestion: Default::default(),
             smtp_send_waits: Default::default(),
             shared_page_given: Default::default(),
             shared_send_refused: Default::default(),
@@ -2822,6 +2832,9 @@ impl MailApp {
         self.ui.collapsed_folders.truncate(10_000);
         self.ui.recent.truncate(20);
         self.ui.confirmed_mailboxes.truncate(200);
+        // (An address is at most 254 characters: anything longer in a settings file is no address.)
+        self.ui.google_suggestion_off.retain(|a| a.len() <= 320);
+        self.ui.google_suggestion_off.truncate(google_suggestion::MAX_KEPT);
         self.ui.signature_files.retain(|key, value| {
             key.len() <= 8192
                 && value.path.len() <= 4096
@@ -3558,6 +3571,7 @@ impl MailApp {
             "ui.confirmServers" => self.confirm_servers(),
             "ui.dismissSettingsNotice" => settings_notice::dismiss(self),
             "ui.dismissSoftwareNotice" => software::dismiss(self),
+            "ui.dismissGoogleSignInSuggestion" => google_suggestion::dismiss(self, p),
             "ui.tab" => {
                 let Some(tab) = s("tab") else { return Some(Err("missing `tab`".into())) };
                 if tab == "File" {
@@ -7276,6 +7290,8 @@ impl MailApp {
             dialogs::show(self, &ctx);
         }
         close_to_tray::show(&ctx, self);
+        // A Google account on an app password is offered Google sign-in, once a run (#984).
+        google_suggestion::show(self, &ctx);
         reminders::show(self, &ctx);
         // What was chosen in a text's menu, once everything that has one is drawn.
         text_menu::carry_out(self, &ctx);
