@@ -104,7 +104,7 @@ fn self_signed(names: &[&str], from: i32, to: i32) -> (Arc<ServerConfig>, Vec<u8
 
 fn get(url: &str, trusted: &str) -> Result<Response, NetError> {
     let fields = [("Authorization", "Basic c2VjcmV0OnNlY3JldA=="), ("Accept", "text/xml")];
-    send(&Request { method: "POST", url, fields: &fields, body: b"<a/>", max_response: 4096, trusted })
+    send(&Request { method: "POST", url, fields: &fields, body: b"<a/>", max_response: 4096, trusted, older_encryption: false })
 }
 
 fn problem(result: Result<Response, NetError>) -> CertificateProblem {
@@ -160,6 +160,29 @@ fn exactly_the_chosen_certificate_is_accepted() {
         seen.starts_with("POST /autodiscover/autodiscover.xml HTTP/1.1\r\n") && seen.contains("Authorization: Basic c2VjcmV0OnNlY3JldA==\r\n"),
         "{seen}"
     );
+}
+
+/// With the owner's yes to a server's older encryption the connection is made with Windows' own
+/// TLS (#1881), and its certificate is judged exactly as on the usual way: one the system doesn't
+/// trust is offered for trust before anything is sent, and the one the owner chose is accepted.
+#[cfg(windows)]
+#[test]
+fn with_older_encryption_agreed_a_certificate_is_still_offered_for_trust_and_the_chosen_one_accepted() {
+    let (config, der) = self_signed(&["localhost"], year() - 1, year() + 1);
+    let server = Server::start(config);
+    let older = |trusted: &str| {
+        let fields = [("Accept", "text/xml")];
+        send(&Request { method: "POST", url: &server.url(), fields: &fields, body: b"<a/>", max_response: 4096, trusted, older_encryption: true })
+    };
+    let CertificateProblem::NotTrusted(info) = problem(older("")) else { panic!("not offered for trust") };
+    assert_eq!(info.fingerprint, cert::fingerprint(&der));
+    assert_eq!(server.asked(), 0);
+    let answer = older(&cert::fingerprint(&der)).unwrap();
+    assert_eq!((answer.status, answer.body.as_slice()), (200, &b"hello"[..]));
+    // Another certificate than the chosen one asks again.
+    let other = cert::fingerprint(&make(&["localhost"], "x", None, (year() - 1, 1, 1), (year() + 1, 1, 1)));
+    assert!(matches!(problem(older(&other)), CertificateProblem::Changed(_)));
+    assert_eq!(server.asked(), 1);
 }
 
 #[test]
@@ -376,22 +399,30 @@ fn a_calendar_server_s_certificate_is_pinned_before_anything_is_sent() {
     let server = Server::start(config);
     let propfind = |connection: &mut Connection| {
         let fields = [("Depth", "0"), ("Content-Type", "application/xml"), ("Authorization", "Basic c2VjcmV0OnNlY3JldA==")];
-        connection.send(&Request { method: "PROPFIND", url: &server.url(), fields: &fields, body: b"<propfind/>", max_response: 4096, trusted: "" })
+        connection.send(&Request {
+            method: "PROPFIND",
+            url: &server.url(),
+            fields: &fields,
+            body: b"<propfind/>",
+            max_response: 4096,
+            trusted: "",
+            older_encryption: false,
+        })
     };
     // Not trusted, and not chosen: the handshake stops at the certificate and nothing, the
     // password included, has gone.
-    let error = Connection::open(&server.url(), "").unwrap_err();
+    let error = Connection::open(&server.url(), "", false).unwrap_err();
     assert!(matches!(certificate_problem(&error), Some(CertificateProblem::NotTrusted(_))), "{error:?}");
     assert_eq!(server.asked(), 0);
     // Chosen: the request goes as written, with the method of a calendar server.
-    let mut connection = Connection::open(&server.url(), &cert::fingerprint(&der)).unwrap();
+    let mut connection = Connection::open(&server.url(), &cert::fingerprint(&der), false).unwrap();
     assert_eq!(propfind(&mut connection).unwrap().status, 200);
     let seen = server.last.lock().unwrap().clone();
     assert!(seen.starts_with("PROPFIND /autodiscover/autodiscover.xml HTTP/1.1\r\n") && seen.contains("Depth: 0\r\n"), "{seen}");
     // Another certificate than the chosen one asks again, before anything is sent.
     let (other, _) = self_signed(&["localhost"], year() - 1, year() + 1);
     let elsewhere = Server::start(other);
-    let error = Connection::open(&elsewhere.url(), &cert::fingerprint(&der)).unwrap_err();
+    let error = Connection::open(&elsewhere.url(), &cert::fingerprint(&der), false).unwrap_err();
     assert!(matches!(certificate_problem(&error), Some(CertificateProblem::Changed(_))), "{error:?}");
     assert_eq!(elsewhere.asked(), 0);
 }

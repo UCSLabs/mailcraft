@@ -53,6 +53,11 @@ pub struct Request<'a> {
     /// The SHA-256 fingerprint (64 hexadecimal digits) of the one certificate the owner chose to
     /// trust for this account although the system doesn't; empty for none.
     pub trusted: &'a str,
+    /// The owner agreed to the older encryption (CBC suites) this server offers alone, for this
+    /// account (#1881). On Windows the connection is then made with the system's own TLS, its
+    /// certificate judged as any other's; elsewhere it changes nothing. It is this request's alone:
+    /// no other request, account or connection gets it.
+    pub older_encryption: bool,
 }
 
 impl std::fmt::Debug for Request<'_> {
@@ -118,8 +123,8 @@ pub fn send_with(request: &Request<'_>, patience: Duration) -> Result<Response, 
     if !url.secure {
         return http::request(&url, &http_request).map(response);
     }
-    let (config, verifier) = crate::tls::pinned_config(pin).map_err(|reason| NetError::Tls { host: url.host.clone(), reason: reason.into() })?;
-    match http::request_with(&url, &http_request, Some(config)) {
+    let (tls, verifier) = tls_of(&url, pin, request.older_encryption)?;
+    match http::request_with(&url, &http_request, Some(tls)) {
         Ok(reply) => Ok(response(reply)),
         // A handshake that stopped at the certificate says which, and why; any other failure is the usual one.
         Err(error @ NetError::Tls { .. }) => Err(verifier.take_problem().map_or(error, |problem| NetError::Certificate(Box::new(problem)))),
@@ -155,6 +160,18 @@ impl std::fmt::Debug for Connection {
     }
 }
 
+/// The TLS settings of a connection to `url`'s server: the system's trust or the owner's one
+/// certificate, and the owner's choice of older encryption. The verifier is kept to say why a
+/// certificate was refused.
+fn tls_of(
+    url: &Url,
+    pin: Option<[u8; 32]>,
+    older_encryption: bool,
+) -> Result<(crate::transport::Tls, std::sync::Arc<crate::pinned::Pinned>), NetError> {
+    let (config, verifier) = crate::tls::pinned_config(pin).map_err(|reason| NetError::Tls { host: url.host.clone(), reason: reason.into() })?;
+    Ok((crate::transport::Tls { config, verifier: verifier.clone(), older_encryption }, verifier))
+}
+
 /// The SHA-256 fingerprint `trusted` names, if any.
 fn pin_of(trusted: &str) -> Result<Option<[u8; 32]>, NetError> {
     match trusted.trim() {
@@ -169,15 +186,16 @@ impl Connection {
     /// Connects to `url`'s server (an `https://` address; `http://` only to this machine) and, for
     /// TLS, shakes hands: a certificate that isn't accepted is [`NetError::Certificate`], as for
     /// [`send`], before anything is sent. `trusted` is the fingerprint the owner chose to trust
-    /// ([`Request::trusted`]), or empty.
-    pub fn open(url: &str, trusted: &str) -> Result<Connection, NetError> {
+    /// ([`Request::trusted`]), or empty; `older_encryption`, whether the owner agreed to the
+    /// server's older encryption ([`Request::older_encryption`]).
+    pub fn open(url: &str, trusted: &str, older_encryption: bool) -> Result<Connection, NetError> {
         let url = Url::parse(url)?;
         let pin = pin_of(trusted)?;
         if !url.secure {
             return Ok(Connection { stream: http::connect(&url, PATIENCE)?, url, open: true });
         }
-        let (config, verifier) = crate::tls::pinned_config(pin).map_err(|reason| NetError::Tls { host: url.host.clone(), reason: reason.into() })?;
-        match http::connect_with(&url, PATIENCE, Some(config)) {
+        let (tls, verifier) = tls_of(&url, pin, older_encryption)?;
+        match http::connect_with(&url, PATIENCE, Some(tls)) {
             Ok(stream) => Ok(Connection { stream, url, open: true }),
             Err(error @ NetError::Tls { .. }) => Err(verifier.take_problem().map_or(error, |problem| NetError::Certificate(Box::new(problem)))),
             Err(other) => Err(other),

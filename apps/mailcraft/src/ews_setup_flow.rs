@@ -36,6 +36,8 @@ struct Fake {
     /// What the test of the account was asked: the address, whether a password was in the job, and
     /// the fingerprint trusted.
     probes: Mutex<Vec<(String, bool, String)>>,
+    /// Whether each test or look was made with the owner's yes to older encryption.
+    older: Mutex<Vec<bool>>,
     lookups: Mutex<Vec<String>>,
 }
 
@@ -48,6 +50,7 @@ impl Fake {
             scripted: Mutex::new(None),
             loopback: None,
             probes: Mutex::new(Vec::new()),
+            older: Mutex::new(Vec::new()),
             lookups: Mutex::new(Vec::new()),
         }
     }
@@ -72,19 +75,21 @@ impl World for Fake {
         (self.srv.clone(), Vec::new())
     }
 
-    fn probe(&self, url: &str, who: &Who, trusted: &str) -> Probed {
+    fn probe(&self, url: &str, who: &Who, trusted: &str, older_encryption: bool) -> Probed {
         self.probes.lock().unwrap().push((url.to_owned(), !who.password.is_empty(), trusted.to_owned()));
+        self.older.lock().unwrap().push(older_encryption);
         if let Some(probed) = self.scripted.lock().unwrap().take() {
             return probed;
         }
         match &self.loopback {
-            Some(loopback) => crate::ews_setup::Real.probe(loopback, who, trusted),
+            Some(loopback) => crate::ews_setup::Real.probe(loopback, who, trusted, older_encryption),
             None => Probed::Failed(EwsSetupFailure::Unreachable),
         }
     }
 
-    fn look(&self, url: &str, trusted: &str) -> Probed {
+    fn look(&self, url: &str, trusted: &str, older_encryption: bool) -> Probed {
         self.probes.lock().unwrap().push((url.to_owned(), false, trusted.to_owned()));
+        self.older.lock().unwrap().push(older_encryption);
         self.scripted.lock().unwrap().take().unwrap_or(Probed::Failed(EwsSetupFailure::Unreachable))
     }
 }
@@ -185,18 +190,18 @@ fn the_account_is_tried_through_the_hosts_own_transport_with_ntlm_basic_or_neith
     let ntlm = server(Mode::Ntlm);
     let world = Fake::new(AutodiscoverStandIn::new());
     let (job, _) = make_job(ME, USER, PASSWORD, &ntlm.url);
-    let probed = crate::ews_setup::Real.probe(&ntlm.url, &Who { email: ME.into(), username: USER.into(), password: PASSWORD.into() }, "");
+    let probed = crate::ews_setup::Real.probe(&ntlm.url, &Who { email: ME.into(), username: USER.into(), password: PASSWORD.into() }, "", false);
     assert_eq!(probed, Probed::Works("ntlm"));
     assert!(ntlm.schemes.lock().unwrap().iter().all(|s| s.is_empty() || s == "ntlm"));
     // A wrong password is a refusal, not a mystery.
-    let probed = crate::ews_setup::Real.probe(&ntlm.url, &Who { email: ME.into(), username: USER.into(), password: "wrong".into() }, "");
+    let probed = crate::ews_setup::Real.probe(&ntlm.url, &Who { email: ME.into(), username: USER.into(), password: "wrong".into() }, "", false);
     assert_eq!(probed, Probed::Failed(EwsSetupFailure::SignInRefused));
     let basic = server(Mode::Basic);
-    let probed = crate::ews_setup::Real.probe(&basic.url, &Who { email: ME.into(), username: "standin".into(), password: "wrong".into() }, "");
+    let probed = crate::ews_setup::Real.probe(&basic.url, &Who { email: ME.into(), username: "standin".into(), password: "wrong".into() }, "", false);
     assert_eq!(probed, Probed::Failed(EwsSetupFailure::SignInRefused));
     // Kerberos alone is said to be unsupported, in words, and is no wrong password.
     let kerberos = server(Mode::Kerberos);
-    let probed = crate::ews_setup::Real.probe(&kerberos.url, &Who { email: ME.into(), username: USER.into(), password: PASSWORD.into() }, "");
+    let probed = crate::ews_setup::Real.probe(&kerberos.url, &Who { email: ME.into(), username: USER.into(), password: PASSWORD.into() }, "", false);
     assert_eq!(probed, Probed::Failed(EwsSetupFailure::SignInNotSupported));
     drop((world, job));
 }
@@ -391,26 +396,32 @@ fn a_server_that_offers_only_older_encryption_ends_the_test_with_the_question_an
     let (mut job, _) = make_job(ME, "", "", EWS);
     job.certificate_only = true;
     assert_eq!(ended(&run(&world, &job)), EwsSetupEnd::OlderEncryption { url: EWS.to_owned() });
-    // Agreed: the next test goes on as any other, and the agreement is told to the transport
-    // for this server alone (and taken back when the owner hasn't agreed).
+    // Agreed: the next test goes on as any other, with the agreement on its own requests (and
+    // not without it).
     let world = Fake::new(AutodiscoverStandIn::new()).scripted(Probed::Works("basic"));
     let (mut job, _) = standin_job(EWS);
     job.older_encryption = true;
     assert!(matches!(ended(&run(&world, &job)), EwsSetupEnd::Works { .. }));
-    assert!(mailcraft_net::older_encryption_allowed("mail.example.org"));
+    assert_eq!(world.older.lock().unwrap().as_slice(), [true]);
     let world = Fake::new(AutodiscoverStandIn::new()).scripted(Probed::Works("basic"));
     let (job, _) = standin_job(EWS);
     assert!(matches!(ended(&run(&world, &job)), EwsSetupEnd::Works { .. }));
-    assert!(!mailcraft_net::older_encryption_allowed("mail.example.org"));
+    assert_eq!(world.older.lock().unwrap().as_slice(), [false]);
+    // A look at the certificate alone, once agreed, is made with the agreement too: no second question.
+    let world = Fake::new(AutodiscoverStandIn::new()).scripted(Probed::Works("basic"));
+    let (mut job, _) = make_job(ME, "", "", EWS);
+    (job.certificate_only, job.older_encryption) = (true, true);
+    assert_eq!(ended(&run(&world, &job)), EwsSetupEnd::CertificateFine);
+    assert_eq!(world.older.lock().unwrap().as_slice(), [true]);
 }
 
 #[test]
 fn a_look_at_a_loopback_server_finds_nothing_to_ask() {
     let loopback = server(Mode::Basic);
-    assert_eq!(crate::ews_setup::Real.look(&loopback.url, ""), Probed::Works("basic"));
-    assert!(matches!(crate::ews_setup::Real.look("not an address", ""), Probed::Failed(EwsSetupFailure::BadSettings)));
+    assert_eq!(crate::ews_setup::Real.look(&loopback.url, "", false), Probed::Works("basic"));
+    assert!(matches!(crate::ews_setup::Real.look("not an address", "", false), Probed::Failed(EwsSetupFailure::BadSettings)));
     // A server that isn't there: no one answers.
-    assert!(matches!(crate::ews_setup::Real.look("http://127.0.0.1:1/EWS/Exchange.asmx", ""), Probed::Failed(_)));
+    assert!(matches!(crate::ews_setup::Real.look("http://127.0.0.1:1/EWS/Exchange.asmx", "", false), Probed::Failed(_)));
 }
 
 #[test]

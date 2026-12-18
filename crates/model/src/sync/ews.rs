@@ -144,6 +144,10 @@ pub struct EwsDirectoryRequest {
     /// The fingerprint of the one certificate the owner trusts; empty when none.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub trusted: String,
+    /// The owner agreed to the older encryption this server offers alone
+    /// ([`crate::EwsServer::older_encryption`]).
+    #[serde(skip_serializing_if = "is_false")]
+    pub older_encryption: bool,
     /// The series the mailbox has in each calendar and expects in the stretch: one the read
     /// doesn't bring is asked about by name, and goes here when the server has no such item.
     #[serde(skip_serializing_if = "Vec::is_empty")]

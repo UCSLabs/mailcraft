@@ -138,7 +138,6 @@ mod native {
     pub use crate::pinned::pin_check_under_way;
     pub use crate::send::send;
     pub use crate::sync::{sync, sync_with, sync_with_password_retry, token_may_go_to};
-    pub use crate::transport::{allow_older_encryption, older_encryption_allowed};
 
     /// Whether this build can talk to mail servers.
     pub const AVAILABLE: bool = true;
@@ -183,7 +182,8 @@ mod native {
         Certificate(Box<CertificateProblem>),
         /// The server offers only older encryption (CBC suites, no forward secrecy), which MailCraft
         /// doesn't use by itself but the system's TLS can speak: the owner may agree to it for this
-        /// account ([`allow_older_encryption`]). Only on Windows.
+        /// account ([`https::Request::older_encryption`](crate::https::Request::older_encryption)).
+        /// Only on Windows.
         OlderEncryption {
             host: String,
         },

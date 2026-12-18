@@ -854,7 +854,12 @@ fn ews_server(v: &Value, before: Option<&EwsServer>) -> Result<EwsServer, CmdErr
                 Some(_) => return Err(bad("`ews.cloudArchive` is true or false")),
             }
             match settings.get("olderEncryption") {
-                None => {}
+                // The owner agreed for a server: another address is asked about again (#1881).
+                None => {
+                    if before.is_some_and(|old| old.url != server.url) {
+                        server.older_encryption = false;
+                    }
+                }
                 Some(Value::Bool(agreed)) => (server.older_encryption, given) = (*agreed, true),
                 Some(_) => return Err(bad("`ews.olderEncryption` is true or false")),
             }

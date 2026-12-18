@@ -16,6 +16,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use mailcraft_model::{Security, Server};
+use rustls::client::danger::ServerCertVerifier;
 use rustls::pki_types::ServerName;
 use rustls::{ClientConfig, ClientConnection, StreamOwned};
 
@@ -91,11 +92,11 @@ impl Default for Patience {
 enum Io {
     Plain(TcpStream),
     Tls(Box<StreamOwned<ClientConnection, TcpStream>>),
-    /// Windows' own TLS (Schannel), for a server whose owner agreed to its older encryption
-    /// ([`allow_older_encryption`]): it still speaks the suites (CBC) that rustls leaves out. The
-    /// system checks the certificate.
+    /// Windows' own TLS (Schannel), for a connection whose owner agreed to its server's older
+    /// encryption ([`Tls::older_encryption`]): it still speaks the suites (CBC) that rustls leaves
+    /// out. The certificate is judged by the connection's own verifier, as on the usual way.
     #[cfg(windows)]
-    System(Box<schannel::tls_stream::TlsStream<TcpStream>>),
+    System(Box<schannel::tls_stream::TlsStream<Timed>>),
 }
 
 impl Io {
@@ -105,7 +106,7 @@ impl Io {
             Io::Plain(tcp) => tcp,
             Io::Tls(tls) => &tls.sock,
             #[cfg(windows)]
-            Io::System(tls) => tls.get_ref(),
+            Io::System(tls) => &tls.get_ref().tcp,
         }
     }
 }
@@ -291,12 +292,7 @@ pub(crate) fn open<'a>(server: &Server, service: Service, patience: &Patience) -
 }
 
 /// [`open`] with TLS settings of the caller's (`None`: the usual ones, `crate::tls`).
-pub(crate) fn open_with<'a>(
-    server: &Server,
-    service: Service,
-    patience: &Patience,
-    tls: Option<Arc<ClientConfig>>,
-) -> Result<(Stream<'a>, String), NetError> {
+pub(crate) fn open_with<'a>(server: &Server, service: Service, patience: &Patience, tls: Option<Tls>) -> Result<(Stream<'a>, String), NetError> {
     open_reaching(server, service, patience, tls, Reach::Any)
 }
 
@@ -305,7 +301,7 @@ pub(crate) fn open_reaching<'a>(
     server: &Server,
     service: Service,
     patience: &Patience,
-    tls: Option<Arc<ClientConfig>>,
+    tls: Option<Tls>,
     reach: Reach,
 ) -> Result<(Stream<'a>, String), NetError> {
     let host = checked_host(server)?;
@@ -409,6 +405,25 @@ fn connect_resolved<T>(
     Err(reason)
 }
 
+/// The TLS settings of a connection that doesn't use the usual ones.
+#[derive(Clone)]
+pub(crate) struct Tls {
+    /// The settings rustls shakes hands with.
+    pub(crate) config: Arc<ClientConfig>,
+    /// The verifier in `config`: Windows' own TLS asks it too, so that a certificate is judged
+    /// the same way (and what is wrong with it said the same way) whichever TLS is used.
+    // (Read only where the system's TLS is used.)
+    #[cfg_attr(not(windows), allow(dead_code))]
+    pub(crate) verifier: Arc<dyn ServerCertVerifier>,
+    /// The owner agreed to the older encryption (CBC suites) of this connection's server, for this
+    /// account (#1881): on Windows the connection is made with the system's own TLS, which still
+    /// speaks it. Nothing kept between connections: each one carries its own account's choice, so
+    /// that no other account, and no other kind of connection, gets it.
+    // (Read only where the system's TLS is used.)
+    #[cfg_attr(not(windows), allow(dead_code))]
+    pub(crate) older_encryption: bool,
+}
+
 /// The TLS settings every connection shares: the system's check of the certificate, which must
 /// also match the server's name (`crate::tls`).
 fn tls_config() -> Result<Arc<ClientConfig>, String> {
@@ -416,15 +431,16 @@ fn tls_config() -> Result<Arc<ClientConfig>, String> {
 }
 
 /// Shake hands over `tcp`, within `handshake`, and check the server's certificate against `host`.
-fn secure<'a>(mut tcp: TcpStream, host: &str, tls: Option<Arc<ClientConfig>>, handshake: Duration) -> Result<Stream<'a>, NetError> {
+fn secure<'a>(mut tcp: TcpStream, host: &str, tls: Option<Tls>, handshake: Duration) -> Result<Stream<'a>, NetError> {
     let failed = |reason: Text| NetError::Tls { host: host.to_string(), reason };
-    // A server whose owner agreed to its older encryption goes straight to the system's TLS.
+    // A connection whose owner agreed to its server's older encryption goes straight to the
+    // system's TLS, its certificate judged by the same verifier.
     #[cfg(windows)]
-    if older_encryption_allowed(host) {
-        return secure_with_system(tcp, host);
+    if let Some(tls) = tls.as_ref().filter(|tls| tls.older_encryption) {
+        return secure_with_system(tcp, host, Some(tls.verifier.clone()), handshake);
     }
     let config = match tls {
-        Some(config) => config,
+        Some(tls) => tls.config,
         // (The system's own words, as it said them.)
         None => tls_config().map_err(|e| failed(e.into()))?,
     };
@@ -453,7 +469,7 @@ fn secure<'a>(mut tcp: TcpStream, host: &str, tls: Option<Arc<ClientConfig>>, ha
                 // A server that offers only older encryption, which the system's TLS can still speak:
                 // not used until the owner agrees (`NetError::OlderEncryption`).
                 #[cfg(windows)]
-                if older_encryption_failure(&e) && system_tls_works(&tcp, host) {
+                if older_encryption_failure(&e) && system_tls_works(&tcp, host, deadline) {
                     return NetError::OlderEncryption { host: host.to_string() };
                 }
                 failed(handshake_problem(&e))
@@ -480,37 +496,6 @@ fn handshake_step(connection: &mut ClientConnection, tcp: &mut TcpStream) -> std
     })
 }
 
-/// The hosts whose owners agreed to older encryption (CBC suites, no forward secrecy), kept in
-/// memory for the run: the account's saved choice is told here when it is loaded or confirmed.
-static OLDER_ENCRYPTION: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
-/// Most hosts kept: an account is one host, and nobody has this many.
-const MAX_OLDER_ENCRYPTION_HOSTS: usize = 256;
-
-/// The name a host is kept under: no spaces or final dot, lower case.
-fn host_key(host: &str) -> String {
-    host.trim().trim_end_matches('.').to_ascii_lowercase()
-}
-
-/// Tell the transport whether the owner agreed to older encryption for `host`. It matters on
-/// Windows only, where the system's own TLS speaks what rustls leaves out; elsewhere it has no effect.
-pub fn allow_older_encryption(host: &str, allowed: bool) {
-    let key = host_key(host);
-    if key.is_empty() {
-        return;
-    }
-    let Ok(mut hosts) = OLDER_ENCRYPTION.lock() else { return };
-    hosts.retain(|known| *known != key);
-    if allowed && hosts.len() < MAX_OLDER_ENCRYPTION_HOSTS {
-        hosts.push(key);
-    }
-}
-
-/// Whether the owner agreed to older encryption for `host`.
-pub fn older_encryption_allowed(host: &str) -> bool {
-    let key = host_key(host);
-    OLDER_ENCRYPTION.lock().is_ok_and(|hosts| hosts.contains(&key))
-}
-
 /// Whether a failed handshake looks like a server with no suite in common: its alert, no suite
 /// at all, or a server that simply closes the connection (older Windows servers do).
 #[cfg(windows)]
@@ -520,37 +505,132 @@ fn older_encryption_failure(e: &std::io::Error) -> bool {
         || matches!(e.kind(), ErrorKind::UnexpectedEof | ErrorKind::ConnectionReset | ErrorKind::ConnectionAborted)
 }
 
-/// Whether the system's TLS gets a handshake with the server `tcp` is connected to, and accepts
-/// its certificate: a new connection, only shaken hands over and then dropped. Nothing of the
-/// owner's goes over it.
+/// Whether the system's TLS gets a handshake with the server `tcp` is connected to, by `deadline`:
+/// a new connection, only shaken hands over and then dropped, so its certificate isn't judged
+/// here (the connection the owner agrees to judges it, and asks about it as any other does).
+/// Nothing of the owner's goes over it.
 #[cfg(windows)]
-fn system_tls_works(tcp: &TcpStream, host: &str) -> bool {
-    let Ok(address) = tcp.peer_addr() else { return false };
-    let Ok(probe) = TcpStream::connect_timeout(&address, HANDSHAKE_TIMEOUT) else { return false };
-    let wait = Some(IO_TIMEOUT.min(HANDSHAKE_TIMEOUT));
-    if probe.set_read_timeout(wait).and_then(|()| probe.set_write_timeout(wait)).is_err() {
+fn system_tls_works(tcp: &TcpStream, host: &str, deadline: Instant) -> bool {
+    let left = deadline.saturating_duration_since(Instant::now());
+    if left.is_zero() {
         return false;
     }
-    secure_with_system(probe, host).is_ok()
+    let Ok(address) = tcp.peer_addr() else { return false };
+    let Ok(probe) = TcpStream::connect_timeout(&address, left) else { return false };
+    secure_with_system(probe, host, None, deadline.saturating_duration_since(Instant::now())).is_ok()
 }
 
-/// Shake hands over `tcp` with Windows' own TLS, which also checks the certificate (the chain,
-/// the dates and the server's name) against the authorities the system trusts.
+/// A socket whose reads and writes, while `deadline` is set, end by it: Windows' own TLS shakes
+/// hands over it within the time the handshake has, as rustls does, however slowly a server
+/// sends (each wait is the shorter of `io` and what is left).
 #[cfg(windows)]
-fn secure_with_system<'a>(tcp: TcpStream, host: &str) -> Result<Stream<'a>, NetError> {
+#[derive(Debug)]
+pub(crate) struct Timed {
+    tcp: TcpStream,
+    deadline: Option<Instant>,
+    io: Duration,
+}
+
+#[cfg(windows)]
+impl Timed {
+    /// Before a read or a write: the time left, or that there is none.
+    fn wait(&self) -> std::io::Result<()> {
+        let Some(deadline) = self.deadline else { return Ok(()) };
+        let left = deadline.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            return Err(ErrorKind::TimedOut.into());
+        }
+        let wait = Some(self.io.min(left).max(Duration::from_millis(1)));
+        self.tcp.set_read_timeout(wait).and_then(|()| self.tcp.set_write_timeout(wait))
+    }
+
+    /// The handshake is over: waits are the connection's own again.
+    fn done(&mut self) -> std::io::Result<()> {
+        self.deadline = None;
+        let wait = Some(self.io.max(Duration::from_millis(1)));
+        self.tcp.set_read_timeout(wait).and_then(|()| self.tcp.set_write_timeout(wait))
+    }
+}
+
+#[cfg(windows)]
+impl Read for Timed {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        self.wait()?;
+        self.tcp.read(buf)
+    }
+}
+
+#[cfg(windows)]
+impl Write for Timed {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        self.wait()?;
+        self.tcp.write(buf)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.tcp.flush()
+    }
+}
+
+/// Shake hands over `tcp` with Windows' own TLS, within `handshake`. With a `verifier` (that of
+/// the connection's settings, [`Tls::verifier`]) the certificate is judged by it, exactly as on
+/// the usual way: the system's trust, or the one certificate the owner chose, and what is wrong
+/// with it noted for the caller to ask about. Without one (the probe of [`system_tls_works`]),
+/// any certificate ends the handshake, and the connection is dropped unused.
+#[cfg(windows)]
+fn secure_with_system<'a>(
+    tcp: TcpStream,
+    host: &str,
+    verifier: Option<Arc<dyn ServerCertVerifier>>,
+    handshake: Duration,
+) -> Result<Stream<'a>, NetError> {
     use schannel::schannel_cred::{Direction, SchannelCred};
     use schannel::tls_stream::{Builder, HandshakeError};
     let failed = |reason: Text| NetError::Tls { host: host.to_string(), reason };
+    let name = ServerName::try_from(host.to_string()).map_err(|_| failed(said!("its name isn't one a certificate can be checked against")))?;
+    let io = tcp.read_timeout().ok().flatten().unwrap_or(IO_TIMEOUT).min(IO_TIMEOUT);
+    let timed = Timed { tcp, deadline: Some(Instant::now() + handshake), io };
     // The system's own settings for an outgoing connection: which protocols and suites it uses is its choice.
     let cred = SchannelCred::builder().acquire(Direction::Outbound).map_err(|e| failed(handshake_problem(&e)))?;
     let mut builder = Builder::new();
     builder.domain(host);
-    match builder.connect(cred, tcp) {
-        Ok(stream) => Ok(Stream::over(Io::System(Box::new(stream)))),
+    builder.verify_callback(move |checked| {
+        let Some(verifier) = verifier.as_ref() else { return Ok(()) };
+        judged_by(verifier.as_ref(), &checked, &name)
+    });
+    match builder.connect(cred, timed) {
+        Ok(mut stream) => {
+            stream.get_mut().done().map_err(|_| failed(said!("the connection couldn't be set up")))?;
+            Ok(Stream::over(Io::System(Box::new(stream))))
+        }
         Err(HandshakeError::Failure(e)) => Err(failed(handshake_problem(&e))),
         Err(HandshakeError::Interrupted(_)) => Err(failed(said!("the server took too long"))),
     }
 }
+
+/// The certificate the system's TLS was shown, judged by `verifier`: the end entity first, then
+/// the rest of the chain the system built.
+#[cfg(windows)]
+fn judged_by(
+    verifier: &dyn ServerCertVerifier,
+    checked: &schannel::tls_stream::CertValidationResult,
+    name: &ServerName<'static>,
+) -> std::io::Result<()> {
+    use rustls::pki_types::{CertificateDer, UnixTime};
+    let refused = |why: &str| std::io::Error::new(ErrorKind::InvalidData, why.to_string());
+    let Some(chain) = checked.chain() else { return Err(refused("the server showed no certificate")) };
+    let mut shown = chain.certificates().map(|c| CertificateDer::from(c.to_der().to_vec()));
+    let Some(end_entity) = shown.next() else { return Err(refused("the server showed no certificate")) };
+    let intermediates: Vec<CertificateDer<'static>> = shown.take(MAX_CHAIN).collect();
+    verifier
+        .verify_server_cert(&end_entity, &intermediates, name, &[], UnixTime::now())
+        .map(|_| ())
+        .map_err(|e| std::io::Error::new(ErrorKind::InvalidData, e))
+}
+
+/// Most certificates of a chain handed to the verifier: no real chain is longer.
+#[cfg(windows)]
+const MAX_CHAIN: usize = 16;
 
 /// An error from the middle of an encrypted connection, with a record that failed its check said
 /// in plain words; anything else as it was.
@@ -606,10 +686,6 @@ mod dial_tests;
 #[cfg(test)]
 #[path = "transport_handshake_tests.rs"]
 mod handshake_tests;
-
-#[cfg(test)]
-#[path = "transport_system_tls_tests.rs"]
-mod system_tls_tests;
 
 #[cfg(test)]
 mod tests {

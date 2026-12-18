@@ -161,6 +161,7 @@ fn send(request: &HttpRequest, patience: Duration) -> Result<HttpResponse, Trans
             max_response: request.max_response_bytes(),
             // No certificate the owner trusts beyond the system's: a JMAP account has none.
             trusted: "",
+            older_encryption: false,
         },
         patience,
     )

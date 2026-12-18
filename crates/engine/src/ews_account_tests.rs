@@ -334,3 +334,22 @@ fn the_cloud_archive_word_is_added_kept_and_edited() {
     assert!(said(s.run("account.edit", &json!({"id": id, "ews": {"cloudArchive": "yes"}}))).contains("cloudArchive"));
     assert!(cloud(&s, id), "a refused edit changes nothing");
 }
+
+#[test]
+fn the_owners_yes_to_older_encryption_is_for_one_server_address() {
+    let mut s = Session::empty();
+    let id = s.run("account.add", &exchange("ada@example.org")).unwrap()["id"].as_u64().unwrap();
+    let older = |s: &Session| s.mailbox.account(id).unwrap().ews.as_ref().unwrap().older_encryption;
+    assert!(s.run("account.edit", &json!({"id": id, "ews": {"olderEncryption": true}})).is_ok());
+    assert!(older(&s));
+    // Other settings of the same server keep it.
+    assert!(s.run("account.edit", &json!({"id": id, "ews": {"username": "CORP\\ada.l", "url": URL}})).is_ok());
+    assert!(older(&s));
+    // Another address is asked about again.
+    assert!(s.run("account.edit", &json!({"id": id, "ews": {"url": "https://exchange2.example.org/EWS/Exchange.asmx"}})).is_ok());
+    assert!(!older(&s));
+    // Unless the same edit says so.
+    let ews = json!({"url": URL, "olderEncryption": true});
+    assert!(s.run("account.edit", &json!({"id": id, "ews": ews})).is_ok());
+    assert!(older(&s));
+}
