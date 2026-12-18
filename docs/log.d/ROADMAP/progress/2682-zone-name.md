@@ -1,0 +1,1 @@
+| 2026-12-18 | #2682: an appointment written on this computer is taken by an Exchange Server (EWS) calendar now — the upload names its time zone with the Windows name the server expects, and a zone Windows has no name for still goes out as it came |

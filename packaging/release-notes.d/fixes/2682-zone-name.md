@@ -1,0 +1,1 @@
+- Appointments written on this computer now reach an Exchange Server (EWS) account's calendar: the upload names its time zone the way the server names it, so the server no longer refuses them and they no longer stay behind in "On this computer" ([#2682](https://github.com/GITHUB_REPOSITORY/issues/2682)).
