@@ -149,7 +149,8 @@ impl MailApp {
     /// The owner is told that the server of `account` turned its sign-in down, in the status bar and in the
     /// account's problems, when no run of its own says so.
     pub(crate) fn say_turned_down(&mut self, account: Id) {
-        let name = self.session.mailbox.account(account).map(|a| a.name.clone()).unwrap_or_default();
+        // As names are shown (#454).
+        let name = self.session.mailbox.account(account).map(|a| a.shown_name(200)).unwrap_or_default();
         let said = mailcraft_i18n::said!("The server turned down the sign-in for {name}: sign in again", name);
         self.status(said.in_lang(crate::i18n::current()));
         self.note_said_problems(account, vec![said], true);

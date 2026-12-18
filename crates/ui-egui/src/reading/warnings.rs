@@ -24,16 +24,11 @@ use crate::{MailApp, icons};
 /// The most characters of a name, an address or a host a line of the banner shows.
 const SHOWN: usize = 60;
 
-/// `text` cut to [`SHOWN`] characters, with an ellipsis when it is longer.
-/// Whether `c` turns the direction of text round (or marks it), which would let a name or a
-/// domain show its letters in another order than they are written in (`moc.example`).
-fn is_bidi_control(c: char) -> bool {
-    matches!(c, '\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
-}
-
+/// `text` as names are shown (#454): one line, without what shows nothing (a mark that turns the
+/// direction of text round would let a name or a domain show its letters in another order than
+/// they are written in, `moc.example`), cut to [`SHOWN`] characters with an ellipsis.
 pub(super) fn short(text: &str) -> String {
-    let text: String = text.chars().filter(|c| !is_bidi_control(*c)).collect();
-    if text.chars().count() > SHOWN { text.chars().take(SHOWN - 1).chain(['…']).collect() } else { text }
+    crate::forms::kit::shown(text, SHOWN)
 }
 
 /// What a reason is called, and what it means for this message.

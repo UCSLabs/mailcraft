@@ -374,7 +374,9 @@ fn from_message(s: &mut Session, v: &Value) -> CmdResult {
     let place = place_of_message(s, m);
     let mut task = Task {
         title: m.topic(),
-        notes: format!("From {}: {}", m.from.display(), crate::list::shown_preview(s, m, 300)),
+        // (The sender as names are shown, #454; an address in the name's place whole, as long as
+        // an address can be, since the notes keep it.)
+        notes: format!("From {}: {}", m.from.shown_name(mailcraft_model::MAX_ADDRESS), crate::list::shown_preview(s, m, 300)),
         due,
         message: Some(mid),
         importance: m.importance,

@@ -669,3 +669,13 @@ fn contacts_kept_as_the_mailboxs_own_bring_their_categories() {
     assert_eq!(mb.contact(contact).unwrap().folder, 0);
     assert!(mb.categories.iter().any(|c| c.name == "Rowing") && !mb.categories.iter().any(|c| c.name == "Unused"));
 }
+
+#[test]
+fn an_account_is_named_as_names_are_shown() {
+    let named = Account { name: "Work\n\u{200b}Mail".into(), email: "me@example.org".into(), ..Default::default() };
+    assert_eq!(named.shown_name(200), "Work Mail");
+    // A name that shows nothing leaves the address; nothing at all, nothing.
+    let hidden = Account { name: "\u{200b}\u{202e}".into(), email: " me@example.org ".into(), ..Default::default() };
+    assert_eq!(hidden.shown_name(200), "me@example.org");
+    assert_eq!(Account::default().shown_name(200), "");
+}

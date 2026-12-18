@@ -140,7 +140,7 @@ fn changed(s: &mut Session, before: &Event) -> Result<(), CmdError> {
 
 /// Whose server keeps an event, in words; `None` for one of the mailbox's own.
 fn kept_by(s: &Session, e: &Event) -> Option<String> {
-    remote::keeper(&s.mailbox, &e.origin).map(|a| remote::who(a).to_string())
+    remote::keeper(&s.mailbox, &e.origin).map(remote::who)
 }
 
 /// Whether the calendar can only be read here, so that every command that would change what is in it

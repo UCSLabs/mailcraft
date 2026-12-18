@@ -3908,6 +3908,7 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror 2.0.21",
+ "unicode-segmentation",
 ]
 
 [[package]]
@@ -3915,6 +3916,7 @@ name = "mailcraft-names"
 version = "0.18.0"
 dependencies = [
  "proptest",
+ "unicode-segmentation",
 ]
 
 [[package]]

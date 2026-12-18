@@ -1559,7 +1559,7 @@ fn made_in_outlook_text(s: &Session, id: &str, params: &Value) -> String {
         }
         "people.categorize" => {
             let c = p::id_strict(params, "id").ok().and_then(|c| c.or(s.sel.contact)).and_then(|c| s.mailbox.contact(c));
-            format!("the contact {}", c.map(|c| quoted(&c.name())).unwrap_or_else(|| "(none selected)".to_string()))
+            format!("the contact {}", c.map(|c| quoted_name(&c.shown_name(80))).unwrap_or_else(|| "(none selected)".to_string()))
         }
         "calendar.categorize" => event_title(s, id, params),
         _ if made.made => {
@@ -2581,6 +2581,12 @@ fn quoted(s: &str) -> String {
     if c.is_empty() { "(no subject)".to_string() } else { format!("\u{201c}{c}\u{201d}") }
 }
 
+/// A person's name in quotes, as names are shown (#454): one line, without what shows nothing.
+fn quoted_name(name: &str) -> String {
+    let c = mailcraft_names::shown(name, 80);
+    if c.is_empty() { "(no name)".to_string() } else { format!("\u{201c}{c}\u{201d}") }
+}
+
 /// `{n} message` / `{n} messages` for `n`, by the language's plural rule.
 // ponytail: always English for now; the session's `interface_language` comes in with the engine's text (slice 4).
 fn plural(n: usize, one: &str, many: &str) -> String {
@@ -3358,11 +3364,12 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
             let c = p::id_strict(params, "id").ok().and_then(|c| c.or(s.sel.contact)).and_then(|c| s.mailbox.contact(c));
             format!(
                 "permanently delete the contact {}; contacts don't go to Deleted Items",
-                c.map(|c| quoted(&c.name())).unwrap_or_else(|| "(none selected)".to_string())
+                c.map(|c| quoted_name(&c.shown_name(80))).unwrap_or_else(|| "(none selected)".to_string())
             )
         }
         "people.merge" => {
-            let name = |c: Option<u64>| c.and_then(|c| s.mailbox.contact(c)).map(|c| quoted(&c.name())).unwrap_or_else(|| "(none)".to_string());
+            let name =
+                |c: Option<u64>| c.and_then(|c| s.mailbox.contact(c)).map(|c| quoted_name(&c.shown_name(80))).unwrap_or_else(|| "(none)".to_string());
             let others: Vec<String> =
                 params.get("others").and_then(Value::as_array).into_iter().flatten().take(100).map(|o| name(o.as_u64())).collect();
             format!(
@@ -3380,7 +3387,7 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
                 Some(a) => a.iter().take(1000).filter_map(Value::as_u64).collect(),
                 None => s.sel.contact.into_iter().collect(),
             };
-            let names: Vec<String> = ids.iter().filter_map(|c| s.mailbox.contact(*c)).map(|c| quoted(&c.name())).collect();
+            let names: Vec<String> = ids.iter().filter_map(|c| s.mailbox.contact(*c)).map(|c| quoted_name(&c.shown_name(80))).collect();
             // 0 is On this computer, which `p::id` doesn't take.
             let into = match params.get("folder").and_then(Value::as_u64) {
                 Some(0) => "On this computer".to_string(),
@@ -3702,8 +3709,9 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
                 |f| match s.mailbox.account(f.account) {
                     Some(a) if a.is_archive() => format!("{}{}", quoted(&s.mailbox.folder_path(f.id)), in_archive(s, f.id)),
                     Some(a) if !a.email.is_empty() => format!("{} of {}", quoted(&s.mailbox.folder_path(f.id)), clip(&a.email, 80)),
-                    // (An account with no address by its name, as the Rules dialog shows it.)
-                    Some(a) if !a.name.trim().is_empty() => format!("{} of {}", quoted(&s.mailbox.folder_path(f.id)), quoted(&clip(&a.name, 80))),
+                    // (An account with no address by its name, as the Rules dialog shows it, and as
+                    // names are shown, #454: one whose name shows nothing isn't named.)
+                    Some(a) if !a.shown_name(80).is_empty() => format!("{} of {}", quoted(&s.mailbox.folder_path(f.id)), quoted(&a.shown_name(80))),
                     _ => quoted(&s.mailbox.folder_path(f.id)),
                 },
             );
@@ -3831,7 +3839,10 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
             let of = crate::cmd::junk::list_account(s, params)
                 .ok()
                 .and_then(|a| s.mailbox.account(a))
-                .map(|a| format!(" of the account {}", quoted(&clip(if a.email.is_empty() { &a.name } else { &a.email }, 80))))
+                // (Its name as names are shown, #454; none when nothing of it shows.)
+                .map(|a| if a.email.is_empty() { a.shown_name(80) } else { clip(&a.email, 80) })
+                .filter(|named| !named.is_empty())
+                .map(|named| format!(" of the account {}", quoted(&named)))
                 .unwrap_or_default();
             let beside = junk_beside_said(s, id, params);
             if id == "junk.add" {
@@ -4052,7 +4063,7 @@ fn starting_text(s: &Session, id: &str, params: &Value) -> Option<String> {
     let several = || messages_text(s, &crate::cmd::targets_now(s, params).unwrap_or_default());
     let contact = || {
         let c = p::id_strict(params, "id").ok().and_then(|c| c.or(s.sel.contact)).and_then(|c| s.mailbox.contact(c));
-        c.map(|c| quoted(&c.name())).unwrap_or_else(|| "(none selected)".to_string())
+        c.map(|c| quoted_name(&c.shown_name(80))).unwrap_or_else(|| "(none selected)".to_string())
     };
     Some(match id {
         "mail.new" => "start a new message".to_string(),
@@ -4217,7 +4228,7 @@ fn rule_text(s: &Session, params: &Value) -> String {
 fn whose(s: &Session, account: Id) -> String {
     match s.mailbox.account(account) {
         Some(a) if !a.email.is_empty() => format!(" for the mail of {}", quoted(&plain(&a.email))),
-        Some(a) if !a.name.trim().is_empty() => format!(" for the mail of {}", quoted(&clip(&a.name, 80))),
+        Some(a) if !a.shown_name(80).is_empty() => format!(" for the mail of {}", quoted(&a.shown_name(80))),
         None if account == 0 => " for the mail of every account".to_string(),
         _ => String::new(),
     }
