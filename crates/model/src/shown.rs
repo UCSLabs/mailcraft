@@ -138,7 +138,8 @@ impl<'a> PartIndex<'a> {
 }
 
 /// The content ids the `<img>` elements of `html` ask for (`src="cid:…"`), at most
-/// [`MAX_SHOWN_IDS`]. Comments are passed over; only the first `src` of an element counts.
+/// [`MAX_SHOWN_IDS`]. Comments are passed over, each to where the reading pane ends it
+/// ([`mailcraft_html::comment_end`]); only the first `src` of an element counts.
 pub fn shown_ids(html: &str) -> ShownIds {
     let mut out = HashSet::new();
     let bytes = html.as_bytes();
@@ -152,8 +153,8 @@ pub fn shown_ids(html: &str) -> ShownIds {
         }
         let rest = bytes.get(start..).unwrap_or_default();
         if rest.starts_with(b"<!--") {
-            match rest.get(4..).and_then(|r| r.windows(3).position(|w| w == b"-->")) {
-                Some(end) => at = start.saturating_add(4).saturating_add(end).saturating_add(3),
+            match rest.get(4..).and_then(mailcraft_html::comment_end) {
+                Some(len) => at = start.saturating_add(4).saturating_add(len),
                 None => break,
             }
             continue;

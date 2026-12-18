@@ -46,6 +46,38 @@ fn only_an_img_asks_for_a_part() {
 }
 
 #[test]
+fn a_comment_ends_where_the_reading_pane_ends_it() {
+    // Each kind of end the HTML Living Standard's tokenizer gives a comment (`-->`, `--!>`, the
+    // empty `<!-->` and `<!--->`, the end of the input), and some that look like one but aren't:
+    // a picture after the comment is shown in place exactly when the pane draws it.
+    let img = "<img src=\"cid:logo@a.example\">";
+    for (html, shown) in [
+        (format!("<!-- a -->{img}"), true),
+        (format!("<!---->{img}"), true),
+        (format!("<!-- a --!>{img}"), true),
+        (format!("<!----!>{img}"), true),
+        (format!("<!-- a ---!>{img}"), true),
+        (format!("<!-- a --!-->{img}"), true),
+        (format!("<!-->{img}"), true),
+        (format!("<!--->{img}"), true),
+        (format!("<!-- <!-- a --!>{img}"), true),
+        (format!("<!-- a -- > {img} -->"), false),
+        (format!("<!-- a --! > {img} -->"), false),
+        (format!("<!--!> {img} -->"), false),
+        (format!("<!---!> {img} -->"), false),
+        // Never ended: it runs to the end.
+        (format!("<!-- a --!{img}"), false),
+        (format!("<!-- a {img}"), false),
+    ] {
+        let drawn = mailcraft_html::images(&mailcraft_html::parse(&html))
+            .iter()
+            .any(|b| matches!(&b.kind, mailcraft_html::BlockKind::Image { src, .. } if src == "cid:logo@a.example"));
+        assert_eq!(drawn, shown, "the pane: {html:?}");
+        assert_eq!(shown_ids(&html).shows("logo@a.example"), shown, "{html:?}");
+    }
+}
+
+#[test]
 fn a_picture_is_told_by_its_bytes() {
     assert!(is_picture(PNG) && is_picture(&[0xFF, 0xD8, 0xFF, 0xE0]) && is_picture(b"GIF89a..") && is_picture(b"RIFF\0\0\0\0WEBPVP8 "));
     assert!(!is_picture(b"PK\x03\x04") && !is_picture(b"<svg") && !is_picture(b"") && !is_picture(b"\x89PNG"));
