@@ -1603,7 +1603,7 @@ fn actions(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, id: u64, own_keys: 
     }
     let mut moved = false;
     if toolbar {
-        ui.horizontal_wrapped(|ui| {
+        crate::rtl::horizontal_wrapped(ui, |ui| {
             ui.spacing_mut().item_spacing = vec2(2.0, 0.0);
             for (n, (icon, label, command, action, kind)) in row.iter().enumerate() {
                 if n == 3 || n == 5 || n == 7 {

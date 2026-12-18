@@ -230,3 +230,23 @@ fn a_wrapped_hebrew_detail_ends_every_row_at_the_right_edge() {
     assert!(ends.len() >= 2, "wraps: {ends:?}");
     assert!(ends.iter().all(|x| x.abs() < 1.0), "{ends:?}");
 }
+
+/// A File page stands against the side bar (#1563): in Arabic and Hebrew the page's column, here
+/// the list of signatures at its reading edge, is at the right of a wide window, near the side
+/// bar, not in a column at the left with the room between it and the side bar left empty; in
+/// English it stays at the left.
+#[test]
+fn a_file_page_stands_against_the_side_bar_on_a_wide_window() {
+    let _language = RestoreLanguage::hold();
+    for language in ["ar", "he", "en"] {
+        let h = drawn(language, "light", egui::vec2(1600.0, 800.0), |h| page(h, "signatures"));
+        let list = h.state().hit.rect("signature", 0).expect("the first signature is on the page");
+        let screen = h.ctx.content_rect();
+        if language == "en" {
+            assert!(list.min.x < screen.width() / 2.0, "{language}: {list:?}");
+        } else {
+            // The side bar is about 220 pt wide, the page's margin 36.
+            assert!(list.max.x > screen.max.x - 320.0, "{language}: {list:?} in {screen:?}");
+        }
+    }
+}

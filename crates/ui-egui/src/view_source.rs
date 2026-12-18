@@ -232,7 +232,7 @@ pub(crate) fn show(ui: &mut Ui, source: &Source, t: &Tokens) -> bool {
         egui::ScrollArea::both().max_height(if source.details { 260.0 } else { 420.0 }).auto_shrink([false, false]).show(ui, |ui| {
             // Read only, selectable, and never a link.
             let mut text = source.text.as_str();
-            ui.add(egui::TextEdit::multiline(&mut text).code_editor().desired_width(f32::INFINITY).frame(egui::Frame::NONE));
+            ui.add(crate::rtl::multiline(&mut text).code_editor().desired_width(f32::INFINITY).frame(egui::Frame::NONE));
         });
     });
     ui.add_space(4.0);

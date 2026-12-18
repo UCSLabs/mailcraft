@@ -78,16 +78,25 @@ pub fn show(app: &mut MailApp, ui: &mut Ui) {
             ui.add_space(top);
             egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                 // Never more than is on screen: egui would lay the page out wider and cut it off.
-                ui.set_max_width(ui.available_width().min(760.0));
+                let width = ui.available_width().min(760.0);
                 ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
-                // Hebrew: every line starts at the right edge.
-                crate::rtl::body(ui, |ui| match app.ui.backstage_page.as_str() {
+                let mut page = |ui: &mut Ui| match app.ui.backstage_page.as_str() {
                     "open" => open(app, ui, &t),
                     "options" => options(app, ui, &t),
                     "signatures" => crate::signatures::page(app, ui, &t),
                     "about" => about(app, ui, &t),
                     _ => info(app, ui, &t),
-                });
+                };
+                if crate::rtl::is_rtl() {
+                    // Arabic and Hebrew: the page's column stands against the side bar, at the
+                    // right, and every line in it starts at its right edge.
+                    let room = ui.available_rect_before_wrap();
+                    let column = Rect::from_min_max(pos2((room.max.x - width).max(room.min.x), room.min.y), room.max);
+                    ui.scope_builder(egui::UiBuilder::new().max_rect(column).layout(crate::rtl::column_layout()), page);
+                } else {
+                    ui.set_max_width(width);
+                    page(ui);
+                }
             });
         });
 }
@@ -447,7 +456,7 @@ fn info(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
         // An IMAP account keeps a window of its mail too (#653): its messages come whole from
         // its server when they are opened.
         if a.kind == AccountKind::Imap {
-            ui.horizontal(|ui| {
+            crate::rtl::line(ui, |ui| {
                 ui.add_space(12.0);
                 ui.label(tl!("Mail to keep offline:"));
                 crate::keep_offline::slider(app, ui, a.id, a.keep_offline);
@@ -630,8 +639,7 @@ fn subscribed_calendars(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
             let mut again = app.subscribed.again.take().filter(|(calendar, ..)| *calendar == id).unwrap_or((id, String::new(), String::new()));
             let mut submit = false;
             crate::rtl::line(ui, |ui| {
-                let field =
-                    egui::TextEdit::singleline(&mut again.1).password(true).hint_text(tl!("The address of the calendar")).desired_width(280.0);
+                let field = crate::rtl::singleline(&mut again.1).password(true).hint_text(tl!("The address of the calendar")).desired_width(280.0);
                 crate::text_menu::field(ui.add(field));
                 submit = ui.button(tl!("Use This Address")).clicked();
             });
@@ -883,7 +891,7 @@ fn accent_swatches(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
                     if changed {
                         text = crate::theme::hex_string(color);
                     }
-                    let hex = ui.add(egui::TextEdit::singleline(&mut text).desired_width(90.0).hint_text("#RRGGBB"));
+                    let hex = ui.add(crate::rtl::singleline(&mut text).desired_width(90.0).hint_text("#RRGGBB"));
                     hex.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, tl!("Accent colour as hex")));
                     if hex.changed()
                         && let Some(c) = crate::theme::parse_hex_color(&text)
@@ -1285,7 +1293,7 @@ fn options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
         let built_in = !app.services.microsoft_client_id.is_empty();
         let mut id = app.ui.microsoft_client_id.clone();
         let hint = if built_in { tl!("The one this build came with") } else { tl!("Needed for Outlook.com and Microsoft 365 accounts") };
-        let edit = egui::TextEdit::singleline(&mut id).hint_text(hint).desired_width(340.0);
+        let edit = crate::rtl::singleline(&mut id).hint_text(hint).desired_width(340.0);
         if crate::text_menu::field(ui.add(edit)).changed() {
             let _ = app.execute("ui.microsoftClientId", json!({"value": id.trim()}));
         }
@@ -1297,7 +1305,7 @@ fn options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
         } else {
             tl!("The one this build came with")
         };
-        if ui.add(egui::TextEdit::singleline(&mut id).hint_text(hint).desired_width(300.0)).changed() {
+        if ui.add(crate::rtl::singleline(&mut id).hint_text(hint).desired_width(300.0)).changed() {
             let _ = app.execute("ui.googleClientId", json!({"value": id.trim()}));
         }
     });
@@ -1390,7 +1398,7 @@ fn time_zones(app: &mut MailApp, ui: &mut Ui, prefs: &mailcraft_engine::Prefs) {
     let keep = |ui: &Ui, key: &str, text: String| ui.data_mut(|data| data.insert_temp(egui::Id::unique(key), text));
     let label = |ui: &mut Ui, text: &str| {
         let mut text = text.to_string();
-        let field = egui::TextEdit::singleline(&mut text).hint_text(tl!("Label")).desired_width(80.0).char_limit(24);
+        let field = crate::rtl::singleline(&mut text).hint_text(tl!("Label")).desired_width(80.0).char_limit(24);
         crate::text_menu::field(ui.add(field)).changed().then_some(text)
     };
     let follows = Zone::named(&prefs.time_zone).is_none();
