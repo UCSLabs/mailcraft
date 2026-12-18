@@ -42,8 +42,9 @@ const MAX_TAG_ATTRIBUTES: usize = 64;
 /// Longest text kept of one element (bytes): an id, a name, a property in base64.
 pub const MAX_TEXT: usize = 8_192;
 /// Longest text kept of a `MimeContent` (bytes): a whole message in base64, which the answer to
-/// `GetItem` carries in one element. (Charged at its real size, like any text.)
-pub const MAX_MIME_TEXT: usize = 16 * 1024 * 1024;
+/// `GetItem` carries in one element, read up to the most an answer may ever weigh (no text of an
+/// answer is longer than the answer). (Charged at its real size, like any text.)
+pub const MAX_MIME_TEXT: usize = crate::http::MAX_RESPONSE_LIMIT;
 /// Longest text kept of an item's `Body` or `TextBody` (bytes): the notes of an appointment, which
 /// the mailbox keeps up to 100,000 characters of. A longer one is empty and [`Node::text_cut`].
 pub const MAX_BODY_TEXT: usize = 512 * 1024;

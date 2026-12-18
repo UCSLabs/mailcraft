@@ -355,6 +355,9 @@ fn take_fetch(s: &mut Session, result: GraphFetchResult) -> CmdResult {
     let incomplete = graph_up::missing(&mut s.mailbox, account, &result.missing);
     // Refused although there: not asked for again in the background this session.
     s.graph_unfetchable.extend(result.failed.iter().take(1_000).map(|id| (account, id.clone())));
+    // Refused for its size: the reading pane says so, rather than promising it with the next
+    // Send/Receive.
+    s.fetch_too_large.extend(result.too_large.iter().filter(|id| result.failed.contains(id)).take(1_000).map(|id| (account, id.clone())));
     if taken + incomplete > 0 {
         s.mailbox_changed();
     }

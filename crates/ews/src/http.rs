@@ -17,10 +17,12 @@
 use std::fmt;
 use std::future::Future;
 
-/// The most an answer may weigh, in octets. (Messages come down in pieces, never as one
-/// answer of this size.)
+/// The most an answer may weigh, in octets: any answer but one that carries a whole message
+/// ([`MAX_RESPONSE_LIMIT`]).
 pub const RESPONSE_LIMIT: usize = 16 * 1024 * 1024;
-/// The most an answer may ever weigh: [`HttpRequest::with_response_limit`] can't go past it.
+/// The most an answer may ever weigh: [`HttpRequest::with_larger_response_limit`] can't go past
+/// it. The answer to an Exchange server's `GetItem` of a whole message is one: the message comes
+/// in base64, a third larger than itself, so this is a message of 24 MiB at the most.
 pub const MAX_RESPONSE_LIMIT: usize = 32 * 1024 * 1024;
 /// The longest address a request goes to.
 const MAX_ADDRESS: usize = 2_048;

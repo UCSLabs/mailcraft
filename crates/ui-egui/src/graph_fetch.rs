@@ -464,6 +464,9 @@ mod imap_tests;
 mod let_go_tests;
 
 #[cfg(test)]
+mod too_large_tests;
+
+#[cfg(test)]
 mod tests {
     use std::sync::mpsc;
     use std::sync::{Arc, Mutex};

@@ -631,9 +631,12 @@ impl GetItemMime {
         let items = node.child_in(MESSAGES, "Items").ok_or(Error::Unexpected)?;
         let item = items.children.iter().find(|c| *c.namespace == *TYPES).ok_or(Error::Unexpected)?;
         let content = item.child_in(TYPES, "MimeContent").ok_or(Error::Unexpected)?;
-        if content.text.is_empty() {
-            // (Either nothing, or more than the reader keeps.)
+        if content.text_cut {
+            // (More than the reader keeps: base64 has no references, so nothing else cuts it.)
             return Err(Error::TooLarge);
+        }
+        if content.text.is_empty() {
+            return Err(Error::Unexpected);
         }
         let bytes = b64::decode(&content.text, MAX_MIME_TEXT).ok_or(Error::Unexpected)?;
         if bytes.is_empty() { Err(Error::Unexpected) } else { Ok(bytes) }

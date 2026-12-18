@@ -13,7 +13,7 @@ use std::sync::atomic::{AtomicU8, Ordering};
 
 use crate::error::{Error, ResponseCode};
 use crate::folder::{DistinguishedFolder, FolderInfo, GetFolder};
-use crate::http::{HttpExchange, HttpRequest, Secret, check_endpoint};
+use crate::http::{HttpExchange, HttpRequest, MAX_RESPONSE_LIMIT, Secret, check_endpoint};
 use crate::reply::Reply;
 use crate::soap::{Element, Version, envelope};
 
@@ -70,23 +70,34 @@ impl Client {
 
     /// Sends `operation` and judges the answer to the point of its response messages.
     pub async fn call<E: HttpExchange>(&self, exchange: &E, operation: &Element) -> Result<Reply, Error> {
-        self.negotiated(exchange, operation, false).await
+        self.negotiated(exchange, operation, false, false).await
+    }
+
+    /// [`Client::call`] for an operation whose answer carries a whole message (`GetItem` with its
+    /// MIME content, in base64): its answer is read up to [`MAX_RESPONSE_LIMIT`], not the
+    /// [`RESPONSE_LIMIT`](crate::http::RESPONSE_LIMIT) of any other.
+    pub async fn call_whole<E: HttpExchange>(&self, exchange: &E, operation: &Element) -> Result<Reply, Error> {
+        self.negotiated(exchange, operation, false, true).await
     }
 
     /// [`Client::call`] for an operation that makes or sends something (`CreateItem`, `SendItem`,
     /// a move): the request is marked so that the program never sends it twice
     /// ([`HttpRequest::once`]), and an answer lost after it went out is [`TransportError::Lost`].
     pub async fn call_once<E: HttpExchange>(&self, exchange: &E, operation: &Element) -> Result<Reply, Error> {
-        self.negotiated(exchange, operation, true).await
+        self.negotiated(exchange, operation, true, false).await
     }
 
     /// Sends `operation` in the version asked for now, and once more in [`Version::FALLBACK`] when
     /// the server says it doesn't know that version. (Making it again is safe even for a request
     /// that is never sent twice: a server judges the version in the header before it reads the
     /// operation, so nothing of it was done.)
-    async fn negotiated<E: HttpExchange>(&self, exchange: &E, operation: &Element, once: bool) -> Result<Reply, Error> {
+    async fn negotiated<E: HttpExchange>(&self, exchange: &E, operation: &Element, once: bool, whole: bool) -> Result<Reply, Error> {
         let asked = self.version();
-        let request = |version| self.request_in(version, operation).map(|r| if once { r.once() } else { r });
+        let request = |version| {
+            self.request_in(version, operation)
+                .map(|r| if whole { r.with_larger_response_limit(MAX_RESPONSE_LIMIT) } else { r })
+                .map(|r| if once { r.once() } else { r })
+        };
         // A batch of changes is answered item by item: a busy item beside items that were done is
         // its own ([`Reply::busy_with_nothing_done`]).
         let batch = matches!(operation.name(), "m:MoveItem" | "m:CopyItem" | "m:DeleteItem");
