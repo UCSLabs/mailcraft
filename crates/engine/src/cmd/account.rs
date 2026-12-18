@@ -708,6 +708,9 @@ fn apply_fields(a: &mut Account, v: &Value) -> Result<(), CmdError> {
             (a.jmap, a.ews, a.zimbra) = (None, None, None);
         }
     }
+    // (What a JMAP server said of itself is nothing of another's, #1524. `edit` lets no JMAP account become another
+    // kind; a mailbox file may say anything.)
+    a.encrypted_bodies &= a.jmap.is_some();
     // Microsoft's and Google's sign-ins take any free port: none is kept for them, not even one
     // an older version stored or one an account made Microsoft's keeps (#1844 review).
     if let Some(o) = a.oauth.as_mut().filter(|o| o.provider != OAuthProvider::Custom) {
@@ -1251,6 +1254,7 @@ fn edit(s: &mut Session, v: &Value) -> CmdResult {
             return Err(fail("a JMAP account's server and address can't be changed once its mail is here: remove it and add the other one"));
         }
     }
+    let had_books = before.contacts_in_dav();
     // A shared mailbox is its address, read with its owner's sign-in (#70): another address
     // would be another mailbox under the same folders' ids.
     if before.is_shared() {
@@ -1319,13 +1323,30 @@ fn edit(s: &mut Session, v: &Value) -> CmdResult {
     let sieve_moved = sieve_before != sieve_at(&a);
     // Calendar and contacts settings an account of its new kind may not have went (`apply_fields`):
     // what their server gave is kept as the mailbox's own (#2280 review).
-    let dav_dropped: Option<Vec<String>> =
-        before.dav.as_ref().filter(|_| a.dav.is_none()).map(|was| was.collections.iter().map(|c| c.href.clone()).collect());
+    let dav_dropped: Option<Vec<String>> = before.dav.as_ref().filter(|_| a.dav.is_none()).map(|was| {
+        let calendars = super::dav_sync::calendars_here(&s.mailbox, id);
+        was.collections.iter().map(|c| c.href.clone()).chain(calendars).collect()
+    });
+    // (And its contacts, when its new kind's own server keeps them: those of all its address books
+    // that are here stay, on this computer, as no contacts server is asked for them now.)
+    let mut books_dropped: Vec<String> = Vec::new();
+    if had_books && !a.contacts_in_dav() {
+        books_dropped = super::dav_contacts::books_here(&s.mailbox, id);
+        if let Some(dav) = a.dav.as_mut() {
+            dav.collections.retain(|c| !c.contacts);
+        }
+    }
+    let unsent = super::dav_contacts::unsent(&s.mailbox, id, &books_dropped);
     *s.mailbox.account_mut(id)? = a;
+    if !books_dropped.is_empty() {
+        s.mailbox.keep_dav_as_own(id, &books_dropped);
+        super::dav_contacts::forget_cards(s, id);
+    }
     if let Some(collections) = dav_dropped {
         super::dav_sync::forget_server(s, id);
         s.mailbox.keep_dav_as_own(id, &collections);
     }
+    let messages = super::dav_contacts::unsent_lines(&s.mailbox, &unsent);
     // Its online archive goes by its address, name and colour (#1834 review).
     s.mailbox.refresh_archive_of(id);
     if let Some(archive) = archive_goes {
@@ -1369,7 +1390,11 @@ fn edit(s: &mut Session, v: &Value) -> CmdResult {
             s.mailbox.message_mut(m)?.stale = false;
         }
     }
-    Ok(json!({"id": id}))
+    let mut done = json!({"id": id});
+    if !messages.is_empty() {
+        done["messages"] = json!(messages);
+    }
+    Ok(done)
 }
 
 /// Every folder the server has of `account`, and of the shared mailboxes opened through it, is
@@ -1407,12 +1432,13 @@ fn forget_ews_certificate(s: &mut Session, v: &Value) -> CmdResult {
 /// where the account's folder list went on from and where each of its folders did, so that the
 /// next run reads from the start (#252); and the signature the old one's server gave (#484), so
 /// that the other mailbox's is taken in as the first one is, beside the old one's, which stays as
-/// a signature of the owner's.
+/// a signature of the owner's; and that the old one has no online archive (#2683).
 fn forget_ews_states(mb: &mut mailcraft_model::Mailbox, account: Id) {
     if let Some(server) = mb.account_mut(account).ok().and_then(|a| a.ews.as_mut()) {
         server.hierarchy.clear();
         server.signature_seen = 0;
         server.signature_name.clear();
+        server.archive_absent = 0;
     }
     for f in mb.folders.iter_mut().filter(|f| f.account == account) {
         if let Some(server) = f.server.as_mut() {

@@ -353,14 +353,18 @@ pub(crate) fn sorted(open: Option<&Value>) -> Handed {
     handed
 }
 
-/// Whether `what` names a message file (`.eml`), which opens in a window of its own.
+/// Whether `what` names a message file (`.eml`), which opens in a window of its own. A link is
+/// none, whatever its address ends in.
 fn is_message_file(what: &str) -> bool {
-    Format::from_extension(what) == Some(Format::Eml) && !what.get(..7).is_some_and(|scheme| scheme.eq_ignore_ascii_case("mailto:"))
+    Format::from_extension(what) == Some(Format::Eml)
+        && !what.get(..7).is_some_and(|scheme| scheme.eq_ignore_ascii_case("mailto:"))
+        && !mailcraft_ui_egui::files::is_calendar_link(what)
 }
 
 /// One thing a later start handed over, as the window is to open it, or `None` when it isn't
 /// something MailCraft opens from outside: a `mailto:` link (the compose command reads it as RFC
-/// 6068 says, and takes nothing but the recipients, the subject and the body from it), or the
+/// 6068 says, and takes nothing but the recipients, the subject and the body from it), a
+/// `webcal://` link whose address Subscribe to Internet Calendar would take, or the
 /// whole path of a file of a kind MailCraft opens (`file://` as desktops write one is read as
 /// its path) that is there, is a file (not a folder, a device or a pipe) and can be read.
 /// Nothing with a control character in it passes, nor anything over [`MAX_ARG`] bytes.
@@ -370,6 +374,11 @@ pub(crate) fn checked(arg: &str) -> Option<String> {
     }
     if arg.get(..7).is_some_and(|scheme| scheme.eq_ignore_ascii_case("mailto:")) {
         return Some(arg.to_string());
+    }
+    // A calendar link is taken only when its address would be (https in webcal's clothes, no
+    // user name, a host): the window asks before it subscribes.
+    if mailcraft_ui_egui::files::is_calendar_link(arg) {
+        return mailcraft_model::subscription::check_address(arg).is_ok().then(|| arg.to_string());
     }
     let path = mailcraft_ui_egui::files::local_path(arg);
     if path.chars().any(char::is_control) || !Path::new(&path).is_absolute() {
