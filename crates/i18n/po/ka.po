@@ -614,6 +614,12 @@ msgstr "ბრენდის სახელი სხვა მისამა
 msgid "A calendar change couldn't be sent yet and will be tried again: {error}"
 msgstr "კალენდრის ცვლილება ჯერ ვერ გაიგზავნა და ხელახლა ვცდით: {error}"
 
+#. interface
+#: crates/ui-egui/src/files.rs
+#, fuzzy
+msgid "A calendar link was left alone: close the open dialog, then open the link again"
+msgstr "კალენდრის ბმული არ გაიხსნა: დახურეთ ღია დიალოგი და ხელახლა გახსენით ბმული"
+
 #. what a command says
 #: crates/engine/src/cmd/calendar/selection.rs crates/engine/src/cmd/calendar_extra.rs
 #, fuzzy
@@ -775,6 +781,12 @@ msgstr "ბმული სხვაგან მიდის."
 #, fuzzy
 msgid "A link that reads {named} goes to {host}."
 msgstr "ბმული ტექსტით {named} მიდის მისამართზე {host}."
+
+#. interface
+#: crates/ui-egui/src/files.rs
+#, fuzzy
+msgid "A link to the calendar at {host}: nothing is read until you press Subscribe"
+msgstr "ბმული კალენდარზე {host}-ზე: არაფერი წაიკითხება, სანამ არ დააჭერთ ღილაკს გამოწერა"
 
 #. interface
 #: crates/ui-egui/src/reading/warnings.rs
@@ -3394,6 +3406,12 @@ msgstr "კალენდრები და კონტაქტები"
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
+msgid "Calendars and contacts from another server: not set up"
+msgstr "კალენდრები და კონტაქტები სხვა სერვერიდან: არ არის დაყენებული"
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
 msgid "Calendars and contacts: not set up"
 msgstr "კალენდრები და კონტაქტები: არ არის დაყენებული"
 
@@ -3402,6 +3420,12 @@ msgstr "კალენდრები და კონტაქტები: �
 #, fuzzy
 msgid "Calendars and contacts: {server}"
 msgstr "კალენდრები და კონტაქტები: {server}"
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Calendars from another server: not set up"
+msgstr "კალენდრები სხვა სერვერიდან: არ არის დაყენებული"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -4667,10 +4691,34 @@ msgid "Contacts"
 msgstr "კონტაქტები"
 
 #. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Contacts at this address aren't read for this kind of account."
+msgstr "ამ ტიპის ანგარიშისთვის ამ მისამართზე არსებული კონტაქტები არ იკითხება."
+
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts.rs
+#, fuzzy
+msgid "Contacts deleted here that may still be on the server, because it wasn't told: {n}."
+msgstr "აქ წაშლილი კონტაქტები, რომლებიც შეიძლება ჯერ კიდევ სერვერზე იყოს, რადგან მას არ ეცნობა: {n}."
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Contacts don't go to Deleted Items."
 msgstr "კონტაქტები წაშლილებში არ გადადის."
+
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts.rs
+#, fuzzy
+msgid "Contacts kept on this computer, because what was changed in them wasn't sent: {n}."
+msgstr "ამ კომპიუტერში შენახული კონტაქტები, რადგან მათი ცვლილებები არ გაიგზავნა: {n}."
+
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts.rs
+#, fuzzy
+msgid "Contacts that stay where they were, because they weren't moved to the server yet: {n}."
+msgstr "კონტაქტები, რომლებიც თავის ადგილზე რჩება, რადგან სერვერზე ჯერ არ გადატანილა: {n}."
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/opening.rs crates/ui-egui/src/server_sync.rs
@@ -7537,8 +7585,8 @@ msgstr "შენახული სურათების დავიწყ�
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
-msgid "Forget these addresses and what was read from them. The calendars and contacts on the servers stay as they are."
-msgstr "ამ მისამართებისა და მათგან წაკითხულის დავიწყება. სერვერებზე კალენდრები და კონტაქტები უცვლელი რჩება."
+msgid "Forget these addresses and what was read from them. The calendars and contacts on the servers stay as they are. This can't be undone, and nor can anything done before it."
+msgstr "ამ მისამართებისა და მათგან წაკითხულის დავიწყება. სერვერებზე კალენდრები და კონტაქტები უცვლელი რჩება. ამის გაუქმება შეუძლებელია, და ვერც მანამდე გაკეთებული გაუქმდება."
 
 #. ribbon, ribbon location
 #: crates/engine/src/cmd/format.rs crates/ui-egui/src/ribbon.rs
@@ -7942,6 +7990,12 @@ msgstr "შეიყვანეთ ამ ანგარიშის კალ
 msgid "Give the report a title, on one line and in 200 characters at most."
 msgstr "მიეცით მოხსენებას სათაური, ერთ სტრიქონზე და მაქსიმუმ 200 სიმბოლო."
 
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Giving an account other servers can't be undone, and nor can anything done before it."
+msgstr "ანგარიშისთვის სხვა სერვერების მიცემის გაუქმება შეუძლებელია, და ვერც მანამდე გაკეთებული გაუქმდება."
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -8213,6 +8267,12 @@ msgstr "Google-ით შესვლას Google-ის IMAP სერვე�
 #, fuzzy
 msgid "Google sign-in was declined"
 msgstr "Google-ით შესვლაზე უარი ითქვა"
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Google's calendars and contacts can't be read this way. Type the addresses of another server that keeps some for you."
+msgstr "Google-ის კალენდრებისა და კონტაქტების ამ გზით წაკითხვა შეუძლებელია. აკრიფეთ სხვა სერვერის მისამართები, სადაც ისინი გაქვთ."
 
 #. interface
 #: crates/ui-egui/src/credits.rs
@@ -10733,6 +10793,12 @@ msgid "MailCraft has forgotten the sign-in of {address} on this computer. Micros
 msgstr "MailCraft-მა ამ კომპიუტერზე დაივიწყა {address}-ის შესვლა. Microsoft მას ინახავს ვადის გასვლამდე; ახლავე დასასრულებლად, Microsoft-ის გვერდზე მოხსენით MailCraft-ის წვდომა."
 
 #. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "MailCraft has no copy of this contact's card as its server sent it, so a change could lose something of it"
+msgstr "MailCraft-ს არ აქვს ამ კონტაქტის ბარათის ასლი ისეთი, როგორიც მისმა სერვერმა გამოგზავნა, ამიტომ ცვლილებამ შეიძლება მისი ნაწილი დაკარგოს"
+
+#. what a command says
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
 msgid "MailCraft hasn't read this rule from the server yet: change it after the next Send/Receive"
@@ -10743,6 +10809,12 @@ msgstr "MailCraft-ს ეს წესი სერვერიდან ჯე�
 #, fuzzy
 msgid "MailCraft holds as much from the calendar server of {account} as it can: some calendars or events were left out."
 msgstr "MailCraft ინახავს იმდენს, რამდენსაც ახერხებს, ანგარიშის {account} კალენდრის სერვერიდან: ზოგიერთი კალენდარი ან ღონისძიება გამოტოვებულია."
+
+#. interface
+#: crates/ui-egui/src/dav_contacts_job.rs
+#, fuzzy
+msgid "MailCraft holds as much from the contacts server of {account} as it can: some contacts were left out."
+msgstr "MailCraft ინახავს იმდენს, რამდენსაც ახერხებს, ანგარიშის {account} კონტაქტების სერვერიდან: ზოგიერთი კონტაქტი გამოტოვებულია."
 
 #. interface
 #: crates/ui-egui/src/software.rs
@@ -12429,7 +12501,7 @@ msgid "New Mailbox"
 msgstr "ახალი საფოსტო ყუთი"
 
 #. command label, interface
-#: crates/engine/src/cmd/calendar.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/forms.rs
+#: crates/engine/src/cmd/calendar.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "New Meeting"
 msgstr "ახალი შეხვედრა"
@@ -12739,6 +12811,18 @@ msgid "No calendar or contacts server was found for this address. Type the serve
 msgstr "ამ მისამართისთვის კალენდრების ან კონტაქტების სერვერი ვერ მოიძებნა. აკრიფეთ სერვერის მისამართი."
 
 #. interface
+#: crates/ui-egui/src/dav_job.rs
+#, fuzzy
+msgid "No calendars were found at the address kept for {account}. File › Info says what to do."
+msgstr "ანგარიშისთვის {account} შენახულ მისამართზე კალენდრები ვერ მოიძებნა. რა უნდა გააკეთოთ, წერია აქ: ფაილი › ინფორმაცია."
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "No calendars were found at this address: it may not be the calendars' folder. Find, in Change…, looks for the right one. If that finds nothing, clear the address and try Find again."
+msgstr "ამ მისამართზე კალენდრები ვერ მოიძებნა: შესაძლოა, ეს კალენდრების საქაღალდე არ არის. სწორ მისამართს „ძებნა“ მოძებნის „შეცვლა…“-ში. თუ ვერაფერი მოიძებნა, წაშალეთ მისამართი და კვლავ სცადეთ „ძებნა“."
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "No categories yet"
@@ -12809,6 +12893,18 @@ msgstr "შესრულებული დავალებები ჯე�
 #, fuzzy
 msgid "No contacts from this account yet"
 msgstr "ამ ანგარიშიდან კონტაქტები ჯერ არ არის"
+
+#. interface
+#: crates/ui-egui/src/dav_contacts_job.rs
+#, fuzzy
+msgid "No contacts were found at the address kept for {account}. File › Info says what to do."
+msgstr "ანგარიშისთვის {account} შენახულ მისამართზე კონტაქტები ვერ მოიძებნა. რა უნდა გააკეთოთ, წერია აქ: ფაილი › ინფორმაცია."
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "No contacts were found at the contacts address: it may not be the address books' folder. Check it in Change…."
+msgstr "კონტაქტების მისამართზე კონტაქტები ვერ მოიძებნა: შესაძლოა, ეს მისამართების წიგნების საქაღალდე არ არის. შეამოწმეთ აქ: შეცვლა…."
 
 #. interface
 #: crates/ui-egui/src/people_view.rs
@@ -15343,6 +15439,18 @@ msgstr "ფაილები წინასწარ ნახეთ მხო
 #, fuzzy
 msgid "Preview lines in the message list"
 msgstr "წინასწარი ხედის სტრიქონები წერილების სიაში"
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Preview: calendars and contacts are read-only for now."
+msgstr "საცდელი ვერსია: კალენდრები და კონტაქტები ჯერჯერობით მხოლოდ წასაკითხია."
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Preview: calendars are read-only for now."
+msgstr "საცდელი ვერსია: კალენდრები ჯერჯერობით მხოლოდ წასაკითხია."
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/security.rs
@@ -20996,6 +21104,24 @@ msgid "The contacts folder \"{name}\" can only be read: this contact can't be ch
 msgstr "კონტაქტების საქაღალდე „{name}“ მხოლოდ წასაკითხია: ამ კონტაქტის აქ შეცვლა ან წაშლა შეუძლებელია."
 
 #. interface
+#: crates/ui-egui/src/dav_contacts_job.rs
+#, fuzzy
+msgid "The contacts server of {account} answered with errors, so some contacts may be out of date. MailCraft will try again later."
+msgstr "ანგარიშის {account} კონტაქტების სერვერმა შეცდომებით უპასუხა, ამიტომ ზოგიერთი კონტაქტი შეიძლება მოძველებული იყოს. MailCraft მოგვიანებით კვლავ სცდის."
+
+#. interface
+#: crates/ui-egui/src/dav_contacts_job.rs
+#, fuzzy
+msgid "The contacts server of {account} has a certificate that isn't trusted, so nothing was sent to it."
+msgstr "ანგარიშის {account} კონტაქტების სერვერის სერტიფიკატი სანდო არ არის, ამიტომ მას არაფერი გაეგზავნა."
+
+#. interface
+#: crates/ui-egui/src/dav_contacts_job.rs
+#, fuzzy
+msgid "The contacts server of {account} wouldn't sign in. MailCraft will try again later, or when the password changes."
+msgstr "ანგარიშის {account} კონტაქტების სერვერმა შესვლა არ დაუშვა. MailCraft მოგვიანებით ან პაროლის შეცვლისას კვლავ სცდის."
+
+#. interface
 #: crates/ui-egui/src/merge_contacts.rs
 #, fuzzy
 msgid "The contacts you picked"
@@ -21518,6 +21644,12 @@ msgstr "წერილი უკვე გადატანილია ან
 #, fuzzy
 msgid "The message wasn't filed"
 msgstr "წერილი საქაღალდეში არ გადავიდა"
+
+#. interface
+#: crates/ui-egui/src/compose.rs
+#, fuzzy
+msgid "The message you are answering names people only inside its encryption, in Cc or Reply-To. They were not added to your reply: add them yourself if it should go to them."
+msgstr "წერილი, რომელსაც პასუხობთ, ზოგიერთ ადამიანს მხოლოდ დაშიფრული ნაწილის შიგნით ასახელებს, ველში ასლი ან პასუხის მისამართი. ისინი თქვენს პასუხში არ დამატებულა: თუ პასუხი მათაც უნდა მიუვიდეთ, თავად დაამატეთ."
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -22251,6 +22383,12 @@ msgstr "სერვერის პასუხის წაკითხვა 
 #, fuzzy
 msgid "The server's answer for automatic setup couldn't be read. Type the server's address in Server settings."
 msgstr "სერვერის პასუხი ავტომატური დაყენებისთვის ვერ წაიკითხა. შეიყვანეთ სერვერის მისამართი სერვერის პარამეტრებში."
+
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "The server's card of {name} can't be read, so what was changed here waits."
+msgstr "სერვერზე {name}-ის ბარათი ვერ იკითხება, ამიტომ აქ შეცვლილი ელოდება."
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
@@ -23191,7 +23329,13 @@ msgid "This build doesn't check for new versions."
 msgstr "ეს ანაწყობი ახალ ვერსიებს არ ამოწმებს."
 
 #. interface
-#: crates/ui-egui/src/calendar_view.rs
+#: crates/ui-egui/src/reading/remote.rs
+#, fuzzy
+msgid "This build shows pictures only in an account whose server downloads them: in others they stay placeholders."
+msgstr "ეს ანაწყობი სურათებს მხოლოდ იმ ანგარიშში აჩვენებს, რომლის სერვერიც მათ ჩამოტვირთავს: სხვებში მათ ადგილას ჩანაცვლებები რჩება."
+
+#. interface
+#: crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "This calendar can only be read: new items can't go to it"
 msgstr "ეს კალენდარი მხოლოდ წაკითხვადია: მასში ახალი ელემენტების დამატება შეუძლებელია"
@@ -23473,6 +23617,12 @@ msgstr "ეს სხვისი შეხვედრა არ არის: 
 #, fuzzy
 msgid "This isn't an online meeting."
 msgstr "ეს ონლაინ შეხვედრა არ არის."
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "This isn't for the account's own calendars. Type the address of another server that keeps calendars for you."
+msgstr "ეს ანგარიშის საკუთარი კალენდრებისთვის არ არის. აკრიფეთ სხვა სერვერის მისამართი, სადაც კალენდრები გაქვთ."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -26972,6 +27122,12 @@ msgid "category is {words}"
 msgstr "კატეგორია არის {words}"
 
 #. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "changes to contacts on a contacts server are not sent in this version"
+msgstr "კონტაქტების სერვერზე არსებული კონტაქტების ცვლილებები ამ ვერსიაში არ იგზავნება"
+
+#. what a command says
 #: crates/engine/src/cmd/send_later.rs
 #, fuzzy
 msgid "choose a time within a year"
@@ -27303,6 +27459,12 @@ msgstr "საათი"
 msgid "iCloud"
 msgstr "iCloud"
 
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "iCloud needs an app-specific password, not your Apple Account password."
+msgstr "iCloud-ს სჭირდება აპისთვის განკუთვნილი პაროლი და არა თქვენი Apple-ის ანგარიშის პაროლი."
+
 #. name
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
@@ -27496,7 +27658,7 @@ msgid "it is damaged, or larger than can be shown"
 msgstr "დაზიანებულია ან საჩვენებლად ზედმეტად დიდია"
 
 #. interface
-#: crates/ui-egui/src/reading/images.rs crates/ui-egui/src/reading/remote.rs
+#: crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/reading/images.rs crates/ui-egui/src/reading/remote.rs
 #, fuzzy
 msgid "it is too large to show"
 msgstr "საჩვენებლად ზედმეტად დიდია"
@@ -27578,6 +27740,12 @@ msgstr "მისი ანგარიში"
 #, fuzzy
 msgid "its address is on this computer or a private network"
 msgstr "მისი მისამართი ამ კომპიუტერზე ან კერძო ქსელშია"
+
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "its card has a photo, or something else that can't be moved to another kind of server and would be lost"
+msgstr "მის ბარათში არის ფოტო ან სხვა რამ, რისი გადატანაც სხვა ტიპის სერვერზე შეუძლებელია და დაიკარგებოდა"
 
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
@@ -27752,6 +27920,12 @@ msgstr "არცერთ ანგარიშს არ აქვს კა�
 #, fuzzy
 msgid "no account has a calendar server"
 msgstr "არცერთ ანგარიშს არ აქვს კალენდრის სერვერი"
+
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts.rs
+#, fuzzy
+msgid "no account has a contacts server"
+msgstr "არცერთ ანგარიშს არ აქვს კონტაქტების სერვერი"
 
 #. what a command says
 #: crates/engine/src/cmd/view.rs
@@ -28006,7 +28180,7 @@ msgid "no signature named \"{name}\""
 msgstr "ხელმოწერა სახელით „{name}“ არ არსებობს"
 
 #. what a command says
-#: crates/engine/src/cmd/rules_remote.rs crates/engine/src/cmd/tasks_remote.rs
+#: crates/engine/src/cmd/dav_contacts.rs crates/engine/src/cmd/rules_remote.rs crates/engine/src/cmd/tasks_remote.rs
 #, fuzzy
 msgid "no such account"
 msgstr "ასეთი ანგარიში არ არსებობს"
@@ -28831,17 +29005,59 @@ msgstr "ანგარიშს შესასვლელად მომხ�
 msgid "the account is gone"
 msgstr "ანგარიში აღარ არსებობს"
 
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account isn't signed in: press Send/Receive, then try again"
+msgstr "ანგარიშში შესვლა არ არის შესრულებული: დააჭირეთ „გაგზავნა/მიღებას“ და შემდეგ სცადეთ ხელახლა"
+
 #. what a command says
 #: crates/engine/src/cmd/ews_mail.rs
 #, fuzzy
 msgid "the account {name} is the online archive of is gone"
 msgstr "ანგარიში {name}, რომლის ონლაინ არქივიც ესაა, აღარ არსებობს"
 
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account's server couldn't be reached"
+msgstr "ანგარიშის სერვერთან დაკავშირება ვერ მოხერხდა"
+
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account's server couldn't download it"
+msgstr "ანგარიშის სერვერმა მისი ჩამოტვირთვა ვერ შეძლო"
+
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account's server doesn't download pictures, and this build can't"
+msgstr "ანგარიშის სერვერი სურათებს არ ჩამოტვირთავს და ამ ვერსიასაც არ შეუძლია"
+
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
 #, fuzzy
 msgid "the account's server has no usable name"
 msgstr "ანგარიშის სერვერს გამოსადეგი სახელი არ აქვს"
+
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account's server is being asked too often just now: try again later"
+msgstr "ანგარიშის სერვერი ახლა ძალიან ბევრ მოთხოვნას იღებს: სცადეთ ხელახლა მოგვიანებით"
+
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account's server refused to download it: press Send/Receive, then try again"
+msgstr "ანგარიშის სერვერმა უარი თქვა მის ჩამოტვირთვაზე: დააჭირეთ „გაგზავნა/მიღებას“ და შემდეგ სცადეთ ხელახლა"
+
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "the address book doesn't take cards of the version this contact's is in, and changing that could lose something of it"
+msgstr "მისამართების წიგნი არ იღებს ამ კონტაქტის ბარათის ვერსიას, და გარდაქმნისას რაღაც შეიძლება დაიკარგოს"
 
 #. what a command says
 #: crates/mobile/src/error.rs
@@ -30404,6 +30620,12 @@ msgid "this account has no calendar server"
 msgstr "ამ ანგარიშს არ აქვს კალენდრის სერვერი"
 
 #. what a command says
+#: crates/engine/src/cmd/dav_contacts.rs
+#, fuzzy
+msgid "this account has no contacts server"
+msgstr "ამ ანგარიშს არ აქვს კონტაქტების სერვერი"
+
+#. what a command says
 #: crates/engine/src/cmd/compose.rs
 #, fuzzy
 msgid "this account has no signature; add one in File › Options"
@@ -30470,10 +30692,22 @@ msgid "this build can't unsubscribe in one click"
 msgstr "MailCraft-ის ეს ვერსია ერთი დაწკაპებით გამოწერის გაუქმებას ვერ ახერხებს"
 
 #. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "this can't be written into the contact's card on its server without losing something of it"
+msgstr "ამის ჩაწერა კონტაქტის ბარათში მის სერვერზე რაღაცის დაკარგვის გარეშე შეუძლებელია"
+
+#. what a command says
 #: crates/engine/src/cmd/people.rs
 #, fuzzy
 msgid "this contact has no e-mail address"
 msgstr "ამ კონტაქტს ელფოსტის მისამართი არ აქვს"
+
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "this contact's server doesn't say which version of it there is, so a change could undo somebody else's"
+msgstr "ამ კონტაქტის სერვერი არ ამბობს, რომელი ვერსია აქვს, ამიტომ ცვლილებამ შეიძლება სხვისი ცვლილება გააუქმოს"
 
 #. why a command can't run
 #: crates/engine/src/cmd/people.rs
@@ -30638,7 +30872,7 @@ msgid "this series has too many cancelled days"
 msgstr "ამ სერიას ზედმეტად ბევრი გაუქმებული დღე აქვს"
 
 #. what a command says
-#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/selection.rs
+#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar/selection.rs
 #, fuzzy
 msgid "this series has too many changed days"
 msgstr "ამ სერიას ზედმეტად ბევრი შეცვლილი დღე აქვს"
@@ -31562,6 +31796,12 @@ msgid "{name} is larger than {mb} MB"
 msgstr "{name} {mb} მბ-ზე დიდია"
 
 #. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "{name} is made again on its server from what is shown here: a photo, or anything else its card had, isn't in it."
+msgstr "{name} სერვერზე ხელახლა იქმნება იმით, რაც აქ ჩანს: ფოტო ან სხვა რამ, რაც მის ბარათს ჰქონდა, მასში არ არის."
+
+#. what a command says
 #: crates/engine/src/sieve_check.rs
 #, fuzzy
 msgid "{name} is missing an argument."
@@ -31782,6 +32022,24 @@ msgstr "{name} ერთ ტესტს იღებს და არა სი
 #, fuzzy
 msgid "{name} tentatively accepted this meeting."
 msgstr "{name} პირობითად დაეთანხმა ამ შეხვედრას."
+
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "{name} was changed on the server after it was deleted here: it is back."
+msgstr "{name} სერვერზე შეიცვალა მას შემდეგ, რაც აქ წაიშალა: ის დაბრუნდა."
+
+#. what a command says
+#: crates/engine/src/cmd/contacts_remote.rs
+#, fuzzy
+msgid "{name} was changed on the server as well as here: it is as the server has it."
+msgstr "{name} შეიცვალა სერვერზეც და აქაც: ის ისეთია, როგორიც სერვერს აქვს."
+
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "{name} was changed on the server before it could be deleted there: it is in {folder} too."
+msgstr "{name} სერვერზე შეიცვალა, სანამ იქ წაიშლებოდა: ის ასევე არის აქ: {folder}."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ShareLoad.kt
@@ -33364,6 +33622,43 @@ msgstr "−სტრ."
 #, fuzzy
 #~ msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft and for Exchange server accounts so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"
 #~ msgstr "ავტომატური პასუხები საფოსტო სერვერზე ინახება და MailCraft-ს ჯერჯერობით მათი დაყენება მხოლოდ იმ ანგარიშებისთვის შეუძლია, რომლებიც Microsoft-ით შედიან, და Exchange სერვერის ანგარიშებისთვის: IMAP-ს მათი დაყენების სტანდარტული გზა არ აქვს (Sieve-ის შვებულების პასუხები შეიძლება მოგვიანებით დაემატოს)"
+
+#~ msgid "Saving sends nothing itself. MailCraft then reads the servers on its own. Giving an account other servers can't be undone, and nor can anything done before it."
+#~ msgstr "შენახვა თავისთავად არაფერს აგზავნის. შემდეგ MailCraft სერვერებს თავად კითხულობს. ანგარიშისთვის სხვა სერვერების მიცემის გაუქმება შეუძლებელია, და ვერც მანამდე გაკეთებული გაუქმდება."
+
+#, fuzzy
+#~ msgid "Calendars from Google can't be read this way. Type the address of another server that keeps calendars for you."
+#~ msgstr "Google-ის კალენდრების ამ გზით წაკითხვა შეუძლებელია. აკრიფეთ სხვა სერვერის მისამართი, სადაც კალენდრები გაქვთ."
+
+#, fuzzy
+#~ msgid "Forget these addresses and what was read from them. The calendars and contacts on the servers stay as they are."
+#~ msgstr "ამ მისამართებისა და მათგან წაკითხულის დავიწყება. სერვერებზე კალენდრები და კონტაქტები უცვლელი რჩება."
+
+#, fuzzy
+#~ msgid "Saving sends nothing. Contacts aren't read yet: the address is kept for when they are."
+#~ msgstr "შენახვა არაფერს აგზავნის. კონტაქტები ჯერ არ იკითხება: მისამართი ინახება იმ დროისთვის, როცა წაიკითხება."
+
+#, fuzzy
+#~ msgid "Find signs in to one server at a time: leave one of the two addresses empty."
+#~ msgstr "ძებნა ერთდროულად მხოლოდ ერთ სერვერზე შედის: ორი მისამართიდან ერთი დატოვეთ ცარიელი."
+
+#, fuzzy
+#~ msgid "Preview: calendars are read-only for now, and contacts aren't read yet."
+#~ msgstr "საცდელი ვერსია: კალენდრები ჯერჯერობით მხოლოდ წასაკითხია, კონტაქტები კი ჯერ არ იკითხება."
+
+#, fuzzy
+#~ msgid "Saving sends nothing itself. MailCraft then reads the calendars on its own."
+#~ msgstr "შენახვა თავისთავად არაფერს აგზავნის. შემდეგ MailCraft კალენდრებს თავად კითხულობს."
+
+#, fuzzy
+#~ msgid "The contacts are on another server. Its password isn't needed yet."
+#~ msgstr "კონტაქტები სხვა სერვერზეა. მისი პაროლი ჯერ საჭირო არ არის."
+
+#, fuzzy
+#~ msgid "{n} calendar read"
+#~ msgid_plural "{n} calendars read"
+#~ msgstr[0] "{n} კალენდარი წაკითხულია"
+#~ msgstr[1] "{n} კალენდარი წაკითხულია"
 
 #, fuzzy
 #~ msgid "a shared mailbox is kept in step as the account it is opened through is: change that account's"

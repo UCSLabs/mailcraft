@@ -368,7 +368,7 @@ pub fn read_regular_file(path: &std::path::Path) -> Result<Vec<u8>, ReadError> {
 pub const OPENED_FROM: &str = mailcraft_mime::OPENED_FILE_HEADER;
 
 /// The SHA-256 of a file, in hex (none in the browser, which opens no files from the system).
-fn file_sha256(bytes: &[u8]) -> Option<String> {
+pub(crate) fn file_sha256(bytes: &[u8]) -> Option<String> {
     #[cfg(not(target_arch = "wasm32"))]
     {
         let digest = ring::digest::digest(&ring::digest::SHA256, bytes);
@@ -678,6 +678,9 @@ pub fn import(s: &mut Session, name: &str, bytes: &[u8], folder: Option<Id>) -> 
                 match existing {
                     Some((id, calendar)) => {
                         e.id = id;
+                        // (A changed day saved as an event of its own no longer says what instant its series
+                        // has it at: the one here does.)
+                        e.origin.original = e.origin.original.or(s.mailbox.event(id).and_then(|have| have.origin.original));
                         e.calendar = if crate::cmd::calendar::served(s, calendar) { crate::cmd::calendar::own_calendar_or_new(s)? } else { calendar };
                         if let Some(k) = key
                             && e.calendar != calendar
