@@ -345,8 +345,9 @@ Writes any bytes into a message: crafted MIME, HTML, headers, attachments, pictu
   backslash, a control character, no `//`, a space or `%` in the host) is no link. The opener is
   a program given that one string as its argument, never a shell (`rundll32.exe url.dll,
   FileProtocolHandler` on Windows, `open` on macOS, `$BROWSER` and the desktops' openers
-  elsewhere); `mailto:` and `tel:` are written without spaces or quotes first. There is no UTS
-  \#46 mapping: a name is shown and launched as written, lower-cased.
+  elsewhere, `$BROWSER` for web pages only); `mailto:` and `tel:` are written without spaces or
+  quotes first. There is no UTS \#46 mapping: a name is shown and launched as written,
+  lower-cased.
 - **Parsers never crash.** No `unwrap`, `expect`, `panic!` or `unsafe` in production code
   (`unsafe_code = "forbid"` in the workspace `Cargo.toml`, the clippy denials at every crate root);
   every format and protocol crate (`mime`, `html`, `ical`, `vcard`, `proto`, `net`, `model`,
