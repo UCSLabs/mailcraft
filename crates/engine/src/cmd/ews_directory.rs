@@ -270,13 +270,32 @@ pub fn ews_directory_request(
             .map(|f| mailcraft_model::sync::BookHeld {
                 book: f.remote.clone(),
                 public: f.owner == mailcraft_model::contact_sync::FolderOwner::Public,
-                ids: s
-                    .mailbox
-                    .contacts
-                    .values()
-                    .filter(|c| c.origin.account == account && !c.origin.id.is_empty() && c.folder == f.id)
-                    .map(|c| c.origin.id.clone())
-                    .collect(),
+                ids: {
+                    let mut ids: Vec<String> = s
+                        .mailbox
+                        .contacts
+                        .values()
+                        .filter(|c| c.origin.account == account && !c.origin.id.is_empty() && c.folder == f.id)
+                        .map(|c| c.origin.id.clone())
+                        .collect();
+                    // (A contact deleted here still carries its server id on the queued Delete:
+                    // the next read must keep asking about it. Left out, a listing that steps
+                    // over the contact could call its book complete around an id it never saw,
+                    // and the merge would drop the Delete that had not gone up yet — the server
+                    // had never been told (#1270 review round 36). A "not found" settles the
+                    // Delete; a body says it stands and holds the read not whole.)
+                    for note in s.mailbox.contact_changes.iter().filter(|n| {
+                        n.account == account
+                            && n.kind == mailcraft_model::contact_sync::ContactChangeKind::Delete
+                            && n.folder == f.id
+                            && !n.remote.is_empty()
+                    }) {
+                        if !ids.contains(&note.remote) {
+                            ids.push(note.remote.clone());
+                        }
+                    }
+                    ids
+                },
             })
             .collect()
     });
@@ -305,6 +324,11 @@ pub fn ews_directory_request(
         contact_changes,
         contact_held,
         read_at: s.now(),
+        // (Every directory read this session asks for gets the next number: the public books'
+        // by-id confirmation windows slide by their own width with it, so a deletion behind a
+        // live prefix comes into some window's view however the runs are spaced (#1270 review
+        // round 36).)
+        rotate_step: s.directory_seq.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
         background,
     })
 }

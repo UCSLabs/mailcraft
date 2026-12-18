@@ -123,13 +123,20 @@ impl ContactsRoom {
         ContactsRoom { contacts, bytes, reserve_contacts: 0, reserve_bytes: 0 }
     }
 
-    /// Take one contact's room: false when the run has read enough, and then the room is spent
-    /// whole, so that nothing more is read in this run. The account's own reads (`own`) stop
-    /// where the picked public books' share begins.
+    /// Take one contact's room: false when the run has read enough — then the room is spent
+    /// whole, so that nothing more is read in this run — or when this one copy outgrows the
+    /// bytes left, which only stops this read from keeping more of them. The account's own
+    /// reads (`own`) stop where the picked public books' share begins.
     pub(crate) fn spend(&mut self, contact: &RemoteContact, own: bool) -> bool {
         let bytes = kept_bytes(contact);
-        if self.contacts == 0 || bytes > self.bytes {
-            self.contacts = 0;
+        if self.contacts == 0 {
+            return false;
+        }
+        if bytes > self.bytes {
+            // (A copy bigger than the bytes left says nothing about the room itself: this read
+            // stops keeping here, but the slots stay. A later confirmation that carries a
+            // contact gone frees bytes and its slot, and the next book is to find them — not a
+            // slot count erased by a refusal that erased nothing (#1270 review round 36).)
             return false;
         }
         if own && (self.contacts.saturating_sub(1) < self.reserve_contacts || self.bytes.saturating_sub(bytes) < self.reserve_bytes) {
@@ -2755,8 +2762,17 @@ impl<E: HttpExchange> Run<'_, E> {
                                         // row — here the moment the confirmation answers, as a
                                         // later confirmation's stop returns from inside this loop,
                                         // before `took` ever sees this row (#1270 review
-                                        // round 30).)
-                                        if matches!(got, directory::Got::Gone) && !said_gone.iter().any(|said| said == id) {
+                                        // round 30). A row that answers an expected series as a
+                                        // kind the stretch doesn't want says the same thing for
+                                        // it: `took` turns those into `changed_kind`, which a
+                                        // stop would lose with the batch — so this sink carries
+                                        // them too (#1270 review round 36).)
+                                        let mut kind_flip = false;
+                                        if let directory::Got::Item(event) = &got {
+                                            kind_flip =
+                                                expected.iter().any(|k| k == id) && !wanted(event) && event.kind != RemoteEventKind::SeriesMaster;
+                                        }
+                                        if (matches!(got, directory::Got::Gone) || kind_flip) && !said_gone.iter().any(|said| said == id) {
                                             said_gone.push(id.clone());
                                         }
                                         *item = got;
@@ -3185,6 +3201,13 @@ fn took(
                     // it as a series and the cached occurrences go with it (#1270 review).)
                     if event.kind != RemoteEventKind::SeriesMaster && expected.iter().any(|k| k == id) {
                         changed_kind.push(id.clone());
+                        // (The same word the caller's `gone` gets from this vector — carried into
+                        // the sink that crosses a stop too: a later request can end the read
+                        // before the caller ever merges this batch, and the kind the server
+                        // reported then must not be lost with it (#1270 review round 36).)
+                        if !said_gone.iter().any(|said| said == id) {
+                            said_gone.push(id.clone());
+                        }
                     }
                     continue;
                 }

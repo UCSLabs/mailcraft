@@ -837,14 +837,18 @@ fn the_event_budget_counts_events_and_everything_kept_of_them() {
     assert!(!EventsRoom { events: 10, bytes: event_bytes(&small), ..EventsRoom::new() }.spent());
 }
 
-/// A contact that doesn't fit the run's bytes spends the room whole, as an event does: no later
-/// folder is listed, nor a batch fetched, only to be thrown away (#2416).
+/// A contact that doesn't fit the run's bytes is refused for itself alone: the slots stay for
+/// copies that do fit and for a confirmation that hands bytes back, and the room only counts as
+/// spent when the bytes left hold no contact at all (#2416, #1270 review round 36).
 #[test]
-fn a_contact_that_does_not_fit_spends_the_room_whole() {
+fn a_contact_that_does_not_fit_leaves_the_room_for_the_ones_that_do() {
     let small = RemoteContact::default();
     let big = RemoteContact { notes: "n".repeat(1000), ..Default::default() };
     let mut room = ContactsRoom { contacts: 10, bytes: kept_bytes(&small), ..ContactsRoom::new(0) };
-    assert!(!room.spend(&big, true) && room.spent() && !room.spend(&small, true));
+    assert!(!room.spend(&big, true), "a copy bigger than the bytes left fits nowhere");
+    assert!(!room.spent(), "and the bytes left still hold the smallest contact");
+    assert!(room.spend(&small, true), "the next copy of a fitting size is still kept");
+    assert!(room.spent(), "its bytes spent, the room is spent");
     // Room left for no contact at all is spent.
     assert!(ContactsRoom { contacts: 10, bytes: kept_bytes(&small) - 1, ..ContactsRoom::new(0) }.spent());
     assert!(!ContactsRoom { contacts: 10, bytes: kept_bytes(&small), ..ContactsRoom::new(0) }.spent());
@@ -4470,4 +4474,123 @@ fn a_stopped_continuation_confirmation_replaces_the_copy_it_kept() {
         book.contacts.iter().map(|c| c.id.as_str()).collect::<Vec<_>>()
     );
     assert!(!book.complete, "a stopped confirmation vouches for nothing beyond its answers");
+}
+
+/// A copy bigger than the bytes left stops this read from keeping more, but says nothing about
+/// the room itself: the slots stay for the next book, where a confirmation that carries a gone
+/// contact frees bytes again. A refusal that erased the whole slot count left later books
+/// without room a freed contact had handed back (#1270 review round 36).
+#[test]
+fn a_too_big_copy_refused_for_bytes_leaves_the_rooms_slots() {
+    let small = RemoteContact { id: "c-1".into(), ..Default::default() };
+    let big = RemoteContact { id: "c-2".into(), display_name: "N".repeat(8_000), ..Default::default() };
+    let mut room = ContactsRoom::sized(3, kept_bytes(&small) * 3);
+    assert!(room.spend(&small, true), "the first copy fits");
+    assert!(!room.spend(&big, true), "the oversized copy is refused for its bytes");
+    assert!(!room.spent(), "the refusal leaves the other slots where they are: {:?}", room.spare());
+    assert!(room.spend(&small, true), "the next copy of its size still has room");
+}
+
+/// A row that answers an expected series as a kind the stretch doesn't want says the same thing
+/// as a "not found" for this read. When a later row-by-row confirmation stops the run — a 401
+/// behind it — the stop returns before `took` ever sees the batch, and the caller's own
+/// `changed_kind` list dies with it; the `said_gone` sink is what survives, so kind flips ride
+/// it too (#1270 review round 36).
+#[test]
+fn a_kind_flip_is_carried_over_a_stop_in_the_row_by_row_asks() {
+    use crate::standin::response;
+
+    /// Answers 200 with its written-down answers and HTTP 401 after they run out.
+    struct Until401 {
+        answers: Mutex<std::collections::VecDeque<String>>,
+    }
+    impl crate::http::HttpExchange for Until401 {
+        fn exchange(
+            &self,
+            _request: &crate::http::HttpRequest,
+        ) -> impl Future<Output = Result<crate::http::HttpResponse, crate::http::TransportError>> {
+            let body = self.answers.lock().unwrap().pop_front();
+            ready(match body {
+                Some(body) => Ok(crate::http::HttpResponse::new(200, body.into_bytes())),
+                None => Ok(crate::http::HttpResponse::new(401, Vec::new())),
+            })
+        }
+    }
+
+    let failed = || {
+        r#"<m:GetItemResponseMessage ResponseClass="Error"><m:ResponseCode>ErrorMailboxStoreUnavailable</m:ResponseCode><m:Items/></m:GetItemResponseMessage>"#.to_owned()
+    };
+    let single = r#"<m:GetItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Items><t:CalendarItem><t:ItemId Id="s-flip" ChangeKey="k"/><t:Start>2026-11-02T10:00:00Z</t:Start><t:End>2026-11-02T11:00:00Z</t:End><t:CalendarItemType>Single</t:CalendarItemType></t:CalendarItem></m:Items></m:GetItemResponseMessage>"#;
+    let server = Until401 {
+        answers: Mutex::new(std::collections::VecDeque::from([
+            response("GetItem", &format!("{}{}", failed(), failed())),
+            response("GetItem", single),
+        ])),
+    };
+    let client = calendar_client();
+    let mut run = directory_run(&client, &server);
+    let mut room = EventsRoom::keeping_back(0);
+    let (mut changed, mut answered, mut said_gone) = (Vec::new(), Vec::new(), Vec::new());
+    let ids = ["s-flip".to_owned(), "s-stop".to_owned()];
+    let by_name = ["s-flip".to_owned(), "s-stop".to_owned()];
+    let expected = ["s-flip".to_owned(), "s-stop".to_owned()];
+    // (Both rows come back failed, so both are read again one at a time: the first answers as a
+    // single appointment where a series was expected, the second's ask meets the 401.)
+    let stop = crate::standin::block_on(run.read_whole(
+        &ids,
+        &mut room,
+        &by_name,
+        &expected,
+        &mut changed,
+        &|e| e.kind == RemoteEventKind::SeriesMaster,
+        &mut answered,
+        &mut said_gone,
+    ));
+    assert!(matches!(stop, Some(Err(Asked::Stop(Stop::Auth)))), "the second row's ask meets 401");
+    assert_eq!(said_gone, ["s-flip".to_owned()], "the kind flip the batch never reached rides the stop: {said_gone:?}");
+}
+
+/// The confirmation asks presence and absence only: a live copy the room could hold is kept
+/// nowhere and charges nothing — its standing alone is the answer, and the room stays whole
+/// for the books behind it (#1270 review round 34).
+#[test]
+fn an_ask_only_confirmation_keeps_nothing_it_could_hold() {
+    struct LiveAndGone;
+    impl crate::http::HttpExchange for LiveAndGone {
+        async fn exchange(&self, request: &crate::http::HttpRequest) -> Result<crate::http::HttpResponse, crate::http::TransportError> {
+            let body = String::from_utf8_lossy(request.body()).into_owned();
+            let mut rows = String::new();
+            if body.contains(r#"Id="c-ask-live""#) {
+                rows.push_str(r#"<m:GetItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Items><t:Contact><t:ItemId Id="c-ask-live" ChangeKey="k"/><t:DisplayName>Standing</t:DisplayName></t:Contact></m:Items></m:GetItemResponseMessage>"#);
+            }
+            if body.contains(r#"Id="c-ask-gone""#) {
+                rows.push_str(r#"<m:GetItemResponseMessage ResponseClass="Error"><m:MessageText>Gone.</m:MessageText><m:ResponseCode>ErrorItemNotFound</m:ResponseCode></m:GetItemResponseMessage>"#);
+            }
+            Ok(crate::http::HttpResponse::new(200, crate::standin::response("GetItem", &rows).into_bytes()))
+        }
+    }
+    let client = calendar_client();
+    let mut run = directory_run(&client, &LiveAndGone);
+    let mut room = ContactsRoom::sized(5, 60_000);
+    let before = room.spare();
+    let mut said_gone = Vec::new();
+    let mut stood = Vec::new();
+    let Some(Ok((found, _whole, _out_of_room, _hole, _missing))) = crate::standin::block_on(run.read_contacts_whole_reporting(
+        &[("c-ask-live".into(), "k".into()), ("c-ask-gone".into(), "k".into())],
+        &mut room,
+        false,
+        true,
+        true,
+        usize::MAX,
+        usize::MAX,
+        &mut said_gone,
+        &mut stood,
+        &mut Vec::new(),
+    )) else {
+        panic!("the confirmation didn't answer")
+    };
+    assert!(found.is_empty(), "the confirmation keeps no copy, even one the room could hold: {found:?}");
+    assert_eq!(room.spare(), before, "and it charges nothing for the standing one");
+    assert!(stood.iter().any(|s| s == "c-ask-live"), "the live row still says it stands: {stood:?}");
+    assert!(said_gone.iter().any(|g| g == "c-ask-gone"), "and the gone row still says it is gone: {said_gone:?}");
 }

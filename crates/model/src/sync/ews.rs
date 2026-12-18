@@ -203,6 +203,15 @@ pub struct EwsDirectoryRequest {
     /// to a new contact is found again.
     #[serde(skip_serializing_if = "is_zero")]
     pub read_at: i64,
+    /// Which directory read of this session this is: the by-id confirmation windows of the
+    /// public books slide by their own width with it, so consecutive reads step through a
+    /// book's cached contacts whatever their spacing (#1270 review round 36).
+    #[serde(skip_serializing_if = "is_zero_u64")]
+    pub rotate_step: u64,
+}
+
+fn is_zero_u64(value: &u64) -> bool {
+    *value == 0
 }
 
 fn is_zero(value: &i64) -> bool {

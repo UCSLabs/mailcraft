@@ -42,6 +42,12 @@ impl Route {
     pub(crate) fn on(&self, request: HttpRequest) -> HttpRequest {
         request.field_added("X-AnchorMailbox", &self.anchor).field_added("X-PublicFolderMailbox", &self.mailbox)
     }
+
+    /// A route for tests that place books on mailboxes of their own (#1270 review round 36).
+    #[cfg(test)]
+    pub(crate) fn for_test(anchor: &str, mailbox: &str) -> Self {
+        Self { anchor: anchor.to_owned(), mailbox: mailbox.to_owned() }
+    }
 }
 
 /// A server's word as a header field may carry it: something like an address, and nothing else.
