@@ -111,6 +111,24 @@ fn a_first_sync_lists_the_homes_and_reads_every_calendar_by_listing_it() {
 }
 
 #[test]
+fn a_home_typed_with_an_at_sign_is_found_when_the_server_writes_it_escaped() {
+    // The server's hrefs say `owner%40example.org`; the home was typed `owner@example.org` (a login that
+    // is an email address, as at Radicale). Its calendars are inside it all the same.
+    let s = server();
+    s.set_quirks(Quirks { google: true, ..Quirks::default() });
+    let typed = format!("{ORIGIN}/caldav/v2/owner@example.org/");
+    let mut asked = ask(&s, true, Vec::new());
+    asked.homes = vec![typed];
+    let held = Held::new(Some(PASSWORD));
+    let out = run(&asked, &held.lookup(), &s, NOW, &Limits::default());
+    assert_eq!(out.problem, DavProblem::None);
+    let listing = out.listing.as_ref().unwrap();
+    let mut listed: Vec<&str> = listing.calendars.iter().map(|c| c.name.as_str()).collect();
+    listed.sort();
+    assert_eq!(listed, vec!["Shared", "Work"]);
+}
+
+#[test]
 fn nothing_carries_a_credential_until_the_server_has_challenged() {
     let s = server();
     s.put_directly("work", "a.ics", &event("a", "20261201T100000Z")).unwrap();

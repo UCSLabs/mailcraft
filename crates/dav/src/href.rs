@@ -229,6 +229,10 @@ impl Origin {
     /// the collection's path, never the collection itself).
     pub fn is_within(&self, collection: &str, url: &str) -> bool {
         let (Ok(c), Ok(u)) = (self.path(collection), self.path(url)) else { return false };
+        // A login that is an email address is typed with a bare `@`, while a server such as Radicale
+        // lists it as `%40`. Both are one place, so they are compared as one. Only the comparison
+        // does this: an address keeps the spelling it was given, so nothing stored changes.
+        let (c, u) = (c.replace('@', "%40"), u.replace('@', "%40"));
         let c = if c.ends_with('/') { c } else { format!("{c}/") };
         let Some(rest) = u.strip_prefix(c.as_str()) else { return false };
         // A member has a name; an empty segment (`/cal//`) is the collection to a server that
