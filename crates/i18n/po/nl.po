@@ -4314,6 +4314,12 @@ msgstr "Voltooid op {date}"
 msgid "Completed."
 msgstr "Voltooid."
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Compose"
+msgstr "Opstellen"
+
 #. command label, interface
 #: crates/ui-egui/src/lib.rs crates/ui-egui/src/unconfirmed.rs
 msgid "Confirm Servers"
@@ -7092,6 +7098,12 @@ msgstr "Tekstkleur"
 #: crates/engine/src/cmd/format.rs crates/ui-egui/src/ribbon.rs
 msgid "Font Size"
 msgstr "Lettergrootte"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Font for new mail"
+msgstr "Lettertype voor nieuwe e-mail"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -18497,6 +18509,12 @@ msgstr "Eén regel"
 msgid "Size"
 msgstr "Grootte"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Size for new mail"
+msgstr "Grootte voor nieuwe e-mail"
+
 #. name
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -20785,6 +20803,12 @@ msgstr "Het bericht dat u aan het schrijven bent, heeft wijzigingen die niet zij
 #, fuzzy
 msgid "The message you were writing was saved to Drafts; a link opened a new one"
 msgstr "Het bericht dat u schreef is opgeslagen in Concepten; een koppeling heeft een nieuw bericht geopend"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "The message's own"
+msgstr "Die van het bericht"
 
 #. interface
 #: crates/ui-egui/src/printing.rs
@@ -24485,6 +24509,12 @@ msgstr "Wat u verwachtte (optioneel)"
 #, fuzzy
 msgid "What you see isn't what was signed: treat it with care."
 msgstr "Wat u ziet, is niet wat werd ondertekend: ga er voorzichtig mee om."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "What you type in a new message, reply or forward written in HTML starts in this font, unless the text where you type has a font of its own."
+msgstr "Wat u typt in een nieuw bericht, antwoord of doorgestuurd bericht in HTML begint in dit lettertype, tenzij de tekst daar een eigen lettertype heeft."
 
 #. interface
 #: crates/ui-egui/src/report_problem.rs

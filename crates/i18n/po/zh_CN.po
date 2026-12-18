@@ -4433,6 +4433,12 @@ msgstr "于 {date} 完成"
 msgid "Completed."
 msgstr "已完成。"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Compose"
+msgstr "撰写"
+
 #. command label, interface
 #: crates/ui-egui/src/lib.rs crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
@@ -7317,6 +7323,12 @@ msgstr "字体颜色"
 #, fuzzy
 msgid "Font Size"
 msgstr "字体大小"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Font for new mail"
+msgstr "新邮件字体"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -19023,6 +19035,12 @@ msgstr "单行"
 msgid "Size"
 msgstr "大小"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Size for new mail"
+msgstr "新邮件字号"
+
 #. name
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -21335,6 +21353,12 @@ msgstr "您正在撰写的邮件有未保存的更改。"
 #, fuzzy
 msgid "The message you were writing was saved to Drafts; a link opened a new one"
 msgstr "您正在撰写的邮件已保存到“草稿”；链接打开了一封新邮件"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "The message's own"
+msgstr "邮件自身"
 
 #. interface
 #: crates/ui-egui/src/printing.rs
@@ -25048,6 +25072,12 @@ msgstr "您的期望（可选）"
 #, fuzzy
 msgid "What you see isn't what was signed: treat it with care."
 msgstr "您看到的内容与签名时的内容不符：请谨慎对待。"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "What you type in a new message, reply or forward written in HTML starts in this font, unless the text where you type has a font of its own."
+msgstr "在以 HTML 撰写的新邮件、回复或转发中输入的内容以此字体开始，除非输入处的文字有自己的字体。"
 
 #. interface
 #: crates/ui-egui/src/report_problem.rs

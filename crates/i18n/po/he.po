@@ -4441,6 +4441,12 @@ msgstr "הושלמה בתאריך {date}"
 msgid "Completed."
 msgstr "הושלם."
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Compose"
+msgstr "כתיבה"
+
 #. command label, interface
 #: crates/ui-egui/src/lib.rs crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
@@ -7336,6 +7342,12 @@ msgstr "צבע גופן"
 #, fuzzy
 msgid "Font Size"
 msgstr "גודל גופן"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Font for new mail"
+msgstr "גופן לדואר חדש"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -19067,6 +19079,12 @@ msgstr "שורה אחת"
 msgid "Size"
 msgstr "גודל"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Size for new mail"
+msgstr "גודל לדואר חדש"
+
 #. name
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -21382,6 +21400,12 @@ msgstr "בהודעה שאתה כותב יש שינויים שלא נשמרו."
 #, fuzzy
 msgid "The message you were writing was saved to Drafts; a link opened a new one"
 msgstr "ההודעה שנכתבה נשמרה בטיוטות; קישור פתח הודעה חדשה"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "The message's own"
+msgstr "של ההודעה"
 
 #. interface
 #: crates/ui-egui/src/printing.rs
@@ -25117,6 +25141,12 @@ msgstr "מה ציפית שיקרה (לא חובה)"
 #, fuzzy
 msgid "What you see isn't what was signed: treat it with care."
 msgstr "מה שאתה רואה אינו מה שנחתם: התייחס לכך בזהירות."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "What you type in a new message, reply or forward written in HTML starts in this font, unless the text where you type has a font of its own."
+msgstr "מה שאתם מקלידים בהודעה חדשה, בתשובה או בהעברה ב-HTML מתחיל בגופן הזה, אלא אם לטקסט במקום ההקלדה יש גופן משלו."
 
 #. interface
 #: crates/ui-egui/src/report_problem.rs

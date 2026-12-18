@@ -42,7 +42,7 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("file.exportContacts", "Export Contacts", "File › Open & Export", export_contacts).pure().params(r#"{"ids"?: [number], "path"?: string} — .vcf"#),
         CommandSpec::new("file.info", "Info", "File › Info", info).pure(),
         CommandSpec::new("file.options", "Options", "File", options).pure().params(
-            r#"{"clock"?: "auto" (the interface language's) | "12" | "24" (independent of the language), "twelveHour"?: bool, "weekStart"?: "sun"|"mon"|…, "workDays"?: ["mon",…], "workStart"?: 0-23, "workEnd"?: 1-24, "markReadOnOpen"?: bool, "afterRemoval"?: "below" | "above" (which message is selected after the selected one is archived, deleted or moved), "readDelay"?: 0-999 (seconds a message stays in the reading pane before it is marked read; 0: at once), "defaultReminder"?: minutes | null, "quoteOnReply"?: bool, "autoLists"?: bool, "autoCapitalize"?: bool, "previewLines"?: 0-3, "syncLimit"?: number, "syncMinutes"?: 0-1440 (0: only when asked)}"#,
+            r#"{"clock"?: "auto" (the interface language's) | "12" | "24" (independent of the language), "twelveHour"?: bool, "weekStart"?: "sun"|"mon"|…, "workDays"?: ["mon",…], "workStart"?: 0-23, "workEnd"?: 1-24, "markReadOnOpen"?: bool, "afterRemoval"?: "below" | "above" (which message is selected after the selected one is archived, deleted or moved), "readDelay"?: 0-999 (seconds a message stays in the reading pane before it is marked read; 0: at once), "defaultReminder"?: minutes | null, "quoteOnReply"?: bool, "autoLists"?: bool, "autoCapitalize"?: bool, "previewLines"?: 0-3, "syncLimit"?: number, "syncMinutes"?: 0-1440 (0: only when asked), "composeFont"?: string (a font family, as format.font takes it) | null (the message's own), "composeSize"?: 8-36 (points) | null (the message's own) — the font and size a new message, reply or forward written in HTML starts in; a name that isn't a font family or a size out of range is refused}"#,
         ),
     ]
 }
@@ -678,6 +678,25 @@ fn options(s: &mut Session, v: &Value) -> CmdResult {
     }
     if let Some(n) = p::u64(v, "syncMinutes") {
         prefs.sync_minutes = n.min(1440) as u32;
+    }
+    // The font and size new mail starts in (#2528): a family as `format.font` takes one, a size
+    // as `format.size` does; anything else is refused, and nothing of the call is kept.
+    match v.get("composeFont") {
+        None => {}
+        Some(Value::Null) => prefs.compose_font = None,
+        Some(Value::String(name)) => {
+            prefs.compose_font = Some(mailcraft_model::rich::Font::parse(name).ok_or_else(|| bad("`composeFont` is a font family, or null"))?)
+        }
+        Some(_) => return Err(bad("`composeFont` is a font family, or null")),
+    }
+    match v.get("composeSize") {
+        None => {}
+        Some(Value::Null) => prefs.compose_size = None,
+        Some(_) => {
+            use mailcraft_model::rich::{MAX_SIZE, MIN_SIZE};
+            let size = p::u64(v, "composeSize").and_then(|n| u8::try_from(n).ok()).filter(|n| (MIN_SIZE..=MAX_SIZE).contains(n));
+            prefs.compose_size = Some(size.ok_or_else(|| bad(format!("`composeSize` is a number of points, {MIN_SIZE} to {MAX_SIZE}, or null")))?);
+        }
     }
     s.prefs = prefs;
     serde_json::to_value(&s.prefs).map_err(|e| fail(e.to_string()))

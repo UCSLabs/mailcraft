@@ -4445,6 +4445,12 @@ msgstr "Dokončeno {date}"
 msgid "Completed."
 msgstr "Dokončeno."
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Compose"
+msgstr "Psaní"
+
 #. command label, interface
 #: crates/ui-egui/src/lib.rs crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
@@ -7350,6 +7356,12 @@ msgstr "Barva písma"
 #, fuzzy
 msgid "Font Size"
 msgstr "Velikost písma"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Font for new mail"
+msgstr "Písmo nové pošty"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -19096,6 +19108,12 @@ msgstr "Jeden řádek"
 msgid "Size"
 msgstr "Velikost"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Size for new mail"
+msgstr "Velikost nové pošty"
+
 #. name
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -21414,6 +21432,12 @@ msgstr "Zpráva, kterou píšete, obsahuje neuložené změny."
 #, fuzzy
 msgid "The message you were writing was saved to Drafts; a link opened a new one"
 msgstr "Zpráva, kterou jste psali, byla uložena do Konceptů; odkaz otevřel novou"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "The message's own"
+msgstr "Vlastní zprávy"
 
 #. interface
 #: crates/ui-egui/src/printing.rs
@@ -25173,6 +25197,12 @@ msgstr "Co jste očekávali (nepovinné)"
 #, fuzzy
 msgid "What you see isn't what was signed: treat it with care."
 msgstr "Co vidíte, není to, co bylo podepsáno: buďte opatrní."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "What you type in a new message, reply or forward written in HTML starts in this font, unless the text where you type has a font of its own."
+msgstr "Text, který píšete v nové zprávě, odpovědi nebo přeposlání ve formátu HTML, začíná tímto písmem, pokud text v místě psaní nemá vlastní písmo."
 
 #. interface
 #: crates/ui-egui/src/report_problem.rs

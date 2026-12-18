@@ -4436,6 +4436,12 @@ msgstr "{date}に完了"
 msgid "Completed."
 msgstr "完了しました。"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Compose"
+msgstr "作成"
+
 #. command label, interface
 #: crates/ui-egui/src/lib.rs crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
@@ -7321,6 +7327,12 @@ msgstr "フォントの色"
 #, fuzzy
 msgid "Font Size"
 msgstr "フォント サイズ"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Font for new mail"
+msgstr "新しいメールのフォント"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -19036,6 +19048,12 @@ msgstr "1 行"
 msgid "Size"
 msgstr "サイズ"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Size for new mail"
+msgstr "新しいメールのサイズ"
+
 #. name
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -21348,6 +21366,12 @@ msgstr "作成中のメッセージに、保存されていない変更があり
 #, fuzzy
 msgid "The message you were writing was saved to Drafts; a link opened a new one"
 msgstr "作成中のメッセージは下書きに保存されました。リンクから新しいメッセージが開きました"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "The message's own"
+msgstr "メッセージ既定"
 
 #. interface
 #: crates/ui-egui/src/printing.rs
@@ -25060,6 +25084,12 @@ msgstr "期待した動作 (省略可)"
 #, fuzzy
 msgid "What you see isn't what was signed: treat it with care."
 msgstr "表示されている内容は、署名されたものと異なります。ご注意ください。"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "What you type in a new message, reply or forward written in HTML starts in this font, unless the text where you type has a font of its own."
+msgstr "HTML形式の新しいメッセージ、返信、転送で入力する文字は、入力位置の文字に独自のフォントがない限り、このフォントで始まります。"
 
 #. interface
 #: crates/ui-egui/src/report_problem.rs

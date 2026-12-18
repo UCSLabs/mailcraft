@@ -329,6 +329,16 @@ fn sender_of(s: &Session, account: Id, from: Option<&str>) -> Result<String, Cmd
         .ok_or_else(|| failed!("{address} isn't one of this account's sender addresses (add it in Account Settings)", address = shown_address(from)))
 }
 
+/// A new message, reply or forward written in HTML starts in the font and size File › Options
+/// gives new mail (#2528): what is typed takes them where the text at the caret has none of its
+/// own, so a signature or a quoted original keeps its look. One in plain text, a draft opened
+/// again and a message sent again are left as they are.
+fn in_compose_look(s: &Session, c: &mut Compose) {
+    if c.format == BodyFormat::Html {
+        c.body.set_base(s.prefs.compose_look());
+    }
+}
+
 fn is_response(mode: ComposeMode) -> bool {
     matches!(mode, ComposeMode::Reply | ComposeMode::ReplyAll | ComposeMode::Forward)
 }
@@ -363,6 +373,7 @@ fn new(s: &mut Session, v: &Value) -> CmdResult {
         let end = c.body.text().len();
         start_with(&mut c, sig, end)?;
     }
+    in_compose_look(s, &mut c);
     let compose = s.open_compose(c)?;
     s.view.module = crate::Module::Mail;
     Ok(json!({"composing": true, "compose": compose}))
@@ -856,6 +867,7 @@ fn respond(s: &mut Session, v: &Value, mode: ComposeMode) -> CmdResult {
     if let Some(sig) = &sig {
         start_with(&mut c, sig, 1)?;
     }
+    in_compose_look(s, &mut c);
     let compose = s.open_compose(c)?;
     Ok(json!({"composing": true, "mode": mode, "compose": compose}))
 }
@@ -998,6 +1010,7 @@ fn forward_attached(s: &mut Session, ids: &[Id], focus: Id) -> CmdResult {
     if let Some(sig) = &sig {
         start_with(&mut c, sig, 1)?;
     }
+    in_compose_look(s, &mut c);
     let compose = s.open_compose(c)?;
     Ok(json!({"composing": true, "mode": ComposeMode::Forward, "compose": compose}))
 }

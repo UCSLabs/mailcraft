@@ -260,6 +260,8 @@ pub(crate) const NAMING_PARAMS: &[&str] = &[
     "id",
     "ids",
     "value",
+    // A font family, as `format.font`'s `value` names one (File › Options, #2528).
+    "composeFont",
     "zone",
     "group",
     "label",

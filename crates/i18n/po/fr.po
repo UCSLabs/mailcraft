@@ -4091,6 +4091,12 @@ msgstr "Terminé le {date}"
 msgid "Completed."
 msgstr "Terminé."
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Compose"
+msgstr "Rédaction"
+
 #. command label, interface
 #: crates/ui-egui/src/lib.rs crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
@@ -6919,6 +6925,12 @@ msgstr "Couleur de police"
 #: crates/engine/src/cmd/format.rs crates/ui-egui/src/ribbon.rs
 msgid "Font Size"
 msgstr "Taille de police"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Font for new mail"
+msgstr "Police des nouveaux messages"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -18471,6 +18483,12 @@ msgstr "Une seule ligne"
 msgid "Size"
 msgstr "Taille"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Size for new mail"
+msgstr "Taille des nouveaux messages"
+
 #. name
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -20772,6 +20790,12 @@ msgstr "Le message que vous rédigez contient des modifications non enregistrée
 #, fuzzy
 msgid "The message you were writing was saved to Drafts; a link opened a new one"
 msgstr "Le message que vous rédigiez a été enregistré dans Brouillons ; un lien en a ouvert un nouveau"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "The message's own"
+msgstr "Celle du message"
 
 #. interface
 #: crates/ui-egui/src/printing.rs
@@ -24483,6 +24507,12 @@ msgstr "Ce que vous attendiez (facultatif)"
 #, fuzzy
 msgid "What you see isn't what was signed: treat it with care."
 msgstr "Ce que vous voyez n'est pas ce qui a été signé : soyez prudent."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "What you type in a new message, reply or forward written in HTML starts in this font, unless the text where you type has a font of its own."
+msgstr "Ce que vous tapez dans un nouveau message, une réponse ou un transfert en HTML commence dans cette police, sauf si le texte à cet endroit a sa propre police."
 
 #. interface
 #: crates/ui-egui/src/report_problem.rs
