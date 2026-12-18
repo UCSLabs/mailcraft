@@ -756,3 +756,175 @@ fn agent_opened_compose_and_settings_signatures_stay_blocked_until_owner_acts() 
     assert_eq!(direct_asked.lock().unwrap().as_slice(), ["https://cdn.lumen.example/owner-picked.png"]);
     assert_eq!(preview_picture_stats(&h.ctx), Some((true, 0, 1)));
 }
+
+#[test]
+fn agent_signature_command_blocks_owner_opened_settings_signatures_preview() {
+    let mut a = app();
+    let direct_asked = hook_direct_pictures(&mut a, png(24, 24));
+    let _imap = add_account(&mut a, "owner-settings@lumen.example", "imap", false);
+    add_html_signature(
+        &mut a,
+        "AgentFirstSig",
+        r#"<p>First <img src="https://cdn.lumen.example/agent-first.png" alt="First" width="40" height="40"></p>"#,
+    );
+    add_html_signature(
+        &mut a,
+        "OwnerOpenSig",
+        r#"<p>Owner <img src="https://cdn.lumen.example/owner-open.png" alt="Owner" width="40" height="40"></p>"#,
+    );
+    add_html_signature(
+        &mut a,
+        "AgentSwitchSig",
+        r#"<p>Switch <img src="https://cdn.lumen.example/agent-switch.png" alt="Switch" width="40" height="40"></p>"#,
+    );
+    a.session.mailbox.signatures.retain(|s| matches!(s.name.as_str(), "AgentFirstSig" | "OwnerOpenSig" | "AgentSwitchSig"));
+    let _ = a.execute("ui.dismissReminder", json!({"all": true}));
+
+    // The owner opens File > Signatures and picks `OwnerOpenSig`: its image loads normally.
+    a.execute("ui.backstage", json!({"value": true, "page": "signatures"})).unwrap();
+    a.execute("signature.open", json!({"name": "OwnerOpenSig"})).unwrap();
+    assert!(!a.backstage_agent);
+
+    let mut h = window(a);
+    settle(&mut h);
+    assert_eq!(direct_asked.lock().unwrap().as_slice(), ["https://cdn.lumen.example/owner-open.png"]);
+    assert_eq!(preview_picture_stats(&h.ctx), Some((true, 1, 0)));
+
+    // An agent invoking `signature.open` while the owner's Settings page is open must taint
+    // `backstage_agent` so the newly opened signature never contacts remote URLs.
+    h.state_mut().session.agent = Some(vec![mailcraft_engine::agent::Class::Settings]);
+    h.state_mut().execute("signature.open", json!({"name": "AgentSwitchSig"})).unwrap();
+    h.state_mut().session.agent = None;
+    assert!(h.state().backstage_agent);
+    settle(&mut h);
+    assert_eq!(direct_asked.lock().unwrap().as_slice(), ["https://cdn.lumen.example/owner-open.png"]);
+    assert_eq!(preview_picture_stats(&h.ctx), Some((true, 0, 1)));
+
+    // Re-navigating as the owner clears `backstage_agent`; an agent subsequently calling
+    // `signature.close` must also keep `backstage_agent` set when the page auto-opens the first
+    // signature on the next UI frame.
+    h.state_mut().execute("ui.backstage", json!({"value": true, "page": "signatures"})).unwrap();
+    h.state_mut().execute("signature.open", json!({"name": "OwnerOpenSig"})).unwrap();
+    assert!(!h.state().backstage_agent);
+    settle(&mut h);
+
+    h.state_mut().session.agent = Some(vec![mailcraft_engine::agent::Class::Settings]);
+    h.state_mut().execute("signature.close", json!({})).unwrap();
+    h.state_mut().session.agent = None;
+    assert!(h.state().backstage_agent);
+    settle(&mut h);
+    assert_eq!(h.state().session.signature_edit.as_ref().map(|e| e.signature.name.as_str()), Some("AgentFirstSig"));
+    assert_eq!(direct_asked.lock().unwrap().as_slice(), ["https://cdn.lumen.example/owner-open.png"]);
+    assert_eq!(preview_picture_stats(&h.ctx), Some((true, 0, 1)));
+}
+
+#[test]
+fn settings_preview_follows_sender_alias_signature_assignment() {
+    let mut a = app();
+    let jmap_asked = hook_jmap_pictures(&mut a, png(24, 24));
+    let direct_asked = hook_direct_pictures(&mut a, png(24, 24));
+
+    // Encrypted JMAP account is the mailbox default with no signatures assigned directly.
+    let _jmap = add_account(&mut a, "vault-default@lumen.example", "jmap", true);
+    // Secondary IMAP account owns an alias that assigns `AliasOnlySig`.
+    let imap = add_account(&mut a, "alias-owner@lumen.example", "imap", false);
+    add_html_signature(
+        &mut a,
+        "AliasOnlySig",
+        r#"<p>Alias <img src="https://cdn.lumen.example/alias-sig.png" alt="Alias" width="40" height="40"></p>"#,
+    );
+    a.execute("account.setSenderAddresses", json!({"id": imap, "addresses": [{"email": "sales@lumen.example", "signature": "AliasOnlySig"}]}))
+        .unwrap();
+    let _ = a.execute("ui.dismissReminder", json!({"all": true}));
+
+    assert_eq!(crate::signatures::preview_account(&a, "AliasOnlySig"), imap);
+
+    a.execute("ui.backstage", json!({"value": true, "page": "signatures"})).unwrap();
+    a.execute("signature.open", json!({"name": "AliasOnlySig"})).unwrap();
+
+    let mut h = window(a);
+    settle(&mut h);
+    assert!(jmap_asked.lock().unwrap().is_empty(), "alias-assigned signature preview must not route through the default JMAP account");
+    assert_eq!(direct_asked.lock().unwrap().as_slice(), ["https://cdn.lumen.example/alias-sig.png"]);
+    assert_eq!(preview_picture_stats(&h.ctx), Some((true, 1, 0)));
+}
+
+#[test]
+fn restored_signature_from_opened_encrypted_message_is_never_kept_on_disk() {
+    let mut a = app();
+    let asked: Arc<Mutex<Vec<(String, bool)>>> = Arc::default();
+    let seen = Arc::clone(&asked);
+    let bytes = png(24, 24);
+    a.services.pictures = Some(Box::new(move |url: String, keep: bool| {
+        seen.lock().unwrap().push((url, keep));
+        let (tx, rx) = std::sync::mpsc::channel();
+        let _ = tx.send(Ok(bytes.clone()));
+        rx
+    }));
+    let imap = add_account(&mut a, "sealed-sender@lumen.example", "imap", false);
+    let sent = a.session.mailbox.folder_of_kind(imap, mailcraft_model::FolderKind::Sent).unwrap();
+
+    // Add an S/MIME encrypted message and decrypt it as authenticated (`#2413`).
+    let raw_smime = b"From: sealed-sender@lumen.example\r\nTo: bob@lumen.example\r\nSubject: Encrypted original\r\nMIME-Version: 1.0\r\nContent-Type: application/pkcs7-mime; smime-type=enveloped-data; name=smime.p7m\r\nContent-Transfer-Encoding: base64\r\nContent-Disposition: attachment; filename=smime.p7m\r\n\r\nMA8GCSqGSIb3DQEHA6ACMAA=\r\n";
+    let mut enc_msg = mailcraft_mime_model::parse_fetched(raw_smime);
+    enc_msg.account = imap;
+    enc_msg.folder = sent;
+    let smime_id = a.session.mailbox.add_message(enc_msg).unwrap();
+    let decrypt_open = |session: &mut mailcraft_engine::Session| {
+        let job = session.begin_decrypt(smime_id).unwrap();
+        let plain = b"Content-Type: text/plain; charset=utf-8\r\n\r\nSealed body\r\n";
+        session.finish_decrypt(
+            smime_id,
+            job.token,
+            Ok(mailcraft_engine::decrypt::Plain {
+                data: zeroize::Zeroizing::new(plain.to_vec()),
+                inline: false,
+                signatures: Vec::new(),
+                authenticated: true,
+            }),
+        );
+    };
+    decrypt_open(&mut a.session);
+
+    // Open a compose with a restored signature pointing back to the opened encrypted message.
+    let sig_html = r#"<p>Sent body</p><!--mailcraft-signature--><p>Signed <img src="https://cdn.lumen.example/decrypted-sig.png" alt="Logo" width="40" height="40"></p><!--/mailcraft-signature-->"#;
+    let helper_id = a
+        .session
+        .mailbox
+        .add_message(mailcraft_model::Message {
+            account: imap,
+            folder: sent,
+            from: mailcraft_model::Address::new("Owner", "sealed-sender@lumen.example"),
+            subject: "Restored source".into(),
+            body: mailcraft_model::Body { text: "Sent body\n\nSigned".into(), html: Some(sig_html.into()), ..Default::default() },
+            ..Default::default()
+        })
+        .unwrap();
+    a.execute("mail.resend", json!({"id": helper_id})).unwrap();
+    a.session.compose.as_mut().unwrap().signature.as_mut().unwrap().restored_from = Some(smime_id);
+
+    // Even with both download and disk persistence switches enabled, unopened ask stays blocked.
+    a.ui.keep_pictures = true;
+    a.ui.download_pictures = true;
+    let mut h = window(a);
+    settle(&mut h);
+    assert!(asked.lock().unwrap().is_empty(), "opened encrypted message origin must require explicit download consent");
+    assert_eq!(preview_picture_stats(&h.ctx), Some((true, 0, 1)));
+
+    // Queued offline while open, then forgotten before going online: `still_opened` drops it.
+    h.state_mut().execute("sync.offline", json!({"value": true})).unwrap();
+    h.state_mut().execute("ui.downloadPictures", json!({"message": smime_id})).unwrap();
+    h.run_steps(3);
+    assert_eq!(h.state().remote_pictures.waiting_len(), 1);
+    h.state_mut().session.forget_decryption(smime_id);
+    h.state_mut().execute("sync.offline", json!({"value": false})).unwrap();
+    settle(&mut h);
+    assert!(asked.lock().unwrap().is_empty(), "forgetting decryption before dispatch must drop queued restored-signature fetch");
+
+    // Re-opened and explicitly allowed: dispatched strictly with `keep = false` (`#2413`).
+    decrypt_open(&mut h.state_mut().session);
+    h.state_mut().execute("ui.downloadPictures", json!({"message": smime_id})).unwrap();
+    settle(&mut h);
+    assert_eq!(asked.lock().unwrap().as_slice(), &[("https://cdn.lumen.example/decrypted-sig.png".to_string(), false)]);
+    assert_eq!(preview_picture_stats(&h.ctx), Some((true, 1, 0)));
+}

@@ -3363,6 +3363,14 @@ impl MailApp {
         {
             self.signature_focus_wanted = false;
         }
+        // An agent driving a signature command while Backstage › Signatures is open marks that
+        // page agent-driven so hosted images stay blocked until the owner acts again.
+        if self.session.agent.is_some()
+            && r.is_ok()
+            && (id.starts_with("signature.") || self.session.signature_edit.as_ref().map(|e| &e.signature.name) != signature.as_ref())
+        {
+            self.backstage_agent = true;
+        }
         if matches!(id, "file.open" | "file.new") {
             let copied = self.swap_copied.take();
             if r.is_ok() {
@@ -3544,6 +3552,9 @@ impl MailApp {
 
     fn ui_command(&mut self, id: &str, p: &Value) -> Option<Result<Value, String>> {
         if let Some(result) = signature_files::command(self, id, p) {
+            if self.session.agent.is_some() && result.is_ok() {
+                self.backstage_agent = true;
+            }
             return Some(result);
         }
         let s = |k: &str| p.get(k).and_then(Value::as_str);

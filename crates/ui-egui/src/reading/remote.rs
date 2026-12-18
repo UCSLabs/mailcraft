@@ -462,6 +462,9 @@ fn signature_target_access(app: &MailApp, account: Id, origin: SignatureOrigin) 
                 let Some(origin_msg) = sig.restored_from.or(c.draft).and_then(|msg_id| app.session.mailbox.message(msg_id)) else {
                     return Access::Blocked;
                 };
+                if app.session.stored_encrypted(origin_msg) && app.session.decrypted_authenticated(origin_msg.id).is_none() {
+                    return Access::Blocked;
+                }
                 return match access(app, origin_msg) {
                     Access::Allowed => Access::Allowed,
                     Access::Blocked | Access::Unavailable => Access::Blocked,
@@ -690,7 +693,7 @@ pub fn tick(app: &mut MailApp, ctx: &egui::Context) {
     // its address came from what the message opened to, which the switches never stand for.
     let still_opened = |target: &Target, opened: bool| match *target {
         Target::Message(message) => !opened || app.session.decrypted_authenticated(message).is_some(),
-        Target::Signature { .. } => true,
+        Target::Signature { account, origin } => !opened || signature_opened(app, account, origin),
     };
     let waiting: Vec<(Target, Transport, Arc<str>, bool)> =
         waiting.into_iter().filter(|(target, _, _, opened)| still_opened(target, *opened) && allowed(target)).collect();
@@ -717,7 +720,7 @@ pub fn tick(app: &mut MailApp, ctx: &egui::Context) {
             // (#2413): not its pictures, nor the addresses they came from.
             let keep = match target {
                 Target::Message(message) => !opened && app.session.decrypted_authenticated(message).is_none(),
-                Target::Signature { .. } => true,
+                Target::Signature { account, origin } => !opened && !signature_opened(app, account, origin),
             };
             let Some((actual_transport, answer)) = ask(app, target, url.to_string(), keep, now) else { continue };
             app.remote_pictures.spend(target, 1, 0);
@@ -736,6 +739,15 @@ pub fn want(app: &mut MailApp, ctx: &egui::Context, m: &Message, doc: &Doc) -> P
     want_target(app, ctx, Target::Message(m.id), transport(app, m), opened, Some(m.id), doc)
 }
 
+/// Whether the signature for `origin` was restored from an opened Encrypted message whose
+/// addresses live in memory only (#2413).
+fn signature_opened(app: &MailApp, account: Id, origin: SignatureOrigin) -> bool {
+    let SignatureOrigin::Compose { id, .. } = origin else { return false };
+    let Some(c) = app.session.all_composing().find(|c| c.id == id && c.account == account) else { return false };
+    let Some(sig) = c.signature.as_ref().filter(|s| s.restored) else { return false };
+    sig.restored_from.or(c.draft).is_some_and(|message| app.session.decrypted_authenticated(message).is_some())
+}
+
 /// The owner's signature for `m.account` is on screen and may show the pictures it refers to on
 /// the web: note which of them are still to come so that they are asked for through `m.account`
 /// while `origin` still shows it and policy permits.
@@ -743,7 +755,15 @@ pub(crate) fn want_signature(app: &mut MailApp, ctx: &egui::Context, m: &Message
     if signature_access(app, m, origin) != Access::Allowed {
         return Progress::default();
     }
-    want_target(app, ctx, Target::Signature { account: m.account, origin }, account_transport(app, m.account), false, None, doc)
+    want_target(
+        app,
+        ctx,
+        Target::Signature { account: m.account, origin },
+        account_transport(app, m.account),
+        signature_opened(app, m.account, origin),
+        None,
+        doc,
+    )
 }
 
 fn want_target(

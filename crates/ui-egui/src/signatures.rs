@@ -604,7 +604,11 @@ pub(crate) fn message_of(
 /// non-archive account (keeping an encrypted default), else the first usable non-archive account.
 pub(crate) fn preview_account(app: &MailApp, sig_name: &str) -> mailcraft_model::Id {
     let mb = &app.session.mailbox;
-    let uses = |a: &mailcraft_model::Account| a.signature.eq_ignore_ascii_case(sig_name) || a.reply_signature().eq_ignore_ascii_case(sig_name);
+    let uses = |a: &mailcraft_model::Account| {
+        a.signature.eq_ignore_ascii_case(sig_name)
+            || a.reply_signature().eq_ignore_ascii_case(sig_name)
+            || a.sender_addresses().any(|x| x.signature.eq_ignore_ascii_case(sig_name))
+    };
     let usable = |a: &mailcraft_model::Account| {
         if a.encrypted_bodies { app.services.jmap_pictures.is_some() } else { app.services.pictures.is_some() }
     };
