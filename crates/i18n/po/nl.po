@@ -4776,6 +4776,12 @@ msgid "Couldn't open \"{name}\" to permanently delete messages"
 msgstr "\"{name}\" kon niet worden geopend om berichten definitief te verwijderen"
 
 #. interface
+#: crates/ui-egui/src/google_suggestion.rs
+#, fuzzy
+msgid "Couldn't open the account's settings"
+msgstr "De accountinstellingen konden niet worden geopend"
+
+#. interface
 #: crates/ui-egui/src/opening.rs
 #, fuzzy
 msgid "Couldn't open {name}: {error}"

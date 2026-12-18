@@ -4930,6 +4930,12 @@ msgid "Couldn't open \"{name}\" to permanently delete messages"
 msgstr "Nie udało się otworzyć „{name}” w celu trwałego usunięcia wiadomości"
 
 #. interface
+#: crates/ui-egui/src/google_suggestion.rs
+#, fuzzy
+msgid "Couldn't open the account's settings"
+msgstr "Nie udało się otworzyć ustawień konta"
+
+#. interface
 #: crates/ui-egui/src/opening.rs
 #, fuzzy
 msgid "Couldn't open {name}: {error}"

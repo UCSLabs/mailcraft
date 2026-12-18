@@ -4928,6 +4928,12 @@ msgid "Couldn't open \"{name}\" to permanently delete messages"
 msgstr "„{name}” nu a putut fi deschis pentru ștergerea definitivă a mesajelor"
 
 #. interface
+#: crates/ui-egui/src/google_suggestion.rs
+#, fuzzy
+msgid "Couldn't open the account's settings"
+msgstr "Setările contului nu au putut fi deschise"
+
+#. interface
 #: crates/ui-egui/src/opening.rs
 #, fuzzy
 msgid "Couldn't open {name}: {error}"

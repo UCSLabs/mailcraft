@@ -1960,7 +1960,7 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
         "ui.dismissGoogleSignInSuggestion",
         "Dismiss Google Sign-In Suggestion",
         "Window",
-        r#"{"forGood"?: bool} — closes the window that suggests a Google account on an app password switch to Google sign-in; with `forGood`, it isn't shown again for that account (kept in the settings). The window is put only by the window itself, never by a command. Answers {"dismissed": bool, "forGood": bool}"#,
+        r#"{"account": id, "forGood"?: bool} — closes the window that suggests a Google account on an app password switch to Google sign-in, when it is about `account` (otherwise it is left and this answers {"dismissed": false}); with `forGood`, it isn't shown again for that account (kept in the settings). The window is put only by the window itself, never by a command. Answers {"dismissed": bool, "forGood": bool}"#,
     ),
     (
         "ui.dismissUpdateNotice",
@@ -7290,7 +7290,7 @@ impl MailApp {
             dialogs::show(self, &ctx);
         }
         close_to_tray::show(&ctx, self);
-        // A Google account on an app password is offered Google sign-in, once a run (#984).
+        // A Google account on an app password is offered Google sign-in, once each time a mailbox is opened (#984).
         google_suggestion::show(self, &ctx);
         reminders::show(self, &ctx);
         // What was chosen in a text's menu, once everything that has one is drawn.

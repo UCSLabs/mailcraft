@@ -4919,6 +4919,12 @@ msgid "Couldn't open \"{name}\" to permanently delete messages"
 msgstr "Nem sikerült megnyitni a {name}-t, hogy véglegesen törölje az üzeneteket"
 
 #. interface
+#: crates/ui-egui/src/google_suggestion.rs
+#, fuzzy
+msgid "Couldn't open the account's settings"
+msgstr "Nem sikerült megnyitni a fiók beállításait"
+
+#. interface
 #: crates/ui-egui/src/opening.rs
 #, fuzzy
 msgid "Couldn't open {name}: {error}"

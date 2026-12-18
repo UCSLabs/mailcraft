@@ -139,7 +139,7 @@ fn a_new_mailbox_starts_the_suggestion_afresh() {
 
 #[test]
 fn the_kept_list_is_cleaned_as_it_is_read() {
-    let mut list = vec![" Old@Example.org ".to_string(), "x".repeat(255), "new@example.org".into(), "old@example.org".into()];
+    let mut list = vec![" Old@Example.org ".to_string(), "x".repeat(255), "y".repeat(2000), "new@example.org".into(), "old@example.org".into()];
     sane(&mut list);
     assert_eq!(list, ["new@example.org", "old@example.org"]);
     let mut many: Vec<String> = (0..250).map(|n| format!("a{n}@example.org")).collect();
@@ -184,6 +184,26 @@ fn nothing_is_offered_where_google_sign_in_cant_be_used() {
     }
 }
 
+/// A sign-in under way for `account`, which waits for an answer while `_tx` is kept.
+fn signing_in(app: &MailApp, account: Id) -> (crate::SigningIn, mpsc::Sender<Result<Tokens, String>>) {
+    let (tx, rx) = mpsc::channel();
+    let s = crate::SigningIn {
+        graph: false,
+        favorites: false,
+        quiet: true,
+        account,
+        snapshot: None,
+        shared: None,
+        sync: false,
+        browser: false,
+        opening: app.session.openings(),
+        client: String::new(),
+        rx,
+        cancel: Default::default(),
+    };
+    (s, tx)
+}
+
 #[test]
 fn never_while_the_mailbox_is_held_back() {
     let (mut app, id, _) = setup();
@@ -193,23 +213,20 @@ fn never_while_the_mailbox_is_held_back() {
     app.unconfirmed = true;
     assert_eq!(due(&app), None);
     app.unconfirmed = false;
-    let (_tx, rx) = mpsc::channel();
-    app.signing_in = Some(crate::SigningIn {
-        graph: false,
-        favorites: false,
-        quiet: true,
-        account: id,
-        snapshot: None,
-        shared: None,
-        sync: false,
-        browser: false,
-        opening: app.session.openings(),
-        client: String::new(),
-        rx,
-        cancel: Default::default(),
-    });
+    let (s, _tx) = signing_in(&app, id);
+    app.signing_in = Some(s);
     assert_eq!(due(&app), None);
     app.signing_in = None;
+    // A mailbox still being read. (Only the waiting window has one, and its frame draws the
+    // opening screen alone, so the window is never drawn then: this is the guard on its own.)
+    let (_arrive, rx) = mpsc::channel();
+    app.opening = Some(crate::opening::Opening::new(
+        rx,
+        Default::default(),
+        Box::new(|_| MailApp::new(Session::at(mailcraft_engine::sample::mailbox(NOW, 0), NOW, 0), Services::default())),
+    ));
+    assert_eq!(due(&app), None);
+    app.opening = None;
     assert_eq!(due(&app), Some(id));
 }
 
@@ -267,20 +284,63 @@ fn the_window_is_hidden_and_kept_while_it_is_held_back() {
     let (app, id, _) = setup();
     let mut h = window(app);
     assert!(says(&h, "Switch to Google sign-in?"));
-    for hold in [0, 1] {
-        if hold == 0 {
-            h.state_mut().unconfirmed = true;
-        } else {
-            h.state_mut().data_removed = true;
+    let client = h.state().services.google_client_id.clone();
+    for hold in 0..5 {
+        let mut _waiting = None;
+        let app = h.state_mut();
+        match hold {
+            0 => app.unconfirmed = true,
+            1 => app.data_removed = true,
+            2 => app.run("ui.dialog", json!({"name": "about"})).map(|_| ()).unwrap(),
+            3 => {
+                let (s, tx) = signing_in(app, id);
+                app.signing_in = Some(s);
+                _waiting = Some(tx);
+            }
+            _ => app.services.google_client_id.clear(),
         }
         h.run_steps(3);
-        assert!(!says(&h, "Switch to Google sign-in?"), "held back: not shown");
-        assert_eq!(h.state().google_suggestion.on_screen, Some(id), "but kept");
-        h.state_mut().unconfirmed = false;
-        h.state_mut().data_removed = false;
+        assert!(!says(&h, "Switch to Google sign-in?"), "held back ({hold}): not shown");
+        assert_eq!(h.state().google_suggestion.on_screen, Some(id), "but kept ({hold})");
+        let app = h.state_mut();
+        app.unconfirmed = false;
+        app.data_removed = false;
+        app.dialog = None;
+        app.signing_in = None;
+        app.services.google_client_id = client.clone();
         h.run_steps(3);
-        assert!(says(&h, "Switch to Google sign-in?"));
+        assert!(says(&h, "Switch to Google sign-in?"), "shown again ({hold})");
     }
+}
+
+#[test]
+fn the_close_button_and_escape_close_it() {
+    // The ×: as Not now, and Don't show this again is kept only when ticked.
+    for ticked in [false, true] {
+        let (app, id, _) = setup();
+        let mut h = window(app);
+        if ticked {
+            h.get_by_role_and_label(Role::CheckBox, "Don't show this again for this account").click();
+            h.run_steps(2);
+        }
+        h.get_by_label("Close window").click();
+        h.run_steps(3);
+        assert_eq!(h.state().google_suggestion.on_screen, None);
+        assert!(!says(&h, "Switch to Google sign-in?"));
+        let kept: &[&str] = if ticked { &["owner@example.org"] } else { &[] };
+        assert_eq!(h.state().prefs().google_suggestion_off, kept);
+        assert_eq!(due(h.state()), None, "not again until the mailbox is next opened ({id})");
+    }
+    // Escape: Not now, and nothing is kept, ticked or not.
+    let (app, _, _) = setup();
+    let mut h = window(app);
+    h.get_by_role_and_label(Role::CheckBox, "Don't show this again for this account").click();
+    h.run_steps(2);
+    h.key_press(egui::Key::Escape);
+    h.run_steps(3);
+    assert_eq!(h.state().google_suggestion.on_screen, None);
+    assert!(!says(&h, "Switch to Google sign-in?"));
+    assert!(h.state().prefs().google_suggestion_off.is_empty());
 }
 
 #[test]
@@ -306,10 +366,11 @@ fn signed_in(email: &str) -> Tokens {
 }
 
 /// Switch with Don't show this again ticked: kept only once Google sign-in has taken the app
-/// password's place; a sign-in called off or refused leaves it able to come back.
+/// password's place; a sign-in called off or refused, or the settings closed while it waits,
+/// leaves it able to come back.
 #[test]
 fn switch_opens_the_accounts_settings_and_dont_show_again_waits_for_it_to_succeed() {
-    for works in [true, false] {
+    for (works, closed) in [(true, false), (false, false), (false, true)] {
         let (app, id, asked, answers) = setup_answered();
         let mut h = window(app);
         h.get_by_role_and_label(Role::CheckBox, "Don't show this again for this account").click();
@@ -320,6 +381,13 @@ fn switch_opens_the_accounts_settings_and_dont_show_again_waits_for_it_to_succee
         assert_eq!(asked.lock().unwrap().as_slice(), ["owner@example.org"]);
         assert!(h.state().prefs().google_suggestion_off.is_empty(), "not before the switch has worked");
         assert!(h.state().session.mailbox.account(id).is_some_and(|a| a.oauth.is_none()), "nothing changes until Google answers");
+        assert_eq!(h.state().google_suggestion.switching, Some(id));
+        if closed {
+            h.state_mut().dialog = None;
+            h.run_steps(3);
+            assert_eq!(h.state().google_suggestion.switching, None, "the settings closed before it worked");
+            continue;
+        }
         let answer = if works { Ok(signed_in("owner@example.org")) } else { Err("The sign-in was cancelled".to_string()) };
         answers.lock().unwrap()[0].send(answer).unwrap();
         h.run_steps(6);
@@ -329,6 +397,7 @@ fn switch_opens_the_accounts_settings_and_dont_show_again_waits_for_it_to_succee
         } else {
             assert!(h.state().session.mailbox.account(id).is_some_and(|a| a.oauth.is_none()));
             assert!(h.state().prefs().google_suggestion_off.is_empty(), "a failed switch lets it come back");
+            assert_eq!(h.state().google_suggestion.switching, None, "nor is the tick kept for a later switch");
         }
     }
 }

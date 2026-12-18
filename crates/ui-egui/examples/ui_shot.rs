@@ -763,12 +763,12 @@ fn main() {
         path: std::path::PathBuf::from("/home/you/.config/mailcraft"),
         open: Box::new(|_| Ok(())),
     });
-    // The organisation has turned updating by itself off for the computer.
     // A made-up Google registration (#984): Google sign-in is offered, and nobody signs in.
     if lines.iter().any(|l| l.pointer("/host/google").and_then(serde_json::Value::as_bool) == Some(true)) {
         services.google_client_id = "synthetic-native.apps.googleusercontent.com".into();
         services.google_client_secret = "synthetic-public-client-registration".into();
     }
+    // The organisation has turned updating by itself off for the computer.
     services.updates_turned_off_by_organisation = lines.iter().any(|l| l.pointer("/host/updates").and_then(|v| v.as_str()) == Some("organisation"));
     // A newly installed version that didn't start twice running, with the one before it kept.
     if let Some(kept) =

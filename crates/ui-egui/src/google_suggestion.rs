@@ -4,13 +4,14 @@
 //! Workspace account that still signs in with an app password is offered Google sign-in in a
 //! small window of its own: nothing behind it is held (no shade, no input taken), mail keeps
 //! coming, and it can be closed. **Switch to Google sign-in** opens the account's settings and
-//! starts the conversion that is there already; **Not now** closes it for this run; **Don't show
-//! this again** is kept in the settings for that address alone, so that an account added later
+//! starts the conversion that is there already; **Not now** (or Escape) closes it until the
+//! mailbox is next opened; **Don't show this again** is kept in the settings for that address alone, so that an account added later
 //! is still asked once. Ticked when Switch is pressed, it is kept only once Google sign-in has
-//! taken the account's place: a switch called off or refused leaves it able to come back.
+//! taken the account's place: a switch called off or refused, or its settings closed before it
+//! worked, leaves it able to come back.
 //!
 //! It is put only by the window's own frame ([`offer`]): never by a command, the CLI, MCP or
-//! the control channel. Once per account per run, one account at a time, never over a dialog,
+//! the control channel. Once per account each time a mailbox is opened, one account at a time, never over a dialog,
 //! a sign-in under way or a mailbox whose servers aren't confirmed, and only where this build can
 //! sign in with Google; while one of those holds, a window already up is hidden and kept. It
 //! goes with the mailbox: another one put in its place may reuse its account ids. Nothing is sent
@@ -102,7 +103,9 @@ fn remember(app: &mut MailApp, account: Id) {
 /// [`key`] keeps them, once each, the newest [`MAX_KEPT`].
 pub(crate) fn sane(list: &mut Vec<String>) {
     let mut seen = HashSet::new();
-    let mut kept: Vec<String> = list.iter().rev().map(|a| key(a)).filter(|a| a.chars().count() <= 254 && seen.insert(a.clone())).collect();
+    // (An over-long entry is dropped before it is copied: at most 4 bytes a character.)
+    let mut kept: Vec<String> =
+        list.iter().rev().filter(|a| a.len() <= 254 * 4).map(|a| key(a)).filter(|a| a.chars().count() <= 254 && seen.insert(a.clone())).collect();
     kept.truncate(MAX_KEPT);
     kept.reverse();
     *list = kept;
@@ -133,17 +136,30 @@ pub(crate) fn switched(app: &mut MailApp, account: Id) {
     }
 }
 
+/// The account dialog's Google sign-in ended without switching (refused, called off): a tick
+/// given with Switch is not kept for a later switch the owner didn't start from here.
+pub(crate) fn switch_ended(app: &mut MailApp) {
+    app.google_suggestion.switching = None;
+}
+
 /// Switch to Google sign-in: the account's settings, with the switch it offers started.
 fn switch(app: &mut MailApp, id: Id) {
     if let Err(e) = app.run("ui.dialog", json!({"name": "account", "id": id})) {
         app.status(e);
         return;
     }
-    app.with_account_dialog(|setup, app| setup.act(app, crate::account_setup::Action::ConvertToGoogle));
+    if app.with_account_dialog(|setup, app| setup.act(app, crate::account_setup::Action::ConvertToGoogle)).is_none() {
+        switch_ended(app);
+        app.status(tl!("Couldn't open the account's settings"));
+    }
 }
 
 /// The window, while it is on screen. Hidden (and kept) while it is held back ([`held`]).
 pub(crate) fn show(app: &mut MailApp, ctx: &egui::Context) {
+    // The account's settings closed before its switch worked ([`switch_ended`]).
+    if app.google_suggestion.switching.is_some() && !matches!(app.dialog, Some(crate::dialogs::Dialog::Form(crate::forms::Form::Account(_)))) {
+        switch_ended(app);
+    }
     offer(app);
     let Some(id) = app.google_suggestion.on_screen else { return };
     if held(app) {
@@ -155,10 +171,18 @@ pub(crate) fn show(app: &mut MailApp, ctx: &egui::Context) {
         return;
     };
     let t = Tokens::get(ctx);
+    let window = egui::Id::unique("google_sign_in_suggestion");
+    // Escape is Not now, whatever is ticked: nothing is kept for good without a click.
+    if crate::keys::take_escape_any(ctx, egui::LayerId::new(egui::Order::Middle, window)) {
+        if let Err(e) = app.run("ui.dismissGoogleSignInSuggestion", json!({"account": id})) {
+            app.status(e);
+        }
+        return;
+    }
     let (mut open, mut go, mut later) = (true, false, false);
     let mut never = app.google_suggestion.never;
     egui::Window::new(egui::RichText::new(tl!("Switch to Google sign-in?")).font(semibold(14.0)))
-        .id(egui::Id::unique("google_sign_in_suggestion"))
+        .id(window)
         .open(&mut open)
         .collapsible(false)
         .resizable(false)

@@ -4927,6 +4927,12 @@ msgid "Couldn't open \"{name}\" to permanently delete messages"
 msgstr "İletileri kalıcı olarak silmek için \"{name}\" açılamadı"
 
 #. interface
+#: crates/ui-egui/src/google_suggestion.rs
+#, fuzzy
+msgid "Couldn't open the account's settings"
+msgstr "Hesap ayarları açılamadı"
+
+#. interface
 #: crates/ui-egui/src/opening.rs
 #, fuzzy
 msgid "Couldn't open {name}: {error}"

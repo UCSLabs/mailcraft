@@ -4090,6 +4090,11 @@ msgid "Couldn't open \"{name}\" to permanently delete messages"
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/google_suggestion.rs
+msgid "Couldn't open the account's settings"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/opening.rs
 msgid "Couldn't open {name}: {error}"
 msgstr ""

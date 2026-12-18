@@ -2068,15 +2068,19 @@ impl AccountSetup {
                 } else {
                     self.add_signed_in(app, tokens);
                 }
+                // (A switch that worked has kept its Don't show this again by now.)
+                crate::google_suggestion::switch_ended(app);
             }
             Some(Err(e)) => {
                 self.waiting = false;
                 self.sign_in_ended(e);
+                crate::google_suggestion::switch_ended(app);
             }
             // Given up from elsewhere (Cancel Sign-In): back to the start, as Cancel here does.
             // (From the approval page there is nowhere to go back to: it says what to do.)
             None if !app.signing_in() => {
                 self.waiting = false;
+                crate::google_suggestion::switch_ended(app);
                 if self.page == Page::SignIn {
                     if self.edit.as_ref().is_some_and(|edit| app.session.mailbox.account(edit.id).is_some()) {
                         // A cancellation from elsewhere must not discard an existing account.

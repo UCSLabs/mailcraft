@@ -82,12 +82,12 @@ Opening or upgrading MailCraft does not convert an app-password account. Its ser
 credentials and downloaded mail remain as they are.
 
 A Gmail or Workspace account that still signs in with an app password is offered Google
-sign-in once each time MailCraft starts, in a small window that holds nothing back: mail keeps
+sign-in once each time its mailbox is opened (when MailCraft starts, or with File › Open), in a small window that holds nothing back: mail keeps
 coming and the rest of the window works while it is open. **Switch to Google sign-in** opens
-the account's settings and starts the switch below; **Not now** closes it until the next start;
+the account's settings and starts the switch below; **Not now** (or Escape) closes it until the mailbox is next opened;
 **Don't show this again for this account** keeps it closed for that address (a Google account
 added later is still asked once). Ticked when you press Switch, it is kept only once the switch
-succeeds: a sign-in cancelled or refused leaves the suggestion able to come back. It appears only when the build can sign in with Google, never
+succeeds: a sign-in cancelled or refused, or the settings closed before it worked, leaves the suggestion able to come back. It appears only when the build can sign in with Google, never
 over another dialog, and never from the command line, MCP or the control channel. It sends
 nothing anywhere.
 
