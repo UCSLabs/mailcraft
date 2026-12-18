@@ -328,6 +328,20 @@ fn removing_the_data_removes_the_files_and_the_sign_ins() {
     assert_eq!(on_disk(&dir.file()).len(), 3);
 }
 
+/// After Remove account and data the session still keeps its mailbox in the phone's file (#929
+/// review): letting go of bodies and the word index are keyed on that path, so an account added
+/// afterwards and synchronised in full would otherwise hold every body in memory until restart.
+#[test]
+fn removing_the_data_keeps_the_mailbox_file() {
+    let dir = Dir::new();
+    let core = open(&dir);
+    fill(&core);
+    block_on(core.save_now()).unwrap();
+    block_on(core.delete_local_data()).unwrap();
+    let path = block_on(core.call(|s| Ok(s.path.clone()))).unwrap();
+    assert_eq!(path, Some(dir.file()));
+}
+
 /// A core with a mailbox, its sign-in kept, and the platform that holds it.
 fn with_stored_sign_in(dir: &Dir) -> (Arc<Core>, Arc<FakePlatform>) {
     let platform = FakePlatform::new();

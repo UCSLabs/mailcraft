@@ -1,9 +1,10 @@
 # Exchange servers other than Microsoft's
 
-> **Last reviewed:** 2026-10-30 · **Last updated:** 2026-11-14 · **Change:** minor
+> **Last reviewed:** 2026-10-30 · **Last updated:** 2026-12-02 · **Change:** minor
 
 An Exchange server account (#252) reaches an organisation's own mail server through Exchange Web
-Services, for mail (its calendar and contacts are not kept in step yet). This page says what has been seen
+Services, for mail and, as a preview, its own calendars (contacts and to-dos are not kept in step
+yet). This page says what has been seen
 working on servers other than Microsoft's, one at a time, and what has not. Everything here was
 tried with made-up mail on a server running on the same computer; no real mailbox was used.
 
@@ -43,6 +44,30 @@ This does not close every window. If MailCraft is killed, or the computer loses 
 ### Not fixed
 
 - A Calendar (or Contacts, Tasks) folder taken in as a mail folder by the earlier trial build stays in the folder list as an empty stub on a delta run, until the next fresh read of the folders. It only affects accounts added with that build, which needed a testing switch to add one.
+
+### Calendar (preview, #962)
+
+**Seen:** the same deployment, Gromox 3.14.72 (December 2026), the made-up mailboxes only. The
+account's own calendar was driven through the engine's commands and a calendar run, then read
+again by a second, fresh copy of the account; the window was not used.
+
+| What | Result | Notes |
+|---|---|---|
+| A new appointment | Works | Made once; a second read finds it, not a copy. One whose first try may have reached the server is looked for by its mark before it is made again |
+| A change | Works | Only the changed fields go, with the version they were made to; the server is told never to overwrite a newer version |
+| A change to an item changed elsewhere meanwhile | Refused, as meant | The server refused it (its version was newer); the server's version is kept here and the owner told "it was changed on the server meanwhile" |
+| A deletion | Works | |
+| A series (Tuesday and Thursday, six times) | Works | Both days kept |
+| One day of it changed, another deleted | Works | Both in one run; a fresh read shows five days, one with the changed room |
+| A whole-day event | Works | The same days as here |
+| A meeting, with the owner's yes | Sent by the server | The server sent the invitation; this container's delivery couldn't store it in the other mailbox (a local setup fault, for any mail), so answering it was not tried here |
+| Crashes | None | |
+
+**Not tried:** answering an invitation, an update or a cancellation reaching the people invited,
+a calendar other than the main one, a series deleted on the server, and any of it against
+Exchange Server. Notes or people that MailCraft keeps only in part (notes longer than it keeps,
+somebody with no address it can write back) are never written back; that was tried only against
+made-up answers.
 
 ## Exchange Server 2019
 
@@ -119,15 +144,53 @@ stand-in that refuses what the tester saw refused.
 Without the preview, a message from such a server shows no preview line in the message list, and its
 flag isn't read from the server.
 
+## Zimbra
+
+**Seen:** an organisation's own Zimbra Network Edition server, whose EWS answers as Exchange 2010
+SP2 (version 14), by the person who reported #2045, with their own mailbox and a build of this
+change (November 2026), Basic over TLS. Before the change none of its mail came down ("15 folders
+hold a change that can't be taken in"); after it, 4,207 messages did, the Inbox's count the same as
+the server's, and a message sent to the account came down with its sender, subject and preview.
+
+| What the server does | What MailCraft does now |
+|---|---|
+| Leaves each item's `ItemId` out of a folder's changes (`SyncFolderItems`) when anything else is asked for with the ids, `BaseShape` `Default` or any `AdditionalProperties` | A page that comes without its ids steps that folder's listing down to the ids alone (`IdOnly`), then asks what a list shows of the messages with `GetItem`, a hundred to a request. If the ids alone don't make the page readable either, the folder is blocked and the other folders are listed as they were |
+| Gives the ids and the fields in `GetItem` and `FindItem` | `GetItem` is asked by id; a message the server says is gone since it was listed is left out, and a page with a message the server won't answer for is held back and its folder blocked, so that it is read again |
+| Answers in Exchange 2010 SP2's version (no preview, no follow-up flag) | As for Exchange Server 2010 above: the recipients are asked with `GetItem`, and there is no preview line or flag from the server |
+
+Its calendar and contacts are not reached through EWS; the same server's CalDAV and CardDAV
+(`/dav/<address>/`) were seen reading its calendar.
+
+## Kerio Connect
+
+**Seen:** Kerio Connect 10.0.8, an organisation's own server, EWS over HTTPS with Basic sign-in,
+release 0.14.0; and, same measurements, 10.0.9 patch2 (build 10320) on a second mailbox. Unlike
+the entries above, this one was measured read-only by the account's owner against their own
+server, with the numbers published on #964; the stand-in's tests reproduce what was measured.
+
+| What | Result | Notes |
+|---|---|---|
+| Version step-down | Works | The server refuses `RequestServerVersion Exchange2013` and takes every version down to `Exchange2010_SP2`, which MailCraft steps down to |
+| Sign-in: Basic | Works | |
+| Folder list, `GetFolder`, sync states | Work | Hierarchy and item deltas page and continue correctly, with no item twice; a folder with nothing new answers 0 changes |
+| `MaxChangesReturned` | Honoured | Asking for 5 answers 5 (answering fewer than asked is normal, Exchange too) |
+| `ItemShape` | Doesn't | Every `SyncFolderItems` answer whose base shape isn't `IdOnly` carries each item's full `MimeContent` — 32 items came as 47 MB, without the body being asked for. `IdOnly` answers correctly |
+| First download | Worked | Its pages were light enough to read |
+| Every run after the first | Stalled (fixed in #1783) | The next page outweighed the 16 MiB any answer is read at, was dropped, and the folder's state could never move past it: one problem every send/receive and no new mail, ever. Such pages are now asked for fewer changes at a time until the server's answers fit (#1783) |
+
 ## Not yet tried
 
-Exchange Server Subscription Edition, SmarterMail, changes sent up and sending against Exchange Server itself, NTLM against a real server, Kerberos
+Exchange Server Subscription Edition, SmarterMail, changes sent up, sending and the calendar against Exchange Server itself, NTLM against a real server, Kerberos
 and modern sign-in (not built), a shared mailbox, and Autodiscover from an address.
 
 ## Revision history
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-02 | minor | #962: the calendar round trip on Grommunio (a preview): what works and what was not tried |
+| 2026-11-28 | minor | #2045: Zimbra: its EWS leaves the ids out of a folder's changes; the listing steps down to the ids and asks each message with `GetItem`; seen working on a real server |
+| 2026-11-20 | minor | #1783: Kerio Connect 10.0.8 seen; its list pages carry whole messages, which now cost smaller pages instead of a stalled account |
+| 2026-11-18 | minor | #484: Exchange Server 2019: where Outlook on the web keeps the signature, the names it is kept under, and what MailCraft takes in |
 | 2026-11-14 | minor | #1349: Exchange Server 2010: what the reporter's server refused and how MailCraft now asks it; not yet tried again against that server |
 | 2026-11-04 | patch | #746: Exchange Server 2019 seen working for mail (Basic over TLS, 24,574 messages, exact folder counts), and taken off the not yet tried list |
 | 2026-11-01 | minor | #252: Exchange server accounts are on for everyone, for mail; the testing switch is gone |

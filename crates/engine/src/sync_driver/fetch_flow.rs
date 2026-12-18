@@ -308,14 +308,15 @@ impl Session {
     /// The message the reading pane shows, when it is to be fetched at once: its account and the
     /// message. `batch`: a fetch for the owner is under way. Remembers what was looked at.
     pub fn fetch_shown(&mut self, batch: bool) -> Option<(Id, Id)> {
+        // (Not a collapsed group's row, which shows no message, #929.)
         let shown = match self.sel.messages.as_slice() {
-            [one] => Some(*one),
+            [one] if self.reading().is_some() => Some(*one),
             _ => None,
         };
         if shown == self.driver.fetch.opened {
             return None;
         }
-        let to_fetch = shown.and_then(|m| self.mailbox.message(m)).filter(|m| m.unfetched && m.server.is_some()).map(|m| (m.account, m.id));
+        let to_fetch = shown.and_then(|m| self.mailbox.message(m)).filter(|m| self.mailbox.fetchable(m)).map(|m| (m.account, m.id));
         match to_fetch {
             Some((_, m)) if self.fetch_after_batch(m, batch) => None,
             Some((account, m)) => {

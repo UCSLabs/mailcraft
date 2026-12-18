@@ -32,6 +32,9 @@ mailcraft-names = { workspace = true }
 mailcraft-spell = { workspace = true }
 # Window screenshots for the control channel are saved as PNG.
 image = { workspace = true }
+# A message's SVG pictures (#565, `reading/svg.rs`): drawn with nothing loaded from outside them.
+resvg = { workspace = true }
+svgtypes = { workspace = true }
 # A font is opened as egui will open it before egui is given it (`theme::is_face`): a system's
 # face, and the browser's Georgian face fetched from the server.
 skrifa = { workspace = true }
@@ -61,5 +64,7 @@ mailcraft-mime-model = { workspace = true }
 # Errors as the host says them (#872): a real check and Send/Receive against a server on this
 # machine, for the tests that show them in the interface's language.
 mailcraft-net = { workspace = true }
+# A strict in-process calendar server, read through the window (#209).
+mailcraft-dav = { workspace = true, features = ["stand-in"] }
 # Synthetic .pst files for Import a .pst File's tests (the writer is a dev-only feature).
 mailcraft-pst = { workspace = true, features = ["test-writer"] }

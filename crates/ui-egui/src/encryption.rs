@@ -149,19 +149,19 @@ fn named(addresses: &[String]) -> String {
 /// The stop: Encrypt is on and these recipients have no Public key, or several keys arrived for
 /// them and none is the owner's.
 pub struct Stop {
-    addresses: Vec<String>,
-    conflicts: Vec<KeyConflict>,
+    pub(crate) addresses: Vec<String>,
+    pub(crate) conflicts: Vec<KeyConflict>,
     /// The form the keys to choose from are of.
-    format: SignatureFormat,
+    pub(crate) format: SignatureFormat,
     /// The message being written that Send was pressed for: the owner's answer is for it alone.
-    compose: u64,
+    pub(crate) compose: u64,
     /// Its account, sender and recipients as the stop showed them: changed since (an agent, say),
     /// the owner's Send unencrypted isn't for what it now goes to (review of #1116).
-    shown: Shown,
+    pub(crate) shown: Shown,
 }
 
 /// A message's account, sender, To, Cc and Bcc.
-type Shown = (u64, String, String, String, String);
+pub(crate) type Shown = (u64, String, String, String, String);
 
 fn goes_to(c: &mailcraft_engine::Compose) -> Shown {
     (c.account, c.from.clone(), c.to.clone(), c.cc.clone(), c.bcc.clone())
@@ -291,8 +291,18 @@ impl Stop {
                             }
                         });
                     }
+                    // (Counted, not hidden: #2422.)
+                    let more = conflict.candidates.len().saturating_sub(MAX_NAMED);
+                    if more > 0 {
+                        ui.label(egui::RichText::new(tln!(more, "+{n} more key", "+{n} more keys")).color(t.text_dim).size(11.5));
+                    }
                 }
             });
+            // Remove takes these too, so they are counted (#2422).
+            let more = self.conflicts.len().saturating_sub(MAX_NAMED);
+            if more > 0 {
+                ui.label(egui::RichText::new(tln!(more, "+{n} more recipient", "+{n} more recipients")).color(t.text_dim));
+            }
             ui.add_space(6.0);
         }
         ui.label(

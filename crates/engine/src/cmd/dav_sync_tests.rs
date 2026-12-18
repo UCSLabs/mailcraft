@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 
 use crate::Session;
 
-const COLLECTION: &str = "https://dav.example.org/cal/ada/work/";
+pub(super) const COLLECTION: &str = "https://dav.example.org/cal/ada/work/";
 
 fn session() -> (Session, Id) {
     let mut s = Session::empty();
@@ -30,7 +30,7 @@ fn event(uid: &str, day: u32, title: &str) -> String {
     )
 }
 
-fn change(name: &str, etag: &str, raw: &str) -> DavChange {
+pub(super) fn change(name: &str, etag: &str, raw: &str) -> DavChange {
     DavChange { href: format!("{COLLECTION}{name}"), etag: etag.into(), raw: Some(raw.into()), gone: false }
 }
 
@@ -38,7 +38,7 @@ fn gone(name: &str) -> DavChange {
     DavChange { href: format!("{COLLECTION}{name}"), gone: true, ..Default::default() }
 }
 
-fn listing() -> DavListing {
+pub(super) fn listing() -> DavListing {
     DavListing {
         calendars: vec![mailcraft_model::DavCalendar { href: COLLECTION.into(), name: "Work".into(), read_only: false, ..Default::default() }],
         complete: true,
@@ -48,7 +48,7 @@ fn listing() -> DavListing {
 
 /// A read: with `listed`, of a whole listing of the collection (what isn't among `changes` is
 /// gone), else of changes alone.
-fn read(changes: Vec<DavChange>, listed: bool, complete: bool, token: &str) -> DavRead {
+pub(super) fn read(changes: Vec<DavChange>, listed: bool, complete: bool, token: &str) -> DavRead {
     let members = listed.then(|| changes.iter().filter(|c| !c.gone).map(|c| c.href.clone()).collect());
     DavRead {
         href: COLLECTION.into(),
@@ -67,7 +67,7 @@ fn server_of(s: &Session, id: Id) -> String {
     a.dav.as_ref().unwrap().identity(&a.email)
 }
 
-fn apply(s: &mut Session, id: Id, listing: Option<DavListing>, reads: Vec<DavRead>) -> Value {
+pub(super) fn apply(s: &mut Session, id: Id, listing: Option<DavListing>, reads: Vec<DavRead>) -> Value {
     let server = server_of(s, id);
     let generation = s.dav_generation.get(&id).copied().unwrap_or(0);
     let download =
@@ -708,7 +708,7 @@ fn i2_another_mailbox_starts_with_no_memory_of_when_calendars_were_listed() {
     apply(&mut s, id, Some(listing()), vec![]);
     assert!(!s.dav_listed.is_empty());
     let other = s.mailbox.clone();
-    s.replace_mailbox(other);
+    s.replace_mailbox(other, None);
     assert!(s.dav_listed.is_empty() && s.dav_asked.is_empty());
 }
 
@@ -998,4 +998,51 @@ fn r7_a_whole_listing_that_empties_a_collection_keeps_no_token_so_the_next_run_l
     // Said again at the next run: now nothing is held, and they are kept.
     apply(&mut s, id, None, vec![empty]);
     assert_eq!(state(&s), ("tok-2".to_string(), "ctag-2".to_string()));
+}
+
+/// An account edited to a kind that has no calendar server of its own loses its settings: what
+/// the server gave stays whole as the mailbox's own, the owner's changes not sent yet in it
+/// included, and nothing of it goes to any server, nor points at one nothing reads (#2280 review).
+#[test]
+fn an_edit_that_drops_the_server_keeps_what_it_gave_as_the_mailboxs_own() {
+    for edit in [json!({"incoming": null, "outgoing": null}), json!({"kind": "microsoft"})] {
+        let (mut s, id) = session();
+        apply(&mut s, id, Some(listing()), vec![read(vec![change("a.ics", "\"1\"", &event("a", 2, "A"))], true, true, "")]);
+        let event = s.mailbox.events.values().find(|e| e.title == "A").map(|e| e.id).unwrap();
+        s.mailbox.event_changes.push(mailcraft_model::remote::EventChange {
+            account: id,
+            event,
+            remote: format!("{COLLECTION}a.ics"),
+            ..Default::default()
+        });
+        s.dav_asked.insert(id, (1, 1));
+        s.dav_seen.entry(id).or_default();
+        assert!(s.dav_listed.contains_key(&id), "{edit}");
+        let generation = s.dav_generation.get(&id).copied().unwrap_or(0);
+        let mut params = edit.clone();
+        params["id"] = json!(id);
+        s.run("account.edit", &params).unwrap();
+        assert!(s.mailbox.account(id).unwrap().dav.is_none(), "{edit}");
+        // What was known of the server goes as when its settings are turned off (#2419).
+        assert_ne!(s.dav_generation.get(&id).copied().unwrap_or(0), generation, "{edit}: a read under way is not taken in");
+        assert!(!s.dav_listed.contains_key(&id) && !s.dav_asked.contains_key(&id) && !s.dav_seen.contains_key(&id), "{edit}");
+        assert!(s.mailbox.event(event).is_some_and(|e| e.origin.is_local()), "{edit}: kept, as the mailbox's own");
+        assert!(!s.mailbox.calendars.iter().any(|c| c.origin.id == COLLECTION), "{edit}");
+        assert!(!s.mailbox.event_changes.iter().any(|c| c.event == event), "{edit}: nothing of it goes to a server");
+    }
+}
+
+/// Only what calendar servers gave counts against their room: not the events the account has from
+/// another server (Microsoft's, say).
+#[test]
+fn events_of_the_accounts_other_server_take_no_room() {
+    use mailcraft_model::dav_down::MAX_ACCOUNT_TEXT;
+    let (mut s, id) = session();
+    let origin = mailcraft_model::Origin { account: id, ..Default::default() };
+    s.mailbox.calendars.push(mailcraft_model::Calendar { id: 900, origin: origin.clone(), ..Default::default() });
+    let origin = mailcraft_model::Origin { id: "V1".into(), ..origin };
+    let event = mailcraft_model::Event { calendar: 900, origin, description: "x".repeat(MAX_ACCOUNT_TEXT), ..Default::default() };
+    s.mailbox.add_event(event).unwrap();
+    let said = apply(&mut s, id, Some(listing()), vec![read(vec![change("a.ics", "\"1\"", &self::event("a", 2, "A"))], true, true, "")]);
+    assert_eq!((said["added"].clone(), said["problem"].clone()), (json!(1), json!("none")), "{said}");
 }

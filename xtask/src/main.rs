@@ -25,6 +25,7 @@ mod text_part;
 mod version;
 mod version_code;
 mod wasm_clock;
+mod web_manifest;
 mod workflows;
 
 use std::path::{Path, PathBuf};
@@ -48,6 +49,11 @@ commands:
   mobile          build, lint and test the Android app (needs the Android SDK, NDK, cargo-ndk); not part of `ci`
   wasm            cargo check --target wasm32-unknown-unknown for the wasm-safe crates
   wasm-clock      no std clock or sleep (they panic there) in code the browser build runs (#1337)
+  web-externalise <folder>
+                  move the browser page's inline start script into a file of its own (the CSP refuses inline scripts)
+  web-manifest <folder> --version <X.Y.Z> [--check]
+                  write <folder>/manifest.json (every file's SHA-256, sorted, plus the version) for the
+                  browser build and print its SHA-256; --check fails on an unlisted, missing or changed file
   deny            cargo deny check (advisories, licences, bans, sources; see deny.toml)
   ci              the cheap checks first (fmt --check, assets, spdx, test-files, text-part, workflows, layers, wasm-clock,
                   i18n --check, release-notes, docs-log), then clippy -D warnings, test, wasm, deny
@@ -66,10 +72,10 @@ commands:
                   the Android version code of that version (default: the workspace's)
   release-notes [--write]
                   print the release notes with the fragments in packaging/release-notes.d/ joined in;
-                  --write (before tagging) joins them into packaging/release-notes.md and removes them
+                  --write joins them into packaging/release-notes.md and removes them
   docs-log [--check | --write]
                   print each document with the table-row fragments in docs/log.d/ joined in; --check
-                  only checks they join; --write (in the release's pull request) joins them and removes them
+                  only checks they join; --write (in the pull request after a release is published) joins them and removes them
   release-key new <dir>
                   make the two release keys (in use, spare): private keys into <dir>, public keys printed
   release-key sign <file>
@@ -93,6 +99,8 @@ fn main() -> ExitCode {
         Some("mobile") => mobile::run(&root()),
         Some("wasm") => cmd_wasm(),
         Some("wasm-clock") => metadata().and_then(|m| wasm_clock::run(&root(), &m)),
+        Some("web-externalise") => web_manifest::externalise(&rest),
+        Some("web-manifest") => web_manifest::run(&rest),
         Some("deny") => cmd_deny(),
         Some("ci") => cmd_ci(),
         Some("stats") => stats::run(&root(), rest.contains(&"--exact")),

@@ -121,7 +121,9 @@ pub fn will_encrypt(s: &Session, c: &Compose) -> Will {
     let recipients = addresses_of(&[&to, &cc, &bcc]);
     let visible = addresses_of(&[&to, &cc]);
     let blind: Vec<String> = recipients.iter().filter(|a| !visible.contains(a)).cloned().collect();
-    let sign = super::signing::will_sign(s, c).ok().flatten();
+    // (To be signed with no key that can: planned as the run plans it, with the key it then
+    // carries, `signing::no_usable_key`, #2424.)
+    let sign = super::signing::will_sign(s, c).unwrap_or_else(|_| Some(super::signing::no_usable_key()));
     plan_with(&s.mailbox, account, &recipients, &blind, sign.as_ref(), c.encrypt, s.now())
 }
 
@@ -447,7 +449,7 @@ pub trait Sealer: Send + Sync {
 }
 
 /// Why a draft kept Encrypted can't be opened to edit yet.
-pub const SEALED_DRAFT: &str = "this draft is kept Encrypted to your own key, and opening it to edit needs decrypting, which this version of MailCraft can't do yet: what you wrote is safe here, and it can still be deleted";
+pub const SEALED_DRAFT: &str = "this draft is kept Encrypted to your own key, and opening a draft kept Encrypted to edit isn't possible in this version of MailCraft yet: what you wrote is safe here, and it can still be deleted";
 
 /// Keep the draft `m` Encrypted (#30 part 7): what it holds of the owner's text and files becomes an
 /// Encrypted message to the owner's own key ([`Message::original`]), the body it keeps is a note, and

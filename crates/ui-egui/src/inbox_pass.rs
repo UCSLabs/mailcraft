@@ -197,6 +197,9 @@ impl MailApp {
         if mailbox.is_shared() && quiet && self.shared_refused.contains_key(&account) {
             return None;
         }
+        if self.server_searching.renewing_account() == Some(owner.id) {
+            return None;
+        }
         let oauth = owner.oauth.clone()?;
         let kept = self.tokens.get(&owner.id).or(self.graph_tokens.get(&owner.id)).map(|t| t.refresh.clone()).filter(|r| !r.is_empty());
         let refresh = kept.or_else(|| self.remembered("refresh", owner.id)).unwrap_or_default();
@@ -207,7 +210,7 @@ impl MailApp {
         // A check every minute goes with the token it had a minute ago while that is still good,
         // as the calendar's job does: one request, not two.
         let access = if check {
-            self.graph_tokens.get(&account).filter(|t| t.fresh(mailcraft_time::now() + 60)).map(|t| t.access.clone()).unwrap_or_default()
+            self.graph_tokens.get(&account).filter(|t| t.fresh_for(mailcraft_time::now(), 60)).map(|t| t.access.clone()).unwrap_or_default()
         } else {
             String::new()
         };
