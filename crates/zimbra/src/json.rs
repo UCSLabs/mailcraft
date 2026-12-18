@@ -101,12 +101,37 @@ pub(crate) fn own_id(value: Option<&Value>) -> Option<String> {
         return None;
     }
     let text = raw.trim();
-    (!text.is_empty() && text.len() <= 10 && text.bytes().all(|b| b.is_ascii_digit()) && text.bytes().any(|b| b != b'0')).then(|| text.to_string())
+    (digits(text)).then(|| text.to_string())
+}
+
+/// Digits, and not zero — the shape of an id in one mailbox, its own or one shared into it.
+fn digits(text: &str) -> bool {
+    !text.is_empty() && text.len() <= 10 && text.bytes().all(|b| b.is_ascii_digit()) && text.bytes().any(|b| b != b'0')
+}
+
+/// The id of an item the account can reach: an [`own_id`], or one of a mailbox shared into its
+/// tree (`<account id>:<item id>` — the account part letters, digits and dashes, as Zimbra writes
+/// a zid, the item's digits; at most one `:` and under a hundred bytes in all). Anything else is
+/// no id at all. The check is the value as it was sent: [`text`] takes control characters out, and
+/// a cleaned-up copy of an id that isn't one could pass for a different id that is.
+pub(crate) fn item_id(value: Option<&Value>) -> Option<String> {
+    let raw = raw(value)?;
+    if raw.chars().any(char::is_control) {
+        return None;
+    }
+    let text = raw.trim();
+    if digits(text) {
+        return Some(text.to_string());
+    }
+    let (zid, rid) = text.split_once(':')?;
+    (text.len() <= 96 && digits(rid) && !zid.is_empty() && zid.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_".contains(&b)))
+        .then(|| text.to_string())
 }
 
 /// Whether `value` is an id of another mailbox (`<account>:<id>`): a folder or item shared with
 /// the owner, where [`own_id`] is `None` for the same reason. The same shapes [`own_id`] accepts
 /// are read, on the value as sent.
+#[cfg(test)]
 pub(crate) fn foreign_id(value: Option<&Value>) -> bool {
     let Some(raw) = raw(value) else { return false };
     if raw.chars().any(char::is_control) {
@@ -163,17 +188,14 @@ pub(crate) fn ids(value: Option<&Value>, most: usize) -> Option<Vec<String>> {
     }
     let mut out = Vec::new();
     for id in raw.split(',') {
-        let value = Value::String(id.to_string());
-        // An id of another mailbox's item (`<zid>:<rid>`) is passed over; anything else is
-        // no id at all — dropping it while the page's token is kept would lose a deletion
-        // the server did send.
-        match own_id(Some(&value)) {
-            // One more than the most asked for: no prefix of it is handed back as if it were all.
-            Some(_) if out.len() >= most => return None,
-            Some(id) => out.push(id),
-            None if foreign_id(Some(&value)) => {}
-            None => return None,
+        // A mounted share's item is deleted under its `<zid>:<rid>` id too, so [`item_id`] is
+        // the shape asked for here; what is no id at all would be dropped while the page's
+        // token is kept — a deletion the server did send, lost.
+        // One more than the most asked for: no prefix of it is handed back as if it were all.
+        if out.len() >= most {
+            return None;
         }
+        out.push(item_id(Some(&Value::String(id.to_string())))?);
     }
     Some(out)
 }

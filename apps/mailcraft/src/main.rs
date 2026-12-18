@@ -79,6 +79,7 @@ mod file_dialogs;
 mod file_launcher;
 #[cfg(windows)]
 mod recent_attachments;
+mod zimbra_runner;
 
 #[cfg(target_os = "linux")]
 mod gnome_accounts;
@@ -1263,6 +1264,7 @@ fn services(
     let imap_fetch_ctx = ctx.clone();
     let (ews_ctx, ews_fetch_ctx, ews_setup_ctx, ews_resolve_ctx, ews_calendar_ctx) =
         (ctx.clone(), ctx.clone(), ctx.clone(), ctx.clone(), ctx.clone());
+    let (zimbra_ctx, zimbra_fetch_ctx) = (ctx.clone(), ctx.clone());
     let (jmap_ctx, jmap_fetch_ctx, jmap_pictures_ctx) = (ctx.clone(), ctx.clone(), ctx.clone());
     let (jmap_pictures_kept, jmap_proxies) = (kept_pictures.clone(), std::sync::Arc::new(mailcraft_jmap::pictures::Proxies::default()));
     let ews_replies_ctx = ctx.clone();
@@ -1280,6 +1282,7 @@ fn services(
     let pst_ctx = ctx.clone();
     let alert_ctx = ctx.clone();
     let autodiscover_ctx = ctx.clone();
+    let probe_ctx = ctx.clone();
     let oauth_discover_ctx = ctx.clone();
     let (keys_ctx, keys_store) = (ctx.clone(), secrets::store());
     let attachment_preview = attachment_render::service(&ctx);
@@ -1423,6 +1426,8 @@ fn services(
         // An Exchange server account (#252): read through Exchange Web Services, and its messages fetched whole.
         ews: Some(Box::new(move |job| ews_runner::run_mail(job, &ews_ctx))),
         ews_fetch: Some(Box::new(move |job| ews_runner::run_fetch(job, &ews_fetch_ctx))),
+        zimbra: Some(Box::new(move |job| zimbra_runner::run_mail(job, &zimbra_ctx))),
+        zimbra_fetch: Some(Box::new(move |job| zimbra_runner::run_fetch(job, &zimbra_fetch_ctx))),
         // Its calendar alone, for the days the owner went to (#1274).
         ews_calendar: Some(Box::new(move |job| ews_runner::run_calendar(job, &ews_calendar_ctx))),
         ews_setup: Some(Box::new(move |job| ews_setup::run_setup(job, &ews_setup_ctx))),
@@ -1502,6 +1507,30 @@ fn services(
         })),
         lookup_autodiscover: Some(Box::new(move |domain| {
             background(&autodiscover_ctx, "autodiscover records", move || mailcraft_net::autodiscover_hosts(&domain).map_err(|e| e.to_string()))
+        })),
+        // Whether a Zimbra server answers at each of the candidate hosts' web client address, for
+        // Add Account's detection: one refused AuthRequest apiece, never a credential.
+        zimbra_probe: Some(Box::new(move |hosts| {
+            background(&probe_ctx, "zimbra probe", move || {
+                hosts
+                    .into_iter()
+                    .take(6)
+                    .filter(|host| {
+                        let Some(request) = mailcraft_zimbra::probe::request(host) else { return false };
+                        let fields: Vec<(&str, &str)> = request.fields().collect();
+                        mailcraft_net::https::send(&mailcraft_net::https::Request {
+                            method: request.method().as_str(),
+                            url: request.url(),
+                            fields: &fields,
+                            body: request.body(),
+                            max_response: request.max_response_bytes(),
+                            trusted: "",
+                        })
+                        .map(|answer| mailcraft_zimbra::probe::is_zimbra(&mailcraft_zimbra::HttpResponse::new(answer.status, answer.body)))
+                        .unwrap_or(false)
+                    })
+                    .collect()
+            })
         })),
         test_account: Some(Box::new(move |account, secret, outgoing| {
             // The window says why in its own language (#872).

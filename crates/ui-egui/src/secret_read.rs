@@ -109,6 +109,15 @@ impl MailApp {
                 })
             })
             .collect();
+        // A Zimbra account's trusted device, kept as its password is.
+        asks.extend(
+            self.session
+                .mailbox
+                .accounts
+                .iter()
+                .filter(|a| a.kind == mailcraft_model::AccountKind::Zimbra)
+                .map(|a| Ask { key: Self::secret_key("trust", a), old: None }),
+        );
         // The client secret of an account that signs in with an own identity provider and has one.
         let clients = self
             .session

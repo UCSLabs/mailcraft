@@ -2106,6 +2106,7 @@ name = "mailcraft-zimbra"
 version = "0.18.0"
 dependencies = [
  "mailcraft-ews",
+ "mailcraft-mime-model",
  "mailcraft-model",
  "serde_json",
 ]

@@ -13,7 +13,7 @@
 //! A preview ([`Session::dav_enabled`]): on in the desktop app unless it is started with
 //! `MAILCRAFT_DAV=0`, off everywhere else. Calendars are only read ([`Session::dav_writes_on`]).
 
-use mailcraft_model::{Account, DavServer};
+use mailcraft_model::{Account, AccountKind, DavServer};
 use serde_json::{Value, json};
 
 use super::{bad, fail};
@@ -37,7 +37,7 @@ pub(super) fn switched_on(s: &Session) -> Option<&'static str> {
 /// Whether an account may have calendar and contacts servers of its own
 /// ([`Account::may_have_dav`]). The window asks the same before it offers them.
 pub fn may_have(a: &Account) -> bool {
-    a.may_have_dav()
+    a.may_have_dav() || (!a.is_shared() && a.kind == AccountKind::Zimbra)
 }
 
 /// The list of addresses a command's `key` holds, over `before`, or an error naming it.

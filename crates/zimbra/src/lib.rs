@@ -19,6 +19,7 @@
 //! - [`delta`]: what changed in the mailbox since a token (`SyncRequest`).
 //! - [`items`]: messages as headers and a preview (`SearchRequest`), by folder or by id.
 //! - [`fetch`]: a message whole, from its REST address, the token in a cookie.
+//! - [`tags`]: the mailbox's tags (`GetTagRequest`), which are categories here, with their colours.
 //! - [`run`]: mail down: [`sync_mail`] and [`fetch_messages`], which run the rest over an
 //!   [`HttpExchange`] and hand the run back in pieces.
 //!
@@ -36,8 +37,11 @@ pub mod folders;
 pub mod http;
 pub mod items;
 mod json;
+pub mod probe;
 pub mod run;
 pub mod soap;
+pub mod tags;
+pub mod up;
 
 #[cfg(any(test, feature = "stand-in"))]
 pub mod standin;
@@ -46,7 +50,10 @@ pub mod standin;
 mod hostile_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod up_tests;
 
+pub use auth::{Credentials, Trust};
 pub use error::{Error, Fault};
 pub use http::{EndpointError, HttpExchange, HttpRequest, HttpResponse, Method, Secret, TransportError};
 pub use run::{fetch_messages, sync_mail};
