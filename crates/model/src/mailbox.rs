@@ -129,6 +129,14 @@ pub struct Folder {
     /// What the limit left out above that ([`crate::sync::FolderState::uid_gaps`], #2384).
     #[serde(skip_serializing_if = "Vec::is_empty", deserialize_with = "crate::sync::lenient_or_default")]
     pub uid_gaps: Vec<(u32, u32)>,
+    /// How many messages of an IMAP folder the limit on how many to have here left on the server
+    /// when the folder was last read whole (#2915); they come down when the limit grows.
+    #[serde(skip_serializing_if = "is_zero", deserialize_with = "crate::sync::lenient_or_default")]
+    pub limit_left_out: u32,
+    /// The owner asked for all of this IMAP folder's mail (`folder.downloadAll`, #2915): the
+    /// limit on how many messages to have here isn't applied to it.
+    #[serde(skip_serializing_if = "is_false", deserialize_with = "crate::sync::lenient_or_default")]
+    pub all_mail: bool,
     /// What an IMAP server's STATUS said of the folder when it was last read whole (#276): the
     /// same again later, and the folder may be passed over by a Send/Receive. `None` until then,
     /// and when what was read wasn't the whole of it.
@@ -364,6 +372,18 @@ pub struct ImapStatus {
     /// When the reading this was kept with ended ([`mailcraft_time::Timestamp`]); set when it is
     /// taken in, 0 in what a run says.
     pub at: i64,
+    /// The reading also counted what the limit left on the server ([`Folder::limit_left_out`],
+    /// #2915): one kept by an earlier version didn't, and says nothing of it.
+    #[serde(skip_serializing_if = "is_false", deserialize_with = "crate::sync::lenient_or_default")]
+    pub left_out_counted: bool,
+}
+
+impl ImapStatus {
+    /// Whether the limit left mail on the server that this reading didn't count: the folder is to
+    /// be read once more for it, changed or not.
+    pub fn misses_left_out(&self) -> bool {
+        !self.left_out_counted && self.limit != 0 && self.messages > self.limit
+    }
 }
 
 /// A folder's message counts as its server's listing gives them (#276).

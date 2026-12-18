@@ -1638,11 +1638,13 @@ pub fn sync_request(s: &Session, account: Id) -> Result<SyncRequest, CmdError> {
             uid_seen: f.uid_seen,
             uid_from: f.uid_from,
             uid_gaps: f.uid_gaps.clone(),
+            all_mail: f.all_mail,
             known_uids: known.remove(&f.id).unwrap_or_default(),
             again: again.remove(&f.id).unwrap_or_default(),
             failing: f.failing.iter().take(MAX_FAILING).map(|(uid, tries)| (*uid, *tries)).collect(),
-            // Good to pass the folder over by until the next reading in full is due (#276).
-            status: f.imap_status.filter(|st| (0..super::graph_mail::FULL_SWEEP_EVERY).contains(&now.saturating_sub(st.at))),
+            // Good to pass the folder over by until the next reading in full is due (#276), unless
+            // what the limit left on the server is still to be counted (#2915).
+            status: f.imap_status.filter(|st| (0..super::graph_mail::FULL_SWEEP_EVERY).contains(&now.saturating_sub(st.at)) && !st.misses_left_out()),
         })
         .collect();
     let (ops, _) = remote_ops(s, account, MAX_OPS);
@@ -4081,6 +4083,15 @@ fn take_in(
     let awaited = awaited(mb, account, &delta.remote);
     // What came is no longer failing (#1581).
     let came: Vec<u32> = delta.new.iter().map(|m| m.uid).collect();
+    // Of what came, how much the limit had left on the server (#2915): below how far down the
+    // folder was read, or in one of the gaps above it.
+    let no_longer_left = mb.folder(folder).filter(|f| !reset && f.limit_left_out > 0).map_or(0, |f| {
+        let in_gap = |uid: u32| {
+            let at = f.uid_gaps.partition_point(|&(_, last)| last < uid);
+            f.uid_gaps.get(at).is_some_and(|&(first, _)| first <= uid)
+        };
+        came.iter().filter(|uid| **uid != 0 && (**uid < f.uid_from || in_gap(**uid))).count()
+    });
     for mut m in delta.new {
         let uid = m.uid;
         // Here already, or on its way out of that mailbox by a change still to be pushed.
@@ -4228,7 +4239,10 @@ fn take_in(
         // What the limit left out of the old numbering means nothing in the new (#2384).
         if reset {
             f.uid_gaps.clear();
+            f.limit_left_out = 0;
         }
+        // Counted by a reading that came to the end; until then, less what came (#2915).
+        f.limit_left_out = delta.limit_left_out.unwrap_or_else(|| f.limit_left_out.saturating_sub(u32::try_from(no_longer_left).unwrap_or(u32::MAX)));
         if let Some(gaps) = &delta.uid_gaps {
             f.uid_gaps.clone_from(gaps);
         }

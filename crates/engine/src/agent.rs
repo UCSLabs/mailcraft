@@ -645,6 +645,8 @@ const SETTINGS: &[&str] = &[
     // the owner's phishing warning.
     "mail.dismissWarnings",
     "file.options",
+    // Lifts Messages to download per folder, an option in File › Options, for one folder (#2915).
+    "folder.downloadAll",
     // Work Offline: turned off, what waits in the Outbox goes out.
     "sync.offline",
     // Wait before sending (Undo Send): turned off, what is sent goes at the next run (#950).
@@ -4334,6 +4336,7 @@ mod tests {
             ("file.open", Access::Owner(Class::Mailbox)),
             ("rules.add", Access::Owner(Class::Settings)),
             ("rules.list", Access::Owner(Class::Settings)),
+            ("folder.downloadAll", Access::Owner(Class::Settings)),
             ("sync.apply", Access::Never),
             ("mail.flag", Access::Safe),
             ("nope.nothing", Access::Never),
