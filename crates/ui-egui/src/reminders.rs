@@ -79,6 +79,9 @@ pub(crate) struct Shared {
     actions: Vec<Action>,
     /// Where the reminders and their Join buttons were laid out (for [`MailApp::hit`]).
     hits: Vec<(&'static str, u64, egui::Rect)>,
+    /// Streamer mode: a screen is shared, and the system doesn't say which monitor this window is
+    /// on, so it shows nothing of the reminders ([`crate::streamer`]).
+    hidden: bool,
 }
 
 /// A reminder as the window shows it, with the link to join its meeting by.
@@ -454,9 +457,10 @@ fn publish(app: &MailApp, ctx: &egui::Context) {
     let today = Some(app.session.today());
     let mail = app.reminders.mail.clone();
     let title = tln!(rows.len() + mail.len(), "{n} Reminder", "{n} Reminders");
+    let hidden = app.streamer_casting;
     let mut s = lock(&app.reminders.shared);
-    if s.rows != rows || s.mail != mail || s.twelve_hour != twelve_hour || s.today != today || s.title != title {
-        (s.rows, s.mail, s.twelve_hour, s.today, s.title) = (rows, mail, twelve_hour, today, title);
+    if s.rows != rows || s.mail != mail || s.twelve_hour != twelve_hour || s.today != today || s.title != title || s.hidden != hidden {
+        (s.rows, s.mail, s.twelve_hour, s.today, s.title, s.hidden) = (rows, mail, twelve_hour, today, title, hidden);
         drop(s);
         ctx.request_repaint_of(viewport());
     }
@@ -482,6 +486,17 @@ fn paint(ui: &mut egui::Ui, class: egui::ViewportClass, shared: &Mutex<Shared>) 
             ctx.send_viewport_cmd(egui::ViewportCommand::Title(s.title.clone()));
         }
         ui.painter().rect_filled(ui.max_rect(), 0.0, t.canvas);
+    }
+    if s.hidden && own_window {
+        s.hits.clear();
+        let closing = !done.is_empty();
+        s.actions.extend(done);
+        drop(s);
+        crate::streamer::show(ui);
+        if closing {
+            ctx.request_repaint_of(egui::ViewportId::ROOT);
+        }
+        return;
     }
     egui::Frame::NONE.inner_margin(egui::Margin::same(if own_window { MARGIN as i8 } else { 2 })).show(ui, |ui| {
         if !own_window {

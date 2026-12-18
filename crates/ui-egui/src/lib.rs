@@ -7853,6 +7853,10 @@ impl MailApp {
         // Streamer mode: nothing of the mailbox, not even in the title; windows of their own close
         // until it ends, as their state is the app's.
         if self.streamer_hides {
+            // What runs on without the window stays in reach: Undo Send's wait (its bar names no
+            // message), and agents' questions that time out, which leave the queue as they would.
+            send_later::undo_bar(self, ui);
+            agent_gate::expire(self, now_ms());
             streamer::show(ui);
             // This grey frame is drawn before the move starts.
             if self.streamer_drag == streamer::Drag::Asked {

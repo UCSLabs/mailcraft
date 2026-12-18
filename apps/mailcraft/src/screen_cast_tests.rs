@@ -15,3 +15,13 @@ fn a_camera_or_a_viewer_is_not_a_shared_screen() {
     assert!(!lists_a_cast(listing));
     assert!(!lists_a_cast(""));
 }
+
+#[test]
+fn no_share_holds_only_while_the_answer_is_fresh() {
+    use crate::screen_cast::{CASTING, FRESH_MS, NONE, shows_mail};
+    assert!(shows_mail(NONE, 0));
+    assert!(shows_mail(NONE, FRESH_MS));
+    // pw-cli hung after its last "no share": hide, as an unknown answer does.
+    assert!(!shows_mail(NONE, FRESH_MS + 1));
+    assert!(!shows_mail(CASTING, 0));
+}

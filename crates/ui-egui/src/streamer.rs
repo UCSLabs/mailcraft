@@ -23,9 +23,10 @@ pub fn hides(screen: &str, casting: bool, on: &[Option<String>], drag: Drag) -> 
     !screen.is_empty() && casting && (drag != Drag::None || on.is_empty() || on.iter().any(|monitor| monitor.as_deref().is_none_or(|m| m == screen)))
 }
 
-/// The window's whole content while it hides: nothing of the mailbox.
+/// The window's whole content while it hides, or all of it under what was laid out before (Undo
+/// Send's bar): nothing of the mailbox.
 pub fn show(ui: &mut egui::Ui) {
-    let rect = ui.max_rect();
+    let rect = ui.available_rect_before_wrap();
     ui.painter().rect_filled(rect, 0.0, egui::Color32::from_gray(48));
     // A label, not painted text, so that a screen reader says it too.
     ui.centered_and_justified(|ui| {
