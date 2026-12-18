@@ -1073,6 +1073,8 @@ fn listed_in(plan: &[(&Mailbox, FolderKind)], others: &Others, gmail: bool, clos
 ///
 /// With `only`, for the account's own folders (#2610), no level is made but those in it: the
 /// highest made names the level above it by its path, as a folder whose parent isn't listed does.
+/// Those are the account's own as much as what they hold, so that a level that goes with its
+/// folders can be settled with them; any other is not the account's to settle.
 fn hold(
     path: &str,
     delimiter: char,
@@ -1119,7 +1121,7 @@ fn hold(
             parent: std::mem::replace(&mut parent, path.to_string()),
             name: part_shown(leaf, path).to_string(),
             holds_only: true,
-            theirs: true,
+            theirs: only.is_none(),
         });
     }
     true

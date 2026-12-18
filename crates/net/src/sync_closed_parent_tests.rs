@@ -147,3 +147,28 @@ fn gmails_closed_level_is_left_out() {
     let listed = listed_among(&plan, &others, true, &mailboxes);
     assert_eq!(at(&listed, "[Gmail]"), None);
 }
+
+/// A closed level of the account's own is the account's own, as what it holds is: when the server
+/// stops listing both, the level can be settled with its folders. Without namespaces to say whose
+/// a folder is, nothing is taken for the account's own.
+#[test]
+fn a_closed_level_is_the_accounts_own_when_the_namespaces_say_so() {
+    let theirs = |listed: &[ListedFolder], remote: &str| listed.iter().find(|f| f.remote == remote).map(|f| f.theirs);
+    let mut world = bridge();
+    world.namespace = Some((String::new(), "/".into()));
+    let imap = Fake::imap(world);
+    let result = sync(&request(&imap));
+    assert!(result.errors.is_empty(), "{:?}", result.errors);
+    for remote in ["Folders", "Labels", "Folders/Clients", "Folders/Finance", "Labels/Urgent"] {
+        assert_eq!(theirs(&result.listed, remote), Some(false), "{remote}");
+    }
+
+    let mut world = bridge();
+    world.namespace = None;
+    let imap = Fake::imap(world);
+    let result = sync(&request(&imap));
+    assert!(result.errors.is_empty(), "{:?}", result.errors);
+    for remote in ["Folders", "Labels", "Folders/Finance"] {
+        assert_eq!(theirs(&result.listed, remote), Some(true), "{remote}");
+    }
+}

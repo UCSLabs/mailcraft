@@ -814,7 +814,8 @@ pub struct ListedFolder {
     #[serde(skip_serializing_if = "is_false")]
     pub holds_only: bool,
     /// It is another user's, or one shared with everyone (RFC 2342: a mailbox in the server's
-    /// other users' or shared namespaces), or a level that only holds other folders (#2208).
+    /// other users' or shared namespaces), or a level that only holds other folders (#2208), unless
+    /// that level is one of the account's own that the server lists as unable to be opened.
     #[serde(skip_serializing_if = "is_false")]
     pub theirs: bool,
 }
