@@ -26182,6 +26182,12 @@ msgid "a message being written or waiting to be sent can't be snoozed"
 msgstr "正在撰写或等待发送的邮件无法暂缓"
 
 #. what a command says
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "a message holds at most {n} pictures"
+msgstr "一封邮件最多包含 {n} 张图片"
+
+#. what a command says
 #: crates/engine/src/session.rs
 #, fuzzy
 msgid "a message is saved in the background by the window's own timer alone"
@@ -26366,6 +26372,12 @@ msgstr "使用你自己的身份提供程序的登录仅用于邮件，不用于
 #, fuzzy
 msgid "a sign-in with {provider} comes back through a loopback port only"
 msgstr "使用 {provider} 的登录只通过环回端口返回"
+
+#. what a command says
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "a signature holds at most {n} pictures"
+msgstr "一个签名最多包含 {n} 张图片"
 
 #. why a command can't run
 #: crates/engine/src/cmd/quote_edit.rs
@@ -28371,6 +28383,12 @@ msgid "that was only looked at, not read in full"
 msgstr "仅预览过，尚未完整读取"
 
 #. what a command says
+#: crates/model/src/rich.rs
+#, fuzzy
+msgid "that would put the picture into the signature, which keeps only its own pictures: move the picture first"
+msgstr "这会将图片放入签名，而签名只保留自己的图片：请先移动图片"
+
+#. what a command says
 #: crates/engine/src/import_pst.rs
 #, fuzzy
 msgid "the .pst file couldn't be opened: {e}"
@@ -29689,6 +29707,12 @@ msgstr "登录返回时没有你的身份提供程序的名称，而它声称总
 #, fuzzy
 msgid "the signature has changes: save it, or close it with discard"
 msgstr "签名已有更改：请保存，或选择放弃更改后关闭"
+
+#. what a command says
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "the signature in the message goes out with its own pictures only: put the picture outside it"
+msgstr "邮件中的签名只随附自己的图片发送：请将图片放在签名之外"
 
 #. what a command says
 #: crates/engine/src/cmd/signature.rs
@@ -32709,6 +32733,10 @@ msgstr "−二进制"
 #, fuzzy
 msgid "−Lines"
 msgstr "−行"
+
+#, fuzzy
+#~ msgid "this signature has had as many pictures as it can"
+#~ msgstr "此签名的图片数量已达上限"
 
 #, fuzzy
 #~ msgid "Saving sends nothing itself. MailCraft then reads the servers on its own. Giving an account other servers can't be undone, and nor can anything done before it."

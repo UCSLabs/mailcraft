@@ -26248,6 +26248,12 @@ msgid "a message being written or waiting to be sent can't be snoozed"
 msgstr "uma mensagem em redação ou esperando envio não pode ser adiada"
 
 #. what a command says
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "a message holds at most {n} pictures"
+msgstr "uma mensagem contém no máximo {n} imagens"
+
+#. what a command says
 #: crates/engine/src/session.rs
 #, fuzzy
 msgid "a message is saved in the background by the window's own timer alone"
@@ -26432,6 +26438,12 @@ msgstr "uma entrada com o seu próprio provedor de identidade é só para email,
 #, fuzzy
 msgid "a sign-in with {provider} comes back through a loopback port only"
 msgstr "uma entrada com {provider} só volta por uma porta de loopback"
+
+#. what a command says
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "a signature holds at most {n} pictures"
+msgstr "uma assinatura contém no máximo {n} imagens"
 
 #. why a command can't run
 #: crates/engine/src/cmd/quote_edit.rs
@@ -28440,6 +28452,12 @@ msgid "that was only looked at, not read in full"
 msgstr "isso só foi olhado, não lido por completo"
 
 #. what a command says
+#: crates/model/src/rich.rs
+#, fuzzy
+msgid "that would put the picture into the signature, which keeps only its own pictures: move the picture first"
+msgstr "isso colocaria a imagem na assinatura, que só mantém as próprias imagens: mova a imagem primeiro"
+
+#. what a command says
 #: crates/engine/src/import_pst.rs
 #, fuzzy
 msgid "the .pst file couldn't be opened: {e}"
@@ -29758,6 +29776,12 @@ msgstr "a entrada voltou sem o nome do seu provedor de identidade, que ele diz s
 #, fuzzy
 msgid "the signature has changes: save it, or close it with discard"
 msgstr "a assinatura tem alterações: salve-a ou feche descartando"
+
+#. what a command says
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "the signature in the message goes out with its own pictures only: put the picture outside it"
+msgstr "a assinatura na mensagem é enviada só com as próprias imagens: coloque a imagem fora dela"
 
 #. what a command says
 #: crates/engine/src/cmd/signature.rs
@@ -32926,6 +32950,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Linhas"
+
+#, fuzzy
+#~ msgid "this signature has had as many pictures as it can"
+#~ msgstr "esta assinatura já teve tantas imagens quanto pode ter"
 
 #, fuzzy
 #~ msgid "Saving sends nothing itself. MailCraft then reads the servers on its own. Giving an account other servers can't be undone, and nor can anything done before it."

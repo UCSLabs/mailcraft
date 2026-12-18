@@ -1492,6 +1492,28 @@ fn a_paste_into_a_signature_is_the_same_by_the_menu_and_ctrl_v_whatever_the_text
     }
 }
 
+#[test]
+fn a_message_picture_pasted_into_a_signature_is_said_on_the_page_not_put_in_as_its_description() {
+    // What a copy of a message's picture puts on the clipboard: its HTML, and its description.
+    let board = Board::default();
+    {
+        let mut held = board.0.borrow_mut();
+        held.html = Some("<img src=\"cid:pic-1.0123456789abcdef@mailcraft.invalid\" alt=\"Lumen Studio logo\">".into());
+        held.text = Some("[Lumen Studio logo]".into());
+    }
+    let mut h = signature_page(&board);
+    let before = signature_text(&h);
+    let start = h.state().hit.rect("signatureBody", 0).expect("the signature").min + vec2(1.0, 8.0);
+    click(&mut h, start, PointerButton::Primary);
+    h.state_mut().execute("compose.select", json!({"from": 0})).unwrap();
+    settle(&mut h, 2);
+    frame(&mut h, vec![Event::Paste("[Lumen Studio logo]".into())]);
+    settle(&mut h, 3);
+    assert_eq!(signature_text(&h), before, "nothing comes in the picture's place");
+    let note = h.state().signature_note.as_ref().map(|n| (n.text.clone(), n.error));
+    assert!(note.as_ref().is_some_and(|(text, error)| text.contains("left out") && !error), "{note:?}");
+}
+
 /// What the system's backend hands egui for Ctrl+V of `text` (egui-winit): line ends as `\n`, and
 /// nothing for no text.
 fn as_the_backend_pastes(text: &str) -> Vec<Event> {

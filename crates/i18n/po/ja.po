@@ -26188,6 +26188,12 @@ msgid "a message being written or waiting to be sent can't be snoozed"
 msgstr "作成中または送信待ちのメッセージは再通知できません"
 
 #. what a command says
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "a message holds at most {n} pictures"
+msgstr "メッセージに含められる画像は最大 {n} 個です"
+
+#. what a command says
 #: crates/engine/src/session.rs
 #, fuzzy
 msgid "a message is saved in the background by the window's own timer alone"
@@ -26372,6 +26378,12 @@ msgstr "独自の ID プロバイダーによるサインインはメール専�
 #, fuzzy
 msgid "a sign-in with {provider} comes back through a loopback port only"
 msgstr "{provider} によるサインインは、ループバック ポート経由でのみ戻ります"
+
+#. what a command says
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "a signature holds at most {n} pictures"
+msgstr "署名に含められる画像は最大 {n} 個です"
 
 #. why a command can't run
 #: crates/engine/src/cmd/quote_edit.rs
@@ -28376,6 +28388,12 @@ msgid "that was only looked at, not read in full"
 msgstr "それは確認しただけで、全体は読み取られていません"
 
 #. what a command says
+#: crates/model/src/rich.rs
+#, fuzzy
+msgid "that would put the picture into the signature, which keeps only its own pictures: move the picture first"
+msgstr "画像が署名の中に入ってしまいます。署名には独自の画像しか含められません。先に画像を移動してください"
+
+#. what a command says
 #: crates/engine/src/import_pst.rs
 #, fuzzy
 msgid "the .pst file couldn't be opened: {e}"
@@ -29694,6 +29712,12 @@ msgstr "常に含めるとしている ID プロバイダーの名前がない�
 #, fuzzy
 msgid "the signature has changes: save it, or close it with discard"
 msgstr "署名に変更があります。保存するか、破棄して閉じてください"
+
+#. what a command says
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "the signature in the message goes out with its own pictures only: put the picture outside it"
+msgstr "メッセージ内の署名は独自の画像とだけ送信されます。画像は署名の外に置いてください"
 
 #. what a command says
 #: crates/engine/src/cmd/signature.rs
@@ -32714,6 +32738,10 @@ msgstr "−バイナリ"
 #, fuzzy
 msgid "−Lines"
 msgstr "−行"
+
+#, fuzzy
+#~ msgid "this signature has had as many pictures as it can"
+#~ msgstr "この署名には、追加できる上限まで画像が追加されています"
 
 #, fuzzy
 #~ msgid "Saving sends nothing itself. MailCraft then reads the servers on its own. Giving an account other servers can't be undone, and nor can anything done before it."

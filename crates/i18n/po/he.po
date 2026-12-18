@@ -26251,6 +26251,12 @@ msgid "a message being written or waiting to be sent can't be snoozed"
 msgstr "לא ניתן לדחות הודעה שנמצאת בכתיבה או ממתינה לשליחה"
 
 #. what a command says
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "a message holds at most {n} pictures"
+msgstr "הודעה יכולה להכיל לכל היותר {n} תמונות"
+
+#. what a command says
 #: crates/engine/src/session.rs
 #, fuzzy
 msgid "a message is saved in the background by the window's own timer alone"
@@ -26435,6 +26441,12 @@ msgstr "כניסה באמצעות ספק זהויות משלך מיועדת לד
 #, fuzzy
 msgid "a sign-in with {provider} comes back through a loopback port only"
 msgstr "כניסה באמצעות {provider} חוזרת דרך יציאת loopback בלבד"
+
+#. what a command says
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "a signature holds at most {n} pictures"
+msgstr "חתימה יכולה להכיל לכל היותר {n} תמונות"
 
 #. why a command can't run
 #: crates/engine/src/cmd/quote_edit.rs
@@ -28443,6 +28455,12 @@ msgid "that was only looked at, not read in full"
 msgstr "הוא נבדק באופן חלקי בלבד, ולא נקרא במלואו"
 
 #. what a command says
+#: crates/model/src/rich.rs
+#, fuzzy
+msgid "that would put the picture into the signature, which keeps only its own pictures: move the picture first"
+msgstr "פעולה זו תכניס את התמונה לחתימה, שמכילה רק תמונות משלה: יש להעביר את התמונה תחילה"
+
+#. what a command says
 #: crates/engine/src/import_pst.rs
 #, fuzzy
 msgid "the .pst file couldn't be opened: {e}"
@@ -29761,6 +29779,12 @@ msgstr "הכניסה חזרה ללא שם ספק הזהויות שלך, שלדב
 #, fuzzy
 msgid "the signature has changes: save it, or close it with discard"
 msgstr "בחתימה יש שינויים: יש לשמור אותה, או לסגור אותה עם ביטול שינויים"
+
+#. what a command says
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "the signature in the message goes out with its own pictures only: put the picture outside it"
+msgstr "החתימה בהודעה נשלחת רק עם התמונות שלה: יש למקם את התמונה מחוץ לחתימה"
 
 #. what a command says
 #: crates/engine/src/cmd/signature.rs
@@ -32929,6 +32953,10 @@ msgstr "−בינארי"
 #, fuzzy
 msgid "−Lines"
 msgstr "−שורות"
+
+#, fuzzy
+#~ msgid "this signature has had as many pictures as it can"
+#~ msgstr "בחתימה זו כבר היו תמונות רבות ככל האפשר"
 
 #, fuzzy
 #~ msgid "Saving sends nothing itself. MailCraft then reads the servers on its own. Giving an account other servers can't be undone, and nor can anything done before it."
