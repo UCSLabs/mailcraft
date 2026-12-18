@@ -18,7 +18,7 @@ use pgp::composed::{ArmorOptions, MessageBuilder};
 use pgp::crypto::aead::{AeadAlgorithm, ChunkSize};
 use pgp::crypto::public_key::PublicKeyAlgorithm;
 use pgp::crypto::sym::SymmetricKeyAlgorithm;
-use pgp::types::KeyVersion;
+use pgp::types::{KeyDetails, KeyVersion};
 use rand_core::{CryptoRng, RngCore};
 
 use crate::keys::{Budget, Encrypting, MAX_CHECKS_PER_CALL, PublicKey};
@@ -132,9 +132,26 @@ pub fn can_encrypt_to(bytes: &[u8], now: u64) -> Result<(), &'static str> {
     crate::guard(|| certificate(bytes, now).map(|_| ())).unwrap_or(Err("it can't be read"))
 }
 
+/// Whether what is encrypted to the key in `bytes` at `now` can be read with the same secret half as what was at
+/// `then`: the subkey of then may have expired since, and another of the key's (or another key in `bytes`) be
+/// used instead.
+pub fn encrypts_alike(bytes: &[u8], then: u64, now: u64) -> bool {
+    let to = |at| {
+        crate::guard(|| certificate(bytes, at).ok().and_then(|key| usable(&key, at).ok().map(|e| (key.fingerprint().clone(), e.subkey)))).flatten()
+    };
+    to(now).is_some_and(|key| to(then) == Some(key))
+}
+
 /// The certificates in `bytes` (binary or armoured, as `gpg --export` writes them) that mail may
 /// be encrypted to at `now`, at most 64. Nothing is trusted here: it is the owner's own keyring.
 pub fn encryption_certificates(bytes: &[u8], now: u64) -> Vec<Certificate> {
+    encryption_certificates_without(bytes, now, &[])
+}
+
+/// [`encryption_certificates`], each without its subkeys whose fingerprints (hex) are in `absent`, as
+/// their secret halves aren't here: what is encrypted to one that is left can be read here.
+pub fn encryption_certificates_without(bytes: &[u8], now: u64, absent: &[String]) -> Vec<Certificate> {
+    let is_absent = |fingerprint: &str| absent.iter().any(|a| a.eq_ignore_ascii_case(fingerprint));
     const MAX_FOUND: usize = 64;
     let mut out = Vec::new();
     if bytes.len() > crate::sign::MAX_INPUT {
@@ -145,12 +162,15 @@ pub fn encryption_certificates(bytes: &[u8], now: u64) -> Vec<Certificate> {
     let mut budget = Budget::new(16_384);
     for block in &blocks {
         for piece in crate::sign::split_certificates(block, 1_024) {
-            let Some(Ok(key)) = crate::guard(|| pgp::composed::Deserializable::from_bytes(piece)) else { continue };
+            let Some(Ok(mut key)) = crate::guard(|| <pgp::composed::SignedPublicKey as pgp::composed::Deserializable>::from_bytes(piece)) else {
+                continue;
+            };
+            key.public_subkeys.retain(|sub| !is_absent(&format!("{:X}", sub.key.fingerprint())));
             let Some(Some(key)) = crate::guard(|| PublicKey::checked(key, &mut budget)) else { continue };
             if out.len() >= MAX_FOUND {
                 return out;
             }
-            if usable(&key, now).is_ok() {
+            if usable(&key, now).is_ok_and(|to| to.subkey.is_some() || !is_absent(&key.fingerprint().to_hex())) {
                 out.push(Certificate { fingerprint: key.fingerprint().to_hex(), addresses: key.addresses().to_vec(), bytes: key.to_bytes() });
             }
         }

@@ -325,7 +325,7 @@ pub(crate) fn bounded_fetch(mut result: GraphFetchResult) -> GraphFetchResult {
 /// Whether a window's entry says more of a message than its marks. The entry for a message the run
 /// was told is here carries its marks alone; one for a message that isn't, carries what a list
 /// shows of it, a size and an arrival date at least (RFC 8621 §4.1.1 gives every email both).
-fn more_than_marks(there: &GraphMessage) -> bool {
+pub(super) fn more_than_marks(there: &GraphMessage) -> bool {
     there.server.size > 0
         || there.received != 0
         || there.sent != 0
@@ -348,6 +348,7 @@ fn more_than_marks(there: &GraphMessage) -> bool {
 pub(crate) fn take_window(mb: &mut Mailbox, index: &mut ServerIndex, account: Id, page: &MessagePage, first: bool, down: &mut Down) {
     let mut window = page.clone();
     window.afresh &= first;
+    super::jmap_drafts::before_window(mb, index, account, &page.folder, &mut window.messages);
     let going: HashSet<String> = mb
         .queued
         .iter()
@@ -375,7 +376,8 @@ fn swept(m: &Message, account: Id, read: &HashSet<String>) -> bool {
 }
 
 /// A draft that is here whole: it may have been changed here, and what is written in a draft
-/// doesn't go up yet, so what the server does with its copy doesn't take it away.
+/// goes up to no server but one that stores every message encrypted (#1523), so what the server does with
+/// its copy doesn't take it away.
 pub(super) fn draft_here(m: &Message) -> bool {
     m.draft && !m.unfetched
 }
@@ -405,7 +407,7 @@ const MAX_DEPTH: usize = 64;
 /// Before a complete listing is taken in ([`super::graph_mail::take_listing`], which removes a
 /// folder whose mailbox it doesn't have, with the mail in it): such a folder stays when it is one
 /// of the account's standard folders, or holds mail that only this computer has (moved or
-/// imported here, or a draft that is here whole: what is written in one doesn't go up yet), and so do the folders above
+/// imported here, or a draft that is here whole), and so do the folders above
 /// it whose mailboxes are gone too. It stays as a folder of this computer alone, without what the
 /// server had in that mailbox; and what of such a mailbox lies anywhere else here (moved there
 /// here, the move not yet gone up), or is a draft here whole, is this computer's own from now on. How many messages went.

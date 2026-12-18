@@ -21991,6 +21991,12 @@ msgid_plural "The server of {account} tells the {n} people invited, so that they
 msgstr[0] "השרת של {account} מודיע ל־{n} אדם המוזמן, כדי שיידע שהפגישה בוטלה."
 msgstr[1] "השרת של {account} מודיע ל־{n} האנשים המוזמנים, כדי שיידעו שהפגישה בוטלה."
 
+#. what a command says
+#: crates/engine/src/cmd/jmap_mail.rs
+#, fuzzy
+msgid "The server of {name} no longer says that it keeps only encrypted mail: what you send from this account waits in the Outbox until you agree that it keeps a copy it can read"
+msgstr "השרת של {name} כבר אינו מציין שהוא שומר רק דואר מוצפן: מה שתשלחו מחשבון זה ממתין בתיבת הדואר היוצא עד שתסכימו שישמור עותק שהוא יכול לקרוא"
+
 #. interface
 #: crates/ui-egui/src/dav_find.rs
 #, fuzzy
@@ -30181,6 +30187,12 @@ msgstr "טיוטה זו נשמרת מוצפנת במפתח שלך, ופתיחת 
 #, fuzzy
 msgid "this draft isn't downloaded yet: open it once you're online, then edit it"
 msgstr "טיוטה זו טרם הורדה: יש לפתוח אותה בעת חיבור לרשת, ולאחר מכן לערוך אותה"
+
+#. what a command says
+#: crates/engine/src/cmd/compose.rs
+#, fuzzy
+msgid "this draft was saved Encrypted from another computer and can't be opened here yet: go on writing it there"
+msgstr "טיוטה זו נשמרה מוצפנת ממחשב אחר, ועדיין אי אפשר לפתוח אותה כאן: יש להמשיך לכתוב אותה שם"
 
 #. what a command says
 #: crates/engine/src/cmd/keys.rs

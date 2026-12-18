@@ -20875,6 +20875,12 @@ msgid_plural "The server of {account} tells the {n} people invited, so that they
 msgstr[0] "Der Server von {account} benachrichtigt die {n} eingeladene Person, damit sie weiß, dass es abgesagt ist."
 msgstr[1] "Der Server von {account} benachrichtigt die {n} eingeladenen Personen, damit sie wissen, dass es abgesagt ist."
 
+#. what a command says
+#: crates/engine/src/cmd/jmap_mail.rs
+#, fuzzy
+msgid "The server of {name} no longer says that it keeps only encrypted mail: what you send from this account waits in the Outbox until you agree that it keeps a copy it can read"
+msgstr "Der Server von {name} gibt nicht mehr an, nur verschlüsselte E-Mails aufzubewahren: Was Sie von diesem Konto senden, wartet im Postausgang, bis Sie zustimmen, dass er eine Kopie behält, die er lesen kann"
+
 #. interface
 #: crates/ui-egui/src/dav_find.rs
 #, fuzzy
@@ -28720,6 +28726,12 @@ msgstr "dieser Entwurf wird mit Ihrem eigenen Schlüssel verschlüsselt aufbewah
 #, fuzzy
 msgid "this draft isn't downloaded yet: open it once you're online, then edit it"
 msgstr "dieser Entwurf ist noch nicht heruntergeladen: Öffnen Sie ihn, sobald Sie online sind, und bearbeiten Sie ihn dann"
+
+#. what a command says
+#: crates/engine/src/cmd/compose.rs
+#, fuzzy
+msgid "this draft was saved Encrypted from another computer and can't be opened here yet: go on writing it there"
+msgstr "dieser Entwurf wurde auf einem anderen Computer verschlüsselt gespeichert und kann hier noch nicht geöffnet werden: schreiben Sie ihn dort weiter"
 
 #. what a command says
 #: crates/engine/src/cmd/keys.rs

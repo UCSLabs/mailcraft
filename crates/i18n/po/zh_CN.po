@@ -21940,6 +21940,12 @@ msgid "The server of {account} tells the {n} person invited, so that they know i
 msgid_plural "The server of {account} tells the {n} people invited, so that they know it is cancelled."
 msgstr[0] "{account} 的服务器通知 {n} 位受邀者，让他们知道已取消。"
 
+#. what a command says
+#: crates/engine/src/cmd/jmap_mail.rs
+#, fuzzy
+msgid "The server of {name} no longer says that it keeps only encrypted mail: what you send from this account waits in the Outbox until you agree that it keeps a copy it can read"
+msgstr "{name} 的服务器不再声明只保存加密邮件：从此帐户发送的邮件会在发件箱中等待，直到您同意它保留一份它能读取的副本"
+
 #. interface
 #: crates/ui-egui/src/dav_find.rs
 #, fuzzy
@@ -30109,6 +30115,12 @@ msgstr "此草稿已用你自己的密钥加密保存，此版本的 MailCraft �
 #, fuzzy
 msgid "this draft isn't downloaded yet: open it once you're online, then edit it"
 msgstr "此草稿尚未下载：请联网后打开并编辑"
+
+#. what a command says
+#: crates/engine/src/cmd/compose.rs
+#, fuzzy
+msgid "this draft was saved Encrypted from another computer and can't be opened here yet: go on writing it there"
+msgstr "此草稿是从另一台计算机加密保存的，目前还无法在此处打开：请在那台计算机上继续撰写"
 
 #. what a command says
 #: crates/engine/src/cmd/keys.rs

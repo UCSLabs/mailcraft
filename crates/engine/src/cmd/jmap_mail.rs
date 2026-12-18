@@ -113,6 +113,8 @@ fn window_of(s: &Session) -> u32 {
 /// - **Changes.** What was done to the account's messages here since the server last said, in a
 ///   run of any scope: [`MAX_JMAP_CHANGES`] at the most, the rest with the next run.
 /// - **Sends.** What waits in the account's Outbox and isn't held, each message whole.
+/// - **Drafts.** Those saved here that a server which stores every message encrypted is to keep
+///   ([`super::jmap_drafts`]).
 /// - **Scope.** `light`: the Inbox and the folder on screen, for a run nobody waits on;
 ///   otherwise every mailbox ([`JmapScope::All`]).
 /// - **The listing** of the server's mailboxes comes with a run that reads every mailbox, with
@@ -150,6 +152,8 @@ pub fn jmap_mail_request(s: &Session, account: Id, light: bool) -> Result<JmapMa
         known: jmap_down::known(mb, account, read.as_deref(), usize::try_from(window).unwrap_or(usize::MAX)),
         changes: jmap_up::changes(mb, account, MAX_JMAP_CHANGES).0,
         sends: super::graph_send::sends(s, account),
+        drafts: super::jmap_drafts::waiting(s, account),
+        encrypted: a.encrypted_bodies,
         // The thread ids of mail listed before they were asked for, in a run of every mailbox (#795).
         threads: if light { Vec::new() } else { super::thread_ids::to_ask(mb, account) },
         contacts: Some(contacts_request(s, account)?),
@@ -204,6 +208,7 @@ fn contacts_request(s: &Session, account: Id) -> Result<JmapContactsRequest, Cmd
 fn request(s: &mut Session, v: &Value) -> CmdResult {
     let account = named_account(s, v)?;
     super::graph_send::hold_kept_encrypted(s, account);
+    super::graph_send::hold_until_agreed(s, account);
     // What goes up for a message is the same at every run (`graph_send::date_undated`).
     let now = s.now();
     super::graph_send::date_undated(&mut s.mailbox, account, now);
@@ -213,6 +218,7 @@ fn request(s: &mut Session, v: &Value) -> CmdResult {
     // Only this account's lines: an Exchange push beside this run keeps its own.
     s.jmap_read.remove(&account);
     s.jmap_said.remove(&account);
+    s.jmap_keys_new.remove(&account);
     s.jmap_noted.remove(&account);
     request.background = p::bool(v, "background").unwrap_or(false);
     serde_json::to_value(request).map_err(|e| fail(e.to_string()))
@@ -317,10 +323,13 @@ fn apply_jmap_news(s: &mut Session, result: JmapMailResult) -> CmdResult {
     let name = receiving(&s.mailbox, account, &result.email, &result.session)?;
     let result = jmap_down::bounded(result);
     // What its server says it stores (#1520), before any of its mail is taken in.
+    let encrypted_before = s.mailbox.account(account).is_some_and(|a| a.encrypted_bodies);
     if let Some(encrypted) = result.encrypted_bodies
         && let Some(a) = s.mailbox.account_mut(account).ok().filter(|a| a.encrypted_bodies != encrypted)
     {
-        a.encrypted_bodies = encrypted;
+        // (Once it said so, what is sent waits for the owner's yes when it no longer does, #1523.)
+        (a.encrypted_bodies, a.encrypted_ended) = (encrypted, !encrypted);
+        super::graph_send::hold_until_agreed(s, account);
         s.mailbox_changed();
     }
     let mut taken = Taken::default();
@@ -347,6 +356,14 @@ fn apply_jmap_news(s: &mut Session, result: JmapMailResult) -> CmdResult {
         }
     }
     let mut refused = told.lines();
+    // Never changed in silence (#1523).
+    if encrypted_before && result.encrypted_bodies == Some(false) {
+        refused.push(mailcraft_i18n::fmt(
+            s.interface_language
+                .t("The server of {name} no longer says that it keeps only encrypted mail: what you send from this account waits in the Outbox until you agree that it keeps a copy it can read"),
+            &[("name", &name)],
+        ));
+    }
     // What was sent: gone from the Outbox, or held there with what happened.
     // A delivery-receipt notice is said with the refusals and is not one of them: the send went.
     let mut notices = Vec::new();
@@ -356,6 +373,17 @@ fn apply_jmap_news(s: &mut Session, result: JmapMailResult) -> CmdResult {
         if super::graph_send::send_done_at(&mut s.mailbox, account, done, s.interface_language, &mut refused, &mut notices, Some(sent_at)) {
             sent += usize::from(matches!(done.outcome, SendOutcome::Sent));
             taken.updated += 1;
+            s.graph_index = Default::default();
+        }
+    }
+    // Drafts the server has now, before its windows list them.
+    let mut stored = 0;
+    for done in &result.drafts {
+        if super::jmap_drafts::done(s, account, done, &mut refused) {
+            taken.updated += 1;
+            // (Not one whose copy only has to go again.)
+            let its = |m: &mailcraft_model::Message| !done.id.is_empty() && m.server.as_ref().is_some_and(|has| has.id == done.id);
+            stored += usize::from(s.mailbox.message(done.message).is_some_and(its));
             s.graph_index = Default::default();
         }
     }
@@ -491,6 +519,7 @@ fn apply_jmap_news(s: &mut Session, result: JmapMailResult) -> CmdResult {
     Ok(json!({
         "pushed": taken.pushed,
         "sent": sent,
+        "stored": stored,
         "added": taken.added,
         "updated": taken.updated,
         "removed": taken.removed,
@@ -573,6 +602,9 @@ pub fn apply_jmap_fetch(s: &mut Session, result: GraphFetchResult) -> CmdResult 
     Ok(answer)
 }
 
+#[cfg(test)]
+#[path = "jmap_drafts_tests.rs"]
+mod drafts_tests;
 #[cfg(test)]
 #[path = "jmap_mail_tests.rs"]
 mod tests;

@@ -21953,6 +21953,12 @@ msgid "The server of {account} tells the {n} person invited, so that they know i
 msgid_plural "The server of {account} tells the {n} people invited, so that they know it is cancelled."
 msgstr[0] "{account}のサーバーが、招待された {n} 人にキャンセルされたことを通知します。"
 
+#. what a command says
+#: crates/engine/src/cmd/jmap_mail.rs
+#, fuzzy
+msgid "The server of {name} no longer says that it keeps only encrypted mail: what you send from this account waits in the Outbox until you agree that it keeps a copy it can read"
+msgstr "{name} のサーバーは、暗号化されたメールだけを保存するとは示さなくなりました。このアカウントから送信するメールは、サーバーが読めるコピーを保存することに同意するまで送信トレイで待機します"
+
 #. interface
 #: crates/ui-egui/src/dav_find.rs
 #, fuzzy
@@ -30114,6 +30120,12 @@ msgstr "この下書きはあなた自身の鍵で暗号化して保存されて
 #, fuzzy
 msgid "this draft isn't downloaded yet: open it once you're online, then edit it"
 msgstr "この下書きはまだダウンロードされていません。オンラインのときに一度開いてから編集してください"
+
+#. what a command says
+#: crates/engine/src/cmd/compose.rs
+#, fuzzy
+msgid "this draft was saved Encrypted from another computer and can't be opened here yet: go on writing it there"
+msgstr "この下書きは別のコンピューターから暗号化して保存されたもので、ここではまだ開けません。元のコンピューターで続きを書いてください"
 
 #. what a command says
 #: crates/engine/src/cmd/keys.rs

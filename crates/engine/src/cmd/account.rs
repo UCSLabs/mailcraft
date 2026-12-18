@@ -1810,9 +1810,10 @@ pub fn unpushed(s: &Session, account: Id) -> usize {
     if s.mailbox.account(account).is_some_and(|a| matches!(a.kind, AccountKind::Microsoft | AccountKind::Exchange)) {
         return super::graph_mail::unpushed(s, account);
     }
-    // A JMAP account's are the changes of its messages (its folders' don't go up yet).
+    // A JMAP account's are the changes of its messages (its folders' don't go up yet), and the drafts its
+    // server is to keep encrypted.
     if s.mailbox.account(account).is_some_and(|a| a.kind == AccountKind::Jmap) {
-        return super::jmap_up::unpushed(&s.mailbox, account);
+        return super::jmap_up::unpushed(&s.mailbox, account).saturating_add(super::jmap_drafts::count(s, account));
     }
     // (Nothing of a Zimbra account goes up yet.)
     if s.mailbox.account(account).is_some_and(|a| a.kind == AccountKind::Zimbra) {
@@ -1997,6 +1998,7 @@ fn request(s: &mut Session, v: &Value) -> CmdResult {
         .or_else(|| s.mailbox.accounts.iter().find(|a| a.kind.has_server()).map(|a| a.id))
         .ok_or_else(|| fail("no account is connected to a mail server"))?;
     super::graph_send::hold_kept_encrypted(s, account);
+    super::graph_send::hold_until_agreed(s, account);
     // One kept in step through Microsoft Graph has a request of its own (`sync.graphRequest`).
     if s.mailbox.account(account).is_some_and(|a| a.kind == AccountKind::Microsoft) {
         let mut req = serde_json::to_value(super::graph_mail::graph_mail_request(s, account)?).map_err(|e| fail(e.to_string()))?;
@@ -2006,6 +2008,7 @@ fn request(s: &mut Session, v: &Value) -> CmdResult {
     // So has one kept in step over JMAP (`sync.jmapRequest`): every mailbox is read.
     if s.mailbox.account(account).is_some_and(|a| a.kind == AccountKind::Jmap) {
         s.jmap_read.remove(&account);
+        s.jmap_keys_new.remove(&account);
         let now = s.now();
         super::graph_send::date_undated(&mut s.mailbox, account, now);
         let mut req = serde_json::to_value(super::jmap_mail::jmap_mail_request(s, account, false)?).map_err(|e| fail(e.to_string()))?;

@@ -665,6 +665,10 @@ pub struct Account {
     /// so, and in a file from before there was one.
     #[serde(skip_serializing_if = "is_false", deserialize_with = "crate::sync::lenient_or_default")]
     pub encrypted_bodies: bool,
+    /// That server stopped saying so (#1523), and the owner hasn't agreed yet that it keeps what is
+    /// sent as it can read it: until they do, or it says so again, nothing is sent from the account.
+    #[serde(skip_serializing_if = "is_false", deserialize_with = "crate::sync::lenient_or_default")]
+    pub encrypted_ended: bool,
     /// For an [`AccountKind::Exchange`] account: where its Exchange Web Services are, the user
     /// name it signs in with and the certificate it trusts ([`EwsServer`]). Plain settings: the
     /// password is never kept here. `None` for every other account, and in a file from before
@@ -1282,6 +1286,9 @@ pub enum Queued {
         id: String,
         #[serde(default, skip_serializing_if = "Option::is_none", serialize_with = "kept_written", deserialize_with = "kept_read_back")]
         kept: Option<Box<Message>>,
+        /// It is the server's copy of a draft (#1523): deleted only while it is one still.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        draft: Option<DraftCopy>,
     },
     /// The message `message` was moved or copied here into a folder of `account` from another
     /// mailbox of the same owner's (#70), from another account or from a folder on this computer
@@ -1311,6 +1318,20 @@ pub enum Queued {
         #[serde(default, skip_serializing_if = "is_false")]
         stored: bool,
     },
+}
+
+/// A copy of a draft that its server is to delete (#1523), as it was last known there. Another
+/// program may have sent it since, the email it was becoming the one sent: that one isn't deleted.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct DraftCopy {
+    /// The mailbox it lay in: a copy a newer one took the place of goes only from there. Empty when
+    /// the owner deleted the draft, which goes wherever it lies but in Sent, as long as it is a draft.
+    pub mailbox: String,
+    /// The draft here that takes its place, in another account: until that is stored there (it
+    /// waits to go up no longer, or is gone), this one stays.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub after: Option<Id>,
 }
 
 /// The copy a [`Queued::DeleteMessage`] keeps, as a file has it: to be fetched again, whatever it
@@ -3107,6 +3128,14 @@ impl Mailbox {
         self.keeps_changes_for_server(account) || self.account(account).is_some_and(|a| a.kind == AccountKind::Jmap)
     }
 
+    /// Whether `m` is a draft written here, and here whole, that goes up to a JMAP server which stores
+    /// every message encrypted (#1523): the server's copy of it can't be read by this mailbox, and
+    /// never takes its place.
+    pub fn is_own_jmap_draft(&self, m: &Message) -> bool {
+        let own = m.draft && !m.unfetched && !m.parts_sealed && m.server_draft.as_ref().is_some_and(|sd| sd.saves > 0);
+        own && self.account(m.account).is_some_and(|a| a.kind == AccountKind::Jmap)
+    }
+
     /// Whether any account is a JMAP account: without one, nothing stays out of a folder
     /// ([`Mailbox::stays_out_of`]), and a selection needn't be walked to know it.
     pub fn has_jmap_account(&self) -> bool {
@@ -3578,7 +3607,7 @@ impl Mailbox {
         };
         let original = m.moving_out.clone();
         if original.as_ref().is_some_and(|out| out.account == to && !out.left) {
-            self.queued.push(Queued::DeleteMessage { account: copy.account, id: copy.id, kept: None });
+            self.queued.push(Queued::DeleteMessage { account: copy.account, id: copy.id, kept: None, draft: None });
             return;
         }
         // The bytes a protected message came as may be lost with the original (#30): it stays the
@@ -3589,7 +3618,7 @@ impl Mailbox {
         let held = original.as_ref().is_some_and(|out| (!out.left || out.listing) && !out.id.is_empty())
             || self.pending.iter().any(|p| matches!(p, Pending::Move { message, .. } if *message == id) && p.account() != m.account);
         if protected && held {
-            self.queued.push(Queued::DeleteMessage { account: copy.account, id: copy.id, kept: None });
+            self.queued.push(Queued::DeleteMessage { account: copy.account, id: copy.id, kept: None, draft: None });
             return;
         }
         if let Ok(m) = self.message_mut(id) {
@@ -3597,7 +3626,7 @@ impl Mailbox {
         }
         // (An original on an IMAP server goes by its own account's move out of it.)
         if let Some(original) = original.filter(|out| !out.left) {
-            self.queued.push(Queued::DeleteMessage { account: original.account, id: original.id, kept: None });
+            self.queued.push(Queued::DeleteMessage { account: original.account, id: original.id, kept: None, draft: None });
         }
     }
 

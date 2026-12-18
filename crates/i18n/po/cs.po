@@ -22027,6 +22027,12 @@ msgstr[0] "Server účtu {account} informuje {n} pozvanou osobu, aby věděla, �
 msgstr[1] "Server účtu {account} informuje {n} pozvané osoby, aby věděly, že je zrušena."
 msgstr[2] "Server účtu {account} informuje {n} pozvaných osob, aby věděly, že je zrušena."
 
+#. what a command says
+#: crates/engine/src/cmd/jmap_mail.rs
+#, fuzzy
+msgid "The server of {name} no longer says that it keeps only encrypted mail: what you send from this account waits in the Outbox until you agree that it keeps a copy it can read"
+msgstr "Server účtu {name} už neuvádí, že uchovává jen šifrovanou poštu: co z tohoto účtu odešlete, čeká ve složce Pošta k odeslání, dokud nebudete souhlasit, že si ponechá kopii, kterou může číst"
+
 #. interface
 #: crates/ui-egui/src/dav_find.rs
 #, fuzzy
@@ -30242,6 +30248,12 @@ msgstr "tento koncept je uchováván zašifrovaný vaším vlastním klíčem a 
 #, fuzzy
 msgid "this draft isn't downloaded yet: open it once you're online, then edit it"
 msgstr "tento koncept ještě není stažený: otevřete ho, až budete online, a pak ho upravte"
+
+#. what a command says
+#: crates/engine/src/cmd/compose.rs
+#, fuzzy
+msgid "this draft was saved Encrypted from another computer and can't be opened here yet: go on writing it there"
+msgstr "tento koncept byl uložen zašifrovaný z jiného počítače a zde ho zatím nelze otevřít: pokračujte v psaní tam"
 
 #. what a command says
 #: crates/engine/src/cmd/keys.rs

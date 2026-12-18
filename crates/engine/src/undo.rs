@@ -539,13 +539,15 @@ fn sent_copies_in_step(out: &mut Mailbox, now: &Mailbox) {
 /// What a JMAP account's server last said of itself is learnt, not done by the owner: an undo (or redo) to
 /// `out` keeps it as `now` has it, for an account at the same server (#1524: without it, the pictures
 /// of a server that fetches them would be downloaded past it). Under another address the server's "no" may
-/// be that address's alone, so only its "yes" is.
+/// be that address's alone, so only its "yes" is. So is whether the owner agreed to what a "no" means for
+/// what is sent (#1523): under another address what is sent waits for that if it does under either.
 fn servers_word_stays(out: &mut Mailbox, now: &Mailbox) {
     for a in &mut out.accounts {
         let at = |a: &Account| a.jmap.as_ref().map(|server| server.session.trim().to_string());
         let Some(is) = now.account(a.id).filter(|is| at(is).is_some() && at(is) == at(a)) else { continue };
         let same = is.email.trim().eq_ignore_ascii_case(a.email.trim());
         a.encrypted_bodies = is.encrypted_bodies || (a.encrypted_bodies && !same);
+        a.encrypted_ended = !a.encrypted_bodies && (is.encrypted_ended || (a.encrypted_ended && !same));
     }
 }
 
@@ -1669,6 +1671,16 @@ fn merge(
             if !t.message_id.is_empty() && sent.iter().any(|m| m.account == t.account && m.message_id == t.message_id) {
                 return None;
             }
+            // A draft written here that its server has only encrypted (#1523): the draft itself was here, and
+            // goes up again as a new one.
+            if now.is_own_jmap_draft(t) && t.moving_out.is_none() {
+                let mut m = t.clone();
+                m.server = None;
+                if let Some(sd) = m.server_draft.as_mut() {
+                    (sd.pending, sd.saves) = (true, sd.saves.saturating_add(1));
+                }
+                return Some(Arc::new(m));
+            }
             // Deleted for good by the change: the server's copy is gone, or going.
             if t.server.as_ref().is_some_and(|s| !s.gone) || t.moving_out.is_some() {
                 said.deleted.push(t.subject.clone());
@@ -1756,7 +1768,7 @@ fn fields(t: &Message, a: &Message, c: &Arc<Message>, now: &Mailbox, g: &BTreeSe
                 stored: false,
             });
             if first {
-                said.queued.push(Queued::DeleteMessage { account: c.account, id: placed.id.clone(), kept: None });
+                said.queued.push(Queued::DeleteMessage { account: c.account, id: placed.id.clone(), kept: None, draft: None });
             } else {
                 m.moving_out = Some(MovingOut {
                     account: c.account,
@@ -1775,7 +1787,7 @@ fn fields(t: &Message, a: &Message, c: &Arc<Message>, now: &Mailbox, g: &BTreeSe
             };
             // A copy made already in the mailbox it went to goes again there (#70).
             if let Some(placed) = placed {
-                said.queued.push(Queued::DeleteMessage { account: c.account, id: placed.id.clone(), kept: None });
+                said.queued.push(Queued::DeleteMessage { account: c.account, id: placed.id.clone(), kept: None, draft: None });
             }
             m.server = t.server.clone().filter(|s| s.id == out.id).or_else(|| {
                 // No server record to go back to: what the move-out remembered the server saying

@@ -1527,6 +1527,10 @@ pub struct Session {
     /// When each JMAP account's calendars were last read (#1072): a run asks for them again a quarter
     /// of an hour later. Empty when a mailbox is opened, so the first run reads them. Never saved.
     pub(crate) jmap_calendars_read: std::collections::HashMap<Id, Timestamp>,
+    /// What became of each draft here that went up to a JMAP server, or couldn't (#1523), by its id. Never saved.
+    pub(crate) jmap_draft_tries: std::collections::HashMap<Id, crate::cmd::jmap_drafts::DraftTries>,
+    /// The JMAP accounts whose last run began before the owner's keys were looked at anew (#1523). Never saved.
+    pub(crate) jmap_keys_new: std::collections::HashSet<Id>,
     /// Set while a command an agent asked for runs (with what the owner allowed it): what the
     /// command did is checked against that ([`crate::agent`]), and undone when it oversteps.
     pub agent: Option<Vec<crate::agent::Class>>,
@@ -1915,6 +1919,8 @@ impl Session {
             graph_listed_short: Default::default(),
             jmap_read: Default::default(),
             jmap_calendars_read: Default::default(),
+            jmap_draft_tries: Default::default(),
+            jmap_keys_new: Default::default(),
             agent: None,
             owner_changing: Vec::new(),
             only_shown: None,
@@ -4527,6 +4533,8 @@ impl Session {
         self.run_had.clear();
         self.jmap_read.clear();
         self.jmap_calendars_read.clear();
+        self.jmap_draft_tries.clear();
+        self.jmap_keys_new.clear();
         self.auto_replies.clear();
         // When a calendar server was asked, and what of it was read, is of the old mailbox's accounts.
         self.dav_listed.clear();

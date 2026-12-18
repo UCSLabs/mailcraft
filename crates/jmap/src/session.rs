@@ -175,6 +175,8 @@ const ENCRYPTED_PROPERTIES: [&str; 13] =
 pub struct EncryptedBodies {
     email_properties: BTreeSet<String>,
     image_proxy: ImageProxy,
+    import_header: bool,
+    submits_plaintext: bool,
 }
 
 /// What such a server says of fetching the pictures a message has on the web (`imageProxyUrl`, #1524).
@@ -214,7 +216,16 @@ impl EncryptedBodies {
         if !NEEDED_PROPERTIES.iter().all(|name| email_properties.contains(*name)) {
             email_properties = ENCRYPTED_PROPERTIES.iter().map(|name| (*name).to_owned()).collect();
         }
-        EncryptedBodies { email_properties, image_proxy: ImageProxy::read(value, base) }
+        let takes = |arguments: &str, name: &str| {
+            let listed = value.get(arguments).and_then(Value::as_array).into_iter().flatten().take(MAX_EMAIL_PROPERTIES);
+            listed.filter_map(Value::as_str).any(|listed| listed == name)
+        };
+        EncryptedBodies {
+            import_header: takes("emailImportArguments", "header"),
+            submits_plaintext: takes("emailSubmissionArguments", "plaintextBlobId"),
+            image_proxy: ImageProxy::read(value, base),
+            email_properties,
+        }
     }
 
     /// Where the server fetches a picture on the web for its reader (the picture's address as `url`), on
@@ -232,6 +243,18 @@ impl EncryptedBodies {
     /// keywords, the size and the arrival date.
     pub fn serves(&self, property: &str) -> bool {
         self.email_properties.contains(property)
+    }
+
+    /// Whether `Email/import` takes a `header` beside the encrypted message: what the server may list of it
+    /// (`emailImportArguments`).
+    pub fn import_takes_header(&self) -> bool {
+        self.import_header
+    }
+
+    /// Whether `EmailSubmission/set` takes a `plaintextBlobId`: the message as it goes to others, uploaded by
+    /// itself (`emailSubmissionArguments`).
+    pub fn submission_takes_plaintext(&self) -> bool {
+        self.submits_plaintext
     }
 }
 

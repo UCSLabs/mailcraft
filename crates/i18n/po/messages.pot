@@ -18230,6 +18230,11 @@ msgid_plural "The server of {account} tells the {n} people invited, so that they
 msgstr[0] ""
 msgstr[1] ""
 
+#. what a command says
+#: crates/engine/src/cmd/jmap_mail.rs
+msgid "The server of {name} no longer says that it keeps only encrypted mail: what you send from this account waits in the Outbox until you agree that it keeps a copy it can read"
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/dav_find.rs
 msgid "The server or the organisation wouldn't give its calendars or contacts. Ask your administrator."
@@ -25042,6 +25047,11 @@ msgstr ""
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
 msgid "this draft isn't downloaded yet: open it once you're online, then edit it"
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/compose.rs
+msgid "this draft was saved Encrypted from another computer and can't be opened here yet: go on writing it there"
 msgstr ""
 
 #. what a command says

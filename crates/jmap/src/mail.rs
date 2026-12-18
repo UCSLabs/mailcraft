@@ -103,6 +103,9 @@ mod changes_tests;
 pub mod contacts;
 #[cfg(test)]
 mod contacts_tests;
+mod drafts;
+#[cfg(test)]
+mod drafts_tests;
 #[cfg(test)]
 mod encrypted_tests;
 mod event;
@@ -110,6 +113,9 @@ mod event;
 mod event_tests;
 mod folders;
 mod message;
+mod sealed;
+#[cfg(test)]
+mod sealed_tests;
 mod send;
 #[cfg(test)]
 mod send_tests;
@@ -132,6 +138,7 @@ use serde::Serialize;
 use serde_json::{Map, Value};
 
 use self::message::{Marks, claims};
+pub use self::sealed::Seal;
 use crate::connection::{busy_seconds, unusable};
 use crate::{
     ApiRequest, ApiResponse, BuildError, CAPABILITY_MAIL, CallFailure, CallId, Connection, EncryptedBodies, Error, Failure, HttpExchange, Id,
@@ -195,7 +202,20 @@ pub async fn sync_mail<H: HttpExchange>(
     cancel: &AtomicBool,
     emit: &mut dyn FnMut(JmapMailResult),
 ) {
-    let run = Run::new(connection, request, cancel);
+    sync_mail_sealing(connection, request, None, cancel, emit).await;
+}
+
+/// [`sync_mail`] for a host that can encrypt to the owner's own key (`seal`): what a server that stores every
+/// message encrypted ([`EncryptedBodies`]) keeps of a message sent through it. Without it, mail waiting for such
+/// a server is held.
+pub async fn sync_mail_sealing<H: HttpExchange>(
+    connection: &Connection<H>,
+    request: &JmapMailRequest,
+    seal: Option<&Seal<'_>>,
+    cancel: &AtomicBool,
+    emit: &mut dyn FnMut(JmapMailResult),
+) {
+    let run = Run { seal, ..Run::new(connection, request, cancel) };
     let mut out = Outcome::default();
     if let Err(stop) = run.all(&mut out, emit).await {
         match stop {
@@ -471,6 +491,8 @@ struct Run<'a, H> {
     known: HashMap<&'a str, HashSet<&'a str>>,
     /// The server stores every message encrypted, and serves this much of one.
     encrypted: Option<&'a EncryptedBodies>,
+    /// What encrypts a message to the owner's own key, when the host can.
+    seal: Option<&'a Seal<'a>>,
 }
 
 impl<'a, H: HttpExchange> Run<'a, H> {
@@ -498,6 +520,7 @@ impl<'a, H: HttpExchange> Run<'a, H> {
             two_calls: client.limits().max_calls_in_request() >= 2,
             known,
             encrypted: client.session().encrypted_bodies(),
+            seal: None,
         }
     }
 
@@ -567,10 +590,11 @@ impl<'a, H: HttpExchange> Run<'a, H> {
         if self.cancel.load(Ordering::Relaxed) { Err(Stop::Cancelled) } else { Ok(()) }
     }
 
-    /// The whole run: the changes go up and the Outbox is sent, then the mailboxes, then the windows.
+    /// The whole run: the changes go up, the Outbox is sent and drafts are saved, then the mailboxes, then the windows.
     async fn all(&self, out: &mut Outcome, emit: &mut dyn FnMut(JmapMailResult)) -> Result<(), Stop> {
         self.changes(out, emit).await?;
         self.sends(out, emit).await?;
+        self.drafts(emit).await?;
         let places = self.list(out).await?;
         if self.request.list_folders
             && let Some(places) = &places

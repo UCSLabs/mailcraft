@@ -161,7 +161,11 @@ fn own_smime(address: &str, signing: Option<&str>, now: i64) -> Option<Vec<u8>> 
 fn own_openpgp(address: &str, signing: Option<&str>, now: i64) -> Option<Vec<u8>> {
     let gpg = crate::signing::gpg().ok()?;
     let export = crate::signing::exported(&gpg, &crate::signing::own_keys(&gpg).ok()?).ok()?;
-    let found = mailcraft_openpgp::encryption_certificates(&export, u64::try_from(now).unwrap_or(0));
+    for_address(mailcraft_openpgp::encryption_certificates(&export, u64::try_from(now).unwrap_or(0)), address, signing)
+}
+
+/// Of `found`, the certificate for `address`: the one for the key signed with, else the first.
+fn for_address(found: Vec<mailcraft_openpgp::Certificate>, address: &str, signing: Option<&str>) -> Option<Vec<u8>> {
     found
         .into_iter()
         .filter(|c| c.addresses.iter().any(|a| a.eq_ignore_ascii_case(address)))
@@ -169,11 +173,36 @@ fn own_openpgp(address: &str, signing: Option<&str>, now: i64) -> Option<Vec<u8>
         .map(|c| c.bytes)
 }
 
-/// Whether the owner's own key `key`, found a while ago, can still be encrypted to at `now`.
-pub(crate) fn still_usable(format: SignatureFormat, key: &[u8], now: i64) -> bool {
+const NO_COPY_KEY: &str = "no OpenPGP key of your own for this account's address, in use now, was found with GnuPG on this computer";
+const COPY_KEY_ELSEWHERE: &str = "the secret half of your OpenPGP encryption key for this account's address isn't on this computer, so a copy encrypted to it couldn't be read here";
+
+/// The owner's own OpenPGP key for the only copy a server keeps of a message (#1523): one that can be
+/// read here, so never with an encryption key whose secret half GnuPG says isn't here.
+pub(crate) fn copy_key(address: &str, signing: Option<&str>, now: i64) -> Result<Vec<u8>, String> {
+    let gpg = crate::signing::gpg().map_err(|_| NO_COPY_KEY)?;
+    let own = crate::signing::own_keys(&gpg).map_err(|_| NO_COPY_KEY)?;
+    let export = crate::signing::exported(&gpg, &own).map_err(|_| NO_COPY_KEY)?;
+    copy_key_in(&export, &gpg.absent().map_err(|_| NO_COPY_KEY)?, address, signing, now)
+}
+
+/// [`copy_key`] of the keys in `export`, the secret halves of `absent` not being here.
+pub(crate) fn copy_key_in(export: &[u8], absent: &[String], address: &str, signing: Option<&str>, now: i64) -> Result<Vec<u8>, String> {
+    let now = u64::try_from(now).unwrap_or(0);
+    let here = mailcraft_openpgp::encryption_certificates_without(export, now, absent);
+    for_address(here, address, signing).ok_or_else(|| {
+        let elsewhere = for_address(mailcraft_openpgp::encryption_certificates(export, now), address, signing).is_some();
+        let why = if elsewhere { COPY_KEY_ELSEWHERE } else { NO_COPY_KEY };
+        why.to_string()
+    })
+}
+
+/// Whether the owner's own key `key`, found at `found_at`, can still be encrypted to at `now`: an OpenPGP key, to
+/// the same one of its keys, as the secret half of another may not be here ([`copy_key`]).
+pub(crate) fn still_usable(format: SignatureFormat, key: &[u8], found_at: i64, now: i64) -> bool {
+    let seconds = |at: i64| u64::try_from(at).unwrap_or(0);
     match format {
         SignatureFormat::Smime => mailcraft_smime::can_encrypt_to(key, now).is_ok(),
-        SignatureFormat::OpenPgp => !mailcraft_openpgp::encryption_certificates(key, u64::try_from(now).unwrap_or(0)).is_empty(),
+        SignatureFormat::OpenPgp => mailcraft_openpgp::encrypts_alike(key, seconds(found_at), seconds(now)),
     }
 }
 
@@ -188,10 +217,19 @@ const NOT_FOUND_KEPT: std::time::Duration = std::time::Duration::from_secs(60);
 /// What looking for the owner's own key does ([`own_key`]).
 type Look = fn(SignatureFormat, &str, Option<&str>, i64) -> Result<Vec<u8>, String>;
 
+/// A look that was made: for which address, when (and at which time of the clock), and what it found.
+struct Found {
+    format: SignatureFormat,
+    address: String,
+    at: std::time::Instant,
+    now: i64,
+    key: Result<Vec<u8>, String>,
+}
+
 /// Keeps a draft that is to be Encrypted Encrypted (#30 part 7): to the owner's own key alone, with
 /// the operating system's random numbers.
 pub(crate) struct DraftSealer {
-    found: std::sync::Mutex<Vec<(SignatureFormat, String, std::time::Instant, Result<Vec<u8>, String>)>>,
+    found: std::sync::Mutex<Vec<Found>>,
     look: Look,
 }
 
@@ -210,21 +248,17 @@ impl mailcraft_engine::cmd::encrypting::Sealer for DraftSealer {
     fn seal(&self, format: SignatureFormat, address: &str, entity: &[u8], now: i64) -> Result<Vec<u8>, String> {
         // (One kept is checked again at `now`: it may have expired since, CodeRabbit on #1116.)
         let kept = self.found.lock().ok().and_then(|f| {
-            f.iter()
-                .find(|(fm, a, at, found)| *fm == format && a == address && at.elapsed() < if found.is_ok() { OWN_KEY_KEPT } else { NOT_FOUND_KEPT })
-                .map(|(_, _, _, found)| found.clone())
+            let fresh = |f: &&Found| f.at.elapsed() < if f.key.is_ok() { OWN_KEY_KEPT } else { NOT_FOUND_KEPT };
+            f.iter().find(|f| f.format == format && f.address == address).filter(fresh).map(|f| (f.now, f.key.clone()))
         });
-        let kept = kept.filter(|found| match found {
-            Ok(key) => still_usable(format, key, now),
-            Err(_) => true,
-        });
+        let kept = kept.filter(|(then, found)| found.as_ref().ok().is_none_or(|key| still_usable(format, key, *then, now))).map(|(_, found)| found);
         let key = match kept {
             Some(found) => found?,
             None => {
                 let found = (self.look)(format, address, None, now);
                 if let Ok(mut f) = self.found.lock() {
-                    f.retain(|(fm, a, _, _)| !(*fm == format && a == address));
-                    f.push((format, address.to_string(), std::time::Instant::now(), found.clone()));
+                    f.retain(|f| !(f.format == format && f.address == address));
+                    f.push(Found { format, address: address.to_string(), at: std::time::Instant::now(), now, key: found.clone() });
                 }
                 found?
             }

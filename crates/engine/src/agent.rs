@@ -979,6 +979,9 @@ pub fn classify(s: &Session, id: &str, params: &Value) -> Access {
     }
     match id {
         "compose.discard" if writing => return Access::Asked(Class::Delete),
+        // Agreeing that the account's server keeps mail it can read, from now on (#1523), is the owner's
+        // every time too. (Here, as it is a send already: what is asked below is of the others.)
+        "mail.sendAgain" if agrees_to_readable_copies(s, params) => return Access::Asked(Class::Send),
         "ui.closeWindow" if unsaved(params) => return Access::Asked(Class::Delete),
         "file.new" | "file.open" if owner_writing_any(s) || unsaved(params) => return Access::Asked(Class::Mailbox),
         "mail.removeImportedDuplicates" if p::bool(params, "preview") == Some(true) => return Access::Safe,
@@ -3050,6 +3053,12 @@ fn item_text(s: &Session, item: &crate::SelectedEvent) -> String {
     }
 }
 
+/// Whether `mail.sendAgain` with `params` names a message held because the server of its account stopped
+/// encrypting what it stores (#1523): sending it agrees to that for the account.
+fn agrees_to_readable_copies(s: &Session, params: &Value) -> bool {
+    taken(params).iter().any(|id| s.mailbox.message(*id).is_some_and(|m| m.held == crate::cmd::graph_send::READABLE_COPY_HELD))
+}
+
 /// Whether `compose.sign` with `params` turns Sign off for the message being written that it names
 /// (`compose`, else the current one): it would be Digitally signed now, and `value` is false, or
 /// absent (the other way round).
@@ -3239,6 +3248,13 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
         "mail.react" => {
             let emoji = crate::cmd::react::canonical(st("emoji")).unwrap_or("an emoji");
             format!("send {emoji} as a reaction to the sender of {}", messages_text(s, &taken(params)))
+        }
+        // (It is the owner's yes for the account too, #1523: never asked as a plain Send Again.)
+        "mail.sendAgain" if agrees_to_readable_copies(s, params) => {
+            format!(
+                "send {} again, and let the server of its account keep a copy that it can read of this and of everything sent from the account after it",
+                messages_text(s, &taken(params))
+            )
         }
         "mail.setSendTime" => {
             let when = match params.get("at") {

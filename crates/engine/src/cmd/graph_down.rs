@@ -330,7 +330,7 @@ pub fn take_page(mb: &mut Mailbox, index: &mut ServerIndex, account: Id, page: &
                     // The copy of one kept here as sent that the owner deleted for good before it
                     // was listed: deleted there too, never brought back (#2211).
                     if !message.message_id.is_empty() && mb.take_sent_copy_unwanted(account, &message.message_id, down.clock.map(|c| c.now)) {
-                        let queued = mailcraft_model::Queued::DeleteMessage { account, id: there.server.id.clone(), kept: None };
+                        let queued = mailcraft_model::Queued::DeleteMessage { account, id: there.server.id.clone(), kept: None, draft: None };
                         if !mb.queued.contains(&queued) {
                             mb.queued.push(queued);
                         }
@@ -623,6 +623,11 @@ fn update(mb: &mut Mailbox, account: Id, id: Id, folder: Id, server_folder: &str
     if sent {
         m.draft = false;
         m.server_draft = None;
+        // (What went carries its own Message-ID, which may not be that of the draft here: #1523. Where the
+        // listing doesn't say it, it comes with the message.)
+        if flag_bit_alone {
+            m.message_id = there.message_id.clone();
+        }
     }
     // And the other way: one taken for sent because it was new to this mailbox in Sent Items (a
     // draft another program moved there, or in an account added fresh) is a draft again once the
@@ -637,10 +642,18 @@ fn update(mb: &mut Mailbox, account: Id, id: Id, folder: Id, server_folder: &str
     }
     if changed_there || sent || drafted {
         // Changed elsewhere only: the server's version, fetched afresh.
+        (m.unfetched, m.stale) = (true, true);
+        if let Some(sd) = m.server_draft.as_mut() {
+            sd.synced = None;
+        }
+    }
+    // (A JMAP server's marks alone say nothing of the rest, which stays as it is here until then.)
+    let says_more = !flag_bit_alone || super::jmap_down::more_than_marks(there);
+    if (changed_there || sent || drafted) && says_more {
         // (Its recipients and subject are the listing's now, and so is whether it left some out.
         // What else is here of it is the version downloaded before, kept until the new one comes,
         // and no word on what it is now: no rule goes by it meanwhile, [`Message::stale`], #566.)
-        (m.subject, m.to, m.cc, m.unfetched) = (there.subject.clone(), there.to.clone(), there.cc.clone(), true);
+        (m.subject, m.to, m.cc) = (there.subject.clone(), there.to.clone(), there.cc.clone());
         m.headers_cut = there.cut;
         // (And who it is from with what was listed of that, of a server that stores messages encrypted, or
         // neither: who is here may be from the header of the version before, #1520.)
@@ -651,11 +664,7 @@ fn update(mb: &mut Mailbox, account: Id, id: Id, folder: Id, server_folder: &str
         } else {
             m.from = there.from.clone();
         }
-        m.stale = true;
         m.attachments_on_server = there.has_attachments.unwrap_or(m.attachments_on_server);
-        if let Some(sd) = m.server_draft.as_mut() {
-            sd.synced = None;
-        }
     }
     // A delta never says a size (#300): the last one known, of the whole message when it was
     // fetched, stays; but not for a draft changed elsewhere, sent or a draft again, whose new

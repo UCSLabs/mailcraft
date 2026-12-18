@@ -15,7 +15,7 @@ use mailcraft_model::{
 };
 use serde_json::{Value, json};
 
-use super::encrypting::SEALED_DRAFT;
+use super::encrypting::{SEALED_DRAFT, SERVER_SEALED_DRAFT};
 use super::followup::FollowUpPlan;
 use super::zimbra_mail::SENDING_NOT_BUILT;
 use super::{bad, base64_decode, done, fail, needs_compose, needs_message, source};
@@ -208,6 +208,12 @@ pub fn saves_first(s: &Session, id: &str, params: &Value) -> Vec<u64> {
 /// and an agent's command that leaves it saves it to Drafts again first.
 pub fn draft_gone(s: &Session, c: &Compose) -> bool {
     c.draft.is_some_and(|d| s.mailbox.message(d).is_none())
+}
+
+/// The draft the message being written was last saved as, while that is a draft: one another program
+/// sent meanwhile is a message sent, never written over nor deleted from here (#1523).
+fn draft_still(s: &Session, c: &Compose) -> Option<Id> {
+    c.draft.filter(|d| s.mailbox.message(*d).is_some_and(|m| m.draft))
 }
 
 /// Whether the owner is asked before `c` is closed: changed since it was saved, its draft gone
@@ -1218,6 +1224,11 @@ fn edit_draft(s: &mut Session, v: &Value) -> CmdResult {
     // Kept Encrypted: what the owner wrote can't be read here until decrypting is built (part 6).
     if m.sealed_draft {
         return Err(fail(SEALED_DRAFT));
+    }
+    // Nor one its server has encrypted, saved on another computer (#1523): what is here is the encrypted
+    // message, and saved over, the draft itself would be lost.
+    if m.parts_sealed {
+        return Err(fail(SERVER_SEALED_DRAFT));
     }
     // Only its headers are here: written over, the server's whole draft would be lost.
     if m.unfetched {
@@ -2507,7 +2518,7 @@ pub(super) fn send_now(s: &mut Session) -> CmdResult {
     if !queued {
         s.mailbox.mark_answered(id);
     }
-    if let Some(d) = c.draft {
+    if let Some(d) = draft_still(s, &c) {
         // The draft became this message: one the server has goes from there by being sent, not
         // by being deleted.
         let _ = if as_draft { s.mailbox.forget_message(d) } else { s.mailbox.remove_message(d) };
@@ -2544,14 +2555,16 @@ fn save_draft(s: &mut Session, _: &Value) -> CmdResult {
     let c = s.compose.clone().ok_or_else(|| fail("no message is being written"))?;
     // Saved by the timer or put aside unasked for another message, a message that was no draft
     // before is one that Don't Save takes out of Drafts again (#286); saved on anybody's asking,
-    // it is a draft for good.
+    // it is a draft for good. (So is one made as another program sent the draft it was, #1523.)
+    let sent_elsewhere = c.draft.and_then(|d| s.mailbox.message(d)).is_some_and(|m| !m.draft);
     let autosaved = match s.saving {
-        crate::session::Saving::Background | crate::session::Saving::Unasked => c.draft.is_none() || c.autosaved,
+        crate::session::Saving::Background | crate::session::Saving::Unasked => c.draft.is_none() || sent_elsewhere || c.autosaved,
         crate::session::Saving::Asked => false,
     };
     // Whole, so that what the server had of it is worked out from its real content (R6.1); as it
     // is when that can't be read.
-    let old = c.draft.and_then(|d| s.loaded_message(d).ok().map(|m| Message::clone(&m)).or_else(|| s.mailbox.message(d).cloned()));
+    // (Not what is a draft no more: another program sent it, and what is written here is a new one, #1523.)
+    let old = draft_still(s, &c).and_then(|d| s.loaded_message(d).ok().map(|m| Message::clone(&m)).or_else(|| s.mailbox.message(d).cloned()));
     let mut m = build_as(s, &c, false, old.as_ref().map(|o| o.message_id.as_str()).filter(|id| !id.is_empty()))?;
     m.draft = true;
     // A draft is editable state, not the outgoing plain-text representation. Keep its pictures
@@ -2649,6 +2662,13 @@ fn save_draft(s: &mut Session, _: &Value) -> CmdResult {
         sd.clear_looked = false;
         m.server_draft = Some(sd);
     }
+    // A JMAP account whose server stores every message encrypted is given it encrypted (#1523), whole. (By a
+    // number no save of this draft had, in whichever account: an answer still on its way is never this one's.)
+    let given = old.as_ref().map_or(0, |o| super::jmap_drafts::given(s, o));
+    if !m.local_only && s.mailbox.account(m.account).is_some_and(|a| a.kind == AccountKind::Jmap && a.encrypted_bodies) {
+        let sd = m.server_draft.get_or_insert_default();
+        (sd.pending, sd.saves) = (true, sd.saves.max(given).saturating_add(1));
+    }
     // (The copy a server has goes by being deleted there, as when a draft is discarded: what is made
     // here is a new message with nothing of the server's. One that can't be deleted stays as it is,
     // beside the new one.)
@@ -2657,6 +2677,11 @@ fn save_draft(s: &mut Session, _: &Value) -> CmdResult {
         _ => false,
     };
     let earlier_copy = away_from_server.then_some(replaced);
+    // From another account now: the copy the first one's server has goes once this one is stored (#1523).
+    let left_behind = old
+        .as_ref()
+        .filter(|o| o.account != m.account && !away_from_server && s.mailbox.is_own_jmap_draft(o))
+        .and_then(|o| o.server.as_ref().filter(|server| !server.gone).map(|server| (o.account, server.id.clone(), server.folder.clone())));
     let id = match old.as_ref().map(|o| o.id) {
         Some(d) if !replaced && !away_from_server => {
             m.id = d;
@@ -2665,9 +2690,14 @@ fn save_draft(s: &mut Session, _: &Value) -> CmdResult {
         }
         _ => s.mailbox.add_message(m)?,
     };
+    super::jmap_drafts::saved(s, id, old.as_ref().map(|o| o.account), given);
+    if let Some((account, there, mailbox)) = left_behind {
+        super::jmap_drafts::delete_there(&mut s.mailbox, account, there, mailcraft_model::DraftCopy { mailbox, after: Some(id) });
+    }
     let now = u64::try_from(s.now()).unwrap_or_default();
     let tag = s.mailbox.draft_tag();
-    if let Ok(m) = s.mailbox.message_mut(id)
+    if graph
+        && let Ok(m) = s.mailbox.message_mut(id)
         && let Some(sd) = m.server_draft.as_mut().filter(|sd| sd.marker.is_empty())
     {
         sd.marker = super::graph_drafts::marker(&tag, id, now);
@@ -2694,8 +2724,7 @@ fn close(s: &mut Session, v: &Value) -> CmdResult {
     // But what only the background saves put in Drafts goes with Don't Save (#286), as Discard
     // takes a draft away (a Microsoft account's from its server too).
     if p::bool(v, "discard") == Some(true)
-        && let Some(d) = closed.filter(|c| c.autosaved).and_then(|c| c.draft)
-        && s.mailbox.message(d).is_some()
+        && let Some(d) = closed.filter(|c| c.autosaved).and_then(|c| draft_still(s, &c))
     {
         match s.mailbox.remove_message(d) {
             // (Closing is no step to undo, but the mailbox changed and is saved.)
@@ -2714,9 +2743,13 @@ fn pop_out(s: &mut Session, _: &Value) -> CmdResult {
 }
 
 fn discard(s: &mut Session, _: &Value) -> CmdResult {
-    let draft = s.compose.take().and_then(|c| c.draft);
+    let written = s.compose.take();
     // Already gone is fine. (One a JMAP account's server has goes there too, with the next run.)
-    let deleted = draft.is_some_and(|d| s.mailbox.remove_message(d).is_ok() || s.mailbox.message(d).is_none());
+    let still = written.as_ref().and_then(|c| draft_still(s, c));
+    let deleted = match still {
+        Some(d) => s.mailbox.remove_message(d).is_ok() || s.mailbox.message(d).is_none(),
+        None => written.is_some_and(|c| draft_gone(s, &c)),
+    };
     Ok(json!({"draftDeleted": deleted}))
 }
 

@@ -30,7 +30,7 @@ const SMIME_OWNER: &[u8] = include_bytes!("../../../crates/smime/testdata/owner.
 const SMIME_KIT: &[u8] = include_bytes!("../../../crates/smime/testdata/kit.enc.der");
 const FAKE_SIGNATURE: &str = "-----BEGIN PGP SIGNATURE-----\n\niQEzBAABCAAdFiEE\n=abcd\n-----END PGP SIGNATURE-----\n";
 
-fn secret(user_id: &str, seed: u64) -> SignedSecretKey {
+pub(crate) fn secret(user_id: &str, seed: u64) -> SignedSecretKey {
     let mut params = SecretKeyParamsBuilder::default();
     params.version(KeyVersion::V4).key_type(KeyType::Ed25519Legacy).can_certify(true).can_sign(true).primary_user_id(user_id.into());
     let mut sub = SubkeyParamsBuilder::default();
@@ -39,7 +39,7 @@ fn secret(user_id: &str, seed: u64) -> SignedSecretKey {
     params.build().unwrap().generate(StdRng::seed_from_u64(seed)).unwrap()
 }
 
-fn public(secret: &SignedSecretKey) -> Vec<u8> {
+pub(crate) fn public(secret: &SignedSecretKey) -> Vec<u8> {
     SignedPublicKey::from(secret.clone()).to_bytes().unwrap()
 }
 
@@ -85,7 +85,7 @@ fn read(sent: &Message, secret: &SignedSecretKey) -> Option<Vec<u8>> {
     read_bytes(sent.original_bytes()?, secret)
 }
 
-fn read_bytes(body: &[u8], secret: &SignedSecretKey) -> Option<Vec<u8>> {
+pub(crate) fn read_bytes(body: &[u8], secret: &SignedSecretKey) -> Option<Vec<u8>> {
     let text = String::from_utf8_lossy(body);
     let start = text.find("-----BEGIN PGP MESSAGE-----")?;
     let end = text.find("-----END PGP MESSAGE-----")? + "-----END PGP MESSAGE-----".len();
@@ -447,10 +447,40 @@ fn encrypting_again_makes_it_again_from_the_message_as_it_is() {
 #[test]
 fn the_owners_own_key_found_before_is_checked_again_when_used() {
     use crate::encrypting::still_usable;
-    assert!(still_usable(SignatureFormat::Smime, SMIME_OWNER, SMIME_NOW));
-    assert!(!still_usable(SignatureFormat::Smime, SMIME_OWNER, NOW), "expired in 2060");
-    assert!(still_usable(SignatureFormat::OpenPgp, &public(&secret("Ada <ada@mail.example>", 7)), NOW));
-    assert!(!still_usable(SignatureFormat::OpenPgp, b"junk", NOW));
+    assert!(still_usable(SignatureFormat::Smime, SMIME_OWNER, SMIME_NOW, SMIME_NOW));
+    assert!(!still_usable(SignatureFormat::Smime, SMIME_OWNER, SMIME_NOW, NOW), "expired in 2060");
+    assert!(still_usable(SignatureFormat::OpenPgp, &public(&secret("Ada <ada@mail.example>", 7)), NOW, NOW));
+    assert!(!still_usable(SignatureFormat::OpenPgp, b"junk", NOW, NOW));
+}
+
+/// #1523: a key kept from an earlier look is looked for again when what is encrypted now would go to another of
+/// its keys than then, whose secret half that look knew nothing of: here a subkey valid only later, as it is
+/// the primary key once a subkey has expired.
+#[test]
+fn a_key_found_before_is_looked_for_again_once_another_of_its_keys_would_be_used() {
+    use mailcraft_engine::cmd::encrypting::Sealer;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    const LATER: u32 = 3_500_000_000;
+    static LOOKS: AtomicUsize = AtomicUsize::new(0);
+    fn once(_: SignatureFormat, _: &str, _: Option<&str>, _: i64) -> Result<Vec<u8>, String> {
+        if LOOKS.fetch_add(1, Ordering::SeqCst) > 0 {
+            return Err("its secret half isn't here".into());
+        }
+        let mut params = SecretKeyParamsBuilder::default();
+        let primary = KeyType::Rsa(2048);
+        params.key_type(primary).can_certify(true).can_sign(true).can_encrypt(EncryptionCaps::All).primary_user_id("Ada <ada@mail.example>".into());
+        let mut sub = SubkeyParamsBuilder::default();
+        let kind = KeyType::ECDH(ECCCurve::Curve25519Legacy);
+        sub.key_type(kind).can_sign(false).can_encrypt(EncryptionCaps::All).created_at(pgp::types::Timestamp::from_secs(LATER));
+        params.subkeys(vec![sub.build().unwrap()]);
+        Ok(public(&params.build().unwrap().generate(StdRng::seed_from_u64(91)).unwrap()))
+    }
+    let sealer = crate::encrypting::DraftSealer::looking_with(once);
+    let seal = |now: i64| sealer.seal(SignatureFormat::OpenPgp, "ada@mail.example", b"Content-Type: text/plain\r\n\r\nx\r\n", now);
+    let before = i64::from(LATER) - 10;
+    assert!(seal(before).is_ok() && seal(before + 1).is_ok());
+    assert_eq!(LOOKS.load(Ordering::SeqCst), 1, "kept");
+    assert_eq!(seal(i64::from(LATER) + 10), Err("its secret half isn't here".to_string()));
 }
 
 /// #2222 (CodeRabbit on #1116): a look for the owner's own key that found none is kept a while, so
@@ -468,4 +498,18 @@ fn a_draft_save_doesnt_look_again_for_an_own_key_not_found() {
         assert_eq!(sealer.seal(SignatureFormat::OpenPgp, "ada@example.org", b"x", NOW), Err("none found".to_string()));
     }
     assert_eq!(LOOKS.load(std::sync::atomic::Ordering::SeqCst), 1);
+}
+
+/// #1523: the only copy a server keeps is encrypted to a key that can be read here, or not at all, and
+/// what is wrong is said.
+#[test]
+fn the_copy_a_server_keeps_is_never_encrypted_to_a_key_whose_secret_is_elsewhere() {
+    use pgp::types::KeyDetails;
+    let ada = secret("Ada <ada@mail.example>", 7);
+    let export = public(&ada);
+    let subkey = format!("{:X}", ada.secret_subkeys[0].key.fingerprint());
+    let key = |absent: &[String], address: &str| crate::encrypting::copy_key_in(&export, absent, address, None, NOW);
+    assert!(key(&[], "ada@mail.example").is_ok());
+    assert!(key(&[subkey], "ada@mail.example").unwrap_err().contains("isn't on this computer"));
+    assert!(key(&[], "kit@mail.example").unwrap_err().starts_with("no OpenPGP key of your own"));
 }

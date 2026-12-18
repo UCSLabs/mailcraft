@@ -271,3 +271,19 @@ fn a_list_that_cant_be_used_is_the_capabilitys_own() {
     odd.extend([Value::Null, Value::from(7), Value::from("p".repeat(MAX_PROPERTY_LEN + 1))]);
     assert_eq!(encrypted(serde_json::json!({"emailProperties": odd})).encrypted_bodies().unwrap().email_properties, own);
 }
+
+#[test]
+fn whether_it_takes_an_encrypted_copy_and_a_message_beside_it_is_what_its_lists_say() {
+    let takes = |value: Value| {
+        let session = encrypted(value);
+        let server = session.encrypted_bodies().unwrap();
+        (server.import_takes_header(), server.submission_takes_plaintext())
+    };
+    let json = |text: &str| serde_json::from_str::<Value>(text).unwrap();
+    assert_eq!(takes(json(r#"{"emailImportArguments": ["x", "header"], "emailSubmissionArguments": ["plaintextBlobId"]}"#)), (true, true));
+    assert_eq!(takes(json(r#"{"emailImportArguments": ["header"]}"#)), (true, false));
+    assert_eq!(takes(json(r#"{"emailSubmissionArguments": ["plaintextBlobId"]}"#)), (false, true));
+    for neither in ["null", "{}", "[]", r#"{"emailImportArguments": "header", "emailSubmissionArguments": {"plaintextBlobId": 1}}"#] {
+        assert_eq!(takes(json(neither)), (false, false), "{neither}");
+    }
+}
