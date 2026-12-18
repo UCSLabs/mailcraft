@@ -227,7 +227,7 @@ impl Desk {
             changes,
             members,
         };
-        let listing = Some(DavListing { calendars: vec![book], complete: true, capped: false });
+        let listing = Some(DavListing { calendars: vec![book], task_lists: Vec::new(), complete: true, capped: false });
         self.take_in(DavDownload { listing, collections: vec![read], ..Default::default() });
     }
 
@@ -681,7 +681,10 @@ fn a_read_only_address_book_refuses_before_anything_waits() {
     let mut d = desk("read-only");
     let book = DavCalendar { href: BOOK.into(), name: "People".into(), read_only: true, ..Default::default() };
     d.set("title", "Analyst");
-    d.take_in(DavDownload { listing: Some(DavListing { calendars: vec![book], complete: true, capped: false }), ..Default::default() });
+    d.take_in(DavDownload {
+        listing: Some(DavListing { calendars: vec![book], task_lists: Vec::new(), complete: true, capped: false }),
+        ..Default::default()
+    });
     // What waited is held, not sent.
     assert!(d.ask().writes.is_empty());
     assert_eq!(d.s.mailbox.contact_changes.len(), 1);
@@ -695,7 +698,10 @@ fn a_contact_moved_between_address_books_keeps_its_card_and_goes_last() {
     let mut d = desk("move");
     let other = format!("{HOME}team/");
     let books = [BOOK.to_string(), other.clone()].map(|href| DavCalendar { href, name: "B".into(), ..Default::default() });
-    d.take_in(DavDownload { listing: Some(DavListing { calendars: books.into(), complete: true, capped: false }), ..Default::default() });
+    d.take_in(DavDownload {
+        listing: Some(DavListing { calendars: books.into(), task_lists: Vec::new(), complete: true, capped: false }),
+        ..Default::default()
+    });
     let to = d.s.mailbox.contact_folders.iter().find(|f| f.remote == other).unwrap().id;
     let id = d.ada();
     d.s.run("people.moveToFolder", &json!({"ids": [id], "folder": to})).unwrap();
@@ -719,7 +725,10 @@ fn a_contact_moved_between_address_books_keeps_its_card_and_goes_last() {
 fn a_job_sends_so_many_and_an_address_book_of_4_0_gets_4_0() {
     let mut d = desk("caps");
     let book = DavCalendar { href: BOOK.into(), name: "People".into(), components: vec!["4.0".into()], ..Default::default() };
-    d.take_in(DavDownload { listing: Some(DavListing { calendars: vec![book], complete: true, capped: false }), ..Default::default() });
+    d.take_in(DavDownload {
+        listing: Some(DavListing { calendars: vec![book], task_lists: Vec::new(), complete: true, capped: false }),
+        ..Default::default()
+    });
     for _ in 0..mailcraft_model::dav_down::MAX_WRITES + 5 {
         d.make();
     }
@@ -1118,7 +1127,10 @@ fn two_books(d: &mut Desk, versions: &[&str]) -> Id {
         DavCalendar { href: BOOK.into(), name: "B".into(), ..Default::default() },
         DavCalendar { href: other.clone(), name: "B".into(), components, ..Default::default() },
     ];
-    d.take_in(DavDownload { listing: Some(DavListing { calendars: books, complete: true, capped: false }), ..Default::default() });
+    d.take_in(DavDownload {
+        listing: Some(DavListing { calendars: books, task_lists: Vec::new(), complete: true, capped: false }),
+        ..Default::default()
+    });
     d.s.mailbox.contact_folders.iter().find(|f| f.remote == other).unwrap().id
 }
 

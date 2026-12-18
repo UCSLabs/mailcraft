@@ -222,7 +222,7 @@ pub(super) fn request(s: &mut Session, v: &Value) -> CmdResult {
         v.get("relist").and_then(Value::as_bool).unwrap_or(false) || states.is_empty() || now.saturating_sub(listed) >= RELIST_AFTER || listed > now;
     let mut collections: Vec<DavAskCollection> = states
         .iter()
-        .map(|c| DavAskCollection { href: c.href.clone(), sync_token: c.sync_token.clone(), ctag: c.ctag.clone(), known: Vec::new() })
+        .map(|c| DavAskCollection { href: c.href.clone(), sync_token: c.sync_token.clone(), ctag: c.ctag.clone(), known: Vec::new(), is_task: false })
         .collect();
     // (Each in its turn is the first: one that uses up what a run brings, every time, keeps none
     // of the others waiting for good.)

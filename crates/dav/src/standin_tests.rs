@@ -47,7 +47,8 @@ fn discovery_walk_finds_the_collections() {
     assert_eq!(c.calendars[1].read_only, Some(true));
     assert_eq!(c.calendars[0].color, Some([0x33, 0x66, 0xcc]));
     assert!(c.calendars[0].supports_sync() && c.calendars[0].ctag.is_some());
-    assert_eq!(c.passed_over, 3, "the home itself, the task list and personal.ics");
+    assert_eq!(c.task_lists.len(), 1);
+    assert_eq!(c.passed_over, 2, "the home itself and personal.ics");
     let r = run(&s, e.propfind_collections(&card_home).unwrap());
     let c = Collections::from_listing(Multistatus::parse(r.body(), s.origin(), &card_home).unwrap());
     assert_eq!(c.address_books.len(), 1);

@@ -351,6 +351,7 @@ const SAFE: &[&str] = &[
     "view.goToDate",
     "view.taskFilter",
     "view.taskAccount",
+    "view.taskList",
     "view.peopleAccount",
     "view.peopleFolder",
     // (People shows the address list; nothing is looked up for an agent: only what the owner types

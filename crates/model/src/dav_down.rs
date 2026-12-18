@@ -56,6 +56,8 @@ pub struct DavAskCollection {
     /// ETag is not fetched again. (One the server gave no ETag for is left out once a day, so that
     /// a read fetches it again: nothing else would show that it changed.)
     pub known: Vec<DavKnown>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub is_task: bool,
 }
 
 /// A resource that is in the mailbox already.
@@ -229,6 +231,9 @@ pub struct DavCalendar {
 #[serde(default, rename_all = "camelCase")]
 pub struct DavListing {
     pub calendars: Vec<DavCalendar>,
+    /// Task-only calendars (`VTODO`) found in the calendar homes.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub task_lists: Vec<DavCalendar>,
     /// Every home was listed to its end. Only then does a calendar that isn't listed go.
     pub complete: bool,
     /// More collections came than are kept.

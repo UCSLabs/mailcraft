@@ -167,9 +167,11 @@ pub fn sorted_with(s: &Session, filter: TaskFilter, account: AccountChoice, all:
         .filter_map(|id| s.mailbox.task(id))
         .map(|t| (key(t.is_complete(), t.completed, t.due, t.importance, t.id), Item::Task(t.id)))
         .collect();
-    rows.extend(
-        all.iter().filter(|f| f.passes(filter, today)).map(|f| (key(f.complete, f.completed, f.due, f.importance, f.id), Item::Message(f.id))),
-    );
+    if tasks::active_task_list(s, account).is_none() {
+        rows.extend(
+            all.iter().filter(|f| f.passes(filter, today)).map(|f| (key(f.complete, f.completed, f.due, f.importance, f.id), Item::Message(f.id))),
+        );
+    }
     rows.sort_by_key(|(key, _)| *key);
     rows.into_iter().map(|(_, item)| item).collect()
 }

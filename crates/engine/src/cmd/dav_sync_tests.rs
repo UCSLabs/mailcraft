@@ -43,6 +43,7 @@ pub(super) fn listing() -> DavListing {
         calendars: vec![mailcraft_model::DavCalendar { href: COLLECTION.into(), name: "Work".into(), read_only: false, ..Default::default() }],
         complete: true,
         capped: false,
+        ..Default::default()
     }
 }
 
@@ -669,7 +670,7 @@ fn i1_a_listing_longer_than_is_taken_in_removes_no_calendar() {
     apply(&mut s, id, Some(first), vec![]);
     assert!(s.mailbox.calendars.iter().any(|c| c.origin.account == id));
     // The server lists more than are taken in, the held one last, and says it is complete.
-    let mut long = DavListing { complete: true, capped: false, calendars: Vec::new() };
+    let mut long = DavListing { complete: true, capped: false, calendars: Vec::new(), ..Default::default() };
     for n in 0..mailcraft_model::DavServer::MAX_COLLECTIONS {
         long.calendars.push(mailcraft_model::DavCalendar { href: format!("https://dav.example.org/cal/ada/c{n:03}/"), ..Default::default() });
     }
@@ -761,7 +762,7 @@ fn i3_the_events_are_looked_at_once_for_a_whole_store_however_many_documents_are
 fn r_a_resource_that_gives_no_event_is_named_in_what_is_asked_so_that_it_is_not_fetched_again() {
     let (mut s, id) = session();
     let todo = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VTODO\r\nUID:t\r\nSUMMARY:Task\r\nEND:VTODO\r\nEND:VCALENDAR\r\n";
-    apply(&mut s, id, Some(listing()), vec![read(vec![change("t.ics", "\"7\"", todo), change("x.ics", "\"8\"", "not a calendar")], true, false, "")]);
+    apply(&mut s, id, Some(listing()), vec![read(vec![change("t.ics", "\"7\"", todo), change("x.ics", "\"8\"", "not a calendar")], true, true, "")]);
     let ask = s.run("sync.davRequest", &json!({})).unwrap();
     let known = &ask["ask"]["collections"][0]["known"];
     for name in ["t.ics", "x.ics"] {
@@ -1045,4 +1046,535 @@ fn events_of_the_accounts_other_server_take_no_room() {
     s.mailbox.add_event(event).unwrap();
     let said = apply(&mut s, id, Some(listing()), vec![read(vec![change("a.ics", "\"1\"", &self::event("a", 2, "A"))], true, true, "")]);
     assert_eq!((said["added"].clone(), said["problem"].clone()), (json!(1), json!("none")), "{said}");
+}
+
+fn vtodo_ics(uid: &str, title: &str) -> String {
+    format!("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VTODO\r\nUID:{uid}\r\nSUMMARY:{title}\r\nSTATUS:NEEDS-ACTION\r\nEND:VTODO\r\nEND:VCALENDAR\r\n")
+}
+
+#[test]
+fn caldav_vtodo_task_lists_sync_down_read_only() {
+    const TASKS: &str = "https://dav.example.org/cal/ada/tasks/";
+    let (mut s, id) = session();
+
+    // 1. Listing with task_lists only: must not create a phantom Calendar.
+    let listing = DavListing {
+        task_lists: vec![mailcraft_model::DavCalendar {
+            href: TASKS.into(),
+            name: "To Do".into(),
+            read_only: false,
+            components: vec!["VTODO".into()],
+            ..Default::default()
+        }],
+        complete: true,
+        ..Default::default()
+    };
+    let task_read = DavRead {
+        href: TASKS.into(),
+        state: DavReadState::Read,
+        complete: true,
+        sync_token: "t-1".into(),
+        ctag: "ct-1".into(),
+        changes: vec![DavChange { href: format!("{TASKS}t1.ics"), etag: "\"e1\"".into(), raw: Some(vtodo_ics("t1", "Server Task")), gone: false }],
+        members: Some(vec![format!("{TASKS}t1.ics")]),
+    };
+    let res = apply(&mut s, id, Some(listing), vec![task_read]);
+    assert_eq!(res["added"], 1);
+    assert!(!s.mailbox.calendars.iter().any(|c| c.origin.account == id && c.origin.id == TASKS), "no phantom calendar for VTODO-only collection");
+    let col = s.mailbox.account(id).unwrap().dav.as_ref().unwrap().collections.iter().find(|c| c.href == TASKS).unwrap();
+    assert_eq!(col.components, vec!["VTODO"]);
+    assert!(col.tasks_synced);
+
+    let t1_id = s.mailbox.tasks.values().find(|t| t.title == "Server Task").unwrap().id;
+    assert_eq!(s.mailbox.tasks[&t1_id].list, TASKS);
+    assert_eq!(s.mailbox.tasks[&t1_id].origin.id, format!("{TASKS}t1.ics"));
+    assert_eq!(s.mailbox.tasks[&t1_id].origin.change_key, "\"e1\"");
+
+    // 2. davRequest includes the VTODO collection with isTask and its known tasks.
+    let ask = s.run("sync.davRequest", &json!({"account": id})).unwrap();
+    let cols = ask["ask"]["collections"].as_array().unwrap();
+    assert_eq!(cols.len(), 1);
+    assert_eq!(cols[0]["href"], TASKS);
+    assert_eq!(cols[0]["isTask"], true);
+    assert_eq!(cols[0]["known"], json!([{"href": format!("{TASKS}t1.ics"), "etag": "\"e1\""}]));
+
+    // 3. Server updates t1.
+    let update_read = DavRead {
+        href: TASKS.into(),
+        state: DavReadState::Read,
+        complete: true,
+        sync_token: "t-2".into(),
+        ctag: "ct-2".into(),
+        changes: vec![DavChange { href: format!("{TASKS}t1.ics"), etag: "\"e2\"".into(), raw: Some(vtodo_ics("t1", "Updated Task")), gone: false }],
+        members: None,
+    };
+    let res = apply(&mut s, id, None, vec![update_read]);
+    assert_eq!(res["updated"], 1);
+    assert_eq!(s.mailbox.task(t1_id).unwrap().title, "Updated Task");
+
+    // 4. Server removes t1 via change.gone.
+    let gone_read = DavRead {
+        href: TASKS.into(),
+        state: DavReadState::Read,
+        complete: true,
+        sync_token: "t-3".into(),
+        ctag: "ct-3".into(),
+        changes: vec![DavChange { href: format!("{TASKS}t1.ics"), gone: true, ..Default::default() }],
+        members: None,
+    };
+    let res = apply(&mut s, id, None, vec![gone_read]);
+    assert_eq!(res["removed"], 1);
+    assert!(s.mailbox.task(t1_id).is_none());
+}
+
+#[test]
+fn caldav_mixed_calendar_and_dav_seen_bare_with_tasks_synced() {
+    const MIXED: &str = "https://dav.example.org/cal/ada/mixed/";
+    let (mut s, id) = session();
+
+    let listing = DavListing {
+        calendars: vec![mailcraft_model::DavCalendar {
+            href: MIXED.into(),
+            name: "Mixed".into(),
+            components: vec!["VEVENT".into(), "VTODO".into()],
+            ..Default::default()
+        }],
+        complete: true,
+        ..Default::default()
+    };
+    apply(&mut s, id, Some(listing), vec![]);
+
+    // Simulate a legacy state where the mixed calendar had a sync_token and a `bare` entry in dav_seen
+    // for a VTODO resource, while `tasks_synced` is still false.
+    {
+        let col = s.mailbox.account_mut(id).unwrap().dav.as_mut().unwrap().collections.iter_mut().find(|c| c.href == MIXED).unwrap();
+        col.sync_token = "old-tok".into();
+        col.ctag = "old-ctag".into();
+        col.tasks_synced = false;
+    }
+    let now = s.now();
+    s.dav_seen
+        .entry(id)
+        .or_default()
+        .insert(format!("{MIXED}todo1.ics"), crate::cmd::dav_sync::Seen { collection: MIXED.into(), etag: "\"e-bare\"".into(), at: now, bare: true });
+
+    let ask = s.run("sync.davRequest", &json!({"account": id})).unwrap();
+    let col_ask = &ask["ask"]["collections"][0];
+    assert_eq!(col_ask["syncToken"], "");
+    assert_eq!(col_ask["ctag"], "");
+    assert_ne!(col_ask["isTask"], true);
+    assert!(col_ask["known"].as_array().unwrap().is_empty(), "bare entries are excluded when needs_task_init is true");
+
+    // Complete read ingests the VTODO and marks tasks_synced = true.
+    let read = DavRead {
+        href: MIXED.into(),
+        state: DavReadState::Read,
+        complete: true,
+        sync_token: "tok-2".into(),
+        ctag: "ct-2".into(),
+        changes: vec![DavChange {
+            href: format!("{MIXED}todo1.ics"),
+            etag: "\"e-bare\"".into(),
+            raw: Some(vtodo_ics("u1", "Mixed Todo")),
+            gone: false,
+        }],
+        members: Some(vec![format!("{MIXED}todo1.ics")]),
+    };
+    let res = apply(&mut s, id, None, vec![read]);
+    assert_eq!(res["added"], 1);
+    let col = s.mailbox.account(id).unwrap().dav.as_ref().unwrap().collections.iter().find(|c| c.href == MIXED).unwrap();
+    assert!(col.tasks_synced);
+    assert_eq!(col.sync_token, "tok-2");
+
+    // Subsequent davRequest preserves sync_token and ctag.
+    let ask2 = s.run("sync.davRequest", &json!({"account": id})).unwrap();
+    assert_eq!(ask2["ask"]["collections"][0]["syncToken"], "tok-2");
+    assert_eq!(ask2["ask"]["collections"][0]["ctag"], "ct-2");
+
+    // Turning DAV off forgets synced tasks for this collection.
+    s.run("account.davOff", &json!({"id": id})).unwrap();
+    assert!(s.mailbox.tasks.values().all(|t| t.origin.account != id));
+}
+
+#[test]
+fn view_task_account_and_task_list_filter_dav_tasks() {
+    const LIST_A: &str = "https://dav.example.org/cal/ada/list-a/";
+    const LIST_B: &str = "https://dav.example.org/cal/ada/list-b/";
+    let (mut s, id) = session();
+
+    let listing = DavListing {
+        task_lists: vec![
+            mailcraft_model::DavCalendar { href: LIST_A.into(), name: "List A".into(), components: vec!["VTODO".into()], ..Default::default() },
+            mailcraft_model::DavCalendar { href: LIST_B.into(), name: "List B".into(), components: vec!["VTODO".into()], ..Default::default() },
+        ],
+        complete: true,
+        ..Default::default()
+    };
+    let reads = vec![
+        DavRead {
+            href: LIST_A.into(),
+            state: DavReadState::Read,
+            complete: true,
+            sync_token: "ta-1".into(),
+            ctag: "ca-1".into(),
+            changes: vec![DavChange { href: format!("{LIST_A}a1.ics"), etag: "\"ea1\"".into(), raw: Some(vtodo_ics("a1", "Task A")), gone: false }],
+            members: Some(vec![format!("{LIST_A}a1.ics")]),
+        },
+        DavRead {
+            href: LIST_B.into(),
+            state: DavReadState::Read,
+            complete: true,
+            sync_token: "tb-1".into(),
+            ctag: "cb-1".into(),
+            changes: vec![DavChange { href: format!("{LIST_B}b1.ics"), etag: "\"eb1\"".into(), raw: Some(vtodo_ics("b1", "Task B")), gone: false }],
+            members: Some(vec![format!("{LIST_B}b1.ics")]),
+        },
+    ];
+    apply(&mut s, id, Some(listing), reads);
+
+    assert_eq!(crate::cmd::tasks_remote::visible_task_accounts(&s.mailbox, true), vec![id]);
+    assert!(crate::cmd::tasks_remote::visible_task_accounts(&s.mailbox, false).is_empty());
+
+    // view.taskAccount accepts a DAV account with VTODO collections.
+    s.run("view.taskAccount", &json!({"value": id})).unwrap();
+    assert_eq!(s.view.task_account, mailcraft_model::AccountChoice::Account(id));
+    assert_eq!(s.view.task_list, None);
+
+    let all_tasks = s.run("tasks.list", &json!({})).unwrap();
+    assert_eq!(all_tasks["tasks"].as_array().unwrap().len(), 2);
+
+    // Filter by LIST_B via view.taskList.
+    s.run("view.taskList", &json!({"value": LIST_B})).unwrap();
+    assert_eq!(s.view.task_list.as_deref(), Some(LIST_B));
+    assert_eq!(s.view.task_account, mailcraft_model::AccountChoice::Account(id));
+
+    let list_b_tasks = s.run("tasks.list", &json!({})).unwrap();
+    let titles_b: Vec<&str> = list_b_tasks["tasks"].as_array().unwrap().iter().map(|t| t["title"].as_str().unwrap()).collect();
+    assert_eq!(titles_b, vec!["Task B"]);
+
+    // tasks.new under a read-only DAV account does not put a local task on the DAV account.
+    assert_eq!(crate::cmd::tasks::new_task_place(&s), None);
+
+    // Unknown list href is rejected.
+    assert!(s.run("view.taskList", &json!({"value": "https://dav.example.org/cal/ada/missing/"})).is_err());
+
+    // view.taskList with null clears the list filter so both lists show again.
+    s.run("view.taskList", &json!({"value": null})).unwrap();
+    assert_eq!(s.view.task_list, None);
+    let all_after = s.run("tasks.list", &json!({})).unwrap();
+    assert_eq!(all_after["tasks"].as_array().unwrap().len(), 2);
+
+    // view.taskAccount resets task_list to None.
+    s.run("view.taskList", &json!({"value": LIST_A})).unwrap();
+    assert_eq!(s.view.task_list.as_deref(), Some(LIST_A));
+    s.run("view.taskAccount", &json!({"value": id})).unwrap();
+    assert_eq!(s.view.task_list, None);
+}
+
+#[test]
+fn view_task_account_here_filters_to_local_tasks_with_only_dav_vtodo() {
+    const LIST_A: &str = "https://dav.example.org/cal/ada/list-a/";
+    let (mut s, id) = session();
+
+    let listing = DavListing {
+        task_lists: vec![mailcraft_model::DavCalendar {
+            href: LIST_A.into(),
+            name: "List A".into(),
+            components: vec!["VTODO".into()],
+            ..Default::default()
+        }],
+        complete: true,
+        ..Default::default()
+    };
+    let reads = vec![DavRead {
+        href: LIST_A.into(),
+        state: DavReadState::Read,
+        complete: true,
+        sync_token: "ta-1".into(),
+        ctag: "ca-1".into(),
+        changes: vec![DavChange { href: format!("{LIST_A}a1.ics"), etag: "\"ea1\"".into(), raw: Some(vtodo_ics("a1", "DAV Task")), gone: false }],
+        members: Some(vec![format!("{LIST_A}a1.ics")]),
+    }];
+    apply(&mut s, id, Some(listing), reads);
+
+    // Create a local task (account 0).
+    s.run("tasks.new", &json!({"title": "Local Task", "account": 0})).unwrap();
+
+    // Selecting "here" with only a DAV VTODO account present must show only local tasks.
+    s.run("view.taskAccount", &json!({"value": "here"})).unwrap();
+    assert_eq!(crate::cmd::tasks::shown_account(&s), mailcraft_model::AccountChoice::Here);
+    let listed = s.run("tasks.list", &json!({})).unwrap();
+    let titles: Vec<&str> = listed["tasks"].as_array().unwrap().iter().map(|t| t["title"].as_str().unwrap()).collect();
+    assert_eq!(titles, vec!["Local Task"]);
+}
+
+#[test]
+fn dav_account_off_and_set_preserve_other_accounts_task_list_with_same_href() {
+    const SHARED_LIST: &str = "https://dav.example.org/cal/shared/tasks/";
+    let (mut s, id1) = session();
+    let id2 = s
+        .run("account.add", &json!({"email": "bob@example.org", "incoming": {"host": "imap.example.org"}, "outgoing": {"host": "smtp.example.org"}}))
+        .unwrap()["id"]
+        .as_u64()
+        .unwrap();
+    s.run("account.davSet", &json!({"id": id2, "calendarHomes": ["https://dav.example.org/cal/shared/"]})).unwrap();
+
+    for acc in [id1, id2] {
+        let listing = DavListing {
+            task_lists: vec![mailcraft_model::DavCalendar {
+                href: SHARED_LIST.into(),
+                name: "Shared".into(),
+                components: vec!["VTODO".into()],
+                ..Default::default()
+            }],
+            complete: true,
+            ..Default::default()
+        };
+        let email = s.mailbox.account(acc).unwrap().email.clone();
+        let download = DavDownload {
+            account: acc,
+            email,
+            server: server_of(&s, acc),
+            generation: s.dav_generation.get(&acc).copied().unwrap_or(0),
+            listing: Some(listing),
+            ..Default::default()
+        };
+        s.run("sync.applyDav", &json!({"result": download})).unwrap();
+    }
+
+    s.run("view.taskList", &json!({"value": SHARED_LIST, "account": id2})).unwrap();
+    assert_eq!(s.view.task_list.as_deref(), Some(SHARED_LIST));
+    assert_eq!(s.view.task_list_account, Some(id2));
+
+    // Changing id1's DAV server or turning DAV off for id1 must not clear id2's task_list.
+    s.run("account.davSet", &json!({"id": id1, "calendarHomes": ["https://other.example.org/cal/ada/"]})).unwrap();
+    assert_eq!(s.view.task_list.as_deref(), Some(SHARED_LIST));
+    assert_eq!(s.view.task_list_account, Some(id2));
+
+    s.run("account.davOff", &json!({"id": id1})).unwrap();
+    assert_eq!(s.view.task_list.as_deref(), Some(SHARED_LIST));
+    assert_eq!(s.view.task_list_account, Some(id2));
+
+    // Turning DAV off for id2 itself clears both task_list and task_list_account.
+    s.run("account.davOff", &json!({"id": id2})).unwrap();
+    assert_eq!(s.view.task_list, None);
+    assert_eq!(s.view.task_list_account, None);
+}
+
+#[test]
+fn todo_list_ignores_stale_task_list_for_flagged_messages() {
+    let (mut s, id) = session();
+    let folder_id = s.mailbox.folders.iter().find(|f| f.account == id).unwrap().id;
+    let mid = s
+        .mailbox
+        .add_message(mailcraft_model::Message {
+            account: id,
+            folder: folder_id,
+            subject: "Flagged".into(),
+            flag: mailcraft_model::FlagStatus::Flagged,
+            ..Default::default()
+        })
+        .unwrap();
+    s.view.task_list = Some("https://dav.example.org/cal/ada/missing-list/".into());
+    let items = crate::cmd::todo::sorted(&s, crate::TaskFilter::All);
+    assert!(items.contains(&crate::cmd::todo::Item::Message(mid)));
+}
+
+#[test]
+fn tasks_remote_excludes_dav_from_delete_known_and_same_todo() {
+    const TASKS: &str = "https://dav.example.org/cal/ada/tasks/";
+    let (mut s, id) = session();
+    s.mailbox.account_mut(id).unwrap().oauth =
+        Some(mailcraft_model::OAuth { provider: mailcraft_model::OAuthProvider::Microsoft, ..Default::default() });
+    let list = DavListing {
+        task_lists: vec![mailcraft_model::DavCalendar {
+            href: TASKS.into(),
+            name: "Tasks".into(),
+            components: vec!["VTODO".into()],
+            ..Default::default()
+        }],
+        complete: true,
+        ..Default::default()
+    };
+    apply(&mut s, id, Some(list), vec![]);
+
+    let dav_clean_id = s.mailbox.add_task(mailcraft_model::Task {
+        title: "Clean DAV".into(),
+        origin: mailcraft_model::Origin { account: id, id: format!("{TASKS}clean.ics"), change_key: "\"de1\"".into(), ..Default::default() },
+        list: TASKS.into(),
+        synced: Some(mailcraft_model::TaskFields { title: "Clean DAV".into(), ..Default::default() }),
+        ..Default::default()
+    });
+    s.mailbox.task_gone.push(mailcraft_model::TaskGone { account: id, id: format!("{TASKS}gone-dav.ics"), list: TASKS.into(), ..Default::default() });
+    s.mailbox.task_gone.push(mailcraft_model::TaskGone { account: id, id: "ms-gone-1".into(), list: "L1".into(), ..Default::default() });
+
+    let upload = crate::cmd::tasks_remote::task_upload(&s.mailbox, id).unwrap();
+    assert_eq!(upload.ops.len(), 1);
+    assert_eq!(upload.ops[0].kind, mailcraft_model::remote_tasks::TaskOpKind::Delete);
+    assert_eq!(upload.ops[0].id, "ms-gone-1");
+
+    let download = mailcraft_model::remote_tasks::TasksDownload {
+        account: id,
+        email: "ada@example.org".into(),
+        complete: true,
+        lists: vec![mailcraft_model::remote_tasks::RemoteTaskList { id: "L1".into(), complete: true, ..Default::default() }],
+        tasks: vec![],
+    };
+    let merged = crate::cmd::tasks_remote::merge_tasks(&mut s.mailbox, &download).unwrap();
+    assert_eq!(merged.removed, 0);
+
+    let dav_clean = s.mailbox.task(dav_clean_id).expect("clean DAV task must remain");
+    assert_eq!(dav_clean.origin.id, format!("{TASKS}clean.ics"));
+    assert_eq!(dav_clean.list, TASKS);
+}
+
+#[test]
+fn caldav_mixed_calendar_excludes_event_etags_when_needs_task_init() {
+    const MIXED: &str = "https://dav.example.org/cal/ada/mixed/";
+    let (mut s, id) = session();
+
+    let listing = DavListing {
+        calendars: vec![mailcraft_model::DavCalendar {
+            href: MIXED.into(),
+            name: "Mixed".into(),
+            components: vec!["VEVENT".into(), "VTODO".into()],
+            ..Default::default()
+        }],
+        complete: true,
+        ..Default::default()
+    };
+    apply(&mut s, id, Some(listing), vec![]);
+
+    // Import a mixed VEVENT+VTODO resource while only VEVENT was previously tracked,
+    // or simulate a legacy state where the event is already in `s.mailbox.events` with an ETag
+    // and `tasks_synced` is still false.
+    let mixed_ics = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\n\
+BEGIN:VEVENT\r\nUID:ev-1\r\nDTSTART:20261102T100000Z\r\nDTEND:20261102T110000Z\r\nSUMMARY:Mixed Event\r\nEND:VEVENT\r\n\
+BEGIN:VTODO\r\nUID:td-1\r\nSUMMARY:Mixed Todo\r\nEND:VTODO\r\n\
+END:VCALENDAR\r\n";
+    let initial_event = DavRead {
+        href: MIXED.into(),
+        state: DavReadState::Read,
+        complete: false,
+        sync_token: "old-tok".into(),
+        ctag: "old-ctag".into(),
+        changes: vec![DavChange {
+            href: format!("{MIXED}shared.ics"),
+            etag: "\"e-shared\"".into(),
+            raw: Some(event("ev-1", 2, "Mixed Event")),
+            gone: false,
+        }],
+        members: None,
+    };
+    apply(&mut s, id, None, vec![initial_event]);
+    {
+        let col = s.mailbox.account_mut(id).unwrap().dav.as_mut().unwrap().collections.iter_mut().find(|c| c.href == MIXED).unwrap();
+        col.sync_token = "old-tok".into();
+        col.ctag = "old-ctag".into();
+        col.tasks_synced = false;
+    }
+    assert_eq!(s.mailbox.events.len(), 1);
+    assert!(s.mailbox.tasks.is_empty());
+
+    let ask = s.run("sync.davRequest", &json!({"account": id})).unwrap();
+    let col_ask = &ask["ask"]["collections"][0];
+    assert_eq!(col_ask["syncToken"], "");
+    assert_eq!(col_ask["ctag"], "");
+    assert!(
+        col_ask["known"].as_array().unwrap().is_empty(),
+        "already-imported event ETags must be excluded from known during needs_task_init backfill"
+    );
+
+    // The unchanged mixed VEVENT+VTODO resource is fetched and its VTODO is ingested.
+    let backfill = DavRead {
+        href: MIXED.into(),
+        state: DavReadState::Read,
+        complete: true,
+        sync_token: "tok-2".into(),
+        ctag: "ct-2".into(),
+        changes: vec![DavChange { href: format!("{MIXED}shared.ics"), etag: "\"e-shared\"".into(), raw: Some(mixed_ics.into()), gone: false }],
+        members: Some(vec![format!("{MIXED}shared.ics")]),
+    };
+    let res = apply(&mut s, id, None, vec![backfill]);
+    assert_eq!(res["added"], 1);
+    assert_eq!(s.mailbox.tasks.len(), 1);
+    let col = s.mailbox.account(id).unwrap().dav.as_ref().unwrap().collections.iter().find(|c| c.href == MIXED).unwrap();
+    assert!(col.tasks_synced);
+
+    // Once tasks_synced is true, subsequent davRequest includes the event ETag in known.
+    let ask2 = s.run("sync.davRequest", &json!({"account": id})).unwrap();
+    let known2 = ask2["ask"]["collections"][0]["known"].as_array().unwrap();
+    assert!(!known2.is_empty());
+    assert_eq!(known2[0]["href"], format!("{MIXED}shared.ics"));
+    assert_eq!(known2[0]["etag"], "\"e-shared\"");
+}
+
+#[test]
+fn caldav_task_gone_does_not_mask_new_uid_at_same_url() {
+    const TASKS: &str = "https://dav.example.org/cal/ada/tasks/";
+    let (mut s, id) = session();
+
+    let list = DavListing {
+        calendars: vec![mailcraft_model::DavCalendar {
+            href: TASKS.into(),
+            name: "Tasks".into(),
+            components: vec!["VTODO".into()],
+            ..Default::default()
+        }],
+        complete: true,
+        ..Default::default()
+    };
+    apply(&mut s, id, Some(list), vec![]);
+
+    let url = format!("{TASKS}reused.ics");
+    let read1 = DavRead {
+        href: TASKS.into(),
+        state: DavReadState::Read,
+        complete: true,
+        sync_token: "t1".into(),
+        ctag: "c1".into(),
+        changes: vec![DavChange { href: url.clone(), etag: "\"e1\"".into(), raw: Some(vtodo_ics("uid-old", "Old Todo")), gone: false }],
+        members: Some(vec![url.clone()]),
+    };
+    let res1 = apply(&mut s, id, None, vec![read1]);
+    assert_eq!(res1["added"], 1);
+    let old_id = *s.mailbox.tasks.keys().next().unwrap();
+
+    // Delete locally: TaskGone records both the resource URL and the UID.
+    s.mailbox.remove_task(old_id).unwrap();
+    assert!(s.mailbox.tasks.is_empty());
+    assert_eq!(s.mailbox.task_gone.len(), 1);
+    assert_eq!(s.mailbox.task_gone[0].uid, "uid-old");
+
+    // Re-reading the same UID at the same URL stays suppressed.
+    let read_same = DavRead {
+        href: TASKS.into(),
+        state: DavReadState::Read,
+        complete: false,
+        sync_token: "t1".into(),
+        ctag: "c1".into(),
+        changes: vec![DavChange { href: url.clone(), etag: "\"e1\"".into(), raw: Some(vtodo_ics("uid-old", "Old Todo")), gone: false }],
+        members: None,
+    };
+    let res_same = apply(&mut s, id, None, vec![read_same]);
+    assert_eq!(res_same["added"], 0);
+    assert!(s.mailbox.tasks.is_empty());
+    assert_eq!(s.mailbox.task_gone.len(), 1);
+
+    // A new task with a different UID created at the same URL is NOT masked.
+    let read_new = DavRead {
+        href: TASKS.into(),
+        state: DavReadState::Read,
+        complete: true,
+        sync_token: "t2".into(),
+        ctag: "c2".into(),
+        changes: vec![DavChange { href: url.clone(), etag: "\"e2\"".into(), raw: Some(vtodo_ics("uid-new", "New Todo")), gone: false }],
+        members: Some(vec![url]),
+    };
+    let res_new = apply(&mut s, id, None, vec![read_new]);
+    assert_eq!(res_new["added"], 1);
+    let imported = s.mailbox.tasks.values().next().expect("new UID task must be imported");
+    assert_eq!(imported.uid, "uid-new");
+    assert_eq!(imported.title, "New Todo");
+    assert!(s.mailbox.task_gone.is_empty(), "stale TaskGone for old UID should be cleared");
 }

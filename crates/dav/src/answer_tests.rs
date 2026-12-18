@@ -164,7 +164,8 @@ fn collections_are_sorted_passed_over_and_capped() {
         prop("/cal/owner/inbox/", "<d:resourcetype><d:collection/></d:resourcetype>"),
     );
     let c = Collections::from_listing(ms(&inner));
-    assert_eq!((c.calendars.len(), c.address_books.len(), c.passed_over, c.capped), (1, 1, 4, false));
+    assert_eq!((c.calendars.len(), c.task_lists.len(), c.address_books.len(), c.passed_over, c.capped), (1, 1, 1, 3, false));
+    assert_eq!(c.task_lists[0].href, "https://dav.example.org/cal/owner/todo/");
     let many: String = (0..60).map(|i| prop(&format!("/cal/owner/c{i}/"), cal)).collect();
     let c = Collections::from_listing(ms(&many));
     assert_eq!(c.calendars.len(), MAX_COLLECTIONS);
@@ -284,4 +285,30 @@ fn a_display_name_loses_its_format_characters() {
     let m =
         ms(&prop("/cal/owner/work/", "<d:resourcetype><d:collection/><c:calendar/></d:resourcetype><d:displayname>\u{202e}\u{2066}</d:displayname>"));
     assert_eq!(m.entries.first().unwrap().display_name, None, "nothing left: no name");
+}
+
+#[test]
+fn task_lists_go_to_task_lists_and_merge() {
+    let cal = "<d:resourcetype><d:collection/><c:calendar/></d:resourcetype>";
+    let tasks = format!("{cal}<c:supported-calendar-component-set><c:comp name=\"VTODO\"/></c:supported-calendar-component-set>");
+    let both =
+        format!("{cal}<c:supported-calendar-component-set><c:comp name=\"VEVENT\"/><c:comp name=\"VTODO\"/></c:supported-calendar-component-set>");
+    let journal = format!("{cal}<c:supported-calendar-component-set><c:comp name=\"VJOURNAL\"/></c:supported-calendar-component-set>");
+    let first = Collections::from_listing(ms(&format!(
+        "{}{}{}",
+        prop("/cal/owner/tasks/", &tasks),
+        prop("/cal/owner/mixed/", &both),
+        prop("/cal/owner/journal/", &journal),
+    )));
+    assert_eq!(first.calendars.len(), 1);
+    assert_eq!(first.task_lists.len(), 1);
+    assert!(first.task_lists[0].holds_tasks());
+    assert_eq!(first.task_lists[0].href, "https://dav.example.org/cal/owner/tasks/");
+    assert_eq!(first.passed_over, 1);
+
+    let mut merged = first;
+    let second = Collections::from_listing(ms(&format!("{}{}", prop("/cal/owner/tasks/", &tasks), prop("/cal/owner/tasks2/", &tasks),)));
+    merged.merge(second);
+    assert_eq!(merged.task_lists.len(), 2);
+    assert_eq!(merged.passed_over, 2);
 }

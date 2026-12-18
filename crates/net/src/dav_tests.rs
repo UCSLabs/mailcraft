@@ -69,6 +69,7 @@ fn next(read: &DavRead, known: &[(&str, &str)]) -> DavAskCollection {
         sync_token: read.sync_token.clone(),
         ctag: read.ctag.clone(),
         known: known.iter().map(|(h, e)| DavKnown { href: (*h).into(), etag: (*e).into() }).collect(),
+        ..Default::default()
     }
 }
 
@@ -1533,6 +1534,92 @@ fn a_contacts_read_lists_address_books_and_reads_their_cards() {
         let second = read(&s, &ask_contacts(false, vec![state]));
         assert_eq!(names(&second.collections[0]), ["c.vcf"]);
     }
+}
+
+fn todo_ics(uid: &str, summary: &str) -> String {
+    format!(
+        "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VTODO\r\nUID:{uid}\r\nSUMMARY:{summary}\r\nSTATUS:NEEDS-ACTION\r\nEND:VTODO\r\nEND:VCALENDAR\r\n"
+    )
+}
+
+#[test]
+fn task_lists_are_discovered_and_read() {
+    let s = StandIn::new(ORIGIN, USER, PASSWORD).unwrap();
+    s.add_task_list("tasks", "Tasks");
+    let tasks_url = s.collection_url("tasks");
+    s.put_directly("tasks", "t1.ics", &todo_ics("t1", "Buy milk")).unwrap();
+
+    let out = read(&s, &ask(&s, true, Vec::new()));
+    assert_eq!(out.problem, DavProblem::None);
+    let listing = out.listing.as_ref().unwrap();
+    assert!(listing.calendars.is_empty());
+    assert_eq!(listing.task_lists.len(), 1);
+    assert_eq!(listing.task_lists[0].name, "Tasks");
+    assert_eq!(listing.task_lists[0].href, tasks_url);
+    assert_eq!(listing.task_lists[0].components, vec!["VTODO".to_string()]);
+    assert!(listing.complete);
+    assert!(out.collections.is_empty());
+
+    let read_ask = ask(&s, false, vec![DavAskCollection { href: tasks_url.clone(), is_task: true, ..Default::default() }]);
+    let out = read(&s, &read_ask);
+    assert_eq!(out.problem, DavProblem::None);
+    let tasks_read = out.collections.iter().find(|c| c.href == tasks_url).unwrap();
+    assert_eq!(names(tasks_read), vec!["t1.ics"]);
+    assert!(tasks_read.complete);
+    assert!(tasks_read.changes[0].raw.as_deref().is_some_and(|r| r.contains("BEGIN:VTODO")));
+
+    s.put_directly("tasks", "t2.ics", &todo_ics("t2", "Write tests")).unwrap();
+    let delta_ask = ask(
+        &s,
+        false,
+        vec![DavAskCollection {
+            href: tasks_url.clone(),
+            sync_token: tasks_read.sync_token.clone(),
+            known: vec![DavKnown { href: tasks_read.changes[0].href.clone(), etag: tasks_read.changes[0].etag.clone() }],
+            is_task: true,
+            ..Default::default()
+        }],
+    );
+    let out = read(&s, &delta_ask);
+    assert_eq!(out.problem, DavProblem::None);
+    let delta_read = out.collections.iter().find(|c| c.href == tasks_url).unwrap();
+    assert_eq!(names(delta_read), vec!["t2.ics"]);
+    assert!(delta_read.changes[0].raw.as_deref().is_some_and(|r| r.contains("Write tests")));
+}
+
+#[test]
+fn relist_rotates_across_calendars_and_task_lists() {
+    let s = server();
+    let work = s.collection_url("work");
+    let shared = s.collection_url("shared");
+    let tasks = s.collection_url("tasks");
+    s.put_directly("work", "e1.ics", &event("e1", "20261201T100000Z")).unwrap();
+    s.put_directly("tasks", "t1.ics", &todo_ics("t1", "Task 1")).unwrap();
+
+    // Put tasks first, then work/shared; cap changes to 1 so only the first target succeeds.
+    let ask = DavAsk {
+        account: 7,
+        email: USER.into(),
+        username: USER.into(),
+        homes: vec![home(&s)],
+        list_homes: true,
+        collections: vec![
+            DavAskCollection { href: tasks.clone(), is_task: true, ..Default::default() },
+            DavAskCollection { href: work.clone(), ..Default::default() },
+            DavAskCollection { href: shared, ..Default::default() },
+        ],
+        ..Default::default()
+    };
+    let held = Held::new(Some(PASSWORD));
+    let limits = Limits { changes: 1, ..Limits::default() };
+    let out = run(&ask, &held.lookup(), &s, NOW, &limits);
+    assert_eq!(out.problem, DavProblem::Limits);
+    let listing = out.listing.as_ref().unwrap();
+    assert_eq!(listing.calendars.len(), 2);
+    assert_eq!(listing.task_lists.len(), 1);
+    assert_eq!(listing.task_lists[0].href, tasks);
+    assert_eq!(out.collections.first().map(|c| c.href.as_str()), Some(tasks.as_str()));
+    assert!(out.collections[0].complete);
 }
 
 // ---- contacts up (D9) -------------------------------------------------------------------------
