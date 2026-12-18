@@ -557,6 +557,12 @@ msgstr "De naam van een merk op een ander adres."
 msgid "A calendar change couldn't be sent yet and will be tried again: {error}"
 msgstr "Een agendawijziging kan nog niet worden verzonden en wordt opnieuw geprobeerd: {error}"
 
+#. interface
+#: crates/ui-egui/src/files.rs
+#, fuzzy
+msgid "A calendar link was left alone: close the open dialog, then open the link again"
+msgstr "Een agendakoppeling is niet geopend: sluit het geopende dialoogvenster en open de koppeling opnieuw"
+
 #. what a command says
 #: crates/engine/src/cmd/calendar/selection.rs crates/engine/src/cmd/calendar_extra.rs
 #, fuzzy
@@ -694,6 +700,12 @@ msgstr "Een koppeling gaat ergens anders heen."
 #, fuzzy
 msgid "A link that reads {named} goes to {host}."
 msgstr "Een koppeling met de tekst {named} gaat naar {host}."
+
+#. interface
+#: crates/ui-egui/src/files.rs
+#, fuzzy
+msgid "A link to the calendar at {host}: nothing is read until you press Subscribe"
+msgstr "Een koppeling naar de agenda op {host}: er wordt niets gelezen totdat u op Abonneren klikt"
 
 #. interface
 #: crates/ui-egui/src/reading/warnings.rs

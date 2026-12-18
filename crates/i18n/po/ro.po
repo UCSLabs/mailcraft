@@ -562,6 +562,12 @@ msgstr "Numele unei mărci pe o altă adresă."
 msgid "A calendar change couldn't be sent yet and will be tried again: {error}"
 msgstr "O modificare a calendarului nu a putut fi trimisă încă și va fi reîncercată: {error}"
 
+#. interface
+#: crates/ui-egui/src/files.rs
+#, fuzzy
+msgid "A calendar link was left alone: close the open dialog, then open the link again"
+msgstr "Un link de calendar nu a fost deschis: închideți caseta de dialog deschisă, apoi deschideți din nou linkul"
+
 #. what a command says
 #: crates/engine/src/cmd/calendar/selection.rs crates/engine/src/cmd/calendar_extra.rs
 #, fuzzy
@@ -699,6 +705,12 @@ msgstr "Un link duce în altă parte."
 #, fuzzy
 msgid "A link that reads {named} goes to {host}."
 msgstr "Un link cu textul {named} duce la {host}."
+
+#. interface
+#: crates/ui-egui/src/files.rs
+#, fuzzy
+msgid "A link to the calendar at {host}: nothing is read until you press Subscribe"
+msgstr "Un link către calendarul de la {host}: nu se citește nimic până nu apăsați Abonare"
 
 #. interface
 #: crates/ui-egui/src/reading/warnings.rs

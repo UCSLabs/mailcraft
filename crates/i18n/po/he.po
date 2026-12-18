@@ -559,6 +559,12 @@ msgstr "שם של מותג על כתובת זרה."
 msgid "A calendar change couldn't be sent yet and will be tried again: {error}"
 msgstr "השינוי ביומן עדיין לא נשלח. המערכת תנסה שוב: {error}"
 
+#. interface
+#: crates/ui-egui/src/files.rs
+#, fuzzy
+msgid "A calendar link was left alone: close the open dialog, then open the link again"
+msgstr "קישור ליומן לא נפתח: סגור את תיבת הדו-שיח הפתוחה ופתח שוב את הקישור"
+
 #. what a command says
 #: crates/engine/src/cmd/calendar/selection.rs crates/engine/src/cmd/calendar_extra.rs
 #, fuzzy
@@ -696,6 +702,12 @@ msgstr "הקישור מוביל לכתובת אחרת."
 #, fuzzy
 msgid "A link that reads {named} goes to {host}."
 msgstr "קישור שהטקסט שלו הוא {named} מוביל אל {host}."
+
+#. interface
+#: crates/ui-egui/src/files.rs
+#, fuzzy
+msgid "A link to the calendar at {host}: nothing is read until you press Subscribe"
+msgstr "קישור ליומן ב-{host}: דבר לא נקרא עד שתלחץ על הרשמה כמנוי"
 
 #. interface
 #: crates/ui-egui/src/reading/warnings.rs

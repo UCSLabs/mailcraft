@@ -564,6 +564,12 @@ msgstr "Ime znamke na drugem naslovu."
 msgid "A calendar change couldn't be sent yet and will be tried again: {error}"
 msgstr "Spremembe koledarja še ni bilo mogoče poslati in poskus se bo ponovil: {error}"
 
+#. interface
+#: crates/ui-egui/src/files.rs
+#, fuzzy
+msgid "A calendar link was left alone: close the open dialog, then open the link again"
+msgstr "Povezava do koledarja ni bila odprta: zaprite odprto pogovorno okno in povezavo odprite znova"
+
 #. what a command says
 #: crates/engine/src/cmd/calendar/selection.rs crates/engine/src/cmd/calendar_extra.rs
 #, fuzzy
@@ -701,6 +707,12 @@ msgstr "Povezava vodi drugam."
 #, fuzzy
 msgid "A link that reads {named} goes to {host}."
 msgstr "Povezava z napisom {named} vodi na {host}."
+
+#. interface
+#: crates/ui-egui/src/files.rs
+#, fuzzy
+msgid "A link to the calendar at {host}: nothing is read until you press Subscribe"
+msgstr "Povezava do koledarja na {host}: nič se ne prebere, dokler ne pritisnete Naroči se"
 
 #. interface
 #: crates/ui-egui/src/reading/warnings.rs

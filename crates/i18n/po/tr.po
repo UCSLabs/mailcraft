@@ -562,6 +562,12 @@ msgstr "Başka bir adreste bir marka adı."
 msgid "A calendar change couldn't be sent yet and will be tried again: {error}"
 msgstr "Bir takvim değişikliği henüz gönderilemedi ve yeniden denenecek: {error}"
 
+#. interface
+#: crates/ui-egui/src/files.rs
+#, fuzzy
+msgid "A calendar link was left alone: close the open dialog, then open the link again"
+msgstr "Bir takvim bağlantısı açılmadı: açık iletişim kutusunu kapatın, sonra bağlantıyı yeniden açın"
+
 #. what a command says
 #: crates/engine/src/cmd/calendar/selection.rs crates/engine/src/cmd/calendar_extra.rs
 #, fuzzy
@@ -699,6 +705,12 @@ msgstr "Bir bağlantı başka bir yere gidiyor."
 #, fuzzy
 msgid "A link that reads {named} goes to {host}."
 msgstr "{named} metnini taşıyan bir bağlantı {host} adresine gidiyor."
+
+#. interface
+#: crates/ui-egui/src/files.rs
+#, fuzzy
+msgid "A link to the calendar at {host}: nothing is read until you press Subscribe"
+msgstr "{host} üzerindeki takvime bir bağlantı: Abone ol düğmesine basana kadar hiçbir şey okunmaz"
 
 #. interface
 #: crates/ui-egui/src/reading/warnings.rs

@@ -558,6 +558,12 @@ msgstr "品牌名称出现在其他地址上。"
 msgid "A calendar change couldn't be sent yet and will be tried again: {error}"
 msgstr "日历更改尚无法发送，将重试：{error}"
 
+#. interface
+#: crates/ui-egui/src/files.rs
+#, fuzzy
+msgid "A calendar link was left alone: close the open dialog, then open the link again"
+msgstr "日历链接未打开：请关闭已打开的对话框，然后重新打开该链接"
+
 #. what a command says
 #: crates/engine/src/cmd/calendar/selection.rs crates/engine/src/cmd/calendar_extra.rs
 #, fuzzy
@@ -695,6 +701,12 @@ msgstr "链接会转到其他地方。"
 #, fuzzy
 msgid "A link that reads {named} goes to {host}."
 msgstr "显示为 {named} 的链接指向 {host}。"
+
+#. interface
+#: crates/ui-egui/src/files.rs
+#, fuzzy
+msgid "A link to the calendar at {host}: nothing is read until you press Subscribe"
+msgstr "指向 {host} 上日历的链接：在您按“订阅”之前不会读取任何内容"
 
 #. interface
 #: crates/ui-egui/src/reading/warnings.rs

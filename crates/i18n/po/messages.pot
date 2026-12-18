@@ -467,6 +467,11 @@ msgstr ""
 msgid "A calendar change couldn't be sent yet and will be tried again: {error}"
 msgstr ""
 
+#. interface
+#: crates/ui-egui/src/files.rs
+msgid "A calendar link was left alone: close the open dialog, then open the link again"
+msgstr ""
+
 #. what a command says
 #: crates/engine/src/cmd/calendar/selection.rs crates/engine/src/cmd/calendar_extra.rs
 msgid "A calendar that only shows when people are busy has no appointment to copy: open one of the calendars that can be read."
@@ -580,6 +585,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/reading/warnings.rs
 msgid "A link that reads {named} goes to {host}."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/files.rs
+msgid "A link to the calendar at {host}: nothing is read until you press Subscribe"
 msgstr ""
 
 #. interface

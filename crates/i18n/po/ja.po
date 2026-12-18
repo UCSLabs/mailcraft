@@ -560,6 +560,12 @@ msgstr "別のアドレスにあるブランドの名前。"
 msgid "A calendar change couldn't be sent yet and will be tried again: {error}"
 msgstr "予定表の変更をまだ送信できませんでした。再試行されます: {error}"
 
+#. interface
+#: crates/ui-egui/src/files.rs
+#, fuzzy
+msgid "A calendar link was left alone: close the open dialog, then open the link again"
+msgstr "予定表のリンクは開かれませんでした: 開いているダイアログを閉じてから、もう一度リンクを開いてください"
+
 #. what a command says
 #: crates/engine/src/cmd/calendar/selection.rs crates/engine/src/cmd/calendar_extra.rs
 #, fuzzy
@@ -697,6 +703,12 @@ msgstr "リンクの移動先が異なります。"
 #, fuzzy
 msgid "A link that reads {named} goes to {host}."
 msgstr "「{named}」と表示されているリンクの移動先は {host}です。"
+
+#. interface
+#: crates/ui-egui/src/files.rs
+#, fuzzy
+msgid "A link to the calendar at {host}: nothing is read until you press Subscribe"
+msgstr "{host} の予定表へのリンク: [購読] を押すまで何も読み込まれません"
 
 #. interface
 #: crates/ui-egui/src/reading/warnings.rs

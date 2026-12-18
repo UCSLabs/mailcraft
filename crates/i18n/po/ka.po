@@ -560,6 +560,12 @@ msgstr "ბრენდის სახელი სხვა მისამა
 msgid "A calendar change couldn't be sent yet and will be tried again: {error}"
 msgstr "კალენდრის ცვლილება ჯერ ვერ გაიგზავნა და ხელახლა ვცდით: {error}"
 
+#. interface
+#: crates/ui-egui/src/files.rs
+#, fuzzy
+msgid "A calendar link was left alone: close the open dialog, then open the link again"
+msgstr "კალენდრის ბმული არ გაიხსნა: დახურეთ ღია დიალოგი და ხელახლა გახსენით ბმული"
+
 #. what a command says
 #: crates/engine/src/cmd/calendar/selection.rs crates/engine/src/cmd/calendar_extra.rs
 #, fuzzy
@@ -697,6 +703,12 @@ msgstr "ბმული სხვაგან მიდის."
 #, fuzzy
 msgid "A link that reads {named} goes to {host}."
 msgstr "ბმული ტექსტით {named} მიდის მისამართზე {host}."
+
+#. interface
+#: crates/ui-egui/src/files.rs
+#, fuzzy
+msgid "A link to the calendar at {host}: nothing is read until you press Subscribe"
+msgstr "ბმული კალენდარზე {host}-ზე: არაფერი წაიკითხება, სანამ არ დააჭერთ ღილაკს გამოწერა"
 
 #. interface
 #: crates/ui-egui/src/reading/warnings.rs

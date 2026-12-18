@@ -560,6 +560,12 @@ msgstr "El nombre de una marca en otra dirección."
 msgid "A calendar change couldn't be sent yet and will be tried again: {error}"
 msgstr "Aún no se pudo enviar un cambio del calendario; se volverá a intentar: {error}"
 
+#. interface
+#: crates/ui-egui/src/files.rs
+#, fuzzy
+msgid "A calendar link was left alone: close the open dialog, then open the link again"
+msgstr "Se dejó sin abrir un vínculo de calendario: cierre el cuadro de diálogo abierto y vuelva a abrir el vínculo"
+
 #. what a command says
 #: crates/engine/src/cmd/calendar/selection.rs crates/engine/src/cmd/calendar_extra.rs
 #, fuzzy
@@ -697,6 +703,12 @@ msgstr "Un enlace lleva a otro sitio."
 #, fuzzy
 msgid "A link that reads {named} goes to {host}."
 msgstr "Un enlace que muestra {named} lleva a {host}."
+
+#. interface
+#: crates/ui-egui/src/files.rs
+#, fuzzy
+msgid "A link to the calendar at {host}: nothing is read until you press Subscribe"
+msgstr "Un vínculo al calendario de {host}: no se lee nada hasta que pulse Suscribirse"
 
 #. interface
 #: crates/ui-egui/src/reading/warnings.rs
