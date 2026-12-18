@@ -64,15 +64,51 @@ fn it_is_kept_with_the_body_and_read_leniently() {
 }
 
 #[test]
-fn plain_text_pasted_takes_it_only_where_the_caret_has_none() {
+fn plain_text_pasted_takes_what_typing_would() {
     let b = body("");
     let pasted = b.in_base(RichText::from_plain("one\ntwo"));
     assert!(pasted.all(0, pasted.len(), |s| s.font == look().font && s.size == Some(14)).unwrap());
+    // Beside text of a size of its own, the size there, as typing takes.
     let mut b = body("abc");
     b.select(0, 3).unwrap();
     b.format(Format::Size(Some(20))).unwrap();
     b.select(3, 3).unwrap();
     let pasted = b.in_base(RichText::from_plain("x"));
     let s = pasted.style_at(1);
-    assert_eq!((s.font, s.size), (look().font, None), "the size there is the text's own, which the paste takes as before");
+    assert_eq!((s.font, s.size), (look().font, Some(20)));
+    // Without a font and size for new mail, a paste is as it always was.
+    let mut b = RichBody::from_plain("abc");
+    b.select(0, 3).unwrap();
+    b.format(Format::Size(Some(20))).unwrap();
+    b.select(3, 3).unwrap();
+    assert!(b.in_base(RichText::from_plain("x")).style_at(1).is_plain());
+}
+
+/// Regression (#2528 review): text typed or pasted in the font for new mail carries it, and that
+/// is no reason for the next paste to go without it.
+#[test]
+fn a_paste_after_typing_or_pasting_keeps_it() {
+    let in_look = |b: &RichBody, from: usize, to: usize| b.text().all(from, to, |s| s.font == look().font && s.size == Some(14)).unwrap();
+    // Typed, then pasted.
+    let mut b = body("");
+    b.type_text("a").unwrap();
+    let pasted = b.in_base(RichText::from_plain("b"));
+    b.paste(&pasted).unwrap();
+    assert_eq!(b.plain(), "ab");
+    assert!(in_look(&b, 0, 2));
+    // Pasted, then pasted again.
+    let mut b = body("");
+    for t in ["a", "b"] {
+        let pasted = b.in_base(RichText::from_plain(t));
+        b.paste(&pasted).unwrap();
+    }
+    assert_eq!(b.plain(), "ab");
+    assert!(in_look(&b, 0, 2));
+    // The message's own font chosen keeps the font off what is pasted next, not the size.
+    let mut b = body("");
+    b.type_text("a").unwrap();
+    b.format(Format::Font(None)).unwrap();
+    let pasted = b.in_base(RichText::from_plain("b"));
+    let s = pasted.style_at(1);
+    assert_eq!((s.font, s.size), (None, Some(14)));
 }

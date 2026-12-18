@@ -211,6 +211,34 @@ fn plain_text_pasted_takes_it_and_pasted_formatting_keeps_its_own() {
     assert!(st.bold && own(&Style { bold: false, ..st }), "pasted formatting is its own");
 }
 
+/// Regression (#2528 review): what was typed or pasted before in the font for new mail is no
+/// reason for plain text pasted after it to go without.
+#[test]
+fn plain_text_pasted_after_typing_or_pasting_keeps_it() {
+    // Typed, then pasted.
+    let mut s = with_look();
+    run(&mut s, "mail.new", json!({}));
+    let (from, _) = typed(&mut s, "a");
+    run(&mut s, "edit.paste", json!({"text": "b"}));
+    assert!(in_look(&style(&s, from, from + 2)));
+    // Pasted, then pasted again.
+    let mut s = with_look();
+    run(&mut s, "mail.new", json!({}));
+    run(&mut s, "edit.paste", json!({"text": "a"}));
+    run(&mut s, "edit.paste", json!({"text": "b"}));
+    assert!(in_look(&style(&s, 0, 2)));
+    // Formatted HTML after them keeps its own; the message's own chosen stays chosen.
+    let at = compose(&s).body.selection().start();
+    run(&mut s, "edit.paste", json!({"html": "<i>c</i>", "text": "c"}));
+    let st = style(&s, at, at + 1);
+    assert!(st.italic && own(&Style { italic: false, ..st }));
+    run(&mut s, "format.font", json!({"value": null}));
+    run(&mut s, "format.size", json!({"size": null}));
+    let at = compose(&s).body.selection().start();
+    run(&mut s, "edit.paste", json!({"text": "d"}));
+    assert!(own(&style(&s, at, at + 1)));
+}
+
 #[test]
 fn a_reopened_draft_and_a_message_sent_again_are_left_as_they_are() {
     let mut s = with_look();

@@ -197,14 +197,14 @@ impl RichBody {
     }
 
     /// Plain text about to be pasted (#2528), with the font and size for new mail on every run
-    /// that has none of its own, where the text at the caret has none either: plain text takes
-    /// them as typing does. Pasted formatting is never given them: only text that came without.
+    /// that has none of its own: the font and size typing would take at the caret
+    /// ([`RichBody::typing_style`]), which is the one for new mail, or what text typed or pasted
+    /// in it before carries, or the text's own font there. Only the halves the message still has:
+    /// one let go of (the message's own chosen) is left alone, and a message without them pastes
+    /// as it always did. Pasted formatting is never given them: only text that came without.
     pub fn in_base(&self, fragment: RichText) -> RichText {
-        let own = self.own_typing_style();
-        let base = BaseLook {
-            font: if own.font.is_none() { self.base.font.clone() } else { None },
-            size: if own.size.is_none() { self.base.size } else { None },
-        };
+        let caret = self.typing_style();
+        let base = BaseLook { font: self.base.font.as_ref().and(caret.font), size: self.base.size.and(caret.size) };
         if base.is_none() {
             return fragment;
         }
