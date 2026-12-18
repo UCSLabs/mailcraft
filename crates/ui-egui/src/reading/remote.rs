@@ -558,7 +558,9 @@ pub fn tick(app: &mut MailApp, ctx: &egui::Context) {
     let waiting = std::mem::take(&mut app.remote_pictures.waiting);
     let allowed = |target: &Target| match *target {
         Target::Message(message) => app.session.mailbox.messages.get(&message).is_some_and(|m| access(app, m) == Access::Allowed),
-        Target::Signature(account) => available_account(app, account),
+        Target::Signature(account) => {
+            available_account(app, account) && (app.session.all_composing().any(|c| c.account == account) || app.session.signature_edit.is_some())
+        }
     };
     // A picture of an opened Encrypted message that has been let go of since is not asked for:
     // its address came from what the message opened to, which the switches never stand for.

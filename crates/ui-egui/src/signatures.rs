@@ -595,21 +595,39 @@ pub(crate) fn message_of(
     }
 }
 
-/// Which account's picture transport to use when previewing `sig_name`: first an account that
-/// assigns that signature and whose transport is available here, else the default or any usable
-/// account, else `0` (the direct downloader when present).
+/// Which account's picture transport to use when previewing `sig_name`: keep an account that
+/// assigns that signature (preferring an encrypted-body account when present so an unavailable
+/// JMAP proxy never falls back to direct download); for unassigned signatures, follow the default
+/// non-archive account (keeping an encrypted default), else the first usable non-archive account.
 fn preview_account(app: &MailApp, sig_name: &str) -> mailcraft_model::Id {
     let mb = &app.session.mailbox;
     let uses = |a: &mailcraft_model::Account| a.signature.eq_ignore_ascii_case(sig_name) || a.reply_signature().eq_ignore_ascii_case(sig_name);
     let usable = |a: &mailcraft_model::Account| {
         if a.encrypted_bodies { app.services.jmap_pictures.is_some() } else { app.services.pictures.is_some() }
     };
+    let assigned: Vec<_> = mb.accounts.iter().filter(|a| !a.is_archive() && uses(a)).collect();
+    if let Some(&first) = assigned.first() {
+        if assigned.iter().any(|a| a.encrypted_bodies) {
+            return assigned
+                .iter()
+                .copied()
+                .find(|a| a.encrypted_bodies && usable(a))
+                .or_else(|| assigned.iter().copied().find(|a| a.encrypted_bodies))
+                .unwrap_or(first)
+                .id;
+        }
+        return assigned.iter().copied().find(|a| usable(a)).unwrap_or(first).id;
+    }
+    if let Some(default) = mb.default_account().filter(|a| !a.is_archive())
+        && (default.encrypted_bodies || usable(default))
+    {
+        return default.id;
+    }
     mb.accounts
         .iter()
         .filter(|a| !a.is_archive())
-        .find(|a| uses(a) && usable(a))
-        .or_else(|| mb.default_account().filter(|a| usable(a)))
-        .or_else(|| mb.accounts.iter().filter(|a| !a.is_archive()).find(|a| usable(a)))
+        .find(|a| usable(a))
+        .or_else(|| mb.accounts.iter().find(|a| !a.is_archive()))
         .map(|a| a.id)
         .unwrap_or(0)
 }

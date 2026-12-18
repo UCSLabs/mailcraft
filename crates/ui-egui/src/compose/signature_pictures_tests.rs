@@ -232,3 +232,57 @@ fn offline_defers_signature_remote_images_until_online() {
     assert_eq!(preview_picture_stats(&h.ctx), Some((true, 1, 0)));
     assert_eq!(asked.lock().unwrap().as_slice(), ["https://cdn.lumen.example/offline-logo.png"]);
 }
+
+#[test]
+fn settings_preview_keeps_assigned_encrypted_account_when_proxy_unavailable() {
+    let mut a = app();
+    let direct_asked = hook_direct_pictures(&mut a, png(24, 24));
+    let _imap = add_account(&mut a, "open@lumen.example", "imap", false);
+    let encrypted = add_account(&mut a, "sealed-only@lumen.example", "jmap", true);
+    let html = r#"<p>Sealed only <img src="https://cdn.lumen.example/private-sig.png" alt="Logo" width="40" height="40"></p>"#;
+    add_html_signature(&mut a, "PrivateSig", html);
+    a.execute("signature.defaults", json!({"account": encrypted, "new": "PrivateSig"})).unwrap();
+    a.execute("signature.open", json!({"name": "PrivateSig"})).unwrap();
+    a.execute("ui.backstage", json!({"value": true, "page": "signatures"})).unwrap();
+
+    let mut h = window(a);
+    let _ = h.state_mut().execute("ui.dismissReminder", json!({"all": true}));
+    settle(&mut h);
+    assert!(direct_asked.lock().unwrap().is_empty(), "must never fall back to direct fetcher when assigned encrypted proxy is absent");
+    assert_eq!(preview_picture_stats(&h.ctx), Some((true, 0, 1)));
+}
+
+#[test]
+fn settings_preview_skips_leading_archive_account_for_unassigned_signature() {
+    let mut mailbox = mailcraft_model::Mailbox::default();
+    let archive = mailcraft_model::Account {
+        id: 1,
+        email: "archive@lumen.example".into(),
+        kind: mailcraft_model::AccountKind::Jmap,
+        archive_of: Some(2),
+        encrypted_bodies: true,
+        ..mailcraft_model::Account::default()
+    };
+    let imap = mailcraft_model::Account {
+        id: 2,
+        email: "work@lumen.example".into(),
+        kind: mailcraft_model::AccountKind::Imap,
+        incoming: Some(mailcraft_model::Server { host: "imap.lumen.example".into(), port: 993, security: mailcraft_model::Security::Tls }),
+        ..mailcraft_model::Account::default()
+    };
+    mailbox.accounts = vec![archive, imap];
+    mailbox.default_account_id = 0;
+    let mut a = MailApp::new(mailcraft_engine::Session::at(mailbox, 1_791_993_600, 0), crate::Services::default());
+    a.autosave = false;
+    let direct_asked = hook_direct_pictures(&mut a, png(24, 24));
+
+    let html = r#"<p>Unassigned <img src="https://cdn.lumen.example/archive-skip.png" alt="Logo" width="40" height="40"></p>"#;
+    add_html_signature(&mut a, "UnassignedSig", html);
+    a.execute("signature.open", json!({"name": "UnassignedSig"})).unwrap();
+    a.execute("ui.backstage", json!({"value": true, "page": "signatures"})).unwrap();
+
+    let mut h = window(a);
+    settle(&mut h);
+    assert_eq!(preview_picture_stats(&h.ctx), Some((true, 1, 0)));
+    assert_eq!(direct_asked.lock().unwrap().as_slice(), ["https://cdn.lumen.example/archive-skip.png"]);
+}
