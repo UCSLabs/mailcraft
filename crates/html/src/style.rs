@@ -20,7 +20,7 @@
 //! | direction | `direction` (`ltr`, `rtl`) and the `dir` attribute (`ltr`, `rtl`, `auto`): a paragraph that reads from the right stands at the right; one with none reads left to right, as in a browser, and only `dir=auto` takes it from its first letter that has a direction (`bidi.rs`) |
 //! | font size | `font-size`, the size in `font` |
 //! | font family | `font-family`, `<font face>`, the families after the size in `font`: the list of names (at most [`MAX_FAMILIES`]), for the reading pane to draw in the first that is installed on this computer and for pasting into the composer; a font is never fetched (`@font-face` is ignored) |
-//! | hidden | `display:none`, `visibility:hidden`, `opacity:0`, `max-height:0`, `max-width:0`, a zero `height` or `width` with `overflow:hidden` |
+//! | hidden | `display:none`, `visibility:hidden`, `opacity:0`, `max-height:0`, `max-width:0` (except on unclipped native table cells), a zero `height` or `width` with `overflow:hidden` |
 //! | text too small to read | a font size of 2 pixels or less: the text at that size is not shown; what is inside at a size of its own is, and so are pictures, and so is the text of an element with a `class` or an `id` (or inside one that asks for the size and has one) when the message has no style sheet to say otherwise |
 //! | margins | `margin` and its sides: a size in `px`, `pt`, `em` or `%` (of 600 px), 0 to 64 pixels a side, negative is 0; `auto` is read for centring only |
 //! | padding | `padding` and its sides: the same units, 0 to 64 pixels a side; a table's `cellpadding` in every one of its cells on the sides the cell gives none of (`blocks.rs`) |
@@ -144,6 +144,8 @@ pub(crate) struct Css {
     /// The families of `font-family`, as [`family`] gives them.
     pub font: Option<String>,
     pub hidden: bool,
+    /// An unclipped zero `max-width` is the only reason this style hides the element.
+    pub zero_max_width_only: bool,
     /// Hidden by `display: none` in particular: the element is not there at all, where the other
     /// ways of hiding keep its room (a table cell its place in its row).
     pub display_none: bool,
@@ -462,12 +464,9 @@ impl Css {
         }
         // (A font size too small to read hides the text written at it, and nothing else: that is
         // seen to where the size is resolved, [`Size::resolve`].)
-        css.hidden |= ((height_zero || width_zero) && (clip_x || clip_y))
-            || max_height_zero
-            || max_width_zero
-            || opacity_zero
-            || display_none
-            || visibility_hidden;
+        css.hidden |= ((height_zero || width_zero) && (clip_x || clip_y)) || max_height_zero || opacity_zero || display_none || visibility_hidden;
+        css.zero_max_width_only = max_width_zero && !css.hidden && !clip_x && !clip_y;
+        css.hidden |= max_width_zero;
         css.display_none = display_none;
         for (side, alt) in css.padding.iter_mut().zip(mso_padding) {
             *side = side.or(alt);
