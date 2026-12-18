@@ -202,7 +202,7 @@ fn result_row(app: &mut MailApp, ui: &mut Ui, index: usize, rect: Rect, shade: b
         let (line1, line2) = (rect.min.y + SENDER_Y, rect.min.y + SUBJECT_Y);
         // The marks at the right of the sender's line: the flag in its column, the rest before it.
         let mut x = time_end;
-        let flag = Rect::from_center_size(pos2(rect.max.x - 14.0, line1), vec2(12.0, 12.0));
+        let flag = Rect::from_center_size(pos2(rect.max.x - TIME_RIGHT / 2.0, line1), vec2(12.0, 12.0));
         match m.flag {
             FlagStatus::Flagged => icons::paint(p, flag, "flag", t.icon, t.accent),
             FlagStatus::Complete => icons::paint(p, flag, "complete", t.icon, t.accent),

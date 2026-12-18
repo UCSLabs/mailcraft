@@ -113,7 +113,10 @@ fn quick_actions_make_room_only_for_a_floating_scrollbar() {
         let delete = harness.state().hit.rect("messageDelete", row.id).unwrap();
         let inset = if overlay { crate::widgets::OVERLAY_SCROLL_INSET } else { 0.0 };
         assert!((flag.max.x - (rect.max.x - inset)).abs() < 0.01);
-        assert!(delete.max.x < flag.min.x);
+        // Delete is under the flag, and the time ends before them both.
+        assert_eq!((delete.min.x, delete.max.x), (flag.min.x, flag.max.x));
+        let time = harness.state().hit.rect("messageTime", row.id).unwrap();
+        assert!(time.max.x <= delete.min.x, "{time:?} {delete:?}");
     }
 }
 
