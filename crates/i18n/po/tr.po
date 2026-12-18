@@ -5308,6 +5308,11 @@ msgstr "Girintiyi Azalt"
 msgid "Decrypt Again"
 msgstr "Şifreyi Yeniden Çöz"
 
+#. name
+#: crates/ui-egui/src/graphics_choice.rs
+msgid "Dedicated"
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -8128,6 +8133,11 @@ msgstr "Google takvimleri ve kişileri bu yolla okunamaz. Bunların bulunduğu b
 msgid "Grab bag"
 msgstr "Karışık seçki"
 
+#. command label, interface
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
+msgid "Graphics"
+msgstr ""
+
 #. interface, name
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/theme/accent.rs
 #, fuzzy
@@ -9119,6 +9129,11 @@ msgstr "Güncelleştirmeleri Otomatik Yükle"
 #, fuzzy
 msgid "Install updates automatically"
 msgstr "Güncelleştirmeleri otomatik yükle"
+
+#. name
+#: crates/ui-egui/src/graphics_choice.rs
+msgid "Integrated (uses less power)"
+msgstr ""
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -15475,6 +15490,11 @@ msgstr "Hızlı Erişim"
 #, fuzzy
 msgid "Quit MailCraft"
 msgstr "MailCraft'tan Çık"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Quit and reopen MailCraft to use this graphics processor."
+msgstr ""
 
 #. command label
 #: crates/engine/src/cmd/followup.rs
@@ -25242,6 +25262,11 @@ msgstr "Bu hesabın takvimlerinin ve kişilerinin tutulduğu yer"
 #, fuzzy
 msgid "Whether it is held online is for its organizer to say."
 msgstr "Toplantının çevrimiçi yapılıp yapılmayacağını düzenleyici belirler."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Which graphics processor draws MailCraft's windows. Integrated is enough for mail and uses less power."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/security.rs
