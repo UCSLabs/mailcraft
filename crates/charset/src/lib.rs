@@ -8,7 +8,7 @@
 
 pub mod base64;
 
-use encoding_rs::{Encoding, UTF_8, UTF_16BE, UTF_16LE, WINDOWS_1252};
+use encoding_rs::{Encoding, ISO_2022_JP, UTF_8, UTF_16BE, UTF_16LE, WINDOWS_1252};
 
 /// Text from bytes in a named character set.
 ///
@@ -20,7 +20,7 @@ use encoding_rs::{Encoding, UTF_8, UTF_16BE, UTF_16LE, WINDOWS_1252};
 /// know, or one it reads as "replacement" (ISO-2022-KR, HZ…), is read as UTF-8, with U+FFFD for
 /// what doesn't fit.
 pub fn decode(bytes: &[u8], label: &str) -> String {
-    let label = label.trim().trim_matches(['"', '\'']).trim().to_ascii_lowercase();
+    let label = clean_label(label);
     if matches!(label.as_str(), "" | "us-ascii" | "ascii" | "ansi_x3.4-1968" | "iso646-us") {
         return guess(bytes);
     }
@@ -35,6 +35,39 @@ pub fn decode(bytes: &[u8], label: &str) -> String {
     }
     // Elsewhere a byte order mark is text like any other (the reader drops one that opens a body).
     encoding.decode_without_bom_handling(bytes).0.into_owned()
+}
+
+/// Adds the bytes of one more piece of a text to those of the pieces before it, all in the
+/// character set `label`, to be read as one with [`decode`]. Mail cuts text into pieces (RFC 2047
+/// encoded-words, RFC 2231 continuations), and a character cut between two of them comes out
+/// whole only when they are read together.
+///
+/// An ISO-2022-JP encoded-word ends back in ASCII (RFC 2047 section 3), and senders close RFC 2231
+/// pieces the same way, so where the cut falls inside Japanese text the next piece opens with an
+/// escape sequence straight after the one that closed the piece before. The standard reads two
+/// escape sequences in a row as an error, a U+FFFD between the pieces (#2397); the first of the
+/// two changes nothing, so it is left out. Every other set, and every other byte, is joined as
+/// it is.
+pub fn append(bytes: &mut Vec<u8>, more: &[u8], label: &str) {
+    if let Some(end) = bytes.len().checked_sub(3)
+        && bytes.get(end..).is_some_and(is_iso_2022_jp_escape)
+        && more.get(..3).is_some_and(is_iso_2022_jp_escape)
+        && encoding(&clean_label(label)) == Some(ISO_2022_JP)
+    {
+        bytes.truncate(end);
+    }
+    bytes.extend_from_slice(more);
+}
+
+/// Whether three bytes are an escape sequence of ISO-2022-JP: to ASCII, JIS X 0201 Roman or
+/// Katakana, or JIS X 0208.
+fn is_iso_2022_jp_escape(b: &[u8]) -> bool {
+    matches!(b, b"\x1B(B" | b"\x1B(J" | b"\x1B(I" | b"\x1B$@" | b"\x1B$B")
+}
+
+/// A character set's name as it is looked up: without quotes or white space, in lower case.
+fn clean_label(label: &str) -> String {
+    label.trim().trim_matches(['"', '\'']).trim().to_ascii_lowercase()
 }
 
 /// The character set a name means: the standard's own names, and a few more that mail uses.
@@ -58,6 +91,9 @@ pub fn guess(bytes: &[u8]) -> String {
         Err(_) => WINDOWS_1252.decode_without_bom_handling(bytes).0.into_owned(),
     }
 }
+
+#[cfg(test)]
+mod append_tests;
 
 #[cfg(test)]
 mod tests {

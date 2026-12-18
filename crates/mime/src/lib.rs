@@ -36,6 +36,8 @@ mod fields_tests;
 #[cfg(test)]
 mod hidden_text_tests;
 #[cfg(test)]
+mod iso_2022_jp_tests;
+#[cfg(test)]
 mod private_headers_tests;
 #[cfg(test)]
 mod protected_tests;
