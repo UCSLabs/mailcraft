@@ -901,8 +901,16 @@ fn run_address_list(request: &EwsResolveRequest, password: &str, cancel: &Arc<At
         }
     };
     let transport = Transport::new(&request.trusted).with_ntlm(ntlm_key(&request.username, &request.email, password));
+    // Whether the account's own entry may still be looked up by its address, for its
+    // organisation: when the address book was read without one, or the server's own answer
+    // says it can't be had. Not when it is held already, nor after a failure to reach the server.
+    let mut look_up_own = false;
     match crate::block_on::block_on(mailcraft_ews::oab::fetch(&transport, &request.url, &request.email, &secret, cancel, request.address_list_held)) {
-        Ok(Some(list)) => out.address_list = Some(list),
+        Ok(Some(list)) => {
+            out.own_addresses.clone_from(&list.own_addresses);
+            look_up_own = list.own_addresses.is_none();
+            out.address_list = Some(list);
+        }
         // The server publishes the generation held: nothing was downloaded.
         Ok(None) => out.address_list_unchanged = true,
         Err(OabError::Ews(error)) => {
@@ -915,19 +923,44 @@ fn run_address_list(request: &EwsResolveRequest, password: &str, cancel: &Arc<At
         Err(OabError::NotPublished) => {
             out.error = Some(format!("{LINE}: the server publishes none for this account"));
             out.address_list_lasting = true;
+            look_up_own = true;
         }
         Err(OabError::TooLarge) => {
             out.error = Some(format!("{LINE}: it is larger than MailCraft downloads"));
             out.address_list_lasting = true;
+            look_up_own = true;
         }
         Err(OabError::File(_)) => {
             out.error = Some(format!("{LINE}: the file the server sent can't be read"));
             out.address_list_lasting = true;
+            look_up_own = true;
         }
         // Nobody waits for it: the mailbox was closed or replaced meanwhile.
         Err(OabError::Cancelled) => {}
     }
+    if look_up_own && !cancel.load(Ordering::Relaxed) {
+        out.own_addresses = own_addresses_looked_up(request, password, &transport);
+    }
     out
+}
+
+/// What the account's own entry in the organisation's address list says its mailbox takes mail
+/// at besides its address, looked up by that address (`ResolveNames`, to the account's own server
+/// alone): the addresses of the mailbox found with it, of which the schema gives three at most,
+/// cleaned ([`mailcraft_model::organisation::clean_server_addresses`]). `None` when the look-up
+/// fails or finds no mailbox with that address.
+fn own_addresses_looked_up(request: &EwsResolveRequest, password: &str, transport: &Transport) -> Option<Vec<String>> {
+    let email = request.email.trim();
+    let lookup = ResolveNames::new(email)?;
+    let client = client(&request.url, &request.username, &request.email, password).ok()?;
+    let found = crate::block_on::block_on(client.resolve_names(transport, &lookup)).ok()?;
+    let own = found
+        .candidates
+        .into_iter()
+        .filter(|c| c.kind == RecipientKind::Mailbox)
+        .find(|c| c.email.trim().eq_ignore_ascii_case(email) || c.addresses.iter().any(|a| a.trim().eq_ignore_ascii_case(email)))?;
+    let said = std::iter::once(own.email.as_str()).chain(own.addresses.iter().map(String::as_str));
+    Some(mailcraft_model::organisation::clean_server_addresses(email, said))
 }
 
 /// The person a candidate of the address list is to the window.

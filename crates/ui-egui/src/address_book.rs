@@ -79,6 +79,11 @@ fn server_of(session: &mailcraft_engine::Session, account: Id) -> String {
 }
 
 impl HeldList {
+    /// The account it is the list of.
+    pub(crate) fn account(&self) -> Id {
+        self.account
+    }
+
     /// What `person` is found by: the name, the address, department, title, company and office.
     fn key(person: &DirectoryPerson) -> String {
         [&person.name, &person.email, &person.department, &person.title, &person.company, &person.office]
@@ -232,9 +237,38 @@ impl MailApp {
         self.address_lists.iter().any(|h| h.pending.is_some())
     }
 
+    /// The Exchange server accounts whose list is downloaded though the Address Book isn't showing
+    /// it, for their organisation ([`mailcraft_model::organisation`]): each whose server hasn't yet
+    /// said what else its mailbox takes mail at (once, by itself), and each the owner asked to read
+    /// again (`ui.readOrganisation`); with whether the owner asked.
+    fn wanted_for_organisation(&self) -> Vec<(Id, bool)> {
+        let mailbox = &self.session.mailbox;
+        mailbox
+            .accounts
+            .iter()
+            .filter(|a| a.kind == mailcraft_model::AccountKind::Exchange && !a.is_archive() && !a.is_shared())
+            .filter(|a| mailcraft_engine::cmd::ews_mail::has_address_list(mailbox, a.id))
+            .filter_map(|a| {
+                let asked = self.organisation_asked.contains(&a.id);
+                (asked || a.server_addresses.is_none()).then_some((a.id, asked))
+            })
+            .collect()
+    }
+
+    /// What the account's own entry said its mailbox takes mail at, kept on it
+    /// (`account.setServerAddresses`) when it differs from what was said before.
+    fn take_own_addresses(&mut self, account: Id, addresses: Vec<String>) {
+        let main = self.session.mailbox.account(account).map(|a| a.email.clone()).unwrap_or_default();
+        let kept = mailcraft_model::organisation::clean_server_addresses(&main, addresses.iter().map(String::as_str));
+        if self.session.mailbox.account(account).is_some_and(|a| a.server_addresses.as_ref() != Some(&kept)) {
+            let _ = self.session.run("account.setServerAddresses", &serde_json::json!({"id": account, "addresses": kept}));
+        }
+    }
+
     /// Downloads that have ended are taken in, those of another mailbox let go of; and the list of
     /// `account`, when it is shown, is downloaded when there is none, it is a day old, or the last
-    /// try failed a while ago, and Work Offline is off.
+    /// try failed a while ago, and Work Offline is off. So is that of each account
+    /// [`MailApp::wanted_for_organisation`], and at once for one the owner asked to read again.
     fn poll_address_lists(&mut self, shown: Option<Id>) {
         let opening = self.session.openings();
         let now = crate::now_ms();
@@ -254,9 +288,10 @@ impl MailApp {
             self.address_book = None;
         }
         let mut refused = Vec::new();
+        let mut own = Vec::new();
         for held in &mut self.address_lists {
             let Some(pending) = &held.pending else { continue };
-            let result = match pending.rx.try_recv() {
+            let mut result = match pending.rx.try_recv() {
                 Ok(result) => result,
                 Err(TryRecvError::Empty) => continue,
                 Err(TryRecvError::Disconnected) => {
@@ -271,6 +306,9 @@ impl MailApp {
             held.pending = None;
             held.at_ms = now;
             held.lasting = result.address_list_lasting;
+            if let Some(addresses) = result.own_addresses.take() {
+                own.push((held.account, addresses));
+            }
             if result.address_list_unchanged && held.list.is_some() {
                 // The server's is the one held: it stays, and is asked about again a day later.
                 held.error = None;
@@ -291,9 +329,34 @@ impl MailApp {
         for (account, used) in refused {
             self.ews_password_refused_with(account, &used);
         }
-        let Some(account) = shown.filter(|_| !self.offline()) else { return };
+        for (account, addresses) in own {
+            self.take_own_addresses(account, addresses);
+        }
+        if self.offline() {
+            return;
+        }
+        let mut wanted: Vec<(Id, bool)> = shown.map(|account| (account, false)).into_iter().collect();
+        for (account, asked) in self.wanted_for_organisation() {
+            match wanted.iter_mut().find(|(a, _)| *a == account) {
+                Some(entry) => entry.1 |= asked,
+                None => wanted.push((account, asked)),
+            }
+        }
+        for (account, asked) in wanted {
+            self.ask_whole_list(account, asked, now, opening);
+        }
+    }
+
+    /// The list of `account` asked for when it is due: there is none, it is a day old, or the last
+    /// try failed a while ago; or at once when the owner `asked` and none is on its way.
+    fn ask_whole_list(&mut self, account: Id, asked: bool, now: f64, opening: u64) {
+        if asked {
+            self.organisation_asked.retain(|a| *a != account);
+        }
         let due = match self.address_lists.iter().find(|h| h.account == account) {
             None => true,
+            Some(h) if h.pending.is_some() => false,
+            Some(_) if asked => true,
             Some(h) if h.pending.is_some() => false,
             Some(h) if h.blocked.is_some() => match h.blocked {
                 Some(Blocked::Offline) => true,

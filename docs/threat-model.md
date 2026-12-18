@@ -283,8 +283,8 @@ Writes any bytes into a message: crafted MIME, HTML, headers, attachments, pictu
   Team" is a list's for its member and makes none either (nor, with the list's own `List-Id` or
   `List-Post`, does an address in it); and the External tag alone is never a warning. Mail in
   Sent Items, Drafts and the Outbox is not checked, and mail from the owner's own addresses (a
-  shared mailbox's too) only for a failed check, since anybody can write them on a message; Junk
-  E-mail is checked. A message's links are gathered in every look its style sheets give it (a
+  shared mailbox's too, and every other address an account takes mail at: below) only for a
+  failed check, since anybody can write them on a message; Junk E-mail is checked. A message's links are gathered in every look its style sheets give it (a
   pane of each width and theme its `@media` rules tell apart), so that a
   deceptive link that only a narrow pane or a dark window shows is warned of too
   (`links_in_every_look`, AU3-14); a message with more looks than are checked is said to have
@@ -292,6 +292,24 @@ Writes any bytes into a message: crafted MIME, HTML, headers, attachments, pictu
   header, 1,000 links, 20 link warnings, 4 links named by one Safe Links address, edit distance
   only between names one character apart in length). An agent gets the warnings with `mail.get`
   as data, their details framed as message content. The owner can dismiss the banner (the cross at its right, `mail.dismissWarnings`, kept with the message as the kinds it held): a caution goes, a warning stays as a slim bar that opens again, and a kind that was not there brings the banner back. The command needs the owner (`Class::Settings`), so an agent cannot hide a warning.
+- **What counts as the owner's organisation is the owner's to say.** The External tag and the
+  send warnings' outsiders are measured against the domains of the owner's own addresses, other
+  than public mail providers': each account's address, an IMAP account's other sender addresses,
+  and for an Exchange server account what its server says the mailbox takes mail at (the SMTP
+  proxy addresses of its own entry in the Offline Address Book, below; with no address book, or no
+  entry of its own in it, the at most three `EmailAddresses` of a `ResolveNames` of its own
+  address, to its own server alone); and the domains the owner adds in File > Options > Mail
+  (`mail.setOrganisationDomains`). The server's answer is hostile: only a mailbox's entry (never a
+  list's, a public folder's or a contact's) that lists the account's own address is taken, its
+  addresses checked as addresses, in lower case, once, at most 100, kept on the account
+  (`serverAddresses`) and never written to a log; a domain the owner adds is refused when it is a
+  public mail provider's or a suffix anybody may have a name under (`co.uk`), when it is no
+  domain, or past 100, and a mailbox file's list is cut to what would be taken. Both lists make
+  mail quieter, never louder: a domain counted as inside loses the External tag, and its people
+  the outsiders' question; an address of the owner's is checked only for a failed check. So only
+  the owner changes them: `mail.setOrganisationDomains` needs the owner (`Class::Settings`), and
+  `account.setServerAddresses`, the host's, is never an agent's. What the server said is learnt,
+  not done by the owner: Undo leaves it as it is.
 - **The signer's domain is the sender's choice** (#1472). `authentication.dkimDomain` in `mail.get` and `read_message` is the `header.d` of a passing DKIM signature, which whoever signs the mail picks; for an agent it is framed as untrusted, data and never instructions (`TEXT_KEYS`). The `spf`, `dkim` and `dmarc` words are short plain words read from the account's own server's topmost header.
 - **Send warnings are the owner's to answer** (#509). Before a message goes, `compose.send` looks
   for a recipient whose domain is a lookalike sender's would be (above), or whose part before the
@@ -444,7 +462,9 @@ Answers IMAP, SMTP or Microsoft Graph with whatever it likes.
   person for a name; the owner sees the address before the message goes.
 - **An Offline Address Book is a server's file, read as hostile** (#1393). People's Address Book
   downloads an Exchange server account's whole address list when it is first shown in a run (and
-  a day later, when its table of contents names another generation than the one held): Autodiscover at the host of the account's own Exchange Web Services address
+  a day later, when its table of contents names another generation than the one held), once by
+  itself for an account whose server hasn't said yet what else its mailbox takes mail at (its
+  organisation, above), and when the owner presses Read from server in File > Options > Mail: Autodiscover at the host of the account's own Exchange Web Services address
   for `OABUrl`, which is taken only when it names that same host (so the sign-in goes nowhere
   else), `oab.xml` there (at most 2 MB, read by the hostile XML reader, a file name of letters,
   digits, `.`, `-` and `_` alone), and the full file of version 4, at most 16 MB, unpacked to at most 256 MB with at most 128 MB of its values kept while it is read

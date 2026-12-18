@@ -5114,6 +5114,7 @@ impl Session {
             || to.signatures != now.signatures
             || to.junk != now.junk
             || to.junk_accounts != now.junk_accounts
+            || to.organisation_domains != now.organisation_domains
             || step.touched.changed_keys()
     }
 

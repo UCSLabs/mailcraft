@@ -458,6 +458,10 @@ const SAFE: &[&str] = &[
     "category.list",
     "account.list",
     "account.senderAddresses",
+    // What counts as the owner's organisation: read, never changed; and its Exchange server asked
+    // again what else the mailbox takes mail at (a read of its own server's address book).
+    "mail.organisation",
+    "ui.readOrganisation",
     "account.offlineSize",
     "account.preset",
     // The values built in for a provider's sign-in: read only, never a secret.
@@ -644,6 +648,9 @@ const SETTINGS: &[&str] = &[
     // Hides the sender-warning banner of a message (#508): an agent must not be able to quiet
     // the owner's phishing warning.
     "mail.dismissWarnings",
+    // The domains counted as inside the organisation: an agent must not be able to quiet the
+    // External tag or the send warnings on its own.
+    "mail.setOrganisationDomains",
     "file.options",
     // Work Offline: turned off, what waits in the Outbox goes out.
     "sync.offline",
@@ -717,6 +724,8 @@ const NEVER: &[&str] = &[
     "sync.apply",
     "sync.graphRequest",
     "sync.applyGraph",
+    // What an account's server said its mailbox takes mail at: the host's to say.
+    "account.setServerAddresses",
     "sync.graphFetchRequest",
     "sync.applyGraphFetch",
     "sync.jmapRequest",

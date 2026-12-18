@@ -131,9 +131,13 @@ fn the_address_book_searches_the_address_list_for_what_is_typed() {
     assert_eq!(names, ["Grace Hopper", "Graceful Team"]);
     assert_eq!((found[0].phone.as_str(), found[0].mobile.as_str(), found[0].office.as_str()), ("+1 555 0100", "+1 555 0199", "Building 2"));
     assert!(!format!("{:?}", serde_json::to_value(&found).unwrap()).contains("0123"));
-    // One look-up for what was typed, nothing that writes, and nothing kept in the mailbox.
+    // One look-up for what was typed (besides the account's own address, looked up once for its
+    // organisation where there is no address book), nothing that writes, and nothing kept in the
+    // mailbox.
     let state = server.standin.state();
-    let asked: Vec<&str> = state.requests.iter().filter(|r| r.operation == "ResolveNames").map(|r| r.body.as_str()).collect();
+    let own = format!("<m:UnresolvedEntry>{ME}</m:UnresolvedEntry>");
+    let asked: Vec<&str> =
+        state.requests.iter().filter(|r| r.operation == "ResolveNames").map(|r| r.body.as_str()).filter(|b| !b.contains(&own)).collect();
     assert_eq!(asked.len(), 1);
     assert!(asked[0].contains("<m:UnresolvedEntry>grace</m:UnresolvedEntry>"));
     assert!(state.writes.is_empty());
@@ -184,10 +188,63 @@ fn the_address_book_downloads_the_whole_list_and_narrows_it_here() {
     let names: Vec<String> = app.address_book_found().iter().map(|p| p.name.clone()).collect();
     assert_eq!(names, ["Grace Hopper", "Graceful Team"]);
     // Three reads, signed in (besides the first, bodiless, which asks how to sign in), no name looked
-    // up, nothing that writes, and nothing kept in the mailbox.
+    // up but the account's own address (the list has no entry of its own, for its organisation),
+    // nothing that writes, and nothing kept in the mailbox.
+    let state = server.standin.state();
+    let asked: Vec<&str> = state.requests.iter().filter(|r| r.status != 401).map(|r| r.operation.as_str()).collect();
+    assert_eq!(asked, ["Autodiscover", "oab.xml", "OAB file", "ResolveNames"]);
+    assert!(state.writes.is_empty());
+    assert!(app.session.mailbox.contacts.is_empty());
+}
+
+/// Waits for the account's server to have said what else its mailbox takes mail at, People not
+/// shown: the window asks it once by itself.
+fn organisation_read(app: &mut MailApp, account: Id) -> Option<Vec<String>> {
+    let ctx = egui::Context::default();
+    for _ in 0..5_000 {
+        app.poll_address_book(&ctx);
+        if let Some(said) = app.session.mailbox.account(account).and_then(|a| a.server_addresses.clone()) {
+            return Some(said);
+        }
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    None
+}
+
+/// The account's own entry in the Offline Address Book says what else its mailbox takes mail at:
+/// kept on the account, and nothing is looked up besides.
+#[test]
+fn the_organisation_comes_from_the_accounts_own_entry_in_the_address_book() {
+    let server = serve();
+    server.standin.state().directory = vec![
+        Person { aliases: vec!["me@corvid.example".into(), "me@brightfield.example".into()], ..Person::new("Me", ME) },
+        Person::new("Ada Lovelace", "ada.lovelace@example.org"),
+    ];
+    let (mut app, account) = window(&server.url, "");
+    signed_in(&mut app, account, &server.standin);
+    assert_eq!(organisation_read(&mut app, account), Some(vec!["me@corvid.example".to_string(), "me@brightfield.example".to_string()]));
     let state = server.standin.state();
     let asked: Vec<&str> = state.requests.iter().filter(|r| r.status != 401).map(|r| r.operation.as_str()).collect();
     assert_eq!(asked, ["Autodiscover", "oab.xml", "OAB file"]);
     assert!(state.writes.is_empty());
-    assert!(app.session.mailbox.contacts.is_empty());
+}
+
+/// A server that publishes no address book is asked for the account's own entry by its address:
+/// the schema's three addresses at most.
+#[test]
+fn without_an_address_book_the_accounts_own_address_is_looked_up() {
+    let server = serve();
+    server.standin.state().oab.published = false;
+    server.standin.state().directory = vec![Person {
+        aliases: vec!["me@corvid.example".into(), "me@brightfield.example".into(), "me@harbor.example".into()],
+        ..Person::new("Me", ME)
+    }];
+    let (mut app, account) = window(&server.url, "");
+    signed_in(&mut app, account, &server.standin);
+    assert_eq!(organisation_read(&mut app, account), Some(vec!["me@corvid.example".to_string(), "me@brightfield.example".to_string()]));
+    let state = server.standin.state();
+    let looked_up: Vec<&str> = state.requests.iter().filter(|r| r.operation == "ResolveNames").map(|r| r.body.as_str()).collect();
+    assert_eq!(looked_up.len(), 1);
+    assert!(looked_up[0].contains(&format!("<m:UnresolvedEntry>{ME}</m:UnresolvedEntry>")));
+    assert!(state.writes.is_empty());
 }

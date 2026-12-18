@@ -549,6 +549,17 @@ fn servers_word_stays(out: &mut Mailbox, now: &Mailbox) {
     }
 }
 
+/// What an account's server last said its mailbox takes mail at ([`Account::server_addresses`]) is
+/// learnt, not done by the owner: an undo (or redo) to `out` keeps it as `now` has it, for an
+/// account with the same address (under another address it was said of another mailbox).
+fn server_addresses_stay(out: &mut Mailbox, now: &Mailbox) {
+    for a in &mut out.accounts {
+        if let Some(is) = now.account(a.id).filter(|is| is.email.trim().eq_ignore_ascii_case(a.email.trim())) {
+            a.server_addresses.clone_from(&is.server_addresses);
+        }
+    }
+}
+
 /// `target`, the mailbox an undo (or redo) goes back to, with the Microsoft accounts' mail kept in
 /// step with `now`; `touched` is what the change being undone did. Answers the mailbox and what
 /// couldn't be undone, in words.
@@ -556,6 +567,7 @@ pub(crate) fn keep_in_step(mut out: Mailbox, touched: &Touched, now: &Mailbox, l
     // Ids are never given out twice, whatever the undo brings back.
     out.ids_after(now);
     servers_word_stays(&mut out, now);
+    server_addresses_stay(&mut out, now);
     // The certificates Digital signatures brought are what was learnt, not what the owner did
     // (#30): an undo leaves them, and puts back only the keys the change imported, removed or
     // changed, never taking a revocation away or marking a key Verified.

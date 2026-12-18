@@ -228,6 +228,12 @@ pub struct EwsResolveResult {
     /// be read): it is tried again a day later, not a minute later.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub address_list_lasting: bool,
+    /// What the account's own entry says its mailbox takes mail at besides its own address, for
+    /// its organisation ([`crate::organisation`]): from the address list's entry, else (no address
+    /// list, or none of the account's in it) from a look-up of its own address, which gives at
+    /// most two. `None` when neither could say.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub own_addresses: Option<Vec<String>>,
 }
 
 /// The whole address list of an Exchange server account, as its Offline Address Book has it
@@ -246,12 +252,22 @@ pub struct EwsAddressList {
     /// The list has more people than were kept.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub more: bool,
+    /// The addresses the account's own entry says its mailbox takes mail at besides its own (its
+    /// SMTP proxy addresses), for its organisation ([`crate::organisation`]); `None` when the
+    /// list has no entry of the account's (it is hidden from the list, or past what was read).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub own_addresses: Option<Vec<String>>,
 }
 
 /// Counts only.
 impl std::fmt::Debug for EwsAddressList {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("EwsAddressList").field("sequence", &self.sequence).field("people", &self.people.len()).field("more", &self.more).finish()
+        f.debug_struct("EwsAddressList")
+            .field("sequence", &self.sequence)
+            .field("people", &self.people.len())
+            .field("more", &self.more)
+            .field("own_addresses", &self.own_addresses.as_ref().map(Vec::len))
+            .finish()
     }
 }
 
@@ -265,6 +281,7 @@ impl std::fmt::Debug for EwsResolveResult {
             .field("address_list", &self.address_list)
             .field("address_list_unchanged", &self.address_list_unchanged)
             .field("address_list_lasting", &self.address_list_lasting)
+            .field("own_addresses", &self.own_addresses.as_ref().map(Vec::len))
             .finish()
     }
 }

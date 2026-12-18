@@ -655,6 +655,13 @@ pub struct Account {
     /// them ([`Account::takes_sender_addresses`]). Empty in a file from before there were any.
     #[serde(skip_serializing_if = "Vec::is_empty", deserialize_with = "crate::sync::lenient_list")]
     pub sender_addresses: Vec<crate::SenderAddress>,
+    /// What its server last said its mailbox takes mail at besides its own address ([`crate::organisation`]):
+    /// for an Exchange server account, the SMTP proxy addresses of its own entry in the
+    /// organisation's Offline Address Book. The owner's own addresses, and their domains the
+    /// organisation's. `None` while the server hasn't been asked (and in a file from before there
+    /// were any); empty when it was and said nothing.
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::sync::lenient")]
+    pub server_addresses: Option<Vec<String>>,
     /// For a [`AccountKind::Jmap`] account: where its server's session resource is and how the
     /// secret is sent ([`JmapServer`]). Plain settings: the secret is never kept here. `None` for
     /// every other account, and in a file from before there were any.
@@ -1784,6 +1791,11 @@ pub struct Mailbox {
     /// [`SENT_COPY_UNWANTED_KEPT`] after that.
     #[serde(skip_serializing_if = "Vec::is_empty", deserialize_with = "crate::sync::lenient_list")]
     pub sent_copies_unwanted: Vec<(Id, String, crate::time::Timestamp)>,
+    /// The domains the owner adds to their organisation by hand ([`crate::organisation`]): mail
+    /// from them is not tagged External, and people there are not outsiders to the send warnings.
+    /// In lower case, once each, at most [`crate::organisation::MAX_ORGANISATION_DOMAINS`].
+    #[serde(skip_serializing_if = "Vec::is_empty", deserialize_with = "crate::sync::lenient_list")]
+    pub organisation_domains: Vec<String>,
 }
 
 /// Most sent messages whose server's copy is to be deleted when it is listed
@@ -1856,6 +1868,7 @@ impl Default for Mailbox {
             next_id: 1,
             follow_ups_pending: Vec::new(),
             sent_copies_unwanted: Vec::new(),
+            organisation_domains: Vec::new(),
         }
     }
 }
@@ -6272,6 +6285,7 @@ impl Mailbox {
     /// loop, every message is in a folder, every event in a calendar. Returns what was fixed.
     pub fn repair(&mut self) -> Vec<String> {
         let mut fixed = Vec::new();
+        self.clamp_organisation_domains();
         // Nothing of an online archive is kept between runs of the program (#1818).
         if self.forget_archive_mail() {
             fixed.push("what was held of an online archive taken away; it is read from the server again".to_string());
@@ -6496,6 +6510,7 @@ impl Mailbox {
         for a in &mut self.accounts {
             a.clamp_opened_calendars();
             a.clamp_sender_addresses();
+            a.clamp_server_addresses();
             if a.id == 0 || !sane(&a.id) || !seen.insert(a.id) {
                 let old = a.id;
                 a.id = self.next_id;

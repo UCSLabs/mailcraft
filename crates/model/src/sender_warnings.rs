@@ -191,10 +191,12 @@ pub fn dismissed(warnings: &[Warning], dismissed: &[String]) -> bool {
 /// What the warnings are measured against. Built by [`FactsBuilder`].
 #[derive(Clone, Debug, Default)]
 pub struct Facts {
-    /// The owner's own addresses, in lower case: every account's and shared mailbox's.
+    /// The owner's own addresses, in lower case: every account's and shared mailbox's, with the
+    /// other addresses each takes mail at ([`Account::own_addresses`]).
     own: HashSet<String>,
-    /// The domains of the owner's organisation: of those addresses, other than public mail
-    /// providers'. Empty for an owner with only personal accounts.
+    /// The domains of the owner's organisation ([`crate::organisation`]): of those addresses,
+    /// other than public mail providers', and those the owner added. Empty for an owner with only
+    /// personal accounts who added none.
     organisation: HashSet<String>,
     /// People by their name ([`name_key`]): the addresses that are theirs, and whether the name
     /// is the owner's own.
@@ -253,11 +255,25 @@ pub struct FactsBuilder {
 
 impl FactsBuilder {
     /// The owner's own accounts and shared mailboxes.
+    /// Each counts with every address it takes mail at ([`Account::own_addresses`]).
     pub fn accounts<'a>(self, accounts: impl IntoIterator<Item = &'a Account>) -> Self {
-        self.accounts_by(accounts.into_iter().map(|a| (a.email.as_str(), a.display_name.as_str(), a.is_shared())))
+        self.accounts_by(accounts.into_iter().flat_map(|a| a.own_addresses().map(move |address| (address, a.display_name.as_str(), a.is_shared()))))
     }
 
-    /// The same, each as its address, the owner's name on it, and whether it is a shared mailbox.
+    /// The domains the owner added to their organisation ([`crate::Mailbox::organisation_domains`]):
+    /// inside it, but no address of the owner's. Those that are no organisation's (a public mail
+    /// provider's, a suffix anybody may have a name under, what is no domain) are left out.
+    pub fn organisation_domains<'a>(mut self, domains: impl IntoIterator<Item = &'a str>) -> Self {
+        for domain in domains.into_iter().take(crate::organisation::MAX_ORGANISATION_DOMAINS) {
+            if let Ok(domain) = crate::organisation::organisation_domain(domain) {
+                self.facts.organisation.insert(domain);
+            }
+        }
+        self
+    }
+
+    /// Each address the owner takes mail at, the owner's name on it, and whether it is a shared
+    /// mailbox's.
     pub fn accounts_by<'a>(mut self, accounts: impl IntoIterator<Item = (&'a str, &'a str, bool)>) -> Self {
         for (address, name, shared) in accounts {
             let address = address.trim().to_lowercase();
