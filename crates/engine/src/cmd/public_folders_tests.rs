@@ -6161,8 +6161,21 @@ fn an_ordinary_read_leaves_the_events_on_a_mixed_number_alone() {
             ..Default::default()
         })
         .unwrap();
+    // (The same server name also stands on Away's own, unshared number: the read's gone word
+    // is that one's to answer for, and only that one's.)
+    let on_away = s
+        .mailbox
+        .add_event(mailcraft_model::Event {
+            calendar: 501,
+            origin: Origin { account, id: "s-y".into(), ..Default::default() },
+            start: mailcraft_time::DateTime::from_timestamp(1_782_892_800, 0),
+            end: mailcraft_time::DateTime::from_timestamp(1_782_896_400, 0),
+            ..Default::default()
+        })
+        .unwrap();
     // (The Away calendar's own read: it names s-x as one of its days and the server says it
-    // has s-y no longer - neither is the mixed number's to answer for.)
+    // has s-y no longer - the mixed number's copies are neither to answer for. The read isn't
+    // complete, so the only removal it may make is the one its gone list names.)
     let download = EventsDownload {
         account,
         email: "ada@example.org".into(),
@@ -6170,7 +6183,7 @@ fn an_ordinary_read_leaves_the_events_on_a_mixed_number_alone() {
         group: "My Calendars".into(),
         from: 0,
         to: 2_000_000_000,
-        complete: true,
+        complete: false,
         events: vec![RemoteEvent { id: "s-x".into(), title: "Standup".into(), start: 1_782_892_800, end: 1_782_896_400, ..Default::default() }],
         gone: vec!["s-y".into()],
         ..Default::default()
@@ -6182,6 +6195,11 @@ fn an_ordinary_read_leaves_the_events_on_a_mixed_number_alone() {
         "the event on the mixed number is not replaced onto the read's own calendar"
     );
     assert!(s.mailbox.event(swept).is_some(), "and the number's other event stands over the gone of another calendar's read");
+    assert!(s.mailbox.event(on_away).is_none(), "the gone list's word does remove the read's own calendar's copy");
+    // (The mixed number holds the server name unindexed: the read's copy comes in on its own
+    // calendar beside it, not dropped and not moving the cached one.)
+    let imported = s.mailbox.events.values().filter(|e| e.origin.account == account && e.origin.id == "s-x" && e.calendar == 501).count();
+    assert_eq!(imported, 1, "the read's own copy of s-x stands on 501 beside the mixed number's");
 }
 
 /// The same line the ordinary read's index holds, the explicit removal holds too: an ordinary
@@ -6495,4 +6513,57 @@ fn an_over_full_table_evicts_nothing_for_a_replacement_that_cannot_fit() {
     assert!(out.calendars.iter().any(|c| c.id == 700), "the removal keeps its place: one eviction fits nothing here");
     assert!(out.calendars.iter().all(|c| c.id != 600), "and the replacement stays out — the table has no place for it");
     assert_eq!(out.calendars.len(), max + 1, "the table keeps every row it had");
+    // (The pick retired with the sync all the same: the flip happened, whatever the calendar
+    // table could hold afterwards (#1270 review round 34).)
+    assert!(out.account(account).unwrap().opened_public.iter().all(|o| o.id != "pf-m"), "the pick stays retired though the replacement can't fit");
+}
+
+/// A table more than one row past the cap needs as many safe evictions as the replacement
+/// lacks places — an equality guard that fired at one row past alone skipped the replacement
+/// wherever the snapshot sat two or more rows over, and its downloaded appointments never
+/// carried over (#1270 review round 34).
+#[test]
+fn an_over_full_table_evicts_exactly_the_places_the_replacement_needs() {
+    use crate::undo::Touched;
+    let max = crate::cmd::remote::MAX_CALENDARS;
+    let (s, account) = session();
+    let mut out = s.mailbox.clone();
+    {
+        let a = out.account_mut(account).unwrap();
+        a.opened_public.push(PublicFolder { id: "pf-m".into(), name: "Merged".into(), kind: PublicFolderKind::Calendar });
+    }
+    // (The session's mailbox stands with one calendar of its own.)
+    for n in 0..max - 3 {
+        out.calendars.push(Calendar { id: 1000 + n as u64, name: format!("Own {n}"), ..Default::default() });
+    }
+    // (Three calendars the sync removed since the snapshot, each the only row under its number:
+    // the safe places a replacement may ask.)
+    for (n, id) in [701u64, 702, 703].into_iter().enumerate() {
+        out.calendars.push(Calendar {
+            id,
+            name: format!("Removed {n}"),
+            origin: Origin { account, id: format!("sec-{n}"), ..Default::default() },
+            ..Default::default()
+        });
+    }
+    out.calendars.push(Calendar { id: 800, name: "Local".into(), ..Default::default() });
+    // (Two rows past the cap: one eviction leaves the table full, two too, and only the third
+    // opens a place.)
+    assert_eq!(out.calendars.len(), max + 2);
+    let mut now = out.clone();
+    now.account_mut(account).unwrap().opened_public.clear();
+    now.calendars.retain(|c| ![701, 702, 703].contains(&c.id));
+    now.calendars.push(Calendar {
+        id: 601,
+        name: "Merged".into(),
+        origin: Origin { account, id: "pf-m".into(), ..Default::default() },
+        ..Default::default()
+    });
+    super::run_public_stay(&mut out, &now, &Touched::default());
+    assert!(out.calendars.iter().any(|c| c.id == 601), "the replacement stands once its places are secured");
+    for id in [701u64, 702, 703] {
+        assert!(out.calendars.iter().all(|c| c.id != id), "every safe place the replacement needed is taken: {id} is gone");
+    }
+    assert!(out.calendars.iter().any(|c| c.id == 800), "a row the sync never removed keeps its place");
+    assert_eq!(out.calendars.len(), max, "exactly the needed evictions, and the replacement: {}/{}", out.calendars.len(), max);
 }

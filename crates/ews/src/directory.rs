@@ -282,14 +282,14 @@ impl GetCalendarItems {
     }
 
     /// Whether the answer carried more than the items asked: an extra row, or a success row
-    /// with a second container or a second item — an item nobody asked for, possibly one the
-    /// listing left out while it still stands on the server. The rows fail and the asked items
-    /// are read again one at a time, where the stranger's word is lost, so a read that retries
-    /// must not take its inventory as settled on these answers' strength (#1270 review
-    /// round 33).
+    /// with a second container, a second item, or a lone item whose id the request never named
+    /// — an item nobody asked for, possibly one the listing left out while it still stands on
+    /// the server. The rows fail and the asked items are read again one at a time, where the
+    /// stranger's word is lost, so a read that retries must not take its inventory as settled
+    /// on these answers' strength (#1270 review rounds 33 and 34).
     pub fn carries_extra(&self, reply: &Reply) -> bool {
         let Ok(messages) = reply.messages("GetItem") else { return false };
-        messages.len() > self.ids.len() || messages.iter().any(|message| message.ok().is_ok_and(carries_stranger))
+        messages.len() > self.ids.len() || messages.iter().any(|message| message.ok().is_ok_and(|node| carries_unasked(node, &self.ids)))
     }
 
     /// Each item asked for, in order: one the server answered with an error for fails alone.
@@ -360,6 +360,22 @@ fn carries_stranger(node: &Node) -> bool {
     let mut containers = node.children.iter().filter(|child| child.is(MESSAGES, "Items"));
     let Some(first) = containers.next() else { return false };
     containers.next().is_some() || first.children.iter().filter(|child| *child.namespace == *TYPES).take(2).count() > 1
+}
+
+/// Whether a success row carries an item the request never named: the shapes
+/// [`carries_stranger`] knows, or a lone item whose id stands outside the whole ask. An
+/// answer that swaps C into B's place keeps the row count and every row's layout intact, so
+/// only a check against the whole request notices it — and a pure reorder of the asked ids
+/// stays recoverable on this check, because each named id was asked for (#1270 review
+/// round 34).
+fn carries_unasked(node: &Node, asked: &[String]) -> bool {
+    if carries_stranger(node) {
+        return true;
+    }
+    let Some(items) = sole_items(node) else { return false };
+    let mut typed = items.children.iter().filter(|child| *child.namespace == *TYPES);
+    let (Some(only), None) = (typed.next(), typed.next()) else { return false };
+    item_id(only).is_some_and(|(named, _)| !asked.contains(&named))
 }
 
 /// Whether a `GetItem` answer can't be paired with the ids asked, place by place: a success
@@ -614,15 +630,16 @@ impl GetContactItems {
     }
 
     /// Whether the answer carried more than the contacts asked: an extra row, or a success row
-    /// with a second container or a second contact — a contact nobody asked for, possibly one
-    /// the listing left out while it still stands on the server. The rows fail and the asked
-    /// ones are read again one at a time, where each answer can settle its one contact; the
-    /// stranger's word is lost there — even a row-counted answer hides one in a second
-    /// container — so a read that retries must not take its inventory as settled on these
-    /// answers' strength (#1270 review round 32, containers round 33).
+    /// with a second container, a second contact, or a lone contact whose id the request never
+    /// named — a contact nobody asked for, possibly one the listing left out while it still
+    /// stands on the server. The rows fail and the asked ones are read again one at a time,
+    /// where each answer can settle its one contact; the stranger's word is lost there — even a
+    /// row-counted answer hides one in a second container or answers a asked id's place with an
+    /// id no one asked for — so a read that retries must not take its inventory as settled on
+    /// these answers' strength (#1270 review rounds 32, 33 and 34).
     pub fn carries_extra(&self, reply: &Reply) -> bool {
         let Ok(messages) = reply.messages("GetItem") else { return false };
-        messages.len() > self.ids.len() || messages.iter().any(|message| message.ok().is_ok_and(carries_stranger))
+        messages.len() > self.ids.len() || messages.iter().any(|message| message.ok().is_ok_and(|node| carries_unasked(node, &self.ids)))
     }
 
     /// Each contact asked for, in order: one the server answered with an error for fails alone.

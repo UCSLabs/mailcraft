@@ -764,19 +764,28 @@ pub(crate) fn run_public_stay(out: &mut Mailbox, now: &Mailbox, touched: &crate:
             // sync removed since the snapshot and the step left alone for its place — only one
             // whose number no other row shares, and the pick stays retired either way
             // (#1270 review, round 19).)
-            let id_free = out.calendars.iter().all(|c| c.id != made.id);
             // (The retiring rows leave with this replacement, so the table counts without them
             // first: at a full table whose replacement retires a row of the same folder there is
             // already a place for it, and evicting an unrelated calendar here handed the owner
-            // back one row short of what replacing alone leaves (#1270 review round 32). One
-            // eviction only helps at a table one place from fitting — past a full table even the
-            // freed place leaves the replacement out, and evicting then would only cost the
-            // owner a calendar the undo never placed anything over (#1270 review round 33).)
-            if id_free
-                && settled_count(out, now).saturating_sub(retiring) == super::remote::MAX_CALENDARS
-                && let Some(gone) = free_place(out, now, touched)
-            {
-                super::remote::forget_calendars(out, &[gone]);
+            // back one row short of what replacing alone leaves (#1270 review round 32). Where
+            // that isn't room enough, the table first asks the rows the sync removed since the
+            // snapshot and the step left alone — only ones whose number no other row shares —
+            // for as many places as the replacement needs, and evicts them all only once every
+            // one of them is secured; a table whose safe places don't reach the needed number
+            // evicts nothing, because half an eviction fits nothing and would only cost the
+            // owner calendars the undo never placed anything over (#1270 review rounds 33 and
+            // 34).)
+            let id_free = out.calendars.iter().all(|c| c.id != made.id);
+            let fits = |evicted: usize| {
+                let left = settled_count(out, now).saturating_sub(evicted);
+                left < super::remote::MAX_CALENDARS || (retiring > 0 && left.saturating_sub(retiring) < super::remote::MAX_CALENDARS)
+            };
+            if id_free && !fits(0) {
+                let exclusive = |c: &Calendar| out.calendars.iter().filter(|o| o.id == c.id).count() == 1;
+                let safe: Vec<Id> = out.calendars.iter().filter(|c| place_free(out, now, touched, c) && exclusive(c)).map(|c| c.id).collect();
+                if let Some(need) = (0..=safe.len()).find(|n| fits(*n)) {
+                    super::remote::forget_calendars(out, &safe[..need]);
+                }
             }
             // (The replacement stands only once it really fits — as things are, with an evicted
             // place, or with the place of the old row. Not fitting keeps the old row and its

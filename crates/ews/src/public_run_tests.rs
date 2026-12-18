@@ -59,6 +59,9 @@ struct PublicServer {
     /// server lost an item between the two requests, so the second page can't lead with the
     /// first one's last.
     shift: bool,
+    /// Answer the picked book pf-split with one page whose payload is split over two `Items`
+    /// containers; `c-q-held`, which the listing never names, is answered as gone.
+    split_held: bool,
     /// Answer pf-t1 and pf-t2 with 3334 contacts, pf-t2's listings after the first with one
     /// item fewer (deleted between the passes), pf-t3 with 3333: the run's room leaves exactly
     /// one contact over — only a round that frees pf-t2 without spending it gets it to pf-t1.
@@ -224,6 +227,7 @@ impl PublicServer {
             own_books: false,
             many: false,
             shift: false,
+            split_held: false,
             tight: false,
             own_big: 0,
             onepager: false,
@@ -894,6 +898,33 @@ impl HttpExchange for PublicServer {
                 .map(|i| format!("<t:Contact><t:ItemId Id=\"c-m{}-{i}\" ChangeKey=\"AQ==\"/></t:Contact>", if one { 1 } else { 2 }))
                 .collect();
             Some(items_raw(&page, total as u32, end >= total))
+        } else if find_item && self.split_held && body.contains("Id=\"pf-split\"") {
+            // (One page, two `Items` containers: the walk reads one and can't tell which — the
+            // book can't be taken as whole however the count reads.)
+            Some(response(
+                "FindItem",
+                &format!(
+                    "<m:FindItemResponseMessage ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode>\
+                         <m:RootFolder TotalItemsInView=\"2\" IncludesLastItemInRange=\"true\"><t:Items>{}{}</t:Items><t:Items><t:Contact><t:ItemId Id=\"c-q-hidden\" ChangeKey=\"AQ==\"/></t:Contact></t:Items></m:RootFolder>\
+                         </m:FindItemResponseMessage>",
+                    "<t:Contact><t:ItemId Id=\"c-q-0\" ChangeKey=\"AQ==\"/></t:Contact>",
+                    "<t:Contact><t:ItemId Id=\"c-q-1\" ChangeKey=\"AQ==\"/></t:Contact>",
+                ),
+            ))
+        } else if body.contains("<m:GetItem") && self.split_held && body.contains("Id=\"c-q-") {
+            let alive: Vec<String> = ["c-q-0", "c-q-1"]
+                .into_iter()
+                .filter(|id| body.contains(&format!("Id=\"{id}\"")))
+                .map(|id| format!("<t:Contact><t:ItemId Id=\"{id}\" ChangeKey=\"AQ==\"/><t:DisplayName>Person {id}</t:DisplayName></t:Contact>"))
+                .collect();
+            let mut rows: String = alive
+                .iter()
+                .map(|c| format!("<m:GetItemResponseMessage ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode><m:Items>{c}</m:Items></m:GetItemResponseMessage>"))
+                .collect();
+            if body.contains("Id=\"c-q-held\"") {
+                rows.push_str(r#"<m:GetItemResponseMessage ResponseClass="Error"><m:ResponseCode>ErrorItemNotFound</m:ResponseCode><m:Items/></m:GetItemResponseMessage>"#);
+            }
+            Some(response("GetItem", &rows))
         } else if find_item && self.shift && body.contains("Id=\"pf-shift\"") {
             // (Ten contacts on the first page; every later page comes back empty: an item went
             // between the two requests, so the second page can't lead with the first one's
@@ -3673,6 +3704,88 @@ fn a_held_contact_listed_again_at_a_newer_version_goes_on_the_reread_list() {
     assert_eq!(changed, vec![("c-h-2".to_owned(), "K2".to_owned())], "the overlap renews the held version, and the stale one is gone from the list");
 }
 
+/// The walk's first page splits its payload over two `Items` containers and the flag marks that
+/// page alone; a clean last page must not make the book whole again. Only the terminal page's
+/// accumulation let a split middle page slip through once the last answer came clean (#1270
+/// review round 34).
+#[test]
+fn a_split_contacts_page_is_not_mended_by_a_clean_end() {
+    struct SplitFirstPage;
+    impl HttpExchange for SplitFirstPage {
+        fn exchange(&self, request: &HttpRequest) -> impl Future<Output = Result<HttpResponse, TransportError>> {
+            let body = String::from_utf8_lossy(request.body()).into_owned();
+            let contact = |id: &str| format!("<t:Contact><t:ItemId Id=\"{id}\" ChangeKey=\"K1\"/></t:Contact>");
+            let answer = if body.contains("<m:FindItem") {
+                let offset: u32 = body.split(r#"Offset=""#).nth(1).and_then(|rest| rest.split('"').next()).and_then(|n| n.parse().ok()).unwrap_or(0);
+                if offset == 0 {
+                    response(
+                        "FindItem",
+                        &format!(
+                            "<m:FindItemResponseMessage ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode>\
+                             <m:RootFolder TotalItemsInView=\"3\" IncludesLastItemInRange=\"false\"><t:Items>{}{}</t:Items><t:Items>{}</t:Items></m:RootFolder>\
+                             </m:FindItemResponseMessage>",
+                            contact("c-a"),
+                            contact("c-b"),
+                            contact("c-hidden"),
+                        ),
+                    )
+                } else {
+                    items_raw_text(&format!("{}{}", contact("c-b"), contact("c-c")), "3", true)
+                }
+            } else {
+                let xml: Vec<String> = ["c-a", "c-b", "c-c"]
+                    .into_iter()
+                    .filter(|id| body.contains(&format!("Id=\"{id}\"")))
+                    .map(|id| format!("<t:Contact><t:ItemId Id=\"{id}\" ChangeKey=\"K1\"/><t:DisplayName>Person {id}</t:DisplayName></t:Contact>"))
+                    .collect();
+                contacts_whole(&xml)
+            };
+            std::future::ready(Ok(HttpResponse::new(200, answer.into_bytes())))
+        }
+    }
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
+    let mut run = public_run(&client, &SplitFirstPage);
+    let mut room = crate::directory_run::ContactsRoom::new(0);
+    let Some(Ok((contacts, complete, _retry, listing, _seen, _changed, _gone))) = crate::standin::block_on(run.read_public_contacts(
+        &short_total_folder("pf-split"),
+        &mut room,
+        1,
+        &std::collections::HashMap::new(),
+        false,
+        &mut std::collections::HashSet::new(),
+        &mut Vec::new(),
+    )) else {
+        panic!("the book wasn't read");
+    };
+    assert_eq!(contacts.len(), 3, "the contacts the clean pages brought stand");
+    assert!(!complete, "the split page's word is never mended by the clean end: complete {complete}");
+    assert!(listing.is_none(), "a walk that couldn't tell which container held the listing gives no inventory: {listing:?}");
+}
+
+/// A picked book the first pass couldn't take whole still asks about the contacts the mailbox
+/// holds that its listing left out: the download goes to the merge incomplete yet with its
+/// confirmed removals, instead of a silence that keeps every cached contact of the book whatever
+/// the server says. Before, only the whole-listing path asked, and an incomplete first-pass pick
+/// published nothing at all (#1270 review round 34).
+#[test]
+fn a_split_pick_asks_about_the_cached_contacts_its_listing_left_out() {
+    let server = PublicServer { split_held: true, ..PublicServer::new() };
+    let mut request = request();
+    request.public = vec![picked("pf-split", "Split book", PublicFolderKind::Contacts)];
+    request.contact_held = Some(vec![mailcraft_model::sync::BookHeld { book: "pf-split".into(), ids: vec!["c-q-held".to_owned()] }]);
+    let result = run(&server, &request);
+    let book = result.contacts.iter().find(|d| d.folder.as_ref().is_some_and(|f| f.id == "pf-split")).expect("the pick is told");
+    assert!(!book.complete, "the split listing never claims wholeness");
+    let ids: Vec<&str> = book.contacts.iter().map(|c| c.id.as_str()).collect();
+    assert_eq!(ids, ["c-q-0", "c-q-1"], "the contacts the readable container brought ride with it: {ids:?}");
+    assert!(
+        book.gone.iter().any(|g| g == "c-q-held"),
+        "the cached contact the server has none of is named gone though the book isn't whole: {:?}",
+        book.gone
+    );
+    nothing_written(&server);
+}
+
 /// A terminal page whose count can't be read says nothing of what the book holds: the contacts it
 /// named stand, the book isn't whole, and a reconciliation hands no room back for the contacts it
 /// left out (#1270 review).
@@ -3810,13 +3923,91 @@ fn a_junked_public_walk_still_confirms_its_left_out_contacts() {
         ..Default::default()
     });
     let mut room = crate::directory_run::ContactsRoom::new(50);
-    crate::standin::block_on(run.reconcile_books(1, &mut out, &[picked("pf-huge", "Team / Huge", PublicFolderKind::Contacts)], &mut room))
+    crate::standin::block_on(run.reconcile_books(1, &mut out, &[picked("pf-huge", "Team / Huge", PublicFolderKind::Contacts)], &mut room, None))
         .unwrap()
         .ok()
         .unwrap();
     let book = &out.contacts[0];
     assert!(book.gone.iter().any(|g| g == "c-x"), "the junked walk's omission was confirmed by the id's own answer: {book:?}");
     assert!(book.contacts.is_empty(), "and the confirmed copy leaves the book: {:?}", book.contacts);
+}
+
+/// The reconciliation's confirmation asks presence and absence only: a live copy too big for the
+/// room must not cut the batch before the later "not found"s are answered — the deletions behind
+/// an oversized contact used to go unconfirmed, and the engine removed nothing (#1270 review
+/// round 34).
+#[test]
+fn a_reconciliation_confirmation_asks_past_an_oversized_live_copy() {
+    struct FatAndGone;
+    impl crate::http::HttpExchange for FatAndGone {
+        async fn exchange(&self, request: &crate::http::HttpRequest) -> Result<crate::http::HttpResponse, crate::http::TransportError> {
+            let body = String::from_utf8_lossy(request.body()).into_owned();
+            if body.contains("<m:GetItem") {
+                let fat = format!(
+                    r#"<m:GetItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Items><t:Contact><t:ItemId Id="c-fat" ChangeKey="k"/><t:DisplayName>{}</t:DisplayName></t:Contact></m:Items></m:GetItemResponseMessage>"#,
+                    "0".repeat(8_000)
+                );
+                let gone = r#"<m:GetItemResponseMessage ResponseClass="Error"><m:ResponseCode>ErrorItemNotFound</m:ResponseCode><m:Items/></m:GetItemResponseMessage>"#;
+                let messages = format!(
+                    "{}{}",
+                    if body.contains(r#"Id="c-fat""#) { fat.as_str() } else { "" },
+                    if body.contains(r#"Id="c-gone2""#) { gone } else { "" },
+                );
+                return Ok(crate::http::HttpResponse::new(200, response("GetItem", &messages).into_bytes()));
+            }
+            let offset: u32 = body.split(r#"Offset=""#).nth(1).and_then(|rest| rest.split('"').next()).and_then(|n| n.parse().ok()).unwrap_or(0);
+            let row = |n: u32| format!(r#"<t:DistributionList><t:ItemId Id="g-{:04x}{}" ChangeKey="k"/></t:DistributionList>"#, n, "0".repeat(1_018));
+            let xml = if offset == 0 {
+                items_raw_text(&(0..512).map(row).collect::<String>(), "1024", false)
+            } else if offset == 511 {
+                items_raw_text(&(511..1_023).map(row).collect::<String>(), "1024", false)
+            } else {
+                items_raw_text(&[row(1_022), row(1_023), row(1_024)].concat(), "1024", true)
+            };
+            Ok(crate::http::HttpResponse::new(200, xml.into_bytes()))
+        }
+    }
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
+    let mut run = public_run(&client, &FatAndGone);
+    let mut out = EwsDirectoryResult::default();
+    out.contacts.push(ContactsDownload {
+        account: 1,
+        email: "ada@example.org".into(),
+        complete: false,
+        contacts: vec![mailcraft_model::remote::RemoteContact { id: "c-fat".into(), change_key: "k".into(), ..Default::default() }],
+        gone: Vec::new(),
+        folder: Some(RemoteContactFolder {
+            id: "pf-fat2".into(),
+            name: "Fat".into(),
+            owner: FolderOwner::Public,
+            writable: false,
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+    // (Room for one minimal copy: the fat live answer doesn't fit — an ordinary confirmation
+    // would stop the batch at it.)
+    let mut room = crate::directory_run::ContactsRoom::sized(1, crate::directory_run::kept_bytes(&mailcraft_model::remote::RemoteContact::default()));
+    // (c-gone2 stands in the mailbox cache only: the confirmation asks the cache's ids too,
+    // not just the copies this run happened to fetch.)
+    let held = [mailcraft_model::sync::BookHeld { book: "pf-fat2".into(), ids: vec!["c-gone2".to_owned()] }];
+    crate::standin::block_on(run.reconcile_books(
+        1,
+        &mut out,
+        &[picked("pf-fat2", "Team / Fat", PublicFolderKind::Contacts)],
+        &mut room,
+        Some(&held),
+    ))
+    .unwrap()
+    .ok()
+    .unwrap();
+    let book = &out.contacts[0];
+    assert!(book.gone.iter().any(|g| g == "c-gone2"), "the deletion behind the oversized copy is confirmed too: {:?}", book.gone);
+    assert!(
+        book.contacts.iter().any(|c| c.id == "c-fat"),
+        "the live copy the server answered stands on the server - and the confirmation kept no second copy: {:?}",
+        book.contacts
+    );
 }
 
 /// A listing the book's share cuts mid-page still says the page named every entry it carried:
@@ -4673,8 +4864,21 @@ fn a_contacts_read_cut_at_a_batch_boundary_says_the_room_is_out() {
     let mut run = public_run(&client, &server);
     let ids: Vec<(String, String)> = (0..26).map(|i| (format!("c-b2-{i}"), "K1".to_owned())).collect();
     let mut room = crate::directory_run::ContactsRoom::new(0);
-    let (kept, whole, out_of_room, hole, _missing) =
-        crate::standin::block_on(run.read_contacts_whole(&ids, &mut room, false, false, 25, usize::MAX)).unwrap().ok().unwrap();
+    let (kept, whole, out_of_room, hole, _missing) = crate::standin::block_on(run.read_contacts_whole_reporting(
+        &ids,
+        &mut room,
+        false,
+        false,
+        false,
+        25,
+        usize::MAX,
+        &mut Vec::new(),
+        &mut Vec::new(),
+        &mut Vec::new(),
+    ))
+    .unwrap()
+    .ok()
+    .unwrap();
     assert_eq!(kept.len(), 25, "the room's places are filled");
     assert!(!whole && out_of_room && !hole, "capacity stopped it at the batch boundary: {whole} {out_of_room} {hole}");
     let asked_26th = server
@@ -4686,8 +4890,21 @@ fn a_contacts_read_cut_at_a_batch_boundary_says_the_room_is_out() {
     assert!(!asked_26th, "the id past the room's places is never asked for");
     let exact: Vec<(String, String)> = (0..25).map(|i| (format!("c-b2-{i}"), "K1".to_owned())).collect();
     let mut room = crate::directory_run::ContactsRoom::new(0);
-    let (kept, whole, out_of_room, hole, _missing) =
-        crate::standin::block_on(run.read_contacts_whole(&exact, &mut room, false, false, 25, usize::MAX)).unwrap().ok().unwrap();
+    let (kept, whole, out_of_room, hole, _missing) = crate::standin::block_on(run.read_contacts_whole_reporting(
+        &exact,
+        &mut room,
+        false,
+        false,
+        false,
+        25,
+        usize::MAX,
+        &mut Vec::new(),
+        &mut Vec::new(),
+        &mut Vec::new(),
+    ))
+    .unwrap()
+    .ok()
+    .unwrap();
     assert_eq!(kept.len(), 25, "the last batch filled the room exactly");
     assert!(whole && !out_of_room && !hole, "a read that ends with its last batch is whole: {whole} {out_of_room} {hole}");
     nothing_written(&server);
@@ -4712,8 +4929,21 @@ fn a_fallback_read_with_the_share_full_sends_no_further_request() {
     };
     let share = crate::directory_run::kept_bytes(&first);
     let mut room = crate::directory_run::ContactsRoom::new(0);
-    let (kept, whole, out_of_room, hole, _missing) =
-        crate::standin::block_on(run.read_contacts_whole(&ids, &mut room, false, false, usize::MAX, share)).unwrap().ok().unwrap();
+    let (kept, whole, out_of_room, hole, _missing) = crate::standin::block_on(run.read_contacts_whole_reporting(
+        &ids,
+        &mut room,
+        false,
+        false,
+        false,
+        usize::MAX,
+        share,
+        &mut Vec::new(),
+        &mut Vec::new(),
+        &mut Vec::new(),
+    ))
+    .unwrap()
+    .ok()
+    .unwrap();
     assert_eq!(kept.len(), 1, "the first contact fills the book's share");
     assert!(!whole && out_of_room && !hole, "a capacity stop, not a fetch hole: {whole} {out_of_room} {hole}");
     let extra = server
@@ -4727,8 +4957,21 @@ fn a_fallback_read_with_the_share_full_sends_no_further_request() {
     // (A byte left in the share is no room for a contact either: the smallest one wouldn't
     // fit, so the next id isn't asked for.)
     let mut room = crate::directory_run::ContactsRoom::new(0);
-    let (kept, whole, out_of_room, _hole, _missing) =
-        crate::standin::block_on(run.read_contacts_whole(&ids, &mut room, false, false, usize::MAX, share.saturating_add(1))).unwrap().ok().unwrap();
+    let (kept, whole, out_of_room, _hole, _missing) = crate::standin::block_on(run.read_contacts_whole_reporting(
+        &ids,
+        &mut room,
+        false,
+        false,
+        false,
+        usize::MAX,
+        share.saturating_add(1),
+        &mut Vec::new(),
+        &mut Vec::new(),
+        &mut Vec::new(),
+    ))
+    .unwrap()
+    .ok()
+    .unwrap();
     assert_eq!(kept.len(), 1, "the byte left over holds no contact");
     assert!(!whole && out_of_room, "a share with less than the smallest contact left is out of room: {whole} {out_of_room}");
     let extra = server

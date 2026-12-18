@@ -393,6 +393,48 @@ fn a_contacts_answer_hides_a_stranger_in_a_second_container() {
     assert!(!get.carries_extra(&reply), "the asked contacts' own word carries no extra");
 }
 
+/// A `GetItem` answer with rows as many as were asked and one tidy container each can still
+/// answer one row's place with an id the request never named: the row-shape checks pass it, and
+/// only a check against the whole ask notices — the reader rejects that row, and the one-id
+/// retry that settles the asked id loses the stranger's word entirely. A pure reorder of the
+/// asked ids pairs with nothing either, but every id is asked and each one's retry answers for
+/// it: that answer stays recoverable and carries nobody extra (#1270 review round 34).
+#[test]
+fn an_answer_naming_an_unasked_id_carries_extra() {
+    let contact = |id: &str| format!(r#"<t:Contact><t:ItemId Id="{id}" ChangeKey="k"/></t:Contact>"#);
+    let item = |id: &str, day: &str| {
+        format!(
+            r#"<t:CalendarItem><t:ItemId Id="{id}" ChangeKey="k"/><t:Subject>On {day}</t:Subject><t:Start>{day}T09:00:00Z</t:Start><t:End>{day}T10:00:00Z</t:End><t:CalendarItemType>Single</t:CalendarItemType></t:CalendarItem>"#
+        )
+    };
+    let row = |body: &str| {
+        format!(
+            r#"<m:GetItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Items>{body}</m:Items></m:GetItemResponseMessage>"#
+        )
+    };
+    let rows = |rows: &str| {
+        format!(
+            "<?xml version=\"1.0\"?><s:Envelope xmlns:s=\"{SOAP}\" xmlns:m=\"{MESSAGES}\" xmlns:t=\"{TYPES}\"><s:Body><m:GetItemResponse><m:ResponseMessages>\
+             {rows}</m:ResponseMessages></m:GetItemResponse></s:Body></s:Envelope>"
+        )
+    };
+    // (Rows A and C: C stands in the asked B's place - the row count matches and the layout is
+    // tidy, yet the answer speaks of a contact nobody asked about.)
+    let get = GetContactItems::new(&[("c-1".to_string(), String::new()), ("c-2".to_string(), String::new())]);
+    let reply = Reply::parse(&rows(&format!("{}{}", row(&contact("c-1")), row(&contact("c-9")))).into_bytes()).unwrap();
+    assert!(get.carries_extra(&reply), "a row naming an unasked contact carries a stranger: {reply:?}");
+    // (Rows B and A: only the order is wrong. Both names were asked, and each id's own retry
+    // answers for it - such a reorder is recoverable and no stranger.)
+    let reply = Reply::parse(&rows(&format!("{}{}", row(&contact("c-2")), row(&contact("c-1")))).into_bytes()).unwrap();
+    assert!(!get.carries_extra(&reply), "a pure reorder of the asked contacts carries nobody extra");
+    // (The calendar ask the same way: rows e-1 and e-9.)
+    let get = GetCalendarItems::new(&["e-1".to_string(), "e-2".to_string()]);
+    let reply = Reply::parse(&rows(&format!("{}{}", row(&item("e-1", "2026-10-14")), row(&item("e-9", "2026-10-16")))).into_bytes()).unwrap();
+    assert!(get.carries_extra(&reply), "a calendar row naming an unasked item carries a stranger too");
+    let reply = Reply::parse(&rows(&format!("{}{}", row(&item("e-2", "2026-10-15")), row(&item("e-1", "2026-10-14")))).into_bytes()).unwrap();
+    assert!(!get.carries_extra(&reply), "a reorder of the calendar answer stays recoverable");
+}
+
 /// A contact read whole: its dictionaries keep the labels their server keys stand for, and the
 /// rest of what the model keeps comes with it.
 #[test]

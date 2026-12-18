@@ -257,14 +257,16 @@ pub fn ews_directory_request(
     let mirrored_books = public.iter().filter(|picked| mirrored_book(picked)).count();
     let public_book_room = mirrored_books + book_room.min(picked_books.saturating_sub(mirrored_books));
     let contacts = whole && a.keeps_contacts();
-    // (What the mailbox holds in each own book, by the id a run reads the book under (empty:
-    // the main one): a continuation of several pages asks about a held contact its listings step
-    // over before it lets the merge remove the copy (#1270 review).)
+    // (What the mailbox holds in each book the run may read — own and picked-public alike — by
+    // the id a run reads the book under (empty: the main one): a continuation of several pages
+    // asks about a held contact its listings step over before it lets the merge remove the copy
+    // (#1270 review), and a picked public book whose contacts all came from an earlier refresh
+    // asks its cached ones by id when a listing came back short (#1270 review round 34).)
     let contact_held = contacts.then(|| {
         s.mailbox
             .contact_folders
             .iter()
-            .filter(|f| f.account == account && f.owner == mailcraft_model::contact_sync::FolderOwner::Own)
+            .filter(|f| f.account == account)
             .map(|f| mailcraft_model::sync::BookHeld {
                 book: f.remote.clone(),
                 ids: s
