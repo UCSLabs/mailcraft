@@ -33,18 +33,19 @@ fn begins_as_page(response: &HttpResponse) -> bool {
     start.starts_with(b"<!doctype html") || start.starts_with(b"<html")
 }
 
-/// The message's text, or what went wrong.
-pub fn answer(response: &HttpResponse) -> Result<Vec<u8>, Error> {
+/// The message's text, or what went wrong. The response is taken over, so its body moves into
+/// the result rather than being copied while the whole answer is still held.
+pub fn answer(response: HttpResponse) -> Result<Vec<u8>, Error> {
     match response.status() {
         // A page where the message should be is what a server, or a proxy in front of it, answers
         // when it doesn't take the sign-in: kept as the message's text, the message would never
         // be asked for again.
-        200 if sent_as_page(response) => Err(Error::AuthRefused),
+        200 if sent_as_page(&response) => Err(Error::AuthRefused),
         // What only begins as a page is no message either, but may as well be a stored message
         // that is broken: it says nothing of the sign-in, which the owner would be asked for
         // again on every run.
-        200 if begins_as_page(response) => Err(Error::Unreadable),
-        200 if !response.body().is_empty() => Ok(response.body().to_vec()),
+        200 if begins_as_page(&response) => Err(Error::Unreadable),
+        200 if !response.body().is_empty() => Ok(response.into_body()),
         200 => Err(Error::Unreadable),
         401 | 403 => Err(Error::AuthRefused),
         404 => Err(Error::NoSuchItem),

@@ -3,10 +3,10 @@
 //! A mailbox kept in step through a Zimbra server's own web service: what a run is asked to do and
 //! what it brings back.
 //!
-//! **The engine doesn't take a run in yet**: the host's side (`mailcraft-zimbra`) reads mail down
-//! into these shapes, but the engine builds no request and answers that taking a result in is not
-//! built. The shapes are here so that the pieces can be built against them one at a time, as an
-//! account's kind and settings ([`crate::AccountKind::Zimbra`], [`crate::ZimbraServer`]) are.
+//! **Pure data contracts**: these types do no server I/O and remain readable when experimental
+//! Zimbra support is switched off. The host sets the engine's session switch from
+//! `MAILCRAFT_ZIMBRA=1`; enabled engine commands build requests and apply validated results.
+//! Normal Send/Receive still needs a host runner: enabling those commands does not wire one up.
 //!
 //! The counterpart of [`EwsMailRequest`](super::EwsMailRequest) and
 //! [`JmapMailRequest`](super::JmapMailRequest), beside them rather than bent into them. Plain data:
@@ -204,6 +204,8 @@ pub struct ZimbraMailResult {
     /// account names another server. Never logged.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub url: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub username: String,
     /// What became of the changes of folders sent.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub changes: Vec<FolderChangeDone>,
@@ -263,6 +265,11 @@ pub struct ZimbraMailResult {
     /// repeated by itself.
     #[serde(skip_serializing_if = "is_false")]
     pub auth_refused: bool,
+    /// The account signs in with a second step and the sign-in went without a code, or with one the
+    /// server turned down: the owner is asked for the code of their authenticator app, and the run
+    /// is not repeated by itself.
+    #[serde(skip_serializing_if = "is_false")]
+    pub code_needed: bool,
     /// The SHA-256 fingerprint (64 hexadecimal digits) of a certificate the system doesn't trust
     /// and the account doesn't either: the run stopped there, and the owner is asked whether to
     /// trust it for this account.
@@ -329,6 +336,9 @@ impl ZimbraMailResult {
         const ODD_ID: &str = "has a server id that can't be one";
         if self.email.chars().count() > crate::ZimbraServer::MAX_USERNAME || self.url.chars().count() > crate::ZimbraServer::MAX_URL {
             return Err("names an account or a server that is too long");
+        }
+        if crate::ZimbraServer::check_username(&self.username).is_err() {
+            return Err("has a user name that can't be one");
         }
         if self.pages.len() > MAX_ZIMBRA_PAGES || self.errors.len() > MAX_ZIMBRA_ERRORS {
             return Err(TOO_MANY);
@@ -483,9 +493,13 @@ impl ZimbraMailResult {
     /// so it is each piece that is checked, before it is absorbed.
     pub fn absorb(&mut self, piece: ZimbraMailResult) {
         self.account = piece.account;
-        for (mine, theirs) in
-            [(&mut self.email, piece.email), (&mut self.url, piece.url), (&mut self.from, piece.from), (&mut self.token, piece.token)]
-        {
+        for (mine, theirs) in [
+            (&mut self.email, piece.email),
+            (&mut self.url, piece.url),
+            (&mut self.username, piece.username),
+            (&mut self.from, piece.from),
+            (&mut self.token, piece.token),
+        ] {
             if !theirs.is_empty() {
                 *mine = theirs;
             }
@@ -509,6 +523,7 @@ impl ZimbraMailResult {
             self.progress = piece.progress;
         }
         self.auth_refused |= piece.auth_refused;
+        self.code_needed |= piece.code_needed;
         if !piece.untrusted.is_empty() {
             self.untrusted = piece.untrusted;
         }
@@ -580,6 +595,7 @@ impl std::fmt::Debug for ZimbraMailResult {
             .field("stopped", &self.stopped)
             .field("progress", &self.progress.is_some())
             .field("auth_refused", &self.auth_refused)
+            .field("code_needed", &self.code_needed)
             .field("untrusted", &!self.untrusted.is_empty())
             .field("timings", &self.timings)
             .finish()
