@@ -17,7 +17,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::time::{Date, DateTime, Timestamp, Zone};
-use crate::{Address, FlagStatus, Id, Importance, Message, ModelError, Sensitivity, contains_ci};
+use crate::{Address, Attachment, FlagStatus, Id, Importance, Listed, Message, ModelError, Sensitivity, contains_ci};
 
 /// Most words one condition looks for, any of which is enough.
 pub const MAX_WORDS_EACH: usize = 20;
@@ -132,8 +132,8 @@ impl Default for Matching<'_> {
     }
 }
 
-/// How much HTML the rules read of mail as it comes, in one period of [`RULE_PERIOD`] (bytes,
-/// each look of a body counting once, as [`crate::shown::ShownBudget`]): some half a second of
+/// How much the rules read of mail as it comes in one period of [`RULE_PERIOD`] (bytes loaded
+/// from disk and each look of a body counted by [`crate::shown::ShownBudget`]): some half a second of
 /// reading. The first body of a period is read whatever it costs, so each period gets one read. A
 /// message whose body doesn't fit has its rules wait, unrun, for a later period
 /// ([`RulesWaiting::deferred`]).
@@ -149,6 +149,102 @@ pub struct RuleWork {
     pub left: u64,
     /// Nothing has been read yet this period: the next body is read whatever it costs.
     pub fresh: bool,
+}
+
+/// The most bytes of a message's files that are brought in for the rules that wait for it
+/// ([`RuleParts::files`]): as many as a message from a server is in all. Only a file made by hand
+/// names more, and those can't be read.
+pub const MAX_RULE_FILES: u64 = 160 << 20;
+
+/// What the rules that wait for a message ([`RulesWaiting`]) read of it that is kept outside
+/// memory, to be brought in first: without it they would decide otherwise than as it arrived.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct RuleParts {
+    /// They look for words in its body, what its sender hid included.
+    pub words: bool,
+    /// They read its header block ([`Message::header_block`]), and it isn't in memory.
+    pub header: bool,
+    /// The files [`RuleParts::wants`] picks, in bytes.
+    pub files: u64,
+    /// All there is to bring in, in bytes: the body, those files, the header block.
+    pub bytes: u64,
+    /// Whether there is anything to bring in, be it empty.
+    pub any: bool,
+    calendars: bool,
+    pictures: bool,
+    /// The parts its HTML asks for, once read: no other picture is wanted. `None`: any may be.
+    shown: Option<crate::shown::ShownIds>,
+}
+
+impl RuleParts {
+    /// What `rules` read of `m`, whose HTML asks for the parts `shown` (`None`: not looked at).
+    /// Its body is brought in whatever they read.
+    pub(crate) fn of(m: &Message, rules: &[&Rule], shown: Option<crate::shown::ShownIds>) -> RuleParts {
+        let mut parts = RuleParts { shown, ..Default::default() };
+        for c in rules.iter().flat_map(|r| r.conditions.iter().chain(&r.exceptions)) {
+            // (Every kind is named, so that a new one says here what it reads.)
+            match c {
+                // What the pane shows turns on which parts are pictures ([`Message::shown_text`]).
+                Condition::BodyContains(_) | Condition::SubjectOrBodyContains(_) => {
+                    parts.words = true;
+                    parts.pictures |= m.body.html.is_some() || m.kept.as_deref().is_some_and(|k| k.html.is_some());
+                }
+                Condition::HeaderContains(_) => parts.header = true,
+                // (In the block only as an older build kept it, [`Condition::unread_in`].)
+                Condition::AutomaticReply => parts.header |= !m.has_header("Auto-Submitted"),
+                Condition::MeetingRequest => parts.calendars = true,
+                // A picture the body shows is no attachment, and is one by its bytes: read unless
+                // another file is listed whatever they are ([`Message::listed_attachments`]).
+                Condition::HasAttachment => parts.pictures |= m.attachments.iter().all(|a| a.inline && parts.may_show(a)),
+                Condition::FromContains(_)
+                | Condition::ToContains(_)
+                | Condition::SubjectContains(_)
+                | Condition::Importance(_)
+                | Condition::From(_)
+                | Condition::SentTo(_)
+                | Condition::SentOnlyToMe
+                | Condition::ToMe
+                | Condition::CcMe
+                | Condition::ToOrCcMe
+                | Condition::NotToMe
+                | Condition::Sensitivity(_)
+                | Condition::SizeBetween { .. }
+                | Condition::Category(_)
+                | Condition::Flagged
+                | Condition::ReceivedBetween { .. } => {}
+            }
+        }
+        parts.header &= !m.header_block.is_loaded();
+        parts.files = m.attachments.iter().filter(|a| parts.wants(a)).fold(0, |n, a| n.saturating_add(a.size() as u64));
+        let header = if parts.header { m.header_block.size() } else { 0 };
+        parts.bytes = m.kept_body_bytes().unwrap_or(0).saturating_add(parts.files).saturating_add(header);
+        parts.any = m.body_is_kept() || parts.header || m.attachments.iter().any(|a| parts.wants(a));
+        parts
+    }
+
+    /// Whether `a` is a file to bring in.
+    pub fn wants(&self, a: &Attachment) -> bool {
+        !a.is_loaded() && ((self.calendars && a.is_calendar()) || self.as_picture(a))
+    }
+
+    /// Whether the rules can do without `a`, one it [wants](RuleParts::wants), should it be gone
+    /// for good: those that read a calendar part then can't tell ([`Condition::unread_in`]). What
+    /// a missing picture would change they can't know.
+    pub fn can_miss(&self, a: &Attachment) -> bool {
+        !self.as_picture(a)
+    }
+
+    /// Whether `a` is read for being a picture or not. (One the body drew as it came is marked
+    /// inline, whatever it was called; any other is a picture only by what it was called,
+    /// `crate::shown::is_picture_part`.)
+    fn as_picture(&self, a: &Attachment) -> bool {
+        self.pictures && self.may_show(a) && (a.inline || crate::shown::declares_picture(a))
+    }
+
+    /// Whether the body may show `a` in place, if it is a picture.
+    fn may_show(&self, a: &Attachment) -> bool {
+        !a.content_id.is_empty() && self.shown.as_ref().is_none_or(|ids| ids.shows(&a.content_id))
+    }
 }
 
 /// The clock a rule runs by: when "today" is for a flag it sets, and the hour its due day ends.
@@ -169,7 +265,8 @@ pub struct RuleClock {
 /// ([`Message::shown_text`]), never a text part the owner isn't shown.
 /// Worked out once for all the rules ([`Matching::shown`]) when it is given.
 fn own_text<'a>(m: &'a Message, how: &Matching<'a>) -> std::borrow::Cow<'a, str> {
-    if m.not_downloaded > 0 || m.kept.as_deref().is_some_and(|k| k.failed) {
+    // (Nor is the text beside an encrypted message its own, [`Message::parts_sealed`].)
+    if m.parts_sealed || m.not_downloaded > 0 || m.kept.as_deref().is_some_and(|k| k.failed) {
         "".into()
     } else {
         how.shown.map_or_else(|| m.shown_text(), std::borrow::Cow::Borrowed)
@@ -208,21 +305,31 @@ impl Condition {
         let any = |words: &[String], hit: &dyn Fn(&str) -> bool| words.iter().filter(|w| !w.is_empty()).any(|w| hit(w));
         let is = |a: &Address, who: &str| !who.trim().is_empty() && a.email.trim().eq_ignore_ascii_case(who.trim());
         let me = |a: &Address| is(a, how.me);
+        // Of a message its server stores encrypted, what that server listed and nothing else: what is here
+        // in the place of the rest, and the text hidden beside it, is the encrypted message's (#1520).
+        let listed = |field: Listed| !m.parts_sealed || field != Listed::Nothing;
+        let nobody = Address::default();
+        let from = if listed(m.sealed_listing.from) { &m.from } else { &nobody };
+        let to: &[Address] = if listed(m.sealed_listing.to) { &m.to } else { &[] };
+        let cc: &[Address] = if listed(m.sealed_listing.cc) { &m.cc } else { &[] };
+        let subject: &str = if listed(m.sealed_listing.subject) { &m.subject } else { "" };
+        let hidden_text: &str = if m.parts_sealed { "" } else { &m.hidden_text };
         match self {
-            Condition::FromContains(w) => any(w, &|t| person(&m.from, t)),
-            Condition::ToContains(w) => any(w, &|t| m.to.iter().chain(&m.cc).any(|a| person(a, t))),
-            Condition::SubjectContains(w) => any(w, &|t| contains_ci(&m.subject, t)),
-            Condition::BodyContains(w) => any_in(w, &[&own_text(m, how), &m.hidden_text]),
+            Condition::HeaderContains(_) | Condition::MeetingRequest | Condition::AutomaticReply if m.parts_sealed => false,
+            Condition::FromContains(w) => any(w, &|t| person(from, t)),
+            Condition::ToContains(w) => any(w, &|t| to.iter().chain(cc).any(|a| person(a, t))),
+            Condition::SubjectContains(w) => any(w, &|t| contains_ci(subject, t)),
+            Condition::BodyContains(w) => any_in(w, &[&own_text(m, how), hidden_text]),
             Condition::HasAttachment => m.has_attachments(),
             Condition::Importance(i) => m.importance == *i,
-            Condition::From(people) => people.iter().any(|p| is(&m.from, p)),
-            Condition::SentTo(people) => people.iter().any(|p| m.to.iter().chain(&m.cc).any(|a| is(a, p))),
-            Condition::SentOnlyToMe => matches!(m.to.as_slice(), [only] if me(only)) && m.cc.is_empty(),
-            Condition::ToMe => m.to.iter().any(me),
-            Condition::CcMe => m.cc.iter().any(me),
-            Condition::ToOrCcMe => m.to.iter().chain(&m.cc).any(me),
-            Condition::NotToMe => !how.me.trim().is_empty() && !m.to.iter().any(me),
-            Condition::SubjectOrBodyContains(w) => any_in(w, &[&m.subject, &own_text(m, how), &m.hidden_text]),
+            Condition::From(people) => people.iter().any(|p| is(from, p)),
+            Condition::SentTo(people) => people.iter().any(|p| to.iter().chain(cc).any(|a| is(a, p))),
+            Condition::SentOnlyToMe => matches!(to, [only] if me(only)) && cc.is_empty(),
+            Condition::ToMe => to.iter().any(me),
+            Condition::CcMe => cc.iter().any(me),
+            Condition::ToOrCcMe => to.iter().chain(cc).any(me),
+            Condition::NotToMe => !how.me.trim().is_empty() && !to.iter().any(me),
+            Condition::SubjectOrBodyContains(w) => any_in(w, &[subject, &own_text(m, how), hidden_text]),
             Condition::HeaderContains(w) => m.header_contains(w),
             Condition::Sensitivity(s) => m.sensitivity() == *s,
             Condition::SizeBetween { min, max } => m.size_known() && m.list_size().is_some_and(|bytes| (*min..=*max).contains(&(bytes / 1024))),
@@ -342,7 +449,8 @@ impl Condition {
         // me" of a Cc that was cut too.)
         !m.stale
             && self.matches_in(m, how)
-            && !(matches!(self, Condition::Sensitivity(_) | Condition::NotToMe | Condition::SentOnlyToMe) && self.unread_in(m))
+            && !(matches!(self, Condition::Sensitivity(_) | Condition::Importance(_) | Condition::NotToMe | Condition::SentOnlyToMe)
+                && self.unread_in(m))
     }
 
     /// Whether it can't be told of `m` yet: it reads what isn't here, of a message only part of
@@ -351,6 +459,33 @@ impl Condition {
     pub fn unread_in(&self, m: &Message) -> bool {
         if m.stale {
             return true;
+        }
+        // Nor what is inside its encryption, however much of it is here: its server couldn't say, and the
+        // parts and the header it comes as are the encrypted message's (#1520). (A word or a person
+        // found in what was listed holds all the same, [`Condition::holds_in`].)
+        if m.parts_sealed {
+            let part = |field: Listed| field != Listed::Whole;
+            let listed = m.sealed_listing;
+            match self {
+                Condition::HasAttachment
+                | Condition::BodyContains(_)
+                | Condition::SubjectOrBodyContains(_)
+                | Condition::HeaderContains(_)
+                | Condition::MeetingRequest
+                | Condition::AutomaticReply
+                | Condition::Sensitivity(_) => return true,
+                Condition::Importance(_) if m.importance == Importance::Normal => return true,
+                Condition::FromContains(_) | Condition::From(_) if part(listed.from) => return true,
+                Condition::SubjectContains(_) if part(listed.subject) => return true,
+                Condition::ToMe | Condition::NotToMe if part(listed.to) => return true,
+                Condition::CcMe if part(listed.cc) => return true,
+                Condition::ToContains(_) | Condition::SentTo(_) | Condition::SentOnlyToMe | Condition::ToOrCcMe
+                    if part(listed.to) || part(listed.cc) =>
+                {
+                    return true;
+                }
+                _ => {}
+            }
         }
         match self {
             // A server's list says whether there are attachments; the headers of a message too
@@ -807,6 +942,35 @@ impl Rule {
             && self.conditions.iter().all(|c| open(c) || c.holds_in(m, how))
             && !self.exceptions.iter().any(spares)
             && (self.conditions.iter().any(open) || self.exceptions.iter().any(|c| c.untold_in(m, how)))
+    }
+
+    /// Whether it applies to `m`, when that turns neither on what may be kept outside memory nor
+    /// on what a rule before it changes; `None` when it may ([`RuleParts`]). (The days of
+    /// [`Condition::ReceivedBetween`] are by a clock not asked for here.)
+    pub(crate) fn settled_in(&self, m: &Message, how: &Matching<'_>) -> Option<bool> {
+        let told = |c: &Condition| {
+            let fixed = matches!(
+                c,
+                Condition::FromContains(_)
+                    | Condition::ToContains(_)
+                    | Condition::SubjectContains(_)
+                    | Condition::From(_)
+                    | Condition::SentTo(_)
+                    | Condition::SentOnlyToMe
+                    | Condition::ToMe
+                    | Condition::CcMe
+                    | Condition::ToOrCcMe
+                    | Condition::NotToMe
+                    | Condition::Sensitivity(_)
+                    | Condition::SizeBetween { .. }
+            );
+            (fixed && !c.untold_in(m, how)).then(|| c.matches_in(m, how))
+        };
+        if self.conditions.iter().any(|c| told(c) == Some(false)) || self.exceptions.iter().any(|c| told(c) == Some(true)) {
+            return Some(false);
+        }
+        let holds = self.known() && !self.conditions.is_empty() && self.conditions.iter().all(|c| told(c) == Some(true));
+        (holds && self.exceptions.iter().all(|c| told(c) == Some(false))).then_some(true)
     }
 
     /// Whether it is on and its conditions hold, exceptions aside.

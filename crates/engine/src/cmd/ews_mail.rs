@@ -226,7 +226,12 @@ pub fn ews_mail_request(s: &Session, account: Id, light: bool) -> Result<EwsMail
     // kept in Exchange Online: such an archive is never shown, so nothing is asked about it. Once
     // the owner asked to show it, a light run asks too, until the server has answered (#1834
     // review: a host, or an agent, may only ever ask for light runs).
-    request.probe_archive = (request.list_folders || own.archive_recheck) && !request.archive && !own.archive_hidden && !own.cloud_archive;
+    // A server that said twice there is none is asked again once a week (#2683), or sooner when its
+    // last answer lies ahead of the clock. One that has an archive is asked in every such run, so
+    // that an archive taken away there doesn't stay here.
+    let rests = own.archive_absent >= 2 && (0..ARCHIVE_ABSENT_REST).contains(&s.now().saturating_sub(own.archive_absent_at));
+    request.probe_archive =
+        ((request.list_folders && !rests) || own.archive_recheck) && !request.archive && !own.archive_hidden && !own.cloud_archive;
     let wanted = |id: &str| match &request.scope {
         EwsScope::All => true,
         EwsScope::Light { also } => inbox.as_deref() == Some(id) || also.iter().any(|a| a == id),
@@ -466,6 +471,9 @@ fn apply_ews_news(s: &mut Session, result: EwsMailResult) -> CmdResult {
     taken
 }
 
+/// How long a server that said twice there is no online archive isn't asked again, in seconds (#2683).
+const ARCHIVE_ABSENT_REST: i64 = 7 * mailcraft_time::DAY;
+
 /// What a run said of `owner`'s online archive (#1818): one that is there is added (unless the
 /// owner hid it); one the server said twice in a row is not there goes, with what was held of it
 /// (nothing of it is kept on the computer anyway). Whether the mailbox changed.
@@ -502,10 +510,11 @@ fn take_archive(s: &mut Session, owner: Id, seen: ArchiveSeen) -> bool {
         ArchiveSeen::Absent => server.archive_absent.saturating_add(1).min(2),
     };
     let mut changed = settled;
-    if absent != server.archive_absent
+    let absent_at = if absent == 0 { 0 } else { s.now() };
+    if (absent, absent_at) != (server.archive_absent, server.archive_absent_at)
         && let Some(server) = s.mailbox.account_mut(owner).ok().and_then(|a| a.ews.as_mut())
     {
-        server.archive_absent = absent;
+        (server.archive_absent, server.archive_absent_at) = (absent, absent_at);
         changed = true;
     }
     match (seen, have) {
@@ -630,8 +639,15 @@ fn take_in(s: &mut Session, result: EwsMailResult) -> CmdResult {
     errors.extend(unsigned.iter().cloned());
     s.graph_said.extend(unsigned);
     if let Some(deltas) = &result.folders {
-        let ews_down::FoldersTaken { removed, lost, kept } = ews_down::take_folders(&mut s.mailbox, account, deltas, &mut taken);
+        let ews_down::FoldersTaken { removed, lost, kept, joined } = ews_down::take_folders(&mut s.mailbox, account, deltas, &mut taken);
         down.removed = removed;
+        if let Some((old, new)) = joined {
+            if s.view.folder == old {
+                s.view.folder = new;
+            }
+            // (An undo could bring back what names the folder that went: a deleted rule, say, #2797.)
+            s.forget_history();
+        }
         // Mail only here that was in a folder the list leaves out is told, not moved quietly (#747).
         if let Some(kept) = kept {
             let line = s.interface_language.tn(
@@ -846,6 +862,10 @@ mod tests;
 #[cfg(test)]
 #[path = "ews_up_tests.rs"]
 pub(crate) mod up_tests;
+
+#[cfg(test)]
+#[path = "ews_archive_join_tests.rs"]
+mod archive_join_tests;
 
 #[cfg(test)]
 #[path = "ews_sent_copy_tests.rs"]

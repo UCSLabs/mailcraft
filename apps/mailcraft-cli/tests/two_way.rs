@@ -16,6 +16,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use fake::{Fake, FakeImap, FakeMailbox, FakeMessage, FakeSmtp, ImapWorld, SmtpWorld};
 use mailcraft_engine::Session;
 use mailcraft_engine::cmd::account::{SyncTotals, apply_sync, apply_sync_part, sync_request, unpushed};
+use mailcraft_model::sync::{SENT_SIGNED_COPY_MARKER, SyncRequest};
 use mailcraft_model::{Account, FlagStatus, FolderKind, Id, Mailbox};
 use serde_json::{Value, json};
 
@@ -287,13 +288,14 @@ fn check(can_move: bool, uidplus: bool) {
     }
     assert_eq!(r.server("Archive").iter().filter(|(_, flags)| !flags.contains("\\Deleted")).count(), 2);
 
-    // Sent mail: one copy on the server, one here.
+    // Sent mail: one copy on the server, one here. A server that says where it put the copy
+    // (UIDPLUS) gives it its UID at once; another's copy is matched when it comes down (#2657).
     r.run("mail.new", json!({"to": "bob@example.org", "subject": "Hello", "body": "Hi Bob", "account": r.account}));
     r.run("compose.send", json!({}));
     let applied = r.sync();
     assert_eq!(
         (applied["sent"].as_u64(), applied["new"].as_u64(), applied["matched"].as_u64(), applied["summary"].as_str()),
-        (Some(1), Some(0), Some(1), Some("1 message sent"))
+        (Some(1), Some(0), Some(u64::from(!uidplus)), Some("1 message sent"))
     );
     for _ in 0..2 {
         r.sync();
@@ -791,6 +793,194 @@ fn mail_that_came_all_at_once_called_off_halfway_comes_down_with_the_next_runs()
     assert!(moved > 1, "{lines:?}");
 }
 
+#[test]
+fn a_resends_sent_copy_waits_for_the_next_run_if_imap_disconnects_before_append() {
+    let mut r = Rig::new(true, true);
+    r.sync();
+    let sent_folder = r.folder(FolderKind::Sent);
+    let incoming = r.titled("One");
+    r.run("mail.reply", json!({"id": incoming}));
+    let reply = r.run("compose.send", json!({}))["id"].as_u64().unwrap();
+    assert_eq!(r.sync()["sent"], 1);
+    assert_ne!(r.s.mailbox.message(reply).unwrap().uid, 0);
+
+    r.run("mail.resend", json!({"id": reply}));
+    r.run(
+        "compose.set",
+        json!({"to": "cy@example.org", "bcc": "private@example.org", "subject": "Resent plans", "body": "Here are the updated plans."}),
+    );
+    r.run("compose.attach", json!({"name": "plans.txt", "data": "UGxhbnM="}));
+    let resent = r.run("compose.send", json!({}))["id"].as_u64().unwrap();
+    let mut request = sync_request(&r.s, r.account).unwrap();
+    assert!(!request.account.skip_sent_append);
+    request.password = PASSWORD.into();
+    r.imap.world().hang_up_on = Some(" LIST ".into());
+    let mut totals = SyncTotals::default();
+    mailcraft_net::sync_with(&request, &AtomicBool::new(false), &mut |piece| {
+        let accepted = piece.sent.contains(&resent);
+        apply_sync_part(&mut r.s, &mut totals, piece).unwrap();
+        if accepted {
+            assert!(r.s.mailbox.message(resent).unwrap().synced.is_some(), "the Sent copy is expected after SMTP accepts the message");
+        }
+    });
+    assert_eq!(totals.sent, 1);
+    assert_eq!(r.smtp.world().delivered.len(), 2);
+    assert_eq!(r.server("Sent Items").len(), 1, "only the original reply was filed");
+    let m = r.s.mailbox.message(resent).unwrap();
+    assert_eq!((m.folder, m.uid), (sent_folder, 0));
+    assert!(r.waiting() > 0, "the copy waits to go up");
+
+    // The queued upload survives reopening the mailbox.
+    let stored = serde_json::to_vec(&r.s.mailbox).unwrap();
+    r.s = Session::at(serde_json::from_slice(&stored).unwrap(), 1_800_000_000, 0);
+    let mut again = sync_request(&r.s, r.account).unwrap();
+    assert!(again.outbox.is_empty(), "SMTP already accepted the resend");
+    assert_eq!(again.places.iter().map(|place| place.message.id).collect::<Vec<_>>(), [resent], "the unsent IMAP copy still needs filing");
+
+    // A second disconnect, this time after APPEND took the message, cannot duplicate the copy.
+    r.imap.world().hang_up_on = None;
+    r.imap.world().hang_up_after = Some("APPEND".into());
+    again.password = PASSWORD.into();
+    let result = mailcraft_net::sync(&again);
+    assert!(!result.errors.is_empty());
+    apply_sync(&mut r.s, result).unwrap();
+    assert_eq!(r.server("Sent Items").len(), 2);
+
+    assert_eq!(r.sync()["sent"], 0);
+    assert_eq!(r.smtp.world().delivered.len(), 2);
+    assert_eq!(r.server("Sent Items").len(), 2);
+    assert_ne!(r.s.mailbox.message(resent).unwrap().uid, 0);
+    assert_eq!(r.waiting(), 0);
+    let body = r.imap.world().mailbox("Sent Items").messages.last().unwrap().body.clone();
+    assert!(String::from_utf8_lossy(&body).contains("Bcc: private@example.org"));
+}
+
+// A signed MIME body with an attachment, as kept by the desktop worker, including the
+// signature part. The test server checks the bytes it gets, not the certificate.
+const SIGNED_PLANS: &[u8] = b"MIME-Version: 1.0\r\n\
+    Content-Type: multipart/signed; protocol=\"application/pkcs7-signature\"; micalg=sha-256; boundary=\"signed\"\r\n\r\n\
+    --signed\r\nContent-Type: multipart/mixed; boundary=\"mixed\"\r\n\r\n\
+    --mixed\r\nContent-Type: text/plain\r\n\r\nThe signed text.\r\n\
+    --mixed\r\nContent-Type: text/plain\r\nContent-Disposition: attachment; filename=\"plans.txt\"\r\n\r\nPlans\r\n\
+    --mixed--\r\n\
+    --signed\r\nContent-Type: application/pkcs7-signature\r\nContent-Transfer-Encoding: base64\r\n\r\nYWJj\r\n\
+    --signed--\r\n";
+
+const SIGNED_WITHOUT_ATTACHMENT: &[u8] = b"MIME-Version: 1.0\r\n\
+    Content-Type: multipart/signed; protocol=\"application/pkcs7-signature\"; micalg=sha-256; boundary=\"signed\"\r\n\r\n\
+    --signed\r\nContent-Type: text/plain\r\n\r\nThe signed text.\r\n\
+    --signed\r\nContent-Type: application/pkcs7-signature\r\nContent-Transfer-Encoding: base64\r\n\r\nYWJj\r\n\
+    --signed--\r\n";
+
+fn signed_plans(r: &mut Rig, remove_before_signing: bool) -> (Id, SyncRequest) {
+    r.sync();
+    r.run("mail.new", json!({"to": "bob@example.org", "subject": "Signed plans", "body": "The signed text.", "account": r.account}));
+    r.run("compose.attach", json!({"name": "plans.txt", "data": "UGxhbnM="}));
+    let id = r.run("compose.send", json!({}))["id"].as_u64().unwrap();
+    assert!(r.s.mailbox.message(id).unwrap().original.is_none());
+    if remove_before_signing {
+        r.run("mail.removeAttachment", json!({"id": id, "index": 0}));
+        assert!(r.s.mailbox.message(id).unwrap().parts_removed);
+    }
+    let mut request = sync_request(&r.s, r.account).unwrap();
+    request.password = PASSWORD.into();
+    request.outbox[0].sign_with = Some(mailcraft_model::signing::SigningKey {
+        format: mailcraft_model::digital_signature::SignatureFormat::Smime,
+        fingerprint: "A".repeat(64),
+        label: "Test certificate".into(),
+    });
+    let signed = if remove_before_signing { SIGNED_WITHOUT_ATTACHMENT } else { SIGNED_PLANS };
+    request.outbox[0].original = mailcraft_model::Original::new(signed.to_vec());
+    (id, request)
+}
+
+#[test]
+fn an_imap_sent_copy_retry_requires_the_original_signed_bytes() {
+    for (lose_original, remove_before_signing) in [(false, false), (true, false), (false, true)] {
+        let mut r = Rig::new(true, true);
+        let (id, request) = signed_plans(&mut r, remove_before_signing);
+        let signed = if remove_before_signing { SIGNED_WITHOUT_ATTACHMENT } else { SIGNED_PLANS };
+        r.imap.world().hang_up_on = Some(" LIST ".into());
+        let mut totals = SyncTotals::default();
+        mailcraft_net::sync_with(&request, &AtomicBool::new(false), &mut |piece| {
+            apply_sync_part(&mut r.s, &mut totals, piece).unwrap();
+        });
+        assert_eq!(totals.sent, 1, "{:?}", totals.errors);
+        assert!(r.smtp.world().delivered[0].data.as_bytes().ends_with(signed));
+        assert!(r.server("Sent Items").is_empty());
+
+        let stored = serde_json::to_vec(&r.s.mailbox).unwrap();
+        r.s = Session::at(serde_json::from_slice(&stored).unwrap(), 1_800_000_000, 0);
+        if lose_original {
+            r.s.mailbox.message_mut(id).unwrap().original = None;
+        }
+
+        r.imap.world().hang_up_on = None;
+        let mut again = sync_request(&r.s, r.account).unwrap();
+        again.password = PASSWORD.into();
+        assert!(again.outbox.is_empty(), "SMTP already accepted the message");
+        let result = mailcraft_net::sync(&again);
+        if lose_original {
+            assert!(result.errors.iter().any(|e| e.contains("the original signed bytes are missing")), "{:?}", result.errors);
+            assert!(r.server("Sent Items").is_empty(), "an unsigned copy must never be uploaded");
+            // Kept on this computer only, said once (one notice, #2657 review), and never tried again.
+            let said = apply_sync(&mut r.s, result).unwrap()["errors"].to_string();
+            assert!(
+                said.contains("the original signed bytes are missing. It won't be tried again.") && said.matches("Signed plans").count() == 1,
+                "{said}"
+            );
+            assert_eq!(r.waiting(), 0);
+            assert!(!r.sync()["errors"].to_string().contains("Signed plans"));
+            assert!(r.server("Sent Items").is_empty());
+        } else {
+            assert!(result.errors.is_empty(), "{:?}", result.errors);
+            let mut world = r.imap.world();
+            let copies = &world.mailbox("Sent Items").messages;
+            assert_eq!(copies.len(), 1);
+            assert!(copies[0].body.ends_with(signed), "APPEND must keep the exact signed MIME block");
+        }
+        assert_eq!(r.smtp.world().delivered.len(), 1);
+    }
+}
+
+#[test]
+fn an_imap_sent_copy_retry_does_not_restore_a_removed_attachment() {
+    let mut r = Rig::new(true, true);
+    let (id, request) = signed_plans(&mut r, false);
+    let sent = r.folder(FolderKind::Sent);
+    r.imap.world().hang_up_on = Some(" LIST ".into());
+    let mut totals = SyncTotals::default();
+    mailcraft_net::sync_with(&request, &AtomicBool::new(false), &mut |piece| {
+        let accepted = piece.sent.contains(&id);
+        apply_sync_part(&mut r.s, &mut totals, piece).unwrap();
+        if accepted {
+            assert_eq!(r.s.mailbox.message(id).unwrap().folder, sent);
+            r.run("mail.removeAttachment", json!({"id": id, "index": 0}));
+        }
+    });
+    assert_eq!(totals.sent, 1);
+    assert!(r.smtp.world().delivered[0].data.as_bytes().ends_with(SIGNED_PLANS));
+    let local = r.s.mailbox.message(id).unwrap();
+    assert!(local.parts_removed && local.attachments.is_empty());
+    assert!(local.original.is_none(), "the late retry result must not bring back the old MIME body");
+
+    r.imap.world().hang_up_on = None;
+    let mut retry = sync_request(&r.s, r.account).unwrap();
+    retry.password = PASSWORD.into();
+    assert!(retry.outbox.is_empty());
+    assert!(retry.places.iter().any(|place| place.message.id == id && place.marker.starts_with(SENT_SIGNED_COPY_MARKER)));
+    let result = mailcraft_net::sync(&retry);
+    assert!(result.errors.iter().any(|e| e.contains("the original signed bytes are missing")), "{:?}", result.errors);
+    apply_sync(&mut r.s, result).unwrap();
+    assert!(r.server("Sent Items").is_empty());
+    assert_eq!(r.s.mailbox.message(id).unwrap().folder, sent);
+    assert_eq!(r.smtp.world().delivered.len(), 1);
+    // Kept on this computer only: nothing waits, nothing goes up later.
+    assert_eq!(r.waiting(), 0);
+    r.sync();
+    assert!(r.server("Sent Items").is_empty());
+}
+
 /// A message from this computer moved, and one copied, into the Outbox and sent with Send Again
 /// (#704): each goes to its people once and is in Sent Items once, there and here. The send
 /// files it there; it isn't also put on the server as a message moved in.
@@ -846,4 +1036,44 @@ fn mail_from_this_computer_sent_from_the_outbox_with_send_again_is_in_sent_items
     assert_eq!(here, [("Copied out".to_string(), true), ("Moved out".to_string(), true)]);
     assert!(r.s.mailbox.queued.is_empty(), "{:?}", r.s.mailbox.queued);
     assert_eq!(r.waiting(), 0);
+}
+
+/// The copy of a signed message put in Sent by the run that sent it is its signed bytes as they
+/// were, and is said to be: the mailbox knows the server has them (#2657 review).
+#[test]
+fn an_imap_sent_copy_of_signed_bytes_is_said_to_be_the_original() {
+    let mut r = Rig::new(true, true);
+    let (id, request) = signed_plans(&mut r, false);
+    let result = mailcraft_net::sync(&request);
+    assert!(result.errors.is_empty(), "{:?}", result.errors);
+    assert!(r.imap.world().mailbox("Sent Items").messages.iter().any(|copy| copy.body.ends_with(SIGNED_PLANS)));
+    assert_eq!(result.placed.iter().filter(|p| p.message == id).map(|p| p.original).collect::<Vec<_>>(), [true]);
+}
+
+/// A signed message whose copy waits, with a file removed and moved off the account and back:
+/// its copy still goes up only as the signed bytes it went as, so it goes up never, unsigned
+/// (#2657 review).
+#[test]
+fn an_imap_sent_copy_moved_off_and_back_stays_signed_or_goes_nowhere() {
+    let mut r = Rig::new(true, true);
+    let (id, request) = signed_plans(&mut r, false);
+    let sent = r.folder(FolderKind::Sent);
+    r.imap.world().refuse = vec!["APPEND".into()];
+    apply_sync(&mut r.s, mailcraft_net::sync(&request)).unwrap();
+    r.imap.world().refuse.clear();
+    assert_eq!(r.s.mailbox.message(id).unwrap().folder, sent);
+    r.run("mail.removeAttachment", json!({"id": id, "index": 0}));
+    let local = r.s.mailbox.local_account();
+    let home = r.s.mailbox.add_folder(local, None, "Home").unwrap();
+    r.run("mail.move", json!({"id": id, "folder": home}));
+    r.run("mail.move", json!({"id": id, "folder": sent}));
+    let mut again = sync_request(&r.s, r.account).unwrap();
+    again.password = PASSWORD.into();
+    let result = mailcraft_net::sync(&again);
+    assert!(result.errors.iter().any(|e| e.contains("the original signed bytes are missing")), "{:?}", result.errors);
+    apply_sync(&mut r.s, result).unwrap();
+    assert!(r.server("Sent Items").is_empty(), "an unsigned copy must never be uploaded");
+    r.sync();
+    assert!(r.server("Sent Items").is_empty());
+    assert_eq!(r.smtp.world().delivered.len(), 1);
 }

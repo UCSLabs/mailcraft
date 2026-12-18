@@ -29,6 +29,39 @@ use mailcraft_model::rich::{
 };
 use mailcraft_model::signature::{Layout, Picture, Signature};
 
+/// Clean an owner's HTML signature, carrying its embedded raster pictures as inline parts.
+/// Uses the same bounded reader as quoted mail; nothing is fetched. Only pictures still
+/// referenced by the cleaned HTML are returned, with IDs supplied by the caller.
+pub fn html_signature_parts(html: &str, content_id: &dyn Fn(usize) -> String) -> (String, Vec<mailcraft_model::Attachment>) {
+    let mut pictures = Vec::new();
+    let html = mailcraft_html::signature_html(
+        html,
+        Some(&mut |mime, picture| {
+            let id = content_id(pictures.len().saturating_add(1));
+            let mime = if picture.get(..4) == Some(b"RIFF") && picture.get(8..12) == Some(b"WEBP") {
+                "image/webp"
+            } else {
+                mailcraft_model::signature::picture_mime(picture).unwrap_or(mime)
+            };
+            let extension = match mime {
+                "image/jpeg" => "jpg",
+                "image/gif" => "gif",
+                "image/webp" => "webp",
+                _ => "png",
+            };
+            pictures.push(mailcraft_model::Attachment {
+                content_id: id.clone(),
+                inline: true,
+                data: picture.0.clone(),
+                ..mailcraft_model::Attachment::new(format!("signature-{}.{extension}", pictures.len().saturating_add(1)), mime, Vec::new())
+            });
+            Some(id)
+        }),
+    );
+    pictures.retain(|p| html.contains(&format!("src=\"cid:{}\"", mailcraft_html::escape(&p.content_id))));
+    (html, pictures)
+}
+
 /// How a picture of the text is written: its `cid:` address (without the scheme), the width it
 /// is shown at and its description.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

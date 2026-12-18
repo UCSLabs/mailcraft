@@ -4332,11 +4332,11 @@ mod categories {
         crate::widgets::color_swatch_in(ui, ROW_H, Some(color), None, palette).flatten()
     }
 
-    /// The lists the Categories dialog can show (#633): each account's own, then the one the rest
-    /// share, whose account is 0.
-    fn lists(mailbox: &Mailbox) -> Vec<(Id, String)> {
-        let own = mailbox.accounts.iter().filter(|a| mailbox.account_categories.contains_key(&a.id));
-        let mut lists: Vec<(Id, String)> = own.map(|a| (a.id, shown(if a.email.is_empty() { &a.name } else { &a.email }, 60))).collect();
+    /// The lists the Categories dialog can show (#633): each account's own, down the folder pane,
+    /// then the one the rest share, whose account is 0.
+    pub(super) fn lists(mailbox: &Mailbox) -> Vec<(Id, String)> {
+        let own = mailbox.account_rows().into_iter().filter(|a| mailbox.account_categories.contains_key(&a.id));
+        let mut lists: Vec<(Id, String)> = own.map(|a| (a.id, shown(a.address_or_name(), 60))).collect();
         let others = mailbox.accounts.iter().any(|a| a.kind != AccountKind::Local && mailbox.category_list_owner(a.id).is_none());
         lists.push((0, if others { tl!("Other accounts and On this computer") } else { tl!("On this computer") }.to_string()));
         lists
@@ -5180,7 +5180,8 @@ pub(crate) mod rules {
     /// folder" starts on the mailbox in view.
     fn account_in_view(s: &Session) -> Id {
         let shown = rule_accounts(&s.mailbox);
-        let in_view = s.mailbox.folder(s.view.folder).map(|f| f.account).or(s.mailbox.default_account().map(|a| a.id));
+        // (An online archive's folder: its owner's rules, #2276.)
+        let in_view = s.mailbox.folder(s.view.folder).map(|f| s.mailbox.rules_owner(f.account)).or(s.mailbox.default_account().map(|a| a.id));
         in_view.filter(|a| shown.iter().any(|(id, _)| id == a)).or_else(|| first_with_rules(&s.mailbox)).unwrap_or(0)
     }
 

@@ -1,6 +1,6 @@
 # MailCraft architecture
 
-> **Last reviewed:** 2026-10-11 · **Last updated:** 2026-12-07 · **Change:** minor · **Target:** Microsoft Outlook (Microsoft 365)
+> **Last reviewed:** 2026-10-11 · **Last updated:** 2026-12-10 · **Change:** minor · **Target:** Microsoft Outlook (Microsoft 365)
 
 How MailCraft is built today. Rules for working in the code are in [`AGENTS.md`](../AGENTS.md). The
 shape — layers, "everything is a command", the swappable egui front end, the control channel, MCP,
@@ -28,6 +28,7 @@ egui, eframe, winit or rfd.
 | L0 | `spell` | US English spelling, offline: the bundled SCOWL `en_US` word list and a clean-room reader of its affix file, words checked and suggestions made (a replacement table, one edit away, then a shortlist by shared letter groups ranked by edit distance), every size and search bounded; no workspace crate, builds for wasm. `engine` checks a message with it (`review.spelling`) and the window as the owner types (#1797) |
 | L0 | `i18n` | Interface text in other languages: the languages (`Lang`), a reader of gettext `.po` catalogues (hostile input: sizes capped, never a panic) with plural rules, the catalogues compiled in from `crates/i18n/po/`, named `{placeholders}` (`fmt`), a text with values (`Text`, made with `said!`: English for the CLI, MCP and logs, the interface language in the window), and the pseudo language that shows text not yet marked for translation. `cargo xtask i18n` writes `po/messages.pot` from every `tl!`/`tln!`, the engine's labels and what `proto` and `net` say with `said!` (why a mail server couldn't be used) |
 | L0 | `jmap-types` | Serde types for JMAP Core (RFC 8620) and Mail (RFC 8621): the session, requests and responses, the standard methods' arguments and answers, errors at each level, Mailbox, Thread, Email, Identity, EmailSubmission and push's StateChange. No I/O and no workspace crate (standalone), so it is reusable outside the client; `jmap` writes its requests with it (#1236) |
+| L0 | `keylock` | Post-quantum mailbox keys (#2336), on rPGP with its `pqc` feature: the `p1` key profile (OpenPGP v6, SLH-DSA-SHAKE-256s primary, one ML-KEM-1024+X448 subkey whose X448 half counts for nothing, every signature over SHA3-512, no expiry, no User ID or User Attribute; RFC 9580, RFC 9980) made and checked, every packet's version, algorithm and hash read from its header before any signature is verified; the size limits of each profile's keys, locks and signatures (`Limits`), for hosts to size their requests and storage from; messages to it (v6 PKESK, SEIPD v2, AES-256-OCB) and a check of a message's packet headers without decrypting it; symmetric Key Locks (Argon2id, AES-256-GCM, the key's profile in the header) and public-key Key Locks (a message to the recipient and a detached SLH-DSA signature over the bound fields, verified against a signer the caller accepts before anything is decrypted), both format version 1, capped at 128 KiB, and opened only to the key the caller expects; the recovery verifier (an SLH-DSA-SHAKE-256s key pair from one seed by HKDF-SHA-512), with a fixed set of stand-ins for addresses without one. NIST's ACVP SLH-DSA-SHAKE-256s vectors run in its tests. No workspace crate, no I/O and no clock, builds for wasm |
 | L1 | `model` | The mailbox: accounts, folders, messages, contacts, calendars, events with recurrence, tasks, categories, rules, signatures; edit primitives (`move_message`, `delete_folder`…), conversations, the search query language, `repair()` for whatever a file held, and the sync data types; a message's text as the reading pane shows it (`Message::shown_text`, decided by `html`), which search, rules and agents read, remembered for the bodies read lately and worked out within a budget where many are read at once (`Message::shown_within`: a search, the word index) |
 | L1 | `html` | Hostile HTML mail → display blocks (`parse`), plain text (`to_text`) and the line a message list shows (`preview`, `text_preview`); plain text → blocks and HTML; entities; the safe-URL rule; which of a message's HTML and text part the reading pane shows (`shows_html`, `shown_text`), one decision for the pane and every reader |
 | L2 | `mime` | RFC 5322 / MIME reader and writer (`.eml`), encoded words, RFC 2231 parameters, charsets, mbox, on its own message types: it knows nothing of the mailbox (`model`), does no I/O and is reusable outside the client (#1235) |
@@ -319,7 +320,7 @@ a made-up mailbox of 64,000 messages (ignored by `cargo test`).
 - Unit tests in every crate; property tests feeding arbitrary bytes to the readers (`mime`,
   `ical`, `vcard`, `pst`, `tnef`, `oab`, `openpgp`, `proto`) and round-tripping what the writers produce; in-process fake IMAP and
   SMTP servers on loopback for `net`; cargo-fuzz targets in `fuzz/` (its own workspace, nightly)
-  for each reader (`mime`, `html`, `ical`, `vcard`, `pst`, `tnef`, `oab`, `openpgp`, `charset`, `dav_xml`, `dav_answers`, `dav_discovery`, `dav_document`, mailbox files in every form (`mailbox_file`), IMAP and SMTP replies), run a minute
+  for each reader (`mime`, `html`, `ical`, `vcard`, `pst`, `tnef`, `oab`, `openpgp`, `keylock`, `charset`, `dav_xml`, `dav_answers`, `dav_discovery`, `dav_document`, mailbox files in every form (`mailbox_file`), IMAP and SMTP replies), run a minute
   each by `fuzz.yml` weekly and when a pull request changes a reader; `engine/src/tests.rs::hostile_params_never_panic` runs every
   command with junk params; an MCP acceptance test drives a realistic triage through the protocol.
 - `cargo xtask ci`: fmt, clippy `-D warnings`, tests, asset attribution, layering, wasm build,
@@ -337,12 +338,14 @@ a made-up mailbox of 64,000 messages (ignored by `cargo test`).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-10 | minor | #2336: `keylock`, a crate of its own (no workspace crate): the `p1` post-quantum key profile (SLH-DSA-SHAKE-256s and ML-KEM-1024+X448), its size limits, messages to it, both Key Lock formats and the SLH-DSA recovery verifier; a `keylock` fuzz target |
 | 2026-12-07 | minor | #2424: the mailbox file in format 5, which only adds how a message is to be sent; a build that reads format 4 refuses it rather than send in the clear what was to go Encrypted |
 | 2026-12-01 | patch | #2223: an identity token that comes with a sign-in or renewal is checked for its issuer, audience and expiry, or the tokens are refused |
 | 2026-11-30 | minor | #454 part 4: the `names` row says which names coming in take `incoming`, that a category keeps its server's spelling, and which places still show a name as it is kept |
 | 2026-11-28 | patch | #1522: `jmap` listens to the session's event source for push (`push`, the event stream format read without I/O) |
 | 2026-11-23 | patch | `html` decides which of a message's bodies the reading pane shows (`shows_html`, `shown_text`), for the pane and every reader; `model` uses it (`Message::shown_text`), a fifth exception to the layers; one search or one step of the word index works out what bodies show within a budget |
 | 2026-11-23 | minor | #1797: the layer table lists `spell`, the built-in US English spelling checker (L0, no workspace crate) |
+| 2026-11-22 | patch | `proto` signs in with SASL OAUTHBEARER too; `net` signs in with an own identity provider and finds its addresses (`oauth::discovery`), and holds an identity token from it to the issuer and client id its settings name |
 | 2026-11-20 | patch | Zimbra credential keys use a versioned namespace; unversioned experimental and address-only legacy entries are not adopted or removed automatically |
 | 2026-11-20 | minor | M6 (#1014): the desktop app runs `jmap` over `mailcraft_net::https` |
 | 2026-11-17 | patch | MB3.18: `host` holds the calendar's and the to-dos' jobs in flight (`calendar_job`, `tasks_job`), driven by the desktop and the phone alike |
