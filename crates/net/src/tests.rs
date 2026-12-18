@@ -1688,6 +1688,124 @@ fn a_move_is_one_step_on_a_server_that_can() {
 }
 
 #[test]
+fn a_move_that_keeps_the_original_marks_it_deleted() {
+    // A server that says MOVE but only copies the message.
+    let imap = two_way(true, false);
+    imap.world().move_keeps_source = true;
+    let folders = without(synced_folders(&imap), "INBOX", &[1]);
+    let result = sync(&pushing(&imap, &folders, vec![moving(901, "INBOX", 1, "Projects", PROJECTS)]));
+    assert_eq!(result.errors, Vec::<String>::new());
+    assert_eq!(result.moved, [moved(901, "INBOX", 1, PROJECTS, 0, 0)]);
+    assert_eq!(changes(&imap), ["UID MOVE 1 \"Projects\"", "UID STORE 1 +FLAGS.SILENT (\\Deleted)"]);
+    assert!(on_server(&imap, "INBOX").into_iter().any(|(uid, flags)| uid == 1 && flags.contains("\\Deleted")));
+    // The next run doesn't bring it back.
+    let again = sync(&pushing(&imap, &applied(&folders, &result), Vec::new()));
+    assert_eq!((again.errors.len(), again.new_count()), (0, 0));
+}
+
+#[test]
+fn a_move_that_keeps_the_original_with_uidplus_removes_it() {
+    // A server that says MOVE and UIDPLUS but only copies the message: the original is marked
+    // deleted and removed by UID, so the next run doesn't bring it back.
+    let imap = two_way(true, true);
+    imap.world().move_keeps_source = true;
+    let folders = without(synced_folders(&imap), "INBOX", &[1]);
+    let result = sync(&pushing(&imap, &folders, vec![moving(901, "INBOX", 1, "Projects", PROJECTS)]));
+    assert_eq!(result.errors, Vec::<String>::new());
+    assert_eq!(result.moved, [moved(901, "INBOX", 1, PROJECTS, 2, 31)]);
+    assert_eq!(changes(&imap), ["UID MOVE 1 \"Projects\"", "UID STORE 1 +FLAGS.SILENT (\\Deleted)", "UID EXPUNGE 1"]);
+    assert!(!on_server(&imap, "INBOX").iter().any(|(uid, _)| *uid == 1));
+    // The next run doesn't bring it back.
+    let again = sync(&pushing(&imap, &applied(&folders, &result), Vec::new()));
+    assert_eq!((again.errors.len(), again.new_count()), (0, 0));
+}
+
+#[test]
+fn a_move_that_empties_the_source_needs_no_check() {
+    // A server that removes the original and refuses to look into the mailbox it emptied:
+    // STATUS says there is nothing left, so the refused check is no problem.
+    let imap = two_way(true, false);
+    imap.world().refuse_fetch_after_move = true;
+    let folders = without(synced_folders(&imap), "Sent Items", &[3]);
+    let result = sync(&pushing(&imap, &folders, vec![moving(902, "Sent Items", 3, "Projects", PROJECTS)]));
+    assert_eq!(result.errors, Vec::<String>::new());
+    assert_eq!(result.moved, [moved(902, "Sent Items", 3, PROJECTS, 0, 0)]);
+    assert_eq!(changes(&imap), ["UID MOVE 3 \"Projects\""]);
+    assert!(on_server(&imap, "Sent Items").is_empty());
+}
+
+#[test]
+fn a_source_check_the_server_refuses_is_reported() {
+    // MOVE keeps the original, and the server then refuses to say which messages stayed:
+    // the check can't be made, so the owner hears about it, but the completed move is kept
+    // and nothing is marked or expunged.
+    let imap = two_way(true, false);
+    imap.world().move_keeps_source = true;
+    imap.world().refuse_fetch_after_move = true;
+    let folders = without(synced_folders(&imap), "INBOX", &[1]);
+    let result = sync(&pushing(&imap, &folders, vec![moving(901, "INBOX", 1, "Projects", PROJECTS)]));
+    assert_eq!(result.errors.len(), 1, "{:?}", result.errors);
+    assert!(result.errors[0].contains("INBOX"), "{:?}", result.errors);
+    assert_eq!(result.moved, [moved(901, "INBOX", 1, PROJECTS, 0, 0)]);
+    assert_eq!(changes(&imap), ["UID MOVE 1 \"Projects\""]);
+    assert!(on_server(&imap, "INBOX").iter().any(|(uid, flags)| *uid == 1 && !flags.contains("\\Deleted")));
+}
+
+#[test]
+fn a_source_check_without_status_is_reported() {
+    // The refused check can't be settled by STATUS either: the move is kept, and the owner
+    // is told that the source could not be read.
+    let imap = two_way(true, false);
+    imap.world().move_keeps_source = true;
+    imap.world().refuse_fetch_after_move = true;
+    imap.world().refuse_status_after_move = true;
+    let folders = without(synced_folders(&imap), "INBOX", &[1]);
+    let result = sync(&pushing(&imap, &folders, vec![moving(901, "INBOX", 1, "Projects", PROJECTS)]));
+    assert_eq!(result.errors.len(), 1, "{:?}", result.errors);
+    assert!(result.errors[0].contains("INBOX"), "{:?}", result.errors);
+    assert_eq!(result.moved, [moved(901, "INBOX", 1, PROJECTS, 0, 0)]);
+    assert_eq!(changes(&imap), ["UID MOVE 1 \"Projects\""]);
+}
+
+#[test]
+fn gmail_moves_do_not_check_the_source_again() {
+    // Gmail's MOVE removes the source label and keeps the message in All Mail; its expunge
+    // semantics are label-based, so the source check is skipped.
+    let imap = two_way(true, true);
+    let folders = without(synced_folders(&imap), "INBOX", &[1]);
+    imap.world().gmail = true;
+    let before = imap.world().log.len();
+    let result = sync(&pushing(&imap, &folders, vec![moving(901, "INBOX", 1, "Projects", PROJECTS)]));
+    assert_eq!(result.errors, Vec::<String>::new());
+    assert_eq!(result.moved, [moved(901, "INBOX", 1, PROJECTS, 2, 31)]);
+    assert_eq!(changes(&imap), ["UID MOVE 1 \"Projects\""]);
+    // The log keeps each command's tag (`A12 UID MOVE ...`); take it off before looking. What
+    // follows the move here is still the push; the sync's own reading starts at STATUS/EXAMINE.
+    let log = imap.world().log.clone();
+    let commands: Vec<String> = log[before..].iter().filter_map(|line| line.split_once(' ').map(|(_, command)| command.to_string())).collect();
+    let moved_at = commands.iter().position(|command| command == "UID MOVE 1 \"Projects\"").expect("the move is not logged");
+    let pushed_after: Vec<&String> =
+        commands[moved_at + 1..].iter().take_while(|command| !command.starts_with("STATUS ") && !command.starts_with("EXAMINE ")).collect();
+    assert!(pushed_after.iter().all(|command| !command.starts_with("UID FETCH")), "{:?}", &commands[moved_at..]);
+    assert!(!on_server(&imap, "INBOX").iter().any(|(uid, _)| *uid == 1));
+}
+
+#[test]
+fn without_move_a_copy_out_of_all_mail_leaves_the_original_alone() {
+    // A server without MOVE whose source mailbox has the `\All` flag: copying adds the message
+    // elsewhere, and the original must stay, or the account would lose it.
+    let imap = two_way(false, true);
+    let mut folders = synced_folders(&imap);
+    let all = folders.iter_mut().find(|f| f.id == ARCHIVE).unwrap();
+    (all.remote, all.uid_validity, all.known_uids) = ("[Gmail]/All Mail".into(), 51, vec![1]);
+    let result = sync(&pushing(&imap, &folders, vec![moving(901, "[Gmail]/All Mail", 1, "Projects", PROJECTS)]));
+    assert_eq!(result.errors, Vec::<String>::new());
+    assert_eq!(changes(&imap), ["UID COPY 1 \"Projects\""]);
+    assert!(on_server(&imap, "[Gmail]/All Mail").iter().any(|(uid, _)| *uid == 1));
+    assert_eq!(server_uids(&imap, "Projects"), [1, 2]);
+}
+
+#[test]
 fn a_moved_message_comes_down_to_be_matched_when_the_server_does_not_say_where_it_went() {
     // MOVE, but no word about the new UID.
     let imap = two_way(true, false);
