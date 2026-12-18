@@ -379,7 +379,10 @@ pub async fn automatic_replies<E: HttpExchange>(
     run
 }
 
-async fn ask<E: HttpExchange, T>(
+/// Sends `operation` and reads its answer with `read`, a busy server waited for and asked again
+/// ([`BUSY_TRIES`] times at most). For a request that changes nothing, or that is the same however
+/// often it is made.
+pub(crate) async fn ask<E: HttpExchange, T>(
     client: &Client,
     exchange: &E,
     operation: &Element,
