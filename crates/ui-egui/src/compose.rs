@@ -349,9 +349,19 @@ pub(crate) fn show_in(app: &mut MailApp, ui: &mut Ui, window: Option<u64>, keybo
 
     // The body takes what is left: the owner's text, and under it the original of a reply or
     // forward in HTML, as the reading pane shows it; on a light page when the owner asked for one
-    // (#2172), as the original under it is.
+    // (#2172), as the original under it is. When grammar checking has something to say, its one
+    // line is kept below, its height set aside first so a short window never pushes it out of
+    // sight (#954).
+    let note = crate::grammar::note(app).is_some();
+    let room = if note { (ui.available_height() - crate::grammar::NOTE_HEIGHT).max(0.0) } else { ui.available_height() };
     let page = crate::reading::page(app, crate::reading::Place::Quote, ui);
-    page.show(ui, |ui| body_area(app, ui, &c, fresh, focus_to));
+    ui.allocate_ui(vec2(ui.available_width(), room), |ui| {
+        ui.set_max_height(room);
+        page.show(ui, |ui| body_area(app, ui, &c, fresh, focus_to));
+    });
+    if note {
+        crate::grammar::show_note(app, ui);
+    }
 }
 
 /// The scrolling body of the message being written: its text, its signature and the original.
