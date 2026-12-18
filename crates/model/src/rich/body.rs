@@ -9,7 +9,7 @@ use std::{collections::HashMap, sync::Arc};
 mod capitals;
 
 use super::find::{Place, moved};
-use super::{Align, Format, ListKind, MAX_CHARS, MAX_FIND, RichText, Style, clean_line};
+use super::{Align, BaseLook, Format, ListKind, MAX_CHARS, MAX_FIND, RichText, Style, clean_line};
 use crate::ModelError;
 
 /// Most undo steps one message keeps.
@@ -95,6 +95,12 @@ pub struct RichBody {
     /// The look Format Painter copied, to be put on the next selection.
     #[serde(skip)]
     painter: Option<Style>,
+    /// The font and size File › Options gives new mail (#2528), taken by what is typed (and plain
+    /// text pasted) where the text at the caret has none of its own. Only a new message, reply or
+    /// forward in HTML starts with one; choosing the message's own font or size (or Clear
+    /// Formatting) with nothing selected lets go of it for the rest of the message.
+    #[serde(skip_serializing_if = "BaseLook::is_none")]
+    base: BaseLook,
 }
 
 /// A body as stored: plain text (what a message being written held before rich text), or the
@@ -108,16 +114,25 @@ enum RawBody {
         text: RichText,
         #[serde(default)]
         selection: Selection,
+        #[serde(default, deserialize_with = "base_lenient")]
+        base: BaseLook,
     },
+}
+
+/// The font and size for new mail as stored (#2528): what can't be read is none, so a damaged
+/// value never costs the text.
+fn base_lenient<'de, D: Deserializer<'de>>(d: D) -> Result<BaseLook, D::Error> {
+    let value = serde_json::Value::deserialize(d)?;
+    Ok(serde_json::from_value(value).unwrap_or_default())
 }
 
 impl<'de> Deserialize<'de> for RichBody {
     fn deserialize<D: Deserializer<'de>>(d: D) -> Result<RichBody, D::Error> {
         Ok(match RawBody::deserialize(d)? {
             RawBody::Plain(text) => RichBody::from_plain(&text),
-            RawBody::Rich { text, selection } => {
+            RawBody::Rich { text, selection, base } => {
                 let selection = selection.clamp(text.len());
-                RichBody { text, selection, ..RichBody::default() }
+                RichBody { text, selection, base, ..RichBody::default() }
             }
         })
     }
@@ -154,13 +169,58 @@ impl RichBody {
     }
 
     /// The style the next typed character takes: what was chosen for it, or the style of the
-    /// character before the caret (a link doesn't grow by typing at its end).
+    /// character before the caret (a link doesn't grow by typing at its end), with the font and
+    /// size for new mail ([`RichBody::base`]) where it has none of its own.
     pub fn typing_style(&self) -> Style {
+        self.base.fill(self.own_typing_style())
+    }
+
+    /// [`RichBody::typing_style`] without the font and size for new mail.
+    fn own_typing_style(&self) -> Style {
         self.pending.clone().unwrap_or_else(|| {
             let mut style = self.text.style_at(self.selection.start());
             style.link = None;
             style
         })
+    }
+
+    /// The font and size for new mail this message is written in (#2528), where the text has none
+    /// of its own.
+    pub fn base(&self) -> &BaseLook {
+        &self.base
+    }
+
+    /// Start the message in a font and size for new mail (#2528): what is typed from now on takes
+    /// them where the text at the caret has none of its own. The text there is left as it is.
+    pub fn set_base(&mut self, base: BaseLook) {
+        self.base = BaseLook { size: base.size.map(super::clamp_size), ..base };
+    }
+
+    /// Plain text about to be pasted (#2528), with the font and size for new mail on every run
+    /// that has none of its own, where the text at the caret has none either: plain text takes
+    /// them as typing does. Pasted formatting is never given them: only text that came without.
+    pub fn in_base(&self, fragment: RichText) -> RichText {
+        let own = self.own_typing_style();
+        let base = BaseLook {
+            font: if own.font.is_none() { self.base.font.clone() } else { None },
+            size: if own.size.is_none() { self.base.size } else { None },
+        };
+        if base.is_none() {
+            return fragment;
+        }
+        let paragraphs = fragment
+            .paragraphs()
+            .iter()
+            .map(|p| {
+                let runs = p
+                    .runs
+                    .iter()
+                    .map(|run| if run.table.is_some() { run.clone() } else { super::Run { style: base.fill(run.style.clone()), ..run.clone() } })
+                    .collect();
+                p.with_runs(runs)
+            })
+            .collect();
+        RichText::from_paragraphs(paragraphs)
     }
 
     /// The look Format Painter copied and has yet to put down.
@@ -612,6 +672,14 @@ impl RichBody {
             let mut style = self.typing_style();
             change.apply(&mut style);
             self.pending = Some(style);
+            // The message's own font or size, chosen with nothing selected, lets go of the one
+            // for new mail: what is typed next is in the message's own, and so is what follows.
+            match change {
+                Format::Font(None) => self.base.font = None,
+                Format::Size(None) => self.base.size = None,
+                Format::Clear => self.base = BaseLook::default(),
+                _ => {}
+            }
             return Ok(());
         }
         self.edit(false, |t, _| t.format(sel.start(), sel.end(), &change))?;
@@ -717,6 +785,8 @@ impl RichBody {
         })?;
         if sel.is_empty() {
             self.pending = Some(Style::default());
+            // As the message's own font and size chosen with nothing selected (#2528).
+            self.base = BaseLook::default();
         }
         self.typing = None;
         Ok(())

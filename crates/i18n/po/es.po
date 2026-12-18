@@ -4437,6 +4437,12 @@ msgstr "Completada el {date}"
 msgid "Completed."
 msgstr "Completada."
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Compose"
+msgstr "Redactar"
+
 #. command label, interface
 #: crates/ui-egui/src/lib.rs crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
@@ -7329,6 +7335,12 @@ msgstr "Color de fuente"
 #, fuzzy
 msgid "Font Size"
 msgstr "Tamaño de fuente"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Font for new mail"
+msgstr "Fuente para correo nuevo"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -19041,6 +19053,12 @@ msgstr "Una sola línea"
 msgid "Size"
 msgstr "Tamaño"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Size for new mail"
+msgstr "Tamaño para correo nuevo"
+
 #. name
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -21355,6 +21373,12 @@ msgstr "El mensaje que está escribiendo tiene cambios sin guardar."
 #, fuzzy
 msgid "The message you were writing was saved to Drafts; a link opened a new one"
 msgstr "El mensaje que estaba escribiendo se guardó en Borradores; un enlace abrió uno nuevo"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "The message's own"
+msgstr "El del mensaje"
 
 #. interface
 #: crates/ui-egui/src/printing.rs
@@ -25085,6 +25109,12 @@ msgstr "Lo que esperaba (opcional)"
 #, fuzzy
 msgid "What you see isn't what was signed: treat it with care."
 msgstr "Lo que ve no es lo que se firmó: trátelo con cuidado."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "What you type in a new message, reply or forward written in HTML starts in this font, unless the text where you type has a font of its own."
+msgstr "Lo que escribe en un mensaje nuevo, una respuesta o un reenvío en HTML empieza con esta fuente, salvo que el texto donde escribe tenga una fuente propia."
 
 #. interface
 #: crates/ui-egui/src/report_problem.rs

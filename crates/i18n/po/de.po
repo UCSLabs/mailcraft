@@ -4246,6 +4246,12 @@ msgstr "Erledigt am {date}"
 msgid "Completed."
 msgstr "Erledigt."
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Compose"
+msgstr "Verfassen"
+
 #. command label, interface
 #: crates/ui-egui/src/lib.rs crates/ui-egui/src/unconfirmed.rs
 msgid "Confirm Servers"
@@ -6980,6 +6986,12 @@ msgstr "Schriftfarbe"
 #, fuzzy
 msgid "Font Size"
 msgstr "Schriftgrad"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Font for new mail"
+msgstr "Schriftart für neue E-Mails"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -18100,6 +18112,12 @@ msgstr "Eine Zeile"
 msgid "Size"
 msgstr "Größe"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Size for new mail"
+msgstr "Schriftgrad für neue E-Mails"
+
 #. name
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -20285,6 +20303,12 @@ msgstr "Die Nachricht, die Sie schreiben, enthält nicht gespeicherte Änderunge
 #: crates/ui-egui/src/files.rs
 msgid "The message you were writing was saved to Drafts; a link opened a new one"
 msgstr "Die Nachricht, die Sie verfasst haben, wurde in den Entwürfen gespeichert. Der Link hat eine neue Nachricht geöffnet"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "The message's own"
+msgstr "Die der Nachricht"
 
 #. interface
 #: crates/ui-egui/src/printing.rs
@@ -23857,6 +23881,12 @@ msgstr "Was Sie erwartet haben (optional)"
 #: crates/ui-egui/src/reading/signature.rs
 msgid "What you see isn't what was signed: treat it with care."
 msgstr "Was Sie sehen, ist nicht das, was signiert wurde: Seien Sie vorsichtig damit."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "What you type in a new message, reply or forward written in HTML starts in this font, unless the text where you type has a font of its own."
+msgstr "Was Sie in einer neuen Nachricht, Antwort oder Weiterleitung im HTML-Format eingeben, beginnt in dieser Schriftart, sofern der Text an dieser Stelle keine eigene hat."
 
 #. interface
 #: crates/ui-egui/src/report_problem.rs

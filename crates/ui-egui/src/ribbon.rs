@@ -2231,13 +2231,46 @@ pub(crate) fn font_search_key() -> egui::Id {
 /// and after them every family installed on this computer, with a field to find one among them
 /// (#1493). The same menu serves the composer and File › Signatures.
 pub(crate) fn font_menu(ui: &mut Ui, app: &mut MailApp) {
-    use mailcraft_model::rich::Built;
     let now = look_now(app).font;
+    let enabled = app.enabled("format.font");
+    font_list(ui, app, FontList { default: tl_later!("Default"), now, enabled }, |app, value| {
+        let _ = app.run("format.font", json!({"value": value}));
+    });
+}
+
+/// What [`font_list`] shows: the name of its first choice, which is no font of the list's own,
+/// the font chosen now (`None` when it can't say, `Some(None)` for that first choice), and
+/// whether its choices can be made.
+pub(crate) struct FontList {
+    pub default: &'static str,
+    pub now: Option<Option<mailcraft_model::rich::Font>>,
+    pub enabled: bool,
+}
+
+/// The choices of a font menu: no font of its own, the six MailCraft has fallbacks for, and every
+/// family installed on this computer, with a field to find one among them (#1493). `pick` gets
+/// the font chosen, as `format.font` and File › Options take it: null for the first choice, else
+/// the family's name with a font of its kind after it. The ribbon's Font menu, File › Signatures
+/// and File › Options › Compose (#2528) share it.
+pub(crate) fn font_list(ui: &mut Ui, app: &mut MailApp, list: FontList, mut pick: impl FnMut(&mut MailApp, Value)) {
+    use mailcraft_model::rich::Built;
+    let FontList { default, now, enabled } = list;
     let chosen = now.clone().flatten().map(|f| f.key().to_string());
-    mi_check(ui, app, "Default", now == Some(None), "format.font", json!({"value": null}));
+    let item = |ui: &mut Ui, label: &str, checked: bool| {
+        // An invisible mark keeps the unchecked labels aligned with the checked one.
+        let mark = egui::RichText::new("✓");
+        let mark = if checked { mark } else { mark.color(egui::Color32::TRANSPARENT) };
+        ui.add_enabled(enabled, egui::Button::new((mark, label)).selected(checked).min_size(vec2(190.0, 0.0))).clicked()
+    };
+    if item(ui, tl!(default), now == Some(None)) {
+        pick(app, Value::Null);
+        ui.close();
+    }
     for built in Built::ALL {
-        let checked = chosen.as_deref() == Some(built.key());
-        mi_check(ui, app, built.label(), checked, "format.font", json!({"value": built.label()}));
+        if item(ui, tl!(built.label()), chosen.as_deref() == Some(built.key())) {
+            pick(app, json!(built.label()));
+            ui.close();
+        }
     }
     let ctx = ui.ctx().clone();
     // The list is made on a thread of its own the first time it is asked for; the window is asked
@@ -2250,7 +2283,6 @@ pub(crate) fn font_menu(ui: &mut Ui, app: &mut MailApp) {
         crate::text_menu::field(ui.add(egui::TextEdit::singleline(&mut query).hint_text(tl!("Find a font")).char_limit(64).desired_width(190.0)));
     ui.data_mut(|d| d.insert_temp(key, query.clone()));
     app.hit.add("fontSearch", 0, field.rect);
-    let enabled = app.enabled("format.font");
     // The list is made once with the index, in order and folded for searching: a menu open for a
     // minute shouldn't build three thousand names again every frame (#1493).
     let Some(index) = crate::fonts::index(&ctx) else {
@@ -2271,7 +2303,7 @@ pub(crate) fn font_menu(ui: &mut Ui, app: &mut MailApp) {
                 // The family as it is named here, with a font of its kind after it for whoever
                 // doesn't have it: what its own file says it is (#1493).
                 let value = format!("{}, {}", family.name, crate::fonts::generic_family(&ctx, &family.folded));
-                let _ = app.run("format.font", json!({"value": value}));
+                pick(app, json!(value));
                 ui.close();
             }
         }

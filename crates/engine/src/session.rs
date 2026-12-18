@@ -1177,6 +1177,16 @@ pub struct Prefs {
     /// through [`Prefs::undo_send`], which keeps it to what the choice offers.
     #[serde(skip_serializing_if = "is_zero_u8")]
     pub undo_send_secs: u8,
+    /// The font a new message, reply or forward written in HTML starts in (#2528; `file.options`
+    /// with `composeFont`): typed text takes it where the text at the caret has no font of its
+    /// own. `None`: the message's own. A value the settings file can't give is read as none, and
+    /// the rest of the settings still load.
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "mailcraft_model::rich::font_lenient")]
+    pub compose_font: Option<mailcraft_model::rich::Font>,
+    /// The size, in points, the same messages start in (`composeSize`, 8–36); `None`: the
+    /// message's own. Read as leniently.
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "mailcraft_model::rich::size_lenient")]
+    pub compose_size: Option<u8>,
 }
 
 /// The longest wait File › Options takes before a message in the reading pane is marked read, in
@@ -1225,11 +1235,18 @@ impl Default for Prefs {
             collapsed_groups: BTreeMap::new(),
             older_by_month: false,
             undo_send_secs: 0,
+            compose_font: None,
+            compose_size: None,
         }
     }
 }
 
 impl Prefs {
+    /// The font and size a new message, reply or forward written in HTML starts in (#2528).
+    pub fn compose_look(&self) -> mailcraft_model::rich::BaseLook {
+        mailcraft_model::rich::BaseLook { font: self.compose_font.clone(), size: self.compose_size }
+    }
+
     /// The waits Undo Send offers, in seconds (0 is off), up to two minutes (#1799). Each fits a
     /// `u8`, so a settings file stays readable by an older version (which reads more than 30 as 30).
     pub const UNDO_SEND_CHOICES: [u8; 8] = [0, 5, 10, 15, 20, 30, 60, 120];

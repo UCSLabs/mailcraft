@@ -4438,6 +4438,12 @@ msgstr "Befejezve: {date}"
 msgid "Completed."
 msgstr "Kész."
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Compose"
+msgstr "Írás"
+
 #. command label, interface
 #: crates/ui-egui/src/lib.rs crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
@@ -7319,6 +7325,12 @@ msgstr "Betűszín"
 #, fuzzy
 msgid "Font Size"
 msgstr "Betűméret"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Font for new mail"
+msgstr "Új levelek betűtípusa"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -19033,6 +19045,12 @@ msgstr "Egysoros"
 msgid "Size"
 msgstr "Méret"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Size for new mail"
+msgstr "Új levelek betűmérete"
+
 #. name
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -21348,6 +21366,12 @@ msgstr "A készülő üzenet mentetlen módosításokat tartalmaz."
 #, fuzzy
 msgid "The message you were writing was saved to Drafts; a link opened a new one"
 msgstr "Az üzenet, amit írtál, a Drafts-re mentett; egy link újat nyitott."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "The message's own"
+msgstr "Az üzenetéé"
 
 #. interface
 #: crates/ui-egui/src/printing.rs
@@ -25082,6 +25106,12 @@ msgstr "Mit vártál (választható)"
 #, fuzzy
 msgid "What you see isn't what was signed: treat it with care."
 msgstr "Amit látsz, az nem az, amit aláírtak: óvatosan bánj vele."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "What you type in a new message, reply or forward written in HTML starts in this font, unless the text where you type has a font of its own."
+msgstr "Amit HTML formátumú új üzenetbe, válaszba vagy továbbításba gépel, ezzel a betűtípussal kezdődik, hacsak a szövegnek ott nincs saját betűtípusa."
 
 #. interface
 #: crates/ui-egui/src/report_problem.rs

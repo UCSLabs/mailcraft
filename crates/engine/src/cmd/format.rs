@@ -646,16 +646,22 @@ fn paste(s: &mut Session, v: &Value) -> CmdResult {
         }
         None => None,
     };
-    let fragment = match (own.or(from_html), text) {
-        (Some(rich), _) => rich,
+    let (fragment, unformatted) = match (own.or(from_html), text) {
+        (Some(rich), _) => (rich, false),
         (None, Some(text)) if text.len() > MAX_PASTE => return Err(too_much()),
-        (None, Some(text)) => RichText::from_plain(text),
+        (None, Some(text)) => (RichText::from_plain(text), true),
         (None, None) => return Ok(state(s)),
     };
     if fragment.is_empty() {
         return Ok(state(s));
     }
     let fragment = if plain { fragment } else { autolink_rich(fragment) };
+    // Text that came without formatting takes the font and size for new mail, as typing does
+    // (#2528); pasted formatting keeps its own.
+    let fragment = match s.doc() {
+        Some((body, false)) if unformatted => body.in_base(fragment),
+        _ => fragment,
+    };
     edit(s, &json!({}), |b| b.paste(&fragment))?;
     let mut out = state(s);
     // A signature's pictures come from files only (nothing is fetched); say so when the paste

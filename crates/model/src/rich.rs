@@ -361,7 +361,7 @@ fn font_names(list: &str) -> Option<String> {
 
 /// A font read from a file: whatever isn't a usable list is no font at all, so one bad value in
 /// a mailbox of five thousand messages costs one run its font and not its text.
-fn font_lenient<'de, D>(deserializer: D) -> Result<Option<Font>, D::Error>
+pub fn font_lenient<'de, D>(deserializer: D) -> Result<Option<Font>, D::Error>
 where
     D: serde::Deserializer<'de>,
 {
@@ -370,6 +370,47 @@ where
         serde_json::Value::String(name) => Font::stored(&name),
         _ => None,
     })
+}
+
+/// A size read from a file: a whole number of points from [`MIN_SIZE`] to [`MAX_SIZE`], and
+/// anything else (out of range, a fraction, text, junk) the message's own size, so one bad value
+/// costs only itself (#2528).
+pub fn size_lenient<'de, D>(deserializer: D) -> Result<Option<u8>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let value = serde_json::Value::deserialize(deserializer)?;
+    Ok(value.as_u64().and_then(|n| u8::try_from(n).ok()).filter(|n| (MIN_SIZE..=MAX_SIZE).contains(n)))
+}
+
+/// The font and size File › Options gives new mail (#2528): what typed text, and plain text
+/// pasted, take in a new message, reply or forward written in HTML wherever the text at the caret
+/// has no font or size of its own. Each `None`: the message's own.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct BaseLook {
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "font_lenient")]
+    pub font: Option<Font>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "size_lenient")]
+    pub size: Option<u8>,
+}
+
+impl BaseLook {
+    /// Neither a font nor a size: the message's own throughout.
+    pub fn is_none(&self) -> bool {
+        self.font.is_none() && self.size.is_none()
+    }
+
+    /// `style` with this font and size where it has none of its own.
+    pub fn fill(&self, mut style: Style) -> Style {
+        if style.font.is_none() {
+            style.font = self.font.clone();
+        }
+        if style.size.is_none() {
+            style.size = self.size.map(clamp_size);
+        }
+        style
+    }
 }
 
 /// A text colour as `#rrggbb` (lower case), from `#rgb`, `#rrggbb` or `rrggbb`; `None` otherwise.
@@ -1604,3 +1645,6 @@ mod tests;
 
 #[cfg(test)]
 mod find_tests;
+
+#[cfg(test)]
+mod base_look_tests;

@@ -1252,6 +1252,8 @@ fn options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     });
     // (Whose Favorites the folder pane shows, for an account that signs in with Microsoft.)
     crate::favorites_sync::options(app, ui, t);
+    section(ui, tl!("Compose"), t);
+    compose_options(app, ui, &prefs);
     section(ui, tl!("Spelling"), t);
     spelling_options(app, ui, t);
     // Where the system can show them (not in the browser).
@@ -1383,6 +1385,70 @@ fn options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
 
 /// The time zone the calendar is shown in, and a second one for its time bar, each with a label
 /// for the bar: this computer's own zone unless another is chosen, as in Outlook's options.
+/// A font as a list names it: an installed family as it spells itself, one of the six by its own
+/// name, and any other as it is kept.
+fn font_name(ctx: &egui::Context, font: &mailcraft_model::rich::Font) -> String {
+    if font.built().is_none()
+        && let Some(index) = crate::fonts::index(ctx)
+        && let Some(family) = index.menu().iter().find(|f| f.folded == font.key())
+    {
+        return family.name.clone();
+    }
+    tl!(font.label()).to_string()
+}
+
+/// The font and size a new message, reply or forward written in HTML starts in (#2528): the
+/// message's own, or a family installed here, found as in the ribbon's Font menu; and a size.
+fn compose_options(app: &mut MailApp, ui: &mut Ui, prefs: &mailcraft_engine::Prefs) {
+    let own = tl!("The message's own");
+    let label = tl!("Font for new mail");
+    row(ui, label, |ui| {
+        // (The list of installed fonts is made the first time it is asked for: it spells the
+        // family chosen as the family does.)
+        crate::fonts::ask(ui.ctx());
+        let shown = prefs.compose_font.as_ref().map_or_else(|| own.to_string(), |f| font_name(ui.ctx(), f));
+        let button = ui.add(egui::Button::new(format!("{shown}  ▾")).min_size(vec2(220.0, 0.0)));
+        button.widget_info(|| {
+            let mut info = egui::WidgetInfo::labeled(egui::Role::ComboBox, true, label);
+            info.current_text_value = Some(shown.clone());
+            info
+        });
+        app.hit.add("optionComposeFont", 0, button.rect);
+        let button = button.on_hover_text(tl!(
+            "What you type in a new message, reply or forward written in HTML starts in this font, unless the text where you type has a font of its own."
+        ));
+        // A menu as the ribbon's Font menu is, whose field to find a font in keeps a click made in it.
+        egui::Popup::menu(&button).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
+            let list = crate::ribbon::FontList { default: tl_later!("The message's own"), now: Some(prefs.compose_font.clone()), enabled: true };
+            crate::ribbon::font_list(ui, app, list, |app, value| {
+                let _ = app.run("file.options", json!({"composeFont": value}));
+            });
+        });
+    });
+    let label = tl!("Size for new mail");
+    row(ui, label, |ui| {
+        let size = |n: Option<u8>| n.map_or_else(|| own.to_string(), |n| n.to_string());
+        let mut sizes: Vec<Option<u8>> = std::iter::once(None).chain(crate::ribbon::FONT_SIZES.map(Some)).collect();
+        if prefs.compose_size.is_some_and(|n| !crate::ribbon::FONT_SIZES.contains(&n)) {
+            sizes.push(prefs.compose_size);
+            sizes.sort_unstable();
+        }
+        let combo = egui::ComboBox::from_id_salt("opt_compose_size").selected_text(size(prefs.compose_size)).show_ui(ui, |ui| {
+            for n in sizes {
+                if ui.selectable_label(n == prefs.compose_size, size(n)).clicked() {
+                    let _ = app.run("file.options", json!({"composeSize": n}));
+                }
+            }
+        });
+        combo.response.widget_info(|| {
+            let mut info = egui::WidgetInfo::labeled(egui::Role::ComboBox, true, label);
+            info.current_text_value = Some(size(prefs.compose_size));
+            info
+        });
+        app.hit.add("optionComposeSize", 0, combo.response.rect);
+    });
+}
+
 fn time_zones(app: &mut MailApp, ui: &mut Ui, prefs: &mailcraft_engine::Prefs) {
     use mailcraft_time::Zone;
     // What is typed into a zone's list, kept from frame to frame.
