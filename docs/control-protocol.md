@@ -73,7 +73,8 @@ sends, with what the owner allowed with `--allow` (`send`, `delete`, `accounts`,
 - a command not for agents, or a param that names a file, is refused;
 - a command that needs the owner and isn't allowed is asked about over the window (Don't is the
   default); the reply comes when the owner answers (`{"ok": false, "error": "the owner said no
-  …"}` for no, or after 50 s without an answer); a `mail.delete`, `mail.deletePermanently` or
+  …"}` for no; after 50 s without an answer, `{"ok": false, "expired": true, "error": "the owner
+  didn't answer about … in time …"}`, which may be asked again); a `mail.delete`, `mail.deletePermanently` or
   `mail.move` that names a message not in the mailbox is refused, never asked about (#503);
 - closing, replacing or discarding a message the owner has typed in (until it is closed, saved
   or not), or an appointment, a contact or a task with changes of theirs that aren't saved (in
