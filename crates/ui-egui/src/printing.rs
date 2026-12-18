@@ -14,6 +14,7 @@ use mailcraft_engine::print::{Labels, Request, What};
 use mailcraft_engine::print_views::CalendarStyle;
 use mailcraft_model::Id;
 use mailcraft_print::{Doc, Fonts, Margins, Options, Orientation, PaperName};
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::MailApp;
@@ -285,6 +286,47 @@ pub struct PrintDialog {
     error: String,
 }
 
+/// How the last print was made, kept with the window's saved state: File › Print starts with the
+/// same paper, margins, sides and colour. Not which way up (each print starts upright), nor the
+/// printer, the pages or the copies. Set when Print is pressed.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Remembered {
+    /// The paper's name (`a4`, `letter`, `legal`, `a5`); empty before the first print, which is
+    /// on the region's paper.
+    pub paper: String,
+    /// `normal`, `narrow` or `minimum`; empty before the first print.
+    pub margins: String,
+    pub two_sided: bool,
+    pub short_edge: bool,
+    pub color: bool,
+}
+
+impl Default for Remembered {
+    fn default() -> Remembered {
+        Remembered { paper: String::new(), margins: String::new(), two_sided: false, short_edge: false, color: true }
+    }
+}
+
+impl Remembered {
+    /// The paper it names, if it names one.
+    pub fn paper(&self) -> Option<PaperName> {
+        PaperName::parse(&self.paper)
+    }
+
+    /// The margins it names, if it names any.
+    pub fn margins(&self) -> Option<Margins> {
+        Margins::parse(&self.margins)
+    }
+}
+
+/// The last print's choices as `ui.json` has them: anything that isn't what [`Remembered`] reads
+/// (a newer version's, or a damaged file's) is forgotten, never the rest of the settings.
+pub(crate) fn read_remembered<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Remembered, D::Error> {
+    let saved = Value::deserialize(deserializer)?;
+    Ok(serde_json::from_value(saved).unwrap_or_default())
+}
+
 /// A job on its way to the printer, and what to say when it is there. It is the window's, not the
 /// dialog's: a dialog opened over the Print dialog meanwhile leaves its report said (#2263).
 pub(crate) struct Sending {
@@ -350,10 +392,12 @@ impl PrintDialog {
             let printers = h.printers.clone();
             background("printers", move || printers())
         });
-        // The paper asked for, else the region's.
-        let paper = request.paper.unwrap_or_else(|| app.session.print_paper());
+        // What is asked for, else as the last print was made, else the region's paper and the
+        // normal margins. Each print starts upright.
+        let last = &app.ui.print;
+        let paper = request.paper.or_else(|| last.paper()).unwrap_or_else(|| app.session.print_paper());
+        let margins = request.margins.or_else(|| last.margins()).unwrap_or_default();
         let orientation = request.orientation;
-        let margins = request.margins.unwrap_or_default();
         Some(PrintDialog {
             request,
             month,
@@ -370,9 +414,9 @@ impl PrintDialog {
             paper,
             orientation,
             margins,
-            two_sided: false,
-            short_edge: false,
-            color: true,
+            two_sided: last.two_sided,
+            short_edge: last.short_edge,
+            color: last.color,
             laid: Vec::new(),
             sent: false,
             error: String::new(),
@@ -421,6 +465,16 @@ impl PrintDialog {
     /// The margins it prints with.
     pub fn margins(&self) -> Margins {
         self.margins
+    }
+
+    /// Both sides (and on the short edge), and in colour: as it is set to print.
+    pub fn sides_and_color(&self) -> (bool, bool, bool) {
+        (self.two_sided, self.short_edge, self.color)
+    }
+
+    /// The copies and the pages (`None`: all) it is set to print.
+    pub fn copies_and_pages(&self) -> (u32, Option<&str>) {
+        (self.copies, (!self.all_pages).then_some(self.range.as_str()))
     }
 
     /// The shape chosen: the paper, which way up, the margins, and the calendar style.
@@ -684,9 +738,21 @@ impl PrintDialog {
         done
     }
 
+    /// The choices the next print starts with.
+    fn remembered(&self) -> Remembered {
+        Remembered {
+            paper: self.paper.key().to_string(),
+            margins: self.margins.key().to_string(),
+            two_sided: self.two_sided,
+            short_edge: self.short_edge,
+            color: self.color,
+        }
+    }
+
     /// Send the print to the printer, on a thread of its own (`None`: what to say comes when it
     /// is there), or open it in the viewer (what to say).
     fn print(&mut self, app: &mut MailApp, pdf: &Arc<Vec<u8>>, pages: usize, cut: bool) -> Result<Option<String>, String> {
+        app.ui.print = self.remembered();
         let name = self.name.clone();
         let printer = self.printers.get(self.printer).cloned();
         match (&app.services.print, printer) {

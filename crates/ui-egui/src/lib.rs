@@ -1321,6 +1321,9 @@ pub struct UiState {
     /// The public facts of the private keys imported in File › Options › Security (#30): never
     /// a key or a passphrase, which the system's credential store holds ([`own_keys`]).
     pub imported_keys: Vec<own_keys::ImportedKey>,
+    /// How the last print was made (#32): File › Print starts the same way.
+    #[serde(deserialize_with = "printing::read_remembered")]
+    pub print: printing::Remembered,
 }
 
 /// A format from a newer version must not discard the rest of the owner's settings.
@@ -1405,6 +1408,7 @@ impl Default for UiState {
             alert_new_mail: true,
             alert_reminders: true,
             imported_keys: Vec::new(),
+            print: printing::Remembered::default(),
         }
     }
 }

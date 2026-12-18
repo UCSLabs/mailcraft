@@ -1,0 +1,1 @@
+- File › Print starts with the paper, margins, two-sided printing and colour of your last print ([#32](https://github.com/GITHUB_REPOSITORY/issues/32)).

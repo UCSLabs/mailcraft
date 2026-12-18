@@ -484,10 +484,92 @@ fn both_sides_flip_on_the_long_edge_unless_the_short_one_is_chosen() {
     settle(&mut h);
     h.state_mut().run("file.print", json!({})).unwrap();
     settle(&mut h);
-    press(&mut h, "printTwoSided");
+    // (Both sides, as the last print was made.)
     press(&mut h, "printShortEdge");
     press(&mut h, "printGo");
     until(&mut h, || !jobs.lock().unwrap().is_empty());
     let job = jobs.lock().unwrap()[0].clone();
     assert_eq!((job.two_sided, job.short_edge), (true, true));
+}
+
+fn print_dialog(h: &Window) -> &crate::printing::PrintDialog {
+    match &h.state().dialog {
+        Some(crate::dialogs::Dialog::Print(d)) => d,
+        _ => panic!("no Print dialog"),
+    }
+}
+
+#[test]
+fn the_next_print_starts_as_the_last_was_made_but_upright() {
+    use mailcraft_print::{Margins, Orientation, PaperName};
+    let (mut h, jobs, _) = window(true);
+    h.state_mut().session.date_region = Some("DE".into());
+    h.state_mut().run("file.print", json!({})).unwrap();
+    settle(&mut h);
+    assert_eq!(print_dialog(&h).paper(), PaperName::A4, "the region's paper before the first print");
+    assert_eq!(print_dialog(&h).sides_and_color(), (false, false, true));
+    for control in ["printLegal", "printLandscape", "printMarginsNarrow", "printTwoSided", "printShortEdge", "printColor", "printSomePages"] {
+        press(&mut h, control);
+    }
+    press(&mut h, "printRange");
+    text(&mut h, "1");
+    settle(&mut h);
+    press(&mut h, "printGo");
+    until(&mut h, || !jobs.lock().unwrap().is_empty());
+    settle(&mut h);
+    assert!(h.state().dialog.is_none());
+    let saved = serde_json::to_value(&h.state().ui).unwrap();
+    assert_eq!(saved["print"], json!({"paper": "legal", "margins": "narrow", "twoSided": true, "shortEdge": true, "color": false}));
+    h.state_mut().run("file.print", json!({})).unwrap();
+    settle(&mut h);
+    let d = print_dialog(&h);
+    assert_eq!((d.paper(), d.margins(), d.sides_and_color()), (PaperName::Legal, Margins::Narrow, (true, true, false)));
+    assert_eq!(d.orientation(), Orientation::Portrait, "each print starts upright");
+    assert_eq!(d.copies_and_pages(), (1, None), "the pages and copies aren't kept");
+}
+
+#[test]
+fn a_print_that_names_its_paper_and_margins_gets_them() {
+    use mailcraft_print::{Margins, PaperName};
+    let (mut h, _, _) = window(true);
+    h.state_mut().ui.print =
+        crate::printing::Remembered { paper: "legal".into(), margins: "minimum".into(), two_sided: true, short_edge: false, color: true };
+    h.state_mut().run("file.print", json!({"paper": "a5", "margins": "normal"})).unwrap();
+    settle(&mut h);
+    let d = print_dialog(&h);
+    assert_eq!((d.paper(), d.margins(), d.sides_and_color()), (PaperName::A5, Margins::Normal, (true, false, true)));
+}
+
+#[test]
+fn the_last_print_s_choices_round_trip_and_junk_is_forgotten_alone() {
+    let mut ui = crate::UiState::default();
+    assert_eq!(ui.print, crate::printing::Remembered::default());
+    assert!(ui.print.color, "in colour until the owner says otherwise");
+    ui.print.paper = "a5".into();
+    ui.print.short_edge = true;
+    let back: crate::UiState = serde_json::from_str(&serde_json::to_string(&ui).unwrap()).unwrap();
+    assert_eq!(back.print, ui.print);
+    assert_eq!(back.print.paper(), Some(mailcraft_print::PaperName::A5));
+    // A damaged or newer file: its print choices are forgotten, the rest of the settings stay.
+    for junk in [json!(5), json!("legal"), json!({"paper": 3}), json!({"color": "yes"})] {
+        let mut saved = serde_json::to_value(&ui).unwrap();
+        saved["print"] = junk.clone();
+        saved["showCc"] = json!(true);
+        let read: crate::UiState = serde_json::from_value(saved).unwrap_or_else(|e| panic!("{junk}: {e}"));
+        assert_eq!(read.print, crate::printing::Remembered::default(), "{junk}");
+        assert!(read.show_cc, "{junk}");
+    }
+    // Names it doesn't know are no paper or margins: the region's and the normal ones are used.
+    let odd = crate::printing::Remembered { paper: "tabloid".into(), margins: "none".into(), ..Default::default() };
+    assert_eq!((odd.paper(), odd.margins()), (None, None));
+}
+
+#[test]
+fn a_remembered_paper_no_longer_known_leaves_the_region_s() {
+    let (mut h, _, _) = window(true);
+    h.state_mut().session.date_region = Some("US".into());
+    h.state_mut().ui.print.paper = "b5".into();
+    h.state_mut().run("file.print", json!({})).unwrap();
+    settle(&mut h);
+    assert_eq!(print_dialog(&h).paper(), mailcraft_print::PaperName::Letter);
 }
