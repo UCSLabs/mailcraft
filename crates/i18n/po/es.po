@@ -7176,6 +7176,18 @@ msgstr "Marcar el mensaje y recordármelo:"
 msgid "Flagged"
 msgstr "Marcados"
 
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Flip on long edge"
+msgstr "Voltear por el borde largo"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Flip on short edge"
+msgstr "Voltear por el borde corto"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt
 #, fuzzy

@@ -7195,6 +7195,18 @@ msgstr "Označit zprávu příznakem a připomenout:"
 msgid "Flagged"
 msgstr "S příznakem"
 
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Flip on long edge"
+msgstr "Převrátit podél dlouhé strany"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Flip on short edge"
+msgstr "Převrátit podél krátké strany"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt
 #, fuzzy

@@ -1,0 +1,1 @@
+- Printing on both sides in File › Print can flip the sheet on its short edge as well as its long one ([#32](https://github.com/GITHUB_REPOSITORY/issues/32)).

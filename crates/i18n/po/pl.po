@@ -7197,6 +7197,18 @@ msgstr "Oflaguj wiadomość i przypomnij mi:"
 msgid "Flagged"
 msgstr "Oflagowane"
 
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Flip on long edge"
+msgstr "Odwracaj wzdłuż długiej krawędzi"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Flip on short edge"
+msgstr "Odwracaj wzdłuż krótkiej krawędzi"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt
 #, fuzzy

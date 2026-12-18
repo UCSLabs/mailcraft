@@ -7181,6 +7181,18 @@ msgstr "წერილზე დროშის დასმა და შე�
 msgid "Flagged"
 msgstr "დროშით მონიშნული"
 
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Flip on long edge"
+msgstr "გადაბრუნება გრძელ კიდეზე"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Flip on short edge"
+msgstr "გადაბრუნება მოკლე კიდეზე"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt
 #, fuzzy

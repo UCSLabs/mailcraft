@@ -7181,6 +7181,18 @@ msgstr "סימון ההודעה בדגל והגדרת תזכורת:"
 msgid "Flagged"
 msgstr "מסומן בדגל"
 
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Flip on long edge"
+msgstr "היפוך לאורך הקצה הארוך"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Flip on short edge"
+msgstr "היפוך לאורך הקצה הקצר"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt
 #, fuzzy

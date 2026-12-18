@@ -7195,6 +7195,18 @@ msgstr "Marchează mesajul și amintește-mi:"
 msgid "Flagged"
 msgstr "Marcat"
 
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Flip on long edge"
+msgstr "Întoarcere pe latura lungă"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Flip on short edge"
+msgstr "Întoarcere pe latura scurtă"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt
 #, fuzzy

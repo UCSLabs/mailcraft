@@ -6828,6 +6828,18 @@ msgstr "Nachricht markieren und erinnern:"
 msgid "Flagged"
 msgstr "Gekennzeichnet"
 
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Flip on long edge"
+msgstr "An der langen Kante spiegeln"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Flip on short edge"
+msgstr "An der kurzen Kante spiegeln"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt
 #, fuzzy

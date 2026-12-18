@@ -27,6 +27,7 @@ fn a_job_becomes_lp_arguments_with_the_file_last() {
         copies: 500,
         pages: Some("1-3,5".into()),
         two_sided: true,
+        short_edge: false,
         color: false,
         paper: "A4",
     };
@@ -67,6 +68,7 @@ fn the_printer_is_told_each_paper_by_its_name() {
             copies: 1,
             pages: None,
             two_sided: false,
+            short_edge: false,
             color: true,
             paper,
         };
@@ -74,6 +76,31 @@ fn the_printer_is_told_each_paper_by_its_name() {
         let media = format!("media={paper}");
         assert!(args.windows(2).any(|w| w[0] == "-o" && w[1] == media), "{args:?}");
     }
+}
+
+#[test]
+fn both_sides_flip_on_the_edge_chosen_and_one_side_on_none() {
+    let sides = |two_sided, short_edge| {
+        let job = Job {
+            printer: "Office_Laser".into(),
+            title: String::new(),
+            pdf: Vec::new(),
+            copies: 1,
+            pages: None,
+            two_sided,
+            short_edge,
+            color: true,
+            paper: "A4",
+        };
+        let args = lp_args(&job, "/tmp/x/a.pdf");
+        let found: Vec<String> = args.iter().filter(|a| a.starts_with("sides=")).cloned().collect();
+        assert_eq!(found.len(), 1, "{args:?}");
+        found[0].clone()
+    };
+    assert_eq!(sides(true, false), "sides=two-sided-long-edge");
+    assert_eq!(sides(true, true), "sides=two-sided-short-edge");
+    assert_eq!(sides(false, true), "sides=one-sided", "one side has no edge to flip on");
+    assert_eq!(sides(false, false), "sides=one-sided");
 }
 
 #[cfg(unix)]

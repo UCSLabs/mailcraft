@@ -7214,6 +7214,18 @@ msgstr "Označi sporočilo z zastavico in me opomni:"
 msgid "Flagged"
 msgstr "Z zastavico"
 
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Flip on long edge"
+msgstr "Obrni po daljšem robu"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Flip on short edge"
+msgstr "Obrni po krajšem robu"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt
 #, fuzzy

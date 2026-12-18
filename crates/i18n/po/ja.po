@@ -7166,6 +7166,18 @@ msgstr "メッセージにフラグを設定してアラームを鳴らす:"
 msgid "Flagged"
 msgstr "フラグ付き"
 
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Flip on long edge"
+msgstr "長辺とじ"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Flip on short edge"
+msgstr "短辺とじ"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt
 #, fuzzy

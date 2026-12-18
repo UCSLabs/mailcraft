@@ -6952,6 +6952,18 @@ msgstr "Markeer het bericht en herinner mij:"
 msgid "Flagged"
 msgstr "Gemarkeerd"
 
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Flip on long edge"
+msgstr "Omslaan langs lange zijde"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Flip on short edge"
+msgstr "Omslaan langs korte zijde"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt
 #, fuzzy

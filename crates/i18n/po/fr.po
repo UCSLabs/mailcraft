@@ -6772,6 +6772,18 @@ msgstr "Marquer le message et me le rappeler :"
 msgid "Flagged"
 msgstr "Avec indicateur"
 
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Flip on long edge"
+msgstr "Retourner sur le bord long"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Flip on short edge"
+msgstr "Retourner sur le bord court"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt
 #, fuzzy

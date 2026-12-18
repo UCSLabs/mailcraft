@@ -7184,6 +7184,18 @@ msgstr "İletiyi bayrakla ve bana hatırlat:"
 msgid "Flagged"
 msgstr "Bayraklı"
 
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Flip on long edge"
+msgstr "Uzun kenardan çevir"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Flip on short edge"
+msgstr "Kısa kenardan çevir"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt
 #, fuzzy

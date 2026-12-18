@@ -109,7 +109,7 @@ fn the_job_goes_to_the_default_printer_as_the_owner_set_it_up() {
     let job = &jobs[0];
     assert_eq!(job.printer, "Home_Inkjet");
     assert_eq!(job.title, "Your October invoice is ready");
-    assert_eq!((job.copies, job.pages.as_deref(), job.two_sided, job.color, job.paper), (1, Some("1"), true, true, "Letter"));
+    assert_eq!((job.copies, job.pages.as_deref(), job.two_sided, job.short_edge, job.color, job.paper), (1, Some("1"), true, false, true, "Letter"));
     assert!(job.pdf.starts_with(b"%PDF-") && String::from_utf8_lossy(&job.pdf).contains("/MediaBox [0 0 612 792]"));
     let said = h.state().status_msg.as_ref().map(|(s, _)| s.clone()).unwrap_or_default();
     assert!(said.contains("Inkjet"), "{said}");
@@ -466,4 +466,28 @@ fn the_dialog_opens_with_the_margins_asked_for() {
     settle(&mut h);
     let Some(crate::dialogs::Dialog::Print(d)) = &h.state().dialog else { panic!("no dialog") };
     assert_eq!(d.margins(), mailcraft_print::Margins::Narrow);
+}
+
+#[test]
+fn both_sides_flip_on_the_long_edge_unless_the_short_one_is_chosen() {
+    let (mut h, jobs, _) = window(true);
+    h.state_mut().run("file.print", json!({})).unwrap();
+    settle(&mut h);
+    // One side: the edge can't be chosen.
+    press(&mut h, "printShortEdge");
+    press(&mut h, "printTwoSided");
+    press(&mut h, "printGo");
+    until(&mut h, || !jobs.lock().unwrap().is_empty());
+    let job = jobs.lock().unwrap()[0].clone();
+    assert_eq!((job.two_sided, job.short_edge), (true, false), "long edge by default");
+    jobs.lock().unwrap().clear();
+    settle(&mut h);
+    h.state_mut().run("file.print", json!({})).unwrap();
+    settle(&mut h);
+    press(&mut h, "printTwoSided");
+    press(&mut h, "printShortEdge");
+    press(&mut h, "printGo");
+    until(&mut h, || !jobs.lock().unwrap().is_empty());
+    let job = jobs.lock().unwrap()[0].clone();
+    assert_eq!((job.two_sided, job.short_edge), (true, true));
 }

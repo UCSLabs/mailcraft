@@ -1,0 +1,1 @@
+| 2026-12-18 | #32: under Print on both sides in File › Print, Flip on long edge (the default) or Flip on short edge; the print service is told `sides=two-sided-short-edge` for the short one, and a one-sided print says nothing of an edge. Window and `lp` argument tests. |

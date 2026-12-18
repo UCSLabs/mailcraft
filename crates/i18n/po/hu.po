@@ -7168,6 +7168,18 @@ msgstr "Üzenet megjelölése és emlékeztetés:"
 msgid "Flagged"
 msgstr "Megjelölve"
 
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Flip on long edge"
+msgstr "Átfordítás a hosszú él mentén"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Flip on short edge"
+msgstr "Átfordítás a rövid él mentén"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt
 #, fuzzy

@@ -48,6 +48,9 @@ pub struct Job {
     /// The pages, as `1-3,5`; `None` for all.
     pub pages: Option<String>,
     pub two_sided: bool,
+    /// Printed on both sides, the sheet is turned over its short edge (for pages read on their
+    /// side, or flipped up like a notepad) rather than its long one. One-sided, it says nothing.
+    pub short_edge: bool,
     pub color: bool,
     /// The paper's name as the printer knows it: `A4`, `Letter`, `Legal` or `A5`.
     pub paper: &'static str,
@@ -272,6 +275,7 @@ pub struct PrintDialog {
     orientation: Orientation,
     margins: Margins,
     two_sided: bool,
+    short_edge: bool,
     color: bool,
     /// The print in each shape it has been shown in, as far as it has been laid out, the
     /// latest last.
@@ -367,6 +371,7 @@ impl PrintDialog {
             orientation,
             margins,
             two_sided: false,
+            short_edge: false,
             color: true,
             laid: Vec::new(),
             sent: false,
@@ -600,6 +605,15 @@ impl PrintDialog {
                 ui.vertical(|ui| {
                     let b = ui.checkbox(&mut self.two_sided, tl!("Print on both sides"));
                     app.hit.add("printTwoSided", 0, b.rect);
+                    // Which edge the sheet turns over, under it, for both sides only.
+                    ui.indent("printEdge", |ui| {
+                        ui.add_enabled_ui(self.two_sided, |ui| {
+                            let b = ui.radio_value(&mut self.short_edge, false, tl!("Flip on long edge"));
+                            app.hit.add("printLongEdge", 0, b.rect);
+                            let b = ui.radio_value(&mut self.short_edge, true, tl!("Flip on short edge"));
+                            app.hit.add("printShortEdge", 0, b.rect);
+                        });
+                    });
                     let c = ui.checkbox(&mut self.color, tl!("Print in colour"));
                     app.hit.add("printColor", 0, c.rect);
                 });
@@ -684,6 +698,7 @@ impl PrintDialog {
                     copies: self.copies.clamp(1, MAX_COPIES),
                     pages: (!self.all_pages).then(|| self.range.split_whitespace().collect::<String>()),
                     two_sided: self.two_sided,
+                    short_edge: self.short_edge,
                     color: self.color,
                     paper: self.paper.media(),
                 };

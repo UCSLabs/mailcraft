@@ -7182,6 +7182,18 @@ msgstr "Sinalizar a mensagem e lembrar-me:"
 msgid "Flagged"
 msgstr "Sinalizado"
 
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Flip on long edge"
+msgstr "Virar na borda longa"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+#, fuzzy
+msgid "Flip on short edge"
+msgstr "Virar na borda curta"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt
 #, fuzzy
