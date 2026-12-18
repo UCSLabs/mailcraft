@@ -3,9 +3,11 @@
 //! Shift+Delete (#1438): on Windows the window layer turns the press into a cut (the
 //! system's cut key), so the permanent delete's shortcut arrives as a cut rather than a
 //! key; and a Delete in the ribbon pressed with Shift held runs as Delete Permanently,
-//! as in Outlook.
+//! as in Outlook. Its question puts the keyboard on Delete once, so Enter confirms it and Tab can
+//! reach Cancel (#1905).
 
 use egui::{Event, Key, Modifiers, PointerButton};
+use egui_kittest::kittest::Queryable;
 use mailcraft_model::{FolderKind, Id};
 use serde_json::json;
 
@@ -74,6 +76,31 @@ fn a_shift_delete_key_raises_the_question_where_the_cut_does() {
 }
 
 #[test]
+fn enter_confirms_the_permanent_delete_question() {
+    let (mut w, id) = selected();
+    shift_delete_key(&mut w);
+    assert!(w.query_all_by_label("Delete").any(|button| button.is_focused()), "Delete has the keyboard");
+    testing::key(&mut w, Key::Enter);
+    w.run_steps(2);
+    assert_eq!(testing::dialog(&w), None, "Enter answered the question");
+    assert!(w.state().session.mailbox.message(id).is_none(), "Enter permanently deleted the message");
+}
+
+#[test]
+fn tab_leaves_delete_for_cancel_and_does_not_delete() {
+    let (mut w, id) = selected();
+    shift_delete_key(&mut w);
+    assert!(w.query_all_by_label("Delete").any(|button| button.is_focused()), "Delete starts with the keyboard");
+    testing::key(&mut w, Key::Tab);
+    w.run_steps(2);
+    assert!(w.query_all_by_label("Cancel").any(|button| button.is_focused()), "Tab leaves the keyboard on Cancel");
+    testing::key(&mut w, Key::Enter);
+    w.run_steps(2);
+    assert_eq!(testing::dialog(&w), None, "Enter answers Cancel");
+    assert!(w.state().session.mailbox.message(id).is_some(), "cancelling keeps the message");
+}
+
+#[test]
 fn a_cut_without_shift_is_the_text_fields_own_not_the_lists() {
     let (mut w, id) = selected();
     // Ctrl+X arrives as a cut as well, with no shift.
@@ -108,18 +135,22 @@ fn a_text_field_keeps_the_shift_delete_cut_for_itself() {
 
 #[test]
 fn a_delete_pressed_with_shift_held_is_the_permanent_one() {
-    let (mut w, id) = selected();
-    w.input_mut().events.push(Event::ModifiersChanged(Modifiers::SHIFT));
-    w.step();
-    click(&mut w, "ribbon", crate::ribbon::hit_id("mail.delete"));
-    w.input_mut().events.push(Event::ModifiersChanged(Modifiers::NONE));
-    w.step();
-    let Some(crate::dialogs::Dialog::Confirm { ask, .. }) = &w.state().dialog else {
-        panic!("no question, only {:#?}", testing::dialog(&w));
-    };
-    let asked = &ask.text;
-    assert!(asked.contains("permanently deleted"), "the question was not the permanent delete's: {asked}");
-    assert!(w.state().session.mailbox.message(id).is_some(), "the yes has not been given yet");
+    for mode in ["classic", "simplified"] {
+        let (mut w, id) = selected();
+        w.state_mut().execute("ui.ribbonMode", json!({"value": mode})).unwrap();
+        w.run_steps(3);
+        w.input_mut().events.push(Event::ModifiersChanged(Modifiers::SHIFT));
+        w.step();
+        click(&mut w, "ribbon", crate::ribbon::hit_id("mail.delete"));
+        w.input_mut().events.push(Event::ModifiersChanged(Modifiers::NONE));
+        w.step();
+        let Some(crate::dialogs::Dialog::Confirm { ask, .. }) = &w.state().dialog else {
+            panic!("no question, only {:#?}", testing::dialog(&w));
+        };
+        let asked = &ask.text;
+        assert!(asked.contains("permanently deleted"), "the question was not the permanent delete's: {asked}");
+        assert!(w.state().session.mailbox.message(id).is_some(), "the yes has not been given yet");
+    }
 }
 
 #[test]

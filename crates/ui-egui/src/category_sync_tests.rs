@@ -137,7 +137,7 @@ fn without_leave_to_change_it_the_list_is_read_only_and_the_owner_is_asked_once(
     let Some(crate::dialogs::Dialog::Confirm { command, params, ask }) = &app.dialog else { panic!("the owner is asked") };
     assert_eq!((command.as_str(), params["account"].as_u64()), ("ui.allowSync", Some(owner)));
     assert!(ask.text.contains(OWNER) && ask.text.contains("categories"), "{}", ask.text);
-    assert!(ask.cancel.is_none(), "one button");
+    assert_eq!((ask.cancel.as_deref(), ask.more.len()), (Some("Not Now"), 1), "Not Now and No");
     let (line, allow) = app.categories_read_only_line(owner).unwrap();
     assert!(line.contains("Asking for your permission") && !allow, "{line}");
     assert!(sign_ins.lock().unwrap().is_empty(), "no page before Continue");
@@ -297,7 +297,7 @@ fn an_answer_for_a_mailbox_closed_since_is_let_go_of() {
     answers.lock().unwrap().push_back(covered(owner, &["Red category", "Made in Outlook"]));
     assert!(app.categories_tick_at(0.0));
     assert_eq!(jobs.lock().unwrap().len(), 1);
-    app.session.replace_mailbox(other);
+    app.session.replace_mailbox(other, None);
     app.poll_categories();
     assert!(!app.category_sync.busy());
     assert!(!app.session.mailbox.category_writes.contains(&owner), "the other mailbox's server is not this one's");
@@ -315,7 +315,7 @@ fn what_was_known_of_the_categories_goes_with_the_mailbox_it_was_known_of() {
     let (mut app, owner, _, _, _) = window();
     app.category_sync.perm.insert(owner, Permission::Declined);
     let other = app.session.mailbox.clone();
-    app.session.replace_mailbox(other);
+    app.session.replace_mailbox(other, None);
     app.drop_secrets_if_replaced();
     assert_eq!(app.category_sync.perm.get(&owner), None);
 }
@@ -419,7 +419,7 @@ fn the_one_question_put_or_turned_down_goes_with_the_mailbox_it_was_for() {
     app.sync_asking.insert(owner);
     app.sync_declined.insert(owner);
     let other = app.session.mailbox.clone();
-    app.session.replace_mailbox(other);
+    app.session.replace_mailbox(other, None);
     app.drop_secrets_if_replaced();
     assert!(app.sync_asking.is_empty() && app.sync_declined.is_empty());
 }

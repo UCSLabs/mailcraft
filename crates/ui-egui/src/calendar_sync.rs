@@ -97,6 +97,7 @@ impl MailApp {
     pub(crate) fn calendar_job_for(&self, account: Id) -> bool {
         let owner = self.session.mailbox.owner_of(account).map_or(account, |owner| owner.id);
         self.calendar.jobs.account().is_some_and(|busy| busy == owner || busy == account)
+            || self.server_searching.renewing_account().is_some_and(|busy| busy == owner || busy == account)
     }
 
     /// A Send/Receive the owner asked for was started for `account`: its calendar and contacts
@@ -119,6 +120,10 @@ impl MailApp {
         let facts = CalendarFacts { focused, backstage: self.ui.backstage, reachable: self.services.graph.is_some(), busy: self.job_busy() };
         let look = self.session.calendar_due(&facts, now);
         self.tell_dropped(&look.dropped);
+        for (account, line) in look.said.iter().take(20) {
+            self.status(line.clone());
+            self.keep_sync_problems(*account, std::slice::from_ref(line));
+        }
         // A calendar ticked in a shared mailbox that the owner's permission is missing for: asked.
         if look.may_ask {
             self.shared_calendars_ask_tick();
@@ -143,7 +148,8 @@ impl MailApp {
         if self.services.graph.is_none() {
             return Err(tl!("This build can't reach the account's calendar.").to_string());
         }
-        let busy = self.job_busy().blocks(Start::CalendarAround);
+        let signer = self.session.mailbox.owner_of(account).map_or(account, |owner| owner.id);
+        let busy = self.job_busy().blocks(Start::CalendarAround, signer);
         let plan = match self.session.calendar_around(account, day, busy) {
             Ok(plan) => plan,
             Err(AroundRefused::Busy) => return Err(tl!("The calendar is being updated already.").to_string()),
@@ -254,6 +260,11 @@ impl MailApp {
         if result.shared_calendars_consent_needed {
             self.shared_calendars_consent(account);
         }
+        // Contact changes that the sign-in doesn't let go up wait, and say why; the owner is asked
+        // the one question (#1917), unless a dialog is up or it went unanswered already.
+        if result.contacts_consent_needed && self.dialog.is_none() && self.signing_in.is_none() {
+            self.ask_sync(account);
+        }
         self.say_calendar_taken(account, taken, &mut errors);
         self.note_problems_from("calendar", account, &errors, None, false);
     }
@@ -274,7 +285,8 @@ impl MailApp {
     }
 
     /// A Graph token that a job obtained: kept for the session, and its refresh token is the
-    /// account's newest, for mail and Graph alike.
+    /// account's newest, for mail and Graph alike. A refresh token alone (a job that used the
+    /// access token it was handed, #2353) leaves the access token that is kept as it is.
     pub(crate) fn keep_graph_tokens(&mut self, account: Id, tokens: Tokens) {
         // Somebody else's are neither used nor remembered (#103).
         if self.signed_in_as_other(account, &tokens) {
@@ -286,6 +298,12 @@ impl MailApp {
             if let Some(mail) = self.tokens.get_mut(&account) {
                 mail.refresh = tokens.refresh.clone();
             }
+        }
+        if tokens.access.is_empty()
+            && let Some(held) = self.graph_tokens.get_mut(&account)
+        {
+            held.refresh = tokens.refresh;
+            return;
         }
         let now = mailcraft_time::now();
         self.graph_tokens.insert(account, Tokens { expires_at: tokens.expires_at.clamp(now, now.saturating_add(86_400)), ..tokens });
@@ -353,7 +371,7 @@ impl MailApp {
         let Some(oauth) = owner.oauth.clone().filter(|o| o.provider == mailcraft_model::OAuthProvider::Microsoft) else {
             return Err(tl!("This account doesn't sign in with Microsoft").to_string());
         };
-        if self.job_busy().blocks(Start::CalendarCheck) {
+        if self.job_busy().blocks(Start::CalendarCheck, owner.id) {
             return Err(tl!("The calendar is being updated: try again in a moment.").to_string());
         }
         let account = owner.id;
@@ -467,7 +485,7 @@ impl MailApp {
         } else {
             tl!("The calendar connection check found a problem: see its report")
         });
-        self.dialog = Some(crate::dialogs::Dialog::Report { name: "calendarCheck", title: tl!("Calendar Connection Check").to_string(), lines });
+        self.set_dialog(Some(crate::dialogs::Dialog::Report { name: "calendarCheck", title: tl!("Calendar Connection Check").to_string(), lines }));
         // The calendar is looked at again at once, when it is in front.
         self.session.driver.calendar.due = true;
     }

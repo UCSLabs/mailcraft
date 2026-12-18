@@ -87,19 +87,22 @@ impl Client {
     async fn negotiated<E: HttpExchange>(&self, exchange: &E, operation: &Element, once: bool) -> Result<Reply, Error> {
         let asked = self.version();
         let request = |version| self.request_in(version, operation).map(|r| if once { r.once() } else { r });
-        match self.send(exchange, request(asked)?).await {
+        // A batch of changes is answered item by item: a busy item beside items that were done is
+        // its own ([`Reply::busy_with_nothing_done`]).
+        let batch = matches!(operation.name(), "m:MoveItem" | "m:CopyItem" | "m:DeleteItem");
+        match self.send(exchange, request(asked)?, batch).await {
             Err(Error::Server(ResponseCode::InvalidServerVersion)) if asked > Version::FALLBACK => {
                 // (Another request of the same client may have lowered it already: either way it is the fallback.)
                 if self.version.compare_exchange(asked.index(), Version::FALLBACK.index(), Ordering::Relaxed, Ordering::Relaxed).is_ok() {
                     log::info!("ews: the server doesn't know {}; asking for {} from now on", asked.as_str(), Version::FALLBACK.as_str());
                 }
-                self.send(exchange, request(Version::FALLBACK)?).await
+                self.send(exchange, request(Version::FALLBACK)?, batch).await
             }
             other => other,
         }
     }
 
-    async fn send<E: HttpExchange>(&self, exchange: &E, request: HttpRequest) -> Result<Reply, Error> {
+    async fn send<E: HttpExchange>(&self, exchange: &E, request: HttpRequest, batch: bool) -> Result<Reply, Error> {
         let response = exchange.exchange(&request).await?;
         // A bare 429 or 503 to a request that is never sent twice is no word of the service: it
         // may have been done. Only a SOAP `ErrorServerBusy`, which comes before anything is done,
@@ -108,7 +111,7 @@ impl Client {
             return Err(Error::Status(response.status()));
         }
         let reply = Reply::judge(&response, request.max_response_bytes())?;
-        match reply.busy() {
+        match if batch { reply.busy_with_nothing_done() } else { reply.busy() } {
             Some(busy) => Err(busy),
             None => Ok(reply),
         }

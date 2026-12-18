@@ -160,21 +160,6 @@ fn valid_token(token: &str) -> bool {
     !token.is_empty() && token.len() <= MAX_TOKEN && !token.chars().any(char::is_control)
 }
 
-fn valid_entity_tag(tag: &str) -> bool {
-    if tag.len() > MAX_TOKEN {
-        return false;
-    }
-    let quoted = tag.strip_prefix("W/").unwrap_or(tag);
-    let bytes = quoted.as_bytes();
-    if bytes.len() < 2 || bytes.first() != Some(&b'"') || bytes.last() != Some(&b'"') {
-        return false;
-    }
-    let Some(opaque) = bytes.get(1..bytes.len() - 1) else {
-        return false;
-    };
-    opaque.iter().all(|b| matches!(*b, 0x21 | 0x23..=0x7e) || *b >= 0x80)
-}
-
 fn document(root: &str, body: &str) -> Vec<u8> {
     format!(
         "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<{root} xmlns:d=\"{DAV}\" xmlns:c=\"{CALDAV}\" xmlns:card=\"{CARDDAV}\" xmlns:a=\"{APPLE}\" xmlns:cs=\"{CALSERVER}\">{body}</{root}>"
@@ -254,6 +239,13 @@ impl Endpoint {
              <card:supported-address-data/><d:supported-report-set/><d:current-user-privilege-set/><cs:getctag/><d:sync-token/></d:prop>",
         );
         self.xml(Method::Propfind, home, Some("1"), body)
+    }
+
+    /// `PROPFIND` Depth 1 of a collection for each member's ETag and kind: everything it holds, the
+    /// one listing a client may take as proof that what isn't in it is gone (RFC 4918 §9.1).
+    pub fn propfind_members(&self, collection: &str) -> Result<HttpRequest, RequestError> {
+        let body = document("d:propfind", "<d:prop><d:resourcetype/><d:getetag/></d:prop>");
+        self.xml(Method::Propfind, collection, Some("1"), body)
     }
 
     /// `PROPFIND` Depth 0 of a collection for its change tag and sync token: the cheap "has
@@ -343,7 +335,7 @@ impl Endpoint {
     /// entity-tag `etag` (`If-Match`); a wildcard or a list is refused.
     pub fn put_change(&self, kind: Kind, collection: &str, resource: &str, etag: &str, body: &str) -> Result<HttpRequest, RequestError> {
         let url = self.inside(collection, resource)?;
-        if !valid_entity_tag(etag) {
+        if !mailcraft_model::dav_down::valid_entity_tag(etag) {
             return Err(RequestError::Invalid);
         }
         self.put(kind, &url, body, ("If-Match", etag))
@@ -353,7 +345,7 @@ impl Endpoint {
     /// entity-tag `etag` (`If-Match`); a wildcard or a list is refused.
     pub fn delete(&self, collection: &str, resource: &str, etag: &str) -> Result<HttpRequest, RequestError> {
         let url = self.inside(collection, resource)?;
-        if !valid_entity_tag(etag) {
+        if !mailcraft_model::dav_down::valid_entity_tag(etag) {
             return Err(RequestError::Invalid);
         }
         self.build(Method::Delete, &url, &[("If-Match", etag)], Vec::new())

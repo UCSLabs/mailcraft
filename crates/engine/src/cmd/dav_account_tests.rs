@@ -35,7 +35,7 @@ fn set(s: &mut Session, id: Id) {
 #[test]
 fn the_commands_are_there_and_switched_off_until_the_host_says() {
     let mut s = Session::empty();
-    assert!(!s.dav_enabled, "it ships off");
+    assert!(!s.dav_enabled, "off until a host switches it on");
     let id = s.run("account.add", &json!({"email": "ada@example.org", "incoming": {"host": "imap.example.org"}})).unwrap()["id"].as_u64().unwrap();
     for command in ["account.davSet", "sync.davRequest", "sync.applyDav", "sync.davChanges", "sync.applyDavUploaded"] {
         assert!(s.registry.get(command).is_some(), "{command}");
@@ -49,6 +49,20 @@ fn the_commands_are_there_and_switched_off_until_the_host_says() {
     assert_eq!(s.run("account.davOff", &json!({"id": id})).unwrap()["off"], false);
     s.dav_enabled = true;
     assert!(s.enabled("account.davSet"));
+}
+
+#[test]
+fn the_desktop_app_reads_by_default_and_writes_only_when_told_to() {
+    let mut s = Session::empty();
+    assert!(!s.dav_writes_on());
+    for (said, reads, writes) in
+        [(None, true, false), (Some(""), true, false), (Some("yes"), true, false), (Some("0"), false, false), (Some("1"), true, true)]
+    {
+        s.switch_dav(said);
+        assert_eq!((s.dav_enabled, s.dav_writes_on()), (reads, writes), "{said:?}");
+    }
+    s.dav_enabled = false;
+    assert!(!s.dav_writes_on(), "nothing goes up to a server that isn't read");
 }
 
 #[test]
@@ -134,7 +148,7 @@ fn only_an_account_with_a_server_of_its_own_may_have_one() {
 }
 
 #[test]
-fn the_host_side_refuses_politely_until_it_is_built() {
+fn the_host_side_refuses_what_is_not_built_and_asks_what_is() {
     let (mut s, id) = session();
     // Switched on, but no account has a server yet: out of reach, with the reason.
     for command in ["sync.davRequest", "sync.davChanges"] {
@@ -143,9 +157,15 @@ fn the_host_side_refuses_politely_until_it_is_built() {
     set(&mut s, id);
     for command in SYNC {
         assert!(s.enabled(command), "{command}");
+    }
+    // (Calendars down is built, D5; changes going up are D6.)
+    assert!(s.run("sync.davRequest", &json!({"account": id})).is_ok());
+    for command in ["sync.davChanges", "sync.applyDavUploaded"] {
         let said = s.run(command, &json!({"account": id, "result": {}}));
         assert!(matches!(said, Err(CmdError::Failed(_))), "{command}: {said:?}");
     }
+    // A download that isn't for an account here is refused.
+    assert!(s.run("sync.applyDav", &json!({"result": {}})).is_err());
     // Junk of every shape is refused and changes nothing.
     let kept = s.mailbox.account(id).unwrap().dav.clone();
     for junk in [json!(null), json!([]), json!("x"), json!({"account": -1}), json!({"result": {"deep": [[[]]]}}), json!({"account": 1e300})] {
@@ -192,4 +212,37 @@ fn an_account_that_only_lives_here_has_no_server_to_keep() {
     let a = s.mailbox.account(id).unwrap();
     assert_eq!(a.kind, AccountKind::Local);
     assert!(a.dav.is_none());
+}
+
+/// An Exchange server account's calendar servers always have a password of their own: its mail
+/// password is never theirs, whatever the command was asked (#1971).
+#[test]
+fn an_exchange_server_accounts_servers_always_have_their_own_password() {
+    let (mut s, id) = session();
+    s.mailbox.account_mut(id).unwrap().kind = AccountKind::Exchange;
+    s.run("account.davSet", &json!({"id": id, "calendarHomes": ["https://dav.example.org/cal/ada/"], "separatePassword": false})).unwrap();
+    assert!(s.mailbox.account(id).unwrap().dav.as_ref().unwrap().separate_password);
+}
+
+/// So do a JMAP account's when it signs in with a bearer token, which is no password for other
+/// servers; one that signs in with a password keeps the owner's choice (#1014).
+#[test]
+fn a_bearer_jmap_accounts_servers_always_have_their_own_password() {
+    for (bearer, separate) in [(true, true), (false, false)] {
+        let (mut s, id) = session();
+        let a = s.mailbox.account_mut(id).unwrap();
+        a.kind = AccountKind::Jmap;
+        a.jmap = Some(mailcraft_model::JmapServer { session: "https://jmap.example.org/session".into(), bearer });
+        s.run("account.davSet", &json!({"id": id, "calendarHomes": ["https://dav.example.org/cal/ada/"], "separatePassword": false})).unwrap();
+        assert_eq!(s.mailbox.account(id).unwrap().dav.as_ref().unwrap().separate_password, separate, "bearer: {bearer}");
+    }
+}
+
+/// And an account that signs in with OAuth: its token is no password for other servers (#2408).
+#[test]
+fn an_oauth_accounts_servers_always_have_their_own_password() {
+    let (mut s, id) = session();
+    s.mailbox.account_mut(id).unwrap().oauth = Some(mailcraft_model::OAuth::default());
+    s.run("account.davSet", &json!({"id": id, "calendarHomes": ["https://dav.example.org/cal/ada/"], "separatePassword": false})).unwrap();
+    assert!(s.mailbox.account(id).unwrap().dav.as_ref().unwrap().separate_password);
 }

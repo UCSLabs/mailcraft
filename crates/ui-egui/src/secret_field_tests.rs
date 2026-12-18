@@ -29,7 +29,7 @@ fn sign_in() -> (Harness<'static, MailApp>, std::sync::mpsc::Sender<ControlReque
     app.session.driver.set_auto_sync(false);
     let r = app.execute("account.add", json!({"email": "avery@mail.example", "incoming": {"host": "imap.mail.example"}}));
     let account = r.unwrap()["id"].as_u64().unwrap();
-    app.dialog = Some(Dialog::Password { account, password: String::new(), shown: false });
+    app.dialog = Some(Dialog::Password { account, password: String::new(), shown: false, outgoing: false });
     let h = Harness::builder().with_accessibility_check(false).allow_missing_glyphs().with_size(egui::vec2(1280.0, 800.0)).build_ui_state(
         |ui, app: &mut MailApp| {
             let ctx = ui.ctx().clone();

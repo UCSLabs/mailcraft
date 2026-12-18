@@ -156,7 +156,8 @@ const WEB_BYTES: u64 = 1 << 30;
 
 /// The mailbox as one self-contained file: everything in it, attachments as base64.
 pub fn write_mailbox(mb: &Mailbox) -> Result<Vec<u8>, String> {
-    serde_json::to_vec(mb).map_err(|e| e.to_string())
+    // (Without what is held of an online archive, #1818.)
+    serde_json::to_vec(&*mb.for_disk()).map_err(|e| e.to_string())
 }
 
 /// Open a mailbox file by path: one self-contained file, or a file with its content folder
@@ -285,6 +286,12 @@ pub trait ContentSource: Send + Sync {
     fn fetch_fresh(&self, mailbox: &std::path::Path, r: &ContentRef) -> Result<std::sync::Arc<Vec<u8>>, String> {
         self.fetch(mailbox, r)
     }
+
+    /// Whether `r`, which couldn't be fetched, is surely gone for good, and not only out of reach
+    /// now (a file in use, a drive that isn't there): `false` when that can't be told.
+    fn gone(&self, _mailbox: &std::path::Path, _r: &ContentRef) -> bool {
+        false
+    }
 }
 
 pub use mailcraft_model::ContentRef;
@@ -361,7 +368,7 @@ pub fn read_regular_file(path: &std::path::Path) -> Result<Vec<u8>, ReadError> {
 pub const OPENED_FROM: &str = mailcraft_mime::OPENED_FILE_HEADER;
 
 /// The SHA-256 of a file, in hex (none in the browser, which opens no files from the system).
-fn file_sha256(bytes: &[u8]) -> Option<String> {
+pub(crate) fn file_sha256(bytes: &[u8]) -> Option<String> {
     #[cfg(not(target_arch = "wasm32"))]
     {
         let digest = ring::digest::digest(&ring::digest::SHA256, bytes);
@@ -386,6 +393,9 @@ pub fn import_opened(s: &mut Session, name: &str, bytes: &[u8]) -> Result<Value,
     let folder = s.mailbox.imported_folder(false)?;
     let mut m = mailcraft_mime_model::parse_fetched(bytes);
     m.remove_header(OPENED_FROM);
+    // No server of the owner's read it: its hops may all be the file's giver's (#2059).
+    m.hops_kept = false;
+    m.results_ends_kept = false;
     let hash = file_sha256(bytes);
     // The same Message-ID (none for both, too), and, when the copy there keeps the SHA-256 of the
     // file it came from, the same file; a copy without one (imported before) by its Message-ID
@@ -426,6 +436,9 @@ pub fn parse_unfiled(name: &str, bytes: &[u8]) -> Result<mailcraft_model::Messag
     }
     let mut m = mailcraft_mime_model::parse_fetched(bytes);
     m.remove_header(OPENED_FROM);
+    // No server of the owner's read it: its hops may all be the file's giver's (#2059).
+    m.hops_kept = false;
+    m.results_ends_kept = false;
     (m.id, m.uid, m.folder, m.draft, m.read) = (0, 0, 0, false, true);
     (m.server, m.synced) = (None, None);
     if m.received == 0 {
@@ -439,7 +452,8 @@ pub fn parse_unfiled(name: &str, bytes: &[u8]) -> Result<mailcraft_model::Messag
 fn show_opened(s: &mut Session, id: Id) {
     s.list_due();
     s.sel.messages = vec![id];
-    s.show_selected();
+    // Asked for from outside the list, so a collapsed group opens for it (#929).
+    s.show_selected(true);
 }
 
 /// How many messages a file of mail holds, as [`import`] would take them, without reading them
@@ -591,6 +605,9 @@ pub fn import(s: &mut Session, name: &str, bytes: &[u8], folder: Option<Id>) -> 
                 m.folder = folder;
                 m.left_gmail_inbox();
                 m.draft = drafts;
+                // No server of the owner's read it: its hops may all be the file's giver's (#2059).
+                m.hops_kept = false;
+                m.results_ends_kept = false;
                 // Only a message opened from a file keeps that file's SHA-256 (`import_opened`).
                 m.remove_header(OPENED_FROM);
                 if m.received == 0 {
@@ -606,8 +623,9 @@ pub fn import(s: &mut Session, name: &str, bytes: &[u8], folder: Option<Id>) -> 
                 s.list_due();
                 s.sel.messages = vec![*last];
                 // Selected, it is in the list (#485): its folder's, whole, if the list in view
-                // leaves it out.
-                s.show_selected();
+                // leaves it out, and in sight: asked for from outside the list, a collapsed group
+                // opens for it (#929).
+                s.show_selected(true);
             }
             Ok(json!({
                 "format": format_name,
@@ -630,12 +648,14 @@ pub fn import(s: &mut Session, name: &str, bytes: &[u8], folder: Option<Id>) -> 
             }
             let notes = file.notes;
             let (mut events, mut tasks, mut updated) = (Vec::new(), Vec::new(), 0);
-            // The events of this computer's own, by UID: looked up once, not once for every event.
-            let mut own_uids: std::collections::HashMap<String, (mailcraft_model::Id, mailcraft_model::Id)> = std::collections::HashMap::new();
+            // Match local unsubscribed events by (UID, normalized organizer), matching `same_organizer`.
+            let organizer_key = |event: &mailcraft_model::Event| event.organizer.as_ref().map_or("", |who| who.email.trim()).to_ascii_lowercase();
+            let mut own_uids: std::collections::HashMap<(String, String), (mailcraft_model::Id, mailcraft_model::Id)> =
+                std::collections::HashMap::new();
             for x in s.mailbox.events.values() {
                 // (Not a copy of a calendar on the web: the next refresh would take the import away.)
                 if !x.uid.is_empty() && x.origin.is_local() && s.mailbox.calendar(x.calendar).is_none_or(|c| !c.is_subscribed()) {
-                    own_uids.entry(x.uid.clone()).or_insert((x.id, x.calendar));
+                    own_uids.entry((x.uid.clone(), organizer_key(x))).or_insert((x.id, x.calendar));
                 }
             }
             let offset_at = crate::cmd::remote::offset_of(s);
@@ -646,26 +666,36 @@ pub fn import(s: &mut Session, name: &str, bytes: &[u8], folder: Option<Id>) -> 
                 // A file can carry any UID: one that names another organizer, or none, is a
                 // different meeting and is added beside it. One that a server keeps is not the
                 // owner's to replace (the next download would bring it back as well) either.
-                let existing = if e.uid.is_empty() { None } else { own_uids.get(&e.uid).copied() };
                 // (Two that name nobody are the owner's own appointment, exported and imported again.)
-                let existing = existing.filter(|(id, _)| s.mailbox.event(*id).is_some_and(|have| crate::cmd::calendar::same_organizer(have, &e)));
+                let key = (!e.uid.is_empty()).then(|| (e.uid.clone(), organizer_key(&e)));
+                let existing = key
+                    .as_ref()
+                    .and_then(|k| own_uids.get(k).copied())
+                    .filter(|(id, _)| s.mailbox.event(*id).is_some_and(|have| crate::cmd::calendar::same_organizer(have, &e)));
                 // What a file brings is the owner's, on this computer, until the owner moves it
                 // (#1050): never into a calendar that an account's server keeps, where it would
                 // look sent and never be, and where nothing would offer to send it.
                 match existing {
                     Some((id, calendar)) => {
                         e.id = id;
+                        // (A changed day saved as an event of its own no longer says what instant its series
+                        // has it at: the one here does.)
+                        e.origin.original = e.origin.original.or(s.mailbox.event(id).and_then(|have| have.origin.original));
                         e.calendar = if crate::cmd::calendar::served(s, calendar) { crate::cmd::calendar::own_calendar_or_new(s)? } else { calendar };
+                        if let Some(k) = key
+                            && e.calendar != calendar
+                        {
+                            own_uids.insert(k, (id, e.calendar));
+                        }
                         *s.mailbox.event_mut(id)? = e;
                         updated += 1;
                         events.push(id);
                     }
                     None => {
-                        let uid = e.uid.clone();
                         e.calendar = crate::cmd::calendar::own_calendar_or_new(s)?;
                         let (calendar, id) = (e.calendar, s.mailbox.add_event(e)?);
-                        if !uid.is_empty() {
-                            own_uids.entry(uid).or_insert((id, calendar));
+                        if let Some(k) = key {
+                            own_uids.entry(k).or_insert((id, calendar));
                         }
                         events.push(id);
                     }

@@ -206,7 +206,8 @@ fn the_token_for_other_peoples_calendars_is_checked_too() {
     let mut request = calendar_request(&s, &plan, auth()).unwrap();
     request.account.opened_calendars =
         vec![OpenedCalendar { address: "lee@example.org".into(), name: "Lee".into(), ticked: true, ..Default::default() }];
-    let result = graph_in_with(request, "UTC", &|_, _| signed_in_as(STRANGER));
+    let result =
+        graph_in_with(request, "UTC", &|_, _| signed_in_as(STRANGER), &|_, _| Err(mailcraft_net::NetError::ConsentNeeded("no groups here".into())));
     nothing_done(&server, &result);
     assert_eq!(result.tokens.as_ref().map(|t| t.email.as_str()), Some(STRANGER));
 }
@@ -239,6 +240,7 @@ fn mail_run(
         mail_pieces: None,
         cancel: Default::default(),
         signer: Some(signer),
+        contacts: None,
     };
     graph_sending_with(request, "UTC", &|_, _, _| signed_in_as(who), &|_, _| signed_in_as(who))
 }
@@ -328,7 +330,7 @@ fn a_calendar_or_to_do_job_renews_its_sign_in_only_before_its_first_request() {
     request.account.opened_calendars =
         vec![OpenedCalendar { address: "lee@example.org".into(), name: "Lee".into(), ticked: true, ..Default::default() }];
     server.state().fail_next.push(("GET".into(), 401, "InvalidAuthenticationToken".into()));
-    let result = graph_in_with(request, "UTC", &|_, _| renewing(OWNER));
+    let result = graph_in_with(request, "UTC", &|_, _| renewing(OWNER), &|_, _| Err(mailcraft_net::NetError::ConsentNeeded("no groups here".into())));
     assert!(result.uploaded.is_some(), "the meeting went up");
     // The shared mailbox's calendar, whose meeting takes the sign-in for sending from it.
     let shared = s.run("account.addSharedMailbox", &json!({"address": "support@example.org"})).unwrap()["id"].as_u64().unwrap();
@@ -385,6 +387,7 @@ fn a_mail_run_whose_sign_in_turns_out_somebody_elses_part_way_keeps_what_went_wi
         mail_pieces: None,
         cancel: Default::default(),
         signer: Some(ada()),
+        contacts: None,
     };
     // The message goes; part-way through the walk, the Inbox's read is told the token is no
     // longer good.

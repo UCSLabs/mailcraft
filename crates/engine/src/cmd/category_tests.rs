@@ -650,6 +650,8 @@ fn new_in(s: &mut Session, kind: &str, account: Id) -> serde_json::Value {
     match kind {
         "calendar" => json!({"calendar": calendar_of(s, account)}),
         "tasks" => json!({"account": account}),
+        // (A contact goes to the main folder of the one account that keeps contacts.)
+        _ if account == 0 => json!({"folder": 0}),
         _ => json!({}),
     }
 }
@@ -660,10 +662,10 @@ fn editable(s: &mut Session, account: Id) -> Vec<(&'static str, Id)> {
     vec![("calendar.edit", event_of(s, account)), ("people.edit", contact_of(s, 0)), ("tasks.edit", task_of(s, account))]
 }
 
-/// The list an item of `command`'s kind uses when made in `account`: a contact is always this
-/// computer's, so the shared list.
+/// The list an item of `command`'s kind uses when made in `account`: the contact [`editable`]
+/// gives is this computer's, so the shared list.
 fn list_of(command: &str, account: Id) -> Id {
-    if command.starts_with("people") { 0 } else { account }
+    if command == "people.edit" { 0 } else { account }
 }
 
 /// `account` keeps its to-dos with Microsoft, so `tasks.new` may put one there.
@@ -1051,6 +1053,24 @@ fn the_beginning_of_a_long_name_the_item_carries_given_with_it_is_a_name_of_its_
     s.run("calendar.edit", &json!({"id": event, "categories": [long.clone(), start.clone()]})).unwrap();
     assert_eq!(carried_by(&s, "calendar.edit", event), [long.as_str(), start.as_str()]);
     assert_eq!(names(&s, a), [start.as_str()]);
+}
+
+/// A long name given with tabs in it, cut as the list cuts it, is not taken for another long name
+/// the item has whose beginning is the same: it was cut, so it is the item's only as written
+/// whole (#454).
+#[test]
+fn a_long_name_with_tabs_in_it_is_cut_as_the_list_cuts_it() {
+    let (mut s, a, _) = rig();
+    read(&mut s, a, vec![]);
+    let start = "x".repeat(100);
+    let had = format!("{start}{}{}", " ".repeat(5), "y".repeat(30));
+    let given = format!("{start}{}{}", "\t".repeat(5), "y".repeat(20));
+    let event = event_of(&mut s, a);
+    s.mailbox.event_mut(event).unwrap().categories = vec![had.clone()];
+    s.run("calendar.edit", &json!({"id": event, "categories": [given]})).unwrap();
+    let carried = carried_by(&s, "calendar.edit", event);
+    assert_eq!(carried, [format!("{start}{}{}", " ".repeat(5), "y".repeat(15))]);
+    assert_ne!(carried, [had]);
 }
 
 /// Many copies of a long name the item carries, against many copies of its beginning, are

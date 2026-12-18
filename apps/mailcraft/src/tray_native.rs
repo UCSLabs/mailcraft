@@ -56,11 +56,11 @@ impl Backend {
         #[cfg(target_os = "windows")]
         {
             let signals = signals.clone();
-            MenuEvent::set_event_handler(Some(move |event: MenuEvent| {
+            MenuEvent::set_event_handler(Some(Arc::new(move |event: MenuEvent| {
                 if let Some(action) = menu_action(event.id.as_ref()) {
                     signals.send(action);
                 }
-            }));
+            })));
         }
         let clicks = signals;
         TrayIconEvent::set_event_handler(Some(move |event| {

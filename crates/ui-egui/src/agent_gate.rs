@@ -88,6 +88,23 @@ fn err(e: impl std::fmt::Display) -> Outcome {
 /// A request from an agent: `Some` when the gate settles it (refused, asked about, or run
 /// here), `None` when it goes on as anybody's (looking, a screenshot into the answer).
 pub fn screen(app: &mut MailApp, req: &ControlRequest, allow: &[Class]) -> Option<Outcome> {
+    // The gate reads the mailbox, and the windows, as the command will find them: requests are
+    // handled before the frame follows the zone, and the computer may have been carried to
+    // another since the last one (#1674; `Session::run` settles it before anything else).
+    app.follow_zone();
+    // What an Encrypted message opened to is for the owner's eyes: a picture of the window is not
+    // given to an agent while one is on screen (#30 part 6, R23).
+    if req.method == "ui.screenshot" && app.decrypted_on_screen() {
+        return Some(err(tl!(
+            "an Encrypted message is open in the window: its text isn't shown to agents, so there is no screenshot until it is closed"
+        )));
+    }
+    // Whatever an agent does is not the owner's choice of a message (`owner_chose`).
+    app.touch_control();
+    screen_request(app, req, allow)
+}
+
+fn screen_request(app: &mut MailApp, req: &ControlRequest, allow: &[Class]) -> Option<Outcome> {
     let p = &req.params;
     let given = |k: &str| p.get(k).is_some_and(|v| !v.is_null());
     match req.method.as_str() {
@@ -206,7 +223,8 @@ fn queue(
 /// own that `ui.closeWindow` closes, that another mailbox in view (`file.new`, `file.open`)
 /// closes, or that closes with its appointment when that is taken away.
 fn as_the_window_has_it(app: &MailApp, id: &str, mut params: Value) -> Value {
-    let removes = matches!(id, "calendar.delete" | "calendar.removeCalendar" | "edit.undo" | "edit.redo");
+    let removes = matches!(id, "calendar.delete" | "calendar.removeCalendar" | "edit.undo" | "edit.redo")
+        || (id == "calendar.paste" && params.get("cut").and_then(Value::as_bool) == Some(true));
     if !removes && !matches!(id, "ui.closeDialog" | "ui.dialog" | "ui.closeWindow" | "file.new" | "file.open") {
         if let Some(fields) = params.as_object_mut() {
             fields.remove("unsaved");
@@ -286,6 +304,11 @@ fn changing_in_the_dialog(app: &MailApp) -> Option<mailcraft_model::Id> {
 /// the owner said yes to what the window would lose (`unsaved`).
 /// `only`: of a folder's messages and folders, the command takes none but these (the owner's yes, AU3-24).
 fn run(app: &mut MailApp, id: &str, params: Value, allow: &[Class], only: Option<agent::bind::Only>) -> Outcome {
+    // Encrypt is turned off for a message only by the owner's own hand (#30 part 7): an agent's
+    // command is refused here too, on whatever path it reached here (CodeRabbit on #1116).
+    if let Some(e) = crate::encryption::refused_from_outside(app, id, &params) {
+        return err(e);
+    }
     let said_yes = params.get("unsaved").is_some_and(|v| !v.is_null());
     let asked = matches!(id, "ui.closeDialog" | "ui.dialog") && said_yes;
     let owners = match &app.dialog {
@@ -302,17 +325,24 @@ fn run(app: &mut MailApp, id: &str, params: Value, allow: &[Class], only: Option
     app.session.agent = Some(allow.to_vec());
     app.session.owner_changing = changing;
     app.session.only_shown = only;
+    let owner = app.windows.dialog_for;
     let r = app.execute(id, params);
     app.session.agent = None;
     app.session.owner_changing = Vec::new();
     app.session.only_shown = None;
-    if let Some(form) = owners
-        && let Some(opened) = app.dialog.replace(form)
-    {
-        return err(format!(
-            "`{id}` ran, but the dialog \"{}\" it opened would have taken the place of a form the owner is filling in and hasn't saved: the form stays, and that dialog wasn't shown. Try again once the owner has closed the form",
-            opened.name()
-        ));
+    if let Some(form) = owners {
+        // The form was only set aside. A dialog the command opened is not shown, and the form
+        // is still the one its window had open.
+        let opened = app.dialog.replace(form);
+        if let Some(compose) = owner {
+            app.windows.claim_dialog(compose);
+        }
+        if let Some(opened) = opened {
+            return err(format!(
+                "`{id}` ran, but the dialog \"{}\" it opened would have taken the place of a form the owner is filling in and hasn't saved: the form stays, and that dialog wasn't shown. Try again once the owner has closed the form",
+                opened.name()
+            ));
+        }
     }
     match r {
         Ok(v) => ok(v),
@@ -379,6 +409,10 @@ pub fn answer(app: &mut MailApp, yes: bool) {
 /// The owner's answer to the question on screen.
 pub fn answer_with(app: &mut MailApp, said: Answer) {
     let Some(a) = app.asking.pop_front() else { return };
+    // (Asked again of the mailbox the command will run on, as `screen` asks.)
+    app.follow_zone();
+    // (What an agent asked for, run on the owner's yes, is still the agent's doing.)
+    app.touch_control();
     let out = if a.opening != app.session.openings() {
         err(format!("another mailbox was opened before the owner answered about `{}`: nothing was done", a.id))
     } else if said != Answer::No {
@@ -472,13 +506,15 @@ pub fn expire(app: &mut MailApp, now: f64) {
     }
 }
 
-/// The buttons: going ahead, and not (the default). A rule made or switched on asks as a delete
+/// The buttons: going ahead, and not (the default). A rule made, edited or switched on asks as a delete
 /// does, and answering it deletes nothing yet: Delete would read as getting rid of that rule
 /// (#566). One made from a message does: it runs at once on the mail from that sender.
 pub(crate) fn verbs(class: Class, id: &str) -> (&'static str, &'static str) {
     match class {
         Class::Send => (tl!("Send"), tl!("Don't Send")),
-        Class::Delete if matches!(id, "rules.add" | "rules.keepOnServer" | "rules.enable" | "rules.move") => (tl!("Allow"), tl!("Don't Allow")),
+        Class::Delete if matches!(id, "rules.add" | "rules.edit" | "rules.keepOnServer" | "rules.enable" | "rules.move") => {
+            (tl!("Allow"), tl!("Don't Allow"))
+        }
         Class::Delete => (tl!("Delete"), tl!("Don't Delete")),
         _ => (tl!("Allow"), tl!("Don't Allow")),
     }
@@ -568,6 +604,12 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
         answer_with(app, said);
     }
 }
+
+/// The batch of calendar items an agent asked about and what the owner's yes reaches: its own
+/// file, as the tests that hold the gate to what it shows (#494, U-1, U-2, C-1).
+#[cfg(test)]
+#[path = "calendar_batch_guard_tests.rs"]
+mod calendar_batch_guard_tests;
 
 #[cfg(test)]
 mod tests {

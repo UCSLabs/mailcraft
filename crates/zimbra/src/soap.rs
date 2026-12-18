@@ -52,9 +52,17 @@ pub(crate) fn fault_code(response: &HttpResponse) -> Option<String> {
     parsed.pointer("/Body/Fault/Detail/Error/Code")?.as_str().map(str::to_string)
 }
 
+/// A status that is no success and came with no fault to read: 401 and 403 are the sign-in not
+/// taken (a proxy or a single sign-on in front of the service says it so), as the REST reader
+/// reads them, so that the owner is asked to sign in again.
+fn refused(status: u16) -> Error {
+    if matches!(status, 401 | 403) { Error::AuthRefused } else { Error::Status(status) }
+}
+
 /// The `<Name>Response` element of the answer to `name`, or what went wrong. A fault is read for
-/// its code alone; an answer that is not JSON, or has no body, or not the response asked for, is
-/// [`Error::Unreadable`]; a busy server's answer (429, 503) is [`Error::Busy`].
+/// its code alone; a success that is not JSON, or has no body, or not the response asked for, is
+/// [`Error::Unreadable`] (anything else without a fault is read by its status); a busy server's
+/// answer (429, 503) is [`Error::Busy`].
 pub fn answer(name: &str, response: &HttpResponse) -> Result<Value, Error> {
     if matches!(response.status(), 429 | 503) {
         return Err(Error::Busy(response.retry_after_seconds().unwrap_or(30).clamp(1, 3600)));
@@ -62,15 +70,19 @@ pub fn answer(name: &str, response: &HttpResponse) -> Result<Value, Error> {
     let parsed: Value = match serde_json::from_slice(response.body()) {
         Ok(parsed) => parsed,
         Err(_) if (200..300).contains(&response.status()) => return Err(Error::Unreadable),
-        Err(_) => return Err(Error::Status(response.status())),
+        Err(_) => return Err(refused(response.status())),
     };
-    let body = parsed.get("Body").ok_or(Error::Unreadable)?;
+    let Some(body) = parsed.get("Body") else {
+        // JSON of a proxy's own, or a single sign-on's, in front of the service: its status says
+        // what went wrong.
+        return Err(if (200..300).contains(&response.status()) { Error::Unreadable } else { refused(response.status()) });
+    };
     if let Some(fault) = body.get("Fault") {
         let code = fault.pointer("/Detail/Error/Code").and_then(Value::as_str).unwrap_or("");
         return Err(from_code(code));
     }
     if !(200..300).contains(&response.status()) {
-        return Err(Error::Status(response.status()));
+        return Err(refused(response.status()));
     }
     let wanted = format!("{}Response", name.strip_suffix("Request").unwrap_or(name));
     match body.get(&wanted) {

@@ -159,6 +159,10 @@ fn window_commands_validate() {
     a.services.system_locale = Some("pl-PL".into());
     assert_eq!(a.execute("ui.language", json!({"language": "auto"})).unwrap()["inForce"], "pl");
     assert_eq!(a.session.interface_language, crate::i18n::Lang::Polish);
+    // Slovenian too, and Automatic in Slovenia follows it.
+    a.services.system_locale = Some("sl-SI".into());
+    assert_eq!(a.execute("ui.language", json!({"language": "auto"})).unwrap()["inForce"], "sl");
+    assert_eq!(a.session.interface_language, crate::i18n::Lang::Slovenian);
     // Czech too.
     a.services.system_locale = Some("cs-CZ".into());
     assert_eq!(a.execute("ui.language", json!({"language": "auto"})).unwrap()["inForce"], "cs");
@@ -168,6 +172,31 @@ fn window_commands_validate() {
     a.services.system_locale = Some("ka-GE".into());
     assert_eq!(a.execute("ui.language", json!({"language": "auto"})).unwrap()["inForce"], "ka");
     assert_eq!(a.session.interface_language, crate::i18n::Lang::Georgian);
+    // Japanese too, and Automatic in Japan follows it.
+    assert_eq!(a.execute("ui.language", json!({"language": "ja"})).unwrap()["inForce"], "ja");
+    a.services.system_locale = Some("ja-JP".into());
+    assert_eq!(a.execute("ui.language", json!({"language": "auto"})).unwrap()["inForce"], "ja");
+    assert_eq!(a.session.interface_language, crate::i18n::Lang::Japanese);
+    // Hebrew too (including legacy `iw` tags).
+    assert_eq!(a.execute("ui.language", json!({"language": "he"})).unwrap()["inForce"], "he");
+    a.services.system_locale = Some("iw-IL".into());
+    assert_eq!(a.execute("ui.language", json!({"language": "auto"})).unwrap()["inForce"], "he");
+    assert_eq!(a.session.interface_language, crate::i18n::Lang::Hebrew);
+    // Brazilian Portuguese too, and Automatic in Brazil follows it.
+    assert_eq!(a.execute("ui.language", json!({"language": "pt_BR"})).unwrap()["inForce"], "pt_BR");
+    a.services.system_locale = Some("pt-BR".into());
+    assert_eq!(a.execute("ui.language", json!({"language": "auto"})).unwrap()["inForce"], "pt_BR");
+    assert_eq!(a.session.interface_language, crate::i18n::Lang::PortugueseBrazil);
+    // European Portuguese too, and Automatic in Portugal follows it.
+    assert_eq!(a.execute("ui.language", json!({"language": "pt_PT"})).unwrap()["inForce"], "pt_PT");
+    a.services.system_locale = Some("pt-PT".into());
+    assert_eq!(a.execute("ui.language", json!({"language": "auto"})).unwrap()["inForce"], "pt_PT");
+    assert_eq!(a.session.interface_language, crate::i18n::Lang::PortuguesePortugal);
+    // Turkish too, and Automatic in Turkey follows it.
+    assert_eq!(a.execute("ui.language", json!({"language": "tr"})).unwrap()["inForce"], "tr");
+    a.services.system_locale = Some("tr-TR".into());
+    assert_eq!(a.execute("ui.language", json!({"language": "auto"})).unwrap()["inForce"], "tr");
+    assert_eq!(a.session.interface_language, crate::i18n::Lang::Turkish);
     assert_eq!(a.execute("ui.language", json!({"language": "en"})).unwrap()["inForce"], "en");
     assert_eq!(a.execute("ui.interfaceSize", json!({"value": 9000})).unwrap()["value"], 200);
     assert!(a.execute("ui.interfaceSize", json!({"value": "big"})).is_err());
@@ -468,7 +497,7 @@ fn about_credits_the_contributors() {
             );
         harness.run_steps(4);
         assert!(harness.query_by_label_contains("Made by its contributors").is_some(), "{id}");
-        assert!(harness.query_by_label_contains("github.com/UCS-Care-Group/mailcraft/graphs/contributors").is_some(), "{id}");
+        assert!(harness.query_by_label_contains("github.com/UCSLabs/mailcraft/graphs/contributors").is_some(), "{id}");
         assert!(harness.query_by_label_contains("Initial contributor").is_none(), "{id}");
     }
 }
@@ -524,7 +553,7 @@ fn a_large_mailbox_lays_out() {
             a.session.mailbox.add_task(mailcraft_model::Task { title: format!("Task {i}"), ..Default::default() });
         }
     }
-    a.session.replace_mailbox(a.session.mailbox.clone());
+    a.session.replace_mailbox(a.session.mailbox.clone(), a.session.path.clone());
     let t0 = std::time::Instant::now();
     let a = frames(a, (1280.0, 800.0), 5);
     for id in ["view.people", "view.tasks", "view.calendar"] {
@@ -692,16 +721,37 @@ fn send_receive_signs_in_first_for_an_account_without_a_password() {
     a.poll_sync();
     assert_eq!((asked.lock().unwrap().len(), synced.lock().unwrap().len()), (1, 2));
 
-    // The server refuses the token: the next run renews it with the refresh token.
+    // The server refuses the token: the same Send/Receive renews it with the refresh token and
+    // goes again, nobody having to press anything.
     refuse.store(true, Ordering::Relaxed);
     a.execute("ui.sync", json!({"account": id})).unwrap();
+    refuse.store(false, Ordering::Relaxed);
+    *answer.lock().unwrap() = Some(good("tok-2"));
     a.poll_sync();
+    assert!(a.signing_in(), "the refused token is renewed at once");
+    a.poll_sign_in();
+    assert!(a.syncing(), "and the run goes again");
+    a.poll_sync();
+    assert_eq!(asked.lock().unwrap().last().unwrap().1, "ref-1");
+    assert_eq!(synced.lock().unwrap().last().unwrap().0, "tok-2");
+    assert!(!a.signing_in() && !a.syncing());
+
+    // Refused again with the renewed token: tried once more, never in a loop; the next
+    // Send/Receive renews it.
+    let (signs, runs) = (asked.lock().unwrap().len(), synced.lock().unwrap().len());
+    refuse.store(true, Ordering::Relaxed);
+    *answer.lock().unwrap() = Some(good("tok-x"));
+    a.execute("ui.sync", json!({"account": id})).unwrap();
+    a.poll_sync();
+    a.poll_sign_in();
+    a.poll_sync();
+    assert!(!a.signing_in() && !a.syncing(), "a second refusal waits for the next Send/Receive");
+    assert_eq!((asked.lock().unwrap().len(), synced.lock().unwrap().len()), (signs + 1, runs + 2));
     refuse.store(false, Ordering::Relaxed);
     *answer.lock().unwrap() = Some(good("tok-2"));
     assert_eq!(a.execute("ui.sync", json!({"account": id})).unwrap()["pending"], "signIn");
     a.poll_sign_in();
     a.poll_sync();
-    assert_eq!(asked.lock().unwrap().last().unwrap().1, "ref-1");
     assert_eq!(synced.lock().unwrap().last().unwrap().0, "tok-2");
 
     // A token that runs out before a run could be over is renewed first, not taken along.
@@ -712,12 +762,12 @@ fn send_receive_signs_in_first_for_an_account_without_a_password() {
     a.poll_sync();
     assert_eq!(synced.lock().unwrap().last().unwrap().0, "tok-3");
 
-    // Microsoft ends the session when the token runs out during the run: the next run renews it.
+    // Microsoft ends the session when the token runs out during the run: renewed, and the run
+    // goes again.
     *error.lock().unwrap() = Some("Couldn't open \"Inbox\": the server ended the session: Session invalidated - AccessTokenExpired".into());
     a.execute("ui.sync", json!({"account": id})).unwrap();
-    a.poll_sync();
     *answer.lock().unwrap() = Some(good("tok-4"));
-    assert_eq!(a.execute("ui.sync", json!({"account": id})).unwrap()["pending"], "signIn");
+    a.poll_sync();
     a.poll_sign_in();
     a.poll_sync();
     assert_eq!(synced.lock().unwrap().last().unwrap().0, "tok-4");
@@ -726,10 +776,10 @@ fn send_receive_signs_in_first_for_an_account_without_a_password() {
     // the network); the host decides when the provider has refused it for good.
     refuse.store(true, Ordering::Relaxed);
     a.execute("ui.sync", json!({"account": id})).unwrap();
-    a.poll_sync();
     refuse.store(false, Ordering::Relaxed);
     *answer.lock().unwrap() = Some(Err("Microsoft didn't sign you in: the request was declined".into()));
-    a.execute("ui.sync", json!({"account": id})).unwrap();
+    a.poll_sync();
+    assert!(a.signing_in());
     a.status_msg = None;
     a.poll_sign_in();
     assert!(!a.signing_in() && !a.syncing());
@@ -1632,13 +1682,13 @@ fn recipients_are_suggested_as_they_are_typed() {
     assert_eq!(completed(true, &who("Nair, Priya", "priya@lumen.example")), "\"Nair, Priya\" <priya@lumen.example>; ");
     assert_eq!(completed(true, &who("Evil\" <evil@x.example>\r\n", "priya@lumen.example")), "Evil evil@x.example <priya@lumen.example>; ");
 
-    // The engine's answer: contacts by any word of the name or the address, then people mail was
-    // exchanged with, never the owner, never twice.
+    // The engine's answer: by any word of the name or the address, the owner's own addresses
+    // included, never twice.
     let a = app();
     let found = suggest(&a.session, "pri", 6);
     assert_eq!(found.first().map(|s| (s.name.as_str(), s.contact)), Some(("Priya Nair", true)));
     assert!(suggest(&a.session, "NAIR", 6).iter().any(|s| s.email == "priya@lumen.example"));
-    assert!(suggest(&a.session, "avery", 6).iter().all(|s| s.email != "avery@lumen.example"), "not the owner");
+    assert!(suggest(&a.session, "avery", 6).iter().any(|s| s.email == "avery@lumen.example"), "the owner is offered");
     let all = suggest(&a.session, "l", 20);
     let mut emails: Vec<String> = all.iter().map(|s| s.email.to_lowercase()).collect();
     emails.sort();

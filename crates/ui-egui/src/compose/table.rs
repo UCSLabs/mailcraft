@@ -22,28 +22,37 @@ struct Cell {
     background: Option<Color32>,
 }
 
+/// Room kept at a cell's right for the paragraph mark, so a right-aligned line does not end
+/// where the clip cuts the mark off. None while marks are off.
+const MARK_ROOM: f32 = 16.0;
+
 pub(super) struct TableLayout {
     pub size: Vec2,
     cells: Vec<Cell>,
     plain: Option<Arc<Galley>>,
+    mark_room: f32,
 }
 
 impl TableLayout {
     pub fn plain(ctx: &egui::Context, table: &PastedTable, tokens: &Tokens, room: f32) -> Self {
         let mut job = LayoutJob::default();
         job.wrap.max_width = room;
-        job.append(&table.plain(), 0.0, super::text_format(&Style::default(), true, tokens, &|_| false));
+        // Plain text is drawn in the window's own fonts (#582).
+        job.append(&table.plain(), 0.0, super::text_format(&Style::default(), true, tokens, &mut crate::fonts::Chooser::none()));
         let text = ctx.fonts_mut(|f| f.layout_job(job));
-        Self { size: text.size(), cells: Vec::new(), plain: Some(text) }
+        Self { size: text.size(), cells: Vec::new(), plain: Some(text), mark_room: 0.0 }
     }
 
-    pub fn new(ctx: &egui::Context, table: &PastedTable, tokens: &Tokens, room: f32) -> Self {
+    pub fn new(ctx: &egui::Context, table: &PastedTable, tokens: &Tokens, room: f32, marks: bool) -> Self {
+        let mark_room = if marks { MARK_ROOM } else { 0.0 };
         let columns = usize::from(table.columns());
         let mut occupied = vec![0; columns];
         let mut widths = vec![24.0_f32; columns];
         let mut heights = vec![MIN_ROW; table.rows().len()];
         let mut cells = Vec::new();
-        let families = ctx.fonts(|fonts| fonts.families());
+        // One chooser for the table: a cell's family is looked up once, and what isn't here yet is
+        // asked for once, at the end (#1493).
+        let mut fonts = crate::fonts::Chooser::new(ctx);
         for (row_index, row) in table.rows().iter().enumerate() {
             let mut column = 0;
             for cell in row {
@@ -68,9 +77,9 @@ impl TableLayout {
                 };
                 let background =
                     cell.background.as_deref().and_then(mailcraft_model::rich::safe_color).and_then(|color| Color32::from_hex(&color).ok());
-                let format = |style: &Style| {
+                let mut format = |style: &Style| {
                     let style = style.clone().clean();
-                    let mut format = super::text_format(&style, false, tokens, &|family| families.contains(family));
+                    let mut format = super::text_format(&style, false, tokens, &mut fonts);
                     let paper = if format.background != Color32::TRANSPARENT { format.background } else { background.unwrap_or(tokens.surface) };
                     let ink = if style.link.is_some() {
                         tokens.accent_text
@@ -93,7 +102,9 @@ impl TableLayout {
                         job.append(&run.text, 0.0, format(&run.style));
                     }
                 }
-                let wanted = ctx.fonts_mut(|f| f.layout_job(job.clone()).size().x).min(440.0) + 2.0 * PADDING;
+                // The paragraph mark needs room at the right. Without it, a right-aligned token
+                // is shifted into the clip and its first characters are cut off.
+                let wanted = ctx.fonts_mut(|f| f.layout_job(job.clone()).size().x).min(440.0) + 2.0 * PADDING + mark_room;
                 let per_column = wanted / (end_column - column) as f32;
                 for (slot, width) in occupied.iter_mut().zip(&mut widths).take(end_column).skip(column) {
                     *slot = (*slot).max(end_row);
@@ -103,6 +114,7 @@ impl TableLayout {
                 column = end_column;
             }
         }
+        fonts.finish(ctx);
         let total = widths.iter().sum::<f32>();
         let scale = (room / total).min(1.0);
         widths.iter_mut().for_each(|w| *w *= scale);
@@ -118,7 +130,7 @@ impl TableLayout {
         let mut laid = Vec::new();
         for (row, end_row, column, end_column, mut job, background) in cells {
             let (Some(&left), Some(&right)) = (xs.get(column), xs.get(end_column)) else { continue };
-            job.wrap.max_width = (right - left - 2.0 * PADDING).max(1.0);
+            job.wrap.max_width = (right - left - 2.0 * PADDING - mark_room).max(1.0);
             let text = ctx.fonts_mut(|f| f.layout_job(job));
             let Some(spanned) = heights.get_mut(row..end_row) else { continue };
             let missing = (text.size().y + 2.0 * PADDING - spanned.iter().sum::<f32>()).max(0.0);
@@ -135,10 +147,10 @@ impl TableLayout {
                 Some(Cell { rect, text, background })
             })
             .collect();
-        Self { size: vec2(total * scale, heights.iter().sum()), cells, plain: None }
+        Self { size: vec2(total * scale, heights.iter().sum()), cells, plain: None, mark_room }
     }
 
-    pub fn paint(&self, painter: &Painter, at: Pos2, tokens: &Tokens) {
+    pub fn paint(&self, painter: &Painter, at: Pos2, tokens: &Tokens, marks: Option<Color32>) {
         if let Some(text) = &self.plain {
             painter.galley(at, text.clone(), tokens.text);
             return;
@@ -152,9 +164,26 @@ impl TableLayout {
             let x = match cell.text.job.halign {
                 egui::Align::Min => rect.left() + PADDING,
                 egui::Align::Center => rect.center().x,
-                egui::Align::Max => rect.right() - PADDING,
+                egui::Align::Max => rect.right() - PADDING - self.mark_room,
             };
-            painter.with_clip_rect(rect).galley(pos2(x, rect.top() + PADDING), cell.text.clone(), tokens.text);
+            let origin = pos2(x, rect.top() + PADDING);
+            let cell_painter = painter.with_clip_rect(rect);
+            cell_painter.galley(origin, cell.text.clone(), tokens.text);
+            if marks.is_some() {
+                // The text's own ink, checked against this cell. A blue mark on a blue cell
+                // (the light theme's blue is a colour a pasted cell can ask for) would disappear.
+                let paper = cell.background.unwrap_or(tokens.surface);
+                super::paint_galley_marks(&cell_painter, &cell.text, origin, cell_mark_ink(tokens, paper), &[]);
+            }
         }
+    }
+}
+
+/// The ink of a formatting mark in a cell: the text colour, made readable on `paper`.
+pub(super) fn cell_mark_ink(tokens: &Tokens, paper: Color32) -> Color32 {
+    if tokens.high_contrast {
+        crate::reading::colors::readable_strong(tokens.text, paper)
+    } else {
+        crate::reading::colors::readable(tokens.text, paper)
     }
 }
