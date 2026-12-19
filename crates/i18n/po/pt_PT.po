@@ -377,8 +377,26 @@ msgstr "1. Copie a mensagem abaixo e envie ao administrador da sua organização
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
+msgid "1. Open Fastmail's Privacy & Security settings and sign in."
+msgstr "1. Abra as definições de Privacidade e segurança do Fastmail e inicie sessão."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "1. Open {service}'s account security page and sign in to the account you are adding."
+msgstr "1. Abra a página de segurança da conta {service} e inicie sessão na conta que está a adicionar."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
 msgid "1. Turn on 2-Step Verification for your Google account, if it isn't on yet: Google offers app passwords only then."
 msgstr "1. Ative a verificação em dois passos na sua conta Google, se ainda não estiver ativa: a Google só disponibiliza palavras-passe de aplicação depois disso."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "1. Turn on two-factor authentication for your Apple Account, if it isn't on yet: app-specific passwords need it."
+msgstr "1. Ative a autenticação de dois fatores na sua Apple Account, se ainda não estiver ativa: as palavras-passe específicas de aplicação exigem-na."
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
@@ -434,6 +452,24 @@ msgstr "2 anos"
 msgid "2. Open Google's App passwords page, sign in to the account you are adding, type a name such as MailCraft and press Create."
 msgstr "2. Abra a página de Palavras-passe de aplicação da Google, inicie sessão na conta que está a adicionar, escreva um nome como MailCraft e prima Criar."
 
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "2. Open the Apple Account page, sign in, choose Sign-In and Security, then App-Specific Passwords."
+msgstr "2. Abra a página da Apple Account, inicie sessão, escolha Início de sessão e segurança e depois Palavras-passe específicas de aplicação."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "2. Under Connected apps & API tokens, choose Manage app passwords and access, then New app password."
+msgstr "2. Em Aplicações ligadas e tokens de API, escolha Gerir palavras-passe de aplicação e acesso e depois Nova palavra-passe de aplicação."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "2. Under External connections, choose Create app password (or Generate app password), type a name such as MailCraft and create it."
+msgstr "2. Em Ligações externas, escolha Criar palavra-passe de aplicação, escreva um nome como MailCraft e prima Gerar palavra-passe."
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
 #, fuzzy
@@ -467,8 +503,26 @@ msgstr "3 meses"
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
+msgid "3. Choose Generate an app-specific password, type a name such as MailCraft, then copy the password and paste it here."
+msgstr "3. Escolha Gerar uma palavra-passe específica de aplicação, escreva um nome como MailCraft, copie a palavra-passe e cole-a aqui."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
 msgid "3. Copy the 16-letter password Google shows, which it shows only once, and paste it here."
 msgstr "3. Copie a palavra-passe de 16 letras apresentada pela Google (mostrada apenas uma vez) e cole-a aqui."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "3. Copy the password {service} shows, which it shows only once, and paste it here."
+msgstr "3. Copie a palavra-passe apresentada pelo {service} (mostrada apenas uma vez) e cole-a aqui."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "3. Pick a name such as MailCraft, keep access to Mail, Contacts & Calendars, press Generate password, then copy it and paste it here."
+msgstr "3. Escolha um nome como MailCraft, mantenha o acesso a Correio, Contactos e Calendários, prima Gerar palavra-passe, copie-a e cole-a aqui."
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
@@ -6884,6 +6938,12 @@ msgstr "FALHOU"
 msgid "Failed check."
 msgstr "Verificação falhou."
 
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Fastmail's Basic plan has no app passwords."
+msgstr "O plano Basic do Fastmail não tem palavras-passe de aplicação."
+
 #. interface, ribbon
 #: crates/ui-egui/src/forms.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -8585,6 +8645,12 @@ msgstr "Se essa página disser que a conta não é de administrador, pressione C
 #, fuzzy
 msgid "If that page says you need admin approval"
 msgstr "Se essa página diz que precisa de aprovação do admin"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "If the option isn't there, {service} doesn't offer app passwords for that account."
+msgstr "Se a opção não existir, o {service} não oferece palavras-passe de aplicação para essa conta."
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -14357,6 +14423,12 @@ msgstr "Abrir esta mensagem com as suas chaves"
 #, fuzzy
 msgid "Open {name}? {why}"
 msgstr "Abrir {name}? {why}"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Open {service}'s app password page"
+msgstr "Abrir a página de palavras-passe de aplicação de {service}"
 
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs
@@ -32769,6 +32841,12 @@ msgid "{service} account"
 msgstr "conta {service}"
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "{service} didn't accept the password. {service} wants an app password: make one on its security page (the steps are below), then paste it here in place of your usual password."
+msgstr "O {service} não aceitou a palavra-passe. O {service} exige uma palavra-passe de aplicação: crie uma na página de segurança (os passos estão abaixo) e cole-a aqui no lugar da palavra-passe habitual."
+
+#. interface
 #: crates/ui-egui/src/reading.rs
 #, fuzzy
 msgid "{size} · not encrypted"
@@ -32963,6 +33041,42 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Linhas"
+
+#, fuzzy
+#~ msgid "1. Open AOL's account security page and sign in to the account you are adding."
+#~ msgstr "1. Abra a página de segurança da conta AOL e inicie sessão na conta que está a adicionar."
+
+#, fuzzy
+#~ msgid "1. Open Yahoo's account security page and sign in to the account you are adding."
+#~ msgstr "1. Abra a página de segurança da conta Yahoo e inicie sessão na conta que está a adicionar."
+
+#, fuzzy
+#~ msgid "2. Choose Generate app password (or Create app password), type a name such as MailCraft and create it."
+#~ msgstr "2. Escolha Gerar palavra-passe de aplicação (ou Criar palavra-passe de aplicação), escreva um nome como MailCraft e crie-a."
+
+#, fuzzy
+#~ msgid "2. Under External connections, choose Create app password, type a name such as MailCraft and press Generate password."
+#~ msgstr "2. Em Ligações externas, escolha Criar palavra-passe de aplicação, escreva um nome como MailCraft e prima Gerar palavra-passe."
+
+#, fuzzy
+#~ msgid "3. Copy the password AOL shows, which it shows only once, and paste it here."
+#~ msgstr "3. Copie a palavra-passe apresentada pelo AOL (mostrada apenas uma vez) e cole-a aqui."
+
+#, fuzzy
+#~ msgid "3. Copy the password Yahoo shows, which it shows only once, and paste it here."
+#~ msgstr "3. Copie a palavra-passe apresentada pelo Yahoo (mostrada apenas uma vez) e cole-a aqui."
+
+#, fuzzy
+#~ msgid "If the option isn't there, AOL doesn't offer app passwords for that account."
+#~ msgstr "Se a opção não existir, o AOL não oferece palavras-passe de aplicação para essa conta."
+
+#, fuzzy
+#~ msgid "If the option isn't there, Yahoo doesn't offer app passwords for that account."
+#~ msgstr "Se a opção não existir, o Yahoo não oferece palavras-passe de aplicação para essa conta."
+
+#, fuzzy
+#~ msgid "Use a {service} app password, not your everyday account password."
+#~ msgstr "Utilize uma palavra-passe de aplicação de {service}, não a palavra-passe habitual da sua conta."
 
 #, fuzzy
 #~ msgid "Saving sends nothing itself. MailCraft then reads the servers on its own. Giving an account other servers can't be undone, and nor can anything done before it."

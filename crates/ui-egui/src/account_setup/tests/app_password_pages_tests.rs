@@ -1,0 +1,74 @@
+// SPDX-FileCopyrightText: MailCraft contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+//! Every provider whose preset asks for an app password has a row saying where one is made, the
+//! password page shows its steps, and a refused password opens them. Addresses are synthetic.
+
+use super::*;
+
+/// An address at each provider that wants an app password, with the domain its page must be on.
+const PROVIDERS: &[(&str, &str)] = &[
+    ("noor@gmail.com", "google.com"),
+    ("noor@yahoo.com", "yahoo.com"),
+    ("noor@ymail.com", "yahoo.com"),
+    ("noor@aol.com", "aol.com"),
+    ("noor@icloud.com", "apple.com"),
+    ("noor@fastmail.com", "fastmail.com"),
+];
+
+#[test]
+fn every_app_password_preset_has_a_row_on_the_providers_own_https_domain() {
+    for (address, domain) in PROVIDERS {
+        let preset = mailcraft_model::provider::by_domain(address.rsplit('@').next().unwrap()).unwrap();
+        assert!(!preset.note.is_empty(), "{address}");
+        let row = APP_PASSWORD_PAGES.iter().find(|p| p.host == preset.incoming.host).unwrap_or_else(|| panic!("no row for {address}"));
+        let host = row.url.strip_prefix("https://").unwrap_or_else(|| panic!("{} is not https", row.url)).split('/').next().unwrap();
+        assert!(host == *domain || host.ends_with(&format!(".{domain}")), "{} is not on {domain}", row.url);
+    }
+    // Workspace and the Yahoo exchangers land on the same rows.
+    for mx in ["aspmx.l.google.com", "mta5.am0.yahoodns.net", "mx1.mail.icloud.com", "in1-smtp.messagingengine.com"] {
+        let host = mailcraft_model::provider::by_mx(mx).unwrap().incoming.host;
+        assert!(APP_PASSWORD_PAGES.iter().any(|p| p.host == host), "{mx}");
+    }
+}
+
+#[test]
+fn yahoo_password_page_shows_the_steps_and_a_link() {
+    let mut app = app(false);
+    let _tried = checks(&mut app, None);
+    let mut h = open(app, json!({}));
+    connect(&mut h, "noor@yahoo.com");
+    assert_eq!(page(&h), Some(Page::Password));
+    assert!(says(&h, "This provider wants an app password"));
+    assert!(!says(&h, "External connections"));
+    click(&mut h, "How do I make an app password?");
+    assert!(says(&h, "External connections"));
+    assert!(h.query_by_role_and_label(Role::Link, "Open Yahoo's app password page").is_some());
+}
+
+#[test]
+fn a_refused_password_says_so_and_opens_the_steps() {
+    for (address, name) in [("noor@yahoo.com", "Yahoo"), ("noor@aol.com", "AOL"), ("noor@icloud.com", "iCloud"), ("noor@fastmail.com", "Fastmail")] {
+        let mut a = app(false);
+        let _tried = checks(&mut a, Some(Err("sign-in failed: [AUTHENTICATIONFAILED] Invalid credentials (Failure)")));
+        let mut h = open(a, json!({}));
+        connect(&mut h, address);
+        type_password(&mut h);
+        press(&mut h, Key::Enter);
+        assert_eq!(page(&h), Some(Page::Password), "{address}");
+        assert!(says(&h, &format!("{name} didn't accept the password")), "{address}");
+        assert!(wizard(&h).unwrap().app_password_steps, "{address}");
+        assert!(!wizard(&h).unwrap().app_passwords, "{address}");
+    }
+}
+
+#[test]
+fn a_refusal_elsewhere_opens_no_steps() {
+    let mut a = app(false);
+    let _tried = checks(&mut a, Some(Err("sign-in failed: nope")));
+    let mut h = open(a, json!({}));
+    connect(&mut h, "noor@zoho.com");
+    type_password(&mut h);
+    press(&mut h, Key::Enter);
+    assert!(!says(&h, "wants an app password"));
+    assert!(!wizard(&h).unwrap().app_password_steps);
+}

@@ -377,8 +377,26 @@ msgstr "1. დააკოპირეთ ქვემოთ მოცემუ�
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
+msgid "1. Open Fastmail's Privacy & Security settings and sign in."
+msgstr "1. გახსენით Fastmail-ის კონფიდენციალურობისა და უსაფრთხოების პარამეტრები და შედით ანგარიშში."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "1. Open {service}'s account security page and sign in to the account you are adding."
+msgstr "1. გახსენით {service}-ს ანგარიშის უსაფრთხოების გვერდი და შედით იმ ანგარიშში, რომელსაც ამატებთ."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
 msgid "1. Turn on 2-Step Verification for your Google account, if it isn't on yet: Google offers app passwords only then."
 msgstr "1. ჩართეთ თქვენი Google-ის ანგარიშისთვის ორსაფეხურიანი ვერიფიკაცია, თუ ის ჯერ ჩართული არ არის: Google აპლიკაციის პაროლებს მხოლოდ მაშინ გვთავაზობს."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "1. Turn on two-factor authentication for your Apple Account, if it isn't on yet: app-specific passwords need it."
+msgstr "1. ჩართეთ თქვენი Apple Account-ისთვის ორფაქტორიანი ავთენტიფიკაცია, თუ ის ჯერ ჩართული არ არის: აპლიკაციისთვის განკუთვნილ პაროლებს ის სჭირდება."
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
@@ -434,6 +452,24 @@ msgstr "2 წელი"
 msgid "2. Open Google's App passwords page, sign in to the account you are adding, type a name such as MailCraft and press Create."
 msgstr "2. გახსენით Google-ის აპლიკაციის პაროლების გვერდი, შედით იმ ანგარიშში, რომელსაც ამატებთ, ჩაწერეთ სახელი, მაგალითად MailCraft, და დააჭირეთ ღილაკს „შექმნა“."
 
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "2. Open the Apple Account page, sign in, choose Sign-In and Security, then App-Specific Passwords."
+msgstr "2. გახსენით Apple Account-ის გვერდი, შედით ანგარიშში, აირჩიეთ შესვლა და უსაფრთხოება, შემდეგ კი აპლიკაციისთვის განკუთვნილი პაროლები."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "2. Under Connected apps & API tokens, choose Manage app passwords and access, then New app password."
+msgstr "2. განყოფილებაში დაკავშირებული აპლიკაციები და API ტოკენები აირჩიეთ აპლიკაციის პაროლებისა და წვდომის მართვა, შემდეგ კი ახალი აპლიკაციის პაროლი."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "2. Under External connections, choose Create app password (or Generate app password), type a name such as MailCraft and create it."
+msgstr "2. განყოფილებაში გარე კავშირები აირჩიეთ აპლიკაციის პაროლის შექმნა, ჩაწერეთ სახელი, მაგალითად MailCraft, და დააჭირეთ ღილაკს პაროლის გენერაცია."
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
 #, fuzzy
@@ -467,8 +503,26 @@ msgstr "3 თვე"
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
+msgid "3. Choose Generate an app-specific password, type a name such as MailCraft, then copy the password and paste it here."
+msgstr "3. აირჩიეთ აპლიკაციისთვის განკუთვნილი პაროლის გენერაცია, ჩაწერეთ სახელი, მაგალითად MailCraft, შემდეგ დააკოპირეთ პაროლი და ჩასვით აქ."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
 msgid "3. Copy the 16-letter password Google shows, which it shows only once, and paste it here."
 msgstr "3. დააკოპირეთ 16-ასოიანი პაროლი, რომელსაც Google მხოლოდ ერთხელ აჩვენებს, და ჩასვით აქ."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "3. Copy the password {service} shows, which it shows only once, and paste it here."
+msgstr "3. დააკოპირეთ პაროლი, რომელსაც {service} მხოლოდ ერთხელ აჩვენებს, და ჩასვით აქ."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "3. Pick a name such as MailCraft, keep access to Mail, Contacts & Calendars, press Generate password, then copy it and paste it here."
+msgstr "3. აირჩიეთ სახელი, მაგალითად MailCraft, დატოვეთ წვდომა ფოსტაზე, კონტაქტებსა და კალენდრებზე, დააჭირეთ ღილაკს პაროლის გენერაცია, შემდეგ დააკოპირეთ და ჩასვით აქ."
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
@@ -6883,6 +6937,12 @@ msgstr "ჩავარდა"
 msgid "Failed check."
 msgstr "შემოწმება ვერ გაიარა."
 
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Fastmail's Basic plan has no app passwords."
+msgstr "Fastmail-ის Basic გეგმაში აპლიკაციის პაროლები არ არის."
+
 #. interface, ribbon
 #: crates/ui-egui/src/forms.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -8586,6 +8646,12 @@ msgstr "თუ იმ გვერდზე წერია, რომ ანგ
 #, fuzzy
 msgid "If that page says you need admin approval"
 msgstr "თუ იმ გვერდზე წერია, რომ ადმინისტრატორის თანხმობა გჭირდებათ"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "If the option isn't there, {service} doesn't offer app passwords for that account."
+msgstr "თუ ეს ვარიანტი არ არის, {service} ამ ანგარიშისთვის აპლიკაციის პაროლებს არ გვთავაზობს."
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -14358,6 +14424,12 @@ msgstr "ამ წერილის გახსნა თქვენი გ�
 #, fuzzy
 msgid "Open {name}? {why}"
 msgstr "გაიხსნას {name}? {why}"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Open {service}'s app password page"
+msgstr "გახსენით {service}-ის აპლიკაციის პაროლების გვერდი"
 
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs
@@ -32772,6 +32844,12 @@ msgid "{service} account"
 msgstr "{service} ანგარიში"
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "{service} didn't accept the password. {service} wants an app password: make one on its security page (the steps are below), then paste it here in place of your usual password."
+msgstr "{service}-მა პაროლი არ მიიღო. {service}-ს აპლიკაციის პაროლი სჭირდება: შექმენით ის მის უსაფრთხოების გვერდზე (ნაბიჯები ქვემოთაა) და ჩასვით აქ ჩვეულებრივი პაროლის ნაცვლად."
+
+#. interface
 #: crates/ui-egui/src/reading.rs
 #, fuzzy
 msgid "{size} · not encrypted"
@@ -32966,6 +33044,42 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−სტრ."
+
+#, fuzzy
+#~ msgid "1. Open AOL's account security page and sign in to the account you are adding."
+#~ msgstr "1. გახსენით AOL-ის ანგარიშის უსაფრთხოების გვერდი და შედით იმ ანგარიშში, რომელსაც ამატებთ."
+
+#, fuzzy
+#~ msgid "1. Open Yahoo's account security page and sign in to the account you are adding."
+#~ msgstr "1. გახსენით Yahoo-ს ანგარიშის უსაფრთხოების გვერდი და შედით იმ ანგარიშში, რომელსაც ამატებთ."
+
+#, fuzzy
+#~ msgid "2. Choose Generate app password (or Create app password), type a name such as MailCraft and create it."
+#~ msgstr "2. აირჩიეთ აპლიკაციის პაროლის გენერაცია (ან აპლიკაციის პაროლის შექმნა), ჩაწერეთ სახელი, მაგალითად MailCraft, და შექმენით."
+
+#, fuzzy
+#~ msgid "2. Under External connections, choose Create app password, type a name such as MailCraft and press Generate password."
+#~ msgstr "2. განყოფილებაში გარე კავშირები აირჩიეთ აპლიკაციის პაროლის შექმნა, ჩაწერეთ სახელი, მაგალითად MailCraft, და დააჭირეთ ღილაკს პაროლის გენერაცია."
+
+#, fuzzy
+#~ msgid "3. Copy the password AOL shows, which it shows only once, and paste it here."
+#~ msgstr "3. დააკოპირეთ პაროლი, რომელსაც AOL მხოლოდ ერთხელ აჩვენებს, და ჩასვით აქ."
+
+#, fuzzy
+#~ msgid "3. Copy the password Yahoo shows, which it shows only once, and paste it here."
+#~ msgstr "3. დააკოპირეთ პაროლი, რომელსაც Yahoo მხოლოდ ერთხელ აჩვენებს, და ჩასვით აქ."
+
+#, fuzzy
+#~ msgid "If the option isn't there, AOL doesn't offer app passwords for that account."
+#~ msgstr "თუ ეს ვარიანტი არ არის, AOL ამ ანგარიშისთვის აპლიკაციის პაროლებს არ გვთავაზობს."
+
+#, fuzzy
+#~ msgid "If the option isn't there, Yahoo doesn't offer app passwords for that account."
+#~ msgstr "თუ ეს ვარიანტი არ არის, Yahoo ამ ანგარიშისთვის აპლიკაციის პაროლებს არ გვთავაზობს."
+
+#, fuzzy
+#~ msgid "Use a {service} app password, not your everyday account password."
+#~ msgstr "გამოიყენეთ {service}-ის აპლიკაციის პაროლი და არა თქვენი ანგარიშის ჩვეულებრივი პაროლი."
 
 #, fuzzy
 #~ msgid "Saving sends nothing itself. MailCraft then reads the servers on its own. Giving an account other servers can't be undone, and nor can anything done before it."
