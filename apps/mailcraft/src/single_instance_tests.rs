@@ -367,3 +367,28 @@ fn a_start_through_a_link_is_handed_to_the_window_that_has_the_file() {
     assert!(guard.handed_over().is_some());
     let _ = std::fs::remove_dir_all(mailbox.parent().unwrap());
 }
+
+/// #514: a GetURL Apple event's link opens only when it is a `mailto:` link that a later start's
+/// would pass; every other scheme, a file's address and a path among them, is dropped.
+#[test]
+fn a_link_from_the_system_is_a_mailto_link_or_nothing() {
+    assert_eq!(link_from_system("mailto:maya@lumen.example?subject=Hi").as_deref(), Some("mailto:maya@lumen.example?subject=Hi"));
+    assert_eq!(link_from_system("MailTo:maya@lumen.example").as_deref(), Some("MailTo:maya@lumen.example"));
+    let mailbox = temp_mailbox("from-system");
+    std::fs::create_dir_all(mailbox.parent().unwrap()).unwrap();
+    let eml = file_beside(&mailbox, "a.eml");
+    assert!(checked(&eml).is_some(), "a later start would open it");
+    for url in [
+        eml.clone(),
+        format!("file://{eml}"),
+        "webcal://lumen.example/club.ics".to_string(),
+        "https://lumen.example/".to_string(),
+        "mailto".to_string(),
+        "mailto:maya@lumen.example\nBcc: eve@lumen.example".to_string(),
+        format!("mailto:{}", "a".repeat(MAX_ARG)),
+        String::new(),
+    ] {
+        assert_eq!(link_from_system(&url), None, "{url:?}");
+    }
+    let _ = std::fs::remove_dir_all(mailbox.parent().unwrap());
+}
