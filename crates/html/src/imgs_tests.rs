@@ -196,3 +196,23 @@ fn a_tag_read_in_place_is_its_text_where_the_text_shows_it() {
     let in_place: Vec<InPlace> = imgs.iter().map(|img| (img.start..img.end, "X".to_string())).collect();
     assert_eq!(text_of(&parse_text_with_tables_in_place(html, Some(|url: &str| Some(url.to_string())), &in_place)), "aXb");
 }
+
+/// In a read with a tag read in place, U+FFFC comes only from the texts read in place: never from
+/// the HTML's own text, written as a character reference or in a picture's description read as
+/// text, so a mark found in the blocks is where its tag stands (review of #2764). With no tag read
+/// in place the read is as it was.
+#[test]
+fn a_mark_comes_only_from_a_tag_read_in_place() {
+    let mark = "\u{FFFC}1\u{FFFC}";
+    for forged in ["&#65532;1&#xfffc;", "<pre>&#65532;1&#65532;</pre>", "<img alt=\"&#65532;1&#65532;\">"] {
+        let html = format!("<p>{forged}a<img src=\"cid:a@x\"></p>");
+        let in_place: Vec<InPlace> = text_imgs(&html).iter().map(|img| (img.start..img.end, mark.to_string())).collect();
+        assert_eq!(in_place.len(), 1, "{forged}");
+        let text = text_of(&parse_text_in_place(&html, &in_place));
+        assert_eq!(text.matches('\u{FFFC}').count(), 2, "{forged}: {text:?}");
+        assert!(text.ends_with(&format!("a{mark}")), "{forged}: {text:?}");
+        let text = text_of(&parse_text_with_tables_in_place(&html, None, &in_place));
+        assert!(text.ends_with(&format!("a{mark}")) && text.matches('\u{FFFC}').count() == 2, "{forged}: {text:?}");
+        assert_eq!(text_of(&parse_text_in_place(&html, &[])).matches('\u{FFFC}').count(), 2, "{forged}");
+    }
+}

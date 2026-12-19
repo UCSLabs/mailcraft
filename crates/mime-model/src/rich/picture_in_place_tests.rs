@@ -143,3 +143,76 @@ fn a_pasted_picture_keeps_the_rest_of_its_tag() {
     assert_eq!((asked.len(), pictures.len()), (1, 1));
     assert!(!text.contains("secret") && text.contains("shown"), "{text:?}");
 }
+
+/// What a paste's `claim` is asked about and takes, as `pasted_pictures::read` takes it (each
+/// address it gave once, by the pictures it listed): the `alt` of each `<img>` taken, and the text
+/// then read, each picture in it as [`OBJECT`].
+fn pasted_once(html: &str) -> (Vec<String>, String) {
+    let (out, found) = data_pictures_as_cid(html);
+    let (mut taken, mut used) = (Vec::new(), std::collections::HashSet::new());
+    let back = from_html_with_pasted_pictures(&out, false, &mut |img| {
+        let n = found.iter().position(|f| f.cid == img.cid)?;
+        if !used.insert(n) {
+            return None;
+        }
+        taken.push(img.alt.clone());
+        u32::try_from(n + 1).ok()
+    });
+    (taken, back.text())
+}
+
+/// A `cid:` the paste wrote itself names no picture of the paste, however it is written: the
+/// reading decodes character references and takes out tabs and line breaks before it takes an
+/// address, so the check does too. The picture the paste holds stands where its own `<img>` is.
+#[test]
+fn a_pasted_cid_names_no_pasted_picture_however_written() {
+    for stray in ["cid:pasted-0", "c&#105;d:pasted-0", "&#99;id:pasted-0", "ci&#9;d:pasted-0", "c\nid:pasted-0", "cid&#58;pasted-0", " CID:pasted-0"]
+    {
+        let html = format!("<p><img src=\"{stray}\" alt=\"stray\">x<img src=\"{PNG}\" alt=\"real\"></p>");
+        let (taken, text) = pasted_once(&html);
+        assert_eq!(taken, ["real"], "{stray}");
+        assert_eq!(text, format!("x{OBJECT}"), "{stray}");
+    }
+}
+
+/// A `cid:` `<img>` the paste wrote itself stays in the HTML that is read, its address one no
+/// picture has: a rule of the message's style sheet that counts the `<img>`s (`:first-child`)
+/// matches what it matched, and the picture after it still shows.
+#[test]
+fn a_pasted_cid_keeps_its_place_among_the_imgs() {
+    let html = format!("<style>img:first-child{{display:none}}</style><p><img src=\"cid:logo@x\"><img src=\"{PNG}\" alt=\"real\"></p>");
+    let (taken, text) = pasted_once(&html);
+    assert_eq!(taken, ["real"]);
+    assert_eq!(text, OBJECT.to_string());
+}
+
+/// Past the pasted pictures given an address ([`MAX_DATA_IMGS`]), a `cid:` the paste wrote itself
+/// still names none of them: here not the first, two pixels wide, which a picture shown under the
+/// same address would otherwise stand in for.
+#[test]
+fn a_pasted_cid_past_the_pasted_pictures_names_none_of_them() {
+    let more = format!("<img src=\"{PNG}\" alt=\"n\">").repeat(MAX_DATA_IMGS - 1);
+    let html = format!("<p><img src=\"{PNG}\" width=\"1\" alt=\"tiny\">{more}x<img src=\"cid:pasted-0\" alt=\"stray\" width=\"300\"></p>");
+    let (taken, text) = pasted_once(&html);
+    assert!(!taken.iter().any(|alt| alt == "stray"), "{taken:?}");
+    assert_eq!(taken.first().map(String::as_str), Some("tiny"), "{taken:?}");
+    assert!(text.ends_with('x'), "{text:?}");
+}
+
+/// A picture's mark written by the text itself (`&#65532;1&#65532;`, ahead of the `<img>`, in an
+/// `alt` read as text) never takes the picture the `<img>` stands for: the picture stands where
+/// its `<img>` is, and the mark's digit is text.
+#[test]
+fn a_mark_the_text_writes_never_moves_a_picture() {
+    for forged in ["&#65532;1&#65532;", "&#xfffc;1&#XFFFC;", "<b>&#65532;1&#65532;</b>", "<img alt=\"&#65532;1&#65532;\">"] {
+        let html = format!("<p>{forged}x<img src=\"cid:a@x\"></p>");
+        let (text, pictures) = back(&html);
+        assert_eq!(text, format!("1x{OBJECT}"), "{forged}");
+        assert_eq!(pictures, [1], "{forged}");
+        // Read as a paste is, by either reading (with and without the cells of a table kept).
+        for tables in [false, true] {
+            let back = from_html_with_pasted_pictures(&html, tables, &mut |_| Some(1));
+            assert_eq!(back.text(), format!("1x{OBJECT}"), "{forged} {tables}");
+        }
+    }
+}

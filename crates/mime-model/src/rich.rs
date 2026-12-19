@@ -463,8 +463,10 @@ pub fn from_quote_with_pictures(html: &str, claim: &mut dyn FnMut(&ImgRef) -> Op
 /// The pictures `claim` takes, each an `<img>` tag of `html` to be read as `OBJECT id OBJECT` in
 /// its place ([`mailcraft_html::parse_text_in_place`]), with the ids written and how many times
 /// each was; and `html` as it is read, with no literal `OBJECT`. The HTML can still write an
-/// `OBJECT` as a character reference (`&#65532;`), which reading decodes: only a mark whose id is
-/// one of these, each taken as often as it was written, becomes a picture ([`Reader::paragraph`]).
+/// `OBJECT` as a character reference (`&#65532;`), which reading decodes; the read with tags in
+/// place leaves those out, so each mark is where its tag stands, never where the text wrote one.
+/// Only a mark whose id is one of these, each taken as often as it was written, becomes a picture
+/// ([`Reader::paragraph`]).
 /// No more pictures are taken than a text can hold ([`mailcraft_model::rich::MAX_CHARS`], one
 /// each); a picture past them is left out, as one `claim` does not take.
 ///
@@ -555,52 +557,68 @@ fn img_ref(img: &mailcraft_html::TextImg) -> Option<ImgRef> {
     Some(ImgRef { cid: cid.to_string(), width, alt, small: img.small })
 }
 
-/// The first `src` of an `<img>` whose attributes are `attrs`, trimmed: the one the reading takes
-/// (`Tag::attr` in `mailcraft_html`).
-fn img_src(attrs: &str) -> Option<String> {
-    let chars: Vec<char> = attrs.trim_end_matches('>').chars().collect();
+/// Where the first `src` of an `<img>` whose attributes are `attrs` has its value, in bytes of
+/// `attrs` (inside its quotes, as written): the one the reading takes (`Tag::attr` in
+/// `mailcraft_html`).
+fn img_src_at(attrs: &str) -> Option<std::ops::Range<usize>> {
+    let attrs = attrs.trim_end_matches('>');
+    let chars: Vec<(usize, char)> = attrs.char_indices().collect();
+    let at = |i: usize| chars.get(i).map_or(attrs.len(), |(at, _)| *at);
     let mut i = 0usize;
     while i < chars.len() {
-        while chars.get(i).is_some_and(|c| c.is_whitespace() || *c == '/') {
+        while chars.get(i).is_some_and(|(_, c)| c.is_whitespace() || *c == '/') {
             i += 1;
         }
         let name_start = i;
-        while chars.get(i).is_some_and(|c| !c.is_whitespace() && !matches!(c, '=' | '/')) {
+        while chars.get(i).is_some_and(|(_, c)| !c.is_whitespace() && !matches!(c, '=' | '/')) {
             i += 1;
         }
-        let name: String = chars.get(name_start..i).unwrap_or(&[]).iter().collect::<String>().to_ascii_lowercase();
-        while chars.get(i).is_some_and(|c| c.is_whitespace()) {
+        let name = attrs.get(at(name_start)..at(i)).unwrap_or("");
+        while chars.get(i).is_some_and(|(_, c)| c.is_whitespace()) {
             i += 1;
         }
-        let mut value = String::new();
-        if chars.get(i) == Some(&'=') {
+        let mut value = at(i)..at(i);
+        if chars.get(i).is_some_and(|(_, c)| *c == '=') {
             i += 1;
-            while chars.get(i).is_some_and(|c| c.is_whitespace()) {
+            while chars.get(i).is_some_and(|(_, c)| c.is_whitespace()) {
                 i += 1;
             }
-            match chars.get(i) {
+            match chars.get(i).map(|(_, c)| *c) {
                 Some(q @ ('"' | '\'')) => {
                     i += 1;
-                    while let Some(c) = chars.get(i).filter(|c| *c != q) {
-                        value.push(*c);
+                    let from = i;
+                    while chars.get(i).is_some_and(|(_, c)| *c != q) {
                         i += 1;
                     }
+                    value = at(from)..at(i);
                     i += 1;
                 }
                 _ => {
-                    while let Some(c) = chars.get(i).filter(|c| !c.is_whitespace()) {
-                        value.push(*c);
+                    let from = i;
+                    while chars.get(i).is_some_and(|(_, c)| !c.is_whitespace()) {
                         i += 1;
                     }
+                    value = at(from)..at(i);
                 }
             }
         }
-        if name == "src" {
-            return Some(value.trim().to_string());
+        if name.eq_ignore_ascii_case("src") {
+            return Some(value);
         }
     }
     None
 }
+
+/// The address an `<img>`'s `src` written as `raw` is read as: character references decoded, tabs
+/// and line breaks taken out, the ends trimmed (`picture_url` in `mailcraft_html`).
+fn read_src(raw: &str) -> String {
+    let src: String = mailcraft_html::unescape(raw).chars().filter(|c| !matches!(c, '\t' | '\n' | '\r')).collect();
+    src.trim().to_string()
+}
+
+/// What [`data_pictures_as_cid`] writes for the address of an `<img src="cid:…">` the pasted HTML
+/// wrote itself: a Content-ID no picture of a paste has (those are `pasted-0`, `pasted-1`…).
+const NOT_PASTED: &str = "cid:not-pasted";
 
 /// A picture written into pasted HTML as a `data:` address, taken out by [`data_pictures_as_cid`].
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -619,7 +637,7 @@ pub const MAX_DATA_IMGS: usize = 16;
 /// `html` with each `<img src="data:…">` (up to [`MAX_DATA_IMGS`]) given a `cid:` address of its own
 /// (`pasted-0`, `pasted-1`…) and listed, so that [`from_html_with_pasted_pictures`] can stand them
 /// in the text where they were once the caller has decoded and kept them. What `html` holds that
-/// is not such a picture is as it was. Nothing is decoded here.
+/// is not such a picture (nor a `cid:` of its own, below) is as it was. Nothing is decoded here.
 ///
 /// Only an `<img>` the reading draws, or leaves out for its size alone, is given one
 /// ([`mailcraft_html::text_imgs`]), by the first `src`, the address the reading takes. One the
@@ -627,14 +645,18 @@ pub const MAX_DATA_IMGS: usize = 16;
 /// comment) stays as it was written, and is never taken: it would show what the paste hid, and
 /// take up a place another picture may need. Of a tag given one only that `src`'s value changes;
 /// the rest of it (its `hidden`, `style`, `class`, `alt`, `width`) is as it was written.
+///
+/// A paste can never resolve a `cid:` of its own: one the HTML wrote could stand in for a picture
+/// it did not hold, or name an address given here. Every `<img>` whose first `src` reads as a
+/// `cid:` (as the reading reads it: character references decoded, tabs and line breaks taken out)
+/// has that address written over with `NOT_PASTED`, past the [`MAX_DATA_IMGS`] given one too.
+/// The tag stays, so the message's style sheet matches the `<img>`s it matched (`:first-child`).
 pub fn data_pictures_as_cid(html: &str) -> (String, Vec<DataImg>) {
     let drawn: std::collections::HashMap<usize, mailcraft_html::TextImg> =
         mailcraft_html::text_imgs(html).into_iter().map(|img| (img.start, img)).collect();
     let lower = html.to_ascii_lowercase();
     let (mut out, mut at, mut found) = (String::with_capacity(html.len()), 0usize, Vec::new());
-    while found.len() < MAX_DATA_IMGS
-        && let Some(start) = lower.get(at..).and_then(|rest| rest.find("<img")).map(|rel| at + rel)
-    {
+    while let Some(start) = lower.get(at..).and_then(|rest| rest.find("<img")).map(|rel| at + rel) {
         let after = start + 4;
         let boundary = html.as_bytes().get(after).is_some_and(|b| b.is_ascii_whitespace() || matches!(b, b'/' | b'>'));
         let end = if boundary { tag_end(html, after, MAX_DATA_TAG) } else { Err(after) };
@@ -649,32 +671,43 @@ pub fn data_pictures_as_cid(html: &str) -> (String, Vec<DataImg>) {
             continue;
         };
         out.push_str(html.get(at..start).unwrap_or(""));
-        let tag = html.get(after..end).unwrap_or("");
-        // A paste can never resolve a `cid:` of its own: one the HTML wrote could stand in for a
-        // picture it did not hold, or collide with the address given below. It is dropped.
-        if img_src(tag).is_some_and(|src| src.get(..4).is_some_and(|p| p.eq_ignore_ascii_case("cid:"))) {
-            at = end;
-            continue;
-        }
-        let data = drawn.get(&start).and_then(|img| {
-            let value = img.src_at.clone()?;
-            let src = mailcraft_html::unescape(html.get(value.clone())?).trim().to_string();
-            src.get(..5).is_some_and(|p| p.eq_ignore_ascii_case("data:")).then_some((img, value, src))
-        });
-        match data {
-            Some((img, value, src)) => {
+        // The first `src`'s value, where it is written: as the reading took it, else (an `<img>`
+        // it doesn't draw) as written; and the end of the tag.
+        let img = drawn.get(&start);
+        let stop = img.map_or(end, |img| img.end);
+        let value = match img {
+            Some(img) => img.src_at.clone(),
+            None => html.get(after..end).and_then(img_src_at).map(|v| v.start + after..v.end + after),
+        };
+        let value = value.filter(|v| start < v.start && v.end <= stop);
+        let raw = value.clone().and_then(|v| html.get(v)).unwrap_or("");
+        let to = if read_src(raw).get(..4).is_some_and(|p| p.eq_ignore_ascii_case("cid:")) {
+            Some(NOT_PASTED.to_string())
+        } else {
+            img.filter(|_| found.len() < MAX_DATA_IMGS).and_then(|img| {
+                let src = mailcraft_html::unescape(raw).trim().to_string();
+                if !src.get(..5).is_some_and(|p| p.eq_ignore_ascii_case("data:")) {
+                    return None;
+                }
                 let cid = format!("pasted-{}", found.len());
-                out.push_str(html.get(start..value.start).unwrap_or(""));
-                out.push_str(&format!("cid:{cid}"));
-                out.push_str(html.get(value.end..img.end).unwrap_or(""));
                 let width = img.width.as_deref().and_then(|w| w.trim().parse().ok());
+                let to = format!("cid:{cid}");
                 found.push(DataImg { cid, src, width, alt: img.alt.clone().unwrap_or_default() });
-                at = img.end;
-                continue;
+                Some(to)
+            })
+        };
+        match (to, value) {
+            (Some(to), Some(value)) => {
+                out.push_str(html.get(start..value.start).unwrap_or(""));
+                out.push_str(&to);
+                out.push_str(html.get(value.end..stop).unwrap_or(""));
+                at = stop;
             }
-            None => out.push_str(html.get(start..end).unwrap_or("")),
+            _ => {
+                out.push_str(html.get(start..end).unwrap_or(""));
+                at = end;
+            }
         }
-        at = end;
     }
     out.push_str(html.get(at..).unwrap_or(""));
     (out, found)

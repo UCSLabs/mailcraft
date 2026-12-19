@@ -595,3 +595,22 @@ fn a_picture_also_shown_as_small_as_a_tracker_is_the_text_where_it_is_a_picture(
         assert_eq!(after, before, "{html}: the part is saved again");
     }
 }
+
+/// Text the draft writes as a picture's mark (`&#65532;` around the id its picture is about to be
+/// given, ahead of its `<img>`) stays text (review of #2764): the picture stands where its `<img>`
+/// is, and is saved there.
+#[test]
+fn a_mark_the_text_writes_never_moves_another_programs_picture() {
+    let mut s = session();
+    let html = format!("<p>&#65532;{FIRST_ID}&#65532; before<img src=\"cid:{OUTLOOK_CID}\" alt=\"Chart\"> after</p>");
+    let id = written_elsewhere(&mut s, FolderKind::Drafts, &html, vec![inline(OUTLOOK_CID, "image001.png", png(8, 1))]);
+    run(&mut s, "mail.editDraft", json!({"id": id}));
+    let c = compose(&s);
+    assert_eq!(c.pictures.iter().map(|p| p.id).collect::<Vec<_>>(), [FIRST_ID], "{:?}", c.attachments);
+    let object = mailcraft_model::rich::OBJECT;
+    assert_eq!(c.body.text().text(), format!("{FIRST_ID} before{object} after"));
+    let m = saved(&mut s);
+    let html = m.body.html.as_deref().unwrap();
+    let (text, img) = (html.find(" before").unwrap(), html.find("<img").unwrap());
+    assert!(text < img, "{html}");
+}

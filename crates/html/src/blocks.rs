@@ -128,7 +128,10 @@ pub type InPlace = (std::ops::Range<usize>, String);
 /// its place, wherever the read draws it or leaves it out for its size alone: never where it is
 /// hidden itself or inside what is hidden, in a `<template>` or in text too small to read. The
 /// tags stay in the HTML, so the message's style sheet matches as it does without this (#2579).
-/// The read goes as far as it would in the HTML with each such tag replaced by its text.
+/// The read goes as far as it would in the HTML with each such tag replaced by its text. With any
+/// such tag, U+FFFC (the start of a picture's mark) comes only from these texts: the HTML's own
+/// text never puts one, written or as a character reference (`&#65532;`), so whoever reads the
+/// texts back finds each where its tag stands, and nowhere else.
 pub fn parse_text_in_place(html: &str, in_place: &[InPlace]) -> Vec<Block> {
     build_in_place(html, false, &Env::default(), false, None, ComposeTables::Off, Record::No, in_place).blocks
 }
@@ -529,6 +532,7 @@ fn build_in_place(
     let html = truncate(html, crate::MAX_INPUT_WITH_PICTURES);
     // (A tag read as a text of its own counts as that text, as if the HTML held it instead.)
     let in_place: Vec<&InPlace> = in_place.iter().filter(|(tag, _)| tag.end <= html.len()).collect();
+    builder.marks = !in_place.is_empty();
     builder.copies = in_place_len(html.len(), in_place.iter().copied()).saturating_mul(COPY_ALLOWANCE).saturating_add(COPY_FLOOR);
     let mut in_place = in_place.into_iter().peekable();
     // What the texts read in place of tags add to the input past the tags themselves.
@@ -1228,6 +1232,10 @@ struct Builder {
     stand_in: bool,
     /// The text the `<img>` tag being read is read as, in its place ([`parse_text_in_place`]).
     in_place: Option<String>,
+    /// A read with texts in place of tags ([`parse_text_in_place`]): [`STAND_IN`] is put only
+    /// while one of them is (`marking`), never for the HTML's own text.
+    marks: bool,
+    marking: bool,
     /// How many times a token has put something into the blocks so far, for [`Seen::put`].
     put: usize,
     /// How many tokens read so far were not shown (but blank text linked to nothing), for
@@ -1301,6 +1309,8 @@ impl Builder {
             count_only: false,
             stand_in: false,
             in_place: None,
+            marks: false,
+            marking: false,
             put: 0,
             unshown: 0,
             looks: false,
@@ -1563,6 +1573,10 @@ impl Builder {
 
     /// One visible character of the current block.
     fn push(&mut self, c: char) {
+        // (A text read in place of a tag puts the only ones, `marks`.)
+        if c == STAND_IN && self.marks && !self.marking {
+            return;
+        }
         if self.spans.is_empty() {
             self.settle();
             self.kind = if self.pre > 0 {
@@ -1948,7 +1962,9 @@ impl Builder {
             // Read as text where it stands, whatever its size ([`parse_text_in_place`]), unless it
             // hides itself; text too small to read leaves it out, as it leaves out any text.
             if !hidden_by(tag, &css) {
+                self.marking = true;
                 self.text(&text);
+                self.marking = false;
             }
             return;
         }
