@@ -37,11 +37,11 @@ fn refusal_for_all(messages: &[Message<'_>], items: usize) -> Option<Result<Resp
             code @ (ResponseCode::AccessDenied
             | ResponseCode::FolderNotFound
             | ResponseCode::NonExistentMailbox
-            | ResponseCode::MailboxUnavailable
+            | ResponseCode::MailboxUnavailable { .. }
             | ResponseCode::InvalidRequest
             | ResponseCode::SchemaValidation
             | ResponseCode::InvalidServerVersion
-            | ResponseCode::InternalServerError
+            | ResponseCode::InternalServerError { .. }
             | ResponseCode::TimeoutExpired),
         )) => Some(Ok(code)),
         Err(Error::Server(ResponseCode::Other(name))) if name == "ErrorToFolderNotFound" => Some(Ok(ResponseCode::Other(name))),

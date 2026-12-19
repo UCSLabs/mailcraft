@@ -70,6 +70,39 @@ fn at_password(a: MailApp) -> Harness<'static, MailApp> {
     h
 }
 
+/// What the wizard's approval help says to `what`, asked of the wizard itself.
+fn help_in_wizard(h: &mut Harness<'static, MailApp>, what: crate::account_setup::Help) -> Result<Value, String> {
+    let app = h.state_mut();
+    let mut dialog = app.dialog.take().unwrap();
+    let Dialog::Form(Form::Account(setup)) = &mut dialog else { panic!("the wizard isn't open") };
+    let said = setup.run(app, what);
+    app.dialog = Some(dialog);
+    said
+}
+
+/// The approval help names an own identity provider only when the wizard signs in with one; a
+/// wizard that asks for a password has no sign-in under way (#1844 review).
+#[test]
+fn the_approval_help_names_the_own_provider_only_when_the_wizard_signs_in_with_one() {
+    use crate::account_setup::Help;
+    let mut a = app(false);
+    sign_ins(&mut a, None);
+    discovering(&mut a, &[]);
+    let mut h = at_password(a);
+    assert!(wizard(&h).unwrap().oauth.is_none());
+    for what in [Help::Open, Help::Copy, Help::Administrator, Help::Again] {
+        assert_eq!(help_in_wizard(&mut h, what), Err("No sign-in with Microsoft is under way".into()));
+    }
+    click(&mut h, "Sign in with your identity provider (OAuth 2.0) instead");
+    for what in [Help::Open, Help::Copy, Help::Administrator, Help::Again] {
+        assert_eq!(
+            help_in_wizard(&mut h, what),
+            Err("Signing in with your own identity provider does not use Microsoft's administrator consent flow".into())
+        );
+    }
+    assert_eq!(page(&h), Some(Page::Password));
+}
+
 #[test]
 fn a_new_account_signs_in_with_its_own_identity_provider_found_from_its_issuer() {
     let mut a = app(false);
