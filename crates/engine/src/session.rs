@@ -132,16 +132,20 @@ pub enum PeopleSort {
     /// A to Z by the name each is filed as, favourites first, under their first letters.
     #[default]
     Name,
+    /// A to Z by first name, as the names are shown ("Aisha Rahman" under A), favourites first,
+    /// under their first letters (#1702).
+    FirstName,
     /// A to Z by the categories each carries, those with none first, then by name.
     Categories,
 }
 
 impl PeopleSort {
-    pub const ALL: [PeopleSort; 2] = [PeopleSort::Name, PeopleSort::Categories];
+    pub const ALL: [PeopleSort; 3] = [PeopleSort::Name, PeopleSort::FirstName, PeopleSort::Categories];
 
     pub fn label(self) -> &'static str {
         match self {
             PeopleSort::Name => "Name",
+            PeopleSort::FirstName => "First Name",
             PeopleSort::Categories => "Categories",
         }
     }
@@ -1661,9 +1665,12 @@ pub struct Session {
     /// How much HTML the rules may read of mail as it comes in one [`Session::rule_period`]
     /// ([`mailcraft_model::RULE_WORK`]).
     pub rule_work: u64,
-    /// How often [`Session::rule_work`] is given again ([`mailcraft_model::RULE_PERIOD`]).
+    /// How long after a period began [`Session::rule_work`] is given again
+    /// ([`mailcraft_model::RULE_PERIOD`]): a period begins as its work is given, and again as the
+    /// turn that read its first body ends.
     pub rule_period: std::time::Duration,
-    /// What is left of it this period, and when the period began.
+    /// What is left of it this period, and when the period began: when its work was given, then
+    /// again when the turn that read its first body ended ([`Session::rule_work_left`]).
     pub(crate) rule_left: mailcraft_model::RuleWork,
     rule_given: Option<mailcraft_time::Stopwatch>,
     /// Mail here whole still has rules waiting for a later period ([`Session::rules_tick`]): the
@@ -2499,7 +2506,7 @@ impl Session {
 
     /// What the rules may still read of mail as it comes: what is left of this period's
     /// [`Session::rule_work`], or all of it again once [`Session::rule_period`] has gone by since
-    /// it was given.
+    /// the period began ([`Session::rule_work_left`]).
     pub(crate) fn rule_work_now(&mut self) -> mailcraft_model::RuleWork {
         if self.rule_period_over() {
             self.rule_left = mailcraft_model::RuleWork { left: self.rule_work, fresh: true };
@@ -2511,13 +2518,16 @@ impl Session {
     }
 
     fn rule_period_over(&self) -> bool {
-        self.rule_given.is_none_or(|at| at.so_far() >= self.rule_period)
+        self.rule_given.is_none_or(|at| at.period_elapsed(self.rule_period))
     }
 
     /// The rules that wait for mail here whole have their say, within the work of a new period
     /// ([`Session::rule_work`]), with no server answer to take in: the window and the phone call
     /// this at every frame or wake, and it does nothing until [`Session::rule_period`] has gone by
-    /// since the work was last given. Returns the messages a rule marked for a desktop alert.
+    /// since the last period began (as the turn that read its first body ended, when one did), so
+    /// that a body that takes longer than a period to read still leaves the window a period of
+    /// frames before the next is read (#2139). Returns the messages a rule marked for a desktop
+    /// alert.
     pub fn rules_tick(&mut self) -> Vec<Id> {
         if !self.rule_period_over() {
             return Vec::new();
@@ -2526,6 +2536,19 @@ impl Session {
         said.ok()
             .and_then(|v| v.get("alerts").and_then(|a| a.as_array()).map(|a| a.iter().filter_map(|id| id.as_u64()).collect()))
             .unwrap_or_default()
+    }
+
+    /// What a turn of the rules left of the work [`Session::rule_work_now`] gave it. A turn that
+    /// read the first body of its period (read whatever it costs) begins the period again as it
+    /// ends: the next period's work is given a whole [`Session::rule_period`] after that turn,
+    /// however long the read took (#2139). A turn that read nothing, or read only within what was
+    /// left of a period already under way, leaves the period as it was, so answers that keep
+    /// coming don't hold the next one off.
+    pub(crate) fn rule_work_left(&mut self, left: mailcraft_model::RuleWork) {
+        if self.rule_left.fresh && !left.fresh {
+            self.rule_given = Some(mailcraft_time::Stopwatch::start());
+        }
+        self.rule_left = left;
     }
 
     /// The rows last built ([`Session::rows`]) while they stand: of the list in view, as it is now
@@ -2883,7 +2906,7 @@ impl Session {
         };
         // Also once the background is done: what came while it read is looked at then.
         if search || words.account_gone(&self.mailbox) || (!words.building() && !words.complete()) {
-            words.in_step(&self.mailbox, &|m| self.kept_text(m));
+            words.in_step(&self.mailbox, &|m, budget| self.kept_text_within(m, budget));
         }
         self.words = Some(words);
     }
@@ -3017,12 +3040,12 @@ impl Session {
         self.words.as_ref()
     }
 
-    /// The text of message `m` the word index reads ([`crate::words::body_text`]), its text and HTML
-    /// read from where they are kept outside memory (also when reading the text failed before,
-    /// and the message says so in its place).
+    /// The text of message `m` the word index reads ([`crate::words::body_text_within`]), its text
+    /// and HTML read from where they are kept outside memory (also when reading the text failed
+    /// before, and the message says so in its place); `None` when `budget` is spent.
     #[cfg(not(target_arch = "wasm32"))]
-    fn kept_text(&self, m: &Message) -> Option<String> {
-        Some(crate::words::body_text(m, &|r| self.fetch(r).ok().map(|bytes| bytes.to_vec())))
+    fn kept_text_within(&self, m: &Message, budget: &mut mailcraft_model::shown::ShownBudget<'_>) -> Option<String> {
+        crate::words::body_text_within(m, &|r| self.fetch(r).ok().map(|bytes| bytes.to_vec()), budget)
     }
 
     // ---- content that isn't in memory ----

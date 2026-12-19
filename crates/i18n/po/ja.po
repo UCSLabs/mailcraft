@@ -560,6 +560,12 @@ msgstr "別のアドレスにあるブランドの名前。"
 msgid "A calendar change couldn't be sent yet and will be tried again: {error}"
 msgstr "予定表の変更をまだ送信できませんでした。再試行されます: {error}"
 
+#. interface
+#: crates/ui-egui/src/files.rs
+#, fuzzy
+msgid "A calendar link was left alone: close the open dialog, then open the link again"
+msgstr "予定表のリンクは開かれませんでした: 開いているダイアログを閉じてから、もう一度リンクを開いてください"
+
 #. what a command says
 #: crates/engine/src/cmd/calendar/selection.rs crates/engine/src/cmd/calendar_extra.rs
 #, fuzzy
@@ -697,6 +703,12 @@ msgstr "リンクの移動先が異なります。"
 #, fuzzy
 msgid "A link that reads {named} goes to {host}."
 msgstr "「{named}」と表示されているリンクの移動先は {host}です。"
+
+#. interface
+#: crates/ui-egui/src/files.rs
+#, fuzzy
+msgid "A link to the calendar at {host}: nothing is read until you press Subscribe"
+msgstr "{host} の予定表へのリンク: [購読] を押すまで何も読み込まれません"
 
 #. interface
 #: crates/ui-egui/src/reading/warnings.rs
@@ -7136,6 +7148,12 @@ msgstr "最初"
 msgid "First Message"
 msgstr "最初のメッセージ"
 
+#. name
+#: crates/engine/src/session.rs
+#, fuzzy
+msgid "First Name"
+msgstr "名"
+
 #. interface
 #: crates/ui-egui/src/credits.rs
 #, fuzzy
@@ -8418,8 +8436,8 @@ msgstr "蛍光ペン"
 msgid "Hold Unsent Mail"
 msgstr "未送信のメールを保留"
 
-#. interface, ribbon location
-#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/category.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_move.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/gmail_move.rs crates/engine/src/cmd/junk.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/snooze.rs crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/view.rs crates/ui-egui/src/forms.rs
+#. ribbon location
+#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/category.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_move.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/gmail_move.rs crates/engine/src/cmd/junk.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/snooze.rs crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/view.rs
 #, fuzzy
 msgid "Home"
 msgstr "ホーム"
@@ -15672,6 +15690,12 @@ msgstr "受信日時の範囲"
 msgid "Received between takes one day or two (YYYY-MM-DD), the earlier first."
 msgstr "「受信日時の範囲」には 1 日または 2 日 (YYYY-MM-DD) を指定し、早い方を先に書きます。"
 
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+#, fuzzy
+msgid "Receiving mail…"
+msgstr "メールを受信しています…"
+
 #. what a command says
 #: crates/engine/src/cmd/graph_down.rs
 #, fuzzy
@@ -22601,6 +22625,12 @@ msgstr "ここで開けるデータ フォルダーはありません"
 msgid "There is no earlier version to go back to."
 msgstr "戻れる以前のバージョンはありません。"
 
+#. interface
+#: crates/ui-egui/src/import_pst.rs
+#, fuzzy
+msgid "There is no folder on this computer yet. Import into a new folder first; later imports can go under it."
+msgstr "このコンピューターにはまだフォルダーがありません。まず新しいフォルダーにインポートしてください。以降のインポートはその下に入れられます。"
+
 #. what a command says
 #: crates/mobile/src/fetch.rs
 #, fuzzy
@@ -26199,6 +26229,13 @@ msgstr "色は #rrggbb の形式で指定します"
 #, fuzzy
 msgid "a contact needs a name, a company or an e-mail address"
 msgstr "連絡先には、名前、会社、メール アドレスのいずれかが必要です"
+
+#. interface
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/people_view.rs
+#, fuzzy
+msgctxt "a contact's address or number"
+msgid "Home"
+msgstr "自宅"
 
 #. what a command says
 #: crates/engine/src/cmd/keys.rs

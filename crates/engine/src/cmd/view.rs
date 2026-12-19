@@ -644,6 +644,19 @@ pub fn calendar_range(s: &Session) -> (mailcraft_time::Date, mailcraft_time::Dat
             let start = d.start_of_week(s.prefs.week_start);
             let first = i64::from(s.prefs.week_start.index());
             let days: Vec<i64> = super::calendar_settings::work_hours(s).days.iter().map(|w| (i64::from(w.index()) - first).rem_euclid(7)).collect();
+            // A week that starts in the middle of the working days (on Wednesday, say, with Monday
+            // to Friday): the run of them around the date, not the days off between its two ends.
+            // On a day off, the run before it.
+            if days.contains(&0)
+                && days.contains(&6)
+                && let Some(off) = (0..7).rev().find(|day| !days.contains(day))
+            {
+                // (From the date, not the week's start, which the calendar's first day can cut short.)
+                let today = (i64::from(d.weekday().index()) - first).rem_euclid(7);
+                let run = if today > off { off + 1 } else { off - 6 } - today;
+                let last = (0..off).rev().find(|day| days.contains(day)).unwrap_or(0);
+                return (d.add_days(run), d.add_days(run + 6 - off + last));
+            }
             match (days.iter().min(), days.iter().max()) {
                 (Some(lo), Some(hi)) => (start.add_days(*lo), start.add_days(*hi)),
                 _ => (start.add_days((7 - first).rem_euclid(7)), start.add_days((7 - first).rem_euclid(7) + 4)),

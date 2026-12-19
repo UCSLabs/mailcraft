@@ -563,6 +563,12 @@ msgstr "Egy márka neve egy másik címen."
 msgid "A calendar change couldn't be sent yet and will be tried again: {error}"
 msgstr "A naptárváltást még nem lehetett elküldeni, és újra meg kell próbálni: {error}"
 
+#. interface
+#: crates/ui-egui/src/files.rs
+#, fuzzy
+msgid "A calendar link was left alone: close the open dialog, then open the link again"
+msgstr "Egy naptárhivatkozás megnyitása elmaradt: zárja be a nyitott párbeszédpanelt, majd nyissa meg újra a hivatkozást"
+
 #. what a command says
 #: crates/engine/src/cmd/calendar/selection.rs crates/engine/src/cmd/calendar_extra.rs
 #, fuzzy
@@ -700,6 +706,12 @@ msgstr "Egy link máshová megy."
 #, fuzzy
 msgid "A link that reads {named} goes to {host}."
 msgstr "A {named}-t olvasó link {host}-hoz kerül."
+
+#. interface
+#: crates/ui-egui/src/files.rs
+#, fuzzy
+msgid "A link to the calendar at {host}: nothing is read until you press Subscribe"
+msgstr "Hivatkozás a(z) {host} naptárára: semmi sem lesz beolvasva, amíg meg nem nyomja az Előfizetés gombot"
 
 #. interface
 #: crates/ui-egui/src/reading/warnings.rs
@@ -7138,6 +7150,12 @@ msgstr "Első"
 msgid "First Message"
 msgstr "Első üzenet"
 
+#. name
+#: crates/engine/src/session.rs
+#, fuzzy
+msgid "First Name"
+msgstr "Utónév"
+
 #. interface
 #: crates/ui-egui/src/credits.rs
 #, fuzzy
@@ -8418,8 +8436,8 @@ msgstr "Kiemelés"
 msgid "Hold Unsent Mail"
 msgstr "A nem küldött levelek megtartása"
 
-#. interface, ribbon location
-#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/category.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_move.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/gmail_move.rs crates/engine/src/cmd/junk.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/snooze.rs crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/view.rs crates/ui-egui/src/forms.rs
+#. ribbon location
+#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/category.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_move.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/gmail_move.rs crates/engine/src/cmd/junk.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/snooze.rs crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/view.rs
 #, fuzzy
 msgid "Home"
 msgstr "Kezdőlap"
@@ -15673,6 +15691,12 @@ msgstr "Érkezés ideje"
 msgid "Received between takes one day or two (YYYY-MM-DD), the earlier first."
 msgstr "Az Érkezés ideje egy vagy két napot vár (ÉÉÉÉ-HH-NN), a korábbit elöl."
 
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+#, fuzzy
+msgid "Receiving mail…"
+msgstr "Levelek fogadása…"
+
 #. what a command says
 #: crates/engine/src/cmd/graph_down.rs
 #, fuzzy
@@ -22608,6 +22632,12 @@ msgstr "Nincs itt kinyitható adatmappa"
 msgid "There is no earlier version to go back to."
 msgstr "Nincs korábbi verzió, amihez visszamehetnénk."
 
+#. interface
+#: crates/ui-egui/src/import_pst.rs
+#, fuzzy
+msgid "There is no folder on this computer yet. Import into a new folder first; later imports can go under it."
+msgstr "Ezen a számítógépen még nincs mappa. Először importáljon egy új mappába; a későbbi importálások kerülhetnek alá."
+
 #. what a command says
 #: crates/mobile/src/fetch.rs
 #, fuzzy
@@ -26221,6 +26251,13 @@ msgstr "A szín #rggbb"
 #, fuzzy
 msgid "a contact needs a name, a company or an e-mail address"
 msgstr "a névjegyhez név, cégnév vagy e-mail-cím szükséges"
+
+#. interface
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/people_view.rs
+#, fuzzy
+msgctxt "a contact's address or number"
+msgid "Home"
+msgstr "Otthoni"
 
 #. what a command says
 #: crates/engine/src/cmd/keys.rs
