@@ -56,14 +56,14 @@ fn a_folder_moved_stays_where_it_was_put() {
     assert_eq!(mb.reorder_folder(projects, None), Ok(false), "last already");
     assert_eq!(mb.reorder_folder(b, Some(a)), Ok(true));
     assert_eq!(listed(&mb, account, Some(projects)), ["B", "A"]);
-    // A new folder comes after those placed.
+    // A new folder goes among those placed by its name (#1960).
     mb.add_folder(account, Some(projects), "0 first by name").unwrap();
-    assert_eq!(listed(&mb, account, Some(projects)), ["B", "A", "0 first by name"]);
+    assert_eq!(listed(&mb, account, Some(projects)), ["0 first by name", "B", "A"]);
     let read: Mailbox = serde_json::from_str(&serde_json::to_string(&mb).unwrap()).unwrap();
-    assert_eq!(listed(&read, account, Some(projects)), ["B", "A", "0 first by name"]);
-    // Moved under another parent, it goes last there.
+    assert_eq!(listed(&read, account, Some(projects)), ["0 first by name", "B", "A"]);
+    // Moved under another parent, it loses its old place and goes there by its name too.
     mb.move_folder(clients, Some(projects)).unwrap();
-    assert_eq!(listed(&mb, account, Some(projects)), ["B", "A", "0 first by name", "Clients"]);
+    assert_eq!(listed(&mb, account, Some(projects)), ["0 first by name", "B", "A", "Clients"]);
 }
 
 /// What can't be moved is refused, and a refusal changes nothing.
@@ -124,4 +124,41 @@ fn a_deleted_folder_goes_last_and_leaves_the_favorites() {
     assert_eq!(mb.reorder_folder(archive, None), Ok(true));
     let names: Vec<&str> = mb.children(account, None).iter().map(|f| f.name.as_str()).collect();
     assert_eq!(names.last(), Some(&"Archive"));
+}
+
+/// A folder the server lists after the owner has moved one, such as a new Gmail label that holds
+/// no mail yet, goes among the placed folders by its name, before the first whose name comes
+/// after its own: where the folder menus list it, not at the end of a long list where it looks
+/// missing (#1960). The owner's order of the others stays, and moving the new one places it.
+#[test]
+fn a_folder_added_after_a_move_goes_among_the_placed_by_name() {
+    let (mut mb, account, [projects, ..]) = mailbox();
+    let archive = mb.folder_of_kind(account, FolderKind::Archive).unwrap();
+    assert_eq!(mb.reorder_folder(projects, Some(archive)), Ok(true));
+    let budget = mb.add_folder(account, None, "budget").unwrap();
+    mb.add_folder(account, None, "Zebra").unwrap();
+    assert!(mb.folder(budget).unwrap().place.is_none());
+    let mut want: Vec<&str> = LEAD.to_vec();
+    want.extend(["budget", "Projects", "Archive", "Clients", "Junk Email", "Outbox", "Zebra"]);
+    assert_eq!(listed(&mb, account, None), want);
+    let children: Vec<&str> = mb.children(account, None).iter().map(|f| f.name.as_str()).collect();
+    assert_eq!(children, want);
+    // Moved, it takes a place like the rest, and the pane keeps it there.
+    assert_eq!(mb.reorder_folder(budget, None), Ok(true));
+    let mut want: Vec<&str> = LEAD.to_vec();
+    want.extend(["Projects", "Archive", "Clients", "Junk Email", "Outbox", "Zebra", "budget"]);
+    assert_eq!(listed(&mb, account, None), want);
+    assert!(mb.folders.iter().filter(|f| f.account == account && f.parent.is_none() && !leads(f)).all(|f| f.place.is_some()));
+}
+
+/// A file from before `moveWaiting` keeps a move's saved place through a second move (#1960).
+#[test]
+fn a_saved_place_from_an_older_file_survives_a_second_move() {
+    let (mut mb, _, [projects, clients, a, _]) = mailbox();
+    let f = mb.folder_mut(a).unwrap();
+    (f.place, f.place_before_move, f.move_waiting) = (None, Some(4), false);
+    f.set_parent(Some(clients));
+    f.set_parent(Some(projects));
+    let f = mb.folder(a).unwrap();
+    assert_eq!((f.place_before_move, f.move_waiting), (Some(4), true));
 }
