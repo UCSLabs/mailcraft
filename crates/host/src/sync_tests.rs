@@ -9,9 +9,13 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use mailcraft_engine::Session;
+use mailcraft_engine::cmd::graph_mail::{apply_graph_fetch, apply_graph_mail};
 use mailcraft_engine::sync_driver::ClientIds;
-use mailcraft_model::sync::{GraphMailResult, Tokens};
-use mailcraft_model::{AccountKind, Mailbox, OAuth, OAuthProvider};
+use mailcraft_model::sync::{
+    FolderListing, GraphFetchResult, GraphFetched, GraphFolder, GraphMailResult, GraphMessage, MessagePage, ServerMessage, Tokens,
+};
+use mailcraft_model::{AccountKind, Address, FolderKind, Mailbox, OAuth, OAuthProvider};
+use serde_json::json;
 
 use crate::graph::{GraphRequest, GraphResult};
 use crate::secrets::{SecretError, SecretStore, secret_key};
@@ -556,4 +560,100 @@ fn mail_waiting_for_permission_to_go_over_smtp_asks_the_owner() {
         until_over(&mut sr, &mut s, &c),
         Taken::SignInAgain { account: id, consent: true, errors: vec!["Couldn't bring a folder down".into()] }
     );
+}
+
+/// A message listed in the Inbox of [`waiting_for_time`]'s account, headers and a preview alone.
+fn listed(id: &str) -> GraphMessage {
+    GraphMessage {
+        server: ServerMessage { id: id.into(), folder: "in".into(), size: 1_200, ..Default::default() },
+        message_id: format!("{id}@example.org"),
+        subject: format!("Statement {id}"),
+        from: Address::new("Zoe Park", "zoe@example.org"),
+        ..Default::default()
+    }
+}
+
+/// HTML of some 32 KB, its own for `id`: far past a budget of one byte.
+fn invoice_html(id: &str) -> String {
+    let para = "<p>Autumn offers on everything in store, this week only.</p>\r\n";
+    format!("<p>Your invoice host-{id}</p>\r\n{}", para.repeat(32 * 1024 / para.len()))
+}
+
+/// A Microsoft account whose Inbox was read once, a rule of this computer that shows an alert for
+/// mail whose text says "invoice", and two new messages fetched whole in one answer: the rules
+/// read the first, and the second waits for time.
+fn waiting_for_time() -> (Session, u64) {
+    const EMAIL: &str = "owner@example.org";
+    let mut s = Session::empty();
+    let account = s.run("account.add", &json!({"email": EMAIL, "kind": "microsoft"})).unwrap()["id"].as_u64().unwrap();
+    let rule =
+        json!({"name": "Invoices", "server": false, "conditions": [{"type": "bodyContains", "value": "invoice"}], "actions": [], "alert": true});
+    s.run("rules.add", &rule).unwrap();
+    let folders = vec![GraphFolder { id: "in".into(), name: "Inbox".into(), kind: FolderKind::Inbox, ..Default::default() }];
+    let page = |messages: Vec<GraphMessage>, link: &str| MessagePage {
+        folder: "in".into(),
+        messages,
+        link: link.into(),
+        caught_up: true,
+        ..Default::default()
+    };
+    let first = GraphMailResult {
+        account,
+        email: EMAIL.into(),
+        listing: Some(FolderListing { folders, complete: true }),
+        pages: vec![page(Vec::new(), "link-1")],
+        whole: true,
+        ..Default::default()
+    };
+    apply_graph_mail(&mut s, first).unwrap();
+    apply_graph_mail(
+        &mut s,
+        GraphMailResult { account, email: EMAIL.into(), pages: vec![page(vec![listed("w1"), listed("w2")], "link-2")], ..Default::default() },
+    )
+    .unwrap();
+    s.rule_work = 1;
+    let fetched = ["w1", "w2"]
+        .iter()
+        .map(|id| GraphFetched {
+            id: id.to_string(),
+            mime: format!(
+                "From: Zoe Park <zoe@example.org>\r\nTo: {EMAIL}\r\nSubject: Statement {id}\r\nContent-Type: text/html\r\n\r\n{}\r\n",
+                invoice_html(id)
+            )
+            .into_bytes(),
+        })
+        .collect();
+    apply_graph_fetch(&mut s, GraphFetchResult { account, email: EMAIL.into(), fetched, ..Default::default() }).unwrap();
+    (s, account)
+}
+
+/// The messages a rule marks for an alert as a run's answers are taken in (#2145): mail here whole
+/// whose rules waited for time to read it has them run then, when a new period of the rules' work
+/// has begun, and the binding is told which, once, to tell the owner of them as the desktop's
+/// window does.
+#[test]
+fn a_rules_alert_for_mail_whose_rules_waited_is_kept_from_the_runs_answer_for_the_binding() {
+    let (mut s, account) = waiting_for_time();
+    let w2 = s.mailbox.messages.values().find(|m| m.server.as_ref().is_some_and(|sv| sv.id == "w2")).unwrap().id;
+    assert!(s.mailbox.message(w2).is_some_and(|m| m.rules_waiting.is_some() && !m.rule_alert), "it waits for time");
+    // The rules' next period has begun by the time the run's answer is taken in.
+    s.rule_period = Duration::ZERO;
+    let store = Store::default();
+    store.set(&secret_key("refresh", s.mailbox.account(account).unwrap()), "stored-refresh").unwrap();
+    let mut sr = SendReceive::with_runner(|req: GraphRequest| {
+        if let Some(pieces) = &req.mail_pieces {
+            let _ = pieces.send(GraphMailResult { account: req.account.id, email: req.account.email.clone(), ..Default::default() });
+        }
+        GraphResult { account: req.account.id, ..Default::default() }
+    });
+    let h = host();
+    let c = ctx(&store, 10_000.0);
+    assert!(sr.take_alerted().is_empty());
+    assert!(sr.start_round(&mut s, &c, &[account]));
+    assert!(matches!(sr.what_to_run(&h, &mut s, &c), Step::Started { .. }));
+    let taken = until_over(&mut sr, &mut s, &c);
+    assert!(matches!(taken, Taken::Done { .. }), "{taken:?}");
+    assert!(s.mailbox.message(w2).is_some_and(|m| m.rules_waiting.is_none() && m.rule_alert), "its rules had their say");
+    assert_eq!(sr.take_alerted(), [w2]);
+    assert!(sr.take_alerted().is_empty(), "reported once");
 }
