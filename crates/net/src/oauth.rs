@@ -412,6 +412,10 @@ impl Endpoints {
                 fewer: String::new(),
                 lesser: String::new(),
             },
+            OAuthProvider::Yahoo | OAuthProvider::Aol => {
+                let used = oauth.effective();
+                Endpoints { authorize: used.authorize, token: used.token, scope: used.scopes, ..Endpoints::default() }
+            }
             // The owner's own identity provider: its addresses are the account's own settings,
             // and it is asked for mail and nothing else (it has no Microsoft Graph).
             OAuthProvider::Custom => {
@@ -450,6 +454,16 @@ pub fn sign_in(oauth: &OAuth, login_hint: &str, open: &dyn Fn(&str), cancel: &At
     sign_in_for(oauth, login_hint, open, cancel, Resource::Mail)
 }
 
+/// Whether `oauth` may be asked for Microsoft Graph's tokens: Microsoft's sign-in alone, whatever a
+/// mailbox file says (#1101 review).
+pub fn graph_sign_in(oauth: &OAuth) -> Result<(), NetError> {
+    if oauth.provider == OAuthProvider::Microsoft {
+        Ok(())
+    } else {
+        Err(NetError::Config(said!("only a Microsoft sign-in can be used with Microsoft Graph")))
+    }
+}
+
 /// [`sign_in`] for the tokens of `resource`. With [`Resource::Graph`] the owner is asked, on the
 /// provider's page, to agree to what Graph is asked for and nothing else: for an account that
 /// signed in before any of that was asked, or whose provider wouldn't take it with mail's.
@@ -461,6 +475,9 @@ pub fn sign_in(oauth: &OAuth, login_hint: &str, open: &dyn Fn(&str), cancel: &At
 pub fn sign_in_for(oauth: &OAuth, login_hint: &str, open: &dyn Fn(&str), cancel: &AtomicBool, resource: Resource) -> Result<Tokens, NetError> {
     if oauth.provider == OAuthProvider::Google && resource != Resource::Mail {
         return Err(NetError::Config("Google sign-in supports mail only, not Microsoft Graph".into()));
+    }
+    if matches!(oauth.provider, OAuthProvider::Yahoo | OAuthProvider::Aol) && resource != Resource::Mail {
+        return Err(NetError::Config(said!("Yahoo sign-in is for mail only, not Microsoft Graph")));
     }
     if oauth.provider == OAuthProvider::Custom && resource != Resource::Mail {
         return Err(NetError::Config(said!("a sign-in with your own identity provider is for mail only, not Microsoft Graph")));
@@ -490,6 +507,11 @@ pub fn sign_in_at(endpoints: &Endpoints, oauth: &OAuth, login_hint: &str, open: 
     if oauth.provider == OAuthProvider::Google {
         return sign_in_google_at(endpoints, oauth, GOOGLE_DESKTOP_SECRET, login_hint, open, cancel);
     }
+    // (Always Yahoo's own addresses, whatever `endpoints` say: the build's secret goes nowhere
+    // else, #1101 review.)
+    if matches!(oauth.provider, OAuthProvider::Yahoo | OAuthProvider::Aol) {
+        return sign_in_yahoo(oauth, yahoo::built_in_secret(oauth.provider), login_hint, open, cancel);
+    }
     // (Its addresses are its settings': a public client, with no secret. One with a secret signs
     // in with [`sign_in_custom`], which the host hands it to.)
     if oauth.provider == OAuthProvider::Custom {
@@ -510,6 +532,9 @@ pub fn sign_in_explained(
     if oauth.provider == OAuthProvider::Google {
         return google::sign_in_google_refused(endpoints, oauth, GOOGLE_DESKTOP_SECRET, login_hint, open, cancel, SIGN_IN_TIMEOUT)
             .map_err(SignInEnd::from);
+    }
+    if matches!(oauth.provider, OAuthProvider::Yahoo | OAuthProvider::Aol) {
+        return sign_in_yahoo_explained(oauth, yahoo::built_in_secret(oauth.provider), login_hint, open, cancel);
     }
     if oauth.provider == OAuthProvider::Custom {
         return custom::sign_in_custom_refused(&at_endpoints(oauth, endpoints), "", login_hint, open, cancel, SIGN_IN_TIMEOUT)
@@ -1330,7 +1355,7 @@ fn attempt_via(
         ("code_verifier", verifier.as_str()),
         ("scope", endpoints.scope.as_str()),
     ];
-    trade(&token_endpoint, &fields, "", Expected { provider: oauth.provider, client_id, issuer: "" }, &[code.as_str(), verifier.as_str()])
+    trade(&token_endpoint, &fields, "", Expected { provider: oauth.provider, client_id, issuer: "", nonce: "" }, &[code.as_str(), verifier.as_str()])
 }
 
 /// Trade a refresh token for new tokens for the mail servers, without asking the owner anything.
@@ -1380,6 +1405,12 @@ pub fn refresh_for_at(endpoints: &Endpoints, oauth: &OAuth, refresh_token: &str,
         }
         return refresh_google_at(endpoints, oauth, GOOGLE_DESKTOP_SECRET, refresh_token);
     }
+    if matches!(oauth.provider, OAuthProvider::Yahoo | OAuthProvider::Aol) {
+        if resource != Resource::Mail {
+            return Err(NetError::Config(said!("Yahoo sign-in is for mail only, not Microsoft Graph")));
+        }
+        return refresh_yahoo(oauth, yahoo::built_in_secret(oauth.provider), refresh_token);
+    }
     let client_id = client_id(oauth)?;
     tenant(oauth)?;
     let token_endpoint = Url::parse(&endpoints.token)?;
@@ -1387,7 +1418,7 @@ pub fn refresh_for_at(endpoints: &Endpoints, oauth: &OAuth, refresh_token: &str,
         return Err(NetError::Proto(ProtoError::Auth("there is no earlier sign-in to renew".into())));
     }
     let fields = [("grant_type", "refresh_token"), ("client_id", client_id), ("refresh_token", refresh_token), ("scope", endpoints.scope.as_str())];
-    let expected = Expected { provider: oauth.provider, client_id, issuer: "" };
+    let expected = Expected { provider: oauth.provider, client_id, issuer: "", nonce: "" };
     trade(&token_endpoint, &fields, refresh_token, expected, &[refresh_token]).map_err(|refused| match (resource, refused.about, refused.error) {
         // The sign-in is good and Graph is what it doesn't cover: because nobody agreed to it,
         // or because the provider won't hand it to this application. Asking the owner on the
@@ -1772,6 +1803,10 @@ struct Expected<'a> {
     /// The issuer an own identity provider's settings name ([`OAuthProvider::Custom`]); empty
     /// for Microsoft and Google, whose issuers are known, and for settings that name none.
     issuer: &'a str,
+    /// The `nonce` the sign-in page was given (OpenID Connect Core §3.1.2.1), which the identity
+    /// token has to carry back (§3.1.3.7 step 11); empty when none was sent (a renewal, or a
+    /// provider that isn't asked for one).
+    nonce: &'a str,
 }
 
 /// The tokens in a token endpoint's answer (RFC 6749 §5.1), or why there are none (§5.2), with
@@ -1900,6 +1935,8 @@ fn vouched(id_token: &str, expected: Expected, now: i64) -> Result<(), &'static 
     let text = |name: &str| claims.get(name).and_then(Value::as_str);
     let from_provider = match expected.provider {
         OAuthProvider::Google => matches!(text("iss"), Some("https://accounts.google.com" | "accounts.google.com")),
+        // Yahoo's one issuer, byte for byte, whatever else is said (#1101).
+        OAuthProvider::Yahoo | OAuthProvider::Aol => text("iss") == Some(mailcraft_model::oauth::YAHOO_ISSUER),
         // Each directory has its own issuer, named by the token's `tid`; a personal account's is
         // the directory of personal accounts.
         OAuthProvider::Microsoft => {
@@ -1927,6 +1964,11 @@ fn vouched(id_token: &str, expected: Expected, now: i64) -> Result<(), &'static 
         Some(Value::Array(many)) => (many.iter().any(ours), many.len() > 1),
         _ => (false, false),
     };
+    // (The nonce the page was given: an identity token minted for another sign-in, replayed, is
+    // refused, #1101 review.)
+    if !expected.nonce.is_empty() && text("nonce") != Some(expected.nonce) {
+        return Err("doesn't answer this sign-in");
+    }
     let given_to_us = match claims.get("azp") {
         None => !shared,
         Some(azp) => ours(azp),
@@ -2393,6 +2435,10 @@ pub fn sign_in_explained_via(
 
 mod google;
 pub use google::{refresh_google_at, revoke_google, sign_in_google_at};
+mod yahoo;
+pub use yahoo::{refresh_yahoo, revoke_yahoo, sign_in_yahoo, sign_in_yahoo_explained};
+#[cfg(test)]
+use yahoo::{refresh_yahoo_at, revoke_yahoo_at, sign_in_yahoo_at};
 mod custom;
 pub use custom::{refresh_custom, revoke_custom, sign_in_custom, sign_in_custom_explained};
 
@@ -2430,3 +2476,5 @@ mod scheme_tests;
 mod smtp_send_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod yahoo_tests;

@@ -376,8 +376,26 @@ msgstr "1. Kopieer het onderstaande bericht en stuur het naar de beheerder van u
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
+msgid "1. Open Fastmail's Privacy & Security settings and sign in."
+msgstr "1. Open de instellingen voor Privacy en beveiliging van Fastmail en log in."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "1. Open {service}'s account security page and sign in to the account you are adding."
+msgstr "1. Open de pagina met accountbeveiliging van {service} en log in op het account dat je toevoegt."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
 msgid "1. Turn on 2-Step Verification for your Google account, if it isn't on yet: Google offers app passwords only then."
 msgstr "1. Zet verificatie in twee stappen aan voor je Google-account, als die nog niet aan staat: alleen dan biedt Google app-wachtwoorden aan."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "1. Turn on two-factor authentication for your Apple Account, if it isn't on yet: app-specific passwords need it."
+msgstr "1. Zet tweestapsverificatie aan voor je Apple Account, als die nog niet aan staat: app-specifieke wachtwoorden hebben die nodig."
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
@@ -433,6 +451,24 @@ msgstr "2 jaar"
 msgid "2. Open Google's App passwords page, sign in to the account you are adding, type a name such as MailCraft and press Create."
 msgstr "2. Open de pagina App-wachtwoorden van Google, log in, typ een naam zoals MailCraft en druk op Maken."
 
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "2. Open the Apple Account page, sign in, choose Sign-In and Security, then App-Specific Passwords."
+msgstr "2. Open de pagina van Apple Account, log in, kies Inloggen en beveiliging en dan App-specifieke wachtwoorden."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "2. Under Connected apps & API tokens, choose Manage app passwords and access, then New app password."
+msgstr "2. Kies onder Verbonden apps en API-tokens voor App-wachtwoorden en toegang beheren en dan Nieuw app-wachtwoord."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "2. Under External connections, choose Create app password (or Generate app password), type a name such as MailCraft and create it."
+msgstr "2. Kies onder Externe verbindingen voor App-wachtwoord maken, typ een naam zoals MailCraft en druk op Wachtwoord genereren."
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
 #, fuzzy
@@ -466,8 +502,26 @@ msgstr "3 maanden"
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
+msgid "3. Choose Generate an app-specific password, type a name such as MailCraft, then copy the password and paste it here."
+msgstr "3. Kies Een app-specifiek wachtwoord genereren, typ een naam zoals MailCraft, kopieer het wachtwoord en plak het hier."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
 msgid "3. Copy the 16-letter password Google shows, which it shows only once, and paste it here."
 msgstr "3. Kopieer het wachtwoord van 16 letters dat Google toont, maar één keer, en plak het hier."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "3. Copy the password {service} shows, which it shows only once, and paste it here."
+msgstr "3. Kopieer het wachtwoord dat {service} toont, maar één keer, en plak het hier."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "3. Pick a name such as MailCraft, keep access to Mail, Contacts & Calendars, press Generate password, then copy it and paste it here."
+msgstr "3. Kies een naam zoals MailCraft, laat de toegang tot Mail, Contacten en Agenda's staan, druk op Wachtwoord genereren, kopieer het en plak het hier."
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
@@ -994,6 +1048,12 @@ msgstr "REKENINGEN OP DEZE COMPUTER"
 #, fuzzy
 msgid "AM"
 msgstr "a.m."
+
+#. name
+#: crates/model/src/mailbox.rs
+#, fuzzy
+msgid "AOL"
+msgstr "AOL"
 
 #. android, interface, ribbon location
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/ui-egui/src/dialogs.rs crates/ui-egui/src/lib.rs
@@ -3894,6 +3954,12 @@ msgid "Choose Signature File"
 msgstr "Handtekeningbestand kiezen"
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Choose Yahoo sign-in, or select Use an app password instead."
+msgstr "Kies aanmelden met Yahoo, of kies In plaats daarvan een app-wachtwoord gebruiken."
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Choose a category"
@@ -6669,6 +6735,12 @@ msgstr "MISLUKT"
 msgid "Failed check."
 msgstr "Controle mislukt."
 
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Fastmail's Basic plan has no app passwords."
+msgstr "Het Basic-abonnement van Fastmail heeft geen app-wachtwoorden."
+
 #. interface, ribbon
 #: crates/ui-egui/src/forms.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/ribbon.rs
 msgid "Favorite"
@@ -8299,6 +8371,12 @@ msgstr "Als die pagina zegt dat het account geen beheerder is, drukt u hier op A
 #, fuzzy
 msgid "If that page says you need admin approval"
 msgstr "Als die pagina zegt dat u goedkeuring van een beheerder nodig hebt"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "If the option isn't there, {service} doesn't offer app passwords for that account."
+msgstr "Als de optie er niet is, biedt {service} geen app-wachtwoorden voor dat account."
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -10539,6 +10617,18 @@ msgstr "MailCraft {version} is niet geïnstalleerd: deze versie is nog steeds de
 #, fuzzy
 msgid "MailCraft's Google Desktop registration is not yet configured for this build."
 msgstr "De registratie van MailCraft als Google-bureaubladtoepassing is nog niet geconfigureerd voor deze build."
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth/yahoo.rs
+#, fuzzy
+msgid "MailCraft's Yahoo client id is invalid"
+msgstr "De Yahoo-client-ID van MailCraft is ongeldig"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth/yahoo.rs
+#, fuzzy
+msgid "MailCraft's Yahoo client secret is invalid"
+msgstr "Het Yahoo-clientgeheim van MailCraft is ongeldig"
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
@@ -13939,6 +14029,12 @@ msgstr "Dit bericht openen met uw sleutels"
 #, fuzzy
 msgid "Open {name}? {why}"
 msgstr "{name} openen? {why}"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Open {service}'s app password page"
+msgstr "Pagina met app-wachtwoorden van {service} openen"
 
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs
@@ -18249,6 +18345,12 @@ msgid "Sign in securely with Google in your browser. Your Google password is nev
 msgstr "Meld u veilig aan bij Google in uw browser. Uw wachtwoord van Google wordt nooit in MailCraft ingevoerd."
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Sign in securely with Yahoo in your browser. Your Yahoo password is never entered in MailCraft."
+msgstr "Meld u veilig aan met Yahoo in uw browser. Uw Yahoo-wachtwoord wordt nooit in MailCraft ingevoerd."
+
+#. interface
 #: crates/ui-egui/src/account_setup/help.rs
 #, fuzzy
 msgid "Sign in there as {address}. This window carries on by itself once you have."
@@ -18307,6 +18409,12 @@ msgstr "Meld u eerst aan met Verzenden/ontvangen en wijzig daarna uw automatisch
 #, fuzzy
 msgid "Sign in with Send/Receive to see when other people are busy."
 msgstr "Meld u aan met Verzenden/ontvangen om te zien wanneer andere personen bezet zijn."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Sign in with Yahoo"
+msgstr "Aanmelden met Yahoo"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -24847,7 +24955,7 @@ msgid "YYYY-MM-DD"
 msgstr "YYYY-MM-DD"
 
 #. name
-#: crates/ui-egui/src/account_setup.rs
+#: crates/model/src/mailbox.rs crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Yahoo"
 msgstr "Yahoo"
@@ -24857,6 +24965,24 @@ msgstr "Yahoo"
 #, fuzzy
 msgid "Yahoo Mail"
 msgstr "Yahoo Mail"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth/yahoo.rs
+#, fuzzy
+msgid "Yahoo didn't say which account signed in"
+msgstr "Yahoo gaf niet aan welk account zich heeft aangemeld"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth.rs
+#, fuzzy
+msgid "Yahoo sign-in is for mail only, not Microsoft Graph"
+msgstr "Aanmelden met Yahoo is alleen voor e-mail, niet voor Microsoft Graph"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth/yahoo.rs
+#, fuzzy
+msgid "Yahoo sign-in isn't available in this build: use an app password"
+msgstr "Aanmelden met Yahoo is in deze versie niet beschikbaar: gebruik een app-wachtwoord"
 
 #. interface
 #: crates/ui-egui/src/ribbon.rs
@@ -25487,6 +25613,12 @@ msgstr "een Microsoft- of Exchange-account verzendt alleen vanaf andere adressen
 msgid "a Microsoft sign-in is only used with Microsoft's own mail servers: this account names another server"
 msgstr "een aanmelding bij Microsoft wordt alleen gebruikt met de eigen mailservers van Microsoft: dit account noemt een andere server"
 
+#. why a mail server couldn't be used
+#: crates/net/src/sync.rs
+#, fuzzy
+msgid "a Yahoo or AOL sign-in is only used with its own mail servers, over an encrypted connection"
+msgstr "een aanmelding met Yahoo of AOL wordt alleen gebruikt met de eigen mailservers, over een versleutelde verbinding"
+
 #. what a command says
 #: crates/engine/src/cmd/account.rs
 #, fuzzy
@@ -25787,6 +25919,12 @@ msgstr "de regels van een gedeeld postvak zijn van dat postvak: deze versie maak
 #, fuzzy
 msgid "a sign-in with your identity provider is never sent to Microsoft's or Google's mail servers"
 msgstr "een aanmelding bij uw identiteitsprovider wordt nooit naar de mailservers van Microsoft of Google verzonden"
+
+#. why a mail server couldn't be used
+#: crates/net/src/sync.rs
+#, fuzzy
+msgid "a sign-in with your identity provider is never sent to Yahoo's or AOL's mail servers"
+msgstr "een aanmelding met uw identiteitsprovider wordt nooit naar de mailservers van Yahoo of AOL gestuurd"
 
 #. why a mail server couldn't be used
 #: crates/net/src/sync.rs
@@ -27266,6 +27404,12 @@ msgstr "van elke"
 #, fuzzy
 msgid "on"
 msgstr "op"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth.rs
+#, fuzzy
+msgid "only a Microsoft sign-in can be used with Microsoft Graph"
+msgstr "alleen een aanmelding bij Microsoft kan met Microsoft Graph worden gebruikt"
 
 #. why a mail server couldn't be used
 #: crates/net/src/graph/mail/smtp_send.rs crates/net/src/oauth.rs
@@ -29392,6 +29536,12 @@ msgstr "deze Verzenden/ontvangen was voor een ander account, niet voor {name}"
 #, fuzzy
 msgid "this Send/Receive was for the server {name} named before"
 msgstr "deze Verzenden/ontvangen was voor de eerder genoemde server {name}"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth/yahoo.rs
+#, fuzzy
+msgid "this account doesn't sign in with Yahoo"
+msgstr "dit account meldt zich niet aan met Yahoo"
 
 #. why a mail server couldn't be used
 #: crates/net/src/oauth/custom.rs
@@ -32104,6 +32254,12 @@ msgid "{service} account"
 msgstr "{service}-account"
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "{service} didn't accept the password. {service} wants an app password: make one on its security page (the steps are below), then paste it here in place of your usual password."
+msgstr "{service} heeft het wachtwoord niet geaccepteerd. {service} vraagt een app-wachtwoord: maak er een aan op de beveiligingspagina (de stappen staan hieronder) en plak het hier in plaats van je gewone wachtwoord."
+
+#. interface
 #: crates/ui-egui/src/reading.rs
 #, fuzzy
 msgid "{size} · not encrypted"
@@ -32298,6 +32454,45 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Regels"
+
+#, fuzzy
+#~ msgid "a Yahoo sign-in is only used with Yahoo's and AOL's own mail servers, over an encrypted connection"
+#~ msgstr "een aanmelding met Yahoo wordt alleen gebruikt met de eigen mailservers van Yahoo en AOL, over een versleutelde verbinding"
+
+#~ msgid "1. Open AOL's account security page and sign in to the account you are adding."
+#~ msgstr "1. Open de pagina met accountbeveiliging van AOL en log in op het account dat je toevoegt."
+
+#, fuzzy
+#~ msgid "1. Open Yahoo's account security page and sign in to the account you are adding."
+#~ msgstr "1. Open de pagina met accountbeveiliging van Yahoo en log in op het account dat je toevoegt."
+
+#, fuzzy
+#~ msgid "2. Choose Generate app password (or Create app password), type a name such as MailCraft and create it."
+#~ msgstr "2. Kies App-wachtwoord genereren (of App-wachtwoord maken), typ een naam zoals MailCraft en maak het aan."
+
+#, fuzzy
+#~ msgid "2. Under External connections, choose Create app password, type a name such as MailCraft and press Generate password."
+#~ msgstr "2. Kies onder Externe verbindingen voor App-wachtwoord maken, typ een naam zoals MailCraft en druk op Wachtwoord genereren."
+
+#, fuzzy
+#~ msgid "3. Copy the password AOL shows, which it shows only once, and paste it here."
+#~ msgstr "3. Kopieer het wachtwoord dat AOL toont, maar één keer, en plak het hier."
+
+#, fuzzy
+#~ msgid "3. Copy the password Yahoo shows, which it shows only once, and paste it here."
+#~ msgstr "3. Kopieer het wachtwoord dat Yahoo toont, maar één keer, en plak het hier."
+
+#, fuzzy
+#~ msgid "If the option isn't there, AOL doesn't offer app passwords for that account."
+#~ msgstr "Als de optie er niet is, biedt AOL geen app-wachtwoorden voor dat account."
+
+#, fuzzy
+#~ msgid "If the option isn't there, Yahoo doesn't offer app passwords for that account."
+#~ msgstr "Als de optie er niet is, biedt Yahoo geen app-wachtwoorden voor dat account."
+
+#, fuzzy
+#~ msgid "Use a {service} app password, not your everyday account password."
+#~ msgstr "Gebruik een app-wachtwoord van {service}, niet het gewone wachtwoord van je account."
 
 #, fuzzy
 #~ msgid "Saving sends nothing itself. MailCraft then reads the servers on its own. Giving an account other servers can't be undone, and nor can anything done before it."

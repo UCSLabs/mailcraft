@@ -734,7 +734,10 @@ fn run(args: &[String]) -> Result<(), Failure> {
                     request.access_token = match std::env::var("MAILCRAFT_ACCESS_TOKEN") {
                         Ok(token) => token,
                         Err(_) => {
-                            if oauth.client_id.is_empty() {
+                            // (Yahoo's and AOL's client is always the build's or the environment's,
+                            // never one a mailbox file names: the build's secret goes with it.)
+                            let built_in_only = matches!(oauth.provider, mailcraft_model::OAuthProvider::Yahoo | mailcraft_model::OAuthProvider::Aol);
+                            if oauth.client_id.is_empty() || built_in_only {
                                 // Never give a Google sign-in the Microsoft app registration.
                                 let (variable, built_in) = match oauth.provider {
                                     mailcraft_model::OAuthProvider::Microsoft => {
@@ -742,6 +745,12 @@ fn run(args: &[String]) -> Result<(), Failure> {
                                     }
                                     mailcraft_model::OAuthProvider::Google => {
                                         ("MAILCRAFT_GOOGLE_CLIENT_ID", option_env!("MAILCRAFT_GOOGLE_CLIENT_ID").unwrap_or_default())
+                                    }
+                                    mailcraft_model::OAuthProvider::Yahoo => {
+                                        ("MAILCRAFT_YAHOO_CLIENT_ID", option_env!("MAILCRAFT_YAHOO_CLIENT_ID").unwrap_or_default())
+                                    }
+                                    mailcraft_model::OAuthProvider::Aol => {
+                                        ("MAILCRAFT_AOL_CLIENT_ID", option_env!("MAILCRAFT_AOL_CLIENT_ID").unwrap_or_default())
                                     }
                                     // (Its client id is the account's own setting: there is no other.)
                                     mailcraft_model::OAuthProvider::Custom => ("", ""),
@@ -767,6 +776,15 @@ fn run(args: &[String]) -> Result<(), Failure> {
                                 mailcraft_model::OAuthProvider::Custom => {
                                     let secret = client_secret(&oauth, std::env::var("MAILCRAFT_CLIENT_SECRET").ok())?;
                                     mailcraft_net::oauth::sign_in_custom(&oauth, &secret, &request.account.email, &open, &cancel)
+                                }
+                                mailcraft_model::OAuthProvider::Yahoo | mailcraft_model::OAuthProvider::Aol => {
+                                    let (variable, default) = if oauth.provider == mailcraft_model::OAuthProvider::Aol {
+                                        ("MAILCRAFT_AOL_CLIENT_SECRET", option_env!("MAILCRAFT_AOL_CLIENT_SECRET").unwrap_or_default())
+                                    } else {
+                                        ("MAILCRAFT_YAHOO_CLIENT_SECRET", option_env!("MAILCRAFT_YAHOO_CLIENT_SECRET").unwrap_or_default())
+                                    };
+                                    let secret = std::env::var(variable).unwrap_or_else(|_| default.to_string());
+                                    mailcraft_net::oauth::sign_in_yahoo(&oauth, &secret, &request.account.email, &open, &cancel)
                                 }
                                 mailcraft_model::OAuthProvider::Google => {
                                     let default = option_env!("MAILCRAFT_GOOGLE_CLIENT_SECRET").unwrap_or_default();

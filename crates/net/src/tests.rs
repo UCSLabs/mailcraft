@@ -615,6 +615,16 @@ fn oauth_destinations_cannot_cross_providers_or_protocols() {
         (OAuthProvider::Microsoft, "imap.gmail.com", "smtp.gmail.com"),
         (OAuthProvider::Microsoft, "mail.example.org", "relay.example.org"),
         (OAuthProvider::Microsoft, "office365.com.attacker.example", "evil-outlook.com"),
+        (OAuthProvider::Microsoft, "imap.mail.yahoo.com", "smtp.mail.yahoo.com"),
+        (OAuthProvider::Google, "imap.aol.com", "smtp.aol.com"),
+        (OAuthProvider::Yahoo, "imap.gmail.com", "smtp.gmail.com"),
+        (OAuthProvider::Yahoo, "mail.example.org", "relay.example.org"),
+        (OAuthProvider::Yahoo, "imap.mail.yahoo.com.attacker.example", "smtp.aol.com.attacker.example"),
+        // Yahoo's own servers, but in the clear.
+        (OAuthProvider::Yahoo, "imap.mail.yahoo.com", "smtp.mail.yahoo.com"),
+        // Each namespace's token goes to its own servers alone.
+        (OAuthProvider::Yahoo, "imap.aol.com", "smtp.aol.com"),
+        (OAuthProvider::Aol, "imap.mail.yahoo.com", "smtp.mail.yahoo.com"),
     ] {
         let mut account = oauth_account(None, None);
         account.oauth.as_mut().unwrap().provider = provider;
@@ -625,6 +635,7 @@ fn oauth_destinations_cannot_cross_providers_or_protocols() {
         let expected = match provider {
             OAuthProvider::Google => "Google OAuth access tokens may only be sent",
             OAuthProvider::Microsoft => "a Microsoft sign-in is only used",
+            OAuthProvider::Yahoo | OAuthProvider::Aol => "a Yahoo or AOL sign-in is only used",
             OAuthProvider::Custom => "a sign-in with your identity provider",
         };
         for error in [test_account(&account, TOKEN).unwrap_err(), send(&account, TOKEN, &hello()).unwrap_err()] {

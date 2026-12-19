@@ -7,7 +7,14 @@ use mailcraft_model::{Account, OAuth, OAuthProvider};
 use super::credentials::*;
 
 fn ids() -> ClientIds<'static> {
-    ClientIds { microsoft_chosen: "", microsoft_built_in: "built-in-ms", google_chosen: "my-google", google_built_in: "built-in-g" }
+    ClientIds {
+        microsoft_chosen: "",
+        microsoft_built_in: "built-in-ms",
+        google_chosen: "my-google",
+        google_built_in: "built-in-g",
+        yahoo_built_in: "built-in-y",
+        aol_built_in: "built-in-a",
+    }
 }
 
 #[test]
@@ -17,6 +24,17 @@ fn the_application_id_is_the_accounts_then_the_owners_then_the_builds() {
     assert_eq!(effective_oauth(ms.clone(), &ClientIds { microsoft_chosen: "mine", ..ids() }).client_id, "mine");
     assert_eq!(effective_oauth(OAuth { client_id: "its-own".into(), ..ms }, &ids()).client_id, "its-own");
     assert_eq!(effective_oauth(OAuth { provider: OAuthProvider::Google, ..Default::default() }, &ids()).client_id, "my-google");
+    // Yahoo's is the build's alone (#1101); never Microsoft's or Google's.
+    assert_eq!(effective_oauth(OAuth { provider: OAuthProvider::Yahoo, ..Default::default() }, &ids()).client_id, "built-in-y");
+    assert_eq!(effective_oauth(OAuth { provider: OAuthProvider::Aol, ..Default::default() }, &ids()).client_id, "built-in-a");
+    let none = ClientIds { yahoo_built_in: "", ..ids() };
+    assert_eq!(effective_oauth(OAuth { provider: OAuthProvider::Yahoo, ..Default::default() }, &none).client_id, "");
+    // An account's own client id (a mailbox file's) is never sent with the build's secret.
+    for (provider, built_in) in [(OAuthProvider::Yahoo, "built-in-y"), (OAuthProvider::Aol, "built-in-a")] {
+        let own = OAuth { provider, client_id: "a-files-own".into(), ..Default::default() };
+        assert_eq!(effective_oauth(own.clone(), &ids()).client_id, built_in);
+        assert_eq!(effective_oauth(own, &none).client_id, if provider == OAuthProvider::Aol { "built-in-a" } else { "" });
+    }
 }
 
 #[test]
@@ -35,6 +53,10 @@ fn somebody_elses_sign_in_is_told_apart_and_a_nameless_one_is_the_accounts() {
     };
     assert!(signed_in_as_other(&g, &tokens("you@example.org")));
     assert!(!signed_in_as_other(&g, &tokens("me@example.org")));
+    // So does a Yahoo one (#1101).
+    let y = Account { oauth: Some(OAuth { provider: OAuthProvider::Yahoo, ..Default::default() }), ..g };
+    assert!(signed_in_as_other(&y, &tokens("you@example.org")));
+    assert!(!signed_in_as_other(&y, &tokens("me@example.org")));
 }
 
 #[test]

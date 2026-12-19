@@ -63,7 +63,9 @@ pub fn plan_graph_mail(s: &Session, account: Id, quiet: bool, refresh: String) -
     if owner.goa.is_some() {
         return Err(Refusal::NoSignIn);
     }
-    let oauth = owner.oauth.clone().ok_or(Refusal::NoSignIn)?;
+    // (Only Microsoft's sign-in has a token Graph takes: another provider's, which a mailbox file
+    // can name for such an account, is never asked for one, #1101 review.)
+    let oauth = owner.oauth.clone().filter(|o| o.provider == mailcraft_model::OAuthProvider::Microsoft).ok_or(Refusal::NoSignIn)?;
     if refresh.is_empty() {
         let address = owner.email.clone();
         return Ok(if quiet { MailStart::Quiet { address } } else { MailStart::SignIn { oauth: Box::new(oauth), address } });

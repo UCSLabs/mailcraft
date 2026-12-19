@@ -21,6 +21,12 @@
 //!    sign that one out too. Nothing remembered is read for a mailbox whose servers nobody has
 //!    confirmed (a file's account may name the owner's entry, AU3-03).
 //! 5. Nothing here logs, stores or shows a token; the window keeps only the answer channels.
+//!
+//! A Yahoo or AOL account's refresh token is given back the same way (#1101): taken from memory
+//! before the window forgets it, else from the credential store just before its entries are
+//! deleted, and a sign-in under way is listened to still, what it brings given back. Only for an
+//! account whose servers are its provider's, that no account still in the mailbox signs in as.
+//! Best effort: Yahoo's answer isn't waited for.
 
 use std::sync::mpsc::{Receiver, TryRecvError};
 
@@ -110,7 +116,16 @@ impl MailApp {
     /// Reconnect) answered after the account was removed: what it brought is revoked, as a
     /// called-off sign-in's is, unless an account in the mailbox signs in as the Google user it
     /// names (the account's `address` when it names none, #2427).
+    ///
+    /// A Yahoo or AOL one's refresh token is given back the same way (#1101).
     pub(crate) fn revoke_called_off_sign_in(&mut self, oauth: Option<mailcraft_model::OAuth>, address: &str, tokens: &Tokens) {
+        if let Some(oauth) = oauth.as_ref().filter(|o| matches!(o.provider, OAuthProvider::Yahoo | OAuthProvider::Aol)) {
+            let removed = Account { email: address.to_string(), username: address.to_string(), oauth: Some(oauth.clone()), ..Account::default() };
+            if self.yahoo_revocable(&signer(&removed, &tokens.email)) {
+                self.give_back_yahoo(oauth, tokens.refresh.clone());
+            }
+            return;
+        }
         let Some(oauth) = oauth.filter(|o| o.provider == OAuthProvider::Google) else { return };
         let removed = Account { email: address.to_string(), username: address.to_string(), oauth: Some(oauth), ..Account::default() };
         let signer = signer(&removed, &tokens.email);
@@ -155,15 +170,90 @@ impl MailApp {
     fn answered_sign_ins(&mut self) -> Vec<Tokens> {
         let mut brought = Vec::new();
         let mut waiting = Vec::new();
+        let mut yahoo = Vec::new();
         for called_off in std::mem::take(&mut self.revoking_sign_ins) {
+            let provider = called_off.account.oauth.as_ref().map(|o| o.provider);
             match called_off.rx.try_recv() {
+                // (A Yahoo or AOL one is given back to its provider, #1101.)
+                Ok(Ok(tokens)) if matches!(provider, Some(OAuthProvider::Yahoo | OAuthProvider::Aol)) => {
+                    if self.yahoo_revocable(&signer(&called_off.account, &tokens.email)) {
+                        yahoo.push((called_off.account, tokens.refresh));
+                    }
+                }
                 Ok(Ok(tokens)) if self.google_revocable(&signer(&called_off.account, &tokens.email)) => brought.push(tokens),
                 Ok(_) | Err(TryRecvError::Disconnected) => {}
                 Err(TryRecvError::Empty) => waiting.push(called_off),
             }
         }
         self.revoking_sign_ins = waiting;
+        for (account, refresh) in yahoo {
+            if let Some(oauth) = account.oauth.as_ref() {
+                self.give_back_yahoo(oauth, refresh);
+            }
+        }
         brought
+    }
+
+    /// Whether a Yahoo or AOL sign-in of `a`, an account no longer in the mailbox, may be given
+    /// back (#1101): its own (not a shared mailbox's or an archive's), for its provider's servers,
+    /// and no account in the mailbox signs in as the same address with the same provider (giving
+    /// it back could sign that one out).
+    pub(crate) fn yahoo_revocable(&self, a: &Account) -> bool {
+        let Some(provider) = a.oauth.as_ref().map(|o| o.provider).filter(|p| matches!(p, OAuthProvider::Yahoo | OAuthProvider::Aol)) else {
+            return false;
+        };
+        a.shared_of.is_none()
+            && a.archive_of.is_none()
+            && a.sign_in_fits_servers()
+            && !self
+                .session
+                .mailbox
+                .accounts
+                .iter()
+                .any(|b| b.oauth.as_ref().is_some_and(|o| o.provider == provider) && b.email.trim().eq_ignore_ascii_case(a.email.trim()))
+    }
+
+    /// A Yahoo or AOL sign-in under way for `a`, an account being removed, is listened to still
+    /// (its receiver swapped for a dead one before it is called off), and what it brings is given
+    /// back ([`Self::poll_revoking`]), never adopted.
+    pub(crate) fn listen_to_called_off_yahoo(&mut self, a: &Account) {
+        if !self.yahoo_revocable(a) {
+            return;
+        }
+        if let Some(pending) = self.signing_in.as_mut().filter(|p| p.account == a.id) {
+            let (_, dead) = std::sync::mpsc::channel();
+            let rx = std::mem::replace(&mut pending.rx, dead);
+            self.revoking_sign_ins.push(CalledOff { rx, account: a.clone() });
+        }
+    }
+
+    /// The Yahoo or AOL refresh token `a`'s entry in the credential store holds (not for a
+    /// mailbox whose servers are unconfirmed); empty when there is none or it can't be read.
+    pub(crate) fn yahoo_grant_stored(&mut self, a: &Account) -> String {
+        if self.unconfirmed {
+            return String::new();
+        }
+        let Some(store) = self.services.secrets.clone() else { return String::new() };
+        // lean: read on the UI thread, as `forget_account_secrets` deletes there right after (as
+        // Google's is). Upgrade: do both on the background secret read's thread.
+        let stored = store.get(&Self::secret_key("refresh", a)).unwrap_or_default();
+        if let Some(trouble) = store.take_trouble() {
+            self.note_secret_trouble(trouble);
+        }
+        stored
+    }
+
+    /// Hand a Yahoo or AOL refresh token to the host to give back, with the build's client for
+    /// its namespace (never one a mailbox file names). Nothing without a token.
+    pub(crate) fn give_back_yahoo(&mut self, oauth: &mailcraft_model::OAuth, refresh: String) {
+        if refresh.is_empty() {
+            return;
+        }
+        let oauth = self.effective_oauth(oauth.clone());
+        let secret = self.yahoo_registration(oauth.provider).1.to_string();
+        if let Some(revoke) = self.services.revoke_sign_in.as_ref() {
+            revoke(oauth, secret, refresh);
+        }
     }
 
     /// Read what the revocations have answered, and revoke what a called-off sign-in brought

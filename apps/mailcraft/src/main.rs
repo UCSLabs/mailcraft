@@ -653,6 +653,24 @@ fn google_client_secret() -> String {
     if secret.len() <= 512 && secret.bytes().all(|b| b.is_ascii_graphic()) { secret } else { String::new() }
 }
 
+/// The build's Yahoo registration (#1101): `MAILCRAFT_YAHOO_CLIENT_ID` and
+/// `MAILCRAFT_YAHOO_CLIENT_SECRET` when the app starts, else the ones the build was given; AOL's
+/// (`aol`), a registration of its own, likewise from `MAILCRAFT_AOL_CLIENT_ID` and `…_SECRET`.
+/// Empty (and those accounts on app passwords only) when either is missing or unusable.
+fn yahoo_registration(aol: bool) -> (String, String) {
+    let built_in = if aol {
+        (option_env!("MAILCRAFT_AOL_CLIENT_ID").unwrap_or_default(), option_env!("MAILCRAFT_AOL_CLIENT_SECRET").unwrap_or_default())
+    } else {
+        (option_env!("MAILCRAFT_YAHOO_CLIENT_ID").unwrap_or_default(), option_env!("MAILCRAFT_YAHOO_CLIENT_SECRET").unwrap_or_default())
+    };
+    let (id_variable, secret_variable) =
+        if aol { ("MAILCRAFT_AOL_CLIENT_ID", "MAILCRAFT_AOL_CLIENT_SECRET") } else { ("MAILCRAFT_YAHOO_CLIENT_ID", "MAILCRAFT_YAHOO_CLIENT_SECRET") };
+    let id = std::env::var(id_variable).unwrap_or_else(|_| built_in.0.into()).trim().to_string();
+    let secret = std::env::var(secret_variable).unwrap_or_else(|_| built_in.1.into());
+    let usable = |value: &str, most: usize| !value.is_empty() && value.len() <= most && value.bytes().all(|b| b.is_ascii_graphic());
+    if usable(&id, 200) && usable(&secret, 512) { (id, secret) } else { (String::new(), String::new()) }
+}
+
 /// Open one of the provider's pages in the system's browser: whether a browser could be started.
 /// (Made here, rather than through the window's own links, so that a browser that can't be
 /// started is known of, instead of leaving the owner looking at a page that waits.) On Linux and
@@ -862,6 +880,14 @@ fn sign_in_with(request: SignInRequest, open_page: &dyn Fn(&str) -> bool) -> Res
         }
     };
     let unopened = |said: String| if no_browser.load(Ordering::Relaxed) { NO_BROWSER.to_string() } else { said };
+    // Microsoft Graph takes Microsoft's sign-in alone: another provider's token is never asked
+    // for it, nor kept as Graph's (a mailbox file can name any provider, #1101 review).
+    if request.graph
+        && let Err(refused) = mailcraft_net::oauth::graph_sign_in(&request.oauth)
+    {
+        log::info!("sign-in: Microsoft Graph was asked of another provider's sign-in; refused");
+        return Err(in_window_language(&refused));
+    }
     // "Show Outlook's Favorites": the owner asked, so the page comes up, for what Microsoft Graph
     // was asked for before and the two permissions that reading the Favorites takes. A no that
     // is not the owner's to change is said in the words the window knows it by; nothing is
@@ -892,6 +918,8 @@ fn sign_in_with(request: SignInRequest, open_page: &dyn Fn(&str) -> bool) -> Res
                 &open,
                 &request.cancel,
             )
+        } else if matches!(request.oauth.provider, mailcraft_model::OAuthProvider::Yahoo | mailcraft_model::OAuthProvider::Aol) {
+            mailcraft_net::oauth::sign_in_yahoo_explained(&request.oauth, &request.client_secret, &request.email, &open, &request.cancel)
         } else if request.oauth.provider == mailcraft_model::OAuthProvider::Custom {
             mailcraft_net::oauth::sign_in_custom_explained(&request.oauth, &request.client_secret, &request.email, &open, &request.cancel)
         } else {
@@ -928,6 +956,8 @@ fn sign_in_with(request: SignInRequest, open_page: &dyn Fn(&str) -> bool) -> Res
         log::info!("sign-in: renewing with the refresh token");
         let refreshed = if request.oauth.provider == mailcraft_model::OAuthProvider::Google {
             mailcraft_net::oauth::refresh_google_at(&Endpoints::of(&request.oauth), &request.oauth, &request.client_secret, &request.refresh)
+        } else if matches!(request.oauth.provider, mailcraft_model::OAuthProvider::Yahoo | mailcraft_model::OAuthProvider::Aol) {
+            mailcraft_net::oauth::refresh_yahoo(&request.oauth, &request.client_secret, &request.refresh)
         } else if request.oauth.provider == mailcraft_model::OAuthProvider::Custom {
             mailcraft_net::oauth::refresh_custom(&request.oauth, &request.client_secret, &request.refresh)
         } else {
@@ -1315,6 +1345,7 @@ fn services(
             None
         }
     };
+    let (yahoo, aol) = (yahoo_registration(false), yahoo_registration(true));
     Services {
         platform_calls,
 
@@ -1503,7 +1534,12 @@ fn services(
         })),
         revoke_sign_in: Some(Box::new(|oauth: mailcraft_model::OAuth, secret: String, refresh: String| {
             let started = std::thread::Builder::new().name("give back a sign-in".into()).spawn(move || {
-                if mailcraft_net::oauth::revoke_custom(&oauth, &secret, &refresh).is_err() {
+                let given_back = if matches!(oauth.provider, mailcraft_model::OAuthProvider::Yahoo | mailcraft_model::OAuthProvider::Aol) {
+                    mailcraft_net::oauth::revoke_yahoo(&oauth, &secret, &refresh)
+                } else {
+                    mailcraft_net::oauth::revoke_custom(&oauth, &secret, &refresh)
+                };
+                if given_back.is_err() {
                     log::info!("the identity provider couldn't be told to forget a removed account's sign-in");
                 }
             });
@@ -1663,6 +1699,10 @@ fn services(
         microsoft_client_id: microsoft_client_id(),
         google_client_id: google_client_id(),
         google_client_secret: google_client_secret(),
+        yahoo_client_id: yahoo.0,
+        yahoo_client_secret: yahoo.1,
+        aol_client_id: aol.0,
+        aol_client_secret: aol.1,
         // ponytail: false once Google has verified the app (#232).
         google_testers_only: true,
         // Whether a new version is out: GitHub is asked about this build's repository and told

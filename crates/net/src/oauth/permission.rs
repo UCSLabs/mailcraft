@@ -64,8 +64,8 @@ fn permission_within(
     patience: Duration,
     via: &RedirectStrategy,
 ) -> Result<Tokens, FavoritesRefusal> {
-    if oauth.provider == OAuthProvider::Google {
-        return Err(FavoritesRefusal::Other(NetError::Config("Google sign-in has no such permissions".into())));
+    if matches!(oauth.provider, OAuthProvider::Google | OAuthProvider::Yahoo | OAuthProvider::Aol) {
+        return Err(FavoritesRefusal::Other(NetError::Config(format!("{} sign-in has no such permissions", oauth.provider.label()).into())));
     }
     attempt_via(endpoints, "", oauth, login_hint, open, cancel, patience, via).map_err(|refused| match (refused.policy, refused.about) {
         (Policy::Approval, _) => FavoritesRefusal::Approval,
@@ -118,8 +118,8 @@ pub fn sign_in_ending_via(
     cancel: &AtomicBool,
     via: &RedirectStrategy,
 ) -> Result<Tokens, Ending> {
-    if oauth.provider == OAuthProvider::Google {
-        return Err(Ending::Other(NetError::Config("Google sign-in comes back through a loopback port only".into())));
+    if matches!(oauth.provider, OAuthProvider::Google | OAuthProvider::Yahoo | OAuthProvider::Aol) {
+        return Err(Ending::Other(NetError::Config(format!("{} sign-in comes back through a loopback port only", oauth.provider.label()).into())));
     }
     sign_in_refused_via(endpoints, oauth, login_hint, open, cancel, SIGN_IN_TIMEOUT, via).map_err(Ending::from)
 }

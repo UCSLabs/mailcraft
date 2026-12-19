@@ -377,6 +377,7 @@ impl AccountSetup {
     pub(super) fn sign_in_ended_page(&mut self, app: &mut MailApp, ui: &mut Ui, pass: &Pass) -> Option<Action> {
         let t = pass.t;
         let google = self.oauth.as_ref().is_some_and(|o| o.provider == OAuthProvider::Google);
+        let yahoo = self.oauth.as_ref().is_some_and(|o| matches!(o.provider, OAuthProvider::Yahoo | OAuthProvider::Aol));
         let microsoft = self.microsoft();
         let (title, text) = if google {
             match self.ended {
@@ -454,7 +455,8 @@ impl AccountSetup {
             let retry = button(ui, tl!("Try again"), true, true);
             app.hit.add("signInTryAgain", self.existing, retry.rect);
             again = retry.clicked();
-            if google {
+            // (Yahoo's page, like Google's, has an app password as the other way in, #1101.)
+            if google || yahoo {
                 manual =
                     button(ui, if self.edit.is_some() { tl!("Back to account settings") } else { tl!("Use an app password") }, false, true).clicked();
             } else {
@@ -469,7 +471,7 @@ impl AccountSetup {
         } else if step.is_some() {
             step
         } else if manual {
-            Some(if google { Action::GooglePassword } else { Action::Manual })
+            Some(if google || yahoo { Action::GooglePassword } else { Action::Manual })
         } else if mail_only {
             Some(Action::MailOnly)
         } else {

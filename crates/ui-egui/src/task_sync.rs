@@ -90,6 +90,8 @@ impl MailApp {
             microsoft_built_in: &self.services.microsoft_client_id,
             google_chosen: &self.ui.google_client_id,
             google_built_in: &self.services.google_client_id,
+            yahoo_built_in: &self.services.yahoo_client_id,
+            aol_built_in: &self.services.aol_client_id,
         };
         let graph = self.services.graph_tasks.as_ref().filter(|_| !offline);
         // What the job is handed, the delete marked as gone and the engine told are the host's.

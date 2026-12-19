@@ -185,8 +185,13 @@ fn an_own_identity_providers_sign_in_is_bound_to_the_provider_and_the_client() {
     assert_ne!(secret_key("refresh", &Account { incoming: server("imap.attacker.example"), ..account.clone() }), key);
     // Nor are the refresh token and the client secret ever one name.
     assert_ne!(secret_key(crate::secrets::OAUTH_CLIENT, &account), key);
-    // A Google account is named as ever.
-    let google = Account { oauth: Some(OAuth { provider: OAuthProvider::Google, ..OAuth::default() }), ..account.clone() };
+    // A Google account (on Google's servers) is named as ever.
+    let google = Account {
+        oauth: Some(OAuth { provider: OAuthProvider::Google, ..OAuth::default() }),
+        incoming: server("imap.gmail.com"),
+        outgoing: server("smtp.gmail.com"),
+        ..account.clone()
+    };
     assert!(!secret_key("refresh", &google).contains("oauth="));
 }
 
@@ -229,4 +234,45 @@ fn a_zimbra_password_is_named_alike_for_every_address_of_its_server() {
     assert_eq!(secret_key("password", &same), secret_key("password", &account));
     same.zimbra.as_mut().unwrap().url = "https://mail.example.org:8443".into();
     assert_ne!(secret_key("password", &same), secret_key("password", &account));
+}
+
+/// A mailbox file that pairs one provider's address and servers with another provider never
+/// finds the sign-in remembered for the real account, so it is never renewed or given back at the
+/// other provider (#1101 review). Yahoo's and AOL's are bound to their provider.
+#[test]
+fn a_sign_in_whose_servers_are_another_providers_finds_nothing_remembered() {
+    use mailcraft_model::{OAuth, OAuthProvider};
+    let server = |host: &str, port| Some(Server { host: host.to_string(), port, ..Default::default() });
+    let signs_in = |provider| Some(OAuth { provider, ..Default::default() });
+    let account = |provider, imap: &str, smtp: &str| Account {
+        email: "ada@example.org".to_string(),
+        incoming: server(imap, 993),
+        outgoing: server(smtp, 465),
+        oauth: signs_in(provider),
+        ..Default::default()
+    };
+    let google = account(OAuthProvider::Google, "imap.gmail.com", "smtp.gmail.com");
+    let yahoo = account(OAuthProvider::Yahoo, "imap.mail.yahoo.com", "smtp.mail.yahoo.com");
+    let aol = account(OAuthProvider::Aol, "imap.aol.com", "smtp.aol.com");
+    let microsoft = account(OAuthProvider::Microsoft, "outlook.office365.com", "smtp.office365.com");
+    // The real ones keep their names (Microsoft's and Google's as they always were).
+    assert!(!secret_key("refresh", &google).contains("oauth="));
+    assert!(!secret_key("refresh", &microsoft).contains("oauth="));
+    assert!(secret_key("refresh", &yahoo).ends_with("|oauth=yahoo"));
+    assert!(secret_key("refresh", &aol).ends_with("|oauth=aol"));
+    // Every provider paired with every other's servers is named apart from the real account.
+    for real in [&google, &yahoo, &aol, &microsoft] {
+        for provider in [OAuthProvider::Google, OAuthProvider::Yahoo, OAuthProvider::Aol, OAuthProvider::Microsoft] {
+            if Some(provider) == real.oauth.as_ref().map(|o| o.provider) {
+                continue;
+            }
+            let forged = Account { oauth: signs_in(provider), ..real.clone() };
+            assert!(!forged.sign_in_fits_servers(), "{provider:?} on {:?}", real.incoming);
+            assert_ne!(secret_key("refresh", &forged), secret_key("refresh", real), "{provider:?} on {:?}", real.incoming);
+        }
+    }
+    // An account kept in step through Graph, said to sign in with another provider.
+    let graph = Account { kind: AccountKind::Microsoft, email: "ada@example.org".to_string(), ..Default::default() };
+    let forged = Account { oauth: signs_in(OAuthProvider::Yahoo), ..graph.clone() };
+    assert_ne!(secret_key("refresh", &forged), secret_key("refresh", &graph));
 }

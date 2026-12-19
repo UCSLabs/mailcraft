@@ -50,3 +50,15 @@ fn a_plans_debug_text_never_holds_the_refresh_token() {
     let start = plan_graph_mail(&s, id, true, "fake-refresh-token-123".into()).unwrap();
     assert!(!format!("{start:?}").contains("fake-refresh-token-123"));
 }
+
+/// A mailbox file that says a Graph account signs in with another provider never has that
+/// provider's token asked for Graph, nor a refresh token renewed there (#1101 review).
+#[test]
+fn another_providers_sign_in_is_never_planned_for_graph() {
+    for provider in [OAuthProvider::Google, OAuthProvider::Yahoo, OAuthProvider::Aol, OAuthProvider::Custom] {
+        let (mut s, id) = session(AccountKind::Microsoft, true);
+        s.mailbox.accounts[0].oauth = Some(OAuth { provider, ..Default::default() });
+        assert_eq!(plan_graph_mail(&s, id, true, "refresh".into()).unwrap_err(), Refusal::NoSignIn, "{provider:?}");
+        assert_eq!(plan_graph_mail(&s, id, false, String::new()).unwrap_err(), Refusal::NoSignIn, "{provider:?}");
+    }
+}

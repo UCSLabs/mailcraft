@@ -376,8 +376,26 @@ msgstr "1. יש להעתיק את ההודעה שלהלן ולשלוח אותה 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
+msgid "1. Open Fastmail's Privacy & Security settings and sign in."
+msgstr "1. פתיחת ההגדרות Privacy & Security ב-Fastmail וכניסה."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "1. Open {service}'s account security page and sign in to the account you are adding."
+msgstr "1. פתיחת דף אבטחת החשבון של {service} וכניסה לחשבון שמתווסף."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
 msgid "1. Turn on 2-Step Verification for your Google account, if it isn't on yet: Google offers app passwords only then."
 msgstr "1. הפעלת אימות דו-שלבי בחשבון Google, אם עדיין אינו פעיל: רק אז Google מציעה סיסמאות לאפליקציות."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "1. Turn on two-factor authentication for your Apple Account, if it isn't on yet: app-specific passwords need it."
+msgstr "1. הפעלת אימות דו-גורמי בחשבון Apple Account, אם עדיין אינו פעיל: סיסמאות ייעודיות לאפליקציות דורשות אותו."
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
@@ -433,6 +451,24 @@ msgstr "שנתיים"
 msgid "2. Open Google's App passwords page, sign in to the account you are adding, type a name such as MailCraft and press Create."
 msgstr "2. פתיחת דף סיסמאות האפליקציות של Google, כניסה לחשבון שמתווסף, הקלדת שם כגון MailCraft ולחיצה על Create."
 
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "2. Open the Apple Account page, sign in, choose Sign-In and Security, then App-Specific Passwords."
+msgstr "2. פתיחת דף Apple Account, כניסה, בחירה ב-Sign-In and Security ולאחר מכן ב-App-Specific Passwords."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "2. Under Connected apps & API tokens, choose Manage app passwords and access, then New app password."
+msgstr "2. תחת Connected apps & API tokens, בחירה ב-Manage app passwords and access ולאחר מכן ב-New app password."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "2. Under External connections, choose Create app password (or Generate app password), type a name such as MailCraft and create it."
+msgstr "2. תחת External connections, בחירה ב-Create app password, הקלדת שם כגון MailCraft ולחיצה על Generate password."
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
 #, fuzzy
@@ -466,8 +502,26 @@ msgstr "3 חודשים"
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
+msgid "3. Choose Generate an app-specific password, type a name such as MailCraft, then copy the password and paste it here."
+msgstr "3. בחירה ב-Generate an app-specific password, הקלדת שם כגון MailCraft, העתקת הסיסמה והדבקתה כאן."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
 msgid "3. Copy the 16-letter password Google shows, which it shows only once, and paste it here."
 msgstr "3. העתקת הסיסמה בת 16 האותיות ש-Google מציגה (היא מוצגת פעם אחת בלבד) והדבקתה כאן."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "3. Copy the password {service} shows, which it shows only once, and paste it here."
+msgstr "3. העתקת הסיסמה ש-{service} מציגה (היא מוצגת פעם אחת בלבד) והדבקתה כאן."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "3. Pick a name such as MailCraft, keep access to Mail, Contacts & Calendars, press Generate password, then copy it and paste it here."
+msgstr "3. בחירת שם כגון MailCraft, השארת הגישה לדואר, לאנשי קשר וליומנים, לחיצה על Generate password, העתקת הסיסמה והדבקתה כאן."
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
@@ -996,6 +1050,12 @@ msgstr "חשבונות במחשב זה"
 #, fuzzy
 msgid "AM"
 msgstr "לפנה״צ"
+
+#. name
+#: crates/model/src/mailbox.rs
+#, fuzzy
+msgid "AOL"
+msgstr "AOL"
 
 #. android, interface, ribbon location
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/ui-egui/src/dialogs.rs crates/ui-egui/src/lib.rs
@@ -4004,6 +4064,12 @@ msgid "Choose Signature File"
 msgstr "בחירת קובץ חתימה"
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Choose Yahoo sign-in, or select Use an app password instead."
+msgstr "בחרו התחברות דרך Yahoo, או בחרו להשתמש בסיסמת אפליקציה במקום."
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Choose a category"
@@ -6883,6 +6949,12 @@ msgstr "נכשל"
 msgid "Failed check."
 msgstr "הבדיקה נכשלה."
 
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Fastmail's Basic plan has no app passwords."
+msgstr "בתוכנית Basic של Fastmail אין סיסמאות לאפליקציות."
+
 #. interface, ribbon
 #: crates/ui-egui/src/forms.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -8586,6 +8658,12 @@ msgstr "אם בדף ההוא נאמר שהחשבון אינו של מנהל מע
 #, fuzzy
 msgid "If that page says you need admin approval"
 msgstr "אם בדף ההוא מופיעה הודעה שנדרש אישור מנהל מערכת"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "If the option isn't there, {service} doesn't offer app passwords for that account."
+msgstr "אם האפשרות לא מופיעה, {service} אינה מציעה סיסמאות לאפליקציות עבור החשבון הזה."
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -10872,6 +10950,18 @@ msgstr "MailCraft {version} לא הותקן: גרסה זו עדיין מותקנ
 #, fuzzy
 msgid "MailCraft's Google Desktop registration is not yet configured for this build."
 msgstr "רישום ה־Google Desktop של MailCraft עדיין אינו מוגדר בגרסה זו."
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth/yahoo.rs
+#, fuzzy
+msgid "MailCraft's Yahoo client id is invalid"
+msgstr "מזהה הלקוח של MailCraft ב-Yahoo אינו תקין"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth/yahoo.rs
+#, fuzzy
+msgid "MailCraft's Yahoo client secret is invalid"
+msgstr "סוד הלקוח של MailCraft ב-Yahoo אינו תקין"
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
@@ -14358,6 +14448,12 @@ msgstr "פתיחת הודעה זו באמצעות המפתחות"
 #, fuzzy
 msgid "Open {name}? {why}"
 msgstr "לפתוח את {name}? {why}"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Open {service}'s app password page"
+msgstr "פתיחת דף סיסמאות האפליקציות של {service}"
 
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs
@@ -18816,6 +18912,12 @@ msgid "Sign in securely with Google in your browser. Your Google password is nev
 msgstr "התחברות מאובטחת באמצעות Google בדפדפן. סיסמת Google לעולם אינה מוזנת ב־MailCraft."
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Sign in securely with Yahoo in your browser. Your Yahoo password is never entered in MailCraft."
+msgstr "התחברו בבטחה דרך Yahoo בדפדפן. סיסמת ה-Yahoo שלכם לעולם אינה מוקלדת ב-MailCraft."
+
+#. interface
 #: crates/ui-egui/src/account_setup/help.rs
 #, fuzzy
 msgid "Sign in there as {address}. This window carries on by itself once you have."
@@ -18874,6 +18976,12 @@ msgstr "תחילה יש להתחבר באמצעות שליחה/קבלה, ולא�
 #, fuzzy
 msgid "Sign in with Send/Receive to see when other people are busy."
 msgstr "יש להתחבר באמצעות ״שליחה/קבלה״ כדי לראות מתי אנשים אחרים עסוקים."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Sign in with Yahoo"
+msgstr "התחברות עם Yahoo"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -25496,7 +25604,7 @@ msgid "YYYY-MM-DD"
 msgstr "YYYY-MM-DD"
 
 #. name
-#: crates/ui-egui/src/account_setup.rs
+#: crates/model/src/mailbox.rs crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Yahoo"
 msgstr "Yahoo"
@@ -25506,6 +25614,24 @@ msgstr "Yahoo"
 #, fuzzy
 msgid "Yahoo Mail"
 msgstr "Yahoo Mail"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth/yahoo.rs
+#, fuzzy
+msgid "Yahoo didn't say which account signed in"
+msgstr "Yahoo לא ציינה איזה חשבון התחבר"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth.rs
+#, fuzzy
+msgid "Yahoo sign-in is for mail only, not Microsoft Graph"
+msgstr "ההתחברות דרך Yahoo מיועדת לדואר בלבד, לא ל-Microsoft Graph"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth/yahoo.rs
+#, fuzzy
+msgid "Yahoo sign-in isn't available in this build: use an app password"
+msgstr "התחברות דרך Yahoo אינה זמינה בגרסה זו: השתמשו בסיסמת אפליקציה"
 
 #. interface
 #: crates/ui-egui/src/ribbon.rs
@@ -26143,6 +26269,12 @@ msgstr "חשבון Microsoft או Exchange שולח מכתובות אחרות ר
 msgid "a Microsoft sign-in is only used with Microsoft's own mail servers: this account names another server"
 msgstr "כניסה באמצעות Microsoft משמשת רק עם שרתי הדואר של Microsoft עצמה: חשבון זה מציין שרת אחר"
 
+#. why a mail server couldn't be used
+#: crates/net/src/sync.rs
+#, fuzzy
+msgid "a Yahoo or AOL sign-in is only used with its own mail servers, over an encrypted connection"
+msgstr "התחברות דרך Yahoo או AOL משמשת רק עם שרתי הדואר שלה עצמה, בחיבור מוצפן"
+
 #. what a command says
 #: crates/engine/src/cmd/account.rs
 #, fuzzy
@@ -26443,6 +26575,12 @@ msgstr "כללי תיבת דואר משותפת שייכים לתיבה עצמה
 #, fuzzy
 msgid "a sign-in with your identity provider is never sent to Microsoft's or Google's mail servers"
 msgstr "כניסה באמצעות ספק הזהויות לעולם אינה נשלחת לשרתי הדואר של Microsoft או של Google"
+
+#. why a mail server couldn't be used
+#: crates/net/src/sync.rs
+#, fuzzy
+msgid "a sign-in with your identity provider is never sent to Yahoo's or AOL's mail servers"
+msgstr "התחברות דרך ספק הזהות שלכם לעולם אינה נשלחת לשרתי הדואר של Yahoo או AOL"
 
 #. why a mail server couldn't be used
 #: crates/net/src/sync.rs
@@ -27924,6 +28062,12 @@ msgstr "בכל"
 #, fuzzy
 msgid "on"
 msgstr "בתאריך"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth.rs
+#, fuzzy
+msgid "only a Microsoft sign-in can be used with Microsoft Graph"
+msgstr "רק התחברות דרך Microsoft יכולה לשמש עם Microsoft Graph"
 
 #. why a mail server couldn't be used
 #: crates/net/src/graph/mail/smtp_send.rs crates/net/src/oauth.rs
@@ -30058,6 +30202,12 @@ msgstr "פעולת ״שליחה/קבלה״ זו הייתה עבור חשבון �
 #, fuzzy
 msgid "this Send/Receive was for the server {name} named before"
 msgstr "פעולת ״שליחה/קבלה״ זו הייתה עבור השרת {name} שצוין קודם לכן"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth/yahoo.rs
+#, fuzzy
+msgid "this account doesn't sign in with Yahoo"
+msgstr "חשבון זה אינו מתחבר דרך Yahoo"
 
 #. why a mail server couldn't be used
 #: crates/net/src/oauth/custom.rs
@@ -32774,6 +32924,12 @@ msgid "{service} account"
 msgstr "חשבון {service}"
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "{service} didn't accept the password. {service} wants an app password: make one on its security page (the steps are below), then paste it here in place of your usual password."
+msgstr "{service} לא קיבלה את הסיסמה. {service} דורשת סיסמת אפליקציה: יש ליצור אחת בדף האבטחה שלה (השלבים מופיעים למטה) ולהדביק אותה כאן במקום הסיסמה הרגילה."
+
+#. interface
 #: crates/ui-egui/src/reading.rs
 #, fuzzy
 msgid "{size} · not encrypted"
@@ -32968,6 +33124,45 @@ msgstr "−בינארי"
 #, fuzzy
 msgid "−Lines"
 msgstr "−שורות"
+
+#, fuzzy
+#~ msgid "a Yahoo sign-in is only used with Yahoo's and AOL's own mail servers, over an encrypted connection"
+#~ msgstr "התחברות דרך Yahoo משמשת רק עם שרתי הדואר של Yahoo ו-AOL עצמם, בחיבור מוצפן"
+
+#~ msgid "1. Open AOL's account security page and sign in to the account you are adding."
+#~ msgstr "1. פתיחת דף אבטחת החשבון של AOL וכניסה לחשבון שמתווסף."
+
+#, fuzzy
+#~ msgid "1. Open Yahoo's account security page and sign in to the account you are adding."
+#~ msgstr "1. פתיחת דף אבטחת החשבון של Yahoo וכניסה לחשבון שמתווסף."
+
+#, fuzzy
+#~ msgid "2. Choose Generate app password (or Create app password), type a name such as MailCraft and create it."
+#~ msgstr "2. בחירה ב-Generate app password (או Create app password), הקלדת שם כגון MailCraft ויצירת הסיסמה."
+
+#, fuzzy
+#~ msgid "2. Under External connections, choose Create app password, type a name such as MailCraft and press Generate password."
+#~ msgstr "2. תחת External connections, בחירה ב-Create app password, הקלדת שם כגון MailCraft ולחיצה על Generate password."
+
+#, fuzzy
+#~ msgid "3. Copy the password AOL shows, which it shows only once, and paste it here."
+#~ msgstr "3. העתקת הסיסמה ש-AOL מציגה (היא מוצגת פעם אחת בלבד) והדבקתה כאן."
+
+#, fuzzy
+#~ msgid "3. Copy the password Yahoo shows, which it shows only once, and paste it here."
+#~ msgstr "3. העתקת הסיסמה ש-Yahoo מציגה (היא מוצגת פעם אחת בלבד) והדבקתה כאן."
+
+#, fuzzy
+#~ msgid "If the option isn't there, AOL doesn't offer app passwords for that account."
+#~ msgstr "אם האפשרות לא מופיעה, AOL אינה מציעה סיסמאות לאפליקציות עבור החשבון הזה."
+
+#, fuzzy
+#~ msgid "If the option isn't there, Yahoo doesn't offer app passwords for that account."
+#~ msgstr "אם האפשרות לא מופיעה, Yahoo אינה מציעה סיסמאות לאפליקציות עבור החשבון הזה."
+
+#, fuzzy
+#~ msgid "Use a {service} app password, not your everyday account password."
+#~ msgstr "יש להשתמש בסיסמת אפליקציה של {service}, לא בסיסמה הרגילה של החשבון."
 
 #, fuzzy
 #~ msgid "Saving sends nothing itself. MailCraft then reads the servers on its own. Giving an account other servers can't be undone, and nor can anything done before it."
