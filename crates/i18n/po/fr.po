@@ -852,6 +852,12 @@ msgstr "COMPTES SUR CET ORDINATEUR"
 msgid "AM"
 msgstr "AM"
 
+#. name
+#: crates/model/src/mailbox.rs
+#, fuzzy
+msgid "AOL"
+msgstr "AOL"
+
 #. android, interface, ribbon location
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/ui-egui/src/dialogs.rs crates/ui-egui/src/lib.rs
 msgid "About"
@@ -25532,8 +25538,8 @@ msgstr "une connexion Microsoft ne sert qu'avec les serveurs de messagerie de Mi
 #. why a mail server couldn't be used
 #: crates/net/src/sync.rs
 #, fuzzy
-msgid "a Yahoo sign-in is only used with Yahoo's and AOL's own mail servers, over an encrypted connection"
-msgstr "une connexion Yahoo n'est utilisée qu'avec les serveurs de messagerie de Yahoo et d'AOL, par une connexion chiffrée"
+msgid "a Yahoo or AOL sign-in is only used with its own mail servers, over an encrypted connection"
+msgstr "une connexion Yahoo ou AOL n'est utilisée qu'avec ses propres serveurs de messagerie, par une connexion chiffrée"
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
@@ -27311,6 +27317,12 @@ msgstr "tous les"
 #, fuzzy
 msgid "on"
 msgstr "le"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth.rs
+#, fuzzy
+msgid "only a Microsoft sign-in can be used with Microsoft Graph"
+msgstr "seule une connexion Microsoft peut être utilisée avec Microsoft Graph"
 
 #. why a mail server couldn't be used
 #: crates/net/src/graph/mail/smtp_send.rs crates/net/src/oauth.rs
@@ -32348,6 +32360,10 @@ msgstr "−Bin"
 #: crates/ui-egui/src/credits.rs
 msgid "−Lines"
 msgstr "−Lignes"
+
+#, fuzzy
+#~ msgid "a Yahoo sign-in is only used with Yahoo's and AOL's own mail servers, over an encrypted connection"
+#~ msgstr "une connexion Yahoo n'est utilisée qu'avec les serveurs de messagerie de Yahoo et d'AOL, par une connexion chiffrée"
 
 #, fuzzy
 #~ msgid "Saving sends nothing itself. MailCraft then reads the servers on its own. Giving an account other servers can't be undone, and nor can anything done before it."

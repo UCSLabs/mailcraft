@@ -612,20 +612,23 @@ pub fn token_may_go_to(account: &Account, server: &Server, google_host: &str) ->
             }
             Err(NetError::Config(said!("a Microsoft sign-in is only used with Microsoft's own mail servers: this account names another server")))
         }
-        Some(OAuthProvider::Yahoo) => yahoo_destination(server),
+        Some(provider @ (OAuthProvider::Yahoo | OAuthProvider::Aol)) => yahoo_destination(provider, server),
         Some(OAuthProvider::Custom) => own_provider_destination(account, &server.host),
     }
 }
 
-/// Where a Yahoo token may go: Yahoo's and AOL's IMAP and SMTP servers
-/// ([`mailcraft_model::oauth::YAHOO_HOSTS`]), encrypted; a fake server on this computer in a test.
-fn yahoo_destination(server: &Server) -> Result<(), NetError> {
+/// Where a Yahoo token may go: Yahoo's IMAP and SMTP servers ([`mailcraft_model::oauth::YAHOO_HOSTS`]),
+/// and an AOL one AOL's ([`mailcraft_model::oauth::AOL_HOSTS`]), encrypted; a fake server on this
+/// computer in a test.
+fn yahoo_destination(provider: OAuthProvider, server: &Server) -> Result<(), NetError> {
+    use mailcraft_model::oauth::{AOL_HOSTS, YAHOO_HOSTS};
     let host = server.host.trim().trim_end_matches('.').to_ascii_lowercase();
-    let yahoos = mailcraft_model::oauth::YAHOO_HOSTS.contains(&host.as_str()) && server.security != Security::None;
+    let hosts = if provider == OAuthProvider::Aol { AOL_HOSTS } else { YAHOO_HOSTS };
+    let yahoos = hosts.contains(&host.as_str()) && server.security != Security::None;
     if yahoos || (microsoft_loopback_allowed() && crate::transport::is_loopback(&host)) {
         return Ok(());
     }
-    Err(NetError::Config(said!("a Yahoo sign-in is only used with Yahoo's and AOL's own mail servers, over an encrypted connection")))
+    Err(NetError::Config(said!("a Yahoo or AOL sign-in is only used with its own mail servers, over an encrypted connection")))
 }
 
 /// Where a token from the owner's own identity provider may go: the account's own IMAP and SMTP
@@ -794,7 +797,9 @@ fn open_imap_attempt<'a>(
         return Ok(imap);
     }
     match account.oauth.as_ref() {
-        Some(oauth) if oauth.provider == OAuthProvider::Custom => {
+        // (Yahoo's IMAP takes OAUTHBEARER, its sender documentation says; XOAUTH2 where a
+        // server offers only that, #1101 review.)
+        Some(oauth) if matches!(oauth.provider, OAuthProvider::Custom | OAuthProvider::Yahoo | OAuthProvider::Aol) => {
             // What the server takes is known once it has said what it can do.
             if !imap.offers_mechanism("OAUTHBEARER") && !imap.offers_mechanism("XOAUTH2") {
                 imap.capabilities()?;

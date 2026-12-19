@@ -996,6 +996,12 @@ msgstr "此计算机上的帐户"
 msgid "AM"
 msgstr "上午"
 
+#. name
+#: crates/model/src/mailbox.rs
+#, fuzzy
+msgid "AOL"
+msgstr "AOL"
+
 #. android, interface, ribbon location
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/ui-egui/src/dialogs.rs crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -26124,8 +26130,8 @@ msgstr "Microsoft 登录只能用于 Microsoft 自有的邮件服务器：此账
 #. why a mail server couldn't be used
 #: crates/net/src/sync.rs
 #, fuzzy
-msgid "a Yahoo sign-in is only used with Yahoo's and AOL's own mail servers, over an encrypted connection"
-msgstr "Yahoo 登录只通过加密连接用于 Yahoo 和 AOL 自己的邮件服务器"
+msgid "a Yahoo or AOL sign-in is only used with its own mail servers, over an encrypted connection"
+msgstr "Yahoo 或 AOL 登录只通过加密连接用于其自己的邮件服务器"
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
@@ -27910,6 +27916,12 @@ msgstr "每一个的"
 #, fuzzy
 msgid "on"
 msgstr "上"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth.rs
+#, fuzzy
+msgid "only a Microsoft sign-in can be used with Microsoft Graph"
+msgstr "只有 Microsoft 登录可用于 Microsoft Graph"
 
 #. why a mail server couldn't be used
 #: crates/net/src/graph/mail/smtp_send.rs crates/net/src/oauth.rs
@@ -32812,6 +32824,10 @@ msgstr "−二进制"
 #, fuzzy
 msgid "−Lines"
 msgstr "−行"
+
+#, fuzzy
+#~ msgid "a Yahoo sign-in is only used with Yahoo's and AOL's own mail servers, over an encrypted connection"
+#~ msgstr "Yahoo 登录只通过加密连接用于 Yahoo 和 AOL 自己的邮件服务器"
 
 #, fuzzy
 #~ msgid "Saving sends nothing itself. MailCraft then reads the servers on its own. Giving an account other servers can't be undone, and nor can anything done before it."

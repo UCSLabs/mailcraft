@@ -377,7 +377,7 @@ impl AccountSetup {
     pub(super) fn sign_in_ended_page(&mut self, app: &mut MailApp, ui: &mut Ui, pass: &Pass) -> Option<Action> {
         let t = pass.t;
         let google = self.oauth.as_ref().is_some_and(|o| o.provider == OAuthProvider::Google);
-        let yahoo = self.oauth.as_ref().is_some_and(|o| o.provider == OAuthProvider::Yahoo);
+        let yahoo = self.oauth.as_ref().is_some_and(|o| matches!(o.provider, OAuthProvider::Yahoo | OAuthProvider::Aol));
         let microsoft = self.microsoft();
         let (title, text) = if google {
             match self.ended {

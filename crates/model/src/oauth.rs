@@ -50,8 +50,12 @@ pub const YAHOO_REVOKE: &str = "https://api.login.yahoo.com/oauth2/revoke";
 /// What a Yahoo account's sign-in asks for: who signs in, and IMAP and SMTP (`mail-w` is read
 /// and write).
 pub const YAHOO_SCOPE: &str = "openid email mail-w";
-/// The mail servers a Yahoo account's token is for: Yahoo's and AOL's IMAP and SMTP servers.
-pub const YAHOO_HOSTS: [&str; 4] = ["imap.mail.yahoo.com", "smtp.mail.yahoo.com", "imap.aol.com", "smtp.aol.com"];
+/// The mail servers a Yahoo account's token is for.
+pub const YAHOO_HOSTS: [&str; 2] = ["imap.mail.yahoo.com", "smtp.mail.yahoo.com"];
+/// The mail servers an AOL account's token is for. AOL signs in on Yahoo's page, with a client
+/// registration of its own (Yahoo's sender documentation: "a separate set of client credentials
+/// for each namespace").
+pub const AOL_HOSTS: [&str; 2] = ["imap.aol.com", "smtp.aol.com"];
 /// What an own identity provider is always asked for: who signs in, their address, and a refresh
 /// token so that the owner isn't asked again each time a token runs out.
 pub const CUSTOM_SCOPE: &str = "openid email offline_access";
@@ -215,8 +219,9 @@ impl OAuthProvider {
                 hosts: GOOGLE_HOSTS.iter().map(|h| h.to_string()).collect(),
                 redirect_port: None,
             },
-            // (Yahoo takes no public client: its secret goes in the `Authorization` header.)
-            OAuthProvider::Yahoo => OAuthDefaults {
+            // (Yahoo's discovery document lists no public client: the secret goes in the
+            // `Authorization` header. AOL is the same page and addresses, its own client.)
+            OAuthProvider::Yahoo | OAuthProvider::Aol => OAuthDefaults {
                 provider: self,
                 issuer: YAHOO_ISSUER.into(),
                 authorize: YAHOO_AUTHORIZE.into(),
@@ -228,7 +233,7 @@ impl OAuthProvider {
                 issuer_in_response: false,
                 client_id: String::new(),
                 built_in_client: true,
-                hosts: YAHOO_HOSTS.iter().map(|h| h.to_string()).collect(),
+                hosts: if self == OAuthProvider::Aol { AOL_HOSTS } else { YAHOO_HOSTS }.iter().map(|h| h.to_string()).collect(),
                 redirect_port: None,
             },
             OAuthProvider::Custom => {
@@ -295,6 +300,11 @@ impl OAuth {
             || self.issuer_in_response
             || self.base_scopes.is_some()
             || self.has_secret;
+        // (Yahoo's and AOL's client is the build's alone, #1101 review: an account never names
+        // another, which would be sent with the build's secret.)
+        if matches!(self.provider, OAuthProvider::Yahoo | OAuthProvider::Aol) && !client.is_empty() {
+            return invalid(format!("{}'s client id is built in", self.provider.label()));
+        }
         if self.provider != OAuthProvider::Custom {
             if own {
                 return invalid(format!(

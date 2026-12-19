@@ -1000,6 +1000,12 @@ msgstr "CONTURI PE ACEST CALCULATOR"
 msgid "AM"
 msgstr "AM"
 
+#. name
+#: crates/model/src/mailbox.rs
+#, fuzzy
+msgid "AOL"
+msgstr "AOL"
+
 #. android, interface, ribbon location
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/ui-egui/src/dialogs.rs crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -26245,8 +26251,8 @@ msgstr "o conectare Microsoft se folosește doar cu serverele de e-mail ale Micr
 #. why a mail server couldn't be used
 #: crates/net/src/sync.rs
 #, fuzzy
-msgid "a Yahoo sign-in is only used with Yahoo's and AOL's own mail servers, over an encrypted connection"
-msgstr "o conectare cu Yahoo se folosește doar cu serverele de e-mail proprii Yahoo și AOL, printr-o conexiune criptată"
+msgid "a Yahoo or AOL sign-in is only used with its own mail servers, over an encrypted connection"
+msgstr "o conectare cu Yahoo sau AOL se folosește doar cu propriile servere de e-mail, printr-o conexiune criptată"
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
@@ -28038,6 +28044,12 @@ msgstr "la fiecare"
 #, fuzzy
 msgid "on"
 msgstr "pe"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth.rs
+#, fuzzy
+msgid "only a Microsoft sign-in can be used with Microsoft Graph"
+msgstr "doar o conectare Microsoft poate fi folosită cu Microsoft Graph"
 
 #. why a mail server couldn't be used
 #: crates/net/src/graph/mail/smtp_send.rs crates/net/src/oauth.rs
@@ -33235,6 +33247,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Linii"
+
+#, fuzzy
+#~ msgid "a Yahoo sign-in is only used with Yahoo's and AOL's own mail servers, over an encrypted connection"
+#~ msgstr "o conectare cu Yahoo se folosește doar cu serverele de e-mail proprii Yahoo și AOL, printr-o conexiune criptată"
 
 #, fuzzy
 #~ msgid "Saving sends nothing itself. MailCraft then reads the servers on its own. Giving an account other servers can't be undone, and nor can anything done before it."

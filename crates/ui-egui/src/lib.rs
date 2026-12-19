@@ -433,6 +433,8 @@ pub mod windows;
 #[cfg(test)]
 mod writing_tools_tests;
 #[cfg(test)]
+mod yahoo_revoke_tests;
+#[cfg(test)]
 mod zimbra_info_tests;
 mod zones;
 
@@ -673,6 +675,9 @@ pub struct Services {
     /// only. Kept in memory, never in UI preferences; not an owner's token.
     pub yahoo_client_id: String,
     pub yahoo_client_secret: String,
+    /// AOL's own (Yahoo asks for a client registration per namespace), the same way.
+    pub aol_client_id: String,
+    pub aol_client_secret: String,
     /// Desktop: whether the system plays animations (Windows' Animation effects), for
     /// File › Options › Animations › Use system setting (#1183). `None` where the system says
     /// nothing MailCraft reads: animations then play unless the owner turns them off.
@@ -3468,6 +3473,8 @@ impl MailApp {
             let account = gone.id;
             // The Google grants it holds in memory are taken before anything is forgotten (#2196).
             let (held, access_alone) = self.google_grants_held(&gone);
+            // A Yahoo or AOL sign-in under way is listened to still, to give back what it brings.
+            self.listen_to_called_off_yahoo(&gone);
             // A Microsoft sign-in can't be ended from here: the owner is offered Microsoft's page
             // (decided while the tokens, which name the directory, are still known; #2633).
             self.note_microsoft_removed(&gone);
@@ -4557,6 +4564,7 @@ impl MailApp {
                 google_chosen: &self.ui.google_client_id,
                 google_built_in: &self.services.google_client_id,
                 yahoo_built_in: &self.services.yahoo_client_id,
+                aol_built_in: &self.services.aol_client_id,
             },
         )
     }
@@ -4656,29 +4664,32 @@ impl MailApp {
     /// host to give back (`Services::revoke_sign_in`), with its client secret. Nothing when it
     /// names nowhere to give it back, or there is none.
     ///
-    /// A Yahoo account's too (#1101), unless another account in the mailbox signs in as the same
-    /// Yahoo address: giving the token back could sign that one out.
+    /// A Yahoo or AOL account's too (#1101), when [`Self::yahoo_revocable`]: from memory, the
+    /// background read's cache, or else the credential store, read just before its entries are
+    /// deleted (as a Google account's is), with the build's client.
     fn revoke_own_sign_in(&mut self, gone: &mailcraft_model::Account) {
         use mailcraft_model::OAuthProvider;
-        let yahoo_shared = |gone: &mailcraft_model::Account| {
-            self.session.mailbox.accounts.iter().any(|b| {
-                b.oauth.as_ref().is_some_and(|o| o.provider == OAuthProvider::Yahoo) && b.email.trim().eq_ignore_ascii_case(gone.email.trim())
-            })
-        };
-        let Some(oauth) = gone.oauth.clone().filter(|o| match o.provider {
-            OAuthProvider::Custom => !o.revoke.trim().is_empty(),
-            OAuthProvider::Yahoo => gone.shared_of.is_none() && gone.archive_of.is_none() && !yahoo_shared(gone),
-            OAuthProvider::Microsoft | OAuthProvider::Google => false,
-        }) else {
-            return;
-        };
+        let Some(oauth) = gone.oauth.clone() else { return };
         let kept = self.tokens.get(&gone.id).map(|t| t.refresh.clone()).filter(|r| !r.is_empty());
-        let refresh = kept.or_else(|| self.secret_cache.get(&Self::secret_key("refresh", gone)).cloned()).unwrap_or_default();
-        // (Read through `gone`: the account is no longer in the mailbox, #1844 review.)
-        let secret = if oauth.provider == OAuthProvider::Yahoo { self.services.yahoo_client_secret.clone() } else { self.client_secret_for(gone) };
-        self.client_secrets.remove(&gone.id);
-        if let (false, Some(revoke)) = (refresh.is_empty(), self.services.revoke_sign_in.as_ref()) {
-            revoke(oauth, secret, refresh);
+        let cached = || self.secret_cache.get(&Self::secret_key("refresh", gone)).cloned();
+        match oauth.provider {
+            OAuthProvider::Custom if !oauth.revoke.trim().is_empty() => {
+                let refresh = kept.or_else(cached).unwrap_or_default();
+                // (Read through `gone`: the account is no longer in the mailbox, #1844 review.)
+                let secret = self.client_secret_for(gone);
+                self.client_secrets.remove(&gone.id);
+                if let (false, Some(revoke)) = (refresh.is_empty(), self.services.revoke_sign_in.as_ref()) {
+                    revoke(oauth, secret, refresh);
+                }
+            }
+            OAuthProvider::Yahoo | OAuthProvider::Aol if self.yahoo_revocable(gone) => {
+                let refresh = match kept.or_else(cached) {
+                    Some(refresh) => refresh,
+                    None => self.yahoo_grant_stored(gone),
+                };
+                self.give_back_yahoo(&oauth, refresh);
+            }
+            _ => {}
         }
     }
 
@@ -4699,10 +4710,20 @@ impl MailApp {
             && self.services.sign_in.is_some()
     }
 
-    /// Whether a new Yahoo or AOL account can sign in on Yahoo's page: the build has Yahoo's
-    /// client id and secret, and a host that signs in (#1101).
-    pub(crate) fn yahoo_registration_ready(&self) -> bool {
-        let (id, secret) = (self.services.yahoo_client_id.trim(), self.services.yahoo_client_secret.as_str());
+    /// The build's client id and secret for a Yahoo or AOL sign-in (#1101); empty for any other.
+    pub(crate) fn yahoo_registration(&self, provider: mailcraft_model::OAuthProvider) -> (&str, &str) {
+        match provider {
+            mailcraft_model::OAuthProvider::Yahoo => (&self.services.yahoo_client_id, &self.services.yahoo_client_secret),
+            mailcraft_model::OAuthProvider::Aol => (&self.services.aol_client_id, &self.services.aol_client_secret),
+            _ => ("", ""),
+        }
+    }
+
+    /// Whether a new Yahoo (or, `provider`, AOL) account can sign in on Yahoo's page: the build
+    /// has that namespace's client id and secret, and a host that signs in (#1101).
+    pub(crate) fn yahoo_registration_ready(&self, provider: mailcraft_model::OAuthProvider) -> bool {
+        let (id, secret) = self.yahoo_registration(provider);
+        let id = id.trim();
         !id.is_empty()
             && id.len() <= 200
             && id.bytes().all(|b| b.is_ascii_graphic())
@@ -4748,7 +4769,9 @@ impl MailApp {
         };
         let client_secret = match oauth.provider {
             mailcraft_model::OAuthProvider::Google => self.google_client_secret().to_string(),
-            mailcraft_model::OAuthProvider::Yahoo => self.services.yahoo_client_secret.clone(),
+            provider @ (mailcraft_model::OAuthProvider::Yahoo | mailcraft_model::OAuthProvider::Aol) => {
+                self.yahoo_registration(provider).1.to_string()
+            }
             mailcraft_model::OAuthProvider::Custom => match self.session.mailbox.account(account) {
                 Some(a) => self.client_secret_for(a),
                 // (The account being set up: typed for these very settings, or none.)

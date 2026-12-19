@@ -109,7 +109,10 @@ pub(super) fn signed_in(
     let redirect_uri = format!("http://127.0.0.1:{}/", redirect.port);
     let verifier = random(32)?;
     let state = random(24)?;
-    open(&page(used, &redirect_uri, &state, &challenge(&verifier), login_hint));
+    // (Yahoo requires a nonce on its page, and its identity token carries it back: checked, #1101
+    // review. An own provider isn't sent one, as before.)
+    let nonce = if matches!(used.provider, OAuthProvider::Yahoo | OAuthProvider::Aol) { random(24)? } else { String::new() };
+    open(&page(used, &redirect_uri, &state, &challenge(&verifier), &nonce, login_hint));
     let (issuer, iss_required) = (used.issuer.clone(), used.issuer_in_response);
     let code = redirect.wait_for(&state, cancel, patience, |request, state| judge_issued(request, state, &issuer, iss_required))?;
     drop(redirect);
@@ -121,7 +124,8 @@ pub(super) fn signed_in(
     ];
     let authorization = client_authentication(used, client_secret, &mut fields);
     let secrets = [code.as_str(), verifier.as_str(), client_secret, credentials(&authorization)];
-    trade_custom(&token_endpoint, &fields, authorization.as_deref(), expected(used), "", &secrets).map_err(Refused::from)
+    let expected = Expected { nonce: &nonce, ..expected(used) };
+    trade_custom(&token_endpoint, &fields, authorization.as_deref(), expected, "", &secrets).map_err(Refused::from)
 }
 
 /// How the client proves who it is to the token or revocation address (RFC 6749 §2.3.1, §3.2.1):
@@ -192,7 +196,7 @@ pub(super) fn judge_issued(request: &[u8], state: &str, issuer: &str, required: 
 
 /// The address of the identity provider's sign-in page, with everything it needs to send the
 /// owner back here. Nothing of the owner's but the address they sign in as (`login_hint`).
-fn page(used: &mailcraft_model::OAuthDefaults, redirect_uri: &str, state: &str, challenge: &str, login_hint: &str) -> String {
+fn page(used: &mailcraft_model::OAuthDefaults, redirect_uri: &str, state: &str, challenge: &str, nonce: &str, login_hint: &str) -> String {
     let mut fields = vec![
         ("client_id", used.client_id.as_str()),
         ("response_type", "code"),
@@ -202,6 +206,9 @@ fn page(used: &mailcraft_model::OAuthDefaults, redirect_uri: &str, state: &str, 
         ("code_challenge", challenge),
         ("code_challenge_method", "S256"),
     ];
+    if !nonce.is_empty() {
+        fields.push(("nonce", nonce));
+    }
     let hint = login_hint.trim();
     if !hint.is_empty() && hint.len() <= 320 && !hint.chars().any(char::is_control) {
         fields.push(("login_hint", hint));
@@ -302,7 +309,7 @@ pub(super) fn given_back(used: &mailcraft_model::OAuthDefaults, client_secret: &
 /// Who an identity token that comes with the tokens has to be from and for: the issuer the
 /// settings name (Yahoo's own, for Yahoo), and the client id registered there ([`super::vouched`]).
 fn expected(used: &mailcraft_model::OAuthDefaults) -> Expected<'_> {
-    Expected { provider: used.provider, client_id: &used.client_id, issuer: &used.issuer }
+    Expected { provider: used.provider, client_id: &used.client_id, issuer: &used.issuer, nonce: "" }
 }
 
 /// POST the form to the token endpoint and read the tokens out of the answer, the refusal by its

@@ -1000,6 +1000,12 @@ msgstr "ÚČTY NA TOMTO POČÍTAČI"
 msgid "AM"
 msgstr "dop."
 
+#. name
+#: crates/model/src/mailbox.rs
+#, fuzzy
+msgid "AOL"
+msgstr "AOL"
+
 #. android, interface, ribbon location
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/ui-egui/src/dialogs.rs crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -26249,8 +26255,8 @@ msgstr "přihlášení Microsoft se používá jen s vlastními poštovními ser
 #. why a mail server couldn't be used
 #: crates/net/src/sync.rs
 #, fuzzy
-msgid "a Yahoo sign-in is only used with Yahoo's and AOL's own mail servers, over an encrypted connection"
-msgstr "přihlášení přes Yahoo se používá jen s vlastními poštovními servery Yahoo a AOL, přes šifrované spojení"
+msgid "a Yahoo or AOL sign-in is only used with its own mail servers, over an encrypted connection"
+msgstr "přihlášení přes Yahoo nebo AOL se používá jen s jeho vlastními poštovními servery, přes šifrované spojení"
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
@@ -28043,6 +28049,12 @@ msgstr "s intervalem"
 #, fuzzy
 msgid "on"
 msgstr "v"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth.rs
+#, fuzzy
+msgid "only a Microsoft sign-in can be used with Microsoft Graph"
+msgstr "s Microsoft Graph lze použít jen přihlášení přes Microsoft"
 
 #. why a mail server couldn't be used
 #: crates/net/src/graph/mail/smtp_send.rs crates/net/src/oauth.rs
@@ -33241,6 +33253,10 @@ msgstr "−Binární"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Řádky"
+
+#, fuzzy
+#~ msgid "a Yahoo sign-in is only used with Yahoo's and AOL's own mail servers, over an encrypted connection"
+#~ msgstr "přihlášení přes Yahoo se používá jen s vlastními poštovními servery Yahoo a AOL, přes šifrované spojení"
 
 #, fuzzy
 #~ msgid "Saving sends nothing itself. MailCraft then reads the servers on its own. Giving an account other servers can't be undone, and nor can anything done before it."

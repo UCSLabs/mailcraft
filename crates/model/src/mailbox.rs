@@ -1091,6 +1091,38 @@ impl Account {
             .find(|host| crate::is_microsoft_or_google_host(host))
     }
 
+    /// Whether the account's servers are the mail servers of the provider it signs in with: a
+    /// remembered sign-in is renewed or given back only then (#1101 review). A mailbox file can
+    /// pair one provider's servers (and so the key a sign-in is remembered under) with another
+    /// provider, whose token address and client would then be handed that sign-in. True for an
+    /// account without a sign-in on a provider's page, an own identity provider's (its remembered
+    /// sign-in is bound to its settings), one with no servers (kept in step through Graph), and a
+    /// server on this computer (no provider's sign-in is remembered under its name).
+    pub fn sign_in_fits_servers(&self) -> bool {
+        use crate::oauth::{AOL_HOSTS, GOOGLE_HOSTS, YAHOO_HOSTS};
+        let Some(provider) = self.oauth.as_ref().map(|o| o.provider) else { return true };
+        // (An account kept in step through Graph is Microsoft's, whatever its file says.)
+        if self.kind == AccountKind::Microsoft && provider != OAuthProvider::Microsoft {
+            return false;
+        }
+        let fits = |host: &str| {
+            let host = host.trim().trim_end_matches('.').to_ascii_lowercase();
+            let listed = |hosts: &[&str]| hosts.contains(&host.as_str());
+            let loopback = host == "localhost" || host.starts_with("127.") || host == "::1" || host == "[::1]";
+            loopback
+                || match provider {
+                    OAuthProvider::Microsoft => {
+                        crate::is_within(&host, "office365.com") || crate::is_within(&host, "outlook.com") || crate::is_exchange_online(&host)
+                    }
+                    OAuthProvider::Google => listed(&GOOGLE_HOSTS),
+                    OAuthProvider::Yahoo => listed(&YAHOO_HOSTS),
+                    OAuthProvider::Aol => listed(&AOL_HOSTS),
+                    OAuthProvider::Custom => true,
+                }
+        };
+        [self.incoming.as_ref(), self.outgoing.as_ref()].into_iter().flatten().all(|server| fits(&server.host))
+    }
+
     /// The name the outgoing server knows the owner by: its own when the account says it has one
     /// ([`Account::outgoing_own_sign_in`]) and a name is given, else [`Account::login`].
     pub fn outgoing_login(&self) -> &str {
@@ -1119,8 +1151,10 @@ pub enum OAuthProvider {
     Microsoft,
     /// Gmail and Google Workspace over IMAP/SMTP XOAUTH2.
     Google,
-    /// Yahoo Mail and AOL Mail (both sign in on Yahoo's page) over IMAP/SMTP XOAUTH2 (#1101).
+    /// Yahoo Mail, signed in on Yahoo's page (#1101).
     Yahoo,
+    /// AOL Mail, signed in on Yahoo's page with AOL's own client registration (#1101).
+    Aol,
     /// The owner's own identity provider (an OpenID Connect or OAuth 2.0 server such as Keycloak
     /// or Authentik) in front of their own IMAP and SMTP servers: its addresses, the client id
     /// registered there and the rest are the account's own settings ([`OAuth::issuer`] and on),
@@ -1149,7 +1183,8 @@ impl OAuthProvider {
         match s.trim().to_ascii_lowercase().as_str() {
             "microsoft" | "outlook" | "office365" | "microsoft365" => Some(OAuthProvider::Microsoft),
             "google" | "gmail" | "googleworkspace" => Some(OAuthProvider::Google),
-            "yahoo" | "aol" => Some(OAuthProvider::Yahoo),
+            "yahoo" => Some(OAuthProvider::Yahoo),
+            "aol" => Some(OAuthProvider::Aol),
             "custom" | "generic" | "oidc" | "own" => Some(OAuthProvider::Custom),
             _ => None,
         }
@@ -1160,6 +1195,7 @@ impl OAuthProvider {
             OAuthProvider::Microsoft => "microsoft",
             OAuthProvider::Google => "google",
             OAuthProvider::Yahoo => "yahoo",
+            OAuthProvider::Aol => "aol",
             OAuthProvider::Custom => "custom",
         }
     }
@@ -1169,6 +1205,7 @@ impl OAuthProvider {
             OAuthProvider::Microsoft => "Microsoft",
             OAuthProvider::Google => "Google",
             OAuthProvider::Yahoo => "Yahoo",
+            OAuthProvider::Aol => "AOL",
             OAuthProvider::Custom => "your identity provider",
         }
     }

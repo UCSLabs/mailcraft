@@ -14,10 +14,10 @@ use mailcraft_net::token_may_go_to;
 /// Every provider with mail servers of its own. (A new one fails to build here until it has its
 /// row; an own identity provider has its own test below.)
 fn providers() -> Vec<OAuthProvider> {
-    let all = [OAuthProvider::Microsoft, OAuthProvider::Google, OAuthProvider::Yahoo, OAuthProvider::Custom];
+    let all = [OAuthProvider::Microsoft, OAuthProvider::Google, OAuthProvider::Yahoo, OAuthProvider::Aol, OAuthProvider::Custom];
     all.into_iter()
         .filter(|provider| match provider {
-            OAuthProvider::Microsoft | OAuthProvider::Google | OAuthProvider::Yahoo => true,
+            OAuthProvider::Microsoft | OAuthProvider::Google | OAuthProvider::Yahoo | OAuthProvider::Aol => true,
             OAuthProvider::Custom => false,
         })
         .collect()
@@ -29,6 +29,7 @@ fn own_hosts(provider: OAuthProvider) -> [&'static str; 2] {
         OAuthProvider::Microsoft => ["outlook.office365.com", "smtp.office365.com"],
         OAuthProvider::Google => ["imap.gmail.com", "smtp.gmail.com"],
         OAuthProvider::Yahoo => ["imap.mail.yahoo.com", "smtp.mail.yahoo.com"],
+        OAuthProvider::Aol => ["imap.aol.com", "smtp.aol.com"],
         OAuthProvider::Custom => ["mail.example.org", "mail.example.org"],
     }
 }
@@ -167,14 +168,20 @@ fn a_token_from_an_own_identity_provider_goes_to_the_accounts_own_servers_and_no
     assert!(token_may_go_to(&a, &elsewhere, "imap.gmail.com").is_err());
 }
 
-/// Yahoo's token (which signs in AOL Mail too) goes to Yahoo's and AOL's IMAP and SMTP servers,
-/// encrypted, and nowhere else (#1101).
+/// Yahoo's token goes to Yahoo's IMAP and SMTP servers and AOL's to AOL's, encrypted, and
+/// nowhere else (#1101).
 #[test]
-fn a_yahoo_token_goes_to_yahoos_and_aols_mail_servers_over_tls_only() {
-    for host in ["imap.mail.yahoo.com", "smtp.mail.yahoo.com", "imap.aol.com", "smtp.aol.com", " IMAP.AOL.COM. "] {
-        assert_eq!(allowed(OAuthProvider::Yahoo, host), [true, true], "{host}");
+fn a_yahoo_or_aol_token_goes_to_its_own_mail_servers_over_tls_only() {
+    for (provider, host) in [
+        (OAuthProvider::Yahoo, "imap.mail.yahoo.com"),
+        (OAuthProvider::Yahoo, "smtp.mail.yahoo.com"),
+        (OAuthProvider::Aol, "imap.aol.com"),
+        (OAuthProvider::Aol, "smtp.aol.com"),
+        (OAuthProvider::Aol, " IMAP.AOL.COM. "),
+    ] {
+        assert_eq!(allowed(provider, host), [true, true], "{host}");
         // STARTTLS is encryption too.
-        let mut a = account(OAuthProvider::Yahoo, host);
+        let mut a = account(provider, host);
         let mut server = a.incoming.clone().unwrap();
         server.security = Security::StartTls;
         assert!(token_may_go_to(&a, &server, "imap.gmail.com").is_ok(), "{host} starttls");

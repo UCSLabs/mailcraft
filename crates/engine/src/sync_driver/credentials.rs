@@ -15,18 +15,28 @@ pub struct ClientIds<'a> {
     pub microsoft_built_in: &'a str,
     pub google_chosen: &'a str,
     pub google_built_in: &'a str,
-    /// The build's Yahoo client id (#1101); empty when it has none. There is no owner's own.
+    /// The build's Yahoo and AOL client ids (#1101); empty when it has none. There is no owner's
+    /// own, nor an account's.
     pub yahoo_built_in: &'a str,
+    pub aol_built_in: &'a str,
 }
 
 /// `oauth` with the application id filled in where the account names none: the owner's own
 /// choice for the provider, else the build's.
 pub fn effective_oauth(mut oauth: OAuth, ids: &ClientIds) -> OAuth {
+    // Yahoo's and AOL's client is the build's, whatever a mailbox file says: the build's secret
+    // is sent with it (#1101 review).
+    match oauth.provider {
+        OAuthProvider::Yahoo => oauth.client_id = ids.yahoo_built_in.to_string(),
+        OAuthProvider::Aol => oauth.client_id = ids.aol_built_in.to_string(),
+        _ => {}
+    }
     if oauth.client_id.is_empty() {
         let (chosen, built_in) = match oauth.provider {
             OAuthProvider::Microsoft => (ids.microsoft_chosen, ids.microsoft_built_in),
             OAuthProvider::Google => (ids.google_chosen, ids.google_built_in),
-            OAuthProvider::Yahoo => ("", ids.yahoo_built_in),
+            // (Filled in above; empty when the build has none.)
+            OAuthProvider::Yahoo | OAuthProvider::Aol => return oauth,
             // (An own identity provider has no id but the one registered there.)
             OAuthProvider::Custom => return oauth,
         };
@@ -46,7 +56,9 @@ pub fn signed_in_as_other(account: &Account, tokens: &Tokens) -> bool {
         return false;
     }
     // (Yahoo's the same way, #1101.)
-    if account.oauth.as_ref().is_some_and(|o| matches!(o.provider, OAuthProvider::Google | OAuthProvider::Yahoo)) && !tokens.email.trim().is_empty() {
+    if account.oauth.as_ref().is_some_and(|o| matches!(o.provider, OAuthProvider::Google | OAuthProvider::Yahoo | OAuthProvider::Aol))
+        && !tokens.email.trim().is_empty()
+    {
         !tokens.email.trim().eq_ignore_ascii_case(account.email.trim())
     } else {
         tokens.someone_else(&account.email, &account.username)

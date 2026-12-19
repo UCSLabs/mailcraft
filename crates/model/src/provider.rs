@@ -81,10 +81,10 @@ pub fn yahoo(aol: bool) -> Preset {
     let (service, imap, smtp) = if aol { ("AOL", "imap.aol.com", "smtp.aol.com") } else { ("Yahoo", "imap.mail.yahoo.com", "smtp.mail.yahoo.com") };
     Preset {
         service,
-        oauth: Some(OAuthProvider::Yahoo),
+        oauth: Some(if aol { OAuthProvider::Aol } else { OAuthProvider::Yahoo }),
         incoming: server(imap, 993, Security::Tls),
         outgoing: server(smtp, 465, Security::Tls),
-        note: "Yahoo sign-in opens Yahoo's page; MailCraft does not ask for your Yahoo password.",
+        note: "Sign-in opens Yahoo's page; MailCraft does not ask for your password.",
     }
 }
 

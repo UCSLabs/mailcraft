@@ -1246,7 +1246,7 @@ impl AccountSetup {
                 self.go(Page::Choose);
             }
             (Page::SignIn, Action::GooglePassword) => {
-                let yahoo = self.oauth.as_ref().is_some_and(|o| o.provider == OAuthProvider::Yahoo);
+                let yahoo = self.oauth.as_ref().is_some_and(|o| matches!(o.provider, OAuthProvider::Yahoo | OAuthProvider::Aol));
                 if yahoo && self.edit.is_none() {
                     self.stop_sign_in(app);
                     self.oauth = None;
@@ -1306,9 +1306,10 @@ impl AccountSetup {
                 self.focus = true;
             }
             // Yahoo's page for a new Yahoo or AOL account, when the build can (#1101).
-            (Page::Password, Action::GoogleSignIn) if self.browser_first(app) == Some(OAuthProvider::Yahoo) => {
+            (Page::Password, Action::GoogleSignIn) if matches!(self.browser_first(app), Some(OAuthProvider::Yahoo | OAuthProvider::Aol)) => {
+                let provider = self.browser_first(app).unwrap_or(OAuthProvider::Yahoo);
                 self.forget_password();
-                self.oauth = Some(OAuth { provider: OAuthProvider::Yahoo, ..Default::default() });
+                self.oauth = Some(OAuth { provider, ..Default::default() });
                 self.proceed(app);
             }
             (Page::Password, Action::GoogleSignIn) => {
@@ -1351,7 +1352,7 @@ impl AccountSetup {
             (Page::Password, Action::Go) => {
                 // Do not let an Enter key or a command bypass the OAuth-first choice and
                 // add a Google account without the owner selecting app-password setup.
-                if self.browser_first(app) == Some(OAuthProvider::Yahoo) {
+                if matches!(self.browser_first(app), Some(OAuthProvider::Yahoo | OAuthProvider::Aol)) {
                     self.error = tl!("Choose Yahoo sign-in, or select Use an app password instead.").to_string();
                 } else if self.google_oauth_first(app) {
                     self.error = tl!("Choose Google sign-in, or select Use an app password instead.").to_string();
@@ -2408,21 +2409,27 @@ impl AccountSetup {
 
     /// Whose page a new account signs in on first, with an app password offered beside it:
     /// Google's for Gmail's server ([`Self::google_oauth_first`]), Yahoo's for Yahoo's or AOL's
-    /// when the build has Yahoo's client id (#1101). `None`: a password, as before.
+    /// when the build has that namespace's client id (#1101). `None`: a password, as before.
     fn browser_first(&self, app: &MailApp) -> Option<OAuthProvider> {
         if self.google_oauth_first(app) {
             return Some(OAuthProvider::Google);
         }
         let host = self.incoming.host.trim().trim_end_matches('.');
-        let yahoo = ["imap.mail.yahoo.com", "imap.aol.com"].iter().any(|h| host.eq_ignore_ascii_case(h));
-        (self.edit.is_none() && self.oauth.is_none() && yahoo && app.yahoo_registration_ready() && !self.yahoo_app_password_selected)
-            .then_some(OAuthProvider::Yahoo)
+        let provider = if host.eq_ignore_ascii_case("imap.mail.yahoo.com") {
+            OAuthProvider::Yahoo
+        } else if host.eq_ignore_ascii_case("imap.aol.com") {
+            OAuthProvider::Aol
+        } else {
+            return None;
+        };
+        (self.edit.is_none() && self.oauth.is_none() && app.yahoo_registration_ready(provider) && !self.yahoo_app_password_selected)
+            .then_some(provider)
     }
 
     /// Whether the sign-in being set up is on Google's or Yahoo's own page, with an app password
     /// as the other way in (not Microsoft's, nor an own identity provider's).
     fn built_in_page(&self) -> bool {
-        self.oauth.as_ref().is_some_and(|oauth| matches!(oauth.provider, OAuthProvider::Google | OAuthProvider::Yahoo))
+        self.oauth.as_ref().is_some_and(|oauth| matches!(oauth.provider, OAuthProvider::Google | OAuthProvider::Yahoo | OAuthProvider::Aol))
     }
 
     fn password_page(&mut self, app: &MailApp, ui: &mut Ui, pass: &mut Pass) -> Option<Action> {
@@ -2433,7 +2440,7 @@ impl AccountSetup {
         let configured = app.google_registration_ready();
         let first = self.browser_first(app);
         let oauth_first = first.is_some();
-        let yahoo_first = first == Some(OAuthProvider::Yahoo);
+        let yahoo_first = matches!(first, Some(OAuthProvider::Yahoo | OAuthProvider::Aol));
         let title = if self.service.is_empty() {
             tl!("Sign in to your account").to_string()
         } else {

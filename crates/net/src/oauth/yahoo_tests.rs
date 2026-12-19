@@ -47,13 +47,13 @@ fn form(server: &FakeHttp, n: usize) -> HashMap<String, String> {
     http::pairs(server.request(n).split_once("\r\n\r\n").unwrap().1).into_iter().collect()
 }
 
+type Seen = Arc<Mutex<String>>;
+
 /// A browser that comes back to the loopback redirect with a code and the page's own state, on a
-/// thread of its own; what it was given to open is kept.
-fn browser() -> (impl Fn(&str) + use<>, Arc<Mutex<String>>) {
-    let seen = Arc::new(Mutex::new(String::new()));
-    let kept = seen.clone();
-    let open = move |url: &str| {
-        *kept.lock().unwrap() = url.into();
+/// thread of its own; the page it was given to open is kept in `seen`.
+fn browser(seen: Seen) -> impl Fn(&str) {
+    move |url: &str| {
+        *seen.lock().unwrap() = url.into();
         let args: HashMap<String, String> = http::pairs(url.split_once('?').unwrap().1).into_iter().collect();
         let port: u16 = args["redirect_uri"].strip_prefix("http://127.0.0.1:").unwrap().trim_end_matches('/').parse().unwrap();
         let state = args["state"].clone();
@@ -64,13 +64,30 @@ fn browser() -> (impl Fn(&str) + use<>, Arc<Mutex<String>>) {
             socket.write_all(request.as_bytes()).unwrap();
             let _ = socket.read_to_end(&mut Vec::new());
         });
-    };
-    (open, seen)
+    }
 }
 
-fn sign_in_with(server: &FakeHttp, oauth: &OAuth, secret: &str) -> (Result<Tokens, NetError>, String) {
-    let (open, seen) = browser();
-    let got = sign_in_yahoo_at(&at(server), oauth, secret, "avery@yahoo.example", &open, &AtomicBool::new(false));
+/// A stand-in token endpoint whose identity token carries back the nonce of the page in `seen`,
+/// with the claims in `change` set (or, null, taken out); none at all without `identify`.
+fn token_server(seen: Seen, change: Value, identify: bool) -> FakeHttp {
+    FakeHttp::start(move |_, _| {
+        let page = seen.lock().unwrap().clone();
+        let query: HashMap<String, String> = page.split_once('?').map(|(_, q)| http::pairs(q).into_iter().collect()).unwrap_or_default();
+        let mut claims = claims("avery@yahoo.example");
+        claims["nonce"] = json!(query.get("nonce").cloned().unwrap_or_default());
+        for (name, value) in change.as_object().unwrap() {
+            if value.is_null() {
+                claims.as_object_mut().unwrap().remove(name);
+            } else {
+                claims[name] = value.clone();
+            }
+        }
+        answer(identify.then_some(&claims))
+    })
+}
+
+fn sign_in_with(server: &FakeHttp, seen: &Seen, oauth: &OAuth, secret: &str) -> (Result<Tokens, NetError>, String) {
+    let got = sign_in_yahoo_at(&at(server), oauth, secret, "avery@yahoo.example", &browser(seen.clone()), &AtomicBool::new(false));
     let page = seen.lock().unwrap().clone();
     (got, page)
 }
@@ -84,7 +101,8 @@ fn basic() -> String {
 #[test]
 fn yahoo_is_a_mail_only_provider_on_yahoos_own_addresses() {
     assert_eq!(OAuthProvider::parse("yahoo"), Some(OAuthProvider::Yahoo));
-    assert_eq!(OAuthProvider::parse(" AOL "), Some(OAuthProvider::Yahoo));
+    assert_eq!(OAuthProvider::parse(" AOL "), Some(OAuthProvider::Aol));
+    assert_eq!(serde_json::to_string(&OAuthProvider::Aol).unwrap(), r#""aol""#);
     assert_eq!(serde_json::to_string(&OAuthProvider::Yahoo).unwrap(), r#""yahoo""#);
     assert_eq!((OAuthProvider::Yahoo.code(), OAuthProvider::Yahoo.label()), ("yahoo", "Yahoo"));
     let ends = Endpoints::of(&yahoo());
@@ -93,19 +111,30 @@ fn yahoo_is_a_mail_only_provider_on_yahoos_own_addresses() {
     let used = OAuthProvider::Yahoo.defaults("");
     assert_eq!((used.issuer.as_str(), used.revoke.as_str()), (YAHOO_ISSUER, YAHOO_REVOKE));
     assert_eq!(used.client_auth, mailcraft_model::ClientAuth::Basic);
-    assert_eq!(used.hosts, ["imap.mail.yahoo.com", "smtp.mail.yahoo.com", "imap.aol.com", "smtp.aol.com"]);
+    assert_eq!(used.hosts, ["imap.mail.yahoo.com", "smtp.mail.yahoo.com"]);
+    // AOL: the same page and addresses, its own servers (and its own client registration).
+    let aol = OAuthProvider::Aol.defaults("");
+    assert_eq!((aol.issuer.as_str(), aol.token.as_str(), aol.revoke.as_str()), (YAHOO_ISSUER, YAHOO_TOKEN, YAHOO_REVOKE));
+    assert_eq!(aol.hosts, ["imap.aol.com", "smtp.aol.com"]);
     // No Microsoft Graph, and no other way back than the loopback port.
     let cancel = AtomicBool::new(false);
     assert!(matches!(sign_in_for(&yahoo(), "avery@yahoo.example", &|_| panic!("opened"), &cancel, Resource::Graph), Err(NetError::Config(_))));
     assert!(matches!(refresh_for(&yahoo(), "fake-refresh", Resource::GraphMail), Err(NetError::Config(_))));
+    // Only Microsoft's sign-in is asked for Microsoft Graph by the host, whatever a file says.
+    for provider in [OAuthProvider::Google, OAuthProvider::Yahoo, OAuthProvider::Aol, OAuthProvider::Custom] {
+        assert!(matches!(graph_sign_in(&OAuth { provider, ..yahoo() }), Err(NetError::Config(_))), "{provider:?}");
+    }
+    assert!(graph_sign_in(&OAuth { provider: OAuthProvider::Microsoft, ..Default::default() }).is_ok());
 }
 
-/// Authorization code with PKCE `S256`, a random state, the loopback redirect; the client secret
-/// in the `Authorization` header of the token request alone, never in the form or on the page.
+/// Authorization code with PKCE `S256`, a random state and nonce, the loopback redirect; the
+/// client secret in the `Authorization` header of the token request alone, never in the form or
+/// on the page.
 #[test]
 fn sign_in_uses_pkce_and_sends_the_secret_to_the_token_endpoint_alone() {
-    let server = FakeHttp::answering(answer(Some(&claims("avery@yahoo.example"))));
-    let (got, page) = sign_in_with(&server, &yahoo(), SECRET);
+    let seen = Seen::default();
+    let server = token_server(seen.clone(), json!({}), true);
+    let (got, page) = sign_in_with(&server, &seen, &yahoo(), SECRET);
     let got = got.unwrap();
     assert_eq!((got.access.as_str(), got.refresh.as_str(), got.email.as_str()), ("fake-access", "fake-refresh", "avery@yahoo.example"));
     assert!(page.starts_with(&server.url("/oauth2/request_auth?")), "{page}");
@@ -117,6 +146,7 @@ fn sign_in_uses_pkce_and_sends_the_secret_to_the_token_endpoint_alone() {
     assert_eq!(query["code_challenge_method"], "S256");
     assert_eq!(query["login_hint"], "avery@yahoo.example");
     assert!(query["state"].len() >= 24 && query["redirect_uri"].starts_with("http://127.0.0.1:"));
+    assert!(query["nonce"].len() >= 24 && query["nonce"] != query["state"]);
     assert_eq!(server.asked(), 1);
     let request = server.request(0);
     assert!(request.lines().any(|line| line == format!("Authorization: {}", basic())), "{request}");
@@ -142,6 +172,18 @@ fn without_a_client_id_or_secret_nothing_is_opened_or_sent() {
         assert!(matches!(refresh_yahoo_at(&at(&server), &no_id, SECRET, "fake-refresh"), Err(NetError::Config(_))));
         assert!(matches!(sign_in_at(&at(&server), &no_id, "", &never, &cancel), Err(NetError::Config(_))));
     }
+    // AOL's namespace has a registration of its own: Yahoo's never stands in for it.
+    if option_env!("MAILCRAFT_AOL_CLIENT_ID").is_none() {
+        let aol = OAuth { provider: OAuthProvider::Aol, ..no_id.clone() };
+        assert!(matches!(sign_in_yahoo_at(&at(&server), &aol, SECRET, "", &never, &cancel), Err(NetError::Config(_))));
+        assert!(matches!(sign_in_at(&at(&server), &aol, "", &never, &cancel), Err(NetError::Config(_))));
+    }
+    // The way in for every caller outside this crate's tests goes to Yahoo's own addresses alone,
+    // whatever addresses it is handed: with no secret built into this build, nothing is sent.
+    if option_env!("MAILCRAFT_YAHOO_CLIENT_SECRET").is_none() {
+        assert!(matches!(sign_in_at(&at(&server), &yahoo(), "", &never, &cancel), Err(NetError::Config(_))));
+        assert!(matches!(refresh_at(&at(&server), &yahoo(), "fake-refresh"), Err(NetError::Config(_))));
+    }
     assert!(matches!(sign_in_yahoo_at(&at(&server), &yahoo(), "", "", &never, &cancel), Err(NetError::Config(_))));
     assert!(matches!(refresh_yahoo_at(&at(&server), &yahoo(), "", "fake-refresh"), Err(NetError::Config(_))));
     // Nor is another provider's account signed in as Yahoo's.
@@ -160,23 +202,24 @@ fn an_identity_token_from_another_issuer_or_for_another_client_is_refused() {
         ("another client", json!({"aud": "someone-else"})),
         ("no audience", json!({"aud": null})),
         ("expired", json!({"exp": mailcraft_time::now() - 3_600})),
+        // Minted for another sign-in (replayed), or saying nothing of this one.
+        ("another nonce", json!({"nonce": "zq-an-earlier-sign-in"})),
+        ("no nonce", json!({"nonce": null})),
     ];
     for (what, change) in bad {
-        let mut claims = claims("avery@yahoo.example");
-        for (name, value) in change.as_object().unwrap() {
-            if value.is_null() {
-                claims.as_object_mut().unwrap().remove(name);
-            } else {
-                claims[name] = value.clone();
-            }
-        }
-        let server = FakeHttp::answering(answer(Some(&claims)));
-        let (got, _) = sign_in_with(&server, &yahoo(), SECRET);
+        let seen = Seen::default();
+        let server = token_server(seen.clone(), change, true);
+        let (got, _) = sign_in_with(&server, &seen, &yahoo(), SECRET);
         assert!(got.is_err(), "{what}");
     }
     // A sign-in that doesn't say who signed in can't be checked against the address.
-    let server = FakeHttp::answering(answer(None));
-    assert!(sign_in_with(&server, &yahoo(), SECRET).0.is_err());
+    let seen = Seen::default();
+    let server = token_server(seen.clone(), json!({}), false);
+    assert!(sign_in_with(&server, &seen, &yahoo(), SECRET).0.is_err());
+    // (And the same stand-in, unchanged, signs in: the refusals above are the claims'.)
+    let seen = Seen::default();
+    let server = token_server(seen.clone(), json!({}), true);
+    assert!(sign_in_with(&server, &seen, &yahoo(), SECRET).0.is_ok());
 }
 
 /// What Yahoo's endpoints say back never carries the client secret, the code or the refresh token
@@ -188,7 +231,7 @@ fn the_secret_never_comes_back_in_an_error() {
         json_answer(status, &json!({"error": "invalid_client", "error_description": words}).to_string())
     };
     let server = FakeHttp::answering(echo("401 Unauthorized"));
-    let (got, _) = sign_in_with(&server, &yahoo(), SECRET);
+    let (got, _) = sign_in_with(&server, &Seen::default(), &yahoo(), SECRET);
     let error = got.unwrap_err();
     let refreshed = refresh_yahoo_at(&at(&server), &yahoo(), SECRET, "fake-refresh").unwrap_err();
     let revoked = revoke_yahoo_at(&server.url("/oauth2/revoke"), &yahoo(), SECRET, "fake-refresh").unwrap_err();
@@ -263,6 +306,19 @@ fn mail_signs_in_with_xoauth2_on_the_token() {
     crate::send(&account, TOKEN, &message).unwrap();
     assert!(imap.world().log.iter().any(|l| l.contains("AUTHENTICATE XOAUTH2")), "{:?}", imap.world().log);
     assert!(smtp.world().log.iter().any(|l| l.contains("AUTH XOAUTH2")), "{:?}", smtp.world().log);
+    // Yahoo's IMAP takes OAUTHBEARER, its sender documentation says: used where it is offered.
+    let inbox =
+        FakeMailbox { raw: "INBOX".into(), flags: "\\HasNoChildren".into(), uid_validity: 1, messages: Vec::new(), refuse_open: false, next_uid: 0 };
+    let bearer = Fake::imap(ImapWorld {
+        user: "avery@yahoo.example".into(),
+        token: TOKEN.into(),
+        oauthbearer: true,
+        mailboxes: vec![inbox],
+        ..Default::default()
+    });
+    let account = Account { incoming: server(bearer.port), ..account };
+    crate::test_account(&account, TOKEN).unwrap();
+    assert!(bearer.world().log.iter().any(|l| l.contains("AUTHENTICATE OAUTHBEARER")), "{:?}", bearer.world().log);
 }
 
 proptest! {
@@ -270,14 +326,14 @@ proptest! {
     #[test]
     fn any_token_answer_never_panics(status in 100u16..600, body in proptest::collection::vec(any::<u8>(), 0..2_000)) {
         let answer = Answer { status, body };
-        let expected = Expected { provider: OAuthProvider::Yahoo, client_id: CLIENT, issuer: YAHOO_ISSUER };
+        let expected = Expected { provider: OAuthProvider::Yahoo, client_id: CLIENT, issuer: YAHOO_ISSUER, nonce: "" };
         let _ = tokens_from(&answer, "", expected, mailcraft_time::now(), &[SECRET]);
     }
 
     /// Nor whatever its identity token says.
     #[test]
     fn any_identity_token_never_panics(id in ".{0,400}", claims in proptest::collection::vec(("[a-z_]{1,8}", ".{0,40}"), 0..8)) {
-        let expected = Expected { provider: OAuthProvider::Yahoo, client_id: CLIENT, issuer: YAHOO_ISSUER };
+        let expected = Expected { provider: OAuthProvider::Yahoo, client_id: CLIENT, issuer: YAHOO_ISSUER, nonce: "" };
         let _ = vouched(&id, expected, mailcraft_time::now());
         let made: serde_json::Map<String, Value> = claims.into_iter().map(|(k, v)| (k, json!(v))).collect();
         let _ = vouched(&id_token(&Value::Object(made)), expected, mailcraft_time::now());

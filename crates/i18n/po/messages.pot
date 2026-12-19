@@ -832,6 +832,11 @@ msgstr ""
 msgid "AM"
 msgstr ""
 
+#. name
+#: crates/model/src/mailbox.rs
+msgid "AOL"
+msgstr ""
+
 #. android, interface, ribbon location
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/ui-egui/src/dialogs.rs crates/ui-egui/src/lib.rs
 msgid "About"
@@ -21715,7 +21720,7 @@ msgstr ""
 
 #. why a mail server couldn't be used
 #: crates/net/src/sync.rs
-msgid "a Yahoo sign-in is only used with Yahoo's and AOL's own mail servers, over an encrypted connection"
+msgid "a Yahoo or AOL sign-in is only used with its own mail servers, over an encrypted connection"
 msgstr ""
 
 #. what a command says
@@ -23209,6 +23214,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/forms.rs
 msgid "on"
+msgstr ""
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth.rs
+msgid "only a Microsoft sign-in can be used with Microsoft Graph"
 msgstr ""
 
 #. why a mail server couldn't be used
