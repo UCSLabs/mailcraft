@@ -27559,8 +27559,8 @@ msgstr "necesită conectare Google"
 msgid "needs a Gmail account"
 msgstr "necesită un cont Gmail"
 
-#. why a command can't run
-#: crates/engine/src/cmd/view.rs
+#. what a command says, why a command can't run
+#: crates/engine/src/cmd/folder.rs crates/engine/src/cmd/view.rs
 #, fuzzy
 msgid "needs two mailboxes at least (a shared mailbox counts)"
 msgstr "necesită cel puțin două cutii poștale (o cutie partajată se pune la socoteală)"

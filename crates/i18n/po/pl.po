@@ -27566,8 +27566,8 @@ msgstr "wymaga logowania przez Google"
 msgid "needs a Gmail account"
 msgstr "wymaga konta Gmail"
 
-#. why a command can't run
-#: crates/engine/src/cmd/view.rs
+#. what a command says, why a command can't run
+#: crates/engine/src/cmd/folder.rs crates/engine/src/cmd/view.rs
 #, fuzzy
 msgid "needs two mailboxes at least (a shared mailbox counts)"
 msgstr "wymaga co najmniej dwóch skrzynek pocztowych (skrzynka udostępniona się liczy)"

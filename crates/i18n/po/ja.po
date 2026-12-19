@@ -27436,8 +27436,8 @@ msgstr "Google へのサインインが必要です"
 msgid "needs a Gmail account"
 msgstr "Gmail アカウントが必要です"
 
-#. why a command can't run
-#: crates/engine/src/cmd/view.rs
+#. what a command says, why a command can't run
+#: crates/engine/src/cmd/folder.rs crates/engine/src/cmd/view.rs
 #, fuzzy
 msgid "needs two mailboxes at least (a shared mailbox counts)"
 msgstr "メールボックスが 2 つ以上必要です (共有メールボックスも数えます)"

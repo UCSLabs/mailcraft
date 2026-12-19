@@ -27500,8 +27500,8 @@ msgstr "precisa entrar com o Google"
 msgid "needs a Gmail account"
 msgstr "precisa de uma conta Gmail"
 
-#. why a command can't run
-#: crates/engine/src/cmd/view.rs
+#. what a command says, why a command can't run
+#: crates/engine/src/cmd/folder.rs crates/engine/src/cmd/view.rs
 #, fuzzy
 msgid "needs two mailboxes at least (a shared mailbox counts)"
 msgstr "precisa de pelo menos duas caixas de correio (uma partilhada conta)"

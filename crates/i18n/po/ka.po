@@ -27503,8 +27503,8 @@ msgstr "საჭიროა Google-ით შესვლა"
 msgid "needs a Gmail account"
 msgstr "საჭიროა Gmail ანგარიში"
 
-#. why a command can't run
-#: crates/engine/src/cmd/view.rs
+#. what a command says, why a command can't run
+#: crates/engine/src/cmd/folder.rs crates/engine/src/cmd/view.rs
 #, fuzzy
 msgid "needs two mailboxes at least (a shared mailbox counts)"
 msgstr "საჭიროა მინიმუმ ორი საფოსტო ყუთი (გაზიარებული ყუთიც ითვლება)"

@@ -27504,8 +27504,8 @@ msgstr "Google ile oturum açmayı gerektirir"
 msgid "needs a Gmail account"
 msgstr "bir Gmail hesabı gerektirir"
 
-#. why a command can't run
-#: crates/engine/src/cmd/view.rs
+#. what a command says, why a command can't run
+#: crates/engine/src/cmd/folder.rs crates/engine/src/cmd/view.rs
 #, fuzzy
 msgid "needs two mailboxes at least (a shared mailbox counts)"
 msgstr "en az iki posta kutusu gerekir (paylaşılan posta kutusu sayılır)"

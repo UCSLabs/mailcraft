@@ -26847,8 +26847,8 @@ msgstr "heeft aanmelding bij Google nodig"
 msgid "needs a Gmail account"
 msgstr "heeft een Gmail-account nodig"
 
-#. why a command can't run
-#: crates/engine/src/cmd/view.rs
+#. what a command says, why a command can't run
+#: crates/engine/src/cmd/folder.rs crates/engine/src/cmd/view.rs
 #, fuzzy
 msgid "needs two mailboxes at least (a shared mailbox counts)"
 msgstr "vereist ten minste twee postvakken (een gedeeld postvak telt mee)"

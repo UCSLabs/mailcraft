@@ -69,6 +69,10 @@ pub enum FolderKind {
 }
 
 impl FolderKind {
+    /// The kinds All Accounts has a row for (All Inboxes, All Drafts, All Sent Items, All Deleted
+    /// Items, All Archives), the only ones that go among the Favorites as such (#2904).
+    pub const ALL_ACCOUNTS: [FolderKind; 5] = [FolderKind::Inbox, FolderKind::Drafts, FolderKind::Sent, FolderKind::Deleted, FolderKind::Archive];
+
     /// The folders every account has, in the order the folder pane lists them.
     pub const STANDARD: [FolderKind; 7] =
         [FolderKind::Inbox, FolderKind::Drafts, FolderKind::Sent, FolderKind::Deleted, FolderKind::Archive, FolderKind::Junk, FolderKind::Outbox];
@@ -1638,6 +1642,11 @@ pub struct Mailbox {
     /// Searches saved from Advanced Search, newest first, shown at the top of Favorites.
     #[serde(skip_serializing_if = "Vec::is_empty", deserialize_with = "crate::sync::lenient_list")]
     pub search_favorites: Vec<SearchFavorite>,
+    /// The rows of All Accounts (All Inboxes, All Drafts…) put among the Favorites (#2904), in the
+    /// order they were put there. Kept in the mailbox alone, whatever each account's Favorites come
+    /// from: nothing of it is written to a server.
+    #[serde(skip_serializing_if = "Vec::is_empty", deserialize_with = "crate::sync::lenient_list")]
+    pub all_accounts_favorites: Vec<FolderKind>,
     /// The Favorites of the accounts whose server has a list of them ([`ServerFavorites`]), one
     /// entry an account at most ([`Mailbox::server_favorites`]). Nothing is written of it until
     /// a server's list has been taken in.
@@ -1837,6 +1846,7 @@ impl Default for Mailbox {
             event_checks: Vec::new(),
             favorites_from_server: Vec::new(),
             search_favorites: Vec::new(),
+            all_accounts_favorites: Vec::new(),
             queued: Vec::new(),
             account_categories: BTreeMap::new(),
             server_categories: BTreeMap::new(),
@@ -6145,6 +6155,26 @@ impl Mailbox {
 
     /// Drop saved searches a file shouldn't hold: too many, no name, a repeated or impossible
     /// id, a query or a scope this version doesn't keep. Returns whether any went or changed.
+    /// The rows of All Accounts among the Favorites, as a file has them (#2904): each of
+    /// [`FolderKind::ALL_ACCOUNTS`] once, in the order put there. Anything else, and a repeat, is
+    /// dropped, so the list is five long at most however long the file made it (a file is read as
+    /// hostile: the folder pane reads this list on every frame).
+    fn repair_all_accounts_favorites(&mut self) -> bool {
+        let before = self.all_accounts_favorites.len();
+        let mut kept: Vec<FolderKind> = Vec::with_capacity(FolderKind::ALL_ACCOUNTS.len());
+        for kind in &self.all_accounts_favorites {
+            if FolderKind::ALL_ACCOUNTS.contains(kind) && !kept.contains(kind) {
+                kept.push(*kind);
+                if kept.len() == FolderKind::ALL_ACCOUNTS.len() {
+                    break;
+                }
+            }
+        }
+        let changed = kept.len() != before;
+        self.all_accounts_favorites = kept;
+        changed
+    }
+
     fn repair_search_favorites(&mut self) -> bool {
         let scopes = ["folder", "subfolders", "mailbox", "everywhere"];
         let folders: HashSet<Id> = self.folders.iter().map(|f| f.id).collect();
@@ -6313,6 +6343,9 @@ impl Mailbox {
             fixed.push("rules made for an online archive given to its owner".to_string());
         }
         let mut saved_searches = self.repair_search_favorites();
+        if self.repair_all_accounts_favorites() {
+            fixed.push("All Accounts rows among the Favorites tidied".to_string());
+        }
         if self.repair_follow_ups_pending() {
             fixed.push("reminders waiting for a sent copy cut".to_string());
         }
