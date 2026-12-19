@@ -76,6 +76,7 @@ pub mod private_keys;
 mod private_keys_fixtures_tests;
 #[cfg(test)]
 mod private_keys_tests;
+mod rules_due;
 pub mod sample;
 pub mod send_warnings;
 pub mod sender_warnings;
@@ -501,6 +502,8 @@ mod read_delay_tests;
 mod read_header_kept_tests;
 #[cfg(test)]
 mod read_pane_off_tests;
+#[cfg(test)]
+mod rules_due_tests;
 #[cfg(test)]
 mod search_budget_tests;
 #[cfg(test)]

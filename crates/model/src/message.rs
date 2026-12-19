@@ -1120,6 +1120,12 @@ impl Message {
         self.unfetched || self.incomplete || self.not_downloaded > 0 || self.kept.as_deref().is_some_and(|k| k.failed)
     }
 
+    /// Whether rules wait for it ([`Message::rules_waiting`]) and it is here whole, so they can
+    /// have their say ([`crate::Mailbox::run_rules_due`]).
+    pub fn rules_due(&self) -> bool {
+        self.rules_waiting.is_some() && !self.partly_here()
+    }
+
     /// Whether how big it is can be told: a list of new mail needn't say, and what is here of it
     /// is no measure; nor is a header that says it is too large to download, which a sender can
     /// write ([`Message::list_size`]).

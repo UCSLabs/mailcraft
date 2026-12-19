@@ -235,6 +235,8 @@ mod rules_edit_tests;
 #[cfg(test)]
 mod rules_holds_tests;
 #[cfg(test)]
+mod rules_idle_tests;
+#[cfg(test)]
 mod rules_parts_tests;
 pub mod rules_remote;
 #[cfg(test)]
@@ -457,21 +459,14 @@ fn named_or_selected(s: &Session, named: Option<Vec<Id>>) -> Result<Vec<Id>, Cmd
 /// marks for a desktop alert are added to the answer's `alerts`.
 pub(crate) fn with_rule_work(s: &mut Session, take_in: impl FnOnce(&mut Session) -> CmdResult) -> CmdResult {
     s.mailbox.rule_work = Some(s.rule_work_now());
-    // (Both walks look over every message for one whose rules wait: when the last look found none
-    // and the mailbox is as it was, they are skipped, [`Session::rules_known_idle`].)
-    let idle_before = s.rules_known_idle();
-    let alerted = if idle_before { Vec::new() } else { rules_due(s) };
+    let alerted = rules_due(s);
     let taken = take_in(s);
     if let Some(left) = s.mailbox.rule_work.take() {
         s.rule_work_left(left);
     }
-    if !(idle_before && s.rules_known_idle()) {
-        s.rules_still_waiting = s.mailbox.messages.values().any(|m| m.rules_waiting.is_some() && !m.partly_here() && !rules_held(s, m));
-        // Idle only when no message's rules wait at all: one held for what is not yet read comes
-        // back to waiting with the mailbox as it was, which the kept look would not see.
-        let any_waiting = s.mailbox.messages.values().any(|m| m.rules_waiting.is_some() && !m.partly_here());
-        s.note_rules_idle(!any_waiting);
-    }
+    s.due_rules.update(&s.mailbox.messages);
+    let waiting = s.due_rules.ids().any(|id| s.mailbox.message(id).is_some_and(|m| !rules_held(s, m)));
+    s.rules_still_waiting = waiting;
     let mut taken = taken?;
     if !alerted.is_empty()
         && let Some(answer) = taken.as_object_mut()
@@ -531,8 +526,9 @@ fn bring_in_for_rules(s: &mut Session, id: Id, words: bool) -> Result<Option<rul
 /// The rules that wait for mail here whole have their say, the oldest first, while there is
 /// work left ([`mailcraft_model::Mailbox::run_rules_due`]): what they read that is kept on disk is
 /// brought in first. With some of it unreadable they wait on, and the disk isn't asked again until
-/// the mailbox is opened again, as for a body, or the rules change. Returns the messages a rule
-/// marked for a desktop alert.
+/// the mailbox is opened again, as for a body, or the rules change. Which messages wait is looked
+/// for only among those of the chunks of the map of messages changed since the last look
+/// ([`crate::rules_due`], #2142). Returns the messages a rule marked for a desktop alert.
 fn rules_due(s: &mut Session) -> Vec<Id> {
     let clock = s.rule_clock();
     let (mut ran, mut alerted, mut moved) = (false, Vec::new(), false);
@@ -542,7 +538,7 @@ fn rules_due(s: &mut Session) -> Vec<Id> {
         s.rules_unread.clear();
         s.rules_unread_by = s.mailbox.rules.clone();
     }
-    for id in s.mailbox.rules_due() {
+    for id in s.due_rules.of(&s.mailbox.messages) {
         if s.mailbox.rule_work.is_some_and(|w| w.left == 0 && !w.fresh) {
             break;
         }

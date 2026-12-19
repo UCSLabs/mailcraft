@@ -1695,9 +1695,6 @@ pub struct Session {
     /// The count of changes waiting to go to each account's server, kept while the mailbox stands
     /// as it was ([`crate::unpushed_cache`]).
     pub(crate) unpushed_cache: crate::unpushed_cache::UnpushedCache,
-    /// When the last look found no message whose rules wait: how the mailbox was and at what time
-    /// ([`Session::rules_known_idle`]).
-    pub(crate) rules_idle_at: Option<(crate::unpushed_cache::Stamp, i64)>,
     /// How many times the list was built ([`Session::list_builds`]).
     list_builds: u64,
     /// The message a selection just opened, to be marked read once the command that selected it
@@ -1770,6 +1767,9 @@ pub struct Session {
     pub(crate) rules_unread: HashSet<Id>,
     /// The rules those waited by.
     pub(crate) rules_unread_by: Vec<mailcraft_model::Rule>,
+    /// The messages here whole whose rules wait, looked for again only in what changed since
+    /// ([`crate::rules_due`], #2142).
+    pub(crate) due_rules: crate::rules_due::RulesDue,
     /// How long one search spends bringing bodies into memory before it goes with what it has.
     pub search_time: std::time::Duration,
     /// How many bytes brought into messages are kept there ([`LOADED_MAX`]).
@@ -2049,7 +2049,6 @@ impl Session {
             conversation_cache: None,
             threads_cache: Default::default(),
             unpushed_cache: Default::default(),
-            rules_idle_at: None,
             list_builds: 0,
             opened: None,
             waiting_read: None,
@@ -2073,6 +2072,7 @@ impl Session {
             rules_still_waiting: false,
             rules_unread: HashSet::new(),
             rules_unread_by: Vec::new(),
+            due_rules: Default::default(),
             search_time: SEARCH_TIME,
             loaded_budget: LOADED_MAX,
             resident: std::collections::VecDeque::new(),
@@ -2614,8 +2614,10 @@ impl Session {
     /// this at every frame or wake, and it does nothing until [`Session::rule_period`] has gone by
     /// since the last period began (as the turn that read its first body ended, when one did), so
     /// that a body that takes longer than a period to read still leaves the window a period of
-    /// frames before the next is read (#2139). Returns the messages a rule marked for a desktop
-    /// alert.
+    /// frames before the next is read (#2139). Which messages wait is looked for only among those
+    /// of the chunks of the map of messages changed since the last look
+    /// ([`Session::rules_due_checks`]): none, when nothing changed. Returns the messages a rule
+    /// marked for a desktop alert.
     pub fn rules_tick(&mut self) -> Vec<Id> {
         if !self.rule_period_over() {
             return Vec::new();
@@ -2693,6 +2695,13 @@ impl Session {
     /// How many times the message list was built ([`Session::rows`]): for tests and diagnostics.
     pub fn list_builds(&self) -> u64 {
         self.list_builds
+    }
+
+    /// How many messages were looked at for rules that wait ([`Session::rules_tick`], and each
+    /// server answer taken in): those of a chunk of the map of messages changed since the last
+    /// look, and no others ([`crate::rules_due`]). For tests and diagnostics.
+    pub fn rules_due_checks(&self) -> u64 {
+        self.due_rules.checked()
     }
 
     /// After a command changed the mailbox, before the revision moves on: when nothing the list
