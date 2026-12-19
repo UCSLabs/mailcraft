@@ -305,6 +305,9 @@ pub mod rule_sync;
 #[cfg(test)]
 mod rule_sync_tests;
 pub mod scheduling;
+mod search_marks;
+#[cfg(test)]
+mod search_marks_tests;
 mod search_pills;
 #[cfg(test)]
 mod search_pills_tests;

@@ -27,7 +27,8 @@ server; what has met the real Microsoft 365 service is only what the owner has u
 | Week numbers (option) | Done (ISO weeks) |
 | Several calendars side by side or overlaid, each in its colour, under My Calendars / Other Calendars / shared | Done for the account's own: the list by group (the account's own first, its other groups, Other Calendars, On this computer), each group folding; every ticked calendar in a block of its own with its tab, in Day, Work Week, Week and Month; the arrow on a tab (or View › Overlay) lays calendars over one another, the one in front solid and the others dimmer, a click on a tab bringing it to the front; View › Side-by-Side stands them apart. Right-click a calendar: Show Only This Calendar, Overlay, Colour. A calendar that can only be read says so (a lock beside it) and takes no new items. A calendar the server lists that belongs to somebody else (an accepted sharing invitation) is under **Shared Calendars**, whatever group the server puts it in. Eight blocks at most (the calendars beyond share the last). Later: a shared mailbox's calendars, calendars opened by address, Schedule view (#70) |
 | The calendar clicked in the list is the one new items go to | Done (the account's own calendar unless another is picked); and what is picked, typed or dropped in a calendar's block is that calendar's, which is then the one being worked in |
-| Weather, To-Do bar, daily task list | Later |
+| Daily task list | Done: the to-dos due on each day in view, from every account and list, those of high importance first and in bold, in red once their day has passed; a double click opens one. Day, Work Week and Week show them in a row under the whole days, two to a day (four in Day view), then `+n more`, which opens Tasks. Month shows them in the rows a day's cell has free under its events, then `+n more`; a day with no row free shows how many it has beside its number, their titles under the pointer. Later: ticking a to-do off there, dragging one to another day (#2839) |
+| Weather, To-Do bar | Later |
 
 ## Working with items in the grid
 
@@ -86,7 +87,7 @@ server; what has met the real Microsoft 365 service is only what the owner has u
 
 | Outlook does | MailCraft |
 |---|---|
-| A reminders window of its own, listing what is due, with Dismiss, Dismiss All and Snooze for a chosen time | Done |
+| A reminders window of its own, listing what is due, with Dismiss, Dismiss All and Snooze for a chosen time | Done: a card for each, with the time and day, how soon or how long ago, and the place (MailCraft's own layout); Snooze All puts off everything that is showing |
 | Double-click opens the item | Done: in the item's own window; of an item that repeats, the occurrence the reminder is for, without asking |
 | Join Online on the reminder of an online meeting | Done: Join beside Dismiss, for a meeting that has a link (shown when the pointer rests on it) |
 | Sound, and a notification while the program is in the background | Later (the taskbar asks for attention) |

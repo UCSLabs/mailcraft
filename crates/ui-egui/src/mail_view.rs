@@ -1695,7 +1695,22 @@ fn row_lines(app: &mut MailApp, ui: &mut Ui, m: Arc<Message>, row: &Row, rect: R
         (false, _) => (regular(LIST_TEXT), if overdue { ink(t.overdue) } else { t.text }),
     };
     let subject_x = if one { who_end + 10.0 } else { left };
-    paint_clipped(p, pos2(subject_x, line2), (subject_end - subject_x).max(0.0), subject, sfont, scolor);
+    // The words of the search in view, tinted in the subject and the preview (#2086).
+    // Not "(no subject)": that is the window's own words, not the message's.
+    let found = |field| crate::search_marks::Found::in_view(app, ui.ctx(), field);
+    let subject_marks =
+        found(mailcraft_model::words::SUBJECT).filter(|_| !m.subject.trim().is_empty()).map(|f| f.in_text(subject)).unwrap_or_default();
+    crate::theme::paint_clipped_marked(
+        p,
+        pos2(subject_x, line2),
+        (subject_end - subject_x).max(0.0),
+        subject,
+        sfont,
+        scolor,
+        false,
+        &subject_marks,
+        t.find_highlight,
+    );
 
     // Then the preview: whole words, as many lines as asked for, and no mark where it stops.
     let preview_end = text_end.min(sx - 6.0);
@@ -1706,6 +1721,9 @@ fn row_lines(app: &mut MailApp, ui: &mut Ui, m: Arc<Message>, row: &Row, rect: R
             egui::text::TextFormat { font_id: regular(LIST_TEXT), color: t.text_dim, line_height: Some(PREVIEW_PITCH), ..Default::default() };
         let mut job = egui::text::LayoutJob::default();
         job.append(said, 0.0, format);
+        if let Some(found) = found(mailcraft_model::words::BODY) {
+            crate::search_marks::tint(&mut job, &found.in_text(said), t.find_highlight);
+        }
         job.wrap = egui::text::TextWrapping {
             max_width: preview_end - left,
             max_rows: usize::from(preview_lines),

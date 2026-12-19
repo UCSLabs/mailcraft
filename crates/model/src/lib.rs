@@ -75,6 +75,8 @@ pub mod thread_index;
 pub mod unsubscribe;
 pub mod update;
 pub mod words;
+#[cfg(test)]
+mod words_found_tests;
 mod zimbra_server;
 pub mod zoned;
 
