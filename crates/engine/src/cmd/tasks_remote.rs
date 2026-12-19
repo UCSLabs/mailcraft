@@ -105,6 +105,10 @@ pub fn tasks_waiting(mailbox: &Mailbox, account: Id) -> usize {
     task_upload_of(mailbox, account).map_or(0, |ops| ops.len())
 }
 
+pub fn is_dav_task(mailbox: &Mailbox, t: &Task) -> bool {
+    mailbox.is_dav_task(t)
+}
+
 fn is_dav_task_list(mailbox: &Mailbox, account: Id, list: &str) -> bool {
     !list.is_empty()
         && (list.starts_with("https://")

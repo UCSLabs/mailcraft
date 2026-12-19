@@ -710,7 +710,7 @@ fn task_filter(s: &mut Session, v: &Value) -> CmdResult {
 fn task_account(s: &mut Session, v: &Value) -> CmdResult {
     let value = v.get("value").and_then(AccountChoice::parse).ok_or_else(|| bad("`value` is all, here or an account's id"))?;
     if matches!(value, AccountChoice::Account(account) if !keeps_tasks(&s.mailbox, account) && !super::tasks::dav_has_tasks(s, account)) {
-        return Err(bad("that account doesn't keep its to-dos with Microsoft"));
+        return Err(bad("that account doesn't keep to-dos"));
     }
     s.view.task_account = value;
     s.view.task_list = None;
@@ -732,18 +732,17 @@ fn task_list(s: &mut Session, v: &Value) -> CmdResult {
             None | Some(Value::Null) => None,
             Some(_) => Some(p::req_id(v, "account")?),
         };
+        let has_list = |a: &mailcraft_model::Account| {
+            a.may_have_dav() && a.dav.as_ref().is_some_and(|d| d.collections.iter().any(|c| super::tasks::is_vtodo_col(c) && c.href == href))
+        };
+        let preferred = match (wanted_account, s.view.task_account) {
+            (None, AccountChoice::Account(id)) if s.mailbox.account(id).is_some_and(has_list) => Some(id),
+            _ => None,
+        };
         let account_id = s
             .dav_enabled
             .then(|| {
-                s.mailbox
-                    .accounts
-                    .iter()
-                    .find(|a| {
-                        wanted_account.is_none_or(|id| a.id == id)
-                            && a.may_have_dav()
-                            && a.dav.as_ref().is_some_and(|d| d.collections.iter().any(|c| super::tasks::is_vtodo_col(c) && c.href == href))
-                    })
-                    .map(|a| a.id)
+                preferred.or_else(|| s.mailbox.accounts.iter().find(|a| wanted_account.is_none_or(|id| a.id == id) && has_list(a)).map(|a| a.id))
             })
             .flatten()
             .ok_or_else(|| bad("no DAV VTODO task list with that href"))?;

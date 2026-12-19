@@ -5011,6 +5011,18 @@ impl Mailbox {
         self.tasks.get(&id).map(Arc::as_ref)
     }
 
+    /// Whether `t` belongs to a CalDAV `VTODO` list (read-only).
+    pub fn is_dav_task(&self, t: &Task) -> bool {
+        t.origin.is_remote()
+            && !t.list.is_empty()
+            && (t.list.starts_with("https://")
+                || t.list.starts_with("http://")
+                || self
+                    .account(t.origin.account)
+                    .and_then(|a| a.dav.as_ref())
+                    .is_some_and(|d| d.collections.iter().any(|c| !c.contacts && c.href == t.list)))
+    }
+
     /// Whether the to-do is in a server's list that is shared with other people.
     pub fn in_shared_task_list(&self, task: &Task) -> bool {
         task.origin.is_remote() && self.shared_task_lists.get(&task.origin.account).is_some_and(|lists| lists.contains(task.list.as_str()))
@@ -5387,7 +5399,9 @@ impl Mailbox {
         for e in self.events.values_mut().filter(|e| !e.categories.is_empty() && uses_calendar(e.calendar)) {
             f(&mut Arc::make_mut(e).categories);
         }
-        for t in self.tasks.values_mut().filter(|t| !t.categories.is_empty() && uses(t.origin.account)) {
+        let dav_tasks: HashSet<Id> =
+            self.tasks.values().filter(|t| !t.categories.is_empty() && uses(t.origin.account) && self.is_dav_task(t)).map(|t| t.id).collect();
+        for t in self.tasks.values_mut().filter(|t| !t.categories.is_empty() && uses(t.origin.account) && !dav_tasks.contains(&t.id)) {
             f(&mut Arc::make_mut(t).categories);
         }
         // Notes and journal entries (#1051) are this computer's own: they use the list the

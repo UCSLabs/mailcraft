@@ -40,6 +40,9 @@ pub const MAX_KNOWN: usize = MAX_RESOURCES;
 /// calendars from its server hold here, all together: what is over is not taken in, and said.
 pub const MAX_ACCOUNT_TEXT: usize = 64 * 1024 * 1024;
 
+/// At most this many CalDAV tasks (`VTODO`) an account holds here.
+pub const MAX_DAV_TASKS: usize = 10_000;
+
 /// Which collection to ask what, as the engine says it: the state kept at the last complete read,
 /// and what is here already (so that a read, or a read that goes on after one that stopped short,
 /// fetches only what is new or changed).
@@ -56,8 +59,6 @@ pub struct DavAskCollection {
     /// ETag is not fetched again. (One the server gave no ETag for is left out once a day, so that
     /// a read fetches it again: nothing else would show that it changed.)
     pub known: Vec<DavKnown>,
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub is_task: bool,
 }
 
 /// A resource that is in the mailbox already.

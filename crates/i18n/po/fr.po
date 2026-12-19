@@ -954,6 +954,12 @@ msgid "Account name"
 msgstr "Nom du compte"
 
 #. interface
+#: crates/ui-egui/src/widgets.rs
+#, fuzzy
+msgid "Account {id}"
+msgstr "Compte {id}"
+
+#. interface
 #: crates/ui-egui/src/account_setup/senders.rs
 msgid "Account's signature"
 msgstr "Signature du compte"
@@ -2870,6 +2876,12 @@ msgstr "Par objet"
 #, fuzzy
 msgid "By mail"
 msgstr "Par mail"
+
+#. what a command says
+#: crates/engine/src/cmd/tasks.rs
+#, fuzzy
+msgid "CalDAV tasks are read-only"
+msgstr "Les tâches CalDAV sont en lecture seule"
 
 #. android, command label, interface, name, ribbon, ribbon location, what a command says
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/selection.rs crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/reading/invitation.rs crates/ui-egui/src/ribbon.rs
@@ -6584,8 +6596,9 @@ msgstr "Filtrer les tâches"
 
 #. command label
 #: crates/engine/src/cmd/view.rs
+#, fuzzy
 msgid "Filter by Task List"
-msgstr ""
+msgstr "Filtrer par liste de tâches"
 
 #. command label, interface, ribbon, ribbon location
 #: crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/edit.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/view.rs crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/ribbon.rs
@@ -19201,8 +19214,9 @@ msgstr "Tâche"
 
 #. interface
 #: crates/ui-egui/src/tasks_view.rs
+#, fuzzy
 msgid "Task Lists"
-msgstr ""
+msgstr "Listes de tâches"
 
 #. what a command says
 #: crates/engine/src/cmd/tasks/status.rs

@@ -105,7 +105,7 @@ fn a_first_sync_lists_the_homes_and_reads_every_calendar_by_listing_it() {
     assert_eq!(work.members.as_ref().map(Vec::len), Some(2), "a whole listing");
     assert_eq!(Some(work.sync_token.clone()), s.token("work"), "the token from before the listing");
     assert!(work.changes.iter().all(|c| c.raw.as_deref().is_some_and(|r| r.contains("BEGIN:VCALENDAR")) && !c.etag.is_empty()));
-    assert_eq!(out.collections.len(), 2);
+    assert_eq!(out.collections.len(), 3);
     assert_eq!(out.signed_in, vec![ORIGIN.to_string()]);
     // The password was asked for once, for this origin, after the server's challenge.
     assert_eq!(*held.asked.borrow(), vec![ORIGIN.to_string()]);
@@ -1558,9 +1558,13 @@ fn task_lists_are_discovered_and_read() {
     assert_eq!(listing.task_lists[0].href, tasks_url);
     assert_eq!(listing.task_lists[0].components, vec!["VTODO".to_string()]);
     assert!(listing.complete);
-    assert!(out.collections.is_empty());
+    // Newly discovered VTODO-only list is read immediately in the same discovery cycle.
+    let tasks_read = out.collections.iter().find(|c| c.href == tasks_url).unwrap();
+    assert_eq!(names(tasks_read), vec!["t1.ics"]);
+    assert!(tasks_read.complete);
+    assert!(tasks_read.changes[0].raw.as_deref().is_some_and(|r| r.contains("BEGIN:VTODO")));
 
-    let read_ask = ask(&s, false, vec![DavAskCollection { href: tasks_url.clone(), is_task: true, ..Default::default() }]);
+    let read_ask = ask(&s, false, vec![DavAskCollection { href: tasks_url.clone(), ..Default::default() }]);
     let out = read(&s, &read_ask);
     assert_eq!(out.problem, DavProblem::None);
     let tasks_read = out.collections.iter().find(|c| c.href == tasks_url).unwrap();
@@ -1576,7 +1580,6 @@ fn task_lists_are_discovered_and_read() {
             href: tasks_url.clone(),
             sync_token: tasks_read.sync_token.clone(),
             known: vec![DavKnown { href: tasks_read.changes[0].href.clone(), etag: tasks_read.changes[0].etag.clone() }],
-            is_task: true,
             ..Default::default()
         }],
     );
@@ -1604,7 +1607,7 @@ fn relist_rotates_across_calendars_and_task_lists() {
         homes: vec![home(&s)],
         list_homes: true,
         collections: vec![
-            DavAskCollection { href: tasks.clone(), is_task: true, ..Default::default() },
+            DavAskCollection { href: tasks.clone(), ..Default::default() },
             DavAskCollection { href: work.clone(), ..Default::default() },
             DavAskCollection { href: shared, ..Default::default() },
         ],
@@ -1620,6 +1623,24 @@ fn relist_rotates_across_calendars_and_task_lists() {
     assert_eq!(listing.task_lists[0].href, tasks);
     assert_eq!(out.collections.first().map(|c| c.href.as_str()), Some(tasks.as_str()));
     assert!(out.collections[0].complete);
+}
+
+#[test]
+fn listing_shares_max_collections_cap_across_calendars_and_task_lists() {
+    let s = StandIn::new(ORIGIN, USER, PASSWORD).unwrap();
+    for i in 0..120 {
+        s.add_calendar(&format!("cal-{i}"), &format!("Cal {i}"), false);
+    }
+    for i in 0..120 {
+        s.add_task_list(&format!("tasks-{i}"), &format!("Tasks {i}"));
+    }
+    let out = read(&s, &ask(&s, true, Vec::new()));
+    assert_eq!(out.problem, DavProblem::None);
+    let listing = out.listing.as_ref().unwrap();
+    assert!(listing.capped);
+    assert!(!listing.complete);
+    assert_eq!(listing.calendars.len() + listing.task_lists.len(), DavServer::MAX_COLLECTIONS);
+    assert!(out.collections.len() <= DavServer::MAX_COLLECTIONS);
 }
 
 // ---- contacts up (D9) -------------------------------------------------------------------------

@@ -2343,6 +2343,11 @@ fn verdict(s: &Session, id: &str, params: &Value, allow: &[Class], yes: Option<C
     if let Some(text) = read_only_categories(s, id, params) {
         return Verdict::Refuse(format!("`{id}`: {text}"));
     }
+    if matches!(id, "tasks.edit" | "tasks.complete" | "tasks.categorize" | "tasks.delete")
+        && p::id_strict(params, "id").ok().and_then(|t| t.or(s.sel.task)).and_then(|t| s.mailbox.task(t)).is_some_and(|t| s.mailbox.is_dav_task(t))
+    {
+        return Verdict::Refuse(format!("`{id}`: CalDAV tasks are read-only"));
+    }
     // An explicit batch must never borrow the owner's selection after a malformed target.
     if BATCH.contains(&id) {
         if let Err(e) = batch(s, id, params) {

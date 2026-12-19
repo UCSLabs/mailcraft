@@ -194,8 +194,8 @@ fn dav_task_lists_filter_label_and_render_in_light_and_dark() {
     w.state_mut().execute("view.taskList", json!({"value": LIST_A})).unwrap();
     let only_a = lists(w.state(), &ctx);
     assert_eq!((only_a.counts[4], listed(&only_a.layout)), (1, 1));
-    assert_eq!(add_hint(w.state(), false), "Add a task on this computer for now");
-    assert_eq!(add_hint(w.state(), true), "Add a task due today on this computer for now");
+    assert_eq!(add_hint(w.state(), false), "Add a task on this computer");
+    assert_eq!(add_hint(w.state(), true), "Add a task due today on this computer");
 
     w.state_mut().execute("view.taskList", json!({"value": null})).unwrap();
     let cleared = lists(w.state(), &ctx);
@@ -206,4 +206,97 @@ fn dav_task_lists_filter_label_and_render_in_light_and_dark() {
         w.ctx.set_theme(theme);
         w.run();
     }
+}
+
+#[test]
+fn dav_task_lists_scroll_area_handles_100_lists_and_read_only_ui() {
+    use mailcraft_model::{Account, AccountKind, DavCollectionState, DavServer, Origin};
+
+    let mut w = testing::window("view.tasks");
+    w.state_mut().session.switch_dav(None);
+    w.state_mut().execute("view.todoList", json!({"value": false})).unwrap();
+    w.state_mut().execute("view.taskFilter", json!({"value": "all"})).unwrap();
+
+    let mut collections = Vec::new();
+    for i in 0..100 {
+        collections.push(DavCollectionState {
+            href: format!("https://cloud.example.org/dav/ada/list-{i}/"),
+            name: format!("List {i}"),
+            components: vec!["VTODO".into()],
+            read_only: true,
+            ..Default::default()
+        });
+    }
+    let dav_id = w.state_mut().session.mailbox.add_account(Account {
+        kind: AccountKind::Imap,
+        dav: Some(DavServer { calendar_homes: vec!["https://cloud.example.org/dav/ada/".into()], collections, ..Default::default() }),
+        ..Default::default()
+    });
+    w.state_mut().session.mailbox.account_mut(dav_id).unwrap().name.clear();
+    assert!(!crate::widgets::place_name(&w.state().session.mailbox, dav_id).is_empty());
+    assert_eq!(visible_vtodo_list_entries(&w.state().session.mailbox, true, AccountChoice::All).len(), 100);
+
+    let dav_task = w.state_mut().session.mailbox.add_task(Task {
+        title: "Read-only DAV task".into(),
+        origin: Origin { account: dav_id, id: "https://cloud.example.org/dav/ada/list-0/t1.ics".into(), ..Default::default() },
+        list: "https://cloud.example.org/dav/ada/list-0/".into(),
+        ..Default::default()
+    });
+    w.state_mut().session.sel.task = Some(dav_task);
+
+    assert!(!w.state().enabled("tasks.edit"));
+    assert!(!w.state().enabled("tasks.complete"));
+    assert!(!w.state().enabled("tasks.delete"));
+    assert!(!w.state().enabled("tasks.categorize"));
+    assert!(w.state().enabled("tasks.statusReport"));
+    assert_eq!(crate::ribbon::Menu::CategorizeTask.command(), Some("tasks.categorize"));
+
+    let mut form = crate::forms::task::TaskForm::edit(&w.state().session, &json!({"id": dav_task})).unwrap();
+    assert_eq!(form.editing(), Some(dav_task));
+    assert_eq!(form.subject(), "Read-only DAV task");
+
+    for theme in [egui::Theme::Light, egui::Theme::Dark] {
+        w.ctx.set_theme(theme);
+        w.run();
+    }
+    let ctx = w.ctx.clone();
+    let app = w.state_mut();
+    ctx.run_ui(egui::RawInput::default(), |ui| {
+        egui::Window::new("task_ro").show(ui.ctx(), |ui| {
+            let _ = form.show(app, ui);
+        });
+    })
+    .drop_without_applying_deltas();
+
+    // W2.2.13: add_hint never says "for now" when no Microsoft To Do account exists.
+    assert_eq!(add_hint(w.state(), false), "Add a task on this computer");
+    assert_eq!(add_hint(w.state(), true), "Add a task due today on this computer");
+
+    // W2.2.14: widgets::place_name uses host_shown for DAV account without email/name,
+    // TaskForm::new ignores CalDAV account, and short window (< 450px) renders left pane scrollable.
+    assert_eq!(crate::widgets::place_name(&w.state().session.mailbox, dav_id), "cloud.example.org");
+    let form_new = crate::forms::task::TaskForm::new(&w.state().session, &json!({"account": dav_id}));
+    assert_ne!(form_new.category_account(), dav_id);
+    let ctx = w.ctx.clone();
+    let app = w.state_mut();
+    ctx.run_ui(
+        egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(800.0, 320.0))), ..Default::default() },
+        |ui| {
+            let _ = app.ui(ui);
+        },
+    )
+    .drop_without_applying_deltas();
+}
+
+#[test]
+fn dav_connection_name_strips_control_and_format_chars_before_fallback() {
+    use mailcraft_model::{Account, AccountKind, DavServer};
+    let a = Account {
+        kind: AccountKind::Imap,
+        name: "\u{200b}\u{202e}".into(),
+        email: "\u{200b}".into(),
+        dav: Some(DavServer { calendar_homes: vec!["https://cloud.example.org/dav/".into()], ..Default::default() }),
+        ..Default::default()
+    };
+    assert_eq!(dav_connection_name(&a), "cloud.example.org");
 }

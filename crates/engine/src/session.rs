@@ -1729,6 +1729,9 @@ pub struct Session {
     /// fetched again until it changes ([`crate::cmd::dav_sync`]). Never saved: after a restart
     /// each is read once.
     pub dav_seen: std::collections::HashMap<Id, std::collections::HashMap<String, crate::cmd::dav_sync::Seen>>,
+    /// Resources already read during an ongoing `tasks_synced` backfill on a mixed calendar,
+    /// by account, collection href, and resource href -> ETag. Never saved.
+    pub dav_task_backfill: std::collections::HashMap<Id, std::collections::HashMap<String, std::collections::HashMap<String, String>>>,
     /// The same of each account's contacts server ([`crate::cmd::dav_contacts`]). Never saved.
     pub dav_contacts: crate::cmd::dav_contacts::Memory,
     /// How many times each account's calendar server settings were put away or changed: a read
@@ -1985,6 +1988,7 @@ impl Session {
             dav_listed: Default::default(),
             dav_asked: Default::default(),
             dav_seen: Default::default(),
+            dav_task_backfill: Default::default(),
             dav_contacts: Default::default(),
             dav_generation: Default::default(),
             read_at: HashMap::new(),
@@ -4540,6 +4544,7 @@ impl Session {
         self.dav_listed.clear();
         self.dav_asked.clear();
         self.dav_seen.clear();
+        self.dav_task_backfill.clear();
         self.dav_contacts = Default::default();
         // The background fetch's waits and offline flag were the old mailbox's.
         self.driver.fetch.forget();

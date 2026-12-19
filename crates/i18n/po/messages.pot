@@ -927,6 +927,11 @@ msgid "Account name"
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/widgets.rs
+msgid "Account {id}"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/account_setup/senders.rs
 msgid "Account's signature"
 msgstr ""
@@ -2637,6 +2642,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/senders.rs
 msgid "By mail"
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/tasks.rs
+msgid "CalDAV tasks are read-only"
 msgstr ""
 
 #. android, command label, interface, name, ribbon, ribbon location, what a command says

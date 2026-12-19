@@ -3974,7 +3974,7 @@ mod contact {
 }
 
 /// The task form.
-mod task {
+pub(crate) mod task {
     use egui::Ui;
     use mailcraft_engine::Session;
     use mailcraft_engine::cmd::{tasks, tasks_remote};
@@ -4029,6 +4029,7 @@ mod task {
         was_completed: bool,
         /// The hour a reminder gets when only its day is given (the start of the working day).
         day_start: u8,
+        read_only: bool,
         error: String,
         focus: bool,
         /// The fields as the form opened; OK sends what differs from them.
@@ -4047,7 +4048,11 @@ mod task {
             let text = |k: &str| p.get(k).and_then(Value::as_str).unwrap_or_default().to_string();
             (f.title, f.due, f.start, f.notes) = (text("title"), text("due"), text("start"), text("notes"));
             f.importance = p.get("importance").and_then(Value::as_str).and_then(Importance::parse).unwrap_or_default();
-            f.place = p.get("account").and_then(Value::as_u64).or_else(|| tasks::new_task_place(s));
+            f.place = p
+                .get("account")
+                .and_then(Value::as_u64)
+                .filter(|acct| *acct == 0 || tasks_remote::keeps_tasks(&s.mailbox, *acct))
+                .or_else(|| tasks::new_task_place(s));
             f.opened_place = f.place;
             f.opened = f.fields();
             f
@@ -4073,6 +4078,7 @@ mod task {
                 completed: t.is_complete(),
                 was_completed: t.is_complete(),
                 day_start: s.prefs.work_start.min(23),
+                read_only: mailcraft_engine::cmd::tasks_remote::is_dav_task(&s.mailbox, t),
                 focus: true,
                 ..Default::default()
             };
@@ -4159,7 +4165,8 @@ mod task {
         /// reminder needs its day.
         fn ready(&self) -> bool {
             let timed = !self.remind_time.trim().is_empty();
-            !self.title.trim().is_empty()
+            !self.read_only
+                && !self.title.trim().is_empty()
                 && date_ok(&self.due, false)
                 && date_ok(&self.start, false)
                 && date_ok(&self.remind_date, timed)
@@ -4195,75 +4202,83 @@ mod task {
                 if self.place.is_some() { crate::widgets::place_name(mailbox, place) } else { tl!("On this computer for now").to_string() };
             let held = place != 0 && app.tasks_held(place);
             body(ui, |ui| {
-                row(ui, tl!("Title"), |ui| {
-                    pass.text(ui, "title", &mut self.title, f32::INFINITY, "");
-                });
-                if self.id.is_some() && (places.len() > 1 || place != 0) {
-                    // Where it is, as it stays there.
-                    row(ui, tl!("Account"), |ui| {
-                        ui.add(egui::Label::new(place_name.as_str()).truncate());
+                ui.add_enabled_ui(!self.read_only, |ui| {
+                    row(ui, tl!("Title"), |ui| {
+                        pass.text(ui, "title", &mut self.title, f32::INFINITY, "");
                     });
-                } else if places.len() > 1 {
-                    row(ui, tl!("Account"), |ui| {
-                        egui::ComboBox::from_id_salt("task_account").width(220.0).selected_text(place_name.as_str()).truncate().show_ui(ui, |ui| {
-                            for (account, name) in &places {
-                                if ui.selectable_label(self.place == Some(*account), name.as_str()).clicked() {
-                                    self.place = Some(*account);
-                                }
-                            }
+                    if self.id.is_some() && (places.len() > 1 || place != 0) {
+                        // Where it is, as it stays there.
+                        row(ui, tl!("Account"), |ui| {
+                            ui.add(egui::Label::new(place_name.as_str()).truncate());
                         });
+                    } else if places.len() > 1 {
+                        row(ui, tl!("Account"), |ui| {
+                            egui::ComboBox::from_id_salt("task_account").width(220.0).selected_text(place_name.as_str()).truncate().show_ui(
+                                ui,
+                                |ui| {
+                                    for (account, name) in &places {
+                                        if ui.selectable_label(self.place == Some(*account), name.as_str()).clicked() {
+                                            self.place = Some(*account);
+                                        }
+                                    }
+                                },
+                            );
+                        });
+                        if held {
+                            row(ui, "", |ui| {
+                                ui.label(egui::RichText::new(tl!("It waits on this computer until To Do is allowed for this account")).size(11.5));
+                            });
+                        }
+                    }
+                    row(ui, tl!("Due date"), |ui| {
+                        pass.date(ui, "due", &mut self.due, false);
+                        date_note(ui, &self.due, false);
+                        quick_dates(ui, &mut self.due, today);
                     });
-                    if held {
+                    row(ui, tl!("Start date"), |ui| {
+                        pass.date(ui, "start", &mut self.start, false);
+                        date_note(ui, &self.start, false);
+                        quick_dates(ui, &mut self.start, today);
+                    });
+                    row(ui, tl!("Importance"), |ui| {
+                        segmented(
+                            ui,
+                            &mut self.importance,
+                            &[(Importance::Low, tl!("Low")), (Importance::Normal, tl!("Normal")), (Importance::High, tl!("High"))],
+                        );
+                    });
+                    row(ui, tl!("Reminder"), |ui| {
+                        let timed = !self.remind_time.trim().is_empty();
+                        // A day picked for the reminder brings a time with it.
+                        if pass.date(ui, "remind_date", &mut self.remind_date, timed) && !timed && Date::parse_iso(&self.remind_date).is_some() {
+                            self.remind_time = time_short(self.day_start, 0, pass.twelve);
+                        }
+                        pass.time(ui, "remind_time", &mut self.remind_time, false, None);
+                        date_note(ui, &self.remind_date, timed);
+                        if ui.link(egui::RichText::new(tl!("None")).size(11.5)).clicked() {
+                            self.remind_date.clear();
+                            self.remind_time.clear();
+                        }
+                    });
+                    tall_row(ui, tl!("Categories"), |ui| category_chips(ui, &categories, &mut self.categories));
+                    if self.id.is_some() {
                         row(ui, "", |ui| {
-                            ui.label(egui::RichText::new(tl!("It waits on this computer until To Do is allowed for this account")).size(11.5));
+                            ui.checkbox(&mut self.completed, tl!("Completed"));
                         });
                     }
-                }
-                row(ui, tl!("Due date"), |ui| {
-                    pass.date(ui, "due", &mut self.due, false);
-                    date_note(ui, &self.due, false);
-                    quick_dates(ui, &mut self.due, today);
-                });
-                row(ui, tl!("Start date"), |ui| {
-                    pass.date(ui, "start", &mut self.start, false);
-                    date_note(ui, &self.start, false);
-                    quick_dates(ui, &mut self.start, today);
-                });
-                row(ui, tl!("Importance"), |ui| {
-                    segmented(
-                        ui,
-                        &mut self.importance,
-                        &[(Importance::Low, tl!("Low")), (Importance::Normal, tl!("Normal")), (Importance::High, tl!("High"))],
-                    );
-                });
-                row(ui, tl!("Reminder"), |ui| {
-                    let timed = !self.remind_time.trim().is_empty();
-                    // A day picked for the reminder brings a time with it.
-                    if pass.date(ui, "remind_date", &mut self.remind_date, timed) && !timed && Date::parse_iso(&self.remind_date).is_some() {
-                        self.remind_time = time_short(self.day_start, 0, pass.twelve);
-                    }
-                    pass.time(ui, "remind_time", &mut self.remind_time, false, None);
-                    date_note(ui, &self.remind_date, timed);
-                    if ui.link(egui::RichText::new(tl!("None")).size(11.5)).clicked() {
-                        self.remind_date.clear();
-                        self.remind_time.clear();
-                    }
-                });
-                tall_row(ui, tl!("Categories"), |ui| category_chips(ui, &categories, &mut self.categories));
-                if self.id.is_some() {
-                    row(ui, "", |ui| {
-                        ui.checkbox(&mut self.completed, tl!("Completed"));
+                    tall_row(ui, tl!("Notes"), |ui| {
+                        multiline(ui, "notes", &mut self.notes, 4);
                     });
-                }
-                tall_row(ui, tl!("Notes"), |ui| {
-                    multiline(ui, "notes", &mut self.notes, 4);
                 });
             });
             error(ui, &self.error);
             let ready = self.ready();
-            let clicked = footer(ui, tl!("Save"), ready, self.id.is_some());
+            let clicked = footer(ui, tl!("Save"), ready, self.id.is_some() && !self.read_only);
             if clicked.cancel {
                 return true;
+            }
+            if self.read_only {
+                return false;
             }
             if let (true, Some(id)) = (clicked.delete, self.id) {
                 return match app.execute("tasks.delete", json!({"id": id})) {
