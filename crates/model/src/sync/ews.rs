@@ -159,12 +159,42 @@ pub struct EwsDirectoryRequest {
     pub from: i64,
     #[serde(skip_serializing_if = "is_zero")]
     pub to: i64,
+    /// The public folders the owner picked to be shown (#1263): each read, never written.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub public: Vec<crate::PublicFolder>,
+    /// List the calendars and address books of the public folders, for the owner to pick from.
+    #[serde(skip_serializing_if = "is_false")]
+    pub browse_public: bool,
+    /// The number of the browse `browse_public` asks for: the session gives every browse its
+    /// own, and the listing that comes back settles only the browse numbered here
+    /// (`public_browse_token`; #1270 review round 29).
+    #[serde(skip_serializing_if = "is_zero_number")]
+    pub browse_token: u64,
+    /// How many of the picked public address books a run may still take a result place for:
+    /// the ones whose mirror the account already keeps, plus the places left among
+    /// [`crate::contact_sync::MAX_CONTACT_FOLDERS`]. A pick beyond that can't be stored here,
+    /// and a run that holds room back for it locks an existing own book out of every refresh.
+    /// None: the caller doesn't say — every pick keeps its share (#1270 review).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub public_book_room: Option<usize>,
+    /// The stretch the picked public calendars are read for (Unix seconds, UTC): wider than
+    /// `from..to`, around today (#1263). Both zero: `from..to`.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub public_from: i64,
+    #[serde(skip_serializing_if = "is_zero")]
+    pub public_to: i64,
     /// The calendar changes made here, first.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub changes: Option<EventsUpload>,
     /// The contact changes made here.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub contact_changes: Option<ContactsUpload>,
+    /// The contacts the mailbox holds in each of the account's own books, by the id the run
+    /// names the book under (empty: the main one): a continuation of several pages asks about a
+    /// contact its listings step over before it lets the merge remove the copy. None: the caller
+    /// doesn't say, and a listing of several pages then takes nothing for gone (#1270 review).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub contact_held: Option<Vec<BookHeld>>,
     /// Nobody is waiting: it gets the share of requests background work has.
     #[serde(skip_serializing_if = "is_false")]
     pub background: bool,
@@ -177,6 +207,30 @@ pub struct EwsDirectoryRequest {
 
 fn is_zero(value: &i64) -> bool {
     *value == 0
+}
+
+fn is_zero_number(value: &u64) -> bool {
+    *value == 0
+}
+
+/// The contacts the mailbox holds in one of the account's own address books, as the engine says
+/// them to a directory run ([`EwsDirectoryRequest::contact_held`]).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct BookHeld {
+    /// The book as the run names it: empty for the account's main one.
+    pub book: String,
+    /// Whether this is a picked public folder's book. An ordinary folder and a public one can
+    /// carry the same remote id, and each book's held ids answer to the book of their own
+    /// owner (#1270 review round 35).
+    pub public: bool,
+    /// The ids of the contacts the mailbox holds there.
+    pub ids: Vec<String>,
+    /// How many by-id confirmation windows this book has spent: the engine steps it with every
+    /// read of this book alone, so the window slides along the book's cached contacts whatever
+    /// other reads run between two of its own (#1270 review round 37).
+    #[serde(skip_serializing_if = "is_zero_number")]
+    pub cursor: u64,
 }
 
 /// What an Exchange server run brought for its calendar and address books.
@@ -227,6 +281,23 @@ pub struct EwsDirectoryResult {
     /// How the run signed in, `basic` or `ntlm`.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub signed_in_with: String,
+    /// The request asked for a listing of the public folders (`browse_public`): whether or not
+    /// one came, the asking is answered.
+    #[serde(skip_serializing_if = "is_false")]
+    pub public_browsed: bool,
+    /// The `browse_token` of the request that asked for this browse, echoed by the run: it
+    /// settles only the browse it was made for (#1270 review round 29).
+    #[serde(skip_serializing_if = "is_zero_number")]
+    pub public_browse_token: u64,
+    /// The calendars and address books found in the public folders, when they were listed; `None`
+    /// when they weren't asked for or couldn't be listed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub public_listing: Option<Vec<crate::PublicFolder>>,
+    /// The listing of the public folders was cut by its caps with folders left unlooked at: it is
+    /// not the whole tree, and an empty one among them says nothing about what the walk didn't
+    /// reach (#1365 review).
+    #[serde(skip_serializing_if = "is_false")]
+    pub public_partial: bool,
 }
 
 impl EwsDirectoryResult {
@@ -271,6 +342,17 @@ impl EwsDirectoryResult {
         // (A calendar or contacts folder with more items than are taken is taken as far as they
         // go, and not as whole, by the merge: never refused here with what became of the changes
         // sent.)
+        if let Some(listing) = &self.public_listing {
+            if listing.len() > crate::MAX_PUBLIC_LISTING {
+                return Err(TOO_MANY);
+            }
+            if !listing
+                .iter()
+                .all(|folder| id_ok(&folder.id) && folder.name.chars().take(crate::MAX_PUBLIC_NAME + 1).count() <= crate::MAX_PUBLIC_NAME)
+            {
+                return Err("names a public folder that can't be one");
+            }
+        }
         Ok(())
     }
 
@@ -294,8 +376,13 @@ impl std::fmt::Debug for EwsDirectoryRequest {
             .field("account", &self.account)
             .field("calendars", &self.calendars)
             .field("contacts", &self.contacts)
+            .field("public", &self.public.len())
+            .field("browse_public", &self.browse_public)
+            .field("public_from", &self.public_from)
+            .field("public_to", &self.public_to)
             .field("changes", &self.changes.as_ref().map(|upload| upload.ops.len()))
             .field("contact_changes", &self.contact_changes.as_ref().map(|upload| upload.ops.len()))
+            .field("contact_held", &self.contact_held.as_ref().map(|books| books.iter().map(|b| b.ids.len()).sum::<usize>()))
             .field("background", &self.background)
             .finish()
     }
@@ -688,7 +775,23 @@ pub struct EwsMailResult {
 /// Whether `id` may be a server id of a folder or an item: not empty, at most [`MAX_EWS_ID`] bytes,
 /// no control character. Nothing else is assumed of it.
 fn id_ok(id: &str) -> bool {
+    ews_id_ok(id)
+}
+
+/// [`id_ok`], for the rest of the model: whether `id` may be an Exchange server's id of a folder or
+/// an item.
+pub fn ews_id_ok(id: &str) -> bool {
     !id.is_empty() && id.len() <= MAX_EWS_ID && !id.chars().any(char::is_control)
+}
+
+/// Whether `id` may be a public folder the owner picks to be shown: [`ews_id_ok`], and one that
+/// the engine's storage keeps unchanged — [`crate::remote`] trims an id and won't keep one with
+/// whitespace, so a pick of a space-padded id would be stored apart from what the merge keeps
+/// and out of reach of a close (#1270 review). And one outside the namespace of calendars opened
+/// by address: the calendar merge reserves that prefix for those, and would drop a public
+/// calendar that came under it (#1365 review).
+pub fn ews_pick_ok(id: &str) -> bool {
+    ews_id_ok(id) && !id.chars().any(char::is_whitespace) && !id.starts_with(crate::remote::OPENED_PREFIX)
 }
 
 /// Whether `state` may be a sync state: at most [`MAX_EWS_STATE`] bytes, no control character.

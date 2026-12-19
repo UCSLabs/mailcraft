@@ -330,6 +330,142 @@ fn a_contact_page_lists_ids_and_counts_what_came() {
     assert!(written.contains(r#"<t:FolderId Id="folder-9"/>"#) && !written.contains("DistinguishedFolderId"), "{written}");
 }
 
+/// A successful `FindItem` answer that carries neither an `Items` container nor a
+/// `TotalItemsInView` lists nothing and counts nothing: that is not the server's word that the
+/// book is empty, and no absence may follow from it. An explicit empty `Items` under a total
+/// of zero is that word, and a page that counted without carrying rows is at least not
+/// silent (#1270 review round 32).
+#[test]
+fn a_find_answer_without_items_or_count_says_nothing() {
+    let reply = answer("FindItem", "<m:RootFolder IncludesLastItemInRange=\"true\"/>");
+    let page = FindContacts::new("folder-9", 0, 512).answer(&reply).unwrap();
+    assert!(page.payload_missing, "a page with neither rows nor a count carries no inventory: {page:?}");
+    assert!(page.last && page.listed == 0, "the walk itself still ends where the server says it does");
+    let reply = answer("FindItem", "<m:RootFolder IncludesLastItemInRange=\"true\" TotalItemsInView=\"0\"><t:Items/></m:RootFolder>");
+    let page = FindContacts::new("folder-9", 0, 512).answer(&reply).unwrap();
+    assert!(!page.payload_missing && page.last && page.total == Some(0), "an explicit empty listing stays an empty book");
+    let reply = answer("FindItem", "<m:RootFolder IncludesLastItemInRange=\"true\" TotalItemsInView=\"0\"/>");
+    let page = FindContacts::new("folder-9", 0, 512).answer(&reply).unwrap();
+    assert!(!page.payload_missing, "a page that counted is not the both-silent one");
+}
+
+/// A `FindItem` answer with two `t:Items` containers is two answers in one envelope: which of
+/// them holds the listing can't be known, and the page says nothing whatever the total says —
+/// an empty first container would else read as a whole empty book while the second names its
+/// contacts (#1270 review round 33).
+#[test]
+fn a_find_answer_with_two_items_containers_says_nothing() {
+    let reply = answer(
+        "FindItem",
+        "<m:RootFolder IncludesLastItemInRange=\"true\"><t:Items/><t:Items>\
+         <t:Contact><t:ItemId Id=\"c-2\" ChangeKey=\"k-2\"/></t:Contact></t:Items></m:RootFolder>",
+    );
+    let page = FindContacts::new("folder-9", 0, 512).answer(&reply).unwrap();
+    assert!(page.payload_missing, "a second container can hide contacts behind an empty first: {page:?}");
+    // (The count saves that neither: the ambiguity is which container is the listing.)
+    let reply = answer(
+        "FindItem",
+        "<m:RootFolder IncludesLastItemInRange=\"true\" TotalItemsInView=\"0\"><t:Items/><t:Items>\
+         <t:Contact><t:ItemId Id=\"c-2\" ChangeKey=\"k-2\"/></t:Contact></t:Items></m:RootFolder>",
+    );
+    let page = FindContacts::new("folder-9", 0, 512).answer(&reply).unwrap();
+    assert!(page.payload_missing, "two containers say nothing whatever the total says: {page:?}");
+    // (One container holding just what it holds is still a whole page.)
+    let reply = answer("FindItem", "<m:RootFolder IncludesLastItemInRange=\"true\"><t:Items/></m:RootFolder>");
+    let page = FindContacts::new("folder-9", 0, 512).answer(&reply).unwrap();
+    assert!(!page.payload_missing, "a single empty container under no total is an empty book: {page:?}");
+}
+
+/// A contacts `GetItem` answer with as many rows as were asked still carries a stranger when
+/// a success row holds a second container or a second contact: the row-count check alone
+/// misses it, and the retry that succeeds afterwards must not settle the inventory
+/// (#1270 review round 33).
+#[test]
+fn a_contacts_answer_hides_a_stranger_in_a_second_container() {
+    let contact = |id: &str| format!(r#"<t:Contact><t:ItemId Id="{id}" ChangeKey="k"/></t:Contact>"#);
+    let row = |id: &str| {
+        format!(
+            r#"<m:GetItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Items>{}</m:Items></m:GetItemResponseMessage>"#,
+            contact(id)
+        )
+    };
+    // (Rows as the server sends them: side by side under one ResponseMessages - the `answer`
+    // helper's one-message wrap would hide the pairing these tests are about.)
+    let rows = |rows: &str| {
+        format!(
+            "<?xml version=\"1.0\"?><s:Envelope xmlns:s=\"{SOAP}\" xmlns:m=\"{MESSAGES}\" xmlns:t=\"{TYPES}\"><s:Body><m:GetItemResponse><m:ResponseMessages>\
+             {rows}</m:ResponseMessages></m:GetItemResponse></s:Body></s:Envelope>"
+        )
+    };
+    let get = GetContactItems::new(&[("c-1".to_string(), String::new()), ("c-2".to_string(), String::new())]);
+    let row_two = format!(
+        r#"<m:GetItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Items>{}</m:Items><m:Items>{}</m:Items></m:GetItemResponseMessage>"#,
+        contact("c-1"),
+        contact("c-9")
+    );
+    let reply = Reply::parse(&rows(&format!("{row_two}{}", row("c-2"))).into_bytes()).unwrap();
+    assert!(get.carries_extra(&reply), "a counted answer with a second container still carries a stranger");
+    // (Two contacts in one container hide the stranger just as well.)
+    let reply = Reply::parse(
+        &rows(
+            &format!(
+                r#"<m:GetItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Items>{}{}</m:Items></m:GetItemResponseMessage>{}"#,
+                contact("c-1"),
+                contact("c-9"),
+                row("c-2")
+            ),
+        )
+        .into_bytes(),
+    )
+    .unwrap();
+    assert!(get.carries_extra(&reply), "and so does a second typed item in the first container");
+    // (A plain, well-paired answer of the same length carries nobody extra.)
+    let reply = Reply::parse(&rows(&format!("{}{}", row("c-1"), row("c-2"))).into_bytes()).unwrap();
+    assert!(!get.carries_extra(&reply), "the asked contacts' own word carries no extra");
+}
+
+/// A `GetItem` answer with rows as many as were asked and one tidy container each can still
+/// answer one row's place with an id the request never named: the row-shape checks pass it, and
+/// only a check against the whole ask notices — the reader rejects that row, and the one-id
+/// retry that settles the asked id loses the stranger's word entirely. A pure reorder of the
+/// asked ids pairs with nothing either, but every id is asked and each one's retry answers for
+/// it: that answer stays recoverable and carries nobody extra (#1270 review round 34).
+#[test]
+fn an_answer_naming_an_unasked_id_carries_extra() {
+    let contact = |id: &str| format!(r#"<t:Contact><t:ItemId Id="{id}" ChangeKey="k"/></t:Contact>"#);
+    let item = |id: &str, day: &str| {
+        format!(
+            r#"<t:CalendarItem><t:ItemId Id="{id}" ChangeKey="k"/><t:Subject>On {day}</t:Subject><t:Start>{day}T09:00:00Z</t:Start><t:End>{day}T10:00:00Z</t:End><t:CalendarItemType>Single</t:CalendarItemType></t:CalendarItem>"#
+        )
+    };
+    let row = |body: &str| {
+        format!(
+            r#"<m:GetItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Items>{body}</m:Items></m:GetItemResponseMessage>"#
+        )
+    };
+    let rows = |rows: &str| {
+        format!(
+            "<?xml version=\"1.0\"?><s:Envelope xmlns:s=\"{SOAP}\" xmlns:m=\"{MESSAGES}\" xmlns:t=\"{TYPES}\"><s:Body><m:GetItemResponse><m:ResponseMessages>\
+             {rows}</m:ResponseMessages></m:GetItemResponse></s:Body></s:Envelope>"
+        )
+    };
+    // (Rows A and C: C stands in the asked B's place - the row count matches and the layout is
+    // tidy, yet the answer speaks of a contact nobody asked about.)
+    let get = GetContactItems::new(&[("c-1".to_string(), String::new()), ("c-2".to_string(), String::new())]);
+    let reply = Reply::parse(&rows(&format!("{}{}", row(&contact("c-1")), row(&contact("c-9")))).into_bytes()).unwrap();
+    assert!(get.carries_extra(&reply), "a row naming an unasked contact carries a stranger: {reply:?}");
+    // (Rows B and A: only the order is wrong. Both names were asked, and each id's own retry
+    // answers for it - such a reorder is recoverable and no stranger.)
+    let reply = Reply::parse(&rows(&format!("{}{}", row(&contact("c-2")), row(&contact("c-1")))).into_bytes()).unwrap();
+    assert!(!get.carries_extra(&reply), "a pure reorder of the asked contacts carries nobody extra");
+    // (The calendar ask the same way: rows e-1 and e-9.)
+    let get = GetCalendarItems::new(&["e-1".to_string(), "e-2".to_string()]);
+    let reply = Reply::parse(&rows(&format!("{}{}", row(&item("e-1", "2026-10-14")), row(&item("e-9", "2026-10-16")))).into_bytes()).unwrap();
+    assert!(get.carries_extra(&reply), "a calendar row naming an unasked item carries a stranger too");
+    let reply = Reply::parse(&rows(&format!("{}{}", row(&item("e-2", "2026-10-15")), row(&item("e-1", "2026-10-14")))).into_bytes()).unwrap();
+    assert!(!get.carries_extra(&reply), "a reorder of the calendar answer stays recoverable");
+}
+
 /// A contact read whole: its dictionaries keep the labels their server keys stand for, and the
 /// rest of what the model keeps comes with it.
 #[test]
@@ -384,8 +520,10 @@ fn phone_numbers_keep_their_server_keys_across_an_edit() {
     }
 }
 
-/// Of a `GetItem` answered one item at a time: the gone one says so, any other trouble fails
-/// that one alone, and answers for fewer than were asked leave the rest unread.
+/// Of a `GetItem` answered for two ids: neither error row names anybody — an answer of two
+/// can't say whose row the "not found" was — and answers for fewer than were asked leave the
+/// rest unread. Alone for its id, the same "not found" is that contact's own word (#1270
+/// review round 20, round 21).
 #[test]
 fn a_gone_contact_says_so_and_a_broken_one_fails_alone() {
     let body = format!(
@@ -396,8 +534,17 @@ fn a_gone_contact_says_so_and_a_broken_one_fails_alone() {
     );
     let reply = Reply::parse(body.as_bytes()).unwrap();
     let got = GetContactItems::new(&[("c-1".to_string(), String::new()), ("c-2".to_string(), String::new())]).answer(&reply).unwrap();
-    assert!(matches!(got[0], GotContact::Gone), "{got:?}");
+    assert!(matches!(got[0], GotContact::Failed), "a batch of two settles nothing per row: {got:?}");
     assert!(matches!(got[1], GotContact::Failed), "{got:?}");
+    // (Alone for its id, the "not found" is the contact's own word.)
+    let lone = format!(
+        "<?xml version=\"1.0\"?><s:Envelope xmlns:s=\"{SOAP}\" xmlns:m=\"{MESSAGES}\" xmlns:t=\"{TYPES}\"><s:Body><m:GetItemResponse><m:ResponseMessages>\
+         <m:GetItemResponseMessage ResponseClass=\"Error\"><m:MessageText>No such contact.</m:MessageText><m:ResponseCode>ErrorItemNotFound</m:ResponseCode></m:GetItemResponseMessage>\
+         </m:ResponseMessages></m:GetItemResponse></s:Body></s:Envelope>"
+    );
+    let reply = Reply::parse(lone.as_bytes()).unwrap();
+    let got = GetContactItems::new(&[("c-1".to_string(), String::new())]).answer(&reply).unwrap();
+    assert!(matches!(got[0], GotContact::Gone), "a lone not-found settles its own id: {got:?}");
     // An answer for one of two asks: the other stays unread.
     let reply = answer("GetItem", "<m:Items><t:Contact><t:ItemId Id=\"c-1\"/><t:DisplayName>Only</t:DisplayName></t:Contact></m:Items>");
     let got = GetContactItems::new(&[("c-1".to_string(), String::new()), ("c-2".to_string(), String::new())]).answer(&reply).unwrap();
@@ -482,6 +629,85 @@ fn a_contact_change_writes_only_what_the_change_names_and_only_to_its_version() 
     assert!(written.contains(r#"FieldIndex="EmailAddress2""#), "{written}");
     // No version to name: never written blind.
     assert!(update_contact(&fields, &contact, "c-1", "").is_none());
+}
+
+/// An answer naming an item other than the one that was asked for is no answer for this: that
+/// position fails, so the merge neither replaces the held copy on the strength of it nor drops
+/// anything on the strength of its absence.
+#[test]
+fn an_answer_naming_another_item_than_was_asked_fails() {
+    let reply = answer(
+        "GetItem",
+        "<m:Items><t:Contact><t:ItemId Id=\"c-other\" ChangeKey=\"k-1\"/><t:DisplayName>Someone else</t:DisplayName></t:Contact></m:Items>",
+    );
+    let got = GetContactItems::new(&[("c-1".to_string(), String::new())]).answer(&reply).unwrap();
+    assert!(matches!(got[0], GotContact::Failed), "{got:?}");
+}
+
+/// A `GetItem` answered with more rows than it was asked for can't pair its rows with the ids
+/// by place, and a success row carrying two items can't say which one stands for the ask: the
+/// answer fails as a whole rather than trusting an order the server never promised. An answer
+/// for fewer than were asked keeps working — the rows it does bring are still the server's own
+/// word for those ids (#1270 review round 28).
+#[test]
+fn an_answer_with_more_rows_than_asks_settles_nothing() {
+    let two_rows = format!(
+        "<?xml version=\"1.0\"?><s:Envelope xmlns:s=\"{SOAP}\" xmlns:m=\"{MESSAGES}\" xmlns:t=\"{TYPES}\"><s:Body><m:GetItemResponse><m:ResponseMessages>\
+         <m:GetItemResponseMessage ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode><m:Items><t:Contact><t:ItemId Id=\"c-1\" ChangeKey=\"k\"/><t:DisplayName>First</t:DisplayName></t:Contact></m:Items></m:GetItemResponseMessage>\
+         <m:GetItemResponseMessage ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode><m:Items><t:Contact><t:ItemId Id=\"c-2\" ChangeKey=\"k\"/><t:DisplayName>Second</t:DisplayName></t:Contact></m:Items></m:GetItemResponseMessage>\
+         </m:ResponseMessages></m:GetItemResponse></s:Body></s:Envelope>"
+    );
+    let reply = Reply::parse(two_rows.as_bytes()).unwrap();
+    let got = GetContactItems::new(&[("c-1".to_string(), String::new())]).answer(&reply).unwrap();
+    assert!(matches!(got[0], GotContact::Failed), "a longer answer than asks can't pair rows with ids: {got:?}");
+    let reply = answer(
+        "GetItem",
+        "<m:Items><t:Contact><t:ItemId Id=\"c-1\" ChangeKey=\"k\"/><t:DisplayName>First</t:DisplayName></t:Contact>\
+         <t:Contact><t:ItemId Id=\"c-2\" ChangeKey=\"k\"/><t:DisplayName>Second</t:DisplayName></t:Contact></m:Items>",
+    );
+    let got = GetContactItems::new(&[("c-1".to_string(), String::new())]).answer(&reply).unwrap();
+    assert!(matches!(got[0], GotContact::Failed), "a row of two contacts can't say which one was asked: {got:?}");
+    // (With their times: read_calendar only takes an item that carries its start, so without
+    // these the rows would fail on the reader's own rules and prove nothing about the
+    // guards (#1270 review round 32).)
+    let two_rows = format!(
+        "<?xml version=\"1.0\"?><s:Envelope xmlns:s=\"{SOAP}\" xmlns:m=\"{MESSAGES}\" xmlns:t=\"{TYPES}\"><s:Body><m:GetItemResponse><m:ResponseMessages>\
+         <m:GetItemResponseMessage ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode><m:Items><t:CalendarItem><t:ItemId Id=\"e-1\" ChangeKey=\"k\"/><t:Subject>First</t:Subject><t:Start>2026-10-14T09:00:00Z</t:Start><t:End>2026-10-14T10:00:00Z</t:End><t:CalendarItemType>Single</t:CalendarItemType></t:CalendarItem></m:Items></m:GetItemResponseMessage>\
+         <m:GetItemResponseMessage ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode><m:Items><t:CalendarItem><t:ItemId Id=\"e-2\" ChangeKey=\"k\"/><t:Subject>Second</t:Subject><t:Start>2026-10-15T09:00:00Z</t:Start><t:End>2026-10-15T10:00:00Z</t:End><t:CalendarItemType>Single</t:CalendarItemType></t:CalendarItem></m:Items></m:GetItemResponseMessage>\
+         </m:ResponseMessages></m:GetItemResponse></s:Body></s:Envelope>"
+    );
+    let reply = Reply::parse(two_rows.as_bytes()).unwrap();
+    let got = GetCalendarItems::new(&["e-1".to_string()]).answer(&reply).unwrap();
+    assert!(matches!(got[0], Got::Failed), "the calendar read fails a longer answer the same way: {got:?}");
+    let reply = answer(
+        "GetItem",
+        "<m:Items><t:CalendarItem><t:ItemId Id=\"e-1\" ChangeKey=\"k\"/><t:Subject>First</t:Subject><t:Start>2026-10-14T09:00:00Z</t:Start><t:End>2026-10-14T10:00:00Z</t:End><t:CalendarItemType>Single</t:CalendarItemType></t:CalendarItem>\
+         <t:CalendarItem><t:ItemId Id=\"e-2\" ChangeKey=\"k\"/><t:Subject>Second</t:Subject><t:Start>2026-10-15T09:00:00Z</t:Start><t:End>2026-10-15T10:00:00Z</t:End><t:CalendarItemType>Single</t:CalendarItemType></t:CalendarItem></m:Items>",
+    );
+    let got = GetCalendarItems::new(&["e-1".to_string()]).answer(&reply).unwrap();
+    assert!(matches!(got[0], Got::Failed), "and a calendar row of two items says nothing: {got:?}");
+}
+
+/// A success row with two `m:Items` containers carries an item nobody asked for beside the one
+/// in the first: reading the first alone answers the ask while the stranger rides along unread
+/// — possibly the very item the listing left out and the merge would take away. One container,
+/// one item, or the row says nothing (#1270 review round 32).
+#[test]
+fn a_row_with_two_item_containers_settles_nothing() {
+    let reply = answer(
+        "GetItem",
+        "<m:Items><t:Contact><t:ItemId Id=\"c-1\" ChangeKey=\"k\"/><t:DisplayName>First</t:DisplayName></t:Contact></m:Items>\
+         <m:Items><t:Contact><t:ItemId Id=\"c-2\" ChangeKey=\"k\"/><t:DisplayName>Second</t:DisplayName></t:Contact></m:Items>",
+    );
+    let got = GetContactItems::new(&[("c-1".to_string(), String::new())]).answer(&reply).unwrap();
+    assert!(matches!(got[0], GotContact::Failed), "the second container is no stranger's place: {got:?}");
+    let reply = answer(
+        "GetItem",
+        "<m:Items><t:CalendarItem><t:ItemId Id=\"e-1\" ChangeKey=\"k\"/><t:Subject>First</t:Subject><t:Start>2026-10-14T09:00:00Z</t:Start><t:End>2026-10-14T10:00:00Z</t:End><t:CalendarItemType>Single</t:CalendarItemType></t:CalendarItem></m:Items>\
+         <m:Items><t:CalendarItem><t:ItemId Id=\"e-2\" ChangeKey=\"k\"/><t:Subject>Second</t:Subject><t:Start>2026-10-15T09:00:00Z</t:Start><t:End>2026-10-15T10:00:00Z</t:End><t:CalendarItemType>Single</t:CalendarItemType></t:CalendarItem></m:Items>",
+    );
+    let got = GetCalendarItems::new(&["e-1".to_string()]).answer(&reply).unwrap();
+    assert!(matches!(got[0], Got::Failed), "and the calendar read fails the doubled row the same way: {got:?}");
 }
 
 /// #2302: a second mobile or pager isn't sent as a business number — the server would give it back

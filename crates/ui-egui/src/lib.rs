@@ -158,6 +158,8 @@ mod drag_pointer_tests;
 pub mod encryption;
 #[cfg(test)]
 mod encryption_tests;
+#[cfg(test)]
+mod ews_browse_retry_tests;
 pub mod ews_calendar;
 mod ews_folder_look;
 #[cfg(test)]
@@ -183,6 +185,8 @@ mod follow_up_tick;
 mod font_index;
 #[cfg(test)]
 mod foreign_sign_in_tests;
+#[cfg(test)]
+mod forward_public_refusal_tests;
 pub mod signature_files;
 
 #[cfg(test)]
@@ -287,6 +291,7 @@ pub mod printing;
 #[cfg(test)]
 mod printing_tests;
 mod problem_log;
+mod public_folders;
 mod read_delay;
 pub mod reading;
 mod recent_attachments;
@@ -2558,6 +2563,10 @@ pub struct MailApp {
     /// A Send/Receive that waits for the "sending" marks of what it sends to be written to the
     /// mailbox file before it is handed to the host ([`sending`], AU3-26).
     pub(crate) send_gate: Option<sending::Waiting>,
+    /// The Public Folders dialog asked for the Send/Receive that brings its listing (#1263):
+    /// started once the dialog's frame is over ([`crate::dialogs::after_show`]), so that a
+    /// password question it opens isn't restored over by the dialog.
+    pub(crate) public_folders_sync: Option<Id>,
 }
 
 /// A Send/Receive of one account in flight, its pieces to come. A JMAP account's run takes the place
@@ -2568,8 +2577,18 @@ pub(crate) enum MailRun {
     Imap { account: Id, opening: u64, rx: Receiver<SyncResult> },
     /// `opening`: the mailbox opening it was started under ([`Session::openings`]).
     Jmap { account: Id, opening: u64, pieces: Receiver<mailcraft_model::sync::JmapMailResult> },
-    /// An Exchange server account's run ([`ews_mail`]).
-    Ews { account: Id, opening: u64, pieces: Receiver<mailcraft_model::sync::EwsMailResult> },
+    /// An Exchange server account's run ([`ews_mail`]). `browse`: its request carries the listing
+    /// of the public folders the owner asked for — only this run can read it, until its result
+    /// is taken in (#1270 review). `picks`: the public calendars picked when its request was
+    /// made, which is what a calendar read it makes covers.
+    Ews {
+        account: Id,
+        opening: u64,
+        browse: bool,
+        picks: Vec<String>,
+        caches: Vec<(String, Id)>,
+        pieces: Receiver<mailcraft_model::sync::EwsMailResult>,
+    },
 }
 
 impl MailApp {
@@ -2795,6 +2814,7 @@ impl MailApp {
             reading_ahead: None,
             swapping: false,
             send_gate: None,
+            public_folders_sync: None,
         }
     }
 
@@ -3079,7 +3099,11 @@ impl MailApp {
             self.set_dialog(dialog);
             // Folder Properties asks the engine first: when the engine refuses, there is no
             // dialog, and the command runs below so that the refusal is said as any command's is.
-            if self.dialog.is_some() || !matches!(name, "folderProperties" | "wordCount" | "print" | "senders") {
+            // Forward likewise: for an item of a public folder the dialog stays shut (it is only
+            // read here), and the command's own refusal is said instead of a silent nothing
+            // (#1270 review). So does the Public Folders dialog for an account that can't show
+            // any (#1270 review).
+            if self.dialog.is_some() || !matches!(name, "folderProperties" | "wordCount" | "print" | "senders" | "forwardMeeting" | "publicFolders") {
                 return Ok(json!({"pending": name}));
             }
         }
@@ -3452,6 +3476,16 @@ impl MailApp {
             for account in self.session.mailbox.accounts.iter().map(|a| a.id).collect::<Vec<_>>() {
                 self.favorites_due(account);
             }
+        }
+        // A public folder the owner closed: the reads, waits and failures naming it leave with
+        // the close itself. The sweep alone would miss a folder closed and reopened between two
+        // of its looks — the selection stands as it was, and the old retry would delay the
+        // reopened folder's first read (#1270 review round 22).
+        if r.is_ok()
+            && id == "publicFolders.close"
+            && let Some(pick) = params.get("id").and_then(Value::as_str)
+        {
+            self.ews_calendar_pick_closed(params.get("account").and_then(Value::as_u64), pick);
         }
         if let (Ok(_), Some(gone)) = (&r, leaving) {
             let account = gone.id;
@@ -5273,6 +5307,8 @@ impl MailApp {
                         // Senders' ids and rows, and the folders listed, are the old mailbox's.
                         | dialogs::Dialog::MoveItems(_)
                         | dialogs::Dialog::Senders(_)
+                        // The account it lists for, and the error it shows, are the old mailbox's.
+                        | dialogs::Dialog::PublicFolders { .. }
                 )
             ) {
                 self.set_dialog(None);

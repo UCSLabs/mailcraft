@@ -212,7 +212,7 @@ fn a_read_the_merge_refused_is_not_taken_for_read() {
     });
     assert!(a.ews_calendar_tick_at(0.0));
     a.poll_ews_calendar(1.0);
-    assert!(a.ews_calendar.failures.contains_key(&account));
+    assert!(a.ews_calendar.failures.contains_key(&(account, Vec::new())));
 }
 
 /// What a read of the server the account was set to before brings is nobody's: not even a
@@ -257,7 +257,7 @@ fn a_dropped_answer_counts_as_a_failed_read() {
     });
     assert!(a.ews_calendar_tick_at(0.0));
     a.poll_ews_calendar(1.0);
-    assert!(a.ews_calendar.failures.contains_key(&account));
+    assert!(a.ews_calendar.failures.contains_key(&(account, Vec::new())));
 }
 
 /// A mailbox whose servers the owner hasn't confirmed reads nothing (#2418).
@@ -271,6 +271,20 @@ fn an_unconfirmed_mailbox_reads_nothing() {
     assert!(a.ews_calendar_tick_at(0.0));
 }
 
+/// The selection that keeps failing keeps its count: when the next failure comes after the
+/// longest wait (ten minutes), the entry is not pruned for being old and the backoff does not
+/// start over at a minute — while an inactive selection's old entry is still let go (#1270
+/// review).
+#[test]
+fn a_selection_that_keeps_failing_keeps_its_failure_count() {
+    let (mut a, account, _) = app(found);
+    a.ews_calendar.failures.insert((account, Vec::new()), (5, 0.0));
+    a.ews_calendar.failures.insert((account, vec!["pf-other".to_owned()]), (2, 0.0));
+    a.ews_calendar_failed(account, Vec::new(), 700_000.0);
+    assert_eq!(a.ews_calendar.failures.get(&(account, Vec::new())).map(|(n, _)| *n), Some(6), "the count goes on");
+    assert!(!a.ews_calendar.failures.contains_key(&(account, vec!["pf-other".to_owned()])), "an inactive selection's old wait is let go");
+}
+
 /// Another mailbox takes the place of the open one: a read in flight is called off, and what was
 /// read and failed is forgotten, since its account ids may name others there (#2418).
 #[test]
@@ -278,7 +292,7 @@ fn another_mailbox_forgets_the_reads() {
     let (mut a, account, asked) = app(found);
     assert!(a.ews_calendar_tick_at(0.0));
     a.poll_ews_calendar(1.0);
-    a.ews_calendar_failed(account, 1.0);
+    a.ews_calendar_failed(account, Vec::new(), 1.0);
     a.clear_jobs_on_replace();
     assert!(a.ews_calendar.read.is_empty() && a.ews_calendar.failures.is_empty());
     assert!(a.ews_calendar_tick_at(MINUTE), "read again, not taken as read lately");
@@ -318,4 +332,471 @@ fn a_stretch_that_came_in_part_is_not_read() {
     let mut list = whole;
     list.calendars.iter_mut().for_each(|calendars| calendars.complete = false);
     assert_eq!(read_stretch(&list), None);
+}
+
+/// A public folder's wider stretch doesn't count the account's own calendar as read for it.
+#[test]
+fn the_stretch_read_is_what_every_calendar_was_read_for() {
+    let mut result = found(&EwsDirectoryRequest { account: 7, email: ME.into(), from: 1_000, to: 2_000, ..Default::default() });
+    let mut wider = result.events[0].clone();
+    (wider.from, wider.to) = (100, 9_000);
+    result.events.push(wider);
+    assert_eq!(read_stretch(&result), Some((7, 1_000, 2_000)));
+    (result.events[1].from, result.events[1].to) = (3_000, 9_000);
+    assert_eq!(read_stretch(&result), None);
+}
+
+/// A read of the days on screen that came in part is not taken for read.
+#[test]
+fn a_part_of_the_days_on_screen_is_not_taken_for_read() {
+    let (mut a, account, _) = app(|request| {
+        let mut result = found(request);
+        result.events.iter_mut().for_each(|download| download.complete = false);
+        result
+    });
+    assert!(a.ews_calendar_tick_at(0.0));
+    a.poll_ews_calendar(1.0);
+    assert!(a.ews_calendar.partial.contains_key(&account) && !a.ews_calendar.failures.contains_key(&(account, Vec::new())));
+    assert!(!a.ews_calendar_tick_at(2.0), "the same days wait a moment");
+    // Other days don't wait for it.
+    for _ in 0..8 {
+        a.session.run("view.next", &serde_json::json!({})).unwrap();
+    }
+    assert!(a.ews_calendar_tick_at(3.0));
+    a.poll_ews_calendar(4.0);
+    // Both came in part, and going back finds the first still waiting.
+    for _ in 0..8 {
+        a.session.run("view.previous", &serde_json::json!({})).unwrap();
+    }
+    assert!(!a.ews_calendar_tick_at(5.0));
+    // Its wait over, they are read again.
+    assert!(a.ews_calendar_tick_at(MINUTE + 2.0));
+}
+
+/// A Send/Receive that read the days whole ends their wait too.
+#[test]
+fn days_a_send_receive_read_wait_no_longer_for_an_earlier_part() {
+    let (mut a, account, _) = app(|request| {
+        let mut result = found(request);
+        result.events.iter_mut().for_each(|download| download.complete = false);
+        result
+    });
+    assert!(a.ews_calendar_tick_at(0.0));
+    a.poll_ews_calendar(1.0);
+    let window = a.session.calendar_window();
+    a.ews_calendar_was_read(account, window.0 - 1, window.1 + 1, 2.0);
+    assert!(a.ews_calendar.partial.get(&account).is_none_or(Vec::is_empty));
+}
+
+/// Days read whole since don't wait for an older read of a longer stretch that came in part.
+#[test]
+fn days_read_whole_inside_a_partial_stretch_no_longer_wait() {
+    let (mut a, account, _) = app(|request| {
+        let mut result = found(request);
+        result.events.iter_mut().for_each(|download| download.complete = false);
+        result
+    });
+    assert!(a.ews_calendar_tick_at(0.0));
+    a.poll_ews_calendar(1.0);
+    let window = a.session.calendar_window();
+    a.ews_calendar_was_read(account, window.0 + 1, window.1 - 1, 2.0);
+    let parts = &a.ews_calendar.partial[&account];
+    assert!(!parts.iter().any(|part| part.holds((window.0 + 1, window.1 - 1), 3.0)));
+    assert!(parts.iter().any(|part| part.holds(window, 3.0)), "the rest still waits");
+}
+
+/// A read of the own calendars alone says nothing of a public calendar picked after it: opening
+/// the folder starts its first read at once, while an unchanged selection still holds the days
+/// back for the minutes a whole read keeps them (#1270 review).
+#[test]
+fn a_folder_picked_after_a_whole_read_is_read_at_once() {
+    let (mut a, account, _) = app(found);
+    assert!(a.ews_calendar_tick_at(0.0));
+    a.poll_ews_calendar(1.0);
+    assert!(!a.ews_calendar_tick_at(2.0), "the same selection waits out the minutes");
+    a.session.mailbox.account_mut(account).unwrap().opened_public.push(mailcraft_model::PublicFolder {
+        id: "pf-1".into(),
+        name: "Holidays".into(),
+        kind: mailcraft_model::PublicFolderKind::Calendar,
+    });
+    assert!(a.ews_calendar_tick_at(3.0), "a folder picked since is read at once");
+}
+
+/// A whole read of the own calendars doesn't end the wait of a public calendar's days that came
+/// in part: the selections differ (#1270 review).
+#[test]
+fn a_read_of_other_picks_leaves_a_partial_stretch_waiting() {
+    let (mut a, account, _) = app(|request| {
+        let mut result = found(request);
+        result.events.iter_mut().for_each(|download| download.complete = false);
+        result
+    });
+    a.session.mailbox.account_mut(account).unwrap().opened_public.push(mailcraft_model::PublicFolder {
+        id: "pf-1".into(),
+        name: "Holidays".into(),
+        kind: mailcraft_model::PublicFolderKind::Calendar,
+    });
+    assert!(a.ews_calendar_tick_at(0.0));
+    a.poll_ews_calendar(1.0);
+    let window = a.session.calendar_window();
+    a.session.mailbox.account_mut(account).unwrap().opened_public.clear();
+    a.ews_calendar_was_read(account, window.0 - 1, window.1 + 1, 2.0);
+    assert!(
+        a.ews_calendar.partial.get(&account).is_some_and(|parts| !parts.is_empty()),
+        "a read without that pick leaves its partial record standing"
+    );
+}
+
+/// Two reads that overlap have a window read whole between them; a gap keeps it waiting.
+#[test]
+fn days_two_reads_have_between_them_no_longer_wait() {
+    let (mut a, account, _) = app(|request| {
+        let mut result = found(request);
+        result.events.iter_mut().for_each(|download| download.complete = false);
+        result
+    });
+    assert!(a.ews_calendar_tick_at(0.0));
+    a.poll_ews_calendar(1.0);
+    let window = a.session.calendar_window();
+    let middle = window.0.midpoint(window.1);
+    a.ews_calendar_was_read(account, window.0 - 10, middle, 2.0);
+    a.ews_calendar_was_read(account, middle + 1, window.1 + 10, 3.0);
+    assert!(a.ews_calendar.partial[&account].iter().any(|part| part.holds(window, 4.0)), "a gap");
+    a.ews_calendar_was_read(account, middle, middle + 1, 4.0);
+    assert!(!a.ews_calendar.partial[&account].iter().any(|part| part.holds(window, 5.0)));
+}
+
+/// A list of calendars the merge doesn't take whole is not taken for read.
+#[test]
+fn calendars_the_merge_does_not_take_are_not_taken_for_read() {
+    let (mut a, account, _) = app(|request| {
+        let mut result = found(request);
+        result.calendars.iter_mut().for_each(|list| list.calendars.clear());
+        result.events.clear();
+        result
+    });
+    assert!(a.ews_calendar_tick_at(0.0));
+    a.poll_ews_calendar(1.0);
+    assert!(a.ews_calendar.partial.contains_key(&account) && !a.ews_calendar.read.contains_key(&account));
+}
+
+/// The wait of a public calendar that keeps coming in part is its own: closing it changes what a
+/// retry is for, and the account's own calendars no longer wait for it (#1365 review).
+#[test]
+fn a_closed_public_calendar_takes_its_retry_wait_with_it() {
+    let (mut a, account, _) = app(|request| {
+        let mut result = found(request);
+        result.events.iter_mut().for_each(|download| download.complete = false);
+        result
+    });
+    a.session.mailbox.account_mut(account).unwrap().opened_public = vec![mailcraft_model::PublicFolder {
+        id: "pf-holidays".into(),
+        name: "Team / Holidays".into(),
+        kind: mailcraft_model::PublicFolderKind::Calendar,
+    }];
+    // Four partial reads of the picked calendar grow its wait: a minute, two, four, eight.
+    let mut t = 0.0;
+    for times in 1..=4u32 {
+        assert!(a.ews_calendar_tick_at(t), "read {times} starts");
+        a.poll_ews_calendar(t + 1.0);
+        assert!(a.ews_calendar.partial.contains_key(&account), "the days on screen came in part");
+        assert!(!a.ews_calendar_tick_at(t + 2.0), "the same days wait their moment after read {times}");
+        t += 2.0 + 60_000.0 * f64::from(1u32 << (times - 1));
+    }
+    // The owner closes the public calendar: the wait was for that read's calendars alone.
+    a.session.mailbox.account_mut(account).unwrap().opened_public.clear();
+    assert!(a.ews_calendar_tick_at(t), "a read without the closed calendar starts at once");
+    a.poll_ews_calendar(t + 1.0);
+    assert!(!a.ews_calendar_tick_at(t + 2.0), "its own days wait a moment too");
+    // And the own-only read counts from one again: a minute, not the grown wait of the closed
+    // selection carried over (#1365 review).
+    assert!(a.ews_calendar_tick_at(t + 1.0 + 61_000.0), "the own-only read waits a minute, not the old count");
+}
+
+/// A failed read waits by the selection it was made for: the error is about the calendars that
+/// were picked for the read, so closing the one that couldn't be read leaves the rest to start
+/// at once, while a selection that keeps failing keeps growing its backoff as before (#1270
+/// review).
+#[test]
+fn a_failing_public_calendar_takes_its_failure_wait_with_it() {
+    let (mut a, account, _) = app(|request| {
+        let mut result = found(request);
+        result.errors = vec!["Couldn't read Team / Holidays".into()];
+        result
+    });
+    a.session.mailbox.account_mut(account).unwrap().opened_public = vec![mailcraft_model::PublicFolder {
+        id: "pf-holidays".into(),
+        name: "Team / Holidays".into(),
+        kind: mailcraft_model::PublicFolderKind::Calendar,
+    }];
+    assert!(a.ews_calendar_tick_at(0.0));
+    a.poll_ews_calendar(1.0);
+    assert!(!a.ews_calendar_tick_at(30_000.0), "the failing selection waits its moment");
+    // The owner closes the calendar that couldn't be read.
+    a.session.mailbox.account_mut(account).unwrap().opened_public.clear();
+    assert!(a.ews_calendar_tick_at(2.0), "a read without the closed calendar starts at once");
+    a.poll_ews_calendar(3.0);
+    assert!(!a.ews_calendar_tick_at(4.0), "and the selection that failed again keeps its own wait");
+}
+
+/// Closing a public calendar takes its cache away, and opening it again restores the selection
+/// without the cache: the read of that selection is no read of what is shown now, and the first
+/// read after reopening starts at once (#1270 review).
+#[test]
+fn a_reopened_public_calendar_is_not_held_back_by_the_read_of_its_removed_cache() {
+    let (mut a, account, _) = app(found);
+    a.session.mailbox.account_mut(account).unwrap().opened_public.push(mailcraft_model::PublicFolder {
+        id: "pf-1".into(),
+        name: "Holidays".into(),
+        kind: mailcraft_model::PublicFolderKind::Calendar,
+    });
+    let mirror = a.session.mailbox.alloc_id();
+    a.session.mailbox.calendars.push(mailcraft_model::Calendar {
+        id: mirror,
+        name: "Holidays".into(),
+        group: mailcraft_model::PUBLIC_GROUP.into(),
+        origin: mailcraft_model::Origin { account, id: "pf-1".into(), ..Default::default() },
+        ..Default::default()
+    });
+    let window = a.session.calendar_window();
+    let picks = vec!["pf-1".to_owned()];
+    a.ews_calendar_was_read(account, window.0, window.1, 0.0);
+    assert!(a.ews_calendar_read_lately(account, window, 1.0, &picks), "the read holds the days while its cache stands");
+    // (The close: the cache goes. The reopen: the selection comes back, the cache doesn't.)
+    a.session.mailbox.calendars.retain(|c| c.id != mirror);
+    assert!(!a.ews_calendar_read_lately(account, window, 2.0, &picks), "the same selection, without the cache the read left, is read again");
+}
+
+/// What a Send/Receive read is what its request asked for: a folder the owner opened while it was
+/// under way was no part of it, and its first read waits for nothing (#1270 review).
+#[test]
+fn a_run_records_the_selection_its_request_was_made_with() {
+    let (mut a, account, _) = app(found);
+    let window = a.session.calendar_window();
+    a.session.mailbox.account_mut(account).unwrap().opened_public.push(mailcraft_model::PublicFolder {
+        id: "pf-1".into(),
+        name: "Holidays".into(),
+        kind: mailcraft_model::PublicFolderKind::Calendar,
+    });
+    // (The run's request was made before the folder was opened: its selection was empty.)
+    a.ews_calendar_run_read(Some((account, window.0, window.1)), &[], &[], &json!({"calendarTaken": true}));
+    let now_picks = a.ews_calendar_picks(account);
+    assert_eq!(now_picks, ["pf-1"]);
+    assert!(!a.ews_calendar_read_lately(account, window, 1.0, &now_picks), "the folder opened meanwhile is not read yet");
+    assert!(a.ews_calendar_read_lately(account, window, 1.0, &[]), "the run's own selection is");
+}
+
+/// The listing a run carried is read once its piece comes in: the run goes on with other
+/// requests, and the dialog must not show it as still reading (#1270 review).
+#[test]
+fn a_run_stops_reading_a_listing_once_the_listing_has_come() {
+    let (mut a, account, _) = app(found);
+    let (tx, rx) = std::sync::mpsc::channel();
+    a.sync_rx = Some(crate::MailRun::Ews { account, opening: a.session.openings(), browse: true, picks: Vec::new(), caches: Vec::new(), pieces: rx });
+    assert!(a.public_listing_reading(account), "a run that carries the listing is reading it");
+    let directory = mailcraft_model::sync::EwsDirectoryResult { account, email: ME.into(), public_browsed: true, ..Default::default() };
+    let piece = mailcraft_model::sync::EwsMailResult {
+        account,
+        email: ME.into(),
+        url: "https://mail.example.org/EWS/Exchange.asmx".into(),
+        directory: Some(Box::new(directory)),
+        partial: true,
+        ..Default::default()
+    };
+    tx.send(piece).unwrap();
+    a.poll_ews(&mut crate::ews_mail::EwsFrame::new(std::time::Duration::from_secs(3_600)));
+    assert!(a.sync_rx.is_some(), "the run goes on with its other requests");
+    assert!(!a.public_listing_reading(account), "but its listing has come");
+}
+
+/// A pick's cache taken away — the folder closed, and opened again without it — takes the reads,
+/// waits and failures that name the pick with it, while another selection's stay (#1270 review).
+#[test]
+fn a_removed_cache_takes_the_retry_records_of_its_pick_with_it() {
+    let (mut a, account, _) = app(found);
+    a.session.mailbox.account_mut(account).unwrap().opened_public.push(mailcraft_model::PublicFolder {
+        id: "pf-1".into(),
+        name: "Holidays".into(),
+        kind: mailcraft_model::PublicFolderKind::Calendar,
+    });
+    let mirror = a.session.mailbox.alloc_id();
+    a.session.mailbox.calendars.push(mailcraft_model::Calendar {
+        id: mirror,
+        name: "Holidays".into(),
+        group: mailcraft_model::PUBLIC_GROUP.into(),
+        origin: mailcraft_model::Origin { account, id: "pf-1".into(), ..Default::default() },
+        ..Default::default()
+    });
+    a.ews_calendar_sweep(account);
+    let picked = vec!["pf-1".to_owned()];
+    a.ews_calendar.failures.insert((account, picked.clone()), (3, 1.0));
+    a.ews_calendar.failures.insert((account, Vec::new()), (2, 1.0));
+    a.ews_calendar.partial.entry(account).or_default().push(PartialRead {
+        stretch: (0, 10),
+        times: 1,
+        at: 1.0,
+        picks: picked.clone(),
+        ..Default::default()
+    });
+    a.ews_calendar_sweep(account);
+    assert_eq!(a.ews_calendar.failures.len(), 2, "a cache that stands keeps its records");
+    // (The close takes the cache; the reopen restores the selection alone.)
+    a.session.mailbox.calendars.retain(|c| c.id != mirror);
+    a.ews_calendar_sweep(account);
+    assert!(!a.ews_calendar.failures.contains_key(&(account, picked)), "the pick's failure wait went with its cache");
+    assert!(a.ews_calendar.failures.contains_key(&(account, Vec::new())), "the own calendars' stays");
+    assert!(a.ews_calendar.partial[&account].is_empty(), "and the pick's partial wait");
+}
+
+/// A pick that was never downloaded leaves no cache behind to be missed: closing it and opening
+/// it again restores the very selection a failure was keyed by. The sweep tracks the selection
+/// apart from the caches, so the closed selection's failure and retry waits go with it and the
+/// reopened folder is read at once (#1270 review round 21).
+#[test]
+fn closing_an_undownloaded_pick_takes_its_waits_with_it() {
+    let (mut a, account, _) = app(found);
+    let open = |a: &mut MailApp| {
+        a.session.mailbox.account_mut(account).unwrap().opened_public.push(mailcraft_model::PublicFolder {
+            id: "pf-1".into(),
+            name: "Holidays".into(),
+            kind: mailcraft_model::PublicFolderKind::Calendar,
+        });
+    };
+    open(&mut a);
+    a.ews_calendar_sweep(account); // (the selection is noted; it has no cache)
+    let picked = vec!["pf-1".to_owned()];
+    a.ews_calendar.failures.insert((account, picked.clone()), (3, 1.0));
+    a.ews_calendar.partial.entry(account).or_default().push(PartialRead {
+        stretch: (0, 10),
+        times: 1,
+        at: 1.0,
+        picks: picked.clone(),
+        ..Default::default()
+    });
+    // (The close: the selection loses the pick that never had a cache.)
+    a.session.mailbox.account_mut(account).unwrap().opened_public.clear();
+    a.ews_calendar_sweep(account);
+    assert!(!a.ews_calendar.failures.contains_key(&(account, picked.clone())), "the closed pick's failure wait went with the selection");
+    assert!(a.ews_calendar.partial[&account].is_empty(), "and its partial wait");
+    // (The reopen: the same selection stands again, and nothing of the old waits holds it.)
+    open(&mut a);
+    a.ews_calendar_sweep(account);
+    assert!(!a.ews_calendar.failures.contains_key(&(account, picked)), "the reopened folder waits for nothing");
+}
+
+/// The close itself, not a later sweep, calls the folder off: closed and reopened between two
+/// sweeps the selection stands as it was and the sweep can see nothing gone — only the close can
+/// take the old retry's wait with it, so the reopened folder's read starts at the next tick
+/// (#1270 review round 22).
+#[test]
+fn a_pick_closed_and_reopened_between_sweeps_is_read_at_once() {
+    let (mut a, account, _) = app(found);
+    let open = |a: &mut MailApp| {
+        a.session.mailbox.account_mut(account).unwrap().opened_public.push(mailcraft_model::PublicFolder {
+            id: "pf-1".into(),
+            name: "Holidays".into(),
+            kind: mailcraft_model::PublicFolderKind::Calendar,
+        });
+    };
+    open(&mut a);
+    a.ews_calendar_sweep(account); // (the selection is noted; it has no cache)
+    let picked = vec!["pf-1".to_owned()];
+    a.ews_calendar.failures.insert((account, picked.clone()), (3, 1.0));
+    a.ews_calendar.partial.entry(account).or_default().push(PartialRead {
+        stretch: (0, 10),
+        times: 1,
+        at: 1.0,
+        picks: picked.clone(),
+        ..Default::default()
+    });
+    // (The close, as the dialog runs it — and the reopen before any later sweep has looked.)
+    a.execute("publicFolders.close", json!({"account": account, "id": "pf-1"})).unwrap();
+    open(&mut a);
+    // (The tick's own sweep sees the selection as it was noted; the wait stands gone because the
+    // close took it, and the read starts.)
+    assert!(
+        a.ews_calendar_tick_at(2.0),
+        "the reopened folder's read starts at once: {:?}",
+        a.ews_calendar.failures.keys().cloned().collect::<Vec<_>>()
+    );
+}
+
+/// A read whose cache was removed on its way — the folder was closed — records no failure for the
+/// selection: reopened, the folder is read at once (#1270 review).
+#[test]
+fn an_answer_for_a_cache_removed_on_its_way_leaves_no_failure() {
+    let (mut a, account, _) = app(found);
+    let picked = vec!["pf-1".to_owned()];
+    let (tx, rx) = std::sync::mpsc::channel();
+    // (The read was asked for while the cache stood; nothing of it stands now.)
+    a.ews_calendar.job = Some(Job {
+        account,
+        opening: a.session.openings(),
+        stretch: (0, 10),
+        picks: picked.clone(),
+        caches: vec![("pf-1".to_owned(), 777)],
+        cancel: Arc::default(),
+        rx,
+    });
+    let result = EwsDirectoryResult {
+        account,
+        email: ME.into(),
+        url: "https://mail.example.org/EWS/Exchange.asmx".into(),
+        errors: vec!["The server said no.".into()],
+        ..Default::default()
+    };
+    tx.send(result).unwrap();
+    a.poll_ews_calendar(5.0);
+    assert!(a.ews_calendar.failures.is_empty(), "no wait for a cache that isn't there: {:?}", a.ews_calendar.failures);
+}
+
+/// A pick that was never downloaded has no cache for the read to carry: closing it on the read's
+/// way leaves no cache behind to be missed. The picks themselves are checked too — the closed
+/// folder's answer records no failure, and reopened, it is read at once. A selection that stands
+/// as it was keeps its backoff (#1270 review round 20).
+#[test]
+fn an_answer_for_a_pick_closed_on_its_way_without_a_cache_leaves_no_failure() {
+    let picked = vec!["pf-1".to_owned()];
+    let refused = |account: Id| EwsDirectoryResult {
+        account,
+        email: ME.into(),
+        url: "https://mail.example.org/EWS/Exchange.asmx".into(),
+        errors: vec!["The server said no.".into()],
+        ..Default::default()
+    };
+    // (The read was asked for while pf-1 was picked — with no mirror, so it carried no cache.
+    // By the answer's time the owner has closed the folder: nothing picks pf-1 any more.)
+    let (mut a, account, _) = app(found);
+    let (tx, rx) = std::sync::mpsc::channel();
+    a.ews_calendar.job =
+        Some(Job { account, opening: a.session.openings(), stretch: (0, 10), picks: picked.clone(), caches: Vec::new(), cancel: Arc::default(), rx });
+    tx.send(refused(account)).unwrap();
+    a.poll_ews_calendar(5.0);
+    assert!(a.ews_calendar.failures.is_empty(), "no wait for a folder the owner closed: {:?}", a.ews_calendar.failures);
+    // (The same read with the pick still open: an unchanged selection keeps its backoff.)
+    let (mut b, account, _) = app(found);
+    b.session.mailbox.account_mut(account).unwrap().opened_public.push(mailcraft_model::PublicFolder {
+        id: "pf-1".into(),
+        name: "Holidays".into(),
+        kind: mailcraft_model::PublicFolderKind::Calendar,
+    });
+    let (tx, rx) = std::sync::mpsc::channel();
+    b.ews_calendar.job =
+        Some(Job { account, opening: b.session.openings(), stretch: (0, 10), picks: picked.clone(), caches: Vec::new(), cancel: Arc::default(), rx });
+    tx.send(refused(account)).unwrap();
+    b.poll_ews_calendar(5.0);
+    assert!(b.ews_calendar.failures.contains_key(&(account, picked)), "the selection that stands keeps its wait: {:?}", b.ews_calendar.failures);
+}
+
+/// A Send/Receive that read the calendar ends the wait of the failures of its selection, as a
+/// calendar-only read does (#1270 review).
+#[test]
+fn a_send_receive_that_read_the_calendar_clears_its_selections_failure_wait() {
+    let (mut a, account, _) = app(found);
+    let window = a.session.calendar_window();
+    a.ews_calendar.failures.insert((account, Vec::new()), (5, 0.0));
+    a.ews_calendar.failures.insert((account, vec!["pf-other".to_owned()]), (2, 0.0));
+    a.ews_calendar_run_read(Some((account, window.0, window.1)), &[], &[], &json!({"calendarTaken": true}));
+    assert!(!a.ews_calendar.failures.contains_key(&(account, Vec::new())), "the selection that was read goes on from nothing");
+    assert!(a.ews_calendar.failures.contains_key(&(account, vec!["pf-other".to_owned()])), "another selection's stays");
 }

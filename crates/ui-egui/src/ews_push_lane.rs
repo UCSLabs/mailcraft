@@ -48,6 +48,14 @@ pub(crate) struct ExtraRun {
     cancel: Arc<AtomicBool>,
     /// It only takes up what was done here, and reads nothing.
     pub(crate) push_only: bool,
+    /// Its request carries the listing of the public folders the owner asked for: only this run
+    /// can read it (#1270 review).
+    pub(crate) browse: bool,
+    /// The public calendars picked when its request was made: what a calendar read it makes
+    /// covers (#1270 review).
+    picks: Vec<String>,
+    /// Their caches then, by pick and mirror calendar (#1270 review).
+    caches: Vec<(String, Id)>,
     /// Nobody asked for it: it is part of a round that started by itself.
     quiet: bool,
     /// How much was waiting to go when it began: more than that is the owner's doing meanwhile.
@@ -95,6 +103,14 @@ impl MailApp {
     /// Whether a run of `account` is under way beside the first.
     pub(crate) fn ews_extra_for(&self, account: Id) -> bool {
         self.ews_extra.iter().any(|run| run.account == account)
+    }
+
+    /// Whether a run under way actually carries `account`'s listing of the public folders: the
+    /// browse rides only a whole run of that own account, so another account's run never reads
+    /// it — and the dialog waits for this one, not for any run (#1270 review).
+    pub(crate) fn public_listing_reading(&self, account: Id) -> bool {
+        let first = matches!(&self.sync_rx, Some(MailRun::Ews { account: whose, browse: true, .. }) if *whose == account);
+        first || self.ews_extra.iter().any(|run| run.account == account && run.browse)
     }
 
     /// Call off every run beside the first (Stop, a mailbox that takes the place of the open one).
@@ -220,6 +236,10 @@ impl MailApp {
     fn hand_extra(&mut self, account: Id, request: EwsMailRequest, secret: String, push_only: bool, quiet: bool, baseline: usize) -> bool {
         let cancel = Arc::new(AtomicBool::new(false));
         let sent = Some(secret.clone());
+        // Whether this request carries the listing of the public folders the owner asked for.
+        let browse = request.directory.as_ref().is_some_and(|directory| directory.browse_public);
+        let picks = self.ews_calendar_picks(account);
+        let caches = self.ews_calendar_caches(account);
         let job = EwsJob { request, secret, cancel: cancel.clone(), on_screen: self.ews_on_screen.clone() };
         let Ok(pieces) = self.hand_ews(account, job) else { return false };
         self.ews_extra.push(ExtraRun {
@@ -228,6 +248,9 @@ impl MailApp {
             pieces,
             cancel,
             push_only,
+            browse,
+            picks,
+            caches,
             quiet,
             baseline,
             called_off: false,
@@ -370,11 +393,16 @@ impl MailApp {
             saw = self.folder_look_saw(account, &piece);
         }
         let stretch = piece.directory.as_deref().and_then(crate::ews_calendar::read_stretch);
+        // (As for the first run: its listing, once it has come, is no longer being read.)
+        if piece.directory.as_deref().is_some_and(|directory| directory.public_browsed) {
+            self.ews_extra[at].browse = false;
+        }
+        let (picks, caches) = (self.ews_extra[at].picks.clone(), self.ews_extra[at].caches.clone());
         match apply_ews_mail(&mut self.session, piece) {
             Ok(said) => {
                 self.folder_look_taken(saw);
                 // (The days of the calendar it read count as read, as for the first run's, #2418.)
-                self.ews_calendar_run_read(stretch, &said);
+                self.ews_calendar_run_read(stretch, &picks, &caches, &said);
                 // (A rule's desktop alert for mail this run took in, as for the first run's.)
                 crate::alerts::downloaded(self, &said);
                 self.note_ews_answer(account, &said, last && !push_only);

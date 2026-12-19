@@ -114,6 +114,32 @@ fn a_delete_goes_up_and_the_deleted_contact_isnt_brought_back_meanwhile() {
     assert!(s.mailbox.contact_changes.is_empty());
 }
 
+/// A body with no name to show is no line for the list — yet it is the server's word that the
+/// id stands: the whole list may not treat that id as gone and drop the Delete queued here for
+/// it, or the deletion vanishes from the queue while the server never heard it (#1270 review
+/// round 37).
+#[test]
+fn a_nameless_body_holds_its_queued_delete() {
+    let (mut s, account) = session();
+    let bo = called(&s, "Bo");
+    run(&mut s, "people.delete", json!({"id": bo}));
+    assert!(
+        s.mailbox.contact_changes.iter().any(|c| c.kind == ContactChangeKind::Delete && c.remote == "c-bo"),
+        "the Delete waits with the server's id"
+    );
+    // (The whole list answers Bo with a body that has no name at all: nothing to keep here,
+    // and no absence either.)
+    let nameless = RemoteContact { id: "c-bo".into(), change_key: "ck-c-bo-2".into(), ..Default::default() };
+    run(&mut s, "sync.applyContacts", json!({"download": download(account, vec![person("c-cy", "Cy"), nameless])}));
+    assert!(
+        s.mailbox.contact_changes.iter().any(|c| c.kind == ContactChangeKind::Delete && c.remote == "c-bo"),
+        "the server returned a body: the queued Delete waits for the server, not for the list"
+    );
+    assert!(s.mailbox.contacts.values().all(|c| c.origin.id != "c-bo"), "the nameless body is no contact to add");
+    let op = upload(&mut s, account).ops.remove(0);
+    assert_eq!((op.kind, op.remote.as_str()), (ContactChangeKind::Delete, "c-bo"), "the Delete still goes up");
+}
+
 #[test]
 fn every_op_meets_every_answer() {
     use ContactChangeKind::{Change, Create, Delete};
@@ -1021,4 +1047,62 @@ fn a_failed_new_contact_undone_waits_for_a_later_list_and_keeps_its_categories()
     let note = &s.mailbox.contact_changes[0];
     assert_eq!(note.kind, ContactChangeKind::Delete);
     assert_eq!(note.base.as_ref().map(|b| b.categories.clone()), Some(vec!["Red category".to_string()]));
+}
+
+/// A file that saved the account beyond the range a mailbox uses: loading repairs it, and the
+/// queued deletion — its give-up copy included — goes with the book. When the server then
+/// refuses the deletion for good and a later download lists the contact again, the contact put
+/// back is the one the server means: not a second copy under a number no account holds any
+/// more, which the merge would never clear (#1365 review).
+#[test]
+fn a_refused_deletion_after_a_renumbered_account_comes_back_as_the_one_copy() {
+    const OUT_OF_RANGE: Id = (1 << 53) + 7;
+    let (mut s, account) = session();
+    let cy = called(&s, "Cy");
+    run(&mut s, "people.delete", json!({"id": cy}));
+    // A file that saved everything of this account — the account itself, its book, its contacts,
+    // the queued note and the copy it kept — beyond the range a mailbox uses; a load repairs it.
+    for a in s.mailbox.accounts.iter_mut().filter(|a| a.id == account) {
+        a.id = OUT_OF_RANGE;
+    }
+    for f in s.mailbox.contact_folders.iter_mut().filter(|f| f.account == account) {
+        f.account = OUT_OF_RANGE;
+    }
+    for c in s.mailbox.contacts.values_mut() {
+        let c = std::sync::Arc::make_mut(c);
+        if c.origin.account == account {
+            c.origin.account = OUT_OF_RANGE;
+        }
+    }
+    for c in s.mailbox.contact_changes.iter_mut().filter(|c| c.account == account) {
+        c.account = OUT_OF_RANGE;
+        if let Some(base) = c.base.as_mut()
+            && base.origin.account == account
+        {
+            base.origin.account = OUT_OF_RANGE;
+        }
+    }
+    s.mailbox.repair();
+    let fresh = s.mailbox.accounts.iter().find(|a| a.email == EMAIL).expect("the account stands").id;
+    assert!(fresh != OUT_OF_RANGE && fresh < OUT_OF_RANGE, "the account got a fresh number: {fresh}");
+    let op = upload(&mut s, fresh).ops.remove(0);
+    assert_eq!((op.kind, op.remote.as_str()), (ContactChangeKind::Delete, "c-cy"));
+    // The server refuses the deletion for good: Cy comes back from the copy the note kept.
+    answer(&mut s, fresh, &op, ContactResult::Refused, "");
+    // (The restore is this row at once: were the refusal to leave Cy out, the download below
+    // would simply create it once under the repaired account, and the count alone could not
+    // tell that apart (#1365 review).)
+    let back: Vec<Id> = s.mailbox.contacts.values().filter(|c| c.origin.id == "c-cy").map(|c| c.id).collect();
+    assert_eq!(back.len(), 1, "the refusal restores Cy itself, not only its note");
+    assert_eq!(s.mailbox.contact(back[0]).expect("Cy stands").origin.account, fresh, "and under the repaired account");
+    // The next download lists Cy again, with the server's newer word on it: one copy, not a
+    // second beside the returned one — and the row really took that word, so this proves the
+    // merge worked on the restored row rather than standing idle (#1365, #1270 reviews).
+    let later = RemoteContact { change_key: "ck-c-cy-2".into(), ..person("c-cy", "Cyrus") };
+    run(&mut s, "sync.applyContacts", json!({"download": download(fresh, vec![person("c-bo", "Bo"), later])}));
+    let cys: Vec<Id> = s.mailbox.contacts.values().filter(|c| c.origin.id == "c-cy").map(|c| c.id).collect();
+    assert_eq!(cys, back, "the download updates the row the refusal restored, not a second copy");
+    let cy = s.mailbox.contact(cys[0]).expect("the copy stands");
+    assert_eq!(cy.origin.account, fresh, "it names the account its book now names");
+    assert_eq!(cy.first, "Cyrus", "and the restored row carries the server's newer word");
 }

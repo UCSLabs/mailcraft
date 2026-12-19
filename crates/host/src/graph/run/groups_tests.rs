@@ -123,7 +123,7 @@ fn a_known_group_is_read_at_the_group_and_never_at_its_address() {
     let id = server.state().add_group(TEAM, "Team", true);
     server.state().add_group_event(TEAM, "Sam: Off", mailcraft_time::now() + 3_600);
     // (A job that isn't the list's: the ticked group's calendar is asked for by the mailbox.)
-    let asks = vec![CalendarAsk { calendar: opened_id(TEAM), series: Vec::new() }];
+    let asks = vec![CalendarAsk { calendar: opened_id(TEAM), series: Vec::new(), ..Default::default() }];
     let people_asked = Cell::new(0);
     let renew_people = |_: &OAuth, _: &str| {
         people_asked.set(people_asked.get() + 1);
@@ -181,7 +181,7 @@ fn the_groups_renewed_refresh_token_goes_back_without_their_access_token() {
     let server = stand_in();
     let _route = server.route();
     let id = server.state().add_group(TEAM, "Team", true);
-    let asks = vec![CalendarAsk { calendar: opened_id(TEAM), series: Vec::new() }];
+    let asks = vec![CalendarAsk { calendar: opened_id(TEAM), series: Vec::new(), ..Default::default() }];
     let renewed = || granted().map(|got| GraphTokens { tokens: Tokens { refresh: "ref-groups".into(), ..got.tokens }, ..got });
     // A job that used the token it was handed: the groups' refresh token alone comes back.
     let result = graph_in_with(request(vec![opened(TEAM, &id)], false, asks.clone()), "UTC", &|_, _| granted(), &|_, _| renewed());

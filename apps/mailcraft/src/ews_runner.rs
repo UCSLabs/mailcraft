@@ -180,6 +180,15 @@ impl Transport {
         *self.auth_problem.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(problem);
     }
 
+    /// A sign-in trouble on a request the run treats as nothing (the routing lookups) is not the
+    /// run's sign-in trouble: the listing can come whole while an optional endpoint refused its
+    /// own sign-in, and the result must not say otherwise (#1270 review).
+    fn note_unless_optional(&self, request: &HttpRequest, problem: AuthProblem) {
+        if !request.is_optional() {
+            self.note(problem);
+        }
+    }
+
     /// The fields of `request` to send: its own, with the `Authorization` given (none: no credential).
     fn fields<'r>(request: &'r HttpRequest, authorization: Option<&'r str>) -> Vec<(&'r str, &'r str)> {
         let mut fields: Vec<(&str, &str)> = request.fields().filter(|(name, _)| !name.eq_ignore_ascii_case("authorization")).collect();
@@ -266,10 +275,13 @@ impl Transport {
                         self.over_ntlm(&mut state, request)
                     }
                     Err(error) => {
-                        self.note(match error {
-                            AuthError::NegotiateOnly => AuthProblem::NegotiateOnly,
-                            AuthError::NothingSupported => AuthProblem::NothingSupported,
-                        });
+                        self.note_unless_optional(
+                            request,
+                            match error {
+                                AuthError::NegotiateOnly => AuthProblem::NegotiateOnly,
+                                AuthError::NothingSupported => AuthProblem::NothingSupported,
+                            },
+                        );
                         // (Not a password the server turned down: no challenge goes with the answer.)
                         Ok(HttpResponse::new(401, Vec::new()))
                     }
@@ -328,7 +340,7 @@ impl Transport {
             // The server answered something else than a challenge: that answer is the run's.
             Err(ntlm::SignInError::Unexpected(status)) => Ok(Err(HttpResponse::new(status, Vec::new()))),
             Err(ntlm::SignInError::Ntlm(_)) => {
-                self.note(AuthProblem::NtlmFailed);
+                self.note_unless_optional(request, AuthProblem::NtlmFailed);
                 Ok(Err(HttpResponse::new(401, Vec::new())))
             }
         }
@@ -384,7 +396,7 @@ impl Transport {
     /// request only, #1085) is signed in again on a new connection and sent once more.
     fn over_ntlm(&self, state: &mut SignIn, request: &HttpRequest) -> Result<HttpResponse, TransportError> {
         let Some(credentials) = &self.ntlm else {
-            self.note(AuthProblem::NtlmFailed);
+            self.note_unless_optional(request, AuthProblem::NtlmFailed);
             return Ok(HttpResponse::new(401, Vec::new()));
         };
         for attempt in 0..2 {
@@ -451,7 +463,15 @@ impl Transport {
         // (Not reached the server, or not past the handshake: nothing of the request went out.)
         let after_write = !request.is_repeatable()
             && !matches!(error, NetError::Connect { .. } | NetError::Certificate(_) | NetError::Tls { .. } | NetError::Config(_));
-        let judged = self.judged(error);
+        let judged = match error {
+            // (A certificate nobody accepted on an optional request — a routing lookup that may
+            // reach another backend than the EWS one — is that lookup's failure, and the run
+            // goes on without its answer: the connection is still refused, but the problem isn't
+            // kept for the run's result, where a later successful EWS sign-in would never clear
+            // it (#1270 review).)
+            NetError::Certificate(_) if request.is_optional() => TransportError::Tls,
+            other => self.judged(other),
+        };
         if after_write { TransportError::Lost } else { judged }
     }
 
