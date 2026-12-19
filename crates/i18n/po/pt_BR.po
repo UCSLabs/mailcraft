@@ -18528,6 +18528,12 @@ msgstr "Mostrar tarefas concluídas"
 msgid "Show details"
 msgstr "Mostrar detalhes"
 
+#. interface
+#: crates/ui-egui/src/reading.rs
+#, fuzzy
+msgid "Show fewer recipients"
+msgstr "Mostrar menos destinatários"
+
 #. command label
 #: crates/engine/src/cmd/calendar/invitation.rs
 #, fuzzy
@@ -18557,6 +18563,12 @@ msgstr "Mostrar menos"
 #, fuzzy
 msgid "Show messages on a light background in the dark theme"
 msgstr "Mostrar mensagens com fundo claro no tema escuro"
+
+#. interface
+#: crates/ui-egui/src/reading.rs
+#, fuzzy
+msgid "Show more recipients"
+msgstr "Mostrar mais destinatários"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TasksScreen.kt
@@ -20709,6 +20721,12 @@ msgstr "O servidor de calendário de {account} tem um certificado em que não se
 #, fuzzy
 msgid "The calendar server of {account} wouldn't sign in. MailCraft will try again later, or when the password changes."
 msgstr "O servidor de calendário de {account} não aceitou a entrada. O MailCraft tentará de novo mais tarde, ou quando a senha mudar."
+
+#. interface
+#: crates/ui-egui/src/calendar_sync.rs
+#, fuzzy
+msgid "The calendar wasn't brought up to date: the account's sign-in changed while it was being asked. The next Send/Receive asks again."
+msgstr "O calendário não foi atualizado: o login da conta mudou enquanto ele era consultado. O próximo Enviar/Receber consultará novamente."
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -28667,6 +28685,12 @@ msgstr "o servidor da conta está recebendo solicitações demais agora: tente n
 #, fuzzy
 msgid "the account's server refused to download it: press Send/Receive, then try again"
 msgstr "o servidor da conta se recusou a baixá-la: pressione Enviar/Receber e tente novamente"
+
+#. interface
+#: crates/ui-egui/src/calendar_sync.rs
+#, fuzzy
+msgid "the account's sign-in changed while it was being checked. Check it again."
+msgstr "o login da conta mudou durante a verificação. Verifique novamente."
 
 #. what a command says
 #: crates/engine/src/cmd/dav_contacts_up.rs

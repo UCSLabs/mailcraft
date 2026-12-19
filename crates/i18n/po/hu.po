@@ -18495,6 +18495,12 @@ msgstr "Befejezett feladatok megjelenítése"
 msgid "Show details"
 msgstr "Részletek megjelenítése"
 
+#. interface
+#: crates/ui-egui/src/reading.rs
+#, fuzzy
+msgid "Show fewer recipients"
+msgstr "Kevesebb címzett megjelenítése"
+
 #. command label
 #: crates/engine/src/cmd/calendar/invitation.rs
 #, fuzzy
@@ -18524,6 +18530,12 @@ msgstr "Kevesebb megjelenítése"
 #, fuzzy
 msgid "Show messages on a light background in the dark theme"
 msgstr "Világos üzenetháttér sötét témában"
+
+#. interface
+#: crates/ui-egui/src/reading.rs
+#, fuzzy
+msgid "Show more recipients"
+msgstr "További címzettek megjelenítése"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TasksScreen.kt
@@ -20676,6 +20688,12 @@ msgstr "A(z) {account} naptárkiszolgálójának tanúsítványa nem megbízhat�
 #, fuzzy
 msgid "The calendar server of {account} wouldn't sign in. MailCraft will try again later, or when the password changes."
 msgstr "A(z) {account} naptárkiszolgálója nem fogadta el a bejelentkezést. A MailCraft később újra próbálkozik, vagy amikor a jelszó megváltozik."
+
+#. interface
+#: crates/ui-egui/src/calendar_sync.rs
+#, fuzzy
+msgid "The calendar wasn't brought up to date: the account's sign-in changed while it was being asked. The next Send/Receive asks again."
+msgstr "A naptár nem frissült: a fiók bejelentkezése megváltozott a lekérdezés közben. A következő Küldés/Fogadás újra lekérdezi."
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -28630,6 +28648,12 @@ msgstr "a fiók kiszolgálója most túl sok kérést kap: próbálja újra kés
 #, fuzzy
 msgid "the account's server refused to download it: press Send/Receive, then try again"
 msgstr "a fiók kiszolgálója nem volt hajlandó letölteni: nyomja meg a Küldés/fogadás gombot, majd próbálja újra"
+
+#. interface
+#: crates/ui-egui/src/calendar_sync.rs
+#, fuzzy
+msgid "the account's sign-in changed while it was being checked. Check it again."
+msgstr "a fiók bejelentkezése megváltozott az ellenőrzés közben. Ellenőrizze újra."
 
 #. what a command says
 #: crates/engine/src/cmd/dav_contacts_up.rs

@@ -18507,6 +18507,12 @@ msgstr "Mostrar tareas completadas"
 msgid "Show details"
 msgstr "Mostrar detalles"
 
+#. interface
+#: crates/ui-egui/src/reading.rs
+#, fuzzy
+msgid "Show fewer recipients"
+msgstr "Mostrar menos destinatarios"
+
 #. command label
 #: crates/engine/src/cmd/calendar/invitation.rs
 #, fuzzy
@@ -18535,6 +18541,12 @@ msgstr "Mostrar menos"
 #, fuzzy
 msgid "Show messages on a light background in the dark theme"
 msgstr "Mostrar los mensajes sobre fondo claro en el tema oscuro"
+
+#. interface
+#: crates/ui-egui/src/reading.rs
+#, fuzzy
+msgid "Show more recipients"
+msgstr "Mostrar más destinatarios"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TasksScreen.kt
@@ -20683,6 +20695,12 @@ msgstr "El servidor de calendario de {account} tiene un certificado que no es de
 #, fuzzy
 msgid "The calendar server of {account} wouldn't sign in. MailCraft will try again later, or when the password changes."
 msgstr "El servidor de calendario de {account} no aceptó el inicio de sesión. MailCraft lo intentará de nuevo más tarde o cuando cambie la contraseña."
+
+#. interface
+#: crates/ui-egui/src/calendar_sync.rs
+#, fuzzy
+msgid "The calendar wasn't brought up to date: the account's sign-in changed while it was being asked. The next Send/Receive asks again."
+msgstr "El calendario no se ha actualizado: el inicio de sesión de la cuenta cambió mientras se consultaba. El próximo Enviar/Recibir lo consultará de nuevo."
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -28635,6 +28653,12 @@ msgstr "el servidor de la cuenta recibe demasiadas peticiones en este momento: v
 #, fuzzy
 msgid "the account's server refused to download it: press Send/Receive, then try again"
 msgstr "el servidor de la cuenta se negó a descargarla: pulse Enviar y recibir y vuelva a intentarlo"
+
+#. interface
+#: crates/ui-egui/src/calendar_sync.rs
+#, fuzzy
+msgid "the account's sign-in changed while it was being checked. Check it again."
+msgstr "el inicio de sesión de la cuenta cambió durante la comprobación. Vuelva a comprobarlo."
 
 #. what a command says
 #: crates/engine/src/cmd/dav_contacts_up.rs

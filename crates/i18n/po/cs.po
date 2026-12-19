@@ -18558,6 +18558,12 @@ msgstr "Zobrazit dokončené úkoly"
 msgid "Show details"
 msgstr "Zobrazit podrobnosti"
 
+#. interface
+#: crates/ui-egui/src/reading.rs
+#, fuzzy
+msgid "Show fewer recipients"
+msgstr "Zobrazit méně příjemců"
+
 #. command label
 #: crates/engine/src/cmd/calendar/invitation.rs
 #, fuzzy
@@ -18587,6 +18593,12 @@ msgstr "Zobrazit méně"
 #, fuzzy
 msgid "Show messages on a light background in the dark theme"
 msgstr "V tmavém motivu zobrazovat zprávy na světlém pozadí"
+
+#. interface
+#: crates/ui-egui/src/reading.rs
+#, fuzzy
+msgid "Show more recipients"
+msgstr "Zobrazit další příjemce"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TasksScreen.kt
@@ -20739,6 +20751,12 @@ msgstr "Kalendářový server účtu {account} má certifikát, kterému se ned�
 #, fuzzy
 msgid "The calendar server of {account} wouldn't sign in. MailCraft will try again later, or when the password changes."
 msgstr "Kalendářový server účtu {account} odmítl přihlášení. MailCraft to zkusí znovu později nebo po změně hesla."
+
+#. interface
+#: crates/ui-egui/src/calendar_sync.rs
+#, fuzzy
+msgid "The calendar wasn't brought up to date: the account's sign-in changed while it was being asked. The next Send/Receive asks again."
+msgstr "Kalendář nebyl aktualizován: přihlášení účtu se změnilo, zatímco byl dotazován. Při příštím Odeslat/Přijmout se dotáže znovu."
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -28731,6 +28749,12 @@ msgstr "server účtu teď dostává příliš mnoho požadavků: zkuste to znov
 #, fuzzy
 msgid "the account's server refused to download it: press Send/Receive, then try again"
 msgstr "server účtu odmítl obrázek stáhnout: stiskněte Odeslat/přijmout a pak to zkuste znovu"
+
+#. interface
+#: crates/ui-egui/src/calendar_sync.rs
+#, fuzzy
+msgid "the account's sign-in changed while it was being checked. Check it again."
+msgstr "přihlášení účtu se během kontroly změnilo. Zkontrolujte jej znovu."
 
 #. what a command says
 #: crates/engine/src/cmd/dav_contacts_up.rs

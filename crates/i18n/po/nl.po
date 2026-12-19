@@ -17968,6 +17968,12 @@ msgstr "Voltooide taken weergeven"
 msgid "Show details"
 msgstr "Details tonen"
 
+#. interface
+#: crates/ui-egui/src/reading.rs
+#, fuzzy
+msgid "Show fewer recipients"
+msgstr "Minder ontvangers tonen"
+
 #. command label
 #: crates/engine/src/cmd/calendar/invitation.rs
 msgid "Show in Calendar"
@@ -17995,6 +18001,12 @@ msgstr "Minder weergeven"
 #, fuzzy
 msgid "Show messages on a light background in the dark theme"
 msgstr "Berichten op een lichte achtergrond tonen in het donkere thema"
+
+#. interface
+#: crates/ui-egui/src/reading.rs
+#, fuzzy
+msgid "Show more recipients"
+msgstr "Meer ontvangers tonen"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TasksScreen.kt
@@ -20115,6 +20127,12 @@ msgstr "De agendaserver van {account} heeft een certificaat dat niet wordt vertr
 #, fuzzy
 msgid "The calendar server of {account} wouldn't sign in. MailCraft will try again later, or when the password changes."
 msgstr "De agendaserver van {account} accepteerde de aanmelding niet. MailCraft probeert het later opnieuw, of wanneer het wachtwoord verandert."
+
+#. interface
+#: crates/ui-egui/src/calendar_sync.rs
+#, fuzzy
+msgid "The calendar wasn't brought up to date: the account's sign-in changed while it was being asked. The next Send/Receive asks again."
+msgstr "De agenda is niet bijgewerkt: de aanmelding van het account is gewijzigd terwijl deze werd opgevraagd. De volgende Verzenden/ontvangen vraagt opnieuw."
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -28013,6 +28031,12 @@ msgstr "de server van het account krijgt op dit moment te veel aanvragen: probee
 #, fuzzy
 msgid "the account's server refused to download it: press Send/Receive, then try again"
 msgstr "de server van het account weigerde die te downloaden: druk op Verzenden/ontvangen en probeer het opnieuw"
+
+#. interface
+#: crates/ui-egui/src/calendar_sync.rs
+#, fuzzy
+msgid "the account's sign-in changed while it was being checked. Check it again."
+msgstr "de aanmelding van het account is tijdens de controle gewijzigd. Controleer opnieuw."
 
 #. what a command says
 #: crates/engine/src/cmd/dav_contacts_up.rs

@@ -18529,6 +18529,12 @@ msgstr "הצגת משימות שהושלמו"
 msgid "Show details"
 msgstr "הצגת פרטים"
 
+#. interface
+#: crates/ui-egui/src/reading.rs
+#, fuzzy
+msgid "Show fewer recipients"
+msgstr "הצגת פחות נמענים"
+
 #. command label
 #: crates/engine/src/cmd/calendar/invitation.rs
 #, fuzzy
@@ -18558,6 +18564,12 @@ msgstr "הצגת פחות"
 #, fuzzy
 msgid "Show messages on a light background in the dark theme"
 msgstr "הצגת הודעות על רקע בהיר בערכת הנושא הכהה"
+
+#. interface
+#: crates/ui-egui/src/reading.rs
+#, fuzzy
+msgid "Show more recipients"
+msgstr "הצגת נמענים נוספים"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TasksScreen.kt
@@ -20710,6 +20722,12 @@ msgstr "לשרת לוח השנה של {account} יש תעודה שאינה מה�
 #, fuzzy
 msgid "The calendar server of {account} wouldn't sign in. MailCraft will try again later, or when the password changes."
 msgstr "ההתחברות אל שרת לוח השנה של {account} נכשלה. MailCraft ינסה שוב מאוחר יותר, או כאשר הסיסמה תשתנה."
+
+#. interface
+#: crates/ui-egui/src/calendar_sync.rs
+#, fuzzy
+msgid "The calendar wasn't brought up to date: the account's sign-in changed while it was being asked. The next Send/Receive asks again."
+msgstr "לוח השנה לא עודכן: הכניסה של החשבון השתנתה בזמן שנשאל. השליחה/קבלה הבאה תשאל שוב."
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -28672,6 +28690,12 @@ msgstr "השרת של החשבון מקבל כרגע יותר מדי בקשות:
 #, fuzzy
 msgid "the account's server refused to download it: press Send/Receive, then try again"
 msgstr "השרת של החשבון סירב להוריד אותה: יש ללחוץ על ״שליחה/קבלה״ ולאחר מכן לנסות שוב"
+
+#. interface
+#: crates/ui-egui/src/calendar_sync.rs
+#, fuzzy
+msgid "the account's sign-in changed while it was being checked. Check it again."
+msgstr "הכניסה של החשבון השתנתה במהלך הבדיקה. יש לבדוק שוב."
 
 #. what a command says
 #: crates/engine/src/cmd/dav_contacts_up.rs

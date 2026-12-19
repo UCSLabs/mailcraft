@@ -17587,6 +17587,12 @@ msgstr "Erledigte Aufgaben anzeigen"
 msgid "Show details"
 msgstr "Details anzeigen"
 
+#. interface
+#: crates/ui-egui/src/reading.rs
+#, fuzzy
+msgid "Show fewer recipients"
+msgstr "Weniger Empfänger anzeigen"
+
 #. command label
 #: crates/engine/src/cmd/calendar/invitation.rs
 #, fuzzy
@@ -17615,6 +17621,12 @@ msgstr "Weniger anzeigen"
 #, fuzzy
 msgid "Show messages on a light background in the dark theme"
 msgstr "Nachrichten im dunklen Design auf hellem Hintergrund anzeigen"
+
+#. interface
+#: crates/ui-egui/src/reading.rs
+#, fuzzy
+msgid "Show more recipients"
+msgstr "Weitere Empfänger anzeigen"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TasksScreen.kt
@@ -19656,6 +19668,12 @@ msgstr "Der Kalenderserver von {account} hat ein Zertifikat, das nicht vertrauen
 #, fuzzy
 msgid "The calendar server of {account} wouldn't sign in. MailCraft will try again later, or when the password changes."
 msgstr "Der Kalenderserver von {account} hat die Anmeldung nicht angenommen. MailCraft versucht es später erneut oder wenn sich das Passwort ändert."
+
+#. interface
+#: crates/ui-egui/src/calendar_sync.rs
+#, fuzzy
+msgid "The calendar wasn't brought up to date: the account's sign-in changed while it was being asked. The next Send/Receive asks again."
+msgstr "Der Kalender wurde nicht aktualisiert: Die Anmeldung des Kontos hat sich geändert, während er abgefragt wurde. Beim nächsten Senden/Empfangen wird er erneut abgefragt."
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -27258,6 +27276,12 @@ msgstr "der Server des Kontos wird gerade zu oft gefragt: Versuchen Sie es spät
 #, fuzzy
 msgid "the account's server refused to download it: press Send/Receive, then try again"
 msgstr "der Server des Kontos hat das Herunterladen verweigert: Klicken Sie auf „Senden/Empfangen“, und versuchen Sie es dann erneut"
+
+#. interface
+#: crates/ui-egui/src/calendar_sync.rs
+#, fuzzy
+msgid "the account's sign-in changed while it was being checked. Check it again."
+msgstr "die Anmeldung des Kontos hat sich während der Prüfung geändert. Bitte erneut prüfen."
 
 #. what a command says
 #: crates/engine/src/cmd/dav_contacts_up.rs

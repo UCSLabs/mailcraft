@@ -18498,6 +18498,12 @@ msgstr "完了したタスクを表示"
 msgid "Show details"
 msgstr "詳細を表示"
 
+#. interface
+#: crates/ui-egui/src/reading.rs
+#, fuzzy
+msgid "Show fewer recipients"
+msgstr "宛先を一部だけ表示"
+
 #. command label
 #: crates/engine/src/cmd/calendar/invitation.rs
 #, fuzzy
@@ -18527,6 +18533,12 @@ msgstr "表示を減らす"
 #, fuzzy
 msgid "Show messages on a light background in the dark theme"
 msgstr "ダーク テーマでもメッセージを明るい背景で表示する"
+
+#. interface
+#: crates/ui-egui/src/reading.rs
+#, fuzzy
+msgid "Show more recipients"
+msgstr "宛先をさらに表示"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TasksScreen.kt
@@ -20679,6 +20691,12 @@ msgstr "{account}の予定表サーバーの証明書が信頼されていない
 #, fuzzy
 msgid "The calendar server of {account} wouldn't sign in. MailCraft will try again later, or when the password changes."
 msgstr "{account}の予定表サーバーにサインインできませんでした。MailCraft は後で、またはパスワードが変更された時に再試行します。"
+
+#. interface
+#: crates/ui-egui/src/calendar_sync.rs
+#, fuzzy
+msgid "The calendar wasn't brought up to date: the account's sign-in changed while it was being asked. The next Send/Receive asks again."
+msgstr "予定表は更新されませんでした: 問い合わせ中にアカウントのサインインが変更されました。次回の送受信で再度問い合わせます。"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -28603,6 +28621,12 @@ msgstr "アカウントのサーバーへの要求が多すぎます。後でも
 #, fuzzy
 msgid "the account's server refused to download it: press Send/Receive, then try again"
 msgstr "アカウントのサーバーがダウンロードを拒否しました。送受信を押してから、もう一度お試しください"
+
+#. interface
+#: crates/ui-egui/src/calendar_sync.rs
+#, fuzzy
+msgid "the account's sign-in changed while it was being checked. Check it again."
+msgstr "確認中にアカウントのサインインが変更されました。もう一度確認してください。"
 
 #. what a command says
 #: crates/engine/src/cmd/dav_contacts_up.rs

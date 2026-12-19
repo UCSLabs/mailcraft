@@ -18594,6 +18594,12 @@ msgstr "Pokaži dokončana opravila"
 msgid "Show details"
 msgstr "Pokaži podrobnosti"
 
+#. interface
+#: crates/ui-egui/src/reading.rs
+#, fuzzy
+msgid "Show fewer recipients"
+msgstr "Pokaži manj prejemnikov"
+
 #. command label
 #: crates/engine/src/cmd/calendar/invitation.rs
 #, fuzzy
@@ -18623,6 +18629,12 @@ msgstr "Pokaži manj"
 #, fuzzy
 msgid "Show messages on a light background in the dark theme"
 msgstr "Prikazuj sporočila na svetlem ozadju v temni temi"
+
+#. interface
+#: crates/ui-egui/src/reading.rs
+#, fuzzy
+msgid "Show more recipients"
+msgstr "Pokaži več prejemnikov"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TasksScreen.kt
@@ -20775,6 +20787,12 @@ msgstr "Koledarski strežnik računa {account} ima potrdilo, ki mu ni zaupano, z
 #, fuzzy
 msgid "The calendar server of {account} wouldn't sign in. MailCraft will try again later, or when the password changes."
 msgstr "Koledarski strežnik računa {account} se ni hotel prijaviti. MailCraft bo poskusil znova pozneje ali ko se geslo spremeni."
+
+#. interface
+#: crates/ui-egui/src/calendar_sync.rs
+#, fuzzy
+msgid "The calendar wasn't brought up to date: the account's sign-in changed while it was being asked. The next Send/Receive asks again."
+msgstr "Koledar ni bil posodobljen: prijava računa se je spremenila med poizvedbo. Naslednje Pošlji/Prejmi bo vprašalo znova."
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -28795,6 +28813,12 @@ msgstr "strežnik računa trenutno prejema preveč zahtev: poskusite znova pozne
 #, fuzzy
 msgid "the account's server refused to download it: press Send/Receive, then try again"
 msgstr "strežnik računa je zavrnil prenos: pritisnite Pošlji/prejmi in poskusite znova"
+
+#. interface
+#: crates/ui-egui/src/calendar_sync.rs
+#, fuzzy
+msgid "the account's sign-in changed while it was being checked. Check it again."
+msgstr "prijava računa se je med preverjanjem spremenila. Preverite znova."
 
 #. what a command says
 #: crates/engine/src/cmd/dav_contacts_up.rs
