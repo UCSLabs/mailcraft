@@ -967,7 +967,24 @@ fn namespaces_said(namespaces: &mailcraft_proto::imap::Namespaces) -> Option<mai
 /// opened or isn't listed at all. The missing levels go before their children as folders that
 /// only hold other folders. These folders use the server's exact parent path, spaces and all:
 /// `shared/u/Team /x` lies in `shared/u/Team ` even when `shared/u/Team` is also listed.
+///
+/// So does an ordinary folder of the account's own that lies in a level the server lists as one
+/// that can't be opened (`closed`: Proton Mail Bridge's `Folders` and `Labels` above
+/// `Folders/Work`, #2610): that level comes as a folder that only holds others, and the folder
+/// is shown in it by its own name, not at the top under its whole path. Gmail's labels have their
+/// own rule above, which leaves `[Gmail]` out.
+fn listed_among(plan: &[(&Mailbox, FolderKind)], others: &Others, gmail: bool, mailboxes: &[Mailbox]) -> Vec<mailcraft_model::sync::ListedFolder> {
+    let closed: HashSet<&str> = mailboxes.iter().filter(|m| !kinds::selectable(m)).map(|m| m.name.as_str()).collect();
+    listed_in(plan, others, gmail, &closed)
+}
+
+/// [`listed_among`], where no level is known to be closed.
+#[cfg(test)]
 fn listed(plan: &[(&Mailbox, FolderKind)], others: &Others, gmail: bool) -> Vec<mailcraft_model::sync::ListedFolder> {
+    listed_in(plan, others, gmail, &HashSet::new())
+}
+
+fn listed_in(plan: &[(&Mailbox, FolderKind)], others: &Others, gmail: bool, closed: &HashSet<&str>) -> Vec<mailcraft_model::sync::ListedFolder> {
     let read = plan.get(..plan.len().min(MAX_FOLDERS)).unwrap_or_default();
     // Where each name first comes, trimmed and as the server spells it, and where the first
     // Inbox under any spelling does.
@@ -997,7 +1014,9 @@ fn listed(plan: &[(&Mailbox, FolderKind)], others: &Others, gmail: bool) -> Vec<
         let above = path.trim();
         // A special-use mailbox can be shown as Custom when another mailbox already has its job.
         let theirs = others.has(mailbox);
-        let keep_hierarchy = theirs || (gmail && *kind == FolderKind::Custom && kinds::kind_from_flags(mailbox).is_none());
+        // The account's own, right under a level the server lists as one that can't be opened.
+        let in_closed = !theirs && !gmail && *kind == FolderKind::Custom && closed.contains(path);
+        let keep_hierarchy = theirs || in_closed || (gmail && *kind == FolderKind::Custom && kinds::kind_from_flags(mailbox).is_none());
         // The folder it lies in, when that is one of those read too (the Inbox under any
         // spelling: the first so spelt comes no later than one named exactly as `above`).
         let at = if above.is_empty() {
@@ -1020,7 +1039,7 @@ fn listed(plan: &[(&Mailbox, FolderKind)], others: &Others, gmail: bool) -> Vec<
             // it is shown at the top with its path for a name, as any folder whose parent isn't
             // read.
             let room = MAX_FOLDERS.saturating_sub(read.len()).saturating_sub(holders.len());
-            if hold(path, delimiter, room, read, &by_path, &mut holders, &mut out) {
+            if hold(path, delimiter, room, read, &by_path, in_closed.then_some(closed), &mut holders, &mut out) {
                 parent = path.to_string();
             }
         }
@@ -1051,12 +1070,18 @@ fn listed(plan: &[(&Mailbox, FolderKind)], others: &Others, gmail: bool) -> Vec<
 /// theirs (`shared/u/Team ` above `shared/u/Team /x`); only the name shown is trimmed. A folder
 /// read is found by its exact path in `by_path`, so a listed `shared/u/Team` beside it is not
 /// taken for it.
+///
+/// With `only`, for the account's own folders (#2610), no level is made but those in it: the
+/// highest made names the level above it by its path, as a folder whose parent isn't listed does.
+/// Those are the account's own as much as what they hold, so that a level that goes with its
+/// folders can be settled with them; any other is not the account's to settle.
 fn hold(
     path: &str,
     delimiter: char,
     room: usize,
     read: &[(&Mailbox, FolderKind)],
     by_path: &HashMap<&str, usize>,
+    only: Option<&HashSet<&str>>,
     holders: &mut HashSet<String>,
     out: &mut Vec<mailcraft_model::sync::ListedFolder>,
 ) -> bool {
@@ -1070,6 +1095,10 @@ fn hold(
             break;
         }
         if holders.contains(at) {
+            top = at.to_string();
+            break;
+        }
+        if only.is_some_and(|only| !only.contains(at)) {
             top = at.to_string();
             break;
         }
@@ -1092,7 +1121,7 @@ fn hold(
             parent: std::mem::replace(&mut parent, path.to_string()),
             name: part_shown(leaf, path).to_string(),
             holds_only: true,
-            theirs: true,
+            theirs: only.is_none(),
         });
     }
     true
@@ -1204,7 +1233,7 @@ fn exchange<'a>(run: &mut Run<'a>, sent: &[Message], host: Host) -> Option<Imap<
         }
     };
     // The whole tree first: the folders are there to see before their mail is.
-    run.out.listed = listed(&plan, &others, host.gmail);
+    run.out.listed = listed_among(&plan, &others, host.gmail, &mailboxes);
     // Whose a folder is, for settling one that goes (#2208), only as the server's namespaces show
     // it: in doubt (no NAMESPACE, an answer read in part, others' taking in every name), not the
     // account's own.
@@ -2717,6 +2746,10 @@ mod inbox_first_tests;
 #[cfg(test)]
 #[path = "sync_shared_namespace_tests.rs"]
 mod shared_namespace_tests;
+
+#[cfg(test)]
+#[path = "sync_closed_parent_tests.rs"]
+mod closed_parent_tests;
 
 #[cfg(test)]
 mod tests {
