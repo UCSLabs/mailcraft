@@ -9,6 +9,15 @@ use serde_json::Value;
 use crate::theme::{Tokens, medium, regular, semibold};
 use crate::{MailApp, icons};
 
+/// A tooltip for a widget under the pointer (or highlighted), and none for the others: egui asks of
+/// every widget given one, hovered or not, and for a while after a scroll each asks for a repaint
+/// (`containers/tooltip.rs:317`): three to a row of the list, and every button of the ribbon, came
+/// to some 75 a frame. A widget that has a node in the accessibility tree keeps its tooltip, as
+/// the text is its description there.
+pub(crate) fn tip(response: Response, text: impl Into<egui::WidgetText>) -> Response {
+    if response.hovered() || response.highlighted() || response.ctx.has_accesskit_node(response.id) { response.on_hover_text(text) } else { response }
+}
+
 /// Height of the ribbon content area, and of the groups' names under it (with the room between them).
 pub const CONTENT_H: f32 = 66.0;
 pub const LABEL_H: f32 = 22.0;
@@ -339,12 +348,25 @@ pub(crate) fn sub_menu<R>(ui: &mut Ui, icon: Option<&'static str>, ink: Option<C
     });
 }
 
-/// The current search used for highlights in the card look.
-pub(crate) fn search_found_query(app: &MailApp, t: &Tokens) -> mailcraft_model::search::Query {
-    if !t.cards {
-        return mailcraft_model::search::Query::default();
+/// What the search in view looks for in a message's subject and in its body
+/// ([`crate::search_marks::Found`], #2086): read once for a whole list.
+#[derive(Clone, Default)]
+pub(crate) struct SearchFound {
+    in_subject: Option<std::sync::Arc<crate::search_marks::Found>>,
+    in_text: Option<std::sync::Arc<crate::search_marks::Found>>,
+}
+
+impl SearchFound {
+    pub(crate) fn in_view(app: &MailApp, ctx: &egui::Context) -> SearchFound {
+        let found = |field| crate::search_marks::Found::in_view(app, ctx, field);
+        SearchFound { in_subject: found(mailcraft_model::words::SUBJECT), in_text: found(mailcraft_model::words::BODY) }
     }
-    mailcraft_model::search::Query::parse(&app.session.view.search)
+
+    /// Where in `text`, a message's `field` (its subject, or its body), the search finds its words.
+    pub(crate) fn found_spans(&self, text: &str, field: u8) -> Vec<std::ops::Range<usize>> {
+        let found = if field == mailcraft_model::words::SUBJECT { &self.in_subject } else { &self.in_text };
+        found.as_ref().map(|f| f.in_text(text)).unwrap_or_default()
+    }
 }
 
 /// Lay out text with the matching ranges on the find highlight (a range out of order, past the

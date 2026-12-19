@@ -292,7 +292,7 @@ msgid "+Lines"
 msgstr "+Linii"
 
 #. interface
-#: crates/ui-egui/src/calendar_view.rs
+#: crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/calendar_view/daily_tasks.rs
 #, fuzzy
 msgid "+{n} more"
 msgstr "încă +{n}"
@@ -561,6 +561,12 @@ msgstr "Numele unei mărci pe o altă adresă."
 msgid "A calendar change couldn't be sent yet and will be tried again: {error}"
 msgstr "O modificare a calendarului nu a putut fi trimisă încă și va fi reîncercată: {error}"
 
+#. interface
+#: crates/ui-egui/src/files.rs
+#, fuzzy
+msgid "A calendar link was left alone: close the open dialog, then open the link again"
+msgstr "Un link de calendar nu a fost deschis: închideți caseta de dialog deschisă, apoi deschideți din nou linkul"
+
 #. what a command says
 #: crates/engine/src/cmd/calendar/selection.rs crates/engine/src/cmd/calendar_extra.rs
 #, fuzzy
@@ -698,6 +704,12 @@ msgstr "Un link duce în altă parte."
 #, fuzzy
 msgid "A link that reads {named} goes to {host}."
 msgstr "Un link cu textul {named} duce la {host}."
+
+#. interface
+#: crates/ui-egui/src/files.rs
+#, fuzzy
+msgid "A link to the calendar at {host}: nothing is read until you press Subscribe"
+msgstr "Un link către calendarul de la {host}: nu se citește nimic până nu apăsați Abonare"
 
 #. interface
 #: crates/ui-egui/src/reading/warnings.rs
@@ -1669,7 +1681,7 @@ msgid "All accounts"
 msgstr "Toate conturile"
 
 #. android, interface, what a command says
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarSpeech.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarWeek.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReminderScheduler.kt crates/engine/src/cmd/calendar/share.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/printing.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarSpeech.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarWeek.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReminderScheduler.kt crates/engine/src/cmd/calendar/share.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/reminders.rs
 #, fuzzy
 msgid "All day"
 msgstr "Toată ziua"
@@ -4584,11 +4596,29 @@ msgstr "Contacte"
 msgid "Contacts at this address aren't read for this kind of account."
 msgstr "Contactele de la această adresă nu sunt citite pentru acest tip de cont."
 
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts.rs
+#, fuzzy
+msgid "Contacts deleted here that may still be on the server, because it wasn't told: {n}."
+msgstr "Contacte șterse aici care pot fi încă pe server, deoarece acesta nu a fost anunțat: {n}."
+
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Contacts don't go to Deleted Items."
 msgstr "Contactele nu ajung în Elemente șterse."
+
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts.rs
+#, fuzzy
+msgid "Contacts kept on this computer, because what was changed in them wasn't sent: {n}."
+msgstr "Contacte păstrate pe acest computer, deoarece modificările lor nu au fost trimise: {n}."
+
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts.rs
+#, fuzzy
+msgid "Contacts that stay where they were, because they weren't moved to the server yet: {n}."
+msgstr "Contacte care rămân unde erau, deoarece nu fuseseră încă mutate pe server: {n}."
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/opening.rs crates/ui-egui/src/server_sync.rs
@@ -4757,7 +4787,7 @@ msgid "Copy the version, the platform and the end of MailCraft's own record, to 
 msgstr "Copiază versiunea, platforma și finalul jurnalului propriu MailCraft, ca să le lipiți într-un raport de problemă. Nu conține niciun mesaj, adresă, parolă sau token și nu se trimite nimic."
 
 #. command label, interface
-#: crates/engine/src/cmd/mail.rs crates/ui-egui/src/ribbon.rs
+#: crates/engine/src/cmd/mail.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/context_menu.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Copy to Folder"
 msgstr "Copiere în dosar"
@@ -7198,6 +7228,12 @@ msgstr "Primul"
 msgid "First Message"
 msgstr "Primul mesaj"
 
+#. name
+#: crates/engine/src/session.rs
+#, fuzzy
+msgid "First Name"
+msgstr "Prenume"
+
 #. interface
 #: crates/ui-egui/src/credits.rs
 #, fuzzy
@@ -8492,8 +8528,8 @@ msgstr "Evidențiere"
 msgid "Hold Unsent Mail"
 msgstr "Reținere e-mail netrimis"
 
-#. interface, ribbon location
-#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/category.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_move.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/gmail_move.rs crates/engine/src/cmd/junk.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/snooze.rs crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/view.rs crates/ui-egui/src/forms.rs
+#. ribbon location
+#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/category.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_move.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/gmail_move.rs crates/engine/src/cmd/junk.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/snooze.rs crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/view.rs
 #, fuzzy
 msgid "Home"
 msgstr "Pornire"
@@ -10190,8 +10226,8 @@ msgstr "Conectați un cont de e-mail GNOME existent sau configurați-l separat"
 msgid "Link with GNOME"
 msgstr "Legătură cu GNOME"
 
-#. ribbon
-#: crates/ui-egui/src/ribbon.rs
+#. interface, ribbon
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Links"
 msgstr "Linkuri"
@@ -10729,6 +10765,12 @@ msgstr "MailCraft nu acceptă încă POP. Folosiți în schimb serverul IMAP al 
 #, fuzzy
 msgid "MailCraft has forgotten the sign-in of {address} on this computer. Microsoft keeps it until it expires; to end it now, remove MailCraft's access on Microsoft's page."
 msgstr "MailCraft a uitat conectarea pentru {address} pe acest computer. Microsoft o păstrează până expiră; pentru a o încheia acum, eliminați accesul MailCraft pe pagina Microsoft."
+
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "MailCraft has no copy of this contact's card as its server sent it, so a change could lose something of it"
+msgstr "MailCraft nu are o copie a fișei acestui contact așa cum a trimis-o serverul, deci o modificare ar putea pierde ceva din ea"
 
 #. what a command says
 #: crates/engine/src/cmd/rules.rs
@@ -15388,6 +15430,12 @@ msgstr "Rânduri de previzualizare în lista de mesaje"
 msgid "Preview: calendars and contacts are read-only for now."
 msgstr "Versiune de previzualizare: deocamdată calendarele și contactele sunt doar în citire."
 
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Preview: calendars are read-only for now."
+msgstr "Versiune de previzualizare: deocamdată calendarele sunt doar în citire."
+
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/security.rs
 #, fuzzy
@@ -15826,6 +15874,12 @@ msgstr "Primit între"
 #, fuzzy
 msgid "Received between takes one day or two (YYYY-MM-DD), the earlier first."
 msgstr "„Primit între” primește una sau două zile (AAAA-LL-ZZ), mai întâi cea mai veche."
+
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+#, fuzzy
+msgid "Receiving mail…"
+msgstr "Se primesc mesaje…"
 
 #. what a command says
 #: crates/engine/src/cmd/graph_down.rs
@@ -18727,6 +18781,12 @@ msgstr "Afișează sarcinile finalizate"
 msgid "Show details"
 msgstr "Arată detaliile"
 
+#. interface
+#: crates/ui-egui/src/reading.rs
+#, fuzzy
+msgid "Show fewer recipients"
+msgstr "Afișează mai puțini destinatari"
+
 #. command label
 #: crates/engine/src/cmd/calendar/invitation.rs
 #, fuzzy
@@ -18756,6 +18816,12 @@ msgstr "Afișați mai puțin"
 #, fuzzy
 msgid "Show messages on a light background in the dark theme"
 msgstr "Afișați mesajele pe fundal deschis în tema întunecată"
+
+#. interface
+#: crates/ui-egui/src/reading.rs
+#, fuzzy
+msgid "Show more recipients"
+msgstr "Afișează mai mulți destinatari"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TasksScreen.kt
@@ -19391,11 +19457,17 @@ msgstr "PIN smartcard"
 msgid "Smartcard {label}"
 msgstr "Smartcard {label}"
 
-#. android, command label, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReminderScheduler.kt crates/engine/src/cmd/snooze.rs crates/ui-egui/src/reminders.rs
+#. android, command label
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReminderScheduler.kt crates/engine/src/cmd/snooze.rs
 #, fuzzy
 msgid "Snooze"
 msgstr "Amânare"
+
+#. interface
+#: crates/ui-egui/src/reminders.rs
+#, fuzzy
+msgid "Snooze All"
+msgstr "Amânare toate"
 
 #. command label
 #: crates/engine/src/cmd/followup.rs
@@ -20094,7 +20166,7 @@ msgid "Task:"
 msgstr "Sarcină:"
 
 #. android, command label, interface, name, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/todo.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/tasks_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/todo.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/calendar_view/daily_tasks.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "Tasks"
 msgstr "Sarcini"
@@ -20898,6 +20970,12 @@ msgid "The calendar server of {account} wouldn't sign in. MailCraft will try aga
 msgstr "Serverul de calendar al {account} nu a acceptat conectarea. MailCraft va încerca din nou mai târziu sau când se schimbă parola."
 
 #. interface
+#: crates/ui-egui/src/calendar_sync.rs
+#, fuzzy
+msgid "The calendar wasn't brought up to date: the account's sign-in changed while it was being asked. The next Send/Receive asks again."
+msgstr "Calendarul nu a fost actualizat: conectarea contului s-a schimbat în timp ce era interogat. Următorul Trimitere/Primire îl va interoga din nou."
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "The calendar {name} and its events kept on this computer will be removed, and so will the address kept for it. Nothing is sent anywhere; you can subscribe again with the address."
@@ -21657,6 +21735,12 @@ msgid "The message you were writing was saved to Drafts; a link opened a new one
 msgstr "Mesajul pe care îl scriați a fost salvat în Ciorne; un link a deschis unul nou"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "The message you write, its signature and the original under a reply are shown on a white page, while the rest of the window stays dark. What is sent doesn't change."
+msgstr "Mesajul pe care îl scrieți, semnătura sa și originalul de sub un răspuns sunt afișate pe o pagină albă, în timp ce restul ferestrei rămâne întunecat. Ce se trimite nu se schimbă."
+
+#. interface
 #: crates/ui-egui/src/printing.rs
 #, fuzzy
 msgid "The messages couldn't be laid out for printing."
@@ -22370,6 +22454,12 @@ msgstr "Răspunsul serverului nu a putut fi citit sau ducea către o destinație
 msgid "The server's answer for automatic setup couldn't be read. Type the server's address in Server settings."
 msgstr "Răspunsul serverului pentru configurarea automată nu a putut fi citit. Scrieți adresa serverului în Setări server."
 
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "The server's card of {name} can't be read, so what was changed here waits."
+msgstr "Fișa lui {name} de pe server nu poate fi citită, așa că ce s-a modificat aici așteaptă."
+
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
@@ -22822,6 +22912,12 @@ msgstr "Aici nu există un dosar de date de deschis"
 #, fuzzy
 msgid "There is no earlier version to go back to."
 msgstr "Nu există o versiune anterioară la care să reveniți."
+
+#. interface
+#: crates/ui-egui/src/import_pst.rs
+#, fuzzy
+msgid "There is no folder on this computer yet. Import into a new folder first; later imports can go under it."
+msgstr "Nu există încă niciun dosar pe acest computer. Importați mai întâi într-un dosar nou; importurile următoare pot merge în el."
 
 #. what a command says
 #: crates/mobile/src/fetch.rs
@@ -24413,7 +24509,7 @@ msgid "To: {names}"
 msgstr "Către: {names}"
 
 #. android, command label, interface, name, ribbon
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarSpeech.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/DueDates.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/time/src/lib.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/date_picker.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarSpeech.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/DueDates.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/time/src/lib.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/date_picker.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "Today"
 msgstr "Azi"
@@ -24431,7 +24527,7 @@ msgid "Token address"
 msgstr "Adresă token"
 
 #. android, interface, name, ribbon
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/DueDates.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/DueDates.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/forms.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "Tomorrow"
 msgstr "Mâine"
@@ -25750,8 +25846,20 @@ msgstr "Scrie o notă împreună cu răspunsul…"
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
+msgid "Write messages on a light background in the dark theme"
+msgstr "Scrie mesajele pe fundal deschis în tema întunecată"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Write new mail from this account when no other account is in view"
 msgstr "Scrie mesajele noi din acest cont când niciun alt cont nu este afișat"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Write on a Light Background"
+msgstr "Scrie pe fundal deschis"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -25776,6 +25884,11 @@ msgstr "Scrieți mesajul"
 #, fuzzy
 msgid "Write your signature"
 msgstr "Scrieți semnătura"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Writing in the dark theme"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -25813,8 +25926,8 @@ msgstr "Categoria galbenă"
 msgid "Yes"
 msgstr "Da"
 
-#. android, name
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/DueDates.kt crates/time/src/lib.rs
+#. android, interface, name
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/DueDates.kt crates/time/src/lib.rs crates/ui-egui/src/reminders.rs
 #, fuzzy
 msgid "Yesterday"
 msgstr "Ieri"
@@ -26467,6 +26580,13 @@ msgstr "o culoare se scrie #rrggbb"
 msgid "a contact needs a name, a company or an e-mail address"
 msgstr "un contact are nevoie de un nume, o companie sau o adresă de e-mail"
 
+#. interface
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/people_view.rs
+#, fuzzy
+msgctxt "a contact's address or number"
+msgid "Home"
+msgstr "Acasă"
+
 #. what a command says
 #: crates/engine/src/cmd/keys.rs
 #, fuzzy
@@ -26995,6 +27115,12 @@ msgstr "încadrează ca {category}"
 #, fuzzy
 msgid "category is {words}"
 msgstr "categoria este {words}"
+
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "changes to contacts on a contacts server are not sent in this version"
+msgstr "modificările contactelor de pe un server de contacte nu sunt trimise în această versiune"
 
 #. what a command says
 #: crates/engine/src/cmd/send_later.rs
@@ -27603,6 +27729,12 @@ msgstr "contul său"
 msgid "its address is on this computer or a private network"
 msgstr "adresa sa este pe acest computer sau într-o rețea privată"
 
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "its card has a photo, or something else that can't be moved to another kind of server and would be lost"
+msgstr "fișa sa conține o fotografie sau altceva ce nu poate fi mutat pe un alt tip de server și s-ar pierde"
+
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
 #, fuzzy
@@ -28036,7 +28168,7 @@ msgid "no signature named \"{name}\""
 msgstr "nu există semnătura numită „{name}”"
 
 #. what a command says
-#: crates/engine/src/cmd/rules_remote.rs crates/engine/src/cmd/tasks_remote.rs
+#: crates/engine/src/cmd/dav_contacts.rs crates/engine/src/cmd/rules_remote.rs crates/engine/src/cmd/tasks_remote.rs
 #, fuzzy
 msgid "no such account"
 msgstr "contul nu există"
@@ -28866,6 +28998,18 @@ msgstr "serverul contului primește prea multe cereri în acest moment: încerca
 #, fuzzy
 msgid "the account's server refused to download it: press Send/Receive, then try again"
 msgstr "serverul contului a refuzat să o descarce: apăsați Trimitere/primire, apoi încercați din nou"
+
+#. interface
+#: crates/ui-egui/src/calendar_sync.rs
+#, fuzzy
+msgid "the account's sign-in changed while it was being checked. Check it again."
+msgstr "conectarea contului s-a schimbat în timpul verificării. Verificați din nou."
+
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "the address book doesn't take cards of the version this contact's is in, and changing that could lose something of it"
+msgstr "agenda nu acceptă fișe în versiunea fișei acestui contact, iar convertirea ar putea pierde ceva din ea"
 
 #. what a command says
 #: crates/mobile/src/error.rs
@@ -30433,10 +30577,22 @@ msgid "this build can't unsubscribe in one click"
 msgstr "această versiune nu se poate dezabona cu un clic"
 
 #. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "this can't be written into the contact's card on its server without losing something of it"
+msgstr "acest lucru nu poate fi scris în fișa contactului de pe server fără a pierde ceva din ea"
+
+#. what a command says
 #: crates/engine/src/cmd/people.rs
 #, fuzzy
 msgid "this contact has no e-mail address"
 msgstr "acest contact nu are adresă de e-mail"
+
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "this contact's server doesn't say which version of it there is, so a change could undo somebody else's"
+msgstr "serverul acestui contact nu spune ce versiune are, deci o modificare ar putea anula modificarea altcuiva"
 
 #. why a command can't run
 #: crates/engine/src/cmd/people.rs
@@ -30473,6 +30629,12 @@ msgstr "această ciornă este păstrată criptată cu propria dumneavoastră che
 #, fuzzy
 msgid "this draft isn't downloaded yet: open it once you're online, then edit it"
 msgstr "această ciornă nu este încă descărcată: deschideți-o când sunteți online, apoi editați-o"
+
+#. what a command says
+#: crates/engine/src/cmd/compose.rs
+#, fuzzy
+msgid "this draft's HTML can't be read safely enough to edit it"
+msgstr "codul HTML al acestei ciorne nu poate fi citit suficient de sigur pentru editare"
 
 #. what a command says
 #: crates/engine/src/cmd/keys.rs
@@ -31493,6 +31655,12 @@ msgid "{name} is larger than {mb} MB"
 msgstr "{name} este mai mare de {mb} MB"
 
 #. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "{name} is made again on its server from what is shown here: a photo, or anything else its card had, isn't in it."
+msgstr "{name} este creat din nou pe serverul său din ceea ce se afișează aici: o fotografie sau orice altceva avea fișa nu este inclus."
+
+#. what a command says
 #: crates/engine/src/cmd/contacts_move.rs
 #, fuzzy
 msgid "{name} is still being sent to its server: try again shortly."
@@ -31641,6 +31809,24 @@ msgstr "{name} rămâne în partea de sus a folderelor contului"
 #, fuzzy
 msgid "{name} tentatively accepted this meeting."
 msgstr "{name} a acceptat provizoriu această întâlnire."
+
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "{name} was changed on the server after it was deleted here: it is back."
+msgstr "{name} a fost modificat pe server după ce a fost șters aici: este din nou prezent."
+
+#. what a command says
+#: crates/engine/src/cmd/contacts_remote.rs
+#, fuzzy
+msgid "{name} was changed on the server as well as here: it is as the server has it."
+msgstr "{name} a fost modificat atât pe server, cât și aici: este așa cum îl are serverul."
+
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "{name} was changed on the server before it could be deleted there: it is in {folder} too."
+msgstr "{name} a fost modificat pe server înainte de a putea fi șters acolo: este și în {folder}."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ShareLoad.kt

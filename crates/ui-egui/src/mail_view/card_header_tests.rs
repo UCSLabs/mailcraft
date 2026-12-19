@@ -154,8 +154,9 @@ pub(super) fn marked(h: &egui_kittest::Harness<'static, MailApp>, fill: Color32)
     out
 }
 
-/// In the card look what a search found is marked, as the design has it: in the subjects and
-/// previews of the list and in the reading pane's subject. Classic Light marks nothing.
+/// What a search found is marked (#2086) in the subjects and previews of the list and, from the card
+/// look on, in the reading pane's subject too; in the card look on its stronger yellow, and in
+/// Classic Light as well.
 #[test]
 fn what_a_search_found_is_marked_in_the_card_look() {
     let mut h = window();
@@ -169,7 +170,8 @@ fn what_a_search_found_is_marked_in_the_card_look() {
     h.state_mut().execute("ui.theme", json!({"value": "classicLight"})).unwrap();
     h.run_steps(4);
     let t = Tokens::get(&h.ctx);
-    assert!(marked(&h, t.find_highlight).is_empty());
+    let found = marked(&h, t.find_highlight);
+    assert!(found.iter().filter(|s| s.as_str() == "Welcome to the Atlas project").count() >= 2, "Classic Light's too: {found:?}");
 }
 
 /// In columns, whose rows are drawn without the lines of the list's other looks, the subject's
@@ -192,5 +194,5 @@ fn what_a_search_found_is_marked_in_columns() {
     h.state_mut().execute("ui.theme", json!({"value": "classicLight"})).unwrap();
     h.run_steps(4);
     let t = Tokens::get(&h.ctx);
-    assert!(marked(&h, t.find_highlight).is_empty(), "Classic Light marks nothing");
+    assert!(marked(&h, t.find_highlight).iter().any(|s| s.starts_with("Welcome to the Atlas project")), "Classic Light's too");
 }

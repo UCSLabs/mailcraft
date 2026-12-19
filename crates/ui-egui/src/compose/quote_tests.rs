@@ -5,7 +5,7 @@
 
 use mailcraft_model::rich::{LINE_BREAK, Paragraph, Run};
 
-use super::{Layout, header_name_len, quote_opening};
+use super::{Layout, LayoutKey, header_name_len, quote_opening};
 use crate::fonts::Chooser;
 use crate::theme::{Tokens, semibold};
 
@@ -31,7 +31,7 @@ fn a_quoted_header_keeps_its_bold_label_and_manual_line_break() {
     let tokens = Tokens::light();
     let ctx = egui::Context::default();
     ctx.run_ui(egui::RawInput::default(), |ui| {
-        let laid = Layout::default().lay(ui.ctx(), &paragraph, 0, false, true, true, &[], &tokens, 240.0, &mut Chooser::none());
+        let laid = Layout::default().lay(ui.ctx(), &paragraph, 0, LayoutKey::at(false, true), true, &[], &tokens, 240.0, &mut Chooser::none());
         let job = &laid.galley.job;
         let label = job.sections.first().unwrap();
         let value = job.sections.get(1).unwrap();

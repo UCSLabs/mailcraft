@@ -86,6 +86,14 @@ pub(super) fn show(ui: &mut Ui, app: &mut MailApp, about: About<'_>) {
             });
         });
     });
+    // Copy to Folder beside Move, where it is looked for first (#1772), as Home › Move has it.
+    ui.add_enabled_ui(app.session.enabled("mail.copy"), |ui| {
+        sub_menu(ui, Some("copy"), None, tl!("Copy to Folder"), |ui| {
+            crate::ribbon::folder_menu_copy(ui, app, |app, folder| {
+                let _ = app.run("mail.copy", json!({"folder": folder}));
+            });
+        });
+    });
     // Create Rule… and Always Move for this message, as Home › Rules has them (#2257).
     sub_menu(ui, Some("rules"), None, tl!("Rules"), |ui| crate::ribbon::rules_menu(ui, app, Some(id)));
     // Gmail's categories, for mail of a Gmail Inbox, where moves between them are on (#911).

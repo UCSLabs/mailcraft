@@ -8,9 +8,11 @@
 use std::sync::Arc;
 
 use egui::{Align2, Color32, Rect, Sense, Stroke, Ui, pos2, vec2};
+use mailcraft_engine::cmd::sync_progress::RunState;
 use mailcraft_engine::list::Row;
 use mailcraft_engine::{Drawn, Filter, Pane, SortBy};
-use mailcraft_model::{FlagStatus, Id, Importance, Message};
+use mailcraft_model::sync::SyncPhase;
+use mailcraft_model::{AccountKind, FlagStatus, FolderKind, Id, Importance, Message};
 use serde_json::json;
 
 use crate::theme::{Tokens, paint_clipped, regular, semibold};
@@ -351,10 +353,12 @@ fn group_heading(app: &mut MailApp, ui: &mut Ui, row: &Row, group: &str, gr: Rec
     ui.ctx().accesskit_node_builder(resp.id, |node| node.set_expanded(!folded));
     // A heading is the switch for its group and nothing else (#929): a click anywhere on it, by
     // the pointer or from the keyboard and a screen reader, turns it over. A double-click, as
-    // classic Outlook has it, turns it over once: the second press of it is left alone.
+    // classic Outlook has it, turns it over once: the second press of it is left alone. The
+    // heading names its group by its own row, not its words: the program's Pinned group and a
+    // sender called "Pinned" have the same heading (#2289).
     if resp.clicked() && !resp.double_clicked() {
         let id = if folded { "view.expandGroup" } else { "view.collapseGroup" };
-        let _ = app.run(id, json!({"group": group}));
+        let _ = app.run(id, json!({"id": row.id}));
     }
 }
 
@@ -778,7 +782,8 @@ fn list(app: &mut MailApp, ui: &mut Ui) {
 fn list_notices(app: &mut MailApp, ui: &mut Ui) {
     let t = Tokens::get(ui.ctx());
     let rows = app.session.rows();
-    search_bar(app, ui, mailcraft_engine::list::listed(&rows));
+    let listed = app.listed_in(&rows);
+    search_bar(app, ui, listed);
     // A search covers what is here: of a message not fetched yet, its headers and preview (R3.2).
     if !app.session.view.search.trim().is_empty() {
         // (Counted as the list was built, not at every frame.)
@@ -818,6 +823,20 @@ fn list_notices(app: &mut MailApp, ui: &mut Ui) {
     }
 }
 
+/// Whether the selected server folder's IMAP account is receiving mail.
+fn receiving_mail(app: &MailApp) -> bool {
+    let mailbox = &app.session.mailbox;
+    let Some(folder) = mailbox.folder(app.session.view.folder) else { return false };
+    if folder.remote.is_empty() || !mailbox.account(folder.account).is_some_and(|a| a.kind == AccountKind::Imap) {
+        return false;
+    }
+    app.session.sync_progress.accounts.iter().any(|run| {
+        run.account == folder.account
+            && run.state == RunState::Running
+            && (run.phase == Some(SyncPhase::NewMail) || (run.phase == Some(SyncPhase::Inbox) && folder.kind == FolderKind::Inbox))
+    })
+}
+
 fn list_body(app: &mut MailApp, ui: &mut Ui, in_columns: bool) {
     let t = Tokens::get(ui.ctx());
     let rows = app.session.rows();
@@ -832,7 +851,7 @@ fn list_body(app: &mut MailApp, ui: &mut Ui, in_columns: bool) {
         if searching { rows.iter().flat_map(|r| r.members.iter().copied()).collect() } else { Default::default() };
     let below = if searching { server_rows::height(app, &local, server_h) } else { 0.0 };
     // What the search found is marked in every row: read once for the whole list.
-    let found = crate::widgets::search_found_query(app, &t);
+    let found = crate::widgets::SearchFound::in_view(app, ui.ctx());
     let overlay = app.overlay_scroll_bars;
     let lane_w = lane_width(app);
     let swipe_scope = crate::swipe::Scope { opening: app.session.openings(), folder: app.session.view.folder, list: ui.scope_id() };
@@ -846,6 +865,8 @@ fn list_body(app: &mut MailApp, ui: &mut Ui, in_columns: bool) {
             tl!("Nothing matches the search.")
         } else if app.session.view.filter != Filter::All {
             tl!("Nothing matches this filter.")
+        } else if receiving_mail(app) {
+            tl!("Receiving mail…")
         } else {
             tl!("Nothing here yet.")
         };
@@ -1221,8 +1242,8 @@ struct Look<'a> {
     shade: bool,
     /// Whether the list is in columns (#344).
     in_columns: bool,
-    /// What a search found, to mark ([`crate::widgets::search_found_query`]).
-    found: &'a mailcraft_model::search::Query,
+    /// What a search found, to mark ([`crate::widgets::SearchFound`]).
+    found: &'a crate::widgets::SearchFound,
 }
 
 fn message_row(app: &mut MailApp, ui: &mut Ui, row: &Row, rect: Rect, look: Look<'_>, scope: crate::swipe::Scope) {
@@ -1268,6 +1289,23 @@ fn message_row(app: &mut MailApp, ui: &mut Ui, row: &Row, rect: Rect, look: Look
     });
 }
 
+impl MailApp {
+    /// How many messages (or conversations) `rows` list ([`mailcraft_engine::list::listed`], a walk
+    /// over every row), counted again only when the rows are others than those last counted: the
+    /// status bar and the list's header ask at every frame.
+    pub(crate) fn listed_in(&mut self, rows: &Arc<Vec<Row>>) -> usize {
+        // (The rows are held weakly: a Weak keeps the allocation, so the same address is the same rows.)
+        if let Some((was, n)) = &self.listed_count
+            && std::ptr::eq(was.as_ptr(), Arc::as_ptr(rows))
+        {
+            return *n;
+        }
+        let n = mailcraft_engine::list::listed(rows);
+        self.listed_count = Some((Arc::downgrade(rows), n));
+        n
+    }
+}
+
 fn message_row_content(app: &mut MailApp, ui: &mut Ui, row: &Row, rect: Rect, look: Look<'_>) {
     let Look { drawn, focus, shade, in_columns, found } = look;
     let t = Tokens::get(ui.ctx());
@@ -1281,11 +1319,10 @@ fn message_row_content(app: &mut MailApp, ui: &mut Ui, row: &Row, rect: Rect, lo
     // The strip down the left edge is a switch between read and unread. It sits on top of the
     // row, so a click there changes the mark and leaves the selection alone.
     let read_switch = |ui: &mut Ui, at: Rect, tag: &'static str| {
-        ui.interact(at, ui.scope_id().with((tag, key)), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(if unread {
-            tl!("Mark as read")
-        } else {
-            tl!("Mark as unread")
-        })
+        crate::widgets::tip(
+            ui.interact(at, ui.scope_id().with((tag, key)), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand),
+            if unread { tl!("Mark as read") } else { tl!("Mark as unread") },
+        )
     };
     let strip = Rect::from_min_max(rect.min, pos2(rect.min.x + READ_STRIP, rect.max.y));
     let read_resp = read_switch(ui, strip, "msg_read");
@@ -1330,11 +1367,12 @@ fn message_row_content(app: &mut MailApp, ui: &mut Ui, row: &Row, rect: Rect, lo
     let conversation = row.conversation();
     let arrow_rect = Rect::from_min_max(pos2(rect.min.x + 17.0, line1 - 11.0), pos2(rect.min.x + 29.0, line1 + 11.0));
     let arrow = conversation.then(|| {
-        let tip = if row.open { tl!("Hide the messages of this conversation") } else { tl!("Show the messages of this conversation") };
+        let tip_text = if row.open { tl!("Hide the messages of this conversation") } else { tl!("Show the messages of this conversation") };
         app.hit.add("conversationArrow", row.id, arrow_rect);
-        ui.interact(arrow_rect, ui.scope_id().with(("msg_arrow", key)), Sense::click())
-            .on_hover_cursor(egui::CursorIcon::PointingHand)
-            .on_hover_text(tip)
+        crate::widgets::tip(
+            ui.interact(arrow_rect, ui.scope_id().with(("msg_arrow", key)), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand),
+            tip_text,
+        )
     });
     // Quick actions on the row under the pointer, at the right of the sender's line: flag (where
     // a flagged message wears its flag) and delete. Like the read switch they sit on top of the
@@ -1457,7 +1495,7 @@ fn message_row_content(app: &mut MailApp, ui: &mut Ui, row: &Row, rect: Rect, lo
     if in_columns {
         // The count is the conversation's in every folder, as the row's lines give it (#503).
         let count = if row.conversation() { row.size() } else { 1 };
-        columns::paint(app, ui, &m, rect, under, unread, count, row.under.is_some(), false, found);
+        columns::paint(app, ui, &m, rect, under, unread, count, row.under.is_some(), false);
         if let Some((delete, flag)) = &quick {
             let flag_icon = if complete { "complete" } else { "flag" };
             for (resp, at, icon) in [(delete, delete_rect, "delete"), (flag, flag_target, flag_icon)] {
@@ -1572,7 +1610,7 @@ struct LineLook<'a> {
     row_bottom: f32,
     under: Color32,
     /// What a search found, to mark.
-    found: &'a mailcraft_model::search::Query,
+    found: &'a crate::widgets::SearchFound,
 }
 
 /// The row's lines: who, the subject, the time, the marks and the preview (not in columns, #344).
@@ -1836,9 +1874,9 @@ fn row_lines(app: &mut MailApp, ui: &mut Ui, m: Arc<Message>, row: &Row, rect: R
         (false, _) => (regular(subject_size), if overdue { ink(t.overdue) } else { t.text }),
     };
     let subject_x = if one { who_end + 10.0 } else { left };
-    // What a search found is marked, in the card look as the design has it ("(no subject)" is
-    // never found).
-    let subject_matches = found.found_spans(&m.subject, mailcraft_model::words::SUBJECT);
+    // The words of the search in view, tinted in the subject and the preview (#2086), the ink
+    // kept readable on the tint. Not "(no subject)": that is the window's own words.
+    let subject_matches = if m.subject.trim().is_empty() { Vec::new() } else { found.found_spans(subject, mailcraft_model::words::SUBJECT) };
     crate::widgets::paint_found_clipped(
         p,
         pos2(subject_x, line2),
@@ -1957,6 +1995,14 @@ fn clicks(app: &mut MailApp, ui: &Ui, resp: &egui::Response, row: &Row, m: &Mess
             ui.menu_button(tl!("Move"), |ui| {
                 crate::ribbon::folder_menu_all(ui, app, |app, folder| {
                     let _ = app.run("mail.move", json!({"folder": folder}));
+                });
+            });
+        });
+        // Copy to Folder beside Move, where it is looked for first (#1772), as Home › Move has it.
+        ui.add_enabled_ui(app.session.enabled("mail.copy"), |ui| {
+            ui.menu_button(tl!("Copy to Folder"), |ui| {
+                crate::ribbon::folder_menu_copy(ui, app, |app, folder| {
+                    let _ = app.run("mail.copy", json!({"folder": folder}));
                 });
             });
         });

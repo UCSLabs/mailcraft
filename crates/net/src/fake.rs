@@ -390,6 +390,11 @@ pub(crate) struct ImapWorld {
     /// sent to it, once, as the server's own news (`* 3 EXISTS`).
     pub(crate) idle: bool,
     pub(crate) idle_events: Vec<String>,
+    /// Said, once, on the way into the next IDLE: before its go-ahead (`+ idling`).
+    pub(crate) idle_begin_events: Vec<String>,
+    /// Said, once, on the way out of the next IDLE the client ends: after its DONE and before the
+    /// tagged OK.
+    pub(crate) idle_done_events: Vec<String>,
     /// End the next IDLE the way a server may on its own (the tagged OK), after this many polls
     /// of 20 ms; `None` for never.
     pub(crate) idle_ends_after: Option<usize>,
@@ -926,15 +931,18 @@ fn serve_imap(stream: TcpStream, shared: Arc<Mutex<ImapWorld>>) {
             "IDLE" if world.idle && open.is_some() => {
                 world.idles += 1;
                 world.idling += 1;
+                let mut go_ahead: String = std::mem::take(&mut world.idle_begin_events).into_iter().map(|line| format!("{line}\r\n")).collect();
+                go_ahead.push_str("+ idling\r\n");
                 drop(world);
-                if reader.get_mut().write_all(b"+ idling\r\n").is_err() {
+                if reader.get_mut().write_all(go_ahead.as_bytes()).is_err() {
                     return;
                 }
                 if let Some(socket) = &socket {
                     let _ = socket.set_read_timeout(Some(Duration::from_millis(20)));
                 }
                 let mut polls = 0usize;
-                let ended = loop {
+                // Whether the client ended it (DONE), rather than the server by itself.
+                let by_the_client = loop {
                     let news: Vec<String> = std::mem::take(&mut shared.lock().unwrap().idle_events);
                     for line in news {
                         if reader.get_mut().write_all(format!("{line}\r\n").as_bytes()).is_err() {
@@ -951,7 +959,7 @@ fn serve_imap(stream: TcpStream, shared: Arc<Mutex<ImapWorld>>) {
                     }
                     if shared.lock().unwrap().idle_ends_after.is_some_and(|after| polls > after) {
                         shared.lock().unwrap().idle_ends_after = None;
-                        break "by itself";
+                        break false;
                     }
                     let mut line = String::new();
                     match reader.read_line(&mut line) {
@@ -962,7 +970,7 @@ fn serve_imap(stream: TcpStream, shared: Arc<Mutex<ImapWorld>>) {
                         Ok(_) => {
                             shared.lock().unwrap().log.push(line.trim_end().to_string());
                             if line.trim().eq_ignore_ascii_case("DONE") {
-                                break "by the client";
+                                break true;
                             }
                         }
                         Err(e) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => {}
@@ -975,9 +983,16 @@ fn serve_imap(stream: TcpStream, shared: Arc<Mutex<ImapWorld>>) {
                 if let Some(socket) = &socket {
                     let _ = socket.set_read_timeout(None);
                 }
-                shared.lock().unwrap().idling -= 1;
-                let _ = ended;
-                if reader.get_mut().write_all(format!("{tag} OK IDLE terminated\r\n").as_bytes()).is_err() {
+                let mut world = shared.lock().unwrap();
+                world.idling -= 1;
+                let mut ending: String = if by_the_client {
+                    std::mem::take(&mut world.idle_done_events).into_iter().map(|line| format!("{line}\r\n")).collect()
+                } else {
+                    String::new()
+                };
+                drop(world);
+                ending.push_str(&format!("{tag} OK IDLE terminated\r\n"));
+                if reader.get_mut().write_all(ending.as_bytes()).is_err() {
                     return;
                 }
                 continue;
