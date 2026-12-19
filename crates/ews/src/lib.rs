@@ -161,6 +161,8 @@ mod oof_tests;
 #[cfg(test)]
 mod own_folders_tests;
 #[cfg(test)]
+mod place_tests;
+#[cfg(test)]
 mod push_only_tests;
 #[cfg(test)]
 mod recipients_cut_tests;

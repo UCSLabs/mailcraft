@@ -48,10 +48,12 @@ fn sent_ok(done: &SendDone) -> bool {
     done.draft.as_ref().is_none_or(draft_ok) && id_or_empty(&done.draft_left)
 }
 
-/// `result`'s answers to what went up, held to sizes: what can't be taken in is left out. Mail
-/// placed from another mailbox is no part of an Exchange server account's, and is always left out.
+/// `result`'s answers to what went up, held to sizes: what can't be taken in is left out.
 pub(crate) fn bounded_up(result: &mut EwsMailResult) {
-    result.placed.clear();
+    result.placed.retain(|done| match &done.outcome {
+        MessageOutcome::Done { folder, id, .. } => id_or_empty(folder) && id_or_empty(id),
+        _ => true,
+    });
     result.changes.retain(|done| match &done.outcome {
         ChangeOutcome::Done { folder } => folder_ok(folder),
         ChangeOutcome::Refused { why } | ChangeOutcome::OwnFolder { why } => why.len() <= 4096,

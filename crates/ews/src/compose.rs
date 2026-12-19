@@ -14,8 +14,8 @@ use mailcraft_model::sync::AttachmentUp;
 use mailcraft_model::{Address, Importance, Message};
 
 use crate::basic::base64;
-use crate::changes::{Saved, id_element, line, recipients};
-use crate::error::Error;
+use crate::changes::{Saved, each_answer, id_element, line, recipients};
+use crate::error::{Error, ResponseCode};
 use crate::folder::valid_id;
 use crate::reply::Reply;
 use crate::soap::{Element, MESSAGES, TYPES};
@@ -178,7 +178,11 @@ impl CreateDraft {
 fn saved_of(reply: &Reply, operation: &str) -> Result<Saved, Error> {
     let messages = reply.messages(operation)?;
     let [message] = messages.as_slice() else { return Err(Error::Unexpected) };
-    let node = message.ok()?;
+    saved_in(message.ok()?)
+}
+
+/// The ids of the item a response message of a `CreateItem` names.
+fn saved_in(node: &Node) -> Result<Saved, Error> {
     let items = node.child_in(MESSAGES, "Items").ok_or(Error::Unexpected)?;
     let item = items.children.iter().find(|c| *c.namespace == *TYPES).ok_or(Error::Unexpected)?;
     let id = item.child_in(TYPES, "ItemId").ok_or(Error::Unexpected)?;
@@ -369,6 +373,160 @@ impl RemoveAttachments {
             return Err(Error::Unexpected);
         }
         Ok(key)
+    }
+}
+
+/// One message to make in a folder from another mailbox (#451): its MIME as written here, and what
+/// makes it a message that was received and not a draft.
+#[derive(Clone, PartialEq, Eq)]
+pub struct PlacedItem {
+    /// The message as MIME.
+    pub mime: Vec<u8>,
+    /// It was read.
+    pub read: bool,
+    /// When it was sent, and when it was received (0: not said).
+    pub sent: mailcraft_time::Timestamp,
+    /// See `sent`.
+    pub received: mailcraft_time::Timestamp,
+    /// MailCraft's marker, a value used once.
+    pub marker: String,
+}
+
+/// An extended property by its tag (`MAPI`), whose value is `value`.
+fn tagged(tag: &str, kind: &str, value: &str) -> Element {
+    let uri = Element::new("t:ExtendedFieldURI").attr("PropertyTag", tag).attr("PropertyType", kind);
+    Element::new("t:ExtendedProperty").child(uri).child(Element::new("t:Value").text(value))
+}
+
+impl PlacedItem {
+    /// The `t:Message` that makes it: its MIME, and the properties of a received message. (A
+    /// message made from MIME is a draft to a server until its flags say it is not: `PR_MESSAGE_FLAGS`
+    /// is the read bit and none of "unsent".)
+    fn element(&self) -> Element {
+        let mut message = Element::new("t:Message").child(Element::new("t:MimeContent").attr("CharacterSet", "UTF-8").text(&base64(&self.mime)));
+        message = message.child(tagged("0x0E07", "Integer", if self.read { "1" } else { "0" }));
+        if self.received != 0 {
+            message = message.child(tagged("0x0E06", "SystemTime", &mailcraft_time::format_iso_utc(self.received)));
+        }
+        if self.sent != 0 {
+            message = message.child(tagged("0x0039", "SystemTime", &mailcraft_time::format_iso_utc(self.sent)));
+        }
+        if !self.marker.is_empty() {
+            message = message.child(Element::new("t:ExtendedProperty").child(marker_uri()).child(Element::new("t:Value").text(&line(&self.marker))));
+        }
+        message
+    }
+}
+
+/// `CreateItem` with `SaveOnly`, for several messages into one folder in one request: mail moved or
+/// copied from another mailbox, made as received mail from its MIME.
+#[derive(Clone, PartialEq, Eq)]
+pub struct CreatePlaced {
+    folder: String,
+    items: Vec<PlacedItem>,
+}
+
+impl std::fmt::Debug for CreatePlaced {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("CreatePlaced").field("items", &self.items.len()).finish()
+    }
+}
+
+impl CreatePlaced {
+    /// Makes `items` in the folder `folder` (its server id).
+    pub fn new(folder: &str, items: Vec<PlacedItem>) -> Self {
+        Self { folder: folder.to_owned(), items }
+    }
+
+    /// The operation: `SavedItemFolderId` and `Items`, with `MessageDisposition="SaveOnly"`.
+    pub fn element(&self) -> Element {
+        Element::new("m:CreateItem")
+            .attr("MessageDisposition", "SaveOnly")
+            .child(Element::new("m:SavedItemFolderId").child(id_element("t:FolderId", &self.folder, None)))
+            .child(self.items.iter().fold(Element::new("m:Items"), |list, item| list.child(item.element())))
+    }
+
+    /// What became of each message, in the order asked: its ids, or the code the server refused
+    /// it with. A busy server with nothing made beside it, or an answer that isn't one for each,
+    /// is the whole request's; a busy message beside messages that were made is that message's
+    /// alone ([`ResponseCode::ServerBusy`]), so that what was made is not made again.
+    pub fn answers(&self, reply: &Reply) -> Result<Vec<Result<Saved, ResponseCode>>, Error> {
+        let messages = reply.messages("CreateItem")?;
+        if messages.len() != self.items.len() {
+            return Err(Error::Unexpected);
+        }
+        each_answer(messages.iter().map(|message| message.ok().and_then(saved_in)))
+    }
+}
+
+/// `FindItem` in a folder for the messages that carry any of the markers: those made by an earlier
+/// run whose answer was lost, found and not made twice. Each is named with the marker it has.
+#[derive(Clone, PartialEq, Eq)]
+pub struct FindPlaced {
+    folder: String,
+    markers: Vec<String>,
+}
+
+impl std::fmt::Debug for FindPlaced {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("FindPlaced").field("markers", &self.markers.len()).finish()
+    }
+}
+
+impl FindPlaced {
+    /// Looks in `folder` (its server id) for `markers`.
+    pub fn new(folder: &str, markers: Vec<String>) -> Self {
+        Self { folder: folder.to_owned(), markers }
+    }
+
+    /// The operation: `ItemShape` (the marker too), `IndexedPageItemView`, `Restriction` (any of the
+    /// markers), `ParentFolderIds`.
+    pub fn element(&self) -> Element {
+        let equal = |marker: &str| {
+            Element::new("t:IsEqualTo")
+                .child(marker_uri())
+                .child(Element::new("t:FieldURIOrConstant").child(Element::new("t:Constant").attr("Value", marker)))
+        };
+        let restriction = match self.markers.as_slice() {
+            [one] => equal(one),
+            many => many.iter().fold(Element::new("t:Or"), |or, marker| or.child(equal(marker))),
+        };
+        let shape = Element::new("m:ItemShape")
+            .child(Element::new("t:BaseShape").text("IdOnly"))
+            .child(Element::new("t:AdditionalProperties").child(marker_uri()));
+        Element::new("m:FindItem")
+            .attr("Traversal", "Shallow")
+            .child(shape)
+            .child(
+                Element::new("m:IndexedPageItemView")
+                    .attr("MaxEntriesReturned", &self.markers.len().max(1).to_string())
+                    .attr("Offset", "0")
+                    .attr("BasePoint", "Beginning"),
+            )
+            .child(Element::new("m:Restriction").child(restriction))
+            .child(Element::new("m:ParentFolderIds").child(id_element("t:FolderId", &self.folder, None)))
+    }
+
+    /// The messages found, each with its marker (a message that has none of those asked for is
+    /// not one of these).
+    pub fn answer(&self, reply: &Reply) -> Result<Vec<(String, Saved)>, Error> {
+        let messages = reply.messages("FindItem")?;
+        let [message] = messages.as_slice() else { return Err(Error::Unexpected) };
+        let node = message.ok()?;
+        let root = node.child_in(MESSAGES, "RootFolder").ok_or(Error::Unexpected)?;
+        let Some(items) = root.child_in(TYPES, "Items") else { return Ok(Vec::new()) };
+        Ok(items
+            .children
+            .iter()
+            .filter(|c| *c.namespace == *TYPES)
+            .filter_map(|item| {
+                let id = item.child_in(TYPES, "ItemId")?;
+                let take = |name: &str| id.attribute(name).filter(|v| valid_id(v)).map(str::to_owned);
+                let marker = item.child_in(TYPES, "ExtendedProperty")?.child_in(TYPES, "Value")?.text.trim().to_owned();
+                let saved = Saved { id: take("Id")?, change_key: take("ChangeKey").unwrap_or_default() };
+                self.markers.contains(&marker).then_some((marker, saved))
+            })
+            .collect())
     }
 }
 
