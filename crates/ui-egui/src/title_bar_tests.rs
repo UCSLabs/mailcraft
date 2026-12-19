@@ -31,3 +31,22 @@ fn the_title_row_is_compact_and_the_tabs_follow_it() {
         assert!((40.0..46.0).contains(&below), "{theme}: New Email {below} points under the row");
     }
 }
+
+#[test]
+fn the_macos_title_mark_clears_and_centres_on_the_native_controls() {
+    // AppKit's zoom button ends at x=69 and its centre is 16 points down, measured in a
+    // full-size content view. The old layout put the mark at x=70 and centred it at y=14.
+    for theme in ["light", "dark"] {
+        let mut h = testing::window("view.mail");
+        h.state_mut().integrated_titlebar = true;
+        let _ = h.state_mut().execute("ui.dismissReminder", json!({"all": true}));
+        h.state_mut().execute("ui.theme", json!({"value": theme})).unwrap();
+        h.run_steps(4);
+        let mark = h.state().hit.rect("titleMarkInRow", 0).expect("the title mark");
+        assert!(mark.min.x >= 77.0, "{theme}: the mark needs at least eight points after the zoom button: {mark:?}");
+        assert!((mark.center().y - 16.0).abs() < 0.5, "{theme}: the mark shares the native buttons' centre: {mark:?}");
+        if let Ok(dir) = std::env::var("MAILCRAFT_SHOTS_DIR") {
+            h.render().unwrap().save(std::path::Path::new(&dir).join(format!("mac-title-row-{theme}.png"))).unwrap();
+        }
+    }
+}
