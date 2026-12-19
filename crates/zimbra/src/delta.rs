@@ -67,13 +67,11 @@ pub fn answer(response: &HttpResponse, first: bool) -> Result<Delta, Error> {
     }
     let mut changed_ids = Vec::with_capacity(changed.len());
     for m in changed.iter() {
-        let id = m.get("id");
-        match json::own_id(id) {
+        // A mounted share's item changes under its `<zid>:<rid>` id, so [`item_id`] is the
+        // shape asked for here; what is no id at all can't be told from one the page dropped
+        // — the token it comes with must never be kept, or the change is gone for good.
+        match json::item_id(m.get("id")) {
             Some(id) => changed_ids.push(id),
-            // A change of another mailbox's item is passed over; an id that is no id at all
-            // can't be told from one the page dropped — the token it comes with must never
-            // be kept, or the change is gone for good.
-            None if json::foreign_id(id) => {}
             None => return Err(Error::Unreadable),
         }
     }
@@ -96,16 +94,20 @@ pub fn answer(response: &HttpResponse, first: bool) -> Result<Delta, Error> {
             }
             for entry in json::list(Some(list)) {
                 let room = DELETES.saturating_sub(deleted_ids);
-                // More than asked for (own ids; another mailbox's don't count): read afresh, as
-                // for too many changes. A list too long to be read as one is more than asked
-                // for too.
                 let ids = match json::ids(entry.get("ids"), usize::MAX) {
-                    Some(ids) if ids.len() > room => return Err(Error::MustResync),
                     Some(ids) => ids,
                     None if json::raw(entry.get("ids")).is_some_and(|raw| raw.split(',').count() > room) => return Err(Error::MustResync),
                     None => return Err(Error::Unreadable),
                 };
-                deleted_ids += ids.len();
+                // More than asked for (own ids; another mailbox's don't count): read afresh, as
+                // for too many changes. A list too long to be read as one is more than asked
+                // for too. A mounted share's item stays in the list under its `<zid>:<rid>` id,
+                // but it isn't this server's to count.
+                let own = ids.iter().filter(|id| !id.contains(':')).count();
+                if own > room {
+                    return Err(Error::MustResync);
+                }
+                deleted_ids += own;
                 typed = true;
                 if kind == "m" {
                     delta.deleted.extend(ids);
