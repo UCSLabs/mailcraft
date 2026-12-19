@@ -56,7 +56,7 @@ pub use blocks::{
 pub use data::{MAX_DATA_PICTURE_BYTES, MAX_DATA_PICTURES, MAX_DATA_PICTURES_BYTES, Picture, looks_like_svg};
 pub use entities::{escape, unescape};
 pub use grid::{Grid, Place, grid};
-pub use imgs::{TextImg, text_imgs};
+pub use imgs::{ImgTag, TextImg, img_tags, text_imgs};
 pub use media::{Env, MAX_ENVS as MAX_MEDIA_ENVS, envs as media_envs, verdicts as media_verdicts};
 
 /// The media lists of a message's style sheets and `<style media>` attributes, each once, in the

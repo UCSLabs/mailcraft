@@ -64,7 +64,7 @@ fn a_comment_opener_inside_a_tag_or_text_hides_no_img_after_it() {
         format!("<style>/* <!-- */</style>{shown}"),
         format!("<textarea><!--</textarea>{shown}"),
         format!("<title>a <!-- b</title>{shown}"),
-        format!("<img src=\"data:image/png;base64,{}\" alt=\"<!--\">{shown}", "A".repeat(MAX_TAG)),
+        format!("<img src=\"data:image/png;base64,{}\" alt=\"<!--\">{shown}", "A".repeat(64 * 1024)),
     ];
     for html in cases {
         let (asked, pictures) = asked(&html);
