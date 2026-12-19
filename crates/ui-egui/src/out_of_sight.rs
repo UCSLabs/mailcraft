@@ -5,10 +5,11 @@
 //! ([`MailApp::window_hidden`]), never because it only lacks the keyboard. Once it has been out of
 //! sight for [`AFTER`] seconds, what is kept only to show things quickly again goes: the bodies
 //! laid out, the pictures' textures and bytes, the pictures from the web, senders' pictures, the
-//! faces read for messages, the content read from disk, and the bodies and attachments brought
+//! faces read for messages, the content read from disk, the bodies and attachments brought
 //! into messages, from their Undo steps too ([`mailcraft_engine::Session::let_go_of_content`]),
-//! except those of messages open in a window of their own or being written. Everything is read
-//! again when it is next shown.
+//! except those of messages open in a window of their own or being written, and the in-memory
+//! mailbox word index ([`mailcraft_engine::Session::let_go_of_words`]). Everything is read again
+//! from disk when it is next shown or searched.
 //!
 //! Nothing goes while a Send/Receive, a download of messages, a save, an import or a sending is
 //! under way: it is tried again a while later. Pictures and faces on their way are not waited
@@ -44,6 +45,8 @@ pub struct OutOfSight {
     /// The caches were let go of, and the bodies are let go of from the message after this one.
     bodies_from: Option<Id>,
     caches: bool,
+    /// All bodies have been let go of and the content cache has been cleared.
+    bodies_done: bool,
     /// Everything was let go of since the window went out of sight.
     done: bool,
 }
@@ -103,6 +106,7 @@ fn kept(app: &MailApp) -> HashSet<Id> {
 pub fn tick(app: &mut MailApp, ctx: &egui::Context) {
     if !window_out_of_sight(ctx, app.window_hidden) {
         app.out_of_sight = OutOfSight::default();
+        app.session.wake_words();
         return;
     }
     let now = crate::now_ms();
@@ -130,19 +134,28 @@ pub(crate) fn tick_at(app: &mut MailApp, ctx: &egui::Context, now: f64, wait: f6
         let_go_of_caches(app, ctx);
         app.out_of_sight.caches = true;
     }
-    let keep = kept(app);
-    match app.session.let_go_of_content(app.out_of_sight.bodies_from, &keep, SLICE) {
-        Some(at) => {
-            app.out_of_sight.bodies_from = Some(at);
-            ctx.request_repaint();
-        }
-        None => {
-            app.out_of_sight.done = true;
-            #[cfg(not(target_arch = "wasm32"))]
-            mailcraft_engine::store::clear_cache();
-            log::info!("the window is out of sight: what was kept to show things again quickly was let go of");
+    if !app.out_of_sight.bodies_done {
+        let keep = kept(app);
+        match app.session.let_go_of_content(app.out_of_sight.bodies_from, &keep, SLICE) {
+            Some(at) => {
+                app.out_of_sight.bodies_from = Some(at);
+                ctx.request_repaint();
+                return;
+            }
+            None => {
+                app.out_of_sight.bodies_done = true;
+                #[cfg(not(target_arch = "wasm32"))]
+                mailcraft_engine::store::clear_cache();
+            }
         }
     }
+    if !app.session.let_go_of_words() {
+        log::debug!("the window is out of sight; waiting for the word index before letting go of it");
+        ctx.request_repaint_after(std::time::Duration::from_secs_f64(BUSY_AGAIN));
+        return;
+    }
+    app.out_of_sight.done = true;
+    log::info!("the window is out of sight: what was kept to show things again quickly was let go of");
 }
 
 /// Let go of the caches kept to show things again quickly.
