@@ -186,6 +186,10 @@ pub struct EwsAutoRepliesRequest {
     pub username: String,
     /// The fingerprint of the certificate the owner chose to trust; empty for none.
     pub trusted: String,
+    /// The owner agreed to the older encryption this server offers alone
+    /// ([`crate::EwsServer::older_encryption`]).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub older_encryption: bool,
     /// What to change first, in Graph's names (only what changes); `None` only reads them.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub change: Option<AutoReplies>,

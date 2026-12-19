@@ -1123,6 +1123,11 @@ msgid "Account Settings"
 msgstr "Ustawienia konta"
 
 #. interface
+#: crates/ui-egui/src/ews_setup.rs
+msgid "Account Settings…"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Account name"
@@ -11666,6 +11671,11 @@ msgid "More commands"
 msgstr "Więcej poleceń"
 
 #. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+msgid "More information"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/mail_view/server_rows.rs
 #, fuzzy
 msgid "More results on the server"
@@ -13940,6 +13950,11 @@ msgstr "Stąd wysyłane jest tylko wypisanie się pocztą: wypisanie jednym klik
 msgid "Only confirm if you know these servers."
 msgstr "Potwierdź tylko wtedy, gdy znasz te serwery."
 
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+msgid "Only for a server that offers nothing newer. Your sign-in and mail are still encrypted, and the server's certificate is still checked."
+msgstr ""
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt
 #, fuzzy
@@ -14360,6 +14375,11 @@ msgstr "Otwórz stronę"
 #, fuzzy
 msgid "Open the page again"
 msgstr "Otwórz stronę ponownie"
+
+#. interface
+#: crates/ui-egui/src/ews_setup.rs
+msgid "Open this account's settings, where you can permit the use of older encryption for it."
+msgstr ""
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt
@@ -14906,6 +14926,11 @@ msgstr "Osoby do zaproszenia"
 #, fuzzy
 msgid "Permissions"
 msgstr "Uprawnienia"
+
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+msgid "Permit the use of older encryption for this account"
+msgstr ""
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PeopleScreen.kt crates/ui-egui/src/forms.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/signatures.rs
@@ -21913,6 +21938,11 @@ msgid "The server answered, but not as an Exchange server does. Check its addres
 msgstr "Serwer odpowiedział, ale nie tak, jak robi to serwer Exchange. Sprawdź jego adres w Ustawieniach serwera."
 
 #. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+msgid "The server at {host} uses an older kind of encryption, weaker than the one MailCraft uses by default. MailCraft only uses it if you agree."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "The server can't keep this change: {why}. Untick the box to take the rule off the server and run it on this computer, while MailCraft is open."
@@ -22048,6 +22078,11 @@ msgstr[1] "Serwer {account} powiadamia {n} zaproszone osoby, aby wiedziały, że
 msgstr[2] "Serwer {account} powiadamia {n} zaproszonych osób, aby wiedziały, że spotkanie jest odwołane."
 
 #. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+msgid "The server offers only encryption that uses CBC cipher suites without forward secrecy. MailCraft's own encryption (rustls) leaves these out. If you agree, MailCraft connects to this account's server through your system's own encryption (Schannel on Windows), limited to TLS 1.2, and checks the server's certificate exactly as it does for any other connection. The choice belongs to this account alone: no other account uses it, and it is withdrawn if the account's server address moves to another host. You can turn it off in the account's settings."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/dav_find.rs
 #, fuzzy
 msgid "The server or the organisation wouldn't give its calendars or contacts. Ask your administrator."
@@ -22100,6 +22135,11 @@ msgstr "Serwer odrzucił logowanie do {name}: zaloguj się ponownie"
 #, fuzzy
 msgid "The server turned down the sign-in. Type the password again. If it was right, check the user name in the account's settings (File › Info)."
 msgstr "Serwer odrzucił logowanie. Wpisz hasło ponownie. Jeśli było poprawne, sprawdź nazwę użytkownika w ustawieniach konta (Plik › Informacje)."
+
+#. interface
+#: crates/ui-egui/src/ews_setup.rs
+msgid "The server uses an older kind of encryption."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/dav_find.rs
@@ -24798,6 +24838,11 @@ msgstr "Użyj własnego dostawcy tożsamości"
 msgid "Use my own working hours"
 msgstr "Użyj moich własnych godzin pracy"
 
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+msgid "Use older encryption for this account?"
+msgstr ""
+
 #. name
 #: crates/ui-egui/src/motion.rs crates/ui-egui/src/theme.rs
 #, fuzzy
@@ -26003,6 +26048,11 @@ msgid "Your organisation's rules don't allow this for your account. This is your
 msgstr "Zasady Twojej organizacji nie pozwalają na to dla Twojego konta. To polityka Twojej organizacji, a nie usterka MailCraft."
 
 #. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+msgid "Your organisation's server offers only older encryption, and you didn't agree to use it. Connect again to be asked again, or type the server's address in Server settings."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Your own certificates and keys are used by MailCraft's desktop program: here Digital signatures are checked, and nothing is signed or decrypted."
@@ -26025,6 +26075,11 @@ msgstr "Twój własny klucz usuwasz tylko Ty, w oknie"
 #, fuzzy
 msgid "Your own name."
 msgstr "Twoje własne imię i nazwisko."
+
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+msgid "Your sign-in and mail are still encrypted, and the server's certificate is still checked. If this is your organisation's server, this is how MailCraft can connect to it."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
@@ -31020,6 +31075,11 @@ msgstr "{host} to serwer, który baza dostawców internetu Mozilli podaje dla do
 #, fuzzy
 msgid "{host} is what {domain} publishes for mail programs (its autoconfig document)."
 msgstr "{host} to serwer, który domena {domain} publikuje dla programów pocztowych (jej dokument autoconfig)."
+
+#. why a mail server couldn't be used
+#: crates/net/src/lib.rs
+msgid "{host} offers only older encryption (CBC suites) that MailCraft doesn't use unless you agree to it"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs

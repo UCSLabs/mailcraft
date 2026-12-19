@@ -129,6 +129,7 @@ impl HttpExchange for Wire {
             body: request.body(),
             max_response: request.max_response_bytes(),
             trusted: &self.trusted,
+            older_encryption: false,
         };
         match https::send(&sent) {
             Ok(answer) => Ok(response_of(answer)),

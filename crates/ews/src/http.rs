@@ -165,6 +165,8 @@ pub struct HttpRequest {
     /// request that makes or sends something: if its answer is lost after it went out, it may
     /// have happened, and it is never sent again.
     repeatable: bool,
+    /// The owner agreed to the older encryption this request's server offers alone (#1881).
+    older_encryption: bool,
 }
 
 impl HttpRequest {
@@ -179,7 +181,7 @@ impl HttpRequest {
             .take(MAX_FIELDS)
             .map(|(name, value)| ((*name).to_owned(), value.chars().filter(|c| !c.is_control()).collect()))
             .collect();
-        Ok(Self { method, url: url.to_owned(), headers, body, max_response: RESPONSE_LIMIT, repeatable: true })
+        Ok(Self { method, url: url.to_owned(), headers, body, max_response: RESPONSE_LIMIT, repeatable: true, older_encryption: false })
     }
 
     /// A `POST` of the SOAP document `body` to `url`, with `authorization` in its `Authorization`
@@ -209,6 +211,21 @@ impl HttpRequest {
     pub fn once(mut self) -> Self {
         self.repeatable = false;
         self
+    }
+
+    /// Marks the request as one whose owner agreed to the older encryption its server offers
+    /// alone (#1881): the program may connect with it. Nothing else is changed.
+    #[must_use]
+    pub fn with_older_encryption(mut self) -> Self {
+        self.older_encryption = true;
+        self
+    }
+
+    /// Whether the owner agreed to older encryption for this request
+    /// ([`Self::with_older_encryption`]). Without it, a server that offers nothing else is
+    /// [`TransportError::OlderEncryption`].
+    pub fn older_encryption(&self) -> bool {
+        self.older_encryption
     }
 
     /// Whether the program may send the request again after a failure of the connection.
@@ -356,6 +373,9 @@ pub enum TransportError {
     Unreachable,
     /// TLS failed, a certificate among the causes.
     Tls,
+    /// The server offers only older encryption (#1881), and the request was not one that may use
+    /// it ([`HttpRequest::older_encryption`]): nothing was sent. The owner could be asked.
+    OlderEncryption,
     /// The body was longer than [`HttpRequest::max_response_bytes`].
     BodyTooLarge,
     /// The server redirected the request and the program, as asked, did not follow.
@@ -375,6 +395,7 @@ impl fmt::Display for TransportError {
             Self::TimedOut => "the server did not answer in time; check the network connection and try again",
             Self::Unreachable => "the server could not be reached; check its address and the network connection",
             Self::Tls => "no secure connection could be set up, for example because the server's certificate is not trusted",
+            Self::OlderEncryption => "the server offers only older encryption, which is not used unless the owner agrees",
             Self::BodyTooLarge => "the answer passed the size limit set for this request and was not read further",
             Self::RedirectRefused => "the server redirected the request elsewhere and the redirect was not followed",
             Self::Aborted => "the request was cancelled before it completed",

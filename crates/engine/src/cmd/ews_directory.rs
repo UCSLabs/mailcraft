@@ -161,6 +161,7 @@ pub fn ews_directory_request(
         username: server.username.clone(),
         mailbox: if a.is_shared() { a.email.clone() } else { String::new() },
         trusted: server.trusted.clone(),
+        older_encryption: server.older_encryption,
         calendars: true,
         contacts: whole && a.keeps_contacts(),
         from,

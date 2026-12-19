@@ -2135,6 +2135,10 @@ pub struct MailApp {
     /// The fingerprint of the certificate an Exchange server account's server showed that needs
     /// the owner's say (its last run stopped at it), for File › Info. Not saved.
     pub(crate) ews_certificate: std::collections::HashMap<Id, String>,
+    /// The Exchange server accounts whose server a run found to offer only older encryption, which
+    /// their owner hasn't agreed to (#1881): File › Info says so, and the account's settings offer
+    /// the choice. Not saved.
+    pub(crate) ews_older_offered: std::collections::HashSet<Id>,
     /// [`mailcraft_engine::Session::openings`] when the secrets in memory were last checked
     /// against the mailbox they belong to.
     secrets_opening: u64,
@@ -2630,6 +2634,7 @@ impl MailApp {
             ews_unreadable: Default::default(),
             ews_signed_in: Default::default(),
             ews_certificate: Default::default(),
+            ews_older_offered: Default::default(),
             secrets_opening: 0,
             secret_cache: Default::default(),
             client_secrets: Default::default(),
