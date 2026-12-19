@@ -308,7 +308,7 @@ pub(crate) fn review(ui: &mut Ui, app: &mut MailApp) {
     let mut languages = host.locales();
     languages.sort_unstable();
     languages.dedup();
-    ui.menu_button(tl!("Spelling language"), |ui| {
+    crate::widgets::sub_menu(ui, None, None, tl!("Spelling language"), |ui| {
         egui::ScrollArea::vertical().max_height(260.0).show(ui, |ui| {
             let choices = [(String::new(), tl!("Automatic").to_string()), (OFF.to_string(), tl!("Off").to_string())];
             for (tag, name) in choices.into_iter().chain(languages.into_iter().map(|tag| (tag.clone(), locale_name(&tag)))) {
@@ -331,7 +331,7 @@ pub(crate) fn review(ui: &mut Ui, app: &mut MailApp) {
             ui.close();
         }
         if let Some((issue, start)) = editor::selected_spelling(app, ui.ctx(), &locale) {
-            ui.menu_button(tl!("Spelling suggestions"), |ui| {
+            crate::widgets::sub_menu(ui, None, None, tl!("Spelling suggestions"), |ui| {
                 let Some(host) = app.services.spelling.as_deref() else { return };
                 let key = editor::id(app).with("review-suggestions");
                 let now = ui.input(|input| input.time);

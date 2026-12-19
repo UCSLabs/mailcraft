@@ -513,7 +513,8 @@ fn the_pane_lists_outlooks_favorites_in_their_order_under_the_heading() {
     let line = at(&harness, "favoritesNote", account).expect("the line");
     let retry = at(&harness, "favoritesRetry", account).expect("Try again");
     let heading = at(&harness, "folderHeading", 0).unwrap();
-    assert!(line.min.y >= heading.max.y - 0.5 && (line.height() - 24.0).abs() < 0.01);
+    let row_h = crate::nav::Metrics::of(&crate::theme::Tokens::get(&harness.ctx)).row_h;
+    assert!(line.min.y >= heading.max.y - 0.5 && (line.height() - row_h).abs() < 0.01);
     assert!(line.contains(retry.center()) && retry.min.x > line.min.x + 40.0, "{retry:?} in {line:?}");
     let first = at(&harness, "folder", receipts).unwrap();
     assert!((first.min.y - line.max.y).abs() < 0.5, "the favourites follow the line");
@@ -534,7 +535,8 @@ fn the_offer_is_one_line_under_the_heading_and_in_the_options() {
     // One row under the Favorites heading, above the owner's own favourites, which are all there.
     let heading = at(&harness, "folderHeading", 0).unwrap();
     let offer = at(&harness, "favoritesOffer", account).expect("the offer");
-    assert!((offer.min.y - heading.max.y).abs() < 0.5 && (offer.height() - 24.0).abs() < 0.01);
+    let row_h = crate::nav::Metrics::of(&crate::theme::Tokens::get(&harness.ctx)).row_h;
+    assert!((offer.min.y - heading.max.y).abs() < 0.5 && (offer.height() - row_h).abs() < 0.01);
     assert!(at(&harness, "folder", inbox).is_some_and(|row| row.min.y >= offer.max.y - 0.5));
     assert_eq!(favorites(&harness.state().session), own);
     // A click asks for the two permissions on the provider's page, and for nothing by itself.

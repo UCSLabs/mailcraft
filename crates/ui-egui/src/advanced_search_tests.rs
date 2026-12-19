@@ -527,12 +527,21 @@ fn typing_after_a_search_goes_on_at_the_end() {
 #[test]
 fn saving_the_search_puts_it_above_the_favorite_folders() {
     let mut w = window();
+    // (In Classic Light, whose selected rows have the bar in the accent that is measured below; the
+    // card look marks them with the wash alone.)
+    w.state_mut().execute("ui.theme", json!({"value": "classicLight"})).unwrap();
+    w.run_steps(2);
     set_search(&mut w, "from:ada");
     open(&mut w);
     panel(&mut w).scope = Scope::Everywhere;
     w.run_steps(2);
-    let search_at = w.get_by_label(tl!("Search")).rect();
     let save_at = w.state().hit.rect("saveSearchFavorite", 0).expect("the save button");
+    // (The panel's Search, in the row of its buttons: the card look has a Search tab too.)
+    let search_at = w
+        .query_all_by_label(tl!("Search"))
+        .map(|node| node.rect())
+        .find(|r| (r.center().y - save_at.center().y).abs() < 6.0)
+        .expect("the panel's Search");
     let clear_at = w.get_by_label(tl!("Clear filters")).rect();
     assert!(search_at.max.x <= save_at.min.x + 1.0, "Search, then Save as a favorite, then Clear filters");
     assert!(save_at.max.x <= clear_at.min.x + 1.0);

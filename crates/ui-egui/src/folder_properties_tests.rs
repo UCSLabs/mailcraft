@@ -58,6 +58,9 @@ fn window_of(app: MailApp, size: egui::Vec2) -> Harness<'static, MailApp> {
         app,
     );
     harness.run_steps(4);
+    // (The reminders' window would lie over the last rows of the card look's taller folder pane.)
+    let _ = harness.state_mut().execute("ui.dismissReminder", json!({"all": true}));
+    harness.run_steps(2);
     harness
 }
 
