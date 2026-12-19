@@ -413,6 +413,7 @@ pub fn answer_with(app: &mut MailApp, said: Answer) {
     app.follow_zone();
     // (What an agent asked for, run on the owner's yes, is still the agent's doing.)
     app.touch_control();
+    app.sieve.own_queued = None;
     let out = if a.opening != app.session.openings() {
         err(format!("another mailbox was opened before the owner answered about `{}`: nothing was done", a.id))
     } else if said != Answer::No {
@@ -482,8 +483,9 @@ pub fn answer_with(app: &mut MailApp, said: Answer) {
     } else {
         err(format!("the owner said no to `{}`: nothing was done", a.id))
     };
+    // (One that writes the owner's own Sieve script answers once the write has ended, #2058.)
     if let Outcome::Done(v) = out {
-        let _ = a.reply.send(v);
+        app.answer_control(&a.reply, v);
     }
 }
 

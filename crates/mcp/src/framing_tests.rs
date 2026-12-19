@@ -905,6 +905,16 @@ fn only_a_frame_the_program_writes_is_taken_off() {
 /// Params written by the agent, or words of the program's, never a name copied from an answer:
 /// a whole frame in them is taken as written. Every other param taking text names something.
 const WRITTEN_PARAMS: &[&str] = &[
+    // A Sieve script's text, and the extensions its server names (`sync.applySieve`, host only, #2057).
+    "script",
+    "extensions",
+    // The Automatic Replies script of a change still waiting to be written (`sync.sieveScript`,
+    // host only, #2057).
+    "replies",
+    // A Sieve rule's text, the agent's own (`rules.addSieve`, `rules.editSieve`, #2057).
+    "sieve",
+    // The words a header condition of a webmail's filter looks for (#2057).
+    "words",
     // A picture's bytes as base64 (`mail.savePicture`), never a name.
     "data",
     "query",
