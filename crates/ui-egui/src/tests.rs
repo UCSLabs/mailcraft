@@ -895,7 +895,10 @@ fn the_system_remembers_passwords_and_sign_ins_only_when_wanted() {
     let mut a = start(mailcraft_engine::sample::mailbox(NOW, 0));
     let plain =
         a.execute("account.add", json!({"email": "Avery@Mail.example", "incoming": {"host": "imap.mail.example"}})).unwrap()["id"].as_u64().unwrap();
-    let signed = a.execute("account.add", json!({"email": "quinn@mail.example", "auth": "oauth2", "incoming": {"host": "imap.mail.example"}}));
+    let signed = a.execute(
+        "account.add",
+        json!({"email": "quinn@mail.example", "auth": "oauth2", "provider": "microsoft", "incoming": {"host": "outlook.office365.com"}}),
+    );
     let signed = signed.unwrap()["id"].as_u64().unwrap();
 
     // A password is remembered once it has worked, not when it is typed.
@@ -908,7 +911,7 @@ fn the_system_remembers_passwords_and_sign_ins_only_when_wanted() {
     crate::secret_read_tests::settle(&mut a);
     a.poll_sign_in();
     a.poll_sync();
-    assert_eq!(kept("refresh:quinn@mail.example|imap=imap.mail.example:0|smtp=none").as_deref(), Some("ref-kept"));
+    assert_eq!(kept("refresh:quinn@mail.example|imap=outlook.office365.com:0|smtp=none").as_deref(), Some("ref-kept"));
     assert!(!store.0.lock().unwrap().values().any(|v| v == "tok"));
     // Neither reaches the settings or the mailbox.
     let written = format!("{}{}", serde_json::to_string(&a.prefs()).unwrap(), serde_json::to_string(&a.session.mailbox).unwrap());
