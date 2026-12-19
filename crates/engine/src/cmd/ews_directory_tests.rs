@@ -535,7 +535,7 @@ fn the_confirmation_cursor_walks_with_the_books_own_reads() {
         complete: true,
         contacts: vec![one],
         folder: Some(RemoteContactFolder { id: "pf-book-0".into(), name: "Book 0".into(), owner: FolderOwner::Public, ..Default::default() }),
-        confirm_asked: 2,
+        confirm_walked: 2,
         ..Default::default()
     };
     apply_ews_directory(&mut s, &EwsDirectoryResult { account, email: ME.into(), url: URL.into(), contacts: vec![list], ..Default::default() })
@@ -568,7 +568,7 @@ fn the_confirmation_cursor_walks_with_the_books_own_reads() {
         complete: true,
         contacts: vec![two],
         folder: Some(RemoteContactFolder { id: "pf-book-1".into(), name: "Book 1".into(), owner: FolderOwner::Public, ..Default::default() }),
-        confirm_asked: 1,
+        confirm_walked: 1,
         ..Default::default()
     };
     apply_ews_directory(&mut s, &EwsDirectoryResult { account, email: ME.into(), url: URL.into(), contacts: vec![list], ..Default::default() })

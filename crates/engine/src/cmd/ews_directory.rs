@@ -530,7 +530,7 @@ pub fn apply_ews_directory(s: &mut Session, result: &EwsDirectoryResult) -> CmdR
                     cf.account == download.account && cf.owner == mailcraft_model::contact_sync::FolderOwner::Public && cf.remote == f.id.trim()
                 })
             {
-                folder.confirm_cursor = folder.confirm_cursor.saturating_add(u64::from(download.confirm_asked));
+                folder.confirm_cursor = folder.confirm_cursor.saturating_add(u64::from(download.confirm_walked));
             }
             contacts = contacts.saturating_add(download.contacts.len());
             if let Err(e) = super::remote::apply_contacts(s, download) {

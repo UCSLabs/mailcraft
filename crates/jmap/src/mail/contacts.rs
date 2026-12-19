@@ -558,8 +558,8 @@ impl<H: HttpExchange> Run<'_, H> {
                     gone: if complete { Vec::new() } else { gone.iter().cloned().chain(elsewhere).collect() },
                     delta: delta.to_string(),
                     read_at,
-                    // (A JMAP read confirms nothing one at a time; nothing was asked.)
-                    confirm_asked: 0,
+                    // (A JMAP read confirms nothing one at a time; nothing was answered.)
+                    confirm_walked: 0,
                 }
             })
             .collect()

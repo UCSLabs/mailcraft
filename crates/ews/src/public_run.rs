@@ -857,7 +857,17 @@ impl<E: HttpExchange> Run<'_, E> {
                     // stays not whole, so the listing still removes nothing (#1270 review
                     // round 34).)
                     if !complete && !retry {
-                        self.confirm_left_out(out, &picked.id, &seen, room, request.contact_held.as_deref()).await?;
+                        // (The same fair share the rounds' and the final pass's books get: a
+                        // first-pass book that can't reach its deletions by rows spends only
+                        // its share of the allowance, never the later books' — and what its
+                        // read didn't spend rides back to the run (#1270 review round 39).)
+                        let left = u32::try_from(books_left.saturating_add(1)).unwrap_or(u32::MAX);
+                        let remaining = self.confirm_at_a_time;
+                        let share = if remaining == 0 { 0 } else { remaining.checked_div(left).unwrap_or(0).max(1) };
+                        self.confirm_at_a_time = share;
+                        let read = self.confirm_left_out(out, &picked.id, &seen, room, request.contact_held.as_deref()).await;
+                        self.confirm_at_a_time = remaining.saturating_sub(share.saturating_sub(self.confirm_at_a_time));
+                        read?;
                     }
                 }
             }
@@ -933,11 +943,15 @@ impl<E: HttpExchange> Run<'_, E> {
             let mut again = waiting.len();
             let mut still = Vec::new();
             let mut brought = false;
-            for picked in waiting {
+            for (at, picked) in waiting.into_iter().enumerate() {
                 if room.spent() {
                     still.push(picked);
                     continue;
                 }
+                // (How many books this round's allowance still has to serve, this one
+                // included: the round's confirmation reads share it as every other pass
+                // does (#1270 review round 39).)
+                let round_left = u32::try_from(waiting_before.saturating_sub(at).max(1)).unwrap_or(u32::MAX);
                 // (The book reads its share of what's left over just the books still waiting for
                 // theirs — itself among them, so one truncated book can't take the whole of it
                 // away from the next (#1270 review). In the last round every waiting book may
@@ -1014,8 +1028,14 @@ impl<E: HttpExchange> Run<'_, E> {
                         // (The book ends the run not whole and waiting for nothing, as when a
                         // round ends incomplete: the pages this walk did list say who stands,
                         // and the cached ids they left out get their by-id answer
-                        // (#1270 review round 34).)
-                        self.confirm_left_out(out, &picked.id, &observed, room, request.contact_held.as_deref()).await?;
+                        // (#1270 review round 34) — on its share of the allowance, like every
+                        // other confirmation read (#1270 review round 39).)
+                        let remaining = self.confirm_at_a_time;
+                        let share = if remaining == 0 { 0 } else { remaining.checked_div(round_left).unwrap_or(0).max(1) };
+                        self.confirm_at_a_time = share;
+                        let read = self.confirm_left_out(out, &picked.id, &observed, room, request.contact_held.as_deref()).await;
+                        self.confirm_at_a_time = remaining.saturating_sub(share.saturating_sub(self.confirm_at_a_time));
+                        read?;
                         continue;
                     }
                 };
@@ -1108,8 +1128,14 @@ impl<E: HttpExchange> Run<'_, E> {
                     // (A book that leaves the rounds not whole and waiting for no capacity —
                     // a junked or raw-budget listing is no capacity wait — would else end the
                     // run with its cached contacts unasked, as the first pass's books do
-                    // (#1270 review round 34).)
-                    self.confirm_left_out(out, &picked.id, &seen, room, request.contact_held.as_deref()).await?;
+                    // (#1270 review round 34) — on its share of the allowance, like every
+                    // other confirmation read (#1270 review round 39).)
+                    let remaining = self.confirm_at_a_time;
+                    let share = if remaining == 0 { 0 } else { remaining.checked_div(round_left).unwrap_or(0).max(1) };
+                    self.confirm_at_a_time = share;
+                    let read = self.confirm_left_out(out, &picked.id, &seen, room, request.contact_held.as_deref()).await;
+                    self.confirm_at_a_time = remaining.saturating_sub(share.saturating_sub(self.confirm_at_a_time));
+                    read?;
                 }
                 if waits {
                     // (What this round's walk carried: the book still waits, and if the rounds
@@ -1227,8 +1253,13 @@ impl<E: HttpExchange> Run<'_, E> {
             let held_ids: Vec<String> = held_book.map(|b| b.ids.clone()).unwrap_or_default();
             // (The book's own cursor steps with every read of this book alone: other runs —
             // the days on screen, the other accounts' books — can't pin the window over a
-            // standing prefix, only this book's reads move it on (#1270 review round 37).)
-            let step = held_book.map_or(0, |b| b.cursor);
+            // standing prefix, only this book's reads move it on (#1270 review round 37).
+            // The confirmations this run already answered for this book count too: the
+            // persisted cursor only moves when the engine applies the download's record, so
+            // without them a later confirmation of the same book would ask its window a
+            // second time and count the same positions twice (#1270 review round 39).)
+            let walked_before = out.contacts.iter().find(|d| book(d)).map_or(0, |d| d.confirm_walked);
+            let step = held_book.map_or(0, |b| b.cursor).saturating_add(u64::from(walked_before));
             if !out.contacts.iter().any(book) || (!out.contacts.iter().any(|d| book(d) && !d.contacts.is_empty()) && held_ids.is_empty()) {
                 continue;
             }
@@ -1327,9 +1358,13 @@ impl<E: HttpExchange> Run<'_, E> {
                             // the batch before the later "not found"s are asked, or spend room
                             // this pass can't hold - the confirmation asks, it keeps nothing
                             // (#1270 review round 34).)
-                            // (What this read puts to the server one at a time is the distance
-                            // the book's window head moves for the next one, and it travels
-                            // back on the download's record (#1270 review round 38).)
+                            // (What this read answered — a position whose own batch row or
+                            // single lookup came back — is the distance the book's window head
+                            // moves for the next pass, and it travels back on the download's
+                            // record; the allowance this read spent is not the measure, since
+                            // a failed batch zeroes it over positions never asked
+                            // (#1270 review rounds 38–39).)
+                            let mut walked_now = 0u32;
                             let read = self
                                 .read_contacts_whole_reporting(
                                     &asked,
@@ -1342,6 +1377,7 @@ impl<E: HttpExchange> Run<'_, E> {
                                     &mut confirm_gone,
                                     &mut confirm_stood,
                                     &mut Vec::new(),
+                                    &mut walked_now,
                                 )
                                 .await;
                             let spent = share.saturating_sub(self.confirm_at_a_time);
@@ -1369,7 +1405,7 @@ impl<E: HttpExchange> Run<'_, E> {
                                 Err(_) => None,
                             };
                             if let Some(held) = out.contacts.iter_mut().find(|d| book(d)) {
-                                held.confirm_asked = held.confirm_asked.saturating_add(spent);
+                                held.confirm_walked = held.confirm_walked.saturating_add(walked_now);
                                 // (And the standing word crosses too: a contact the server
                                 // answered with a body cancels its own stale gone entry
                                 // (#1270 review round 34).)
@@ -1457,15 +1493,19 @@ impl<E: HttpExchange> Run<'_, E> {
         self.route = self.routes.get(picked_id).cloned();
         // (The book's own cursor steps with every read of this book alone, so other runs
         // between two of its own can't pin the window over a standing prefix (#1270 review
-        // round 37).)
-        let step = held_book.map_or(0, |b| b.cursor);
+        // round 37). The confirmations this run already answered count with it: their
+        // positions need no second window, and this run's later pass over the same book asks
+        // behind them (#1270 review round 39).)
+        let step = held_book.map_or(0, |b| b.cursor).saturating_add(u64::from(held.confirm_walked));
         let asked = rotate_window(&candidates, step);
         let mut confirm_gone: Vec<String> = Vec::new();
         let mut confirm_stood: Vec<String> = Vec::new();
-        // (What this read puts to the server one at a time is the distance the book's window
-        // head moves for the next one: it travels back on the download's record, whatever the
-        // answers say and whether or not a stop follows (#1270 review round 38).)
-        let budget_before = self.confirm_at_a_time;
+        // (What this read answered — a position whose own batch row or single lookup came
+        // back — is the distance the book's window head moves for the next pass: it travels
+        // back on the download's record, whatever the answers say and whether or not a stop
+        // follows. The allowance the read spent is not the measure — a failed batch zeroes it
+        // over positions that were never asked (#1270 review rounds 38–39).)
+        let mut walked_now = 0u32;
         let read = self
             .read_contacts_whole_reporting(
                 &asked,
@@ -1478,9 +1518,10 @@ impl<E: HttpExchange> Run<'_, E> {
                 &mut confirm_gone,
                 &mut confirm_stood,
                 &mut Vec::new(),
+                &mut walked_now,
             )
             .await;
-        held.confirm_asked = held.confirm_asked.saturating_add(budget_before.saturating_sub(self.confirm_at_a_time));
+        held.confirm_walked = held.confirm_walked.saturating_add(walked_now);
         // (The answers the decoded rows already gave stand whatever came after them: they join
         // and clear the book's words before a stop or a failure goes up. A confirmed "not
         // there" also takes the download's own copy of that id out with its room: the engine
@@ -1598,6 +1639,11 @@ impl<E: HttpExchange> Run<'_, E> {
         // lookup says whether an id is already held, however far the listing shifted, instead
         // of walking both lists for every entry (#1270 review).)
         let mut at: std::collections::HashMap<String, (bool, usize)> = std::collections::HashMap::new();
+        // (Pages the server answered: a walk over more than one page asks them at separate
+        // moments, and the listing may shift between them in ways the seam and the total can't
+        // see — a deletion and an insertion that balance leave both checks silent. The book's
+        // word about who stands is only good within one request (#1270 review round 39).)
+        let mut pages = 0usize;
         for _ in 0..MAX_PAGES {
             if room.spent() && !reconcile {
                 // (The run holds as many contacts as one run may: the rest of the list isn't asked
@@ -1608,6 +1654,7 @@ impl<E: HttpExchange> Run<'_, E> {
             }
             let find = directory::FindContacts::new(folder.id.as_str(), offset, 512);
             let page = self.ask(&find.element(), &|reply| find.answer(reply)).await?;
+            pages = pages.saturating_add(1);
             let moved = page.listed;
             total_unreadable |= page.total_invalid;
             if let Some(total) = page.total {
@@ -1797,10 +1844,33 @@ impl<E: HttpExchange> Run<'_, E> {
             // deleted since, and the book's own contacts stand as they were (#1270 review).)
             (Vec::new(), false, false, false, Vec::new())
         } else {
-            self.read_contacts_whole_reporting(&ids, room, false, false, false, cap_contacts, cap_bytes, said_gone, &mut Vec::new(), stop_contacts)
-                .await?
+            // (The walk's fetch isn't a by-id window: its place on the listing is the offset it
+            // walked, so the walked prefix it answers is nobody's cursor here.)
+            self.read_contacts_whole_reporting(
+                &ids,
+                room,
+                false,
+                false,
+                false,
+                cap_contacts,
+                cap_bytes,
+                said_gone,
+                &mut Vec::new(),
+                stop_contacts,
+                &mut 0u32,
+            )
+            .await?
         };
-        let complete = listed && whole && !junk;
+        // (Every id the listing named was fetched and every page said what it could: the book
+        // holds everything it says it holds. A walk over more than one page still isn't the
+        // book's word about the whole listing — between two page requests the listing can
+        // shift, and a cached contact that moved across the seam is absent from this walk's
+        // ids though it stands; the seam check only sees the entry at the seam and the total
+        // only its number, and a deletion behind an insertion can leave both silent. The
+        // contacts fetched stand, but no absence may take anything, and no further round could
+        // answer what this walk already fetched (#1270 review round 39).)
+        let fully = listed && whole && !junk;
+        let complete = fully && pages <= 1;
         // (Anything short of whole that the server didn't leave a hole in was the room cutting
         // this book short — at its share, at the run's whole room, or between two batches: the
         // book is worth reading again when a later pick leaves its share unused, and the fetch
@@ -1808,13 +1878,14 @@ impl<E: HttpExchange> Run<'_, E> {
         // walk (#1270 review). A listing or a read with a hole isn't — a second pass wouldn't
         // close that hole; nor a walk that ran out of pages and fetched every id it listed —
         // relisting now would walk the same pages again and find only ids it holds.)
-        let retry = !complete && !junk && !hole && (stopped_early || out_of_room);
-        // (The listing only says what the book holds when the walk saw it to the end and the
-        // server left no unreadable entry in it — the same ground `complete` stands on.)
+        let retry = !complete && !fully && !junk && !hole && (stopped_early || out_of_room);
+        // (The listing only says what the book holds when the walk saw it to the end over a
+        // single request, and the server left no unreadable entry in it — the same ground
+        // `complete` stands on.)
         // (A walk short of that still names every contact it carried: a partial listing can't
         // prove absence, but it can prove presence, and that word travels apart from the
         // complete inventory (#1270 review round 23).)
-        let listing = (listed && !junk).then(|| all_ids.clone());
+        let listing = (listed && !junk && pages <= 1).then(|| all_ids.clone());
         Ok((contacts, complete, retry, listing, all_ids, changed, missing))
     }
 }

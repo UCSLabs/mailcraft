@@ -51,6 +51,18 @@ const MAX_GET_BATCHES: usize = mailcraft_model::remote::MAX_EVENTS.div_ceil(dire
 /// every contact a read keeps, and no more.
 const MAX_CONTACT_BATCHES: usize = mailcraft_model::remote::MAX_CONTACTS.div_ceil(directory::GET_BATCH);
 
+/// How many of a read's window positions stand answered from the front on: the standing prefix
+/// of positions whose answers came, batch row or lookup of their own. The first position never
+/// asked stops it — the window head may walk over positions with a word, never over ones the
+/// allowance couldn't afford (#1270 review round 39).
+fn walked_prefix(answered_at: &std::collections::HashSet<usize>) -> u32 {
+    let mut front = 0usize;
+    while answered_at.contains(&front) {
+        front = front.saturating_add(1);
+    }
+    u32::try_from(front).unwrap_or(u32::MAX)
+}
+
 /// What one run may hold of the contacts it reads: their number across all its folders, and
 /// the bytes of everything kept of them together. What a broken or hostile server can make a run read, it
 /// would otherwise make it hold; a person's own address books stay far below this. Once a
@@ -1053,20 +1065,42 @@ impl<E: HttpExchange> Run<'_, E> {
                     // server's newer word just as they are after a failed retry: returning the
                     // first read with an older removal of a series the retry found would delete
                     // it while the server has it (#1270 review round 19).)
-                    if let Some(old) = at.and_then(|at| out.events.get_mut(at)) {
-                        old.gone.retain(|kept| !newer.iter().any(|found| found == kept));
-                        // (A removal the server's own row already confirmed about a by-name
-                        // series stands on its own just as it does after a failed retry: the
-                        // held copy leaves with its room and the download carries the word —
-                        // the trial room is still thrown away with the retry, and the stop
-                        // still goes up (#1270 review round 30) — only while nothing this retry
-                        // answered for existence contradicts it. A series its listing named is
-                        // recorded as standing, so the words stay apart on their own today (only
-                        // an unlisted series is ever row-confirmed); the filter keeps a widened
-                        // recording from ever resuming a removal against a series the retry
-                        // itself saw (#1270 review round 32).)
-                        let stands: Vec<String> = confirmed_gone.iter().filter(|said| !newer.iter().any(|found| found == *said)).cloned().collect();
-                        apply_gone(old, &stands, room);
+                    let stands: Vec<String> = confirmed_gone.iter().filter(|said| !newer.iter().any(|found| found == *said)).cloned().collect();
+                    match at.and_then(|at| out.events.get_mut(at)) {
+                        Some(old) => {
+                            old.gone.retain(|kept| !newer.iter().any(|found| found == kept));
+                            // (A removal the server's own row already confirmed about a by-name
+                            // series stands on its own just as it does after a failed retry: the
+                            // held copy leaves with its room and the download carries the word —
+                            // the trial room is still thrown away with the retry, and the stop
+                            // still goes up (#1270 review round 30) — only while nothing this
+                            // retry answered for existence contradicts it. A series its listing
+                            // named is recorded as standing, so the words stay apart on their own
+                            // today (only an unlisted series is ever row-confirmed); the filter
+                            // keeps a widened recording from ever resuming a removal against a
+                            // series the retry itself saw (#1270 review round 32).)
+                            apply_gone(old, &stands, room);
+                        }
+                        // (A calendar cut short before its first download was ever pushed has no
+                        // row to carry the word on — yet the retry's own rows did confirm these
+                        // series gone. They go out as their own incomplete download: no copies,
+                        // nothing committed from the trial room, and the stop still goes up
+                        // (#1270 review round 39).)
+                        None => {
+                            if !stands.is_empty() {
+                                out.events.push(EventsDownload {
+                                    account: request.account,
+                                    email: request.email.clone(),
+                                    calendar: short.calendar.clone(),
+                                    group: short.group.clone(),
+                                    from: short.from,
+                                    to: short.to,
+                                    complete: false,
+                                    gone: stands,
+                                    ..Default::default()
+                                });
+                            }
+                        }
                     }
                     return Err(Asked::Stop(stop));
                 }
@@ -1076,13 +1110,33 @@ impl<E: HttpExchange> Run<'_, E> {
                     // server's newer word: a series its by-name probe found is not gone, and
                     // the older removal must not delete it while the server has it (#1270
                     // review).)
-                    if let Some(old) = at.and_then(|at| out.events.get_mut(at)) {
-                        old.gone.retain(|kept| !newer.iter().any(|found| found == kept));
-                        // (The same confirmed removals cross a plain failure boundary (#1270
-                        // review round 30) — only while a later view answer hasn't brought the
-                        // series back (#1270 review round 32).)
-                        let stands: Vec<String> = confirmed_gone.iter().filter(|said| !newer.iter().any(|found| found == *said)).cloned().collect();
-                        apply_gone(old, &stands, room);
+                    let stands: Vec<String> = confirmed_gone.iter().filter(|said| !newer.iter().any(|found| found == *said)).cloned().collect();
+                    match at.and_then(|at| out.events.get_mut(at)) {
+                        Some(old) => {
+                            old.gone.retain(|kept| !newer.iter().any(|found| found == kept));
+                            // (The same confirmed removals cross a plain failure boundary (#1270
+                            // review round 30) — only while a later view answer hasn't brought
+                            // the series back (#1270 review round 32).)
+                            apply_gone(old, &stands, room);
+                        }
+                        // (The same word without a first-pass download as over the stop: the
+                        // server's rows said it, and the retry's end must not swallow it
+                        // (#1270 review round 39).)
+                        None => {
+                            if !stands.is_empty() {
+                                out.events.push(EventsDownload {
+                                    account: request.account,
+                                    email: request.email.clone(),
+                                    calendar: short.calendar.clone(),
+                                    group: short.group.clone(),
+                                    from: short.from,
+                                    to: short.to,
+                                    complete: false,
+                                    gone: stands,
+                                    ..Default::default()
+                                });
+                            }
+                        }
                     }
                     continue;
                 }
@@ -1179,6 +1233,7 @@ impl<E: HttpExchange> Run<'_, E> {
                 said_gone,
                 &mut Vec::new(),
                 &mut Vec::new(),
+                &mut 0u32,
             )
             .await?;
         let fitted = room.adopt(kept, &old, fresh, whole);
@@ -1230,6 +1285,7 @@ impl<E: HttpExchange> Run<'_, E> {
                 &mut stop_gone,
                 &mut Vec::new(),
                 &mut stop_contacts,
+                &mut 0u32,
             )
             .await;
         let (mut contacts, whole, _capped, _hole, missing) = match main {
@@ -1289,6 +1345,7 @@ impl<E: HttpExchange> Run<'_, E> {
                                 &mut stop_gone,
                                 &mut Vec::new(),
                                 &mut stop_contacts,
+                                &mut 0u32,
                             )
                             .await
                         {
@@ -1668,6 +1725,7 @@ impl<E: HttpExchange> Run<'_, E> {
                     &mut brought_gone,
                     &mut brought_stood,
                     &mut stop_contacts,
+                    &mut 0u32,
                 )
                 .await
             {
@@ -1835,6 +1893,7 @@ impl<E: HttpExchange> Run<'_, E> {
                                 &mut confirm_gone,
                                 &mut confirm_stood,
                                 &mut confirm_partial,
+                                &mut 0u32,
                             )
                             .await
                         {
@@ -1973,7 +2032,12 @@ impl<E: HttpExchange> Run<'_, E> {
     /// hold (#1270 review round 34). `partial`: when a request stops the read, what was kept up
     /// to there moves into it before the stop goes up — a caller carrying a book across the
     /// error boundary publishes its fetches as an incomplete read instead of losing them with
-    /// the answer (#1270 review round 34).
+    /// the answer (#1270 review round 34). `walked`: how many of the `ids` the read walked
+    /// through from the front — every id whose answer came, by batch row or by a lookup of its
+    /// own, counts, and the first id that was never asked stops the count. It is the distance
+    /// a confirmation window's head may move: over positions the server answered or a request
+    /// of their own was made for, never over ones the allowance couldn't afford — discarded
+    /// allowance is budgeting, not progress (#1270 review round 39).
     #[allow(clippy::too_many_arguments)]
     pub(crate) async fn read_contacts_whole_reporting(
         &mut self,
@@ -1987,7 +2051,16 @@ impl<E: HttpExchange> Run<'_, E> {
         said_gone: &mut Vec<String>,
         stood: &mut Vec<String>,
         partial: &mut Vec<RemoteContact>,
+        walked: &mut u32,
     ) -> Result<(Vec<RemoteContact>, bool, bool, bool, Vec<String>), Asked> {
+        // (The positions of `ids` this read got an answer for, and the front of the standing
+        // prefix: the walk counts through it at the end — and at a stop, whose caller carries
+        // the confirmations it already has (#1270 review round 39).)
+        let mut answered_at: std::collections::HashSet<usize> = std::collections::HashSet::new();
+        let mut position: std::collections::HashMap<&str, usize> = std::collections::HashMap::new();
+        for (at, (id, _)) in ids.iter().enumerate() {
+            position.entry(id.as_str()).or_insert(at);
+        }
         // (The server saying it has this one — whoever gets to keep a copy.)
         let mut report_stood = |id: &str| {
             if !stood.iter().any(|named| named == id) {
@@ -2018,7 +2091,9 @@ impl<E: HttpExchange> Run<'_, E> {
             fits(taken, taken_bytes) && kept_bytes(contact) <= cap_bytes.saturating_sub(taken_bytes)
         };
         let mut batches = ids.chunks(directory::GET_BATCH);
-        'batches: for batch in batches.by_ref().take(MAX_CONTACT_BATCHES) {
+        'batches: for (batch_no, batch) in batches.by_ref().enumerate().take(MAX_CONTACT_BATCHES) {
+            // (Where this batch's rows sit in the window, for the walked prefix below.)
+            let base = batch_no.saturating_mul(directory::GET_BATCH);
             if (out_of_room && !confirm) || (!confirm && (room.spent() || (own && room.own_spent()) || !fits(taken, taken_bytes))) {
                 // (Capacity is why this batch isn't asked for - the same reason a refusal
                 // inside a batch says so. A read whose last requested batch filled the room
@@ -2064,9 +2139,12 @@ impl<E: HttpExchange> Run<'_, E> {
                     // found" can't stand in for another contact's; a single-id batch answers
                     // its one contact on its own already (#1270 review round 21).)
                     let mut unread: Vec<String> = Vec::new();
-                    for (id, item) in get.ids().iter().zip(items) {
+                    for (row, (id, item)) in get.ids().iter().zip(items).enumerate() {
                         match item {
                             directory::GotContact::Item(contact) => {
+                                // (A batch row answered this position: the walked prefix may
+                                // stand over it (#1270 review round 39).)
+                                answered_at.insert(base.saturating_add(row));
                                 if ask_only {
                                     // (Its standing was reported above; a copy this walk won't
                                     // keep costs no room (#1270 review round 34).)
@@ -2093,6 +2171,7 @@ impl<E: HttpExchange> Run<'_, E> {
                             // row's word, named for the caller even when a later batch leaves a
                             // hole (#1270 review, round 21).)
                             directory::GotContact::Gone => {
+                                answered_at.insert(base.saturating_add(row));
                                 missing.push(id.clone());
                                 said_gone.push(id.clone());
                             }
@@ -2172,6 +2251,9 @@ impl<E: HttpExchange> Run<'_, E> {
                                     }
                                 }
                                 Err(Asked::Stop(stop)) => {
+                                    // (The prefix the answers had reached stands even across
+                                    // the stop (#1270 review round 39).)
+                                    *walked = (*walked).max(walked_prefix(&answered_at));
                                     partial.append(&mut out);
                                     return Err(Asked::Stop(stop));
                                 }
@@ -2179,6 +2261,11 @@ impl<E: HttpExchange> Run<'_, E> {
                                     hole = true;
                                     whole = false;
                                 }
+                            }
+                            // (Its own lookup ran, whatever it answered: a position with a
+                            // request of its own counts as walked (#1270 review round 39).)
+                            if let Some(&at) = position.get(id.as_str()) {
+                                answered_at.insert(at);
                             }
                             if out_of_room && !confirm {
                                 break;
@@ -2190,6 +2277,7 @@ impl<E: HttpExchange> Run<'_, E> {
                 // the error boundary publishes these fetches as the incomplete read they are,
                 // rather than losing them with the answer (#1270 review round 34).)
                 Err(Asked::Stop(stop)) => {
+                    *walked = (*walked).max(walked_prefix(&answered_at));
                     partial.append(&mut out);
                     return Err(Asked::Stop(stop));
                 }
@@ -2257,6 +2345,7 @@ impl<E: HttpExchange> Run<'_, E> {
                                 }
                             }
                             Err(Asked::Stop(stop)) => {
+                                *walked = (*walked).max(walked_prefix(&answered_at));
                                 partial.append(&mut out);
                                 return Err(Asked::Stop(stop));
                             }
@@ -2265,6 +2354,10 @@ impl<E: HttpExchange> Run<'_, E> {
                                 hole = true;
                                 whole = false;
                             }
+                        }
+                        // (The same word as above: its own lookup ran (#1270 review round 39).)
+                        if let Some(&at) = position.get(id.as_str()) {
+                            answered_at.insert(at);
                         }
                         if out_of_room && !confirm {
                             break;
@@ -2294,6 +2387,7 @@ impl<E: HttpExchange> Run<'_, E> {
         }
         // (More than are read in one run: the rest wait for the next.)
         whole &= batches.next().is_none();
+        *walked = (*walked).max(walked_prefix(&answered_at));
         Ok((out, whole, out_of_room, hole, missing))
     }
 
@@ -2647,6 +2741,26 @@ impl<E: HttpExchange> Run<'_, E> {
             }
         }
         download.events.extend(kept);
+        // (A master whose newest answer retired it leaves this download with its room, even
+        // where an earlier batch of the same read kept its copy: the retirement is the newer
+        // word, and the older copy may not vouch over it — the stopped path already carried the
+        // word, and a whole read must not be the one path that loses it to a retained body.
+        // A later answer naming the series alive stands it again: those ids are not retired
+        // here and their copies keep their places (#1270 review round 39).)
+        let retired: Vec<String> = said_gone.iter().filter(|said| !answered_out.iter().any(|found| found == *said)).cloned().collect();
+        if !retired.is_empty() {
+            let mut leaving: Vec<RemoteEvent> = Vec::new();
+            download.events.retain(|event| {
+                let goes = retired.iter().any(|said| said == &event.id);
+                if goes {
+                    leaving.push(event.clone());
+                }
+                !goes
+            });
+            if !leaving.is_empty() {
+                room.give_back(&leaving);
+            }
+        }
         // (A kind change told from the listing's read is the id's answer only while the stretch
         // didn't bring it: a single that moved into the stretch between the two reads stands
         // here as this download's own newer copy, and the earlier removal must not take that

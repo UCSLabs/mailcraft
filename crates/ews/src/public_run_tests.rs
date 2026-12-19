@@ -206,6 +206,14 @@ struct PublicServer {
     /// behind a live prefix of a thousand, the deletion only comes into the confirmation's
     /// window when the session's directory-read number slides it (#1270 review round 35).
     rotate: bool,
+    /// Answer any `GetItem` for `c-h9-<n>` with a refusal, a batch of many ids and a lookup of
+    /// its own alike: the walk hears nothing anywhere, and its window can only advance by the
+    /// positions whose lookups it really put to the server (#1270 review round 39).
+    refuse_held: bool,
+    /// Answer the picked books pf-s1 and pf-s2 like `split_held`: one split page each, so the
+    /// first pass asks about each book's cached contacts right after the other
+    /// (#1270 review round 39).
+    split_two: bool,
     /// Every request's address, body and `X-AnchorMailbox` and `X-PublicFolderMailbox`.
     sent: Mutex<Vec<(String, String, String, String)>>,
     /// Whether each request sent was one the run treats as optional, in the order of `sent`.
@@ -285,6 +293,8 @@ impl PublicServer {
             own_gone: false,
             tail_confirm: false,
             rotate: false,
+            refuse_held: false,
+            split_two: false,
             sent: Mutex::new(Vec::new()),
             optional: Mutex::new(Vec::new()),
             listings: Mutex::new(0),
@@ -1285,11 +1295,23 @@ impl HttpExchange for PublicServer {
                 .skip(1)
                 .map(|rest| rest.chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '-').collect::<String>())
                 .collect();
-            let xml: Vec<String> = ids
-                .iter()
-                .map(|n| format!("<t:Contact><t:ItemId Id=\"c-sp{n}\" ChangeKey=\"AQ==\"/><t:DisplayName>Person {n}</t:DisplayName></t:Contact>"))
-                .collect();
-            Some(contacts_whole(&xml))
+            // (The one contact the second listing left out really is gone: the walk's absence
+            // is no longer taken for a deletion on its own — the by-id question the left-out
+            // id provokes gets the server's own "not there" (#1270 review round 39).)
+            let mut rows = String::new();
+            let mut gone = String::new();
+            for n in &ids {
+                if n.as_str() == "2-5" {
+                    gone = error_message("GetItem", "ErrorItemNotFound");
+                    continue;
+                }
+                rows.push_str(
+                    &format!(
+                        "<m:GetItemResponseMessage ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode><m:Items><t:Contact><t:ItemId Id=\"c-sp{n}\" ChangeKey=\"AQ==\"/><t:DisplayName>Person {n}</t:DisplayName></t:Contact></m:Items></m:GetItemResponseMessage>"
+                    ),
+                );
+            }
+            Some(response("GetItem", &(rows + &gone)))
         } else if find_item && self.spent_mid && body.contains("Id=\"pf-q") {
             // (q1 and q2 wait out their first shares behind q3's whole 3300; the first retry
             // round spends what's left of the room on its last book's turn and q1 never gets
@@ -1322,11 +1344,23 @@ impl HttpExchange for PublicServer {
                 .skip(1)
                 .map(|rest| rest.chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '-').collect::<String>())
                 .collect();
-            let xml: Vec<String> = ids
-                .iter()
-                .map(|n| format!("<t:Contact><t:ItemId Id=\"c-q{n}\" ChangeKey=\"AQ==\"/><t:DisplayName>Person {n}</t:DisplayName></t:Contact>"))
-                .collect();
-            Some(contacts_whole(&xml))
+            // (The contact the later listings leave out stands gone by the server's own row
+            // when its left-out id is asked one on one — the walk's absence alone no longer
+            // speaks for it (#1270 review round 39).)
+            let mut rows = String::new();
+            let mut gone = String::new();
+            for n in &ids {
+                if n.as_str() == "1-5" {
+                    gone = error_message("GetItem", "ErrorItemNotFound");
+                    continue;
+                }
+                rows.push_str(
+                    &format!(
+                        "<m:GetItemResponseMessage ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode><m:Items><t:Contact><t:ItemId Id=\"c-q{n}\" ChangeKey=\"AQ==\"/><t:DisplayName>Person {n}</t:DisplayName></t:Contact></m:Items></m:GetItemResponseMessage>"
+                    ),
+                );
+            }
+            Some(response("GetItem", &(rows + &gone)))
         } else if find_item && self.huge_reconcile && body.contains("Id=\"pf-h") {
             // (Two books far longer than the id cap a reconciliation listing may hold: pf-h1's
             // listings after the first lack `c-h1-5` — a deletion the capped pass must not
@@ -1368,6 +1402,37 @@ impl HttpExchange for PublicServer {
                 }
             }
             Some(response("GetItem", &rows))
+        } else if body.contains("<m:GetItem") && self.refuse_held && body.contains("Id=\"c-h9-") {
+            // (An answer the reader can't use at all, batch and lookup of its own alike: the
+            // fallback's singles fail one by one, and the spent allowance is spent (#1270
+            // review round 39).)
+            Some(response("Nothing", ""))
+        } else if find_item && self.split_two && (body.contains("Id=\"pf-s1\"") || body.contains("Id=\"pf-s2\"")) {
+            // (Both picks answer like `split_held`: one page, two `Items` containers — neither
+            // book can be taken as whole, and both come to the first pass's by-id question.)
+            Some(response(
+                "FindItem",
+                r#"<m:FindItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:RootFolder TotalItemsInView="2" IncludesLastItemInRange="true"><t:Items><t:Contact><t:ItemId Id="c-q-0" ChangeKey="AQ=="/></t:Contact><t:Contact><t:ItemId Id="c-q-1" ChangeKey="AQ=="/></t:Contact></t:Items><t:Items><t:Contact><t:ItemId Id="c-q-hidden" ChangeKey="AQ=="/></t:Contact></t:Items></m:RootFolder></m:FindItemResponseMessage>"#,
+            ))
+        } else if body.contains("<m:GetItem") && self.split_two && body.contains("Id=\"c-q-") {
+            let alive: Vec<String> = ["c-q-0", "c-q-1"]
+                .into_iter()
+                .filter(|id| body.contains(&format!("Id=\"{id}\"")))
+                .map(|id| format!("<t:Contact><t:ItemId Id=\"{id}\" ChangeKey=\"AQ==\"/><t:DisplayName>Person {id}</t:DisplayName></t:Contact>"))
+                .collect();
+            Some(contacts_whole(&alive))
+        } else if body.contains("<m:GetItem") && self.split_two && body.contains("Id=\"c-a2-gone\"") {
+            Some(refused("GetItem", "ErrorItemNotFound"))
+        } else if body.contains("<m:GetItem") && self.split_two && body.contains("Id=\"c-a1-") {
+            // (A batch of them the reader can't use at all: the fallback reads one at a time,
+            // and each lookup of its own answers the contact standing (#1270 review round 39).)
+            if body.matches("Id=\"c-a1-").count() > 1 {
+                Some(response("Nothing", ""))
+            } else {
+                let n: String = body.split("Id=\"c-a1-").nth(1).unwrap_or_default().chars().take_while(|c| c.is_ascii_digit()).collect();
+                let xml = format!("<t:Contact><t:ItemId Id=\"c-a1-{n}\" ChangeKey=\"AQ==\"/><t:DisplayName>Person {n}</t:DisplayName></t:Contact>");
+                Some(contacts_whole(&[xml]))
+            }
         } else if body.contains("<m:GetItem") && self.huge_reconcile && body.contains("Id=\"c-h") {
             let ids: Vec<String> = body
                 .split("Id=\"c-h")
@@ -3300,9 +3365,10 @@ fn a_spent_room_s_stopped_listing_pass_still_clears_a_removal_word_it_listed() {
 
 /// The run's room stands spent and the heavy books wait with what they hold: no retry round runs
 /// over a spent room, and no contact fits a room that is gone — while listing a book costs no
-/// room at all. That listing-only pass learns what the owner deleted since the first read, and
-/// the deleted contact's bytes go back to the run instead of standing in a book that still
-/// waits for its rest (#1270 review).
+/// room at all. That listing-only pass learns what the owner deleted since the first read —
+/// the id its pages leave out is asked one on one, and the server's "not there" is what speaks
+/// for the deletion now — and the deleted contact's bytes go back to the run instead of
+/// standing in a book that still waits for its rest (#1270 review, by-id word by round 39).
 #[test]
 fn a_spent_room_learns_of_a_deletion_from_the_listing_that_costs_nothing() {
     // (Two books whose first reads fill the run's room to the very last contact: no retry
@@ -3576,14 +3642,17 @@ fn a_book_finished_by_a_round_leaves_its_measure_to_the_books_still_waiting() {
     let b = result.contacts.iter().find(|d| d.folder.as_ref().is_some_and(|f| f.id == "pf-many2")).expect("the second large book is told");
     let small = result.contacts.iter().find(|d| d.folder.as_ref().is_some_and(|f| f.id == "pf-small")).expect("the small book is told");
     // (Both large books overrun their first share and wait for the leftover: the second needs
-    // little and comes whole out of one round, freeing its measure for the first in the next —
-    // the run ends with the books whole, not with slots waiting that nobody reads (#1270 review).)
+    // little and comes fully read out of one round — every listed id fetched — so it wants no
+    // further round and frees its measure for the first in the next. The run ends with every
+    // contact read, not with slots waiting that nobody reads; neither large book calls itself
+    // whole, since a listing read over many pages vouches for its own pages only (#1270 review,
+    // completeness withheld by round 39).)
     assert_eq!(a.contacts.len(), 6500, "{}", a.contacts.len());
-    assert!(a.complete, "the first large book reads on to its end");
+    assert!(!a.complete, "a listing read over many pages says nothing of what it didn't see between its requests");
     assert_eq!(b.contacts.len(), 3400, "{}", b.contacts.len());
-    assert!(b.complete, "the second large book too");
+    assert!(!b.complete, "the second large book read every contact it listed, and still isn't the book's word");
     assert_eq!(small.contacts.len(), 2);
-    assert!(small.complete);
+    assert!(small.complete, "the small book's one page is one request: it stands as the book's word");
     nothing_written(&server);
 }
 
@@ -3618,15 +3687,17 @@ fn a_book_that_completes_frees_its_measure_for_the_books_that_stay_waiting() {
     let three = result.contacts.iter().find(|d| d.folder.as_ref().is_some_and(|f| f.id == "pf-t3")).expect("the third book is told");
     // (The run's room leaves one contact over. A retry round shares it between two waiting
     // books as a share of zero, so pf-t1 reads nothing — but pf-t2's second listing says its
-    // book whole without adding a contact, and a round that frees a book is progress: the
+    // book fully read without adding a contact, and a round that frees a book is progress: the
     // next shares what was its measure among the books that stay, and pf-t1 finishes its
-    // last contact (#1270 review).)
+    // last contact (#1270 review). None of them calls itself whole: every listing here was
+    // read over many pages, and such a walk vouches for its own pages only (#1270 review
+    // round 39).)
     assert_eq!(one.contacts.len(), 3334, "{}", one.contacts.len());
-    assert!(one.complete, "the first book finishes its last contact");
+    assert!(!one.complete, "the first book finishes its last contact, and many pages still leave it a part-book");
     assert_eq!(two.contacts.len(), 3333, "{}", two.contacts.len());
-    assert!(two.complete, "a book already whole finishes without reading anything more");
+    assert!(!two.complete, "a book fully read without reading anything more wants no round — and says nothing of its gaps");
     assert_eq!(three.contacts.len(), 3333);
-    assert!(three.complete);
+    assert!(!three.complete);
     // (Exactly two listings of the second book: the first pass told it 3334 and cut it short —
     // both waiting books entered the first retry round — and only there did its second listing
     // tell it whole. A fixture that changed between pages, or a loop that gave up on an empty
@@ -3697,7 +3768,12 @@ fn a_distribution_list_at_the_page_edge_is_no_shift() {
     let book = result.contacts.iter().find(|d| d.folder.as_ref().is_some_and(|f| f.id == "pf-one")).expect("the book is told");
     let ids: Vec<String> = book.contacts.iter().map(|c| c.id.clone()).collect();
     assert_eq!(ids, ["c-e-1", "c-e-2", "c-e-3"], "{}", book.contacts.len());
-    assert!(book.complete, "the raw page bounds match across the group: the listing held, and the book is whole");
+    // (The group's reappearance at the seam still isn't read as a shift — the walk reaches
+    // its end and takes every page's word for its own rows. What a multi-page walk may no
+    // longer do is stand as the book's inventory: between two page requests the listing can
+    // move in ways the seam and the total can't see, so the book keeps its contacts and
+    // stays a part-book (#1270 review, completeness withheld by round 39).)
+    assert!(!book.complete, "two pages fetched everything, and vouch for their own pages only");
     nothing_written(&server);
 }
 
@@ -3742,7 +3818,7 @@ fn a_held_contact_listed_again_at_a_newer_version_goes_on_the_reread_list() {
     // contact on the reread list here — an unknown held version would already queue it from the
     // first page and hide the overlap path (#1365 review).)
     let seen = std::collections::HashMap::from([("c-h-1".to_owned(), "K1".to_owned()), ("c-h-2".to_owned(), "K1".to_owned())]);
-    let Some(Ok((contacts, complete, _retry, _listing, _seen, changed, _gone))) = crate::standin::block_on(run.read_public_contacts(
+    let Some(Ok((contacts, complete, retry, _listing, _seen, changed, _gone))) = crate::standin::block_on(run.read_public_contacts(
         &folder,
         &mut room,
         1,
@@ -3754,7 +3830,12 @@ fn a_held_contact_listed_again_at_a_newer_version_goes_on_the_reread_list() {
     )) else {
         panic!("the book wasn't read");
     };
-    assert!(complete, "the listing walked to its end and nothing was left unreadable");
+    // (Two pages agree at the seam and the walk reached its end with every listed id held or
+    // fetched — and a walk over two requests still says nothing of what may have moved
+    // between them, so the book stays a part-book; and with nothing left to fetch there is
+    // no capacity wait to ask another round for either (#1270 review round 39).)
+    assert!(!complete, "the listing walked to its end over two pages, and two pages vouch for themselves only");
+    assert!(!retry, "every listed id stands fetched: no round could bring what this walk didn't leave out");
     assert!(contacts.is_empty(), "both contacts are held already: this read brings nothing new");
     assert_eq!(changed, vec![("c-h-2".to_owned(), "K2".to_owned())], "the overlap renews the held version, and the stale one is gone from the list");
 }
@@ -3932,8 +4013,13 @@ fn a_stable_public_seam_repeat_spends_no_raw_budget() {
         panic!("the book wasn't read");
     };
     assert_eq!(contacts.len(), 1, "the contact the walk brought stands");
-    assert!(complete, "the distinct ids fit the budget and the seam's repeats cost nothing");
-    assert!(listing.is_some(), "and the walk speaks for the book: a repeat at the seam is no shift");
+    // (The seam's repeats still cost no byte of the raw-id budget — the walk reads on to its
+    // end without one. What a public walk over three pages may no longer do is speak for the
+    // book however steady its seams: between its requests the listing can move in ways no
+    // page can show, and completeness and the listing credit alike stay withheld. The
+    // seam-budget rule itself stays tested on the own book's walk (#1270 review round 39).)
+    assert!(!complete, "the distinct ids fit the budget and the walk reaches its end — over three pages, and three pages vouch for themselves only");
+    assert!(listing.is_none(), "and the walk speaks for no book: the multi-page credit is withheld however steady its seams");
 }
 
 /// The raw-id budget spends the public walk too, and the next refresh hits the same cutoff.
@@ -4956,6 +5042,7 @@ fn a_contacts_read_cut_at_a_batch_boundary_says_the_room_is_out() {
         &mut Vec::new(),
         &mut Vec::new(),
         &mut Vec::new(),
+        &mut 0u32,
     ))
     .unwrap()
     .ok()
@@ -4982,6 +5069,7 @@ fn a_contacts_read_cut_at_a_batch_boundary_says_the_room_is_out() {
         &mut Vec::new(),
         &mut Vec::new(),
         &mut Vec::new(),
+        &mut 0u32,
     ))
     .unwrap()
     .ok()
@@ -5021,6 +5109,7 @@ fn a_fallback_read_with_the_share_full_sends_no_further_request() {
         &mut Vec::new(),
         &mut Vec::new(),
         &mut Vec::new(),
+        &mut 0u32,
     ))
     .unwrap()
     .ok()
@@ -5049,6 +5138,7 @@ fn a_fallback_read_with_the_share_full_sends_no_further_request() {
         &mut Vec::new(),
         &mut Vec::new(),
         &mut Vec::new(),
+        &mut 0u32,
     ))
     .unwrap()
     .ok()
@@ -6177,8 +6267,10 @@ fn a_pick_with_no_place_left_isnt_looked_up_for_a_replica() {
 
 /// The step back re-lists the row a page ended with — distribution lists included. A row back
 /// again away from the seam says the listing moved while it was walked, even when the contact
-/// rows alone never repeat: a list walked over such a shift says so instead of standing whole,
-/// while the book whose pages overlap at the seam only stays whole (#1270 review round 28).
+/// rows alone never repeat: a list walked over such a shift says so instead of standing whole
+/// (#1270 review round 28). The steady book stays whole neither: a public walk over two
+/// requests vouches for its own pages only, and completeness and the listing credit are
+/// withheld from every multi-page listing, steady or shifted (#1270 review round 39).
 #[test]
 fn a_distribution_list_relisted_away_from_the_seam_says_the_listing_moved() {
     struct ShiftedBooks {
@@ -6233,8 +6325,9 @@ fn a_distribution_list_relisted_away_from_the_seam_says_the_listing_moved() {
     assert!(!x.complete, "the distribution list back on the second page away from the seam says somebody moved up: {x:?}");
     assert!(x.gone.is_empty(), "a listing that moved says nothing about deletions: {:?}", x.gone);
     let y = result.contacts.iter().find(|d| d.folder.as_ref().is_some_and(|f| f.id == "pf-y")).expect("the steady book is told");
-    assert!(y.complete, "the steady book's pages overlap at the seam only: {y:?}");
+    assert!(!y.complete, "its pages overlap at the seam only — and two pages still vouch for themselves only: {y:?}");
     assert_eq!(y.contacts.len(), 4, "a distribution list stands in no contact list: {:?}", y.contacts);
+    assert!(y.gone.is_empty(), "and a steady multi-page walk takes nothing for gone either: {:?}", y.gone);
     nothing_written(&server.inner);
 }
 
@@ -6398,10 +6491,22 @@ fn the_confirmation_window_rotates_with_the_run() {
         .ok()
         .unwrap();
     assert!(out.contacts[0].gone.is_empty(), "a run at zero asks the first thousand and the deletion behind them waits: {:?}", out.contacts[0].gone);
-    // (One lookup of its own stands on this book's record: its head moves exactly that far,
-    // whatever other runs ran between.)
-    let held_next =
-        [mailcraft_model::sync::BookHeld { book: "pf-h9".into(), ids: (0..=1_000).map(|i| format!("c-h9-{i}")).collect(), public: true, cursor: 1 }];
+    // (Every asked position whose answer came — batch rows, no lookup of its own spent —
+    // rides on the book's record: the engine steps the cursor by these, and the next
+    // window's head stands behind the prefix this one settled (#1270 review round 39).)
+    assert_eq!(out.contacts[0].confirm_walked, 1_000, "a batch-settled window advances the head as far as its rows reached");
+    // (The cursor as the engine steps it after this run: the head moves by the answered
+    // prefix, whatever other runs ran between.)
+    let held_next = [mailcraft_model::sync::BookHeld {
+        book: "pf-h9".into(),
+        ids: (0..=1_000).map(|i| format!("c-h9-{i}")).collect(),
+        public: true,
+        cursor: 1_000,
+    }];
+    // (The engine's step: the record rides onto the cursor and the next run starts with a
+    // fresh download — the in-run count belongs to the run that answered, not to the
+    // cursor's owner (#1270 review round 39).)
+    out.contacts[0].confirm_walked = 0;
     let mut room = crate::directory_run::ContactsRoom::sized(1, crate::directory_run::kept_bytes(&mailcraft_model::remote::RemoteContact::default()));
     crate::standin::block_on(run.reconcile_books(1, &mut out, book, &mut room, Some(&held_next), &mut std::collections::HashMap::new()))
         .unwrap()
@@ -6702,8 +6807,8 @@ fn consecutive_runs_reach_behind_a_full_window_of_live_contacts() {
         .unwrap();
         // (The book's read spent its whole allowance on the dead prefix — and that, not a
         // standing contact's count, is how far its head moves for the next run.)
-        assert_eq!(out.contacts[0].confirm_asked, budget, "the cursor steps by the lookups this book's read actually asked");
-        cursor = cursor.saturating_add(u64::from(out.contacts[0].confirm_asked));
+        assert_eq!(out.contacts[0].confirm_walked, budget, "the cursor steps by the lookups this book's read actually asked");
+        cursor = cursor.saturating_add(u64::from(out.contacts[0].confirm_walked));
         let singles = server.singles.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clone();
         if round < 2 {
             assert!(
@@ -6788,11 +6893,11 @@ fn one_books_dead_prefix_spends_no_more_than_its_share_of_the_lookups() {
         .unwrap();
     // (The first book spent its share — the run's allowance halved — and no more: what its
     // server refused, it refused for its share's lookups.)
-    assert_eq!(out.contacts[0].confirm_asked, 30, "the first book spends its share of the run's allowance, not all of it");
+    assert_eq!(out.contacts[0].confirm_walked, 30, "the first book spends its share of the run's allowance, not all of it");
     assert!(out.contacts[0].gone.is_empty(), "book one's refusals settle nothing: {:?}", out.contacts[0].gone);
     // (The second book got its share too: its cached contact's "not found" answered on its own
     // lookup, in this same run.)
-    assert_eq!(out.contacts[1].confirm_asked, 30, "the second book keeps the allowance's other half");
+    assert_eq!(out.contacts[1].confirm_walked, 30, "the second book keeps the allowance's other half");
     assert!(
         out.contacts[1].gone.iter().any(|g| g == "c-f2-0"),
         "the second book's deletion settles in the run the first book's dead prefix walks through: {:?}",
@@ -6929,4 +7034,227 @@ fn a_confirmation_of_an_unrouted_book_after_a_routed_one_carries_no_routing_head
     let first = &sent[0];
     assert_eq!(first.0.as_deref(), Some("replica-a@example.org"), "the routed book's own confirmation still wears its route");
     assert_eq!(first.1.as_deref(), Some("replica-a@example.org"), "on both headers");
+}
+
+/// The engine only steps the persisted cursor between runs; within one run the by-id pass
+/// already answered a thousand window positions before the final confirmation of the same book
+/// is asked. It starts behind the positions this run answered — the `seen` set aside — or it
+/// would spend its window on ids the pass had just settled while the deletion behind them
+/// waited unasked (#1270 review round 39; the between-runs step is
+/// `the_final_confirmation_does_not_re_ask_what_the_by_id_pass_asked`).
+#[test]
+fn a_second_confirmation_in_the_same_run_asks_behind_the_window_it_answered() {
+    let server = PublicServer { huge_reconcile: true, rotate: true, ..PublicServer::new() };
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
+    let mut run = public_run(&client, &server);
+    let ids: Vec<String> = (0..=1_000).map(|i| format!("c-h9-{i}")).collect();
+    let held = [mailcraft_model::sync::BookHeld { book: "pf-h9".into(), ids, public: true, cursor: 0 }];
+    let mut out = EwsDirectoryResult::default();
+    out.contacts.push(ContactsDownload {
+        account: 1,
+        email: "ada@example.org".into(),
+        folder: Some(RemoteContactFolder {
+            id: "pf-h9".into(),
+            name: "Twice".into(),
+            owner: FolderOwner::Public,
+            writable: false,
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+    let book = &[picked("pf-h9", "Twice", PublicFolderKind::Contacts)];
+    let mut room = crate::directory_run::ContactsRoom::sized(1, crate::directory_run::kept_bytes(&mailcraft_model::remote::RemoteContact::default()));
+    crate::standin::block_on(run.reconcile_books(1, &mut out, book, &mut room, Some(&held), &mut std::collections::HashMap::new()))
+        .unwrap()
+        .ok()
+        .unwrap();
+    assert_eq!(out.contacts[0].confirm_walked, 1_000, "the pass settled its whole window in one run");
+    // (The final confirmation with no knowledge of the pass's questions: only the run's own
+    // answered window can keep it from asking the standing prefix a second time.)
+    let mut room = crate::directory_run::ContactsRoom::sized(1, crate::directory_run::kept_bytes(&mailcraft_model::remote::RemoteContact::default()));
+    crate::standin::block_on(run.confirm_left_out(&mut out, "pf-h9", &std::collections::HashSet::new(), &mut room, Some(&held)))
+        .unwrap()
+        .ok()
+        .unwrap();
+    assert!(
+        out.contacts[0].gone.iter().any(|g| g == "c-h9-1000"),
+        "the confirmation asks from behind the window this run answered: {:?}",
+        out.contacts[0].gone
+    );
+    assert_eq!(
+        out.contacts[0].confirm_walked, 2_000,
+        "the confirmation's own answered positions ride onto the record beside the pass's thousand: {}",
+        out.contacts[0].confirm_walked
+    );
+}
+
+/// The rounds can reconcile one book more than once within a single run, and the engine steps
+/// the persisted cursor only between runs: the second reconciliation starts its by-id window
+/// behind the positions the first one answered in this run — the book's own record carries them
+/// — or it spends a second window on the standing prefix while the deletion behind it waits
+/// unasked (#1270 review round 39; the between-runs step is
+/// `the_confirmation_window_rotates_with_the_run`).
+#[test]
+fn a_second_reconcile_in_the_same_run_asks_behind_the_answered_window() {
+    let server = PublicServer { huge_reconcile: true, rotate: true, ..PublicServer::new() };
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
+    let mut run = public_run(&client, &server);
+    let ids: Vec<String> = (0..=1_000).map(|i| format!("c-h9-{i}")).collect();
+    let held = [mailcraft_model::sync::BookHeld { book: "pf-h9".into(), ids, public: true, cursor: 0 }];
+    let mut out = EwsDirectoryResult::default();
+    out.contacts.push(ContactsDownload {
+        account: 1,
+        email: "ada@example.org".into(),
+        folder: Some(RemoteContactFolder {
+            id: "pf-h9".into(),
+            name: "Twice".into(),
+            owner: FolderOwner::Public,
+            writable: false,
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+    let book = &[picked("pf-h9", "Twice", PublicFolderKind::Contacts)];
+    let mut room = crate::directory_run::ContactsRoom::sized(1, crate::directory_run::kept_bytes(&mailcraft_model::remote::RemoteContact::default()));
+    crate::standin::block_on(run.reconcile_books(1, &mut out, book, &mut room, Some(&held), &mut std::collections::HashMap::new()))
+        .unwrap()
+        .ok()
+        .unwrap();
+    assert!(out.contacts[0].gone.is_empty(), "the first reconciliation stops short of the deletion");
+    // (The same run reconciling the same book again: no cursor step, no fresh download — only
+    // this run's own record can keep the window from sliding back.)
+    let mut room = crate::directory_run::ContactsRoom::sized(1, crate::directory_run::kept_bytes(&mailcraft_model::remote::RemoteContact::default()));
+    crate::standin::block_on(run.reconcile_books(1, &mut out, book, &mut room, Some(&held), &mut std::collections::HashMap::new()))
+        .unwrap()
+        .ok()
+        .unwrap();
+    assert!(
+        out.contacts[0].gone.iter().any(|g| g == "c-h9-1000"),
+        "the second reconciliation starts behind the window the first one answered in this same run: {:?}",
+        out.contacts[0].gone
+    );
+}
+
+/// The by-id confirmation gets nothing but refusals here: a batch is refused, and every lookup
+/// of its own the fallback asks too. The walk still marks every position whose lookup reached
+/// the server — an unanswered lookup is an answered position, and the window's head must stand
+/// behind all of them: a refresh that re-asked the prefix would never reach behind it, and an
+/// allowance spent on refusals is spent, not saved (#1270 review round 39).
+#[test]
+fn a_book_of_refused_lookups_advances_its_window_by_the_lookups_it_asked() {
+    let server = PublicServer { huge_reconcile: true, refuse_held: true, ..PublicServer::new() };
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
+    let mut run = public_run(&client, &server);
+    run.confirm_at_a_time = 60;
+    let ids: Vec<String> = (0..100).map(|i| format!("c-h9-{i}")).collect();
+    let held = [mailcraft_model::sync::BookHeld { book: "pf-h9".into(), ids, public: true, cursor: 0 }];
+    let mut out = EwsDirectoryResult::default();
+    out.contacts.push(ContactsDownload {
+        account: 1,
+        email: "ada@example.org".into(),
+        folder: Some(RemoteContactFolder {
+            id: "pf-h9".into(),
+            name: "Refused".into(),
+            owner: FolderOwner::Public,
+            writable: false,
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+    let book = &[picked("pf-h9", "Refused", PublicFolderKind::Contacts)];
+    let mut room = crate::directory_run::ContactsRoom::sized(1, crate::directory_run::kept_bytes(&mailcraft_model::remote::RemoteContact::default()));
+    crate::standin::block_on(run.reconcile_books(1, &mut out, book, &mut room, Some(&held), &mut std::collections::HashMap::new()))
+        .unwrap()
+        .ok()
+        .unwrap();
+    assert_eq!(
+        out.contacts[0].confirm_walked, 25,
+        "one batch's refused lookups stand before the spent allowance stops the rest: {}",
+        out.contacts[0].confirm_walked
+    );
+    let asked = server.asked.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let singles = asked.iter().filter(|b| b.contains("<m:GetItem") && b.matches("Id=\"c-h9-").count() == 1).count();
+    assert_eq!(singles, 25, "the fallback asked one lookup per row of the first batch and no more: {singles}");
+    assert!(out.contacts[0].gone.is_empty(), "a refusal says nothing about any one contact: {:?}", out.contacts[0].gone);
+    assert!(!out.contacts[0].complete, "and the book vouches for nothing");
+}
+
+/// Two picks the first pass couldn't take whole ask about their cached contacts one after the
+/// other. The first book's by-id lookups spend its share of the run's allowance — never the
+/// later book's: the second book's cached contact still gets its lookup of its own, and what
+/// the first read didn't spend rides back to the run (#1270 review round 39).
+#[test]
+fn the_first_pass_confirmation_spends_its_share_and_returns_the_rest() {
+    let server = PublicServer { split_two: true, ..PublicServer::new() };
+    let mut request = request();
+    request.public = vec![picked("pf-s1", "One", PublicFolderKind::Contacts), picked("pf-s2", "Two", PublicFolderKind::Contacts)];
+    let ids: Vec<String> = (0..1_001).map(|i| format!("c-a1-{i}")).collect();
+    request.contact_held = Some(vec![
+        mailcraft_model::sync::BookHeld { book: "pf-s1".into(), ids, public: true, cursor: 0 },
+        mailcraft_model::sync::BookHeld { book: "pf-s2".into(), ids: vec!["c-a2-gone".into()], public: true, cursor: 0 },
+    ]);
+    let result = run(&server, &request);
+    let b1 = result.contacts.iter().find(|d| d.folder.as_ref().is_some_and(|f| f.id == "pf-s1")).expect("the first pick is told");
+    let b2 = result.contacts.iter().find(|d| d.folder.as_ref().is_some_and(|f| f.id == "pf-s2")).expect("the second pick is told");
+    assert_eq!(b1.confirm_walked, 100, "the first book spends its half of the run's confirmation allowance, not all of it: {}", b1.confirm_walked);
+    assert!(b2.gone.iter().any(|g| g == "c-a2-gone"), "the second book's cached contact is still asked: {:?}", b2.gone);
+    assert_eq!(b2.confirm_walked, 1, "and its own answered position rides on its record");
+    nothing_written(&server);
+}
+
+/// The pages hand over a matching seam and their count reaches the book's total — and the
+/// server still listed past a contact between the two requests: the id the caller holds stands
+/// in no page, unseen, with nothing at the seam or in the count to show it. A walk over more
+/// than one page trusts neither its seam nor its count for the whole book: no completeness and
+/// no inventory — what leaves a multi-page listing waits for an answer about its own id, where
+/// each answer is that id's word (#1270 review round 39).
+#[test]
+fn a_two_page_shift_hidden_behind_a_matching_seam_and_total_withholds_the_inventory() {
+    struct ShiftedTotal;
+    impl HttpExchange for ShiftedTotal {
+        fn exchange(&self, request: &HttpRequest) -> impl Future<Output = Result<HttpResponse, TransportError>> {
+            let body = String::from_utf8_lossy(request.body()).into_owned();
+            let answer = if body.contains("<m:FindItem") {
+                let off: usize = body.split("Offset=\"").nth(1).and_then(|rest| rest.split('"').next().and_then(|n| n.parse().ok())).unwrap_or(0);
+                let contact = |id: &str| format!("<t:Contact><t:ItemId Id=\"{id}\" ChangeKey=\"K1\"/></t:Contact>");
+                if off == 0 {
+                    items_raw_text(&(contact("c-ss-a") + &contact("c-ss-b") + &contact("c-ss-d")), "7", false)
+                } else {
+                    items_raw_text(
+                        &(contact("c-ss-d") + &contact("c-ss-e") + &contact("c-ss-f") + &contact("c-ss-h") + &contact("c-ss-k")),
+                        "7",
+                        true,
+                    )
+                }
+            } else if body.contains("<m:GetItem") {
+                let xml: Vec<String> = ["c-ss-a", "c-ss-b", "c-ss-d", "c-ss-e", "c-ss-f", "c-ss-h", "c-ss-k"]
+                    .iter()
+                    .filter(|id| body.contains(&format!("Id=\"{id}\"")))
+                    .map(|id| format!("<t:Contact><t:ItemId Id=\"{id}\" ChangeKey=\"K1\"/><t:DisplayName>P {id}</t:DisplayName></t:Contact>"))
+                    .collect();
+                contacts_whole(&xml)
+            } else {
+                panic!("only a folder listing or an item read is asked for here")
+            };
+            std::future::ready(Ok(HttpResponse::new(200, answer.into_bytes())))
+        }
+    }
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
+    let mut run = public_run(&client, &ShiftedTotal);
+    let mut room = crate::directory_run::ContactsRoom::sized(8, 1_000_000);
+    let seen = std::collections::HashMap::from([("c-ss-l".to_owned(), "K1".to_owned())]);
+    let Some(Ok((_contacts, complete, _retry, listing, _seen, _changed, _gone))) = crate::standin::block_on(run.read_public_contacts(
+        &short_total_folder("pf-ss"),
+        &mut room,
+        1,
+        &seen,
+        false,
+        &mut std::collections::HashSet::new(),
+        &mut Vec::new(),
+        &mut Vec::new(),
+    )) else {
+        panic!("the book wasn't read");
+    };
+    assert!(!complete, "the walk reached its count and still missed a contact between its pages: completeness {complete}");
+    assert!(listing.is_none(), "and a two-page walk gives no inventory a deletion could ride on: {listing:?}");
 }

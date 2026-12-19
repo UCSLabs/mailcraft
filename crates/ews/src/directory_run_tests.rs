@@ -2634,6 +2634,7 @@ fn a_confirmation_asks_about_a_gone_contact_though_the_room_is_spent() {
         &mut Vec::new(),
         &mut Vec::new(),
         &mut Vec::new(),
+        &mut 0u32,
     )) else {
         panic!("the read didn't answer")
     };
@@ -2650,6 +2651,7 @@ fn a_confirmation_asks_about_a_gone_contact_though_the_room_is_spent() {
         &mut Vec::new(),
         &mut Vec::new(),
         &mut Vec::new(),
+        &mut 0u32,
     )) else {
         panic!("the confirmation didn't answer")
     };
@@ -2668,6 +2670,7 @@ fn a_confirmation_asks_about_a_gone_contact_though_the_room_is_spent() {
         &mut Vec::new(),
         &mut Vec::new(),
         &mut Vec::new(),
+        &mut 0u32,
     )) else {
         panic!("the confirmation didn't answer")
     };
@@ -2696,6 +2699,7 @@ fn a_confirmed_gone_stands_in_the_answer_though_its_batch_sibling_refused() {
         &mut Vec::new(),
         &mut Vec::new(),
         &mut Vec::new(),
+        &mut 0u32,
     )) else {
         panic!("the read didn't answer")
     };
@@ -2716,6 +2720,7 @@ fn a_confirmed_gone_stands_in_the_answer_though_its_batch_sibling_refused() {
         &mut Vec::new(),
         &mut Vec::new(),
         &mut Vec::new(),
+        &mut 0u32,
     )) else {
         panic!("the read didn't answer")
     };
@@ -3697,6 +3702,7 @@ fn an_answer_with_a_stranger_row_leaves_the_read_not_whole() {
         &mut Vec::new(),
         &mut Vec::new(),
         &mut Vec::new(),
+        &mut 0u32,
     )) else {
         panic!("the read didn't answer")
     };
@@ -3752,6 +3758,7 @@ fn a_second_items_container_in_a_contact_row_leaves_the_read_not_whole() {
         &mut Vec::new(),
         &mut Vec::new(),
         &mut Vec::new(),
+        &mut 0u32,
     )) else {
         panic!("the read didn't answer")
     };
@@ -3807,6 +3814,7 @@ fn a_confirmation_read_spends_its_own_one_at_a_time_allowance() {
         &mut Vec::new(),
         &mut Vec::new(),
         &mut Vec::new(),
+        &mut 0u32,
     )) else {
         panic!("the confirmation didn't answer")
     };
@@ -3830,6 +3838,7 @@ fn a_confirmation_read_spends_its_own_one_at_a_time_allowance() {
         &mut Vec::new(),
         &mut Vec::new(),
         &mut Vec::new(),
+        &mut 0u32,
     )) else {
         panic!("the read didn't answer")
     };
@@ -4155,6 +4164,7 @@ fn a_batch_refused_at_one_contact_reports_the_contacts_behind_it_as_standing() {
         &mut Vec::new(),
         &mut stood,
         &mut Vec::new(),
+        &mut 0u32,
     )) else {
         panic!("the read didn't answer")
     };
@@ -4287,6 +4297,7 @@ fn a_row_is_not_asked_alone_after_a_sibling_refused_for_size() {
         &mut Vec::new(),
         &mut Vec::new(),
         &mut Vec::new(),
+        &mut 0u32,
     )) else {
         panic!("the read didn't answer")
     };
@@ -4339,6 +4350,7 @@ fn a_confirmation_keeps_asking_past_a_live_copy_it_cannot_keep() {
         &mut said_gone,
         &mut stood,
         &mut Vec::new(),
+        &mut 0u32,
     )) else {
         panic!("the confirmation didn't answer")
     };
@@ -4655,6 +4667,7 @@ fn an_ask_only_confirmation_keeps_nothing_it_could_hold() {
         &mut said_gone,
         &mut stood,
         &mut Vec::new(),
+        &mut 0u32,
     )) else {
         panic!("the confirmation didn't answer")
     };

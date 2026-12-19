@@ -2672,3 +2672,184 @@ fn a_stopped_by_name_confirmation_carries_the_kind_change_of_a_listed_series_in_
     let ids: Vec<&str> = out.events[0].events.iter().map(|e| e.id.as_str()).collect();
     assert_eq!(ids, ["a"], "the retired series leaves the cut read: {ids:?}");
 }
+
+// (Append to crates/ews/src/calendar_rules_tests.rs — round 39 tests B1, B2, C.)
+
+/// The retry had no download before it: the listing names neither of the two known series, so
+/// the retry asks both by name, `s` comes back "not there" — the server's own word — and the
+/// next lookup is refused. The failure ends the retry, not the run, and the confirmed removal
+/// rides out on a download of its own: no copies, nothing committed from the trial room — the
+/// cut read's silence would keep a contact the server no longer has (#1270 review round 39).
+#[test]
+fn a_failed_retry_with_no_download_before_it_publishes_the_removal_it_confirmed() {
+    let server = Script::new(&[
+        view(""),
+        whole(&[None, None]),
+        whole(&[None]),
+        refused("GetItem", "ErrorServerOnMaintenance"),
+        refused("FindItem", "ErrorServerOnMaintenance"),
+    ]);
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
+    let mut run = test_run(&client, &server);
+    let request = mailcraft_model::sync::EwsDirectoryRequest {
+        account: 1,
+        from: 0,
+        to: 2_000_000_000,
+        series: vec![mailcraft_model::remote::CalendarAsk {
+            calendar: String::new(),
+            series: vec!["s".to_owned(), "t".to_owned()],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let mut out = mailcraft_model::sync::EwsDirectoryResult::default();
+    let mut room = crate::directory_run::EventsRoom::for_tests(1, 1 << 20);
+    let cut = [crate::directory_run::CutCalendar {
+        folder: calendar_folder(),
+        calendar: String::new(),
+        group: String::new(),
+        from: 0,
+        to: 2_000_000_000,
+        plain: false,
+    }];
+    let Some(Ok(())) = crate::standin::block_on(run.read_calendars_again(&request, &mut out, &mut room, &cut)) else {
+        panic!("the refused retry ends itself, not the run")
+    };
+    assert_eq!(out.events.len(), 1, "the confirmed word rides out on a download of its own: {:?}", out.events);
+    let said = &out.events[0];
+    assert!(said.gone.iter().any(|g| g == "s"), "the probe's word crosses the failure: {:?}", said.gone);
+    assert!(said.events.is_empty(), "nothing was read whole into it: {:?}", said.events);
+    assert!(!said.complete, "and it vouches for nothing else");
+    assert_eq!((said.calendar.as_str(), said.group.as_str()), ("", ""), "it belongs to the cut calendar's row");
+    assert_eq!(room.events, 1, "the trial room stays discarded: {:?}", room.events);
+}
+
+/// The same without a first-pass download as over the failure: `s` is answered "not there" by
+/// its own lookup, the lookup after it meets the 401 that stops the run — and the stop may not
+/// swallow what the server's own row had already said (#1270 review round 39; the half with a
+/// download to carry the word is
+/// `a_stopped_retry_carries_the_removal_its_by_name_probe_had_confirmed`).
+#[test]
+fn a_stopped_retry_with_no_download_before_it_publishes_the_removal_it_confirmed() {
+    let answers = vec![view(""), whole(&[None, None]), whole(&[None])];
+    let server = AfterAnswers401 { answers: Mutex::new(answers.into_iter().collect()) };
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
+    static CANCEL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    let mut run = crate::run::Run {
+        client: &client,
+        exchange: &server,
+        cancel: &CANCEL,
+        wait: Box::leak(Box::new(|_| true)),
+        shape: crate::items::Shape::Full,
+        flag_lacking: false,
+        preview_lacking: false,
+        read_unsaid: false,
+        own: Default::default(),
+        reread_folders: false,
+        needs_change_key: false,
+        recipients_unsaid: false,
+        one_at_a_time: crate::run::ONE_AT_A_TIME,
+        confirm_at_a_time: crate::run::CONFIRM_ONE_AT_A_TIME,
+        sends: 0,
+        send_cap: usize::MAX,
+        route: None,
+        routes: Default::default(),
+        page: crate::run::PAGE,
+        page_said: false,
+        store: crate::folder::Store::Primary,
+        on_screen: &crate::run::no_folder,
+    };
+    let request = mailcraft_model::sync::EwsDirectoryRequest {
+        account: 1,
+        from: 0,
+        to: 2_000_000_000,
+        series: vec![mailcraft_model::remote::CalendarAsk {
+            calendar: String::new(),
+            series: vec!["s".to_owned(), "t".to_owned()],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let mut out = mailcraft_model::sync::EwsDirectoryResult::default();
+    let mut room = crate::directory_run::EventsRoom::for_tests(1, 1 << 20);
+    let cut = [crate::directory_run::CutCalendar {
+        folder: calendar_folder(),
+        calendar: String::new(),
+        group: String::new(),
+        from: 0,
+        to: 2_000_000_000,
+        plain: false,
+    }];
+    let stopped = crate::standin::block_on(run.read_calendars_again(&request, &mut out, &mut room, &cut));
+    assert!(matches!(stopped, Some(Err(crate::run::Asked::Stop(crate::run::Stop::Auth)))), "the 401 stops the run");
+    assert_eq!(out.events.len(), 1, "the confirmed word rides out on a download of its own: {:?}", out.events);
+    let said = &out.events[0];
+    assert!(said.gone.iter().any(|g| g == "s"), "the probe's word crosses the stop: {:?}", said.gone);
+    assert!(said.events.is_empty(), "nothing was read whole into it: {:?}", said.events);
+    assert!(!said.complete, "and it vouches for nothing else");
+    assert_eq!(room.events, 1, "no held copy, nothing to refund: {:?}", room.events);
+}
+
+/// The listing repeated `s` on a second page, and the batches answered the two occurrences
+/// differently: the first read the master whole and kept it, the later one found the same id as
+/// a single that moved out of the stretch — the newer word retires the series. The view names
+/// neither repeat and the read finishes whole. The kept master may not vouch over its own newer
+/// retirement: the download carries the removal, not the obsolete body — the stopped path
+/// already carried that word, and a whole read was the one path that lost it to a retained copy
+/// (#1270 review round 39; the mirrored order, retirement first and the master answer after,
+/// stands in `a_stopped_retry_keeps_the_standing_word_a_later_batch_answer_gave_after_a_retirement`).
+#[test]
+fn a_whole_read_retires_the_master_a_later_batch_answer_moved_outside() {
+    use mailcraft_model::remote::RemoteEvent;
+    let master_row = |id: &str| {
+        format!(
+            r#"<t:CalendarItem><t:ItemId Id="{id}" ChangeKey="k"/><t:Subject>{id}</t:Subject><t:Start>2026-10-14T09:00:00Z</t:Start><t:End>2026-10-14T10:00:00Z</t:End><t:CalendarItemType>RecurringMaster</t:CalendarItemType></t:CalendarItem>"#
+        )
+    };
+    let moved = r#"<t:CalendarItem><t:ItemId Id="s" ChangeKey="k"/><t:Subject>s</t:Subject><t:Start>2036-01-02T09:00:00Z</t:Start><t:End>2036-01-02T10:00:00Z</t:End><t:CalendarItemType>Single</t:CalendarItemType></t:CalendarItem>"#;
+    let x_item = r#"<t:CalendarItem><t:ItemId Id="x" ChangeKey="k"/><t:Subject>x</t:Subject><t:Start>2026-10-14T11:00:00Z</t:Start><t:End>2026-10-14T12:00:00Z</t:End><t:CalendarItemType>Single</t:CalendarItemType></t:CalendarItem>"#;
+    // (The first listing page leads with `s` and stands at exactly one read batch; the second
+    // page repeats `s` — the listing shifted under the walk. Batch one answers `s` as the
+    // master it looked like — kept — and the fillers as masters; batch two, holding only the
+    // repeated `s`, answers the moved single: the newest word retires the series. The view
+    // lists `x`, which reads whole: the read ends normally.)
+    let fillers: Vec<String> = (1..=24).map(|i| master_row(&format!("f-{i}"))).collect();
+    let page1 = response(
+        "FindItem",
+        &format!(
+            r#"<m:FindItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:RootFolder IncludesLastItemInRange="false"><t:Items>{}{}</t:Items></m:RootFolder></m:FindItemResponseMessage>"#,
+            master_row("s"),
+            fillers.concat()
+        ),
+    );
+    let page2 = view(&master_row("s"));
+    let mut first_batch: Vec<Option<String>> = vec![Some(master_row("s"))];
+    first_batch.extend(fillers.into_iter().map(Some));
+    let server = Script::new(&[page1, page2, whole(&first_batch), whole(&[Some(moved.to_owned())]), view(x_item), whole(&[Some(x_item.to_owned())])]);
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
+    let mut run = test_run(&client, &server);
+    let request = mailcraft_model::sync::EwsDirectoryRequest {
+        account: 1,
+        from: 0,
+        to: 2_000_000_000,
+        series: vec![mailcraft_model::remote::CalendarAsk { calendar: String::new(), series: vec!["s".to_owned()], ..Default::default() }],
+        ..Default::default()
+    };
+    let held = |id: &str| RemoteEvent { id: id.to_owned(), ..Default::default() };
+    let had = mailcraft_model::remote::EventsDownload { events: vec![held("a"), held("s")], gone: vec![], ..Default::default() };
+    let mut out = mailcraft_model::sync::EwsDirectoryResult { events: vec![had], ..Default::default() };
+    let mut room = crate::directory_run::EventsRoom::for_tests(30, 1 << 20);
+    let cut = [crate::directory_run::CutCalendar {
+        folder: calendar_folder(),
+        calendar: String::new(),
+        group: String::new(),
+        from: 0,
+        to: 2_000_000_000,
+        plain: false,
+    }];
+    let Some(Ok(())) = crate::standin::block_on(run.read_calendars_again(&request, &mut out, &mut room, &cut)) else { panic!("not read") };
+    let ids: Vec<&str> = out.events[0].events.iter().map(|e| e.id.as_str()).collect();
+    assert!(!ids.contains(&"s"), "the retired master doesn't stand over its own newer answer: {ids:?}");
+    assert!(out.events[0].gone.iter().any(|said| said == "s"), "the whole read carries the retirement out: {:?}", out.events[0].gone);
+    assert!(out.events[0].complete, "the read finished whole even so");
+}
