@@ -416,15 +416,8 @@ impl Count {
         }
     }
 
-    /// The number alone, as the pill shows it.
-    fn digits(self) -> String {
-        match self {
-            Count::Nothing => String::new(),
-            Count::Unread(n) | Count::Total(n) => n.to_string(),
-        }
-    }
-
-    #[cfg(test)]
+    /// What the pill shows: an unread count as the number alone, a total in square brackets, so
+    /// that Junk Email's messages, read or not, aren't taken for unread ones (#2932).
     fn text(self) -> String {
         match self {
             Count::Nothing => String::new(),
@@ -1605,7 +1598,7 @@ fn count_pill(ui: &Ui, t: &Tokens, r: Rect, count: Count, selected: bool) -> f32
     }
     let (fill, ink) = if matches!(count, Count::Unread(_)) { (t.accent_soft, t.accent_soft_text) } else { (t.pill_quiet, t.text_dim) };
     let fill = if selected && matches!(count, Count::Unread(_)) { t.surface } else { fill };
-    let galley = ui.painter().layout_no_wrap(count.digits(), bold(NAME_SIZE - 1.0), ink);
+    let galley = ui.painter().layout_no_wrap(count.text(), bold(NAME_SIZE - 1.0), ink);
     let w = (galley.size().x + 12.0).max(20.0);
     let pill = Rect::from_center_size(pos2(r.max.x - COUNT_RIGHT + 4.0 - w / 2.0, r.center().y), vec2(w, 18.0));
     ui.painter().rect_filled(pill, 9.0, fill);
