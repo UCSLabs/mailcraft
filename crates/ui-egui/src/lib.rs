@@ -161,6 +161,8 @@ mod encryption_tests;
 pub mod ews_calendar;
 mod ews_folder_look;
 #[cfg(test)]
+mod ews_frame_tests;
+#[cfg(test)]
 mod ews_info_tests;
 pub mod ews_mail;
 mod ews_push_lane;
@@ -301,6 +303,9 @@ pub mod rule_sync;
 #[cfg(test)]
 mod rule_sync_tests;
 pub mod scheduling;
+mod search_marks;
+#[cfg(test)]
+mod search_marks_tests;
 mod search_pills;
 #[cfg(test)]
 mod search_pills_tests;
@@ -400,6 +405,9 @@ mod theme_choice_tests;
 mod theme_classic_tests;
 #[cfg(test)]
 mod theme_dark_style_tests;
+pub mod touchpad;
+#[cfg(test)]
+mod touchpad_tests;
 pub mod unconfirmed;
 #[cfg(test)]
 mod unified_restore_tests;
@@ -408,9 +416,17 @@ mod update_switches_tests;
 pub mod updates;
 mod view_source;
 #[cfg(test)]
+mod view_source_fit_tests;
+#[cfg(test)]
+mod view_source_route_tests;
+#[cfg(test)]
 mod view_source_tests;
 mod web_gif;
+#[cfg(test)]
+mod week_start_tests;
 pub mod widgets;
+#[cfg(test)]
+mod window_alt_tests;
 pub mod window_geometry;
 pub mod window_places;
 pub mod windows;
@@ -798,9 +814,11 @@ pub struct Services {
     /// and the text Paste in a text's menu takes (`text_menu`). Absent in the browser and the
     /// tests: copying and pasting are then text, and a text's menu has no Paste to offer.
     pub clipboard: Option<Box<dyn RichClipboard>>,
-    /// Desktop, under Wayland: the window layer's clipboard shortcuts are off, so Ctrl+X, Ctrl+C
-    /// and Ctrl+V arrive as key presses and are turned into cut, copy and paste here
-    /// ([`paste_keys`]), in the main window and in the windows of their own alike (#1217).
+    /// Desktop, on Linux and the BSDs: under Wayland the window layer's clipboard shortcuts are
+    /// off, so Ctrl+X, Ctrl+C and Ctrl+V arrive as key presses and are turned into cut, copy and
+    /// paste here ([`paste_keys`]), in the main window and in the windows of their own alike
+    /// (#1217); under X11 they stay on, and Shift+Insert, Ctrl+Insert and Shift+Delete are turned
+    /// into paste, copy and cut the same way (#2320).
     pub clipboard_keys: bool,
     /// Desktop: what Help › Copy Diagnostics puts on the clipboard (`ui.copyDiagnostics`): the
     /// version, the platform and the end of the logs with addresses, names, paths, hosts, links,
@@ -1429,9 +1447,10 @@ fn fresh_options() -> mailcraft_engine::Prefs {
     mailcraft_engine::Prefs { delete_answered_requests: true, ..Default::default() }
 }
 
-/// How long a save runs before the status bar says how far it has got ([`MailApp::saving_text`]).
 /// Most screenshots waiting for their picture at once; one more is refused.
 const MAX_SHOTS: usize = 16;
+
+/// How long a save runs before the status bar says how far it has got ([`MailApp::saving_text`]).
 const SAVING_SHOWN_AFTER_MS: u64 = 700;
 
 /// How long one frame goes on taking in the pieces of a Send/Receive that are waiting
@@ -2081,6 +2100,9 @@ pub struct MailApp {
     /// picked as their conversation) and what the rows drew selected: worked out again only when
     /// one of them changes, not at every frame (#503).
     pub(crate) drawn: Option<(std::sync::Weak<Vec<mailcraft_engine::list::Row>>, Vec<Id>, Vec<Id>, std::sync::Arc<mailcraft_engine::Drawn>)>,
+    /// The rows the number of items listed was last counted from, and that number
+    /// ([`MailApp::listed_in`]): the status bar and the list's header ask at every frame.
+    pub(crate) listed_count: Option<(std::sync::Weak<Vec<mailcraft_engine::list::Row>>, usize)>,
     /// The rows of the message list that fit in it as last drawn: what Page Up and Page Down move
     /// by (#426).
     pub(crate) list_page_rows: usize,
@@ -2280,6 +2302,13 @@ pub struct MailApp {
     /// The runs of Exchange server accounts beside the run in flight ([`ews_push_lane`]), and when
     /// the accounts were last looked at for what waits to go and the runs for what was done meanwhile.
     ews_extra: Vec<ews_push_lane::ExtraRun>,
+    /// How long a frame takes in Exchange pieces ([`ews_mail::EwsFrame`]), and whether the last
+    /// frame left some waiting, so that the window looks again at once.
+    ews_frame_budget: std::time::Duration,
+    ews_more: bool,
+    /// The frames that took pieces in: it says whether the first Exchange run or those beside it
+    /// go first.
+    ews_turn: usize,
     ews_push_checked: f64,
     ews_extra_checked: f64,
     /// A piece of the run in flight said the server refused the sign-in.
@@ -2348,6 +2377,16 @@ pub struct MailApp {
     /// The host hid the main window (put away in the tray, say): it is out of sight as a
     /// minimised one is ([`out_of_sight::window_out_of_sight`]).
     pub window_hidden: bool,
+    /// The host has the main window hidden in the tray, as it was when this frame began, and
+    /// until it is back with the keyboard: on Windows and X11 the system reports such a window
+    /// neither minimized nor covered, yet a pass of it may run outside the toolkit's event loop,
+    /// where no window of the system can be made, so those wait ([`windows`], #2767). Apart from
+    /// [`MailApp::window_hidden`], which would also start letting go of memory
+    /// ([`out_of_sight`]).
+    pub in_tray: bool,
+    /// A window the owner opened (not one an agent opened) is waiting for the main window to come
+    /// back from the tray: the host brings it back and clears this.
+    pub wants_main: bool,
     /// MailCraft's data was removed from this computer ([`data_removal`]): nothing is written
     /// or remembered from here on, and the window goes when its report is read.
     pub data_removed: bool,
@@ -2382,6 +2421,9 @@ pub struct MailApp {
     /// being handled: a password's eye doesn't answer it (#438), and what it selects in a message
     /// isn't put in the primary selection (`reading::select::settle`, `compose::editor`).
     driven: bool,
+    /// The command waiting for its message to download was asked while [`Self::driven`]: it runs
+    /// driven too, so what it opens is the control channel's ([`graph_fetch`], #2767).
+    fetch_driven: bool,
     /// The account whose Inbox pass is under way.
     inbox_run: Option<Id>,
     /// The Inbox checked by itself every minute, between rounds (#276, [`inbox_pass`]).
@@ -2577,6 +2619,7 @@ impl MailApp {
             reveal_selection: false,
             reveal_centered: false,
             drawn: None,
+            listed_count: None,
             list_page_rows: 10,
             passwords: Default::default(),
             outgoing_passwords: Default::default(),
@@ -2653,6 +2696,9 @@ impl MailApp {
             sync_totals: Default::default(),
             sync_run: None,
             ews_extra: Vec::new(),
+            ews_frame_budget: SYNC_FRAME_BUDGET,
+            ews_more: false,
+            ews_turn: 0,
             ews_push_checked: 0.0,
             ews_extra_checked: 0.0,
             sync_refused: false,
@@ -2685,6 +2731,8 @@ impl MailApp {
             shown_zone: None,
             quit_requested: false,
             window_hidden: false,
+            in_tray: false,
+            wants_main: false,
             data_removed: false,
             autosave: true,
             offer_setup: false,
@@ -2696,6 +2744,7 @@ impl MailApp {
             overlay_scroll_bars: cfg!(target_os = "macos"),
             headless_shots: false,
             driven: false,
+            fetch_driven: false,
             inbox_run: None,
             inbox_check: Default::default(),
             folder_look: Default::default(),
@@ -5184,6 +5233,13 @@ impl MailApp {
         mailcraft_engine::sync_driver::waiting_to_go(&self.session, account)
     }
 
+    /// [`MailApp::waiting_to_go`] for the looks made every second and a half: no walk over every
+    /// message while the mailbox is as it was at the last count
+    /// ([`mailcraft_engine::sync_driver::waiting_to_go_looked`]).
+    pub(crate) fn waiting_looked(&self, account: Id) -> usize {
+        mailcraft_engine::sync_driver::waiting_to_go_looked(&self.session, account)
+    }
+
     /// A run of `account` is over: what still waits to go to its server, and when that was seen.
     /// What a server refused, or what waits on the owner, then doesn't start a run every few
     /// seconds ([`MailApp::auto_sync`]), whichever way the account is kept in step.
@@ -5333,7 +5389,7 @@ impl MailApp {
             && self.syncing()
             && let Some((whose, Some(baseline), false, quiet)) = self.sync_run
             && self.session.driver.round.run_look_due(true, now_ms())
-            && self.waiting_to_go(whose) > baseline
+            && self.waiting_looked(whose) > baseline
             // (The folder on screen read by itself is called off quietly: no word in the status
             // line, and no run of the account started after it; the change goes up as any does,
             // and the folder is read after, #2367 review.)
@@ -5395,7 +5451,7 @@ impl MailApp {
         // last time is left for a few minutes unless there is more of it.
         if self.session.driver.round.push_look_due(self.session.driver.auto_sync(), now) {
             let waiting: Vec<Waiting> =
-                self.server_accounts().into_iter().map(|account| Waiting { account, count: self.waiting_to_go(account) }).collect();
+                self.server_accounts().into_iter().map(|account| Waiting { account, count: self.waiting_looked(account) }).collect();
             let due: Vec<Id> = self.session.driver.round.pushes_due(&waiting, now).into_iter().filter(|a| self.can_sync_quietly(*a)).collect();
             if let Some(round) = self.session.driver.round.queue_pushes(&due) {
                 self.session.sync_progress.begin(&round);
@@ -6209,15 +6265,24 @@ impl MailApp {
         // run with thousands of folders hands over a piece or more for each.
         let started = mailcraft_time::Stopwatch::start();
         let mut first = true;
+        // (One quota for the first Exchange run and those beside it together: each piece taken in
+        // has the lists made again.)
+        let mut ews_frame = ews_mail::EwsFrame::new(self.ews_frame_budget);
+        // (The first run has its turn at going first as each of those beside it has.)
+        self.ews_turn = self.ews_turn.wrapping_add(1);
+        if matches!(self.sync_rx, Some(MailRun::Ews { .. })) && self.ews_turn.is_multiple_of(self.ews_extra.len().saturating_add(1)) {
+            self.poll_ews(&mut ews_frame);
+            return self.poll_ews_extras(&mut ews_frame);
+        }
         while std::mem::take(&mut first) || started.so_far() < SYNC_FRAME_BUDGET {
             // (The runs beside the first have their own pieces: [`ews_push_lane`].)
-            self.poll_ews_extras();
+            self.poll_ews_extras(&mut ews_frame);
             // (A JMAP account's run has pieces of its own: [`jmap_mail`].)
             if matches!(self.sync_rx, Some(MailRun::Jmap { .. })) {
                 return self.poll_jmap();
             }
             if matches!(self.sync_rx, Some(MailRun::Ews { .. })) {
-                return self.poll_ews();
+                return self.poll_ews(&mut ews_frame);
             }
             let Some(MailRun::Imap { account: whose, opening, rx }) = &self.sync_rx else { return };
             // Another mailbox took the place of the one the run was for: its accounts are other
@@ -6239,6 +6304,7 @@ impl MailApp {
                     log::warn!("send/receive: the run stopped without an answer (its thread ended early)");
                     self.logged_problems.end_run(*whose, "mail");
                     self.session.end_run_unfinished(*whose);
+                    self.session.sync_progress.end(*whose, true);
                     (self.sync_rx, self.sync_password) = (None, None);
                     self.sync_totals = Default::default();
                     self.session.sync_status = tl!("Send/Receive stopped unexpectedly").to_string();
@@ -6604,12 +6670,12 @@ impl MailApp {
             theme::install_fonts_preferring(ctx, japanese);
             // Mod with -, = and 0 would also scale the whole window; interface size is in Options.
             ctx.options_mut(|o| o.zoom_with_keyboard = false);
-            // egui closes the window on Mod+Q by itself; here that is Mark as Read. A Mac quits
-            // from its app menu (craft-quit).
+            // On macOS Command+Q goes through the native Quit menu item. On other desktop
+            // platforms Ctrl+Q marks mail as read (#2720).
             ctx.options_mut(|o| o.quit_shortcuts.clear());
             // A wheel notch arrives as one line, which egui makes 40 points on the desktop: not
             // two lines of text, half a message row (#1513). Three lines, as other programs
-            // scroll. Touchpads send points and are unchanged; the browser keeps egui's own.
+            // scroll. A touchpad's points are multiplied on Linux and the BSDs by `touchpad`; the browser keeps egui's own.
             // lean: fixed step; read the desktop's wheel setting (lines per notch) if asked for.
             if !cfg!(target_arch = "wasm32") {
                 ctx.options_mut(|o| o.input_options.line_scroll_speed = 56.0);
@@ -6698,6 +6764,10 @@ impl MailApp {
         self.poll_resolving();
         self.poll_address_book(ctx);
         self.poll_sync();
+        // Exchange pieces left waiting for the next frame's time: no wake-up would come for them.
+        if std::mem::take(&mut self.ews_more) {
+            ctx.request_repaint();
+        }
         // (Before any other run can start: a shared mailbox being added goes first.)
         // Once MailCraft's data is removed nothing starts by itself any more: no Send/Receive,
         // no calendar run, no check for a new version (#177).
