@@ -243,6 +243,9 @@ fn the_contact_forms_delete_asks_first() {
 fn clicks_and_keys_work_the_list() {
     use egui::{Key, PointerButton};
     let mut w = testing::window("view.people");
+    // (The reminders due in the sample would lie over the first rows.)
+    w.state_mut().execute("ui.dismissReminder", serde_json::json!({"all": true})).unwrap();
+    w.run_steps(2);
     let ids = people::sorted(&w.state().session, "");
     let at = |w: &egui_kittest::Harness<'_, MailApp>, id: Id| w.state().hit.rect("contact", id).unwrap().center();
     let selected = |w: &egui_kittest::Harness<'_, MailApp>| w.state().session.sel.contact;

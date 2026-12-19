@@ -25,6 +25,11 @@
 //! so that removing all data finds it. A first sign-in is the binding's (open
 //! [`Platform::open_sign_in_page`], exchange the code) and is handed in with
 //! [`SendReceive::adopt_tokens`].
+//!
+//! Mail whose rules waited (for time to read it) may have them run as a run's answers are taken
+//! in: the messages a rule then marked for an alert are reported once by
+//! [`SendReceive::take_alerted`], for the binding to tell the owner of, as the desktop's window
+//! does with the same answers (#2145).
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -91,6 +96,10 @@ pub struct SendReceive {
     runner: Runner,
     /// Names of the credential-store entries written, not yet reported.
     written: Vec<String>,
+    /// Messages a rule that waited for them marked for an alert as answers were taken in (the
+    /// answers' `alerts`), not yet reported ([`Self::take_alerted`]); at most
+    /// [`mailcraft_engine::arrivals::MOST`].
+    alerted: Vec<Id>,
     /// Only accounts kept in step through Graph, not shared, are started (a front end that can't
     /// run the others). Off by default: every account with a server is a candidate.
     graph_only: bool,
@@ -109,6 +118,7 @@ impl Default for SendReceive {
             opening: None,
             runner: real_runner(),
             written: Vec::new(),
+            alerted: Vec::new(),
             graph_only: false,
             held: HashSet::new(),
         }
@@ -301,6 +311,8 @@ impl SendReceive {
         let opening = session.openings();
         if self.opening != Some(opening) {
             self.forget();
+            // (Messages of the mailbox before are nobody's here.)
+            self.alerted.clear();
             self.opening = Some(opening);
         }
     }
@@ -315,6 +327,13 @@ impl SendReceive {
     /// note (see the module's contract). At most 1,000 are held.
     pub fn take_written_keys(&mut self) -> Vec<String> {
         std::mem::take(&mut self.written)
+    }
+
+    /// The messages a rule that waited for them marked for an alert as the answers of runs were
+    /// taken in since the last call (mail here whole whose rules waited for time to read it), for
+    /// the binding to tell the owner of (#2145). At most 1,000 are held.
+    pub fn take_alerted(&mut self) -> Vec<Id> {
+        std::mem::take(&mut self.alerted)
     }
 
     /// Take in the tokens of a sign-in the binding made: refused when they are somebody else's
@@ -617,12 +636,15 @@ impl SendReceive {
                         session.driver.fetch.wake();
                     }
                     match mailcraft_engine::cmd::graph_mail::apply_graph_mail(session, piece) {
-                        Ok(said) => running.errors.extend(
-                            said["errors"]
-                                .as_array()
-                                .map(|all| all.iter().filter_map(|v| v.as_str()).map(str::to_string).collect::<Vec<_>>())
-                                .unwrap_or_default(),
-                        ),
+                        Ok(said) => {
+                            note_alerted(&mut self.alerted, mailcraft_engine::arrivals::alerts_in(&said));
+                            running.errors.extend(
+                                said["errors"]
+                                    .as_array()
+                                    .map(|all| all.iter().filter_map(|v| v.as_str()).map(str::to_string).collect::<Vec<_>>())
+                                    .unwrap_or_default(),
+                            );
+                        }
                         Err(e) => {
                             running.errors.push(e.to_string());
                             session.driver.sending.doubted();
@@ -722,8 +744,9 @@ impl SendReceive {
         }
         if !result.sent.is_empty() {
             let sent = mailcraft_model::sync::SyncResult { account, sent: result.sent.clone(), filed: result.sent.clone(), ..Default::default() };
-            if let Err(e) = mailcraft_engine::cmd::account::apply_sync(session, sent) {
-                errors.push(e.to_string());
+            match mailcraft_engine::cmd::account::apply_sync(session, sent) {
+                Ok(said) => note_alerted(&mut self.alerted, mailcraft_engine::arrivals::alerts_in(&said)),
+                Err(e) => errors.push(e.to_string()),
             }
         }
         session.sync_progress.end(account, false);
@@ -739,12 +762,15 @@ impl SendReceive {
         }
         if let Some(mail) = result.mail.take() {
             match mailcraft_engine::cmd::graph_mail::apply_graph_mail(session, mail) {
-                Ok(taken) => errors.extend(
-                    taken["errors"]
-                        .as_array()
-                        .map(|all| all.iter().filter_map(|v| v.as_str()).map(str::to_string).collect::<Vec<_>>())
-                        .unwrap_or_default(),
-                ),
+                Ok(taken) => {
+                    note_alerted(&mut self.alerted, mailcraft_engine::arrivals::alerts_in(&taken));
+                    errors.extend(
+                        taken["errors"]
+                            .as_array()
+                            .map(|all| all.iter().filter_map(|v| v.as_str()).map(str::to_string).collect::<Vec<_>>())
+                            .unwrap_or_default(),
+                    );
+                }
                 Err(e) => errors.push(e.to_string()),
             }
         }
@@ -804,4 +830,12 @@ fn real_runner() -> Runner {
         errors: vec!["this build can't connect to Microsoft".into()],
         ..Default::default()
     })
+}
+
+/// Note the messages an answer taken in names in its `alerts` (`named`: a rule that waited for them
+/// marked them for an alert, [`SendReceive::take_alerted`]), up to
+/// [`mailcraft_engine::arrivals::MOST`].
+fn note_alerted(alerted: &mut Vec<Id>, named: Vec<Id>) {
+    let room = mailcraft_engine::arrivals::MOST.saturating_sub(alerted.len());
+    alerted.extend(named.into_iter().take(room));
 }

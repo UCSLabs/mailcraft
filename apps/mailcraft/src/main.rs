@@ -1986,6 +1986,8 @@ fn main() -> eframe::Result {
             if let Some(browser) = BROWSER.get() {
                 browser.set_window(&cc.egui_ctx);
             }
+            // A touchpad's two-finger scroll goes about as far as other programs' on Linux and the BSDs (#2763).
+            mailcraft_ui_egui::touchpad::install(&cc.egui_ctx);
             // Before the first frame, so a dark desktop's window doesn't come up light.
             #[cfg(any(target_os = "linux", target_os = "freebsd", target_os = "openbsd", target_os = "netbsd", target_os = "dragonfly"))]
             let _ = DESKTOP_THEME.set(desktop_theme::follow(&cc.egui_ctx));

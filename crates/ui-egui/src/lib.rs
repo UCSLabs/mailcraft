@@ -304,6 +304,9 @@ pub mod rule_sync;
 #[cfg(test)]
 mod rule_sync_tests;
 pub mod scheduling;
+mod search_marks;
+#[cfg(test)]
+mod search_marks_tests;
 mod search_pills;
 #[cfg(test)]
 mod search_pills_tests;
@@ -403,6 +406,9 @@ mod theme_choice_tests;
 mod theme_classic_tests;
 #[cfg(test)]
 mod theme_dark_style_tests;
+pub mod touchpad;
+#[cfg(test)]
+mod touchpad_tests;
 pub mod unconfirmed;
 #[cfg(test)]
 mod unified_restore_tests;
@@ -6701,7 +6707,7 @@ impl MailApp {
             ctx.options_mut(|o| o.quit_shortcuts.clear());
             // A wheel notch arrives as one line, which egui makes 40 points on the desktop: not
             // two lines of text, half a message row (#1513). Three lines, as other programs
-            // scroll. Touchpads send points and are unchanged; the browser keeps egui's own.
+            // scroll. A touchpad's points are multiplied on Linux and the BSDs by `touchpad`; the browser keeps egui's own.
             // lean: fixed step; read the desktop's wheel setting (lines per notch) if asked for.
             if !cfg!(target_arch = "wasm32") {
                 ctx.options_mut(|o| o.input_options.line_scroll_speed = 56.0);
