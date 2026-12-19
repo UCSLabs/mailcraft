@@ -371,7 +371,7 @@ pub(crate) fn request(url: &Url, request: &Request<'_>) -> Result<Reply, NetErro
 }
 
 /// [`request`] over a connection whose TLS settings are `tls` (`None`: the usual ones).
-pub(crate) fn request_with(url: &Url, request: &Request<'_>, tls: Option<std::sync::Arc<rustls::ClientConfig>>) -> Result<Reply, NetError> {
+pub(crate) fn request_with(url: &Url, request: &Request<'_>, tls: Option<transport::Tls>) -> Result<Reply, NetError> {
     check_method(request.method)?;
     let mut stream = connect_with(url, request.patience, tls)?;
     exchange(&mut stream, url, request, false).map(|(reply, _)| reply)
@@ -392,11 +392,7 @@ pub(crate) fn connect(url: &Url, patience: Duration) -> Result<transport::Stream
 }
 
 /// [`connect`] with TLS settings of the caller's (`None`: the usual ones).
-pub(crate) fn connect_with(
-    url: &Url,
-    patience: Duration,
-    tls: Option<std::sync::Arc<rustls::ClientConfig>>,
-) -> Result<transport::Stream<'static>, NetError> {
+pub(crate) fn connect_with(url: &Url, patience: Duration, tls: Option<transport::Tls>) -> Result<transport::Stream<'static>, NetError> {
     let server = Server { host: url.host.clone(), port: url.port, security: if url.secure { Security::Tls } else { Security::None } };
     let (stream, _) =
         transport::open_with(&server, Service::Http, &transport::Patience { connect: patience, io: patience, ..Default::default() }, tls)?;

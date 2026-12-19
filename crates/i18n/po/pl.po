@@ -21931,6 +21931,11 @@ msgid "The server answered, but not as an Exchange server does. Check its addres
 msgstr "Serwer odpowiedział, ale nie tak, jak robi to serwer Exchange. Sprawdź jego adres w Ustawieniach serwera."
 
 #. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+msgid "The server at {host} offers only older encryption (CBC suites). MailCraft doesn't use it unless you agree: it is weaker than what current servers offer."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "The server can't keep this change: {why}. Untick the box to take the rule off the server and run it on this computer, while MailCraft is open."
@@ -24816,6 +24821,16 @@ msgstr "Użyj własnego dostawcy tożsamości"
 msgid "Use my own working hours"
 msgstr "Użyj moich własnych godzin pracy"
 
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+msgid "Use older encryption for this account"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+msgid "Use older encryption for this server?"
+msgstr ""
+
 #. name
 #: crates/ui-egui/src/motion.rs crates/ui-egui/src/theme.rs
 #, fuzzy
@@ -26043,6 +26058,11 @@ msgstr "Twój własny klucz usuwasz tylko Ty, w oknie"
 #, fuzzy
 msgid "Your own name."
 msgstr "Twoje własne imię i nazwisko."
+
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+msgid "Your sign-in and mail are still encrypted, and the server's certificate is still checked. Agree only if your administrator can't turn the newer encryption on."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
@@ -27405,7 +27425,7 @@ msgid "its card has a photo, or something else that can't be moved to another ki
 msgstr "jego wizytówka zawiera zdjęcie lub coś innego, czego nie można przenieść na serwer innego rodzaju i co zostałoby utracone"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net/src/transport.rs crates/net/src/transport_system_tls.rs
 #, fuzzy
 msgid "its name isn't one a certificate can be checked against"
 msgstr "jego nazwa nie jest taką, z którą można sprawdzić certyfikat"
@@ -28813,7 +28833,7 @@ msgid "the command was refused"
 msgstr "polecenie zostało odrzucone"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net/src/transport.rs crates/net/src/transport_system_tls.rs
 #, fuzzy
 msgid "the connection couldn't be set up"
 msgstr "nie udało się nawiązać połączenia"
@@ -29809,7 +29829,7 @@ msgid "the server sent {n} bytes in one piece, more than MailCraft accepts"
 msgstr "serwer wysłał {n} bajtów w jednym kawałku, więcej, niż akceptuje MailCraft"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net/src/transport.rs crates/net/src/transport_system_tls.rs
 #, fuzzy
 msgid "the server took too long"
 msgstr "serwer odpowiadał zbyt długo"
@@ -31044,6 +31064,11 @@ msgstr "{host} to serwer, który baza dostawców internetu Mozilli podaje dla do
 #, fuzzy
 msgid "{host} is what {domain} publishes for mail programs (its autoconfig document)."
 msgstr "{host} to serwer, który domena {domain} publikuje dla programów pocztowych (jej dokument autoconfig)."
+
+#. why a mail server couldn't be used
+#: crates/net/src/lib.rs
+msgid "{host} offers only older encryption (CBC suites) that MailCraft doesn't use unless you agree to it"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs

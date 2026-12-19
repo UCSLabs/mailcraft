@@ -129,6 +129,8 @@ impl HttpExchange for Wire {
             body: request.body(),
             max_response: request.max_response_bytes(),
             trusted: &self.trusted,
+            // (A calendar or contacts server's owner is never asked about older encryption.)
+            older_encryption: https::OlderEncryption::Never,
         };
         match https::send(&sent) {
             Ok(answer) => Ok(response_of(answer)),

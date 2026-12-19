@@ -21861,6 +21861,11 @@ msgid "The server answered, but not as an Exchange server does. Check its addres
 msgstr "サーバーから応答がありましたが、Exchange サーバーの応答ではありません。サーバー設定でアドレスを確認してください。"
 
 #. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+msgid "The server at {host} offers only older encryption (CBC suites). MailCraft doesn't use it unless you agree: it is weaker than what current servers offer."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "The server can't keep this change: {why}. Untick the box to take the rule off the server and run it on this computer, while MailCraft is open."
@@ -24701,6 +24706,16 @@ msgstr "独自の ID プロバイダーを使用"
 msgid "Use my own working hours"
 msgstr "自分の稼働時間を使用"
 
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+msgid "Use older encryption for this account"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+msgid "Use older encryption for this server?"
+msgstr ""
+
 #. name
 #: crates/ui-egui/src/motion.rs crates/ui-egui/src/theme.rs
 #, fuzzy
@@ -25922,6 +25937,11 @@ msgstr "自分の鍵は、ウィンドウ内で自分で操作した場合にの
 #, fuzzy
 msgid "Your own name."
 msgstr "自分の名前です。"
+
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+msgid "Your sign-in and mail are still encrypted, and the server's certificate is still checked. Agree only if your administrator can't turn the newer encryption on."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
@@ -27275,7 +27295,7 @@ msgid "its card has a photo, or something else that can't be moved to another ki
 msgstr "このカードには写真など、別の種類のサーバーに移動できず失われてしまう情報が含まれています"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net/src/transport.rs crates/net/src/transport_system_tls.rs
 #, fuzzy
 msgid "its name isn't one a certificate can be checked against"
 msgstr "その名前は、証明書で照合できる名前ではありません"
@@ -28683,7 +28703,7 @@ msgid "the command was refused"
 msgstr "コマンドが拒否されました"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net/src/transport.rs crates/net/src/transport_system_tls.rs
 #, fuzzy
 msgid "the connection couldn't be set up"
 msgstr "接続を確立できませんでした"
@@ -29679,7 +29699,7 @@ msgid "the server sent {n} bytes in one piece, more than MailCraft accepts"
 msgstr "サーバーが{n} バイトを 1 つのまとまりで送ってきました。MailCraft が受け付ける量を超えています"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net/src/transport.rs crates/net/src/transport_system_tls.rs
 #, fuzzy
 msgid "the server took too long"
 msgstr "サーバーの処理に時間がかかりすぎました"
@@ -30908,6 +30928,11 @@ msgstr "{host}は、Mozilla の ISP データベースに{domain}のものとし
 #, fuzzy
 msgid "{host} is what {domain} publishes for mail programs (its autoconfig document)."
 msgstr "{host}は、{domain}がメール プログラム向けに公開しているものです (autoconfig ドキュメント)。"
+
+#. why a mail server couldn't be used
+#: crates/net/src/lib.rs
+msgid "{host} offers only older encryption (CBC suites) that MailCraft doesn't use unless you agree to it"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs

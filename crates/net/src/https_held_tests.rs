@@ -118,14 +118,22 @@ fn serve(mut stream: TcpStream, number: usize, log: &Mutex<Vec<(usize, u16)>>, c
 
 fn ask(connection: &mut Connection, url: &str, authorization: Option<&str>) -> Result<Response, NetError> {
     let fields: Vec<(&str, &str)> = authorization.map(|a| ("Authorization", a)).into_iter().collect();
-    connection.send(&Request { method: "POST", url, fields: &fields, body: b"", max_response: 4096, trusted: "" })
+    connection.send(&Request {
+        method: "POST",
+        url,
+        fields: &fields,
+        body: b"",
+        max_response: 4096,
+        trusted: "",
+        older_encryption: OlderEncryption::Never,
+    })
 }
 
 #[test]
 fn the_three_legs_and_the_request_after_them_go_over_one_connection() {
     let server = Ntlm::start(false);
     let url = server.url();
-    let mut connection = Connection::open(&url, "").unwrap();
+    let mut connection = Connection::open(&url, "", OlderEncryption::Never).unwrap();
     let first = ask(&mut connection, &url, Some("NTLM T1")).unwrap();
     assert_eq!((first.status, first.challenges), (401, vec!["NTLM CHALLENGE".to_string()]));
     let signed_in = ask(&mut connection, &url, Some("NTLM T3")).unwrap();
@@ -142,10 +150,10 @@ fn the_three_legs_and_the_request_after_them_go_over_one_connection() {
 fn a_new_connection_in_the_middle_of_the_handshake_is_not_signed_in() {
     let server = Ntlm::start(false);
     let url = server.url();
-    let mut one = Connection::open(&url, "").unwrap();
+    let mut one = Connection::open(&url, "", OlderEncryption::Never).unwrap();
     assert_eq!(ask(&mut one, &url, Some("NTLM T1")).unwrap().status, 401);
     // The third leg on another connection is refused ...
-    let mut other = Connection::open(&url, "").unwrap();
+    let mut other = Connection::open(&url, "", OlderEncryption::Never).unwrap();
     assert_eq!(ask(&mut other, &url, Some("NTLM T3")).unwrap().status, 401);
     assert_eq!(server.connections(), 2);
     // ... and on the connection that was challenged it works.
@@ -156,7 +164,7 @@ fn a_new_connection_in_the_middle_of_the_handshake_is_not_signed_in() {
 fn a_connection_the_server_closes_says_so_and_is_not_used_again() {
     let server = Ntlm::start(true);
     let url = server.url();
-    let mut connection = Connection::open(&url, "").unwrap();
+    let mut connection = Connection::open(&url, "", OlderEncryption::Never).unwrap();
     assert_eq!(ask(&mut connection, &url, Some("NTLM T1")).unwrap().status, 401);
     assert_eq!(ask(&mut connection, &url, Some("NTLM T3")).unwrap().status, 200);
     assert!(!connection.is_open());
@@ -177,7 +185,7 @@ fn a_server_that_hangs_up_between_requests_fails_the_next_one_as_closed() {
         }
     });
     let url = format!("http://127.0.0.1:{port}/");
-    let mut connection = Connection::open(&url, "").unwrap();
+    let mut connection = Connection::open(&url, "", OlderEncryption::Never).unwrap();
     assert_eq!(ask(&mut connection, &url, None).unwrap().body, b"hi");
     std::thread::sleep(Duration::from_millis(100));
     let error = ask(&mut connection, &url, None).unwrap_err();
@@ -188,7 +196,7 @@ fn a_server_that_hangs_up_between_requests_fails_the_next_one_as_closed() {
 #[test]
 fn a_held_connection_carries_requests_to_its_own_server_alone() {
     let server = Ntlm::start(false);
-    let mut connection = Connection::open(&server.url(), "").unwrap();
+    let mut connection = Connection::open(&server.url(), "", OlderEncryption::Never).unwrap();
     let elsewhere = ask(&mut connection, "http://127.0.0.1:1/EWS/Exchange.asmx", Some("NTLM T1"));
     assert!(matches!(elsewhere, Err(NetError::Config(_))), "{elsewhere:?}");
     let other_host = ask(&mut connection, "https://mail.example.org/EWS/Exchange.asmx", Some("NTLM T1"));
@@ -199,14 +207,14 @@ fn a_held_connection_carries_requests_to_its_own_server_alone() {
 
 #[test]
 fn only_this_machine_is_spoken_to_unencrypted_and_a_bad_fingerprint_is_refused() {
-    assert!(matches!(Connection::open("http://mail.example.org/EWS/Exchange.asmx", ""), Err(NetError::Config(_))));
-    assert!(matches!(Connection::open("https://mail.example.org/", "not a fingerprint"), Err(NetError::Config(_))));
+    assert!(matches!(Connection::open("http://mail.example.org/EWS/Exchange.asmx", "", OlderEncryption::Never), Err(NetError::Config(_))));
+    assert!(matches!(Connection::open("https://mail.example.org/", "not a fingerprint", OlderEncryption::Never), Err(NetError::Config(_))));
 }
 
 #[test]
 fn a_plain_connection_has_no_certificate_to_bind_to_and_shows_nothing() {
     let server = Ntlm::start(false);
-    let connection = Connection::open(&server.url(), "").unwrap();
+    let connection = Connection::open(&server.url(), "", OlderEncryption::Never).unwrap();
     assert_eq!(connection.end_point_hash(), None);
     let shown = format!("{connection:?}");
     assert!(!shown.contains("127.0.0.1") && shown.contains("open"));
@@ -239,8 +247,8 @@ fn a_tls_connection_is_held_trusted_by_fingerprint_and_names_its_certificates_ha
     });
     let url = format!("https://localhost:{port}/EWS/Exchange.asmx");
     // Untrusted and unnamed: refused before a byte goes, as for `send`.
-    assert!(matches!(Connection::open(&url, ""), Err(NetError::Certificate(_))));
-    let mut connection = Connection::open(&url, &cert::fingerprint(&der)).unwrap();
+    assert!(matches!(Connection::open(&url, "", OlderEncryption::Never), Err(NetError::Certificate(_))));
+    let mut connection = Connection::open(&url, &cert::fingerprint(&der), OlderEncryption::Never).unwrap();
     assert_eq!(ask(&mut connection, &url, Some("NTLM T1")).unwrap().body, b"ok");
     assert_eq!(ask(&mut connection, &url, None).unwrap().body, b"ok");
     // The binding is the hash of the certificate the server showed (SHA-256 for this signature).
@@ -269,7 +277,7 @@ fn a_challenge_header_of_any_realistic_length_arrives_whole() {
             }
         });
         let url = format!("http://127.0.0.1:{port}/");
-        let mut connection = Connection::open(&url, "").unwrap();
+        let mut connection = Connection::open(&url, "", OlderEncryption::Never).unwrap();
         let answer = ask(&mut connection, &url, Some("NTLM T1")).unwrap();
         assert_eq!(answer.challenges, vec!["Negotiate".to_string(), header]);
     }

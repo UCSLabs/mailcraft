@@ -148,6 +148,7 @@ pub fn ews_request(s: &Session, account: Id, change: Option<AutoReplies>) -> Res
         url: server.url.clone(),
         username: server.username.clone(),
         trusted: server.trusted.clone(),
+        older_encryption: server.older_encryption,
         change,
     })
 }

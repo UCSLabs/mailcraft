@@ -406,6 +406,8 @@ fn every_host_an_account_sends_a_secret_to_is_shown_and_fingerprinted() {
         url: _,
         username: _,
         trusted: _,
+        // (How the server is spoken to, not where a password goes; its certificate is still checked.)
+        older_encryption: _,
         hierarchy: _,
         parents: _,
         signature_seen: _,

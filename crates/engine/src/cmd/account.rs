@@ -831,7 +831,9 @@ fn jmap_server(v: &Value, before: Option<&JmapServer>) -> Result<JmapServer, Cmd
 
 /// An Exchange server account's server from `ews` in a command's params, over `before` (what it
 /// has, when it has a server): `url`, the address of its Exchange Web Services, `username` and
-/// `trusted`, the fingerprint of the one certificate trusted besides the system's. What is given,
+/// `trusted`, the fingerprint of the one certificate trusted besides the system's, and
+/// `olderEncryption`, the owner's yes to the older encryption that server offers alone (taken back
+/// when `url` moves to another host and the edit doesn't give it again). What is given,
 /// or what a new server has, must be what the model takes ([`EwsServer::problem`]); nothing is
 /// sent to it. (One a mailbox file brought, and that is kept, is refused when a run is asked for,
 /// so that the account can still be put right.)
@@ -853,8 +855,15 @@ fn ews_server(v: &Value, before: Option<&EwsServer>) -> Result<EwsServer, CmdErr
                 Some(Value::Bool(cloud)) => server.cloud_archive = *cloud,
                 Some(_) => return Err(bad("`ews.cloudArchive` is true or false")),
             }
+            match settings.get("olderEncryption") {
+                // The owner's yes is for the server it was given for: another one is asked about
+                // again (#1881 review).
+                None => server.older_encryption &= before.is_some_and(|before| same_host(before, &server)),
+                Some(Value::Bool(agreed)) => (server.older_encryption, given) = (*agreed, true),
+                Some(_) => return Err(bad("`ews.olderEncryption` is true or false")),
+            }
         }
-        Some(_) => return Err(bad("`ews` is {\"url\": string, \"username\"?: string, \"trusted\"?: string}")),
+        Some(_) => return Err(bad("`ews` is {\"url\": string, \"username\"?: string, \"trusted\"?: string, \"olderEncryption\"?: bool}")),
     }
     if (given || before.is_none())
         && let Some(why) = server.problem()
@@ -869,6 +878,14 @@ fn ews_server(v: &Value, before: Option<&EwsServer>) -> Result<EwsServer, CmdErr
         return Err(bad(format!("`ews.{word}` {why}")));
     }
     Ok(server)
+}
+
+/// Whether two Exchange servers' addresses name the same host, whatever their paths or case.
+fn same_host(one: &EwsServer, other: &EwsServer) -> bool {
+    match (one.host(), other.host()) {
+        (Some(one), Some(other)) => one.eq_ignore_ascii_case(other),
+        _ => false,
+    }
 }
 
 /// A Zimbra account's server from `zimbra` in a command's params, over `before` (what it has, when
