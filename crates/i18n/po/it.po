@@ -2168,6 +2168,12 @@ msgid "Apply Downloaded To-dos"
 msgstr "Applica le attività scaricate"
 
 #. command label
+#: crates/engine/src/cmd/zimbra_mail.rs
+#, fuzzy
+msgid "Apply Downloaded Zimbra Messages"
+msgstr "Applicare i messaggi Zimbra scaricati"
+
+#. command label
 #: crates/engine/src/cmd/imap_fetch.rs
 #, fuzzy
 msgid "Apply IMAP Fetch"
@@ -2922,7 +2928,7 @@ msgid "Available formats:"
 msgstr "Formati disponibili:"
 
 #. android, command label, interface, ribbon
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PeopleScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingToolbar.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Shell.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/engine/src/cmd/view.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PeopleScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingToolbar.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Shell.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/engine/src/cmd/view.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/account_setup/zimbra.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Back"
 msgstr "Indietro"
@@ -2990,6 +2996,12 @@ msgstr "Attenzione a questo messaggio."
 #, fuzzy
 msgid "Before anything changes, a copy of your whole mailbox is saved next to it, with today's date in its name."
 msgstr "Prima di qualsiasi modifica, accanto alla cassetta postale ne viene salvata una copia completa con la data di oggi nel nome."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Beside its name and on its mail"
+msgstr "Accanto al nome e sui suoi messaggi"
 
 #. interface
 #: crates/ui-egui/src/credits.rs
@@ -4331,6 +4343,12 @@ msgstr "Hai chiuso la pagina? Questo riapre da capo la pagina di accesso del pro
 msgid "Closes this window. Nothing is kept."
 msgstr "Chiude questa finestra. Non viene conservato nulla."
 
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "Code from your authenticator app for {account}"
+msgstr "Codice dell'app di autenticazione per {account}"
+
 #. command label, interface
 #: crates/engine/src/cmd/view.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -4446,7 +4464,7 @@ msgid "Confirm servers"
 msgstr "Conferma server"
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/calendar_view.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/account_setup/zimbra.rs crates/ui-egui/src/calendar_view.rs
 #, fuzzy
 msgid "Connect"
 msgstr "Connetti"
@@ -8617,6 +8635,12 @@ msgstr "Se si dispone di un proprio account di amministratore, la prima opzione 
 msgid "If you have one, paste its application (client) ID here. It comes from a Microsoft Entra app registration: a public client with the redirect URI http://localhost, for accounts in any directory and personal accounts."
 msgstr "Se se ne dispone, incollare qui il relativo ID applicazione (client). Proviene da una registrazione di app in Microsoft Entra: un client pubblico con URI di reindirizzamento http://localhost, per account in qualsiasi directory e account personali."
 
+#. interface
+#: crates/ui-egui/src/account_setup/zimbra.rs
+#, fuzzy
+msgid "If your account signs in with a second step, MailCraft asks for the code of your authenticator app when it first connects."
+msgstr "Se il tuo account accede con un secondo passaggio, MailCraft chiede il codice della tua app di autenticazione alla prima connessione."
+
 #. command label, interface
 #: crates/ui-egui/src/lib.rs crates/ui-egui/src/spelling.rs crates/ui-egui/src/spelling_dialog.rs
 #, fuzzy
@@ -10539,6 +10563,12 @@ msgstr "MailCraft non può ancora accedere a questo server in questo modo (richi
 #, fuzzy
 msgid "MailCraft carries the software below. The Rust libraries of its core are listed with their versions in the source repository."
 msgstr "MailCraft include il software elencato di seguito. Le librerie Rust del suo nucleo sono elencate con le loro versioni nel repository del codice sorgente."
+
+#. interface
+#: crates/ui-egui/src/account_setup/zimbra.rs
+#, fuzzy
+msgid "MailCraft connects to Zimbra through its own web service over HTTPS: the SOAP API (in JSON) and REST, not IMAP or SMTP. It needs Zimbra Collaboration 8.8 or later."
+msgstr "MailCraft si connette a Zimbra tramite il suo servizio web su HTTPS: l'API SOAP (in JSON) e REST, non IMAP o SMTP. Richiede Zimbra Collaboration 8.8 o successivo."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
@@ -17757,7 +17787,7 @@ msgid "Send/Receive signs in to Microsoft; then the server can be searched."
 msgstr "Invia/Ricevi accede a Microsoft; poi è possibile cercare sul server."
 
 #. interface
-#: crates/ui-egui/src/ews_mail.rs crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/ews_mail.rs crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/zimbra_mail.rs
 #, fuzzy
 msgid "Send/Receive stopped unexpectedly"
 msgstr "Invia/Ricevi si è interrotto in modo imprevisto"
@@ -17853,7 +17883,7 @@ msgid "Sending"
 msgstr "Invio"
 
 #. interface
-#: crates/ui-egui/src/chrome.rs crates/ui-egui/src/ews_folder_look.rs crates/ui-egui/src/ews_mail.rs crates/ui-egui/src/inbox_pass.rs crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/shared_mailboxes.rs
+#: crates/ui-egui/src/chrome.rs crates/ui-egui/src/ews_folder_look.rs crates/ui-egui/src/ews_mail.rs crates/ui-egui/src/inbox_pass.rs crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/shared_mailboxes.rs crates/ui-egui/src/zimbra_mail.rs
 #, fuzzy
 msgid "Sending and receiving…"
 msgstr "Invio e ricezione…"
@@ -19480,7 +19510,7 @@ msgid "Stopped before the end. Import the file again to bring the rest."
 msgstr "Interrotto prima della fine. Importa di nuovo il file per recuperare il resto."
 
 #. what a command says
-#: crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/jmap_mail.rs
+#: crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/zimbra_mail.rs
 #, fuzzy
 msgid "Stopped; carries on from here next time"
 msgstr "Interrotto; la prossima volta riprende da qui"
@@ -20264,6 +20294,12 @@ msgstr "L'account GNOME non è disponibile."
 msgid "The UCS Labs name and logo are trademarks of UCS Care Group Limited; see TRADEMARKS.md."
 msgstr "Il nome e il logo di UCS Labs sono marchi di UCS Care Group Limited; vedere TRADEMARKS.md."
 
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "The Zimbra server is asked to trust this computer, so that it doesn't ask for a code every time."
+msgstr "Al server Zimbra viene chiesto di considerare attendibile questo computer, così non chiede un codice ogni volta."
+
 #. what a command says
 #: crates/mobile/src/sync_api.rs
 #, fuzzy
@@ -20283,7 +20319,7 @@ msgid "The account could not be removed. It and its sign-in are still here. Try 
 msgstr "Impossibile rimuovere l'account. Esso e il relativo accesso sono ancora presenti. Riprova."
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/account_setup/zimbra.rs
 #, fuzzy
 msgid "The account couldn't be added"
 msgstr "Impossibile aggiungere l'account"
@@ -20401,6 +20437,12 @@ msgstr "L'elenco indirizzi contiene più persone con quel nome di quante ne most
 #, fuzzy
 msgid "The address of the calendar"
 msgstr "L'indirizzo del calendario"
+
+#. interface
+#: crates/ui-egui/src/account_setup/zimbra.rs
+#, fuzzy
+msgid "The address your browser opens Zimbra's web client at. It must begin with https://."
+msgstr "L'indirizzo a cui il browser apre il client web di Zimbra. Deve iniziare con https://."
 
 #. interface
 #: crates/ui-egui/src/approval.rs
@@ -22039,7 +22081,7 @@ msgid "The server turned down the sign-in for {account}: type its password again
 msgstr "Il server ha rifiutato l'accesso per {account}: digita di nuovo la password"
 
 #. what a command says
-#: crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/jmap_mail.rs
+#: crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/zimbra_mail.rs
 #, fuzzy
 msgid "The server turned down the sign-in for {name}: sign in again"
 msgstr "Il server ha rifiutato l'accesso per {name}: accedi di nuovo"
@@ -22073,6 +22115,12 @@ msgstr "L'indirizzo del server deve iniziare con https:// e indicare il server (
 #, fuzzy
 msgid "The server's address or the user name can't be used. Check them in Server settings."
 msgstr "L'indirizzo del server o il nome utente non sono utilizzabili. Controllali in Impostazioni server."
+
+#. interface
+#: crates/ui-egui/src/account_setup/zimbra.rs
+#, fuzzy
+msgid "The server's address {why}"
+msgstr "L'indirizzo del server: {why}"
 
 #. interface
 #: crates/ui-egui/src/dav_find.rs
@@ -22501,6 +22549,12 @@ msgid "The user name is too long or has a character in it that a name can't have
 msgstr "Il nome utente è troppo lungo o contiene un carattere non ammesso in un nome"
 
 #. interface
+#: crates/ui-egui/src/account_setup/zimbra.rs
+#, fuzzy
+msgid "The user name {why}"
+msgstr "Il nome utente: {why}"
+
+#. interface
 #: crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/reading/invitation.rs crates/ui-egui/src/reading/unsubscribe.rs crates/ui-egui/src/report_problem.rs
 #, fuzzy
 msgid "The window isn't up yet."
@@ -22921,7 +22975,7 @@ msgid "This build can't connect to Microsoft"
 msgstr "Questa build non può connettersi a Microsoft"
 
 #. interface
-#: crates/ui-egui/src/ews_mail.rs crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/sending.rs
+#: crates/ui-egui/src/ews_mail.rs crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/sending.rs crates/ui-egui/src/zimbra_mail.rs
 #, fuzzy
 msgid "This build can't connect to mail servers"
 msgstr "Questa build non può connettersi ai server di posta"
@@ -24334,6 +24388,12 @@ msgid "Type the account's password with Send/Receive first, then change your aut
 msgstr "Digita prima la password dell'account con Invia/Ricevi, poi modifica le risposte automatiche."
 
 #. interface
+#: crates/ui-egui/src/account_setup/zimbra.rs
+#, fuzzy
+msgid "Type the address of your Zimbra server, as your browser opens its web client"
+msgstr "Digita l'indirizzo del tuo server Zimbra, come il tuo browser apre il suo client web"
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Type the name of the incoming mail server"
@@ -24570,7 +24630,7 @@ msgid "Up to 50 MB"
 msgstr "Fino a 50 MB"
 
 #. what a command says
-#: crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/jmap_mail.rs crates/model/src/sync.rs
+#: crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/zimbra_mail.rs crates/model/src/sync.rs
 #, fuzzy
 msgid "Up to date"
 msgstr "Aggiornato"
@@ -24758,7 +24818,7 @@ msgid "Use {address}"
 msgstr "Usa {address}"
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/dav_settings.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/account_setup/zimbra.rs crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "User name"
 msgstr "Nome utente"
@@ -24780,6 +24840,12 @@ msgstr "Nome utente"
 #, fuzzy
 msgid "Usually the whole address"
 msgstr "Di solito l'indirizzo completo"
+
+#. interface
+#: crates/ui-egui/src/account_setup/zimbra.rs
+#, fuzzy
+msgid "Usually the whole address; empty for your address"
+msgstr "Di solito l'indirizzo completo; vuoto per il tuo indirizzo"
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
@@ -25969,6 +26035,24 @@ msgstr "La tua smart card richiede il suo PIN per aprire questo messaggio."
 msgid "Z on top"
 msgstr "Z in alto"
 
+#. name
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Zimbra"
+msgstr "Zimbra"
+
+#. name
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Zimbra Collaboration 8.8 or later, through its web service"
+msgstr "Zimbra Collaboration 8.8 o successivo, tramite il suo servizio web"
+
+#. interface
+#: crates/ui-egui/src/account_setup/zimbra.rs
+#, fuzzy
+msgid "Zimbra account"
+msgstr "Account Zimbra"
+
 #. what a command says
 #: crates/engine/src/cmd/zimbra_mail.rs
 #, fuzzy
@@ -25978,14 +26062,20 @@ msgstr "Gli account Zimbra sono in fase di test: avvia MailCraft con MAILCRAFT_Z
 #. what a command says
 #: crates/engine/src/cmd/zimbra_mail.rs
 #, fuzzy
-msgid "Zimbra accounts can't be sent and received yet: that part is not built"
-msgstr "Gli account Zimbra non possono ancora inviare e ricevere: quella parte non è ancora pronta"
+msgid "Zimbra accounts are sent and received through Zimbra's web service, not as an IMAP account is"
+msgstr "Gli account Zimbra inviano e ricevono tramite il servizio web di Zimbra, non come un account IMAP"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
 #, fuzzy
 msgid "Zimbra accounts can't send mail yet: that part is not built"
 msgstr "Gli account Zimbra non possono ancora inviare posta: questa parte non è ancora realizzata"
+
+#. interface
+#: crates/ui-egui/src/account_setup/zimbra.rs
+#, fuzzy
+msgid "Zimbra server address (web client, HTTPS)"
+msgstr "Indirizzo del server Zimbra (client web, HTTPS)"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -26004,6 +26094,12 @@ msgstr "Zimbra {host} · non sincronizzato: gli account Zimbra sono disattivati 
 #, fuzzy
 msgid "Zimbra · no usable server address"
 msgstr "Zimbra · nessun indirizzo del server utilizzabile"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Zimbra · signs in with a user name and password, and a code when the account asks for one"
+msgstr "Zimbra · accede con nome utente e password, e con un codice quando l'account ne chiede uno"
 
 #. command label, interface, ribbon, ribbon location
 #: crates/engine/src/cmd/view/display.rs crates/ui-egui/src/attachment_preview.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon.rs
@@ -27672,7 +27768,7 @@ msgid "no message with id {id}"
 msgstr "nessun messaggio con id {id}"
 
 #. what a command says
-#: crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/imap_fetch.rs crates/engine/src/cmd/jmap_mail.rs
+#: crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/imap_fetch.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/zimbra_mail.rs
 #, fuzzy
 msgid "no message with id {id} in {name}"
 msgstr "nessun messaggio con id {id} in {name}"
@@ -29297,18 +29393,6 @@ msgstr "la richiesta è andata persa"
 #. what a command says
 #: crates/engine/src/cmd/zimbra_mail.rs
 #, fuzzy
-msgid "the result is for another Zimbra server"
-msgstr "il risultato è per un altro server Zimbra"
-
-#. what a command says
-#: crates/engine/src/cmd/zimbra_mail.rs
-#, fuzzy
-msgid "the result is for another account"
-msgstr "il risultato è per un altro account"
-
-#. what a command says
-#: crates/engine/src/cmd/zimbra_mail.rs
-#, fuzzy
 msgid "the result names no Zimbra server"
 msgstr "il risultato non indica alcun server Zimbra"
 
@@ -30039,16 +30123,22 @@ msgid "this Exchange server account has no server settings"
 msgstr "questo account di server Exchange non ha impostazioni del server"
 
 #. what a command says
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/jmap_mail.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/zimbra_mail.rs
 #, fuzzy
 msgid "this Send/Receive was for another account, not for {name}"
 msgstr "questo Invia/Ricevi era per un altro account, non per {name}"
 
 #. what a command says
-#: crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/jmap_mail.rs
+#: crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/zimbra_mail.rs
 #, fuzzy
 msgid "this Send/Receive was for the server {name} named before"
 msgstr "questo Invia/Ricevi era per il server {name} indicato prima"
+
+#. what a command says
+#: crates/engine/src/cmd/zimbra_mail.rs
+#, fuzzy
+msgid "this Send/Receive went on from where the account no longer is: the next one reads again"
+msgstr "questo Invia/Ricevi è ripartito da dove l'account non è più: il prossimo rilegge"
 
 #. why a mail server couldn't be used
 #: crates/net/src/oauth/custom.rs
@@ -32961,6 +33051,18 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Righe"
+
+#, fuzzy
+#~ msgid "Zimbra accounts can't be sent and received yet: that part is not built"
+#~ msgstr "Gli account Zimbra non possono ancora inviare e ricevere: quella parte non è ancora pronta"
+
+#, fuzzy
+#~ msgid "the result is for another Zimbra server"
+#~ msgstr "il risultato è per un altro server Zimbra"
+
+#, fuzzy
+#~ msgid "the result is for another account"
+#~ msgstr "il risultato è per un altro account"
 
 #, fuzzy
 #~ msgid "Saving sends nothing itself. MailCraft then reads the servers on its own. Giving an account other servers can't be undone, and nor can anything done before it."

@@ -153,7 +153,10 @@ pub fn take_page(mb: &mut Mailbox, index: &mut ServerIndex, account: Id, page: &
     let in_sent = mb.folder(folder).is_some_and(|f| f.kind == FolderKind::Sent);
     let sent_items = in_sent && mb.keeps_drafts_on_server(account);
     // (Nor in an online archive, which only holds mail moved there, #1834 review.)
-    let ruling = sorting && mb.account(account).is_some_and(|a| !a.is_shared() && !a.is_archive());
+    // (Nor a Zimbra account's while nothing of its changes goes up yet: a rule's move or send
+    // would wait for an upload this part never makes. Junk sorting by the Safe/Blocked Senders
+    // lists stays.)
+    let ruling = sorting && mb.account(account).is_some_and(|a| !a.is_shared() && !a.is_archive() && a.kind != AccountKind::Zimbra);
     let archive = mb.account(account).is_some_and(mailcraft_model::Account::is_archive);
     // What was sent from here as MIME and is kept in Sent Items until the server's copy comes down
     // (`graph_send::send_done_at`): that copy, listed, is the same message, taken by its Message-ID.
