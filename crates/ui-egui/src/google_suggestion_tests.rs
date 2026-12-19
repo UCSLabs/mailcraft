@@ -542,3 +542,23 @@ fn an_agent_allowed_settings_is_still_asked_before_dismissing() {
     assert_eq!(rx.try_recv().unwrap()["result"]["dismissed"], true);
     assert_eq!(app.prefs().google_suggestion_off, ["owner@example.org"]);
 }
+
+/// Switch when the account's settings can't be opened: the window stays, the reason is said, and
+/// no tick is waiting for a switch that never started (James-Chapman on #3004).
+#[test]
+fn switch_keeps_the_window_when_the_settings_cant_be_opened() {
+    let (mut app, id, asked) = setup();
+    offer(&mut app);
+    assert_eq!(app.google_suggestion.on_screen, Some(id));
+    // (The settings won't open for an account without an address.)
+    if let Some(a) = app.session.mailbox.accounts.iter_mut().find(|a| a.id == id) {
+        a.email.clear();
+    }
+    super::switch(&mut app, id, true);
+    assert!(app.dialog.is_none());
+    assert_eq!(app.google_suggestion.on_screen, Some(id), "still there to try again");
+    assert_eq!(app.google_suggestion.switching, None);
+    assert!(app.status_msg.as_ref().is_some_and(|(s, _)| s.contains("account")), "the reason is said");
+    assert!(app.prefs().google_suggestion_off.is_empty());
+    assert!(asked.lock().unwrap().is_empty());
+}

@@ -166,12 +166,18 @@ pub(crate) fn switch_ended(app: &mut MailApp) {
     app.google_suggestion.switching = None;
 }
 
-/// Switch to Google sign-in: the account's settings, with the switch it offers started.
-fn switch(app: &mut MailApp, id: Id) {
+/// Switch to Google sign-in (the window's button): the account's settings, with the switch they
+/// offer started, and the window closed. When the settings can't be opened, the window stays
+/// and says why: nothing is dismissed for a switch that was never offered (James-Chapman on #3004).
+pub(crate) fn switch(app: &mut MailApp, id: Id, never: bool) {
     if let Err(e) = app.run("ui.dialog", json!({"name": "account", "id": id})) {
         app.status(e);
         return;
     }
+    // (Closed directly: with the settings up it is held back, which the command refuses.)
+    app.google_suggestion.on_screen = None;
+    // Don't show this again is kept only once the switch has succeeded ([`switched`]).
+    app.google_suggestion.switching = never.then_some(id);
     if app.with_account_dialog(|setup, app| setup.act(app, crate::account_setup::Action::ConvertToGoogle)).is_none() {
         switch_ended(app);
         app.status(tl!("Couldn't open the account's settings"));
@@ -250,13 +256,7 @@ pub(crate) fn show(app: &mut MailApp, ctx: &egui::Context) {
         app.status(e);
     }
     if go {
-        // Don't show this again is kept only once the switch has succeeded ([`switched`]).
-        if let Err(e) = app.run("ui.dismissGoogleSignInSuggestion", json!({"account": id})) {
-            app.status(e);
-            return;
-        }
-        app.google_suggestion.switching = never.then_some(id);
-        switch(app, id);
+        switch(app, id, never);
     }
 }
 
