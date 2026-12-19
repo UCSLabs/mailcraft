@@ -411,8 +411,20 @@ fn set_up(a: &mut MailApp, setup: Setup, i: &Ids) {
             a.session.run("sync.categoryWrites", &json!({"account": i.account, "allowed": true})).unwrap();
         }
         Setup::Suggestion => {
+            // A Gmail account on an app password, in a build that can sign in with Google: the
+            // suggestion is shown for it (synthetic registration; nothing signs in).
+            a.services.google_client_id = "synthetic-native.apps.googleusercontent.com".into();
+            a.services.google_client_secret = "synthetic-public-client-registration".into();
+            a.services.sign_in = Some(Box::new(|_| std::sync::mpsc::channel().1));
+            let server = |host: &str, port| Some(mailcraft_model::Server { host: host.into(), port, security: mailcraft_model::Security::Tls });
+            let account = &mut a.session.mailbox.accounts[0];
+            account.kind = mailcraft_model::AccountKind::Imap;
+            account.incoming = server("imap.gmail.com", 993);
+            account.outgoing = server("smtp.gmail.com", 465);
+            account.username.clear();
             a.google_suggestion.on_screen = Some(i.account);
             a.google_suggestion.puts += 1;
+            assert!(crate::google_suggestion::on_screen(a).is_some(), "the suggestion is shown");
         }
         Setup::Step(redo) => {
             a.execute("junk.add", json!({"list": "safe", "entry": "z@example.org"})).unwrap();

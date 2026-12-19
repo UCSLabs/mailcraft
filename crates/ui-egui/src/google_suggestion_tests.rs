@@ -469,3 +469,76 @@ fn an_agents_dismissal_reaches_only_the_suggestion_on_screen_when_asked() {
     assert_eq!(rx.try_recv().unwrap()["result"]["dismissed"], true);
     assert_eq!(app.prefs().google_suggestion_off, ["owner@example.org"]);
 }
+
+/// [`agent`] for an agent the owner allowed `allow` in advance.
+fn agent_allowed(
+    app: &mut MailApp,
+    params: serde_json::Value,
+    allow: Vec<mailcraft_engine::agent::Class>,
+) -> (Option<serde_json::Value>, mpsc::Receiver<serde_json::Value>) {
+    use crate::control::{ControlRequest, Outcome};
+    let (req, rx) = ControlRequest::new("engine.execute", json!({"command": "ui.dismissGoogleSignInSuggestion", "params": params}));
+    let out = crate::control::handle(app, &egui::Context::default(), &req.from_agent(allow));
+    (if let Outcome::Done(v) = out { Some(v) } else { None }, rx)
+}
+
+/// Held back behind a dialog, the suggestion isn't visible: an agent's dismissal of it is refused
+/// unasked, and one asked about while it was visible does nothing once it is hidden. It is kept,
+/// and comes back when the dialog closes (CodeRabbit on #3004).
+#[test]
+fn an_agents_dismissal_of_a_suggestion_held_back_is_refused_and_it_comes_back() {
+    let (mut app, id, _) = setup();
+    offer(&mut app);
+    app.run("ui.dialog", json!({"name": "account", "id": id})).unwrap();
+    assert!(app.dialog.is_some());
+    // Asked while hidden: refused, nobody asked.
+    let (now, _rx) = agent(&mut app, json!({"account": id, "forGood": true}));
+    assert!(app.asking.is_empty(), "not asked about a suggestion the owner can't see");
+    assert_eq!(now.unwrap()["result"]["dismissed"], false);
+    // The command itself, run while hidden, does nothing either.
+    assert_eq!(dismiss(&mut app, id, true)["dismissed"], false);
+    assert_eq!(app.google_suggestion.on_screen, Some(id), "kept for when the dialog closes");
+    assert!(app.prefs().google_suggestion_off.is_empty());
+    // Asked while visible, hidden before the owner's yes: nothing is done.
+    app.dialog = None;
+    let (now, rx) = agent(&mut app, json!({"account": id, "forGood": true}));
+    assert!(now.is_none() && app.asking.len() == 1);
+    app.run("ui.dialog", json!({"name": "account", "id": id})).unwrap();
+    crate::agent_gate::answer(&mut app, true);
+    assert_eq!(rx.try_recv().unwrap()["ok"], false);
+    app.dialog = None;
+    assert_eq!(app.google_suggestion.on_screen, Some(id), "it comes back");
+    assert!(app.prefs().google_suggestion_off.is_empty());
+}
+
+/// The owner's yes is for the address the question was about: the account's address changed
+/// meanwhile, it does nothing (CodeRabbit on #3004).
+#[test]
+fn an_agents_dismissal_approved_for_one_address_does_nothing_for_another() {
+    let (mut app, id, _) = setup();
+    offer(&mut app);
+    let (now, rx) = agent(&mut app, json!({"account": id, "forGood": true}));
+    assert!(now.is_none() && app.asking.len() == 1);
+    app.execute("account.edit", json!({"id": id, "email": "renamed@example.org"})).unwrap();
+    assert!(super::wanted(&app, id), "still eligible under its new address");
+    crate::agent_gate::answer(&mut app, true);
+    assert_eq!(rx.try_recv().unwrap()["ok"], false);
+    assert_eq!(app.google_suggestion.on_screen, Some(id));
+    assert!(app.prefs().google_suggestion_off.is_empty());
+}
+
+/// Allowed Settings in advance or not, an agent's dismissal is the owner's to say yes to, every
+/// time (fail-closed, #984).
+#[test]
+fn an_agent_allowed_settings_is_still_asked_before_dismissing() {
+    use mailcraft_engine::agent::Class;
+    let (mut app, id, _) = setup();
+    offer(&mut app);
+    let (now, rx) = agent_allowed(&mut app, json!({"account": id, "forGood": true}), vec![Class::Settings]);
+    assert!(now.is_none(), "asked, not run: {now:?}");
+    assert_eq!(app.asking.len(), 1);
+    assert!(app.prefs().google_suggestion_off.is_empty());
+    crate::agent_gate::answer(&mut app, true);
+    assert_eq!(rx.try_recv().unwrap()["result"]["dismissed"], true);
+    assert_eq!(app.prefs().google_suggestion_off, ["owner@example.org"]);
+}

@@ -92,11 +92,18 @@ pub(crate) fn offer(app: &mut MailApp) {
     }
 }
 
-/// The suggestion on screen, as an agent's question about dismissing it is bound to it: the
-/// account it is about and which time it was put up. A yes reaches that one alone, never one put
-/// up later, for this account or another (CodeRabbit on #3004).
-pub(crate) fn on_screen(app: &MailApp) -> Option<(Id, u64)> {
-    app.google_suggestion.on_screen.map(|id| (id, app.google_suggestion.puts))
+/// The suggestion the owner can see now, as an agent's question about dismissing it is bound to
+/// it: the account it is about, which time it was put up, and the address (as [`key`] keeps it)
+/// Don't show this again would be kept for. `None` while it is held back ([`held`]) or its account
+/// no longer wants it. A yes reaches that one alone: never one put up later, one hidden since, or
+/// the account under another address (CodeRabbit on #3004).
+pub(crate) fn on_screen(app: &MailApp) -> Option<(Id, u64, String)> {
+    let id = app.google_suggestion.on_screen?;
+    if held(app) || !wanted(app, id) {
+        return None;
+    }
+    let address = app.session.mailbox.account(id).map(|a| key(&a.email))?;
+    Some((id, app.google_suggestion.puts, address))
 }
 
 /// Start the suggestion afresh for another mailbox, whose account ids may name others.
@@ -128,11 +135,12 @@ pub(crate) fn sane(list: &mut Vec<String>) {
 }
 
 /// `ui.dismissGoogleSignInSuggestion {"account", "forGood"?}`: closes the window when it is about
-/// `account` (so that an answer given for one account never closes another's); with `forGood`,
-/// its address is not suggested again.
+/// `account` and the owner can see it ([`on_screen`]: so that an answer given for one account
+/// never closes another's, nor one held back, which is kept to come back); with `forGood`, its
+/// address is not suggested again.
 pub(crate) fn dismiss(app: &mut MailApp, p: &Value) -> Result<Value, String> {
     let Some(account) = p.get("account").and_then(Value::as_u64) else { return Err("account is required".into()) };
-    if app.google_suggestion.on_screen != Some(account) {
+    if on_screen(app).map(|(on, ..)| on) != Some(account) {
         return Ok(json!({"dismissed": false}));
     }
     app.google_suggestion.on_screen = None;
@@ -198,6 +206,7 @@ pub(crate) fn show(app: &mut MailApp, ctx: &egui::Context) {
         }
         return;
     }
+    let width = 440.0_f32.min(ctx.content_rect().width() - 16.0).max(0.0);
     let (mut open, mut go, mut later) = (true, false, false);
     let mut never = app.google_suggestion.never;
     egui::Window::new(egui::RichText::new(tl!("Switch to Google sign-in?")).font(semibold(14.0)))
@@ -208,9 +217,10 @@ pub(crate) fn show(app: &mut MailApp, ctx: &egui::Context) {
         // (Not anchored: it can be moved off what the owner is reading.)
         .pivot(Align2::CENTER_CENTER)
         .default_pos(ctx.content_rect().center() - vec2(0.0, 40.0))
-        .default_width(440.0)
-        .min_width(440.0)
-        .max_width(440.0)
+        // (Never wider than the window at a large interface size.)
+        .default_width(width)
+        .min_width(width)
+        .max_width(width)
         .show(ctx, |ui| {
             ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
             let first = crate::i18n::fmt(

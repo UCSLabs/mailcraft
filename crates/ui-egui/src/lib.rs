@@ -1976,7 +1976,7 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
         "ui.dismissGoogleSignInSuggestion",
         "Dismiss Google Sign-In Suggestion",
         "Window",
-        r#"{"account": id, "forGood"?: bool} — closes the window that suggests a Google account on an app password switch to Google sign-in, when it is about `account` (otherwise it is left and this answers {"dismissed": false}); with `forGood`, it isn't shown again for that account (kept in the settings). The window is put only by the window itself, never by a command. Answers {"dismissed": bool, "forGood": bool}"#,
+        r#"{"account": id, "forGood"?: bool} — closes the window that suggests a Google account on an app password switch to Google sign-in, when it is about `account` and is shown (otherwise, or while it is held back behind a dialog, it is left and this answers {"dismissed": false}); with `forGood`, it isn't shown again for that account (kept in the settings). The window is put only by the window itself, never by a command. Answers {"dismissed": bool, "forGood": bool}"#,
     ),
     (
         "ui.dismissUpdateNotice",

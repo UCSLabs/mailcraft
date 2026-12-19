@@ -63,9 +63,9 @@ pub struct Asking {
     shown: agent::bind::Shown,
     /// And the windows as it saw them (AU3-20).
     windows: crate::windows::Seen,
-    /// The suggestion of Google sign-in on screen when it was asked, which a dismissal of it is
-    /// about ([`crate::google_suggestion::on_screen`]).
-    suggestion: Option<(mailcraft_model::Id, u64)>,
+    /// The suggestion of Google sign-in on screen when it was asked, with the address it was for,
+    /// which a dismissal of it is about ([`crate::google_suggestion::on_screen`]).
+    suggestion: Option<(mailcraft_model::Id, u64, String)>,
 }
 
 /// The owner's answer to an agent's question.
@@ -150,7 +150,7 @@ fn gate(app: &mut MailApp, req: &ControlRequest, id: &str, mut params: Value, al
     // there is nothing to ask the owner (CodeRabbit on #3004).
     if id == "ui.dismissGoogleSignInSuggestion" {
         let Some(account) = params.get("account").and_then(Value::as_u64) else { return err("account is required") };
-        if crate::google_suggestion::on_screen(app).map(|(on, _)| on) != Some(account) {
+        if crate::google_suggestion::on_screen(app).map(|(on, ..)| on) != Some(account) {
             return ok(json!({"dismissed": false}));
         }
     }
