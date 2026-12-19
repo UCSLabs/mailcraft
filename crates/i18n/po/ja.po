@@ -1226,6 +1226,16 @@ msgstr "共有メールボックスの追加"
 msgid "Add Shared Mailbox…"
 msgstr "共有メールボックスの追加…"
 
+#. command label
+#: crates/engine/src/cmd/format.rs
+msgid "Add Table Column"
+msgstr ""
+
+#. command label
+#: crates/engine/src/cmd/format.rs
+msgid "Add Table Row"
+msgstr ""
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
 #, fuzzy
@@ -1233,10 +1243,20 @@ msgid "Add a Microsoft account to read your mail here."
 msgstr "Microsoft アカウントを追加すると、ここでメールを読めます。"
 
 #. interface
+#: crates/ui-egui/src/compose/editor.rs
+msgid "Add a column"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/chrome.rs
 #, fuzzy
 msgid "Add a mail server account in File › Add Account to send and receive."
 msgstr "送受信するには、ファイル › アカウントの追加でメール サーバーのアカウントを追加してください。"
+
+#. interface
+#: crates/ui-egui/src/compose/editor.rs
+msgid "Add a row"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/tasks_view.rs
@@ -6297,6 +6317,11 @@ msgstr "署名の編集"
 #, fuzzy
 msgid "Edit Signature as Text"
 msgstr "署名をテキストで編集"
+
+#. command label
+#: crates/engine/src/cmd/format.rs
+msgid "Edit Table Cell"
+msgstr ""
 
 #. command label
 #: crates/engine/src/cmd/tasks.rs

@@ -163,6 +163,52 @@ fn paste_save_reopen_copy_remove_and_undo_keep_the_grid() {
     assert!(body.text().paragraphs().iter().flat_map(|p| &p.runs).any(|r| r.table.is_some()));
 }
 
+/// The text of the cell `(row, cell)` of the only table of the message.
+fn cell_text(a: &MailApp, row: usize, cell: usize) -> String {
+    let (body, _) = body(a, Which::Message).unwrap();
+    let mut tables = body.text().paragraphs().iter().flat_map(|p| &p.runs).filter_map(|r| r.table.as_deref());
+    tables.next().unwrap().cell_text(row, cell).unwrap()
+}
+
+#[test]
+fn a_click_in_a_cell_types_there_tab_goes_on_and_undo_takes_the_typing_back() {
+    let mut a = app();
+    a.services.clipboard = Some(Box::new(SpreadsheetClipboard));
+    a.execute("mail.new", json!({"to":"test@example.org", "subject":"Grid"})).unwrap();
+    a.want_body_focus();
+    let mut h = window(a);
+    h.event(Event::Paste("Quantity\tPrice\n\t12,30".into()));
+    h.run_steps(2);
+    let body_at = h.state().hit.rect("composeBody", 0).expect("the body").min;
+    // In the first cell (the first column is about 60 points wide, with the fonts of the tests).
+    let at = body_at + egui::vec2(20.0, 10.0);
+    let button = |pressed| Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE };
+    h.event(Event::PointerMoved(at));
+    h.step();
+    h.event(button(true));
+    h.step();
+    h.event(button(false));
+    h.run_steps(2);
+    h.event(Event::Text("4".into()));
+    h.run_steps(2);
+    h.event(Event::Text("2".into()));
+    h.run_steps(2);
+    let typed = cell_text(h.state(), 0, 0);
+    assert!(typed.contains("42") && typed.replace("42", "") == "Quantity", "{typed:?}");
+    h.key_press(egui::Key::Tab);
+    h.run_steps(3);
+    h.event(Event::Text("!".into()));
+    h.run_steps(2);
+    let next = cell_text(h.state(), 0, 1);
+    assert!(next.replace('!', "") == "Price" && next.contains('!'), "{next:?}");
+    assert_eq!(cell_text(h.state(), 1, 1), "12,30");
+    let a = h.state_mut();
+    a.execute("compose.undo", json!({})).unwrap();
+    assert_eq!((cell_text(a, 0, 0), cell_text(a, 0, 1)), (typed, "Price".to_string()), "one step a cell");
+    a.execute("compose.undo", json!({})).unwrap();
+    assert_eq!(cell_text(a, 0, 0), "Quantity");
+}
+
 #[test]
 fn plain_mode_draws_the_actual_table_text_in_one_object() {
     let fragment = mailcraft_mime_model::rich::from_html_for_compose(RANGE);
@@ -179,4 +225,158 @@ fn plain_mode_draws_the_actual_table_text_in_one_object() {
     frame.textures_delta.clear();
     assert_eq!(chars, 1);
     assert!(frame.shapes.iter().any(|clipped| matches!(&clipped.shape, egui::Shape::Text(text) if text.galley.text() == fragment.to_plain())));
+}
+
+#[test]
+fn the_strips_at_a_table_s_right_and_under_it_add_a_column_and_a_row() {
+    let mut a = app();
+    a.services.clipboard = Some(Box::new(SpreadsheetClipboard));
+    a.execute("mail.new", json!({"to":"test@example.org", "subject":"Grid"})).unwrap();
+    a.want_body_focus();
+    let mut h = window(a);
+    h.event(Event::Paste("Quantity\tPrice\n\t12,30".into()));
+    h.run_steps(2);
+    let body_at = h.state().hit.rect("composeBody", 0).expect("the body").min;
+    let table = |a: &MailApp| {
+        let (body, _) = body(a, Which::Message).unwrap();
+        let t = body.text().paragraphs().iter().flat_map(|p| &p.runs).find_map(|r| r.table.clone()).unwrap();
+        (t.rows().len(), t.columns())
+    };
+    assert_eq!(table(h.state()), (2, 2));
+    let click = |h: &mut crate::compose::tests::Window, at: egui::Pos2| {
+        let button = |pressed| Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE };
+        h.event(Event::PointerMoved(at));
+        h.run_steps(2);
+        h.event(button(true));
+        h.step();
+        h.event(button(false));
+        h.run_steps(2);
+    };
+    // The table is about 100 points wide and 48 high: the strip at its right, then the one under it.
+    click(&mut h, body_at + egui::vec2(109.0, 10.0));
+    assert_eq!(table(h.state()), (2, 3), "a column");
+    let wide = h.state().hit.rect("composeBody", 0).unwrap().min;
+    click(&mut h, wide + egui::vec2(20.0, 57.0));
+    assert_eq!(table(h.state()), (3, 3), "a row");
+    h.state_mut().execute("compose.undo", json!({})).unwrap();
+    assert_eq!(table(h.state()), (2, 3));
+}
+
+/// A message with a pasted table, a click in its first cell, and the window that has it.
+fn in_first_cell() -> crate::compose::tests::Window {
+    let mut a = app();
+    a.services.clipboard = Some(Box::new(SpreadsheetClipboard));
+    a.execute("mail.new", json!({"to":"test@example.org", "subject":"Grid"})).unwrap();
+    a.want_body_focus();
+    let mut h = window(a);
+    h.event(Event::Paste("Quantity\tPrice\n\t12,30".into()));
+    h.run_steps(2);
+    let at = h.state().hit.rect("composeBody", 0).expect("the body").min + egui::vec2(20.0, 10.0);
+    let button = |pressed| Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE };
+    h.event(Event::PointerMoved(at));
+    h.step();
+    h.event(button(true));
+    // (Something typed in the very frame of the press: the body must not take it for itself.)
+    h.event(Event::Text("Z".into()));
+    h.step();
+    h.event(button(false));
+    h.run_steps(2);
+    h
+}
+
+fn key(key: egui::Key, modifiers: egui::Modifiers) -> Event {
+    Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers }
+}
+
+#[test]
+fn what_is_typed_in_the_frame_of_the_press_never_replaces_the_table() {
+    let h = in_first_cell();
+    // It went into the cell that was clicked.
+    let typed = cell_text(h.state(), 0, 0);
+    assert!(typed.contains('Z') && typed.replace('Z', "") == "Quantity", "{typed:?}");
+    assert_eq!(cell_text(h.state(), 1, 1), "12,30");
+}
+
+#[test]
+fn what_is_typed_just_before_tab_stays_in_the_cell_it_was_typed_in() {
+    let mut h = in_first_cell();
+    h.event(Event::Text("4".into()));
+    h.event(key(egui::Key::Tab, egui::Modifiers::NONE));
+    h.run_steps(3);
+    assert!(cell_text(h.state(), 0, 0).contains('4'), "{:?}", cell_text(h.state(), 0, 0));
+    h.event(Event::Text("!".into()));
+    h.run_steps(2);
+    assert!(cell_text(h.state(), 0, 1).contains('!'), "{:?}", cell_text(h.state(), 0, 1));
+}
+
+#[test]
+fn undo_in_a_cell_is_the_messages_undo() {
+    let mut h = in_first_cell();
+    h.event(Event::Text("4".into()));
+    h.run_steps(2);
+    h.event(Event::Text("2".into()));
+    h.run_steps(2);
+    assert!(cell_text(h.state(), 0, 0).contains("42"));
+    h.event(key(egui::Key::Z, egui::Modifiers::COMMAND));
+    h.run_steps(2);
+    // The whole typing in the cell is one step of the message, taken back at once.
+    assert_eq!(cell_text(h.state(), 0, 0), "Quantity");
+    h.event(key(egui::Key::Y, egui::Modifiers::COMMAND));
+    h.run_steps(2);
+    assert!(cell_text(h.state(), 0, 0).contains("42"));
+}
+
+#[test]
+fn room_is_kept_under_a_table_for_its_strip() {
+    let fragment = mailcraft_mime_model::rich::from_html_for_compose(RANGE);
+    let paragraph = fragment.paragraphs().first().unwrap();
+    let ctx = egui::Context::default();
+    let mut frame = ctx.run_ui(egui::RawInput::default(), |ui| {
+        let tokens = Tokens::light();
+        let para =
+            Layout::default().lay(ui.ctx(), paragraph, 0, LayoutKey::at(false, false), &[], &tokens, 400.0, &mut crate::fonts::Chooser::none());
+        let table = para.tables.first().unwrap();
+        // The next paragraph begins under the strip, never beside it.
+        assert!(para.galley.rect.bottom() >= table.rect.bottom() + GROW_GAP + GROW_STRIP - 0.5, "{:?} {:?}", para.galley.rect, table.rect);
+    });
+    frame.textures_delta.clear();
+}
+
+#[test]
+fn what_is_typed_just_before_undo_in_the_same_frame_is_undone_too() {
+    let mut h = in_first_cell();
+    h.event(Event::Text("4".into()));
+    h.run_steps(2);
+    h.event(Event::Text("C".into()));
+    h.event(key(egui::Key::Z, egui::Modifiers::COMMAND));
+    h.run_steps(2);
+    assert_eq!(cell_text(h.state(), 0, 0), "Quantity", "the C came before the undo, and went with it");
+}
+
+#[test]
+fn an_undo_that_takes_the_table_away_gives_the_keyboard_back_to_the_message() {
+    let mut h = in_first_cell();
+    h.event(key(egui::Key::Z, egui::Modifiers::COMMAND));
+    h.run_steps(2);
+    h.event(key(egui::Key::Z, egui::Modifiers::COMMAND));
+    h.step();
+    assert!(
+        h.state().session.compose.as_ref().unwrap().body.text().paragraphs().iter().flat_map(|p| &p.runs).all(|r| r.table.is_none()),
+        "the paste is undone"
+    );
+    // In the very next frame.
+    h.event(Event::Text("q".into()));
+    h.run_steps(2);
+    assert!(h.state().session.compose.as_ref().unwrap().body.plain().contains('q'), "what is typed goes into the message");
+}
+
+#[test]
+fn what_is_typed_after_tab_in_its_frame_goes_into_the_next_cell() {
+    let mut h = in_first_cell();
+    h.event(Event::Text("4".into()));
+    h.event(key(egui::Key::Tab, egui::Modifiers::NONE));
+    h.event(Event::Text("!".into()));
+    h.run_steps(3);
+    assert!(cell_text(h.state(), 0, 0).contains('4') && !cell_text(h.state(), 0, 0).contains('!'), "{}", cell_text(h.state(), 0, 0));
+    assert!(cell_text(h.state(), 0, 1).contains('!'), "{}", cell_text(h.state(), 0, 1));
 }

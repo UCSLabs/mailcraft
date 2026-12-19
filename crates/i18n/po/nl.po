@@ -1203,6 +1203,16 @@ msgstr "Gedeeld postvak toevoegen"
 msgid "Add Shared Mailbox…"
 msgstr "Gedeeld postvak toevoegen…"
 
+#. command label
+#: crates/engine/src/cmd/format.rs
+msgid "Add Table Column"
+msgstr ""
+
+#. command label
+#: crates/engine/src/cmd/format.rs
+msgid "Add Table Row"
+msgstr ""
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
 #, fuzzy
@@ -1210,10 +1220,20 @@ msgid "Add a Microsoft account to read your mail here."
 msgstr "Voeg een Microsoft-account toe om hier uw e-mail te lezen."
 
 #. interface
+#: crates/ui-egui/src/compose/editor.rs
+msgid "Add a column"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/chrome.rs
 #, fuzzy
 msgid "Add a mail server account in File › Add Account to send and receive."
 msgstr "Voeg een account voor een e-mailserver toe via Bestand › Account toevoegen om te verzenden en te ontvangen."
+
+#. interface
+#: crates/ui-egui/src/compose/editor.rs
+msgid "Add a row"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/tasks_view.rs
@@ -6109,6 +6129,11 @@ msgstr "Handtekening bewerken"
 #: crates/engine/src/cmd/compose.rs
 msgid "Edit Signature as Text"
 msgstr "Handtekening bewerken als tekst"
+
+#. command label
+#: crates/engine/src/cmd/format.rs
+msgid "Edit Table Cell"
+msgstr ""
 
 #. command label
 #: crates/engine/src/cmd/tasks.rs
