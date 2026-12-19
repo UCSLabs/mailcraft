@@ -278,7 +278,7 @@ msgid "+Lines"
 msgstr "+Zeilen"
 
 #. interface
-#: crates/ui-egui/src/calendar_view.rs
+#: crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/calendar_view/daily_tasks.rs
 #, fuzzy
 msgid "+{n} more"
 msgstr "+{n} weitere"
@@ -1584,7 +1584,7 @@ msgid "All accounts"
 msgstr "Alle Konten"
 
 #. android, interface, what a command says
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarSpeech.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarWeek.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReminderScheduler.kt crates/engine/src/cmd/calendar/share.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/printing.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarSpeech.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarWeek.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReminderScheduler.kt crates/engine/src/cmd/calendar/share.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/reminders.rs
 #, fuzzy
 msgid "All day"
 msgstr "Ganztägig"
@@ -4522,7 +4522,7 @@ msgid "Copy the version, the platform and the end of MailCraft's own record, to 
 msgstr "Version, Plattform und das Ende des MailCraft-eigenen Protokolls kopieren, um sie in einen Fehlerbericht einzufügen. Es enthält keine Nachricht, Adresse, Kennwort oder Token, und es wird nichts gesendet."
 
 #. command label, interface
-#: crates/engine/src/cmd/mail.rs crates/ui-egui/src/ribbon.rs
+#: crates/engine/src/cmd/mail.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Copy to Folder"
 msgstr "In Ordner kopieren"
@@ -9568,8 +9568,8 @@ msgstr "Verknüpfen Sie ein bestehendes GNOME-Mail-Konto oder richten Sie es sep
 msgid "Link with GNOME"
 msgstr "Verknüpfung mit GNOME"
 
-#. ribbon
-#: crates/ui-egui/src/ribbon.rs
+#. interface, ribbon
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs
 msgid "Links"
 msgstr "Links"
 
@@ -17545,6 +17545,12 @@ msgstr "Erledigte Aufgaben anzeigen"
 msgid "Show details"
 msgstr "Details anzeigen"
 
+#. interface
+#: crates/ui-egui/src/reading.rs
+#, fuzzy
+msgid "Show fewer recipients"
+msgstr "Weniger Empfänger anzeigen"
+
 #. command label
 #: crates/engine/src/cmd/calendar/invitation.rs
 #, fuzzy
@@ -17573,6 +17579,12 @@ msgstr "Weniger anzeigen"
 #, fuzzy
 msgid "Show messages on a light background in the dark theme"
 msgstr "Nachrichten im dunklen Design auf hellem Hintergrund anzeigen"
+
+#. interface
+#: crates/ui-egui/src/reading.rs
+#, fuzzy
+msgid "Show more recipients"
+msgstr "Weitere Empfänger anzeigen"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TasksScreen.kt
@@ -17653,6 +17665,12 @@ msgstr "Die Nachrichten dieser Unterhaltung anzeigen"
 #, fuzzy
 msgid "Show the picture at its own size"
 msgstr "Das Bild in seiner eigenen Größe anzeigen"
+
+#. command label, interface
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Show the unread count on the Dock icon"
+msgstr "Anzahl ungelesener Nachrichten auf dem Dock-Symbol anzeigen"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt
@@ -18183,11 +18201,17 @@ msgstr "Smartcard-PIN"
 msgid "Smartcard {label}"
 msgstr "Smartcard {label}"
 
-#. android, command label, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReminderScheduler.kt crates/engine/src/cmd/snooze.rs crates/ui-egui/src/reminders.rs
+#. android, command label
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReminderScheduler.kt crates/engine/src/cmd/snooze.rs
 #, fuzzy
 msgid "Snooze"
 msgstr "Erneut erinnern"
+
+#. interface
+#: crates/ui-egui/src/reminders.rs
+#, fuzzy
+msgid "Snooze All"
+msgstr "Alle zurückstellen"
 
 #. command label
 #: crates/engine/src/cmd/followup.rs
@@ -18838,7 +18862,7 @@ msgid "Task:"
 msgstr "Aufgabe:"
 
 #. android, command label, interface, name, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/todo.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/tasks_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/todo.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/calendar_view/daily_tasks.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/tasks_view.rs
 msgid "Tasks"
 msgstr "Aufgaben"
 
@@ -19598,6 +19622,12 @@ msgid "The calendar server of {account} wouldn't sign in. MailCraft will try aga
 msgstr "Der Kalenderserver von {account} hat die Anmeldung nicht angenommen. MailCraft versucht es später erneut oder wenn sich das Passwort ändert."
 
 #. interface
+#: crates/ui-egui/src/calendar_sync.rs
+#, fuzzy
+msgid "The calendar wasn't brought up to date: the account's sign-in changed while it was being asked. The next Send/Receive asks again."
+msgstr "Der Kalender wurde nicht aktualisiert: Die Anmeldung des Kontos hat sich geändert, während er abgefragt wurde. Beim nächsten Senden/Empfangen wird er erneut abgefragt."
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "The calendar {name} and its events kept on this computer will be removed, and so will the address kept for it. Nothing is sent anywhere; you can subscribe again with the address."
@@ -20311,6 +20341,12 @@ msgid "The message you were writing was saved to Drafts; a link opened a new one
 msgstr "Die Nachricht, die Sie verfasst haben, wurde in den Entwürfen gespeichert. Der Link hat eine neue Nachricht geöffnet"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "The message you write, its signature and the original under a reply are shown on a white page, while the rest of the window stays dark. What is sent doesn't change."
+msgstr "Die Nachricht, die Sie schreiben, ihre Signatur und das Original unter einer Antwort werden auf einer weißen Seite angezeigt, während der Rest des Fensters dunkel bleibt. Was gesendet wird, ändert sich nicht."
+
+#. interface
 #: crates/ui-egui/src/printing.rs
 #, fuzzy
 msgid "The messages couldn't be laid out for printing."
@@ -20381,6 +20417,12 @@ msgstr "Der Name, unter dem der Postausgangsserver Sie kennt"
 #, fuzzy
 msgid "The notes are too long to edit here."
 msgstr "Die Notizen sind zu lang, um sie hier zu bearbeiten."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "The number of unread messages in the Inboxes of your own accounts, on MailCraft's icon in the Dock. Shared mailboxes, mail on this computer, Junk and other folders aren't counted. macOS's notification settings for MailCraft can hide it too."
+msgstr "Die Anzahl ungelesener Nachrichten in den Posteingängen Ihrer eigenen Konten, auf dem Symbol von MailCraft im Dock. Freigegebene Postfächer, E-Mails auf diesem Computer, Junk und andere Ordner werden nicht gezählt. Auch die Mitteilungseinstellungen von macOS für MailCraft können sie ausblenden."
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
@@ -22927,7 +22969,7 @@ msgid "To: {names}"
 msgstr "An: {names}"
 
 #. android, command label, interface, name, ribbon
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarSpeech.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/DueDates.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/time/src/lib.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/date_picker.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarSpeech.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/DueDates.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/time/src/lib.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/date_picker.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "Today"
 msgstr "Heute"
@@ -22945,7 +22987,7 @@ msgid "Token address"
 msgstr "Tokenadresse"
 
 #. android, interface, name, ribbon
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/DueDates.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/DueDates.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/forms.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "Tomorrow"
 msgstr "Morgen"
@@ -24193,8 +24235,20 @@ msgstr "Eine Notiz zur Antwort schreiben…"
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
+msgid "Write messages on a light background in the dark theme"
+msgstr "Nachrichten im dunklen Design auf hellem Hintergrund schreiben"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Write new mail from this account when no other account is in view"
 msgstr "Neue Nachrichten von diesem Konto schreiben, wenn kein anderes Konto angezeigt wird"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Write on a Light Background"
+msgstr "Auf hellem Hintergrund schreiben"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -24255,8 +24309,8 @@ msgstr "Gelbe Kategorie"
 msgid "Yes"
 msgstr "Ja"
 
-#. android, name
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/DueDates.kt crates/time/src/lib.rs
+#. android, interface, name
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/DueDates.kt crates/time/src/lib.rs crates/ui-egui/src/reminders.rs
 #, fuzzy
 msgid "Yesterday"
 msgstr "Gestern"
@@ -27193,6 +27247,12 @@ msgstr "der Server des Kontos wird gerade zu oft gefragt: Versuchen Sie es spät
 msgid "the account's server refused to download it: press Send/Receive, then try again"
 msgstr "der Server des Kontos hat das Herunterladen verweigert: Klicken Sie auf „Senden/Empfangen“, und versuchen Sie es dann erneut"
 
+#. interface
+#: crates/ui-egui/src/calendar_sync.rs
+#, fuzzy
+msgid "the account's sign-in changed while it was being checked. Check it again."
+msgstr "die Anmeldung des Kontos hat sich während der Prüfung geändert. Bitte erneut prüfen."
+
 #. what a command says
 #: crates/engine/src/cmd/dav_contacts_up.rs
 #, fuzzy
@@ -28770,6 +28830,12 @@ msgid "this draft isn't downloaded yet: open it once you're online, then edit it
 msgstr "dieser Entwurf ist noch nicht heruntergeladen: Öffnen Sie ihn, sobald Sie online sind, und bearbeiten Sie ihn dann"
 
 #. what a command says
+#: crates/engine/src/cmd/compose.rs
+#, fuzzy
+msgid "this draft's HTML can't be read safely enough to edit it"
+msgstr "der HTML-Inhalt dieses Entwurfs lässt sich nicht sicher genug zum Bearbeiten lesen"
+
+#. what a command says
 #: crates/engine/src/cmd/keys.rs
 msgid "this file holds a private key, which isn't imported as a Public key: import your own keys in File › Options › Security"
 msgstr "diese Datei enthält einen privaten Schlüssel, der nicht als öffentlicher Schlüssel importiert wird: importieren Sie Ihre eigenen Schlüssel unter Datei › Optionen › Sicherheit"
@@ -29494,6 +29560,12 @@ msgstr "{hour}:{minute} {ampm}"
 #, fuzzy
 msgid "{h} h {m} min"
 msgstr "{h} Std. {m} Min."
+
+#. interface
+#: crates/ui-egui/src/compose/editor.rs
+#, fuzzy
+msgid "{key}+click to open the link"
+msgstr "{key}+Klick öffnet den Link"
 
 #. what a command says
 #: crates/i18n/src/lib.rs

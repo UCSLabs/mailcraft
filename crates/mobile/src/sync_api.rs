@@ -154,7 +154,8 @@ impl Core {
         self.sync.set_remember(on);
     }
 
-    /// Whether new mail raises a `Notification` event when a round brings some (on by default).
+    /// Whether a `Notification` event is raised for new mail when a round brings some, and for a
+    /// rule's alert on mail the rule waited for, once it has acted (#2145); on by default.
     pub fn set_notify_new_mail(&self, on: bool) {
         self.sync.set_notify_mail(on);
     }
@@ -166,9 +167,10 @@ impl Core {
         self.sync.set_notify_new_mail_only(on);
     }
 
-    /// Whether new mail that Gmail put in a category other than Primary raises no notification
-    /// (the owner's "Primary mail only" switch in Settings, off by default). Microsoft's
-    /// Focused and Other are not kept by the mailbox, so they are not told apart yet.
+    /// Whether new mail that Gmail put in a category other than Primary raises no notification, nor
+    /// a rule's alert for it (#2145): the owner's "Primary mail only" switch in Settings, off by
+    /// default. Microsoft's Focused and Other are not kept by the mailbox, so they are not told
+    /// apart yet.
     pub fn set_notify_primary_only(&self, on: bool) {
         self.sync.set_notify_primary_only(on);
     }

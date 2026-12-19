@@ -277,7 +277,7 @@ fn put_in_window(app: &mut MailApp, compose: u64, behind: bool) -> Result<u64, S
     if app.windows.full() {
         return Err(too_many());
     }
-    let window = app.windows.add(What::Compose { compose, tab: "Message" });
+    let window = app.windows.add(What::Compose { compose, tab: "Message" }, app.driven);
     if let Some(open) = app.windows.open.iter_mut().find(|w| w.id == window) {
         open.behind = behind;
         open.raise = !behind;
