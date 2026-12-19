@@ -1875,7 +1875,7 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
         "ui.readOrganisation",
         "Read Your Organisation from the Server",
         "File › Options",
-        r#"{"account"?: number (default: every Exchange server account)} -- asks the account's Exchange server again what else its mailbox takes mail at (the proxy addresses of its own entry in the Offline Address Book, else a look-up of its own address), at once: those addresses count as the owner's own, and their domains as the organisation's, for the External tag and the send warnings (mail.organisation). Not while working offline"#,
+        r#"{"account"?: number (default: every Exchange server account)} -- asks the account's Exchange server again what else its mailbox takes mail at (the proxy addresses of its own entry in the Offline Address Book, else a look-up of its own address), at once, or once a download under way has come; an `account` that names no Exchange server account is refused: those addresses count as the owner's own, and their domains as the organisation's, for the External tag and the send warnings (mail.organisation). Not while working offline"#,
     ),
     (
         "ui.senderImages",

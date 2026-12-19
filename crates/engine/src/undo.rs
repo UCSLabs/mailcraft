@@ -550,14 +550,27 @@ fn servers_word_stays(out: &mut Mailbox, now: &Mailbox) {
 }
 
 /// What an account's server last said its mailbox takes mail at ([`Account::server_addresses`]) is
-/// learnt, not done by the owner: an undo (or redo) to `out` keeps it as `now` has it, for an
-/// account with the same address (under another address it was said of another mailbox).
-fn server_addresses_stay(out: &mut Mailbox, now: &Mailbox) {
-    for a in &mut out.accounts {
-        if let Some(is) = now.account(a.id).filter(|is| is.email.trim().eq_ignore_ascii_case(a.email.trim())) {
+/// learnt, not done by the owner: an undo (or redo) to `accounts` keeps it as `now` has it, for
+/// an account that is the same mailbox ([`Account::same_mailbox`]: under another address, server
+/// or sign-in it was said of another mailbox, and the one the undo brings back keeps what was
+/// said of it).
+fn server_addresses_stay(accounts: &mut [Account], now: &Mailbox) {
+    for a in accounts {
+        if let Some(is) = now.account(a.id).filter(|is| is.same_mailbox(a)) {
             a.server_addresses.clone_from(&is.server_addresses);
         }
     }
+}
+
+/// Whether the accounts an undo (or redo) to `to` brings back differ from `now`'s, besides what
+/// their servers said they take mail at, which the undo leaves ([`server_addresses_stay`]).
+pub(crate) fn accounts_change(to: &Mailbox, now: &Mailbox) -> bool {
+    if to.accounts == now.accounts {
+        return false;
+    }
+    let mut restored = to.accounts.clone();
+    server_addresses_stay(&mut restored, now);
+    restored != now.accounts
 }
 
 /// `target`, the mailbox an undo (or redo) goes back to, with the Microsoft accounts' mail kept in
@@ -567,7 +580,7 @@ pub(crate) fn keep_in_step(mut out: Mailbox, touched: &Touched, now: &Mailbox, l
     // Ids are never given out twice, whatever the undo brings back.
     out.ids_after(now);
     servers_word_stays(&mut out, now);
-    server_addresses_stay(&mut out, now);
+    server_addresses_stay(&mut out.accounts, now);
     // The certificates Digital signatures brought are what was learnt, not what the owner did
     // (#30): an undo leaves them, and puts back only the keys the change imported, removed or
     // changed, never taking a revocation away or marking a key Verified.

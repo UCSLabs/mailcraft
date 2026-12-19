@@ -248,3 +248,36 @@ fn without_an_address_book_the_accounts_own_address_is_looked_up() {
     assert!(looked_up[0].contains(&format!("<m:UnresolvedEntry>{ME}</m:UnresolvedEntry>")));
     assert!(state.writes.is_empty());
 }
+
+/// The address book had no entry of the account's own, and its own address found nobody: once
+/// the server has the entry, Read from server looks the address up again, though the server
+/// publishes the generation held still (nothing is downloaded again).
+#[test]
+fn read_from_server_looks_the_accounts_own_address_up_again_with_the_list_unchanged() {
+    let server = serve();
+    server.standin.state().directory = vec![Person::new("Ada Lovelace", "ada.lovelace@example.org")];
+    let (mut app, account) = window(&server.url, "");
+    signed_in(&mut app, account, &server.standin);
+    let ctx = egui::Context::default();
+    for _ in 0..5_000 {
+        app.poll_address_book(&ctx);
+        if app.address_list(account).is_some() && !app.downloading_address_list() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    assert!(app.address_list(account).is_some_and(|l| l.own_addresses.is_none()));
+    assert_eq!(app.session.mailbox.account(account).and_then(|a| a.server_addresses.clone()), None);
+    // The server has the account's entry now, under the same generation of its address book.
+    {
+        let mut state = server.standin.state();
+        state.directory.push(Person { aliases: vec!["me@corvid.example".into()], ..Person::new("Me", ME) });
+        state.requests.clear();
+    }
+    app.run("ui.readOrganisation", json!({})).unwrap();
+    assert_eq!(organisation_read(&mut app, account), Some(vec!["me@corvid.example".to_string()]));
+    let state = server.standin.state();
+    let asked: Vec<&str> = state.requests.iter().filter(|r| r.status != 401).map(|r| r.operation.as_str()).collect();
+    assert_eq!(asked, ["Autodiscover", "oab.xml", "ResolveNames"]);
+    assert!(state.writes.is_empty());
+}

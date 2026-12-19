@@ -60,6 +60,10 @@ pub(crate) struct HeldList {
     keys: Vec<String>,
     /// Why the last download failed.
     pub(crate) error: Option<String>,
+    /// Why the last download came back without what the account's own entry says its mailbox
+    /// takes mail at (its organisation, [`mailcraft_model::organisation`]), when it failed: said
+    /// in File > Options > Mail whatever was read before.
+    pub(crate) organisation_error: Option<String>,
     /// What kept it from asking, said in `error`: once that has gone, it asks again at once.
     blocked: Option<Blocked>,
     /// It failed for a reason the server's answer gives, which a minute doesn't change: it is
@@ -287,6 +291,9 @@ impl MailApp {
         if self.address_book.as_ref().is_some_and(|book| gone.contains(&book.account)) {
             self.address_book = None;
         }
+        // (A read asked for an account that has gone since is nobody's.)
+        let mailbox = &self.session.mailbox;
+        self.organisation_asked.retain(|a| mailbox.account(*a).is_some());
         let mut refused = Vec::new();
         let mut own = Vec::new();
         for held in &mut self.address_lists {
@@ -306,7 +313,16 @@ impl MailApp {
             held.pending = None;
             held.at_ms = now;
             held.lasting = result.address_list_lasting;
-            if let Some(addresses) = result.own_addresses.take() {
+            let mut said = result.own_addresses.take();
+            // The generation held, published still: its entry of the account's own says what it
+            // said (the host looked the account's address up when it has none).
+            if result.address_list_unchanged
+                && let Some(list) = &held.list
+            {
+                said = said.or_else(|| list.own_addresses.clone());
+            }
+            held.organisation_error = if said.is_some() { None } else { result.error.clone() };
+            if let Some(addresses) = said {
                 own.push((held.account, addresses));
             }
             if result.address_list_unchanged && held.list.is_some() {
@@ -348,16 +364,14 @@ impl MailApp {
     }
 
     /// The list of `account` asked for when it is due: there is none, it is a day old, or the last
-    /// try failed a while ago; or at once when the owner `asked` and none is on its way.
+    /// try failed a while ago; or at once when the owner `asked` and none is on its way. The
+    /// owner's ask waits while one is on its way, which may have set out before it: it is asked
+    /// for again once that has come.
     fn ask_whole_list(&mut self, account: Id, asked: bool, now: f64, opening: u64) {
-        if asked {
-            self.organisation_asked.retain(|a| *a != account);
-        }
         let due = match self.address_lists.iter().find(|h| h.account == account) {
             None => true,
             Some(h) if h.pending.is_some() => false,
             Some(_) if asked => true,
-            Some(h) if h.pending.is_some() => false,
             Some(h) if h.blocked.is_some() => match h.blocked {
                 Some(Blocked::Offline) => true,
                 _ => self.ews_secret(account).is_some(),
@@ -369,11 +383,16 @@ impl MailApp {
         if !due {
             return;
         }
+        if asked {
+            self.organisation_asked.retain(|a| *a != account);
+        }
         // The generation held goes with the request, so that the file is downloaded again only
-        // when the server has written another.
-        let have = self.address_lists.iter().find(|h| h.account == account).and_then(|h| h.list.as_ref()).map(|list| list.sequence);
+        // when the server has written another; and whether it has an entry of the account's own,
+        // so that its address is looked up when it hasn't.
+        let held = self.address_lists.iter().find(|h| h.account == account).and_then(|h| h.list.as_ref());
+        let (have, own_not_held) = (held.map(|list| list.sequence), held.is_some_and(|list| list.own_addresses.is_none()));
         let started = ews_address_list_request(&self.session, account)
-            .map(|request| EwsResolveRequest { address_list_held: have, ..request })
+            .map(|request| EwsResolveRequest { address_list_held: have, own_not_held, ..request })
             .map_err(|e| tl!(&e.to_string()).to_string())
             .map_err(|error| (error, None))
             .and_then(|r| self.start_job(r, ""));
@@ -386,6 +405,7 @@ impl MailApp {
                 list: None,
                 keys: Vec::new(),
                 error: None,
+                organisation_error: None,
                 blocked: None,
                 lasting: false,
                 pending: None,
@@ -401,8 +421,20 @@ impl MailApp {
             // What goes by itself (no password yet) is not a failure to wait a minute out: once
             // it has gone, the list is asked for at once.
             Err((error, blocked)) => {
+                held.organisation_error = Some(error.clone());
                 held.error = Some(error);
                 held.blocked = blocked;
+            }
+        }
+    }
+
+    /// Work Offline turned on: each download of a whole list under way is let go of (it stops
+    /// before its next request), and asked for again at once when Work Offline is off.
+    pub(crate) fn address_lists_went_offline(&mut self) {
+        for held in &mut self.address_lists {
+            if held.pending.take().is_some() {
+                held.error = Some(crate::send_receive::said());
+                held.blocked = Some(Blocked::Offline);
             }
         }
     }

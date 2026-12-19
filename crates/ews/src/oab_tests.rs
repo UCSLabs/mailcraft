@@ -283,3 +283,18 @@ fn an_account_with_no_entry_of_its_own_gets_no_answer() {
     // Bob's entry has nothing but his own address: what it says is that there is nothing else.
     assert_eq!(address_list(&file, "bob@example.org").unwrap().own_addresses, Some(Vec::new()));
 }
+
+/// An entry found by an alias whose proxy addresses leave out its main SMTP address: that address
+/// is one the mailbox takes mail at too.
+#[test]
+fn the_entrys_own_smtp_address_counts_with_its_proxies() {
+    use mailcraft_oab::{Record, Value};
+    let entry = Record {
+        values: vec![
+            (0x39FE_001F, Value::Text("primary@lumen.example".into())),
+            (0x800F_101F, Value::Texts(vec!["smtp:alias@corvid.example".into(), "X500:/o=Example/cn=Me".into()])),
+            (0x3900_0003, Value::Integer(0)),
+        ],
+    };
+    assert_eq!(crate::oab::own_addresses(&[entry], "Alias@corvid.example"), Some(vec!["primary@lumen.example".to_string()]));
+}

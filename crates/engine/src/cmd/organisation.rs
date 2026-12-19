@@ -82,7 +82,12 @@ fn set_server_addresses(s: &mut Session, v: &Value) -> CmdResult {
     let id = p::req_id(v, "id")?;
     let said = strings(v, "addresses", MAX_GIVEN)?;
     let account = s.mailbox.account_mut(id).map_err(|_| failed!("no account with id {id}", id))?;
-    account.server_addresses = Some(clean_server_addresses(&account.email, said.iter().map(String::as_str)));
+    let kept = Some(clean_server_addresses(&account.email, said.iter().map(String::as_str)));
+    // No step of Undo, but a change to the mailbox all the same: it is to be saved.
+    if account.server_addresses != kept {
+        account.server_addresses = kept;
+        s.dirty = true;
+    }
     Ok(shown(s))
 }
 

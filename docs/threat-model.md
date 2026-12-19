@@ -309,7 +309,12 @@ Writes any bytes into a message: crafted MIME, HTML, headers, attachments, pictu
   the outsiders' question; an address of the owner's is checked only for a failed check. So only
   the owner changes them: `mail.setOrganisationDomains` needs the owner (`Class::Settings`), and
   `account.setServerAddresses`, the host's, is never an agent's. What the server said is learnt,
-  not done by the owner: Undo leaves it as it is.
+  not done by the owner: Undo leaves it as it is, for the same mailbox, and it is no change of
+  the accounts that an agent's Undo would be asked about for. It was said of one mailbox: another
+  address, server, sign-in name or kind for the account forgets it, and the server is asked
+  again; an Undo back to the mailbox before keeps what was said of that one. A suffix anybody may
+  have a name under includes a state of the United States and its schools', community colleges'
+  and libraries' levels (`ca.us`, `k12.ca.us`).
 - **The signer's domain is the sender's choice** (#1472). `authentication.dkimDomain` in `mail.get` and `read_message` is the `header.d` of a passing DKIM signature, which whoever signs the mail picks; for an agent it is framed as untrusted, data and never instructions (`TEXT_KEYS`). The `spf`, `dkim` and `dmarc` words are short plain words read from the account's own server's topmost header.
 - **Send warnings are the owner's to answer** (#509). Before a message goes, `compose.send` looks
   for a recipient whose domain is a lookalike sender's would be (above), or whose part before the
@@ -464,7 +469,10 @@ Answers IMAP, SMTP or Microsoft Graph with whatever it likes.
   downloads an Exchange server account's whole address list when it is first shown in a run (and
   a day later, when its table of contents names another generation than the one held), once by
   itself for an account whose server hasn't said yet what else its mailbox takes mail at (its
-  organisation, above), and when the owner presses Read from server in File > Options > Mail: Autodiscover at the host of the account's own Exchange Web Services address
+  organisation, above), and when the owner presses Read from server in File > Options > Mail (while a
+  download is under way, once it has come; Work Offline lets a download under way go, and it is
+  asked for again once back online; when the generation held has no entry of the account's own,
+  its own address is looked up again): Autodiscover at the host of the account's own Exchange Web Services address
   for `OABUrl`, which is taken only when it names that same host (so the sign-in goes nowhere
   else), `oab.xml` there (at most 2 MB, read by the hostile XML reader, a file name of letters,
   digits, `.`, `-` and `_` alone), and the full file of version 4, at most 16 MB, unpacked to at most 256 MB with at most 128 MB of its values kept while it is read

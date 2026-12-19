@@ -120,3 +120,151 @@ fn the_row_shows_the_domains_from_the_owners_addresses_and_those_added() {
     assert_eq!(added, ["harbor.example"]);
     assert!(app.session.mailbox.account(account).is_some());
 }
+
+/// What the stand-in host was asked for the whole list: the generation held, and whether the list
+/// held has no entry of the account's own; with each job's cancel.
+type Asked = Arc<Mutex<Vec<(Option<u32>, bool, Arc<std::sync::atomic::AtomicBool>)>>>;
+/// The answers of downloads held back, to be given when the test says.
+type Held = Arc<Mutex<Vec<std::sync::mpsc::Sender<EwsResolveResult>>>>;
+
+/// [`window`] with a host that writes down what it was asked and answers each download with what
+/// `answer` makes of its number (from 0) and request, or holds it back (`None`).
+fn window_answering(
+    answer: impl Fn(usize, &mailcraft_model::sync::EwsResolveRequest) -> Option<EwsResolveResult> + Send + Sync + 'static,
+) -> (MailApp, Id, Asked, Held) {
+    let (mut app, account, _) = window(None);
+    let (asked, held): (Asked, Held) = (Arc::default(), Arc::default());
+    let (log, keep) = (asked.clone(), held.clone());
+    app.services.ews_resolve = Some(Box::new(move |job| {
+        let (tx, rx) = std::sync::mpsc::channel();
+        if job.request.address_list {
+            let n = {
+                let mut log = log.lock().unwrap();
+                log.push((job.request.address_list_held, job.request.own_not_held, job.cancel.clone()));
+                log.len() - 1
+            };
+            match answer(n, &job.request) {
+                Some(result) => tx.send(result).unwrap(),
+                None => keep.lock().unwrap().push(tx),
+            }
+        }
+        rx
+    }));
+    (app, account, asked, held)
+}
+
+/// The list of generation 3, whose entry of the account's own says `own`.
+fn list(account: Id, own: Option<Vec<&str>>) -> EwsResolveResult {
+    let own_addresses = own.map(|l| l.iter().map(|a| a.to_string()).collect::<Vec<_>>());
+    let list = EwsAddressList { name: "Address list".into(), sequence: 3, own_addresses: own_addresses.clone(), ..Default::default() };
+    EwsResolveResult { account, address_list: Some(list), own_addresses, ..Default::default() }
+}
+
+fn said(app: &MailApp, account: Id) -> Option<Vec<String>> {
+    app.session.mailbox.account(account).and_then(|a| a.server_addresses.clone())
+}
+
+/// A domain of the owner's own addresses that the owner added too keeps its fixed chip (with the
+/// addresses), and the one added can still be taken away.
+#[test]
+fn a_domain_both_of_an_address_and_added_keeps_its_fixed_chip() {
+    let (mut app, _, _) = window(Some(vec!["avery@corvid.example"]));
+    poll(&mut app);
+    app.run("mail.setOrganisationDomains", json!({"domains": ["corvid.example", "lumen.example"]})).unwrap();
+    let (from_addresses, added) = super::domains(&mut app);
+    assert_eq!(from_addresses.get("corvid.example"), Some(&vec!["avery@corvid.example".to_string()]));
+    assert_eq!(from_addresses.get("lumen.example"), Some(&vec!["avery@lumen.example".to_string()]));
+    assert_eq!(added, ["corvid.example", "lumen.example"]);
+}
+
+/// A read again that fails is said, though an earlier one was read; what that one said stays.
+#[test]
+fn a_read_again_that_fails_is_said_though_an_earlier_one_was_read() {
+    let (mut app, account, _, _) = window_answering(|n, request| {
+        Some(if n == 0 {
+            list(request.account, Some(vec!["avery@corvid.example"]))
+        } else {
+            EwsResolveResult {
+                account: request.account,
+                error: Some("Couldn't download the organisation's address book: refused".into()),
+                ..Default::default()
+            }
+        })
+    });
+    poll(&mut app);
+    assert!(super::organisation_errors(&app).is_empty());
+    app.run("ui.readOrganisation", json!({})).unwrap();
+    poll(&mut app);
+    assert_eq!(super::organisation_errors(&app), ["Couldn't download the organisation's address book: refused"]);
+    assert_eq!(said(&app, account), Some(vec!["avery@corvid.example".to_string()]));
+}
+
+/// An `account` that names no account is refused, not taken for every account.
+#[test]
+fn an_account_that_is_not_one_is_refused() {
+    let (mut app, _, _) = window(Some(vec!["avery@corvid.example"]));
+    for bad in [json!({"account": "999"}), json!({"account": -1}), json!({"account": "avery"}), json!({"account": 0}), json!({"account": null})] {
+        assert!(app.run("ui.readOrganisation", bad.clone()).is_err(), "{bad}");
+    }
+    assert!(app.organisation_asked.is_empty());
+}
+
+/// Read from server while a download is under way (which set out before it) is not used up by
+/// it: the list is asked for again once that one has come.
+#[test]
+fn read_from_server_during_a_download_asks_again_once_it_has_come() {
+    let (mut app, account, asked, held) = window_answering(|_, _| None);
+    poll(&mut app);
+    assert_eq!(asked.lock().unwrap().len(), 1);
+    app.run("ui.readOrganisation", json!({})).unwrap();
+    poll(&mut app);
+    assert_eq!(asked.lock().unwrap().len(), 1, "one download at a time");
+    let first = held.lock().unwrap().remove(0);
+    first.send(list(account, Some(vec!["avery@corvid.example"]))).unwrap();
+    poll(&mut app);
+    assert_eq!(asked.lock().unwrap().len(), 2);
+    assert!(app.organisation_asked.is_empty());
+}
+
+/// Work Offline lets a download under way go (its job is called off), and it is asked for again
+/// at once when Work Offline is off.
+#[test]
+fn work_offline_lets_a_download_go_and_it_is_asked_again_once_online() {
+    let (mut app, _, asked, _) = window_answering(|_, _| None);
+    poll(&mut app);
+    assert!(app.downloading_address_list());
+    app.execute("sync.offline", json!({"value": true})).unwrap();
+    assert!(!app.downloading_address_list());
+    assert!(asked.lock().unwrap()[0].2.load(std::sync::atomic::Ordering::Relaxed), "the job is called off");
+    poll(&mut app);
+    assert_eq!(asked.lock().unwrap().len(), 1);
+    app.execute("sync.offline", json!({"value": false})).unwrap();
+    poll(&mut app);
+    assert_eq!(asked.lock().unwrap().len(), 2);
+}
+
+/// Read from server with the generation held still published: the request says whether the list
+/// held has an entry of the account's own (when it hasn't, the host looks its address up); when
+/// it has, what it says is what the server says.
+#[test]
+fn read_from_server_with_the_list_held_unchanged() {
+    for own in [None, Some(vec!["avery@corvid.example"])] {
+        let first = own.clone();
+        let (mut app, account, asked, _) = window_answering(move |n, request| {
+            Some(if n == 0 {
+                list(request.account, first.clone())
+            } else {
+                EwsResolveResult { account: request.account, address_list_unchanged: true, ..Default::default() }
+            })
+        });
+        poll(&mut app);
+        // (Forgotten meanwhile, as when the account became another mailbox and back.)
+        app.session.mailbox.account_mut(account).unwrap().server_addresses = None;
+        app.run("ui.readOrganisation", json!({})).unwrap();
+        poll(&mut app);
+        let log: Vec<(Option<u32>, bool)> = asked.lock().unwrap().iter().map(|(held, own, _)| (*held, *own)).collect();
+        assert_eq!(log, [(None, false), (Some(3), own.is_none())]);
+        let expected = own.map(|l| l.iter().map(|a| a.to_string()).collect::<Vec<_>>());
+        assert_eq!(said(&app, account), expected);
+    }
+}

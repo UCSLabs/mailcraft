@@ -105,6 +105,22 @@ impl Account {
         self.server_addresses.iter().flatten().map(String::as_str).take(MAX_SERVER_ADDRESSES)
     }
 
+    /// Whether `other` is the same mailbox as this account, as far as what its server said it
+    /// takes mail at ([`Account::server_addresses`]) goes: the same kind, the same address, and
+    /// for an Exchange server account the same server and the same name signing in. Under any
+    /// other, what was said was said of another mailbox.
+    pub fn same_mailbox(&self, other: &Account) -> bool {
+        let server = |a: &Account| a.ews.as_ref().map(|e| e.url.trim().to_lowercase());
+        let login = |a: &Account| {
+            let name = a.ews.as_ref().map(|e| e.username.trim()).filter(|n| !n.is_empty()).unwrap_or(a.email.trim());
+            name.to_lowercase()
+        };
+        self.kind == other.kind
+            && self.email.trim().eq_ignore_ascii_case(other.email.trim())
+            && server(self) == server(other)
+            && login(self) == login(other)
+    }
+
     /// Keep what a file says its server said to what can be kept ([`clean_server_addresses`]).
     pub fn clamp_server_addresses(&mut self) {
         if let Some(list) = self.server_addresses.take() {

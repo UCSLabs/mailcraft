@@ -170,6 +170,11 @@ pub struct EwsResolveRequest {
     /// is downloaded only when the server publishes another.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub address_list_held: Option<u32>,
+    /// The list held has no entry of the account's own ([`EwsAddressList::own_addresses`]): when
+    /// the server publishes that generation still, the account's own address is looked up for
+    /// its organisation all the same, as it would be with the list downloaded again.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub own_not_held: bool,
 }
 
 /// Counts only: no address, and no name looked up.
@@ -181,6 +186,7 @@ impl std::fmt::Debug for EwsResolveRequest {
             .field("texts", &self.texts.len())
             .field("address_list", &self.address_list)
             .field("address_list_held", &self.address_list_held)
+            .field("own_not_held", &self.own_not_held)
             .finish()
     }
 }

@@ -167,6 +167,12 @@ fn domains_that_would_take_in_everybody_are_refused() {
     assert_eq!(clean_organisation_domains(&["example".into()]), Err(DomainProblem::NotADomain("example".into())));
     assert_eq!(clean_organisation_domains(&["shop..example".into()]), Err(DomainProblem::NotADomain("shop..example".into())));
     assert!(matches!(clean_organisation_domains(&["a b.example".into()]), Err(DomainProblem::NotADomain(_))));
+    // A state of the United States and its schools' level are suffixes too; a district's name
+    // under them is somebody's.
+    for suffix in ["k12.ca.us", "ca.us", "lib.ny.us"] {
+        assert_eq!(clean_organisation_domains(&[suffix.into()]), Err(DomainProblem::MailProvider(suffix.into())), "{suffix}");
+    }
+    assert_eq!(clean_organisation_domains(&["District.K12.ca.us".into()]), Ok(vec!["district.k12.ca.us".to_string()]));
 }
 
 #[test]

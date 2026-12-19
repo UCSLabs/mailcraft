@@ -902,8 +902,9 @@ fn run_address_list(request: &EwsResolveRequest, password: &str, cancel: &Arc<At
     };
     let transport = Transport::new(&request.trusted).with_ntlm(ntlm_key(&request.username, &request.email, password));
     // Whether the account's own entry may still be looked up by its address, for its
-    // organisation: when the address book was read without one, or the server's own answer
-    // says it can't be had. Not when it is held already, nor after a failure to reach the server.
+    // organisation: when the address book was read without one (now, or the generation held,
+    // which the server publishes still), or the server's own answer says it can't be had. Not
+    // when the list held has it, nor after a failure to reach the server.
     let mut look_up_own = false;
     match crate::block_on::block_on(mailcraft_ews::oab::fetch(&transport, &request.url, &request.email, &secret, cancel, request.address_list_held)) {
         Ok(Some(list)) => {
@@ -912,7 +913,10 @@ fn run_address_list(request: &EwsResolveRequest, password: &str, cancel: &Arc<At
             out.address_list = Some(list);
         }
         // The server publishes the generation held: nothing was downloaded.
-        Ok(None) => out.address_list_unchanged = true,
+        Ok(None) => {
+            out.address_list_unchanged = true;
+            look_up_own = request.own_not_held;
+        }
         Err(OabError::Ews(error)) => {
             out.auth_refused = matches!(error, mailcraft_ews::Error::Unauthorized) && transport.auth_problem().is_none();
             let said = resolve_words(&error, transport.problem().as_ref(), transport.auth_problem());

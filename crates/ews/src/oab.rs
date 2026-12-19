@@ -245,8 +245,8 @@ fn smtp_proxies(record: &Record) -> impl Iterator<Item = &str> {
 }
 
 /// What the entry of the account whose address is `owner` says its mailbox takes mail at besides
-/// that address: the SMTP proxy addresses of the first mailbox entry (a person's, or one whose
-/// kind isn't said) that has `owner` among them, cleaned
+/// that address: the SMTP address and SMTP proxy addresses of the first mailbox entry (a
+/// person's, or one whose kind isn't said) that has `owner` among them, cleaned
 /// ([`mailcraft_model::organisation::clean_server_addresses`]). `None` when no entry has it: a
 /// list, a public folder or a contact outside the organisation is never the account's.
 pub fn own_addresses(records: &[Record], owner: &str) -> Option<Vec<String>> {
@@ -258,7 +258,9 @@ pub fn own_addresses(records: &[Record], owner: &str) -> Option<Vec<String>> {
         smtp_proxies(r).any(|a| a.trim().eq_ignore_ascii_case(owner))
             || r.text(tag::SMTP_ADDRESS).is_some_and(|a| a.trim().eq_ignore_ascii_case(owner))
     })?;
-    Some(mailcraft_model::organisation::clean_server_addresses(owner, smtp_proxies(own)))
+    // (Its own SMTP address too: found by an alias, its main address is another the mailbox takes
+    // mail at, whether or not its proxy addresses list it.)
+    Some(mailcraft_model::organisation::clean_server_addresses(owner, own.text(tag::SMTP_ADDRESS).into_iter().chain(smtp_proxies(own))))
 }
 
 /// [`address_list`] with its caps given.

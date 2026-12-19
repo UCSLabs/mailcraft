@@ -141,3 +141,78 @@ fn an_agent_never_says_what_the_server_said_and_asks_before_changing_the_organis
     assert_eq!(access("mail.setOrganisationDomains"), Some(Access::Owner(Class::Settings)));
     assert_eq!(access("mail.organisation"), Some(Access::Safe));
 }
+
+/// What the server said is a change to the mailbox, to be saved, though no step of Undo; the same
+/// again changes nothing.
+#[test]
+fn what_the_server_says_is_to_be_saved() {
+    let (mut s, id) = session();
+    s.dirty = false;
+    let steps = s.history.len();
+    s.run("account.setServerAddresses", &json!({"id": id, "addresses": ["avery@corvid.example"]})).unwrap();
+    assert!(s.dirty);
+    assert_eq!(s.history.len(), steps, "no step of Undo");
+    s.dirty = false;
+    s.run("account.setServerAddresses", &json!({"id": id, "addresses": ["Avery@Corvid.example"]})).unwrap();
+    assert!(!s.dirty, "the same addresses again");
+}
+
+const EWS_URL: &str = "https://exchange.lumen.example/EWS/Exchange.asmx";
+
+/// An Exchange server account whose server said it takes mail at `avery@corvid.example`.
+fn exchange() -> (Session, Id) {
+    let mut s = Session::empty();
+    let id = s.run("account.add", &json!({"email": OWN, "kind": "exchange", "ews": {"url": EWS_URL}})).unwrap()["id"].as_u64().unwrap();
+    s.run("account.setServerAddresses", &json!({"id": id, "addresses": ["avery@corvid.example"]})).unwrap();
+    (s, id)
+}
+
+fn said(s: &Session, id: Id) -> Option<Vec<String>> {
+    s.mailbox.account(id).and_then(|a| a.server_addresses.clone())
+}
+
+/// What the server said was said of one mailbox: another server, sign-in name or address for the
+/// account forgets it (its server is asked again); a change that leaves the mailbox as it was
+/// keeps it.
+#[test]
+fn another_mailbox_for_the_account_forgets_what_its_server_said() {
+    let (mut s, id) = exchange();
+    s.run("account.edit", &json!({"id": id, "displayName": "Avery Q"})).unwrap();
+    assert_eq!(said(&s, id), Some(vec!["avery@corvid.example".to_string()]));
+    s.run("account.edit", &json!({"id": id, "ews": {"url": "https://other.lumen.example/EWS/Exchange.asmx"}})).unwrap();
+    assert_eq!(said(&s, id), None);
+    assert!(tagged_external(&mut s, id, "jordan@corvid.example"));
+
+    let (mut s, id) = exchange();
+    s.run("account.edit", &json!({"id": id, "ews": {"url": EWS_URL, "username": "LUMEN\\other"}})).unwrap();
+    assert_eq!(said(&s, id), None);
+
+    let (mut s, id) = exchange();
+    s.run("account.edit", &json!({"id": id, "email": "other@lumen.example"})).unwrap();
+    assert_eq!(said(&s, id), None);
+}
+
+/// An undo back to the mailbox before keeps what was said of that one, never what the server of
+/// the one after said; for the same mailbox, what its server said last stays.
+#[test]
+fn an_undo_to_the_mailbox_before_keeps_what_was_said_of_it() {
+    let (mut s, id) = exchange();
+    s.run("account.edit", &json!({"id": id, "ews": {"url": "https://other.lumen.example/EWS/Exchange.asmx"}})).unwrap();
+    s.run("account.setServerAddresses", &json!({"id": id, "addresses": ["avery@harbor.example"]})).unwrap();
+    s.run("edit.undo", &json!({})).unwrap();
+    assert_eq!(s.mailbox.account(id).and_then(|a| a.ews.as_ref()).map(|e| e.url.as_str()), Some(EWS_URL));
+    assert_eq!(said(&s, id), Some(vec!["avery@corvid.example".to_string()]));
+}
+
+/// An undo that changes only the organisation's domains is a change of settings, not of the
+/// accounts, though the server said something else meanwhile (which the undo leaves).
+#[test]
+fn what_the_server_said_meanwhile_does_not_make_an_undo_a_change_of_the_accounts() {
+    let (mut s, id) = session();
+    s.run("mail.setOrganisationDomains", &json!({"domains": ["brightfield.example"]})).unwrap();
+    s.run("account.setServerAddresses", &json!({"id": id, "addresses": ["avery@corvid.example"]})).unwrap();
+    assert_eq!(s.undo_reverts(false), Some(Class::Settings));
+    // A real change of the accounts still is one.
+    s.run("account.edit", &json!({"id": id, "displayName": "Avery Q"})).unwrap();
+    assert_eq!(s.undo_reverts(false), Some(Class::Accounts));
+}

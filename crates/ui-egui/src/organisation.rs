@@ -33,19 +33,21 @@ fn exchange_accounts(app: &MailApp) -> Vec<Id> {
 }
 
 /// The organisation's domains that come from the owner's own addresses, each with those
-/// addresses; and the domains the owner added.
+/// addresses; and the domains the owner added (one may be both: it is shown both ways, so that
+/// what the owner added can still be taken away).
 fn domains(app: &mut MailApp) -> (BTreeMap<String, Vec<String>>, Vec<String>) {
     let answer = app.session.run("mail.organisation", &json!({})).unwrap_or_default();
     let texts = |v: &Value| v.as_array().map(|l| l.iter().filter_map(Value::as_str).map(str::to_string).collect::<Vec<_>>()).unwrap_or_default();
     let added = texts(&answer["domains"]);
-    let mut from_addresses: BTreeMap<String, Vec<String>> =
-        texts(&answer["organisation"]).into_iter().filter(|d| !added.contains(d)).map(|d| (d, Vec::new())).collect();
+    let organisation = texts(&answer["organisation"]);
+    let mut from_addresses: BTreeMap<String, Vec<String>> = BTreeMap::new();
     for account in &app.session.mailbox.accounts {
         for address in account.own_addresses() {
             let address = address.trim().to_lowercase();
-            if let Some(list) = sender_domain(&address).and_then(|d| from_addresses.get_mut(&d))
-                && !list.contains(&address)
-            {
+            // (A public mail provider's domain is no organisation's.)
+            let Some(domain) = sender_domain(&address).filter(|d| organisation.contains(d)) else { continue };
+            let list = from_addresses.entry(domain).or_default();
+            if !list.contains(&address) {
                 list.push(address);
             }
         }
@@ -135,13 +137,19 @@ pub(crate) fn options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
         }
     });
     ui.ctx().data_mut(|data| data.insert_temp(draft_id, draft));
-    // Why the last read came to nothing, for an account whose server hasn't said yet.
-    for account in exchange_accounts(app) {
-        let unread = app.session.mailbox.account(account).is_some_and(|a| a.server_addresses.is_none());
-        if let Some(error) = app.address_lists.iter().find(|h| h.account() == account).and_then(|h| h.error.clone()).filter(|_| unread) {
-            ui.label(egui::RichText::new(error).font(regular(11.5)).color(t.red));
-        }
+    // Why the last read came to nothing, whatever an earlier one said (what it said is kept).
+    for error in organisation_errors(app) {
+        ui.label(egui::RichText::new(error).font(regular(11.5)).color(t.red));
     }
+}
+
+/// Why the last read of each Exchange server account's server came back without what its mailbox
+/// takes mail at, for those it did.
+fn organisation_errors(app: &MailApp) -> Vec<String> {
+    exchange_accounts(app)
+        .into_iter()
+        .filter_map(|account| app.address_lists.iter().find(|h| h.account() == account).and_then(|h| h.organisation_error.clone()))
+        .collect()
 }
 
 /// `ui.readOrganisation`: the Exchange server accounts (or the one `account` names) are asked
@@ -149,7 +157,8 @@ pub(crate) fn options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
 pub(crate) fn ui_command(app: &mut MailApp, id: &str, p: &Value) -> Option<Result<Value, String>> {
     (id == "ui.readOrganisation").then(|| {
         let mut accounts = exchange_accounts(app);
-        if let Some(only) = p.get("account").and_then(Value::as_u64) {
+        // (An `account` that names no account is refused, not taken for all of them.)
+        if let Some(only) = mailcraft_engine::p::id_strict(p, "account").map_err(|e| e.to_string())? {
             accounts.retain(|a| *a == only);
             if accounts.is_empty() {
                 return Err(format!("account {only} isn't an Exchange server account"));
