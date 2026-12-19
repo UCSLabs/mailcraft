@@ -9597,6 +9597,12 @@ msgid "Keep Rule on Server"
 msgstr "ルールをサーバーに保持"
 
 #. interface
+#: crates/ui-egui/src/compose.rs
+#, fuzzy
+msgid "Keep Style"
+msgstr "スタイルを保持"
+
+#. interface
 #: crates/ui-egui/src/graph_switch.rs
 #, fuzzy
 msgid "Keep Waiting"
@@ -14820,6 +14826,18 @@ msgstr "署名の HTML を貼り付けるか入力"
 msgid "Paste takes no parameters: it puts what was copied or cut where a time is picked"
 msgstr "貼り付けにパラメーターは不要です: コピーまたは切り取ったものを、日時を選んだ場所に置きます"
 
+#. command label
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "Pasted Look"
+msgstr "貼り付けた書式"
+
+#. interface
+#: crates/ui-egui/src/compose.rs
+#, fuzzy
+msgid "Pasted text has a look of its own."
+msgstr "貼り付けたテキストには独自の書式があります。"
+
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -15970,6 +15988,12 @@ msgstr "共有予定表の削除"
 #, fuzzy
 msgid "Remove Shared Mailbox"
 msgstr "共有メールボックスの削除"
+
+#. interface
+#: crates/ui-egui/src/compose.rs
+#, fuzzy
+msgid "Remove Style"
+msgstr "スタイルを削除"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -27849,6 +27873,12 @@ msgstr "元に戻す操作はありません"
 #, fuzzy
 msgid "nothing to undo in the message"
 msgstr "メッセージ内に元に戻す操作はありません"
+
+#. why a command can't run
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "nothing was pasted with a look of its own"
+msgstr "独自の書式を持つものは貼り付けられていません"
 
 #. interface
 #: crates/ui-egui/src/reminders.rs

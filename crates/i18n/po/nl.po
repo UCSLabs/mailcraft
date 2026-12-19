@@ -9307,6 +9307,12 @@ msgid "Keep Rule on Server"
 msgstr "Regel op de server bewaren"
 
 #. interface
+#: crates/ui-egui/src/compose.rs
+#, fuzzy
+msgid "Keep Style"
+msgstr "Stijl behouden"
+
+#. interface
 #: crates/ui-egui/src/graph_switch.rs
 #, fuzzy
 msgid "Keep Waiting"
@@ -14419,6 +14425,18 @@ msgstr "Plak of schrijf de HTML van de handtekening"
 msgid "Paste takes no parameters: it puts what was copied or cut where a time is picked"
 msgstr "Plakken neemt geen parameters: het zet wat gekopieerd of geknipt is op de gekozen tijd"
 
+#. command label
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "Pasted Look"
+msgstr "Opmaak van geplakte tekst"
+
+#. interface
+#: crates/ui-egui/src/compose.rs
+#, fuzzy
+msgid "Pasted text has a look of its own."
+msgstr "Geplakte tekst heeft een eigen opmaak."
+
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -15528,6 +15546,12 @@ msgstr "Gedeelde agenda verwijderen"
 #: crates/engine/src/cmd/shared.rs crates/ui-egui/src/dialogs.rs
 msgid "Remove Shared Mailbox"
 msgstr "Gedeeld postvak verwijderen"
+
+#. interface
+#: crates/ui-egui/src/compose.rs
+#, fuzzy
+msgid "Remove Style"
+msgstr "Stijl verwijderen"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -27260,6 +27284,12 @@ msgstr "niets om ongedaan te maken"
 #, fuzzy
 msgid "nothing to undo in the message"
 msgstr "niets om ongedaan te maken in het bericht"
+
+#. why a command can't run
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "nothing was pasted with a look of its own"
+msgstr "er is niets met een eigen opmaak geplakt"
 
 #. interface
 #: crates/ui-egui/src/reminders.rs
