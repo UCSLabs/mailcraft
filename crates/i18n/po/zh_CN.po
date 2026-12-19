@@ -565,6 +565,18 @@ msgid "A calendar link was left alone: close the open dialog, then open the link
 msgstr "日历链接未打开：请关闭已打开的对话框，然后重新打开该链接"
 
 #. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
+msgid "A calendar server's calendar takes appointments from here, not meetings yet: the server could send invitations by itself. Keep the meeting in a calendar on this computer."
+msgstr "日历服务器上的日历可以从这里接受约会，但暂不接受会议：服务器可能会自行发送邀请。请将会议保留在此计算机上的日历中。"
+
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
+msgid "A calendar server's calendar takes single appointments from here, not series yet. Keep the series in a calendar on this computer."
+msgstr "日历服务器上的日历可以从这里接受单个约会，但暂不接受系列。请将该系列保留在此计算机上的日历中。"
+
+#. what a command says
 #: crates/engine/src/cmd/calendar/selection.rs crates/engine/src/cmd/calendar_extra.rs
 #, fuzzy
 msgid "A calendar that only shows when people are busy has no appointment to copy: open one of the calendars that can be read."
@@ -581,6 +593,13 @@ msgstr "只显示他人忙闲状态的日历中没有可以删除的内容。"
 #, fuzzy
 msgid "A certificate or key to sign with is chosen"
 msgstr "已选择用于签名的证书或密钥"
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "A change still waiting to be sent to the previous calendar server is lost: {titles}."
+msgid_plural "Changes to {n} events still waiting to be sent to the previous calendar server are lost: {titles}."
+msgstr[0] "仍在等待发送到以前的日历服务器的 {n} 个日程的更改已丢失：{titles}。"
 
 #. what a command says
 #: crates/engine/src/sync_driver/calendar_plan.rs
@@ -756,6 +775,12 @@ msgstr "无法将会议移动到其他邮箱的日历：这会向所有受邀者
 msgid "A meeting is forwarded to {n} people at most at once."
 msgstr "一次最多将会议转发给 {n} 人。"
 
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
+#, fuzzy
+msgid "A meeting on a calendar server can't be deleted from here yet: the server could send cancellations by itself."
+msgstr "暂时无法从这里删除日历服务器上的会议：服务器可能会自行发送取消通知。"
+
 #. interface
 #: crates/ui-egui/src/reading/invitation.rs
 #, fuzzy
@@ -917,6 +942,12 @@ msgstr "无法建立与服务器的安全连接。在服务器设置中键入服
 #, fuzzy
 msgid "A series and one of its days are both named; nothing was changed."
 msgstr "同时指定了一个系列及其中的某一天；未做任何更改。"
+
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
+msgid "A series or a meeting on a calendar server can't be changed from here yet: change it on the server."
+msgstr "暂时无法从这里更改日历服务器上的定期系列或会议：请在服务器上更改。"
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
@@ -1926,6 +1957,12 @@ msgstr "应用程序 ID 只能包含字母、数字、点和连字符"
 #, fuzzy
 msgid "An appointment marked private shows only that you are busy. Nobody invited to anything is named."
 msgstr "标记为私人的约会只显示您正忙，不会显示受邀者的姓名。"
+
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
+#, fuzzy
+msgid "An appointment on a calendar server can't be moved to another calendar from here yet."
+msgstr "暂时无法从这里将日历服务器上的约会移到其他日历。"
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
@@ -13687,6 +13724,12 @@ msgstr "开"
 msgid "On Wayland, restart MailCraft after enabling this option. A reachable X11/XWayland server and a system tray are required."
 msgstr "在 Wayland 上，启用此选项后请重启 MailCraft。需要可用的 X11/XWayland 服务器和系统托盘。"
 
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
+msgid "On a calendar server only an appointment's title, time, location, description, reminder, categories and privacy can be changed from here yet: change the rest on the server."
+msgstr "在日历服务器上，目前只能从这里更改约会的标题、时间、地点、说明、提醒、类别和私密设置：其余内容请在服务器上更改。"
+
 #. interface
 #: crates/ui-egui/src/senders.rs
 #, fuzzy
@@ -13806,6 +13849,12 @@ msgstr "成功后，系统凭据存储会保存它以供下次使用；它不会
 #, fuzzy
 msgid "Once the server has taken it, MailCraft keeps it in your system's credential store, as File › Options lets it."
 msgstr "服务器接受后，MailCraft 会按“文件 › 选项”的设置，将其保存在系统的凭据存储中。"
+
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
+#, fuzzy
+msgid "One day of a series on a calendar server can't be deleted from here yet: delete the whole series, or that day on the server."
+msgstr "暂时无法从这里删除日历服务器上定期系列中的某一天：请删除整个系列，或在服务器上删除那一天。"
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
@@ -15165,14 +15214,14 @@ msgstr "邮件列表中的预览行数"
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
-msgid "Preview: calendars and contacts are read-only for now."
-msgstr "预览版：日历和联系人目前为只读。"
+msgid "Preview: appointments and contacts can be changed here too where the server allows it."
+msgstr "预览：在服务器允许的情况下，也可以在此更改约会和联系人。"
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
-msgid "Preview: calendars are read-only for now."
-msgstr "预览版：日历目前为只读。"
+msgid "Preview: calendars and contacts are read-only for now."
+msgstr "预览版：日历和联系人目前为只读。"
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/security.rs
@@ -20454,8 +20503,20 @@ msgstr "日历\"{name}\"位于 JMAP 服务器上：此版本可以读取它，�
 #. what a command says
 #: crates/engine/src/cmd/remote.rs
 #, fuzzy
+msgid "The calendar \"{name}\" is on a calendar server: this version can't send that change to it yet."
+msgstr "日历“{name}”位于日历服务器上：此版本暂时无法向其发送该更改。"
+
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
 msgid "The calendar \"{name}\" is on a calendar server: this version reads it but can't send changes to it yet."
 msgstr "日历\"{name}\"位于日历服务器上：此版本可以读取它，但还不能向其发送更改。"
+
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
+msgid "The calendar \"{name}\" on the calendar server can only be read: the server doesn't let this account change it."
+msgstr "日历服务器上的日历“{name}”为只读：服务器不允许此帐户更改它。"
 
 #. what a command says
 #: crates/engine/src/cmd/remote.rs
@@ -20594,6 +20655,20 @@ msgstr ""
 "{name} 的日历已与您共享，且您已接受共享，因此它现在位于您的日历列表中。您还通过地址打开过它，所以它显示了两次。\n"
 "\n"
 "移除通过地址打开的副本吗？另一份会保留，服务器上的内容也不会更改。"
+
+#. interface
+#: crates/ui-egui/src/dav_job.rs
+#, fuzzy
+msgid "The calendar server didn't take \"{title}\": it is kept in a calendar on this computer."
+msgid_plural "The calendar server didn't take {n} new events: they are kept in a calendar on this computer."
+msgstr[0] "日历服务器未接受“{title}”：它保留在此计算机上的日历中。"
+
+#. interface
+#: crates/ui-egui/src/dav_job.rs
+#, fuzzy
+msgid "The calendar server kept \"{title}\": it was changed there, or can't be changed or deleted from here. It is shown again."
+msgid_plural "The calendar server kept {n} events: they were changed there, or can't be changed or deleted from here. They are shown again."
+msgstr[0] "日历服务器保留了“{title}”：它已在服务器上被更改，或无法从这里更改或删除。它会重新显示。"
 
 #. interface
 #: crates/ui-egui/src/dav_password_ask.rs
@@ -20878,6 +20953,13 @@ msgstr "前一天"
 #, fuzzy
 msgid "The day of this meeting is not one the account's calendar can be asked about."
 msgstr "无法向账户日历查询此会议所在的日期。"
+
+#. what a command says
+#: crates/engine/src/session.rs
+#, fuzzy
+msgid "The deletion of {n} event had been sent to its calendar server before it was undone: if the server took it, the event is gone."
+msgid_plural "The deletions of {n} events had been sent to their calendar server before they were undone: those it took are gone."
+msgstr[0] "{n} 个事件的删除在撤消之前已发送到日历服务器：如果服务器已执行删除，该事件就不存在了。"
 
 #. interface
 #: crates/ui-egui/src/report_problem.rs
@@ -22885,6 +22967,24 @@ msgstr "暂时无法读取此账户的日历：“发送/接收”会先登录�
 #, fuzzy
 msgid "This account's sign-in never goes to these servers: they need a password of their own."
 msgstr "此账户的登录凭据绝不会发送到这些服务器：它们需要自己的密码。"
+
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
+#, fuzzy
+msgid "This appointment's document from the calendar server isn't kept on this computer, so it can't be changed from here now. It is read again: try again in a few minutes, or change it on the server."
+msgstr "此约会来自日历服务器的文档未保存在这台电脑上，因此现在无法从这里更改。正在重新读取：请几分钟后重试，或在服务器上更改。"
+
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
+#, fuzzy
+msgid "This appointment's document from the calendar server isn't kept on this computer, so it can't be deleted from here now. It is read again: try again in a few minutes, or delete it on the server."
+msgstr "此约会来自日历服务器的文档未保存在这台电脑上，因此现在无法从这里删除。正在重新读取：请几分钟后重试，或在服务器上删除。"
+
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
+msgid "This appointment's document on the calendar server holds more than MailCraft shows of it (more days, people, or more than one appointment), so it can't be changed or deleted from here: do that on the server."
+msgstr "日历服务器上此约会的文档包含的内容多于 MailCraft 所显示的内容（其他日期、人员或多个约会），因此无法在此处更改或删除：请在服务器上操作。"
 
 #. interface
 #: crates/ui-egui/src/attachment_preview.rs
@@ -32806,6 +32906,10 @@ msgstr "−二进制"
 #, fuzzy
 msgid "−Lines"
 msgstr "−行"
+
+#, fuzzy
+#~ msgid "Preview: calendars are read-only for now."
+#~ msgstr "预览版：日历目前为只读。"
 
 #, fuzzy
 #~ msgid "Saving sends nothing itself. MailCraft then reads the servers on its own. Giving an account other servers can't be undone, and nor can anything done before it."
