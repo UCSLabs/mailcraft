@@ -1294,6 +1294,19 @@ impl Running {
         Ok(())
     }
 
+    /// Count a contact's picture against [`MEMORY_BUDGET`], as a message's attachments are: it is
+    /// held in memory whether or not there is a mailbox file.
+    fn account_contact(&mut self, c: &mailcraft_model::Contact) -> Result<(), CmdError> {
+        let cost = c.picture.as_ref().map_or(0, |p| p.data.len() as u64);
+        if self.resident.saturating_add(cost) > MEMORY_BUDGET {
+            return Err(failed!(
+                "this .pst file is too large to import without a mailbox file with room beside it: save the mailbox to a file first, then import again"
+            ));
+        }
+        self.resident = self.resident.saturating_add(cost);
+        Ok(())
+    }
+
     /// Let go of what only a batch taken out again held.
     fn forget_unused(&mut self, resident: u64) {
         self.shared.retain(|_, bytes| std::sync::Arc::strong_count(bytes) > 1);
@@ -1451,6 +1464,7 @@ fn put(s: &mut Session, run: &mut Running, batch: Batch) -> Result<usize, CmdErr
         n = n.saturating_add(1);
     }
     for mut c in batch.contacts {
+        run.account_contact(&c)?;
         c.id = 0;
         c.origin = Default::default();
         let id = s.mailbox.add_contact(c);

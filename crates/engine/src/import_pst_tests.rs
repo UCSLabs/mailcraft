@@ -1106,6 +1106,32 @@ fn a_contacts_picture_comes_in_and_a_damaged_one_is_named() {
 }
 
 #[test]
+fn contacts_pictures_count_against_the_memory_an_import_may_hold() {
+    // Three pictures of 400 KB: more than the tests' budget of 1 MiB, though no message comes.
+    let mut picture = b"\xff\xd8\xff\xe0\0\x10JFIF\0\x01\x01\0\0\x01\0\x01\0\0".to_vec();
+    picture.resize(400 << 10, 0);
+    let pictured = |name: &str| {
+        let mut c = contact_item(name, vec![(0x3001, w::unicode(name))]);
+        c.attachments = vec![contact_photo(&picture)];
+        c
+    };
+    let one = mailcraft_model::Contact {
+        picture: Some(mailcraft_model::ContactPicture { mime: "image/jpeg".into(), data: std::sync::Arc::new(picture.clone()) }),
+        ..Default::default()
+    };
+    assert!(crate::import_pst::item::held_contact(&one) > picture.len() as u64, "a batch counts the picture too");
+    let mut s = session();
+    let before = s.mailbox.contacts.len();
+    let refused =
+        import(&mut s, &people_file(vec![pictured("Ada One"), pictured("Bo Two"), pictured("Cy Three")]), json!({})).unwrap_err().to_string();
+    assert!(refused.contains("too large to import"), "{refused}");
+    assert_eq!(s.mailbox.contacts.len(), before, "nothing of it is kept");
+    // Two fit.
+    import(&mut s, &people_file(vec![pictured("Ada One"), pictured("Bo Two")]), json!({})).unwrap();
+    assert_eq!(s.mailbox.contacts.values().filter(|c| c.picture.is_some()).count(), 2);
+}
+
+#[test]
 fn imported_contacts_are_marked_found_and_keep_the_mark() {
     let mut s = session();
     let own = s.mailbox.add_contact(mailcraft_model::Contact { first: "Hal".into(), ..Default::default() });

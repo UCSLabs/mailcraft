@@ -125,6 +125,21 @@ fn a_changed_or_removed_picture_is_made_again_or_let_go() {
 }
 
 #[test]
+fn another_mailbox_lets_go_of_the_old_ones_contacts_and_pictures() {
+    let (mut mailbox, _, _) = mailbox();
+    let ada = mailbox.add_contact(pictured("Ada", "ada@example.org", png(4, 4)));
+    let mut app = app(mailbox);
+    let ctx = egui::Context::default();
+    assert_eq!(frames(&mut app, &ctx, 1, |app, ctx| of_contact(app, ctx, ada).is_some()), Some(true));
+    let data = app.session.mailbox.contact(ada).unwrap().picture.as_ref().unwrap().data.clone();
+    let contact = std::sync::Arc::downgrade(app.session.mailbox.contacts.get(&ada).unwrap());
+    // File › New: nothing asks for a picture again, and the old mailbox goes all the same.
+    app.session.mailbox = Default::default();
+    assert_eq!(std::sync::Arc::strong_count(&data), 1, "only this test holds the picture now");
+    assert!(contact.upgrade().is_none(), "nor is the contact held");
+}
+
+#[test]
 fn beside_mail_as_outlook_shows_it_but_never_in_junk() {
     let (mut mailbox, inbox, junk) = mailbox();
     let account = mailbox.accounts[0].id;

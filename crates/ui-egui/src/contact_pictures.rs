@@ -17,7 +17,7 @@
 //! stricter rules ([`crate::sender_images`]).
 
 use std::collections::HashMap;
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 
 use mailcraft_model::{Address, Contact, Id, Message};
 
@@ -46,12 +46,16 @@ enum Look {
 pub struct ContactPictures {
     /// The frame the index was last brought up to date in.
     at: Option<u64>,
-    /// The contacts it was made from, compared by their place in memory.
-    contacts: Vec<(Id, Arc<Contact>)>,
+    /// The contacts it was made from, compared by their place in memory. Weak: another mailbox
+    /// (File › New, File › Open) lets go of the old one's contacts and their pictures at once,
+    /// though nothing asks for a picture again. (A weak one keeps its place in memory taken, so
+    /// another contact can't come to the same place and pass for it.)
+    contacts: Vec<(Id, Weak<Contact>)>,
     /// The contact with a picture that each address (in lower case) is: the first by id.
     by_address: HashMap<String, Id>,
-    /// By contact, with the bytes the texture was made from and the frame it was last on screen in.
-    looks: HashMap<Id, (Arc<Vec<u8>>, Look, u64)>,
+    /// By contact, with the bytes the texture was made from (weak, as `contacts`) and the frame it
+    /// was last on screen in.
+    looks: HashMap<Id, (Weak<Vec<u8>>, Look, u64)>,
     /// The frame a picture was last decoded in.
     decoded: Option<u64>,
 }
@@ -76,11 +80,11 @@ fn update(app: &mut MailApp, ctx: &egui::Context) {
     state.at = Some(at);
     let contacts = &session.mailbox.contacts;
     let same = state.contacts.len() == contacts.len()
-        && state.contacts.iter().zip(contacts).all(|((was, kept), (id, now))| was == id && Arc::ptr_eq(kept, now));
+        && state.contacts.iter().zip(contacts).all(|((was, kept), (id, now))| was == id && std::ptr::eq(kept.as_ptr(), Arc::as_ptr(now)));
     if same {
         return;
     }
-    state.contacts = contacts.iter().map(|(id, c)| (*id, c.clone())).collect();
+    state.contacts = contacts.iter().map(|(id, c)| (*id, Arc::downgrade(c))).collect();
     state.by_address.clear();
     for c in contacts.values().filter(|c| c.picture.is_some()) {
         for email in &c.emails {
@@ -91,7 +95,7 @@ fn update(app: &mut MailApp, ctx: &egui::Context) {
     }
     // A picture whose contact is gone, or changed, is made again when it is next shown.
     let pictures: HashMap<Id, &Arc<Vec<u8>>> = contacts.values().filter_map(|c| Some((c.id, &c.picture.as_ref()?.data))).collect();
-    state.looks.retain(|id, (data, _, _)| pictures.get(id).is_some_and(|now| Arc::ptr_eq(now, data)));
+    state.looks.retain(|id, (data, _, _)| pictures.get(id).is_some_and(|now| std::ptr::eq(data.as_ptr(), Arc::as_ptr(now))));
 }
 
 /// An address in lower case, as the index keeps it; none for one too long to be anybody's.
@@ -108,7 +112,7 @@ pub fn of_contact(app: &mut MailApp, ctx: &egui::Context, id: Id) -> Option<egui
     let frame = images::frame(ctx);
     let state = &mut app.contact_pictures;
     if let Some((kept, look, used)) = state.looks.get_mut(&id)
-        && Arc::ptr_eq(kept, &data)
+        && std::ptr::eq(kept.as_ptr(), Arc::as_ptr(&data))
     {
         *used = frame;
         return match look {
@@ -131,12 +135,12 @@ pub fn of_contact(app: &mut MailApp, ctx: &egui::Context, id: Id) -> Option<egui
         Look::Ready(texture) => Some(texture.clone()),
         Look::Broken => None,
     };
-    state.looks.insert(id, (data, look, frame));
+    state.looks.insert(id, (Arc::downgrade(&data), look, frame));
     texture
 }
 
 /// Forget the pictures shown longest ago while there are too many; never one on screen now.
-fn trim(looks: &mut HashMap<Id, (Arc<Vec<u8>>, Look, u64)>, frame: u64) {
+fn trim(looks: &mut HashMap<Id, (Weak<Vec<u8>>, Look, u64)>, frame: u64) {
     while looks.len() >= MAX_KEPT {
         let oldest = looks.iter().filter(|(_, (_, _, used))| *used < frame).min_by_key(|(_, (_, _, used))| *used).map(|(id, _)| *id);
         match oldest {
