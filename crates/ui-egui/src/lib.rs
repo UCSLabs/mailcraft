@@ -146,6 +146,8 @@ mod dialog_size_tests;
 pub mod dialogs;
 pub mod digital_signatures;
 #[cfg(test)]
+mod dock_badge_tests;
+#[cfg(test)]
 mod draft_continue_tests;
 #[cfg(test)]
 mod draft_selection_tests;
@@ -1158,6 +1160,13 @@ fn switched(p: &serde_json::Value, now: bool) -> Result<bool, String> {
     }
 }
 
+/// A `ui.*` switch: set to `p`'s `value`, or turned over when none is given; the answer says where
+/// it is. A `value` that isn't true or false is refused, and the switch stays as it was.
+fn flip(switch: &mut bool, p: &serde_json::Value) -> Result<Value, String> {
+    *switch = switched(p, *switch)?;
+    Ok(json!({"value": *switch}))
+}
+
 /// UI state that persists between runs (and that agents can read and set).
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -1200,6 +1209,10 @@ pub struct UiState {
     /// A message's body on a light page in the light theme's colours, as its sender made it, also
     /// when the window is dark: the reading pane and a message's own window, not its header.
     pub light_messages: bool,
+    /// The message being written on a light page in the light theme's colours, also when the
+    /// window is dark (#2172): its text, its signature and the original under it, and a signature
+    /// in File › Signatures. Only the screen: what is sent is as it was written.
+    pub light_compose: bool,
     /// Check spelling while a message is written. On unless the owner turns it off.
     #[serde(deserialize_with = "spelling::read_on")]
     pub check_spelling_as_you_type: bool,
@@ -1338,6 +1351,11 @@ pub struct UiState {
     pub alert_new_mail: bool,
     /// Show a desktop alert for each reminder as it falls due: on unless the owner turns it off.
     pub alert_reminders: bool,
+    /// macOS: the number of unread messages in the Inboxes of the owner's own server accounts on
+    /// MailCraft's icon in the Dock (#2859), the mail the tray's dot stands for: on unless the
+    /// owner turns it off.
+    #[serde(deserialize_with = "theme::lenient_bool_on")]
+    pub dock_badge: bool,
     /// The filters Advanced Search's Add filters puts in its panel (#329).
     pub advanced_filters: advanced_search::Filters,
     /// The public facts of the private keys imported in File › Options › Security (#30): never
@@ -1372,6 +1390,7 @@ impl Default for UiState {
             dark_style: theme::DarkStyle::default(),
             start_view: start_view::StartView::default(),
             light_messages: false,
+            light_compose: false,
             check_spelling_as_you_type: true,
             spelling_language: String::new(),
             custom_dictionary: Vec::new(),
@@ -1426,6 +1445,7 @@ impl Default for UiState {
             software_told: false,
             alert_new_mail: true,
             alert_reminders: true,
+            dock_badge: true,
             imported_keys: Vec::new(),
         }
     }
@@ -1546,6 +1566,12 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
         "Messages on a Light Background",
         "File › Options",
         r#"{"value"?: bool (default: toggle)} — a message's body on a light page as its sender made it, also in the dark theme"#,
+    ),
+    (
+        "ui.lightCompose",
+        "Write on a Light Background",
+        "File › Options",
+        r#"{"value"?: bool (default: toggle)} — the message being written (and a signature in File › Signatures) on a light page, also in the dark theme; what is sent is unchanged"#,
     ),
     (
         "ui.showBcc",
@@ -1779,6 +1805,12 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
     ("ui.googleClientId", "Google Desktop Application ID", "File › Options", r#"{"value": string (empty: the build's own)}"#),
     ("ui.rememberSignIn", "Remember Passwords and Sign-Ins", "File › Options", r#"{"value"?: bool (default: toggle)}"#),
     ("ui.closeToTray", "Close to system tray", "File › Options › General", r#"{"value"?: bool (default: toggle)}"#),
+    (
+        "ui.dockBadge",
+        "Show the unread count on the Dock icon",
+        "File › Options › General",
+        r#"{"value"?: bool (default: toggle)} — macOS: the number of unread messages in the Inboxes of your own server accounts (not shared mailboxes, online archives or local accounts) on MailCraft's icon in the Dock (on unless turned off); the switch is kept on other systems and shows nothing there. Answers the switch"#,
+    ),
     (
         "ui.importPrivateKey",
         "Import Your Certificate or Key",
@@ -3683,6 +3715,10 @@ impl MailApp {
                 self.ui.light_messages = b("value").unwrap_or(!self.ui.light_messages);
                 Ok(json!({"value": self.ui.light_messages}))
             }
+            "ui.lightCompose" => match flip(&mut self.ui.light_compose, p) {
+                Ok(value) => Ok(value),
+                Err(e) => return Some(Err(e)),
+            },
             "ui.collapseRibbon" => {
                 self.ui.ribbon_collapsed = b("value").unwrap_or(!self.ui.ribbon_collapsed);
                 Ok(json!({"value": self.ui.ribbon_collapsed}))
@@ -3895,6 +3931,15 @@ impl MailApp {
                     Some(_) => return Some(Err("value must be a boolean".into())),
                 };
                 self.ui.close_to_tray = value;
+                Ok(json!({"value": value}))
+            }
+            "ui.dockBadge" => {
+                let value = match p.get("value") {
+                    None => !self.ui.dock_badge,
+                    Some(Value::Bool(value)) => *value,
+                    Some(_) => return Some(Err("value must be a boolean".into())),
+                };
+                self.ui.dock_badge = value;
                 Ok(json!({"value": value}))
             }
             "ui.rememberSignIn" => {

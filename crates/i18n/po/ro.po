@@ -18634,6 +18634,12 @@ msgstr "Afișați mesajele acestei conversații"
 msgid "Show the picture at its own size"
 msgstr "Afișează imaginea la propria ei dimensiune"
 
+#. command label, interface
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Show the unread count on the Dock icon"
+msgstr "Afișează numărul de mesaje necitite pe pictograma din Dock"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt
 #, fuzzy
@@ -21450,6 +21456,12 @@ msgid "The message you were writing was saved to Drafts; a link opened a new one
 msgstr "Mesajul pe care îl scriați a fost salvat în Ciorne; un link a deschis unul nou"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "The message you write, its signature and the original under a reply are shown on a white page, while the rest of the window stays dark. What is sent doesn't change."
+msgstr "Mesajul pe care îl scrieți, semnătura sa și originalul de sub un răspuns sunt afișate pe o pagină albă, în timp ce restul ferestrei rămâne întunecat. Ce se trimite nu se schimbă."
+
+#. interface
 #: crates/ui-egui/src/printing.rs
 #, fuzzy
 msgid "The messages couldn't be laid out for printing."
@@ -21520,6 +21532,12 @@ msgstr "Numele sub care vă cunoaște serverul de ieșire"
 #, fuzzy
 msgid "The notes are too long to edit here."
 msgstr "Notele sunt prea lungi pentru a fi editate aici."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "The number of unread messages in the Inboxes of your own accounts, on MailCraft's icon in the Dock. Shared mailboxes, mail on this computer, Junk and other folders aren't counted. macOS's notification settings for MailCraft can hide it too."
+msgstr "Numărul de mesaje necitite din dosarele Mesaje primite ale propriilor conturi, pe pictograma MailCraft din Dock. Cutiile poștale partajate, e-mailurile de pe acest computer, Nedorit și celelalte dosare nu sunt numărate. Și setările de notificări din macOS pentru MailCraft îl pot ascunde."
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
@@ -25531,8 +25549,20 @@ msgstr "Scrie o notă împreună cu răspunsul…"
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
+msgid "Write messages on a light background in the dark theme"
+msgstr "Scrie mesajele pe fundal deschis în tema întunecată"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Write new mail from this account when no other account is in view"
 msgstr "Scrie mesajele noi din acest cont când niciun alt cont nu este afișat"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Write on a Light Background"
+msgstr "Scrie pe fundal deschis"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -31132,6 +31162,12 @@ msgstr "{hour}:{minute} {ampm}"
 #, fuzzy
 msgid "{h} h {m} min"
 msgstr "{h} h {m} min"
+
+#. interface
+#: crates/ui-egui/src/compose/editor.rs
+#, fuzzy
+msgid "{key}+click to open the link"
+msgstr "{key}+clic pentru a deschide linkul"
 
 #. what a command says
 #: crates/i18n/src/lib.rs
