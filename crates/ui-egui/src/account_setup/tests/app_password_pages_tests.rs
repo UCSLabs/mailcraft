@@ -21,6 +21,7 @@ fn every_app_password_preset_has_a_row_on_the_providers_own_https_domain() {
         let preset = mailcraft_model::provider::by_domain(address.rsplit('@').next().unwrap()).unwrap();
         assert!(!preset.note.is_empty(), "{address}");
         let row = APP_PASSWORD_PAGES.iter().find(|p| p.host == preset.incoming.host).unwrap_or_else(|| panic!("no row for {address}"));
+        assert_eq!(row.smtp, preset.outgoing.host, "{address}");
         let host = row.url.strip_prefix("https://").unwrap_or_else(|| panic!("{} is not https", row.url)).split('/').next().unwrap();
         assert!(host == *domain || host.ends_with(&format!(".{domain}")), "{} is not on {domain}", row.url);
     }
@@ -71,4 +72,21 @@ fn a_refusal_elsewhere_opens_no_steps() {
     press(&mut h, Key::Enter);
     assert!(!says(&h, "wants an app password"));
     assert!(!wizard(&h).unwrap().app_password_steps);
+}
+
+#[test]
+fn a_refusal_that_may_be_another_servers_names_no_provider() {
+    // An outgoing server of someone else's, or the provider's own with a sign-in of its own, may
+    // be the one that said no: the refusal is said as it came.
+    for change in [|w: &mut AccountSetup| w.outgoing.host = "smtp.relay.example".into(), |w: &mut AccountSetup| w.outgoing_own_sign_in = true] {
+        let mut a = app(false);
+        let _tried = checks(&mut a, Some(Err("sign-in failed: [AUTHENTICATIONFAILED] Invalid credentials (Failure)")));
+        let mut h = open(a, json!({}));
+        connect(&mut h, "noor@yahoo.com");
+        change(wizard_mut(&mut h));
+        type_password(&mut h);
+        press(&mut h, Key::Enter);
+        assert!(!says(&h, "Yahoo didn't accept the password"));
+        assert!(!wizard(&h).unwrap().app_password_steps);
+    }
 }
