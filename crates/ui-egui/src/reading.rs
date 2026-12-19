@@ -89,8 +89,7 @@ pub use select::Selections;
 pub(crate) use select::{inspect as selection_inspect, scroll_of, select_all_params};
 pub(crate) use signature::row_seal as signature_seal;
 pub(crate) use view::char_at;
-pub(crate) use view::link_tip;
-pub(crate) use view::wheel_zoom;
+pub(crate) use view::{link_tip, on_light_page, page, wheel_zoom};
 pub(crate) use warnings::row_mark as warning_mark;
 
 use crate::theme::{Tokens, paint_clipped, regular, semibold};

@@ -4745,7 +4745,7 @@ msgid "Copy the version, the platform and the end of MailCraft's own record, to 
 msgstr "Kopira različico, platformo in konec lastnega dnevnika MailCraft za lepljenje v poročilo o težavi. V njem ni sporočila, naslova, gesla ali žetona in nič se ne pošlje."
 
 #. command label, interface
-#: crates/engine/src/cmd/mail.rs crates/ui-egui/src/ribbon.rs
+#: crates/engine/src/cmd/mail.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Copy to Folder"
 msgstr "Kopiraj v mapo"
@@ -18720,6 +18720,12 @@ msgstr "Pokaži sporočila tega pogovora"
 msgid "Show the picture at its own size"
 msgstr "Pokaži sliko v njeni velikosti"
 
+#. command label, interface
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Show the unread count on the Dock icon"
+msgstr "Pokaži število neprebranih sporočil na ikoni v Docku"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt
 #, fuzzy
@@ -21557,6 +21563,12 @@ msgid "The message you were writing was saved to Drafts; a link opened a new one
 msgstr "Sporočilo, ki ste ga pisali, je bilo shranjeno v Osnutke; povezava je odprla novo"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "The message you write, its signature and the original under a reply are shown on a white page, while the rest of the window stays dark. What is sent doesn't change."
+msgstr "Sporočilo, ki ga pišete, njegov podpis in izvirnik pod odgovorom so prikazani na beli strani, preostanek okna pa ostane temen. Kar se pošlje, se ne spremeni."
+
+#. interface
 #: crates/ui-egui/src/printing.rs
 #, fuzzy
 msgid "The messages couldn't be laid out for printing."
@@ -21627,6 +21639,12 @@ msgstr "Ime, pod katerim vas pozna strežnik za odhodno pošto"
 #, fuzzy
 msgid "The notes are too long to edit here."
 msgstr "Opombe so predolge, da bi jih tukaj urejali."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "The number of unread messages in the Inboxes of your own accounts, on MailCraft's icon in the Dock. Shared mailboxes, mail on this computer, Junk and other folders aren't counted. macOS's notification settings for MailCraft can hide it too."
+msgstr "Število neprebranih sporočil v mapah Prejeto vaših lastnih računov, na ikoni MailCrafta v Docku. Skupni nabiralniki, pošta v tem računalniku, Neželena pošta in druge mape se ne štejejo. Skrijejo ga lahko tudi nastavitve obvestil za MailCraft v macOS."
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
@@ -25680,8 +25698,20 @@ msgstr "Napiši opombo z odgovorom…"
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
+msgid "Write messages on a light background in the dark theme"
+msgstr "Pisanje sporočil na svetlem ozadju v temni temi"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Write new mail from this account when no other account is in view"
 msgstr "Piši nova sporočila iz tega računa, kadar ni prikazan noben drug račun"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Write on a Light Background"
+msgstr "Pisanje na svetlem ozadju"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -31217,6 +31247,12 @@ msgstr "{hour}:{minute} {ampm}"
 #, fuzzy
 msgid "{h} h {m} min"
 msgstr "{h} h {m} min"
+
+#. interface
+#: crates/ui-egui/src/compose/editor.rs
+#, fuzzy
+msgid "{key}+click to open the link"
+msgstr "{key}+klik odpre povezavo"
 
 #. what a command says
 #: crates/i18n/src/lib.rs

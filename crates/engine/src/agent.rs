@@ -493,6 +493,7 @@ const SAFE: &[&str] = &[
     "ui.darkStyle",
     "ui.startView",
     "ui.lightMessages",
+    "ui.lightCompose",
     "ui.showBcc",
     "ui.showCc",
     "ui.language",
@@ -692,6 +693,7 @@ const SETTINGS: &[&str] = &[
     // Adds MailCraft to the programs Windows starts at sign-in (#1373): turning it on is asked
     // about every time (`classify`).
     "ui.startAtLogin",
+    "ui.dockBadge",
     "ui.repliesInWindow",
     "ui.attachmentPictures",
     "ui.swipeAction",
