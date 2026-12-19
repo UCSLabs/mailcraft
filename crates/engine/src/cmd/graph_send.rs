@@ -317,6 +317,10 @@ pub fn send_done_at(
             // takeaway goes up with the next run as any other delete, and the send is never made
             // again (E8).
             if !done.draft_left.is_empty() {
+                // Kept by its Message-ID too: a marker is not the id a listing has, and a refused
+                // delete leaves nothing in the queue (#2634).
+                let message_id = mb.message(done.message).map(|m| m.message_id.clone()).unwrap_or_default();
+                mb.note_sent_draft_left(account, &message_id, &done.draft_left);
                 let queued = Queued::DeleteMessage { account, id: done.draft_left.clone(), kept: None };
                 if !mb.queued.contains(&queued) {
                     mb.queued.push(queued);

@@ -1122,6 +1122,14 @@ fn options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     {
         let _ = app.run("ui.lightMessages", json!({"value": light}));
     }
+    let mut light = app.ui.light_compose;
+    if ui
+        .checkbox(&mut light, tl!("Write messages on a light background in the dark theme"))
+        .on_hover_text(tl!("The message you write, its signature and the original under a reply are shown on a white page, while the rest of the window stays dark. What is sent doesn't change."))
+        .changed()
+    {
+        let _ = app.run("ui.lightCompose", json!({"value": light}));
+    }
     row(ui, tl!("Language"), |ui| {
         // Each language by its own name, so the owner finds theirs whatever the window speaks.
         let name = |l: crate::i18n::Lang| l.picker_name();
@@ -1363,7 +1371,7 @@ fn options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     section(ui, tl!("Calendar"), t);
     row(ui, tl!("Week starts on"), |ui| {
         egui::ComboBox::from_id_salt("opt_week").selected_text(tl!(prefs.week_start.name())).show_ui(ui, |ui| {
-            for d in [Weekday::Sun, Weekday::Mon, Weekday::Sat] {
+            for d in Weekday::ALL {
                 if ui.selectable_label(d == prefs.week_start, tl!(d.name())).clicked() {
                     set(app, json!({"weekStart": d.name()}));
                 }

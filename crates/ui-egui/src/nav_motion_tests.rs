@@ -198,17 +198,25 @@ fn a_chevron_turns_a_quarter_about_its_centre() {
     assert_eq!(marks::turned(p, c, -3.0), p);
 }
 
-/// The highlight of the folder in view, as painted.
-fn selection(shapes: &[ClippedShape], t: &Tokens) -> Rect {
-    let found: Vec<Rect> = shapes
+/// The highlights of the folder in view, as painted, from the top: its row in the account's list,
+/// after its copy under Favorites when it was picked there.
+fn highlights(shapes: &[ClippedShape], t: &Tokens) -> Vec<Rect> {
+    let mut found: Vec<Rect> = shapes
         .iter()
         .filter_map(|c| match &c.shape {
             egui::Shape::Rect(r) if r.fill == t.accent_soft && r.corner_radius == CornerRadius::same(6) => Some(r.rect),
             _ => None,
         })
         .collect();
-    assert_eq!(found.len(), 1, "one highlight: {found:?}");
-    found[0]
+    found.sort_by(|a, b| a.min.y.total_cmp(&b.min.y));
+    found
+}
+
+/// The highlight of the folder in view in the account's list, as painted.
+fn selection(shapes: &[ClippedShape], t: &Tokens) -> Rect {
+    let found = highlights(shapes, t);
+    assert!(matches!(found.len(), 1 | 2), "one highlight, and its copy's under Favorites: {found:?}");
+    *found.last().unwrap()
 }
 
 /// A folder of the first account's own that isn't among the Favorites, the last the pane lists.
@@ -238,6 +246,9 @@ fn the_folder_highlight_glides_to_the_folder_chosen() {
     };
     let before = pane(&mut app, 0.0, true);
     assert_eq!(pane(&mut app, 0.1, true), before);
+    // (The Inbox, among the Favorites, is highlighted there too; the folder chosen next isn't.)
+    let drawn = |app: &mut MailApp, time: f64| highlights(&screen.frame(time, true, Vec::new(), |ui| folder_pane(app, ui)).1, &t).len();
+    assert_eq!(drawn(&mut app, 0.15), 2);
     let folder = plain_folder(&app);
     app.execute("folder.select", json!({"id": folder})).unwrap();
     let first = pane(&mut app, 0.2, true);
@@ -248,6 +259,7 @@ fn the_folder_highlight_glides_to_the_folder_chosen() {
     assert!((end.min - row.min).length() < 0.01 && (end.max - row.max).length() < 0.01, "{end:?} {row:?}");
     assert_eq!(pane(&mut app, 0.8, true), end);
     assert!(!screen.ctx.has_requested_repaint(), "settled, the pane asks for no frames");
+    assert_eq!(drawn(&mut app, 0.85), 1, "the Favorites' copy has gone with the Inbox");
     // Off: on the folder chosen at once.
     let inbox = app.session.mailbox.inbox().unwrap();
     app.execute("folder.select", json!({"id": inbox})).unwrap();

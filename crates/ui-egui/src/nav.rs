@@ -104,7 +104,7 @@ pub fn module_bar(app: &mut MailApp, ui: &mut Ui) {
             if takes && let Some(drag) = resp.dnd_release_payload::<crate::mail_view::MessageDrag>() {
                 drop_on_module(app, m, &drag.0);
             }
-            if resp.on_hover_text(format!("{} ({sc})", tl!(m.label()))).clicked() {
+            if crate::widgets::tip(resp, format!("{} ({sc})", tl!(m.label()))).clicked() {
                 let _ = app.run(id, json!({}));
             }
         }
@@ -283,7 +283,7 @@ pub fn module_foot(app: &mut MailApp, ui: &mut Ui) {
                 resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name));
                 ui.ctx().accesskit_node_builder(resp.id, |node| node.set_selected(active));
                 let sc = crate::widgets::shortcut_text(app, id);
-                if resp.on_hover_text(format!("{name} ({sc})")).clicked() {
+                if crate::widgets::tip(resp, format!("{name} ({sc})")).clicked() {
                     let _ = app.run(id, json!({}));
                 }
             }
@@ -342,6 +342,32 @@ fn unread_by_account(mailbox: &Mailbox, counts: &mailcraft_engine::counts::Folde
     out
 }
 
+/// The unread mail each folded folder hides: the unread counts the rows of every folder under it
+/// would show, added up (#2935).
+fn unread_under_folded(mailbox: &Mailbox, counts: &mailcraft_engine::counts::FolderCounts, folded: &[Id]) -> HashMap<Id, usize> {
+    let mut out: HashMap<Id, usize> = HashMap::new();
+    if folded.is_empty() {
+        return out;
+    }
+    // (Looked up in one pass each: the pane asks at every frame, with thousands of folders, #991.)
+    let folded: HashSet<Id> = folded.iter().copied().collect();
+    let parents: HashMap<Id, Id> = mailbox.folders.iter().filter_map(|f| Some((f.id, f.parent?))).collect();
+    for f in &mailbox.folders {
+        let held = counts.folder(f.id);
+        let Count::Unread(n) = Count::of(f.kind, held.total, held.unread) else { continue };
+        let mut above = f.parent;
+        for _ in 0..MAX_DEPTH {
+            let Some(id) = above else { break };
+            if folded.contains(&id) {
+                let sum = out.entry(id).or_default();
+                *sum = sum.saturating_add(n);
+            }
+            above = parents.get(&id).copied();
+        }
+    }
+    out
+}
+
 /// What a folded heading shows for `unread` messages: nothing at none.
 fn folded_count(unread: usize) -> Count {
     if unread > 0 { Count::Unread(unread) } else { Count::Nothing }
@@ -394,6 +420,17 @@ impl Count {
             FolderKind::Inbox | FolderKind::Archive | FolderKind::Custom if unread > 0 => Count::Unread(unread),
             // Sent and deleted mail asks for nobody's attention, read or not.
             _ => Count::Nothing,
+        }
+    }
+
+    /// This and `hidden` unread messages of the folders folded away under it, a folder of `kind`
+    /// (#2935). One that shows a total shows no more than that, empty or not: the two can't be
+    /// added up.
+    fn with_hidden(self, kind: FolderKind, hidden: usize) -> Count {
+        match self {
+            Count::Unread(n) => Count::Unread(n.saturating_add(hidden)),
+            Count::Nothing if !matches!(kind, FolderKind::Drafts | FolderKind::Outbox | FolderKind::Junk) => folded_count(hidden),
+            _ => self,
         }
     }
 
@@ -541,8 +578,9 @@ fn heading(app: &mut MailApp, ui: &mut Ui, id: Id, name: &str, height: f32, text
                 }
                 return;
             }
-            // Its owner's, while the owner has it hidden: the way back (#1834 review).
-            if archive_hidden(&app.session.mailbox, id) {
+            // Its owner's, while the owner has it hidden: the way back (#1834 review). Or while the
+            // server says there is none: a new one doesn't have to wait a week (#2683).
+            if offers_archive(&app.session.mailbox, id) {
                 if ui.add(egui::Button::new(tl!("Show Online Archive")).min_size(vec2(180.0, 0.0))).clicked() {
                     // (Then a run of the owner's, as Refresh starts one: the server is asked now,
                     // and the archive comes back with its answer, #1834 review.)
@@ -562,10 +600,11 @@ fn heading(app: &mut MailApp, ui: &mut Ui, id: Id, name: &str, height: f32, text
     open
 }
 
-/// Whether `account` is an Exchange server account whose owner hid its online archive
-/// (`account.archive.hide`): its heading's menu offers Show Online Archive (#1834 review).
-pub(crate) fn archive_hidden(mb: &Mailbox, account: Id) -> bool {
-    mb.account(account).is_some_and(|a| !a.is_archive() && a.ews.as_ref().is_some_and(|e| e.archive_hidden))
+/// Whether the menu of `account`'s heading offers Show Online Archive: an Exchange server account
+/// whose owner hid its archive (`account.archive.hide`, #1834 review), or whose server said twice
+/// there is none, and so is asked only once a week (#2683).
+pub(crate) fn offers_archive(mb: &Mailbox, account: Id) -> bool {
+    mb.account(account).is_some_and(|a| !a.is_archive() && a.ews.as_ref().is_some_and(|e| e.archive_hidden || e.archive_absent >= 2))
 }
 
 /// An account being dragged up or down the folder pane by its heading (#702).
@@ -748,10 +787,11 @@ fn drag_ghost(app: &MailApp, ui: &Ui) {
     );
 }
 
-/// Where the folder in view was last picked: `true` in its account's list, `false` under
-/// Favorites (and before any pick). A folder listed in both is highlighted in that one place.
-fn picked_in_list(ui: &Ui) -> bool {
-    ui.data(|d| d.get_temp::<bool>(egui::Id::unique("folder_picked_in_list"))).unwrap_or(false)
+/// Whether the row of folder `id` is highlighted while the folder in view is `current`. Its row in
+/// the account's list always is, and its copy under Favorites is too (`favorite_selected`: it is
+/// listed there and no saved search is on), so the two show it is the same folder.
+fn row_on(favorite_row: bool, favorite_selected: bool, id: Id, current: Id) -> bool {
+    id == current && (!favorite_row || favorite_selected)
 }
 
 /// A folder's row, `selected` when it is the one the folder in view is highlighted in. `key` tells
@@ -819,10 +859,10 @@ fn folder_row(
         if selected { t.accent_soft_text } else { t.text },
     );
     if resp.clicked() {
-        ui.data_mut(|d| d.insert_temp(egui::Id::unique("folder_picked_in_list"), key == "tree"));
         let _ = app.run("folder.select", json!({"id": f.id}));
     }
-    // Messages dragged out of the list are filed in the folder they are let go over.
+    // Messages dragged out of the list are filed in the folder they are let go over; with the copy
+    // key held (Ctrl, Option on a Mac), copied there (#1772).
     if let Some(drag) = resp.dnd_hover_payload::<crate::mail_view::MessageDrag>() {
         let takes = !crate::drag_pointer::movable(&app.session.mailbox, &drag.0, f.id).is_empty();
         crate::drag_pointer::note_folder(ui.ctx(), takes);
@@ -837,7 +877,8 @@ fn folder_row(
         // Only what isn't here already.
         let ids = crate::drag_pointer::movable(&app.session.mailbox, &drag.0, f.id);
         if !ids.is_empty() {
-            let _ = app.run("mail.move", json!({"ids": ids, "folder": f.id}));
+            let command = if crate::drag_pointer::copying(ui.ctx()) { "mail.copy" } else { "mail.move" };
+            let _ = app.run(command, json!({"ids": ids, "folder": f.id}));
         }
     }
     // A folder dragged over another beside it: a line where it would go, and the move on letting go.
@@ -1296,7 +1337,8 @@ pub fn folder_pane(app: &mut MailApp, ui: &mut Ui) {
             // The highlight of the folder in view, under the rows and painted once they are laid
             // out: it glides from row to row.
             let selection = Selection::under(ui);
-            let mut chosen = None;
+            // The row with the folder in view, and its copy under Favorites when it was picked there.
+            let (mut chosen, mut copy) = (None, None);
             // (Counted once per change to the mailbox, not at every frame: `Session::folder_counts`.)
             let counts = app.session.folder_counts();
             let count = |f: &Folder| {
@@ -1319,6 +1361,8 @@ pub fn folder_pane(app: &mut MailApp, ui: &mut Ui) {
             let mut trees = trees(&app.session.mailbox, |a| !folded.contains(&a));
             // And for each folded account, the unread mail its rows would show (#1950).
             let folded_unread = unread_by_account(&app.session.mailbox, &counts, |a| folded.contains(&a));
+            // And for each folded folder, what the rows under it would show (#2935).
+            let hidden_unread = unread_under_folded(&app.session.mailbox, &counts, &folded);
             let lists: Vec<(Id, String, Vec<(Folder, usize, bool)>)> = app
                 .session
                 .mailbox
@@ -1329,8 +1373,8 @@ pub fn folder_pane(app: &mut MailApp, ui: &mut Ui) {
                     (a.id, heading_name(app, a), rows)
                 })
                 .collect();
-            // The folder in view is highlighted once: under Favorites when it shows there, unless
-            // it was picked in its account's list and shows there too. While the list shows one of
+            // The folder in view is highlighted in its account's list, and under Favorites too when
+            // it shows there, whichever of the two was picked (`row_on`). While the list shows one of
             // Gmail's categories of it (#911), that category's row is, and the Inbox's isn't; when
             // they are tabs above the list instead (`view.gmailCategories`), the Inbox's is.
             let gmail_tabs = app.session.view.gmail_tabs;
@@ -1340,16 +1384,15 @@ pub fn folder_pane(app: &mut MailApp, ui: &mut Ui) {
             let current = if (gmail_now.is_some() && !gmail_tabs) || unified.is_some() { 0 } else { app.session.view.folder };
             let gmail_current = app.session.view.folder;
             let among_favorites = !folded.contains(&FAVORITES) && favorites.iter().any(|f| f.id == current);
-            let in_a_list = lists.iter().any(|(_, _, rows)| rows.iter().any(|(f, _, _)| f.id == current));
             // A saved search is the row that is on when the query, the scope and the folder are
             // its own. One whose folder was removed is folder 0 and matches only when no saved
             // search names the folder in view, so the two are not both marked. The account's list
-            // still marks that folder. The copy under Favorites does not, so the same folder is
-            // not marked twice.
+            // still marks that folder. The copy under Favorites does not, so the saved search is
+            // the one marked there.
             let view_folder = app.session.view.folder;
             let exact = saved.iter().any(|fav| saved_search_exact(fav, &view_query, view_scope, view_folder));
             let search_on = saved.iter().any(|fav| saved_search_on(fav, &view_query, view_scope, view_folder, exact));
-            let favorite_selected = !search_on && among_favorites && !(in_a_list && picked_in_list(ui));
+            let favorite_selected = !search_on && among_favorites;
             // The owner's own accounts are dragged up or down by their headings (#702), when there
             // are two at least; a shared mailbox goes with its account.
             let own = owners(&app.session.mailbox);
@@ -1399,7 +1442,7 @@ pub fn folder_pane(app: &mut MailApp, ui: &mut Ui) {
                     search_favorite_row(app, ui, fav, on);
                 }
                 for f in &favorites {
-                    chosen = folder_row(app, ui, f, 0, false, "fav", count(f), favorite_selected && f.id == current).or(chosen);
+                    copy = folder_row(app, ui, f, 0, false, "fav", count(f), row_on(true, favorite_selected, f.id, current)).or(copy);
                 }
             }
             // Where each of the owner's accounts starts, for a drag of one.
@@ -1435,7 +1478,7 @@ pub fn folder_pane(app: &mut MailApp, ui: &mut Ui) {
                     // folders), but is still known where it is.
                     let top = ui.cursor().min.y;
                     let clip = ui.clip_rect();
-                    let selected = !favorite_selected && f.id == current;
+                    let selected = row_on(false, favorite_selected, f.id, current);
                     if !gmail && (top > clip.max.y || top + ROW_H < clip.min.y) {
                         let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), ROW_H), Sense::hover());
                         app.hit.add("folder", f.id, r);
@@ -1445,7 +1488,8 @@ pub fn folder_pane(app: &mut MailApp, ui: &mut Ui) {
                         }
                         continue;
                     }
-                    chosen = folder_row(app, ui, f, *depth, *has_children || gmail, "tree", count(f), selected).or(chosen);
+                    let count = count(f).with_hidden(f.kind, hidden_unread.get(&f.id).copied().unwrap_or(0));
+                    chosen = folder_row(app, ui, f, *depth, *has_children || gmail, "tree", count, selected).or(chosen);
                     if gmail && !app.ui.collapsed_folders.contains(&f.id) {
                         for category in GmailCategory::ALL {
                             let unread = counts.gmail(f.id, category).unread;
@@ -1455,7 +1499,7 @@ pub fn folder_pane(app: &mut MailApp, ui: &mut Ui) {
                     }
                 }
             }
-            selection.paint(ui, &t, chosen);
+            selection.paint(ui, &t, chosen, copy);
             let end = ui.cursor().min.y;
             account_drop(app, ui, &blocks, end);
             drag_edge_scroll(ui);
@@ -1470,26 +1514,31 @@ pub fn folder_pane(app: &mut MailApp, ui: &mut Ui) {
 /// the rows before they are laid out, and painted there once the row it is on is known, so that
 /// it glides from row to row when another folder is chosen. It is measured from the top of what
 /// scrolls, so a scroll takes it along at once; and it moves only when the folder in view does,
-/// so a folder folded above it, or a pane made wider, takes it along at once too.
+/// so a folder folded above it, or a pane made wider, takes it along at once too. A folder picked
+/// under Favorites is highlighted there as well: that copy has a highlight of its own, which glides
+/// from favourite to favourite.
 struct Selection {
     origin: Pos2,
-    fill: egui::layers::ShapeIdx,
-    edge: egui::layers::ShapeIdx,
+    shapes: [(egui::layers::ShapeIdx, egui::layers::ShapeIdx); 2],
 }
 
 impl Selection {
     fn under(ui: &Ui) -> Selection {
-        Selection { origin: ui.max_rect().min, fill: ui.painter().add(Shape::Noop), edge: ui.painter().add(Shape::Noop) }
+        let room = || (ui.painter().add(Shape::Noop), ui.painter().add(Shape::Noop));
+        Selection { origin: ui.max_rect().min, shapes: [room(), room()] }
     }
 
-    /// Painted on `chosen`'s row: what it marks ([`row_mark`]) and where. Nothing when no row
-    /// shows the folder in view.
-    fn paint(self, ui: &Ui, t: &Tokens, chosen: Option<(egui::Id, Rect)>) {
-        let Some((mark, row)) = chosen else { return };
-        let row = marks::follow(ui, egui::Id::unique("folder_selection"), mark, self.origin, row);
-        ui.painter().set(self.fill, Shape::rect_filled(row, 6.0, t.accent_soft));
-        let edge = Rect::from_center_size(pos2(row.min.x + 1.5, row.center().y), vec2(3.0, 14.0));
-        ui.painter().set(self.edge, Shape::rect_filled(edge, 1.5, t.selection_edge));
+    /// Painted on `chosen`'s row and on `copy`'s (the folder's row under Favorites): what each
+    /// marks ([`row_mark`]) and where. Nothing where no row shows the folder in view.
+    fn paint(self, ui: &Ui, t: &Tokens, chosen: Option<(egui::Id, Rect)>, copy: Option<(egui::Id, Rect)>) {
+        let [main, favorite] = self.shapes;
+        for ((fill, edge), name, on) in [(main, "folder_selection", chosen), (favorite, "folder_selection_favorite", copy)] {
+            let Some((mark, row)) = on else { continue };
+            let row = marks::follow(ui, egui::Id::unique(name), mark, self.origin, row);
+            ui.painter().set(fill, Shape::rect_filled(row, 6.0, t.accent_soft));
+            let mark = Rect::from_center_size(pos2(row.min.x + 1.5, row.center().y), vec2(3.0, 14.0));
+            ui.painter().set(edge, Shape::rect_filled(mark, 1.5, t.selection_edge));
+        }
     }
 }
 
