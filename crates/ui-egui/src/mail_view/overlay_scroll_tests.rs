@@ -72,9 +72,9 @@ fn rows_reach_the_lists_right_edge_and_there_are_no_arrows() {
     // The same list, as wide: its rows start where they did and end where the lane would start.
     assert_eq!(kept.min.x, full.min.x);
     assert!((full.max.x - kept.max.x - SCROLL_LANE).abs() < 0.01, "{kept:?} {full:?}");
-    // The header's arrangement moves out with them.
-    let sort = |h: &Window| h.state().hit.rect("listSort", 1).unwrap();
-    assert!((sort(&overlay).max.x - sort(&lane).max.x - SCROLL_LANE).abs() < 0.01);
+    // The header's menu stays at the list's edge in the card look, over the lane as well.
+    let sort = |h: &Window| h.state().hit.rect("listSort", 0).unwrap();
+    assert!((sort(&overlay).max.x - sort(&lane).max.x).abs() < 0.01);
     // The list scrolls, with the lane's arrows in one window and none in the other.
     assert!(lane.state().hit.rect("listScroll", 0).is_some() && lane.state().hit.rect("listScroll", 1).is_some());
     assert!(overlay.state().hit.rect("listScroll", 0).is_none() && overlay.state().hit.rect("listScroll", 1).is_none());
