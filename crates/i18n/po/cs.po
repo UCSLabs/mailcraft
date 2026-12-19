@@ -379,8 +379,26 @@ msgstr "1. Zkopírujte níže uvedenou zprávu a pošlete ji správci vaší org
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
+msgid "1. Open Fastmail's Privacy & Security settings and sign in."
+msgstr "1. Otevřete v Fastmailu nastavení Soukromí a zabezpečení a přihlaste se."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "1. Open {service}'s account security page and sign in to the account you are adding."
+msgstr "1. Otevřete stránku zabezpečení účtu {service} a přihlaste se k účtu, který přidáváte."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
 msgid "1. Turn on 2-Step Verification for your Google account, if it isn't on yet: Google offers app passwords only then."
 msgstr "1. Pokud ještě není zapnuté, zapněte ve svém účtu Google dvoufázové ověření: hesla aplikací Google nabízí jen s ním."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "1. Turn on two-factor authentication for your Apple Account, if it isn't on yet: app-specific passwords need it."
+msgstr "1. Pokud ještě není zapnuté, zapněte pro svůj Apple Account dvoufaktorové ověření: hesla specifická pro aplikace ho vyžadují."
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
@@ -436,6 +454,24 @@ msgstr "2 roky"
 msgid "2. Open Google's App passwords page, sign in to the account you are adding, type a name such as MailCraft and press Create."
 msgstr "2. Otevřete stránku Google Hesla aplikací, přihlaste se k účtu, který přidáváte, zadejte název, například MailCraft, a stiskněte Vytvořit."
 
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "2. Open the Apple Account page, sign in, choose Sign-In and Security, then App-Specific Passwords."
+msgstr "2. Otevřete stránku Apple Account, přihlaste se, zvolte Přihlášení a zabezpečení a poté Hesla specifická pro aplikace."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "2. Under Connected apps & API tokens, choose Manage app passwords and access, then New app password."
+msgstr "2. V části Připojené aplikace a tokeny API zvolte Spravovat hesla aplikací a přístup a poté Nové heslo aplikace."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "2. Under External connections, choose Create app password (or Generate app password), type a name such as MailCraft and create it."
+msgstr "2. V části Externí připojení zvolte Vytvořit heslo aplikace, zadejte název, například MailCraft, a stiskněte Vygenerovat heslo."
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
 #, fuzzy
@@ -469,8 +505,26 @@ msgstr "3 měsíce"
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
+msgid "3. Choose Generate an app-specific password, type a name such as MailCraft, then copy the password and paste it here."
+msgstr "3. Zvolte Vygenerovat heslo specifické pro aplikaci, zadejte název, například MailCraft, heslo zkopírujte a vložte sem."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
 msgid "3. Copy the 16-letter password Google shows, which it shows only once, and paste it here."
 msgstr "3. Zkopírujte 16písmenné heslo, které Google zobrazí jen jednou, a vložte ho sem."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "3. Copy the password {service} shows, which it shows only once, and paste it here."
+msgstr "3. Zkopírujte heslo, které {service} zobrazí jen jednou, a vložte ho sem."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "3. Pick a name such as MailCraft, keep access to Mail, Contacts & Calendars, press Generate password, then copy it and paste it here."
+msgstr "3. Zadejte název, například MailCraft, ponechte přístup k poště, kontaktům a kalendářům, stiskněte Vygenerovat heslo, zkopírujte ho a vložte sem."
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
@@ -6909,6 +6963,12 @@ msgstr "SELHALO"
 msgid "Failed check."
 msgstr "Kontrola selhala."
 
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Fastmail's Basic plan has no app passwords."
+msgstr "Tarif Basic služby Fastmail hesla aplikací nemá."
+
 #. interface, ribbon
 #: crates/ui-egui/src/forms.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -8616,6 +8676,12 @@ msgstr "Pokud ta stránka hlásí, že účet není správce, stiskněte zde Zru
 #, fuzzy
 msgid "If that page says you need admin approval"
 msgstr "Pokud ta stránka hlásí, že potřebujete schválení správce"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "If the option isn't there, {service} doesn't offer app passwords for that account."
+msgstr "Pokud tato možnost chybí, {service} hesla aplikací pro tento účet nenabízí."
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -14406,6 +14472,12 @@ msgstr "Otevřít tuto zprávu pomocí vašich klíčů"
 #, fuzzy
 msgid "Open {name}? {why}"
 msgstr "Otevřít {name}? {why}"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Open {service}'s app password page"
+msgstr "Otevřít stránku hesel aplikací služby {service}"
 
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs
@@ -33057,6 +33129,12 @@ msgid "{service} account"
 msgstr "Účet {service}"
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "{service} didn't accept the password. {service} wants an app password: make one on its security page (the steps are below), then paste it here in place of your usual password."
+msgstr "{service} heslo nepřijal. {service} vyžaduje heslo aplikace: vytvořte ho na stránce zabezpečení (postup je níže) a vložte sem místo svého běžného hesla."
+
+#. interface
 #: crates/ui-egui/src/reading.rs
 #, fuzzy
 msgid "{size} · not encrypted"
@@ -33257,6 +33335,41 @@ msgstr "−Řádky"
 #, fuzzy
 #~ msgid "a Yahoo sign-in is only used with Yahoo's and AOL's own mail servers, over an encrypted connection"
 #~ msgstr "přihlášení přes Yahoo se používá jen s vlastními poštovními servery Yahoo a AOL, přes šifrované spojení"
+
+#~ msgid "1. Open AOL's account security page and sign in to the account you are adding."
+#~ msgstr "1. Otevřete stránku zabezpečení účtu AOL a přihlaste se k účtu, který přidáváte."
+
+#, fuzzy
+#~ msgid "1. Open Yahoo's account security page and sign in to the account you are adding."
+#~ msgstr "1. Otevřete stránku zabezpečení účtu Yahoo a přihlaste se k účtu, který přidáváte."
+
+#, fuzzy
+#~ msgid "2. Choose Generate app password (or Create app password), type a name such as MailCraft and create it."
+#~ msgstr "2. Zvolte Vygenerovat heslo aplikace (nebo Vytvořit heslo aplikace), zadejte název, například MailCraft, a heslo vytvořte."
+
+#, fuzzy
+#~ msgid "2. Under External connections, choose Create app password, type a name such as MailCraft and press Generate password."
+#~ msgstr "2. V části Externí připojení zvolte Vytvořit heslo aplikace, zadejte název, například MailCraft, a stiskněte Vygenerovat heslo."
+
+#, fuzzy
+#~ msgid "3. Copy the password AOL shows, which it shows only once, and paste it here."
+#~ msgstr "3. Zkopírujte heslo, které AOL zobrazí jen jednou, a vložte ho sem."
+
+#, fuzzy
+#~ msgid "3. Copy the password Yahoo shows, which it shows only once, and paste it here."
+#~ msgstr "3. Zkopírujte heslo, které Yahoo zobrazí jen jednou, a vložte ho sem."
+
+#, fuzzy
+#~ msgid "If the option isn't there, AOL doesn't offer app passwords for that account."
+#~ msgstr "Pokud tato možnost chybí, AOL hesla aplikací pro tento účet nenabízí."
+
+#, fuzzy
+#~ msgid "If the option isn't there, Yahoo doesn't offer app passwords for that account."
+#~ msgstr "Pokud tato možnost chybí, Yahoo hesla aplikací pro tento účet nenabízí."
+
+#, fuzzy
+#~ msgid "Use a {service} app password, not your everyday account password."
+#~ msgstr "Použijte heslo aplikace služby {service}, ne své běžné heslo k účtu."
 
 #, fuzzy
 #~ msgid "Saving sends nothing itself. MailCraft then reads the servers on its own. Giving an account other servers can't be undone, and nor can anything done before it."
