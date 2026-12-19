@@ -5,10 +5,12 @@
 //! in advance), and those go through [`mailcraft_engine::agent`]'s gate here. A command that is
 //! not for agents, or names a file, is refused; one that needs the owner is asked about in a
 //! question over the window ("An agent wants to send …"), whose default answer is no. It runs
-//! only on the owner's yes; nobody's answer within [`WAIT_MS`] is a no. While a question is up,
-//! no input from the control channel reaches the window. Other agent commands still run, and
-//! the yes reaches only what the question showed ([`agent::bind`], kept in the question's own
-//! record with the windows as they were): what changed meanwhile makes it do nothing.
+//! only on the owner's yes; nobody's answer within [`WAIT_MS`] is a no. The main window, where the
+//! question is, is asked to come forward for each question, and no message or appointment window
+//! of its own is made while one is up (#2233). While a question is up, no input from the control
+//! channel reaches the window. Other agent commands still run, and the yes reaches only what the
+//! question showed ([`agent::bind`], kept in the question's own record with the windows as they
+//! were): what changed meanwhile makes it do nothing.
 
 use std::collections::{HashSet, VecDeque};
 use std::sync::mpsc::Sender;
@@ -63,6 +65,9 @@ pub struct Asking {
     shown: agent::bind::Shown,
     /// And the windows as it saw them (AU3-20).
     windows: crate::windows::Seen,
+    /// The main window, where it is drawn, was asked to come forward for it, while not minimized
+    /// ([`show`], #2233).
+    raised: bool,
 }
 
 /// The owner's answer to an agent's question.
@@ -213,6 +218,7 @@ fn queue(
         warnings,
         shown,
         windows: crate::windows::seen(app),
+        raised: false,
     });
     Outcome::Pending
 }
@@ -546,6 +552,20 @@ pub fn keys(app: &mut MailApp, ctx: &egui::Context) {
 /// The question over the window, when there is one. Enter and Escape say no ([`keys`]).
 pub fn show(app: &mut MailApp, ctx: &egui::Context) {
     expire(app, crate::now_ms());
+    // The question is drawn in the main window, which is asked to come forward for it, once: over
+    // other programs, and over a window of its own that the system put in front of it, such as an
+    // agent's message, which opens without the keyboard (#2233). The system does nothing for a
+    // main window that is minimized, so it is asked once the main window is back on screen. Nor
+    // for one that already has the keyboard (egui-winit passes Focus on only to a window that
+    // doesn't): an agent's message that opened in front of the main window while the owner was in
+    // it can stay in front of the question, a case left open. No message or appointment window of
+    // its own is made while a question is up (`windows::show_native`).
+    if let Some(a) = app.asking.front_mut()
+        && !crate::windows::main_is_minimized(ctx)
+        && !std::mem::replace(&mut a.raised, true)
+    {
+        ctx.send_viewport_cmd_to(egui::ViewportId::ROOT, egui::ViewportCommand::Focus);
+    }
     let Some(a) = app.asking.front() else { return };
     // Nothing from the control channel reaches the window while the owner is asked.
     app.synthetic.clear();
