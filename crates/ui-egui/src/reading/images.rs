@@ -232,6 +232,17 @@ pub enum Picture {
     Failed,
 }
 
+/// Which download channel fetched (or failed to fetch) a web picture: the host's direct
+/// downloader ([`Transport::Direct`]) or a specific encrypted-body account's proxy
+/// ([`Transport::Server`]). Outcomes are isolated per channel so a failure or cached entry on one
+/// never suppresses or crosses over to another.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
+pub enum Transport {
+    #[default]
+    Direct,
+    Server(mailcraft_model::Id),
+}
+
 /// What became of a picture from the web that was asked for.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Remote {
@@ -312,8 +323,8 @@ pub struct Pictures {
     /// How many pictures have been decoded, or drawings read.
     #[cfg(test)]
     decodes: usize,
-    /// Pictures from the web, by their address as the message wrote it.
-    remote: HashMap<Arc<str>, RemoteEntry>,
+    /// Pictures from the web, by transport and by address as the message wrote it.
+    remote: HashMap<Transport, HashMap<Arc<str>, RemoteEntry>>,
     /// The SVG drawing being read or drawn on a thread of its own, if any: one at a time, never
     /// on the window's thread.
     drawing: Option<Drawn>,
@@ -397,33 +408,51 @@ impl Pictures {
         self.reads
     }
 
-    /// What became of the picture at `url`, when it was asked for; a message on screen is asking.
-    pub fn remote(&mut self, url: &str, frame: u64) -> Option<Remote> {
-        let entry = self.remote.get_mut(url)?;
+    /// What became of the picture at `url` when asked for over `transport`.
+    pub fn remote_for(&mut self, transport: Transport, url: &str, frame: u64) -> Option<Remote> {
+        let entry = self.remote.get_mut(&transport)?.get_mut(url)?;
         entry.used = frame;
         Some(entry.state.clone())
     }
 
-    /// The same, for the curious: it does not count as being shown.
-    pub fn remote_peek(&self, url: &str) -> Option<&Remote> {
-        self.remote.get(url).map(|entry| &entry.state)
+    /// What became of the picture at `url` over [`Transport::Direct`]; test helper.
+    #[cfg(test)]
+    pub fn remote(&mut self, url: &str, frame: u64) -> Option<Remote> {
+        self.remote_for(Transport::Direct, url, frame)
     }
 
-    /// The pictures from the web that have come, by their address (a print takes them as they
-    /// are: nothing is fetched to print).
-    pub fn remote_ready(&self) -> impl Iterator<Item = (&str, &Arc<Vec<u8>>)> {
-        self.remote.iter().filter_map(|(url, entry)| match &entry.state {
-            Remote::Ready(data) => Some((url.as_ref(), data)),
-            Remote::Failed(_) => None,
+    /// The same for `transport`, without counting as being shown.
+    pub fn remote_peek_for(&self, transport: Transport, url: &str) -> Option<&Remote> {
+        self.remote.get(&transport)?.get(url).map(|entry| &entry.state)
+    }
+
+    /// The same for [`Transport::Direct`]; test helper.
+    #[cfg(test)]
+    pub fn remote_peek(&self, url: &str) -> Option<&Remote> {
+        self.remote_peek_for(Transport::Direct, url)
+    }
+
+    /// The pictures from the web that have come over `transport`, by their address (a print takes
+    /// them as they are: nothing is fetched to print).
+    pub fn remote_ready_for(&self, transport: Transport) -> impl Iterator<Item = (&str, &Arc<Vec<u8>>)> {
+        self.remote.get(&transport).into_iter().flat_map(|entries| {
+            entries.iter().filter_map(|(url, entry)| match &entry.state {
+                Remote::Ready(data) => Some((url.as_ref(), data)),
+                Remote::Failed(_) => None,
+            })
         })
     }
 
-    /// Forget what became of the picture at `url` when it failed, so that it is asked for
-    /// again; whether there was such a failure to forget.
-    pub fn forget_failure(&mut self, url: &str) -> bool {
-        let failed = matches!(self.remote.get(url), Some(RemoteEntry { state: Remote::Failed(_), .. }));
+    /// Forget what became of the picture at `url` on `transport` when it failed, so that it is
+    /// asked for again; whether there was such a failure to forget.
+    pub fn forget_failure_for(&mut self, transport: Transport, url: &str) -> bool {
+        let Some(entries) = self.remote.get_mut(&transport) else { return false };
+        let failed = matches!(entries.get(url), Some(RemoteEntry { state: Remote::Failed(_), .. }));
         if failed {
-            self.remote.remove(url);
+            entries.remove(url);
+            if entries.is_empty() {
+                self.remote.remove(&transport);
+            }
         }
         failed
     }
@@ -443,22 +472,40 @@ impl Pictures {
         self.asked_at = None;
     }
 
-    /// Keep what became of the picture at `url`.
-    pub fn set_remote(&mut self, url: Arc<str>, state: Remote, frame: u64) {
-        self.remote.insert(url, RemoteEntry { state, used: frame });
+    /// Keep what became of the picture at `url` on `transport`.
+    pub fn set_remote_for(&mut self, transport: Transport, url: Arc<str>, state: Remote, frame: u64) {
+        self.remote.entry(transport).or_default().insert(url, RemoteEntry { state, used: frame });
         // Forget the ones asked about longest ago while there are too many or they take too much.
         loop {
-            let bytes: usize = self.remote.values().map(RemoteEntry::bytes).sum();
-            if self.remote.len() <= REMOTE_PICTURES && bytes <= REMOTE_BYTES {
+            let count: usize = self.remote.values().map(HashMap::len).sum();
+            let bytes: usize = self.remote.values().flat_map(HashMap::values).map(RemoteEntry::bytes).sum();
+            if count <= REMOTE_PICTURES && bytes <= REMOTE_BYTES {
                 return;
             }
-            let oldest = self.remote.iter().filter(|(_, e)| e.used < frame).min_by_key(|(_, e)| e.used).map(|(url, _)| url.clone());
+            let oldest = self
+                .remote
+                .iter()
+                .flat_map(|(channel, entries)| entries.iter().filter(|(_, e)| e.used < frame).map(move |(url, e)| (*channel, url.clone(), e.used)))
+                .min_by_key(|(_, _, used)| *used);
             match oldest {
-                Some(url) => drop(self.remote.remove(&url)),
+                Some((channel, url, _)) => {
+                    if let Some(entries) = self.remote.get_mut(&channel) {
+                        entries.remove(&url);
+                        if entries.is_empty() {
+                            self.remote.remove(&channel);
+                        }
+                    }
+                }
                 // Everything left is on screen now.
                 None => return,
             }
         }
+    }
+
+    /// Keep what became of the picture at `url` on [`Transport::Direct`]; test helper.
+    #[cfg(test)]
+    pub fn set_remote(&mut self, url: Arc<str>, state: Remote, frame: u64) {
+        self.set_remote_for(Transport::Direct, url, state, frame);
     }
 
     /// The texture of a picture shown in a rectangle of `shown` points, decoding it when no other
@@ -757,7 +804,7 @@ impl Pictures {
     /// How many pictures from the web are kept, and how many bytes of them.
     #[cfg(test)]
     pub fn remote_counts(&self) -> (usize, usize) {
-        (self.remote.len(), self.remote.values().map(RemoteEntry::bytes).sum())
+        (self.remote.values().map(HashMap::len).sum(), self.remote.values().flat_map(HashMap::values).map(RemoteEntry::bytes).sum())
     }
 }
 

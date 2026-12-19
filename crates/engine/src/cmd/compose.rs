@@ -267,6 +267,8 @@ fn put_signature(c: &mut Compose, sig: Option<&Signature>, at: usize) -> Result<
             text,
             html: sig.html().map(str::to_string),
             as_text: false,
+            restored: false,
+            restored_from: None,
         }),
         _ => None,
     };
@@ -1359,7 +1361,7 @@ fn restored_signature<'h>(m: &Message, html: &'h str) -> Option<(&'h str, Insert
     let text = mailcraft_mime_model::rich::from_html(&cleaned);
     // Match signature.html's stand-in for a logo alone, including its alt text.
     let text = if text.to_plain().trim().is_empty() { RichText::from_plain(mailcraft_html::to_text(&cleaned).trim()) } else { text };
-    Some((before, InsertedSignature { text, html: Some(cleaned), parts, ..Default::default() }, after))
+    Some((before, InsertedSignature { text, html: Some(cleaned), parts, restored: true, ..Default::default() }, after))
 }
 
 /// The message being written made again from `m` (a draft opened, a sent message to send again):
@@ -1461,6 +1463,7 @@ fn reopened(s: &Session, m: &Message) -> Compose {
     let signature = restored.filter(|(_, signature, _)| rich.as_ref().and_then(RichText::signature).as_ref() == Some(&signature.text)).map(
         |(_, mut signature, _)| {
             signature.name = s.mailbox.account(m.account).map(|a| a.signature.clone()).unwrap_or_default();
+            signature.restored_from = Some(m.id);
             for part in &signature.parts {
                 if let Some(index) = attachments.iter().position(|a| a.content_id == part.content_id && Arc::ptr_eq(&a.data, &part.data)) {
                     attachments.remove(index);
@@ -1899,11 +1902,13 @@ fn signature(s: &mut Session, v: &Value) -> CmdResult {
     let warning = signature_file_warning(s);
     let sig =
         sig.ok_or_else(|| if warning.is_empty() { fail("this account has no signature; add one in File › Options") } else { fail(warning.clone()) })?;
+    let from_agent = s.agent.is_some();
     let c = compose_mut(s)?;
     // In place of the one there, else where the caret is.
     let at = c.body.selection().head;
     put_signature(c, Some(&sig), at)?;
     c.signature_file_warning = warning;
+    c.agent_opened = from_agent;
     c.dirty = true;
     done()
 }

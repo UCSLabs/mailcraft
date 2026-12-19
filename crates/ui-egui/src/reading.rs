@@ -84,11 +84,14 @@ use mailcraft_model::{FlagStatus, Importance, Message, format_list_capped};
 use serde_json::json;
 
 pub(crate) use invitation::{options as invitation_options, question as invitation_question, row_marks};
+pub(crate) use remote::SignatureOrigin;
 pub use remote::{Access, PATIENCE_MS as PICTURE_PATIENCE_MS, RemotePictures};
 pub use select::Selections;
 pub(crate) use select::{inspect as selection_inspect, scroll_of, select_all_params};
 pub(crate) use signature::row_seal as signature_seal;
 pub(crate) use view::char_at;
+#[cfg(test)]
+pub(crate) use view::preview_picture_stats;
 pub(crate) use view::wheel_zoom;
 pub(crate) use warnings::row_mark as warning_mark;
 
@@ -496,10 +499,25 @@ fn let_go_of_quotes(app: &MailApp, ctx: &egui::Context) {
     });
 }
 
-/// `m` shown read-only through the display blocks, as at `place` ([`Place::Preview`]): its own
-/// pictures only, nothing from the web.
-pub(crate) fn show_plain_view(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, place: Place) {
-    view::show(app, ui, m, place, Access::Blocked);
+/// The owner's signature `m` shown read-only through the display blocks at `place`
+/// ([`Place::Preview`]): its own pictures and the pictures on the web that the signature itself
+/// names, downloaded through the host's service for `m.account` while `origin` still shows it.
+pub(crate) fn show_signature_view(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, place: Place, origin: SignatureOrigin) {
+    let ctx = ui.ctx().clone();
+    remote::tick(app, &ctx);
+    let policy = remote::signature_access(app, m, origin);
+    let can_download = policy != Access::Unavailable;
+    let doc = view::doc_shown(&ctx, m, place, can_download, view::env_of(app, ui, place));
+    let access = match policy {
+        Access::Unavailable => Access::Unavailable,
+        Access::Blocked => Access::Blocked,
+        Access::Allowed if doc.remote.is_empty() => Access::Blocked,
+        Access::Allowed => Access::Allowed,
+    };
+    if access == Access::Allowed {
+        remote::want_signature(app, &ctx, m, origin, &doc);
+    }
+    view::show(app, ui, m, place, access);
 }
 
 /// Pictures the host has brought are taken in, whatever is on screen ([`remote::tick`]), and the

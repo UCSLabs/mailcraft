@@ -144,6 +144,10 @@ pub struct Request {
     /// messages of `pictures_shown`, those whose pictures the owner has let show. Nothing is
     /// fetched to print (`docs/mail-privacy-rules.md`).
     pub web_pictures: HashMap<String, Arc<Vec<u8>>>,
+    /// Per-message pictures from the web (`Message::id -> url -> bytes`), used when a print
+    /// spans different download channels (`Direct` vs `Server(account)`). Falls back to
+    /// [`Request::web_pictures`] only when absent for that message id.
+    pub web_pictures_by_message: HashMap<Id, HashMap<String, Arc<Vec<u8>>>>,
     pub pictures_shown: Vec<Id>,
 }
 
@@ -243,7 +247,7 @@ impl Session {
         for id in self.print_ids(&request.ids)? {
             // The body alone: each picture it shows is read by itself, once it is known to fit.
             let m = self.loaded_message_where(id, |_| false)?;
-            let web = request.pictures_shown.contains(&id).then_some(&request.web_pictures);
+            let web = request.pictures_shown.contains(&id).then(|| request.web_pictures_by_message.get(&id).unwrap_or(&request.web_pictures));
             let (doc, pictures, web_left_out) = print_doc(self, &m, &request.labels, web);
             wanted.extend(pictures.into_iter().map(|p| (docs.len(), p)));
             left_out.push(web_left_out);

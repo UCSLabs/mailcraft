@@ -911,6 +911,11 @@ pub struct Compose {
     /// is closed. Never read from a file: only [`Session::run`] sets it.
     #[serde(skip)]
     pub owner_changed: bool,
+    /// Opened by an agent, or had its signature, format or account changed by an agent without
+    /// the owner acting on it: keeps hosted signature pictures blocked until the owner opens or
+    /// chooses the signature themselves.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub agent_opened: bool,
     /// It is in Drafts only because it was saved in the background (`compose.saveDraft` with
     /// `background`) and wasn't a draft when it was opened (#286): closing it with `discard`
     /// (Don't Save) takes that copy out of Drafts again. A draft opened from Drafts never is.
@@ -1033,6 +1038,16 @@ pub struct InsertedSignature {
     /// message and goes out in place of the HTML (`compose.signatureAsText`).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub as_text: bool,
+    /// Restored from an existing message (such as a reopened draft or resent message) rather than
+    /// inserted from the owner's configured signatures: hosted pictures follow the message's
+    /// picture-access policy instead of loading automatically.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub restored: bool,
+    /// Originating mailbox message ID for a restored signature, kept separately from `Compose::draft`
+    /// so resent messages follow the originating message's picture-access policy without being
+    /// treated as draft edits.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub restored_from: Option<Id>,
 }
 
 /// A signature open in File › Signatures (R4.5.3): edited as a message's body is, by the
@@ -5582,6 +5597,16 @@ impl Session {
                 // Whatever put the caret there (a format, an account, a signature, an undo, an agent).
                 if let Some(c) = self.compose.as_mut() {
                     c.keep_out_of_signature();
+                }
+                // What an agent changed of the compose's account, format or signature blocks automatic
+                // outbound signature-picture fetches until the owner explicitly picks a signature.
+                if self.agent.is_some()
+                    && let Some(c) = self.compose.as_mut()
+                    && !compose.as_ref().is_some_and(|before| {
+                        before.id == c.id && before.account == c.account && before.format == c.format && before.signature == c.signature
+                    })
+                {
+                    c.agent_opened = true;
                 }
                 // A message being written that the owner (or a script of theirs) changed is theirs
                 // until it is closed (#494); an agent's own changes don't make it the agent's.

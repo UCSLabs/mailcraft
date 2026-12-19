@@ -367,6 +367,85 @@ fn the_web_pictures_a_message_shows_are_handed_to_the_print_and_none_is_fetched(
 }
 
 #[test]
+fn print_keeps_web_pictures_isolated_per_message_transport() {
+    use crate::reading::images::{Pictures, Remote, Transport};
+
+    let png_bytes = |rgba: [u8; 4]| -> Arc<Vec<u8>> {
+        let img = image::RgbaImage::from_pixel(8, 8, image::Rgba(rgba));
+        let mut out = std::io::Cursor::new(Vec::new());
+        image::DynamicImage::ImageRgba8(img).write_to(&mut out, image::ImageFormat::Png).unwrap();
+        Arc::new(out.into_inner())
+    };
+    let direct_png = png_bytes([0x10, 0x60, 0xb0, 0xff]);
+    let sealed_png = png_bytes([0xd0, 0x30, 0x40, 0xff]);
+    assert_ne!(direct_png, sealed_png);
+
+    let (mut h, _, _) = window(true);
+    let (imap_acc, jmap_acc) = {
+        let app = h.state_mut();
+        app.services.pictures = Some(Box::new(|_, _| std::sync::mpsc::channel().1));
+        app.services.jmap_pictures = Some(Box::new(|_| std::sync::mpsc::channel().1));
+        let imap = app
+            .execute("account.add", json!({"email": "direct@lumen.example", "kind": "imap", "incoming": {"host": "imap.lumen.example"}}))
+            .unwrap()["id"]
+            .as_u64()
+            .unwrap();
+        let jmap = app
+            .execute(
+                "account.add",
+                json!({"email": "sealed@lumen.example", "kind": "jmap", "jmap": {"session": "https://jmap.lumen.example/.well-known/jmap"}}),
+            )
+            .unwrap()["id"]
+            .as_u64()
+            .unwrap();
+        app.session.mailbox.account_mut(jmap).unwrap().encrypted_bodies = true;
+        app.ui.download_pictures = true;
+        (imap, jmap)
+    };
+    let make_msg = |app: &mut crate::MailApp, account: u64, subject: &str| -> u64 {
+        let inbox = app.session.mailbox.folder_of_kind(account, mailcraft_model::FolderKind::Inbox).unwrap();
+        let m = mailcraft_model::Message {
+            account,
+            folder: inbox,
+            subject: subject.into(),
+            body: mailcraft_model::Body {
+                html: Some(r#"<img src="https://cdn.lumen.example/shared.png" alt="Shared" width="16" height="16">"#.into()),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        app.session.mailbox.add_message(m).unwrap()
+    };
+    let msg_direct = make_msg(h.state_mut(), imap_acc, "Direct copy");
+    let msg_sealed = make_msg(h.state_mut(), jmap_acc, "Sealed copy");
+
+    let ctx = h.ctx.clone();
+    let url: Arc<str> = Arc::from("https://cdn.lumen.example/shared.png");
+    Pictures::of(&ctx).lock().unwrap().set_remote_for(Transport::Direct, url.clone(), Remote::Ready(direct_png.clone()), 0);
+
+    // Without a ready entry on `Server(jmap_acc)`, printing both messages must not leak `Direct`'s image.
+    h.state_mut().run("file.print", json!({"ids": [msg_direct, msg_sealed]})).unwrap();
+    settle(&mut h);
+    let Some(crate::dialogs::Dialog::Print(d)) = h.state_mut().dialog.take() else { panic!("no dialog") };
+    let r = d.request().clone();
+    assert!(r.web_pictures.is_empty(), "multi-transport print must not collapse entries into the flat URL map");
+    assert_eq!(r.web_pictures_by_message[&msg_direct].get("https://cdn.lumen.example/shared.png"), Some(&direct_png));
+    assert!(r.web_pictures_by_message[&msg_sealed].is_empty());
+    let docs = h.state().session.print_docs(&r).unwrap();
+    assert!(docs[0].pictures.contains_key("https://cdn.lumen.example/shared.png"));
+    assert!(docs[1].pictures.is_empty());
+
+    // When `Server(jmap_acc)` has its own distinct bytes for the same URL, each message prints its own transport's image.
+    Pictures::of(&ctx).lock().unwrap().set_remote_for(Transport::Server(jmap_acc), url, Remote::Ready(sealed_png.clone()), 0);
+    h.state_mut().run("file.print", json!({"ids": [msg_direct, msg_sealed]})).unwrap();
+    settle(&mut h);
+    let Some(crate::dialogs::Dialog::Print(d2)) = h.state_mut().dialog.take() else { panic!("no dialog") };
+    let r2 = d2.request().clone();
+    assert_eq!(r2.web_pictures_by_message[&msg_direct].get("https://cdn.lumen.example/shared.png"), Some(&direct_png));
+    assert_eq!(r2.web_pictures_by_message[&msg_sealed].get("https://cdn.lumen.example/shared.png"), Some(&sealed_png));
+}
+
+#[test]
 fn the_status_counts_the_pages_the_range_picks() {
     assert_eq!(pages_in_range("1", 10), 1);
     assert_eq!(pages_in_range("1-3, 5", 10), 4);

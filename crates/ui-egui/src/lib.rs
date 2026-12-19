@@ -2340,6 +2340,9 @@ pub struct MailApp {
     edit_keys_waited: bool,
     /// What agents want that waits for the owner's yes ([`agent_gate`]).
     pub(crate) asking: agent_gate::Questions,
+    /// Set when the File › Backstage page was opened or navigated to by an agent (`Session::agent`
+    /// set): keeps Settings › Signatures preview from dispatching outbound image fetches automatically.
+    pub(crate) backstage_agent: bool,
     styled: bool,
     /// The interface theme last installed in egui ([`theme::apply`]).
     applied_theme: Option<(egui::ThemePreference, theme::ThemeChoice)>,
@@ -2682,6 +2685,7 @@ impl MailApp {
             edit_keys: Vec::new(),
             edit_keys_waited: false,
             asking: Default::default(),
+            backstage_agent: false,
             styled: false,
             applied_theme: None,
             motion: motion::Tracker::default(),
@@ -3366,6 +3370,14 @@ impl MailApp {
         {
             self.signature_focus_wanted = false;
         }
+        // An agent driving a signature command while Backstage › Signatures is open marks that
+        // page agent-driven so hosted images stay blocked until the owner acts again.
+        if self.session.agent.is_some()
+            && r.is_ok()
+            && (id.starts_with("signature.") || self.session.signature_edit.as_ref().map(|e| &e.signature.name) != signature.as_ref())
+        {
+            self.backstage_agent = true;
+        }
         if matches!(id, "file.open" | "file.new") {
             let copied = self.swap_copied.take();
             if r.is_ok() {
@@ -3547,6 +3559,9 @@ impl MailApp {
 
     fn ui_command(&mut self, id: &str, p: &Value) -> Option<Result<Value, String>> {
         if let Some(result) = signature_files::command(self, id, p) {
+            if self.session.agent.is_some() && result.is_ok() {
+                self.backstage_agent = true;
+            }
             return Some(result);
         }
         let s = |k: &str| p.get(k).and_then(Value::as_str);
@@ -3593,6 +3608,11 @@ impl MailApp {
                         return Some(Err(format!("no File page \"{page}\"")));
                     }
                     self.ui.backstage_page = page.to_string();
+                }
+                if !self.ui.backstage {
+                    self.backstage_agent = false;
+                } else if !was_open || s("page").is_some() {
+                    self.backstage_agent = self.session.agent.is_some();
                 }
                 Ok(json!({"value": self.ui.backstage, "page": self.ui.backstage_page}))
             }

@@ -80,6 +80,9 @@ impl Session {
         }
         self.compose_seq = self.compose_seq.saturating_add(1);
         c.id = self.compose_seq;
+        if self.agent.is_some() {
+            c.agent_opened = true;
+        }
         let behind = self.agent.is_some() && self.compose.as_ref().is_some_and(|c| c.owner_changed);
         if behind {
             self.composing.push(c);
