@@ -1022,3 +1022,22 @@ fn a_failed_new_contact_undone_waits_for_a_later_list_and_keeps_its_categories()
     assert_eq!(note.kind, ContactChangeKind::Delete);
     assert_eq!(note.base.as_ref().map(|b| b.categories.clone()), Some(vec!["Red category".to_string()]));
 }
+
+/// Review of #2330: a new contact the server took nothing of, whatever the status (a refusal made
+/// to a sign-in let go of), isn't taken for sent: deleted here, it is never matched with another
+/// of the server's contacts of the same name, and that one is not deleted there.
+#[test]
+fn a_new_contact_the_server_took_nothing_of_is_never_a_twin() {
+    let (mut s, account) = session();
+    let dee = run(&mut s, "people.new", json!({"first": "Dee", "email": "dee@example.org"}))["id"].as_u64().unwrap();
+    let op = upload(&mut s, account).ops.remove(0);
+    let outcome = ContactOutcome { op: op.clone(), result: ContactResult::Failed, status: 403, taken_nothing: true, ..Default::default() };
+    let uploaded = ContactsUploaded { account, email: EMAIL.into(), outcomes: vec![outcome], ..Default::default() };
+    run(&mut s, "sync.applyContactChanges", json!({"result": uploaded}));
+    assert!(!s.mailbox.contact_changes[0].sent);
+    run(&mut s, "people.delete", json!({"id": dee}));
+    let theirs = RemoteContact { id: "c-other".into(), change_key: "ck-other".into(), ..op.values.clone() };
+    run(&mut s, "sync.applyContacts", json!({"download": download(account, vec![person("c-bo", "Bo"), person("c-cy", "Cy"), theirs])}));
+    assert!(s.mailbox.contact_changes.iter().all(|c| c.kind != ContactChangeKind::Delete), "{:?}", notes(&s));
+    assert!(s.mailbox.contacts.values().any(|c| c.origin.id == "c-other"), "the server's Dee is taken in");
+}

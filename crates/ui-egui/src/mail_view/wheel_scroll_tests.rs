@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! A mouse wheel's notch moves the message list about three lines, as other desktop programs
-//! do; a touchpad's points move it exactly as far as they say (#1513).
+//! do; a touchpad's points move it exactly as far as egui is given them (#1513). On Linux and the
+//! BSDs the program's `touchpad` plugin multiplies them first (#2763); these windows have none.
 
 use mailcraft_engine::Session;
 use serde_json::json;
