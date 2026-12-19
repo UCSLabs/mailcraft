@@ -64,7 +64,7 @@
          removed again with the program. A Group Policy can set the same value instead. -->
     <Property Id="DISABLEAUTOMATICUPDATES" Secure="yes" />
 
-    <!-- Start MailCraft when I sign in to Windows (#1373) is a value the program writes in the
+    <!-- Start MailCraft when I sign in (#1373) is a value the program writes in the
          owner's own HKCU\Software\Microsoft\Windows\CurrentVersion\Run, on their tick alone; the
          installer never writes it. Removing MailCraft (not an upgrade) runs the program once, as
          the owner, before its files go, to take that value out when it names this copy

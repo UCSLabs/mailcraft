@@ -4,7 +4,7 @@
 //!
 //! Usage: `mailcraft [--control <port> [--control-agents-only]] [--sample] [--mailbox <file>] [--background] [files or mailto: links…]`
 //!
-//! `--background` is what Windows starts MailCraft with at sign-in when the owner asked for that
+//! `--background` is what the system starts MailCraft with at sign-in when the owner asked for that
 //! (`sign_in_start`, #1373): the window stays hidden, the icon is in the system tray, and the
 //! mailbox opens and keeps in sync; a MailCraft that already has that mailbox open is left alone.
 //!
@@ -133,6 +133,10 @@ mod settings_unread_tests;
 mod shared_calendar_flow;
 #[cfg(test)]
 mod shared_send_flow;
+#[cfg_attr(target_os = "windows", allow(dead_code))]
+mod sign_in_files;
+#[cfg(any(test, target_os = "linux"))]
+mod sign_in_portal;
 mod sign_in_start;
 mod signing;
 #[cfg(test)]
@@ -1864,6 +1868,8 @@ fn main() -> eframe::Result {
             _ => files.push(a),
         }
     }
+    // Given something to open, the window is wanted: nothing opens in one that stays hidden.
+    background = background && files.is_empty();
     // A copy that updates itself: a new version waits for the one it replaced to have gone, and
     // finds out what came of the last update (`self_update`); a start that lasts a minute worked.
     let updates = HostUpdates::of_this_copy();
@@ -1921,7 +1927,7 @@ fn main() -> eframe::Result {
     let kept = if sample { None } else { mailbox_path.clone().or_else(|| default_mailbox_path().filter(|_| prefs_enabled())) };
     let guard = match kept {
         Some(path) => {
-            match if background && files.is_empty() { single_instance::start_in_background(&path) } else { single_instance::start(&path, &files) } {
+            match if background { single_instance::start_in_background(&path) } else { single_instance::start(&path, &files) } {
                 single_instance::Start::First(guard) => Some(guard),
                 // (A start at sign-in leaves the MailCraft that has the mailbox alone, #1373.)
                 single_instance::Start::Handed | single_instance::Start::Running => return Ok(()),
@@ -1966,6 +1972,14 @@ fn main() -> eframe::Result {
     // showing, which eframe makes after its first frame, is hidden again in that same pass (`tray`).
     if background {
         options.viewport = options.viewport.with_active(false);
+        // (macOS brings the whole app to the front at its start unless told not to.)
+        #[cfg(target_os = "macos")]
+        {
+            options.event_loop_builder = Some(Box::new(|builder| {
+                use winit::platform::macos::EventLoopBuilderExtMacOS as _;
+                builder.with_activate_ignoring_other_apps(false);
+            }));
+        }
     }
     // Under Wayland the window layer's clipboard can't see a picture or HTML (in the Flatpak it
     // has no clipboard of its own at all): the clipboard keys are handled by `mailcraft_ui_egui::paste_keys` (#1217).
@@ -2072,7 +2086,7 @@ fn main() -> eframe::Result {
                     services.clipboard_keys = clipboard_keys;
                 }
                 services.update_start = update_start;
-                // File › Options › General › Start MailCraft when I sign in to Windows (#1373).
+                // File › Options › General › Start MailCraft when I sign in (#1373).
                 // Never for the sample or a run without preferences: test runs don't write there.
                 services.sign_in_start = sign_in_start::host(prefs_enabled() && !sample);
                 // The sample with preferences removes the owner's real data when asked: an entry

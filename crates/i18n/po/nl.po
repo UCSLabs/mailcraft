@@ -10512,6 +10512,12 @@ msgid "MailCraft was turned off in Task Manager's Startup apps. Turn it on there
 msgstr "MailCraft is uitgeschakeld bij de opstart-apps van Taakbeheer. Schakel het daar in om MailCraft bij het aanmelden te starten."
 
 #. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "MailCraft was turned off in the desktop's startup programs. Turn it on there to start MailCraft when you sign in."
+msgstr "MailCraft is uitgeschakeld bij de opstartprogramma's van het bureaublad. Schakel het daar in om MailCraft bij het aanmelden te starten."
+
+#. interface
 #: crates/ui-egui/src/server_sync.rs
 #, fuzzy
 msgid "MailCraft wasn't allowed to keep this mailbox in step with Outlook: {error}"
@@ -18849,8 +18855,8 @@ msgstr "Starten in"
 #. command label, interface
 #: crates/ui-egui/src/lib.rs crates/ui-egui/src/sign_in_start.rs
 #, fuzzy
-msgid "Start MailCraft when I sign in to Windows"
-msgstr "MailCraft starten wanneer ik me aanmeld bij Windows"
+msgid "Start MailCraft when I sign in"
+msgstr "MailCraft starten wanneer ik me aanmeld"
 
 #. interface
 #: crates/ui-egui/src/opening.rs
@@ -21129,16 +21135,16 @@ msgid "The private key in this file isn't encrypted, so MailCraft doesn't keep i
 msgstr "De privésleutel in dit bestand is niet versleuteld, dus MailCraft bewaart hem niet: exporteer hem opnieuw met een versleutelde sleutel (AES), beschermd met een wachtwoordzin."
 
 #. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "The programs started when you sign in"
+msgstr "De programma's die starten bij het aanmelden"
+
+#. interface
 #: crates/ui-egui/src/sign_in_start.rs
 #, fuzzy
 msgid "The programs started when you sign in couldn't be read: {why}"
 msgstr "De programma's die bij het aanmelden starten, konden niet worden gelezen: {why}"
-
-#. interface
-#: crates/ui-egui/src/data_removal.rs
-#, fuzzy
-msgid "The programs started when you sign in to Windows"
-msgstr "De programma's die starten bij het aanmelden bij Windows"
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
@@ -23798,8 +23804,20 @@ msgstr "Uitgeschakeld door uw organisatie"
 #. interface
 #: crates/ui-egui/src/sign_in_start.rs
 #, fuzzy
+msgid "Turned off in System Settings › General › Login Items. Turn MailCraft on there to start it when you sign in."
+msgstr "Uitgeschakeld in Systeeminstellingen › Algemeen › Inloggen. Schakel MailCraft daar in om het bij het aanmelden te starten."
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
 msgid "Turned off in Task Manager's Startup apps. Turn MailCraft on there to start it when you sign in."
 msgstr "Uitgeschakeld bij de opstart-apps van Taakbeheer. Schakel MailCraft daar in om het bij het aanmelden te starten."
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "Turned off in the desktop's startup programs. Turn MailCraft on there to start it when you sign in."
+msgstr "Uitgeschakeld bij de opstartprogramma's van het bureaublad. Schakel MailCraft daar in om het bij het aanmelden te starten."
 
 #. interface
 #: crates/ui-egui/src/people_view.rs
@@ -33077,4 +33095,3 @@ msgstr "−Regels"
 #, fuzzy
 #~ msgid "Some messages couldn't be dragged out: those not downloaded whole, and any beyond the first 20. Save Message As takes those."
 #~ msgstr "Sommige berichten konden niet uit het venster worden gesleept: die niet volledig zijn gedownload en alles na de eerste 20. Bewaar die met Bericht opslaan als."
-

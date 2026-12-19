@@ -10847,6 +10847,12 @@ msgid "MailCraft was turned off in Task Manager's Startup apps. Turn it on there
 msgstr "MailCraft, Görev Yöneticisi'nin başlangıç uygulamalarında kapatıldı. Oturum açtığınızda MailCraft'ın başlaması için onu orada açın."
 
 #. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "MailCraft was turned off in the desktop's startup programs. Turn it on there to start MailCraft when you sign in."
+msgstr "MailCraft, masaüstünün başlangıç programlarında kapatıldı. Oturum açtığınızda MailCraft'ın başlaması için onu orada açın."
+
+#. interface
 #: crates/ui-egui/src/server_sync.rs
 #, fuzzy
 msgid "MailCraft wasn't allowed to keep this mailbox in step with Outlook: {error}"
@@ -19427,8 +19433,8 @@ msgstr "Başlatıldığı yer"
 #. command label, interface
 #: crates/ui-egui/src/lib.rs crates/ui-egui/src/sign_in_start.rs
 #, fuzzy
-msgid "Start MailCraft when I sign in to Windows"
-msgstr "Windows'ta oturum açtığımda MailCraft'ı başlat"
+msgid "Start MailCraft when I sign in"
+msgstr "Oturum açtığımda MailCraft'ı başlat"
 
 #. interface
 #: crates/ui-egui/src/opening.rs
@@ -21729,16 +21735,16 @@ msgid "The private key in this file isn't encrypted, so MailCraft doesn't keep i
 msgstr "Bu dosyadaki özel anahtar şifrelenmemiş, bu nedenle MailCraft onu saklamaz: anahtarı parola tümceciğiyle korunan şifreli (AES) biçimde yeniden dışa aktarın."
 
 #. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "The programs started when you sign in"
+msgstr "Oturum açıldığında başlatılan programlar"
+
+#. interface
 #: crates/ui-egui/src/sign_in_start.rs
 #, fuzzy
 msgid "The programs started when you sign in couldn't be read: {why}"
 msgstr "Oturum açıldığında başlatılan programlar okunamadı: {why}"
-
-#. interface
-#: crates/ui-egui/src/data_removal.rs
-#, fuzzy
-msgid "The programs started when you sign in to Windows"
-msgstr "Windows'ta oturum açıldığında başlatılan programlar"
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
@@ -24421,8 +24427,20 @@ msgstr "Kuruluşunuz tarafından kapatıldı"
 #. interface
 #: crates/ui-egui/src/sign_in_start.rs
 #, fuzzy
+msgid "Turned off in System Settings › General › Login Items. Turn MailCraft on there to start it when you sign in."
+msgstr "Sistem Ayarları › Genel › Giriş Öğeleri'nde kapatıldı. Oturum açtığınızda başlaması için MailCraft'ı orada açın."
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
 msgid "Turned off in Task Manager's Startup apps. Turn MailCraft on there to start it when you sign in."
 msgstr "Görev Yöneticisi'nin başlangıç uygulamalarında kapatıldı. Oturum açtığınızda başlaması için MailCraft'ı orada açın."
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "Turned off in the desktop's startup programs. Turn MailCraft on there to start it when you sign in."
+msgstr "Masaüstünün başlangıç programlarında kapatıldı. Oturum açtığınızda başlaması için MailCraft'ı orada açın."
 
 #. interface
 #: crates/ui-egui/src/people_view.rs
@@ -33284,4 +33302,3 @@ msgstr "−Satır"
 #, fuzzy
 #~ msgid "Some messages couldn't be dragged out: those not downloaded whole, and any beyond the first 20. Save Message As takes those."
 #~ msgstr "Bazı iletiler pencerenin dışına sürüklenemedi: tamamen indirilmemiş olanlar ve ilk 20’den sonrakiler. Bunları İletiyi Farklı Kaydet ile kaydedin."
-

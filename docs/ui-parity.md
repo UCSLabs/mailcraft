@@ -108,14 +108,19 @@ icon brings the window back too. On Linux and FreeBSD, enabling the option takes
 a restart on Wayland: MailCraft chooses X11/XWayland only with the option on and a reachable X11
 server, because winit 0.30 cannot hide a native Wayland window. Otherwise the usual backend
 selection is kept; on native Wayland the close button exits normally.
-On Windows, File › Options › General › Start MailCraft when I sign in to Windows (off by default,
-#1373) adds one entry, for the owner alone and without administrator rights, to the programs
-Windows starts at sign-in; that list is read back, so an entry turned off in Task Manager's Startup
-apps shows so and is never turned back on from MailCraft, and a change that fails is said and not
+File › Options › General › Start MailCraft when I sign in (off by default, #1373) adds one entry, for
+the owner alone and without administrator rights, to the programs the system starts at sign-in: a
+value in the registry's `Run` key on Windows, an XDG autostart entry (`~/.config/autostart`) on
+Linux and the BSDs, a launch agent (`~/Library/LaunchAgents`, listed in System Settings › General ›
+Login Items) on macOS. In a Flatpak the desktop adds and removes the autostart entry, asked through
+its Background portal, and the sandbox may only read that folder.
+That list is read back, so an entry turned off in Task Manager's Startup
+apps, by a Linux desktop's own tools or in macOS's Login Items (macOS 13 or later), shows so and is never turned back on from MailCraft, and a change that fails is said and not
 shown as made. Started that way, MailCraft opens in the tray without showing its window or taking
 the keyboard, with the mailbox loaded and Send/Receive running; clicking the icon shows the window,
 and closing it keeps MailCraft in the tray whatever Close to system tray says. When the taskbar
-hasn't taken the icon within 30 seconds, or loses it later for as long, the window is shown, and a question that needs the owner
+hasn't taken the icon within 30 seconds, or loses it later for as long, the window is shown (minimized
+on Linux and the BSDs, where a desktop may have no tray, and at once on Wayland alone, where a window can't be hidden), and a question that needs the owner
 (a sign-in, an error) brings the window back. A copy that was moved puts its entry right at its
 next start, Remove MailCraft's data and the `.msi`'s uninstall take it out (the uninstall for the account that runs it alone), and the sample and runs
 without settings never write it. A start at sign-in opens the usual mailbox, and leaves a MailCraft

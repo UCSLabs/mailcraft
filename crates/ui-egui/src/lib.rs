@@ -791,7 +791,7 @@ pub struct Services {
     /// itself works in ([`data_removal::DataWipe`], File › Info › Remove MailCraft's data from
     /// this computer, #177). Absent in the browser and the tests.
     pub data_wipe: Option<Box<dyn data_removal::DataWipe>>,
-    /// Windows: MailCraft's one entry in the system's list of programs started at sign-in
+    /// Desktop: MailCraft's one entry in the system's list of programs started at sign-in
     /// (File › Options › General, #1373). Absent in the browser, the tests, the sample and a run
     /// without preferences: none of those ever writes to that list.
     pub sign_in_start: Option<Box<dyn sign_in_start::Host>>,
@@ -1819,7 +1819,7 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
     ("ui.googleClientId", "Google Desktop Application ID", "File › Options", r#"{"value": string (empty: the build's own)}"#),
     ("ui.rememberSignIn", "Remember Passwords and Sign-Ins", "File › Options", r#"{"value"?: bool (default: toggle)}"#),
     ("ui.closeToTray", "Close to system tray", "File › Options › General", r#"{"value"?: bool (default: toggle)}"#),
-    ("ui.startAtLogin", "Start MailCraft when I sign in to Windows", "File › Options › General", r#"{"value"?: bool (default: toggle)}"#),
+    ("ui.startAtLogin", "Start MailCraft when I sign in", "File › Options › General", r#"{"value"?: bool (default: toggle)}"#),
     (
         "ui.dockBadge",
         "Show the unread count on the Dock icon",
@@ -2220,8 +2220,10 @@ pub struct MailApp {
     pub background_start: bool,
     /// The last reading of the system's list of programs started at sign-in, and when
     /// ([`sign_in_start`]).
+    #[cfg(not(target_arch = "wasm32"))]
     pub(crate) sign_in_start_seen: Option<(Result<sign_in_start::SignInStart, String>, f64)>,
     /// The last change asked of that list failed: `Some(wanted on)`, said in File › Options.
+    #[cfg(not(target_arch = "wasm32"))]
     pub(crate) sign_in_start_failed: Option<bool>,
     /// The jobs that reach servers, put aside while the mailbox is unconfirmed.
     pub(crate) held: unconfirmed::Held,
@@ -2700,7 +2702,9 @@ impl MailApp {
             settings_unread: None,
             software_drawing: false,
             background_start: false,
+            #[cfg(not(target_arch = "wasm32"))]
             sign_in_start_seen: None,
+            #[cfg(not(target_arch = "wasm32"))]
             sign_in_start_failed: None,
             held: Default::default(),
             own_mailbox,

@@ -10844,6 +10844,12 @@ msgid "MailCraft was turned off in Task Manager's Startup apps. Turn it on there
 msgstr "MailCraft გამორთულია სამუშაოების მმართველის გაშვების აპებში. ჩართეთ იქ, რომ MailCraft შესვლისას გაეშვას."
 
 #. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "MailCraft was turned off in the desktop's startup programs. Turn it on there to start MailCraft when you sign in."
+msgstr "MailCraft გამორთულია სამუშაო მაგიდის ავტოგაშვების პროგრამებში. ჩართეთ იქ, რომ MailCraft შესვლისას გაეშვას."
+
+#. interface
 #: crates/ui-egui/src/server_sync.rs
 #, fuzzy
 msgid "MailCraft wasn't allowed to keep this mailbox in step with Outlook: {error}"
@@ -19423,8 +19429,8 @@ msgstr "გაშვება აქ"
 #. command label, interface
 #: crates/ui-egui/src/lib.rs crates/ui-egui/src/sign_in_start.rs
 #, fuzzy
-msgid "Start MailCraft when I sign in to Windows"
-msgstr "MailCraft-ის გაშვება Windows-ში შესვლისას"
+msgid "Start MailCraft when I sign in"
+msgstr "MailCraft-ის გაშვება შესვლისას"
 
 #. interface
 #: crates/ui-egui/src/opening.rs
@@ -21725,16 +21731,16 @@ msgid "The private key in this file isn't encrypted, so MailCraft doesn't keep i
 msgstr "ამ ფაილში პირადი გასაღები დაშიფრული არ არის, ამიტომ MailCraft მას არ ინახავს: ხელახლა გაიტანეთ ის დაშიფრული გასაღებით (AES), საიდუმლო ფრაზით დაცული."
 
 #. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "The programs started when you sign in"
+msgstr "შესვლისას გაშვებული პროგრამები"
+
+#. interface
 #: crates/ui-egui/src/sign_in_start.rs
 #, fuzzy
 msgid "The programs started when you sign in couldn't be read: {why}"
 msgstr "შესვლისას გაშვებული პროგრამების წაკითხვა ვერ მოხერხდა: {why}"
-
-#. interface
-#: crates/ui-egui/src/data_removal.rs
-#, fuzzy
-msgid "The programs started when you sign in to Windows"
-msgstr "Windows-ში შესვლისას გაშვებული პროგრამები"
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
@@ -24416,8 +24422,20 @@ msgstr "გამორთულია თქვენი ორგანიზ�
 #. interface
 #: crates/ui-egui/src/sign_in_start.rs
 #, fuzzy
+msgid "Turned off in System Settings › General › Login Items. Turn MailCraft on there to start it when you sign in."
+msgstr "გამორთულია სისტემის პარამეტრებში › ზოგადი › შესვლის ელემენტები. ჩართეთ იქ MailCraft, რომ შესვლისას გაეშვას."
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
 msgid "Turned off in Task Manager's Startup apps. Turn MailCraft on there to start it when you sign in."
 msgstr "გამორთულია სამუშაოების მმართველის გაშვების აპებში. ჩართეთ იქ MailCraft, რომ შესვლისას გაეშვას."
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "Turned off in the desktop's startup programs. Turn MailCraft on there to start it when you sign in."
+msgstr "გამორთულია სამუშაო მაგიდის ავტოგაშვების პროგრამებში. ჩართეთ იქ MailCraft, რომ შესვლისას გაეშვას."
 
 #. interface
 #: crates/ui-egui/src/people_view.rs
@@ -33574,4 +33592,3 @@ msgstr "−სტრ."
 #, fuzzy
 #~ msgid "Some messages couldn't be dragged out: those not downloaded whole, and any beyond the first 20. Save Message As takes those."
 #~ msgstr "ზოგიერთი შეტყობინების ფანჯრის გარეთ გადატანა ვერ მოხერხდა: ისინი, რომლებიც სრულად ჩამოტვირთული არ არის, და პირველ 20-ს მიღმა მყოფი ყველა. შეინახეთ ისინი ბრძანებით „შეტყობინების შენახვა როგორც“."
-

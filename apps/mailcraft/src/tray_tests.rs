@@ -188,6 +188,8 @@ fn hidden_windows_remain_reachable_and_quit_keeps_using_the_apps_save_path() {
             waiting: None,
             owner_waited: false,
             background: false,
+            settling: None,
+            minimizing: 0,
         };
         let mut app = MailApp::new(mailcraft_engine::Session::new(mailcraft_model::Mailbox::default()), mailcraft_ui_egui::Services::default());
         app.ui.close_to_tray = true;
@@ -292,6 +294,9 @@ fn a_start_at_sign_in_hides_at_once_and_is_shown_if_the_tray_never_comes() {
     let commands = out.viewport_commands.get(&egui::ViewportId::ROOT).cloned().unwrap_or_default();
     assert!(commands.contains(&ViewportCommand::Visible(true)));
     assert!(!tray.hidden && tray.waiting.is_none());
+    // A desktop without a tray keeps it minimized, so every sign-in doesn't open a window.
+    assert_eq!(commands.contains(&ViewportCommand::Minimized(true)), MINIMIZES);
+    assert_eq!(commands.contains(&ViewportCommand::Focus), !MINIMIZES);
     // From then on, closing the window doesn't hide it while the icon isn't placed: there would
     // be no way back to it.
     assert!(tray.background && !tray.reachable());
@@ -304,6 +309,47 @@ fn a_start_at_sign_in_hides_at_once_and_is_shown_if_the_tray_never_comes() {
     assert!(shown.waiting.is_none());
     // The icon wasn't placed yet: closing the window doesn't hide it either.
     assert!(shown.background && !shown.reachable());
+}
+
+/// Wayland on its own can't hide a window (#1373): it is minimized, asked again while the desktop
+/// puts the window up, and left alone from then on.
+#[test]
+fn a_start_at_sign_in_that_cant_hide_is_minimized() {
+    let ctx = Context::default();
+    let mut tray = Tray::new(&ctx, false);
+    let mut asked = 0;
+    for frame in 0..6 {
+        let out = ctx.run_logic(&egui::RawInput::default(), |ctx| {
+            if frame == 0 {
+                tray.start_in_background(ctx, std::time::Instant::now());
+            } else {
+                tray.keep_minimizing(ctx);
+            }
+        });
+        let commands = out.viewport_commands.get(&egui::ViewportId::ROOT).cloned().unwrap_or_default();
+        assert!(!commands.iter().any(|c| matches!(c, ViewportCommand::Focus | ViewportCommand::Visible(_))), "{commands:?}");
+        asked += usize::from(commands.contains(&ViewportCommand::Minimized(true)));
+    }
+    assert_eq!(asked, 3);
+    assert!(!tray.hidden && tray.waiting.is_none() && !tray.reachable());
+    // The owner brought it up meanwhile: not minimized again.
+    tray.start_in_background(&ctx, std::time::Instant::now());
+    tray.show(&ctx);
+    assert_eq!(tray.minimizing, 0);
+}
+
+/// macOS may show the window of an app hidden as it started (#1373): hidden again for a moment,
+/// and from then on the Dock's unhide stands.
+#[test]
+fn an_app_started_at_sign_in_is_hidden_again_while_it_settles() {
+    let ctx = Context::default();
+    let mut tray = Tray::new(&ctx, true);
+    tray.start_in_background(&ctx, std::time::Instant::now());
+    tray.after_frame_with_visibility(&ctx, Some(false));
+    assert!(tray.hidden, "came up by itself");
+    tray.settling = Some(std::time::Instant::now());
+    tray.after_frame_with_visibility(&ctx, Some(false));
+    assert!(!tray.hidden, "the owner's doing by then");
 }
 
 /// An icon that was placed and loses its place later (#1373): waited for again, then the window
@@ -389,6 +435,8 @@ fn a_window_the_owner_waits_for_brings_the_main_window_back_from_the_tray() {
         waiting: None,
         owner_waited: false,
         background: false,
+        settling: None,
+        minimizing: 0,
     };
     let mut app = MailApp::new(mailcraft_engine::Session::new(mailcraft_model::Mailbox::default()), mailcraft_ui_egui::Services::default());
     app.ui.close_to_tray = true;

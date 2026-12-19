@@ -124,7 +124,7 @@ fn a_list_built_again_during_a_search_keeps_to_the_budget() {
 /// what it left. With no budget, none reads a body (eighth review: a Delete read every body).
 #[test]
 fn every_list_a_search_builds_keeps_to_its_budget() {
-    let (mut s, ids) = mailbox("budget-only-e");
+    let (mut s, ids) = mailbox("budget-e");
     s.search_work = 0;
     let worked = |f: &mut dyn FnMut()| {
         let before = remembered::worked();

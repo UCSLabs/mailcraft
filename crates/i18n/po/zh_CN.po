@@ -10818,6 +10818,12 @@ msgid "MailCraft was turned off in Task Manager's Startup apps. Turn it on there
 msgstr "MailCraft 已在任务管理器的启动应用中被关闭。请在那里将其打开，以便登录时启动 MailCraft。"
 
 #. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "MailCraft was turned off in the desktop's startup programs. Turn it on there to start MailCraft when you sign in."
+msgstr "MailCraft 已在桌面的启动程序中被关闭。请在那里将其打开，以便登录时启动 MailCraft。"
+
+#. interface
 #: crates/ui-egui/src/server_sync.rs
 #, fuzzy
 msgid "MailCraft wasn't allowed to keep this mailbox in step with Outlook: {error}"
@@ -19380,8 +19386,8 @@ msgstr "启动时显示"
 #. command label, interface
 #: crates/ui-egui/src/lib.rs crates/ui-egui/src/sign_in_start.rs
 #, fuzzy
-msgid "Start MailCraft when I sign in to Windows"
-msgstr "登录 Windows 时启动 MailCraft"
+msgid "Start MailCraft when I sign in"
+msgstr "登录时启动 MailCraft"
 
 #. interface
 #: crates/ui-egui/src/opening.rs
@@ -21679,16 +21685,16 @@ msgid "The private key in this file isn't encrypted, so MailCraft doesn't keep i
 msgstr "此文件中的私钥未加密，因此 MailCraft 不会保存它。请重新导出文件，使用 AES 加密私钥并设置密码短语。"
 
 #. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "The programs started when you sign in"
+msgstr "登录时启动的程序"
+
+#. interface
 #: crates/ui-egui/src/sign_in_start.rs
 #, fuzzy
 msgid "The programs started when you sign in couldn't be read: {why}"
 msgstr "无法读取登录时启动的程序：{why}"
-
-#. interface
-#: crates/ui-egui/src/data_removal.rs
-#, fuzzy
-msgid "The programs started when you sign in to Windows"
-msgstr "登录 Windows 时启动的程序"
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
@@ -24353,8 +24359,20 @@ msgstr "已被您的组织关闭"
 #. interface
 #: crates/ui-egui/src/sign_in_start.rs
 #, fuzzy
+msgid "Turned off in System Settings › General › Login Items. Turn MailCraft on there to start it when you sign in."
+msgstr "已在“系统设置 › 通用 › 登录项”中关闭。请在那里打开 MailCraft，以便在登录时启动。"
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
 msgid "Turned off in Task Manager's Startup apps. Turn MailCraft on there to start it when you sign in."
 msgstr "已在任务管理器的启动应用中关闭。请在那里打开 MailCraft，以便在登录时启动。"
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "Turned off in the desktop's startup programs. Turn MailCraft on there to start it when you sign in."
+msgstr "已在桌面的启动程序中关闭。请在那里打开 MailCraft，以便在登录时启动。"
 
 #. interface
 #: crates/ui-egui/src/people_view.rs
@@ -33355,4 +33373,3 @@ msgstr "−行"
 #, fuzzy
 #~ msgid "Some messages couldn't be dragged out: those not downloaded whole, and any beyond the first 20. Save Message As takes those."
 #~ msgstr "有些邮件无法拖出窗口：尚未完整下载的邮件，以及前 20 封之后的所有邮件。请用“邮件另存为”保存这些邮件。"
-

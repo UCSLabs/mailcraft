@@ -690,7 +690,7 @@ const SETTINGS: &[&str] = &[
     "ui.senderImages",
     "ui.desktopAlerts",
     "ui.closeToTray",
-    // Adds MailCraft to the programs Windows starts at sign-in (#1373): turning it on is asked
+    // Adds MailCraft to the programs the system starts at sign-in (#1373): turning it on is asked
     // about every time (`classify`).
     "ui.startAtLogin",
     "ui.dockBadge",

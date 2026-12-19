@@ -773,8 +773,10 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
   `--control-agents-only` every control request is an agent's, allowed nothing in advance, so the
   running window can't be driven past the owner's question; the mailbox file and `mailcraft-cli`
   stay within such an agent's reach.
-- **Starting at sign-in (Windows, #1373)** writes one value, `MailCraft`, in the owner's own
-  `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, and only on the owner's tick in File ›
+- **Starting at sign-in (#1373)** writes one entry in the owner's own list of programs the system
+  starts then: on Windows one value, `MailCraft`, in
+  `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` (what follows is said of it); on Linux, the
+  BSDs and macOS one file (the next point). It is written only on the owner's tick in File ›
   Options or their own `ui.startAtLogin` (an agent is asked about it every time, whatever `--allow`
   says; a script holding the control key is the owner, as for every command, so it can turn this
   on without a question, and the entry outlasts the window and its key; `--control-agents-only`
@@ -807,6 +809,25 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
   sync until the owner signs in. A
   program running as the owner could change that value to start something else; that is malware
   running as the owner, out of scope below.
+- **Starting at sign-in on Linux, the BSDs and macOS (#1373)** is the same entry under the same
+  rules, as a file: `io.github.billsecond.mailcraft.desktop` in `$XDG_CONFIG_HOME/autostart`
+  (`~/.config/autostart`), or the launch agent `io.github.billsecond.mailcraft.plist` in
+  `~/Library/LaunchAgents`. It holds the program's path (an AppImage's own) and `--background`,
+  nothing else of the owner's. A path with a control character, or, in a desktop entry, a quote,
+  a backtick, a dollar sign or a backslash, is refused, a percent sign is doubled and a plist's
+  markup escaped, so a folder's name can't add an argument, a line or a command; so is a Mac app
+  run from its disk image or from the copy macOS makes of an unmoved download. The file is
+  replaced whole, for its owner only, never through a link, and one over 64 KB isn't read. An
+  entry a desktop's own tools turned off (`Hidden=true`, `X-GNOME-Autostart-enabled=false`) is
+  never written over. macOS keeps the switch in System Settings › General › Login Items out of
+  the file: MailCraft asks macOS how it stands, through `/usr/bin/osascript` with a fixed script
+  that takes the entry's path as an argument, and never changes it. A Flatpak doesn't write the
+  entry: it asks the desktop's Background portal to, and the sandbox is given that one folder to
+  read (`xdg-config/autostart:ro`), which shows it the owner's other startup entries; it opens
+  its own alone. Uninstalling a package can't
+  reach each account's folder: `TryExec` has the desktop pass over an entry whose program is gone,
+  and launchd can't start one; the file stays until the owner removes it, Remove MailCraft's data
+  does, or the option is unticked before. Installed again at the same path, it starts again.
 
 ### A supply-chain compromise
 

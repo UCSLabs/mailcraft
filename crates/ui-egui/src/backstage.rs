@@ -1013,7 +1013,7 @@ fn options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
         }
         #[cfg(any(target_os = "linux", target_os = "freebsd"))]
         ui.label(tl!("On Wayland, restart MailCraft after enabling this option. A reachable X11/XWayland server and a system tray are required."));
-        // Windows: started at sign-in, in the tray (#1373). Only where the host offers it.
+        // Started at sign-in, in the tray (#1373). Only where the host offers it.
         crate::sign_in_start::option(app, ui);
     }
     // The number on the Dock icon (#2859): the unread mail in the Inboxes of the owner's accounts.

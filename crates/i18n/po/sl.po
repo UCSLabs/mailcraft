@@ -10891,6 +10891,12 @@ msgid "MailCraft was turned off in Task Manager's Startup apps. Turn it on there
 msgstr "MailCraft je bil izklopljen v zagonskih aplikacijah upravitelja opravil. Tam ga vklopite, da se MailCraft zažene ob prijavi."
 
 #. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "MailCraft was turned off in the desktop's startup programs. Turn it on there to start MailCraft when you sign in."
+msgstr "MailCraft je bil izklopljen v zagonskih programih namizja. Tam ga vklopite, da se MailCraft zažene ob prijavi."
+
+#. interface
 #: crates/ui-egui/src/server_sync.rs
 #, fuzzy
 msgid "MailCraft wasn't allowed to keep this mailbox in step with Outlook: {error}"
@@ -19489,8 +19495,8 @@ msgstr "Zaženi v"
 #. command label, interface
 #: crates/ui-egui/src/lib.rs crates/ui-egui/src/sign_in_start.rs
 #, fuzzy
-msgid "Start MailCraft when I sign in to Windows"
-msgstr "Zaženi MailCraft, ko se prijavim v Windows"
+msgid "Start MailCraft when I sign in"
+msgstr "Zaženi MailCraft, ko se prijavim"
 
 #. interface
 #: crates/ui-egui/src/opening.rs
@@ -21797,16 +21803,16 @@ msgid "The private key in this file isn't encrypted, so MailCraft doesn't keep i
 msgstr "Zasebni ključ v tej datoteki ni šifriran, zato ga MailCraft ne shrani: znova ga izvozite s šifriranim ključem (AES), zaščitenim z geslom."
 
 #. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "The programs started when you sign in"
+msgstr "Programi, ki se zaženejo ob prijavi"
+
+#. interface
 #: crates/ui-egui/src/sign_in_start.rs
 #, fuzzy
 msgid "The programs started when you sign in couldn't be read: {why}"
 msgstr "Programov, ki se zaženejo ob prijavi, ni bilo mogoče prebrati: {why}"
-
-#. interface
-#: crates/ui-egui/src/data_removal.rs
-#, fuzzy
-msgid "The programs started when you sign in to Windows"
-msgstr "Programi, ki se zaženejo ob prijavi v Windows"
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
@@ -24525,8 +24531,20 @@ msgstr "Izklopila vaša organizacija"
 #. interface
 #: crates/ui-egui/src/sign_in_start.rs
 #, fuzzy
+msgid "Turned off in System Settings › General › Login Items. Turn MailCraft on there to start it when you sign in."
+msgstr "Izklopljeno v Sistemskih nastavitvah › Splošno › Predmeti ob prijavi. Tam vklopite MailCraft, da se zažene ob prijavi."
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
 msgid "Turned off in Task Manager's Startup apps. Turn MailCraft on there to start it when you sign in."
 msgstr "Izklopljeno v zagonskih aplikacijah upravitelja opravil. Tam vklopite MailCraft, da se zažene ob prijavi."
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "Turned off in the desktop's startup programs. Turn MailCraft on there to start it when you sign in."
+msgstr "Izklopljeno v zagonskih programih namizja. Tam vklopite MailCraft, da se zažene ob prijavi."
 
 #. interface
 #: crates/ui-egui/src/people_view.rs
@@ -33955,4 +33973,3 @@ msgstr "−Vrstice"
 #, fuzzy
 #~ msgid "Some messages couldn't be dragged out: those not downloaded whole, and any beyond the first 20. Save Message As takes those."
 #~ msgstr "Nekaterih sporočil ni bilo mogoče povleči iz okna: tistih, ki niso v celoti prenesena, in vseh po prvih 20. Shranite jih z ukazom Shrani sporočilo kot."
-

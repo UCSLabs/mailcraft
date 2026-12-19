@@ -344,3 +344,39 @@ fn an_entry_that_cant_be_confirmed_is_put_back_as_it_was() {
     assert!(said.contains("may start when you sign in"), "{said}");
     assert!(stuck.command.borrow().is_some());
 }
+
+#[test]
+fn an_entry_turned_off_since_the_window_looked_is_not_written() {
+    let old = r#""D:\Old\mailcraft.exe" --background"#;
+    let keys = Keys { command: RefCell::new(Some(old.to_string())), approval: Some(vec![3]), ..Keys::default() };
+    assert_eq!(list(&keys).set(true), Ok(SignInStart::TurnedOffBySystem));
+    assert_eq!(keys.command.borrow().as_deref(), Some(old));
+}
+
+/// The hold on the list is a file only while it is held: nothing stays after Remove MailCraft's
+/// data or the uninstall.
+#[cfg(target_os = "windows")]
+#[test]
+fn the_hold_keeps_others_out_and_leaves_no_file() {
+    use super::registry::exclusive;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("hold.lock");
+    // (One an earlier run left goes too.)
+    std::fs::write(&path, b"").unwrap();
+    let held = exclusive(&path).unwrap();
+    assert!(path.exists());
+    let said = exclusive(&path).unwrap_err().to_string();
+    assert!(said.contains("another MailCraft"), "{said}");
+    drop(held);
+    assert!(!path.exists());
+    // Let go while another waits: the other has it.
+    let held = exclusive(&path).unwrap();
+    let waits = std::thread::spawn({
+        let path = path.clone();
+        move || exclusive(&path).is_ok()
+    });
+    std::thread::sleep(std::time::Duration::from_millis(100));
+    drop(held);
+    assert!(waits.join().unwrap());
+    assert!(!path.exists());
+}

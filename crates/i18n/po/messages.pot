@@ -8997,6 +8997,11 @@ msgid "MailCraft was turned off in Task Manager's Startup apps. Turn it on there
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/sign_in_start.rs
+msgid "MailCraft was turned off in the desktop's startup programs. Turn it on there to start MailCraft when you sign in."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/server_sync.rs
 msgid "MailCraft wasn't allowed to keep this mailbox in step with Outlook: {error}"
 msgstr ""
@@ -16092,7 +16097,7 @@ msgstr ""
 
 #. command label, interface
 #: crates/ui-egui/src/lib.rs crates/ui-egui/src/sign_in_start.rs
-msgid "Start MailCraft when I sign in to Windows"
+msgid "Start MailCraft when I sign in"
 msgstr ""
 
 #. interface
@@ -18008,13 +18013,13 @@ msgid "The private key in this file isn't encrypted, so MailCraft doesn't keep i
 msgstr ""
 
 #. interface
-#: crates/ui-egui/src/sign_in_start.rs
-msgid "The programs started when you sign in couldn't be read: {why}"
+#: crates/ui-egui/src/data_removal.rs
+msgid "The programs started when you sign in"
 msgstr ""
 
 #. interface
-#: crates/ui-egui/src/data_removal.rs
-msgid "The programs started when you sign in to Windows"
+#: crates/ui-egui/src/sign_in_start.rs
+msgid "The programs started when you sign in couldn't be read: {why}"
 msgstr ""
 
 #. interface
@@ -20240,7 +20245,17 @@ msgstr ""
 
 #. interface
 #: crates/ui-egui/src/sign_in_start.rs
+msgid "Turned off in System Settings › General › Login Items. Turn MailCraft on there to start it when you sign in."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
 msgid "Turned off in Task Manager's Startup apps. Turn MailCraft on there to start it when you sign in."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+msgid "Turned off in the desktop's startup programs. Turn MailCraft on there to start it when you sign in."
 msgstr ""
 
 #. interface

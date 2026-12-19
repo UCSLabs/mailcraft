@@ -10843,6 +10843,12 @@ msgid "MailCraft was turned off in Task Manager's Startup apps. Turn it on there
 msgstr "O MailCraft foi desativado nos aplicativos de inicialização do Gerenciador de Tarefas. Ative-o lá para iniciar o MailCraft quando você entrar."
 
 #. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "MailCraft was turned off in the desktop's startup programs. Turn it on there to start MailCraft when you sign in."
+msgstr "O MailCraft foi desativado nos programas de inicialização da área de trabalho. Ative-o lá para iniciar o MailCraft quando você entrar."
+
+#. interface
 #: crates/ui-egui/src/server_sync.rs
 #, fuzzy
 msgid "MailCraft wasn't allowed to keep this mailbox in step with Outlook: {error}"
@@ -19423,8 +19429,8 @@ msgstr "Iniciar em"
 #. command label, interface
 #: crates/ui-egui/src/lib.rs crates/ui-egui/src/sign_in_start.rs
 #, fuzzy
-msgid "Start MailCraft when I sign in to Windows"
-msgstr "Iniciar o MailCraft quando eu entrar no Windows"
+msgid "Start MailCraft when I sign in"
+msgstr "Iniciar o MailCraft quando eu entrar"
 
 #. interface
 #: crates/ui-egui/src/opening.rs
@@ -21725,16 +21731,16 @@ msgid "The private key in this file isn't encrypted, so MailCraft doesn't keep i
 msgstr "A chave privada neste arquivo não está criptografada, então o MailCraft não a guarda: exporte de novo com a chave criptografada (AES), protegida por frase-senha."
 
 #. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "The programs started when you sign in"
+msgstr "Os programas iniciados quando você entra"
+
+#. interface
 #: crates/ui-egui/src/sign_in_start.rs
 #, fuzzy
 msgid "The programs started when you sign in couldn't be read: {why}"
 msgstr "Não foi possível ler os programas iniciados quando você entra: {why}"
-
-#. interface
-#: crates/ui-egui/src/data_removal.rs
-#, fuzzy
-msgid "The programs started when you sign in to Windows"
-msgstr "Os programas iniciados quando você entra no Windows"
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
@@ -24417,8 +24423,20 @@ msgstr "Desligado pela sua organização"
 #. interface
 #: crates/ui-egui/src/sign_in_start.rs
 #, fuzzy
+msgid "Turned off in System Settings › General › Login Items. Turn MailCraft on there to start it when you sign in."
+msgstr "Desativado em Ajustes do Sistema › Geral › Itens de Início. Ative o MailCraft lá para iniciá-lo quando você entrar."
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
 msgid "Turned off in Task Manager's Startup apps. Turn MailCraft on there to start it when you sign in."
 msgstr "Desativado nos aplicativos de inicialização do Gerenciador de Tarefas. Ative o MailCraft lá para iniciá-lo quando você entrar."
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "Turned off in the desktop's startup programs. Turn MailCraft on there to start it when you sign in."
+msgstr "Desativado nos programas de inicialização da área de trabalho. Ative o MailCraft lá para iniciá-lo quando você entrar."
 
 #. interface
 #: crates/ui-egui/src/people_view.rs
@@ -33279,4 +33297,3 @@ msgstr "−Linhas"
 #, fuzzy
 #~ msgid "Some messages couldn't be dragged out: those not downloaded whole, and any beyond the first 20. Save Message As takes those."
 #~ msgstr "Algumas mensagens não puderam ser arrastadas para fora da janela: as que não foram baixadas por inteiro e todas além das 20 primeiras. Salve-as com Salvar mensagem como."
-

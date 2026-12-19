@@ -10863,6 +10863,12 @@ msgid "MailCraft was turned off in Task Manager's Startup apps. Turn it on there
 msgstr "MailCraft a fost dezactivat în aplicațiile de pornire din Managerul de activități. Activați-l acolo pentru a porni MailCraft la conectare."
 
 #. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "MailCraft was turned off in the desktop's startup programs. Turn it on there to start MailCraft when you sign in."
+msgstr "MailCraft a fost dezactivat în programele de pornire ale desktopului. Activați-l acolo pentru a porni MailCraft la conectare."
+
+#. interface
 #: crates/ui-egui/src/server_sync.rs
 #, fuzzy
 msgid "MailCraft wasn't allowed to keep this mailbox in step with Outlook: {error}"
@@ -19451,8 +19457,8 @@ msgstr "Pornește în"
 #. command label, interface
 #: crates/ui-egui/src/lib.rs crates/ui-egui/src/sign_in_start.rs
 #, fuzzy
-msgid "Start MailCraft when I sign in to Windows"
-msgstr "Pornește MailCraft când mă conectez la Windows"
+msgid "Start MailCraft when I sign in"
+msgstr "Pornește MailCraft când mă conectez"
 
 #. interface
 #: crates/ui-egui/src/opening.rs
@@ -21756,16 +21762,16 @@ msgid "The private key in this file isn't encrypted, so MailCraft doesn't keep i
 msgstr "Cheia privată din acest fișier nu este criptată, deci MailCraft nu o păstrează: exportați-o din nou cu cheia criptată (AES), protejată de o frază de acces."
 
 #. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "The programs started when you sign in"
+msgstr "Programele pornite la conectare"
+
+#. interface
 #: crates/ui-egui/src/sign_in_start.rs
 #, fuzzy
 msgid "The programs started when you sign in couldn't be read: {why}"
 msgstr "Programele pornite la conectare nu au putut fi citite: {why}"
-
-#. interface
-#: crates/ui-egui/src/data_removal.rs
-#, fuzzy
-msgid "The programs started when you sign in to Windows"
-msgstr "Programele pornite la conectarea la Windows"
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
@@ -24466,8 +24472,20 @@ msgstr "Dezactivat de organizația dvs."
 #. interface
 #: crates/ui-egui/src/sign_in_start.rs
 #, fuzzy
+msgid "Turned off in System Settings › General › Login Items. Turn MailCraft on there to start it when you sign in."
+msgstr "Dezactivat în Configurări sistem › General › Articole login. Activați MailCraft acolo pentru a porni când vă conectați."
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
 msgid "Turned off in Task Manager's Startup apps. Turn MailCraft on there to start it when you sign in."
 msgstr "Dezactivat în aplicațiile de pornire din Managerul de activități. Activați MailCraft acolo pentru a porni când vă conectați."
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "Turned off in the desktop's startup programs. Turn MailCraft on there to start it when you sign in."
+msgstr "Dezactivat în programele de pornire ale desktopului. Activați MailCraft acolo pentru a porni când vă conectați."
 
 #. interface
 #: crates/ui-egui/src/people_view.rs
@@ -33790,4 +33808,3 @@ msgstr "−Linii"
 #, fuzzy
 #~ msgid "Some messages couldn't be dragged out: those not downloaded whole, and any beyond the first 20. Save Message As takes those."
 #~ msgstr "Unele mesaje nu au putut fi trase în afara ferestrei: cele care nu sunt descărcate complet și toate cele de după primele 20. Salvați-le cu Salvare mesaj ca."
-

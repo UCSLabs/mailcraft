@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! File › Options › General › Start MailCraft when I sign in to Windows (#1373): the host keeps
+//! File › Options › General › Start MailCraft when I sign in (#1373): the host keeps
 //! one entry in the system's own list of programs started at sign-in, which starts MailCraft in
 //! the system tray. That list is the truth: the window only ever shows what the host reads back,
 //! and what the owner turned off with the system's own tools stays off.
@@ -17,7 +17,7 @@ pub enum SignInStart {
     /// In the list, and started at sign-in.
     On,
     /// In the list, but the owner turned it off with the system's own tools (Task Manager's
-    /// Startup apps): never turned back on from here.
+    /// Startup apps, macOS's Login Items, a Linux desktop's startup programs): never turned back on from here.
     TurnedOffBySystem,
 }
 
@@ -44,11 +44,13 @@ pub trait Host {
 
 /// How long a reading of the system's list is shown before it is read again, while File ›
 /// Options is open: a change made in Task Manager meanwhile shows up by itself.
+#[cfg(not(target_arch = "wasm32"))]
 const FRESH_MS: f64 = 2000.0;
 
 impl MailApp {
     /// What the system's list says, read again when the last reading is older than [`FRESH_MS`].
-    /// `None` without a host.
+    /// `None` without a host. (No host is there in the browser, nor anything that asks.)
+    #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn sign_in_start_state(&mut self, now: f64) -> Option<Result<SignInStart, String>> {
         let host = self.services.sign_in_start.as_ref()?;
         match &self.sign_in_start_seen {
@@ -83,10 +85,15 @@ impl MailApp {
             Some(_) => return Err("value must be a boolean".into()),
         };
         if want && now == Ok(SignInStart::TurnedOffBySystem) {
-            self.sign_in_start_seen = Some((now, crate::now_ms()));
-            return Err(
-                tl!("MailCraft was turned off in Task Manager's Startup apps. Turn it on there to start MailCraft when you sign in.").to_string()
-            );
+            self.note_sign_in_start(now, None);
+            return Err(if cfg!(target_os = "windows") {
+                tl!("MailCraft was turned off in Task Manager's Startup apps. Turn it on there to start MailCraft when you sign in.")
+            } else if cfg!(target_os = "macos") {
+                tl!("Turned off in System Settings › General › Login Items. Turn MailCraft on there to start it when you sign in.")
+            } else {
+                tl!("MailCraft was turned off in the desktop's startup programs. Turn it on there to start MailCraft when you sign in.")
+            }
+            .to_string());
         }
         let done = host.set(want);
         // What the list says afterwards, whatever came of the change: the box never shows a
@@ -95,8 +102,7 @@ impl MailApp {
             Ok(state) => Ok(*state),
             Err(_) => host.read(),
         };
-        self.sign_in_start_seen = Some((after, crate::now_ms()));
-        self.sign_in_start_failed = done.as_ref().err().map(|_| want);
+        self.note_sign_in_start(after, Some(done.as_ref().err().map(|_| want)));
         match done {
             Ok(state) => Ok(json!({"value": state == SignInStart::On, "state": state.code()})),
             Err(e) => {
@@ -111,6 +117,17 @@ impl MailApp {
         }
     }
 
+    /// What File › Options shows: the list as just read, and, after a change, whether it failed.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn note_sign_in_start(&mut self, state: Result<SignInStart, String>, failed: Option<Option<bool>>) {
+        self.sign_in_start_seen = Some((state, crate::now_ms()));
+        if let Some(failed) = failed {
+            self.sign_in_start_failed = failed;
+        }
+    }
+    #[cfg(target_arch = "wasm32")]
+    fn note_sign_in_start(&mut self, _state: Result<SignInStart, String>, _failed: Option<Option<bool>>) {}
+
     /// Remove MailCraft's data from this computer (#177) takes the entry out too. `None`: there
     /// was nothing to do, or it was done.
     pub(crate) fn forget_sign_in_start(&mut self) -> Option<String> {
@@ -119,7 +136,10 @@ impl MailApp {
             return None;
         }
         let failed = host.set(false).err();
-        self.sign_in_start_seen = None;
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            self.sign_in_start_seen = None;
+        }
         failed
     }
 
@@ -154,7 +174,7 @@ pub(crate) fn option(app: &mut MailApp, ui: &mut egui::Ui) {
     let mut on = state == Ok(SignInStart::On);
     let enabled = state != Ok(SignInStart::TurnedOffBySystem);
     let switch = ui
-        .add_enabled(enabled, egui::Checkbox::new(&mut on, tl!("Start MailCraft when I sign in to Windows")))
+        .add_enabled(enabled, egui::Checkbox::new(&mut on, tl!("Start MailCraft when I sign in")))
         .on_hover_text(tl!(
             "MailCraft starts in the system tray when you sign in, with your mail loaded and kept in sync, and tells you when new mail arrives. Closing its window then keeps it running in the tray; choose Quit MailCraft from the icon's menu to exit."
         ));
@@ -176,7 +196,13 @@ pub(crate) fn option(app: &mut MailApp, ui: &mut egui::Ui) {
     }
     match state {
         Ok(SignInStart::TurnedOffBySystem) => {
-            ui.label(tl!("Turned off in Task Manager's Startup apps. Turn MailCraft on there to start it when you sign in."));
+            ui.label(if cfg!(target_os = "windows") {
+                tl!("Turned off in Task Manager's Startup apps. Turn MailCraft on there to start it when you sign in.")
+            } else if cfg!(target_os = "macos") {
+                tl!("Turned off in System Settings › General › Login Items. Turn MailCraft on there to start it when you sign in.")
+            } else {
+                tl!("Turned off in the desktop's startup programs. Turn MailCraft on there to start it when you sign in.")
+            });
         }
         Err(e) => {
             ui.label(crate::i18n::fmt(tl!("The programs started when you sign in couldn't be read: {why}"), &[("why", &e)]));

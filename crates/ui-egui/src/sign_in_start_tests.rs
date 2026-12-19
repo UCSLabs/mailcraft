@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! Start MailCraft when I sign in to Windows (#1373): the system's list is the truth, a failed
+//! Start MailCraft when I sign in (#1373): the system's list is the truth, a failed
 //! change never shows as made, and what the owner turned off in Task Manager stays off. A host in
 //! memory stands in for the registry.
 
@@ -107,7 +107,7 @@ fn what_task_manager_turned_off_is_shown_and_never_turned_back_on() {
     let mut app = app_with(&list);
     assert_eq!(app.sign_in_start_state(crate::now_ms()), Some(Ok(SignInStart::TurnedOffBySystem)));
     let err = app.execute("ui.startAtLogin", json!({"value": true})).unwrap_err();
-    assert!(err.contains("Task Manager"), "{err}");
+    assert!(err.contains("turned off in"), "{err}");
     // A toggle reads it as off, so it asks to turn it on: refused the same way.
     assert!(app.execute("ui.startAtLogin", json!({})).is_err());
     assert_eq!(list.borrow().writes, 0);
@@ -201,11 +201,11 @@ fn the_checkbox_shows_the_list_in_light_and_dark() {
         harness.run_steps(4);
         // A click injected through the control channel ticks nothing.
         harness.state_mut().driven = true;
-        harness.get_by_label("Start MailCraft when I sign in to Windows").click();
+        harness.get_by_label("Start MailCraft when I sign in").click();
         harness.run_steps(4);
         assert_eq!((list.borrow().state, list.borrow().writes), (None, 0), "an injected click changes nothing");
         harness.state_mut().driven = false;
-        harness.get_by_label("Start MailCraft when I sign in to Windows").click();
+        harness.get_by_label("Start MailCraft when I sign in").click();
         harness.run_steps(4);
         assert_eq!(list.borrow().state, Some(SignInStart::On));
         if let Ok(dir) = std::env::var("MAILCRAFT_SHOTS_DIR") {
@@ -215,11 +215,11 @@ fn the_checkbox_shows_the_list_in_light_and_dark() {
         list.borrow_mut().state = Some(SignInStart::TurnedOffBySystem);
         harness.state_mut().sign_in_start_seen = None;
         harness.run_steps(4);
-        harness.get_by_label("Turned off in Task Manager's Startup apps. Turn MailCraft on there to start it when you sign in.");
+        harness.get_by_label_contains("Turn MailCraft on there to start it when you sign in.");
         if let Ok(dir) = std::env::var("MAILCRAFT_SHOTS_DIR") {
             harness.render().unwrap().save(std::path::Path::new(&dir).join(format!("sign-in-start-turned-off-{theme}.png"))).unwrap();
         }
-        harness.get_by_label("Start MailCraft when I sign in to Windows").click();
+        harness.get_by_label("Start MailCraft when I sign in").click();
         harness.run_steps(4);
         assert_eq!(list.borrow().state, Some(SignInStart::TurnedOffBySystem));
         assert_eq!(list.borrow().writes, 1);
