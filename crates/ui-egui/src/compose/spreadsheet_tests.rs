@@ -29,8 +29,7 @@ fn a_pasted_table_fits_the_composer_and_has_one_position() {
             ui.ctx(),
             paragraph,
             0,
-            false,
-            false,
+            LayoutKey::at(false, false),
             &[],
             &Tokens::light(),
             96.0,
@@ -63,8 +62,7 @@ fn a_table_in_a_centred_or_right_paragraph_moves_with_its_row_and_the_caret_and_
                 ui.ctx(),
                 &paragraph,
                 0,
-                false,
-                false,
+                LayoutKey::at(false, false),
                 &[],
                 &Tokens::light(),
                 room,
@@ -173,7 +171,7 @@ fn plain_mode_draws_the_actual_table_text_in_one_object() {
     let mut chars = 0;
     let mut frame = ctx.run_ui(egui::RawInput::default(), |ui| {
         let tokens = Tokens::light();
-        let para = Layout::default().lay(ui.ctx(), paragraph, 0, true, false, &[], &tokens, 240.0, &mut crate::fonts::Chooser::none());
+        let para = Layout::default().lay(ui.ctx(), paragraph, 0, LayoutKey::at(true, false), &[], &tokens, 240.0, &mut crate::fonts::Chooser::none());
         chars = para.chars;
         let table = para.tables.first().unwrap();
         table.grid.paint(ui.painter(), pos2(40.0, 40.0), &tokens, None);

@@ -202,10 +202,11 @@ impl AccountSetup {
         if self.oauth.as_ref().is_some_and(|oauth| oauth.provider == OAuthProvider::Google) {
             return Err(tl!("Google sign-in does not use Microsoft's administrator consent flow").to_string());
         }
-        if !self.microsoft() {
+        if self.oauth.as_ref().is_some_and(|oauth| oauth.provider == OAuthProvider::Custom) {
             return Err(tl!("Signing in with your own identity provider does not use Microsoft's administrator consent flow").to_string());
         }
-        if !self.at_sign_in() {
+        // A wizard asking for a password, or one at no sign-in at all: nothing of Microsoft's is under way.
+        if !self.microsoft() || !self.at_sign_in() {
             return Err(tl!("No sign-in with Microsoft is under way").to_string());
         }
         match what {

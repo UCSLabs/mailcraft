@@ -525,6 +525,10 @@ pub struct ContactOutcome {
     /// How many seconds the server asked to be left alone, when it did.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub retry_after: Option<u32>,
+    /// The server took nothing of the op, whatever `status` says (a refusal made to a sign-in the
+    /// account no longer has, #2328): a new contact that failed so was not sent.
+    #[serde(skip_serializing_if = "is_false")]
+    pub taken_nothing: bool,
 }
 
 impl ContactOutcome {
@@ -614,8 +618,10 @@ impl GraphPlaces {
 /// assistant, the company's main number, a car number, three kinds of fax, and a callback, ISDN,
 /// primary, radio, telex and TTY number; one business, one
 /// home and one other postal address; one web page. A number whose label names one of those kinds
-/// takes that key; the rest follow Graph's rule, home first, the others as business numbers.
-/// What has no place stays on this computer ([`keep_ews_overflow`]).
+/// takes that key, and any later one of that kind has none, as Graph has no place for a second
+/// mobile (#2302): under another key it would come back with that key's label. The rest follow
+/// Graph's rule, home first, the others as business numbers. What has no place stays on this
+/// computer ([`keep_ews_overflow`]).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct EwsPlaces {
     /// Each e-mail address that fits, and the key the server holds it under: `EmailAddress1` for
@@ -701,11 +707,18 @@ fn ews_phone_key(label: &str) -> Option<&'static str> {
 
 /// Exchange's places for `emails`, `phones`, `addresses` and `websites`: each address under the
 /// key its label names (work, home, other — the keys a read labels back the same way), the rest
-/// into the free keys in order; each number whose label names a kind the server has a key for — twice
-/// labelled, the first such number takes the key —, then the first two home numbers, the first
-/// other one, and the first two of the rest as business numbers; the first work (or business)
-/// address, the first home one, and the first of the others; the first web page.
+/// into the free keys in order; each number whose label names a kind the server has a key for — when
+/// more than one is so labelled, the first takes the key and any later one has no place —, then the
+/// first two home numbers, the first other one, and the first two of the rest as business numbers;
+/// the first work (or business) address, the first home one, and the first of the others; the
+/// first web page.
 pub fn ews_places(emails: &[Labeled], phones: &[Labeled], addresses: &[PostalAddress], websites: &[String]) -> EwsPlaces {
+    ews_places_as(emails, phones, addresses, websites, false)
+}
+
+/// [`ews_places`]; with `before_2302` as MailCraft gave them before #2302, when a later number of
+/// a kind with a key of its own took a business key if one was free ([`keep_ews_overflow`]).
+fn ews_places_as(emails: &[Labeled], phones: &[Labeled], addresses: &[PostalAddress], websites: &[String], before_2302: bool) -> EwsPlaces {
     let is = |label: &str, kinds: &[&str]| kinds.iter().any(|kind| label.trim().eq_ignore_ascii_case(kind));
     let filled = |list: &[Labeled]| {
         list.iter().enumerate().filter(|(_, e)| !e.value.trim().is_empty()).map(|(at, e)| (at, e.label.clone())).collect::<Vec<_>>()
@@ -723,6 +736,11 @@ pub fn ews_places(emails: &[Labeled], phones: &[Labeled], addresses: &[PostalAdd
         if let Some(key) = ews_phone_key(label) {
             claim(*at, key, &mut left, &mut taken);
         }
+    }
+    // A later one of such a kind has no place (#2302): under a home, other or business key the
+    // server would give it back with that key's label, so it stays here, as Graph's second mobile.
+    if !before_2302 {
+        left.retain(|(_, label)| ews_phone_key(label).is_none());
     }
     for key in ["HomePhone", "HomePhone2"] {
         if let Some(at) = left.iter().position(|(_, label)| is(label, &["home"])).map(|at| left[at].0) {
@@ -818,18 +836,17 @@ pub fn graph_places(emails: &[Labeled], phones: &[Labeled], addresses: &[PostalA
 }
 
 /// `fresh`, a contact as the server just sent it, given back what `old` (the same contact here)
-/// has that the server has no place for — `of` says where a contact's entries fit ([`graph_places`],
-/// [`ews_places`]) — after the server's own: so a fourth e-mail address, another mobile number or
-/// a second web page kept here isn't lost to a server that can't hold it. (Those the server has
-/// already are not doubled.)
+/// has that the server has no place for — `places` are those of `old`'s entries that have one, and
+/// `of` says where a contact's entries fit ([`graph_places`], [`ews_places`]) — after the server's
+/// own: so a fourth e-mail address, another mobile number or a second web page kept here isn't
+/// lost to a server that can't hold it. (Those the server has already are not doubled.)
 ///
 /// Returns the server's copy to compare it with: `fresh` as the server sent it, with those of the
 /// kept entries that still have no place. One that has a place now (the server let one go) is
 /// then a change to send, so that the server holds it from now on and it isn't taken for one the
 /// server deleted on the next read.
-fn keep_overflow(fresh: &mut Contact, old: &Contact, of: impl Fn(&Contact) -> Places) -> Contact {
+fn keep_overflow(fresh: &mut Contact, old: &Contact, places: Places, of: impl Fn(&Contact) -> Places) -> Contact {
     let server = fresh.clone();
-    let places = of(old);
     let same = |a: &str, b: &str| a.trim().eq_ignore_ascii_case(b.trim());
     for (at, email) in old.emails.iter().enumerate() {
         if !email.value.trim().is_empty() && !places.emails.contains(&at) && !fresh.emails.iter().any(|e| same(&e.value, &email.value)) {
@@ -879,12 +896,22 @@ fn keep_overflow(fresh: &mut Contact, old: &Contact, of: impl Fn(&Contact) -> Pl
 
 /// Graph's [`keep_overflow`].
 pub fn keep_graph_overflow(fresh: &mut Contact, old: &Contact) -> Contact {
-    keep_overflow(fresh, old, |c| graph_places(&c.emails, &c.phones, &c.addresses, &c.websites).positions())
+    let of = |c: &Contact| graph_places(&c.emails, &c.phones, &c.addresses, &c.websites).positions();
+    keep_overflow(fresh, old, of(old), of)
 }
 
-/// An Exchange server's [`keep_overflow`].
+/// An Exchange server's [`keep_overflow`]. A number of `old` has a place only when MailCraft gave
+/// it one before #2302 as well: a server written then may hold a second mobile under a business
+/// key, and not the work number after it that takes that key now. Sent, answered and not read back
+/// (the read failed), nothing waits to go up, so that number is kept, not taken for one the server
+/// let go. The numbers a read brings come before those kept here and have their places either way,
+/// so one the server lets go goes here too.
 pub fn keep_ews_overflow(fresh: &mut Contact, old: &Contact) -> Contact {
-    keep_overflow(fresh, old, |c| ews_places(&c.emails, &c.phones, &c.addresses, &c.websites).positions())
+    let of = |c: &Contact| ews_places(&c.emails, &c.phones, &c.addresses, &c.websites).positions();
+    let mut places = of(old);
+    let before = ews_places_as(&[], &old.phones, &[], &[], true);
+    places.phones.retain(|at| before.has_phone(*at));
+    keep_overflow(fresh, old, places, of)
 }
 
 /// The entries of a contact that its server has no place for, by their position in the

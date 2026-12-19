@@ -45,7 +45,21 @@ pub fn parse(text: &str) -> Vec<Contact> {
 }
 
 /// [`parse`], keeping at most `key_room` bytes of keys.
-pub(crate) fn parse_keeping(text: &str, mut key_room: usize) -> Vec<Contact> {
+pub(crate) fn parse_keeping(text: &str, key_room: usize) -> Vec<Contact> {
+    parse_telling(text, key_room, |_, _| {})
+}
+
+/// For each physical line of `text`, whether [`parse`] reads it in a vCard 2.1 card, where a fold
+/// keeps its white space; nothing for the lines after the cards it reads ([`MAX_CARDS`]).
+pub(crate) fn v21_lines(text: &str) -> Vec<bool> {
+    let mut v21 = Vec::new();
+    parse_telling(text, 0, |lines, card| v21.extend(std::iter::repeat_n(card, lines)));
+    v21
+}
+
+/// [`parse_keeping`], telling `seen` how many physical lines each logical line it reads takes and
+/// whether it reads that line in a vCard 2.1 card.
+fn parse_telling(text: &str, mut key_room: usize, mut seen: impl FnMut(usize, bool)) -> Vec<Contact> {
     let mut lines = Lines::new(text);
     // The cards that are open, outermost first, and the finished ones with the order they began in.
     let mut open: Vec<Card> = Vec::new();
@@ -53,7 +67,9 @@ pub(crate) fn parse_keeping(text: &str, mut key_room: usize) -> Vec<Contact> {
     let mut begun = 0usize;
     while done.len() < MAX_CARDS {
         let v21 = open.last().is_some_and(|card| card.v21);
+        let before = lines.read();
         let Some(raw) = lines.next_line(v21) else { break };
+        seen(lines.read().saturating_sub(before), v21);
         let Some(line) = ContentLine::parse(&raw) else { continue };
         let is_card = line.value.trim().eq_ignore_ascii_case("VCARD");
         match (line.name.as_str(), open.last_mut()) {
