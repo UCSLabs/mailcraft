@@ -459,6 +459,8 @@ pub struct AccountSetup {
     app_passwords: bool,
     /// A new Google account starts with OAuth; its password field appears only on request.
     google_app_password_selected: bool,
+    /// The same for a new Yahoo or AOL account, when the build can sign in with Yahoo (#1101).
+    yahoo_app_password_selected: bool,
     /// The steps for making a Google app password are open under the password field.
     app_password_steps: bool,
     /// Google sign-in is open only to the project's testers ([`Services::google_testers_only`]):
@@ -682,6 +684,7 @@ impl AccountSetup {
             picked: false,
             app_passwords: false,
             google_app_password_selected: false,
+            yahoo_app_password_selected: false,
             app_password_steps: false,
             google_testers_only: false,
             service: String::new(),
@@ -1110,6 +1113,7 @@ impl AccountSetup {
     /// Take over what `account.preset` answered.
     fn take(&mut self, preset: Preset) {
         self.google_app_password_selected = self.google_testers_only;
+        self.yahoo_app_password_selected = false;
         self.service = preset.service;
         self.note = preset.note;
         self.oauth = preset.oauth.map(|provider| OAuth { provider, ..Default::default() });
@@ -1193,7 +1197,7 @@ impl AccountSetup {
                     self.oauth = app.session.mailbox.account(edit.id).and_then(|account| account.oauth.clone());
                     self.reconnecting_google = false;
                     self.go(Page::Settings);
-                } else if self.oauth.as_ref().is_some_and(|oauth| oauth.provider == OAuthProvider::Google) {
+                } else if self.built_in_page() {
                     // Cancel must not discard Google's detected server settings or typed address.
                     self.oauth = None;
                     self.someone_else = None;
@@ -1242,7 +1246,13 @@ impl AccountSetup {
                 self.go(Page::Choose);
             }
             (Page::SignIn, Action::GooglePassword) => {
-                if self.oauth.as_ref().is_some_and(|o| o.provider == OAuthProvider::Google) {
+                let yahoo = self.oauth.as_ref().is_some_and(|o| o.provider == OAuthProvider::Yahoo);
+                if yahoo && self.edit.is_none() {
+                    self.stop_sign_in(app);
+                    self.oauth = None;
+                    self.yahoo_app_password_selected = true;
+                    self.go(Page::Password);
+                } else if self.oauth.as_ref().is_some_and(|o| o.provider == OAuthProvider::Google) {
                     self.stop_sign_in(app);
                     self.oauth = None;
                     if let Some(edit) = &self.edit {
@@ -1263,7 +1273,7 @@ impl AccountSetup {
                 self.someone_else = None;
                 self.start_sign_in(app);
             }
-            (Page::SomeoneElse, Action::UseSignedIn) if self.oauth.as_ref().is_some_and(|oauth| oauth.provider == OAuthProvider::Google) => {
+            (Page::SomeoneElse, Action::UseSignedIn) if self.built_in_page() => {
                 // Never silently reuse the IMAP identity and servers of the originally chosen
                 // account for a different Google identity. Start its setup separately.
                 self.error = tl!("To add another Google address, go back and start a new account setup.").to_string();
@@ -1275,6 +1285,7 @@ impl AccountSetup {
                 self.oauth = None;
                 self.go(Page::Password);
                 self.google_app_password_selected = true;
+                self.yahoo_app_password_selected = true;
             }
             (Page::SomeoneElse, Action::Back) => {
                 self.someone_else = None;
@@ -1283,14 +1294,22 @@ impl AccountSetup {
             }
             (Page::Password, Action::GooglePassword) => {
                 self.google_app_password_selected = true;
+                self.yahoo_app_password_selected = true;
                 self.error.clear();
                 self.focus = true;
             }
             (Page::Password, Action::GooglePreferSignIn) => {
                 self.google_app_password_selected = false;
+                self.yahoo_app_password_selected = false;
                 self.forget_password();
                 self.error.clear();
                 self.focus = true;
+            }
+            // Yahoo's page for a new Yahoo or AOL account, when the build can (#1101).
+            (Page::Password, Action::GoogleSignIn) if self.browser_first(app) == Some(OAuthProvider::Yahoo) => {
+                self.forget_password();
+                self.oauth = Some(OAuth { provider: OAuthProvider::Yahoo, ..Default::default() });
+                self.proceed(app);
             }
             (Page::Password, Action::GoogleSignIn) => {
                 if !self.incoming.host.trim().eq_ignore_ascii_case("imap.gmail.com") {
@@ -1332,11 +1351,13 @@ impl AccountSetup {
             (Page::Password, Action::Go) => {
                 // Do not let an Enter key or a command bypass the OAuth-first choice and
                 // add a Google account without the owner selecting app-password setup.
-                if self.google_oauth_first(app) {
+                if self.browser_first(app) == Some(OAuthProvider::Yahoo) {
+                    self.error = tl!("Choose Yahoo sign-in, or select Use an app password instead.").to_string();
+                } else if self.google_oauth_first(app) {
                     self.error = tl!("Choose Google sign-in, or select Use an app password instead.").to_string();
                 } else {
                     // A password is never passed to XOAUTH2 as if it were an access token.
-                    if self.oauth.as_ref().is_some_and(|oauth| oauth.provider == OAuthProvider::Google) {
+                    if self.built_in_page() {
                         self.oauth = None;
                     }
                     // A server the domain's records named outside the domain is asked about first
@@ -2089,7 +2110,7 @@ impl AccountSetup {
                         self.oauth = app.session.mailbox.account(id).and_then(|account| account.oauth.clone());
                         self.reconnecting_google = false;
                         self.go(Page::Settings);
-                    } else if self.oauth.as_ref().is_some_and(|oauth| oauth.provider == OAuthProvider::Google) {
+                    } else if self.built_in_page() {
                         self.oauth = None;
                         self.go(Page::Password);
                     } else if self.oauth.as_ref().is_some_and(|oauth| oauth.provider == OAuthProvider::Custom) {
@@ -2385,13 +2406,34 @@ impl AccountSetup {
             && !self.google_app_password_selected
     }
 
+    /// Whose page a new account signs in on first, with an app password offered beside it:
+    /// Google's for Gmail's server ([`Self::google_oauth_first`]), Yahoo's for Yahoo's or AOL's
+    /// when the build has Yahoo's client id (#1101). `None`: a password, as before.
+    fn browser_first(&self, app: &MailApp) -> Option<OAuthProvider> {
+        if self.google_oauth_first(app) {
+            return Some(OAuthProvider::Google);
+        }
+        let host = self.incoming.host.trim().trim_end_matches('.');
+        let yahoo = ["imap.mail.yahoo.com", "imap.aol.com"].iter().any(|h| host.eq_ignore_ascii_case(h));
+        (self.edit.is_none() && self.oauth.is_none() && yahoo && app.yahoo_registration_ready() && !self.yahoo_app_password_selected)
+            .then_some(OAuthProvider::Yahoo)
+    }
+
+    /// Whether the sign-in being set up is on Google's or Yahoo's own page, with an app password
+    /// as the other way in (not Microsoft's, nor an own identity provider's).
+    fn built_in_page(&self) -> bool {
+        self.oauth.as_ref().is_some_and(|oauth| matches!(oauth.provider, OAuthProvider::Google | OAuthProvider::Yahoo))
+    }
+
     fn password_page(&mut self, app: &MailApp, ui: &mut Ui, pass: &mut Pass) -> Option<Action> {
         let t = pass.t;
         let asks = app.services.test_account.is_some() || app.services.sync.is_some();
         let google_password = self.edit.is_none() && self.oauth.is_none() && self.incoming.host.trim().eq_ignore_ascii_case("imap.gmail.com");
         let google = google_password && app.services.sign_in.is_some();
         let configured = app.google_registration_ready();
-        let oauth_first = self.google_oauth_first(app);
+        let first = self.browser_first(app);
+        let oauth_first = first.is_some();
+        let yahoo_first = first == Some(OAuthProvider::Yahoo);
         let title = if self.service.is_empty() {
             tl!("Sign in to your account").to_string()
         } else {
@@ -2466,7 +2508,14 @@ impl AccountSetup {
             if !self.note.is_empty() && !oauth_first {
                 note(ui, tl!(&self.note), t.text);
             }
-            if oauth_first {
+            if yahoo_first {
+                note(ui, tl!("Sign in securely with Yahoo in your browser. Your Yahoo password is never entered in MailCraft."), t.text);
+                note(ui, tl!("Recommended"), t.accent);
+                ui.add_space(4.0);
+                if button(ui, tl!("Use an app password instead"), false, true).clicked() {
+                    change_method = Some(Action::GooglePassword);
+                }
+            } else if oauth_first {
                 note(ui, tl!("Sign in securely with Google in your browser. Your Google password is never entered in MailCraft."), t.text);
                 if self.google_testers_only {
                     note(ui, google_testers_note(), t.orange);
@@ -2536,7 +2585,9 @@ impl AccountSetup {
         let ready = own || !asks || !self.password.0.is_empty();
         let (mut go, mut back, mut google_sign_in) = (false, false, false);
         strip(ui, self.page, |ui| {
-            if oauth_first {
+            if yahoo_first {
+                google_sign_in = button(ui, tl!("Sign in with Yahoo"), true, true).clicked();
+            } else if oauth_first {
                 google_sign_in = button(ui, tl!("Sign in with Google"), true, true).clicked();
             } else {
                 go = button(ui, tl!("Connect"), true, ready).clicked();
@@ -2571,7 +2622,7 @@ impl AccountSetup {
             let said = fmt(tl!("You signed in as {signedIn}, not {typed}."), &[("signedIn", &shown(&who, 120)), ("typed", &shown(typed, 120))]);
             ui.label(RichText::new(said).font(medium(13.0)).color(t.text));
             ui.add_space(2.0);
-            let next = if self.oauth.as_ref().is_some_and(|oauth| oauth.provider == OAuthProvider::Google) {
+            let next = if self.built_in_page() {
                 fmt(
                     tl!(
                         "Sign in again and choose {typed}, or change the email address to start a separate account setup. No account has been added."
@@ -2594,7 +2645,7 @@ impl AccountSetup {
             ui.add_space(4.0);
         });
         problem(ui, &self.error);
-        let google = self.oauth.as_ref().is_some_and(|oauth| oauth.provider == OAuthProvider::Google);
+        let google = self.built_in_page();
         let usable = address(&who).is_some();
         let use_label = fmt(tl!("Use {address}"), &[("address", &shown(&who, 40))]);
         let (mut again, mut take, mut alternative, mut back) = (false, false, false, false);
@@ -3328,6 +3379,8 @@ mod tests {
     mod reveal;
     /// An address at a domain nobody here knows (#761).
     mod unknown_domain;
+    /// Yahoo's page first for a new Yahoo or AOL account, only with Yahoo's client id (#1101).
+    mod yahoo_oauth_first_tests;
 
     /// Wednesday 2026-10-14 16:00 UTC.
     const NOW: i64 = 1_791_993_600;
