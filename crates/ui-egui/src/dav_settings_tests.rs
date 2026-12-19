@@ -1164,7 +1164,7 @@ fn switched_off_an_account_with_servers_can_still_stop_using_them() {
     let t = crate::theme::Tokens::light();
     let row = |a: &mut MailApp| {
         let account = a.session.mailbox.account(id).unwrap().clone();
-        shown(|ui| crate::dav_settings::info_row(a, ui, &t, &account))
+        shown(|ui| crate::dav_settings::info_row(a, ui, &t, &account, 36.0))
     };
     let stop = "Stop using these servers".to_string();
     a.session.switch_dav(Some("0"));
@@ -1266,7 +1266,7 @@ fn info_offers_contacts_only_where_they_are_read() {
         let mut account = plain.clone();
         change(&mut account);
         *a.session.mailbox.account_mut(id).unwrap() = account.clone();
-        let said = shown(|ui| crate::dav_settings::info_row(&mut a, ui, &t, &account));
+        let said = shown(|ui| crate::dav_settings::info_row(&mut a, ui, &t, &account, 36.0));
         assert_eq!(said.first().map(String::as_str), Some(line), "{which}");
     }
 }

@@ -489,98 +489,200 @@ impl MailApp {
 /// of the one chosen.
 pub(crate) fn show(app: &mut MailApp, ui: &mut Ui) {
     let t = Tokens::get(ui.ctx());
-    let frame = egui::Frame::NONE.fill(t.surface).stroke(Stroke::new(1.0, t.border));
+    // In the card look each pane is a card, with a gap between it and the next.
+    let frame = if t.cards {
+        t.card(t.surface, egui::Margin { right: crate::theme::CARD_GAP as i8, ..Default::default() })
+    } else {
+        egui::Frame::NONE.fill(t.surface).stroke(Stroke::new(1.0, t.border))
+    };
     let max = (ui.available_width() - 320.0).max(260.0);
-    egui::Panel::left("people_list").default_size(320.0f32.min(max)).size_range(240.0..=max).resizable(true).frame(frame).show(ui, |ui| {
-        crate::nav::module_foot(app, ui);
-        list(app, ui);
-    });
-    egui::CentralPanel::default().frame(egui::Frame::NONE.fill(t.surface)).show(ui, |ui| card(app, ui));
+    egui::Panel::left("people_list")
+        .default_size(320.0f32.min(max))
+        .size_range(240.0..=max)
+        .resizable(true)
+        .show_separator_line(!t.cards)
+        .frame(frame)
+        .show(ui, |ui| {
+            crate::nav::module_foot(app, ui);
+            list(app, ui);
+        });
+    let page = if t.cards { t.card(t.surface, egui::Margin::ZERO) } else { egui::Frame::NONE.fill(t.surface) };
+    egui::CentralPanel::default().frame(page).show(ui, |ui| card(app, ui));
 }
 
-/// The choice of what People lists, at the top of its pane: the contacts (of all accounts, of
-/// one, of this computer, where accounts keep contacts) or the address list of an Exchange server
-/// account. Shown when there is anything to choose.
-pub(crate) fn book_choice(app: &mut MailApp, ui: &mut Ui) {
+/// What People can list: the contacts (of all accounts, of one, of one of its contacts folders
+/// (#1917), of this computer) or an Exchange server account's address list.
+#[derive(Clone, Copy, PartialEq)]
+enum Book {
+    Contacts(AccountChoice),
+    /// One of an account's contacts folders alone (#1917).
+    Folder(Id),
+    List(Id),
+}
+
+/// The books there are to choose from, in order (each account with its contacts folders under
+/// it, as a list of folders shows them; then the address lists), and the one in view. `None`
+/// when there is nothing to choose.
+fn books(app: &MailApp) -> Option<(Vec<Book>, Book)> {
     let mailbox = &app.session.mailbox;
     let accounts = people::contact_accounts(mailbox);
     let lists = people::address_lists(mailbox);
     if accounts.is_empty() && lists.is_empty() {
-        return;
+        return None;
     }
-    #[derive(Clone, Copy, PartialEq)]
-    enum Book {
-        Contacts(AccountChoice),
-        /// One of an account's contacts folders alone (#1917).
-        Folder(Id),
-        List(Id),
-    }
-    let label = |book: Book| match book {
-        Book::Folder(folder) => crate::people_view::folder_name(mailbox, folder),
-        Book::Contacts(_) if accounts.is_empty() => tl!("Contacts").to_string(),
-        Book::Contacts(AccountChoice::All) => tl!("All accounts").to_string(),
-        Book::Contacts(AccountChoice::Here) => widgets::place_name(mailbox, 0),
-        Book::Contacts(AccountChoice::Account(account)) => widgets::place_name(mailbox, account),
-        Book::List(account) => crate::i18n::fmt(tl!("Address list · {account}"), &[("account", &widgets::place_name(mailbox, account))]),
-    };
     let current = match (people::shown_book(&app.session), people::shown_folder(&app.session)) {
         (Some(account), _) => Book::List(account),
         (None, Some(folder)) => Book::Folder(folder),
         (None, None) => Book::Contacts(people::shown_account(&app.session)),
     };
-    let contacts: Vec<Book> = if accounts.is_empty() {
-        vec![Book::Contacts(AccountChoice::All)]
-    } else {
-        // Each account, with its contacts folders under it, as a list of folders shows them.
-        let mut books = vec![Book::Contacts(AccountChoice::All)];
+    let mut books = vec![Book::Contacts(AccountChoice::All)];
+    if !accounts.is_empty() {
         for account in accounts.iter().copied() {
             books.push(Book::Contacts(AccountChoice::Account(account)));
             books.extend(contact_folders(mailbox, account).into_iter().map(Book::Folder));
         }
         books.push(Book::Contacts(AccountChoice::Here));
-        books
-    };
-    let read_only = |book: Book| matches!(book, Book::Folder(f) if mailbox.contact_folder(f).is_some_and(|f| !f.writable));
+    }
+    books.extend(lists.into_iter().map(Book::List));
+    Some((books, current))
+}
+
+/// What a book is called.
+fn book_label(mailbox: &mailcraft_model::Mailbox, book: Book) -> String {
+    match book {
+        Book::Folder(folder) => crate::people_view::folder_name(mailbox, folder),
+        Book::Contacts(_) if people::contact_accounts(mailbox).is_empty() => tl!("Contacts").to_string(),
+        Book::Contacts(AccountChoice::All) => tl!("All accounts").to_string(),
+        Book::Contacts(AccountChoice::Here) => widgets::place_name(mailbox, 0),
+        Book::Contacts(AccountChoice::Account(account)) => widgets::place_name(mailbox, account),
+        Book::List(account) => crate::i18n::fmt(tl!("Address list · {account}"), &[("account", &widgets::place_name(mailbox, account))]),
+    }
+}
+
+/// Whether a book can only be read (a contacts folder shared that way).
+fn read_only(mailbox: &mailcraft_model::Mailbox, book: Book) -> bool {
+    matches!(book, Book::Folder(f) if mailbox.contact_folder(f).is_some_and(|f| !f.writable))
+}
+
+/// People lists `book` from now on.
+fn choose_book(app: &mut MailApp, book: Book) {
+    match book {
+        Book::Contacts(choice) => {
+            let _ = app.run("view.peopleAccount", json!({"value": choice.code()}));
+        }
+        Book::Folder(folder) => {
+            let _ = app.run("view.peopleFolder", json!({"value": folder}));
+        }
+        Book::List(account) => choose_address_list(app, account),
+    }
+}
+
+/// The choice of what People lists, at the top of its pane: the contacts (of all accounts, of
+/// one, of this computer, where accounts keep contacts) or the address list of an Exchange server
+/// account. Shown when there is anything to choose; in the card look the books are a pane of
+/// their own instead ([`books_pane`]).
+pub(crate) fn book_choice(app: &mut MailApp, ui: &mut Ui) {
+    if Tokens::get(ui.ctx()).cards {
+        return;
+    }
+    let Some((books, current)) = books(app) else { return };
+    let mailbox = &app.session.mailbox;
     let mut picked = None;
     ui.add_space(2.0);
     ui.horizontal(|ui| {
         ui.add_space(10.0);
         let width = (ui.available_width() - 10.0).max(60.0);
-        egui::ComboBox::from_id_salt("people_book").width(width).height(480.0).selected_text(label(current)).truncate().show_ui(ui, |ui| {
-            for book in contacts.iter().copied().chain(lists.iter().copied().map(Book::List)) {
-                let folder = matches!(book, Book::Folder(_));
-                let clicked = ui
-                    .horizontal(|ui| {
-                        // A folder sits under its account; one that can only be read has a lock.
-                        if folder {
-                            ui.add_space(16.0);
-                        }
-                        let r = ui.selectable_label(book == current, label(book));
-                        if read_only(book) {
-                            let t = Tokens::get(ui.ctx());
-                            let (lock, _) = ui.allocate_exact_size(vec2(14.0, 14.0), Sense::hover());
-                            icons::paint(ui.painter(), lock, "lock", t.text_dim, t.accent);
-                            r.clone().on_hover_text(tl!("Can only be read"));
-                        }
-                        r.clicked()
-                    })
-                    .inner;
-                if clicked {
-                    picked = Some(book);
+        egui::ComboBox::from_id_salt("people_book").width(width).height(480.0).selected_text(book_label(mailbox, current)).truncate().show_ui(
+            ui,
+            |ui| {
+                for book in books.iter().copied() {
+                    let folder = matches!(book, Book::Folder(_));
+                    let clicked = ui
+                        .horizontal(|ui| {
+                            // A folder sits under its account; one that can only be read has a lock.
+                            if folder {
+                                ui.add_space(16.0);
+                            }
+                            let r = ui.selectable_label(book == current, book_label(mailbox, book));
+                            if read_only(mailbox, book) {
+                                let t = Tokens::get(ui.ctx());
+                                let (lock, _) = ui.allocate_exact_size(vec2(14.0, 14.0), Sense::hover());
+                                icons::paint(ui.painter(), lock, "lock", t.text_dim, t.accent);
+                                r.clone().on_hover_text(tl!("Can only be read"));
+                            }
+                            r.clicked()
+                        })
+                        .inner;
+                    if clicked {
+                        picked = Some(book);
+                    }
                 }
-            }
-        });
+            },
+        );
     });
     ui.add_space(8.0);
-    match picked.filter(|book| *book != current) {
-        Some(Book::Contacts(choice)) => {
-            let _ = app.run("view.peopleAccount", json!({"value": choice.code()}));
-        }
-        Some(Book::Folder(folder)) => {
-            let _ = app.run("view.peopleFolder", json!({"value": folder}));
-        }
-        Some(Book::List(account)) => choose_address_list(app, account),
-        None => {}
+    if let Some(book) = picked.filter(|book| *book != current) {
+        choose_book(app, book);
+    }
+}
+
+/// People's books as a pane of their own left of its list in the card look, as the design has
+/// them (in the folder pane's rows): the contacts of every account, of each (its contacts
+/// folders under it), of this computer, and the address lists. Shown when there is anything to
+/// choose.
+pub(crate) fn books_pane(app: &mut MailApp, ui: &mut Ui) {
+    let Some((books, current)) = books(app) else { return };
+    let t = Tokens::get(ui.ctx());
+    let frame = t.card(t.panel, egui::Margin { right: crate::theme::CARD_GAP as i8, ..Default::default() });
+    let mut picked = None;
+    egui::Panel::left("people_books").default_size(220.0).size_range(160.0..=340.0).resizable(true).show_separator_line(false).frame(frame).show(
+        ui,
+        |ui| {
+            egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+                ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
+                ui.add_space(6.0);
+                widgets::pane_heading(ui, tl!("Contacts"));
+                let mailbox = &app.session.mailbox;
+                for (n, book) in books.iter().copied().enumerate() {
+                    let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 30.0), Sense::click());
+                    app.hit.add("peopleBook", n as u64, r);
+                    let on = book == current;
+                    let row = r.shrink2(vec2(8.0, 1.0));
+                    if on {
+                        ui.painter().rect_filled(row, f32::from(t.control_radius), t.accent_soft);
+                    } else if resp.hovered() {
+                        ui.painter().rect_filled(row, f32::from(t.control_radius), t.hover);
+                    }
+                    let ink = if on { t.accent_soft_text } else { t.text };
+                    let indent = if matches!(book, Book::Folder(_)) { 16.0 } else { 0.0 };
+                    let icon = match book {
+                        Book::List(_) => "people",
+                        Book::Folder(_) => "folder",
+                        Book::Contacts(_) => "contact",
+                    };
+                    let icon_at = Rect::from_center_size(pos2(r.min.x + 24.0 + indent, r.center().y), vec2(16.0, 16.0));
+                    icons::paint(ui.painter(), icon_at, icon, if on { ink } else { t.icon }, if on { ink } else { t.accent });
+                    let lock = read_only(mailbox, book);
+                    let name = book_label(mailbox, book);
+                    let end = r.max.x - 14.0 - if lock { 18.0 } else { 0.0 };
+                    let font = if on { crate::theme::semibold(13.5) } else { regular(13.5) };
+                    let name_x = r.min.x + 40.0 + indent;
+                    crate::theme::paint_clipped(ui.painter(), pos2(name_x, r.center().y), (end - name_x).max(0.0), &name, font, ink);
+                    if lock {
+                        let at = Rect::from_center_size(pos2(r.max.x - 22.0, r.center().y), vec2(14.0, 14.0));
+                        icons::paint(ui.painter(), at, "lock", t.text_dim, t.accent);
+                    }
+                    let resp = if lock { resp.on_hover_text(tl!("Can only be read")) } else { resp };
+                    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, &name));
+                    if resp.clicked() {
+                        picked = Some(book);
+                    }
+                }
+            });
+        },
+    );
+    if let Some(book) = picked.filter(|book| *book != current) {
+        choose_book(app, book);
     }
 }
 
