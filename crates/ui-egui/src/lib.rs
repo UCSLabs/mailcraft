@@ -410,7 +410,11 @@ mod view_source;
 #[cfg(test)]
 mod view_source_tests;
 mod web_gif;
+#[cfg(test)]
+mod week_start_tests;
 pub mod widgets;
+#[cfg(test)]
+mod window_alt_tests;
 pub mod window_geometry;
 pub mod window_places;
 pub mod windows;
@@ -798,9 +802,11 @@ pub struct Services {
     /// and the text Paste in a text's menu takes (`text_menu`). Absent in the browser and the
     /// tests: copying and pasting are then text, and a text's menu has no Paste to offer.
     pub clipboard: Option<Box<dyn RichClipboard>>,
-    /// Desktop, under Wayland: the window layer's clipboard shortcuts are off, so Ctrl+X, Ctrl+C
-    /// and Ctrl+V arrive as key presses and are turned into cut, copy and paste here
-    /// ([`paste_keys`]), in the main window and in the windows of their own alike (#1217).
+    /// Desktop, on Linux and the BSDs: under Wayland the window layer's clipboard shortcuts are
+    /// off, so Ctrl+X, Ctrl+C and Ctrl+V arrive as key presses and are turned into cut, copy and
+    /// paste here ([`paste_keys`]), in the main window and in the windows of their own alike
+    /// (#1217); under X11 they stay on, and Shift+Insert, Ctrl+Insert and Shift+Delete are turned
+    /// into paste, copy and cut the same way (#2320).
     pub clipboard_keys: bool,
     /// Desktop: what Help › Copy Diagnostics puts on the clipboard (`ui.copyDiagnostics`): the
     /// version, the platform and the end of the logs with addresses, names, paths, hosts, links,
@@ -1429,9 +1435,10 @@ fn fresh_options() -> mailcraft_engine::Prefs {
     mailcraft_engine::Prefs { delete_answered_requests: true, ..Default::default() }
 }
 
-/// How long a save runs before the status bar says how far it has got ([`MailApp::saving_text`]).
 /// Most screenshots waiting for their picture at once; one more is refused.
 const MAX_SHOTS: usize = 16;
+
+/// How long a save runs before the status bar says how far it has got ([`MailApp::saving_text`]).
 const SAVING_SHOWN_AFTER_MS: u64 = 700;
 
 /// How long one frame goes on taking in the pieces of a Send/Receive that are waiting
@@ -6624,8 +6631,8 @@ impl MailApp {
             theme::install_fonts_preferring(ctx, japanese);
             // Mod with -, = and 0 would also scale the whole window; interface size is in Options.
             ctx.options_mut(|o| o.zoom_with_keyboard = false);
-            // egui closes the window on Mod+Q by itself; here that is Mark as Read. A Mac quits
-            // from its app menu (craft-quit).
+            // On macOS Command+Q goes through the native Quit menu item. On other desktop
+            // platforms Ctrl+Q marks mail as read (#2720).
             ctx.options_mut(|o| o.quit_shortcuts.clear());
             // A wheel notch arrives as one line, which egui makes 40 points on the desktop: not
             // two lines of text, half a message row (#1513). Three lines, as other programs

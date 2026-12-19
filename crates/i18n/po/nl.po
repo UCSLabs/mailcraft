@@ -557,6 +557,12 @@ msgstr "De naam van een merk op een ander adres."
 msgid "A calendar change couldn't be sent yet and will be tried again: {error}"
 msgstr "Een agendawijziging kan nog niet worden verzonden en wordt opnieuw geprobeerd: {error}"
 
+#. interface
+#: crates/ui-egui/src/files.rs
+#, fuzzy
+msgid "A calendar link was left alone: close the open dialog, then open the link again"
+msgstr "Een agendakoppeling is niet geopend: sluit het geopende dialoogvenster en open de koppeling opnieuw"
+
 #. what a command says
 #: crates/engine/src/cmd/calendar/selection.rs crates/engine/src/cmd/calendar_extra.rs
 #, fuzzy
@@ -694,6 +700,12 @@ msgstr "Een koppeling gaat ergens anders heen."
 #, fuzzy
 msgid "A link that reads {named} goes to {host}."
 msgstr "Een koppeling met de tekst {named} gaat naar {host}."
+
+#. interface
+#: crates/ui-egui/src/files.rs
+#, fuzzy
+msgid "A link to the calendar at {host}: nothing is read until you press Subscribe"
+msgstr "Een koppeling naar de agenda op {host}: er wordt niets gelezen totdat u op Abonneren klikt"
 
 #. interface
 #: crates/ui-egui/src/reading/warnings.rs
@@ -3554,8 +3566,9 @@ msgstr "Automatische antwoorden wijzigen"
 
 #. ribbon location
 #: crates/engine/src/cmd/picture.rs
+#, fuzzy
 msgid "Change Picture"
-msgstr ""
+msgstr "Afbeelding wijzigen"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -15758,8 +15771,9 @@ msgstr "Vervangen"
 
 #. command label
 #: crates/engine/src/cmd/picture.rs
+#, fuzzy
 msgid "Replace Picture"
-msgstr ""
+msgstr "Afbeelding vervangen"
 
 #. command label
 #: crates/engine/src/cmd/compose.rs
@@ -21922,6 +21936,12 @@ msgstr "Er is hier geen gegevensmap om te openen"
 #, fuzzy
 msgid "There is no earlier version to go back to."
 msgstr "Er is geen eerdere versie om naar terug te gaan."
+
+#. interface
+#: crates/ui-egui/src/import_pst.rs
+#, fuzzy
+msgid "There is no folder on this computer yet. Import into a new folder first; later imports can go under it."
+msgstr "Er staat nog geen map op deze computer. Importeer eerst in een nieuwe map; latere imports kunnen daaronder."
 
 #. what a command says
 #: crates/mobile/src/fetch.rs

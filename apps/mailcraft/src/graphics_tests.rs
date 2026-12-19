@@ -132,6 +132,23 @@ fn a_smaller_gpu_gets_a_device_within_what_it_offers() {
 #[test]
 fn a_larger_gpu_gets_what_eframe_asks_for() {
     let big = Limits { max_texture_dimension_2d: 16_384, max_inter_stage_shader_variables: 28, ..Limits::default() };
-    assert_eq!(fit_limits(&eframe_wanted(), &big), eframe_wanted());
+    // Everything eframe asks for, except the largest texture: that is the adapter's, because a
+    // surface wider than the device's `max_texture_dimension_2d` is refused (#2716).
+    let expected = Limits { max_texture_dimension_2d: 16_384, ..eframe_wanted() };
+    assert_eq!(fit_limits(&eframe_wanted(), &big), expected);
     assert_eq!(fit_limits(&eframe_wanted(), &eframe_wanted()), eframe_wanted());
+}
+
+#[test]
+fn a_5k_window_can_be_a_surface_on_a_chip_that_offers_large_textures() {
+    // A 5120-wide display at 2× scaling asks for a 10240-pixel surface, which aborted the app
+    // when the device had been created with eframe's 8192 (#2716).
+    let adapter = Limits { max_texture_dimension_2d: 32_768, ..Limits::default() };
+    let fitted = fit_limits(&eframe_wanted(), &adapter);
+    assert_eq!(fitted.max_texture_dimension_2d, 32_768);
+    assert!(10_240 <= fitted.max_texture_dimension_2d);
+    // A chip that offers less than the surface needs keeps what it offers and is refused no
+    // earlier than it was before: never more than the adapter allows.
+    let small = Limits { max_texture_dimension_2d: 4_096, ..Limits::default() };
+    assert_eq!(fit_limits(&eframe_wanted(), &small).max_texture_dimension_2d, 4_096);
 }

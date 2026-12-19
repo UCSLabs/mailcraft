@@ -18,6 +18,12 @@ mod backend;
 #[path = "tray_native.rs"]
 mod backend;
 
+#[cfg(any(test, target_os = "macos"))]
+#[path = "tray_template.rs"]
+mod template;
+#[cfg(target_os = "macos")]
+use template::template_icons;
+
 const SHOW: u8 = 1;
 const QUIT: u8 = 2;
 const SYNC: u8 = 4;
@@ -36,8 +42,9 @@ fn has_unread(session: &mut mailcraft_engine::Session) -> bool {
     })
 }
 
-/// Both backends use the same artwork. Generate the badge once, never on each frame,
+/// Windows, Linux and the BSDs use the app icon. Generate the badge once, never on each frame,
 /// and composite it into the icon so desktops cannot place it in a different corner.
+#[cfg(any(test, not(target_os = "macos")))]
 fn icons() -> Option<[egui::IconData; 2]> {
     let plain = crate::app_icon()?;
     let mut badged = plain.clone();

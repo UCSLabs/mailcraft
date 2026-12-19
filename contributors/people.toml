@@ -85,3 +85,6 @@ sync_github_name = true
 [people.Qorege]
 real_name = "Hisham Ragab"
 display_name = "Hitcenzo"
+[people.dnplkndll]
+real_name = "Don Kendall"
+sync_github_name = true

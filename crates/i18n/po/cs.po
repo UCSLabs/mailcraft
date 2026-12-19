@@ -562,6 +562,12 @@ msgstr "Název značky na jiné adrese."
 msgid "A calendar change couldn't be sent yet and will be tried again: {error}"
 msgstr "Změnu kalendáře zatím nebylo možné odeslat, zkusí se znovu: {error}"
 
+#. interface
+#: crates/ui-egui/src/files.rs
+#, fuzzy
+msgid "A calendar link was left alone: close the open dialog, then open the link again"
+msgstr "Odkaz na kalendář zůstal nepoužit: zavřete otevřené dialogové okno a otevřete odkaz znovu"
+
 #. what a command says
 #: crates/engine/src/cmd/calendar/selection.rs crates/engine/src/cmd/calendar_extra.rs
 #, fuzzy
@@ -699,6 +705,12 @@ msgstr "Odkaz vede jinam."
 #, fuzzy
 msgid "A link that reads {named} goes to {host}."
 msgstr "Odkaz s textem {named} vede na {host}."
+
+#. interface
+#: crates/ui-egui/src/files.rs
+#, fuzzy
+msgid "A link to the calendar at {host}: nothing is read until you press Subscribe"
+msgstr "Odkaz na kalendář na {host}: nic se nenačte, dokud nestisknete Přihlásit k odběru"
 
 #. interface
 #: crates/ui-egui/src/reading/warnings.rs
@@ -22563,6 +22575,12 @@ msgstr "Není zde žádná složka dat k otevření"
 #, fuzzy
 msgid "There is no earlier version to go back to."
 msgstr "Není žádná dřívější verze, ke které se vrátit."
+
+#. interface
+#: crates/ui-egui/src/import_pst.rs
+#, fuzzy
+msgid "There is no folder on this computer yet. Import into a new folder first; later imports can go under it."
+msgstr "Na tomto počítači zatím není žádná složka. Nejprve importujte do nové složky; další importy pak mohou jít do ní."
 
 #. what a command says
 #: crates/mobile/src/fetch.rs
