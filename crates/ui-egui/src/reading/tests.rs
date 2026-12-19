@@ -3869,7 +3869,8 @@ fn the_header_is_selected_and_copied_field_by_field_and_across() {
     clicks(&mut harness, beside, 1, egui::Modifiers::NONE);
     assert!(selection(&harness, Place::Pane).is_none());
     // A field that is cut short for want of room is copied whole when it is selected to its end.
-    harness.set_size(egui::vec2(760.0, 700.0));
+    // (800 in the card look leaves the reading pane what 760 left it before its gaps and wider module bar.)
+    harness.set_size(egui::vec2(800.0, 700.0));
     harness.run_steps(4);
     pause(&mut harness);
     let cut_short = harness.query_all_by_label(address).next().map(|node| node.rect()).expect("the address is still said, though not shown whole");
