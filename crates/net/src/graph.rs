@@ -311,6 +311,11 @@ pub struct EventOptions {
     /// For a shared mailbox's calendars (#70): the mailbox's address. Every change is then
     /// written on `/users/{address}/…` and none on `/me`. Empty for the account's own.
     pub shared: String,
+    /// For the calendar of a Microsoft 365 group opened by its address (#2353): the group's
+    /// id ([`mailcraft_model::remote::group_id`]). Every change is then written on
+    /// `/groups/{id}/…`, to that calendar alone, with a token that may change groups. Empty for
+    /// every other upload.
+    pub group: String,
 }
 
 /// Tell Graph what was done here to the events of the account's main calendar, as the owner of
@@ -1124,6 +1129,15 @@ fn events_in_at(base: &str, token: &str, query: &EventsQuery) -> Result<EventsDo
 /// How the error for a 400 starts ([`refusal`]).
 const BAD_REQUEST: &str = "Microsoft Graph answered with status 400";
 
+/// How long a group's event just made is given before a change of it that Graph called malformed
+/// is asked again ([`Graph::write_event`]).
+const SETTLING: Duration = Duration::from_secs(2);
+
+/// Whether an id of an event is a step up a path (`.`, `..`), which no event's is.
+fn climbs(id: &str) -> bool {
+    matches!(id.trim(), "." | "..")
+}
+
 /// What Graph said of a series that was asked for by name.
 enum Series {
     Found(Box<RemoteEvent>),
@@ -1450,10 +1464,15 @@ fn push_events_at(base: &str, token: &str, upload: &EventsUpload, options: &Even
         uploaded.token_refused = true;
         return uploaded;
     };
-    // A shared mailbox's calendars are written at its own address, and an address that is no
-    // path of one writes nothing at all (and certainly nothing at `/me`).
+    // A shared mailbox's calendars are written at its own address, a group's at the group's id,
+    // and an address or id that is no path of one writes nothing at all (and certainly nothing at
+    // `/me`).
     let shared = Some(options.shared.as_str()).filter(|address| !address.trim().is_empty());
-    let graph = match graph.of_shared(shared) {
+    let graph = match options.group.is_empty() {
+        true => graph.of_shared(shared),
+        false => graph.of_group(&options.group),
+    };
+    let graph = match graph {
         Ok(graph) => graph,
         Err(e) => {
             for op in upload.ops.iter().take(MAX_EVENT_OPS) {
@@ -1478,21 +1497,24 @@ fn push_events_at(base: &str, token: &str, upload: &EventsUpload, options: &Even
             continue;
         }
         // A calendar opened by address is written at its owner's address: through a `Graph` of
-        // its own, never the owner's (and never in an upload that is a shared mailbox's).
+        // its own, never the owner's (and never in an upload that is a shared mailbox's). A
+        // group's upload is of the group's calendar alone, which is one opened by address.
         let opened;
-        let at = match people::address_of(&op.calendar) {
-            None => &graph,
-            Some(address) => match Graph::at(base, token).and_then(|g| g.of_shared(Some(address.as_str()))).ok().filter(|_| !graph.shared()) {
-                Some(g) => {
+        let at = match (people::address_of(&op.calendar), graph.group()) {
+            (None, false) | (Some(_), true) => Some(&graph),
+            (Some(address), false) if !graph.shared() => match Graph::at(base, token).and_then(|g| g.of_shared(Some(address.as_str()))) {
+                Ok(g) => {
                     opened = g;
-                    &opened
+                    Some(&opened)
                 }
-                None => {
-                    let error = "that calendar can't be changed from here".to_string();
-                    uploaded.outcomes.push(EventOutcome { op, result: EventResult::Refused, error, ..Default::default() });
-                    continue;
-                }
+                Err(_) => None,
             },
+            _ => None,
+        };
+        let Some(at) = at else {
+            let error = "that calendar can't be changed from here".to_string();
+            uploaded.outcomes.push(EventOutcome { op, result: EventResult::Refused, error, ..Default::default() });
+            continue;
         };
         match at.write_event(op, zone) {
             Wrote::Outcome(outcome, stop) => {
@@ -1540,6 +1562,10 @@ impl Graph<'_> {
         if people::unsafe_id(&op.calendar) {
             return Wrote::Outcome(outcome(op, EventResult::Refused, "that isn't a calendar that can be opened by address".into()), false);
         }
+        // An id that is a step up the path (`.`, `..`) would name what holds the event, not it.
+        if [op.remote.as_str(), op.series.as_str()].into_iter().any(climbs) {
+            return Wrote::Outcome(outcome(op, EventResult::Refused, "that isn't an event the server could have".into()), false);
+        }
         let events = if op.calendar.is_empty() || people::address_of(&op.calendar).is_some() {
             self.mail_path("/events")
         } else {
@@ -1568,6 +1594,9 @@ impl Graph<'_> {
         } else {
             op.remote.clone()
         };
+        if climbs(&found) {
+            return Wrote::Outcome(outcome(op, EventResult::Refused, "that isn't an event the server could have".into()), false);
+        }
         let named = !found.is_empty();
         let event = format!("{events}/{}", http::encode(&found));
         let answer = match op.response {
@@ -1631,10 +1660,14 @@ impl Graph<'_> {
         // thing Graph won't have changed doesn't undo the rest of what was changed with it.
         let asks_new_times = op.kind == EventChangeKind::Update && op.fields.allow_proposals.is_some();
         let mut new_times = asks_new_times;
+        // A group's event just made may be called malformed for a moment (`400
+        // ErrorInvalidIdMalformed` to a change of it, seen on the real service, #2353):
+        // asked again once, a moment later, and nothing more after that.
+        let mut retried = false;
         // A few times at most: again without what Graph may not let an update say, again
-        // without the online meeting, should it not have one, and again in UTC, should it not
-        // know the zone a whole day or an hour is in.
-        for _ in 0..5 {
+        // without the online meeting, should it not have one, again in UTC, should it not
+        // know the zone a whole day or an hour is in, and again for a group's settling event.
+        for _ in 0..6 {
             let body = match op.kind {
                 EventChangeKind::Delete if op.cancel => Some(json!({"comment": op.comment}).to_string()),
                 EventChangeKind::Delete => None,
@@ -1720,6 +1753,15 @@ impl Graph<'_> {
                 (_, 403) => (EventResult::Denied, false),
                 (_, 429 | 503 | 504) => (EventResult::Failed, true),
                 (EventChangeKind::Create, 409) | (_, 500..=599) => (EventResult::Failed, false),
+                // (Once only: what else a 400 is asked again without is never tried after it.)
+                (EventChangeKind::Update | EventChangeKind::Delete, 400)
+                    if !retried && self.group() && code_name(&reply.body, &[]).as_deref() == Some("ErrorInvalidIdMalformed") =>
+                {
+                    retried = true;
+                    std::thread::sleep(SETTLING);
+                    continue;
+                }
+                (EventChangeKind::Update | EventChangeKind::Delete, 400) if retried => (EventResult::Refused, false),
                 // A change that says whether another time may be proposed, which Graph may not
                 // let a change say: the same change without that, once. (Nothing was changed by
                 // the one that was refused, and nobody was written to.)
@@ -2428,7 +2470,7 @@ fn schedule_with(graph: &Graph<'_>, ask: &FreeBusyAsk) -> Result<FreeBusy, NetEr
 }
 
 mod people;
-pub use people::{GroupLookup, Opened, group_of, open_calendar, open_group_calendar};
+pub use people::{GroupLookup, Opened, group_of, member_of, open_calendar, open_group_calendar};
 
 mod tasks;
 
@@ -2472,6 +2514,8 @@ mod auto_replies_tests;
 mod categories_tests;
 #[cfg(test)]
 mod group_calendar_tests;
+#[cfg(test)]
+mod group_calendar_write_tests;
 #[cfg(test)]
 mod people_tests;
 #[cfg(test)]
