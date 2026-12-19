@@ -162,8 +162,9 @@ pub(crate) fn option(app: &mut MailApp, ui: &mut egui::Ui) {
         let _ = app.run("ui.startAtLogin", json!({"value": on}));
     }
     // A change that failed is said where it was made (Options has no status bar): the box itself
-    // shows what the list reads back.
-    if let Some(want) = app.sign_in_start_failed {
+    // shows what the list reads back. While the list can't be read, the line below says so alone:
+    // whether the entry was added isn't known then.
+    if let Some(want) = app.sign_in_start_failed.filter(|want| !*want || state.is_ok()) {
         ui.label(if want {
             tl!("MailCraft couldn't be added to the programs started when you sign in.")
         } else {

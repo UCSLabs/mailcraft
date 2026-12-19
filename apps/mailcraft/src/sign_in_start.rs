@@ -132,6 +132,22 @@ impl<K: RunKeys> SignInStartList<K> {
         }
     }
 
+    /// What the list says of the command just written; `None` when it doesn't hold that one.
+    fn written(&self, wanted: &str) -> std::io::Result<Option<SignInStart>> {
+        if self.keys.command()?.as_deref() != Some(wanted) {
+            return Ok(None);
+        }
+        Ok(Some(self.state()?).filter(|state| *state != SignInStart::Off))
+    }
+
+    /// The entry as it was before a change that couldn't be confirmed.
+    fn put_back(&self, before: Option<&str>) -> std::io::Result<()> {
+        match before {
+            Some(command) => self.keys.set_command(command),
+            None => self.keys.remove_command(),
+        }
+    }
+
     /// The `.msi`'s uninstall: the entry goes when it names this copy. `Ok(true)`: removed.
     pub fn forget_if_ours(&self) -> std::io::Result<bool> {
         let _held = self.keys.hold()?;
@@ -152,22 +168,32 @@ impl<K: RunKeys> Host for SignInStartList<K> {
         if on {
             let command = command_line(&self.exe)
                 .ok_or_else(|| "this copy of MailCraft is in a folder whose name can't be used, or is too long".to_string())?;
+            // Both keys are read first: while either can't be, nothing is written.
+            let before = self.keys.command().map_err(|e| e.to_string())?;
+            self.keys.approval().map_err(|e| e.to_string())?;
             self.keys.set_command(&command).map_err(|e| e.to_string())?;
-            // What was written, not only that something is there.
-            self.kept(&command).map_err(|e| e.to_string())?;
+            // Read back: what the list says is what the window shows.
+            match self.written(&command) {
+                Ok(Some(state)) => Ok(state),
+                // Something else is there, or nothing: not MailCraft's to change.
+                Ok(None) => Err("the entry wasn't kept".into()),
+                // Written, but there is no telling what came of it: put back as it was, so that
+                // an error never leaves MailCraft starting at sign-in.
+                Err(e) => Err(match self.put_back(before.as_deref()) {
+                    Ok(()) => e.to_string(),
+                    Err(undo) => {
+                        format!("it was written, but couldn't be checked ({e}) or taken back ({undo}), so MailCraft may start when you sign in")
+                    }
+                }),
+            }
         } else {
             self.keys.remove_command().map_err(|e| e.to_string())?;
             // The system said it is gone (or was never there): a list that can't be read back
             // just now doesn't make that a failure. One look decides: no later one can fail.
-            return match self.keys.command() {
+            match self.keys.command() {
                 Ok(Some(_)) => Err("the entry is still there".into()),
                 Ok(None) | Err(_) => Ok(SignInStart::Off),
-            };
-        }
-        // Read back: what the list says is what the window shows.
-        match self.state().map_err(|e| e.to_string())? {
-            SignInStart::Off => Err("the entry wasn't kept".into()),
-            state => Ok(state),
+            }
         }
     }
 }

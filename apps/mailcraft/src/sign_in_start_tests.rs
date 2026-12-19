@@ -26,6 +26,10 @@ struct Keys {
     unreadable: bool,
     /// The list can be read this many times more, and then no longer.
     readable_for: Cell<Option<u32>>,
+    /// The same for Task Manager's mark.
+    mark_readable_for: Cell<Option<u32>>,
+    /// A removal is refused, though a write goes through.
+    stuck: bool,
 }
 
 /// The keys held ([`RunKeys::hold`]): a removal that waited goes through when they are let go.
@@ -84,13 +88,18 @@ impl<'a> RunKeys for &'a Keys {
         Ok(())
     }
     fn remove_command(&self) -> std::io::Result<()> {
-        if self.refuse {
+        if self.refuse || self.stuck {
             return Err(denied());
         }
         *self.command.borrow_mut() = None;
         Ok(())
     }
     fn approval(&self) -> std::io::Result<Option<Vec<u8>>> {
+        match self.mark_readable_for.get() {
+            Some(0) => return Err(denied()),
+            Some(n) => self.mark_readable_for.set(Some(n - 1)),
+            None => {}
+        }
         Ok(self.approval.clone())
     }
 }
@@ -289,6 +298,30 @@ fn a_removal_the_system_confirmed_stands_when_the_list_cant_be_read_back() {
     // Nor does a list that can be read once, to see it gone, and then no longer.
     let once = Keys { command: RefCell::new(Some("x".into())), readable_for: Cell::new(Some(1)), ..Keys::default() };
     assert_eq!(list(&once).set(false), Ok(SignInStart::Off));
-    // Turning it on still needs what was written read back.
+    // Turning it on needs the list read first: nothing is written while it can't be.
     assert!(list(&keys).set(true).is_err());
+    assert_eq!(*keys.command.borrow(), None);
+}
+
+#[test]
+fn an_entry_that_cant_be_confirmed_is_put_back_as_it_was() {
+    let old = r#""D:\Old\mailcraft.exe" --background"#;
+    for before in [None, Some(old.to_string())] {
+        // The list, or Task Manager's mark, stops being readable at any of the looks.
+        for (command, mark) in [(Some(0), None), (Some(1), None), (Some(2), None), (None, Some(0)), (None, Some(1))] {
+            let keys = Keys {
+                command: RefCell::new(before.clone()),
+                readable_for: Cell::new(command),
+                mark_readable_for: Cell::new(mark),
+                ..Keys::default()
+            };
+            assert_eq!(list(&keys).set(true), Err("access is denied".to_string()), "{command:?} {mark:?}");
+            assert_eq!(*keys.command.borrow(), before, "{command:?} {mark:?}");
+        }
+    }
+    // One that can't be taken back either is said to be there.
+    let stuck = Keys { readable_for: Cell::new(Some(1)), stuck: true, ..Keys::default() };
+    let said = list(&stuck).set(true).unwrap_err();
+    assert!(said.contains("may start when you sign in"), "{said}");
+    assert!(stuck.command.borrow().is_some());
 }
