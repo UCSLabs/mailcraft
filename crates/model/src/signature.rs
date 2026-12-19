@@ -412,7 +412,7 @@ impl Signature {
     }
 
     /// The words alone, as a plain-text message carries them: a picture as its description in
-    /// brackets, or nothing.
+    /// brackets (and its link's address after it), or nothing.
     pub fn plain(&self) -> String {
         self.body.to_plain_with(|id| self.picture(id).map(|p| p.alt.clone()))
     }

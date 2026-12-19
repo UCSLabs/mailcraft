@@ -390,3 +390,11 @@ fn a_rules_alert_is_not_cut_by_another_accounts_flood() {
     assert_eq!(shown, ["Urgent: call me"]);
     assert_eq!(found.last().map(|a| a.subject.as_str()), Some("Urgent: call me"), "oldest first");
 }
+
+#[test]
+fn the_messages_an_answer_names_in_its_alerts_are_read_from_it_and_nothing_else() {
+    assert_eq!(alerts_in(&json!({"fetched": 2, "alerts": [7, 3], "errors": []})), [7, 3]);
+    assert!(alerts_in(&json!({"fetched": 2})).is_empty(), "no rule that waited marked one");
+    assert!(alerts_in(&json!({"alerts": ["7", -1, null]})).is_empty(), "nothing that isn't an id");
+    assert!(alerts_in(&json!([7, 3])).is_empty(), "an answer is an object");
+}
