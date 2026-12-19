@@ -312,7 +312,7 @@ pub(crate) fn bounded_fetch(mut result: GraphFetchResult) -> GraphFetchResult {
         brought = brought.saturating_add(f.mime.len());
         !full
     });
-    for ids in [&mut result.missing, &mut result.failed] {
+    for ids in [&mut result.missing, &mut result.failed, &mut result.too_large] {
         ids.retain(|id| is_id(id));
         ids.truncate(MAX_FETCHED);
     }

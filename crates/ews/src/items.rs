@@ -623,7 +623,8 @@ impl GetItemMime {
 
     /// The message as the server holds it (its MIME), or why not: [`Error::Server`] of
     /// `ItemNotFound` for an item it no longer has. A message the answer holds more of than
-    /// can be read (over [`MAX_MIME_TEXT`] of base64) is [`Error::TooLarge`].
+    /// can be read (over [`MAX_MIME_TEXT`] of base64) is [`Error::TooLarge`]; one whose text is
+    /// broken (a reference in it to who knows what), [`Error::Unexpected`].
     pub fn answer(&self, reply: &Reply) -> Result<Vec<u8>, Error> {
         let messages = reply.messages("GetItem")?;
         let [message] = messages.as_slice() else { return Err(Error::Unexpected) };
@@ -631,9 +632,13 @@ impl GetItemMime {
         let items = node.child_in(MESSAGES, "Items").ok_or(Error::Unexpected)?;
         let item = items.children.iter().find(|c| *c.namespace == *TYPES).ok_or(Error::Unexpected)?;
         let content = item.child_in(TYPES, "MimeContent").ok_or(Error::Unexpected)?;
+        if content.text_cut {
+            // More than the reader keeps is the message's size; a reference in it (base64 has
+            // none) is a broken answer, which another may not be.
+            return Err(if content.text_too_long { Error::TooLarge } else { Error::Unexpected });
+        }
         if content.text.is_empty() {
-            // (Either nothing, or more than the reader keeps.)
-            return Err(Error::TooLarge);
+            return Err(Error::Unexpected);
         }
         let bytes = b64::decode(&content.text, MAX_MIME_TEXT).ok_or(Error::Unexpected)?;
         if bytes.is_empty() { Err(Error::Unexpected) } else { Ok(bytes) }

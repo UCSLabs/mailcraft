@@ -42,8 +42,9 @@ const MAX_TAG_ATTRIBUTES: usize = 64;
 /// Longest text kept of one element (bytes): an id, a name, a property in base64.
 pub const MAX_TEXT: usize = 8_192;
 /// Longest text kept of a `MimeContent` (bytes): a whole message in base64, which the answer to
-/// `GetItem` carries in one element. (Charged at its real size, like any text.)
-pub const MAX_MIME_TEXT: usize = 16 * 1024 * 1024;
+/// `GetItem` carries in one element, read up to the most an answer may ever weigh (no text of an
+/// answer is longer than the answer). (Charged at its real size, like any text.)
+pub const MAX_MIME_TEXT: usize = crate::http::MAX_RESPONSE_LIMIT;
 /// Longest text kept of an item's `Body` or `TextBody` (bytes): the notes of an appointment, which
 /// the mailbox keeps up to 100,000 characters of. A longer one is empty and [`Node::text_cut`].
 pub const MAX_BODY_TEXT: usize = 512 * 1024;
@@ -109,6 +110,9 @@ pub struct Node {
     /// Its text was left out for being longer than is kept, or for a reference in it: `text` is
     /// empty then, and a reader that must not take that for an empty value can tell (#566).
     pub text_cut: bool,
+    /// Of a [`Node::text_cut`] text, that it was cut for its length alone, with no reference in
+    /// it before that: more than is kept of a good text, not a broken one.
+    pub text_too_long: bool,
     /// The elements inside it.
     pub children: Vec<Node>,
 }
@@ -169,10 +173,12 @@ fn clean(text: &str) -> Cow<'_, str> {
     if text.chars().all(allowed) { Cow::Borrowed(text) } else { Cow::Owned(text.chars().filter(|c| allowed(*c)).collect()) }
 }
 
-/// An element that is being read: the node so far, and whether its text is still good.
+/// An element that is being read: the node so far, whether its text is still good, and whether
+/// it was spoiled first by its length.
 struct Open {
     node: Node,
     spoiled: bool,
+    long: bool,
 }
 
 /// What a string of `len` bytes costs on the heap: a small block is not smaller than the
@@ -264,7 +270,7 @@ impl Walk {
             self.charge(heap(name.len()).saturating_add(heap(value.len())).saturating_add(48))?;
             node.attributes.push((name, value));
         }
-        Ok(Open { node, spoiled: false })
+        Ok(Open { node, spoiled: false, long: false })
     }
 
     fn open(&mut self, start: &BytesStart<'_>) -> Result<(), Malformed> {
@@ -290,6 +296,7 @@ impl Walk {
         if done.spoiled {
             done.node.text.clear();
             done.node.text_cut = true;
+            done.node.text_too_long = done.long;
         }
         // (The room a vector grew by is not kept: a node is what it holds.)
         done.node.children.shrink_to_fit();
@@ -319,6 +326,9 @@ impl Walk {
             _ => MAX_TEXT,
         };
         if open.node.text.len().saturating_add(text.len()) > cap {
+            // (After a reference the text is no longer measured: that one is broken, whatever its
+            // length.)
+            open.long |= !open.spoiled;
             open.spoiled = true;
         } else if !open.spoiled {
             let before = heap(open.node.text.len());

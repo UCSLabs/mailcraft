@@ -37,5 +37,11 @@ pub(crate) fn decode(text: &str, limit: usize) -> Option<Vec<u8>> {
             bits &= (1 << have) - 1;
         }
     }
-    (pad <= 2).then_some(out)
+    if pad > 2 {
+        return None;
+    }
+    // (The room asked for above went by the text, white space and all: what is kept is only what
+    // it decoded to, so that whoever counts what it holds by the length counts all of it.)
+    out.shrink_to_fit();
+    Some(out)
 }

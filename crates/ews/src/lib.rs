@@ -153,6 +153,8 @@ mod hostile_tests;
 #[cfg(test)]
 mod items_tests;
 #[cfg(test)]
+mod large_message_tests;
+#[cfg(test)]
 mod mail_tests;
 #[cfg(test)]
 mod on_screen_tests;

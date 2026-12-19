@@ -342,6 +342,9 @@ fn keyed_scroll(app: &mut MailApp, ui: &mut Ui, place: Place) {
 pub(crate) fn unfetched_said(app: &MailApp, m: &Message) -> &'static str {
     if app.fetching.fetching(m.id) {
         tl!("Downloading the whole message…")
+    } else if app.session.too_large_to_download(m) {
+        // Its server wouldn't give it whole for its size: the next Send/Receive won't either.
+        tl!("Only the beginning of this message is here: the whole message is too large to download.")
     } else if app.jmap_refused.contains(&m.account) {
         // Its server turned the account's sign-in down: nothing downloads until it is given again.
         tl!("The server turned down the sign-in for this account. Use Send/Receive to sign in again.")

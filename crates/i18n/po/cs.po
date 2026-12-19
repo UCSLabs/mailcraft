@@ -14023,6 +14023,11 @@ msgid "Only the beginning of this message is here. The rest downloads with the n
 msgstr "Je zde jen začátek této zprávy. Zbytek se stáhne při dalším Odeslat/přijmout."
 
 #. interface
+#: crates/ui-egui/src/reading.rs
+msgid "Only the beginning of this message is here: the whole message is too large to download."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/address_book.rs
 #, fuzzy
 msgid "Only the first {n} are shown: type more of the name to find somebody else."

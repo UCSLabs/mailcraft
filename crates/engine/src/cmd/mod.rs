@@ -92,6 +92,8 @@ mod export_preview_tests;
 mod failing_messages_tests;
 #[cfg(test)]
 mod favorites_tests;
+#[cfg(test)]
+mod fetch_too_large_tests;
 pub mod file;
 pub mod folder;
 #[cfg(test)]
