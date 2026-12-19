@@ -795,6 +795,9 @@ pub struct QuoteAway {
     pub files: Vec<Attachment>,
     /// Pictures of a forward the text could not take, among the files while the original is out.
     pub added: Vec<Attachment>,
+    /// Edit Original put it in the text (Remove Original sends it nowhere): the owner's words and
+    /// the original's are then one text, which a grammar check is not asked about (#954).
+    pub in_text: bool,
 }
 
 /// One step of undo in the message being written: a body edit (the text keeps the snapshot) or a
@@ -836,6 +839,17 @@ pub struct Compose {
     pub also: Vec<Id>,
     /// The saved draft this message continues.
     pub draft: Option<Id>,
+    /// Made again from a message saved before (a draft opened, a sent message to send again),
+    /// whose signature isn't marked unless the saved HTML marked it: a grammar check asks about
+    /// none of its text until it is (#954). Kept with the message being written, so it isn't
+    /// taken for a new one when MailCraft opens it again.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub reopened: bool,
+    /// A reply or forward wrote its original into the text (a plain-text original quoted in the
+    /// body), or one made again carries it there: no grammar check asks about any of the text,
+    /// also once the original's opening line is deleted (#954). Kept with the message.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub original_in_text: bool,
     /// The account it is sent from.
     pub account: Id,
     /// Which of the account's sender addresses it is from (#797), as the account keeps it; empty
