@@ -28,6 +28,10 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("view.calendar", "Calendar", "Navigation", calendar).reads().key("Mod+2"),
         CommandSpec::new("view.people", "People", "Navigation", people).reads().key("Mod+3"),
         CommandSpec::new("view.tasks", "Tasks", "Navigation", tasks).reads().key("Mod+4"),
+        CommandSpec::new("view.folders", "Folders", "Navigation", folders)
+            .reads()
+            .key("Mod+6")
+            .params("{} — Mail with the folder pane as Outlook's Folders view (#2727): each folder with an icon of its kind, and under each account its calendars, contacts folders and tasks, which open in Calendar, People or Tasks; view.mail (or another module) leaves it"),
         CommandSpec::new("view.readingPane", "Reading Pane", "View › Layout", reading_pane).reads().params(r#"{"value": "right"|"bottom"|"off"}"#),
         CommandSpec::new("view.gmailCategories", "Gmail Categories", "View › Layout", gmail_categories)
             .reads()
@@ -115,6 +119,8 @@ const GROUP: &str = r#"{"group"?: string (a heading as the list names it: "Last 
 
 fn module(s: &mut Session, m: Module) -> CmdResult {
     s.view.module = m;
+    // Mail, Calendar, People or Tasks leaves the Folders view (#2727).
+    s.view.folder_list = false;
     Ok(json!({"module": m}))
 }
 
@@ -132,6 +138,14 @@ fn people(s: &mut Session, _: &Value) -> CmdResult {
 
 fn tasks(s: &mut Session, _: &Value) -> CmdResult {
     module(s, Module::Tasks)
+}
+
+/// `view.folders` (#2727): Mail, with the folder pane as Outlook's Folders view. The pane shows
+/// even where the owner hid it, as the view is the pane; hiding it stays their choice for Mail.
+fn folders(s: &mut Session, _: &Value) -> CmdResult {
+    s.view.module = Module::Mail;
+    s.view.folder_list = true;
+    Ok(json!({"module": Module::Mail, "folders": true}))
 }
 
 fn reading_pane(s: &mut Session, v: &Value) -> CmdResult {
@@ -199,7 +213,13 @@ fn navigation_bar(s: &mut Session, v: &Value) -> CmdResult {
 }
 
 fn folder_pane(s: &mut Session, v: &Value) -> CmdResult {
-    s.view.folder_pane = p::bool(v, "value").unwrap_or(!s.view.folder_pane);
+    // In the Folders view the pane is the view, so it shows whatever Mail's choice is (#2727):
+    // hiding it there leaves the Folders view for Mail, with the pane hidden.
+    let shown = s.view.folder_pane || s.view.folder_list;
+    s.view.folder_pane = p::bool(v, "value").unwrap_or(!shown);
+    if !s.view.folder_pane {
+        s.view.folder_list = false;
+    }
     Ok(json!({"value": s.view.folder_pane}))
 }
 

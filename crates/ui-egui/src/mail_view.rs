@@ -115,7 +115,8 @@ fn drag_ghost(ui: &Ui) {
 pub fn show(app: &mut MailApp, ui: &mut Ui) {
     let t = Tokens::get(ui.ctx());
     drag_ghost(ui);
-    if app.session.view.folder_pane {
+    // (The Folders view, #2727, is the pane: it shows even where the pane was hidden.)
+    if app.session.view.folder_pane || app.session.view.folder_list {
         crate::nav::folder_pane(app, ui);
     } else {
         // Hidden: a narrow strip stays, with the button that brings the pane back.

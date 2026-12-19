@@ -917,6 +917,20 @@ pub(crate) fn folder_name(mailbox: &Mailbox, folder: Id) -> String {
     crate::i18n::fmt(tl!("{folder} ({owner})"), &[("folder", &one_line(&f.name, 80)), ("owner", &whose)])
 }
 
+/// What a contacts folder is called under its account in the Folders view (#2727): as
+/// [`folder_name`] says it, but an account's own folders without the account, which the
+/// heading above them already names.
+pub(crate) fn folder_name_in_account(mailbox: &Mailbox, folder: Id) -> String {
+    use mailcraft_model::contact_sync::FolderOwner;
+    match mailcraft_engine::cmd::contacts_remote::home(mailbox, folder) {
+        Some(f) if matches!(f.owner, FolderOwner::Own) => match one_line(&f.name, 80) {
+            name if name.is_empty() || name == "Contacts" => tl!("Contacts").to_string(),
+            name => name,
+        },
+        _ => folder_name(mailbox, folder),
+    }
+}
+
 /// Who `address` is, for a folder's name: the account (a shared mailbox) or the contact of that
 /// address by name, else the address.
 fn who(mailbox: &Mailbox, address: &str) -> String {
