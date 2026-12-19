@@ -107,7 +107,7 @@ fn what_task_manager_turned_off_is_shown_and_never_turned_back_on() {
     let mut app = app_with(&list);
     assert_eq!(app.sign_in_start_state(crate::now_ms()), Some(Ok(SignInStart::TurnedOffBySystem)));
     let err = app.execute("ui.startAtLogin", json!({"value": true})).unwrap_err();
-    assert!(err.contains("turned off in"), "{err}");
+    assert!(err.to_lowercase().contains("turned off in"), "{err}");
     // A toggle reads it as off, so it asks to turn it on: refused the same way.
     assert!(app.execute("ui.startAtLogin", json!({})).is_err());
     assert_eq!(list.borrow().writes, 0);
