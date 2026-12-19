@@ -4533,6 +4533,10 @@ mod tests {
         // session's Send/Receive, and neither into the other's place.
         wizard_mut(&mut h).name = "Noor Haddad".into();
         assert_eq!(wizard(&h).unwrap().skip_sent_append, Some(false));
+        // (In the card look, with its roomier rows, it is below the dialog's fold: the dialog
+        // scrolls to it, smoothly, before it can be clicked.)
+        h.get_by_role_and_label(Role::CheckBox, "Skip uploading sent copies").scroll_to_me();
+        h.run_steps(30);
         h.get_by_role_and_label(Role::CheckBox, "Skip uploading sent copies").click();
         h.run_steps(3);
         type_password(&mut h);
