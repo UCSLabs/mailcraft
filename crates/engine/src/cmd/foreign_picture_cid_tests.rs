@@ -614,3 +614,22 @@ fn a_mark_the_text_writes_never_moves_another_programs_picture() {
     let (text, img) = (html.find(" before").unwrap(), html.find("<img").unwrap());
     assert!(text < img, "{html}");
 }
+
+/// A picture another program put inside a link comes back in the text with its link (#2775), read
+/// in place as any of its pictures is, and the saved draft writes it inside that link again under
+/// a Content-ID of this program's.
+#[test]
+fn a_link_on_another_programs_picture_comes_back_with_it() {
+    const CHART: &str = "https://lumen.example/chart";
+    let mut s = session();
+    let html = format!("<div>See the chart<a href=\"{CHART}\"><img src=\"cid:{OUTLOOK_CID}\" alt=\"Chart\"></a></div>");
+    let id = written_elsewhere(&mut s, FolderKind::Drafts, &html, vec![inline(OUTLOOK_CID, "image001.png", png(16, 7))]);
+    run(&mut s, "mail.editDraft", json!({"id": id}));
+    let c = compose(&s);
+    assert_eq!(c.pictures.len(), 1, "{:?}", c.attachments);
+    let text = c.body.text();
+    let picture = text.paragraphs().iter().flat_map(|p| &p.runs).find(|r| r.picture.is_some());
+    assert_eq!(picture.and_then(|r| r.style.link.as_deref()), Some(CHART));
+    let html = saved(&mut s).body.html.unwrap_or_default();
+    assert!(html.contains(&format!("<a href=\"{CHART}\"><img src=\"cid:pic-")), "{html}");
+}
