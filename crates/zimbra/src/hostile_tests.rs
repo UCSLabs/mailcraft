@@ -62,9 +62,10 @@ proptest! {
         let _ = auth::answer(&response);
         let _ = folders::answer(&response);
         let _ = items::answer(&response);
+        let _ = items::probe_answer(&response, "257");
         let _ = delta::answer(&response, false);
         let _ = delta::answer(&response, true);
-        let _ = fetch::answer(&response);
+        let _ = fetch::answer(response.clone());
         let wrapped = answer(status, &json!({"Body": {"GetFolderResponse": body.clone(), "SearchResponse": body.clone(), "SyncResponse": body}}));
         let _ = folders::answer(&wrapped);
         let _ = items::answer(&wrapped);
@@ -75,7 +76,7 @@ proptest! {
     fn bytes_that_are_no_json_never_panic(bytes in prop::collection::vec(any::<u8>(), 0..512)) {
         let response = HttpResponse::new(200, bytes);
         prop_assert!(folders::answer(&response).is_err());
-        let _ = fetch::answer(&response);
+        let _ = fetch::answer(response);
     }
 }
 
@@ -231,10 +232,14 @@ fn ambiguous_values_and_incomplete_pages_are_refused() {
 
 #[test]
 fn a_two_factor_account_and_odd_tokens_give_no_token() {
-    let two = answer(200, &json!({"Body": {"AuthResponse": {"twoFactorAuthRequired": {"_content": true}}}}));
-    assert_eq!(auth::answer(&two).map(|_| ()), Err(Error::TwoFactor));
+    // A second step to take: the token for it alone, never one to run with.
+    let two = answer(200, &json!({"Body": {"AuthResponse": {"authToken": [{"_content": "pending"}], "twoFactorAuthRequired": {"_content": true}}}}));
+    assert!(matches!(auth::answer(&two), Ok(auth::Answer::Code(_))));
+    let without = answer(200, &json!({"Body": {"AuthResponse": {"twoFactorAuthRequired": {"_content": true}}}}));
+    assert_eq!(auth::answer(&without).map(|_| ()), Err(Error::Unreadable));
     // A flag that is no flag can't be read off either: the sign-in's answer is refused.
-    let odd = answer(200, &json!({"Body": {"AuthResponse": {"twoFactorAuthRequired": {"_content": "tr\u{0}ue"}}}}));
+    let odd =
+        answer(200, &json!({"Body": {"AuthResponse": {"authToken": [{"_content": "pending"}], "twoFactorAuthRequired": {"_content": "tr\u{0}ue"}}}}));
     assert_eq!(auth::answer(&odd).map(|_| ()), Err(Error::Unreadable));
     for token in ["", "with space", "a\"b", &"x".repeat(5000)] {
         let odd = answer(200, &json!({"Body": {"AuthResponse": {"authToken": [{"_content": token}]}}}));
@@ -377,9 +382,9 @@ fn a_page_in_place_of_a_message_is_no_message() {
     // Sent as a page, it is the sign-in that wasn't taken, whatever it holds.
     let html = b"<!DOCTYPE html><html><body>Sign in</body></html>".to_vec();
     for kind in ["text/html", "Text/HTML; charset=utf-8", " application/xhtml+xml"] {
-        assert_eq!(fetch::answer(&HttpResponse::new(200, html.clone()).with_field("Content-Type", kind)), Err(Error::AuthRefused), "{kind}");
+        assert_eq!(fetch::answer(HttpResponse::new(200, html.clone()).with_field("Content-Type", kind)), Err(Error::AuthRefused), "{kind}");
         let typed = HttpResponse::new(200, b"Subject: x\r\n\r\nbody".to_vec()).with_field("Content-Type", kind);
-        assert_eq!(fetch::answer(&typed), Err(Error::AuthRefused), "{kind}");
+        assert_eq!(fetch::answer(typed), Err(Error::AuthRefused), "{kind}");
     }
     // One that only begins as a page does, sent as a message or as nothing, is no message
     // either, but says nothing of the sign-in: a stored message that is broken this way would
@@ -391,7 +396,7 @@ fn a_page_in_place_of_a_message_is_no_message() {
                 Some(kind) => response.with_field("Content-Type", kind),
                 None => response,
             };
-            assert_eq!(fetch::answer(&response), Err(Error::Unreadable), "{kind:?}");
+            assert_eq!(fetch::answer(response), Err(Error::Unreadable), "{kind:?}");
         }
     }
     // A message whose own text is HTML is a message, whatever type the service sends it as.
@@ -402,7 +407,7 @@ fn a_page_in_place_of_a_message_is_no_message() {
             Some(kind) => response.with_field("Content-Type", kind),
             None => response,
         };
-        assert_eq!(fetch::answer(&response), Ok(mail.clone()), "{kind:?}");
+        assert_eq!(fetch::answer(response), Ok(mail.clone()), "{kind:?}");
     }
 }
 
