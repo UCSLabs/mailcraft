@@ -75,6 +75,8 @@ pub mod thread_index;
 pub mod unsubscribe;
 pub mod update;
 pub mod words;
+#[cfg(test)]
+mod words_found_tests;
 mod zimbra_server;
 pub mod zoned;
 
@@ -87,7 +89,10 @@ pub use calendar::{
     OpenedCalendar, Proposal, Recurrence, Response, ResponseOptions, Rights, ShowAs,
 };
 pub use contact::{Contact, ContactKey, KeyKind, Labeled, PostalAddress};
-pub use dav_down::{DavAsk, DavAskCollection, DavCalendar, DavChange, DavDownload, DavKnown, DavListing, DavProblem, DavRead, DavReadState};
+pub use dav_down::{
+    DavAsk, DavAskCollection, DavCalendar, DavChange, DavDownload, DavKnown, DavListing, DavProblem, DavRead, DavReadState, DavWrite, DavWriteKind,
+    DavWriteResult, DavWritten,
+};
 pub use dav_find::{DavFindFailure, DavFindQuestion, DavFound};
 pub use dav_server::{DavCollectionState, DavServer, origin_of};
 pub use device_limits::{DeviceLimits, PHONE_DEFAULTS, PHONE_DOWNLOAD, PHONE_KEEP, PHONE_STORAGE};
@@ -281,6 +286,8 @@ mod search_tests;
 mod send_warnings_tests;
 #[cfg(test)]
 mod sender_warnings_tests;
+#[cfg(test)]
+mod shown_ids_tokenizer_tests;
 #[cfg(test)]
 mod shown_tests;
 #[cfg(test)]

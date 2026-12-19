@@ -17,6 +17,8 @@ mod agent_leaves_compose_tests;
 mod agent_owners_message_tests;
 #[cfg(test)]
 mod answered_tests;
+#[cfg(test)]
+mod auto_link_tests;
 pub mod auto_replies;
 #[cfg(test)]
 mod auto_replies_ews_tests;
@@ -60,6 +62,9 @@ mod dav_beside_tests;
 pub mod dav_contacts;
 #[cfg(test)]
 mod dav_contacts_tests;
+pub mod dav_contacts_up;
+#[cfg(test)]
+mod dav_contacts_up_tests;
 #[cfg(test)]
 mod dav_settings_change_tests;
 pub mod dav_sync;
@@ -191,6 +196,8 @@ mod pasted_pictures_tests;
 pub mod people;
 pub mod people_merge;
 pub mod picture;
+#[cfg(test)]
+mod picture_link_tests;
 #[cfg(test)]
 mod picture_tests;
 #[cfg(test)]
@@ -447,16 +454,26 @@ fn named_or_selected(s: &Session, named: Option<Vec<Id>>) -> Result<Vec<Id>, Cmd
 /// work out, and the window waits on this, however many answers it takes in at a frame. First
 /// the mail whose rules wait for that has them run, oldest first (a body kept on disk brought in
 /// for it); then the answer's own mail. A message whose body doesn't fit has its rules wait, kept
-/// with it in the file, for a later turn. The messages a rule that waited now marks for a desktop
-/// alert are added to the answer's `alerts`.
+/// with it in the file, for a later turn. A turn that reads the first body of a period begins the
+/// period again as it ends ([`Session::rule_work_left`]). The messages a rule that waited now
+/// marks for a desktop alert are added to the answer's `alerts`.
 pub(crate) fn with_rule_work(s: &mut Session, take_in: impl FnOnce(&mut Session) -> CmdResult) -> CmdResult {
     s.mailbox.rule_work = Some(s.rule_work_now());
-    let alerted = rules_due(s);
+    // (Both walks look over every message for one whose rules wait: when the last look found none
+    // and the mailbox is as it was, they are skipped, [`Session::rules_known_idle`].)
+    let idle_before = s.rules_known_idle();
+    let alerted = if idle_before { Vec::new() } else { rules_due(s) };
     let taken = take_in(s);
     if let Some(left) = s.mailbox.rule_work.take() {
-        s.rule_left = left;
+        s.rule_work_left(left);
     }
-    s.rules_still_waiting = s.mailbox.messages.values().any(|m| m.rules_waiting.is_some() && !m.partly_here() && !rules_held(s, m));
+    if !(idle_before && s.rules_known_idle()) {
+        s.rules_still_waiting = s.mailbox.messages.values().any(|m| m.rules_waiting.is_some() && !m.partly_here() && !rules_held(s, m));
+        // Idle only when no message's rules wait at all: one held for what is not yet read comes
+        // back to waiting with the mailbox as it was, which the kept look would not see.
+        let any_waiting = s.mailbox.messages.values().any(|m| m.rules_waiting.is_some() && !m.partly_here());
+        s.note_rules_idle(!any_waiting);
+    }
     let mut taken = taken?;
     if !alerted.is_empty()
         && let Some(answer) = taken.as_object_mut()
