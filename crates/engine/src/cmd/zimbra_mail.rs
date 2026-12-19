@@ -15,7 +15,13 @@
 //! since the token it went on from; with no token, every folder from its start. A piece is taken
 //! in only while the account is at the token the run went on from, so that a run never moves the
 //! mailbox past what was lost; the token that goes on from the run is kept with its last piece, and
-//! only when the run went well. Nothing goes up yet: changes made here wait, and nothing is sent.
+//! only when the run went well. A page that begins a folder's fresh read marks the folder's mail
+//! gone until the read ends: the folder is named to be read again (the saved resume list) before a
+//! run's end can remove what the marks left, so a fresh read cut short removes nothing the server
+//! has. During a long fresh read, a message another device moves into a folder already read is
+//! removed at the run's end and comes back as new mail with the next changes. Nothing goes up yet:
+//! changes made here wait, and nothing is sent. A host runs one Zimbra run per account at a time;
+//! what is held against a cut run is held per account.
 //!
 //! **What comes back is hostile** (a host may hand over anything): the model holds a piece to
 //! sizes ([`mailcraft_model::sync::ZimbraMailResult::check`]), then [`super::zimbra_down::bounded`]
@@ -129,7 +135,8 @@ fn request(s: &mut Session, v: &Value) -> CmdResult {
     let account = named_account(s, v)?;
     let mut request = zimbra_mail_request(s, account)?;
     request.background = p::bool(v, "background").unwrap_or(false);
-    // A run begins: nothing lost in an earlier one is held against it.
+    // A run begins: nothing lost in an earlier one is held against it. The set is of accounts,
+    // not runs — a host runs one Zimbra run per account at a time.
     s.ews_run_cut.remove(&account);
     serde_json::to_value(request).map_err(|e| fail(e.to_string()))
 }
@@ -275,6 +282,15 @@ fn take_in(s: &mut Session, result: ZimbraMailResult) -> CmdResult {
     }
     let mut index = std::mem::take(&mut s.graph_index);
     for page in &result.pages {
+        // A page that begins a folder's fresh read marks what the folder holds gone until the
+        // read ends, and a run cut there leaves the marks: the folder is named to be read again
+        // before a later delta's end can remove what the marks left. (Not for a run from no
+        // token — the next run from none is a fresh read anyway.) A folder the saved list can't
+        // hold takes no page, and the run counts as cut: nothing is marked gone it can't name.
+        if page.afresh && !at.is_empty() && !zimbra_down::read_again(&mut s.mailbox, account, &page.folder) {
+            cut = true;
+            continue;
+        }
         cut |= !zimbra_down::take_page(&mut s.mailbox, &mut index, account, page, &mut down);
     }
     s.graph_index = index;

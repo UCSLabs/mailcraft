@@ -397,7 +397,7 @@ fn the_end_of_a_run_removes_and_moves_on_only_as_its_reads_allow() {
                         let kept = lost || (!token.is_empty() && resume.is_none());
                         let moved = !kept && !token.is_empty();
                         let left_open = if moved { resume == Some(true) } else { saved_open };
-                        let removed = !kept && whole && !left_open && resume != Some(true);
+                        let removed = !kept && whole && !token.is_empty() && !left_open && resume != Some(true);
                         let server = s.mailbox.account(account).unwrap().zimbra.as_ref().unwrap();
                         let got = (refused, server.token.clone(), !server.resume.is_empty(), subjects(&s, account, "Inbox").len());
                         let want = (
@@ -439,7 +439,9 @@ fn a_piece_lost_inside_a_fresh_read_keeps_the_token_and_the_mail() {
     (end.token, end.whole, end.resume) = ("4800".into(), true, Some(Vec::new()));
     apply(&mut s, end);
     let server = s.mailbox.account(account).unwrap().zimbra.as_ref().unwrap();
-    assert_eq!((server.token.as_str(), server.resume.is_empty()), ("4711", true));
+    // The folder the cut fresh read had begun is named to be read again, from its start.
+    let again = ZimbraResume { folder: "2".into(), ..Default::default() };
+    assert_eq!((server.token.as_str(), server.resume.as_slice()), ("4711", [again].as_slice()));
     assert_eq!(subjects(&s, account, "Inbox"), ["Hello", "Later"]);
     assert_eq!(subjects(&s, account, "Projects"), ["Filed"]);
 }
@@ -485,6 +487,201 @@ fn the_request_goes_on_from_no_more_folders_than_a_listing_holds() {
     assert_eq!(request["resume"].as_array().map(Vec::len), Some(most));
 }
 
+#[test]
+fn a_fresh_read_cut_short_then_a_delta_that_ends_whole_removes_nothing_the_server_has() {
+    let (mut s, account) = session();
+    first_read(&mut s, account);
+    // The server can't go on from the token and falls back to a fresh read: the Inbox's first
+    // page marks what the folder held as gone until the read brings it again.
+    let mut inbox = result(account, "4711");
+    inbox.pages =
+        vec![ZimbraMessagePage { folder: "2".into(), messages: vec![mail("257", "2", "Hello", false)], afresh: true, ..Default::default() }];
+    inbox.partial = true;
+    apply(&mut s, inbox);
+    // The run is cut there (a last piece that says something went wrong, no token kept): the
+    // account is still at the old token, and the half-read folder is named to be read again.
+    let mut bad = result(account, "4711");
+    bad.errors = vec!["Couldn't send and receive with the Zimbra server while reading messages: refused".into()];
+    apply(&mut s, bad);
+    let server = s.mailbox.account(account).unwrap().zimbra.as_ref().unwrap();
+    let again = ZimbraResume { folder: "2".into(), ..Default::default() };
+    assert_eq!((server.token.as_str(), server.resume.as_slice()), ("4711", [again.clone()].as_slice()));
+    // The request still goes on from the token, and names the folder to read from its start.
+    let request = s.run("sync.zimbraRequest", &json!({"account": account})).unwrap();
+    assert_eq!((request["token"].as_str(), &request["resume"]), (Some("4711"), &json!([{"folder": "2", "sort": 0}])), "{request}");
+    // A run that ends whole but brings no token and no fresh resume list — a piece that
+    // can't move the token can't wipe the saved entry either — sweeps nothing the marks
+    // left: the half-read folder named in the saved list holds removal off.
+    let mut end = result(account, "4711");
+    end.whole = true;
+    apply(&mut s, end);
+    assert_eq!(subjects(&s, account, "Inbox"), ["Hello", "Later"]);
+    assert_eq!(subjects(&s, account, "Projects"), ["Filed"]);
+    let server = s.mailbox.account(account).unwrap().zimbra.as_ref().unwrap();
+    assert_eq!((server.token.as_str(), server.resume.as_slice()), ("4711", [again].as_slice()));
+    // The run the request asks for reads the folder from its start (both messages back), and its
+    // end's empty list lets the token stand; nothing was ever gone for good.
+    let mut inbox = result(account, "4711");
+    inbox.pages = vec![ZimbraMessagePage {
+        folder: "2".into(),
+        messages: vec![mail("257", "2", "Hello", false), mail("258", "2", "Later", true)],
+        afresh: true,
+        last: true,
+        ..Default::default()
+    }];
+    inbox.partial = true;
+    apply(&mut s, inbox);
+    let mut end = result(account, "4711");
+    (end.token, end.whole, end.resume) = ("4800".into(), true, Some(Vec::new()));
+    apply(&mut s, end);
+    assert_eq!(subjects(&s, account, "Inbox"), ["Hello", "Later"]);
+    assert_eq!(subjects(&s, account, "Projects"), ["Filed"]);
+    let server = s.mailbox.account(account).unwrap().zimbra.as_ref().unwrap();
+    assert_eq!((server.token.as_str(), server.resume.is_empty()), ("4800", true));
+}
+
+#[test]
+fn a_message_the_server_really_dropped_still_goes_with_the_read_again() {
+    let (mut s, account) = session();
+    first_read(&mut s, account);
+    // The same cut fresh read as above: the half-read Inbox is named to be read again.
+    let mut inbox = result(account, "4711");
+    inbox.pages =
+        vec![ZimbraMessagePage { folder: "2".into(), messages: vec![mail("257", "2", "Hello", false)], afresh: true, ..Default::default() }];
+    inbox.partial = true;
+    apply(&mut s, inbox);
+    let mut bad = result(account, "4711");
+    bad.errors = vec!["Couldn't send and receive with the Zimbra server while reading messages: refused".into()];
+    apply(&mut s, bad);
+    // The re-read the next run makes brings only what the server still has: "Later" was really
+    // dropped, and the end that follows removes it.
+    let mut again = result(account, "4711");
+    again.pages = vec![ZimbraMessagePage {
+        folder: "2".into(),
+        messages: vec![mail("257", "2", "Hello", false)],
+        afresh: true,
+        last: true,
+        ..Default::default()
+    }];
+    again.partial = true;
+    apply(&mut s, again);
+    let mut end = result(account, "4711");
+    (end.token, end.whole, end.resume) = ("4800".into(), true, Some(Vec::new()));
+    apply(&mut s, end);
+    assert_eq!(subjects(&s, account, "Inbox"), ["Hello"]);
+    assert_eq!(subjects(&s, account, "Projects"), ["Filed"]);
+    let server = s.mailbox.account(account).unwrap().zimbra.as_ref().unwrap();
+    assert_eq!((server.token.as_str(), server.resume.is_empty()), ("4800", true));
+}
+
+#[test]
+fn a_fresh_page_for_a_folder_the_saved_list_cannot_hold_takes_nothing_and_cuts_the_run() {
+    let (mut s, account) = session();
+    first_read(&mut s, account);
+    // As many live folders as the saved list holds (two listing pieces, each under the
+    // per-piece cap; the Inbox itself is not one of them).
+    let most = mailcraft_model::sync::MAX_LISTED_FOLDERS;
+    for half in 0..2 {
+        let mut listed = result(account, "4711");
+        let mut folders = FolderListing { complete: true, ..Default::default() };
+        for i in 0..most / 2 {
+            folders.folders.push(folder(&format!("{}", 1_000 + half * most / 2 + i), "", &format!("Folder {i}"), FolderKind::Custom));
+        }
+        listed.listing = Some(folders);
+        listed.partial = true;
+        apply(&mut s, listed);
+    }
+    s.mailbox.account_mut(account).unwrap().zimbra.as_mut().unwrap().resume =
+        (0..most).map(|i| ZimbraResume { folder: format!("{}", 1_000 + i), ..Default::default() }).collect();
+    // A fresh-read page for the Inbox can't be noted anywhere: it isn't taken, nothing is
+    // marked gone, and the run counts as cut.
+    let mut inbox = result(account, "4711");
+    inbox.pages =
+        vec![ZimbraMessagePage { folder: "2".into(), messages: vec![mail("257", "2", "Hello", false)], afresh: true, ..Default::default() }];
+    inbox.partial = true;
+    apply(&mut s, inbox);
+    let server = s.mailbox.account(account).unwrap().zimbra.as_ref().unwrap();
+    assert_eq!(server.resume.len(), most);
+    assert!(!server.resume.iter().any(|entry| entry.folder == "2"));
+    assert!(s.mailbox.messages.values().all(|m| m.server.as_ref().is_none_or(|server| !server.gone)));
+    // And an end of the run that went 'well' sweeps nothing for the piece that was lost.
+    let mut end = result(account, "4711");
+    (end.token, end.whole, end.resume) = ("4800".into(), true, Some(Vec::new()));
+    apply(&mut s, end);
+    assert_eq!(subjects(&s, account, "Inbox"), ["Hello", "Later"]);
+    let server = s.mailbox.account(account).unwrap().zimbra.as_ref().unwrap();
+    assert_eq!(server.token, "4711");
+}
+
+#[test]
+fn an_end_piece_that_brings_no_token_removes_nothing() {
+    let (mut s, account) = session();
+    first_read(&mut s, account);
+    // A page marks "Hello" gone; the piece that ends the run says it went well but keeps no
+    // token to go on from: nothing is pruned or swept.
+    let mut removal = result(account, "4711");
+    removal.partial = true;
+    removal.pages.push(ZimbraMessagePage { removed: vec!["257".into()], ..Default::default() });
+    apply(&mut s, removal);
+    let mut end = result(account, "4711");
+    end.whole = true;
+    apply(&mut s, end);
+    assert_eq!(subjects(&s, account, "Inbox"), ["Hello", "Later"]);
+    let server = s.mailbox.account(account).unwrap().zimbra.as_ref().unwrap();
+    assert_eq!(server.token, "4711");
+}
+
+#[test]
+fn a_folder_whose_name_cleans_to_nothing_is_kept_under_its_id() {
+    let (mut s, account) = session();
+    // A folder the server names with nothing that survives cleaning is kept, named by its id:
+    // dropped, it would make the listing incomplete and cut every run for good.
+    let mut listed = result(account, "");
+    let mut folders = listing();
+    folders.folders.push(folder("42", "", " \t", FolderKind::Custom));
+    listed.listing = Some(folders);
+    (listed.token, listed.whole, listed.resume) = ("4711".into(), true, Some(Vec::new()));
+    apply(&mut s, listed);
+    let kept = s.mailbox.folder_by_server(account, "42").unwrap();
+    assert_eq!(s.mailbox.folder(kept).unwrap().name, "42");
+    let server = s.mailbox.account(account).unwrap().zimbra.as_ref().unwrap();
+    assert_eq!(server.token, "4711");
+}
+
+#[test]
+fn rules_leave_zimbra_arrivals_alone_but_a_blocked_sender_still_sorts() {
+    let (mut s, account) = session();
+    s.mailbox.junk_lists_mut(account).blocked.push("zoe@example.org".into());
+    first_read(&mut s, account);
+    let projects = s.mailbox.folder_by_server(account, "300").unwrap();
+    // A rule that would file Bob's mail into Projects waits for nothing yet: nothing of a
+    // Zimbra account's changes goes up in this part, so no rule sorts its arrivals.
+    let rule = json!({"name": "File Bob", "account": account, "server": false,
+        "conditions": [{"type": "fromContains", "value": "bob"}],
+        "actions": [{"type": "moveTo", "value": projects}]});
+    s.run("rules.add", &rule).unwrap();
+    let mut listed = result(account, "4711");
+    let mut folders = listing();
+    folders.folders.push(folder("4", "", "Junk", FolderKind::Junk));
+    listed.listing = Some(folders);
+    listed.partial = true;
+    apply(&mut s, listed);
+    let mut zoe = mail("261", "2", "Blocked arrival", false);
+    zoe.from = Address::new("Zoe", "zoe@example.org");
+    let mut next = result(account, "4711");
+    next.partial = true;
+    next.pages.push(ZimbraMessagePage {
+        folder: "2".into(),
+        messages: vec![mail("260", "2", "Rule arrival", false), zoe],
+        last: true,
+        ..Default::default()
+    });
+    apply(&mut s, next);
+    // The rule's move didn't happen; the Blocked Senders list still sorts.
+    assert_eq!(subjects(&s, account, "Inbox"), ["Hello", "Later", "Rule arrival"]);
+    assert_eq!(subjects(&s, account, "Junk"), ["Blocked arrival"]);
+    assert_eq!(subjects(&s, account, "Projects"), ["Filed"]);
+}
 fn subjects(s: &Session, account: Id, kind_or_name: &str) -> Vec<String> {
     let folder = s.mailbox.folders.iter().find(|f| f.account == account && f.name == kind_or_name).map(|f| f.id).unwrap();
     let mut out: Vec<String> = s.mailbox.messages.values().filter(|m| m.folder == folder).map(|m| m.subject.clone()).collect();
