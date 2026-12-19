@@ -521,6 +521,86 @@ fn deleted_items_emptied_as_shown_takes_everything_in_it() {
 }
 
 #[test]
+fn folder_delete_questions_match_the_move_and_permanent_delete() {
+    let mut a = app();
+    let i = ids(&a);
+    let folder = a.execute("folder.new", json!({"name": "Old", "parent": i.inbox})).unwrap()["id"].as_u64().unwrap();
+
+    let (now, rx) = agent(&mut a, "folder.delete", json!({"id": folder}));
+    assert!(now.is_none());
+    assert_eq!(a.asking.front().unwrap().what, "move the folder “Old” and the 0 messages in it to Deleted Items");
+    answer(&mut a, true);
+    assert_eq!(rx.try_recv().unwrap()["ok"], true);
+    assert_eq!(a.session.mailbox.folder(folder).unwrap().parent, Some(i.deleted));
+
+    a.run("ui.language", json!({"language": "de"})).unwrap();
+    let (now, rx) = agent(&mut a, "folder.delete", json!({"id": folder}));
+    assert!(now.is_none());
+    assert_eq!(a.asking.front().unwrap().what, "den Ordner “Old” und die 0 darin enthaltenen Nachrichten endgültig löschen");
+    answer(&mut a, true);
+    assert_eq!(rx.try_recv().unwrap()["ok"], true);
+    assert!(a.session.mailbox.folder(folder).is_none());
+}
+
+#[test]
+fn deleting_server_backed_exchange_folders_is_described_as_recoverable() {
+    for has_deleted_items in [true, false] {
+        let mut a = app();
+        let account = a
+            .execute(
+                "account.add",
+                json!({
+                    "email": "owner@exchange.example.org",
+                    "kind": "exchange",
+                    "ews": {"url": "https://exchange.example.org/EWS/Exchange.asmx"}
+                }),
+            )
+            .unwrap()["id"]
+            .as_u64()
+            .unwrap();
+        let mb = &mut a.session.mailbox;
+        let deleted = mb.folder_of_kind(account, FolderKind::Deleted).unwrap();
+        let parent = if has_deleted_items {
+            Some(deleted)
+        } else {
+            mb.remove_folders(&[deleted]);
+            None
+        };
+        let folder = mb.add_folder(account, parent, "Projects").unwrap();
+        let on_server = if has_deleted_items { folder } else { mb.add_folder(account, Some(folder), "Archive").unwrap() };
+        mb.folder_mut(on_server).unwrap().server = Some(mailcraft_model::ServerFolder { id: "exchange-folder".into(), ..Default::default() });
+
+        let (now, rx) = agent(&mut a, "folder.delete", json!({"id": folder}));
+        assert!(now.is_none(), "{now:?}");
+        assert_eq!(
+            a.asking.front().unwrap().what,
+            "delete the folder “Projects” and the 0 messages in it and request a recoverable deletion on Exchange"
+        );
+        answer(&mut a, true);
+        assert_eq!(rx.try_recv().unwrap()["ok"], true);
+        assert!(a.session.mailbox.folder(folder).is_none());
+        assert!(a.session.mailbox.queued.iter().any(
+            |change| matches!(change, mailcraft_model::Queued::DeleteFolder { account: a, id, .. } if *a == account && id == "exchange-folder")
+        ));
+    }
+}
+
+#[test]
+fn consent_to_move_a_folder_to_deleted_items_cannot_delete_it_permanently() {
+    let mut a = app();
+    let i = ids(&a);
+    let folder = a.execute("folder.new", json!({"name": "Old", "parent": i.inbox})).unwrap()["id"].as_u64().unwrap();
+
+    let (now, rx) = agent(&mut a, "folder.delete", json!({"id": folder}));
+    assert!(now.is_none());
+    assert!(a.asking.front().unwrap().what.ends_with("to Deleted Items"));
+    assert!(!a.session.mailbox.delete_folder(folder).unwrap());
+    answer(&mut a, true);
+    assert_eq!(rx.try_recv().unwrap()["ok"], false);
+    assert_eq!(a.session.mailbox.folder(folder).unwrap().parent, Some(i.deleted));
+}
+
+#[test]
 fn a_folder_deleted_with_messages_moved_into_it_meanwhile_isnt_deleted() {
     let mut a = app();
     let i = ids(&a);
