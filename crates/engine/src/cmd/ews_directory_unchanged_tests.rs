@@ -103,6 +103,10 @@ fn a_read_of_less_of_the_calendar_doesnt_take_the_place_of_one_of_more() {
     apply_ews_directory(&mut s, &result(account, false, "S2", 4_000, 5_000)).unwrap();
     let next = ews_directory_request(&s, account, Some(1_000), Some(9_000), Part::Whole, false).unwrap();
     assert_eq!(next.calendar_states, vec![state("S1", 1_000, 9_000)]);
+    // Nor one that ends where it does but starts later.
+    apply_ews_directory(&mut s, &result(account, false, "S2", 4_000, 9_000)).unwrap();
+    let next = ews_directory_request(&s, account, Some(1_000), Some(9_000), Part::Whole, false).unwrap();
+    assert_eq!(next.calendar_states, vec![state("S1", 1_000, 9_000)]);
     // A whole read again, later: it is.
     apply_ews_directory(&mut s, &result(account, false, "S3", 1_500, 9_500)).unwrap();
     let next = ews_directory_request(&s, account, Some(1_500), Some(9_500), Part::Whole, false).unwrap();
@@ -120,4 +124,65 @@ fn a_run_that_didnt_go_through_or_another_opening_keeps_nothing() {
     // Another opening of the mailbox: its days may be other days.
     s.ews_calendar_states.get_mut(&account).unwrap().0 = s.openings().wrapping_add(1);
     assert!(ews_directory_request(&s, account, Some(1_000), Some(9_000), Part::Whole, false).unwrap().calendar_states.is_empty());
+}
+
+/// A change sent that a download hasn't shown yet is looked for in the next downloads: while one
+/// waits, the account's calendars are read, not found unchanged (#3027 review).
+#[test]
+fn a_change_still_looked_for_has_the_calendars_read() {
+    let (mut s, account) = session();
+    apply_ews_directory(&mut s, &result(account, false, "S1", 1_000, 9_000)).unwrap();
+    s.mailbox.event_checks.push(mailcraft_model::remote::EventCheck { account, made: s.now(), ..Default::default() });
+    let next = ews_directory_request(&s, account, Some(1_000), Some(9_000), Part::Whole, false).unwrap();
+    assert!(next.calendar_states.is_empty());
+    assert!(!next.contact_states.is_empty(), "the address book isn't the calendar's business");
+    // Once it is settled: found unchanged again.
+    s.mailbox.event_checks.clear();
+    let next = ews_directory_request(&s, account, Some(1_000), Some(9_000), Part::Whole, false).unwrap();
+    assert_eq!(next.calendar_states, vec![state("S1", 1_000, 9_000)]);
+}
+
+/// A new contact the server said it made without naming it is settled only by a whole read of
+/// its folder made after that: the folder is read whole, not found unchanged (#3027 review).
+#[test]
+fn a_new_contact_the_server_didnt_name_has_its_folder_read_whole() {
+    use mailcraft_model::contact_sync::{ContactChange, ContactChangeKind};
+    let (mut s, account) = session();
+    apply_ews_directory(&mut s, &result(account, false, "S1", 1_000, 9_000)).unwrap();
+    let folder = s.mailbox.contact_folders.iter().find(|f| f.account == account && !f.delta.is_empty()).map(|f| f.id).unwrap();
+    s.mailbox.contact_changes.push(ContactChange {
+        account,
+        folder,
+        kind: ContactChangeKind::Create,
+        unconfirmed: 5,
+        sent: true,
+        ..Default::default()
+    });
+    let next = ews_directory_request(&s, account, Some(1_000), Some(9_000), Part::Whole, false).unwrap();
+    assert!(next.contact_states.is_empty());
+    assert!(!next.calendar_states.is_empty(), "the calendar isn't the address book's business");
+    // Sent, and its answer lost: the same.
+    s.mailbox.contact_changes[0].unconfirmed = 0;
+    assert!(ews_directory_request(&s, account, Some(1_000), Some(9_000), Part::Whole, false).unwrap().contact_states.is_empty());
+    // Not sent yet: nothing to settle.
+    s.mailbox.contact_changes[0].sent = false;
+    assert!(!ews_directory_request(&s, account, Some(1_000), Some(9_000), Part::Whole, false).unwrap().contact_states.is_empty());
+}
+
+/// A Send/Receive's stretch is the same all day, so that a calendar read in it stands for the
+/// next run's; it moves on a day at a time (#3027 review).
+#[test]
+fn a_send_receive_reads_the_same_stretch_all_day() {
+    const DAY: i64 = 86_400;
+    let (mut s, _) = session();
+    // (The days on screen are well inside the stretch: it is the wide one alone.)
+    let morning = mailcraft_time::DateTime::at_midnight(s.view.date).to_timestamp(0) + 3_600;
+    s.clock.now = Some(morning);
+    let stretch = send_receive_stretch(&s);
+    assert!(stretch.0 <= morning - 31 * DAY && stretch.1 >= morning + 366 * DAY);
+    s.clock.now = Some(morning + 20 * 3_600);
+    assert_eq!(send_receive_stretch(&s), stretch);
+    s.clock.now = Some(morning + DAY);
+    let next = send_receive_stretch(&s);
+    assert_eq!(next, (stretch.0 + DAY, stretch.1 + DAY));
 }

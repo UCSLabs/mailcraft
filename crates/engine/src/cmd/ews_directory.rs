@@ -25,6 +25,8 @@ const MARGIN_DAYS: i64 = 8;
 /// ahead (seconds).
 const WIDE_BEHIND: i64 = 31 * 86_400;
 const WIDE_AHEAD: i64 = 366 * 86_400;
+/// A day (seconds).
+const DAY: i64 = 86_400;
 /// The longest stretch one request asks a server for: two years (seconds).
 const MAX_SPAN: i64 = 730 * 86_400;
 
@@ -93,8 +95,11 @@ fn on_screen(s: &Session) -> (i64, i64) {
 /// Microsoft account's calendar is kept, and the days on screen with it when the two together
 /// stay within [`MAX_SPAN`]; days further off are read when the owner goes to them.
 pub fn send_receive_stretch(s: &Session) -> (i64, i64) {
-    let now = s.now();
-    let wide = (now.saturating_sub(WIDE_BEHIND), now.saturating_add(WIDE_AHEAD));
+    // The same all day (UTC), from the start of the day to the end of the day a year on, so
+    // that a calendar read in it stands for the next run's while the server says nothing
+    // changed (#2594, #3027 review): it moves a day at a time.
+    let day = s.now().saturating_sub(s.now().rem_euclid(DAY));
+    let wide = (day.saturating_sub(WIDE_BEHIND), day.saturating_add(DAY).saturating_add(WIDE_AHEAD));
     let screen = on_screen(s);
     let both = (wide.0.min(screen.0), wide.1.max(screen.1));
     if both.1.saturating_sub(both.0) <= MAX_SPAN { both } else { wide }
@@ -171,11 +176,15 @@ pub fn ews_directory_request(
         background,
         // Where its calendars and contacts folders were read up to: one the server says nothing
         // changed in since isn't read again (#2594). (Of this opening of the mailbox, for this
-        // address: another file of the same account may hold other days.)
+        // address: another file of the same account may hold other days.) Not while a change sent
+        // is still looked for in the calendars' downloads ([`Mailbox::event_checks`]), nor for a
+        // folder with a new contact the server may or may not have made: only reads settle those
+        // (#3027 review).
         calendar_states: s
             .ews_calendar_states
             .get(&account)
             .filter(|(opening, email, _)| *opening == s.openings() && *email == a.email)
+            .filter(|_| !s.mailbox.event_checks.iter().any(|check| check.account == account))
             .map(|(_, _, states)| states.clone())
             .unwrap_or_default(),
         contact_states: s
@@ -183,6 +192,12 @@ pub fn ews_directory_request(
             .contact_folders
             .iter()
             .filter(|f| f.account == account && !f.delta.is_empty() && f.owner == mailcraft_model::contact_sync::FolderOwner::Own)
+            .filter(|f| {
+                !s.mailbox
+                    .contact_changes
+                    .iter()
+                    .any(|c| c.folder == f.id && c.kind == mailcraft_model::contact_sync::ContactChangeKind::Create && (c.unconfirmed != 0 || c.sent))
+            })
             .take(mailcraft_model::contact_sync::MAX_CONTACT_FOLDERS)
             .map(|f| mailcraft_model::sync::EwsFolderState { folder: f.remote.clone(), state: f.delta.clone() })
             .collect(),
@@ -190,8 +205,9 @@ pub fn ews_directory_request(
 }
 
 /// Keep where `result`'s calendars are read up to (#2594), for a result that went through: each
-/// calendar's in place of the one kept, unless it was read for less of the calendar (a read of
-/// the days on screen) — the one kept, older, says more has changed, never less.
+/// calendar's in place of the one kept, unless it was read for less of the calendar, within the
+/// kept one's stretch (a read of the days on screen) -- the one kept, older, says more has
+/// changed, never less.
 fn keep_calendar_states(s: &mut Session, result: &EwsDirectoryResult) {
     let Some(email) = s.mailbox.account(result.account).map(|a| a.email.clone()) else { return };
     let opening = s.openings();
@@ -202,7 +218,8 @@ fn keep_calendar_states(s: &mut Session, result: &EwsDirectoryResult) {
     for state in result.calendar_states.iter().take(mailcraft_model::remote::MAX_REMOTE_CALENDARS) {
         let room = entry.2.len() < mailcraft_model::remote::MAX_REMOTE_CALENDARS;
         match entry.2.iter_mut().find(|kept| kept.calendar == state.calendar) {
-            Some(kept) if state.to < kept.to => {}
+            // (Within the one kept, and not the same stretch: a read of the days on screen.)
+            Some(kept) if state.from >= kept.from && state.to <= kept.to && (state.from, state.to) != (kept.from, kept.to) => {}
             Some(kept) => *kept = state.clone(),
             None if room => entry.2.push(state.clone()),
             None => {}

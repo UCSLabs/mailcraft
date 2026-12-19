@@ -118,10 +118,10 @@ fn an_unchanged_calendar_and_address_book_are_not_read_again() {
     assert!(!first.contacts.is_empty() && first.contacts.iter().all(|d| d.delta == "S1" && d.complete));
     let (calendars, contacts) = kept(&first);
 
-    // Nothing changed: nothing is read, and nothing here changes.
-    let second = run(&server, &request(calendars.clone(), contacts.clone(), FROM + 600, TO + 600));
+    // Nothing changed: nothing is read, and nothing here changes. (A stretch within the one read.)
+    let second = run(&server, &request(calendars.clone(), contacts.clone(), FROM + 600, TO));
     assert_eq!(server.asked("<m:FindItem") + server.asked("<m:GetItem"), 0, "nothing read");
-    assert!(second.events.iter().all(|d| d.unchanged && d.complete && d.events.is_empty() && (d.from, d.to) == (FROM + 600, TO + 600)));
+    assert!(second.events.iter().all(|d| d.unchanged && d.complete && d.events.is_empty() && (d.from, d.to) == (FROM + 600, TO)));
     assert_eq!(second.events.len(), first.events.len());
     assert!(second.calendar_states.iter().all(|c| (c.from, c.to) == (FROM, TO)), "still read for the stretch it was read for");
     assert!(second.contacts.iter().all(|d| !d.complete && d.contacts.is_empty() && d.delta == "S1" && d.folder.is_some()));
@@ -140,7 +140,8 @@ fn a_calendar_is_read_again_once_its_stretch_has_moved_a_day_or_reaches_further(
     let server = Versioned::new();
     let (calendars, contacts) = kept(&run(&server, &request(Vec::new(), Vec::new(), FROM, TO)));
     server.asked("");
-    for (from, to) in [(FROM + DAY, TO + DAY), (FROM - 1, TO), (FROM, TO + DAY + 1)] {
+    // (A second further on was never read: what is in it may be missing here, #3027 review.)
+    for (from, to) in [(FROM + DAY, TO + DAY), (FROM - 1, TO), (FROM, TO + 1)] {
         let result = run(&server, &request(calendars.clone(), contacts.clone(), from, to));
         assert!(result.events.iter().all(|d| !d.unchanged), "{from}..{to}");
         // (The address books have no stretch: still unchanged.)

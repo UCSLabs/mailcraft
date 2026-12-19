@@ -151,6 +151,61 @@ fn news_from_the_server_is_read_in_a_light_run_and_the_round_reads_everything() 
     assert_eq!(asked.lock().unwrap().last(), Some(&(false, false, true)));
 }
 
+/// A run that read less than every folder says nothing of the folders it didn't read: what File >
+/// Info said of them stays as the last whole run left it (#3027 review).
+#[test]
+fn a_light_run_leaves_what_was_said_of_folders_it_didnt_read() {
+    let (mut a, jobs, pipes) = app();
+    let ews = account(&mut a, "noor@example.org", "M1");
+    a.ews_unreadable.insert(ews, vec!["Projects".into()]);
+    a.session.driver.round.queue.push_back((ews, true));
+    a.session.driver.round.light_next.insert(ews);
+    a.auto_sync();
+    assert_eq!(*jobs.lock().unwrap(), [(ews, false)]);
+    pipes.lock().unwrap()[&ews].send(EwsMailResult { partial: false, ..piece(ews, "noor@example.org") }).unwrap();
+    a.poll_sync();
+    assert!(!a.syncing(), "the run is over");
+    assert_eq!(a.ews_unreadable.get(&ews), Some(&vec!["Projects".to_string()]));
+    // A whole run, which read every folder, says it afresh.
+    assert_eq!(a.execute("ui.sync", json!({"account": ews})).unwrap()["started"], true);
+    pipes.lock().unwrap()[&ews].send(EwsMailResult { partial: false, ..piece(ews, "noor@example.org") }).unwrap();
+    a.poll_sync();
+    assert!(!a.ews_unreadable.contains_key(&ews));
+}
+
+/// An account the server's news marked for a light run (or a change here for one that only goes
+/// up) isn't read whole beside another: it waits for the round's own run, which reads it as
+/// marked. One the owner asked for is read whole there, and the mark goes with it (#3027 review).
+#[test]
+fn a_marked_account_waits_for_the_rounds_own_run() {
+    let (mut a, jobs, _) = app();
+    let first = account(&mut a, "ada@example.org", "M1");
+    let second = account(&mut a, "bo@example.org", "M2");
+    assert_eq!(a.execute("ui.sync", json!({"account": first, "password": "invented-password"})).unwrap()["started"], true);
+    for light in [true, false] {
+        let round = &mut a.session.driver.round;
+        if light {
+            round.light_next.insert(second)
+        } else {
+            round.push_only_next.insert(second)
+        };
+        round.queue.push_back((second, true));
+        a.auto_sync();
+        assert_eq!(*jobs.lock().unwrap(), [(first, false)], "nothing beside the first");
+        assert!(a.ews_extra.is_empty());
+        a.session.driver.round.queue.clear();
+        a.session.driver.round.light_next.clear();
+        a.session.driver.round.push_only_next.clear();
+    }
+    // Asked for by the owner: read whole beside the first, and marked no more.
+    a.session.driver.round.light_next.insert(second);
+    a.session.driver.round.push_only_next.insert(second);
+    a.session.driver.round.queue.push_back((second, false));
+    a.auto_sync();
+    assert_eq!(*jobs.lock().unwrap(), [(first, false), (second, false)]);
+    assert!(!a.session.driver.round.light_next.contains(&second) && !a.session.driver.round.push_only_next.contains(&second));
+}
+
 /// The round's accounts are sent and received together, three at most, not one after another.
 #[test]
 fn the_accounts_of_a_round_are_read_together_three_at_most() {

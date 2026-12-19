@@ -119,8 +119,8 @@ pub struct EwsFolderState {
 
 /// Where one calendar of an Exchange server account was read up to (#2594): the server's sync
 /// state of its items once it was read, and the stretch it was read for. While the server says
-/// nothing in it changed since, and the stretch asked for has moved by less than a day, it isn't
-/// read again.
+/// nothing in it changed since, and the stretch asked for lies within it and starts less than a
+/// day later, it isn't read again.
 #[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct EwsCalendarState {
@@ -141,11 +141,11 @@ impl std::fmt::Debug for EwsCalendarState {
 
 impl EwsCalendarState {
     /// Whether a calendar read for this stretch may stand for a read of `from..to` now: that
-    /// stretch reaches no further back, nor more than a day further on, and it was read less
-    /// than a day ago (it moves with the clock).
+    /// stretch lies within this one (a day further on was never read, #3027 review), and starts
+    /// less than a day after it (the stretch a Send/Receive reads moves a day at a time).
     pub fn covers(&self, from: i64, to: i64) -> bool {
         const DAY: i64 = 86_400;
-        from >= self.from && from.saturating_sub(self.from) < DAY && to <= self.to.saturating_add(DAY)
+        from >= self.from && from.saturating_sub(self.from) < DAY && to <= self.to
     }
 }
 

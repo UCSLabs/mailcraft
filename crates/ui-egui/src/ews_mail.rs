@@ -446,7 +446,11 @@ impl MailApp {
                     self.folder_look_taken(saw);
                     self.ews_calendar_run_read(stretch, &said);
                     crate::alerts::downloaded(self, &said);
-                    self.note_ews_answer(account, &said, last);
+                    // (A run that only went up, or read the Inbox and the folder on screen, read
+                    // too little to say which folders can't be read: what File > Info says of
+                    // them stays as the last whole run left it, #3027 review.)
+                    let limited = self.ews_run_marks.0 || self.ews_run_marks.1;
+                    self.note_ews_answer(account, &said, last && !limited);
                     // (A read is judged as the engine judges it: a change the server refused is
                     // said, but doesn't make the read a failed one, #1834 review. These are the
                     // first run's own: a run beside it keeps its own, `crate::ews_push_lane`.)
