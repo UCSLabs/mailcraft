@@ -22022,6 +22022,12 @@ msgstr "Serverul are cel puțin {total} dosare: o rulare citește primele {max} 
 msgid "The server has at least {total} folders: their list was too long to read whole, and the folders after them were left out"
 msgstr "Serverul are cel puțin {total} dosare: lista lor era prea lungă pentru a fi citită integral, iar dosarele de după ele au fost omise"
 
+#. interface
+#: crates/ui-egui/src/ews_mail.rs
+#, fuzzy
+msgid "The server has no online archive for this mailbox ({account})"
+msgstr "Serverul nu are o arhivă online pentru această cutie poștală ({account})"
+
 #. why a mail server couldn't be used
 #: crates/net/src/sync.rs
 #, fuzzy

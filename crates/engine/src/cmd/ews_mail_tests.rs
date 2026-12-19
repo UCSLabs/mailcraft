@@ -808,6 +808,13 @@ fn one_absent_answer_keeps_the_archive_and_two_take_it_away() {
     assert!(s.mailbox.archive_of(account).is_some(), "a Present in between starts the count again");
     apply_ews_mail(&mut s, probed(account, ArchiveSeen::Absent)).unwrap();
     assert!(s.mailbox.archive_of(account).is_none());
+    // Show Online Archive for one still shown: an odd answer before it doesn't count.
+    apply_ews_mail(&mut s, probed(account, ArchiveSeen::Present)).unwrap();
+    apply_ews_mail(&mut s, probed(account, ArchiveSeen::Absent)).unwrap();
+    s.run("account.archive.show", &json!({"account": account})).unwrap();
+    let said = apply_ews_mail(&mut s, probed(account, ArchiveSeen::Absent)).unwrap();
+    assert!(s.mailbox.archive_of(account).is_some(), "one answer since");
+    assert_eq!(said["noArchive"], false);
 }
 
 /// A mailbox the server said twice has no online archive isn't asked about in every run (#2683):
@@ -841,9 +848,10 @@ fn a_mailbox_without_an_archive_is_asked_about_once_a_week() {
     // The owner's Show Online Archive asks at once.
     s.run("account.archive.show", &json!({"account": account})).unwrap();
     assert!(asks(&s, account));
-    apply_ews_mail(&mut s, probed(account, ArchiveSeen::Absent)).unwrap();
-    apply_ews_mail(&mut s, probed(account, ArchiveSeen::Absent)).unwrap();
+    // One answer settles it, and is said; one nobody asked for isn't.
+    assert_eq!(apply_ews_mail(&mut s, probed(account, ArchiveSeen::Absent)).unwrap()["noArchive"], true);
     assert!(!asks(&s, account));
+    assert_eq!(apply_ews_mail(&mut s, probed(account, ArchiveSeen::Absent)).unwrap()["noArchive"], false);
     // Another user name is another mailbox.
     s.run("account.edit", &json!({"id": account, "ews": {"username": "EXAMPLE\\grace"}})).unwrap();
     assert!(asks(&s, account));

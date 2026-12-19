@@ -22026,6 +22026,12 @@ msgstr "Serwer ma co najmniej {total} folderów: jedno uruchomienie odczytuje pi
 msgid "The server has at least {total} folders: their list was too long to read whole, and the folders after them were left out"
 msgstr "Serwer ma co najmniej {total} folderów: ich lista była zbyt długa, by odczytać ją w całości, a kolejne foldery pominięto"
 
+#. interface
+#: crates/ui-egui/src/ews_mail.rs
+#, fuzzy
+msgid "The server has no online archive for this mailbox ({account})"
+msgstr "Serwer nie ma archiwum online dla tej skrzynki ({account})"
+
 #. why a mail server couldn't be used
 #: crates/net/src/sync.rs
 #, fuzzy

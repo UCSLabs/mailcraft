@@ -21963,6 +21963,12 @@ msgstr "El servidor tiene al menos {total} carpetas: una ejecución lee las prim
 msgid "The server has at least {total} folders: their list was too long to read whole, and the folders after them were left out"
 msgstr "El servidor tiene al menos {total} carpetas: su lista era demasiado larga para leerla entera y se dejaron fuera las carpetas posteriores"
 
+#. interface
+#: crates/ui-egui/src/ews_mail.rs
+#, fuzzy
+msgid "The server has no online archive for this mailbox ({account})"
+msgstr "El servidor no tiene ningún archivo en línea para este buzón ({account})"
+
 #. why a mail server couldn't be used
 #: crates/net/src/sync.rs
 #, fuzzy

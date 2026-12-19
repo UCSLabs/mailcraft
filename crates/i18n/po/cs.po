@@ -22024,6 +22024,12 @@ msgstr "Server má nejméně {total} složek: jeden běh přečte prvních {max}
 msgid "The server has at least {total} folders: their list was too long to read whole, and the folders after them were left out"
 msgstr "Server má nejméně {total} složek: jejich seznam byl příliš dlouhý na přečtení celý a složky za nimi byly vynechány"
 
+#. interface
+#: crates/ui-egui/src/ews_mail.rs
+#, fuzzy
+msgid "The server has no online archive for this mailbox ({account})"
+msgstr "Server nemá pro tuto schránku online archiv ({account})"
+
 #. why a mail server couldn't be used
 #: crates/net/src/sync.rs
 #, fuzzy

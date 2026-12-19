@@ -21943,6 +21943,12 @@ msgstr "服务器至少有 {total} 个文件夹：一次同步读取前 {max} �
 msgid "The server has at least {total} folders: their list was too long to read whole, and the folders after them were left out"
 msgstr "服务器至少有 {total} 个文件夹：列表太长，无法完整读取，后续文件夹已被跳过"
 
+#. interface
+#: crates/ui-egui/src/ews_mail.rs
+#, fuzzy
+msgid "The server has no online archive for this mailbox ({account})"
+msgstr "服务器上没有此邮箱的在线存档 ({account})"
+
 #. why a mail server couldn't be used
 #: crates/net/src/sync.rs
 #, fuzzy

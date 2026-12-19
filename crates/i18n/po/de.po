@@ -20876,6 +20876,12 @@ msgstr "Der Server hat mindestens {total} Ordner: Ein Durchlauf liest die ersten
 msgid "The server has at least {total} folders: their list was too long to read whole, and the folders after them were left out"
 msgstr "Der Server hat mindestens {total} Ordner: Ihre Liste war zu lang, um vollständig gelesen zu werden, und die nachfolgenden Ordner wurden ausgelassen"
 
+#. interface
+#: crates/ui-egui/src/ews_mail.rs
+#, fuzzy
+msgid "The server has no online archive for this mailbox ({account})"
+msgstr "Der Server hat kein Onlinearchiv für dieses Postfach ({account})"
+
 #. why a mail server couldn't be used
 #: crates/net/src/sync.rs
 msgid "The server has {total} folders: one run reads the first {max}, and leaves out the other {left}, from \"{first}\" on"

@@ -18229,6 +18229,11 @@ msgstr ""
 msgid "The server has at least {total} folders: their list was too long to read whole, and the folders after them were left out"
 msgstr ""
 
+#. interface
+#: crates/ui-egui/src/ews_mail.rs
+msgid "The server has no online archive for this mailbox ({account})"
+msgstr ""
+
 #. why a mail server couldn't be used
 #: crates/net/src/sync.rs
 msgid "The server has {total} folders: one run reads the first {max}, and leaves out the other {left}, from \"{first}\" on"

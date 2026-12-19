@@ -21956,6 +21956,12 @@ msgstr "サーバーには {total} 個以上のフォルダーがあります。
 msgid "The server has at least {total} folders: their list was too long to read whole, and the folders after them were left out"
 msgstr "サーバーには {total} 個以上のフォルダーがあります。一覧が長すぎて全体を読み取れず、それ以降のフォルダーは除外されました"
 
+#. interface
+#: crates/ui-egui/src/ews_mail.rs
+#, fuzzy
+msgid "The server has no online archive for this mailbox ({account})"
+msgstr "サーバーにはこのメールボックスのオンライン アーカイブがありません ({account})"
+
 #. why a mail server couldn't be used
 #: crates/net/src/sync.rs
 #, fuzzy

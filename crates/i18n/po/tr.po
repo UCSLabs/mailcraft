@@ -21994,6 +21994,12 @@ msgstr "sunucuda en az {total} klasör var: bir işlemde ilk {max} klasör okunu
 msgid "The server has at least {total} folders: their list was too long to read whole, and the folders after them were left out"
 msgstr "sunucuda en az {total} klasör var: liste tek seferde okunamayacak kadar uzundu ve sonrasındaki klasörler atlandı"
 
+#. interface
+#: crates/ui-egui/src/ews_mail.rs
+#, fuzzy
+msgid "The server has no online archive for this mailbox ({account})"
+msgstr "Sunucuda bu posta kutusu için çevrimiçi arşiv yok ({account})"
+
 #. why a mail server couldn't be used
 #: crates/net/src/sync.rs
 #, fuzzy

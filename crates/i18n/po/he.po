@@ -21991,6 +21991,12 @@ msgstr "בשרת יש לפחות {total} תיקיות: הרצה אחת קורא�
 msgid "The server has at least {total} folders: their list was too long to read whole, and the folders after them were left out"
 msgstr "בשרת יש לפחות {total} תיקיות: הרשימה שלהן הייתה ארוכה מדי לקריאה מלאה, והתיקיות שאחריהן הושמטו"
 
+#. interface
+#: crates/ui-egui/src/ews_mail.rs
+#, fuzzy
+msgid "The server has no online archive for this mailbox ({account})"
+msgstr "לשרת אין ארכיון מקוון עבור תיבת דואר זו ({account})"
+
 #. why a mail server couldn't be used
 #: crates/net/src/sync.rs
 #, fuzzy

@@ -75,7 +75,7 @@ pub fn specs() -> Vec<CommandSpec> {
             .params(r#"{"account": number (the online archive, or the Exchange server account it belongs to)} — takes the account's online archive off the folder pane, and the server isn't asked about it again until account.archive.show; nothing of it was kept on this computer, and nothing on the server changes. Answers {"hidden": owner id}"#)
             .when(available),
         CommandSpec::new("account.archive.show", "Show Online Archive", "Folder Pane", show_archive)
-            .params(r#"{"account": number (an Exchange server account)} — shows the account's online archive again: takes effect at the next Send/Receive of the account (this starts none), which asks the server and adds it when there is one. For an archive the setup found kept in Exchange Online, the account's own server is asked once: one there is shown; none, and it is taken to be in Exchange Online again (said once more). Answers {"shown": owner id, "askingAgain": bool}"#)
+            .params(r#"{"account": number (an Exchange server account)} — shows the account's online archive again: takes effect at the next Send/Receive of the account (this starts none), which asks the server and adds it when there is one, or says that there is none. For an archive the setup found kept in Exchange Online, the account's own server is asked once: one there is shown; none, and it is taken to be in Exchange Online again (said once more). Answers {"shown": owner id, "askingAgain": bool}"#)
             .when(available),
     ]
 }
@@ -115,8 +115,15 @@ fn hide_archive(s: &mut Session, v: &Value) -> CmdResult {
 fn show_archive(s: &mut Session, v: &Value) -> CmdResult {
     let owner = archive_holder(s, v)?;
     let mut checking = false;
+    let held = s.mailbox.archive_of(owner).is_some();
     if let Some(server) = s.mailbox.account_mut(owner).ok().and_then(|a| a.ews.as_mut()) {
-        (server.archive_hidden, server.archive_absent, server.archive_recheck) = (false, 0, true);
+        // (What the server said of one that wasn't hidden stands until it answers: one more "none"
+        // settles it, and the way to ask stays. Not for one still shown: asking for it brings it no
+        // nearer to going, with the changes that wait in it.)
+        if server.archive_hidden || held {
+            (server.archive_hidden, server.archive_absent) = (false, 0);
+        }
+        server.archive_recheck = true;
         // An archive the setup found in Exchange Online: the account's own server is asked once
         // whether it has it after all (nothing goes to Microsoft), [`take_archive`] (#1834 review).
         if server.cloud_archive {
@@ -749,7 +756,14 @@ fn take_in(s: &mut Session, result: EwsMailResult) -> CmdResult {
         super::signature::follow_unedited(s, name);
     }
     // What the server said of an online archive (#1818).
+    let asked = s.mailbox.account(account).and_then(|a| a.ews.as_ref()).is_some_and(|e| e.archive_recheck);
     let archived = result.archive.is_some_and(|seen| take_archive(s, account, seen));
+    // The owner asked for it, and there is none: they are told. (One in Exchange Online is told of
+    // by the host, `cloud_archive_told`.)
+    let no_archive = asked
+        && result.archive == Some(ArchiveSeen::Absent)
+        && s.mailbox.archive_of(account).is_none()
+        && s.mailbox.account(account).and_then(|a| a.ews.as_ref()).is_some_and(|e| !e.cloud_archive);
     if archived || taken != Taken::default() || down.took_anything() || !result.pages.is_empty() || threaded || signed.is_some() {
         s.mailbox_changed();
     }
@@ -827,6 +841,7 @@ fn take_in(s: &mut Session, result: EwsMailResult) -> CmdResult {
         "authRefused": result.auth_refused,
         "untrusted": result.untrusted,
         "unreadableFolders": blocked,
+        "noArchive": no_archive,
         "readFailed": read_failed,
         "calendarTaken": calendar_taken,
         "stopped": result.stopped,

@@ -22064,6 +22064,12 @@ msgstr "Strežnik ima vsaj {total} map: en zagon prebere prvih {max} in izpusti 
 msgid "The server has at least {total} folders: their list was too long to read whole, and the folders after them were left out"
 msgstr "Strežnik ima vsaj {total} map: njihov seznam je bil predolg za branje v celoti, mape za njimi pa so bile izpuščene"
 
+#. interface
+#: crates/ui-egui/src/ews_mail.rs
+#, fuzzy
+msgid "The server has no online archive for this mailbox ({account})"
+msgstr "Strežnik nima spletnega arhiva za ta nabiralnik ({account})"
+
 #. why a mail server couldn't be used
 #: crates/net/src/sync.rs
 #, fuzzy

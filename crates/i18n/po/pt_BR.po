@@ -21990,6 +21990,12 @@ msgstr "O servidor tem pelo menos {total} pastas: uma execução lê as primeira
 msgid "The server has at least {total} folders: their list was too long to read whole, and the folders after them were left out"
 msgstr "O servidor tem pelo menos {total} pastas: a lista era longa demais para ler inteira, e as pastas depois delas ficaram de fora"
 
+#. interface
+#: crates/ui-egui/src/ews_mail.rs
+#, fuzzy
+msgid "The server has no online archive for this mailbox ({account})"
+msgstr "O servidor não tem um arquivo online para esta caixa de correio ({account})"
+
 #. why a mail server couldn't be used
 #: crates/net/src/sync.rs
 #, fuzzy

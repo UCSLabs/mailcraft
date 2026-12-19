@@ -21394,6 +21394,12 @@ msgstr "De server heeft minstens {total} mappen: één run leest de eerste {max}
 msgid "The server has at least {total} folders: their list was too long to read whole, and the folders after them were left out"
 msgstr "De server heeft minstens {total} mappen: hun lijst was te lang om volledig te lezen, en de mappen daarna zijn weggelaten"
 
+#. interface
+#: crates/ui-egui/src/ews_mail.rs
+#, fuzzy
+msgid "The server has no online archive for this mailbox ({account})"
+msgstr "De server heeft geen onlinearchief voor dit postvak ({account})"
+
 #. why a mail server couldn't be used
 #: crates/net/src/sync.rs
 #, fuzzy

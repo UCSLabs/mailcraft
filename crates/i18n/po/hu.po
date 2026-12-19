@@ -21957,6 +21957,12 @@ msgstr "A szerver legalább {total} mappa: egy fut az első {max}, és hagyja ki
 msgid "The server has at least {total} folders: their list was too long to read whole, and the folders after them were left out"
 msgstr "A szervernek legalább {total} mappái vannak: a listájuk túl hosszú volt ahhoz, hogy elolvassák az egészet, és a mappák, miután kimaradtak belőlük,"
 
+#. interface
+#: crates/ui-egui/src/ews_mail.rs
+#, fuzzy
+msgid "The server has no online archive for this mailbox ({account})"
+msgstr "A kiszolgálón nincs online archívum ehhez a postafiókhoz ({account})"
+
 #. why a mail server couldn't be used
 #: crates/net/src/sync.rs
 #, fuzzy
