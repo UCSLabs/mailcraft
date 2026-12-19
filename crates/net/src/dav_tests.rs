@@ -1485,6 +1485,28 @@ fn r6_the_generation_asked_under_comes_back_with_the_download() {
     assert_eq!(run(&ask, &Held::new(Some(PASSWORD)).lookup(), &x, NOW, &Limits::default()).generation, 3);
 }
 
+#[test]
+fn a_document_read_by_get_keeps_a_character_a_fold_splits_whole() {
+    // A writer that folds at 75 bytes can cut a character in two (RFC 5545 §3.1). A report that
+    // carries the document as it is isn't UTF-8, so it can't be read as XML: the document is asked
+    // for on its own.
+    const DOC: &[u8] = b"BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:a\r\nSUMMARY:Caf\xc3\xa9 with Zo\xc3\r\n \xab\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+    let x = Scripted::new(|request| match kind(request) {
+        "members" => multistatus(&format!("{}{}", base("/cal/work/", "200 OK"), member("/cal/work/a.ics", "\"1\"", None))),
+        "multiget" => {
+            let head = "<d:response><d:href>/cal/work/a.ics</d:href><d:propstat><d:prop><d:getetag>\"1\"</d:getetag><c:calendar-data>";
+            let tail = "</c:calendar-data></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response></d:multistatus>";
+            HttpResponse::new(207, [XML.as_bytes(), head.as_bytes(), DOC, tail.as_bytes()].concat())
+        }
+        "get" => HttpResponse::new(200, DOC.to_vec()),
+        _ => multistatus(""),
+    });
+    let out = run(&collection_ask(), &Held::new(Some(PASSWORD)).lookup(), &x, NOW, &Limits::default());
+    let raw = out.collections[0].changes.iter().find_map(|c| c.raw.clone()).unwrap_or_else(|| panic!("{out:?} {:?}", x.seen.borrow()));
+    assert!(raw.contains("SUMMARY:Caf\u{e9} with Zo\u{eb}") && !raw.contains('\u{fffd}'), "{raw}");
+    assert!(x.seen.borrow().iter().any(|(url, _)| url.ends_with("/cal/work/a.ics")), "{:?}", x.seen.borrow());
+}
+
 // ---- address books (D8) ---------------------------------------------------------------------
 
 fn card(uid: &str) -> String {
@@ -1763,4 +1785,93 @@ fn the_cards_read_back_are_held_to_the_runs_bytes() {
     assert_eq!(results, [DavWriteResult::Looked, DavWriteResult::Looked, DavWriteResult::NotSent]);
     assert!(out.written[1].card.is_some() && out.written[2].card.is_none());
     assert_eq!(out.problem, DavProblem::Limits);
+}
+
+/// A card read back that its writer folded in the middle of a character (RFC 6350 §3.2) has that
+/// character whole, as a card a read gets by `GET` has: the next change is made on it.
+#[test]
+fn a_card_read_back_keeps_a_character_a_fold_splits_whole() {
+    const CARD: &[u8] = b"BEGIN:VCARD\r\nVERSION:3.0\r\nUID:n\r\nFN:Caf\xc3\xa9 with Zo\xc3\r\n \xab\r\nN:Zo\xc3\xab;;;;\r\nEND:VCARD\r\n";
+    let home = "https://dav.example.org/card/ada/people/";
+    for (kind, put, result) in [
+        (DavWriteKind::Look, 204, DavWriteResult::Looked),
+        (DavWriteKind::Change, 204, DavWriteResult::Written),
+        (DavWriteKind::Change, 412, DavWriteResult::Conflict),
+    ] {
+        let x = Scripted::new(move |request| match request.method().as_str() {
+            "PUT" => HttpResponse::new(put, Vec::new()),
+            _ => HttpResponse::new(200, CARD.to_vec()).with_field("etag", "\"2\""),
+        });
+        let raw = if kind == DavWriteKind::Change { card("n") } else { String::new() };
+        let one = DavWrite { contact: 3, kind, href: format!("{home}n.vcf"), collection: home.into(), etag: "\"1\"".into(), raw };
+        let ask = DavAsk { homes: vec!["https://dav.example.org/card/ada/".into()], writes: vec![one], ..ask_contacts(false, Vec::new()) };
+        let out = run(&ask, &Held::new(Some(PASSWORD)).lookup(), &x, NOW, &Limits::default());
+        assert_eq!(out.written[0].result, result, "{kind:?} {put}");
+        let back = out.written[0].card.as_ref().and_then(|c| c.raw.clone()).unwrap_or_else(|| panic!("{kind:?} {put} {out:?}"));
+        assert!(back.contains("FN:Caf\u{e9} with Zo\u{eb}") && !back.contains('\u{fffd}'), "{kind:?} {put} {back}");
+    }
+}
+
+/// The texts a contacts server's card `bytes` are kept as: read in an address book (by `GET`: a
+/// report can't carry bytes that aren't UTF-8), and read back after a look.
+fn kept_card(bytes: &'static [u8]) -> [String; 2] {
+    let book = format!("{ORIGIN}/card/ada/people/");
+    let x = Scripted::new(move |request| match kind(request) {
+        "members" => multistatus(&format!("{}{}", base("/card/ada/people/", "200 OK"), member("/card/ada/people/n.vcf", "\"1\"", None))),
+        "get" => HttpResponse::new(200, bytes.to_vec()).with_field("etag", "\"1\""),
+        _ => multistatus(""),
+    });
+    let homes = vec![format!("{ORIGIN}/card/ada/")];
+    let collection = DavAskCollection { href: book.clone(), ..Default::default() };
+    let ask = DavAsk { homes: homes.clone(), ..ask_contacts(false, vec![collection]) };
+    let out = run(&ask, &Held::new(Some(PASSWORD)).lookup(), &x, NOW, &Limits::default());
+    let read = out.collections.first().and_then(|c| c.changes.iter().find_map(|c| c.raw.clone()));
+    let look =
+        DavWrite { contact: 3, kind: DavWriteKind::Look, href: format!("{book}n.vcf"), collection: book, etag: "\"1\"".into(), raw: String::new() };
+    let ask = DavAsk { homes, writes: vec![look], ..ask_contacts(false, Vec::new()) };
+    let back = run(&ask, &Held::new(Some(PASSWORD)).lookup(), &x, NOW, &Limits::default());
+    let back = back.written.first().and_then(|w| w.card.as_ref()).and_then(|c| c.raw.clone());
+    match (read, back) {
+        (Some(read), Some(back)) => [read, back],
+        other => panic!("{other:?} {out:?} {:?}", x.seen.borrow()),
+    }
+}
+
+/// vCard 2.1 keeps a fold's white space in the value, so no character is cut there: a card in it
+/// is kept as its bytes came, by `GET` and read back alike. Two versions of it that put a
+/// character's bytes on either side of a fold say different things, and are kept so: a deletion
+/// whose answer was lost isn't sent again because one reads as the other (`nobody_else`).
+#[test]
+fn a_vcard_2_1_card_is_kept_as_its_bytes_came() {
+    const CUT: &[u8] = b"BEGIN:VCARD\r\nVERSION:2.1\r\nUID:n\r\nFN:Zo\xc3\r\n \xab Ng\r\nEND:VCARD\r\n";
+    const WHOLE: &[u8] = b"BEGIN:VCARD\r\nVERSION:2.1\r\nUID:n\r\nFN:Zo\xc3\xab\r\n  Ng\r\nEND:VCARD\r\n";
+    let (cut, whole) = (kept_card(CUT), kept_card(WHOLE));
+    for (kept, bytes) in [(&cut, CUT), (&whole, WHOLE)] {
+        let came = String::from_utf8_lossy(bytes).into_owned();
+        assert_eq!(*kept, [came.clone(), came]);
+    }
+    // (What the engine compares: the lines.)
+    let lines = |raw: &str| raw.lines().map(str::to_string).collect::<Vec<_>>();
+    for (one, other) in [(&cut[0], &whole[1]), (&cut[1], &whole[0])] {
+        assert_ne!(lines(one), lines(other));
+    }
+    // The same card in vCard 3.0, where the fold's space goes: the character is read whole.
+    const V3: &[u8] = b"BEGIN:VCARD\r\nVERSION:3.0\r\nUID:n\r\nFN:Zo\xc3\r\n \xab Ng\r\nEND:VCARD\r\n";
+    for kept in kept_card(V3) {
+        assert!(kept.contains("FN:Zo\u{eb}\r\n  Ng") && !kept.contains('\u{fffd}'), "{kept}");
+    }
+}
+
+/// What the vCard reader doesn't read as UTF-8 across a fold (a value in a set of its own, or a
+/// guessed one on a line that isn't UTF-8 anyway) is kept as its bytes came, by `GET` and read back
+/// alike: what isn't UTF-8 stays U+FFFD, and so the card isn't changed here (`edit_card`).
+#[test]
+fn a_value_the_vcard_reader_reads_in_another_set_keeps_what_is_not_utf8() {
+    for bytes in [
+        &b"BEGIN:VCARD\r\nVERSION:3.0\r\nUID:n\r\nFN:Ng\r\nNOTE;CHARSET=windows-1252:Zo\xc3\r\n \xab\r\nEND:VCARD\r\n"[..],
+        b"BEGIN:VCARD\r\nVERSION:4.0\r\nUID:n\r\nFN:Ng\r\nNOTE:Zo\xeb caf\xc3\r\n \xa9\r\nEND:VCARD\r\n",
+    ] {
+        let came = String::from_utf8_lossy(bytes).into_owned();
+        assert_eq!(kept_card(bytes), [came.clone(), came]);
+    }
 }

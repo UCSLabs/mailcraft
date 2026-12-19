@@ -86,24 +86,26 @@ fn a_result_for_another_zimbra_server_is_refused() {
     // (The piece names its login too: one that doesn't is refused as another account's before its
     // server is ever read.)
     let result = |url: &str| json!({"result": {"account": id, "email": "ada@example.org", "url": url, "username": "ada"}});
+    let name = s.mailbox.account(id).unwrap().name.clone();
+    let another = format!("this Send/Receive was for the server {name} named before");
     // Another host's result is refused even though it names this account and its login.
-    assert!(said(s.run("sync.applyZimbra", &result("https://other.example.org"))).contains("server"));
+    assert_eq!(said(s.run("sync.applyZimbra", &result("https://other.example.org"))), another);
     // A trailing slash or other case still names the account's server: whatever else it is refused
     // for, it is not refused for naming another.
     for url in [URL, "https://zimbra.example.org/", "HTTPS://ZIMBRA.EXAMPLE.ORG"] {
         if let Err(e) = s.run("sync.applyZimbra", &result(url)) {
-            assert!(!e.to_string().contains("server"), "{url}: {e}");
+            assert_ne!(e.to_string(), another, "{url}: {e}");
         }
     }
     // (A path is the server's own: another one is another service at that host.)
-    assert!(said(s.run("sync.applyZimbra", &result("https://zimbra.example.org/other"))).contains("server"));
+    assert_eq!(said(s.run("sync.applyZimbra", &result("https://zimbra.example.org/other"))), another);
     // A result that names no server is refused, and said to name none (#2428).
     for url in ["", "  "] {
-        assert!(said(s.run("sync.applyZimbra", &result(url))).contains("names no Zimbra server"), "{url:?}");
+        assert_eq!(said(s.run("sync.applyZimbra", &result(url))), "the result names no Zimbra server", "{url:?}");
     }
-    assert!(
-        said(s.run("sync.applyZimbra", &json!({"result": {"account": id, "email": "ada@example.org", "username": "ada"}})))
-            .contains("names no Zimbra server")
+    assert_eq!(
+        said(s.run("sync.applyZimbra", &json!({"result": {"account": id, "email": "ada@example.org", "username": "ada"}}))),
+        "the result names no Zimbra server"
     );
 }
 
