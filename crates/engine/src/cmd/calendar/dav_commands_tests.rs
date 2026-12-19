@@ -238,6 +238,11 @@ fn cases(id: &str, w: &World, which: &str) -> Vec<(Value, Then)> {
         // ---- what is read ----
         "calendar.get" => vec![(json!({"id": meeting}), did(|_, said| said["title"] == "Design review"))],
         "calendar.list" => vec![(json!({"from": "2026-10-15", "to": "2026-10-15", "calendars": [calendar]}), lists("events"))],
+        "calendar.listRows" => vec![(json!({}), lists("rows"))],
+        "calendar.listSort" => {
+            vec![(json!({"by": "subject", "descending": true}), did(|_, said| said["by"] == "subject" && said["descending"] == true))]
+        }
+        "calendar.listArrange" => vec![(json!({"by": "categories"}), did(|_, said| said["by"] == "categories"))],
         "calendar.search" => vec![(json!({"query": "review"}), lists("events"))],
         "calendar.proposals" => vec![(json!({"id": meeting}), did(|_, said| said["organizes"] == false && said["proposals"] == json!([])))],
         "calendar.tracking" => {

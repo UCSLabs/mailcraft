@@ -1,0 +1,1 @@
+| 2026-11-30 | #845: Delete in a grid on a series chosen in the List asks, and offers only the entire series (no occurrence is selected to name); the List of a server calendar shows what has been fetched from it |

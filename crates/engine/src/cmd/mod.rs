@@ -24,6 +24,11 @@ mod auto_replies_ews_tests;
 mod auto_replies_tests;
 pub mod calendar;
 pub mod calendar_extra;
+pub mod calendar_list;
+#[cfg(test)]
+mod calendar_list_perf_tests;
+#[cfg(test)]
+mod calendar_list_tests;
 pub mod calendar_opened;
 pub mod calendar_settings;
 pub mod calendar_subscribed;
@@ -323,6 +328,7 @@ pub fn registry() -> Registry {
     v.extend(view::specs());
     v.extend(calendar::specs());
     v.extend(calendar_extra::specs());
+    v.extend(calendar_list::specs());
     v.extend(calendar_opened::specs());
     v.extend(calendar_subscribed::specs());
     v.extend(calendar_settings::specs());
