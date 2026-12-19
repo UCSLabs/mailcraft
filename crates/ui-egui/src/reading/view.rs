@@ -16,7 +16,7 @@
 //! A message can be on screen in more than one place (the reading pane, a window of its own),
 //! each as wide as it likes: every [`Place`] has its own layout, and they share the parsed body.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 
 use egui::{Color32, Rect, Sense, Stroke, Ui, pos2, vec2};
@@ -455,6 +455,38 @@ pub fn doc_shown(ctx: &egui::Context, message: &Arc<Message>, place: Place, can_
     }
 }
 
+/// Where the words of a search are in each text of a layout, by its place in `laid.items`, in
+/// characters ([`crate::search_marks::Found::in_texts`]).
+type FoundMarks = HashMap<usize, Vec<std::ops::Range<usize>>>;
+
+/// Where the words `found` names are in each text of `laid`, the layout of `message` made for
+/// `key`: found in its texts read in order, joined as they are copied, so a phrase a paragraph's
+/// end splits is found too. Worked out again only when another message, layout or search is in
+/// view, or the layout grows.
+fn found_in_texts(ctx: &egui::Context, message: &Arc<Message>, key: Option<Key>, laid: &Laid, found: &crate::search_marks::Found) -> Arc<FoundMarks> {
+    // (The message by its address as well as its id: an edited message is a new one.)
+    type Kept = ((usize, u64, Option<Key>, usize), crate::search_marks::Found, Arc<FoundMarks>);
+    let key = (Arc::as_ptr(message) as usize, message.id, key, laid.items.len());
+    let slot = egui::Id::unique("reading_found_in_texts");
+    if let Some((kept, kept_found, marks)) = ctx.data(|d| d.get_temp::<Kept>(slot))
+        && kept == key
+        && kept_found == *found
+    {
+        return marks;
+    }
+    let texts = laid.segs.iter().filter_map(|&i| match laid.items.get(i as usize).map(|item| &item.kind) {
+        Some(ItemKind::Text(text)) => {
+            let mut between = String::new();
+            text.join.write(&mut between);
+            Some((i as usize, between, text.job.text.as_str()))
+        }
+        _ => None,
+    });
+    let marks = Arc::new(found.in_texts(texts));
+    ctx.data_mut(|d| d.insert_temp::<Kept>(slot, (key, found.clone(), marks.clone())));
+    marks
+}
+
 /// Paint the body of `message` in the width there is. Links open in the browser and its text can
 /// be selected and copied ([`select`]); nothing else in a message is interactive and nothing in
 /// it runs. Pictures from the web are shown when `access` says the owner asked for them, as far
@@ -476,7 +508,7 @@ pub fn show(app: &mut MailApp, ui: &mut Ui, message: &Arc<Message>, place: Place
     // The width the body is laid out at, to the pixel, tests the message's `@media`: it is the
     // room this `ui` has (the body's margins are already outside it), in the steps above.
     let env = Env::for_pane(width, t.dark);
-    let can_download = super::remote::available(app);
+    let can_download = super::remote::available(app, message);
     let Some(made) = store.entry(message, place, images::frame(&ctx), can_download, env).map(|entry| entry.fit(message, can_download, env)) else {
         return;
     };
@@ -572,10 +604,13 @@ pub fn show(app: &mut MailApp, ui: &mut Ui, message: &Arc<Message>, place: Place
         (entry.key, entry.laid) = (Some(key), next);
     }
     drop(pictures);
+    // The words of the search in view, tinted in the message being read from its list (#2086).
+    let found = (place == Place::Pane).then(|| crate::search_marks::Found::in_view(app, &ctx, mailcraft_model::words::BODY)).flatten();
     let mut state = app.text_selection.state(place);
     // A copy that waited for the layout to be whole is due now.
     let due = state.as_deref_mut().and_then(|state| state.bind(&entry.doc, entry.laid.done));
-    let (origin, asked) = paint(ui, &entry.laid, &t, access, state, &flagged);
+    let found = found.map(|found| found_in_texts(&ctx, &entry.message, entry.key, &entry.laid, &found));
+    let (origin, asked) = paint(ui, &entry.laid, &t, access, state, &flagged, found.as_deref());
     #[cfg(test)]
     {
         entry.origin = origin;
@@ -593,9 +628,10 @@ pub fn show(app: &mut MailApp, ui: &mut Ui, message: &Arc<Message>, place: Place
     }
 }
 
-/// Ctrl (⌘ on a Mac) with the wheel over the message being read zooms its text a step at a time
-/// (`view.zoom`): a wheel that turns smoothly makes a step of every tenth it turns.
-fn wheel_zoom(app: &mut MailApp, ui: &Ui) {
+/// Ctrl (⌘ on a Mac) with the wheel over the message being read, or the one being written
+/// (#2484), zooms its text a step at a time (`view.zoom`): a wheel that turns smoothly makes a
+/// step of every tenth it turns.
+pub(crate) fn wheel_zoom(app: &mut MailApp, ui: &Ui) {
     let delta = ui.input(|i| i.zoom_delta());
     if delta == 1.0 || !delta.is_finite() || delta <= 0.0 || !ui.rect_contains_pointer(ui.clip_rect()) {
         return;
@@ -703,7 +739,8 @@ struct Hover {
 /// its links, and through its text when it selects (`state` is the selection of the place the
 /// layout is shown in). Where its top left is, and what its menu was asked to do.
 /// `flagged` are the addresses of the links that go somewhere other than their text says: each
-/// wears a frame, and its tip says so.
+/// wears a frame, and its tip says so. `found` has [`Tokens::find_highlight`] behind the
+/// characters it names in each text: the words of the search in view (#2086).
 pub fn paint(
     ui: &mut Ui,
     laid: &Laid,
@@ -711,6 +748,7 @@ pub fn paint(
     access: Access,
     mut state: Option<&mut select::PlaceState>,
     flagged: &[String],
+    found: Option<&FoundMarks>,
 ) -> (egui::Pos2, Option<Action>) {
     let (area, _) = ui.allocate_exact_size(vec2(laid.size.x.max(1.0), laid.size.y.max(1.0)), Sense::hover());
     let origin = area.min.to_vec2();
@@ -737,7 +775,7 @@ pub fn paint(
     let mut pictures = None;
     // What is left of the copies of pictures behind boxes this frame may paint.
     let mut copies_left = super::backdrop::MAX_FRAME_TILES;
-    for item in &laid.items {
+    for (index, item) in laid.items.iter().enumerate() {
         let rect = item.rect.translate(origin);
         if !clip.intersects(rect) {
             continue;
@@ -782,6 +820,10 @@ pub fn paint(
                     for (dx, dy) in [(-1.0, 0.0), (1.0, 0.0), (0.0, -1.0), (0.0, 1.0), (-0.7, -0.7), (0.7, -0.7), (-0.7, 0.7), (0.7, 0.7)] {
                         painter.galley_with_override_text_color(at + vec2(dx, dy), Arc::clone(&galley), halo);
                     }
+                }
+                // After the halo: its eight copies would each carry the tint and darken it.
+                if let Some(ranges) = found.and_then(|found| found.get(&index)) {
+                    crate::search_marks::tint_galley(&mut galley, ranges, t.find_highlight);
                 }
                 painter.galley(at, Arc::clone(&galley), t.text);
                 paint_link_underlines(&painter, at, &galley, &text.links);
@@ -921,7 +963,7 @@ fn clipped(text: &str, max: usize) -> std::borrow::Cow<'_, str> {
 /// (`https://bank.example@evil.example/` goes to evil.example); then the address, with its host
 /// written the same way. Anything else (`mailto:`, `tel:`, an address that doesn't read) is the
 /// address as it is. Each line at most [`TIP_ADDRESS`] characters.
-pub(super) fn link_tip(href: &str) -> String {
+pub(crate) fn link_tip(href: &str) -> String {
     let as_is = || clipped(href, TIP_ADDRESS).into_owned();
     let Some(link) = mailcraft_link::WebLink::parse(href.trim()) else { return as_is() };
     let goes = crate::i18n::fmt(tl!("Goes to {host}"), &[("host", clipped(link.host(), TIP_ADDRESS).as_ref())]);

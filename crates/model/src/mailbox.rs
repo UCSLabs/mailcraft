@@ -660,6 +660,11 @@ pub struct Account {
     /// every other account, and in a file from before there were any.
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::sync::lenient")]
     pub jmap: Option<JmapServer>,
+    /// For a [`AccountKind::Jmap`] account: its server stores every message encrypted to the owner
+    /// and lists little of one, as it said at the last Send/Receive (#1520). Off until a server says
+    /// so, and in a file from before there was one.
+    #[serde(skip_serializing_if = "is_false", deserialize_with = "crate::sync::lenient_or_default")]
+    pub encrypted_bodies: bool,
     /// For an [`AccountKind::Exchange`] account: where its Exchange Web Services are, the user
     /// name it signs in with and the certificate it trusts ([`EwsServer`]). Plain settings: the
     /// password is never kept here. `None` for every other account, and in a file from before
@@ -1714,6 +1719,12 @@ pub struct Mailbox {
     /// owner's again. Bounded ([`Mailbox::set_aside_refused_copy`]).
     #[serde(skip_serializing_if = "Vec::is_empty", deserialize_with = "crate::sync::lenient_or_default")]
     pub refused_copies: Vec<(Id, String, String)>,
+    /// The drafts an Exchange server kept of messages that went, which the run could not take away
+    /// (#2634), by account, Internet Message-ID and server id (or `marker:` id): listed in Drafts,
+    /// they are not drafts of the owner's, even after their delete was refused. The last
+    /// [`MAX_REFUSED_COPIES`] ([`Mailbox::note_sent_draft_left`]).
+    #[serde(skip_serializing_if = "Vec::is_empty", deserialize_with = "crate::sync::lenient_list")]
+    pub sent_drafts_left: Vec<(Id, String, String)>,
     /// The renames of each Microsoft account's list of categories that its server hasn't the new
     /// name of yet (#661): the old name, as the server has it, by [`category_key`] of the new one.
     /// When the server won't make the new name, its old one is kept there; any other deletion
@@ -1841,6 +1852,7 @@ impl Default for Mailbox {
             moved_across: BTreeMap::new(),
             gone_with_folders: BTreeMap::new(),
             refused_copies: Vec::new(),
+            sent_drafts_left: Vec::new(),
             own_lists_began: 0,
             zone: String::new(),
             redecoded: false,
@@ -1926,24 +1938,26 @@ pub fn held_for_moving_in(held: &str) -> bool {
 /// the message (or the copy) is not one being sent from where it was any more (AU3-26): filed in
 /// Sent Items, moved away by the owner, or a copy made of it. Nor is it a draft just sent that its
 /// server is still to file in Sent Items (#1160): the owner has put it somewhere, and that move
-/// goes up as any other.
-/// Moved on by its owner, once the move is made: a move its server refused is asked again, also
-/// when it comes back to that folder before the next run (#1928 review). A move that fails keeps it.
-fn moved_on(m: &mut Message) {
-    if let Some(server) = m.server.as_mut() {
-        server.refused_move = None;
-    }
-}
-
+/// goes up as any other. Nor is what Send decided of its Digital signature its own any more
+/// ([`Message::unsigned_at_send`], #2168): put back in an Outbox, it follows the account's setting.
 fn hold_if_put_in_outbox(m: &mut Message, into_outbox: bool) {
     m.sending = false;
     m.sent_here = false;
+    m.unsigned_at_send = false;
     if into_outbox {
         if m.held.is_empty() {
             m.held = if m.draft { DRAFT_MOVED_INTO_OUTBOX } else { MOVED_INTO_OUTBOX }.to_string();
         }
     } else if held_for_moving_in(&m.held) {
         m.held.clear();
+    }
+}
+
+/// Moved on by its owner, once the move is made: a move its server refused is asked again, also
+/// when it comes back to that folder before the next run (#1928 review). A move that fails keeps it.
+fn moved_on(m: &mut Message) {
+    if let Some(server) = m.server.as_mut() {
+        server.refused_move = None;
     }
 }
 
@@ -2120,6 +2134,7 @@ impl Mailbox {
         // Nor will any sent copy of theirs be listed to be deleted (#2211 review).
         self.sent_copies_unwanted.retain(|(account, _, _)| !going.contains(account));
         self.refused_copies.retain(|(account, ..)| !going.contains(account));
+        self.sent_drafts_left.retain(|(account, ..)| !going.contains(account));
         // Its to-dos stay, and use the shared list from now on: what they carry comes across.
         let carried: Vec<Category> = self
             .tasks
@@ -3953,6 +3968,25 @@ impl Mailbox {
         before - self.gone_with_folders.len()
     }
 
+    /// Records the draft a send of `account` left on the server ([`Mailbox::sent_drafts_left`]).
+    pub fn note_sent_draft_left(&mut self, account: Id, message_id: &str, left: &str) {
+        let entry = (account, message_id.to_owned(), left.to_owned());
+        if left.is_empty() || self.sent_drafts_left.contains(&entry) {
+            return;
+        }
+        let over = self.sent_drafts_left.len().saturating_add(1).saturating_sub(MAX_REFUSED_COPIES);
+        self.sent_drafts_left.drain(..over);
+        self.sent_drafts_left.push(entry);
+    }
+
+    /// Whether the server's item `id` with the Message-ID `message_id` (either may be empty, and
+    /// then says nothing) is the draft of a message of `account` that went.
+    pub fn sent_draft_left(&self, account: Id, message_id: &str, id: &str) -> bool {
+        self.sent_drafts_left
+            .iter()
+            .any(|(a, m, left)| *a == account && ((!message_id.is_empty() && m == message_id) || (!id.is_empty() && left == id)))
+    }
+
     /// Whether the server's copy of `account`'s message `message_id`, listed in Sent Items, is of
     /// one deleted here for good before it was ([`Mailbox::sent_copies_unwanted`]): once. At `now`
     /// (when known), those waited for long enough are let go of first: their copies come down. One
@@ -4076,6 +4110,10 @@ impl Mailbox {
     /// mail that was here before (or before a list changed) stays where it is.
     pub fn sort_junk(&mut self, id: Id) -> bool {
         let Some(m) = self.message(id) else { return false };
+        // (Nor one whose server stores it encrypted and didn't list who it is from, #1520.)
+        if m.parts_sealed && m.sealed_listing.from == crate::Listed::Nothing {
+            return false;
+        }
         let Some(lists) = self.junk_lists(m.account) else { return false };
         let Some(kind) = self.folder(m.folder).map(|f| f.kind) else { return false };
         let to = match (kind, lists.verdict(&m.from.email)) {
@@ -4876,7 +4914,8 @@ impl Mailbox {
         // takes no room from one that can be sent.)
         use crate::contact_sync::ContactChangeKind;
         let before = self.contact_changes.len();
-        // (A new contact gone here may wait only once sent: it is the record that it isn't wanted.)
+        // (A new contact that isn't in its folder may wait only once sent: it is the record that it
+        // isn't wanted there. One that is in another folder, only where its address there is known.)
         let owner: HashMap<Id, Id> = self.contact_folders.iter().map(|f| (f.id, f.account)).collect();
         let contacts = &self.contacts;
         // (A new or changed contact that is here is in the note's folder; a deleted one isn't.)
@@ -4884,8 +4923,10 @@ impl Mailbox {
             let contact = contacts.get(&c.contact);
             let here = contact.is_some_and(|x| x.folder == c.folder);
             let whole = match c.kind {
-                ContactChangeKind::Create => c.remote.is_empty() && contact.map_or(c.sent && c.contact != 0, |_| here),
-                ContactChangeKind::Change => here && !c.remote.is_empty() && c.base.is_some() && !c.fields.is_empty(),
+                ContactChangeKind::Create => {
+                    c.remote.is_empty() && (here || (c.sent && c.contact != 0 && (contact.is_none() || !c.place.is_empty())))
+                }
+                ContactChangeKind::Change => here && !c.remote.is_empty() && c.base.is_some() && (!c.fields.is_empty() || c.unsure.is_some()),
                 ContactChangeKind::Delete => !here && !c.remote.is_empty() && c.base.is_some(),
             };
             whole && accounts.contains(&c.account) && owner.get(&c.folder) == Some(&c.account)
@@ -6202,9 +6243,12 @@ impl Mailbox {
     /// none, #2280 review): the calendars and their events are kept whole as the mailbox's own,
     /// the owner's changes in them included, and nothing of them waits to go to any server.
     pub fn keep_dav_as_own(&mut self, account: Id, collections: &[String]) {
+        let collections: HashSet<&str> = collections.iter().map(String::as_str).collect();
         let kept: HashSet<Id> =
-            self.calendars.iter().filter(|c| c.origin.account == account && collections.contains(&c.origin.id)).map(|c| c.id).collect();
-        // Their events' categories were looked up on the account's list; as the mailbox's own they
+            self.calendars.iter().filter(|c| c.origin.account == account && collections.contains(c.origin.id.as_str())).map(|c| c.id).collect();
+        let books: HashSet<Id> =
+            self.contact_folders.iter().filter(|f| f.account == account && collections.contains(f.remote.as_str())).map(|f| f.id).collect();
+        // Their events' (and contacts') categories were looked up on the account's list; as the mailbox's own they
         // use the shared one, so a category only the account's list has comes along with its
         // colour. The shared list wins a name it has, and stays within its cap.
         let wanted: Vec<Category> = {
@@ -6214,6 +6258,7 @@ impl Mailbox {
                 .values()
                 .filter(|e| kept.contains(&e.calendar))
                 .flat_map(|e| e.categories.iter())
+                .chain(self.contacts.values().filter(|c| books.contains(&c.folder)).flat_map(|c| c.categories.iter()))
                 .filter_map(|name| theirs.iter().find(|c| same_category(&c.name, name.trim())))
                 .filter(|c| seen.insert(category_key(&c.name)))
                 .cloned()
@@ -6237,9 +6282,18 @@ impl Mailbox {
             events.insert(e.id);
             Arc::make_mut(e).origin = crate::Origin::default();
         }
-        // (A deletion names the event by its address alone: the event is gone.)
-        let at = |remote: &str| collections.iter().any(|href| !href.is_empty() && remote.starts_with(href.as_str()));
-        self.event_changes.retain(|c| !(c.account == account && (events.contains(&c.event) || at(&c.remote))));
+        // Its address books' contacts likewise, on this computer.
+        for c in self.contacts.values_mut().filter(|c| books.contains(&c.folder)) {
+            let c = Arc::make_mut(c);
+            (c.folder, c.origin, c.moved_from) = (0, crate::Origin::default(), 0);
+        }
+        self.contact_changes.retain(|c| !books.contains(&c.folder));
+        self.contact_folders.retain(|f| !books.contains(&f.id));
+        // (A deletion names the event by its address alone: the event is gone. With no calendar server
+        // left, nothing the account has waiting is at an address.)
+        let gone = self.account(account).is_none_or(|a| a.dav.is_none());
+        let at = |id: &str| gone && crate::remote::at_address(id);
+        self.event_changes.retain(|c| !(c.account == account && (events.contains(&c.event) || at(&c.remote) || at(&c.series))));
     }
 
     /// Make a mailbox read from a file consistent, whatever the file held: ids are unique and
@@ -6269,6 +6323,11 @@ impl Mailbox {
         if self.sent_copies_unwanted.len() != unwanted {
             fixed.push("sent copies waiting to be deleted cut".to_string());
         }
+        let over = self.sent_drafts_left.len().saturating_sub(MAX_REFUSED_COPIES);
+        if over > 0 {
+            self.sent_drafts_left.drain(..over);
+            fixed.push("drafts of messages sent, kept hidden, cut".to_string());
+        }
         if self.migrate_junk_lists() {
             fixed.push("Safe and Blocked Senders moved to each account".to_string());
         }
@@ -6280,6 +6339,15 @@ impl Mailbox {
         }
         if ports {
             fixed.push("a redirect port of a Microsoft or Google sign-in dropped".to_string());
+        }
+        // What a JMAP server says of itself is nothing of another kind's, whose pictures would be asked of a server
+        // it hasn't got (#1524). (Of a kind a newer program knows, nothing is said.)
+        let mut said = false;
+        for a in self.accounts.iter_mut().filter(|a| !matches!(a.kind, AccountKind::Jmap | AccountKind::Unknown)) {
+            said |= std::mem::take(&mut a.encrypted_bodies);
+        }
+        if said {
+            fixed.push("an account that is no JMAP account was marked as one whose server stores mail encrypted".to_string());
         }
         // A mailbox file can say anything of the messages that failed to download (#1581).
         for folder in &mut self.folders {
@@ -6502,7 +6570,14 @@ impl Mailbox {
             // were the account's kind changed after its file was confirmed, #2280. What its server
             // gave is kept as the mailbox's own, below.)
             if a.dav.is_some() && !a.may_have_dav() {
-                let collections: Vec<String> = a.dav.take().into_iter().flat_map(|d| d.collections).map(|c| c.href).collect();
+                let mut collections: Vec<String> = a.dav.take().into_iter().flat_map(|d| d.collections).map(|c| c.href).collect();
+                // (And a calendar of its server that the settings don't list: an undo can leave one.)
+                let unlisted =
+                    self.calendars.iter().filter(|c| c.origin.account == a.id && !c.is_subscribed() && crate::remote::at_address(&c.origin.id));
+                collections.extend(unlisted.map(|c| c.origin.id.clone()));
+                // (And its address books likewise; Microsoft's own contacts folders are at no address.)
+                let books = self.contact_folders.iter().filter(|f| f.account == a.id && crate::remote::at_address(&f.remote));
+                collections.extend(books.map(|f| f.remote.clone()));
                 dropped.push((a.id, collections));
                 fixed.push("calendar and contacts servers of an account that can't have any dropped".into());
             }

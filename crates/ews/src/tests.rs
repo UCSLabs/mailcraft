@@ -451,7 +451,7 @@ fn a_busy_server_inside_an_internal_server_error_is_busy() {
     // Without the inner error it is the server's own error, and not a reason to wait.
     let body =
         reply_with("ErrorInternalServerError", "<m:MessageXml><t:Value xmlns:t=\"x\" Name=\"BackOffMilliseconds\">4000</t:Value></m:MessageXml>");
-    assert_eq!(parse_folder_error(&body), Error::Server(ResponseCode::InternalServerError));
+    assert_eq!(parse_folder_error(&body), Error::Server(ResponseCode::InternalServerError { transient: false }));
     // The same in a fault.
     let fault = "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\"><s:Body><s:Fault><faultcode>s:Server</faultcode><detail>\
         <e:ResponseCode xmlns:e=\"http://schemas.microsoft.com/exchange/services/2006/errors\">ErrorInternalServerError</e:ResponseCode>\

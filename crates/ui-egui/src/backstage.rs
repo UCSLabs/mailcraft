@@ -1320,7 +1320,7 @@ fn options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     section(ui, tl!("Calendar"), t);
     row(ui, tl!("Week starts on"), |ui| {
         egui::ComboBox::from_id_salt("opt_week").selected_text(tl!(prefs.week_start.name())).show_ui(ui, |ui| {
-            for d in [Weekday::Sun, Weekday::Mon, Weekday::Sat] {
+            for d in Weekday::ALL {
                 if ui.selectable_label(d == prefs.week_start, tl!(d.name())).clicked() {
                     set(app, json!({"weekStart": d.name()}));
                 }
