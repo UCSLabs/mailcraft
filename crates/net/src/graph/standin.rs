@@ -512,6 +512,9 @@ pub struct State {
     pub others: Vec<OtherMailbox>,
     /// The people whose calendars were shared with the owner (#70), at `/users/{address}/calendar…`.
     pub people: Vec<Person>,
+    /// The token may not read groups (#2353: no `Group.Read.All`): everything at `/groups` is
+    /// 403 `ErrorAccessDenied`.
+    pub groups_refused: bool,
     /// Calendars of the owner's list that somebody else shares, with the owner the list names for
     /// each (its id, the address, the name): an invitation accepted in Outlook ([`State::add_shared_by`]).
     /// Any other calendar that is shared names `else@example.org`.
@@ -2160,6 +2163,11 @@ impl State {
             (_, ["v1.0", "users", user, rest @ ..]) => {
                 let user = user.to_string();
                 self.of_user(asked, method, &user, rest)
+            }
+            (_, ["v1.0", "groups", rest @ ..]) => {
+                let rest: Vec<String> = rest.iter().map(|piece| piece.to_string()).collect();
+                let rest: Vec<&str> = rest.iter().map(String::as_str).collect();
+                self.of_groups(asked, method, &rest)
             }
             (_, [first, ..]) => Err(refuse(400, "BadRequest", format!("Resource not found for the segment '{first}'."))),
             _ => Err(refuse(400, "BadRequest", "Resource not found.")),

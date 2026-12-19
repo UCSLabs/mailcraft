@@ -7,7 +7,7 @@
 //!
 //! Without `--write` the notes are printed as they would be, and nothing changes; `cargo xtask ci`
 //! checks the same join, so a fragment that would break the notes fails the pull request that adds it.
-//! `--write`, before tagging, puts each fragment's lines at the top of its section, newest first,
+//! `--write` puts each fragment's lines at the top of its section, newest first,
 //! and removes the fragments.
 
 use std::path::{Path, PathBuf};

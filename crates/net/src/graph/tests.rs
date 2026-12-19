@@ -807,7 +807,7 @@ fn hostile_calendar_answers_give_events_or_nothing() {
     assert_eq!((event.title.chars().count(), event.description.chars().count(), event.attendees.len()), (500, 100_000, MAX_PEOPLE));
     assert!(event.title.starts_with("Budget  review") && !event.title.contains('\r') && !event.location.contains('\u{0}'), "{:?}", event.location);
     // A name of one line is kept; an address that isn't one is not.
-    assert_eq!(event.organizer, Some(Address { name: "Bo  Bcc: eve@example.org".into(), email: String::new() }));
+    assert_eq!(event.organizer, Some(Address { name: "Bo Bcc: eve@example.org".into(), email: String::new() }));
 }
 
 #[test]
@@ -2221,7 +2221,7 @@ fn the_accounts_calendars_come_with_their_groups_and_colours() {
         [
             ("c-main", "Calendar", "My Calendars", None, false, true),
             // The colour as Graph gives it; by its name in our own shade when it gives none.
-            ("c-team", "Team  plans", "My Calendars", Some(Rgb(0x2E, 0x8B, 0x57)), false, false),
+            ("c-team", "Team plans", "My Calendars", Some(Rgb(0x2E, 0x8B, 0x57)), false, false),
             ("c-pink", "Pink", "My Calendars", Some(Rgb(0xD9, 0x6C, 0xA6)), false, false),
             // Read only; and only one calendar is the main one, whatever is said.
             ("c-holidays", "Holidays", "Other Calendars", None, true, false),

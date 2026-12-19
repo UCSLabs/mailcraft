@@ -571,6 +571,12 @@ pub struct CellText {
 }
 
 impl PastedTable {
+    /// What this table costs against [`MAX_CHARS`] when rich text keeps it: its grid and the
+    /// bytes of its cells.
+    pub fn size(&self) -> usize {
+        self.size
+    }
+
     pub fn new(columns: u16, mut rows: Vec<Vec<TableCell>>) -> Option<Self> {
         let width = usize::from(columns);
         let height = rows.len();
@@ -671,15 +677,42 @@ fn append_plain_run(out: &mut String, text: &str, style: &Style) {
         out.push_str(text);
     }
     if let Some(url) = &style.link {
-        let shown = text.trim();
-        let bare = url.split_once(':').map_or(url.as_str(), |(_, r)| r.trim_start_matches('/'));
-        // A telephone number says its link however it is spaced (`+44 (0)20…`).
-        let digits = |t: &str| t.replace("(0)", "").chars().filter(char::is_ascii_digit).collect::<String>();
-        let number = url.to_ascii_lowercase().starts_with("tel:") && digits(shown) == digits(bare);
-        if !number && !shown.eq_ignore_ascii_case(url) && !shown.eq_ignore_ascii_case(bare) {
-            out.push_str(&format!(" <{url}>"));
-        }
+        append_plain_link(out, text, url);
     }
+}
+
+/// ` <url>` after `shown` (a link's text, or a picture's description), unless it already says it.
+fn append_plain_link(out: &mut String, shown: &str, url: &str) {
+    let shown = shown.trim();
+    let bare = url.split_once(':').map_or(url, |(_, r)| r.trim_start_matches('/'));
+    // A telephone number says its link however it is spaced (`+44 (0)20…`).
+    let digits = |t: &str| t.replace("(0)", "").chars().filter(char::is_ascii_digit).collect::<String>();
+    let number = url.to_ascii_lowercase().starts_with("tel:") && digits(shown) == digits(bare);
+    // A host after `//` (`https://`, not `mailto:`) may have a user name before it.
+    let authority = url.split_once(':').is_some_and(|(_, r)| r.starts_with("//"));
+    if !number && !same_address(shown, url, authority) && !same_address(shown, bare, authority) {
+        out.push_str(&format!(" <{url}>"));
+    }
+}
+
+/// Whether two addresses are the same: their scheme and host (`https://Lumen.example` of
+/// `https://Lumen.example/Sale`, `Lumen.example` of `Lumen.example/Sale`) in either case, what
+/// follows (path, query) letter for letter, as `/Sale` and `/sale` can be different pages. With an
+/// `authority`, a user name before the host (`Ada@` of `https://Ada@Lumen.example`) is letter for
+/// letter too; a mail address (`Ada@Lumen.example` of `mailto:`) has none and is in either case.
+fn same_address(a: &str, b: &str, authority: bool) -> bool {
+    // Where the user name starts (after the scheme), where the host starts and where it ends.
+    let bounds = |s: &str| {
+        let user = s.find("://").filter(|&i| !s[..i].contains(['/', '?', '#'])).map_or(0, |i| i + 3);
+        let end = s[user..].find(['/', '?', '#']).map_or(s.len(), |i| user + i);
+        let host = if authority { s[user..end].rfind('@').map_or(user, |i| user + i + 1) } else { user };
+        (user, host, end)
+    };
+    let ((a_user, a_host, a_end), (b_user, b_host, b_end)) = (bounds(a), bounds(b));
+    a[..a_user].eq_ignore_ascii_case(&b[..b_user])
+        && a[a_user..a_host] == b[b_user..b_host]
+        && a[a_host..a_end].eq_ignore_ascii_case(&b[b_host..b_end])
+        && a[a_end..] == b[b_end..]
 }
 
 impl Run {
@@ -1051,7 +1084,8 @@ impl RichText {
     }
 
     /// [`RichText::to_plain`], with a picture as its description in brackets when `describe` has
-    /// one for it (`[Lumen Studio logo]`), else left out.
+    /// one for it (`[Lumen Studio logo]`), its link's address after it as a text link's is (one
+    /// [`safe_link`] accepts), else left out.
     pub fn to_plain_with(&self, describe: impl Fn(u32) -> Option<String>) -> String {
         let mut out = String::new();
         let numbers = numbers(&self.paragraphs);
@@ -1075,6 +1109,10 @@ impl RichText {
                 if let Some(id) = run.picture {
                     if let Some(text) = describe(id).map(|t| clean_line(&t)).filter(|t| !t.trim().is_empty()) {
                         out.push_str(&format!("[{}]", text.trim()));
+                        // Only an address the HTML part would write.
+                        if let Some(url) = run.style.link.as_deref().and_then(safe_link) {
+                            append_plain_link(&mut out, &text, &url);
+                        }
                     }
                     continue;
                 }
@@ -1376,6 +1414,18 @@ impl RichText {
         Ok(at + added)
     }
 
+    /// Put another document's paragraphs after the last one, as paragraphs of their own: none
+    /// joins the paragraph there, and none is part of a signature. Nothing when it has none.
+    pub fn append(&mut self, fragment: &RichText) -> Result<(), ModelError> {
+        if self.storage_len().saturating_add(fragment.storage_len()).saturating_add(1) > MAX_CHARS
+            || self.paragraphs.len().saturating_add(fragment.paragraphs.len()) > MAX_PARAGRAPHS
+        {
+            return Err(ModelError::Invalid("the message can't hold that much text".into()));
+        }
+        self.paragraphs.extend(fragment.paragraphs.iter().map(|p| Paragraph { signature: false, ..p.clone() }));
+        Ok(())
+    }
+
     /// Text plus the data held by table objects, for storage and history limits.
     pub(super) fn storage_len(&self) -> usize {
         self.pasted_tables().fold(self.len(), |size, table| size.saturating_add(table.size))
@@ -1581,6 +1631,8 @@ pub fn numbers(paragraphs: &[Paragraph]) -> Vec<u32> {
 
 #[cfg(test)]
 mod align_tests;
+#[cfg(test)]
+mod picture_link_tests;
 #[cfg(test)]
 mod tests;
 

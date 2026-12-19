@@ -134,6 +134,13 @@ fn ok_waits_for_someone_to_save() {
 }
 
 #[test]
+fn a_home_number_reads_as_home_in_the_label_menu() {
+    let _restore = crate::i18n::RestoreLanguage::hold();
+    crate::i18n::set_current(crate::i18n::Lang::German);
+    assert_eq!(label_text("home"), "Privat");
+}
+
+#[test]
 fn hostile_text_goes_through_without_harm() {
     let junk = "\u{0}\u{202e}é\n".repeat(40_000);
     let p = json!({"first": junk, "last": 7, "email": junk, "phone": junk, "displayName": junk, "company": [junk]});

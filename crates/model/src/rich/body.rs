@@ -249,6 +249,18 @@ impl RichBody {
         self.typing = None;
     }
 
+    /// Put `fragment` after the text as paragraphs of its own ([`RichText::append`]), as one step
+    /// whose [`Mark`] its holder puts back when it is undone or redone. The selection stays.
+    pub fn append_marked(&mut self, fragment: &RichText, mark: Mark) -> Result<(), ModelError> {
+        let mut text = self.text.clone();
+        text.append(fragment)?;
+        self.push_step(Some(mark));
+        self.text = text;
+        self.pending = None;
+        self.typing = None;
+        Ok(())
+    }
+
     fn push_step(&mut self, mark: Option<Mark>) {
         self.undo_pushes = self.undo_pushes.saturating_add(1);
         self.undo.push(Step { text: self.text.clone(), selection: self.selection, mark });
@@ -310,7 +322,7 @@ impl RichBody {
             self.typing = None;
             return Ok(());
         }
-        let start = self.typing.filter(|&(_, end)| sel.is_empty() && end == sel.head && !text.contains(['\n', '\r']) && self.can_undo());
+        let start = self.typing.filter(|&(_, end)| sel.is_empty() && end == sel.head && !ends_line(text) && self.can_undo());
         let mut end = 0;
         self.edit(start.is_some() && self.typing_continues, |t, s| {
             t.delete(sel.start(), sel.end())?;
@@ -319,7 +331,7 @@ impl RichBody {
             Ok(())
         })?;
         self.pending = None;
-        self.typing = (!text.contains(['\n', '\r'])).then_some((start.map_or(sel.start(), |(start, _)| start), end));
+        self.typing = (!ends_line(text)).then_some((start.map_or(sel.start(), |(start, _)| start), end));
         self.typing_continues = true;
         Ok(())
     }
@@ -328,7 +340,8 @@ impl RichBody {
     /// The correction is its own undo step, so Undo restores what was typed.
     pub fn type_with_auto_capitalization(&mut self, text: &str, language: &str) -> Result<(), ModelError> {
         let sel = self.selection;
-        let initial = if sel.is_empty() && matches!(text, " " | "\n" | "\r" | "\r\n") {
+        // (U+2028 is a manual line break, `LINE_BREAK`: Shift+Enter.)
+        let initial = if sel.is_empty() && matches!(text, " " | "\n" | "\r" | "\r\n" | "\u{2028}") {
             self.typing.filter(|&(_, end)| end == sel.head).and_then(|(start, _)| capitals::find(&self.text, start, sel.head, language))
         } else {
             None
@@ -744,4 +757,9 @@ impl RichBody {
         self.typing = None;
         Step { text: std::mem::replace(&mut self.text, step.text), selection: std::mem::replace(&mut self.selection, step.selection), mark }
     }
+}
+
+/// Whether typing `text` ends a line: a new paragraph or a manual line break (Shift+Enter).
+fn ends_line(text: &str) -> bool {
+    text.contains(['\n', '\r', super::LINE_BREAK])
 }

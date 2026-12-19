@@ -54,7 +54,8 @@
 //! (nothing is fetched), so that the pictures bar offers what it does in the app.
 //! `{"host": {"tasksWork": true}}` has every Microsoft account's To Do work, so that the window
 //! asks whether the tasks that exist only here are to be sent to it (#248).
-//! `{"host": {"autoReplies": "on"}}` gives every Microsoft account automatic replies that go out
+//! `{"host": {"syncQuestion": "question"}}` puts the question of keeping a Microsoft account in step with
+//! Outlook (#1129) over the window (`"settings"`: its Account Settings). `{"host": {"autoReplies": "on"}}` gives every Microsoft account automatic replies that go out
 //! now, as a server has them; `"readOnly"`, the same read with a sign-in that may not change them.
 //! `{"host": {"categories": "allowed"}}` gives every Microsoft account the list of categories its
 //! server has (four made-up ones, the first time) and lets it be changed there (#661);
@@ -64,7 +65,8 @@
 //! mailbox's mail waits for permission to send from shared mailboxes, #70), `"opened"` (the
 //! calendars opened by address are listed, each named from its address, with read rights, #70),
 //! `"openedRefused"` (the server wouldn't give them), `"openedGroup"` (each address is a Microsoft
-//! 365 group's, #2360) or `"openedConsent"` (the sign-in doesn't
+//! 365 group's whose calendar waits for the organisation's permission to read groups, #2353) or
+//! `"openedConsent"` (the sign-in doesn't
 //! cover reading other people's calendars), `"listedTwice operations@example.org Example Operations"`
 //! (the account's list has the calendar of the shared mailbox at that address too, by that name,
 //! unless the owner hid it); anything else answers with nothing.
@@ -544,8 +546,9 @@ fn stand_in(host: &Arc<Mutex<Host>>) -> Services {
             let (consent_needed, sign_in_refused, send_consent_needed) = (how == "consent", how == "refused", how == "sendConsent");
             // Calendars opened by address (#70): "opened" lists each with a name made of its address
             // (read rights), "openedRefused" says the server wouldn't give any, "openedGroup" that
-            // each address is a Microsoft 365 group's (#2360), "openedConsent" says the sign-in
-            // doesn't cover reading other people's calendars.
+            // each address is a Microsoft 365 group's whose calendar waits for the permission to
+            // read groups (#2353), "openedConsent" says the sign-in doesn't cover reading other
+            // people's calendars.
             let main = mailcraft_model::remote::RemoteCalendar { id: "c-main".into(), name: "Calendar".into(), main: true, ..Default::default() };
             let mut calendars = vec![main];
             let mut refused = Vec::new();
@@ -567,7 +570,7 @@ fn stand_in(host: &Arc<Mutex<Host>>) -> Services {
                     });
                 } else if let Some(why) = match how.as_str() {
                     "openedRefused" => Some(mailcraft_model::remote::OpenedWhy::NoRights),
-                    "openedGroup" => Some(mailcraft_model::remote::OpenedWhy::IsGroup),
+                    "openedGroup" => Some(mailcraft_model::remote::OpenedWhy::GroupPermission),
                     _ => None,
                 } {
                     refused.push(mailcraft_model::remote::OpenedRefusal { address: one.address.clone(), why });
@@ -739,8 +742,8 @@ fn main() {
     session.index_words = true;
     // Zimbra accounts, being tested, when a line of the script says so (`{"zimbra": true}`).
     session.zimbra = lines.iter().any(|l| l.get("zimbra").and_then(serde_json::Value::as_bool) == Some(true));
-    // (Calendar and contacts servers, as the app has them: `MAILCRAFT_DAV=1`, #209.)
-    session.dav_enabled = std::env::var("MAILCRAFT_DAV").is_ok_and(|v| v == "1");
+    // (Calendar servers, as the app has them, #209.)
+    session.switch_dav(std::env::var("MAILCRAFT_DAV").ok().as_deref());
     // A stand-in for the host's part in signing in, when a line of the script speaks to one.
     let host: Arc<Mutex<Host>> = Default::default();
     let stood_in = lines.iter().any(|l| l.get("host").is_some());
@@ -944,6 +947,10 @@ fn main() {
             // Every Microsoft account's To Do works (the question about the local tasks follows).
             if said.get("tasksWork").is_some() {
                 harness.state_mut().stand_in_tasks_work();
+            }
+            // The one question of keeping a Microsoft account in step with Outlook, put now.
+            if let Some(what) = said.get("syncQuestion").and_then(|v| v.as_str()) {
+                harness.state_mut().stand_in_sync_question(what == "settings");
             }
             // Every Microsoft account's automatic replies as a server has them: on (`"on"`), or
             // on and only readable with the sign-in it has (`"readOnly"`).

@@ -72,7 +72,7 @@ fn utc(t: mailcraft_model::time::Timestamp) -> String {
 }
 
 /// What is asked for of each message: what the message list needs (R3 spec S9).
-pub(super) const FIELDS: &str = "receivedDateTime,sentDateTime,subject,from,toRecipients,ccRecipients,bodyPreview,isRead,flag,categories,importance,parentFolderId,internetMessageId,hasAttachments,isDraft,changeKey,conversationId";
+pub(super) const FIELDS: &str = "receivedDateTime,sentDateTime,subject,from,toRecipients,ccRecipients,bodyPreview,isRead,flag,categories,importance,parentFolderId,internetMessageId,hasAttachments,isDraft,isDeliveryReceiptRequested,changeKey,conversationId";
 /// A message's size on the server (`PidTagMessageSize`), which Graph gives only as an extended
 /// property: what "Download messages in full" is held against. Asked for of a message by its id,
 /// never of a delta, which refuses it.
@@ -595,10 +595,68 @@ fn capped(value: &Value, name: &str, most: usize) -> String {
     text(value, name).chars().filter(|c| !c.is_control() || *c == ' ').take(most).collect()
 }
 
-fn address_of(value: &Value) -> Option<Address> {
+/// A message's subject, at most `most` characters: a run of white space with a tab or a line
+/// break in it becomes one space, so that the words around it stay apart (#2910). Spaces alone
+/// are the sender's own and stay; other control characters are left out.
+fn subject_of(value: &Value, most: usize) -> String {
+    let mut out = String::new();
+    let mut length = 0usize;
+    let mut broken = false;
+    for c in text(value, "subject").chars() {
+        if c.is_control() {
+            broken |= c.is_whitespace();
+            continue;
+        }
+        if broken && c == ' ' {
+            continue;
+        }
+        if broken && length > 0 && length < most && !out.ends_with(' ') {
+            out.push(' ');
+            length = length.saturating_add(1);
+        }
+        broken = false;
+        if length >= most {
+            break;
+        }
+        out.push(c);
+        length = length.saturating_add(1);
+    }
+    out
+}
+
+/// A message's `bodyPreview` on one line: Graph keeps the message's line breaks in it, so every
+/// run of white space becomes one space, as it does in the previews of Exchange and JMAP accounts
+/// (#2910). Other control characters are left out, where those accounts put a space.
+fn preview_of(value: &Value) -> String {
+    let mut out = String::new();
+    let mut length = 0usize;
+    let mut space = false;
+    for c in text(value, "bodyPreview").chars() {
+        if c.is_whitespace() {
+            space = length > 0;
+            continue;
+        }
+        if c.is_control() {
+            continue;
+        }
+        let needed = if space { 2 } else { 1 };
+        if length.saturating_add(needed) > MAX_PREVIEW {
+            break;
+        }
+        if space {
+            out.push(' ');
+            space = false;
+        }
+        out.push(c);
+        length = length.saturating_add(needed);
+    }
+    out
+}
+
+pub(super) fn address_of(value: &Value) -> Option<Address> {
     let at = value.get("emailAddress")?;
     let email = capped(at, "address", 320);
-    let name = capped(at, "name", 256);
+    let name = mailcraft_names::incoming(text(at, "name"), 256).unwrap_or_default();
     (!email.is_empty() || !name.is_empty()).then_some(Address { name, email })
 }
 
@@ -662,13 +720,12 @@ fn entry_of(value: &Value, folder: &str) -> Option<Entry> {
     // end of a subject past what is kept of one (#566).
     let listed = |name: &str| value.get(name).and_then(Value::as_array).map_or(0, Vec::len);
     let (to, cc) = (people(value, "toRecipients"), people(value, "ccRecipients"));
-    let cut =
-        to.len() < listed("toRecipients") || cc.len() < listed("ccRecipients") || capped(value, "subject", MAX_TEXT + 1).chars().count() > MAX_TEXT;
+    let cut = to.len() < listed("toRecipients") || cc.len() < listed("ccRecipients") || subject_of(value, MAX_TEXT + 1).chars().count() > MAX_TEXT;
     let categories_cut = listed("categories") > MAX_CATEGORIES;
     let server = ServerMessage {
         id,
         folder: folder.to_string(),
-        read: read.unwrap_or(false),
+        read,
         // Graph says neither of the marks a JMAP server keeps as keywords.
         answered: false,
         forwarded: false,
@@ -689,21 +746,25 @@ fn entry_of(value: &Value, folder: &str) -> Option<Entry> {
         thread: mailcraft_model::sync::thread_id(text(value, "conversationId")),
         thread_asked: false,
         thread_tries: 0,
+        refused_move: None,
     };
     Some(Entry::Message(Box::new(GraphMessage {
         server,
         message_id: capped(value, "internetMessageId", MAX_TEXT),
-        subject: capped(value, "subject", MAX_TEXT),
+        subject: subject_of(value, MAX_TEXT),
         from: value.get("from").and_then(address_of).unwrap_or_default(),
         to,
         cc,
         sent: when("sentDateTime").unwrap_or(received),
         received,
-        preview: capped(value, "bodyPreview", MAX_PREVIEW),
+        preview: preview_of(value),
         has_attachments: value.get("hasAttachments").and_then(Value::as_bool),
         draft: value.get("isDraft").and_then(Value::as_bool),
+        // Absent when the listing didn't ask: a draft already here keeps what it has.
+        delivery_receipt: value.get("isDeliveryReceiptRequested").and_then(Value::as_bool),
         cut,
         categories_cut,
+        sealed_listing: Default::default(),
     })))
 }
 
@@ -731,7 +792,30 @@ mod tests {
         }
         // A whole message whose isRead is text is read as it says.
         let whole = json!({"id": ID, "receivedDateTime": "2027-01-15T08:00:00Z", "isRead": "true"});
-        assert!(matches!(entry_of(&whole, "F"), Some(Entry::Message(m)) if m.server.read));
+        assert!(matches!(entry_of(&whole, "F"), Some(Entry::Message(m)) if m.server.read == Some(true)));
+    }
+
+    #[test]
+    fn a_listing_reads_whether_a_draft_asks_for_a_delivery_receipt() {
+        assert!(super::FIELDS.split(',').any(|field| field == "isDeliveryReceiptRequested"));
+        let message = |asked| {
+            json!({
+                "id": ID,
+                "parentFolderId": "F",
+                "receivedDateTime": "2027-01-15T08:00:00Z",
+                "isDraft": true,
+                "isDeliveryReceiptRequested": asked,
+            })
+        };
+        let asked = |value| match entry_of(&value, "F") {
+            Some(Entry::Message(m)) => Some(m.delivery_receipt),
+            _ => None,
+        };
+        assert_eq!(asked(message(true)), Some(Some(true)));
+        assert_eq!(asked(message(false)), Some(Some(false)));
+        // Left out: the listing didn't say, and a draft already here keeps what it has.
+        let silent = json!({"id": ID, "parentFolderId": "F", "receivedDateTime": "2027-01-15T08:00:00Z", "isDraft": true});
+        assert_eq!(asked(silent), Some(None));
     }
 
     /// Whether it has attachments, as Graph says it; not said, or not as it should be, it is

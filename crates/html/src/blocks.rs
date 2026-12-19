@@ -522,7 +522,7 @@ fn build_with(
 
 /// The text of a picture written into the element (an `<img>`'s, or the `background` of a table,
 /// a cell or the body, #601), which isn't counted against [`MAX_INPUT`].
-fn picture_text<'a>(tag: &'a Tag<'_>) -> Option<&'a str> {
+pub(crate) fn picture_text<'a>(tag: &'a Tag<'_>) -> Option<&'a str> {
     let attribute = match tag.name.as_ref() {
         "img" => "src",
         "table" | "td" | "th" | "body" => "background",
@@ -1826,7 +1826,8 @@ impl Builder {
             }
             let (src, data) = data::picture(&picture.src, self.decode, &mut self.budget);
             picture.src = src;
-            picture.data = Some(data?);
+            // A drawing (#565) is shown as a picture of an `<img>` only, not behind a box (#601).
+            picture.data = Some(data.filter(|p| !data::looks_like_svg(&p.0))?);
         }
         Some(picture)
     }
@@ -3694,6 +3695,11 @@ pub(crate) fn css_of(tag: &Tag<'_>) -> Css {
         None => tag.attr("style").map(|s| Css::parse(&s)).unwrap_or_default(),
         Some(applied) => sheet::css_with(applied, tag.attr("style").as_deref()),
     };
+    // Native table cells can grow to fit their content even with a zero maximum width.
+    if css.zero_max_width_only && matches!(tag.name.as_str(), "td" | "th") {
+        css.hidden = false;
+        css.max_width = None;
+    }
     // (`dir` is a style a browser gives the element, which the message's own beats.)
     css.direction = css.direction.or_else(|| tag.attr("dir").as_deref().and_then(Dir::attr));
     css

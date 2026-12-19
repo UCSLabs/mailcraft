@@ -121,6 +121,13 @@ pub fn alerted(mailbox: &Mailbox, ids: &[Id]) -> Vec<Arrival> {
     ids.iter().filter_map(|id| mailbox.message(*id)).filter(|m| m.rule_alert && !m.draft && own(mailbox, m.account)).take(MOST).map(arrival).collect()
 }
 
+/// The messages an answer the engine took in (`said`) names in its `alerts`: a rule that waited for
+/// them (for time to read them, or for them to be here whole) marked them for an alert then, or at
+/// [`crate::Session::rules_tick`]. [`alerted`] says who they are from.
+pub fn alerts_in(said: &serde_json::Value) -> Vec<Id> {
+    said.get("alerts").and_then(serde_json::Value::as_array).into_iter().flatten().filter_map(serde_json::Value::as_u64).collect()
+}
+
 fn arrival(m: &mailcraft_model::Message) -> Arrival {
     Arrival {
         message: m.id,

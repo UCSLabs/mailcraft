@@ -124,6 +124,81 @@ fn new_mail_is_told_and_nothing_else_is() {
     wait_until("the client to be gone", || imap.world().idling == 0);
 }
 
+/// Have the server say `begin` on the way into the next IDLE (before its go-ahead) and `done` on
+/// the way out of the next one the client ends (after its DONE, before the tagged OK), and wait
+/// until both were said and the client is idling again.
+fn say_on_the_way(imap: &FakeImap, begin: &[&str], done: &[&str]) {
+    let before = {
+        let mut world = imap.world();
+        world.idle_begin_events = begin.iter().map(|line| line.to_string()).collect();
+        world.idle_done_events = done.iter().map(|line| line.to_string()).collect();
+        world.idles
+    };
+    wait_until("the lines to be said and IDLE to be begun again", || {
+        let world = imap.world();
+        world.idle_begin_events.is_empty() && world.idle_done_events.is_empty() && world.idles > before && world.idling == 1
+    });
+}
+
+// What the server says on the way out of an IDLE or into the next one counts as what it says
+// while idle: an EXPUNGE lowers the count there too (RFC 3501 §7.4.1), so the next new message is
+// news, and an EXISTS that goes up there is news itself.
+
+#[test]
+fn an_expunge_said_while_idle_is_ended_lowers_the_count() {
+    let imap = Fake::imap(world());
+    let watch = Running::start(request(&imap, PASSWORD), quick());
+    wait_until("the client to idle", || imap.world().idling == 1);
+    say_on_the_way(&imap, &[], &["* 1 EXPUNGE"]);
+    assert_eq!(watch.next(Duration::from_millis(300)), None);
+    // 2 - 1 = 1 now, so 2 is up.
+    imap.world().idle_events = vec!["* 2 EXISTS".into()];
+    assert_eq!(watch.next(Duration::from_secs(5)), Some(IdleNote::Arrived));
+    watch.stop();
+}
+
+#[test]
+fn a_new_message_said_after_an_expunge_while_idle_is_ended_is_told() {
+    let imap = Fake::imap(world());
+    let watch = Running::start(request(&imap, PASSWORD), quick());
+    wait_until("the client to idle", || imap.world().idling == 1);
+    say_on_the_way(&imap, &[], &["* 1 EXPUNGE", "* 2 EXISTS"]);
+    assert_eq!(watch.next(Duration::from_secs(5)), Some(IdleNote::Arrived));
+    watch.stop();
+}
+
+#[test]
+fn an_expunge_said_before_the_go_ahead_lowers_the_count() {
+    let imap = Fake::imap(world());
+    let watch = Running::start(request(&imap, PASSWORD), quick());
+    wait_until("the client to idle", || imap.world().idling == 1);
+    say_on_the_way(&imap, &["* 1 EXPUNGE"], &[]);
+    assert_eq!(watch.next(Duration::from_millis(300)), None);
+    imap.world().idle_events = vec!["* 2 EXISTS".into()];
+    assert_eq!(watch.next(Duration::from_secs(5)), Some(IdleNote::Arrived));
+    watch.stop();
+}
+
+#[test]
+fn a_new_message_said_before_the_go_ahead_is_told() {
+    let imap = Fake::imap(world());
+    let watch = Running::start(request(&imap, PASSWORD), quick());
+    wait_until("the client to idle", || imap.world().idling == 1);
+    say_on_the_way(&imap, &["* 3 EXISTS"], &[]);
+    assert_eq!(watch.next(Duration::from_secs(5)), Some(IdleNote::Arrived));
+    watch.stop();
+}
+
+#[test]
+fn a_new_message_said_after_an_expunge_before_the_go_ahead_is_told() {
+    let imap = Fake::imap(world());
+    let watch = Running::start(request(&imap, PASSWORD), quick());
+    wait_until("the client to idle", || imap.world().idling == 1);
+    say_on_the_way(&imap, &["* 1 EXPUNGE", "* 2 EXISTS"], &[]);
+    assert_eq!(watch.next(Duration::from_secs(5)), Some(IdleNote::Arrived));
+    watch.stop();
+}
+
 #[test]
 fn idle_is_ended_and_begun_again_before_the_server_may_drop_it() {
     let imap = Fake::imap(world());
@@ -198,6 +273,22 @@ fn the_line_allowance_is_for_the_connection_not_for_each_idle() {
     }
     assert!(left, "the connection was never left");
     assert!(imap.world().connections == 1);
+    watch.stop();
+}
+
+#[test]
+fn what_is_said_before_the_go_ahead_counts_against_the_allowance() {
+    let mut w = world();
+    // Sixty lines that say nothing of mail before the first go-ahead; the limit is fifty.
+    w.idle_begin_events = (0..60).map(|n| format!("* OK still here {n}")).collect();
+    let imap = Fake::imap(w);
+    // No renewal meanwhile: the first IDLE is the only one, so what is said before its go-ahead
+    // is what ends the connection.
+    let watch = Running::start(request(&imap, PASSWORD), Timing { attempts: 1, events: 50, period: Duration::from_secs(60), ..quick() });
+    // The connection is left at once, and with one attempt an hour that is the end of it.
+    assert_eq!(watch.next(Duration::from_secs(10)), Some(IdleNote::Ended(IdleEnd::TooOften)));
+    assert_eq!(imap.world().connections, 1);
+    assert_eq!(imap.world().idles, 1);
     watch.stop();
 }
 

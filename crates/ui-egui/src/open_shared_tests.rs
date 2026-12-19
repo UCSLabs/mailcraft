@@ -106,7 +106,7 @@ fn a_refusal_says_why_and_adds_nothing() {
     for (why, words) in [
         (OpenedWhy::NoRights, "don't have access"),
         (OpenedWhy::NoSuchPerson, "no mailbox at"),
-        (OpenedWhy::IsGroup, "is a Microsoft 365 group. MailCraft can't open a group's calendar yet."),
+        (OpenedWhy::IsGroup, "is a group without a calendar of its own, such as a distribution list."),
     ] {
         let (mut app, owner, answers, _, _) = window(Ok(tokens("x", "y")));
         answers.lock().unwrap().push_back(listed(owner, vec![main_calendar()], vec![OpenedRefusal { address: CY.into(), why }]));
@@ -117,6 +117,18 @@ fn a_refusal_says_why_and_adds_nothing() {
         assert!(app.session.mailbox.account(owner).unwrap().opened_calendars.is_empty());
         assert!(!app.session.mailbox.calendars.iter().any(|c| c.name == "Cy Colleague"));
     }
+}
+
+#[test]
+fn a_microsoft_365_groups_calendar_waiting_for_the_permission_is_said_and_stays_on_the_list() {
+    let (mut app, owner, answers, _, _) = window(Ok(tokens("x", "y")));
+    let waiting = OpenedRefusal { address: CY.into(), why: OpenedWhy::GroupPermission };
+    answers.lock().unwrap().push_back(listed(owner, vec![main_calendar()], vec![waiting]));
+    app.begin_open_shared(owner, CY).unwrap();
+    job(&mut app);
+    let Some(Err(said)) = app.open_shared.outcome.clone() else { panic!("the dialog says why") };
+    assert!(said.contains("is a Microsoft 365 group") && said.contains("administrator") && said.contains(CY), "{said}");
+    assert_eq!(app.session.mailbox.account(owner).unwrap().opened_calendars.len(), 1, "it waits on the list");
 }
 
 #[test]
@@ -350,4 +362,66 @@ fn the_open_calendar_dialog_that_made_the_request_gives_way_to_the_one_question(
     };
     assert_eq!(command, "ui.allowSync");
     assert!(app.open_shared.outcome.is_none() && sign_ins.lock().unwrap().is_empty());
+}
+
+#[test]
+fn a_no_to_other_peoples_calendars_leaves_a_group_waiting_for_its_own_permission() {
+    const TEAM: &str = "team@example.org";
+    let (mut app, owner, answers, _, _) = window(Ok(tokens("x", "y")));
+    let waiting = OpenedRefusal { address: TEAM.into(), why: OpenedWhy::GroupPermission };
+    answers.lock().unwrap().push_back(listed(owner, vec![main_calendar()], vec![waiting]));
+    app.begin_open_shared(owner, TEAM).unwrap();
+    job(&mut app);
+    // Then a person's, answered no (another dialog is up): only that one comes off the list.
+    answers.lock().unwrap().push_back(GraphResult { shared_calendars_consent_needed: true, ..Default::default() });
+    app.begin_open_shared(owner, CY).unwrap();
+    app.dialog = Some(crate::dialogs::Dialog::About(Default::default()));
+    job(&mut app);
+    let left: Vec<String> = app.session.mailbox.account(owner).unwrap().opened_calendars.iter().map(|o| o.address.clone()).collect();
+    assert_eq!(left, [TEAM]);
+}
+
+#[test]
+fn a_calendar_microsoft_couldnt_be_asked_about_stays_and_is_tried_again() {
+    let (mut app, owner, answers, _, _) = window(Ok(tokens("x", "y")));
+    let refused = OpenedRefusal { address: CY.into(), why: OpenedWhy::Unreachable };
+    answers.lock().unwrap().push_back(listed(owner, vec![main_calendar()], vec![refused]));
+    app.begin_open_shared(owner, CY).unwrap();
+    job(&mut app);
+    let Some(Err(said)) = app.open_shared.outcome.clone() else { panic!("the dialog says why") };
+    assert!(said.contains("tries again") && said.contains(CY), "{said}");
+    assert_eq!(app.session.mailbox.account(owner).unwrap().opened_calendars.len(), 1);
+}
+
+#[test]
+fn a_refresh_token_alone_from_a_job_keeps_the_access_token_held() {
+    let (mut app, owner, answers, _, _) = window(Ok(tokens("x", "y")));
+    app.graph_tokens.insert(owner, tokens("held-access", "ref-1"));
+    let refreshed = Tokens { refresh: "ref-groups".into(), ..Default::default() };
+    answers.lock().unwrap().push_back(GraphResult { tokens: Some(refreshed), ..listed(owner, vec![main_calendar()], vec![]) });
+    app.read_opened_now(owner);
+    job(&mut app);
+    let held = app.graph_tokens.get(&owner).unwrap();
+    assert_eq!((held.access.as_str(), held.refresh.as_str()), ("held-access", "ref-groups"));
+    assert_eq!(app.tokens.get(&owner).map(|t| t.refresh.as_str()), Some("ref-groups"));
+}
+
+#[test]
+fn a_passing_failure_leaves_a_group_waiting_for_its_permission_through_a_no_to_another() {
+    const TEAM: &str = "team@example.org";
+    let (mut app, owner, answers, _, _) = window(Ok(tokens("x", "y")));
+    let waiting = OpenedRefusal { address: TEAM.into(), why: OpenedWhy::GroupPermission };
+    answers.lock().unwrap().push_back(listed(owner, vec![main_calendar()], vec![waiting]));
+    app.begin_open_shared(owner, TEAM).unwrap();
+    job(&mut app);
+    // Microsoft couldn't be asked about it this time; then a person's is answered no.
+    let passing = OpenedRefusal { address: TEAM.into(), why: OpenedWhy::Unreachable };
+    answers.lock().unwrap().push_back(listed(owner, vec![main_calendar()], vec![passing]));
+    job(&mut app);
+    answers.lock().unwrap().push_back(GraphResult { shared_calendars_consent_needed: true, ..Default::default() });
+    app.begin_open_shared(owner, CY).unwrap();
+    app.dialog = Some(crate::dialogs::Dialog::About(Default::default()));
+    job(&mut app);
+    let left: Vec<String> = app.session.mailbox.account(owner).unwrap().opened_calendars.iter().map(|o| o.address.clone()).collect();
+    assert_eq!(left, [TEAM]);
 }

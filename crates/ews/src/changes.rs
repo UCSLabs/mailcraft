@@ -37,11 +37,11 @@ fn refusal_for_all(messages: &[Message<'_>], items: usize) -> Option<Result<Resp
             code @ (ResponseCode::AccessDenied
             | ResponseCode::FolderNotFound
             | ResponseCode::NonExistentMailbox
-            | ResponseCode::MailboxUnavailable
+            | ResponseCode::MailboxUnavailable { .. }
             | ResponseCode::InvalidRequest
             | ResponseCode::SchemaValidation
             | ResponseCode::InvalidServerVersion
-            | ResponseCode::InternalServerError
+            | ResponseCode::InternalServerError { .. }
             | ResponseCode::TimeoutExpired),
         )) => Some(Ok(code)),
         Err(Error::Server(ResponseCode::Other(name))) if name == "ErrorToFolderNotFound" => Some(Ok(ResponseCode::Other(name))),
@@ -212,6 +212,8 @@ pub struct ItemUpdate {
     pub reply_to: Option<Vec<Address>>,
     /// `message:IsReadReceiptRequested` (a draft).
     pub read_receipt: Option<bool>,
+    /// `message:IsDeliveryReceiptRequested` (a draft).
+    pub delivery_receipt: Option<bool>,
 }
 
 impl ItemUpdate {
@@ -258,6 +260,10 @@ impl ItemUpdate {
         if let Some(asked) = self.read_receipt {
             let value = Element::new("t:IsReadReceiptRequested").text(if asked { "true" } else { "false" });
             put(Self::set("message:IsReadReceiptRequested", "t:Message", value));
+        }
+        if let Some(asked) = self.delivery_receipt {
+            let value = Element::new("t:IsDeliveryReceiptRequested").text(if asked { "true" } else { "false" });
+            put(Self::set("message:IsDeliveryReceiptRequested", "t:Message", value));
         }
         if let Some(read) = self.read {
             put(Self::set("message:IsRead", "t:Message", Element::new("t:IsRead").text(if read { "true" } else { "false" })));

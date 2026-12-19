@@ -1,6 +1,6 @@
 # Exchange servers other than Microsoft's
 
-> **Last reviewed:** 2026-10-30 · **Last updated:** 2026-11-14 · **Change:** minor
+> **Last reviewed:** 2026-10-30 · **Last updated:** 2026-12-02 · **Change:** minor
 
 An Exchange server account (#252) reaches an organisation's own mail server through Exchange Web
 Services, for mail and, as a preview, its own calendars (contacts and to-dos are not kept in step
@@ -144,6 +144,23 @@ stand-in that refuses what the tester saw refused.
 Without the preview, a message from such a server shows no preview line in the message list, and its
 flag isn't read from the server.
 
+## Zimbra
+
+**Seen:** an organisation's own Zimbra Network Edition server, whose EWS answers as Exchange 2010
+SP2 (version 14), by the person who reported #2045, with their own mailbox and a build of this
+change (November 2026), Basic over TLS. Before the change none of its mail came down ("15 folders
+hold a change that can't be taken in"); after it, 4,207 messages did, the Inbox's count the same as
+the server's, and a message sent to the account came down with its sender, subject and preview.
+
+| What the server does | What MailCraft does now |
+|---|---|
+| Leaves each item's `ItemId` out of a folder's changes (`SyncFolderItems`) when anything else is asked for with the ids, `BaseShape` `Default` or any `AdditionalProperties` | A page that comes without its ids steps that folder's listing down to the ids alone (`IdOnly`), then asks what a list shows of the messages with `GetItem`, a hundred to a request. If the ids alone don't make the page readable either, the folder is blocked and the other folders are listed as they were |
+| Gives the ids and the fields in `GetItem` and `FindItem` | `GetItem` is asked by id; a message the server says is gone since it was listed is left out, and a page with a message the server won't answer for is held back and its folder blocked, so that it is read again |
+| Answers in Exchange 2010 SP2's version (no preview, no follow-up flag) | As for Exchange Server 2010 above: the recipients are asked with `GetItem`, and there is no preview line or flag from the server |
+
+Its calendar and contacts are not reached through EWS; the same server's CalDAV and CardDAV
+(`/dav/<address>/`) were seen reading its calendar.
+
 ## Kerio Connect
 
 **Seen:** Kerio Connect 10.0.8, an organisation's own server, EWS over HTTPS with Basic sign-in,
@@ -170,6 +187,10 @@ and modern sign-in (not built), a shared mailbox, and Autodiscover from an addre
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-02 | minor | #962: the calendar round trip on Grommunio (a preview): what works and what was not tried |
+| 2026-11-28 | minor | #2045: Zimbra: its EWS leaves the ids out of a folder's changes; the listing steps down to the ids and asks each message with `GetItem`; seen working on a real server |
+| 2026-11-20 | minor | #1783: Kerio Connect 10.0.8 seen; its list pages carry whole messages, which now cost smaller pages instead of a stalled account |
+| 2026-11-18 | minor | #484: Exchange Server 2019: where Outlook on the web keeps the signature, the names it is kept under, and what MailCraft takes in |
 | 2026-11-14 | minor | #1349: Exchange Server 2010: what the reporter's server refused and how MailCraft now asks it; not yet tried again against that server |
 | 2026-11-04 | patch | #746: Exchange Server 2019 seen working for mail (Basic over TLS, 24,574 messages, exact folder counts), and taken off the not yet tried list |
 | 2026-11-01 | minor | #252: Exchange server accounts are on for everyone, for mail; the testing switch is gone |

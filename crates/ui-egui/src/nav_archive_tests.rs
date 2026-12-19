@@ -288,11 +288,11 @@ fn a_run_that_read_well_keeps_what_it_said() {
 #[test]
 fn hidden_its_owners_menu_brings_it_back() {
     let (mut app, owner, archive) = app();
-    assert!(!archive_hidden(&app.session.mailbox, owner), "nothing to show while it is shown");
+    assert!(!offers_archive(&app.session.mailbox, owner), "nothing to show while it is shown");
     app.run("account.archive.hide", serde_json::json!({"account": archive})).unwrap();
     assert!(app.session.mailbox.archive_of(owner).is_none());
-    assert!(archive_hidden(&app.session.mailbox, owner), "the owner's menu offers the way back");
-    assert!(!archive_hidden(&app.session.mailbox, 9_999));
+    assert!(offers_archive(&app.session.mailbox, owner), "the owner's menu offers the way back");
+    assert!(!offers_archive(&app.session.mailbox, 9_999));
     // Its heading's menu, as the window draws it, right-clicked.
     use egui_kittest::kittest::Queryable as _;
     let mut h =
@@ -326,7 +326,7 @@ fn hidden_its_owners_menu_brings_it_back() {
     h.get_by_label("Show Online Archive").click();
     h.run_steps(3);
     let app = h.state_mut();
-    assert!(!archive_hidden(&app.session.mailbox, owner));
+    assert!(!offers_archive(&app.session.mailbox, owner));
     let request = mailcraft_engine::cmd::ews_mail::ews_mail_request(&app.session, owner, false).unwrap();
     assert!(request.probe_archive, "the server is asked again");
     // And a run of the owner's starts at once, as Refresh starts one, asking the server about
@@ -405,4 +405,79 @@ fn an_archive_folder_named_like_its_owners_is_told_apart_by_the_archives_name() 
     let shown = texts(&mut app);
     assert!(shown.iter().any(|t| t == "Inbox - Online Archive – ada@corp.example"), "{shown:?}");
     assert!(!shown.iter().any(|t| t.contains("Kept under this name")), "{shown:?}");
+}
+
+/// #2276: Always Move Messages From with a folder of the archive in view offers its owner's
+/// folders, whose rule it makes, not the archive's: those are read anew each time MailCraft
+/// starts, and a rule would lose one.
+#[test]
+fn always_move_from_the_archive_offers_its_owners_folders() {
+    use crate::ribbon::{FolderScope, folder_rows};
+    let (mut app, owner, archive) = app();
+    let mb = &mut app.session.mailbox;
+    let year = mb.add_folder(archive, None, "2019").unwrap();
+    let inbox = mb.folder_of_kind(owner, mailcraft_model::FolderKind::Inbox).unwrap();
+    app.session.view.folder = year;
+    let ids = |scope: FolderScope| folder_rows(&app, scope).0.iter().map(|row| row.id).collect::<Vec<_>>();
+    let (theirs, own) = (ids(FolderScope::RulesOwner(None)), ids(FolderScope::ThisAccount));
+    assert!(theirs.contains(&inbox) && !theirs.contains(&year), "{theirs:?}");
+    assert!(own.contains(&year), "Move Folder and the rest keep the archive's");
+}
+
+/// CodeRabbit on #2308: a search of every mailbox keeps another account's folder in view. Always
+/// Move on one of the archive's messages found there offers its owner's folders, whose rule it
+/// makes, not those of the account in view; with nothing focused, the account in view's.
+#[test]
+fn always_move_offers_the_folders_of_the_focused_messages_rules_owner() {
+    use crate::ribbon::{FolderScope, folder_rows};
+    use mailcraft_model::{FolderKind, Message};
+    let (mut app, owner, archive) = app();
+    let mb = &mut app.session.mailbox;
+    let year = mb.add_folder(archive, None, "2019").unwrap();
+    let inbox = mb.folder_of_kind(owner, FolderKind::Inbox).unwrap();
+    let elsewhere = mb.folder_of_kind(mb.accounts[0].id, FolderKind::Inbox).unwrap();
+    let m = mb.add_message(Message { folder: year, ..Default::default() }).unwrap();
+    app.session.view.folder = elsewhere;
+    app.session.sel.messages = vec![m];
+    let ids = |app: &MailApp| folder_rows(app, FolderScope::RulesOwner(None)).0.iter().map(|row| row.id).collect::<Vec<_>>();
+    let offered = ids(&app);
+    assert!(offered.contains(&inbox) && !offered.contains(&elsewhere) && !offered.contains(&year), "{offered:?}");
+    app.session.sel.messages.clear();
+    let offered = ids(&app);
+    assert!(offered.contains(&elsewhere) && !offered.contains(&inbox), "{offered:?}");
+}
+
+/// CodeRabbit on #2447: Always Move on a row right-clicked while another message keeps the focus
+/// (one of another account, Ctrl-selected after it) offers the folders of the right-clicked
+/// message's rules owner, whose rule the builder makes, not the focused one's.
+#[test]
+fn always_move_offers_the_folders_of_the_message_it_is_for() {
+    use crate::ribbon::{FolderScope, folder_rows};
+    use mailcraft_model::{FolderKind, Message};
+    let (mut app, owner, archive) = app();
+    let mb = &mut app.session.mailbox;
+    let other = mb.accounts[0].id;
+    let (theirs, mine) = (mb.folder_of_kind(other, FolderKind::Inbox).unwrap(), mb.folder_of_kind(owner, FolderKind::Inbox).unwrap());
+    let year = mb.add_folder(archive, None, "2019").unwrap();
+    let right_clicked = mb.add_message(Message { account: archive, folder: year, ..Default::default() }).unwrap();
+    let focused = mb.add_message(Message { account: other, folder: theirs, ..Default::default() }).unwrap();
+    app.session.sel.messages = vec![right_clicked, focused];
+    assert_eq!(app.session.focused_message().map(|m| m.id), Some(focused));
+    let offered: Vec<Id> = folder_rows(&app, FolderScope::RulesOwner(Some(right_clicked))).0.iter().map(|row| row.id).collect();
+    assert!(offered.contains(&mine) && !offered.contains(&theirs), "{offered:?}");
+}
+
+/// An account whose server said twice there is no online archive offers to ask again at once: one
+/// set up since then would else take up to a week to appear (#2683).
+#[test]
+fn an_account_without_an_archive_offers_to_ask_again() {
+    let (mut app, owner, archive) = app();
+    app.run("account.archive.hide", serde_json::json!({"account": archive})).unwrap();
+    for (answers, offered) in [(0, false), (1, false), (2, true)] {
+        let server = app.session.mailbox.account_mut(owner).unwrap().ews.as_mut().unwrap();
+        (server.archive_hidden, server.archive_absent) = (false, answers);
+        assert_eq!(offers_archive(&app.session.mailbox, owner), offered, "after {answers} answers");
+    }
+    app.run("account.archive.show", serde_json::json!({"account": owner})).unwrap();
+    assert!(!offers_archive(&app.session.mailbox, owner), "asked already");
 }
