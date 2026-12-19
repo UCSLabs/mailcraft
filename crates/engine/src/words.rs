@@ -42,6 +42,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Weak};
 
+use mailcraft_model::messages::Chunk;
 use mailcraft_model::shown::ShownBudget;
 use mailcraft_model::{Id, Mailbox, Message, words};
 
@@ -970,6 +971,15 @@ pub struct Words {
     stepped: bool,
     /// Messages the last [`Words::in_step`] left out of the index (for the background to read).
     left: usize,
+    /// The chunks of the mailbox's messages (`Messages::chunks`) whose every message the index
+    /// was found to hold as it is, at the last [`Words::in_step`], and how many of them go on the
+    /// disk: a chunk that is the same allocation now holds the same messages, held as they were,
+    /// and isn't looked into again (#2594: a search brings the index in step at each key, and
+    /// looked at every message each time).
+    held: HashMap<Id, (Weak<Chunk>, usize)>,
+    /// The archive accounts when `held` was found, whose mail doesn't go on the disk
+    /// ([`on_disk`]): other ones, and every chunk is looked into again.
+    archives: Vec<Id>,
 }
 
 struct Shared {
@@ -1030,7 +1040,16 @@ impl Words {
             finished: AtomicU64::new(0),
         });
         // Not complete until it has been brought in step with the mailbox as it is once read.
-        let mut words = Words { mailbox: mailbox.to_path_buf(), shared, thread: None, accounts: Vec::new(), stepped: false, left: 1 };
+        let mut words = Words {
+            mailbox: mailbox.to_path_buf(),
+            shared,
+            thread: None,
+            accounts: Vec::new(),
+            stepped: false,
+            left: 1,
+            held: HashMap::new(),
+            archives: Vec::new(),
+        };
         words.build(messages, true);
         words
     }
@@ -1133,17 +1152,36 @@ impl Words {
             let mut held = 0;
             let mut went = false;
             let mut left: Vec<(&Arc<Message>, u64)> = Vec::new();
-            for m in mb.messages.values().filter(|m| on_disk(mb, m)) {
-                if index.seen(m) {
-                    held += 1;
+            let archives: Vec<Id> = mb.accounts.iter().filter(|a| a.is_archive()).map(|a| a.id).collect();
+            if first || archives != self.archives {
+                self.held.clear();
+                self.archives = archives;
+            }
+            let chunks = mb.messages.chunks();
+            self.held.retain(|key, (seen, _)| chunks.get(key).is_some_and(|chunk| std::ptr::eq(seen.as_ptr(), Arc::as_ptr(chunk))));
+            for (key, chunk) in chunks {
+                if let Some((_, n)) = self.held.get(key) {
+                    held += n;
                     continue;
                 }
-                let fp = fingerprint(m);
-                if index.current(m.id, fp) {
-                    index.note_seen(m);
-                    held += 1;
-                } else {
-                    left.push((m, fp));
+                let (mut here, mut all) = (0, true);
+                for m in chunk.values().filter(|m| on_disk(mb, m)) {
+                    if index.seen(m) {
+                        here += 1;
+                        continue;
+                    }
+                    let fp = fingerprint(m);
+                    if index.current(m.id, fp) {
+                        index.note_seen(m);
+                        here += 1;
+                    } else {
+                        all = false;
+                        left.push((m, fp));
+                    }
+                }
+                held += here;
+                if all {
+                    self.held.insert(*key, (Arc::downgrade(chunk), here));
                 }
             }
             if index.len() > held {
@@ -1317,3 +1355,7 @@ pub fn remove(mailbox: &Path) -> std::io::Result<()> {
 #[cfg(test)]
 #[path = "words_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "words_step_tests.rs"]
+mod step_tests;
