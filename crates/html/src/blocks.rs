@@ -1963,11 +1963,15 @@ impl Builder {
     /// stay open, as in a browser (`<p><b>a</p><p>b</b>` is bold twice), unless `all` is set (the
     /// end of a table cell ends everything in it).
     fn close_at(&mut self, index: usize, all: bool) {
+        self.close_at_retaining(index, |kind| !all && matches!(kind, Kind::Format));
+    }
+
+    fn close_at_retaining(&mut self, index: usize, retain: impl Fn(&Kind) -> bool) {
         let mut kept = Vec::new();
         while self.nodes.len() > index {
             let Some(node) = self.nodes.pop() else { break };
             let target = self.nodes.len() == index;
-            if !all && !target && !node.hidden && matches!(node.kind, Kind::Format) {
+            if !target && !node.hidden && retain(&node.kind) {
                 kept.push(node);
             } else {
                 self.leave(node);
@@ -2079,7 +2083,40 @@ impl Builder {
             }
         }
         if let Some(index) = target {
-            self.close_at(index, true);
+            // Keep the inline and unboxed block elements that enclose the content after the
+            // table. Their quote, preformatted mode and inset apply once the table has been emitted.
+            let (mut quote, mut pre, mut inset) = (0usize, 0usize, [0u16; 2]);
+            for node in self.nodes.iter().skip(index + 1) {
+                match &node.kind {
+                    Kind::Block(block) => {
+                        quote += usize::from(block.quote);
+                        inset[0] += u16::from(block.inset[0]);
+                        inset[1] += u16::from(block.inset[1]);
+                    }
+                    Kind::Quote { .. } => quote += 1,
+                    Kind::Pre => pre += 1,
+                    _ => {}
+                }
+            }
+            self.quote = self.quote.saturating_sub(quote);
+            self.pre = self.pre.saturating_sub(pre);
+            self.inset = std::array::from_fn(|side| self.inset[side].saturating_sub(inset[side]));
+            self.close_at_retaining(index, |kind| {
+                matches!(
+                    kind,
+                    Kind::Format
+                        | Kind::Inline
+                        | Kind::Block(_)
+                        | Kind::Quote { .. }
+                        | Kind::Pre
+                        | Kind::Heading(_)
+                        | Kind::List { .. }
+                        | Kind::Item(_)
+                )
+            });
+            self.quote = self.quote.saturating_add(quote);
+            self.pre = self.pre.saturating_add(pre);
+            self.inset = std::array::from_fn(|side| self.inset[side].saturating_add(inset[side]));
         }
     }
 
@@ -3044,6 +3081,8 @@ impl Builder {
         // (Not in the middle of a sentence: there it is a run of text with a highlight, as before.)
         let parent = if has_box_look(&css) && !hidden { self.can_box(tag, &css) } else { None };
         if let Some(parent) = parent {
+            // End a stray table before the frame saves and resets the surrounding inset.
+            self.settle();
             // (White space in front of it is not a line of its own.)
             self.spans.clear();
             self.forget_looks();
@@ -3299,8 +3338,8 @@ impl Builder {
                 bg_picture,
             }),
         };
-        // (A box after a stray cell ends the table that cell started, as text there does: it
-        // comes after that table, not before it.)
+        // A box has its own frame and may draw even with no text. Plain blocks settle the table
+        // only once they show content.
         if boxed {
             self.settle();
         }
