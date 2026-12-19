@@ -94,6 +94,32 @@ fn a_microsoft_account_takes_none() {
 }
 
 #[test]
+fn a_jmap_accounts_list_is_its_servers_and_not_cleared_by_hand() {
+    let mut s = Session::empty();
+    let id = s
+        .run(
+            "account.add",
+            &json!({"email": "ada@jmap.example", "kind": "jmap", "jmap": {"session": "https://jmap.example/.well-known/jmap", "bearer": true}}),
+        )
+        .unwrap()["id"]
+        .as_u64()
+        .unwrap();
+    let listed = vec![mailcraft_model::SenderAddress { email: "info@jmap.example".into(), ..Default::default() }];
+    assert!(s.mailbox.account_mut(id).unwrap().take_server_senders(&listed));
+    for addresses in [json!([]), json!([{"email": "sales@jmap.example"}])] {
+        let why = s.run("account.setSenderAddresses", &json!({"id": id, "addresses": addresses})).unwrap_err().to_string();
+        assert!(why.contains("JMAP"), "{why}");
+    }
+    assert_eq!(s.mailbox.account(id).unwrap().sender_addresses.len(), 1, "the server's list stays");
+    // An address not on the server's list is refused without sending the owner to Account
+    // Settings, where nothing can be added to it.
+    let why = s.run("mail.new", &json!({"account": id, "from": "sales@jmap.example"})).unwrap_err().to_string();
+    assert!(why.contains("server lets it send from") && !why.contains("Account Settings"), "{why}");
+    s.run("mail.new", &json!({"account": id, "from": "info@jmap.example"})).unwrap();
+    assert_eq!(s.compose.as_ref().unwrap().from, "info@jmap.example");
+}
+
+#[test]
 fn a_reply_is_from_the_address_the_original_was_sent_to() {
     let (mut s, id) = session();
     // To, in any letter case: kept as the account spells it.

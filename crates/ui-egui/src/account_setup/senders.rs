@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! Account Settings › Sender addresses (#797): the other addresses an IMAP account sends from
 //! over the same sign-in, each with the name recipients see and the signature it starts with.
-//! Saved by `account.setSenderAddresses`, which checks them.
+//! Saved by `account.setSenderAddresses`, which checks them. A JMAP account's are the identities
+//! its server lists (#2377): shown, not edited, as they come with Send/Receive.
 
 use egui::{RichText, TextEdit, Ui};
 use mailcraft_model::{Account, Id, MAX_ADDRESS, MAX_NAME, MAX_SENDER_ADDRESSES, SenderAddress, SenderProblem, clean_sender_addresses};
@@ -27,17 +28,20 @@ pub(crate) struct Row {
 pub(crate) struct Senders {
     pub(crate) rows: Vec<Row>,
     was: Vec<Row>,
+    /// The server's list (a JMAP account's identities): shown only, never saved from here.
+    pub(crate) from_server: bool,
 }
 
 impl Senders {
-    /// For an account that sends from other addresses; `None` for any other.
+    /// For an account that sends from other addresses, typed in or its server's; `None` for any other.
     pub(crate) fn of(a: &Account) -> Option<Senders> {
-        if !a.takes_sender_addresses() {
+        let from_server = a.sender_addresses_from_server();
+        if !a.takes_sender_addresses() && !from_server {
             return None;
         }
         let rows: Vec<Row> =
             a.sender_addresses.iter().map(|s| Row { email: s.email.clone(), name: s.display_name.clone(), signature: s.signature.clone() }).collect();
-        Some(Senders { was: rows.clone(), rows })
+        Some(Senders { was: rows.clone(), rows, from_server })
     }
 
     /// The rows that say something: an empty one the owner added and left is no address (one with
@@ -48,6 +52,9 @@ impl Senders {
 
     /// `account.setSenderAddresses` for account `id`, when the page changed them.
     pub(crate) fn command(&self, id: Id) -> Option<(&'static str, Value)> {
+        if self.from_server {
+            return None;
+        }
         let now = self.filled();
         if now.len() == self.was.len() && now.iter().zip(&self.was).all(|(a, b)| *a == b) {
             return None;
@@ -101,6 +108,10 @@ impl Senders {
     /// The section: a row a line for each, a way to take one out, and one to add another.
     pub(crate) fn show(&mut self, ui: &mut Ui, t: &Tokens, signatures: &[String]) {
         caption(ui, tl!("Other addresses you send from"), t);
+        if self.from_server {
+            self.show_server(ui, t);
+            return;
+        }
         ui.label(
             RichText::new(tl!(
                 "Addresses your mail server lets this account send from with the same sign-in, such as aliases. Replies are sent from the address a message came to."
@@ -143,6 +154,33 @@ impl Senders {
         }
         if self.rows.len() < MAX_SENDER_ADDRESSES && ui.button(tl!("Add address")).clicked() {
             self.rows.push(Row::default());
+        }
+    }
+
+    /// The server's list, read only: each address with its name, and where it comes from.
+    fn show_server(&self, ui: &mut Ui, t: &Tokens) {
+        ui.label(
+            RichText::new(tl!(
+                "The addresses your JMAP server lets this account send from. They come from the server with Send/Receive and are changed there."
+            ))
+            .color(t.text_dim),
+        );
+        if self.rows.is_empty() {
+            ui.label(RichText::new(tl!("The server lists no other address.")).color(t.text_dim));
+        }
+        for row in &self.rows {
+            let line = if row.name.trim().is_empty() { row.email.clone() } else { format!("{} <{}>", row.name, row.email) };
+            ui.label(shown(&line, 200));
+        }
+        // At the bound the server may list more than are offered: those after it are left out.
+        if self.rows.len() >= MAX_SENDER_ADDRESSES {
+            ui.label(
+                RichText::new(fmt(
+                    tl!("MailCraft offers at most {n} of the addresses the server lists; any after them are left out."),
+                    &[("n", &MAX_SENDER_ADDRESSES.to_string())],
+                ))
+                .color(t.text_dim),
+            );
         }
     }
 }

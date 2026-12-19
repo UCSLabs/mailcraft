@@ -10796,6 +10796,12 @@ msgstr "MailCraft za prijavo potrebuje vaš sistemski brskalnik. Uporabite lahko
 msgid "MailCraft now installs its updates itself. Turn this off in File › About."
 msgstr "MailCraft zdaj posodobitve namesti sam. To izklopite v Datoteka › O programu."
 
+#. interface
+#: crates/ui-egui/src/account_setup/senders.rs
+#, fuzzy
+msgid "MailCraft offers at most {n} of the addresses the server lists; any after them are left out."
+msgstr "MailCraft ponudi največ {n} naslovov, ki jih navaja strežnik; nadaljnji so izpuščeni."
+
 #. name
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
@@ -20513,6 +20519,12 @@ msgid "The address of the calendar"
 msgstr "Naslov koledarja"
 
 #. interface
+#: crates/ui-egui/src/account_setup/senders.rs
+#, fuzzy
+msgid "The addresses your JMAP server lets this account send from. They come from the server with Send/Receive and are changed there."
+msgstr "Naslovi, s katerih vaš strežnik JMAP temu računu dovoli pošiljanje. Pridejo s strežnika ob Pošlji/prejmi in se spreminjajo tam."
+
+#. interface
 #: crates/ui-egui/src/approval.rs
 #, fuzzy
 msgid "The approval didn't go through."
@@ -22087,6 +22099,12 @@ msgstr "Strežnik ima {total} map: en zagon prebere prvih {max} in izpusti preos
 #, fuzzy
 msgid "The server is busy. Try again in a few minutes."
 msgstr "Strežnik je zaseden. Čez nekaj minut poskusite znova."
+
+#. interface
+#: crates/ui-egui/src/account_setup/senders.rs
+#, fuzzy
+msgid "The server lists no other address."
+msgstr "Strežnik ne navaja nobenega drugega naslova."
 
 #. what a command says
 #: crates/engine/src/cmd/ews_mail.rs
@@ -26288,6 +26306,12 @@ msgstr "datoteka .pst se uvozi samo v lasten koledar v tem računalniku, nikoli 
 #, fuzzy
 msgid "a .pst file is imported into a folder on this computer only, never an account on a server or an Outbox"
 msgstr "datoteka .pst se uvozi samo v mapo v tem računalniku, nikoli v račun na strežniku ali v Odpošlji"
+
+#. what a command says
+#: crates/engine/src/cmd/senders.rs
+#, fuzzy
+msgid "a JMAP account sends from the addresses its server lists, which come with Send/Receive"
+msgstr "račun JMAP pošilja z naslovov, ki jih navaja njegov strežnik in pridejo ob Pošlji/prejmi"
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
@@ -30959,6 +30983,12 @@ msgstr "{address} je nastavljen"
 #, fuzzy
 msgid "{address} isn't a shared mailbox open here."
 msgstr "{address} ni tukaj odprt poštni predal v skupni rabi."
+
+#. what a command says
+#: crates/engine/src/cmd/compose.rs
+#, fuzzy
+msgid "{address} isn't one of the addresses this account's server lets it send from"
+msgstr "{address} ni eden od naslovov, s katerih strežnik temu računu dovoli pošiljanje"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs

@@ -10285,6 +10285,12 @@ msgstr "MailCraft a besoin de votre navigateur système pour se connecter. Vous 
 msgid "MailCraft now installs its updates itself. Turn this off in File › About."
 msgstr "MailCraft installe désormais ses mises à jour lui-même. Vous pouvez désactiver cela dans Fichier › À propos."
 
+#. interface
+#: crates/ui-egui/src/account_setup/senders.rs
+#, fuzzy
+msgid "MailCraft offers at most {n} of the addresses the server lists; any after them are left out."
+msgstr "MailCraft propose au plus {n} des adresses indiquées par le serveur ; les suivantes sont ignorées."
+
 #. name
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
@@ -19838,6 +19844,12 @@ msgid "The address of the calendar"
 msgstr "L'adresse du calendrier"
 
 #. interface
+#: crates/ui-egui/src/account_setup/senders.rs
+#, fuzzy
+msgid "The addresses your JMAP server lets this account send from. They come from the server with Send/Receive and are changed there."
+msgstr "Les adresses depuis lesquelles votre serveur JMAP autorise ce compte à envoyer. Elles viennent du serveur lors d’Envoyer/Recevoir et se modifient là-bas."
+
+#. interface
 #: crates/ui-egui/src/approval.rs
 #, fuzzy
 msgid "The approval didn't go through."
@@ -21403,6 +21415,12 @@ msgstr "Le serveur compte {total} dossiers : une exécution lit les {max} premie
 #, fuzzy
 msgid "The server is busy. Try again in a few minutes."
 msgstr "Le serveur est occupé. Réessayez dans quelques minutes."
+
+#. interface
+#: crates/ui-egui/src/account_setup/senders.rs
+#, fuzzy
+msgid "The server lists no other address."
+msgstr "Le serveur n’indique aucune autre adresse."
 
 #. what a command says
 #: crates/engine/src/cmd/ews_mail.rs
@@ -25510,6 +25528,12 @@ msgstr "Un fichier .pst est importé uniquement dans un calendrier à vous sur c
 #, fuzzy
 msgid "a .pst file is imported into a folder on this computer only, never an account on a server or an Outbox"
 msgstr "un fichier .pst est importé dans un dossier sur cet ordinateur uniquement, jamais dans un compte sur un serveur ni dans une Boîte d'envoi"
+
+#. what a command says
+#: crates/engine/src/cmd/senders.rs
+#, fuzzy
+msgid "a JMAP account sends from the addresses its server lists, which come with Send/Receive"
+msgstr "un compte JMAP envoie depuis les adresses indiquées par son serveur, qui arrivent avec Envoyer/Recevoir"
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
@@ -30150,6 +30174,12 @@ msgstr "{address} est configuré"
 #, fuzzy
 msgid "{address} isn't a shared mailbox open here."
 msgstr "{address} n'est pas une boîte aux lettres partagée ouverte ici."
+
+#. what a command says
+#: crates/engine/src/cmd/compose.rs
+#, fuzzy
+msgid "{address} isn't one of the addresses this account's server lets it send from"
+msgstr "{address} ne fait pas partie des adresses depuis lesquelles le serveur autorise ce compte à envoyer"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs

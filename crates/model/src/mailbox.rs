@@ -652,9 +652,15 @@ pub struct Account {
     #[serde(skip_serializing_if = "Vec::is_empty", deserialize_with = "crate::sync::lenient_list")]
     pub listed_twice: Vec<crate::ListedTwice>,
     /// Its other sender addresses (#797; [`crate::senders`]): used only by an account that takes
-    /// them ([`Account::takes_sender_addresses`]). Empty in a file from before there were any.
+    /// them ([`Account::takes_sender_addresses`]) or whose server lists them
+    /// ([`Account::sender_addresses_from_server`]). Empty in a file from before there were any.
     #[serde(skip_serializing_if = "Vec::is_empty", deserialize_with = "crate::sync::lenient_list")]
     pub sender_addresses: Vec<crate::SenderAddress>,
+    /// For an account whose sender addresses are its server's: the state its server's list was read
+    /// at (a JMAP identity state, #2377), so that the next Send/Receive asks only what changed.
+    /// Empty when there is none yet, and in a file from before there was one.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub sender_state: String,
     /// For a [`AccountKind::Jmap`] account: where its server's session resource is and how the
     /// secret is sent ([`JmapServer`]). Plain settings: the secret is never kept here. `None` for
     /// every other account, and in a file from before there were any.

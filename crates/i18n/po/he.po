@@ -10751,6 +10751,12 @@ msgstr "MailCraft זקוק לדפדפן המערכת כדי לבצע כניסה.
 msgid "MailCraft now installs its updates itself. Turn this off in File › About."
 msgstr "MailCraft מתקין כעת את עדכוניו בעצמו. אפשר לכבות זאת תחת קובץ › אודות."
 
+#. interface
+#: crates/ui-egui/src/account_setup/senders.rs
+#, fuzzy
+msgid "MailCraft offers at most {n} of the addresses the server lists; any after them are left out."
+msgstr "MailCraft מציע לכל היותר {n} מהכתובות שהשרת מציין; הכתובות שאחריהן מושמטות."
+
 #. name
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
@@ -20448,6 +20454,12 @@ msgid "The address of the calendar"
 msgstr "כתובת לוח השנה"
 
 #. interface
+#: crates/ui-egui/src/account_setup/senders.rs
+#, fuzzy
+msgid "The addresses your JMAP server lets this account send from. They come from the server with Send/Receive and are changed there."
+msgstr "הכתובות שממנן שרת ה-JMAP שלך מאפשר לחשבון זה לשלוח. הן מגיעות מהשרת בשליחה/קבלה ומשתנות שם."
+
+#. interface
 #: crates/ui-egui/src/approval.rs
 #, fuzzy
 msgid "The approval didn't go through."
@@ -22014,6 +22026,12 @@ msgstr "בשרת יש {total} תיקיות: הרצה אחת קוראת את {max
 #, fuzzy
 msgid "The server is busy. Try again in a few minutes."
 msgstr "השרת עמוס. יש לנסות שוב בעוד מספר דקות."
+
+#. interface
+#: crates/ui-egui/src/account_setup/senders.rs
+#, fuzzy
+msgid "The server lists no other address."
+msgstr "השרת אינו מציין כתובת נוספת."
 
 #. what a command says
 #: crates/engine/src/cmd/ews_mail.rs
@@ -26172,6 +26190,12 @@ msgstr "קובץ .pst מיובא ללוח שנה מקומי במחשב זה בל
 #, fuzzy
 msgid "a .pst file is imported into a folder on this computer only, never an account on a server or an Outbox"
 msgstr "קובץ .pst מיובא לתיקייה במחשב זה בלבד, לעולם לא לחשבון בשרת או לתיבת דואר יוצא"
+
+#. what a command says
+#: crates/engine/src/cmd/senders.rs
+#, fuzzy
+msgid "a JMAP account sends from the addresses its server lists, which come with Send/Receive"
+msgstr "חשבון JMAP שולח מהכתובות שהשרת שלו מציין, והן מגיעות בשליחה/קבלה"
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
@@ -30830,6 +30854,12 @@ msgstr "{address} הוגדרה"
 #, fuzzy
 msgid "{address} isn't a shared mailbox open here."
 msgstr "{address} אינה תיבת דואר משותפת הפתוחה כאן."
+
+#. what a command says
+#: crates/engine/src/cmd/compose.rs
+#, fuzzy
+msgid "{address} isn't one of the addresses this account's server lets it send from"
+msgstr "{address} אינה אחת מהכתובות שממנן השרת מאפשר לחשבון זה לשלוח"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
