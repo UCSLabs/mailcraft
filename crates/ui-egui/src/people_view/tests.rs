@@ -442,3 +442,11 @@ fn the_card_says_when_a_contact_is_the_agents() {
         assert_eq!(w.query_by_label_contains("Until you edit it").is_some(), shown, "{id}");
     }
 }
+
+#[test]
+fn a_home_number_reads_as_home_not_as_the_ribbon_tab() {
+    let _restore = crate::i18n::RestoreLanguage::hold();
+    crate::i18n::set_current(crate::i18n::Lang::German);
+    assert_eq!(label_text("home"), "Privat");
+    assert_eq!(tl!("Home"), "Start");
+}

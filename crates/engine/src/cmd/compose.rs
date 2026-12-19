@@ -107,7 +107,7 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("compose.highImportance", "High Importance", "Message › Tags", high_importance).pure().when_writing(needs_compose),
         CommandSpec::new("compose.lowImportance", "Low Importance", "Message › Tags", low_importance).pure().when_writing(needs_compose),
         CommandSpec::new("compose.send", "Send", "Message", send)
-            .key("Mod+Enter / Alt+S")
+            .key(super::mac_or("Mod+Enter", "Mod+Enter / Alt+S"))
             .params(r#"{"confirmed"?: true, "moveToBcc"?: true} — a message with a send warning (#509: a recipient one character from somebody the owner writes to, or 5 or more people outside the organisation, at 2 or more domains, who would see each other in To and Cc) is refused, and stays as it is being written, unless `confirmed` sends it anyway or `moveToBcc` moves those people to Bcc first. The window asks the owner which; an agent's send is asked about in the window, whatever it says"#)
             .when_writing(needs_compose),
         CommandSpec::new("compose.saveDraft", "Save Draft", "Message", save_draft).key("Mod+S").when_writing(needs_compose),
@@ -282,7 +282,7 @@ fn start_with(c: &mut Compose, sig: &Signature, at: usize) -> Result<(), CmdErro
 
 /// Whether `email` is one of the owner's: an account's own address or one of its sender
 /// addresses (#797), whatever its letter case.
-fn is_owners(s: &Session, email: &str) -> bool {
+pub(crate) fn is_owners(s: &Session, email: &str) -> bool {
     s.mailbox.accounts.iter().any(|a| a.sends_as(email))
 }
 
@@ -302,6 +302,13 @@ fn answers_as(s: &Session, account: Id, email: &str) -> bool {
 /// received (#1727).
 fn sent_from(s: &Session, account: Id, email: &str) -> bool {
     s.mailbox.accounts.iter().any(|a| (a.id == account || a.shared_of == Some(account)) && a.sends_as(email))
+}
+
+/// Whether a Reply All to mail from `from`, answered from `account`, leaves `a` out of its recipients: the
+/// addresses the reply is from, not those of the owner's other accounts; mail the owner sent skips every
+/// owner address.
+pub(crate) fn reply_all_skips(s: &Session, account: Id, from: &Address, a: &Address) -> bool {
+    if is_owners(s, &from.email) { is_owners(s, &a.email) } else { answers_as(s, account, &a.email) }
 }
 
 /// An address for an error message: short, and without control characters.
@@ -722,7 +729,7 @@ fn with_window(id: Id, v: &Value) -> Value {
 /// The account a message of `account`'s is answered, forwarded or sent again from: its own, but
 /// for an online archive's, which has no Drafts or Outbox and sends nothing: its owner's, whose
 /// server and sign-in it is (#1834 review).
-fn composing_account(s: &Session, account: Id) -> Id {
+pub(crate) fn composing_account(s: &Session, account: Id) -> Id {
     s.mailbox.archive_owner(account).map_or(account, |owner| owner.id)
 }
 
@@ -784,10 +791,7 @@ fn respond(s: &mut Session, v: &Value, mode: ComposeMode) -> CmdResult {
             }
             let mut cc = Vec::new();
             if mode == ComposeMode::ReplyAll {
-                // Less the addresses the reply is from, not those of the owner's other accounts;
-                // mail the owner sent skips every owner address, as before.
-                let own_sent = is_mine(&m.from);
-                let skip = |a: &Address| if own_sent { is_mine(a) } else { answers_as(s, m.account, &a.email) };
+                let skip = |a: &Address| reply_all_skips(s, m.account, &m.from, a);
                 for a in m.to.iter().filter(|a| !skip(a)) {
                     add(&mut to, &[], a);
                 }
@@ -2463,6 +2467,9 @@ pub(super) fn send_now(s: &mut Session) -> CmdResult {
     // An account that sends its mail queues the message for the next Send/Receive; a local one
     // has nowhere to send it, so it is filed as sent (and delivered to local accounts it names).
     let queued = account.kind.sends_mail();
+    // Unsigned, with Sign left to the account's setting: it goes so, though Always is turned on
+    // before it goes (#2168). (One to be signed carries its key already; Sign stays the owner's.)
+    m.unsigned_at_send = queued && m.sign.is_none() && m.sign_with.is_none();
     let kind = if queued { FolderKind::Outbox } else { FolderKind::Sent };
     // Not before its Send time; a time that has passed is no delay. Else the wait of Undo Send,
     // if the owner has one. Its Date is the time it is to go, so that what is sent is the same

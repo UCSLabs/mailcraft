@@ -209,7 +209,7 @@ pub(crate) fn open(app: &mut MailApp, answer: &Value) -> Result<Value, String> {
         return Err(tl!("That can't be opened in a window of its own").to_string());
     };
     let state = ModuleWindow::new(app, module);
-    let window = app.windows.add_module(state)?;
+    let window = app.windows.add_module(state, app.driven)?;
     Ok(json!({"module": module, "window": window}))
 }
 

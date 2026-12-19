@@ -568,6 +568,9 @@ fn message() -> impl Strategy<Value = Message> {
             refetch: false,
             refetched: false,
             attachments_on_server: false,
+            // What the server it was on couldn't say (#1520): not carried, it comes back as any message.
+            parts_sealed: true,
+            sealed_listing: mailcraft_model::SealedListing { from: mailcraft_model::Listed::Whole, ..Default::default() },
             server_attachments: Some(true),
             attachments_changed_here: Some(true),
             moving_out: None,
@@ -586,6 +589,7 @@ fn message() -> impl Strategy<Value = Message> {
             sending: false,
             sign: None,
             sign_with: None,
+            unsigned_at_send: false,
             encrypt: None,
             encrypt_with: None,
             blind_copies: Vec::new(),

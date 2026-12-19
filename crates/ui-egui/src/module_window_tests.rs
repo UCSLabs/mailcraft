@@ -515,3 +515,15 @@ fn a_command_that_fails_after_the_yes_leaves_the_form() {
     assert!(matches!(&h.state().dialog, Some(Dialog::Form(form)) if form.changed()), "the form stays");
     assert!(h.state().dialog_next.is_some() && h.state().windows.len() == 2);
 }
+
+/// One the control channel opened is known as its own, as any window is: it doesn't bring the main
+/// window back from the tray (#2767). One the owner opened does.
+#[test]
+fn who_opened_it_is_kept() {
+    let mut h = window();
+    let owners = h.state_mut().run("view.newWindow", json!({"module": "calendar"})).unwrap()["window"].as_u64().unwrap();
+    h.state_mut().driven = true;
+    let agents = h.state_mut().run("view.newWindow", json!({"module": "people"})).unwrap()["window"].as_u64().unwrap();
+    h.state_mut().driven = false;
+    assert_eq!((h.state().windows.is_agents(owners), h.state().windows.is_agents(agents)), (false, true));
+}

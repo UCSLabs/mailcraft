@@ -319,6 +319,107 @@ pub struct ContactChange {
     /// Only a list read after that can say the server doesn't have it.
     #[serde(skip_serializing_if = "is_zero_time")]
     pub tried: Timestamp,
+    /// For a new contact of a contacts server (CardDAV): the address it is made at, chosen once:
+    /// as the command that makes it ends, or else as it is first sent. Making it twice makes one
+    /// then. Empty for any other.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub place: String,
+    /// For a new contact of a contacts server: a contacts server had a card of it before, with
+    /// more in it than is kept here, perhaps (an Undo of its deletion, a move).
+    #[serde(skip_serializing_if = "is_false")]
+    pub again: bool,
+    /// For a new contact of a contacts server that was moved there from a contacts server: it is made
+    /// with the card it had, or not at all (it stays on this computer then).
+    #[serde(skip_serializing_if = "is_false")]
+    pub moved: bool,
+    /// The one request of it handed out to a contacts server (CardDAV) with no answer yet: its card
+    /// is looked at before anything more is sent, a deletion too, and [`ContactChange::stands`] says what
+    /// stands.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unsure: Option<Box<Unsure>>,
+}
+
+/// What was sent of a contact and may or may not have arrived ([`ContactChange::unsure`]).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Unsure {
+    /// The contact as it was here when its card was sent; none when only its deletion was.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sent: Option<Box<Contact>>,
+    /// That card, as it reads back: what the server has if it arrived.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub card: Option<Box<Contact>>,
+    /// Its deletion was sent, and no card.
+    #[serde(skip_serializing_if = "is_false")]
+    pub deleted: bool,
+    /// The server said it took the card.
+    #[serde(skip_serializing_if = "is_false")]
+    pub arrived: bool,
+    /// The mark (a hash) of the card that was sent, to tell it from one somebody changed since in
+    /// what isn't shown here.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub mark: String,
+    /// The mark of what that card says and isn't shown here (a photo, which number is the preferred
+    /// one): a server that writes the rest its own way leaves this as it was.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub rest: String,
+    /// Its move away was refused, so it is nowhere but here: when its card is gone from the server it
+    /// stays on this computer.
+    #[serde(skip_serializing_if = "is_false")]
+    pub back: bool,
+    /// The owner was told that the server's card of it can't be read.
+    #[serde(skip_serializing_if = "is_false")]
+    pub told: bool,
+}
+
+impl ContactChange {
+    /// Whether the contact is in the folder this is a note of. Where a new one isn't (deleted, or
+    /// its move undone), the note is the record that what was sent of it isn't wanted.
+    pub fn wanted(&self, mailbox: &crate::Mailbox) -> bool {
+        mailbox.contact(self.contact).is_some_and(|c| c.folder == self.folder)
+    }
+
+    /// The fields of the contact that stay as they are `here` now that the server turns out to have
+    /// `theirs`; every other is the server's. And whether the owner is to hear of it: the server
+    /// has something else than what was sent, and it can't be told which came first.
+    ///
+    /// With nothing sent that may have arrived, those the owner changed. Else what was sent is
+    /// the owner's word only as far as it didn't arrive:
+    /// - changed here since it was sent: here. (Taken back to what it was before is no change,
+    ///   unless what was sent did arrive.)
+    /// - the server said it took it: the server's, be it what was sent or a later change there.
+    /// - nobody knows, and the field is as it was before it was sent: here, and it goes again.
+    ///   Nothing is overwritten that the owner didn't see.
+    /// - nobody knows, and it is neither: the server's stands, as a change there may never be
+    ///   overwritten unseen, and the owner is told.
+    pub fn stands(&self, here: &Contact, theirs: &Contact) -> (BTreeSet<ContactField>, bool) {
+        let Some((sent, card, arrived)) = self.unsure.as_deref().and_then(|u| Some((u.sent.as_deref()?, u.card.as_deref()?, u.arrived))) else {
+            return (self.fields.clone(), false);
+        };
+        // (Of a new contact, whatever the server has under its address is what was sent, or later.)
+        let base = self.base.as_deref().filter(|_| self.kind != ContactChangeKind::Create);
+        let arrived = arrived || base.is_none();
+        let was_sent = |f: &ContactField| base.is_none_or(|b| f.differs(b, card));
+        let mut told = false;
+        let stays = |f: &ContactField| {
+            let as_before = base.is_some_and(|b| !f.differs(b, theirs));
+            if f.differs(here, sent) {
+                // Changed here since.
+                let back = base.is_some_and(|b| !f.differs(here, b));
+                // (Another field that is as it was sent doesn't say this one arrived: it may be so
+                // by chance, or somebody changed this one after it did.)
+                let stays = !back || arrived || (was_sent(f) && !f.differs(card, theirs));
+                told |= !stays && !as_before;
+                return stays;
+            }
+            if !was_sent(f) || arrived || !f.differs(card, theirs) {
+                return false;
+            }
+            told |= !as_before;
+            as_before
+        };
+        (ContactField::ALL.into_iter().filter(stays).collect(), told)
+    }
 }
 
 /// How long a change waits after failing `attempts` times in a row (seconds): 30 s, doubling,
@@ -513,8 +614,10 @@ impl GraphPlaces {
 /// assistant, the company's main number, a car number, three kinds of fax, and a callback, ISDN,
 /// primary, radio, telex and TTY number; one business, one
 /// home and one other postal address; one web page. A number whose label names one of those kinds
-/// takes that key; the rest follow Graph's rule, home first, the others as business numbers.
-/// What has no place stays on this computer ([`keep_ews_overflow`]).
+/// takes that key, and any later one of that kind has none, as Graph has no place for a second
+/// mobile (#2302): under another key it would come back with that key's label. The rest follow
+/// Graph's rule, home first, the others as business numbers. What has no place stays on this
+/// computer ([`keep_ews_overflow`]).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct EwsPlaces {
     /// Each e-mail address that fits, and the key the server holds it under: `EmailAddress1` for
@@ -600,11 +703,18 @@ fn ews_phone_key(label: &str) -> Option<&'static str> {
 
 /// Exchange's places for `emails`, `phones`, `addresses` and `websites`: each address under the
 /// key its label names (work, home, other — the keys a read labels back the same way), the rest
-/// into the free keys in order; each number whose label names a kind the server has a key for — twice
-/// labelled, the first such number takes the key —, then the first two home numbers, the first
-/// other one, and the first two of the rest as business numbers; the first work (or business)
-/// address, the first home one, and the first of the others; the first web page.
+/// into the free keys in order; each number whose label names a kind the server has a key for — when
+/// more than one is so labelled, the first takes the key and any later one has no place —, then the
+/// first two home numbers, the first other one, and the first two of the rest as business numbers;
+/// the first work (or business) address, the first home one, and the first of the others; the
+/// first web page.
 pub fn ews_places(emails: &[Labeled], phones: &[Labeled], addresses: &[PostalAddress], websites: &[String]) -> EwsPlaces {
+    ews_places_as(emails, phones, addresses, websites, false)
+}
+
+/// [`ews_places`]; with `before_2302` as MailCraft gave them before #2302, when a later number of
+/// a kind with a key of its own took a business key if one was free ([`keep_ews_overflow`]).
+fn ews_places_as(emails: &[Labeled], phones: &[Labeled], addresses: &[PostalAddress], websites: &[String], before_2302: bool) -> EwsPlaces {
     let is = |label: &str, kinds: &[&str]| kinds.iter().any(|kind| label.trim().eq_ignore_ascii_case(kind));
     let filled = |list: &[Labeled]| {
         list.iter().enumerate().filter(|(_, e)| !e.value.trim().is_empty()).map(|(at, e)| (at, e.label.clone())).collect::<Vec<_>>()
@@ -622,6 +732,11 @@ pub fn ews_places(emails: &[Labeled], phones: &[Labeled], addresses: &[PostalAdd
         if let Some(key) = ews_phone_key(label) {
             claim(*at, key, &mut left, &mut taken);
         }
+    }
+    // A later one of such a kind has no place (#2302): under a home, other or business key the
+    // server would give it back with that key's label, so it stays here, as Graph's second mobile.
+    if !before_2302 {
+        left.retain(|(_, label)| ews_phone_key(label).is_none());
     }
     for key in ["HomePhone", "HomePhone2"] {
         if let Some(at) = left.iter().position(|(_, label)| is(label, &["home"])).map(|at| left[at].0) {
@@ -717,18 +832,17 @@ pub fn graph_places(emails: &[Labeled], phones: &[Labeled], addresses: &[PostalA
 }
 
 /// `fresh`, a contact as the server just sent it, given back what `old` (the same contact here)
-/// has that the server has no place for — `of` says where a contact's entries fit ([`graph_places`],
-/// [`ews_places`]) — after the server's own: so a fourth e-mail address, another mobile number or
-/// a second web page kept here isn't lost to a server that can't hold it. (Those the server has
-/// already are not doubled.)
+/// has that the server has no place for — `places` are those of `old`'s entries that have one, and
+/// `of` says where a contact's entries fit ([`graph_places`], [`ews_places`]) — after the server's
+/// own: so a fourth e-mail address, another mobile number or a second web page kept here isn't
+/// lost to a server that can't hold it. (Those the server has already are not doubled.)
 ///
 /// Returns the server's copy to compare it with: `fresh` as the server sent it, with those of the
 /// kept entries that still have no place. One that has a place now (the server let one go) is
 /// then a change to send, so that the server holds it from now on and it isn't taken for one the
 /// server deleted on the next read.
-fn keep_overflow(fresh: &mut Contact, old: &Contact, of: impl Fn(&Contact) -> Places) -> Contact {
+fn keep_overflow(fresh: &mut Contact, old: &Contact, places: Places, of: impl Fn(&Contact) -> Places) -> Contact {
     let server = fresh.clone();
-    let places = of(old);
     let same = |a: &str, b: &str| a.trim().eq_ignore_ascii_case(b.trim());
     for (at, email) in old.emails.iter().enumerate() {
         if !email.value.trim().is_empty() && !places.emails.contains(&at) && !fresh.emails.iter().any(|e| same(&e.value, &email.value)) {
@@ -778,12 +892,22 @@ fn keep_overflow(fresh: &mut Contact, old: &Contact, of: impl Fn(&Contact) -> Pl
 
 /// Graph's [`keep_overflow`].
 pub fn keep_graph_overflow(fresh: &mut Contact, old: &Contact) -> Contact {
-    keep_overflow(fresh, old, |c| graph_places(&c.emails, &c.phones, &c.addresses, &c.websites).positions())
+    let of = |c: &Contact| graph_places(&c.emails, &c.phones, &c.addresses, &c.websites).positions();
+    keep_overflow(fresh, old, of(old), of)
 }
 
-/// An Exchange server's [`keep_overflow`].
+/// An Exchange server's [`keep_overflow`]. A number of `old` has a place only when MailCraft gave
+/// it one before #2302 as well: a server written then may hold a second mobile under a business
+/// key, and not the work number after it that takes that key now. Sent, answered and not read back
+/// (the read failed), nothing waits to go up, so that number is kept, not taken for one the server
+/// let go. The numbers a read brings come before those kept here and have their places either way,
+/// so one the server lets go goes here too.
 pub fn keep_ews_overflow(fresh: &mut Contact, old: &Contact) -> Contact {
-    keep_overflow(fresh, old, |c| ews_places(&c.emails, &c.phones, &c.addresses, &c.websites).positions())
+    let of = |c: &Contact| ews_places(&c.emails, &c.phones, &c.addresses, &c.websites).positions();
+    let mut places = of(old);
+    let before = ews_places_as(&[], &old.phones, &[], &[], true);
+    places.phones.retain(|at| before.has_phone(*at));
+    keep_overflow(fresh, old, places, of)
 }
 
 /// The entries of a contact that its server has no place for, by their position in the
