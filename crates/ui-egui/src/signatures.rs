@@ -51,7 +51,11 @@ pub(crate) fn page(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
         });
     });
     ui.add_space(10.0);
-    ui.label(egui::RichText::new(tl!("Choose default signatures")).font(semibold(14.0)).color(t.accent_text));
+    ui.label(egui::RichText::new(tl!("Choose default signatures")).font(semibold(if t.cards { 15.0 } else { 14.0 })).color(if t.cards {
+        t.text
+    } else {
+        t.accent_text
+    }));
     defaults(app, ui, &names);
 }
 

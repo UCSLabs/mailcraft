@@ -486,8 +486,8 @@ fn card_button(ui: &mut Ui, app: &mut MailApp, icon: &str, tip: &str, id: &str) 
 
 /// The card look's title bar ([`Tokens::cards`]): the tabs at its left, the search box in its
 /// middle, and at its right
-/// Send/Receive, Undo, Redo, Report a Problem and the account. Copy Diagnostics is on the Help
-/// tab.
+/// Send/Receive, Undo, Redo, Report a Problem and the account. Copy Diagnostics is on File's
+/// column and the Help tab.
 fn card_title_bar(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     egui::Panel::top("title_bar")
         .exact_size(CARD_TITLE_BAR)

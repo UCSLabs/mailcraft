@@ -553,7 +553,7 @@ fn the_offer_is_one_line_under_the_heading_and_in_the_options() {
     rig.app.graph_tokens.clear();
     rig.look(0.0);
     let (mut harness, host, [account, ..]) = window(rig);
-    harness.state_mut().execute("ui.backstage", json!({"value": true, "page": "options"})).unwrap();
+    harness.state_mut().execute("ui.backstage", json!({"value": true, "page": "options", "section": "mail"})).unwrap();
     harness.run_steps(3);
     harness.get_by_label("Connect Outlook's Favorites").scroll_to_me();
     harness.run_steps(3);
@@ -576,7 +576,7 @@ fn the_offer_is_one_line_under_the_heading_and_in_the_options() {
     // A mailbox without an account that signs in with Microsoft has no such switch.
     let mut plain = MailApp::new(Session::at(mailcraft_engine::sample::mailbox(NOW, 0), NOW, 0), Services::default());
     plain.autosave = false;
-    plain.execute("ui.backstage", json!({"value": true, "page": "options"})).unwrap();
+    plain.execute("ui.backstage", json!({"value": true, "page": "options", "section": "mail"})).unwrap();
     let mut harness =
         egui_kittest::Harness::builder().with_accessibility_check(false).allow_missing_glyphs().with_size(egui::vec2(1280.0, 800.0)).build_ui_state(
             |ui, app: &mut MailApp| {
@@ -792,7 +792,7 @@ fn file_options_offers_an_organisations_account_the_same_connection_as_any_other
     rig.look(0.0);
     let (mut harness, host, [account, ..]) = window(rig);
     let at = |h: &egui_kittest::Harness<'static, MailApp>, kind: &str, id: Id| h.state().hit.rect(kind, id);
-    harness.state_mut().execute("ui.backstage", json!({"value": true, "page": "options"})).unwrap();
+    harness.state_mut().execute("ui.backstage", json!({"value": true, "page": "options", "section": "mail"})).unwrap();
     harness.run_steps(3);
     harness.get_by_label("Connect Outlook's Favorites").scroll_to_me();
     harness.run_steps(3);

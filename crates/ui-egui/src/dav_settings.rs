@@ -778,10 +778,10 @@ pub(crate) fn own_calendars_elsewhere(a: &Account) -> Option<&'static str> {
 /// The account's line in File › Info: where its calendars and contacts are and how the last read
 /// went, with a way to set them up or change them. While the feature is off, only what is set up,
 /// with a way to stop using it: what was read before stays here and can't be changed.
-pub(crate) fn info_row(app: &mut MailApp, ui: &mut Ui, t: &Tokens, a: &Account) {
+pub(crate) fn info_row(app: &mut MailApp, ui: &mut Ui, t: &Tokens, a: &Account, indent: f32) {
     if !app.session.dav_enabled && a.dav.is_some() {
-        ui.horizontal(|ui| {
-            ui.add_space(36.0);
+        crate::rtl::line(ui, |ui| {
+            ui.add_space(indent);
             ui.label(egui::RichText::new(server_line(a)).font(regular(11.5)).color(t.text_dim));
             if ui.link(tl!("Stop using these servers")).on_hover_text(stop_tip()).clicked()
                 && let Err(e) = app.execute("account.davOff", json!({"id": a.id}))
@@ -795,8 +795,8 @@ pub(crate) fn info_row(app: &mut MailApp, ui: &mut Ui, t: &Tokens, a: &Account) 
         return;
     }
     let status = status(app, a);
-    ui.horizontal(|ui| {
-        ui.add_space(36.0);
+    crate::rtl::line(ui, |ui| {
+        ui.add_space(indent);
         let (line, link) = match a.dav.as_ref() {
             None if own_calendars_elsewhere(a).is_some() => {
                 // (Its contacts too, but for one whose own server keeps them.)
@@ -816,8 +816,8 @@ pub(crate) fn info_row(app: &mut MailApp, ui: &mut Ui, t: &Tokens, a: &Account) 
         }
     });
     for line in [Some(preview(app).to_string()), status].into_iter().flatten() {
-        ui.horizontal(|ui| {
-            ui.add_space(36.0);
+        crate::rtl::line(ui, |ui| {
+            ui.add_space(indent);
             ui.label(egui::RichText::new(line).font(regular(11.5)).color(t.text_dim));
         });
     }

@@ -494,7 +494,8 @@ fn options_says_which_pictures_this_build_can_show() {
         if !by_server {
             app.services.jmap_pictures = None;
         }
-        app.execute("ui.backstage", json!({"value": true, "page": "options"})).unwrap();
+        // (In the card look Options is in pages: pictures in mail are under Privacy.)
+        app.execute("ui.backstage", json!({"value": true, "section": "privacy"})).unwrap();
         harness.run_steps(6);
         for line in [
             "This build shows pictures only in an account whose server downloads them: in others they stay placeholders.",
