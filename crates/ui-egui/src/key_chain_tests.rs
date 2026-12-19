@@ -43,6 +43,19 @@ fn refused(h: &mut Window) {
     h.run_steps(3);
 }
 
+#[test]
+fn enter_on_the_close_button_does_not_create_a_folder() {
+    let mut h = window("view.mail");
+    let before = h.state().session.mailbox.folders.len();
+    run(&mut h, "ui.dialog", json!({"name": "folder"}));
+    testing::text(&mut h, "Quarterly planning");
+    h.get_by_label("Close window").focus();
+    h.run_steps(1);
+    testing::key(&mut h, Key::Enter);
+    assert_eq!(dialog(&h), None);
+    assert_eq!(h.state().session.mailbox.folders.len(), before);
+}
+
 /// The open windows as `ui.inspect` has them.
 fn windows(h: &Window) -> Vec<Value> {
     crate::windows::inspect(h.state()).as_array().cloned().unwrap_or_default()
@@ -616,8 +629,21 @@ fn enter_after_a_click_on_the_main_list_is_the_main_windows() {
             "task" => mb.tasks.keys().copied().collect(),
             _ => mb.events.keys().copied().collect(),
         };
-        let row = ids.iter().find_map(|id| h.state().hit.rect(kind, *id).filter(|r| !area.expand(8.0).contains(r.center()))).unwrap();
-        testing::click(&mut h, row.center(), egui::PointerButton::Primary, 1);
+        // A row whose middle is clear of the window, or else one that runs out from under it,
+        // clicked where it is in sight.
+        let clear = area.expand(8.0);
+        let seen = |r: egui::Rect| {
+            if !clear.contains(r.center()) {
+                Some(r.center())
+            } else {
+                (r.max.x > clear.max.x + 8.0).then(|| egui::pos2((clear.max.x + r.max.x) / 2.0, r.center().y))
+            }
+        };
+        let at = ids
+            .iter()
+            .find_map(|id| h.state().hit.rect(kind, *id).and_then(seen))
+            .unwrap_or_else(|| panic!("{module}: no {kind} outside the window at {area:?}"));
+        testing::click(&mut h, at, egui::PointerButton::Primary, 1);
         testing::key(&mut h, Key::Enter);
         assert_eq!(h.state().session.mailbox.events.len(), before, "{module}: the appointment isn't saved");
         assert!(windows(&h).iter().any(|w| w["id"].as_u64() == Some(id)), "{module}: its window stays");

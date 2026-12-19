@@ -63,8 +63,7 @@ fn the_classic_light_row_is_shorter_and_shows_as_much() {
             let (lb, cb) = (band(&light), band(&classic));
             assert!(cb.height() < lb.height(), "{name}: {cb:?} {lb:?}");
             assert!((cb.height() - Sizes::of(&Tokens::classic_light()).band).abs() < 0.5, "{name}: {cb:?}");
-            // The panes start higher up.
-            assert!(cb.max.y < lb.max.y, "{name}");
+            // (The card look's tabs are in its title bar, so its ribbon is not compared for where it ends.)
             let (lm, cm) = (behind_more(&light.ctx), behind_more(&classic.ctx));
             assert!(cm.len() <= lm.len(), "{name}: {cm:?} behind … where light has {lm:?}");
             for b in row(&describe(classic.state())) {

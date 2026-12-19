@@ -21,7 +21,7 @@
 
 use egui::containers::menu::MenuState;
 use egui::text::{CCursor, CCursorRange};
-use egui::{Context, Event, Id, Key, LayerId, Modifiers, Order, PointerButton, Popup, Pos2, Response, TextEdit, Ui, ViewportId, vec2};
+use egui::{Context, Event, Id, Key, LayerId, Modifiers, Order, PointerButton, Popup, Pos2, Response, TextEdit, Ui, ViewportId};
 
 use crate::MailApp;
 
@@ -176,6 +176,12 @@ fn menu_layer(id: Id) -> LayerId {
     LayerId::new(Order::Foreground, id.with("popup"))
 }
 
+/// Whether the text `id` has its menu up, or the menu is still busy with it: a text shown some
+/// other way while it hasn't the keyboard (the card look's chips) stays a field meanwhile.
+pub(crate) fn menu_up(ctx: &Context, id: Id) -> bool {
+    busy(ctx, id) || ctx.memory(|m| m.areas().visible_last_frame(&menu_layer(id)))
+}
+
 /// Whether the pointer is on the menu of the text `id`, by what was last drawn.
 fn on_menu(ctx: &Context, id: Id) -> bool {
     ctx.input(|i| i.pointer.interact_pos()).and_then(|pos| ctx.layer_id_at(pos)) == Some(menu_layer(id))
@@ -208,9 +214,9 @@ fn kept(id: Id) -> Id {
 
 /// An item of a text's menu, as the reading pane's are drawn: its name and its key.
 pub(crate) fn menu_item(ui: &mut Ui, enabled: bool, label: &str, key: &str) -> Response {
-    let button = egui::Button::new(tl!(label)).min_size(vec2(190.0, 0.0));
+    let button = egui::Button::new(tl!(label));
     let button = if key.is_empty() { button } else { button.shortcut_text(crate::widgets::key_text(key)) };
-    ui.add_enabled(enabled, button)
+    crate::widgets::menu_row(ui, enabled, button)
 }
 
 /// The items for a text of `kind`, `text_only` whether it offers Paste Text Only, `selected`
@@ -358,7 +364,7 @@ pub(crate) fn left(resp: &Response) -> bool {
 pub(crate) fn hold(resp: &Response) {
     let ctx = &resp.ctx;
     let other_text = || ctx.memory(|m| m.focused()).is_some_and(|f| f != resp.id && egui::TextEdit::load_state(ctx, f).is_some());
-    if !resp.has_focus() && !busy(ctx, resp.id) && !other_text() {
+    if !resp.has_focus() && !busy(ctx, resp.id) && !other_text() && !crate::dialogs::close_has_focus(ctx) {
         resp.request_focus();
     }
 }

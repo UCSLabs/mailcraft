@@ -3,7 +3,7 @@
 //! The View tab's menus for how the mail looks: the list's ready-made views, the zoom of the
 //! message being read, and the searches run lately. Each entry runs a command.
 
-use egui::{Ui, vec2};
+use egui::Ui;
 use mailcraft_engine::cmd::view::display::ListView;
 use serde_json::json;
 
@@ -42,7 +42,7 @@ fn zoom(ui: &mut Ui, app: &mut MailApp) {
         // A number reads the same in every language.
         let mark = egui::RichText::new("✓");
         let mark = if checked { mark } else { mark.color(egui::Color32::TRANSPARENT) };
-        if ui.add(egui::Button::new((mark, format!("{z}%"))).selected(checked).min_size(vec2(190.0, 0.0))).clicked() {
+        if crate::widgets::menu_row(ui, true, egui::Button::new((mark, format!("{z}%"))).selected(checked)).clicked() {
             let _ = app.run("view.zoom", json!({"value": z}));
             ui.close();
         }
@@ -52,7 +52,7 @@ fn zoom(ui: &mut Ui, app: &mut MailApp) {
 fn recent(ui: &mut Ui, app: &mut MailApp) {
     let searches: Vec<String> = app.session.prefs.recent_searches().map(str::to_string).collect();
     if searches.is_empty() {
-        ui.add_enabled(false, egui::Button::new(tl!("No recent searches")).min_size(vec2(190.0, 0.0)));
+        crate::widgets::menu_row(ui, false, egui::Button::new(tl!("No recent searches")));
     }
     for query in searches {
         // The owner's own words, as typed: never through the catalogue.
@@ -60,7 +60,7 @@ fn recent(ui: &mut Ui, app: &mut MailApp) {
             Some((at, _)) => format!("{}…", query.get(..at).unwrap_or(&query)),
             None => query.clone(),
         };
-        if ui.add(egui::Button::new(shown).min_size(vec2(190.0, 0.0))).clicked() {
+        if crate::widgets::menu_row(ui, true, egui::Button::new(shown)).clicked() {
             app.search_text = query.clone();
             let _ = app.run("view.search", json!({"query": query}));
             let _ = app.execute("view.recentSearches", json!({"remember": query}));
@@ -69,7 +69,7 @@ fn recent(ui: &mut Ui, app: &mut MailApp) {
     }
     ui.separator();
     let any = app.session.prefs.recent_searches().next().is_some();
-    if ui.add_enabled(any, egui::Button::new(tl!("Clear Recent Searches")).min_size(vec2(190.0, 0.0))).clicked() {
+    if crate::widgets::menu_row(ui, any, egui::Button::new(tl!("Clear Recent Searches"))).clicked() {
         let _ = app.run("view.recentSearches", json!({"clear": true}));
         ui.close();
     }
