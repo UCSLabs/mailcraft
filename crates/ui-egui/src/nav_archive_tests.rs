@@ -288,11 +288,11 @@ fn a_run_that_read_well_keeps_what_it_said() {
 #[test]
 fn hidden_its_owners_menu_brings_it_back() {
     let (mut app, owner, archive) = app();
-    assert!(!archive_hidden(&app.session.mailbox, owner), "nothing to show while it is shown");
+    assert!(!offers_archive(&app.session.mailbox, owner), "nothing to show while it is shown");
     app.run("account.archive.hide", serde_json::json!({"account": archive})).unwrap();
     assert!(app.session.mailbox.archive_of(owner).is_none());
-    assert!(archive_hidden(&app.session.mailbox, owner), "the owner's menu offers the way back");
-    assert!(!archive_hidden(&app.session.mailbox, 9_999));
+    assert!(offers_archive(&app.session.mailbox, owner), "the owner's menu offers the way back");
+    assert!(!offers_archive(&app.session.mailbox, 9_999));
     // Its heading's menu, as the window draws it, right-clicked.
     use egui_kittest::kittest::Queryable as _;
     let mut h =
@@ -326,7 +326,7 @@ fn hidden_its_owners_menu_brings_it_back() {
     h.get_by_label("Show Online Archive").click();
     h.run_steps(3);
     let app = h.state_mut();
-    assert!(!archive_hidden(&app.session.mailbox, owner));
+    assert!(!offers_archive(&app.session.mailbox, owner));
     let request = mailcraft_engine::cmd::ews_mail::ews_mail_request(&app.session, owner, false).unwrap();
     assert!(request.probe_archive, "the server is asked again");
     // And a run of the owner's starts at once, as Refresh starts one, asking the server about
@@ -465,4 +465,19 @@ fn always_move_offers_the_folders_of_the_message_it_is_for() {
     assert_eq!(app.session.focused_message().map(|m| m.id), Some(focused));
     let offered: Vec<Id> = folder_rows(&app, FolderScope::RulesOwner(Some(right_clicked))).0.iter().map(|row| row.id).collect();
     assert!(offered.contains(&mine) && !offered.contains(&theirs), "{offered:?}");
+}
+
+/// An account whose server said twice there is no online archive offers to ask again at once: one
+/// set up since then would else take up to a week to appear (#2683).
+#[test]
+fn an_account_without_an_archive_offers_to_ask_again() {
+    let (mut app, owner, archive) = app();
+    app.run("account.archive.hide", serde_json::json!({"account": archive})).unwrap();
+    for (answers, offered) in [(0, false), (1, false), (2, true)] {
+        let server = app.session.mailbox.account_mut(owner).unwrap().ews.as_mut().unwrap();
+        (server.archive_hidden, server.archive_absent) = (false, answers);
+        assert_eq!(offers_archive(&app.session.mailbox, owner), offered, "after {answers} answers");
+    }
+    app.run("account.archive.show", serde_json::json!({"account": owner})).unwrap();
+    assert!(!offers_archive(&app.session.mailbox, owner), "asked already");
 }
