@@ -245,6 +245,7 @@ mod left_out_tests;
 mod list_keys_tests;
 #[cfg(test)]
 mod list_rearrange_tests;
+mod mac;
 pub mod mail_view;
 mod meeting_dialogs;
 pub mod menubar;
@@ -277,6 +278,7 @@ pub mod own_keys;
 mod password_kept_tests;
 pub mod paste_keys;
 pub mod people_view;
+mod personal;
 mod pick_item;
 #[cfg(test)]
 mod pick_item_tests;
@@ -1162,6 +1164,13 @@ pub struct UiState {
     pub backstage: bool,
     pub backstage_page: String,
     pub ribbon_collapsed: bool,
+    /// Mail drawn the Mac way ([`mac`]) instead of with the ribbon. Off until the owner chooses it.
+    #[serde(deserialize_with = "theme::lenient_bool")]
+    pub mac_interface: bool,
+    /// The owner's own interface font file (empty: the built-in fonts); see [`personal`].
+    pub custom_font: String,
+    /// The folder of the owner's own SVG icons (empty: the built-in ones).
+    pub icon_folder: String,
     /// The ribbon's layout: one row of commands (simplified, the default), or three rows in groups.
     pub ribbon_mode: ribbon::Mode,
     /// Format Text › Show/Hide ¶ (#1278): paragraph marks, spaces, tabs and manual line breaks
@@ -1356,6 +1365,9 @@ impl Default for UiState {
             backstage: false,
             backstage_page: "info".into(),
             ribbon_collapsed: false,
+            mac_interface: false,
+            custom_font: String::new(),
+            icon_folder: String::new(),
             ribbon_mode: ribbon::Mode::default(),
             show_formatting_marks: false,
             theme: theme::Appearance::default(),
@@ -1516,6 +1528,21 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
         r#"{"word": string} — ignore the word until MailCraft quits (not saved). A duplicate is a success. A full list (10000 words) is an error. Answers {"word", "ignored": true}"#,
     ),
     ("ui.dictionary.list", "List Dictionary", "File › Options", r#"{} — the custom dictionary, the owner's words. Answers {"words": [string]}"#),
+    ("ui.interfaceStyle", "Interface Style", "File › Options", r#"{"value": "classic"|"mac"} — how Mail is drawn: with the ribbon, or the Mac way"#),
+    ("ui.chooseFont", "Choose Interface Font", "File › Options", r#"{} — desktop owner only; opens the system file picker"#),
+    (
+        "ui.personalFont",
+        "Interface Font",
+        "File › Options",
+        r#"{"path": string (absolute .ttf/.otf; "" for the built-in font)} — desktop owner only"#,
+    ),
+    ("ui.chooseIconFolder", "Choose Icon Folder", "File › Options", r#"{} — desktop owner only; opens the system folder picker"#),
+    (
+        "ui.personalIcons",
+        "Icon Folder",
+        "File › Options",
+        r#"{"path": string (absolute folder of <icon name>.svg; "" for the built-in icons)} — desktop owner only"#,
+    ),
     ("ui.theme", "Interface Theme", "File › Options", r#"{"value": "light"|"classicLight"|"dark"|"system"}"#),
     ("ui.highContrast", "High Contrast", "File › Options", r#"{"on": true|false}"#),
     (
@@ -2062,6 +2089,8 @@ pub struct MailApp {
     pub status_msg: Option<(String, f64)>,
     /// macOS: the window has no title bar; leave room for the traffic lights.
     pub integrated_titlebar: bool,
+    /// The window was made see-through (the Mac style at start-up): the sidebar lets the desktop show.
+    pub translucent: bool,
     /// The search box's text while it is being typed.
     pub(crate) search_text: String,
     pub(crate) search_focus: bool,
@@ -2363,6 +2392,9 @@ pub struct MailApp {
     /// What agents want that waits for the owner's yes ([`agent_gate`]).
     pub(crate) asking: agent_gate::Questions,
     styled: bool,
+    /// The owner's font and icon folder last installed ([`personal`]); `None` before the first.
+    applied_font: Option<String>,
+    pub(crate) applied_icons: Option<String>,
     /// The interface theme last installed in egui ([`theme::apply`]).
     applied_theme: Option<(egui::ThemePreference, theme::ThemeChoice)>,
     /// Whether animations play, and the system's answer as last asked ([`motion`], #1183).
@@ -2602,6 +2634,7 @@ impl MailApp {
             people_picked: Vec::new(),
             status_msg: None,
             integrated_titlebar: false,
+            translucent: false,
             search_text: String::new(),
             search_focus: false,
             advanced_search: None,
@@ -2723,6 +2756,8 @@ impl MailApp {
             asking: Default::default(),
             styled: false,
             applied_theme: None,
+            applied_font: None,
+            applied_icons: None,
             motion: motion::Tracker::default(),
             applied_language: None,
             fonts_frames: 0,
@@ -3743,6 +3778,22 @@ impl MailApp {
                 self.sync_panel = None;
                 Ok(json!({}))
             }
+            "ui.interfaceStyle" => match s("value") {
+                Some(v @ ("classic" | "mac")) => {
+                    self.ui.mac_interface = v == "mac";
+                    // The reference's panes: 224 and 336 wide, unless the owner has moved them.
+                    if self.ui.mac_interface {
+                        if (self.ui.folder_pane_width - 230.0).abs() < 0.5 {
+                            self.ui.folder_pane_width = 224.0;
+                        }
+                        if (self.ui.list_width - 380.0).abs() < 0.5 {
+                            self.ui.list_width = 336.0;
+                        }
+                    }
+                    Ok(json!({"value": v}))
+                }
+                _ => Err("`value` is classic or mac".into()),
+            },
             "ui.theme" => match s("value").and_then(theme::Appearance::from_code) {
                 Some(a) => {
                     self.ui.theme = a;
@@ -4086,6 +4137,7 @@ impl MailApp {
             _ => {
                 return windows::ui_command(self, id, p)
                     .or_else(|| reading::remote::ui_command(self, id, p))
+                    .or_else(|| personal::command(self, id, p))
                     .or_else(|| calendar_view::ui_command(self, id, p))
                     .or_else(|| meeting_dialogs::ui_command(self, id, p))
                     .or_else(|| favorites_sync::ui_command(self, id, p))
@@ -6682,6 +6734,17 @@ impl MailApp {
             }
             self.styled = true;
         }
+        if self.applied_font.as_ref() != Some(&self.ui.custom_font) {
+            // (The built-in fonts are installed already, unless the owner's had been.)
+            if !self.ui.custom_font.is_empty() || self.applied_font.is_some() {
+                personal::install_font(ctx, &self.ui.custom_font, self.language() == i18n::Lang::Japanese);
+            }
+            self.applied_font = Some(self.ui.custom_font.clone());
+        }
+        if self.applied_icons.as_ref() != Some(&self.ui.icon_folder) {
+            personal::install_icons(ctx, &self.ui.icon_folder);
+            self.applied_icons = Some(self.ui.icon_folder.clone());
+        }
         // Settled from the main window's input, so every window has the same theme.
         let preference = self.ui.theme.preference(theme::main_system_theme(ctx));
         let choice = theme::ThemeChoice {
@@ -6690,6 +6753,7 @@ impl MailApp {
             custom: self.ui.custom_accent,
             high_contrast: self.ui.high_contrast,
             dark_style: self.ui.dark_style,
+            mac: self.ui.mac_interface,
         };
         if self.applied_theme != Some((preference, choice)) {
             theme::apply(ctx, preference, &choice);
@@ -7313,14 +7377,20 @@ impl MailApp {
         advanced_search::escape(self, &ctx);
         // Shortcuts first, so the frame shows what the key did.
         keys::global_shortcuts(self, &ctx);
+        mac::window_chrome(self, &ctx);
         if self.ui.backstage {
             backstage::show(self, ui);
         } else {
             // The module bar stands beside the tabs and the ribbon, from under the title bar down
             // to the status bar across the window's foot: both are laid out before the ribbon.
-            chrome::title_bar(self, ui);
+            if !mac::in_use(self) {
+                chrome::title_bar(self, ui);
+            }
             chrome::sync_bar_rest(self, ui.ctx());
-            chrome::status_bar(self, ui);
+            // (The Mac style has no status bar until there is something to say.)
+            if !mac::in_use(self) || mac::has_news(self, ui.ctx()) {
+                chrome::status_bar(self, ui);
+            }
             // The question about checking for new versions, at the first starts: above the status bar.
             updates::question(self, ui);
             settings_notice::bar(self, ui);
@@ -7330,9 +7400,16 @@ impl MailApp {
             unconfirmed::bar(self, ui);
             // Undo Send's wait is running: "Sending in 5 s · Undo".
             send_later::undo_bar(self, ui);
-            nav::module_bar(self, ui);
-            ribbon::show(self, ui);
-            egui::CentralPanel::default().frame(egui::Frame::NONE.fill(t.canvas)).show(ui, |ui| match self.session.view.module {
+            if !mac::in_use(self) {
+                nav::module_bar(self, ui);
+                ribbon::show(self, ui);
+            } else if mac::formatting_shown(&ctx) && windows::compose_window::pane_compose(self).is_some() {
+                // "Aa" over a message written in the reading pane.
+                ribbon::show(self, ui);
+            }
+            // (Unpainted under a see-through sidebar: every other pane paints itself.)
+            let ground = if self.translucent && mac::in_use(self) { egui::Color32::TRANSPARENT } else { t.canvas };
+            egui::CentralPanel::default().frame(egui::Frame::NONE.fill(ground)).show(ui, |ui| match self.session.view.module {
                 mailcraft_engine::Module::Mail => mail_view::show(self, ui),
                 mailcraft_engine::Module::Calendar => calendar_view::show(self, ui),
                 mailcraft_engine::Module::People => people_view::show(self, ui),

@@ -223,11 +223,55 @@ pub(crate) fn fold_frame(ui: &mut Ui, icon: &str, title: &str) -> Response {
     resp
 }
 
+/// A menu item in the Mac style (the reference's `ctx-item`): 5 px above and below its 12.5 px
+/// text, 10 px at the sides, round corners, the accent behind it under the pointer, and red for
+/// the commands that delete. `check`: a mark before the label when it is the current choice.
+fn mac_item(ui: &mut Ui, label: &str, shortcut: &str, enabled: bool, danger: bool, check: Option<bool>) -> egui::Response {
+    let t = Tokens::get(ui.ctx());
+    // As wide as the widest item so far, and 210 at least (the reference's 220 less its padding).
+    ui.spacing_mut().item_spacing.y = 2.0;
+    let need = ui.painter().layout_no_wrap(label.to_owned(), regular(12.5), t.text).size().x
+        + if shortcut.is_empty() { 0.0 } else { ui.painter().layout_no_wrap(shortcut.to_owned(), regular(11.5), t.text).size().x + 28.0 }
+        + if check.is_some() { 16.0 } else { 0.0 }
+        + 20.0;
+    let width = ui.min_rect().width().max(210.0).max(need);
+    let (r, _) = ui.allocate_exact_size(vec2(width, 26.0), Sense::hover());
+    let resp = ui.interact(r, ui.next_auto_id().with(label), if enabled { Sense::click() } else { Sense::hover() });
+    let hot = enabled && resp.hovered();
+    let red = Color32::from_rgb(0xFF, 0x45, 0x3A);
+    if hot {
+        ui.painter().rect_filled(r, 5.0, if danger { red } else { t.accent });
+    }
+    let ink = match (hot, danger, enabled) {
+        (true, _, _) => Color32::WHITE,
+        (_, _, false) => t.text_disabled,
+        (_, true, _) => red,
+        _ => t.text,
+    };
+    let mut x = r.min.x + 8.0;
+    if let Some(on) = check {
+        if on {
+            ui.painter().text(pos2(x, r.center().y), egui::Align2::LEFT_CENTER, "✓", regular(12.5), ink);
+        }
+        x += 16.0;
+    }
+    ui.painter().text(pos2(x, r.center().y), egui::Align2::LEFT_CENTER, label, regular(12.5), ink);
+    if !shortcut.is_empty() {
+        let dim = if hot { Color32::from_white_alpha(200) } else { t.text_dim };
+        ui.painter().text(pos2(r.max.x - 8.0, r.center().y), egui::Align2::RIGHT_CENTER, shortcut, regular(11.5), dim);
+    }
+    resp
+}
+
 /// A menu item that runs a command; shows its shortcut and greys out when it can't run.
 pub fn mi(ui: &mut Ui, app: &mut MailApp, label: &str, id: &str, params: Value) {
     let sc = shortcut_text(app, id);
     let enabled = app.enabled(id);
-    let resp = ui.add_enabled(enabled, egui::Button::new(tl!(label)).shortcut_text(sc).min_size(vec2(190.0, 0.0)));
+    let resp = if Tokens::get(ui.ctx()).mac {
+        mac_item(ui, tl!(label), &sc, enabled, id.starts_with("mail.delete"), None)
+    } else {
+        ui.add_enabled(enabled, egui::Button::new(tl!(label)).shortcut_text(sc).min_size(vec2(190.0, 0.0)))
+    };
     if resp.clicked() {
         let _ = app.run(id, params);
         ui.close();
@@ -236,11 +280,15 @@ pub fn mi(ui: &mut Ui, app: &mut MailApp, label: &str, id: &str, params: Value) 
 
 /// A menu item with a check mark when `checked` (the current choice of several).
 pub fn mi_check(ui: &mut Ui, app: &mut MailApp, label: &str, checked: bool, id: &str, params: Value) {
-    // An invisible mark keeps the unchecked labels aligned with the checked one.
-    let mark = egui::RichText::new("✓");
-    let mark = if checked { mark } else { mark.color(Color32::TRANSPARENT) };
     let enabled = app.enabled(id);
-    let resp = ui.add_enabled(enabled, egui::Button::new((mark, tl!(label))).selected(checked).min_size(vec2(190.0, 0.0)));
+    let resp = if Tokens::get(ui.ctx()).mac {
+        mac_item(ui, tl!(label), "", enabled, false, Some(checked))
+    } else {
+        // An invisible mark keeps the unchecked labels aligned with the checked one.
+        let mark = egui::RichText::new("✓");
+        let mark = if checked { mark } else { mark.color(Color32::TRANSPARENT) };
+        ui.add_enabled(enabled, egui::Button::new((mark, tl!(label))).selected(checked).min_size(vec2(190.0, 0.0)))
+    };
     if resp.clicked() {
         let _ = app.run(id, params);
         ui.close();

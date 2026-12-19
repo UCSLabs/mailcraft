@@ -466,6 +466,9 @@ impl Pen<'_> {
 /// leave out the detail that would not hold at that size.
 pub fn paint(p: &Painter, r: Rect, name: &str, c: Color32, accent: Color32) {
     let Some(pen) = Pen::new(p, r, c, accent) else { return };
+    if crate::personal::paint(p, r, name, c) {
+        return;
+    }
     let t = crate::theme::Tokens::get(p.ctx());
     let mono = c == accent;
     let hue = |h: Color32| if mono { c } else { h };
@@ -629,6 +632,10 @@ pub fn paint(p: &Painter, r: Rect, name: &str, c: Color32, accent: Color32) {
                 pen.closed(&plane, c);
                 pen.line(&[(5.5, 10.0), (11.0, 10.0)]);
             }
+        }
+        "compose" => {
+            pen.line(&[(9.0, 4.0), (3.5, 4.0), (3.5, 16.5), (16.0, 16.5), (16.0, 11.0)]);
+            pen.closed(&[(7.5, 12.5), (8.25, 9.75), (15.0, 3.0), (17.0, 5.0), (10.25, 11.75)], c);
         }
         "drafts" | "editDraft" | "edit" | "rename" => {
             pen.closed(&[(3.5, 16.5), (4.25, 12.75), (13.0, 4.0), (16.0, 7.0), (7.25, 15.75)], c);
@@ -1341,6 +1348,7 @@ pub fn paint(p: &Painter, r: Rect, name: &str, c: Color32, accent: Color32) {
 
 /// The names [`paint`] draws (not a lettered tile); tests check ribbon icons against it.
 pub const NAMES: &[&str] = &[
+    "compose",
     "popOut",
     "paste",
     "mail",

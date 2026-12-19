@@ -8,6 +8,7 @@
 //! The script is JSON lines: control-channel requests (`{"method": …, "params": …}`, see
 //! `docs/control-protocol.md`), `{"shot": "/abs/out.png"}` to save the window as PNG,
 //! `{"wheel": {"x": x, "y": y, "dx": dx, "dy": dy}}` to send a trackpad movement at a point,
+//! `{"rightClick": {"x": x, "y": y}}` to click the secondary button at a point (a context menu opens),
 //! `{"open": "/abs/file.ics"}` (or a `mailto:` link) as a later start would hand it over (#505),
 //! `{"trust": "/abs/ca.der"}` to trust a certification authority as the system's are (#30),
 //! `{"steps": n}` to run extra frames (a request with `"agent": {"allow": [...]}` comes as the MCP
@@ -1042,7 +1043,17 @@ fn main() {
             harness.event(egui::Event::Text(text.to_owned()));
             step_n(&mut harness, 2);
         }
-        if let Some(wheel) = l.get("wheel") {
+        if let Some(at) = l.get("rightClick") {
+            let n = |key: &str| at.get(key).and_then(|v| v.as_f64()).unwrap_or(0.0) as f32;
+            let pos = egui::pos2(n("x"), n("y"));
+            harness.event(egui::Event::PointerMoved(pos));
+            step_n(&mut harness, 2);
+            for pressed in [true, false] {
+                harness.event(egui::Event::PointerButton { pos, button: egui::PointerButton::Secondary, pressed, modifiers: egui::Modifiers::NONE });
+                step_n(&mut harness, 1);
+            }
+            step_n(&mut harness, 3);
+        } else if let Some(wheel) = l.get("wheel") {
             let n = |key: &str| wheel.get(key).and_then(|v| v.as_f64()).unwrap_or(0.0) as f32;
             harness.event(egui::Event::PointerMoved(egui::pos2(n("x"), n("y"))));
             step_n(&mut harness, 1);

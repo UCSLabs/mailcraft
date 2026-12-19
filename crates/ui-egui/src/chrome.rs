@@ -92,7 +92,7 @@ pub const MAC_CONTENT_LEFT: f32 = MAC_LIGHTS_LEFT + 2.0 * MAC_LIGHT_PITCH + MAC_
 /// word being typed may be (#308; `search_suggest`), and Escape closes that first; and the button
 /// at its right opens Advanced Search under it (#329), which Escape closes before it clears
 /// anything (`advanced_search::escape`).
-fn search_box(app: &mut MailApp, ui: &mut Ui, rect: Rect) {
+pub(crate) fn search_box(app: &mut MailApp, ui: &mut Ui, rect: Rect) {
     let t = Tokens::get(ui.ctx());
     let id = search_box_id();
     let focused = ui.memory(|m| m.has_focus(id));
@@ -101,8 +101,14 @@ fn search_box(app: &mut MailApp, ui: &mut Ui, rect: Rect) {
     let edge = t.field_edge;
     ui.painter().rect(
         rect,
-        4.0,
-        if focused { t.input } else { t.ribbon },
+        if t.mac { rect.height() / 2.0 } else { 4.0 },
+        if focused {
+            t.input
+        } else if t.mac {
+            t.pill_quiet
+        } else {
+            t.ribbon
+        },
         Stroke::new(1.0, if focused { t.accent } else { edge }),
         egui::StrokeKind::Inside,
     );
@@ -134,9 +140,11 @@ fn search_box(app: &mut MailApp, ui: &mut Ui, rect: Rect) {
     // A dialog over the window takes the keys, Escape first.
     let free = crate::keys::takes_commands(app);
     // The scope menu is about mail folders, so People (which searches contacts) goes without it.
-    let scope_w = if mail_search { scope_width(ui, rect.width()) } else { 0.0 };
+    // The Mac style's box is a bare "Search" until it is used.
+    let bare = t.mac && !focused && app.search_text.is_empty() && app.advanced_search.is_none();
+    let scope_w = if mail_search && !bare { scope_width(ui, rect.width()) } else { 0.0 };
     // Advanced Search's button, at the right of the text as in Outlook: Mail's alone.
-    let in_mail = app.session.view.module == Module::Mail;
+    let in_mail = app.session.view.module == Module::Mail && !bare;
     let advanced_w = if in_mail { 28.0 } else { 0.0 };
     let edit_rect = Rect::from_min_max(pos2(rect.min.x + 28.0, rect.min.y + 1.0), pos2(rect.max.x - scope_w - advanced_w - 4.0, rect.max.y - 1.0));
     app.hit.add("searchBox", 0, rect);
@@ -159,6 +167,7 @@ fn search_box(app: &mut MailApp, ui: &mut Ui, rect: Rect) {
     }
     let panel = app.advanced_search.is_some();
     let hint = match app.session.view.module {
+        Module::Mail if t.mac => tl!("Search"),
         Module::People if app.address_book_shown().is_some() => tl!("Search the address list"),
         Module::People => tl!("Search people"),
         // Calendar and Tasks have no search of their own yet: what is typed looks in the mail.
@@ -269,7 +278,7 @@ fn search_box(app: &mut MailApp, ui: &mut Ui, rect: Rect) {
     if in_mail {
         crate::advanced_search::show(app, ui.ctx(), rect, advanced);
     }
-    if !mail_search {
+    if !mail_search || bare {
         return;
     }
     // Scope: this folder, it and its subfolders, its mailbox, or every mailbox (#493).
@@ -353,7 +362,13 @@ pub fn title_bar(app: &mut MailApp, ui: &mut Ui) {
     let t = Tokens::get(ui.ctx());
     let mac = app.integrated_titlebar;
     // The first button stands over the module bar's icons.
-    let left = if mac { MAC_CONTENT_LEFT as i8 } else { 10 };
+    let left = if mac {
+        MAC_CONTENT_LEFT as i8
+    } else if crate::mac::own_chrome(app) {
+        76
+    } else {
+        10
+    };
     let (search_h, avatar_h) = if mac { (22.0, 22.0) } else { (SEARCH_BOX, AVATAR) };
     egui::Panel::top("title_bar")
         .exact_size(if mac { MAC_TITLE_BAR } else { TITLE_BAR })
@@ -474,7 +489,12 @@ pub fn status_bar(app: &mut MailApp, ui: &mut Ui) {
         .exact_size(STATUS_BAR_H)
         // No line around it: the bar is the window's own colour, and the panes above it are not.
         .show_separator_line(false)
-        .frame(egui::Frame::NONE.fill(t.status_bar).inner_margin(egui::Margin { left: 12, right: 12, top: 0, bottom: 0 }))
+        .frame(egui::Frame::NONE.fill(t.status_bar).corner_radius(crate::mac::foot_corners(app, ui.ctx())).inner_margin(egui::Margin {
+            left: 12,
+            right: 12,
+            top: 0,
+            bottom: 0,
+        }))
         .show(ui, |ui| {
             Tokens::scoped(&ctx, t, || {
                 if t.status_band {

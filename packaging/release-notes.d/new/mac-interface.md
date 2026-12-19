@@ -1,0 +1,2 @@
+- File › Options › General › Interface style has a Mac layout for Mail: a sidebar with folder icons, one toolbar in place of the ribbon, and its own message header, composer and confirmation cards. Classic stays the default.
+- File › Options › General can use your own interface font (`.ttf`/`.otf`) and a folder of your own SVG icons, named after MailCraft's icons. MailCraft ships and fetches none.

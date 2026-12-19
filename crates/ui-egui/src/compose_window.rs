@@ -553,7 +553,10 @@ pub(super) fn contents(app: &mut MailApp, ui: &mut Ui, window: &mut Open, keyboa
     if keys {
         run_keys(app, ui.ctx());
     }
-    crate::ribbon::show_window(app, ui, id, tab);
+    // The Mac style has the ribbon only while "Aa" (formatting) is on.
+    if !app.ui.mac_interface || crate::mac::formatting_shown(ui.ctx()) {
+        crate::ribbon::show_window(app, ui, id, tab);
+    }
     egui::CentralPanel::default().frame(egui::Frame::NONE.fill(t.surface)).show(ui, |ui| {
         // Only while it is still open: what was done in its ribbon may have sent or closed it.
         if app.session.compose_id() == Some(compose) {

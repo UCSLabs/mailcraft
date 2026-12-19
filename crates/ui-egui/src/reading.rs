@@ -185,6 +185,11 @@ pub fn show(app: &mut MailApp, ui: &mut Ui) {
     }
     let Some(m) = showing.and_then(|id| app.session.mailbox.messages.get(&id).cloned()) else {
         let r = ui.available_rect_before_wrap();
+        // The Mac style says it in words alone, in the muted colour, in the middle.
+        if t.mac {
+            ui.painter().text(r.center(), Align2::CENTER_CENTER, tl!("No message selected"), regular(13.0), t.text_dim);
+            return;
+        }
         icons::paint(
             ui.painter(),
             Rect::from_center_size(pos2(r.center().x, r.min.y + r.height() * 0.38), vec2(56.0, 56.0)),
@@ -555,7 +560,11 @@ fn header(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, place: Place, pictur
         let mut show_subject = |ui: &mut Ui| {
             fields.add(ui, select::Field::Subject, egui::Label::new(egui::RichText::new(subject).font(semibold(17.0)).color(t.text)).wrap());
         };
-        if place == Place::Pane {
+        // The Mac style has the sender first and the subject under it; the actions are in the
+        // toolbar ([`crate::mac`]).
+        let mac = t.mac && place == Place::Pane;
+        if mac {
+        } else if place == Place::Pane {
             let spacing = 4.0;
             let buttons = ACTIONS.iter().map(|(_, label, _)| crate::widgets::icon_text_width(ui, tl!(label))).sum::<f32>()
                 + if m.id == 0 { 3.0 * spacing } else { crate::widgets::icon_text_width(ui, react::label()) + 4.0 * spacing };
@@ -609,7 +618,11 @@ fn header(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, place: Place, pictur
             }
             ui.vertical(|ui| {
                 ui.spacing_mut().item_spacing = vec2(0.0, 1.0);
-                let when = crate::dates::header_label(m.date, app.session.offset_at(m.date), app.session.prefs.twelve_hour);
+                let when = if mac {
+                    crate::dates::mac_header_label(m.date, app.session.offset_at(m.date), app.session.prefs.twelve_hour)
+                } else {
+                    crate::dates::header_label(m.date, app.session.offset_at(m.date), app.session.prefs.twelve_hour)
+                };
                 // The date at the right; the name and address get what is left, cut short when
                 // the pane is narrow rather than run under the date (#630). A pane too narrow
                 // for both puts the date on a line of its own.
@@ -626,14 +639,14 @@ fn header(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, place: Place, pictur
                     let tag_room = if external { warnings::external_tag_width(ui, &t) + TAG_GAP } else { 0.0 };
                     let has_address = !m.from.name.is_empty();
                     let looks_like_address = mailcraft_model::confusables::as_seen(&m.from.name, 1_000).contains('@');
-                    let name = egui::RichText::new(m.from.display().to_string()).font(semibold(13.0)).color(if looks_like_address {
-                        t.orange
-                    } else {
-                        t.text
-                    });
+                    let name = egui::RichText::new(m.from.display().to_string())
+                        .font(semibold(if mac { 14.0 } else { 13.0 }))
+                        .color(if looks_like_address { t.orange } else { t.text });
                     let address_text = format!("<{}>", m.from.email);
-                    let name_width = ui.painter().layout_no_wrap(m.from.display().to_string(), semibold(13.0), t.text).size().x;
-                    let address_width = ui.painter().layout_no_wrap(address_text.clone(), regular(11.5), t.text_dim).size().x;
+                    let name_width =
+                        ui.painter().layout_no_wrap(m.from.display().to_string(), semibold(if mac { 14.0 } else { 13.0 }), t.text).size().x;
+                    let address_width =
+                        ui.painter().layout_no_wrap(address_text.clone(), regular(if mac { 13.0 } else { 11.5 }), t.text_dim).size().x;
                     let address_on_own_line = has_address && name_width + ADDRESS_GAP + address_width + tag_room > room;
 
                     let name_label = |fields: &mut select::Fields, ui: &mut Ui, width: f32| {
@@ -647,7 +660,7 @@ fn header(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, place: Place, pictur
                             let width = (ui.available_width() - tag_room).max(0.0);
                             ui.scope(|ui| {
                                 ui.set_max_width(width);
-                                let address = egui::RichText::new(address_text).font(regular(11.5)).color(t.text_dim);
+                                let address = egui::RichText::new(address_text).font(regular(if mac { 13.0 } else { 11.5 })).color(t.text_dim);
                                 fields.add(ui, select::Field::Address, egui::Label::new(address).truncate());
                             });
                         }
@@ -685,6 +698,18 @@ fn header(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, place: Place, pictur
                         });
                     });
                 }
+                if mac {
+                    // Where the message is kept.
+                    let folder = app.session.mailbox.folder(m.folder).map(|f| crate::nav::folder_label(&app.session.mailbox, f));
+                    ui.horizontal(|ui| {
+                        if let Some(folder) = folder {
+                            ui.label(egui::RichText::new(folder).font(regular(11.0)).color(t.text_dim));
+                        }
+                        if m.id != 0 {
+                            ui.push_id(("react", m.id), |ui| react::button(app, ui, m));
+                        }
+                    });
+                }
                 // (`said` is the line in the interface language, with `{names}` still to fill.)
                 let mut line = |ui: &mut Ui, field: select::Field, said: &str, list: &[mailcraft_model::Address]| {
                     if !list.is_empty() {
@@ -703,12 +728,18 @@ fn header(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, place: Place, pictur
                 line(ui, select::Field::Bcc, tl!("Bcc: {names}"), &m.bcc);
             });
         });
+        if mac {
+            ui.add_space(8.0);
+            fields.add(ui, select::Field::Subject, egui::Label::new(egui::RichText::new(subject).font(semibold(17.0)).color(t.text)).wrap());
+            ui.add_space(4.0);
+        }
         notes(app, ui, m, &t, pictures);
         attachments(app, ui, m, place, &t);
     });
     select::header(app, ui, place, fields, around.response.rect);
     let r = ui.available_rect_before_wrap();
-    ui.painter().line_segment([pos2(r.min.x, r.min.y), pos2(r.max.x, r.min.y)], Stroke::new(1.0, t.border));
+    let inset = if t.mac { 20.0 } else { 0.0 };
+    ui.painter().line_segment([pos2(r.min.x + inset, r.min.y), pos2(r.max.x - inset, r.min.y)], Stroke::new(1.0, t.border));
 }
 
 /// Info lines under the header: the flag, importance, what was done with the message, its
