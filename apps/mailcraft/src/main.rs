@@ -133,7 +133,6 @@ mod settings_unread_tests;
 mod shared_calendar_flow;
 #[cfg(test)]
 mod shared_send_flow;
-#[cfg_attr(target_os = "windows", allow(dead_code))]
 mod sign_in_files;
 #[cfg(any(test, target_os = "linux"))]
 mod sign_in_portal;
