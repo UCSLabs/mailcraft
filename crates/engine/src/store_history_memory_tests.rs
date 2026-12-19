@@ -276,3 +276,37 @@ fn a_slice_counts_what_it_could_not_let_go_of() {
     assert!(first.is_some(), "a slice of 3 stops after 3 looked at");
     assert!(kept.iter().all(|id| s.mailbox.message(*id).unwrap().body.text.ends_with("not saved.\n")), "a changed text stays");
 }
+
+/// The folder counts keep the map of messages they were counted over (#2594): what the budget
+/// lets go of goes from it too, and isn't held there in memory.
+#[test]
+fn what_is_let_go_of_isnt_kept_by_the_counts() {
+    let tmp = Temp::new("let-go-counts");
+    let path = tmp.file();
+    let mb = mailbox(40);
+    save(&path, &mb).unwrap();
+    clear_cache();
+    let mut s = session_without_bodies(&path);
+    s.loaded_budget = u64::MAX;
+    let kept: Vec<Id> = newest_first(&mb).into_iter().filter(|id| s.mailbox.message(*id).unwrap().body_is_kept()).collect();
+    assert!(kept.len() > 2);
+    for id in &kept {
+        s.load_message(*id).unwrap();
+    }
+    let counted = s.folder_counts();
+    let whole: Vec<std::sync::Weak<Message>> = kept.iter().map(|id| Arc::downgrade(s.mailbox.messages.get(id).unwrap())).collect();
+    let mut from = None;
+    loop {
+        from = s.let_go_of_content(from, &HashSet::new(), 3);
+        if from.is_none() {
+            break;
+        }
+    }
+    assert!(kept.iter().all(|id| s.mailbox.message(*id).unwrap().body_is_kept()), "every body went back to the disk");
+    assert!(whole.iter().all(|m| m.upgrade().is_none()), "no message brought whole is held any more");
+    // The counts stand, and are still carried through what changes next.
+    assert_eq!(*s.folder_counts(), *counted);
+    s.mailbox.message_mut(kept[0]).unwrap().read = !s.mailbox.message(kept[0]).unwrap().read;
+    s.mailbox_changed();
+    assert_eq!(*s.folder_counts(), crate::counts::FolderCounts::of(&s.mailbox));
+}

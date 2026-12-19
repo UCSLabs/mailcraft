@@ -458,6 +458,8 @@ mod composing_tests;
 #[cfg(test)]
 mod conversations_tests;
 #[cfg(test)]
+mod counts_chunk_tests;
+#[cfg(test)]
 mod counts_tests;
 #[cfg(test)]
 mod draft_in_thread_tests;
