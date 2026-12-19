@@ -12,6 +12,8 @@ use crate::{MailApp, icons};
 #[cfg(test)]
 mod align_tests;
 #[cfg(test)]
+mod alt_letter_tests;
+#[cfg(test)]
 mod attachment_tests;
 pub(crate) mod editor;
 #[cfg(test)]
@@ -47,7 +49,7 @@ pub(crate) fn focused_header(ctx: &egui::Context, compose: u64) -> Option<egui::
 /// is available for spelling. Its id is [`header_id`], so the ribbon acts on it while it has the
 /// keyboard. To and Cc stay on [`recipient_field`].
 fn subject_field(app: &mut MailApp, ui: &mut Ui, label: &str, text: &str, label_width: f32) {
-    let at = line(ui, label, label_width, 0.0);
+    let at = line(ui, label, label_width);
     let id = header_id(app.session.compose_id().unwrap_or_default(), "subject");
     let mut buf = text.to_string();
     let edit = line_edit(&mut buf, id, "", at.width());
@@ -61,12 +63,11 @@ fn subject_field(app: &mut MailApp, ui: &mut Ui, label: &str, text: &str, label_
     }
 }
 
-/// A labelled line, with the rule under it; where its text goes. `right` is room kept free at
-/// the line's right end for something drawn there (the Bcc link).
-fn line(ui: &mut Ui, label: &str, label_width: f32, right: f32) -> Rect {
+/// A labelled line, with the rule under it; where its text goes.
+fn line(ui: &mut Ui, label: &str, label_width: f32) -> Rect {
     let t = Tokens::get(ui.ctx());
     let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 30.0), Sense::hover());
-    let end = r.max.x - 12.0 - right;
+    let end = r.max.x - 12.0;
     let start = (r.min.x + 16.0 + label_width).min(end);
     paint_clipped(ui.painter(), pos2(r.min.x + 16.0, r.center().y), (start - r.min.x - 24.0).max(0.0), label, regular(12.0), t.text_dim);
     ui.painter().line_segment([pos2(r.min.x + 16.0, r.max.y), pos2(r.max.x - 12.0, r.max.y)], Stroke::new(1.0, t.border));
@@ -181,24 +182,10 @@ fn suggestions(ctx: &egui::Context, s: &mailcraft_engine::Session, id: egui::Id,
     found
 }
 
-/// Whether the quiet Bcc link is shown (no Bcc line yet). An emptied field stays while editing it.
-fn bcc_link(app: &MailApp, ui: &Ui) -> bool {
-    app.session.compose.as_ref().is_some_and(|c| c.bcc.is_empty() && !ui.memory(|m| m.has_focus(header_id(c.id, "bcc")))) && !app.bcc_shown()
-}
-
-/// The Bcc link's hit area, including room on either side of its translated label.
-fn bcc_width(ui: &Ui) -> f32 {
-    let text = ui.painter().layout_no_wrap(tl!("Bcc").to_owned(), regular(11.5), egui::Color32::PLACEHOLDER).size().x;
-    (text + 12.0).max(40.0).min(((ui.available_width() - 28.0) / 2.0).max(0.0))
-}
-
 /// A recipient line, with the recipient suggestions under it ([`recipient_line`]).
 fn recipient_field(app: &mut MailApp, ui: &mut Ui, key: &str, label: &str, text: &str, label_width: f32, focus: bool) {
     let id = header_id(app.session.compose_id().unwrap_or_default(), key);
-    // The Bcc link sits at the right end of the To line: a click there is for it, so the line's
-    // text stops short of it (a long To line was otherwise impossible to click at its end).
-    let right = if key == "to" && bcc_link(app, ui) { bcc_width(ui) + 4.0 } else { 0.0 };
-    let at = line(ui, label, label_width, right);
+    let at = line(ui, label, label_width);
     let mut buf = text.to_string();
     let edit = line_edit(&mut buf, id, tl!("Names or addresses, separated by ;"), at.width());
     let layout = egui::Layout::centered_and_justified(egui::Direction::TopDown);
@@ -285,6 +272,16 @@ pub(crate) fn show_in(app: &mut MailApp, ui: &mut Ui, window: Option<u64>, keybo
     if let Some(warning) = app.session.compose.as_ref().map(|c| c.signature_file_warning.clone()).filter(|w| !w.is_empty()) {
         ui.colored_label(t.orange, warning);
     }
+    if app.session.compose.as_ref().is_some_and(|c| c.names_left_out) {
+        // (Learnt from what the message opened to: no picture of it is an agent's, `issue_screenshots`.)
+        app.decrypted_drawn = Some(app.epoch);
+        ui.colored_label(
+            t.orange,
+            tl!(
+                "The message you are answering names people only inside its encryption, in Cc or Reply-To. They were not added to your reply: add them yourself if it should go to them."
+            ),
+        );
+    }
     if app.session.compose.as_ref().is_some_and(|c| c.format == mailcraft_engine::BodyFormat::Plain && c.has_pictures()) {
         ui.horizontal_wrapped(|ui| {
             ui.colored_label(t.orange, tl!("Pictures are not included in plain-text messages. Switch to HTML to include them."));
@@ -354,7 +351,7 @@ pub(crate) fn show_in(app: &mut MailApp, ui: &mut Ui, window: Option<u64>, keybo
     // forward in HTML, as the reading pane shows it.
     egui::ScrollArea::vertical().auto_shrink([false, false]).id_salt("compose_body").show(ui, |ui| {
         egui::Frame::NONE.inner_margin(egui::Margin { left: 16, right: 16, top: 10, bottom: 16 }).show(ui, |ui| {
-            let below = c.quote || editor::unedited_html_signature(app).is_some();
+            let below = c.quote || editor::signature_below_text(app);
             // Room to write above what comes under the text; but a signature laid out in the text
             // already ends it, and the original follows it as it goes out: room there would be
             // blank lines under a short signature that the message doesn't have.
@@ -661,13 +658,9 @@ fn header(app: &mut MailApp, ui: &mut Ui, c: &Shown, focus_to: bool) {
 
 fn header_fields(app: &mut MailApp, ui: &mut Ui, c: &Shown, focus_to: bool) {
     let t = Tokens::get(ui.ctx());
-    let top = ui.cursor().min.y;
     let [from, to, cc, bcc, reply_to, subject] = [tl!("From"), tl!("To"), tl!("Cc"), tl!("Bcc"), tl!("Reply to"), tl!("Subject")];
-    let bcc_width = bcc_width(ui);
-    let bcc_link = bcc_link(app, ui);
-    let reserved = if bcc_link { bcc_width + 4.0 } else { 0.0 };
     // In a narrow pane the translated labels yield space to the address fields.
-    let label_limit = ((ui.available_width() - 28.0 - reserved) / 2.0).max(0.0);
+    let label_limit = ((ui.available_width() - 28.0) / 2.0).max(0.0);
     let label_width = [from, to, cc, bcc, reply_to, subject]
         .into_iter()
         .map(|label| ui.painter().layout_no_wrap(label.to_owned(), regular(12.0), t.text_dim).size().x + 8.0)
@@ -715,38 +708,22 @@ fn header_fields(app: &mut MailApp, ui: &mut Ui, c: &Shown, focus_to: bool) {
         });
         ui.painter().line_segment([pos2(r.min.x + 16.0, r.max.y), pos2(r.max.x - 12.0, r.max.y)], Stroke::new(1.0, t.border));
     }
-    for (key, label, text, show) in [("to", to, &c.to, true), ("cc", cc, &c.cc, true), ("bcc", bcc, &c.bcc, !bcc_link)] {
+    // Cc and Bcc are shown when asked for (Options › Show Fields), when the message has such
+    // recipients, or while the line is edited.
+    let compose = app.session.compose_id().unwrap_or_default();
+    let show_cc = app.ui.show_cc || !c.cc.is_empty() || ui.memory(|m| m.has_focus(header_id(compose, "cc")));
+    let show_bcc = app.ui.show_bcc || !c.bcc.is_empty() || ui.memory(|m| m.has_focus(header_id(compose, "bcc")));
+    for (key, label, text, show) in [("to", to, &c.to, true), ("cc", cc, &c.cc, show_cc), ("bcc", bcc, &c.bcc, show_bcc)] {
         if !show {
             continue;
         }
         recipient_field(app, ui, key, label, text, label_width, key == "to" && focus_to);
     }
     // Shown once Direct Replies To sets it, and if the owner empties it while editing it.
-    let compose = app.session.compose_id().unwrap_or_default();
     if !c.reply_to.is_empty() || ui.memory(|m| m.has_focus(header_id(compose, "replyTo"))) {
         recipient_field(app, ui, "replyTo", reply_to, &c.reply_to, label_width, false);
     }
     subject_field(app, ui, subject, &c.subject, label_width);
-    if bcc_link {
-        // A quiet way to get the Bcc line.
-        let last = ui.min_rect();
-        let br = Rect::from_min_size(pos2(last.max.x - 12.0 - bcc_width, top + if choice { 34.0 } else { 4.0 }), vec2(bcc_width, 22.0));
-        // One stop for the keyboard (Enter or Space shows the line), drawn when it has it.
-        let resp = ui.interact(br, ui.scope_id().with("show_bcc"), Sense::click());
-        if resp.has_focus() {
-            ui.painter().rect_filled(br, 4.0, t.hover);
-            ui.painter().rect_stroke(br, 4.0, Stroke::new(1.5, t.focus_ring), egui::StrokeKind::Inside);
-        }
-        let color = if resp.hovered() || resp.has_focus() { t.accent_text } else { t.text_dim };
-        ui.painter().with_clip_rect(br).text(br.center(), Align2::CENTER_CENTER, bcc, regular(11.5), color);
-        if resp.clicked()
-            && let Some(id) = app.session.compose_id()
-        {
-            app.compose_bcc.insert(id);
-            // The keyboard follows into the line just shown.
-            ui.memory_mut(|m| m.request_focus(header_id(id, "bcc")));
-        }
-    }
 }
 
 /// An HTML signature as it goes out, under the owner's text in place of its simpler copy
@@ -755,7 +732,8 @@ fn header_fields(app: &mut MailApp, ui: &mut Ui, c: &Shown, focus_to: bool) {
 fn signature(app: &mut MailApp, ui: &mut Ui) {
     let ctx = ui.ctx().clone();
     let Some(html) = editor::unedited_html_signature(app).map(str::to_string) else { return };
-    if editor::html_signature(app).is_none() {
+    let parts = app.session.compose.as_ref().and_then(|c| c.signature.as_ref()).map(|s| s.parts.clone()).unwrap_or_default();
+    if !editor::signature_below_text(app) {
         let back = ui
             .link(tl!("Show signature as it is sent"))
             .on_hover_text(tl!("Shows the signature as it was designed again, as long as its text is unchanged"));
@@ -771,13 +749,14 @@ fn signature(app: &mut MailApp, ui: &mut Ui) {
     type Kept = Vec<(egui::Id, std::sync::Arc<mailcraft_model::Message>)>;
     const KEPT: usize = 4;
     let key = egui::Id::unique("mailcraft-compose-signature");
-    let this = egui::Id::unique(&html);
+    let part_ids: Vec<_> = parts.iter().map(|p| (&p.content_id, std::sync::Arc::as_ptr(&p.data))).collect();
+    let this = egui::Id::unique((&html, part_ids));
     let known = ctx.data(|d| d.get_temp::<Kept>(key)).unwrap_or_default();
     let message = match known.iter().find(|(of, _)| *of == this) {
         Some((_, m)) => m.clone(),
         None => {
             // As it is sent: cleaned.
-            let m = std::sync::Arc::new(crate::signatures::message_of(mailcraft_engine::html::quotable(&html), &[], |_| String::new()));
+            let m = std::sync::Arc::new(crate::signatures::html_message_with_parts(&html, &parts));
             let mut known = known;
             if known.len() >= KEPT.max(app.windows.len().saturating_add(2)) {
                 known.remove(0);

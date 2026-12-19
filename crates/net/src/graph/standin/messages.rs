@@ -58,6 +58,7 @@ pub(super) const PROPERTIES: &[&str] = &[
     "internetMessageId",
     "hasAttachments",
     "isDraft",
+    "isDeliveryReceiptRequested",
     "changeKey",
     "conversationId",
     "bccRecipients",
@@ -107,6 +108,8 @@ pub struct Message {
     pub reply_to: Vec<String>,
     /// It asks for a read receipt (`isReadReceiptRequested`).
     pub read_receipt: bool,
+    /// It asks for a delivery receipt (`isDeliveryReceiptRequested`).
+    pub delivery_receipt: bool,
     /// Its body, and whether that is HTML (else text). Empty: the preview is its text.
     pub body: String,
     pub html: bool,
@@ -148,6 +151,7 @@ impl Message {
             "internetMessageId": self.internet_id,
             "hasAttachments": self.attachments.iter().any(|a| !a.inline),
             "isDraft": self.draft,
+            "isDeliveryReceiptRequested": self.delivery_receipt,
             "changeKey": self.change_key(),
             "conversationId": self.conversation_id(),
             "bccRecipients": self.bcc.iter().map(|to| address(to)).collect::<Vec<_>>(),

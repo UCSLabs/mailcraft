@@ -102,6 +102,18 @@ impl std::fmt::Debug for ContentRef {
     }
 }
 
+/// What a calendar part that came by mail is to its meeting: the mark its row wears in the list.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum MeetingMail {
+    /// A request, a counter-proposal, or an answer that says none of the below.
+    Request,
+    Cancelled,
+    Accepted,
+    Declined,
+    Tentative,
+}
+
 /// A file carried by a message.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -115,6 +127,10 @@ pub struct Attachment {
     /// Shown inside the body rather than in the attachment list.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub inline: bool,
+    /// What meeting mail a calendar part is, noted while its bytes are kept outside memory.
+    /// `None` when it is none, or nobody has noted it.
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "crate::sync::lenient")]
+    pub kept_meeting: Option<MeetingMail>,
     /// The bytes, when they are in memory. Empty for a file that is kept outside (`kept`) until
     /// something asks for it.
     #[serde(with = "crate::b64")]
@@ -128,7 +144,7 @@ pub struct Attachment {
 
 impl Attachment {
     pub fn new(name: impl Into<String>, mime: impl Into<String>, data: Vec<u8>) -> Attachment {
-        Attachment { name: name.into(), mime: mime.into(), content_id: String::new(), inline: false, data: Arc::new(data), kept: None }
+        Attachment { name: name.into(), mime: mime.into(), data: Arc::new(data), ..Default::default() }
     }
 
     /// Whether it is a calendar part (an invitation, an answer to one).
@@ -278,6 +294,38 @@ pub struct Body {
     pub html: Option<String>,
 }
 
+/// How much of a field of a message its server listed, when it stores the message encrypted (#1520).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Listed {
+    /// Nothing of it: what is here in its place, if anything, is from the header of the encrypted
+    /// message, which may say less or something else. It is shown, and no rule goes by it.
+    #[default]
+    Nothing,
+    /// Some of it: what is here is so, and there is more.
+    Part,
+    /// All of it: what is here is what it says, nobody or no words included.
+    Whole,
+}
+
+/// What a server that stores every message encrypted listed of one ([`Message::parts_sealed`], #1520). It
+/// stays as it is when the message is fetched, which says no more of these than was listed.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct SealedListing {
+    pub from: Listed,
+    pub to: Listed,
+    pub cc: Listed,
+    pub subject: Listed,
+}
+
+impl SealedListing {
+    /// Whether it lists nothing, as for the mail of any other server.
+    pub fn is_empty(&self) -> bool {
+        *self == SealedListing::default()
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Message {
@@ -328,6 +376,13 @@ pub struct Message {
     /// own message; a request in mail that comes in is never read into it, and never answered.
     #[serde(skip_serializing_if = "is_false")]
     pub read_receipt: bool,
+    /// Written here with Request a Delivery Receipt on (`compose.deliveryReceipt`). A Microsoft
+    /// account sets `isDeliveryReceiptRequested`, an Exchange server account sets
+    /// `IsDeliveryReceiptRequested`, and an IMAP account asks with SMTP delivery status
+    /// notifications (RFC 3461) when the server offers them. It is not a header, and only ever
+    /// set by the owner's own message; a request in mail that comes in is never read into it.
+    #[serde(skip_serializing_if = "is_false")]
+    pub delivery_receipt: bool,
     /// Written by React (#1544): its text is one emoji, sent as a reaction (RFC 9078) with
     /// `Content-Disposition: reaction`. Only ever set by the owner's own reaction; the reader of
     /// mail never sets it, so mail that comes in is not taken for one.
@@ -402,6 +457,13 @@ pub struct Message {
     /// without its verdicts (`Session::loaded_to_write` in the engine).
     #[serde(skip_serializing_if = "is_false")]
     pub hops_kept: bool,
+    /// Whether [`Message::headers`] were split by a MailCraft that keeps on the message the line
+    /// that ends each run of `Authentication-Results` ([`crate::headers::split`], #2393). Only then
+    /// is a provider that writes one header per check (iCloud) read by its run of them: in mail
+    /// split before, the line that ended the server's run may be in the block, and a sender's
+    /// header below it would seem to carry on the run. Set and carried as [`Message::hops_kept`].
+    #[serde(skip_serializing_if = "is_false")]
+    pub results_ends_kept: bool,
     /// The message's UID in the server mailbox of the folder it is in (IMAP); 0 for a message
     /// that isn't on the server there (yet).
     #[serde(skip_serializing_if = "is_zero")]
@@ -478,6 +540,16 @@ pub struct Message {
     /// finds it; once it is fetched its own attachments say.
     #[serde(skip_serializing_if = "is_false")]
     pub attachments_on_server: bool,
+    /// Its server stores it encrypted to the owner and lists neither its text nor its files
+    /// (#1520): the parts it comes as are the encrypted message, not its own. So what its files and
+    /// text are is not known here, fetched or not: never taken for "none". Goes with the message
+    /// wherever it is moved or copied; a draft written here, or saved here again, says what it has.
+    #[serde(skip_serializing_if = "is_false")]
+    pub parts_sealed: bool,
+    /// What that server listed of who it is from and to and of its subject: what it didn't is not known
+    /// here either, fetched or not. Says nothing of a message that isn't sealed.
+    #[serde(skip_serializing_if = "SealedListing::is_empty", deserialize_with = "crate::sync::lenient_or_default")]
+    pub sealed_listing: SealedListing,
     /// What a Microsoft account's server last said of whether it has attachments (Graph's
     /// `hasAttachments`), kept once it is fetched: a meeting invitation's own calendar part isn't
     /// one, a calendar file attached to it is, as the target's Arrange By Attachments has it
@@ -512,6 +584,11 @@ pub struct Message {
     /// taken for that copy. Empty for every other message.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub placed: String,
+    /// It went off its IMAP account while the copy of what was sent waited to go up only as the
+    /// Digitally signed bytes it went as ([`crate::sync::SENT_SIGNED_COPY_MARKER`]): back in that
+    /// account, the copy goes up so again, or not at all (#2657 review).
+    #[serde(skip_serializing_if = "is_false")]
+    pub sent_signed: bool,
     /// Waiting for its copy (`uid` 0 and `synced` set) without having been moved by the server: it
     /// was no longer where it was to be moved from (#1884). Another program may have moved it to
     /// the same folder; once that has been read whole without its copy, it is kept on this
@@ -564,7 +641,9 @@ pub struct Message {
     #[serde(skip_serializing_if = "is_false")]
     pub sending: bool,
     /// Sign (#30 R16a), as the owner set it for this message: `None` while they haven't, and
-    /// the account's Always add a Digital signature holds. Kept with a draft.
+    /// the account's Always add a Digital signature holds (for a message Send queued, as that
+    /// setting was at Send: [`Message::sign_with`], [`Message::unsigned_at_send`]). Kept with a
+    /// draft, and given back as it was when a queued message is taken back to be written again.
     #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "crate::sync::lenient")]
     pub sign: Option<bool>,
     /// For a message queued to be sent: the key it is to be Digitally signed with (#30 R19),
@@ -572,6 +651,15 @@ pub struct Message {
     /// goes), and nothing sends it unsigned. `None` for every other message.
     #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "crate::sync::lenient")]
     pub sign_with: Option<crate::signing::SigningKey>,
+    /// For a message Send queued unsigned with Sign left to its account's setting (#2168): it
+    /// goes unsigned, as was decided then, though Always add a Digital signature is turned on
+    /// before it goes. Kept apart from [`Message::sign`], which stays the owner's own choice.
+    /// Dropped when the message is moved, copied or put back after a move another account refused
+    /// (Undo Send and Cancel Send move it to Drafts): a message put in an Outbox otherwise, and
+    /// one queued by a build before this, follow the account's setting as it is when they go.
+    /// False for mail Send didn't queue.
+    #[serde(skip_serializing_if = "is_false", deserialize_with = "crate::sync::lenient_or_default")]
+    pub unsigned_at_send: bool,
     /// Encrypt (#30 R16a), as the owner set it for this message: `None` while they haven't, and
     /// the account's Encrypt when every recipient has a key holds. A reply to an Encrypted message
     /// is begun with it on. Kept with a draft.
@@ -610,11 +698,21 @@ pub struct Message {
     pub sealed: crate::encrypting::Sealed,
     /// A Microsoft account's draft sent here as the draft its server has (#1160): kept in Sent
     /// Items under that server id while the server may still list it in Drafts, a draft, for a
-    /// while. No move into Sent Items goes up for it (Exchange files it there itself), and a
-    /// listing of it as a draft outside Sent Items is not followed. Cleared once the server says
-    /// it is gone from a folder other than Sent Items. False for every other message.
+    /// while. An Exchange server account's message sent as MIME is kept the same way, with no
+    /// server id, until the server's copy is listed and taken for it by its Message-ID
+    /// ([`Message::sent_clear`]). No move into Sent Items goes up for it (Exchange files it there
+    /// itself), and a listing of it as a draft outside Sent Items is not followed. Cleared once the
+    /// server says it is gone from a folder other than Sent Items. False for every other message.
     #[serde(skip_serializing_if = "is_false")]
     pub sent_here: bool,
+    /// An Exchange server account's message that the run it was handed to sends neither Signed nor
+    /// Encrypted, as decided when the run was asked for (#2211): only such a message is kept here
+    /// as what was sent once it has gone, whatever its account's settings are by the time the
+    /// answer comes. Stays with it, through moves, until the server's copy is listed and taken for
+    /// it by its Message-ID; one deleted for good before then has that copy deleted when it is
+    /// listed ([`crate::Mailbox::sent_copies_unwanted`]). False when not known: never kept.
+    #[serde(skip_serializing_if = "is_false")]
+    pub sent_clear: bool,
     /// For a reply or forward written here and not sent yet: the message it answers or forwards,
     /// which is marked so once this has gone (#154), not when Send is pressed. `None` for every
     /// other message, and once it is sent.
@@ -767,6 +865,12 @@ fn is_zero_u64(n: &u64) -> bool {
 }
 
 impl Message {
+    /// Whether only part of this message is here: headers and a preview, or a message cut
+    /// short. An Outbox must send the whole message (#653).
+    pub fn only_a_part_here(&self) -> bool {
+        self.unfetched || self.incomplete || self.not_downloaded > 0
+    }
+
     /// Whether the message waits for its Send time (#950) at the clock's `now`: it has one and it
     /// has not come. The one test every run asks before it sends from an Outbox, so that nothing
     /// delayed goes early, whatever the account; a clock set back only makes it wait longer.
@@ -784,6 +888,9 @@ impl Message {
         }
         // (Moved on in its account and back while it waits, it waits as before.)
         self.vanished &= uid == 0 && account == self.account;
+        // Kept as sent by the account it was sent from, it is not another account's (#2211 review):
+        // that one's server files no copy of it to take it for, nor to delete when it goes.
+        self.sent_clear &= account == self.account;
         (self.folder, self.account, self.uid, self.synced) = (folder, account, uid, synced);
         self.placed.clear();
     }
@@ -804,8 +911,10 @@ impl Message {
 
     /// Whether the attachment list has something, or, for a message not fetched yet, the server
     /// said it will ([`Message::attachments_on_server`]).
+    /// `false` too for one whose server can't say ([`Message::parts_sealed`]): it shows no paperclip, but a
+    /// rule or a search must not take that for "has none".
     pub fn has_attachments(&self) -> bool {
-        (self.unfetched && self.attachments_on_server) || self.listed_attachments().next().is_some()
+        !self.parts_sealed && ((self.unfetched && self.attachments_on_server) || self.listed_attachments().next().is_some())
     }
 
     /// The attachments the attachment list shows, with their index: everything except pictures
@@ -879,17 +988,23 @@ impl Message {
     /// Encrypted message came as (#30), in memory or where they are kept.
     pub fn size(&self) -> u64 {
         let kept = self.kept.as_deref();
+        let text_and_html = self.body_size();
+        let hidden = if self.hidden_text.is_empty() { kept.and_then(|k| k.hidden).map_or(0, |r| r.len) } else { self.hidden_text.len() as u64 };
+        let original = self.original.as_ref().map_or(0, Original::size);
+        self.attachments.iter().map(|a| a.size() as u64).fold(text_and_html.saturating_add(hidden).saturating_add(original), u64::saturating_add)
+    }
+
+    /// Bytes of the text and the HTML, in memory or where they are kept: the part of
+    /// [`Message::size`] that goes up to a server as text, which a mail writes as quoted-printable
+    /// when it isn't ASCII (#653).
+    pub fn body_size(&self) -> u64 {
+        let kept = self.kept.as_deref();
         let text = if self.body.text.is_empty() { kept.and_then(|k| k.text).map_or(0, |r| r.len) } else { self.body.text.len() as u64 };
         let html = match &self.body.html {
             Some(h) => h.len() as u64,
             None => kept.and_then(|k| k.html).map_or(0, |r| r.len),
         };
-        let hidden = if self.hidden_text.is_empty() { kept.and_then(|k| k.hidden).map_or(0, |r| r.len) } else { self.hidden_text.len() as u64 };
-        let original = self.original.as_ref().map_or(0, Original::size);
-        self.attachments
-            .iter()
-            .map(|a| a.size() as u64)
-            .fold(text.saturating_add(html).saturating_add(hidden).saturating_add(original), u64::saturating_add)
+        text.saturating_add(html)
     }
 
     /// To be fetched again, whole, from the server that has it (#793): its headers, marks and
@@ -940,6 +1055,17 @@ impl Message {
                     || (k.html.is_some() && self.body.html.is_none())
                     || (k.hidden.is_some() && self.hidden_text.is_empty()))
         })
+    }
+
+    /// How many bytes loading a kept body would bring in, if it still needs to be read.
+    pub fn kept_body_bytes(&self) -> Option<u64> {
+        let kept = self.kept.as_deref().filter(|_| self.body_is_kept())?;
+        let parts = [
+            kept.text.filter(|_| self.body.text.is_empty()),
+            kept.html.filter(|_| self.body.html.is_none()),
+            kept.hidden.filter(|_| self.hidden_text.is_empty()),
+        ];
+        Some(parts.into_iter().flatten().fold(0u64, |sum, part| sum.saturating_add(part.len)))
     }
 
     /// Whether everything of the message is in memory: its body and every attachment.

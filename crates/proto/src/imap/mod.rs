@@ -4,7 +4,8 @@
 //! mailboxes, and changing flags, moving, copying, removing and filing messages (UID MOVE of
 //! RFC 6851; UID EXPUNGE and the `COPYUID` answer of RFC 4315). Special-use mailbox flags
 //! (RFC 6154) come through in [`Mailbox::flags`] as the server wrote them. Password sign-in prefers
-//! advertised SASL PLAIN, with LOGIN as a fallback when PLAIN is not offered; OAuth uses XOAUTH2.
+//! advertised SASL PLAIN, with LOGIN as a fallback when PLAIN is not offered; OAuth uses
+//! OAUTHBEARER (RFC 7628) or XOAUTH2.
 //!
 //! There is no plain EXPUNGE and no CLOSE here, on purpose: both remove every message marked
 //! `\Deleted` in the mailbox, also those another program marked.
@@ -31,7 +32,7 @@ use parse::{Piece, Status, StatusLine, Value};
 pub use utf7::{decode_utf7, encode_utf7};
 
 use crate::line::Wire;
-use crate::{MAX_LINE, MAX_LITERAL, ProtoError, Secrets, for_trace, tidy, xoauth2};
+use crate::{FAILURE_ANSWER, MAX_LINE, MAX_LITERAL, ProtoError, Secrets, for_trace, oauthbearer, tidy, xoauth2};
 use mailcraft_i18n::{Arg, Text, said};
 
 /// Most responses the server may send to one command.
@@ -136,6 +137,12 @@ pub struct Imap<S> {
     skipped: bool,
     /// The tag of the IDLE command the server is waiting in, if it is ([`Imap::idle_begin`]).
     idle_tag: Option<String>,
+    /// What followed the `+` of the last go-ahead the server sent, capped: the reasons a token
+    /// sign-in is refused for come there.
+    go_ahead: Vec<u8>,
+    /// Why the last token sign-in was refused, when the server said: a refusal for want of a
+    /// scope is said as one.
+    sasl_failure: Option<crate::SaslFailure>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -165,6 +172,9 @@ pub struct Namespaces {
     pub personal: Vec<Namespace>,
     pub other_users: Vec<Namespace>,
     pub shared: Vec<Namespace>,
+    /// Some of the answer was left out: past [`MAX_NAMESPACES`], a namespace that couldn't be
+    /// read, or a group written otherwise than `NIL` or a list (#2208).
+    pub incomplete: bool,
 }
 
 /// Most namespaces of each kind kept from one NAMESPACE answer.
@@ -322,6 +332,15 @@ impl<'a> Command<'a> {
     }
 }
 
+/// What part of a message a fetch of one asks for.
+#[derive(Clone, Copy)]
+enum Section {
+    Whole,
+    Header,
+    /// Its first bytes, at most this many.
+    Start(usize),
+}
+
 /// What one FETCH response says about a message.
 #[derive(Default)]
 struct Item {
@@ -331,6 +350,8 @@ struct Item {
     body: Option<Vec<u8>>,
     /// The header alone (`BODY[HEADER]`).
     header: Option<Vec<u8>>,
+    /// The first bytes of the message (`BODY[]<0>`).
+    start: Option<Vec<u8>>,
     size: Option<u64>,
     /// Gmail's id of the message (`X-GM-MSGID`).
     gmail_id: Option<u64>,
@@ -361,6 +382,8 @@ impl Item {
                 ("X-GM-MSGID", value) => item.gmail_id = value.atom().and_then(gmail_id),
                 ("X-GM-LABELS", Value::List(labels)) => item.gmail_labels = Some(gmail_labels(labels)),
                 ("BODY[]" | "RFC822", Value::Str(body)) => item.body = Some(body),
+                // The start of a message, from its first byte (`BODY[]<0>`): what was asked for.
+                ("BODY[]<0>", Value::Str(start)) => item.start = Some(start),
                 ("BODY[HEADER]" | "RFC822.HEADER", Value::Str(header)) => item.header = Some(header),
                 _ => {}
             }
@@ -389,17 +412,28 @@ fn mailbox_from(values: Vec<Value>) -> Option<Mailbox> {
 
 /// From `NAMESPACE personal other shared` (RFC 2342), each `NIL` or `((prefix delimiter
 /// [extensions]) ...)`: every namespace of each kind, up to [`MAX_NAMESPACES`]. A group the
-/// server writes otherwise is taken as empty.
+/// server writes otherwise is taken as empty. Anything left out makes it
+/// [`Namespaces::incomplete`].
 fn namespaces_from(values: Vec<Value>) -> Option<Namespaces> {
     let mut values = values.into_iter();
     if !values.next()?.atom()?.eq_ignore_ascii_case("NAMESPACE") {
         return None;
     }
+    let mut incomplete = false;
     let mut group = || match values.next() {
-        Some(Value::List(descs)) => descs.into_iter().take(MAX_NAMESPACES).filter_map(namespace_of).collect(),
-        _ => Vec::new(),
+        Some(Value::List(descs)) => {
+            let read: Vec<Namespace> = descs.iter().take(MAX_NAMESPACES).cloned().filter_map(namespace_of).collect();
+            incomplete |= read.len() < descs.len();
+            read
+        }
+        Some(Value::Atom(nil)) if nil.eq_ignore_ascii_case("NIL") => Vec::new(),
+        _ => {
+            incomplete = true;
+            Vec::new()
+        }
     };
-    Some(Namespaces { personal: group(), other_users: group(), shared: group() })
+    let (personal, other_users, shared) = (group(), group(), group());
+    Some(Namespaces { personal, other_users, shared, incomplete })
 }
 
 /// One `(prefix delimiter ...)` of a NAMESPACE answer.
@@ -701,14 +735,24 @@ pub fn uid_sets(uids: &[u32]) -> Vec<(String, Vec<u32>)> {
 
 fn ignore(_: Vec<Value>) {}
 
-fn include_body(message: &mut Fetched, item: Item, header_only: bool) {
+fn include_body(message: &mut Fetched, item: Item, section: Section) {
     if let Some(flags) = item.flags {
         message.flags = flags;
     }
     message.internal_date = item.internal_date.or(message.internal_date.take());
     // Only what was asked for: a whole message in answer to a question about its
     // header is not taken in.
-    let requested = if header_only { item.header } else { item.body };
+    let requested = match section {
+        Section::Whole => item.body,
+        Section::Header => item.header,
+        // A server that sends the whole of a short message without the `<0>` is
+        // taken at its word; more than was asked for, in either, is cut to what was
+        // (the bytes have come, but are not kept).
+        Section::Start(most) => item.start.or(item.body).map(|mut body| {
+            body.truncate(most);
+            body
+        }),
+    };
     message.body = requested.or(message.body.take());
 }
 
@@ -752,6 +796,8 @@ impl<S: Read + Write> Imap<S> {
             skip_long: false,
             skipped: false,
             idle_tag: None,
+            go_ahead: Vec::new(),
+            sasl_failure: None,
         }
     }
 
@@ -861,23 +907,56 @@ impl<S: Read + Write> Imap<S> {
     /// go-ahead, so one that doesn't know the mechanism refuses without having seen it.
     pub fn authenticate_xoauth2(&mut self, user: &str, token: &str) -> Result<(), ProtoError> {
         let payload = xoauth2(user, token)?;
+        self.authenticate_token("XOAUTH2", token, &payload, "")
+    }
+
+    /// AUTHENTICATE OAUTHBEARER (RFC 7628): an OAuth access token in place of a password, the
+    /// standard way. `host` and `port` are the server's, as connected to. NO → `ProtoError::Auth`;
+    /// when the server's reasons say the token doesn't cover mail, one that says so
+    /// ([`ProtoError::is_scope_missing`]).
+    ///
+    /// As for [`Imap::authenticate_xoauth2`], the token goes with the command only to a server
+    /// that listed `SASL-IR` and `AUTH=OAUTHBEARER`; any other is asked first.
+    pub fn authenticate_oauthbearer(&mut self, user: &str, host: &str, port: u16, token: &str) -> Result<(), ProtoError> {
+        let payload = oauthbearer(user, host, port, token)?;
+        self.authenticate_token("OAUTHBEARER", token, &payload, FAILURE_ANSWER)
+    }
+
+    /// Whether the server offers the SASL mechanism `name` (`OAUTHBEARER`, `XOAUTH2`), as far as
+    /// it has said what it can do.
+    pub fn offers_mechanism(&self, name: &str) -> bool {
+        self.offers(&format!("AUTH={}", name.to_ascii_uppercase()))
+    }
+
+    /// Why the server refused the last token sign-in, when it said in the way RFC 7628 has it.
+    /// (What the sign-in does with it: a refusal for want of a scope is said as one,
+    /// [`ProtoError::is_scope_missing`].)
+    #[cfg(test)]
+    pub(crate) fn sasl_failure(&self) -> Option<&crate::SaslFailure> {
+        self.sasl_failure.as_ref()
+    }
+
+    /// A token sign-in with SASL `mechanism`: `payload` (base64) as the client's message, and
+    /// `failure_answer` for the server's reasons when it refuses.
+    fn authenticate_token(&mut self, mechanism: &str, token: &str, payload: &str, failure_answer: &str) -> Result<(), ProtoError> {
         self.secrets.add(token);
-        self.secrets.add(&payload);
-        let inline = self.offers("SASL-IR") && self.offers("AUTH=XOAUTH2");
+        self.secrets.add(payload);
+        self.sasl_failure = None;
+        let inline = self.offers("SASL-IR") && self.offers(&format!("AUTH={mechanism}"));
         let tag = self.tag();
-        log::trace!("C: {tag} AUTHENTICATE XOAUTH2{}", if inline { " ***" } else { "" });
-        let mut out = format!("{tag} AUTHENTICATE XOAUTH2");
+        log::trace!("C: {tag} AUTHENTICATE {mechanism}{}", if inline { " ***" } else { "" });
+        let mut out = format!("{tag} AUTHENTICATE {mechanism}");
         if inline {
             out.push(' ');
-            out.push_str(&payload);
+            out.push_str(payload);
         }
         out.push_str("\r\n");
         self.wire.write(out.as_bytes())?;
         self.wire.flush()?;
         // What each `+` from the server is answered with: the token (unless it went with the
-        // command), an empty line for the reasons a refusal starts with (JSON in base64), and
-        // for a question after that, the end of the exchange.
-        let answers = [(payload.as_str(), "***"), ("", ""), ("*", "*")];
+        // command), the mechanism's answer to the reasons a refusal starts with (JSON in base64),
+        // and for a question after that, the end of the exchange.
+        let answers = [(payload, "***"), (failure_answer, failure_answer), ("*", "*")];
         let mut asked = usize::from(inline);
         let line = loop {
             if let Some(line) = self.read_until(&tag, true, &mut ignore)? {
@@ -886,6 +965,10 @@ impl<S: Read + Write> Imap<S> {
             let Some((answer, shown)) = answers.get(asked) else {
                 return Err(ProtoError::Protocol(said!("the server asked for more than a sign-in has")));
             };
+            // (The go-ahead after the token is the server's reasons for saying no.)
+            if asked == 1 {
+                self.sasl_failure = crate::SaslFailure::read(&self.go_ahead);
+            }
             asked += 1;
             log::trace!("C: {shown}");
             self.wire.write(format!("{answer}\r\n").as_bytes())?;
@@ -896,9 +979,14 @@ impl<S: Read + Write> Imap<S> {
             _ if asked == answers.len() => Err(ProtoError::Auth(said!("the server asked for more than a user name and access token"))),
             // Nobody is signed in by a token that was never sent.
             Status::Ok if asked == 0 => Err(ProtoError::Protocol(said!("the server ended the command early"))),
-            Status::Ok => self.signed_in(&line),
+            Status::Ok => {
+                self.sasl_failure = None;
+                self.signed_in(&line)
+            }
             // RFC 9051 section 7.1: UNAVAILABLE is a passing outage, not a bad token (#2426).
-            Status::No if line.code != "UNAVAILABLE" => Err(ProtoError::Auth(self.refusal(&line))),
+            Status::No if line.code != "UNAVAILABLE" => {
+                Err(crate::oauthbearer::refusal(self.sasl_failure.as_ref(), ProtoError::Auth(self.refusal(&line))))
+            }
             _ => Err(ProtoError::Rejected(self.refusal(&line))),
         }
     }
@@ -915,11 +1003,27 @@ impl<S: Read + Write> Imap<S> {
     /// A mailbox the server names twice (Dovecot names another user's Inbox twice when it has
     /// mailboxes inside) is listed once, where it first came, with the flags of both
     /// ([`merge_flags`]): one named once as `\Noselect` and once as a mailbox can be opened.
+    ///
+    /// A server that offers `SPECIAL-USE` (as it said once signed in) is asked for its special-use
+    /// flags (`RETURN (SPECIAL-USE)`): RFC 6154 lets it leave them out of a plain LIST, and then
+    /// its Sent, Trash and Junk would be known by their names alone (#1700). One that refuses the
+    /// question is listed plainly, as before.
     pub fn list_counted(&mut self) -> Result<(Vec<Mailbox>, usize), ProtoError> {
+        if self.offers("SPECIAL-USE") {
+            match self.list_with(Command::new("LIST").arg("\"\"").arg("\"*\"").arg("RETURN (SPECIAL-USE)")) {
+                Err(ProtoError::Rejected(_)) => log::debug!("LIST RETURN (SPECIAL-USE) refused: listed plainly"),
+                listed => return listed,
+            }
+        }
+        self.list_with(Command::new("LIST").arg("\"\"").arg("\"*\""))
+    }
+
+    /// [`list_counted`](Self::list_counted) with the LIST command `command`.
+    fn list_with(&mut self, command: Command<'_>) -> Result<(Vec<Mailbox>, usize), ProtoError> {
         let mut out: Vec<Mailbox> = Vec::new();
         let mut seen: HashMap<String, usize> = HashMap::new();
         let (mut kept, mut dropped) = (0usize, 0usize);
-        self.run(Command::new("LIST").arg("\"\"").arg("\"*\""), &mut |values| {
+        self.run(command, &mut |values| {
             let full = out.len() >= MAX_MAILBOXES || kept >= MAX_LIST_BYTES;
             // Past either cap, nothing is kept.
             let Some(mailbox) = mailbox_from(values) else { return };
@@ -1080,7 +1184,7 @@ impl<S: Read + Write> Imap<S> {
 
     /// UID FETCH <uid> (UID FLAGS INTERNALDATE BODY.PEEK[]); `None` when the UID is gone.
     pub fn uid_fetch_message(&mut self, uid: u32) -> Result<Option<Fetched>, ProtoError> {
-        self.fetch_one(uid, "(UID FLAGS INTERNALDATE BODY.PEEK[])", false)
+        self.fetch_one(uid, "(UID FLAGS INTERNALDATE BODY.PEEK[])", Section::Whole)
     }
 
     /// Read whole messages with one UID FETCH. After a successful command, only requested UIDs
@@ -1113,7 +1217,7 @@ impl<S: Read + Write> Imap<S> {
                     }
                     kept = total;
                 }
-                include_body(message, item, false);
+                include_body(message, item, Section::Whole);
             }
         });
         self.body_batch_left = None;
@@ -1129,11 +1233,43 @@ impl<S: Read + Write> Imap<S> {
     /// that is not taken whole (one that is too large), in [`Fetched::body`], up to and with the
     /// empty line that ends it. `None` when the UID is gone.
     pub fn uid_fetch_header(&mut self, uid: u32) -> Result<Option<Fetched>, ProtoError> {
-        self.fetch_one(uid, "(UID FLAGS INTERNALDATE BODY.PEEK[HEADER])", true)
+        self.fetch_one(uid, "(UID FLAGS INTERNALDATE BODY.PEEK[HEADER])", Section::Header)
     }
 
-    /// One message with its flags and date, and either all of it or (`header_only`) its header.
-    fn fetch_one(&mut self, uid: u32, items: &str, header_only: bool) -> Result<Option<Fetched>, ProtoError> {
+    /// UID FETCH <uid> (UID FLAGS INTERNALDATE BODY.PEEK[]<0.bytes>): the first `bytes` bytes of a
+    /// message (its header and the start of its text, #653), in [`Fetched::body`]; all of it when
+    /// it is shorter, and never more than `bytes` of it, whatever the server sends. `\Seen` is not set. `None` when the UID is gone.
+    pub fn uid_fetch_start(&mut self, uid: u32, bytes: u32) -> Result<Option<Fetched>, ProtoError> {
+        let bytes = bytes.max(1);
+        self.fetch_one(uid, &format!("(UID FLAGS INTERNALDATE BODY.PEEK[]<0.{bytes}>)"), Section::Start(usize::try_from(bytes).unwrap_or(usize::MAX)))
+    }
+
+    /// UID FETCH <set> (UID RFC822.SIZE INTERNALDATE): the size in bytes and the date it arrived
+    /// of every message in the set, in UID order (#653: a message older than the mail to keep
+    /// offline is not downloaded whole).
+    pub fn uid_fetch_sizes_dates(&mut self, set: &str) -> Result<Vec<(u32, u64, Option<String>)>, ProtoError> {
+        let mut out: Vec<(u32, u64, Option<String>)> = Vec::new();
+        let command = Self::fetch(set, "(UID RFC822.SIZE INTERNALDATE)")?;
+        let mut wanted = Wanted::new(set, &self.selected).ok_or_else(|| ProtoError::Protocol(said!("not a set of messages")))?;
+        self.response_cap = wanted.responses();
+        let answered = self.run(command, &mut |values| {
+            if let Some(Item { uid, size: Some(size), internal_date, .. }) = Item::from(values)
+                && wanted.wants(uid)
+                && wanted.room(out.len())
+            {
+                out.push((uid, size, internal_date));
+            }
+        });
+        self.response_cap = MAX_RESPONSES;
+        answered?;
+        wanted.check()?;
+        out.sort_by_key(|(uid, ..)| *uid);
+        out.dedup_by_key(|(uid, ..)| *uid);
+        Ok(out)
+    }
+
+    /// One message with its flags and date, and all of it, its header or its first bytes.
+    fn fetch_one(&mut self, uid: u32, items: &str, section: Section) -> Result<Option<Fetched>, ProtoError> {
         if uid == 0 {
             return Ok(None);
         }
@@ -1144,7 +1280,7 @@ impl<S: Read + Write> Imap<S> {
                 && item.uid == uid
             {
                 let message = found.get_or_insert_with(|| Fetched { uid, ..Default::default() });
-                include_body(message, item, header_only);
+                include_body(message, item, section);
             }
         })?;
         Ok(found.filter(|message| message.body.is_some()))
@@ -1459,6 +1595,8 @@ impl<S: Read + Write> Imap<S> {
             log::trace!("S: {}", for_trace(&self.secrets.hide(&String::from_utf8_lossy(&line))));
         }
         if line.first() == Some(&b'+') {
+            let text = line.get(1..).unwrap_or_default();
+            self.go_ahead = text.get(..text.len().min(crate::oauthbearer::MAX_FAILURE.saturating_mul(2))).unwrap_or_default().to_vec();
             return Ok(Response::GoAhead);
         }
         let Some(rest) = line.strip_prefix(b"* ") else {

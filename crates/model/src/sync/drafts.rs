@@ -74,6 +74,9 @@ pub struct DraftState {
     /// It asks for a read receipt.
     #[serde(skip_serializing_if = "is_false")]
     pub read_receipt: bool,
+    /// It asks for a delivery receipt.
+    #[serde(skip_serializing_if = "is_false")]
+    pub delivery_receipt: bool,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub attachments: Vec<SyncedAttachment>,
 }
@@ -90,6 +93,7 @@ impl DraftState {
             reply_to: m.reply_to.clone(),
             importance: m.importance,
             read_receipt: m.read_receipt,
+            delivery_receipt: m.delivery_receipt,
             attachments: m
                 .attachments
                 .iter()
@@ -258,6 +262,10 @@ pub struct DraftUp {
     /// `IsReadReceiptRequested`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub read_receipt: Option<bool>,
+    /// Whether it asks for a delivery receipt (Graph's `isDeliveryReceiptRequested`, Exchange's
+    /// `IsDeliveryReceiptRequested`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub delivery_receipt: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub attachments: Option<AttachmentsUp>,
     /// For a draft that is made by itself (not with create-reply): the `Message-ID` it answers
@@ -281,6 +289,7 @@ impl DraftUp {
             || self.reply_to.is_some()
             || self.importance.is_some()
             || self.read_receipt.is_some()
+            || self.delivery_receipt.is_some()
     }
 
     /// The same without what its attachments hold, for an answer.
@@ -334,7 +343,9 @@ pub struct DraftDone {
 pub const MAX_SENDS: usize = 100;
 
 /// A message of the Outbox to send (R3.4.2, S27): as the draft the server has (brought up to date
-/// first) when it was saved as one, else with `sendMail` as MIME.
+/// first) when it was saved as one, else with `sendMail` as MIME. A Microsoft message that asks
+/// for a delivery receipt and was never saved as a draft is still handed over as MIME; the send
+/// makes a draft from it so `isDeliveryReceiptRequested` can be set, then sends that draft.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct SendUp {
@@ -348,6 +359,11 @@ pub struct SendUp {
     /// server build it again), and the draft is taken away once it has gone. Empty otherwise.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub discard: String,
+    /// A personal Microsoft account's message sent over SMTP (#2603) whose draft on the server was
+    /// made and its id never came back: the draft's marker, by which the run finds it in Drafts
+    /// before the message goes, to take it away after. Empty otherwise.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub discard_marker: String,
 }
 
 /// What became of a message sent.
@@ -369,6 +385,11 @@ pub enum SendOutcome {
 /// was written in, nor on its behalf (Graph's `ErrorSendAsDenied`, #70). Said with the mailbox's
 /// address where the owner reads it; nothing is ever sent from another address instead.
 pub const SEND_AS_DENIED: &str = "you don't have permission to send as this shared mailbox";
+
+/// Why a personal Microsoft account's mail didn't go when Microsoft has turned off sending by SMTP
+/// for that mailbox (#2603, `535 5.7.139 … SmtpClientAuthentication is disabled`): nothing the owner
+/// or MailCraft can change. The engine says what to do instead where the message is read.
+pub const SMTP_SENDING_OFF: &str = "Microsoft has turned off sending from mail programs for this account";
 
 /// What stands for a draft of an Exchange server account in a delete that is queued when its
 /// server id is not known (its make was not answered): the draft's marker, found in Drafts by
