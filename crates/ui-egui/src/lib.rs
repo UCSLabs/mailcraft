@@ -108,6 +108,8 @@ pub mod compose;
 #[cfg(test)]
 mod confirm_ids_tests;
 pub mod control;
+#[cfg(test)]
+mod copy_to_folder_tests;
 pub mod credits;
 pub mod data_removal;
 pub mod date_picker;
@@ -412,6 +414,8 @@ mod touchpad_tests;
 pub mod unconfirmed;
 #[cfg(test)]
 mod unified_restore_tests;
+#[cfg(test)]
+mod unkept_sign_in_tests;
 #[cfg(test)]
 mod update_switches_tests;
 pub mod updates;
@@ -1155,6 +1159,13 @@ fn switched(p: &serde_json::Value, now: bool) -> Result<bool, String> {
     }
 }
 
+/// A `ui.*` switch: set to `p`'s `value`, or turned over when none is given; the answer says where
+/// it is. A `value` that isn't true or false is refused, and the switch stays as it was.
+fn flip(switch: &mut bool, p: &serde_json::Value) -> Result<Value, String> {
+    *switch = switched(p, *switch)?;
+    Ok(json!({"value": *switch}))
+}
+
 /// UI state that persists between runs (and that agents can read and set).
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -1197,6 +1208,10 @@ pub struct UiState {
     /// A message's body on a light page in the light theme's colours, as its sender made it, also
     /// when the window is dark: the reading pane and a message's own window, not its header.
     pub light_messages: bool,
+    /// The message being written on a light page in the light theme's colours, also when the
+    /// window is dark (#2172): its text, its signature and the original under it, and a signature
+    /// in File › Signatures. Only the screen: what is sent is as it was written.
+    pub light_compose: bool,
     /// Check spelling while a message is written. On unless the owner turns it off.
     #[serde(deserialize_with = "spelling::read_on")]
     pub check_spelling_as_you_type: bool,
@@ -1369,6 +1384,7 @@ impl Default for UiState {
             dark_style: theme::DarkStyle::default(),
             start_view: start_view::StartView::default(),
             light_messages: false,
+            light_compose: false,
             check_spelling_as_you_type: true,
             spelling_language: String::new(),
             custom_dictionary: Vec::new(),
@@ -1543,6 +1559,12 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
         "Messages on a Light Background",
         "File › Options",
         r#"{"value"?: bool (default: toggle)} — a message's body on a light page as its sender made it, also in the dark theme"#,
+    ),
+    (
+        "ui.lightCompose",
+        "Write on a Light Background",
+        "File › Options",
+        r#"{"value"?: bool (default: toggle)} — the message being written (and a signature in File › Signatures) on a light page, also in the dark theme; what is sent is unchanged"#,
     ),
     (
         "ui.showBcc",
@@ -3709,6 +3731,10 @@ impl MailApp {
                 self.ui.light_messages = b("value").unwrap_or(!self.ui.light_messages);
                 Ok(json!({"value": self.ui.light_messages}))
             }
+            "ui.lightCompose" => match flip(&mut self.ui.light_compose, p) {
+                Ok(value) => Ok(value),
+                Err(e) => return Some(Err(e)),
+            },
             "ui.collapseRibbon" => {
                 self.ui.ribbon_collapsed = b("value").unwrap_or(!self.ui.ribbon_collapsed);
                 Ok(json!({"value": self.ui.ribbon_collapsed}))
@@ -4411,6 +4437,7 @@ impl MailApp {
         if account.kind == mailcraft_model::AccountKind::Jmap {
             return;
         }
+        let id = account.id;
         let key = Self::secret_key(kind, account);
         let Some(store) = &self.services.secrets else { return };
         match store.set(&key, secret) {
@@ -4424,6 +4451,12 @@ impl MailApp {
                 log::warn!("couldn't keep a sign-in in the operating system's credential store");
                 store.delete(&key);
                 self.secret_cache.remove(&key);
+                // The sign-in is still good for this session: kept in memory, as it is when the
+                // owner doesn't let MailCraft remember it, so Send/Receive goes on by itself
+                // (#2328). The new refresh token, not the one the store had: that may be spent.
+                if kind == "refresh" {
+                    self.tokens.entry(id).or_default().refresh = secret.to_string();
+                }
             }
         }
     }

@@ -4733,7 +4733,7 @@ msgid "Copy the version, the platform and the end of MailCraft's own record, to 
 msgstr "バージョン、プラットフォーム、MailCraft 自身の記録の末尾をコピーして、問題の報告に貼り付けられるようにします。メッセージ、アドレス、パスワード、トークンは含まれません。何も送信されません。"
 
 #. command label, interface
-#: crates/engine/src/cmd/mail.rs crates/ui-egui/src/ribbon.rs
+#: crates/engine/src/cmd/mail.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Copy to Folder"
 msgstr "フォルダーにコピー"
@@ -18472,6 +18472,12 @@ msgstr "完了したタスクを表示"
 msgid "Show details"
 msgstr "詳細を表示"
 
+#. interface
+#: crates/ui-egui/src/reading.rs
+#, fuzzy
+msgid "Show fewer recipients"
+msgstr "宛先を一部だけ表示"
+
 #. command label
 #: crates/engine/src/cmd/calendar/invitation.rs
 #, fuzzy
@@ -18501,6 +18507,12 @@ msgstr "表示を減らす"
 #, fuzzy
 msgid "Show messages on a light background in the dark theme"
 msgstr "ダーク テーマでもメッセージを明るい背景で表示する"
+
+#. interface
+#: crates/ui-egui/src/reading.rs
+#, fuzzy
+msgid "Show more recipients"
+msgstr "宛先をさらに表示"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TasksScreen.kt
@@ -20637,6 +20649,12 @@ msgid "The calendar server of {account} wouldn't sign in. MailCraft will try aga
 msgstr "{account}の予定表サーバーにサインインできませんでした。MailCraft は後で、またはパスワードが変更された時に再試行します。"
 
 #. interface
+#: crates/ui-egui/src/calendar_sync.rs
+#, fuzzy
+msgid "The calendar wasn't brought up to date: the account's sign-in changed while it was being asked. The next Send/Receive asks again."
+msgstr "予定表は更新されませんでした: 問い合わせ中にアカウントのサインインが変更されました。次回の送受信で再度問い合わせます。"
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "The calendar {name} and its events kept on this computer will be removed, and so will the address kept for it. Nothing is sent anywhere; you can subscribe again with the address."
@@ -21388,6 +21406,12 @@ msgstr "作成中のメッセージに、保存されていない変更があり
 #, fuzzy
 msgid "The message you were writing was saved to Drafts; a link opened a new one"
 msgstr "作成中のメッセージは下書きに保存されました。リンクから新しいメッセージが開きました"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "The message you write, its signature and the original under a reply are shown on a white page, while the rest of the window stays dark. What is sent doesn't change."
+msgstr "作成中のメッセージ、その署名、返信の下の元のメッセージは白いページに表示され、ウィンドウのほかの部分は暗いままです。送信される内容は変わりません。"
 
 #. interface
 #: crates/ui-egui/src/printing.rs
@@ -25420,8 +25444,20 @@ msgstr "返答にメモを添える…"
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
+msgid "Write messages on a light background in the dark theme"
+msgstr "ダーク テーマでもメッセージを明るい背景で作成する"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Write new mail from this account when no other account is in view"
 msgstr "ほかのアカウントを表示していないとき、新しいメールをこのアカウントから作成します"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Write on a Light Background"
+msgstr "明るい背景で作成"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -28541,6 +28577,12 @@ msgstr "アカウントのサーバーへの要求が多すぎます。後でも
 #, fuzzy
 msgid "the account's server refused to download it: press Send/Receive, then try again"
 msgstr "アカウントのサーバーがダウンロードを拒否しました。送受信を押してから、もう一度お試しください"
+
+#. interface
+#: crates/ui-egui/src/calendar_sync.rs
+#, fuzzy
+msgid "the account's sign-in changed while it was being checked. Check it again."
+msgstr "確認中にアカウントのサインインが変更されました。もう一度確認してください。"
 
 #. what a command says
 #: crates/engine/src/cmd/dav_contacts_up.rs
