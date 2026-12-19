@@ -1008,11 +1008,15 @@ impl Reader {
         if !self.claimed.is_empty() && line.contains(OBJECT) {
             // Text, a picture's id between two marks, text… A mark the HTML wrote itself (as
             // `&#65532;`) is only text: an id between two marks is a picture when it is one
-            // `mark_pictures` wrote and not yet read, else its digits stay as text.
+            // `mark_pictures` wrote and not yet read, else its digits stay as text. The marks
+            // come in pairs (the HTML's own are left out of a read with tags in place), so an id
+            // is only ever an odd part: what stands between two pictures (a typed `1048577`) is
+            // text, even when it reads as the id of the picture after it.
             let parts: Vec<&str> = line.split(OBJECT).collect();
             let mut n = 0;
             while let Some(part) = parts.get(n) {
-                let taken = (n > 0 && n + 1 < parts.len()).then(|| part.parse::<u32>().ok()).flatten().and_then(|id| take(&mut self.claimed, id));
+                let taken =
+                    (n % 2 == 1 && n + 1 < parts.len()).then(|| part.parse::<u32>().ok()).flatten().and_then(|id| take(&mut self.claimed, id));
                 if let Some(id) = taken {
                     cur.push(Run::picture(id, self.charged(style)));
                 } else if !part.is_empty() {
@@ -1075,6 +1079,8 @@ fn cut(text: &str, max: usize) -> &str {
 mod commented_picture_tests;
 #[cfg(test)]
 mod line_break_tests;
+#[cfg(test)]
+mod mark_pair_tests;
 #[cfg(test)]
 mod pasted_tag_tests;
 #[cfg(test)]
