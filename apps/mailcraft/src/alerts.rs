@@ -426,6 +426,29 @@ mod apple {
             let in_app = bundle.bundleIdentifier().is_some() && bundle.bundlePath().to_string().ends_with(".app");
             Notifications { in_app, permission: Default::default() }
         }
+
+        /// Ask the notification centre for leave to show alerts, play their sound and put the
+        /// unread count on the Dock icon, once ([`Permission::Asking`] set first); what waits is
+        /// posted when it is given. Asked once; afterwards the system answers at once with what
+        /// the owner chose.
+        fn request(&self) {
+            let shared = self.permission.clone();
+            let answered = RcBlock::new(move |granted: Bool, _: *mut NSError| {
+                let Ok(mut permission) = shared.lock() else { return };
+                let waiting = match std::mem::take(&mut *permission) {
+                    Permission::Asking(waiting) => waiting,
+                    _ => Vec::new(),
+                };
+                *permission = if granted.as_bool() { Permission::Granted } else { Permission::Refused };
+                if granted.as_bool() {
+                    waiting.iter().for_each(post);
+                }
+            });
+            // Badge too: the Dock icon shows the unread count (`dock_badge`, #2859), and the Dock
+            // draws it only for an app the notification centre knows and lets badge it.
+            let options = UNAuthorizationOptions::Alert | UNAuthorizationOptions::Sound | UNAuthorizationOptions::Badge;
+            UNUserNotificationCenter::currentNotificationCenter().requestAuthorizationWithOptions_completionHandler(options, &answered);
+        }
     }
 
     /// Hand one alert to the notification centre.
@@ -460,26 +483,20 @@ mod apple {
                 Permission::Unknown => {
                     *permission = Permission::Asking(vec![alert.clone()]);
                     drop(permission);
-                    // Asked once; afterwards the system answers at once with what the owner chose.
-                    let shared = self.permission.clone();
-                    let answered = RcBlock::new(move |granted: Bool, _: *mut NSError| {
-                        let Ok(mut permission) = shared.lock() else { return };
-                        let waiting = match std::mem::take(&mut *permission) {
-                            Permission::Asking(waiting) => waiting,
-                            _ => Vec::new(),
-                        };
-                        *permission = if granted.as_bool() { Permission::Granted } else { Permission::Refused };
-                        if granted.as_bool() {
-                            waiting.iter().for_each(post);
-                        }
-                    });
-                    // Badge too: the Dock icon shows the unread count (`dock_badge`, #2859), and
-                    // for an app the notification centre knows, its Badge switch decides whether
-                    // the Dock draws it.
-                    let options = UNAuthorizationOptions::Alert | UNAuthorizationOptions::Sound | UNAuthorizationOptions::Badge;
-                    UNUserNotificationCenter::currentNotificationCenter().requestAuthorizationWithOptions_completionHandler(options, &answered);
+                    self.request();
                     Ok(())
                 }
+            }
+        }
+        fn ask(&self) {
+            if !self.in_app {
+                return;
+            }
+            let Ok(mut permission) = self.permission.lock() else { return };
+            if matches!(*permission, Permission::Unknown) {
+                *permission = Permission::Asking(Vec::new());
+                drop(permission);
+                self.request();
             }
         }
         fn trouble(&self) -> Option<AlertTrouble> {

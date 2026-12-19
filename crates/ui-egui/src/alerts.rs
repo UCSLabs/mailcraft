@@ -143,6 +143,11 @@ pub trait AlertHost {
     fn clicked(&self) -> Vec<u64> {
         Vec::new()
     }
+    /// Ask the system now for leave to show alerts and put a number on the app's icon, when it
+    /// hasn't been asked yet; nothing is shown. On macOS the Dock draws the unread count (#2859)
+    /// only for an app the notification centre knows and lets badge it, and the centre learns of
+    /// the app only when it is asked. A system that asks nothing does nothing.
+    fn ask(&self) {}
 }
 
 /// The window's part.
@@ -172,6 +177,8 @@ pub struct State {
     /// How long mail is held instead of [`HELD_FOR`].
     #[cfg(test)]
     held_for: Option<std::time::Duration>,
+    /// The system was asked for leave ([`AlertHost::ask`]) in this run.
+    asked: bool,
 }
 
 /// Text from a message (or an appointment) made fit for an alert, as a name is shown (#454): one
@@ -324,10 +331,20 @@ fn busy(app: &MailApp) -> bool {
     app.syncing() || app.graph_rx.is_some() || !app.session.driver.round.queue.is_empty()
 }
 
-/// Every frame, before anything else: mark the mailbox while no Send/Receive is under way; once one
-/// is over, tell of the new mail it brought; take in the clicks on alerts.
+/// Every frame, before anything else: ask once for the leave the Dock's count needs; mark the
+/// mailbox while no Send/Receive is under way; once one is over, tell of the new mail it brought;
+/// take in the clicks on alerts.
 pub fn tick(app: &mut MailApp, ctx: &egui::Context) {
     clicks(app, ctx);
+    // The Dock's unread count needs the system's leave (#2859): asked for once it is on, not at
+    // the first alert, which may come days later, or never while the window stays in front.
+    if app.ui.dock_badge
+        && !app.alerts.asked
+        && let Some(host) = &app.services.alert
+    {
+        host.ask();
+        app.alerts.asked = true;
+    }
     let path = app.session.path.clone();
     let opening = app.session.openings();
     if busy(app) {
