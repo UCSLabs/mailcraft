@@ -276,6 +276,32 @@ fn an_exchange_password_is_kept_once_the_server_answers_with_its_folders() {
     assert!(!a.passwords.contains_key(&id), "the next Send/Receive asks");
 }
 
+/// A refresh token handed back unchanged (each job of a sync hands back the account's newest) is
+/// not written again: on macOS each write of a keychain item a build doesn't yet trust asks the
+/// owner for the keychain password. A new one is written, once.
+#[test]
+fn an_unchanged_secret_is_not_written_again() {
+    let store = Store::default();
+    let mut a = app(&store);
+    a.ui.remember_sign_in = true;
+    a.execute("account.add", json!({"email": "avery@mail.example", "auth": "oauth2", "incoming": {"host": "imap.mail.example"}})).unwrap();
+    let account = a.account_at("avery@mail.example").map_or(0, |x| x.id);
+
+    a.remember("refresh", account, "invented-refresh-one");
+    assert_eq!(store.writes(), 1);
+    for _ in 0..5 {
+        a.remember("refresh", account, "invented-refresh-one");
+    }
+    assert_eq!(store.writes(), 1, "the same token is not written again");
+
+    a.remember("refresh", account, "invented-refresh-two");
+    a.remember("refresh", account, "invented-refresh-two");
+    assert_eq!(store.writes(), 2, "a new token is written once");
+    assert_eq!(a.remembered("refresh", account).as_deref(), Some("invented-refresh-two"));
+    let key = MailApp::secret_key("refresh", a.session.mailbox.account(account).unwrap());
+    assert_eq!(store.get(&key).as_deref(), Some("invented-refresh-two"));
+}
+
 #[test]
 fn typed_imap_auth_verdict_preserves_service_failures_and_forgets_persistent_refusal() {
     for refused in [false, true] {
@@ -438,4 +464,46 @@ fn undoing_an_outgoing_name_change_keeps_the_incoming_password() {
     a.execute("edit.undo", json!({})).unwrap();
     assert_eq!(a.passwords.get(&id).map(String::as_str), Some(TYPED));
     assert!(!a.outgoing_passwords.contains_key(&id));
+}
+
+/// A store that keeps part of what it removes, as the macOS keychain keeps an item an earlier
+/// build made that this one may not remove: a read afterwards finds nothing, but the removal says
+/// that part of it stayed.
+struct KeepsPart(Store);
+
+impl SecretStore for KeepsPart {
+    fn get(&self, key: &str) -> Option<String> {
+        self.0.get(key)
+    }
+    fn set(&self, key: &str, secret: &str) -> Result<(), mailcraft_host::SecretError> {
+        self.0.set(key, secret)
+    }
+    fn delete(&self, key: &str) {
+        self.0.delete(key);
+    }
+    fn remove(&self, key: &str) -> Result<(), mailcraft_host::SecretError> {
+        let had = self.0.get(key).is_some();
+        self.0.delete(key);
+        if had { Err(mailcraft_host::SecretError::Other("the system's credential store kept part of it")) } else { Ok(()) }
+    }
+}
+
+/// A Send/Receive whose sign-in is refused, with the password in a store that keeps part of it:
+/// the end of the run says so after its summary, which would otherwise take its place.
+#[test]
+fn a_refused_password_the_store_kept_part_of_is_told_with_the_runs_summary() {
+    let store = Store::default();
+    let (mut a, id, pipe) = imap_run(&store);
+    a.services.secrets = Some(Arc::new(KeepsPart(store.clone())));
+    send(&mut a, &pipe, piece(id, SyncStage::Listed, &[]));
+    assert_eq!(kept(&a, &store, id).as_deref(), Some(TYPED));
+    send(
+        &mut a,
+        &pipe,
+        SyncResult { account: id, errors: vec!["Couldn't open \"Inbox\": the server refused the sign-in".into()], ..Default::default() },
+    );
+    let said = a.status_msg.as_ref().map(|(s, _)| s.clone()).unwrap_or_default();
+    let told = "1 remembered sign-in could not be removed from the credential store";
+    assert!(said.ends_with(told), "{said}");
+    assert!(said.len() > told.len() + 1, "the summary is there too: {said}");
 }

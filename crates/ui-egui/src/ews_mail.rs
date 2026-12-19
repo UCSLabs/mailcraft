@@ -229,10 +229,11 @@ impl MailApp {
         self.passwords.remove(&account);
         self.jmap_refused.insert(account);
         self.ews_refused.insert(account);
-        if let (Some(store), Some(a)) = (&self.services.secrets, self.session.mailbox.account(account)) {
-            let key = Self::secret_key("password", a);
-            store.delete(&key);
-            self.secret_cache.remove(&key);
+        // (Part of it the store kept back would be read and tried again at the next start: the
+        // owner is told, as for any removal.)
+        if let Some(key) = self.session.mailbox.account(account).map(|a| Self::secret_key("password", a)) {
+            let kept = self.forget_keys(vec![key]);
+            self.tell_kept_back(kept);
         }
     }
 
