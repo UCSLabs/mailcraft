@@ -33095,3 +33095,4 @@ msgstr "−Regels"
 #, fuzzy
 #~ msgid "Some messages couldn't be dragged out: those not downloaded whole, and any beyond the first 20. Save Message As takes those."
 #~ msgstr "Sommige berichten konden niet uit het venster worden gesleept: die niet volledig zijn gedownload en alles na de eerste 20. Bewaar die met Bericht opslaan als."
+

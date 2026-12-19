@@ -33808,3 +33808,4 @@ msgstr "−Linii"
 #, fuzzy
 #~ msgid "Some messages couldn't be dragged out: those not downloaded whole, and any beyond the first 20. Save Message As takes those."
 #~ msgstr "Unele mesaje nu au putut fi trase în afara ferestrei: cele care nu sunt descărcate complet și toate cele de după primele 20. Salvați-le cu Salvare mesaj ca."
+

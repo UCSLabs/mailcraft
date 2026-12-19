@@ -33553,3 +33553,4 @@ msgstr "−Sorok"
 #, fuzzy
 #~ msgid "Some messages couldn't be dragged out: those not downloaded whole, and any beyond the first 20. Save Message As takes those."
 #~ msgstr "Néhány üzenetet nem lehetett kihúzni az ablakból: azokat, amelyek nincsenek teljesen letöltve, és az első 20 utániakat. Ezeket az Üzenet mentése másként paranccsal mentse."
+
