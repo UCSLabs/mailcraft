@@ -225,7 +225,7 @@ fn draft_bar(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>) {
     let id = m.id;
     let r = egui::Frame::NONE.fill(t.ribbon).inner_margin(egui::Margin { left: 20, right: 20, top: 6, bottom: 6 }).show(ui, |ui| {
         ui.set_width(ui.available_width());
-        ui.horizontal_wrapped(|ui| {
+        crate::rtl::line_wrapped(ui, |ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
             ui.label(egui::RichText::new(tl!("This message hasn't been sent.")).font(crate::theme::regular(12.0)).color(t.text));
             if ui.button(tl!("Continue editing")).clicked() {
@@ -299,7 +299,7 @@ pub fn show_message(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, place: Pla
         let id = m.id;
         egui::Frame::NONE.fill(t.ribbon).inner_margin(egui::Margin { left: 20, right: 20, top: 6, bottom: 6 }).show(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.horizontal_wrapped(|ui| {
+            crate::rtl::line_wrapped(ui, |ui| {
                 // The pane lays its header out without gaps; the words and the button need them.
                 ui.spacing_mut().item_spacing.x = 6.0;
                 ui.label(egui::RichText::new(tl!("Held:")).font(crate::theme::regular(12.0)).strong().color(t.text));
@@ -409,7 +409,7 @@ fn unreadable_line(ui: &mut Ui, m: &Message, text_shown: bool, t: &Tokens, windo
     }
     remote::notice(t.blue, t).show(ui, |ui| {
         ui.set_width(ui.available_width());
-        ui.horizontal_wrapped(|ui| {
+        crate::rtl::line_wrapped(ui, |ui| {
             ui.spacing_mut().item_spacing = vec2(6.0, 2.0);
             let (r, _) = ui.allocate_exact_size(vec2(16.0, 16.0), Sense::hover());
             icons::paint(ui.painter(), r.shrink(1.0), "info", t.text, t.blue);
@@ -626,7 +626,7 @@ fn header(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, place: Place, pictur
                     if id == "mail.delete" && m.id != 0 {
                         // Reserve the whole button before its ID scope, so a wrapped row moves it together.
                         let size = vec2(crate::widgets::icon_text_width(ui, react::label()), 24.0);
-                        ui.allocate_ui_with_layout(size, egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                        ui.allocate_ui_with_layout(size, crate::rtl::leading_layout(egui::Align::Center), |ui| {
                             ui.push_id(("react", m.id), |ui| react::button(app, ui, m));
                         });
                     }
@@ -645,22 +645,22 @@ fn header(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, place: Place, pictur
                 ui.available_width() >= buttons + ui.spacing().item_spacing.x + subject_width
             };
             if subject_fits {
-                ui.horizontal(|ui| {
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
-                        ui.allocate_ui_with_layout(vec2(buttons, 24.0), egui::Layout::left_to_right(egui::Align::Center), show_actions);
-                        ui.with_layout(egui::Layout::left_to_right(egui::Align::Min), &mut show_subject);
+                crate::rtl::line(ui, |ui| {
+                    ui.with_layout(crate::rtl::trailing_layout(egui::Align::Min), |ui| {
+                        ui.allocate_ui_with_layout(vec2(buttons, 24.0), crate::rtl::leading_layout(egui::Align::Center), show_actions);
+                        ui.with_layout(crate::rtl::leading_layout(egui::Align::Min), &mut show_subject);
                     })
                 });
             } else {
                 show_subject(ui);
-                ui.horizontal_wrapped(show_actions);
+                crate::rtl::line_wrapped(ui, show_actions);
             }
         } else {
             show_subject(ui);
         }
         ui.add_space(4.0);
         // Who and when.
-        ui.horizontal(|ui| {
+        crate::rtl::line(ui, |ui| {
             let (r, _) = ui.allocate_exact_size(vec2(36.0, 36.0), Sense::hover());
             if m.id == 0 {
                 // (Not in the mailbox: nothing is asked of the web for its sender.)
@@ -723,9 +723,9 @@ fn header(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, place: Place, pictur
 
                     if address_on_own_line {
                         name_label(fields, ui, room);
-                        ui.horizontal(|ui| address_and_tag(fields, ui));
+                        crate::rtl::line(ui, |ui| address_and_tag(fields, ui));
                     } else {
-                        ui.horizontal(|ui| {
+                        crate::rtl::line(ui, |ui| {
                             name_label(fields, ui, if has_address { name_width } else { room - tag_room });
                             if has_address {
                                 ui.add_space(ADDRESS_GAP);
@@ -738,8 +738,8 @@ fn header(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, place: Place, pictur
                     sender(app, &mut fields, ui);
                     date_label(&mut fields, ui);
                 } else {
-                    ui.horizontal(|ui| {
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
+                    crate::rtl::line(ui, |ui| {
+                        ui.with_layout(crate::rtl::trailing_layout(egui::Align::Min), |ui| {
                             ui.add_space(8.0);
                             date_label(&mut fields, ui);
                             ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| sender(app, &mut fields, ui));
@@ -856,7 +856,7 @@ fn notes(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, t: &Tokens, pictures:
         lines.push(("forward", tl!("You forwarded this message.").to_string()));
     }
     for (icon, text) in lines {
-        ui.horizontal(|ui| {
+        crate::rtl::line(ui, |ui| {
             let (r, _) = ui.allocate_exact_size(vec2(16.0, 16.0), Sense::hover());
             icons::paint(ui.painter(), r.shrink(1.0), icon, t.text_dim, t.accent);
             ui.add(egui::Label::new(egui::RichText::new(text).font(regular(11.5)).color(t.text_dim)).wrap());
@@ -876,7 +876,7 @@ fn notes(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, t: &Tokens, pictures:
     // (Worked out once per change to the mailbox, not at every frame.)
     let thread = app.session.conversation(m.id);
     if thread.len() > 1 {
-        ui.horizontal_wrapped(|ui| {
+        crate::rtl::line_wrapped(ui, |ui| {
             ui.spacing_mut().item_spacing = vec2(8.0, 6.0);
             ui.spacing_mut().button_padding = vec2(10.0, 4.0);
             ui.visuals_mut().widgets.inactive.bg_stroke = Stroke::new(1.0, t.border);
@@ -917,7 +917,7 @@ fn gmail_labels(app: &mut MailApp, ui: &mut Ui, m: &Message) {
     if labels.is_empty() {
         return;
     }
-    ui.horizontal_wrapped(|ui| {
+    crate::rtl::line_wrapped(ui, |ui| {
         ui.spacing_mut().item_spacing = vec2(6.0, 4.0);
         for label in &labels {
             let text = crate::widgets::label_tag_text(ui.painter(), mailcraft_model::gmail::label_leaf(label), 10.5, crate::widgets::LABEL_TAG_MAX);
@@ -955,7 +955,7 @@ pub(crate) fn attachments(app: &mut MailApp, ui: &mut Ui, m: &Message, place: Pl
         .max_height(attachments_room(ui.clip_rect().height()))
         .auto_shrink([false, true])
         .show(ui, |ui| {
-            ui.horizontal_wrapped(|ui| {
+            crate::rtl::line_wrapped(ui, |ui| {
                 ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
                 for ((index, a), look) in files.iter().zip(&sizes) {
                     match look {

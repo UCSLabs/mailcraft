@@ -280,3 +280,29 @@ fn the_sort_arrow_points_up_while_the_arrangement_starts_where_it_naturally_does
     assert!(crate::mail_view::direction_up(SortBy::Subject, false), "A first");
     assert!(!crate::mail_view::direction_up(SortBy::Subject, true));
 }
+
+/// The review of #1563: in a window that reads from the right, the row was reflected but its
+/// cells were not, so the hover Delete and Flag stood over the first cells and a click on a row's
+/// Importance or Attachments deleted the message.
+#[test]
+fn quick_actions_stay_off_the_cells_in_an_arabic_window() {
+    let _language = crate::i18n::RestoreLanguage::hold();
+    let mut w = testing::window("view.mail");
+    w.state_mut().execute("ui.language", json!({"language": "ar"})).unwrap();
+    w.state_mut().overlay_scroll_bars = false;
+    w.state_mut().execute("ui.dismissReminder", json!({"all":true})).unwrap();
+    w.state_mut().execute("view.columns", json!({"enabled":true})).unwrap();
+    w.state_mut().execute("view.readingPane", json!({"value":"off"})).unwrap();
+    w.run_steps(4);
+    let id = w.state_mut().session.rows().first().unwrap().id;
+    let row = w.state().hit.rect("message", id).unwrap();
+    w.input_mut().events.push(egui::Event::PointerMoved(row.center()));
+    w.run_steps(3);
+    let delete = w.state().hit.rect("messageDelete", id).unwrap();
+    let flag = w.state().hit.rect("messageFlag", id).unwrap();
+    let cells: Vec<Rect> = (0..16u64).filter_map(|c| w.state().hit.rect("messageColumn", id * 16 + c)).collect();
+    assert!(cells.len() > 2, "{cells:?}");
+    for cell in &cells {
+        assert!(!cell.intersects(delete.shrink(0.5)) && !cell.intersects(flag.shrink(0.5)), "{delete:?} {flag:?} over {cell:?}");
+    }
+}

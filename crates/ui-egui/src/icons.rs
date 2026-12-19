@@ -1033,6 +1033,8 @@ pub fn paint(p: &Painter, r: Rect, name: &str, c: Color32, accent: Color32) {
         "dropdown" => pen.fill(&[(4.5, 7.5), (15.5, 7.5), (10.0, 13.5)], c),
         "expanded" => pen.line(&[(5.0, 7.5), (10.0, 12.5), (15.0, 7.5)]),
         "collapsed" => pen.line(&[(7.5, 5.0), (12.5, 10.0), (7.5, 15.0)]),
+        // Closed, pointing the way a window that reads from the right reads (#1563).
+        "collapsedRtl" => pen.line(&[(12.5, 5.0), (7.5, 10.0), (12.5, 15.0)]),
         // A rule one place earlier or later in its list (#566): an arrow with its stem.
         "moveUp" => {
             pen.line(&[(10.0, 16.0), (10.0, 4.5)]);
@@ -1492,6 +1494,7 @@ pub const NAMES: &[&str] = &[
     "dropdown",
     "expanded",
     "collapsed",
+    "collapsedRtl",
     "moveUp",
     "moveDown",
     "launcher",

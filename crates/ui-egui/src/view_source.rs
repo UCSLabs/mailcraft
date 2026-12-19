@@ -252,7 +252,7 @@ fn text_box(ui: &mut Ui, source: &Source, t: &Tokens, height: f32) {
         egui::ScrollArea::both().max_height(height).min_scrolled_height(height).auto_shrink([false, false]).show(ui, |ui| {
             // Read only, selectable, and never a link.
             let mut text = source.text.as_str();
-            ui.add(egui::TextEdit::multiline(&mut text).code_editor().desired_width(f32::INFINITY).frame(egui::Frame::NONE));
+            ui.add(crate::rtl::multiline(&mut text).code_editor().desired_width(f32::INFINITY).frame(egui::Frame::NONE));
         });
     });
 }

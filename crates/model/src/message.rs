@@ -1206,17 +1206,20 @@ impl Message {
 
 /// Strip reply and forward prefixes (`Re:`, `RE:`, `Fw:`, `Fwd:`, `Re[2]:`; German `AW:`, `WG:`;
 /// Spanish `RV:`; Italian `R:`, `I:`; French `TR :`; Dutch `Antw:`, `Doorst:`; Slovenian `Odg:`,
-/// `Posl:`), however many there are.
+/// `Posl:`; Arabic `رد:`, `إعادة توجيه:` (also without its hamza, and with a right-to-left mark
+/// before the colon)), however many there are.
 pub fn normalize_subject(subject: &str) -> String {
     topic_of(subject).to_string()
 }
 
 /// [`normalize_subject`] as a part of `subject`, without a copy.
 pub(crate) fn topic_of(subject: &str) -> &str {
-    const PREFIXES: [&str; 15] = ["re", "fw", "fwd", "aw", "wg", "sv", "vs", "tr", "rv", "r", "i", "antw", "doorst", "odg", "posl"];
+    const PREFIXES: [&str; 18] =
+        ["re", "fw", "fwd", "aw", "wg", "sv", "vs", "tr", "rv", "r", "i", "antw", "doorst", "odg", "posl", "رد", "إعادة توجيه", "اعادة توجيه"];
     let mut s = subject.trim();
     while let Some((prefix, rest)) = s.split_once(':') {
-        let p = prefix.trim().split('[').next().unwrap_or("").trim();
+        // (A right-to-left mark before the colon, as Arabic mail programs write it, is no part of the prefix.)
+        let p = prefix.trim().trim_end_matches('\u{200f}').split('[').next().unwrap_or("").trim();
         if PREFIXES.iter().any(|x| p.eq_ignore_ascii_case(x)) {
             s = rest.trim();
         } else {
@@ -1229,6 +1232,10 @@ pub(crate) fn topic_of(subject: &str) -> &str {
 #[cfg(test)]
 #[path = "message_size_tests.rs"]
 mod size_tests;
+
+#[cfg(test)]
+#[path = "message_arabic_tests.rs"]
+mod message_arabic_tests;
 
 #[cfg(test)]
 mod tests {

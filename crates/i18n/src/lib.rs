@@ -35,6 +35,8 @@ macro_rules! said {
 }
 
 #[cfg(test)]
+mod arabic_tests;
+#[cfg(test)]
 mod chinese_tests;
 #[cfg(test)]
 mod czech_tests;
@@ -85,6 +87,8 @@ pub enum Lang {
     Czech,
     ChineseSimplified,
     Georgian,
+    /// Arabic, written from the right: the window is laid out mirrored ([`Lang::is_rtl`]).
+    Arabic,
     Japanese,
     Hebrew,
     /// Brazilian Portuguese (`pt_BR`).
@@ -99,7 +103,7 @@ pub enum Lang {
 
 impl Lang {
     /// Every language there is a name for (whether or not it has a catalogue yet).
-    pub const ALL: [Lang; 19] = [
+    pub const ALL: [Lang; 20] = [
         Lang::English,
         Lang::French,
         Lang::German,
@@ -113,6 +117,7 @@ impl Lang {
         Lang::Czech,
         Lang::ChineseSimplified,
         Lang::Georgian,
+        Lang::Arabic,
         Lang::Japanese,
         Lang::Hebrew,
         Lang::PortugueseBrazil,
@@ -120,11 +125,6 @@ impl Lang {
         Lang::Turkish,
         Lang::Pseudo,
     ];
-
-    /// Whether it is written from right to left (Hebrew only for now). Every layout that mirrors asks this.
-    pub fn is_rtl(self) -> bool {
-        matches!(self, Lang::Hebrew)
-    }
 
     /// Its code: `en`, `fr`, `pseudo` (the settings' and the commands' value; the `.po` file's name).
     pub fn code(self) -> &'static str {
@@ -142,6 +142,7 @@ impl Lang {
             Lang::Czech => "cs",
             Lang::ChineseSimplified => "zh_CN",
             Lang::Georgian => "ka",
+            Lang::Arabic => "ar",
             Lang::Japanese => "ja",
             Lang::Hebrew => "he",
             Lang::PortugueseBrazil => "pt_BR",
@@ -189,6 +190,7 @@ impl Lang {
             "sl" => Some(Lang::Slovenian),
             "cs" => Some(Lang::Czech),
             "ka" => Some(Lang::Georgian),
+            "ar" => Some(Lang::Arabic),
             "ja" => Some(Lang::Japanese),
             "he" | "iw" => Some(Lang::Hebrew),
             // `pt` alone, or with a region other than Portugal's, is Brazilian Portuguese: the
@@ -219,6 +221,7 @@ impl Lang {
             Lang::Czech => "Čeština",
             Lang::ChineseSimplified => "简体中文",
             Lang::Georgian => "ქართული",
+            Lang::Arabic => "العربية",
             Lang::Japanese => "日本語",
             Lang::Hebrew => "עברית",
             Lang::PortugueseBrazil => "Português do Brasil",
@@ -244,12 +247,20 @@ impl Lang {
                 | Lang::Czech
                 | Lang::ChineseSimplified
                 | Lang::Georgian
+                | Lang::Arabic
                 | Lang::Japanese
                 | Lang::Hebrew
                 | Lang::PortugueseBrazil
                 | Lang::PortuguesePortugal
                 | Lang::Turkish
         )
+    }
+
+    /// Whether the language is written from the right (Hebrew, Arabic): its window is laid out as a
+    /// mirror of the English one, the panes that stand at the left standing at the right, and its
+    /// text aligned at the right. Every layout that mirrors asks this.
+    pub fn is_rtl(self) -> bool {
+        matches!(self, Lang::Hebrew | Lang::Arabic)
     }
 
     /// Its name as the language picker shows it: in its own language, and, while it is a preview,
@@ -267,9 +278,9 @@ impl Lang {
     }
 
     /// A catalogue can be used for the interface when its glyphs are available on the target.
-    /// The browser has no system CJK or Hebrew fallback font yet.
+    /// The browser has no system CJK, Hebrew or Arabic fallback font yet.
     fn supported_on(self, browser: bool) -> bool {
-        self.has_catalogue() && !(browser && matches!(self, Lang::ChineseSimplified | Lang::Japanese | Lang::Hebrew))
+        self.has_catalogue() && !(browser && matches!(self, Lang::ChineseSimplified | Lang::Japanese | Lang::Hebrew | Lang::Arabic))
     }
 
     fn supported(self) -> bool {
@@ -552,6 +563,7 @@ mod tests {
         }
         expected.push("ქართული (საცდელი)");
         if !cfg!(target_arch = "wasm32") {
+            expected.push("العربية (معاينة)");
             expected.push("日本語 (プレビュー)");
             expected.push("עברית (תצוגה מקדימה)");
         }
