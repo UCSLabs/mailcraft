@@ -421,3 +421,70 @@ fn people_who_arrive_are_offered_without_a_key() {
     h.run_steps(3);
     assert_eq!(offered(&h), ["Zed Quill"]);
 }
+
+/// The highlight the arrow keys chose fades out where it was when the list changes; a list that
+/// got shorter cuts it to its rows, so it is never painted over what is under the list (#1183).
+#[test]
+fn a_fading_highlight_stays_within_a_shorter_list() {
+    let mut app = MailApp::new(Session::at(mailcraft_engine::sample::mailbox(NOW, 0), NOW, 0), Services::default());
+    app.autosave = false;
+    let _ = app.execute("ui.dismissReminder", json!({"all": true}));
+    app.execute("ui.focusSearch", json!({})).unwrap();
+    let mut h = Harness::builder()
+        .with_accessibility_check(false)
+        .allow_missing_glyphs()
+        .with_size(egui::vec2(1280.0, 900.0))
+        .with_step_dt(1.0 / 60.0)
+        .build_ui_state(
+            |ui, app: &mut MailApp| {
+                let ctx = ui.ctx().clone();
+                app.logic(&ctx);
+                app.ui(ui);
+            },
+            app,
+        );
+    h.run_steps(4);
+    // The tests' harness stops egui's animations; this one plays them, as the window does.
+    h.ctx.all_styles_mut(|s| s.animation_time = egui::Style::default().animation_time);
+    typed(&mut h, "category:");
+    assert!(offered(&h).len() >= 5, "{:?}", offered(&h));
+    for _ in 0..5 {
+        key(&mut h, egui::Key::ArrowDown);
+    }
+    h.run_steps(20);
+    assert_eq!(Suggesting::load(&h.ctx).selected, Some(4));
+    h.event(egui::Event::Text("gr".into()));
+    let selection = crate::theme::Tokens::get(&h.ctx).selection;
+    let others: Vec<String> = h.state().session.mailbox.categories.iter().map(|c| c.name.clone()).filter(|n| n != "Green category").collect();
+    let mut checked = 0;
+    for _ in 0..12 {
+        h.step();
+        // (Only the frames that draw the shorter list: the one before still has every category.)
+        if others.iter().any(|n| h.query_by_label(n).is_some()) {
+            continue;
+        }
+        let Some(row) = h.query_by_label("Green category").map(|n| n.rect()) else { continue };
+        // A shade of the highlight's colour, a row high, under the one row left.
+        let below: Vec<egui::Rect> = h
+            .output()
+            .shapes
+            .iter()
+            .filter_map(|c| match &c.shape {
+                egui::Shape::Rect(r)
+                    if r.fill.a() > 0
+                        && r.fill.a() <= selection.a()
+                        && (r.rect.height() - row.height()).abs() < 1.0
+                        && r.rect.min.y > row.max.y + 1.0
+                        && (r.rect.width() - row.width()).abs() < 1.0 =>
+                {
+                    Some(r.rect)
+                }
+                _ => None,
+            })
+            .collect();
+        assert!(below.is_empty(), "painted under the list: {below:?} (its row {row:?})");
+        checked += 1;
+    }
+    assert!(checked > 0, "the shorter list was drawn");
+    assert_eq!(offered(&h), ["Green category"]);
+}

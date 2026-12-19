@@ -521,16 +521,18 @@ fn update_state(app: &MailApp) -> Value {
 /// the version before, the line that says MailCraft now installs its updates itself, or the
 /// question about checking for new versions.
 pub(crate) fn question(app: &mut MailApp, ui: &mut Ui) {
-    if let Some((this, kept)) = app.go_back_offer() {
+    let up = if let Some((this, kept)) = app.go_back_offer() {
         let said = crate::i18n::fmt(tl!("MailCraft {version} didn't start."), &[("version", &this)]);
         let back = crate::i18n::fmt(tl!("Go back to version {version}"), &[("version", &kept)]);
         bar(app, ui, "update_go_back", &said, &[("goBack", &back, true), ("keepVersion", tl!("Keep this version"), false)], |app, which| {
             let _ = if which == "goBack" { app.run(GO_BACK, json!({})) } else { app.run("ui.dismissUpdateNotice", json!({"notice": "didntStart"})) };
         });
+        "update_go_back"
     } else if app.update_ready().is_some() && !app.ui.update_install_told {
         bar(app, ui, "update_installs_itself", tl!(INSTALLS_ITSELF), &[("installsItselfOk", tl!("OK"), false)], |app, _| {
             let _ = app.run("ui.dismissUpdateNotice", json!({"notice": "installsItself"}));
         });
+        "update_installs_itself"
     } else if app.updates.asking {
         let said = tl!(
             "Check daily for new versions of MailCraft, and download and install them when you quit? Only GitHub is asked; nothing about you or your mail is sent."
@@ -538,11 +540,29 @@ pub(crate) fn question(app: &mut MailApp, ui: &mut Ui) {
         bar(app, ui, "update_question", said, &[("updateYes", tl!("Yes"), true), ("updateNo", tl!("No"), false)], |app, which| {
             let _ = app.run("ui.updateCheck", json!({"value": which == "updateYes"}));
         });
+        "update_question"
+    } else {
+        ""
+    };
+    // The others are followed while they are away, so that one put up later fades in.
+    for id in ["update_go_back", "update_installs_itself", "update_question"] {
+        if id != up {
+            bar_shown(ui, id, false);
+        }
     }
 }
 
+/// How far the line [`bar`] puts up as `id` has come in (0 → 1), fading in as `up` turns true.
+/// Its callers follow it at every frame, up or not: a line the window starts with is there at
+/// once, and one that comes later fades in. (Only what is in it fades: the line takes its room
+/// at once, and its buttons answer from the first frame.)
+pub(crate) fn bar_shown(ui: &Ui, id: &'static str, up: bool) -> f32 {
+    crate::motion::toward(ui, egui::Id::unique(("info_bar", id)), up, crate::motion::APPEAR)
+}
+
 /// A line across the window above the status bar: `said`, then its buttons (hit name, label,
-/// whether it is the primary one); `pressed` gets the hit name of the one pressed.
+/// whether it is the primary one); `pressed` gets the hit name of the one pressed. Where it is
+/// drawn.
 pub(crate) fn bar(
     app: &mut MailApp,
     ui: &mut Ui,
@@ -550,8 +570,9 @@ pub(crate) fn bar(
     said: &str,
     buttons: &[(&'static str, &str, bool)],
     pressed: impl FnOnce(&mut MailApp, &str),
-) {
+) -> egui::Rect {
     let t = Tokens::get(ui.ctx());
+    let shown = bar_shown(ui, id, true);
     let mut clicked = None;
     // Each button's width, measured, so that the line and the buttons share the row however long
     // the labels are (in another language too).
@@ -597,7 +618,7 @@ pub(crate) fn bar(
         0.0
     };
     let height = if stacked { 20.0 + text_high + rows as f32 * 32.0 } else { 40.0 };
-    egui::Panel::bottom(id)
+    let drawn = egui::Panel::bottom(id)
         .exact_size(height)
         .show_separator_line(false)
         .frame(egui::Frame::NONE.fill(t.panel).stroke(egui::Stroke::new(1.0, t.border)).inner_margin(egui::Margin {
@@ -607,6 +628,10 @@ pub(crate) fn bar(
             bottom: 0,
         }))
         .show(ui, |ui| {
+            // A line put up after the window started fades in ([`bar_shown`]).
+            if shown < 1.0 {
+                ui.multiply_opacity(shown);
+            }
             let line = |ui: &mut Ui| {
                 let down = vec2(0.0, if stacked { 0.0 } else { 11.0 });
                 // The icon starts the line: at the left edge, or the right in Hebrew.
@@ -657,6 +682,7 @@ pub(crate) fn bar(
     if let Some(name) = clicked {
         pressed(app, name);
     }
+    drawn.response.rect
 }
 
 /// What is said of a version ready to install, before Restart to update.

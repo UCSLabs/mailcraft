@@ -10,10 +10,10 @@ fn free_events_keep_the_category_tint_and_hollow_edge() {
     let uncategorized = Event { categories: Vec::new(), ..free.clone() };
     for t in [Tokens::light(), Tokens::dark()] {
         for dim in [false, true] {
-            let tinted = look(&free, t.red, t.blue, &t, false, dim);
-            assert_eq!(tinted.fill, look(&busy, t.red, t.blue, &t, false, dim).fill);
+            let tinted = look(&free, t.red, t.blue, &t, 0.0, dim);
+            assert_eq!(tinted.fill, look(&busy, t.red, t.blue, &t, 0.0, dim).fill);
             assert!(tinted.kind == Edge::Hollow && tinted.outline);
         }
-        assert_eq!(look(&uncategorized, t.blue, t.blue, &t, false, false).fill, mix(t.surface, t.blue, t.data_soft(false) * 0.2));
+        assert_eq!(look(&uncategorized, t.blue, t.blue, &t, 0.0, false).fill, mix(t.surface, t.blue, t.data_soft(false) * 0.2));
     }
 }

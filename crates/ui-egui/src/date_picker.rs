@@ -11,12 +11,12 @@
 //! Page Down move a month, which Outlook's don't; Space does nothing, as in Outlook.
 
 use egui::accesskit::Role;
-use egui::{Align2, Id, Key, Modifiers, Rect, Sense, Stroke, Ui, WidgetInfo, pos2, vec2};
+use egui::{Align2, Color32, Id, Key, Modifiers, Painter, Rect, Sense, Stroke, Ui, Vec2, WidgetInfo, pos2, vec2};
 use mailcraft_time::{Date, Weekday};
 
-use crate::icons;
 use crate::theme::{Tokens, regular, semibold};
-use crate::widgets::icon_button;
+use crate::widgets::{button_fill, icon_button, paint_button_fill};
+use crate::{icons, motion};
 
 /// The size of a day in the grid.
 const CELL: egui::Vec2 = egui::Vec2::new(30.0, 24.0);
@@ -52,6 +52,21 @@ struct Open {
     focused: bool,
     /// Just opened: the keyboard goes into the grid.
     fresh: bool,
+    /// Another month has been shown since it opened: a month coming in fades in from then on.
+    turned: bool,
+    /// The ring round the keyboard's day, as it was last drawn.
+    ring: Option<Ring>,
+}
+
+/// The ring round the keyboard's day as it was last drawn: on which day, where it set out from when
+/// that day was moved to, and where it was drawn (both from the grid's corner, so that the window
+/// moving doesn't move it). It glides from day to day within a month, and is in place at once when
+/// the calendar opens or turns a page.
+#[derive(Clone, Copy, Debug)]
+struct Ring {
+    day: Date,
+    from: Vec2,
+    at: Vec2,
 }
 
 /// The first and last days of `Date`'s range.
@@ -94,7 +109,8 @@ impl Calendar<'_> {
         if !egui::Popup::is_id_open(ui.ctx(), popup_id) {
             // Until it opens, it opens on the field's day.
             let day = self.current.unwrap_or(self.today);
-            ui.ctx().data_mut(|d| d.insert_temp(state_id, Open { month: day.start_of_month(), active: day, focused: false, fresh: true }));
+            let open = Open { month: day.start_of_month(), active: day, focused: false, fresh: true, turned: false, ring: None };
+            ui.ctx().data_mut(|d| d.insert_temp(state_id, open));
         }
         let mut picked = None;
         let shown = egui::Popup::from_toggle_button_response(&button)
@@ -126,26 +142,26 @@ impl Calendar<'_> {
     fn month(&self, ui: &mut Ui, state_id: Id, grid: Id) -> Option<Picked> {
         let t = Tokens::get(ui.ctx());
         let mut open = ui.ctx().data(|d| d.get_temp::<Open>(state_id))?;
+        let was = open.month;
         let mut picked = None;
         let width = 7.0 * CELL.x;
         ui.set_width(width);
         // The heading: the month between the arrows to the months either side, which stop at the
-        // calendar's ends.
-        let (r, _) = ui.allocate_exact_size(vec2(width, 26.0), Sense::hover());
-        ui.painter().text(r.center(), Align2::CENTER_CENTER, crate::dates::month_year(open.month), semibold(13.0), t.text);
+        // calendar's ends. (Its name is painted with the days, once the month is settled.)
+        let (heading, _) = ui.allocate_exact_size(vec2(width, 26.0), Sense::hover());
         let arrows = [
-            ("previous", tl!("Previous Month"), -1, r.min.x + 12.0, open.month != first_day().start_of_month()),
-            ("next", tl!("Next Month"), 1, r.max.x - 12.0, open.month != last_day().start_of_month()),
+            ("previous", tl!("Previous Month"), -1, heading.min.x + 12.0, open.month != first_day().start_of_month()),
+            ("next", tl!("Next Month"), 1, heading.max.x - 12.0, open.month != last_day().start_of_month()),
         ];
         let rtl = crate::rtl::is_rtl();
         for (icon, tip, by, x, enabled) in arrows {
             // Mirrored in Hebrew: the previous month's arrow at the right, and pointing right.
-            let x = if rtl { r.min.x + r.max.x - x } else { x };
-            let br = Rect::from_center_size(pos2(x, r.center().y), vec2(24.0, 24.0));
+            let x = if rtl { heading.min.x + heading.max.x - x } else { x };
+            let br = Rect::from_center_size(pos2(x, heading.center().y), vec2(24.0, 24.0));
             let resp = ui.interact(br, state_id.with(by), if enabled { Sense::CLICK } else { Sense::hover() });
             resp.widget_info(|| WidgetInfo::labeled(Role::Button, enabled, tip));
-            if enabled && resp.hovered() {
-                ui.painter().rect_filled(br, 4.0, if resp.is_pointer_button_down_on() { t.pressed } else { t.hover });
+            if enabled {
+                paint_button_fill(ui, br, 4.0, &resp, &t);
             }
             let ink = if enabled { t.icon } else { t.text_disabled };
             let glyph = if rtl { if by < 0 { "next" } else { "previous" } } else { icon };
@@ -195,6 +211,15 @@ impl Calendar<'_> {
             }
         }
         keys.widget_info(|| WidgetInfo::selected(Role::Grid, true, self.current == Some(open.active), crate::dates::long(open.active)));
+        // Another month (turned to with the arrows or the keys) comes in, fading in with its name;
+        // the one the calendar opens on is there at once.
+        open.turned |= open.month != was;
+        let coming = motion::appear(ui, grid.with("motion.month"), open.month.to_days(), motion::APPEAR);
+        let mut painter = ui.painter().clone();
+        if open.turned && coming < 1.0 {
+            painter.multiply_opacity(0.25 + 0.75 * coming);
+        }
+        painter.text(heading.center(), Align2::CENTER_CENTER, crate::dates::month_year(open.month), semibold(13.0), t.text);
         // Six weeks from the start of the week the month begins in; none past the calendar's ends.
         let back = (i64::from(open.month.weekday().index()) - i64::from(self.week_start.index())).rem_euclid(7);
         for n in 0..42i64 {
@@ -203,15 +228,33 @@ impl Calendar<'_> {
                 continue;
             }
             let day = Date::from_days(days);
-            let cell = Rect::from_min_size(pos2(area.min.x + f32::from(column((n % 7) as u8)) * CELL.x, area.min.y + (n / 7) as f32 * CELL.y), CELL);
+            let cell = Rect::from_min_size(area.min + cell_offset(n), CELL);
             let resp = ui.interact(cell, state_id.with(("day", days)), Sense::CLICK);
             let current = self.current == Some(day);
             resp.widget_info(|| WidgetInfo::selected(Role::Button, true, current, crate::dates::long(day)));
-            paint_day(ui, &t, cell, day, open, current, day == self.today, resp.hovered(), has_keys);
+            // Under the pointer it fades in, and it gives when pressed.
+            let (under, fill) = button_fill(ui, dot(cell), &resp, Color32::TRANSPARENT, t.hover, t.pressed);
+            let fill = if current { t.accent } else { fill };
+            paint_day(&painter, &t, cell, (under, fill), day, open.month, current, day == self.today);
             if resp.clicked() {
                 picked = Some(Picked::Day(day));
             }
         }
+        // The ring round the keyboard's day, while the keyboard is in the grid.
+        let place = open.active.to_days().checked_sub(open.month.to_days()).and_then(|d| d.checked_add(back)).filter(|n| (0..42).contains(n));
+        open.ring = match place {
+            Some(n) if has_keys => {
+                let ring = ring(ui, grid, open, cell_offset(n));
+                painter.rect_stroke(
+                    dot(Rect::from_min_size(area.min + ring.at, CELL)).expand(1.0),
+                    5.0,
+                    Stroke::new(2.0, t.text),
+                    egui::StrokeKind::Outside,
+                );
+                Some(ring)
+            }
+            _ => None,
+        };
         ui.add_space(4.0);
         let mut in_buttons = false;
         crate::rtl::line(ui, |ui| {
@@ -234,29 +277,46 @@ impl Calendar<'_> {
     }
 }
 
+/// Where the `n`th day of the grid's six weeks is, from the grid's corner (its weekday's
+/// [`column`], so from the right in Hebrew).
+fn cell_offset(n: i64) -> Vec2 {
+    vec2(f32::from(column(n.rem_euclid(7) as u8)) * CELL.x, n.div_euclid(7) as f32 * CELL.y)
+}
+
 /// The column a weekday (0 = the week's first) is drawn in: from the right in Hebrew.
 fn column(i: u8) -> u8 {
     if crate::rtl::is_rtl() { 6 - i.min(6) } else { i }
 }
 
-/// One day of the grid: filled when the field holds it, outlined when it is today, a ring round
-/// the keyboard's day, dimmed when it is another month's.
+/// The part of a day's cell that is filled, outlined and ringed.
+fn dot(cell: Rect) -> Rect {
+    cell.shrink2(vec2(2.0, 1.0))
+}
+
+/// The ring round the keyboard's day, which is at `to` in the grid of `open`'s month: it glides
+/// there from where it was when the day moved within the month, and is there at once when it was
+/// not drawn the last frame or the month is another.
+fn ring(ui: &Ui, grid: Id, open: Open, to: Vec2) -> Ring {
+    let from = match open.ring {
+        Some(r) if r.day == open.active => r.from,
+        Some(r) if r.day.start_of_month() == open.month => r.at,
+        _ => to,
+    };
+    let gone = motion::appear(ui, grid.with("motion.ring"), open.active.to_days(), motion::GLIDE);
+    Ring { day: open.active, from, at: from + (to - from) * gone }
+}
+
+/// One day of the grid: `fill` painted in `under` (the field's day in the accent, another under
+/// the pointer), outlined when it is today, dimmed when it is another month's than `month`.
 #[allow(clippy::too_many_arguments)]
-fn paint_day(ui: &Ui, t: &Tokens, cell: Rect, day: Date, open: Open, current: bool, today: bool, hovered: bool, keys: bool) {
-    let dot = cell.shrink2(vec2(2.0, 1.0));
-    let p = ui.painter();
-    if current {
-        p.rect_filled(dot, 4.0, t.accent);
-    } else if hovered {
-        p.rect_filled(dot, 4.0, t.hover);
+fn paint_day(p: &Painter, t: &Tokens, cell: Rect, (under, fill): (Rect, Color32), day: Date, month: Date, current: bool, today: bool) {
+    if fill.a() > 0 {
+        p.rect_filled(under, 4.0, fill);
     }
     if today && !current {
-        p.rect_stroke(dot, 4.0, Stroke::new(1.0, t.accent), egui::StrokeKind::Inside);
+        p.rect_stroke(dot(cell), 4.0, Stroke::new(1.0, t.accent), egui::StrokeKind::Inside);
     }
-    if keys && day == open.active {
-        p.rect_stroke(dot.expand(1.0), 5.0, Stroke::new(2.0, t.text), egui::StrokeKind::Outside);
-    }
-    let other_month = day.month != open.month.month || day.year != open.month.year;
+    let other_month = day.month != month.month || day.year != month.year;
     let ink = if current {
         t.on_accent
     } else if other_month {
@@ -270,3 +330,7 @@ fn paint_day(ui: &Ui, t: &Tokens, cell: Rect, day: Date, open: Open, current: bo
 #[cfg(test)]
 #[path = "date_picker_tests.rs"]
 mod date_picker_tests;
+
+#[cfg(test)]
+#[path = "date_picker_motion_tests.rs"]
+mod date_picker_motion_tests;

@@ -832,7 +832,11 @@ pub(crate) fn download_stored(app: &mut MailApp) -> Result<Value, String> {
 /// The line above the status bar while the browser's storage won't take the mailbox: why, and
 /// what the owner can do.
 pub(crate) fn stored_bar(app: &mut MailApp, ui: &mut Ui) {
-    let Some(said) = stored_state(app).and_then(unkept_text) else { return };
+    let Some(said) = stored_state(app).and_then(unkept_text) else {
+        // (Followed while it is away too: put up later, it fades in.)
+        crate::updates::bar_shown(ui, "stored_unkept", false);
+        return;
+    };
     let mut buttons = Vec::new();
     if app.enabled("ui.downloadStoredMailbox") {
         buttons.push(("storedDownload", tl!("Download It"), false));

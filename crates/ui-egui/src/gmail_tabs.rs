@@ -10,7 +10,7 @@
 //! Enter or Space chooses it. Messages let go over a tab move to its category, where moves between
 //! Gmail's categories are on ([`crate::gmail_move`]).
 
-use egui::{Rect, Sense, Stroke, Ui, pos2, vec2};
+use egui::{Color32, Rect, Sense, Stroke, Ui, pos2, vec2};
 use mailcraft_model::GmailCategory;
 use serde_json::json;
 
@@ -82,6 +82,10 @@ pub(crate) fn row(app: &mut MailApp, ui: &mut Ui) {
     let (r, _) = ui.allocate_exact_size(vec2(width, ROW_H * lines as f32), Sense::hover());
     ui.painter().hline(r.x_range(), r.max.y - 0.5, Stroke::new(1.0, t.border));
 
+    // The line under the chosen tab glides to the next one chosen, comes in under the first and
+    // goes when the whole Inbox is shown again; a tab's name eases into its colour, and the shade
+    // under the pointer fades in and out (#1183).
+    let mut chosen = None;
     for ((category, unread, name_w, pill_w), (x, line, w)) in tabs.into_iter().zip(placed) {
         let name_w = (w - pill_w - 2.0 * PAD).clamp(0.0, name_w);
         let top = r.min.y + ROW_H * line as f32;
@@ -90,11 +94,13 @@ pub(crate) fn row(app: &mut MailApp, ui: &mut Ui) {
         app.hit.add("gmailTab", hit_id(category), tab);
         let on = now == Some(category);
         let under = Rect::from_min_max(pos2(tab.min.x + 2.0, tab.max.y - 2.5), pos2(tab.max.x - 2.0, tab.max.y));
+        let lit = crate::motion::hovered(ui, &resp);
         if on {
-            ui.painter().rect_filled(under, 1.0, t.accent_text);
-        } else if resp.hovered() {
-            ui.painter().rect_filled(tab.shrink2(vec2(1.0, 3.0)), 4.0, t.hover_subtle);
-            ui.painter().rect_filled(under, 1.0, t.border_strong);
+            chosen = Some(under);
+        } else if lit > 0.0 {
+            let mix = |c| crate::motion::mix(Color32::TRANSPARENT, c, lit);
+            ui.painter().rect_filled(tab.shrink2(vec2(1.0, 3.0)), 4.0, mix(t.hover_subtle));
+            ui.painter().rect_filled(under, 1.0, mix(t.border_strong));
         }
         // Reached with Tab or the arrow keys: where the keyboard is.
         if resp.has_focus() {
@@ -102,7 +108,7 @@ pub(crate) fn row(app: &mut MailApp, ui: &mut Ui) {
         }
         let mid = tab.center().y - 1.0;
         let font = if on { semibold(NAME_SIZE) } else { regular(NAME_SIZE) };
-        let ink = if on { t.accent_text } else { t.text };
+        let ink = crate::motion::mix(t.text, t.accent_text, crate::motion::toward(ui, resp.id.with("chosen"), on, crate::motion::GLIDE));
         let name = gmail_name(category);
         paint_clipped(ui.painter(), pos2(tab.min.x + PAD, mid), name_w + 1.0, name, font, ink);
         if unread > 0 {
@@ -124,5 +130,9 @@ pub(crate) fn row(app: &mut MailApp, ui: &mut Ui) {
         }
         // Messages dragged out of the list and let go over it move to it (#911).
         crate::gmail_move::drop_target(app, ui, &resp, tab, category);
+    }
+    if let Some((under, strength)) = crate::mail_view::marker(ui, ui.scope_id().with(("gmail_tab_line", inbox)), now.map(|c| c.code()), r.min, chosen)
+    {
+        ui.painter().rect_filled(under, 1.0, crate::motion::mix(Color32::TRANSPARENT, t.accent_text, strength));
     }
 }

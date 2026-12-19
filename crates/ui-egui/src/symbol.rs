@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 use crate::MailApp;
 use crate::dialogs::button_row;
 use crate::theme::{Tokens, regular};
-use crate::widgets::primary_button;
+use crate::widgets::{button_fill, primary_button};
 
 pub const WIDTH: f32 = 380.0;
 
@@ -46,8 +46,9 @@ impl Symbol {
         egui::Grid::new("symbols").spacing(vec2(2.0, 2.0)).show(ui, |ui| {
             for (i, c) in SYMBOLS.iter().enumerate() {
                 let (r, resp) = ui.allocate_exact_size(vec2(36.0, 32.0), egui::Sense::click());
-                let fill = if resp.hovered() { t.hover } else { t.surface };
-                ui.painter().rect(r, 3.0, fill, egui::Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
+                // Under the pointer it fades to the hover colour, and it gives when pressed.
+                let (cell, fill) = button_fill(ui, r, &resp, t.surface, t.hover, t.pressed);
+                ui.painter().rect(cell, 3.0, fill, egui::Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
                 // The no-break space shows as its name's initials.
                 let shown = if *c == '\u{a0}' { tl!("NBSP").to_string() } else { c.to_string() };
                 let size = if *c == '\u{a0}' { 9.0 } else { 17.0 };

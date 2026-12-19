@@ -611,8 +611,14 @@ fn card(ui: &mut egui::Ui, t: &Tokens, c: &Card<'_>) -> (Rect, Option<Rect>, Opt
         Rect::from_min_max(pos2(a.min(b), rect.min.y + y - high / 2.0), pos2(a.max(b), rect.min.y + y + high / 2.0))
     };
     ui.painter().rect(rect, f32::from(t.sheet_radius), t.surface, Stroke::new(1.0, t.border), StrokeKind::Inside);
-    if resp.hovered() {
-        ui.painter().rect_filled(rect.shrink(1.0), f32::from(t.sheet_radius) - 1.0, t.hover_subtle);
+    // Under the pointer its shade fades in and out as the pointer comes and goes (#1183).
+    let over = crate::motion::hovered(ui, &resp);
+    if over > 0.0 {
+        ui.painter().rect_filled(
+            rect.shrink(1.0),
+            f32::from(t.sheet_radius) - 1.0,
+            crate::motion::mix(egui::Color32::TRANSPARENT, t.hover_subtle, over),
+        );
     }
 
     let middle = CARD / 2.0;
