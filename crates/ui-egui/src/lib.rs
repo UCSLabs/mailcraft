@@ -3014,14 +3014,22 @@ impl MailApp {
     /// The rules for that owner are on [`windows::Windows::dialog_for`].
     /// A form with changes that aren't saved stays until the owner has said that they may go: there
     /// is one dialog for all the windows, and another window than the form's isn't blocked by it.
+    /// What the owner does in another window than the dialog's leaves it there, whatever it is: its
+    /// window comes forward instead. One dialog at most waits for a form to go.
     pub(crate) fn set_dialog(&mut self, next: Option<dialogs::Dialog>) {
         let Some(next) = next else {
             self.dialog_next = None;
             return self.replace_dialog(None);
         };
+        let here = Some(module_window::here()).filter(|window| *window != 0).map(windows::DialogOwner::Module);
+        let owner = windows::dialog_owner(self);
+        let by_owner = here.is_some() || self.by_hand && matches!(owner, Some(windows::DialogOwner::Module(_)));
+        if self.dialog.is_some() && (self.dialog_next.is_some() || by_owner && here != owner) {
+            self.windows.dialog_front = true;
+            return self.status(tl!(DIALOG_OPEN));
+        }
         if matches!(&self.dialog, Some(dialogs::Dialog::Form(form)) if form.changed()) {
-            let owner = Some(module_window::here()).filter(|window| *window != 0).map(windows::DialogOwner::Module);
-            self.dialog_next = Some(dialogs::Next { dialog: next, owner, asked: false });
+            self.dialog_next = Some(dialogs::Next { dialog: next, owner: here, asked: false });
             return;
         }
         self.replace_dialog(Some(next));
@@ -3780,6 +3788,9 @@ impl MailApp {
                         }
                     }
                     ids = Some(normal);
+                }
+                if self.dialog.is_some() && self.dialog_next.is_some() {
+                    return Some(Err(tl!(DIALOG_OPEN).to_string()));
                 }
                 match dialogs::open_dialog(self, name, ids.as_ref().unwrap_or(p)) {
                     Some(d) => {
@@ -7421,7 +7432,7 @@ impl MailApp {
         self.by_hand = false;
         self.refusal();
         self.google_not_revoked_box();
-        let title = format!("{} - MailCraft", self.title_stem());
+        let title = window_title(&self.title_stem());
         if title != self.sent_title {
             ctx.send_viewport_cmd(egui::ViewportCommand::Title(title.clone()));
             self.sent_title = title;
@@ -7714,6 +7725,14 @@ fn bounded_problem(said: mailcraft_i18n::Text) -> mailcraft_i18n::Text {
 
 /// The most characters of a Send/Receive problem that are kept and shown.
 const MAX_PROBLEM: usize = 600;
+
+/// The title of a window that shows `name`.
+pub(crate) fn window_title(name: &str) -> String {
+    i18n::fmt(tl!("{name} - MailCraft"), &[("name", name)])
+}
+
+/// Why a dialog doesn't come up in the place of the one that is open ([`MailApp::set_dialog`]).
+const DIALOG_OPEN: &str = tl_later!("Close the dialog that is open first");
 
 pub(crate) fn refusal_worth_a_box(id: &str, error: &str) -> bool {
     let quiet = ["not available:", "unknown command", "bad parameters:", "nothing "];

@@ -4299,6 +4299,12 @@ msgid "Close menu"
 msgstr "メニューを閉じる"
 
 #. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Close the dialog that is open first"
+msgstr "先に開いているダイアログを閉じてください"
+
+#. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Close this shared mailbox and remove the mail kept for it here. Nothing on the server changes."
@@ -31057,6 +31063,12 @@ msgstr "{names}をまだサーバーに送信中です。しばらくしてか�
 msgid "{name} ({n} message)"
 msgid_plural "{name} ({n} messages)"
 msgstr[0] "{name} ({n} 件のメッセージ)"
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "{name} - MailCraft"
+msgstr "{name} - MailCraft"
 
 #. interface
 #: crates/ui-egui/src/reading/invitation.rs

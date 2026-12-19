@@ -216,6 +216,8 @@ pub struct Windows {
     ///   [`Windows::dialog_shown`], and when that window has closed, nobody does and the main
     ///   window draws it ([`MailApp::ui`]).
     pub(crate) dialog_for: Option<DialogOwner>,
+    /// The window the dialog is in comes forward: another one wanted its place.
+    pub(crate) dialog_front: bool,
     /// [`Windows::dialog_gen`] at the time [`Windows::dialog_for`] was set: an owner noted before
     /// the dialog was last replaced doesn't count, even where it wasn't cleared.
     pub(crate) dialog_owner_gen: u64,
@@ -1103,13 +1105,6 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
     note_focus(app, ctx);
     // The message being written in the window that has the keyboard is the current one (#286).
     compose_window::follow_focus(app, ctx);
-    // A dialog that waits for a form to go has no window to come up in once its own has closed: the
-    // owner isn't asked to give up the form for it.
-    if let Some(DialogOwner::Module(owner)) = app.dialog_next.as_ref().and_then(|next| next.owner)
-        && !app.windows.open.iter().any(|w| w.id == owner)
-    {
-        app.dialog_next = None;
-    }
     // A dialog acts on what its module's window shows: gone with it, it has nothing to act on.
     if let Some(DialogOwner::Module(owner)) = dialog_owner(app) {
         let window = app.windows.open.iter().find(|w| w.id == owner);
@@ -1266,7 +1261,7 @@ fn title(app: &MailApp, what: &What) -> String {
             let subject = subject.unwrap_or_else(|| tl!("Untitled").to_string());
             crate::i18n::fmt(tl!("{subject} - Message"), &[("subject", &subject)])
         }
-        What::Module(m) => format!("{} - MailCraft", tl!(m.module.label())),
+        What::Module(m) => crate::window_title(tl!(m.module.label())),
     }
 }
 

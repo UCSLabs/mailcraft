@@ -4317,6 +4317,12 @@ msgid "Close menu"
 msgstr "Zapri meni"
 
 #. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Close the dialog that is open first"
+msgstr "Najprej zaprite odprto pogovorno okno"
+
+#. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Close this shared mailbox and remove the mail kept for it here. Nothing on the server changes."
@@ -31261,6 +31267,12 @@ msgstr[0] "{name} ({n} sporočilo)"
 msgstr[1] "{name} ({n} sporočili)"
 msgstr[2] "{name} ({n} sporočila)"
 msgstr[3] "{name} ({n} sporočil)"
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "{name} - MailCraft"
+msgstr "{name} - MailCraft"
 
 #. interface
 #: crates/ui-egui/src/reading/invitation.rs

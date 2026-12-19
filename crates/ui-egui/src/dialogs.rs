@@ -2540,6 +2540,9 @@ fn answers_one_under_the_other(ui: &Ui, action: &str, more: &[(String, Value)], 
 
 pub fn show(app: &mut MailApp, ctx: &egui::Context) {
     let Some(mut dialog) = app.dialog.take() else { return };
+    if std::mem::take(&mut app.windows.dialog_front) {
+        ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+    }
     // Escape and Enter are the dialog's when it is on top: not while a list in it is open, or
     // something of its own over it, which get them first (#406). A held key is one press (#393):
     // its repeats don't close the dialog or press OK. (Enter's repeats are still in the input for

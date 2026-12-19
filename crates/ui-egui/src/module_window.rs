@@ -218,12 +218,10 @@ pub(crate) fn open(app: &mut MailApp, answer: &Value) -> Result<Value, String> {
 pub(crate) fn contents(app: &mut MailApp, ui: &mut Ui, window: u64, module: &mut ModuleWindow, keys: bool, embedded: bool) {
     let ctx = ui.ctx().clone();
     let t = Tokens::get(&ctx);
-    let (dialog, dialog_gen) = (app.dialog.is_some(), app.windows.dialog_gen);
-    let scope = app.hit.scope(window);
-    let layer = embedded.then(|| ui.layer_id());
     let (shown, mut tab) = (module.module, module.tab);
-    inside(app, &ctx, window, layer, module, |app| {
-        // What the main window's logic does each frame for the module it shows.
+    // What the main window's logic does each frame for the module it shows. As the main window (0):
+    // a dialog that comes up for it was not asked for here, and stays when this window closes.
+    inside(app, &ctx, 0, None, module, |app| {
         app.poll_address_book(&ctx);
         if !app.data_removed {
             app.ews_calendar_tick(&ctx);
@@ -231,6 +229,11 @@ pub(crate) fn contents(app: &mut MailApp, ui: &mut Ui, window: u64, module: &mut
                 app.calendar_window_tick_at(crate::now_ms());
             }
         }
+    });
+    let (dialog, dialog_gen) = (app.dialog.is_some(), app.windows.dialog_gen);
+    let scope = app.hit.scope(window);
+    let layer = embedded.then(|| ui.layer_id());
+    inside(app, &ctx, window, layer, module, |app| {
         if keys {
             crate::calendar_view::after_search(app, &ctx);
             crate::keys::global_shortcuts(app, &ctx);

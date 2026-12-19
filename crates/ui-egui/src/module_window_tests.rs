@@ -430,25 +430,24 @@ fn run_in(h: &mut Harness, w: u64, command: &str) {
     h.run_steps(3);
 }
 
-/// A form with changes in the main window isn't lost to a dialog opened in a calendar of its own:
-/// the owner is asked, and the dialog comes up on their yes, in its window.
+/// A form with changes in the main window isn't lost to a dialog that comes up from elsewhere (a
+/// message's window, a script): the owner is asked, and the dialog comes up on their yes.
 #[test]
-fn a_dialog_opened_in_it_asks_before_it_takes_a_forms_place() {
+fn a_dialog_asks_before_it_takes_a_forms_place() {
     let mut h = window();
     run(&mut h, "ui.dismissReminder", json!({"all": true}));
-    let w = open(&mut h, "calendar");
     let typed = |h: &Harness| matches!(&h.state().dialog, Some(Dialog::Form(form)) if form.unsaved().is_some_and(|u| u["title"] == "Nadia"));
     let asks = |h: &Harness| rect(h, 0, "unsavedDiscard", 0);
     // Nothing typed: nothing to ask about.
     run(&mut h, "ui.dialog", json!({"name": "contact"}));
-    run_in(&mut h, w, "view.goToDate");
+    run(&mut h, "ui.dialog", json!({"name": "goToDate"}));
     assert!(matches!(h.state().dialog, Some(Dialog::GoToDate { .. })) && asks(&h).is_none());
 
     run(&mut h, "ui.dialog", json!({"name": "contact"}));
     type_text(&mut h, "Nadia");
     assert!(typed(&h));
     for escape in [true, false] {
-        run_in(&mut h, w, "view.goToDate");
+        run(&mut h, "ui.dialog", json!({"name": "goToDate"}));
         assert!(typed(&h) && asks(&h).is_some());
         // Enter isn't a yes, and doesn't reach the form under the question.
         h.key_press(Key::Enter);
@@ -465,11 +464,57 @@ fn a_dialog_opened_in_it_asks_before_it_takes_a_forms_place() {
     }
     type_text(&mut h, "!");
     assert!(!typed(&h), "the form has the keyboard again");
-    run_in(&mut h, w, "view.goToDate");
+    run(&mut h, "ui.dialog", json!({"name": "goToDate"}));
     let at = asks(&h).expect("the question").center();
     click(&mut h, at);
     assert!(matches!(h.state().dialog, Some(Dialog::GoToDate { .. })) && asks(&h).is_none());
-    assert_eq!(crate::windows::dialog_owner(h.state()), Some(DialogOwner::Module(w)));
+}
+
+/// A dialog that is open in the main window stays, whatever it is and whatever was typed in it: what
+/// is done in a calendar of its own doesn't take its place, and says so.
+#[test]
+fn a_dialog_of_the_main_window_stays() {
+    let mut h = window();
+    run(&mut h, "ui.dismissReminder", json!({"all": true}));
+    let w = open(&mut h, "calendar");
+    for name in ["rules", "categories", "account", "contact", "reportProblem"] {
+        run(&mut h, "ui.dialog", json!({"name": name}));
+        let opened = h.state().dialog.as_ref().unwrap_or_else(|| panic!("{name} didn't open")).name();
+        h.state_mut().status_msg = None;
+        run_in(&mut h, w, "view.goToDate");
+        assert_eq!(h.state().dialog.as_ref().map(Dialog::name), Some(opened), "{name}");
+        assert_eq!(crate::windows::dialog_owner(h.state()), None, "{name}");
+        assert!(h.state().dialog_next.is_none() && h.state().status_msg.is_some(), "{name}");
+        run(&mut h, "ui.closeDialog", json!({}));
+    }
+}
+
+/// Nor does what the owner does in the main window take the place of a dialog in the calendar's.
+#[test]
+fn a_dialog_of_its_own_stays() {
+    let mut h = window();
+    let w = open(&mut h, "calendar");
+    run_in(&mut h, w, "view.goToDate");
+    h.state_mut().windows.claim_dialog(DialogOwner::Module(w));
+    let app = h.state_mut();
+    app.by_hand = true;
+    app.run("folder.new", json!({})).unwrap();
+    app.by_hand = false;
+    assert!(matches!(app.dialog, Some(Dialog::GoToDate { .. })) && app.windows.dialog_front);
+    assert_eq!(crate::windows::dialog_owner(app), Some(DialogOwner::Module(w)));
+}
+
+/// One dialog waits for a form to go: another is refused, and the first still gets its answer.
+#[test]
+fn a_second_dialog_does_not_push_out_the_one_that_waits() {
+    let mut h = window();
+    run(&mut h, "ui.dismissReminder", json!({"all": true}));
+    run(&mut h, "ui.dialog", json!({"name": "contact"}));
+    type_text(&mut h, "Nadia");
+    run(&mut h, "ui.dialog", json!({"name": "goToDate"}));
+    assert!(h.state_mut().execute("ui.dialog", json!({"name": "folder"})).is_err());
+    h.state_mut().set_dialog(Some(Dialog::Refused { text: String::new() }));
+    assert!(matches!(h.state().dialog_next.as_ref().map(|n| &n.dialog), Some(Dialog::GoToDate { .. })));
 }
 
 /// The dialog that waits for the answer goes with the mailbox it was opened on: another one may
@@ -554,22 +599,6 @@ fn another_mailbox_leaves_a_form_with_changes() {
     assert!(h.state().windows.is_empty());
     assert!(has_typed(&h), "the form stays");
     assert_eq!(crate::windows::dialog_owner(h.state()), None, "in the main window");
-}
-
-/// A dialog that waits for a form to go doesn't wait on once its window has closed: the owner
-/// isn't asked to give the form up for nothing.
-#[test]
-fn a_dialog_that_waits_goes_with_its_window() {
-    let mut h = window();
-    run(&mut h, "ui.dismissReminder", json!({"all": true}));
-    let w = open(&mut h, "calendar");
-    run(&mut h, "ui.dialog", json!({"name": "contact"}));
-    type_text(&mut h, "Nadia");
-    run_in(&mut h, w, "view.goToDate");
-    assert!(rect(&h, 0, "unsavedDiscard", 0).is_some(), "the question");
-    run(&mut h, "ui.closeWindow", json!({"window": w}));
-    assert!(h.state().dialog_next.is_none() && rect(&h, 0, "unsavedDiscard", 0).is_none());
-    assert!(has_typed(&h));
 }
 
 /// The arrow keys are the active window's: People in a window behind it leaves them.

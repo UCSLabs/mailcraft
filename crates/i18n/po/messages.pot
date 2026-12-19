@@ -3576,6 +3576,11 @@ msgid "Close menu"
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/lib.rs
+msgid "Close the dialog that is open first"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/backstage.rs
 msgid "Close this shared mailbox and remove the mail kept for it here. Nothing on the server changes."
 msgstr ""
@@ -25834,6 +25839,11 @@ msgid "{name} ({n} message)"
 msgid_plural "{name} ({n} messages)"
 msgstr[0] ""
 msgstr[1] ""
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+msgid "{name} - MailCraft"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/reading/invitation.rs
