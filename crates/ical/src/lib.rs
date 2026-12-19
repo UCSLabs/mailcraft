@@ -23,6 +23,7 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
 mod lines;
+mod patch;
 mod read;
 mod rrule;
 #[cfg(test)]
@@ -38,6 +39,9 @@ mod zones;
 use mailcraft_model::{Event, Task};
 use mailcraft_time::Timestamp;
 
+pub use patch::{
+    Added, Instance, RULE_END, Shape, TIMES, floating, patch_event, patch_series, recurrence_id, rule_held, series_from, shape, skip_days,
+};
 pub use read::{parse, parse_events};
 pub use rrule::{format_rrule, parse_rrule};
 pub use write::{write, write_in, write_series};
@@ -54,6 +58,10 @@ pub struct IcsFile {
     /// text defines otherwise than its name says. A few at most; empty when everything was
     /// taken at its word.
     pub notes: Vec<String>,
+    /// For each changed day of a series (its `UID`, as [`IcsFile::events`] has it: the series'
+    /// `UID`, `#`, its `RECURRENCE-ID`): the day of the series it stands in for, as the series has
+    /// it here. Its `RECURRENCE-ID` may name another date, written in UTC or another zone.
+    pub instance_days: Vec<(String, mailcraft_time::Date)>,
 }
 
 /// What [`write()`] puts around the events and to-dos.

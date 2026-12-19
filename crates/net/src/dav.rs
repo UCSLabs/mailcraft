@@ -59,7 +59,10 @@ use mailcraft_dav::http::{HttpExchange, HttpRequest, HttpResponse, Secret, Trans
 use mailcraft_dav::request::{Endpoint, Kind, MAX_MULTIGET, MAX_PAGE, RequestError};
 use mailcraft_dav::status::{self, Verdict};
 use mailcraft_model::dav_down::{MAX_READ, MAX_RESOURCES, MAX_RUN_CHANGES, MAX_RUN_RAW};
-use mailcraft_model::{DavAsk, DavAskCollection, DavCalendar, DavChange, DavDownload, DavListing, DavProblem, DavRead, DavReadState, DavServer, Rgb};
+use mailcraft_model::{
+    DavAsk, DavAskCollection, DavCalendar, DavChange, DavCreated, DavDeleted, DavDownload, DavGone, DavListing, DavProblem, DavPut, DavPutOver,
+    DavRead, DavReadState, DavServer, DavUpdated, Rgb,
+};
 
 use crate::NetError;
 use crate::cert::CertificateProblem;
@@ -194,6 +197,9 @@ struct Site {
     anon: Endpoint,
     authed: Option<Endpoint>,
     challenged: bool,
+    /// Why the origin can't be asked any more this run: every later request to it is passed over,
+    /// without being made (a wrong password is never sent twice).
+    stopped: Option<DavProblem>,
 }
 
 /// What a listing says of one calendar besides what the engine keeps.
@@ -237,6 +243,13 @@ enum Got {
     NotNow,
 }
 
+/// Which of two problems of one run is said. A refused password is whatever else happened: unsaid, it
+/// would be sent again at every run, and the account could be locked. The run's own limits never
+/// hide what a server said. Else it is `first`.
+fn worse(first: DavProblem, other: DavProblem) -> DavProblem {
+    if first == DavProblem::Limits || other == DavProblem::WrongPassword { other } else { first }
+}
+
 struct Run<'a> {
     x: &'a dyn HttpExchange,
     user: String,
@@ -260,6 +273,8 @@ struct Run<'a> {
     /// Something couldn't be read for an error of the server's (a home, a collection, a
     /// document): said as [`DavProblem::ServerErrors`] when nothing worse ended the run.
     errors: bool,
+    /// Why a change couldn't be sent: the run reads what it can still, then ends with it.
+    write_stop: Option<DavProblem>,
     /// What the collections hold ([`DavAsk::contacts`]).
     kind: Kind,
     /// The last request ([`Run::call`]) was a change that went out, and its answer doesn't say
@@ -298,6 +313,7 @@ pub fn run(ask: &DavAsk, passwords: Passwords<'_>, x: &dyn HttpExchange, now: i6
         wait: 0,
         redirected: false,
         errors: false,
+        write_stop: None,
         kind: if ask.contacts { Kind::AddressBook } else { Kind::Calendar },
         unsure: false,
     };
@@ -323,7 +339,13 @@ pub fn run(ask: &DavAsk, passwords: Passwords<'_>, x: &dyn HttpExchange, now: i6
         return out;
     }
     let ended = if ask.writes.is_empty() { run.work(ask, &homes, left_out, &mut out) } else { run.send(&ask.writes, &mut out.written) };
-    if let Err(Fail::Stop(problem)) = ended {
+    // Wherever the reading stopped, what stopped a change before isn't lost over it.
+    let stopped = match (ended, run.write_stop) {
+        (Err(Fail::Stop(problem)), Some(first)) => Some(worse(problem, first)),
+        (Err(Fail::Stop(problem)), None) => Some(problem),
+        (_, first) => first,
+    };
+    if let Some(problem) = stopped {
         out.problem = problem;
     } else if run.errors {
         // (So that the window says it, rather than the run going round the same failure quietly.)
@@ -346,7 +368,7 @@ impl Run<'_> {
         }
         let (Ok(origin), Ok(trusted)) = (Origin::parse(url), TrustedOrigin::from_account_settings(url)) else { return false };
         let anon = Endpoint::new(trusted.clone(), None);
-        self.sites.push(Site { key, origin, trusted, anon, authed: None, challenged: false });
+        self.sites.push(Site { key, origin, trusted, anon, authed: None, challenged: false, stopped: None });
         true
     }
 
@@ -376,7 +398,176 @@ impl Run<'_> {
         self.skipped = self.skipped.saturating_add(u32::try_from(count).unwrap_or(u32::MAX));
     }
 
+    /// The events made here, put into their collections before anything is read (#209 D6): each
+    /// with `If-None-Match: *`, so that nothing the server has is overwritten, and never through a
+    /// redirect. The read that follows brings what the server made of them.
+    fn put_creates(&mut self, ask: &DavAsk, out: &mut DavDownload) {
+        for create in ask.creates.iter().take(mailcraft_model::remote::MAX_EVENT_OPS) {
+            let mut answer = DavCreated { event: create.event, ..Default::default() };
+            let (collection, name, body) = (create.collection.as_str(), create.name.as_str(), create.body.as_str());
+            let Some(site) = self.site_of(collection) else {
+                // (Off every origin of the homes: nothing goes there.)
+                self.skip(1);
+                out.created.push(answer);
+                continue;
+            };
+            let url = match self.sites.get(site).map(|s| s.anon.put_create(Kind::Calendar, collection, name, body)) {
+                Some(Ok((url, _))) => url,
+                // A name or a document no server would take as it is: it stays on this computer.
+                _ => {
+                    answer.outcome = DavPut::Refused;
+                    out.created.push(answer);
+                    continue;
+                }
+            };
+            let build = |e: &Endpoint, target: &str| {
+                if target != url {
+                    return Err(RequestError::Invalid);
+                }
+                e.put_create(Kind::Calendar, collection, name, body).map(|(_, request)| request)
+            };
+            match self.call(site, &url, &build) {
+                Ok(response) => {
+                    answer.outcome = match status::classify(&response, self.now) {
+                        Verdict::Done => DavPut::Created,
+                        Verdict::PreconditionFailed => DavPut::Exists,
+                        // (Gone: the calendar itself isn't there any more.)
+                        Verdict::Gone | Verdict::Forbidden | Verdict::InsufficientStorage | Verdict::PreconditionRequired => DavPut::Refused,
+                        Verdict::Other(code) if (400..500).contains(&code) => DavPut::Refused,
+                        // (The server failed: said, as it is tried again.)
+                        _ => {
+                            self.errors = true;
+                            DavPut::NotNow
+                        }
+                    };
+                    if answer.outcome == DavPut::Created {
+                        answer.etag = usable(response.header("etag"));
+                    }
+                    if matches!(answer.outcome, DavPut::Created | DavPut::Exists) {
+                        answer.href = url.clone();
+                    }
+                    out.created.push(answer);
+                }
+                Err(Fail::Stop(problem)) => {
+                    out.created.push(answer);
+                    self.write_stopped(problem);
+                }
+                Err(_) => {
+                    self.errors = true;
+                    out.created.push(answer);
+                }
+            }
+        }
+    }
+
+    /// The resources of events deleted here, deleted on the server after the creates and before
+    /// the read (#209 D6): each only while it has the ETag it was read with (`If-Match`), never
+    /// through a redirect.
+    fn deletes(&mut self, ask: &DavAsk, out: &mut DavDownload) {
+        for delete in ask.deletes.iter().take(mailcraft_model::remote::MAX_EVENT_OPS) {
+            let mut answer = DavDeleted { href: delete.href.clone(), ..Default::default() };
+            let (collection, href, etag) = (delete.collection.as_str(), delete.href.as_str(), delete.etag.as_str());
+            let Some(site) = self.site_of(href) else {
+                self.skip(1);
+                out.deleted.push(answer);
+                continue;
+            };
+            // (An ETag no precondition may name: it can't go now or later.)
+            if self.sites.get(site).is_some_and(|s| s.anon.delete(collection, href, etag).is_err()) {
+                answer.outcome = DavGone::Refused;
+                out.deleted.push(answer);
+                continue;
+            }
+            let build = |e: &Endpoint, target: &str| {
+                if target != href {
+                    return Err(RequestError::Invalid);
+                }
+                e.delete(collection, href, etag)
+            };
+            match self.call(site, href, &build) {
+                Ok(response) => {
+                    answer.outcome = match status::classify(&response, self.now) {
+                        Verdict::Done | Verdict::Gone => DavGone::Deleted,
+                        Verdict::PreconditionFailed => DavGone::Changed,
+                        Verdict::Forbidden | Verdict::PreconditionRequired => DavGone::Refused,
+                        Verdict::Other(code) if (400..500).contains(&code) => DavGone::Refused,
+                        // (The server failed: said, as it is tried again.)
+                        _ => {
+                            self.errors = true;
+                            DavGone::NotNow
+                        }
+                    };
+                    out.deleted.push(answer);
+                }
+                Err(Fail::Stop(problem)) => {
+                    out.deleted.push(answer);
+                    self.write_stopped(problem);
+                }
+                Err(_) => {
+                    self.errors = true;
+                    out.deleted.push(answer);
+                }
+            }
+        }
+    }
+
+    /// The documents of events changed here, put over their resources after the deletes and before
+    /// the read (#209 D6): each only while it has the ETag it was read with (`If-Match`), never
+    /// through a redirect.
+    fn updates(&mut self, ask: &DavAsk, out: &mut DavDownload) {
+        for update in ask.updates.iter().take(mailcraft_model::remote::MAX_EVENT_OPS) {
+            let mut answer = DavUpdated { href: update.href.clone(), ..Default::default() };
+            let (collection, href, etag, body) = (update.collection.as_str(), update.href.as_str(), update.etag.as_str(), update.body.as_str());
+            let Some(site) = self.site_of(href) else {
+                self.skip(1);
+                out.updated.push(answer);
+                continue;
+            };
+            // (Such an ETag, or a document too large to send: it can't go now or later.)
+            if self.sites.get(site).is_some_and(|s| s.anon.put_change(Kind::Calendar, collection, href, etag, body).is_err()) {
+                answer.outcome = DavPutOver::Refused;
+                out.updated.push(answer);
+                continue;
+            }
+            let build = |e: &Endpoint, target: &str| {
+                if target != href {
+                    return Err(RequestError::Invalid);
+                }
+                e.put_change(Kind::Calendar, collection, href, etag, body)
+            };
+            match self.call(site, href, &build) {
+                Ok(response) => {
+                    answer.outcome = match status::classify(&response, self.now) {
+                        Verdict::Done => DavPutOver::Done,
+                        Verdict::PreconditionFailed | Verdict::Gone => DavPutOver::Conflict,
+                        Verdict::Forbidden | Verdict::InsufficientStorage | Verdict::PreconditionRequired => DavPutOver::Refused,
+                        Verdict::Other(code) if (400..500).contains(&code) => DavPutOver::Refused,
+                        // (The server failed: said, as it is tried again.)
+                        _ => {
+                            self.errors = true;
+                            DavPutOver::NotNow
+                        }
+                    };
+                    out.updated.push(answer);
+                }
+                Err(Fail::Stop(problem)) => {
+                    out.updated.push(answer);
+                    self.write_stopped(problem);
+                }
+                // (Redirected, or an answer too large: said, as it is tried again.)
+                Err(_) => {
+                    self.errors = true;
+                    out.updated.push(answer);
+                }
+            }
+        }
+    }
+
     fn work(&mut self, ask: &DavAsk, homes: &[&String], left_out: bool, out: &mut DavDownload) -> Result<(), Fail> {
+        // (A change that can't be sent stops nothing else: what the other origins have is read.)
+        self.put_creates(ask, out);
+        self.deletes(ask, out);
+        self.updates(ask, out);
         // The calendars of the homes, when they are to be listed.
         let mut found: Vec<Found> = Vec::new();
         let mut stopped = None;
@@ -467,10 +658,32 @@ impl Run<'_> {
         Ok(())
     }
 
+    /// A change couldn't be sent, for `problem`.
+    fn write_stopped(&mut self, problem: DavProblem) {
+        self.write_stop = Some(self.write_stop.map_or(problem, |first| worse(first, problem)));
+    }
+
     /// One request, with its challenge and its redirects. `build` makes the request for an address
     /// on the endpoint it is given. [`Run::redirected`] says afterwards whether the answer came
-    /// from another address than `url`.
+    /// from another address than `url`. An origin that stopped a change ([`Run::write_stop`]) is
+    /// asked nothing more this run: what it holds is passed over, and the other origins are read.
     fn call(&mut self, site: usize, url: &str, build: &dyn Fn(&Endpoint, &str) -> Result<HttpRequest, RequestError>) -> Result<HttpResponse, Fail> {
+        if self.sites.get(site).is_some_and(|held| held.stopped.is_some()) {
+            return Err(Fail::Skip);
+        }
+        let answer = self.call_site(site, url, build);
+        if let (Err(Fail::Stop(problem)), Some(held)) = (&answer, self.sites.get_mut(site)) {
+            held.stopped = Some(*problem);
+        }
+        answer
+    }
+
+    fn call_site(
+        &mut self,
+        site: usize,
+        url: &str,
+        build: &dyn Fn(&Endpoint, &str) -> Result<HttpRequest, RequestError>,
+    ) -> Result<HttpResponse, Fail> {
         let mut target = url.to_string();
         let mut redirects = 0;
         let mut retried = false;
@@ -566,7 +779,9 @@ impl Run<'_> {
     fn answer_challenge(&mut self, site: usize) -> Result<(), Fail> {
         let Some(held) = self.sites.get(site) else { return Err(Fail::Skip) };
         let Some(password) = (self.passwords)(&held.key) else { return Err(Fail::Stop(DavProblem::NeedsPassword)) };
-        let Ok(secret) = Secret::basic(&self.user, &password) else { return Err(Fail::Stop(DavProblem::WrongPassword)) };
+        let Ok(secret) = Secret::basic(&self.user, &password) else {
+            return Err(Fail::Stop(DavProblem::WrongPassword));
+        };
         let authed = Endpoint::new(held.trusted.clone(), Some(secret));
         if let Some(held) = self.sites.get_mut(site) {
             held.authed = Some(authed);

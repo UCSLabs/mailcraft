@@ -85,7 +85,7 @@ use mailcraft_model::remote::{
 };
 use mailcraft_model::zoned;
 use mailcraft_model::{
-    Account, Attendee, Calendar, Contact, Event, FolderKind, Id, Importance, Mailbox, OnlineMeeting, Origin, Proposal, Response, Rights,
+    Account, Attendee, Calendar, Contact, Event, FolderKind, Id, Importance, Mailbox, OnlineMeeting, Origin, Proposal, Recurrence, Response, Rights,
 };
 use mailcraft_time::{Date, DateTime, Timestamp, Weekday, Zone};
 use serde_json::{Value, json};
@@ -846,7 +846,7 @@ pub(crate) fn room_for_change(mailbox: &Mailbox) -> Result<(), CmdError> {
 
 /// A mark for a new event ([`EventChange::token`]), in the shape of a GUID: no two the same,
 /// whenever and wherever they were made.
-fn new_token(event: Id, salt: u64) -> String {
+pub(super) fn new_token(event: Id, salt: u64) -> String {
     static MADE: AtomicU64 = AtomicU64::new(0);
     let mix = |mut x: u64| {
         x = x.wrapping_add(0x9E37_79B9_7F4A_7C15);
@@ -907,10 +907,18 @@ pub(crate) fn writable(mailbox: &Mailbox, calendar: Id) -> Result<(), CmdError> 
                 ))
             }
         }
-        // A calendar on a calendar server (#209): read down, whatever rights the server gave,
-        // because this version sends nothing up. The owner's rights are not the reason.
-        Some(c) if !c.can_edit() && from_dav(mailbox, c) => {
-            Err(failed!("The calendar \"{name}\" is on a calendar server: this version reads it but can't send changes to it yet.", name = c.name))
+        // A calendar on a calendar server (#209): one the server lets new events into takes
+        // what [`writable_for_new`] and [`dav_changeable`] allow (D6), and nothing else yet; one
+        // it doesn't is read only. (Whatever rights a file says it has: the server says them.)
+        Some(c) if from_dav(mailbox, c) => {
+            if dav_addable(mailbox, calendar) {
+                Err(failed!("The calendar \"{name}\" is on a calendar server: this version can't send that change to it yet.", name = c.name))
+            } else {
+                Err(failed!(
+                    "The calendar \"{name}\" on the calendar server can only be read: the server doesn't let this account change it.",
+                    name = c.name
+                ))
+            }
         }
         // A JMAP account's calendar (#1072): read down, and this version sends nothing up.
         Some(c) if !c.can_edit() && keeper(mailbox, &c.origin).is_some_and(|a| a.kind == mailcraft_model::AccountKind::Jmap) => {
@@ -927,19 +935,163 @@ pub(crate) fn writable(mailbox: &Mailbox, calendar: Id) -> Result<(), CmdError> 
     }
 }
 
+/// Whether new events may go into `calendar`, a calendar of an account's CalDAV server (#209
+/// D6): the server said the owner may write to it and that it holds events. What it has already
+/// may change from here as far as [`dav_changeable`] lets it.
+pub fn dav_addable(mailbox: &Mailbox, calendar: Id) -> bool {
+    let Some(c) = mailbox.calendar(calendar) else { return false };
+    let Some(server) = mailbox.account(c.origin.account).and_then(|a| a.dav.as_ref()) else { return false };
+    !c.origin.id.is_empty()
+        && server.collections.iter().any(|k| {
+            k.href == c.origin.id
+                && !k.contacts
+                && !k.read_only
+                && (k.components.is_empty() || k.components.iter().any(|x| x.eq_ignore_ascii_case("VEVENT")))
+        })
+}
+
+/// Whether `e` may go up to a calendar server as a new event (#209 D6): an appointment, not a
+/// meeting (the server could send invitations by itself), nor a series yet. Asked when it is made
+/// and at each change until the server has it, since it is sent as it is then.
+pub(crate) fn dav_new_fits(e: &Event) -> Result<(), CmdError> {
+    if !e.attendees.is_empty() || e.online.is_some() {
+        return Err(fail(
+            "A calendar server's calendar takes appointments from here, not meetings yet: the server could send invitations by itself. Keep the meeting in a calendar on this computer.",
+        ));
+    }
+    Ok(())
+}
+
+/// Whether a calendar server's event may become `after` from here (#209 D6): what MailCraft
+/// knows of it (title, time, place, description, reminder, categories, private, the rule of a
+/// series and the days it skips), written into the document the server sent, which keeps
+/// everything else as it was; not a meeting (the server could send updates by itself), not when or
+/// how a series repeats that has days changed on their own, nor a move to another calendar.
+pub(crate) fn dav_changeable(mailbox: &Mailbox, before: &Event, after: &Event) -> Result<(), CmdError> {
+    if !before.attendees.is_empty() || before.origin.guest {
+        return Err(fail("A meeting on a calendar server can't be changed from here yet: change it on the server."));
+    }
+    // A series with days changed on their own names each by the time the series gives it: it
+    // may end sooner (its changed days after that go), but not move or repeat otherwise.
+    if before.origin.series.is_empty() && dav_has_changed_days(mailbox, before) {
+        let when = |e: &Event| (e.start, e.end, e.all_day, e.start_zone.clone(), e.end_zone.clone());
+        let rule = |e: &Event| e.recurrence.clone().map(|r| Recurrence { until: None, count: None, ..r });
+        if when(before) != when(after) || rule(before) != rule(after) {
+            return Err(fail(
+                "A series on a calendar server with a day changed on its own can't be moved or repeat otherwise from here yet: change it on the server.",
+            ));
+        }
+    }
+    let mut same = after.clone();
+    (same.title, same.location, same.description) = (before.title.clone(), before.location.clone(), before.description.clone());
+    (same.start, same.end, same.all_day) = (before.start, before.end, before.all_day);
+    (same.start_zone, same.end_zone) = (before.start_zone.clone(), before.end_zone.clone());
+    (same.start_repeated, same.end_repeated) = (before.start_repeated, before.end_repeated);
+    (same.reminder_minutes, same.categories, same.private) = (before.reminder_minutes, before.categories.clone(), before.private);
+    (same.recurrence, same.exceptions) = (before.recurrence.clone(), before.exceptions.clone());
+    if same != *before {
+        return Err(fail(
+            "On a calendar server only an appointment's title, time, location, description, reminder, categories, privacy and repetition can be changed from here yet: change the rest on the server.",
+        ));
+    }
+    Ok(())
+}
+
+/// Whether a calendar server's event `now` differs from `base` in what goes up to it (#209 D6):
+/// what [`changed_fields`] names, and the days a series skips, in whatever order.
+pub(crate) fn dav_differs(base: &Event, now: &Event, offset_at: &dyn Fn(Timestamp) -> i32) -> bool {
+    !changed_fields(base, now, offset_at).is_empty() || !same_days(&base.exceptions, &now.exceptions)
+}
+
+/// Whether two lists name the same days, in whatever order.
+pub(crate) fn same_days(a: &[Date], b: &[Date]) -> bool {
+    a == b || a.iter().collect::<HashSet<_>>() == b.iter().collect::<HashSet<_>>()
+}
+
+/// Whether a calendar server's document of `e` holds no more than `e` shows (#209 D6): one
+/// event, or one series with days of it changed on their own (which MailCraft shows as events of
+/// their own), nobody in it (however the people are named), no other days of its own (`RDATE`,
+/// `EXRULE`, a `RECURRENCE-ID` of no such day), and a rule only for a series MailCraft read as one.
+/// A day of a series is checked by its series' document. Decided from the document
+/// kept here, not from the event: a reader skips what it doesn't know, and changing or deleting
+/// what it skipped would lose it on the server. An event with no document kept here passes: one
+/// made here and not read back has nothing more in it, and for any other the caller asks that its
+/// document is kept.
+pub(crate) fn dav_shown(s: &Session, e: &Event) -> Result<(), CmdError> {
+    if e.origin.id.is_empty() || !dav_addable(&s.mailbox, e.calendar) {
+        return Ok(());
+    }
+    let series = (!e.origin.series.is_empty())
+        .then(|| s.mailbox.events.values().find(|m| m.origin.account == e.origin.account && m.origin.id == e.origin.series))
+        .flatten();
+    let whole = match series {
+        Some(series) => &**series,
+        None if e.origin.series.is_empty() => e,
+        // (A day whose series isn't here any more: its document can't be told by it.)
+        None => return Err(fail("This day's series isn't here any more: read the calendar again.")),
+    };
+    let kept = &whole.origin;
+    let Some(raw) = s.path.as_deref().and_then(|file| super::dav_sync::raw::read(file, kept.account, &kept.id, &kept.change_key)) else {
+        return Ok(());
+    };
+    // (A change that waits may have given it a rule, or taken it: the document is as before that.)
+    let waiting = |c: &&EventChange| c.kind == EventChangeKind::Update && c.account == kept.account && c.event == whole.id;
+    let was = s.mailbox.event_changes.iter().find(waiting).and_then(|c| c.base.as_deref()).unwrap_or(whole);
+    if shown_whole(&raw, was) {
+        return Ok(());
+    }
+    Err(fail(
+        "This appointment's document on the calendar server holds more than MailCraft shows of it (more days, people, or more than one appointment), so it can't be changed or deleted from here: do that on the server.",
+    ))
+}
+
+/// Whether the calendar server's document `raw` holds no more than `e`, read from it, shows
+/// ([`dav_shown`]), and came whole.
+pub(super) fn shown_whole(raw: &str, e: &Event) -> bool {
+    // (Bytes that were no UTF-8 came as U+FFFD: written back, they would be lost on the server.)
+    if raw.contains('\u{FFFD}') {
+        return false;
+    }
+    let rules = usize::from(e.recurrence.is_some());
+    mailcraft_ical::shape(raw).is_some_and(|d| {
+        d.events == d.instances.saturating_add(1) && (d.instances == 0 || rules == 1) && !d.people && !d.own_days && d.rules == rules
+    })
+}
+
+/// [`writable`] for an event about to be made in `calendar`: also a CalDAV calendar new events
+/// may go into ([`dav_addable`]), while changes go up at all ([`Session::dav_writes_on`]):
+/// otherwise nothing would send the change, so it is refused.
+pub(crate) fn writable_for_new(s: &Session, calendar: Id) -> Result<(), CmdError> {
+    if !dav_addable(&s.mailbox, calendar) {
+        return writable(&s.mailbox, calendar);
+    }
+    if s.dav_writes_on() {
+        return Ok(());
+    }
+    let name = s.mailbox.calendar(calendar).map(|c| c.name.as_str()).unwrap_or_default();
+    Err(failed!("The calendar \"{name}\" is on a calendar server: this version reads it but can't send changes to it yet.", name = name))
+}
+
 /// An event was made in (or put into) a calendar that a server keeps: it is that server's from
 /// now on, and the server is to be told. Nothing to do for a calendar of the mailbox's own;
 /// refused for one the account may only read.
 pub(crate) fn note_created(s: &mut Session, id: Id) -> Result<(), CmdError> {
+    let Some(calendar) = s.mailbox.event(id).map(|event| event.calendar) else { return Ok(()) };
+    writable_for_new(s, calendar)?;
     let mailbox = &s.mailbox;
     let Some(event) = mailbox.event(id) else { return Ok(()) };
-    writable(mailbox, event.calendar)?;
+    let dav = dav_addable(mailbox, event.calendar);
     let account = mailbox.calendar(event.calendar).and_then(|calendar| keeper(mailbox, &calendar.origin)).map(|account| account.id);
     let Some(account) = account else { return Ok(()) };
     room_for_change(mailbox)?;
     let token = new_token(id, s.rev() ^ s.now().unsigned_abs().rotate_left(32));
     let mailbox = &mut s.mailbox;
-    mailbox.event_mut(id)?.origin = Origin { account, ..Default::default() };
+    let made = mailbox.event_mut(id)?;
+    made.origin = Origin { account, ..Default::default() };
+    // (A calendar server names the event by its UID, and the resource by the token.)
+    if dav && made.uid.is_empty() {
+        made.uid = token.clone();
+    }
     mailbox.event_changes.retain(|change| !(change.kind == EventChangeKind::Create && change.event == id));
     mailbox.event_changes.push(EventChange { account, kind: EventChangeKind::Create, event: id, token, ..Default::default() });
     Ok(())
@@ -953,16 +1105,29 @@ pub(crate) fn note_changed(mailbox: &mut Mailbox, before: &Event, offset_at: &dy
     let Some(account) = keeper(mailbox, &now.origin).map(|account| account.id) else { return Ok(()) };
     // One the server doesn't have yet is sent as it is when it goes.
     if now.origin.id.is_empty() {
-        return Ok(());
+        return if dav_addable(mailbox, now.calendar) { dav_new_fits(&now) } else { Ok(()) };
     }
+    let dav = dav_addable(mailbox, before.calendar);
+    if dav {
+        dav_changeable(mailbox, before, &now)?;
+        // A day of a series changed on its own is part of the series' document: that goes up.
+        if !before.origin.series.is_empty() {
+            let differs = dav_differs(before, &now, offset_at);
+            return if differs { note_days(mailbox, account, &before.origin.series) } else { Ok(()) };
+        }
+    }
+    let differs = |base: &Event| if dav { dav_differs(base, &now, offset_at) } else { !changed_fields(base, &now, offset_at).is_empty() };
     let waiting = |change: &EventChange| change.kind == EventChangeKind::Update && change.account == account && change.remote == now.origin.id;
     match mailbox.event_changes.iter().position(waiting) {
         Some(at) => {
             let back = mailbox
                 .event_changes
                 .get(at)
+                // (What went without an answer may be on the server: that is to be taken back there. So
+                // are days of a series changed on their own, which the series' base doesn't show.)
+                .filter(|change| !change.unsettled() && !change.days)
                 .and_then(|change| change.base.as_deref())
-                .is_some_and(|base| changed_fields(base, &now, offset_at).is_empty());
+                .is_some_and(|base| !differs(base));
             if back {
                 mailbox.event_changes.remove(at);
             } else if let Some(change) = mailbox.event_changes.get_mut(at) {
@@ -971,7 +1136,7 @@ pub(crate) fn note_changed(mailbox: &mut Mailbox, before: &Event, offset_at: &dy
                 change.retry_at = 0;
             }
         }
-        None if changed_fields(before, &now, offset_at).is_empty() => {}
+        None if !differs(before) => {}
         None => {
             room_for_change(mailbox)?;
             mailbox.event_changes.push(EventChange {
@@ -987,8 +1152,59 @@ pub(crate) fn note_changed(mailbox: &mut Mailbox, before: &Event, offset_at: &dy
     Ok(())
 }
 
+/// A day of the calendar server's series `series` (what the server calls it) was made, changed or
+/// deleted here on its own: the series' document is to go up with its changed days as they are
+/// here ([`EventChange::days`]), with whatever change of the series itself waits already.
+pub(crate) fn note_days(mailbox: &mut Mailbox, account: Id, series: &str) -> Result<(), CmdError> {
+    let waiting = |change: &EventChange| change.kind == EventChangeKind::Update && change.account == account && change.remote == series;
+    if let Some(change) = mailbox.event_changes.iter_mut().find(|c| waiting(c)) {
+        (change.days, change.retry_at) = (true, 0);
+        return Ok(());
+    }
+    let Some(master) = mailbox.events.values().find(|e| e.origin.account == account && e.origin.id == series).map(|e| (**e).clone()) else {
+        return Err(fail("This day's series isn't here any more: read the calendar again."));
+    };
+    room_for_change(mailbox)?;
+    mailbox.event_changes.push(EventChange {
+        account,
+        kind: EventChangeKind::Update,
+        event: master.id,
+        remote: series.to_string(),
+        base: Some(Box::new(master)),
+        days: true,
+        ..Default::default()
+    });
+    Ok(())
+}
+
+/// Whether the calendar server's series `series` has a day changed on its own (an event of its own here).
+fn dav_has_changed_days(mailbox: &Mailbox, series: &Event) -> bool {
+    !series.origin.id.is_empty() && mailbox.events.values().any(|e| e.origin.series == series.origin.id && e.origin.account == series.origin.account)
+}
+
+/// The days of the calendar server's series `series` changed on their own (events of their own here).
+pub(crate) fn changed_days(mailbox: &Mailbox, series: &Event) -> Vec<Id> {
+    if series.origin.id.is_empty() {
+        return Vec::new();
+    }
+    mailbox.events.values().filter(|e| e.origin.series == series.origin.id && e.origin.account == series.origin.account).map(|e| e.id).collect()
+}
+
+/// The day a changed day of a series (its key `href#uid#recurrence-id`) is of: the date its
+/// `RECURRENCE-ID` names.
+pub(crate) fn changed_day_of(e: &Event) -> Option<Date> {
+    if let Some(day) = e.origin.occurrence {
+        return Some(day);
+    }
+    let rid = e.origin.id.rsplit_once('#')?.1;
+    let number = |range: std::ops::Range<usize>| rid.get(range).filter(|t| t.bytes().all(|b| b.is_ascii_digit()))?.parse::<i32>().ok();
+    Date::new(number(0..4)?, u8::try_from(number(4..6)?).ok()?, u8::try_from(number(6..8)?).ok()?)
+}
+
 /// An event was deleted here; `before` is what it was. When a server keeps it, the server is to
-/// delete it too; one the server never had needs no telling.
+/// delete it too; one the server never had needs no telling. What went up to a calendar server
+/// and brought no answer ([`EventChange::tried`]) stays with the deletion: it goes against that,
+/// not against a later change.
 pub(crate) fn note_deleted(mailbox: &mut Mailbox, before: &Event) -> Result<(), CmdError> {
     let Some(account) = keeper(mailbox, &before.origin).map(|account| account.id) else { return Ok(()) };
     if before.origin.id.is_empty() {
@@ -997,7 +1213,36 @@ pub(crate) fn note_deleted(mailbox: &mut Mailbox, before: &Event) -> Result<(), 
         let making = |change: &&EventChange| change.kind == EventChangeKind::Create && change.account == account && change.event == before.id;
         let original = mailbox.event_changes.iter().find(making).filter(|change| !change.replaces.is_empty());
         let original = original.map(|change| (change.replaces.clone(), change.base.clone()));
+        // A new appointment for a calendar server may be there already, the answer to its put lost
+        // (#209 D6): what it would be called there is to be deleted once a read shows it as it went,
+        // and its calendar is read whole next, which settles that when it never got there.
+        let sent_to =
+            mailbox.event_changes.iter().find(making).filter(|change| change.replaces.is_empty() && !change.token.is_empty()).and_then(|change| {
+                let calendar = mailbox.calendar(before.calendar).filter(|c| dav_addable(mailbox, c.id))?;
+                Some((super::dav_sync::resource_at(&calendar.origin.id, &change.token), calendar.origin.id.clone(), change.tried.clone()))
+            });
         mailbox.event_changes.retain(|change| !(change.kind == EventChangeKind::Create && change.account == account && change.event == before.id));
+        if let Some((href, collection, tried)) = sent_to
+            && room_for_change(mailbox).is_ok()
+        {
+            let mut base = tried.last().unwrap_or(before).clone();
+            base.origin = Origin { account, id: href.clone(), ..Default::default() };
+            mailbox.event_changes.push(EventChange {
+                account,
+                kind: EventChangeKind::Delete,
+                event: before.id,
+                remote: href,
+                base: Some(Box::new(base)),
+                tried,
+                ..Default::default()
+            });
+            if let Some(state) =
+                mailbox.account_mut(account).ok().and_then(|a| a.dav.as_mut()).and_then(|d| d.collections.iter_mut().find(|c| c.href == collection))
+            {
+                state.sync_token.clear();
+                state.ctag.clear();
+            }
+        }
         if let Some((remote, base)) = original {
             // (The original is on the server it was moved from, which may not be this one.)
             let account = base.as_deref().map_or(account, |base| base.origin.account);
@@ -1025,14 +1270,14 @@ pub(crate) fn note_deleted(mailbox: &mut Mailbox, before: &Event) -> Result<(), 
     let remote = before.origin.id.clone();
     // A change that was waiting is overtaken; what the server has is still what it was before it.
     let waiting = |change: &EventChange| change.kind == EventChangeKind::Update && change.account == account && change.remote == remote;
-    let base = match mailbox.event_changes.iter().position(waiting) {
-        Some(at) => mailbox.event_changes.remove(at).base,
+    let overtaken = match mailbox.event_changes.iter().position(waiting) {
+        Some(at) => mailbox.event_changes.remove(at),
         None => {
             room_for_change(mailbox)?;
-            None
+            EventChange::default()
         }
     };
-    let base = base.unwrap_or_else(|| Box::new(before.clone()));
+    let base = overtaken.base.unwrap_or_else(|| Box::new(before.clone()));
     mailbox.event_changes.retain(|change| !(change.account == account && change.remote == remote));
     mailbox.event_changes.push(EventChange {
         account,
@@ -1040,6 +1285,8 @@ pub(crate) fn note_deleted(mailbox: &mut Mailbox, before: &Event) -> Result<(), 
         event: before.id,
         remote,
         base: Some(base),
+        tried: overtaken.tried,
+        asked: overtaken.asked,
         ..Default::default()
     });
     Ok(())
@@ -1148,10 +1395,11 @@ fn lacks_rights(mailbox: &Mailbox, change: &EventChange) -> bool {
 
 /// The calendars of `account` that changes are held back for, because the account may no longer
 /// change them (#70), with how many each: for the window to tell the owner, by the calendar's name.
+/// (Not a calendar server's, #209, whose rights are kept as read whatever may be sent there.)
 pub fn held_for_rights(mailbox: &Mailbox, account: Id) -> Vec<(Id, String, usize)> {
     let mut held: Vec<(Id, String, usize)> = Vec::new();
     for change in mailbox.event_changes.iter().filter(|change| change.account == account && lacks_rights(mailbox, change)) {
-        let Some(calendar) = change_calendar(mailbox, change).and_then(|id| mailbox.calendar(id)) else { continue };
+        let Some(calendar) = change_calendar(mailbox, change).and_then(|id| mailbox.calendar(id)).filter(|c| !from_dav(mailbox, c)) else { continue };
         match held.iter_mut().find(|(id, ..)| *id == calendar.id) {
             Some((.., n)) => *n += 1,
             None => held.push((calendar.id, calendar.name.clone(), 1)),
@@ -1206,7 +1454,7 @@ fn events_here(mailbox: &Mailbox) -> HashSet<(Id, &str)> {
 /// them goes without a word: what each changed here is put back to what the server has, and
 /// what became of it is said ([`Dropped`]), for the owner and for the log. A note that says
 /// nothing any more (the event is as the server has it again) just goes: there was nothing to send.
-fn tidy_changes(mailbox: &mut Mailbox) -> Vec<Dropped> {
+pub(super) fn tidy_changes(mailbox: &mut Mailbox) -> Vec<Dropped> {
     if mailbox.event_changes.is_empty() {
         return Vec::new();
     }
@@ -1250,12 +1498,17 @@ fn tidy_changes(mailbox: &mut Mailbox) -> Vec<Dropped> {
 
 /// Whether a noted change has nothing to tell the server any more: the event is, in everything
 /// a server is told, as the server has it (it was changed back some other way than by a
-/// command, which would have taken the note away).
+/// command, which would have taken the note away). Not one that went without an answer: what it
+/// said before may be on the server, and is to be taken back there ([`note_changed`]). Nor one
+/// with days of a series changed on their own ([`EventChange::days`]), which the series itself
+/// doesn't show.
 fn says_nothing(mailbox: &Mailbox, change: &EventChange) -> bool {
-    if change.kind != EventChangeKind::Update {
+    if change.kind != EventChangeKind::Update || change.unsettled() || change.days {
         return false;
     }
     match (change.base.as_deref(), mailbox.event(change.event)) {
+        // (The days a calendar server's series skips go up with it; another's, as changes of their own.)
+        (Some(base), Some(event)) if dav_addable(mailbox, event.calendar) => !dav_differs(base, event, &|_| 0),
         (Some(base), Some(event)) => changed_fields(base, event, &|_| 0).is_empty(),
         _ => false,
     }
@@ -1264,7 +1517,7 @@ fn says_nothing(mailbox: &Mailbox, change: &EventChange) -> bool {
 /// Take an event that can't be on a server out of the server's calendar and keep it in one of
 /// the mailbox's own (made when there is none): what the owner wrote is never thrown away.
 /// Whether it is kept so.
-fn keep_on_this_computer(mailbox: &mut Mailbox, id: Id) -> bool {
+pub(super) fn keep_on_this_computer(mailbox: &mut Mailbox, id: Id) -> bool {
     if mailbox.event(id).is_none() {
         return false;
     }
@@ -1519,7 +1772,7 @@ pub fn retry_event_changes(s: &mut Session, account: Id) {
 }
 
 /// How long a change waits after failing `failures` times in a row (seconds).
-fn wait_after(failures: u32, asked: Option<u32>) -> i64 {
+pub(super) fn wait_after(failures: u32, asked: Option<u32>) -> i64 {
     let own = FIRST_WAIT.saturating_mul(1i64 << failures.saturating_sub(1).min(10)).min(LONGEST_WAIT);
     own.max(i64::from(asked.unwrap_or(0)).min(86_400))
 }

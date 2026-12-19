@@ -624,6 +624,36 @@ pub struct EventChange {
     /// within one account.
     #[serde(skip_serializing_if = "is_no_id")]
     pub copy_account: Id,
+    /// For a change of a calendar server's series: a day of it changed on its own (an event of
+    /// its own here, in the same document) was made, changed or deleted here too, so the document
+    /// goes up with its changed days as they are here, whether the series itself differs or not.
+    #[serde(skip_serializing_if = "is_false")]
+    pub days: bool,
+    /// For a calendar server (#209 D6): the event as each put of it went that brought no answer.
+    /// The server may have taken one of them, which the next read of the event shows. Oldest
+    /// first, [`MAX_TRIED`] at most, and empty once a read or an answer has settled it.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub tried: Vec<Event>,
+    /// For a calendar server (#209 D6): it was asked to delete the event, and no answer came, so
+    /// it may have. On a change, the deletion was undone here since.
+    #[serde(skip_serializing_if = "is_false")]
+    pub asked: bool,
+    /// For a calendar server's new series that one of its series was changed into from one of its
+    /// days on (#209 D6): what the server calls that series. The new one is made of its document
+    /// (what it has that isn't read here goes along), and the series is only cut short once the
+    /// server has the new one, so its days are never missing there.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub split_from: String,
+}
+
+/// Most versions of an event kept in [`EventChange::tried`].
+pub const MAX_TRIED: usize = 8;
+
+impl EventChange {
+    /// Whether the server may have taken something of this already, its answer lost.
+    pub fn unsettled(&self) -> bool {
+        self.asked || !self.tried.is_empty()
+    }
 }
 
 fn is_no_id(id: &Id) -> bool {
