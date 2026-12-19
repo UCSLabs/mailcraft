@@ -4,7 +4,8 @@
 //! [`Session::rule_work`] for each [`Session::rule_period`], however many answers come in it: a
 //! sender can make one body cost most of a second to work out, and the window waits on this. A
 //! message whose body didn't fit has all its rules wait, unrun, kept with it in the file, and run
-//! in order at a later turn. Counted in bodies worked out, not in time.
+//! in order at a later turn. Counted in bodies worked out, not in time, except in the tests of
+//! when a period begins (#2139), which use the real clock: `Session` has no other.
 
 use mailcraft_model::shown::remembered;
 use mailcraft_model::sync::{FolderDelta, SyncResult};
@@ -255,6 +256,114 @@ fn costly_mail_waits_and_cheaper_mail_after_it_is_read_and_the_rest_runs_without
     assert_eq!(filed(&s, a), (21, 0));
     assert_eq!(remembered::worked() - before, 21, "each body worked out once");
     assert!(!s.rules_still_waiting);
+}
+
+/// How long a turn here goes on past its read, in the tests of when a period begins (#2139). The
+/// frame or answer that checks no period is free yet comes straight after the period is set, so
+/// such a check fails falsely only if the test is held up this long between the two.
+const SLOW: std::time::Duration = std::time::Duration::from_millis(500);
+
+/// The next period counts from when the turn that read the first body of the last one ended, not
+/// from when its work was given (#2139): that read costs whatever it costs, and a turn that takes
+/// longer than a period still leaves the window a whole period of frames, and answers, before the
+/// next is read.
+#[test]
+fn the_next_period_counts_from_when_the_turn_that_read_ended() {
+    let (mut s, a) = imap();
+    // (The first body of each period, whatever it costs, and nothing more.)
+    (s.rule_work, s.rule_period) = (1, std::time::Duration::ZERO);
+    let before = remembered::worked();
+    apply_sync(&mut s, arriving(a, "budget-e", 2..=4)).unwrap();
+    assert_eq!(filed(&s, a), (1, 2));
+    // A turn that reads the next (before it takes in its answer) and then goes on for SLOW, as a
+    // slow body or a large answer would make it. The stopwatch starts after its work was given.
+    let mut reading = None;
+    crate::cmd::with_rule_work(&mut s, |_| {
+        reading = Some(mailcraft_time::Stopwatch::start());
+        std::thread::sleep(SLOW);
+        Ok(json!({}))
+    })
+    .unwrap();
+    assert_eq!(filed(&s, a), (2, 1));
+    // The period is as long as the stopwatch had run when it is set: by the next frame at least
+    // that much has gone by since the work was given, and some SLOW less since the turn ended.
+    s.rule_period = reading.unwrap().so_far();
+    s.rules_tick();
+    assert_eq!(filed(&s, a), (2, 1), "a frame read again with no period free since the turn that read ended");
+    apply_sync(&mut s, SyncResult { account: a, ..Default::default() }).unwrap();
+    assert_eq!(filed(&s, a), (2, 1), "an answer read again with no period free since the turn that read ended");
+    assert_eq!(remembered::worked() - before, 2);
+    // A period after it ended, the next frame reads the last one.
+    std::thread::sleep(s.rule_period);
+    s.rules_tick();
+    assert_eq!(filed(&s, a), (3, 0));
+    assert_eq!(remembered::worked() - before, 3, "each body worked out once");
+}
+
+/// A period whose first turn reads nothing (a frame with nothing waiting) begins again as the
+/// later turn that reads its first body ends, not as that first turn did (#2139).
+#[test]
+fn a_period_begins_again_as_the_later_turn_that_reads_its_first_body_ends() {
+    let (mut s, a) = imap();
+    (s.rule_work, s.rule_period) = (1, std::time::Duration::ZERO);
+    apply_sync(&mut s, arriving(a, "budget-h", 2..=2)).unwrap();
+    assert_eq!(filed(&s, a), (1, 0));
+    // A frame begins a period and finds nothing to read.
+    s.rules_tick();
+    let begun = mailcraft_time::Stopwatch::start();
+    s.rule_period = std::time::Duration::from_secs(3600);
+    // SLOW into it, an answer brings two: the first is read, whatever it costs; the other waits.
+    std::thread::sleep(SLOW);
+    apply_sync(&mut s, arriving(a, "budget-h", 3..=4)).unwrap();
+    assert_eq!(filed(&s, a), (2, 1));
+    // The period is as long as has gone by since the frame: some SLOW less since that turn ended.
+    s.rule_period = begun.so_far();
+    s.rules_tick();
+    assert_eq!(filed(&s, a), (2, 1), "a frame read again with no period free since the turn that read ended");
+    apply_sync(&mut s, SyncResult { account: a, ..Default::default() }).unwrap();
+    assert_eq!(filed(&s, a), (2, 1), "an answer read again with no period free since the turn that read ended");
+}
+
+/// Answers that read nothing don't put the next period off, however often they come: a period
+/// begins again only as the turn that read its first body ends (#2139).
+#[test]
+fn answers_that_read_nothing_dont_put_off_the_next_period() {
+    let (mut s, a) = imap();
+    (s.rule_work, s.rule_period) = (1, std::time::Duration::ZERO);
+    apply_sync(&mut s, arriving(a, "budget-g", 2..=3)).unwrap();
+    assert_eq!(filed(&s, a), (1, 1));
+    // Four answers a period, with nothing to read until it is over: the last comes a whole period
+    // after the read ended, and reads the one that waits.
+    s.rule_period = std::time::Duration::from_millis(100);
+    for _ in 0..4 {
+        std::thread::sleep(s.rule_period / 4);
+        apply_sync(&mut s, SyncResult { account: a, ..Default::default() }).unwrap();
+    }
+    assert_eq!(filed(&s, a), (2, 0));
+}
+
+/// Nor does a later turn that reads only within what is left of a period already under way: the
+/// period still counts from when the turn that read its first body ended (#2139).
+#[test]
+fn a_read_within_what_is_left_doesnt_put_off_the_next_period() {
+    let (mut s, a) = imap();
+    let each = cost("budget-i");
+    let most = html("budget-i", 2).len() as u64 * mailcraft_html::MAX_MEDIA_ENVS as u64;
+    // (The first body of each period, whatever it costs, and one more.)
+    (s.rule_work, s.rule_period) = (each + most, std::time::Duration::ZERO);
+    apply_sync(&mut s, arriving(a, "budget-i", 2..=2)).unwrap();
+    assert_eq!(filed(&s, a), (1, 0));
+    let begun = mailcraft_time::Stopwatch::start();
+    s.rule_period = std::time::Duration::from_secs(3600);
+    // SLOW into the period, an answer brings two: the first is read within what is left of it,
+    // the other waits.
+    std::thread::sleep(SLOW);
+    apply_sync(&mut s, arriving(a, "budget-i", 3..=4)).unwrap();
+    assert_eq!(filed(&s, a), (2, 1));
+    // The period is as long as has gone by since the first turn ended: the next frame reads.
+    s.rule_period = begun.so_far();
+    s.rules_tick();
+    assert_eq!(filed(&s, a), (3, 0), "the period began again at a read within what was left of it");
 }
 
 /// Rough timings (`cargo test -p mailcraft-engine --release rules_budget_cost -- --ignored --nocapture`):

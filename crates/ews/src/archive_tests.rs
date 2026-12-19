@@ -292,9 +292,11 @@ fn only_a_definite_no_says_there_is_no_archive() {
     // said, and two of them don't take an archive that is there off the pane.
     for code in [
         ResponseCode::AccessDenied,
-        ResponseCode::MailboxUnavailable,
+        ResponseCode::MailboxUnavailable { moving: false },
+        ResponseCode::MailboxUnavailable { moving: true },
         ResponseCode::ServerBusy,
-        ResponseCode::InternalServerError,
+        ResponseCode::InternalServerError { transient: false },
+        ResponseCode::InternalServerError { transient: true },
         ResponseCode::TimeoutExpired,
         ResponseCode::NonExistentMailbox,
         ResponseCode::ItemNotFound,

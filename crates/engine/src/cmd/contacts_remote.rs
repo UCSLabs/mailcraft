@@ -307,8 +307,9 @@ pub(crate) fn after_undo(mailbox: &mut Mailbox, now: &Mailbox, touched: &crate::
 /// The folder a new contact goes into when the command doesn't say (C8), without making
 /// anything: the folder the list shows alone, when a contact can go there; else with one account
 /// that keeps contacts, its main folder; with more, the account the list shows (On this computer
-/// when it shows that), else the folder last used, else that of the first account that has one
-/// to write to. `Err(account)` is that account's main folder, not made yet.
+/// when it shows that), else the folder last used, else that of the first account down the
+/// folder pane that has one to write to. `Err(account)` is that account's main folder, not made
+/// yet.
 pub fn default_contact_folder(s: &Session) -> Result<Id, Id> {
     let usable = |f: Id| f == 0 || home(&s.mailbox, f).is_some_and(|f| f.writable);
     if let Some(folder) = super::people::shown_folder(s).filter(|f| usable(*f)) {
@@ -903,8 +904,8 @@ pub fn apply_contact_outcomes(s: &mut Session, uploaded: &ContactsUploaded) -> R
                 if let Some(change) = at.and_then(|at| mailbox.contact_changes.get_mut(at)) {
                     hold(change);
                     // It may have reached the server, unless the server said it took nothing
-                    // (too many requests: the rest of the batch wasn't tried either).
-                    if kind == ContactChangeKind::Create && outcome.status != 429 {
+                    // (too many requests: the rest of the batch wasn't tried either; or a refusal).
+                    if kind == ContactChangeKind::Create && outcome.status != 429 && !outcome.taken_nothing {
                         (change.sent, change.tried, change.base) = (true, now, Some(Box::new(contact_from_remote(&outcome.op.values))));
                     }
                     applied.failed += 1;

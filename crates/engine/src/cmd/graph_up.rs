@@ -468,7 +468,11 @@ pub fn message_done(mb: &mut Mailbox, account: Id, done: &MessageChangeDone, ref
                 }
                 _ => true,
             });
-            if let (Some(why), MessageOutcome::Refused { .. }) = (why, &done.outcome) {
+            // (The draft of a message that went is not put back, nor said: the owner never
+            // asked for its delete.)
+            if let (Some(why), MessageOutcome::Refused { .. }) = (why, &done.outcome)
+                && !mb.sent_draft_left(account, "", id)
+            {
                 let subject = put_back(mb, account, id, kept, done.there.as_deref());
                 refusals.note(Kind::Delete, why, &subject, None);
             }
