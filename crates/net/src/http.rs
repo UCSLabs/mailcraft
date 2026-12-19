@@ -1038,6 +1038,9 @@ fn read_chunks<R: Read>(reader: &mut Reader<'_, R>, max: usize) -> Result<Vec<u8
     Err(too_long(max))
 }
 
+#[path = "http_listen.rs"]
+pub(crate) mod listen;
+
 #[cfg(test)]
 #[path = "http_content_type_tests.rs"]
 mod content_type_tests;

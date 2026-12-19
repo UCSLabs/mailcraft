@@ -1014,6 +1014,18 @@ fn options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
         #[cfg(any(target_os = "linux", target_os = "freebsd"))]
         ui.label(tl!("On Wayland, restart MailCraft after enabling this option. A reachable X11/XWayland server and a system tray are required."));
     }
+    // The number on the Dock icon (#2859): the unread mail in the Inboxes of the owner's accounts.
+    #[cfg(target_os = "macos")]
+    {
+        let mut on = app.ui.dock_badge;
+        let switch = ui.checkbox(&mut on, tl!("Show the unread count on the Dock icon")).on_hover_text(tl!(
+            "The number of unread messages in the Inboxes of your own accounts, on MailCraft's icon in the Dock. Shared mailboxes, mail on this computer, Junk and other folders aren't counted. macOS's notification settings for MailCraft can hide it too."
+        ));
+        app.hit.add("optionDockBadge", 0, switch.rect);
+        if switch.changed() {
+            let _ = app.run("ui.dockBadge", json!({"value": on}));
+        }
+    }
     // Mail, or what was open when MailCraft was closed (#1400).
     let pick = Choice {
         id: "opt_start_view",
@@ -1078,6 +1090,14 @@ fn options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
         .changed()
     {
         let _ = app.run("ui.lightMessages", json!({"value": light}));
+    }
+    let mut light = app.ui.light_compose;
+    if ui
+        .checkbox(&mut light, tl!("Write messages on a light background in the dark theme"))
+        .on_hover_text(tl!("The message you write, its signature and the original under a reply are shown on a white page, while the rest of the window stays dark. What is sent doesn't change."))
+        .changed()
+    {
+        let _ = app.run("ui.lightCompose", json!({"value": light}));
     }
     row(ui, tl!("Language"), |ui| {
         // Each language by its own name, so the owner finds theirs whatever the window speaks.
@@ -1320,7 +1340,7 @@ fn options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     section(ui, tl!("Calendar"), t);
     row(ui, tl!("Week starts on"), |ui| {
         egui::ComboBox::from_id_salt("opt_week").selected_text(tl!(prefs.week_start.name())).show_ui(ui, |ui| {
-            for d in [Weekday::Sun, Weekday::Mon, Weekday::Sat] {
+            for d in Weekday::ALL {
                 if ui.selectable_label(d == prefs.week_start, tl!(d.name())).clicked() {
                     set(app, json!({"weekStart": d.name()}));
                 }

@@ -33,6 +33,7 @@ pub mod columns;
 pub mod composing;
 mod conversations;
 pub mod counts;
+pub(crate) mod dav_cards;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod dav_raw;
 pub mod decrypt;
@@ -92,6 +93,9 @@ mod undo;
 pub mod unified;
 #[cfg(test)]
 mod unified_tests;
+mod unpushed_cache;
+#[cfg(test)]
+mod unpushed_cache_tests;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod words;
 
@@ -467,6 +471,8 @@ mod gmail_labels_tests;
 mod gmail_tests;
 #[cfg(test)]
 mod imap_status_tests;
+#[cfg(test)]
+mod import_fold_tests;
 #[cfg(test)]
 mod import_pst_calendar_tests;
 #[cfg(test)]

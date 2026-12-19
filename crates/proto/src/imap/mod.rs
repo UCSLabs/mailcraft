@@ -172,6 +172,9 @@ pub struct Namespaces {
     pub personal: Vec<Namespace>,
     pub other_users: Vec<Namespace>,
     pub shared: Vec<Namespace>,
+    /// Some of the answer was left out: past [`MAX_NAMESPACES`], a namespace that couldn't be
+    /// read, or a group written otherwise than `NIL` or a list (#2208).
+    pub incomplete: bool,
 }
 
 /// Most namespaces of each kind kept from one NAMESPACE answer.
@@ -409,17 +412,28 @@ fn mailbox_from(values: Vec<Value>) -> Option<Mailbox> {
 
 /// From `NAMESPACE personal other shared` (RFC 2342), each `NIL` or `((prefix delimiter
 /// [extensions]) ...)`: every namespace of each kind, up to [`MAX_NAMESPACES`]. A group the
-/// server writes otherwise is taken as empty.
+/// server writes otherwise is taken as empty. Anything left out makes it
+/// [`Namespaces::incomplete`].
 fn namespaces_from(values: Vec<Value>) -> Option<Namespaces> {
     let mut values = values.into_iter();
     if !values.next()?.atom()?.eq_ignore_ascii_case("NAMESPACE") {
         return None;
     }
+    let mut incomplete = false;
     let mut group = || match values.next() {
-        Some(Value::List(descs)) => descs.into_iter().take(MAX_NAMESPACES).filter_map(namespace_of).collect(),
-        _ => Vec::new(),
+        Some(Value::List(descs)) => {
+            let read: Vec<Namespace> = descs.iter().take(MAX_NAMESPACES).cloned().filter_map(namespace_of).collect();
+            incomplete |= read.len() < descs.len();
+            read
+        }
+        Some(Value::Atom(nil)) if nil.eq_ignore_ascii_case("NIL") => Vec::new(),
+        _ => {
+            incomplete = true;
+            Vec::new()
+        }
     };
-    Some(Namespaces { personal: group(), other_users: group(), shared: group() })
+    let (personal, other_users, shared) = (group(), group(), group());
+    Some(Namespaces { personal, other_users, shared, incomplete })
 }
 
 /// One `(prefix delimiter ...)` of a NAMESPACE answer.
@@ -989,11 +1003,27 @@ impl<S: Read + Write> Imap<S> {
     /// A mailbox the server names twice (Dovecot names another user's Inbox twice when it has
     /// mailboxes inside) is listed once, where it first came, with the flags of both
     /// ([`merge_flags`]): one named once as `\Noselect` and once as a mailbox can be opened.
+    ///
+    /// A server that offers `SPECIAL-USE` (as it said once signed in) is asked for its special-use
+    /// flags (`RETURN (SPECIAL-USE)`): RFC 6154 lets it leave them out of a plain LIST, and then
+    /// its Sent, Trash and Junk would be known by their names alone (#1700). One that refuses the
+    /// question is listed plainly, as before.
     pub fn list_counted(&mut self) -> Result<(Vec<Mailbox>, usize), ProtoError> {
+        if self.offers("SPECIAL-USE") {
+            match self.list_with(Command::new("LIST").arg("\"\"").arg("\"*\"").arg("RETURN (SPECIAL-USE)")) {
+                Err(ProtoError::Rejected(_)) => log::debug!("LIST RETURN (SPECIAL-USE) refused: listed plainly"),
+                listed => return listed,
+            }
+        }
+        self.list_with(Command::new("LIST").arg("\"\"").arg("\"*\""))
+    }
+
+    /// [`list_counted`](Self::list_counted) with the LIST command `command`.
+    fn list_with(&mut self, command: Command<'_>) -> Result<(Vec<Mailbox>, usize), ProtoError> {
         let mut out: Vec<Mailbox> = Vec::new();
         let mut seen: HashMap<String, usize> = HashMap::new();
         let (mut kept, mut dropped) = (0usize, 0usize);
-        self.run(Command::new("LIST").arg("\"\"").arg("\"*\""), &mut |values| {
+        self.run(command, &mut |values| {
             let full = out.len() >= MAX_MAILBOXES || kept >= MAX_LIST_BYTES;
             // Past either cap, nothing is kept.
             let Some(mailbox) = mailbox_from(values) else { return };

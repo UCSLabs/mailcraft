@@ -323,6 +323,8 @@ fn list_layout(app: &MailApp, ctx: &egui::Context) -> Arc<PeopleList> {
     let mut names: Vec<String> = Vec::new();
     let layout = match s.view.people_sort {
         PeopleSort::Name => Layout::new(ROW_H, contacts.map(|c| (c.id, group_of(c.favorite, &c.file_as())))),
+        // By first name, each under the first letter of its name as the row shows it (#1702).
+        PeopleSort::FirstName => Layout::new(ROW_H, contacts.map(|c| (c.id, group_of(c.favorite, &c.name())))),
         // As Outlook lists them: a contact under each of its categories, those with none first,
         // then the categories A to Z, the contacts by name under each (the order they come in).
         PeopleSort::Categories => {
@@ -404,7 +406,8 @@ fn label_text(label: &str) -> String {
     let label = label.trim();
     for known in ["Work", "Home", "Mobile", "Other", "Main", "Fax"] {
         if label.eq_ignore_ascii_case(known) {
-            return tl!(known).to_string();
+            // (Not the ribbon tab of the same English name.)
+            return if known == "Home" { tlc!("a contact's address or number", "Home") } else { tl!(known) }.to_string();
         }
     }
     let mut chars = label.chars().filter(|c| !c.is_control());
@@ -946,7 +949,7 @@ fn card_kept_in(app: &MailApp, ui: &mut Ui, c: &Contact) {
     } else {
         field(ui, "account", &line, "", false);
     }
-    if let Some(change) = app.session.mailbox.contact_changes.iter().find(|change| change.contact == c.id) {
+    if let Some(change) = app.session.mailbox.contact_changes.iter().find(|change| change.contact == c.id && change.wanted(&app.session.mailbox)) {
         field(ui, "sync", tl!("Not sent yet"), "", false)
             .on_hover_text(tl!("This change is on this computer and goes to the server at the next Send/Receive."));
         // What the server last said, when it said no for now (it is tried again): a line of its

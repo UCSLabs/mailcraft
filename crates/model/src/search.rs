@@ -903,6 +903,21 @@ impl Query {
         }
     }
 
+    /// The runs of words to tint in a part of a message (`field`, one of [`words`]'s bits) to show
+    /// why it matched (#2086): each words term that looks there, as it is folded, and not one
+    /// that says what a message must not have (`-word`). A whole address (`from:ada@example.org`)
+    /// isn't one: it is compared whole, not found in text.
+    pub fn found_words(&self, field: u8) -> Vec<&[String]> {
+        self.terms
+            .iter()
+            .filter(|t| !t.negate)
+            .filter_map(|t| match &t.kind {
+                Kind::Words { fields, words, .. } if fields & field != 0 && !words.is_empty() => Some(words.as_slice()),
+                _ => None,
+            })
+            .collect()
+    }
+
     /// Whether term `i` is a whole address (`from:ada@example.org`): its words only narrow the
     /// messages, and the address itself is looked at on each.
     pub fn is_address_term(&self, i: usize) -> bool {
@@ -1090,6 +1105,8 @@ impl Query {
                             let x = x.trim_matches(|c: char| c == '"' || c.is_whitespace());
                             !x.is_empty() && m.gmail_labels.iter().any(|l| contains_ci(crate::gmail::label_name(l), x))
                         }
+                        // (Neither with files nor without, when its server can't say, #1520.)
+                        Kind::HasAttachment if m.parts_sealed => return Some(false),
                         Kind::HasAttachment => m.has_attachments(),
                         Kind::Unread => !m.read,
                         Kind::Read => m.read,

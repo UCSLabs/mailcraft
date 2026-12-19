@@ -6,7 +6,7 @@
 use proptest::prelude::*;
 
 use crate::Attachment;
-use crate::shown::{MAX_SHOWN_IDS, ShownBudget, is_picture, is_picture_part, remembered, shown_ids, shown_in_place};
+use crate::shown::{MAX_SHOWN_IDS, MAX_TOKENS, ShownBudget, is_picture, is_picture_part, remembered, shown_ids, shown_in_place};
 
 const PNG: &[u8] = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR";
 
@@ -21,6 +21,9 @@ fn only_an_img_asks_for_a_part() {
         "<IMG\nalt='x' SRC = 'CID:<logo@a.example>' />",
         "<img src=cid:logo%40a.example>",
         "<p><img width=1 src=\"cid:LOGO@a.example\"></p>",
+        // Character references, as the pane reads them.
+        "<img src=\"cid:logo&#64;a.example\">",
+        "<img src=\"&#x63;id:&lt;logo&commat;a.example&gt;\">",
     ] {
         assert!(shown_ids(asks).shows("logo@a.example"), "{asks}");
     }
@@ -64,6 +67,38 @@ fn the_ids_kept_are_capped() {
     let many: String = (0..MAX_SHOWN_IDS * 2).map(|i| format!("<img src=\"cid:{i}\">")).collect();
     let ids = shown_ids(&many);
     assert!(ids.shows("0") && !ids.shows(&format!("{}", MAX_SHOWN_IDS * 2 - 1)));
+}
+
+/// Past the most tokens read, the ids are not all of them ([`crate::shown::ShownIds::is_whole`]),
+/// and a picture named there isn't taken to be shown.
+#[test]
+fn past_the_most_tokens_the_ids_are_not_whole() {
+    let within = format!("{}<img src=\"cid:logo@a.example\">", "<b>".repeat(MAX_TOKENS - 1));
+    let ids = shown_ids(&within);
+    assert!(ids.shows("logo@a.example") && ids.is_whole());
+    let past = format!("{}<img src=\"cid:logo@a.example\">", "<b>".repeat(MAX_TOKENS));
+    let ids = shown_ids(&past);
+    assert!(!ids.shows("logo@a.example") && !ids.is_whole());
+    // However long a body without an `<img>` is, it is read whole.
+    assert!(shown_ids(&"<b>".repeat(MAX_TOKENS + 1)).is_whole());
+}
+
+/// A body that names more parts than are kept may show any picture: none is left out of what its
+/// rules wait for.
+#[test]
+fn past_the_cap_any_picture_may_be_shown() {
+    let kept = Attachment { kept: Some(crate::ContentRef { sha256: [0; 32], len: 9 }), ..part("image/png", b"") };
+    let wants = |pictures: usize| {
+        let mut mb = crate::Mailbox::with_local_account("Ada Lovelace", "ada@example.org");
+        let words = crate::Condition::BodyContains(vec!["plan".into()]);
+        mb.rules.push(crate::Rule { id: 1, enabled: true, conditions: vec![words], ..Default::default() });
+        let html: String = (0..pictures).map(|i| format!("<img src=\"cid:{i}\">")).collect();
+        let waiting = crate::RulesWaiting { deferred: true, ..Default::default() };
+        let m = crate::Message { rules_waiting: Some(Box::new(waiting)), attachments: vec![kept.clone()], ..two_faced(&html, "") };
+        mb.rule_parts_shown(&m).wants(&kept)
+    };
+    assert!(!wants(2));
+    assert!(wants(MAX_SHOWN_IDS + 1));
 }
 
 proptest! {

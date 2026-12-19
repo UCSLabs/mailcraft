@@ -72,7 +72,7 @@ pub use free_busy::FreeBusyDriver;
 pub use graph_mail::{MailPlan, MailStart, Refusal as MailRefusal, plan_graph_mail};
 pub use jobs::{Busy, JobKind, Start};
 pub use offline::{DAY_MS, THIN_BATCH, Thinned, Thinning};
-pub use round::{Next, PUSH_LOOK_MS, PUSH_RETRY_MS, RUN_LOOK_MS, RoundDriver, Waiting, server_accounts, waiting_to_go};
+pub use round::{Next, PUSH_LOOK_MS, PUSH_RETRY_MS, RUN_LOOK_MS, RoundDriver, Waiting, server_accounts, waiting_to_go, waiting_to_go_looked};
 pub use rules::{RulesCame, RulesDriver, RulesFacts, RulesPlan};
 pub use sending::{GateStep, Pressed, SendingDriver};
 pub use tasks::{TasksCame, TasksDriver, TasksFacts};
