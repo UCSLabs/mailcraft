@@ -101,3 +101,53 @@ fn a_mime_content_of_the_largest_answer_is_read_and_one_past_it_is_cut() {
     // (The text of an answer is never longer than the answer: the two limits are one.)
     assert_eq!(xml::MAX_MIME_TEXT, http::MAX_RESPONSE_LIMIT);
 }
+
+/// The stand-in, its answers to a whole message's `GetItem` changed by `change` on the way.
+struct Changed<'a, F: Fn(String) -> String>(&'a StandIn, F);
+
+impl<F: Fn(String) -> String> HttpExchange for Changed<'_, F> {
+    fn exchange(&self, request: &HttpRequest) -> impl std::future::Future<Output = Result<HttpResponse, TransportError>> {
+        let answer = block_on(self.0.exchange(request)).unwrap().map(|response| {
+            let body = String::from_utf8(response.body().to_vec()).unwrap();
+            if body.contains("MimeContent") { HttpResponse::new(response.status(), (self.1)(body).into_bytes()) } else { response }
+        });
+        std::future::ready(answer)
+    }
+}
+
+const MIME_OPEN: &str = "<t:MimeContent CharacterSet=\"UTF-8\">";
+
+#[test]
+fn a_small_message_whose_answer_is_broken_is_refused_but_not_said_to_be_too_large() {
+    let standin = StandIn::new();
+    let id = deliver_of(&standin, "Kickoff", 1_000);
+    // A reference to who knows what in its base64: the reader can't take its text, which is no
+    // matter of its size.
+    let broken = Changed(&standin, |body: String| body.replacen(MIME_OPEN, &format!("{MIME_OPEN}&bogus;"), 1));
+    let got = block_on(fetch_messages(&client(), &broken, &fetch(std::slice::from_ref(&id)), &AtomicBool::new(false), &mut |_| true)).unwrap();
+    assert_eq!(got.failed, [id]);
+    assert!(got.too_large.is_empty() && got.fetched.is_empty(), "{:?}", got.too_large);
+    // The reader tells the two apart: a text cut for its length is too long, one with a reference
+    // in it is not, whatever its length after that.
+    let cut = |text: &str| {
+        let node = xml::parse(format!("<a><b>{text}</b></a>").as_bytes()).unwrap().children[0].clone();
+        (node.text_cut, node.text_too_long)
+    };
+    assert_eq!(cut("x&bogus;y"), (true, false));
+    assert_eq!(cut(&"x".repeat(xml::MAX_TEXT + 1)), (true, true));
+    assert_eq!(cut(&format!("&bogus;{}", "x".repeat(xml::MAX_TEXT + 1))), (true, false));
+    assert_eq!(cut("x"), (false, false));
+}
+
+#[test]
+fn a_message_padded_with_white_space_holds_no_more_than_it_decoded_to() {
+    let standin = StandIn::new();
+    let id = deliver_of(&standin, "Kickoff", 1_000);
+    // Base64 may have white space between its groups: 4 MiB of it decodes to nothing, and the
+    // room the decoder asked for by the text's length is not kept with the message.
+    let padded = Changed(&standin, |body: String| body.replacen(MIME_OPEN, &format!("{MIME_OPEN}{}", " ".repeat(4 << 20)), 1));
+    let got = block_on(fetch_messages(&client(), &padded, &fetch(std::slice::from_ref(&id)), &AtomicBool::new(false), &mut |_| true)).unwrap();
+    let mime = &got.fetched[0].mime;
+    assert_eq!(mime.len(), 1_000);
+    assert!(mime.capacity() < 2 * mime.len(), "{} kept for {} octets", mime.capacity(), mime.len());
+}

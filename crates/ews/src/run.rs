@@ -78,7 +78,9 @@ const MAX_FETCH: usize = 100;
 /// The most octets one fetch holds at once: it keeps every message it fetched until it returns, so
 /// it stops asking when the next one, at the most a whole message's answer may weigh
 /// ([`MAX_RESPONSE_LIMIT`]), could pass this (the same as a JMAP batch, and as the engine keeps
-/// of one). With the one answer being read, a fetch holds about 128 MiB at the very most.
+/// of one). What a message holds is counted by the room its buffer keeps, which the decoder
+/// trims to what it decoded to. With the one answer being read, a fetch holds about 128 MiB at
+/// the very most.
 const MAX_BATCH_OCTETS: usize = 64 << 20;
 /// After this many folders in a row that couldn't be read, the run ends.
 const MAX_IN_A_ROW: usize = 3;
@@ -1200,7 +1202,8 @@ pub(crate) async fn fetch_batch<E: HttpExchange>(
         let op = GetItemMime::new(id);
         match run.ask_whole(&op.element(), &|reply| op.answer(reply)).await {
             Ok(mime) => {
-                held = held.saturating_add(mime.len());
+                // (What it holds, not only what it says: the room a buffer keeps is held too.)
+                held = held.saturating_add(mime.capacity());
                 out.fetched.push(GraphFetched { id: id.clone(), mime });
             }
             Err(Asked::Code(ResponseCode::ItemNotFound)) => out.missing.push(id.clone()),

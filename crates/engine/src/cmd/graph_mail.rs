@@ -356,8 +356,15 @@ fn take_fetch(s: &mut Session, result: GraphFetchResult) -> CmdResult {
     // Refused although there: not asked for again in the background this session.
     s.graph_unfetchable.extend(result.failed.iter().take(1_000).map(|id| (account, id.clone())));
     // Refused for its size: the reading pane says so, rather than promising it with the next
-    // Send/Receive.
-    s.fetch_too_large.extend(result.too_large.iter().filter(|id| result.failed.contains(id)).take(1_000).map(|id| (account, id.clone())));
+    // Send/Receive. (Looked up in a set: the lists come from outside, of any length.)
+    let failed: std::collections::HashSet<&str> = result.failed.iter().map(String::as_str).collect();
+    s.fetch_too_large.extend(result.too_large.iter().filter(|id| failed.contains(id.as_str())).take(1_000).map(|id| (account, id.clone())));
+    // Downloaded after all (asked again, or a server that takes more now): too large no longer.
+    if !s.fetch_too_large.is_empty() {
+        for f in &result.fetched {
+            s.fetch_too_large.remove(&(account, f.id.clone()));
+        }
+    }
     if taken + incomplete > 0 {
         s.mailbox_changed();
     }
