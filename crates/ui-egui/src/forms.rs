@@ -519,16 +519,41 @@ pub(crate) mod kit {
             resp
         }
 
-        /// A date typed as `YYYY-MM-DD`, outlined in red while the text isn't a date. An empty
-        /// field is wrong only when `required`.
+        /// A date typed in the order the window writes numeric dates in (`30.12.2026`, `12/30/2026`,
+        /// #2517), or as `YYYY-MM-DD`, outlined in red while the text isn't a date. `text` is the
+        /// form's date at once: `YYYY-MM-DD` while what is typed is a day, what was typed otherwise.
+        /// What the field shows while it has the keyboard is what was typed (kept for the typing
+        /// only: another way of changing `text`, the day buttons or the calendar, shows its own day
+        /// in the regional order again). A recurrence follows a start only once the typing is over
+        /// ([`date_typing`]).
         pub fn date_text(&mut self, ui: &mut Ui, key: impl Hash + Debug, text: &mut String, required: bool) -> Response {
+            let id = field_id(key);
+            let memory = id.with("typed");
+            let typed = ui.data_mut(|d| d.get_temp::<(String, String)>(memory)).filter(|(_, made)| made == text).map(|(typed, _)| typed);
+            let mut shown = typed.unwrap_or_else(|| Date::parse_iso(text.trim()).map_or_else(|| text.clone(), crate::dates::numeric));
             let resp = ui.add(
-                egui::TextEdit::singleline(text)
-                    .id(field_id(key))
+                egui::TextEdit::singleline(&mut shown)
+                    .id(id)
                     .desired_width(100.0)
-                    .char_limit(10)
-                    .hint_text(egui::RichText::new(tl!("YYYY-MM-DD")).size(10.5)),
+                    .hint_text(egui::RichText::new(crate::dates::numeric_hint()).size(10.5)),
             );
+            let pass = ui.ctx().cumulative_pass_nr();
+            if resp.changed() {
+                *text = crate::dates::parse_numeric(&shown).map_or_else(|| shown.clone(), |d| d.iso());
+                ui.data_mut(|d| d.insert_temp(memory, (shown, text.clone())));
+                ui.data_mut(|d| d.insert_temp(typing_key(), (id, pass)));
+            } else if ui.data(|d| d.get_temp::<(egui::Id, u64)>(typing_key())).is_some_and(|(at, _)| at == id) {
+                // Still drawn while it is typed: the marker says so for as long as the field is there.
+                ui.data_mut(|d| d.insert_temp(typing_key(), (id, pass)));
+            }
+            // The typing ends when the field is left for good: not while its own menu has the
+            // keyboard (a screen reader moves there), as `text_menu::left` says (#2621 review).
+            if crate::text_menu::left(&resp) {
+                ui.data_mut(|d| d.remove_temp::<(String, String)>(memory));
+                if ui.data(|d| d.get_temp::<(egui::Id, u64)>(typing_key())).is_some_and(|(at, _)| at == id) {
+                    ui.data_mut(|d| d.remove::<(egui::Id, u64)>(typing_key()));
+                }
+            }
             let resp = crate::text_menu::field(resp);
             self.field(&resp);
             if !date_ok(text, required) {
@@ -627,6 +652,20 @@ pub(crate) mod kit {
         ui.painter().rect_stroke(resp.rect, 4.0, Stroke::new(1.0, t.red), StrokeKind::Inside);
     }
 
+    /// The date field whose typing is in progress, if any (see [`date_typing`]).
+    fn typing_key() -> egui::Id {
+        egui::Id::unique("date-field-typing")
+    }
+
+    /// Whether a date field has a typing of its own in progress: from its first change until it
+    /// is left for good ([`crate::text_menu::left`]). The recurrence of a start waits until then.
+    pub fn date_typing(ctx: &egui::Context) -> bool {
+        // (A field that closed while typed, as with Ctrl+Enter, stops being drawn: its marker goes
+        // stale after a few passes and no longer holds the recurrence back, #2621 review.)
+        let now = ctx.cumulative_pass_nr();
+        ctx.data(|d| d.get_temp::<(egui::Id, u64)>(typing_key())).is_some_and(|(_, at)| now.saturating_sub(at) <= 2)
+    }
+
     /// What a date field says after itself: the weekday, or how to write a date when the text
     /// isn't one.
     pub fn date_note(ui: &mut Ui, text: &str, required: bool) {
@@ -643,7 +682,7 @@ pub(crate) mod kit {
     pub fn date_hint(ui: &mut Ui, text: &str, required: bool) {
         if !date_ok(text, required) {
             let t = Tokens::get(ui.ctx());
-            ui.label(egui::RichText::new(tl!("Use YYYY-MM-DD")).color(t.red));
+            ui.label(egui::RichText::new(crate::i18n::fmt(tl!("Use {format}"), &[("format", &crate::dates::numeric_hint())])).color(t.red));
         }
     }
 
@@ -2514,11 +2553,27 @@ mod event {
                 self.end_date = end.date.iso();
                 self.end_time = end.time_short(twelve);
             }
-            // (One occurrence that moves to another day leaves the rule of its series alone.)
-            if self.apart == 0 {
-                self.repeat.follow(self.last_start, start.date);
+        }
+
+        /// The rule of the series follows the start once the start is settled (not while a date
+        /// is typed, #2517 review): it is the start's own day, and an occurrence that moves to
+        /// another day leaves the rule of its series alone.
+        fn settle_repeat(&mut self) {
+            if let Some(start) = self.start() {
+                self.repeat = self.settled_repeat();
+                self.last_start = Some(start.date);
             }
-            self.last_start = Some(start.date);
+        }
+
+        /// The rule as it stands with the start as it is now: what is saved, whatever is typed.
+        fn settled_repeat(&self) -> Repeat {
+            let mut rule = self.repeat.clone();
+            if let Some(start) = self.start()
+                && self.apart == 0
+            {
+                rule.follow(self.last_start, start.date);
+            }
+            rule
         }
 
         /// The end changed: an end after the start is the length to keep from now on.
@@ -2644,7 +2699,7 @@ mod event {
                 "start": start,
                 "end": end,
                 "allDay": self.all_day,
-                "recurrence": self.repeat.rule(self.series_start()).as_ref().map(rule_json),
+                "recurrence": self.settled_repeat().rule(self.series_start()).as_ref().map(rule_json),
                 "reminder": self.reminder,
                 "showAs": self.show_as.code(),
                 "categories": self.categories,
@@ -2823,6 +2878,9 @@ mod event {
             if self.guest || self.apart != 0 || matches!(self.scope, Some(Scope::One(_))) || self.recurrence.is_some() {
                 return;
             }
+            // The dialog shows the series the start as typed makes, which is what a save stores
+            // (#2621 review).
+            self.settle_repeat();
             let dialog = RecurrenceDialog::open(&self.repeat, self.series_start(), &self.start_time, &self.end_time, self.minutes, self.all_day);
             self.recurrence = Some(dialog);
         }
@@ -2848,6 +2906,7 @@ mod event {
             }
             self.start_date = first.iso();
             self.start_moved(twelve);
+            self.settle_repeat();
             self.repeat = dialog.as_repeat();
             self.repeat.nth = self.repeat.nth.map(|n| fit_nth(first, n));
         }
@@ -3228,6 +3287,9 @@ mod event {
                 }
                 if changed {
                     self.start_moved(twelve);
+                }
+                if !kit::date_typing(ui.ctx()) {
+                    self.settle_repeat();
                 }
                 date_note(ui, &self.start_date, true);
                 ui.add_space(8.0);
@@ -4855,7 +4917,7 @@ pub(crate) mod rules {
                         && (from.is_some() || to.is_some())
                         && from.zip(to).is_none_or(|(f, t)| f <= t);
                     if !days {
-                        return Some(tl!("Received between takes one day or two (YYYY-MM-DD), the earlier first."));
+                        return Some(tl!("Received between takes one day or two, the earlier first."));
                     }
                     true
                 }
@@ -5103,6 +5165,9 @@ pub(crate) mod rules {
                     pass.calendar(ui, (part, key, i), day, false);
                     ui.spacing_mut().item_spacing.x = gap;
                 }
+                // The order is named where a day is wrong, also when both fields have text.
+                let wrong = if !super::kit::date_ok(&c.from, false) { &c.from } else { &c.to };
+                super::kit::date_hint(ui, wrong, false);
             }
             When::Category => {
                 let current = if c.category.is_empty() { tl!("Choose a category").to_string() } else { shown(&c.category, 200) };

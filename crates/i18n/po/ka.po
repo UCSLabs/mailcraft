@@ -15636,8 +15636,8 @@ msgstr "მიღებულია შუალედში"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "Received between takes one day or two (YYYY-MM-DD), the earlier first."
-msgstr "„მიღებულია შუალედში“ იღებს ერთ ან ორ დღეს (YYYY-MM-DD), ჯერ ადრინდელს."
+msgid "Received between takes one day or two, the earlier first."
+msgstr "„მიღებულია შუალედში“ იღებს ერთ ან ორ დღეს, ჯერ ადრინდელს."
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
@@ -24680,12 +24680,6 @@ msgid "Use Voting Buttons"
 msgstr "კენჭისყრის ღილაკების გამოყენება"
 
 #. interface
-#: crates/ui-egui/src/forms.rs
-#, fuzzy
-msgid "Use YYYY-MM-DD"
-msgstr "გამოიყენეთ ფორმატი წწწწ-თთ-დდ"
-
-#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Use a Google app password, not your everyday Google account password."
@@ -24768,6 +24762,12 @@ msgstr "სანაცვლოდ თქვენი საკუთარი 
 #, fuzzy
 msgid "Use {address}"
 msgstr "გამოყენება: {address}"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Use {format}"
+msgstr "გამოიყენეთ {format}"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/dav_settings.rs
@@ -25480,12 +25480,6 @@ msgstr "დაწერეთ წერილი"
 #, fuzzy
 msgid "Write your signature"
 msgstr "დაწერეთ ხელმოწერა"
-
-#. interface
-#: crates/ui-egui/src/forms.rs
-#, fuzzy
-msgid "YYYY-MM-DD"
-msgstr "წწწწ-თთ-დდ"
 
 #. name
 #: crates/ui-egui/src/account_setup.rs
@@ -32954,6 +32948,18 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−სტრ."
+
+#, fuzzy
+#~ msgid "Received between takes one day or two (YYYY-MM-DD), the earlier first."
+#~ msgstr "„მიღებულია შუალედში“ იღებს ერთ ან ორ დღეს (YYYY-MM-DD), ჯერ ადრინდელს."
+
+#, fuzzy
+#~ msgid "Use YYYY-MM-DD"
+#~ msgstr "გამოიყენეთ ფორმატი წწწწ-თთ-დდ"
+
+#, fuzzy
+#~ msgid "YYYY-MM-DD"
+#~ msgstr "წწწწ-თთ-დდ"
 
 #, fuzzy
 #~ msgid "Saving sends nothing itself. MailCraft then reads the servers on its own. Giving an account other servers can't be undone, and nor can anything done before it."

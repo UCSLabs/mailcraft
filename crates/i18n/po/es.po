@@ -15620,8 +15620,8 @@ msgstr "Recibido entre"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "Received between takes one day or two (YYYY-MM-DD), the earlier first."
-msgstr "«Recibido entre» necesita uno o dos días (AAAA-MM-DD), el anterior primero."
+msgid "Received between takes one day or two, the earlier first."
+msgstr "«Recibido entre» necesita uno o dos días, el anterior primero."
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
@@ -24653,12 +24653,6 @@ msgid "Use Voting Buttons"
 msgstr "Usar botones de votación"
 
 #. interface
-#: crates/ui-egui/src/forms.rs
-#, fuzzy
-msgid "Use YYYY-MM-DD"
-msgstr "Use AAAA-MM-DD"
-
-#. interface
 #: crates/ui-egui/src/account_setup.rs
 msgid "Use a Google app password, not your everyday Google account password."
 msgstr "Usa una contraseña de aplicación de Google, no la contraseña habitual de tu cuenta."
@@ -24738,6 +24732,12 @@ msgstr "Usar su propio proveedor de identidad…"
 #, fuzzy
 msgid "Use {address}"
 msgstr "Usar {address}"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Use {format}"
+msgstr "Usa {format}"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/dav_settings.rs
@@ -25447,12 +25447,6 @@ msgstr "Escriba su mensaje"
 #, fuzzy
 msgid "Write your signature"
 msgstr "Escriba su firma"
-
-#. interface
-#: crates/ui-egui/src/forms.rs
-#, fuzzy
-msgid "YYYY-MM-DD"
-msgstr "AAAA-MM-DD"
 
 #. name
 #: crates/ui-egui/src/account_setup.rs
@@ -32914,6 +32908,18 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Líneas"
+
+#, fuzzy
+#~ msgid "Received between takes one day or two (YYYY-MM-DD), the earlier first."
+#~ msgstr "«Recibido entre» necesita uno o dos días (AAAA-MM-DD), el anterior primero."
+
+#, fuzzy
+#~ msgid "Use YYYY-MM-DD"
+#~ msgstr "Use AAAA-MM-DD"
+
+#, fuzzy
+#~ msgid "YYYY-MM-DD"
+#~ msgstr "AAAA-MM-DD"
 
 #, fuzzy
 #~ msgid "Saving sends nothing itself. MailCraft then reads the servers on its own. Giving an account other servers can't be undone, and nor can anything done before it."

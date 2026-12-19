@@ -480,6 +480,8 @@ fn moving_the_start_keeps_the_length() {
     assert_eq!(f.minutes, 30);
     f.start_date = "2026-11-02".into();
     f.start_moved(false);
+    // The series follows the start once the typing is over.
+    f.settle_repeat();
     assert_eq!((f.end_date.as_str(), f.end_time.as_str(), f.last_start), ("2026-11-02", "23:45", Some(day(2026, 11, 2))));
     // An end before the start, or text that isn't a time, changes nothing.
     f.end_time = "9".into();
@@ -906,4 +908,22 @@ fn one_occurrence_shows_on_its_own_day_and_is_saved_as_that_one() {
         let f = EventForm::edit(&s, &p).unwrap();
         assert_eq!((f.scope, f.apart, f.command().1), (None, 0, json!({"id": id})), "{p}");
     }
+}
+
+#[test]
+fn a_start_typed_on_the_way_does_not_move_a_monthly_rule_until_it_is_settled() {
+    // The 4th Wednesday of October 2026 (28 October). A day typed on the way (2 October, 2026) and
+    // the same day typed again must leave the rule on the 4th Wednesday (#2517, review).
+    let s = session();
+    let mut f = EventForm::new(&s, &json!({"start": "2026-10-28T10:00", "title": "Review"}), false);
+    f.repeat.set_freq(Some(Freq::Monthly), Some(day(2026, 10, 28)));
+    f.repeat.nth = Some(4);
+    f.start_date = "2026-10-02".into();
+    f.start_moved(false);
+    assert_eq!(f.repeat.nth, Some(4), "a day on the way moved the rule");
+    f.start_date = "2026-10-28".into();
+    f.start_moved(false);
+    f.settle_repeat();
+    assert_eq!(f.repeat.nth, Some(4));
+    assert_eq!(f.command().1["recurrence"]["nth"], json!(4));
 }

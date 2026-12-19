@@ -15661,8 +15661,8 @@ msgstr "Přijato mezi"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "Received between takes one day or two (YYYY-MM-DD), the earlier first."
-msgstr "Přijato mezi bere jeden nebo dva dny (RRRR-MM-DD), dřívější první."
+msgid "Received between takes one day or two, the earlier first."
+msgstr "Přijato mezi bere jeden nebo dva dny, dřívější první."
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
@@ -24737,12 +24737,6 @@ msgid "Use Voting Buttons"
 msgstr "Použít hlasovací tlačítka"
 
 #. interface
-#: crates/ui-egui/src/forms.rs
-#, fuzzy
-msgid "Use YYYY-MM-DD"
-msgstr "Použijte RRRR-MM-DD"
-
-#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Use a Google app password, not your everyday Google account password."
@@ -24825,6 +24819,12 @@ msgstr "Použít místo toho vlastního zprostředkovatele identity…"
 #, fuzzy
 msgid "Use {address}"
 msgstr "Použít {address}"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Use {format}"
+msgstr "Použijte {format}"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/dav_settings.rs
@@ -25537,12 +25537,6 @@ msgstr "Napište zprávu"
 #, fuzzy
 msgid "Write your signature"
 msgstr "Napište podpis"
-
-#. interface
-#: crates/ui-egui/src/forms.rs
-#, fuzzy
-msgid "YYYY-MM-DD"
-msgstr "RRRR-MM-DD"
 
 #. name
 #: crates/ui-egui/src/account_setup.rs
@@ -33163,6 +33157,18 @@ msgstr "−Binární"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Řádky"
+
+#, fuzzy
+#~ msgid "Received between takes one day or two (YYYY-MM-DD), the earlier first."
+#~ msgstr "Přijato mezi bere jeden nebo dva dny (RRRR-MM-DD), dřívější první."
+
+#, fuzzy
+#~ msgid "Use YYYY-MM-DD"
+#~ msgstr "Použijte RRRR-MM-DD"
+
+#, fuzzy
+#~ msgid "YYYY-MM-DD"
+#~ msgstr "RRRR-MM-DD"
 
 #, fuzzy
 #~ msgid "Saving sends nothing itself. MailCraft then reads the servers on its own. Giving an account other servers can't be undone, and nor can anything done before it."

@@ -15101,8 +15101,8 @@ msgstr "Reçu entre"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "Received between takes one day or two (YYYY-MM-DD), the earlier first."
-msgstr "« Reçu entre » demande un ou deux jours (AAAA-MM-JJ), le plus ancien d'abord."
+msgid "Received between takes one day or two, the earlier first."
+msgstr "« Reçu entre » demande un ou deux jours, le plus ancien d'abord."
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
@@ -24057,12 +24057,6 @@ msgid "Use Voting Buttons"
 msgstr "Utiliser les boutons de vote"
 
 #. interface
-#: crates/ui-egui/src/forms.rs
-#, fuzzy
-msgid "Use YYYY-MM-DD"
-msgstr "Utilisez AAAA-MM-JJ"
-
-#. interface
 #: crates/ui-egui/src/account_setup.rs
 msgid "Use a Google app password, not your everyday Google account password."
 msgstr "Utilisez un mot de passe d'application Google, pas le mot de passe habituel de votre compte."
@@ -24142,6 +24136,12 @@ msgstr "Utiliser plutôt votre propre fournisseur d'identité…"
 #, fuzzy
 msgid "Use {address}"
 msgstr "Utiliser {address}"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Use {format}"
+msgstr "Utilisez {format}"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/dav_settings.rs
@@ -24833,11 +24833,6 @@ msgstr "Rédigez votre message"
 #: crates/ui-egui/src/compose/editor.rs
 msgid "Write your signature"
 msgstr "Rédigez votre signature"
-
-#. interface
-#: crates/ui-egui/src/forms.rs
-msgid "YYYY-MM-DD"
-msgstr "AAAA-MM-JJ"
 
 #. name
 #: crates/ui-egui/src/account_setup.rs
@@ -32270,6 +32265,17 @@ msgstr "−Bin"
 #: crates/ui-egui/src/credits.rs
 msgid "−Lines"
 msgstr "−Lignes"
+
+#, fuzzy
+#~ msgid "Received between takes one day or two (YYYY-MM-DD), the earlier first."
+#~ msgstr "« Reçu entre » demande un ou deux jours (AAAA-MM-JJ), le plus ancien d'abord."
+
+#, fuzzy
+#~ msgid "Use YYYY-MM-DD"
+#~ msgstr "Utilisez AAAA-MM-JJ"
+
+#~ msgid "YYYY-MM-DD"
+#~ msgstr "AAAA-MM-JJ"
 
 #, fuzzy
 #~ msgid "Saving sends nothing itself. MailCraft then reads the servers on its own. Giving an account other servers can't be undone, and nor can anything done before it."
