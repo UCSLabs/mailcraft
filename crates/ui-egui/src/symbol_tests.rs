@@ -63,7 +63,8 @@ fn a_symbol_clicked_goes_in_and_the_dialog_stays_open() {
         d.code = "U+2028".into();
     }
     h.run_steps(2);
-    h.get_by_label("Insert").click();
+    // (The dialog's button: in the card look a tab named Insert is in the title bar too.)
+    h.get_by_role_and_label(egui::accesskit::Role::Button, "Insert").click();
     h.run_steps(3);
     assert_eq!(body(h.state()), "ab€");
     assert!(matches!(&h.state().dialog, Some(Dialog::Symbol(d)) if !d.error.is_empty()));
