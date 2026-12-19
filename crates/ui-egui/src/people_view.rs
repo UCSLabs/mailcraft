@@ -494,7 +494,12 @@ fn text_width(ui: &Ui, text: &str, font: FontId) -> f32 {
 /// Up and Down move the selection and Enter opens the contact, unless a text field, a menu or a
 /// dialog has the keyboard.
 fn keyboard(app: &mut MailApp, ui: &Ui, layout: &Layout<Group>) {
-    if app.dialog.is_some() || ui.ctx().egui_wants_keyboard_input() || egui::Popup::is_any_open(ui.ctx()) || !ui.input(|i| i.modifiers.is_none()) {
+    if crate::keys::active(ui.ctx()) != crate::module_window::layer()
+        || app.dialog.is_some()
+        || ui.ctx().egui_wants_keyboard_input()
+        || egui::Popup::is_any_open(ui.ctx())
+        || !ui.input(|i| i.modifiers.is_none())
+    {
         return;
     }
     let none = egui::Modifiers::NONE;

@@ -1103,11 +1103,24 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
     note_focus(app, ctx);
     // The message being written in the window that has the keyboard is the current one (#286).
     compose_window::follow_focus(app, ctx);
-    // A dialog acts on what its module's window shows: gone with it, it has nothing to act on.
-    if let Some(DialogOwner::Module(owner)) = dialog_owner(app)
-        && !app.windows.open.iter().any(|w| w.id == owner && matches!(&w.what, What::Module(m) if m.opening == app.session.openings()))
+    // A dialog that waits for a form to go has no window to come up in once its own has closed: the
+    // owner isn't asked to give up the form for it.
+    if let Some(DialogOwner::Module(owner)) = app.dialog_next.as_ref().and_then(|next| next.owner)
+        && !app.windows.open.iter().any(|w| w.id == owner)
     {
-        app.set_dialog(None);
+        app.dialog_next = None;
+    }
+    // A dialog acts on what its module's window shows: gone with it, it has nothing to act on.
+    if let Some(DialogOwner::Module(owner)) = dialog_owner(app) {
+        let window = app.windows.open.iter().find(|w| w.id == owner);
+        let stale = window.is_some_and(|w| !matches!(&w.what, What::Module(m) if m.opening == app.session.openings()));
+        if stale && matches!(&app.dialog, Some(crate::dialogs::Dialog::Form(form)) if form.changed()) {
+            // Another mailbox took the window, which nobody was asked about: what was typed stays,
+            // in the main window, as a form that was open there does.
+            app.windows.dialog_for = None;
+        } else if stale || window.is_none() {
+            app.set_dialog(None);
+        }
     }
     if app.windows.open.is_empty() {
         // Nothing is left to ask about: a main window that waited for the answers closes.

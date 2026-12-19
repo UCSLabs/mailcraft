@@ -3373,7 +3373,8 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
                 form.closed(app);
             }
             close |= !open || done;
-            if let Some(next) = &mut app.dialog_next {
+            // (Saved or closed in this frame, the form has nothing left to ask about.)
+            if let Some(next) = app.dialog_next.as_mut().filter(|_| !close) {
                 // The click that opened the other one was in another window.
                 if !std::mem::replace(&mut next.asked, true) {
                     ctx.send_viewport_cmd(egui::ViewportCommand::Focus);

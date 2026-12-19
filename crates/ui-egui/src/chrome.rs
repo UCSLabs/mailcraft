@@ -175,7 +175,9 @@ pub(crate) fn search_box(app: &mut MailApp, ui: &mut Ui, rect: Rect) {
         ui.input_mut(|i| crate::keys::drop_repeats(i, &[egui::Key::Enter, egui::Key::Tab]));
     }
     // What the word being typed may be (#308), for mail: the list's keys come before the box's.
-    let mut suggesting = crate::search_suggest::Suggesting::load(ui.ctx());
+    // (They are the main window's: People's own search in another window leaves them alone, #287.)
+    let main = crate::module_window::here() == 0;
+    let mut suggesting = if main { crate::search_suggest::Suggesting::load(ui.ctx()) } else { Default::default() };
     let over = suggesting.pointer_over(ui);
     // With a dialog open, the list is not drawn: it would be on top of the dialog.
     let open = mail_search && free && !panel && crate::search_suggest::Suggesting::is_open(ui.ctx());
@@ -233,7 +235,7 @@ pub(crate) fn search_box(app: &mut MailApp, ui: &mut Ui, rect: Rect) {
     if pressed {
         app.search_text.clear();
         // (The search of the mail is the main window's: one of People's own leaves it, #287.)
-        if crate::module_window::here() == 0 {
+        if main {
             let _ = app.execute("view.clearSearch", json!({}));
         }
         let _ = app.execute("people.search", json!({"query": ""}));
@@ -241,7 +243,9 @@ pub(crate) fn search_box(app: &mut MailApp, ui: &mut Ui, rect: Rect) {
     }
     // Not while Advanced Search is open under the box.
     let wanted = mail_search && free && !panel && (focused || over) && !suggesting.items.is_empty();
-    take = suggesting.show(ui, rect, wanted).or(take);
+    if main {
+        take = suggesting.show(ui, rect, wanted).or(take);
+    }
     let mut cursor = output.cursor_range.map(|r| r.primary.index.0);
     // Only what was offered for the search as it is now: not for one this frame's typing changed.
     let fresh = app.search_text == suggesting.for_text;
@@ -268,7 +272,9 @@ pub(crate) fn search_box(app: &mut MailApp, ui: &mut Ui, rect: Rect) {
         _ if !ui.memory(|m| m.has_focus(id)) => suggesting = crate::search_suggest::Suggesting::default(),
         _ => suggesting.clear(),
     }
-    suggesting.store(ui.ctx());
+    if main {
+        suggesting.store(ui.ctx());
+    }
     if in_mail {
         crate::advanced_search::show(app, ui.ctx(), rect, advanced);
     }

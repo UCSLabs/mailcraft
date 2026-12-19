@@ -3056,19 +3056,28 @@ pub(crate) fn show_module(app: &mut MailApp, ui: &mut Ui, window: u64, module: M
     if let Some((chosen, _)) = strip(app, ui, tabs, tab, egui::Id::unique(("tabs", window))) {
         *tab = chosen;
     }
+    let described = module_tab(app, module, tab);
+    band(app, ui, &described, egui::Id::unique(("ribbon", window)), 0);
+}
+
+/// What the tab `tab` of a window with `module` has ([`show_module`]).
+pub(crate) fn module_tab(app: &MailApp, module: Module, tab: &str) -> Tab {
     let mut described = describe_tab(app, tab);
-    if *tab == "View" {
+    if tab == "View" {
         described.groups.retain(|group| !matches!(group.title, "Current View" | "Messages" | "Search"));
         for group in &mut described.groups {
             group.items.retain(|item| match item.key {
                 "readingPane" => item.menu.is_none(),
                 "view.folderPane" => module == Module::Calendar,
-                "navigationBar" | "gmailCategories" | "zoom" | "view.reset" => false,
+                // (The calendar has no order of its own: these would be the message list's.)
+                "arrangeBy" => module == Module::People,
+                "navigationBar" | "gmailCategories" | "zoom" | "view.reset" | "view.reverseSort" => false,
                 _ => true,
             });
         }
+        described.groups.retain(|group| !group.items.is_empty());
     }
-    band(app, ui, &described, egui::Id::unique(("ribbon", window)), 0);
+    described
 }
 
 /// The row of tabs, `current` the one in view, with Search commands at its right end; `id` names

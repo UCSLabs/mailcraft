@@ -527,3 +527,99 @@ fn who_opened_it_is_kept() {
     h.state_mut().driven = false;
     assert_eq!((h.state().windows.is_agents(owners), h.state().windows.is_agents(agents)), (false, true));
 }
+
+/// A contact's form with changes, open in the window numbered `w`.
+fn typed_form(h: &mut Harness, w: u64) {
+    let dialog = crate::dialogs::open_dialog(h.state_mut(), "contact", &json!({})).expect("the form");
+    h.state_mut().set_dialog(Some(dialog));
+    h.state_mut().windows.claim_dialog(DialogOwner::Module(w));
+    h.run_steps(4);
+    type_text(h, "Nadia");
+    assert!(has_typed(h));
+}
+
+fn has_typed(h: &Harness) -> bool {
+    matches!(&h.state().dialog, Some(Dialog::Form(form)) if form.unsaved().is_some_and(|u| u["title"] == "Nadia"))
+}
+
+/// Another mailbox closes the window, and what was typed in its form stays, in the main window.
+#[test]
+fn another_mailbox_leaves_a_form_with_changes() {
+    let mut h = window();
+    run(&mut h, "ui.dismissReminder", json!({"all": true}));
+    let w = open(&mut h, "people");
+    typed_form(&mut h, w);
+    h.state_mut().session.replace_mailbox(mailcraft_engine::sample::mailbox(NOW, 0), None);
+    h.run_steps(3);
+    assert!(h.state().windows.is_empty());
+    assert!(has_typed(&h), "the form stays");
+    assert_eq!(crate::windows::dialog_owner(h.state()), None, "in the main window");
+}
+
+/// A dialog that waits for a form to go doesn't wait on once its window has closed: the owner
+/// isn't asked to give the form up for nothing.
+#[test]
+fn a_dialog_that_waits_goes_with_its_window() {
+    let mut h = window();
+    run(&mut h, "ui.dismissReminder", json!({"all": true}));
+    let w = open(&mut h, "calendar");
+    run(&mut h, "ui.dialog", json!({"name": "contact"}));
+    type_text(&mut h, "Nadia");
+    run_in(&mut h, w, "view.goToDate");
+    assert!(rect(&h, 0, "unsavedDiscard", 0).is_some(), "the question");
+    run(&mut h, "ui.closeWindow", json!({"window": w}));
+    assert!(h.state().dialog_next.is_none() && rect(&h, 0, "unsavedDiscard", 0).is_none());
+    assert!(has_typed(&h));
+}
+
+/// The arrow keys are the active window's: People in a window behind it leaves them.
+#[test]
+fn the_arrows_move_in_the_active_window_alone() {
+    let mut h = window();
+    run(&mut h, "ui.dismissReminder", json!({"all": true}));
+    run(&mut h, "view.calendar", json!({}));
+    let w = open(&mut h, "people");
+    let chosen = |h: &mut Harness| h.state_mut().windows.module(w).expect("the window").sel.contact;
+    let id = *h.state().session.mailbox.contacts.keys().find(|id| rect(&h, w, "contact", **id).is_some()).expect("contacts are listed");
+    let at = rect(&h, w, "contact", id).unwrap().center();
+    click(&mut h, at);
+    let first = chosen(&mut h);
+    assert!(first.is_some());
+    h.key_press(Key::ArrowDown);
+    h.run_steps(3);
+    let next = chosen(&mut h);
+    assert_ne!(next, first, "its own while it is active");
+    // Somewhere of the main window that isn't under it.
+    click(&mut h, egui::pos2(1590.0, 990.0));
+    assert_eq!(crate::keys::active(&h.ctx), crate::keys::main_layer());
+    h.key_press(Key::ArrowDown);
+    h.run_steps(3);
+    assert_eq!(chosen(&mut h), next);
+}
+
+/// People's search in a window of its own leaves what the main window's offers for the mail.
+#[test]
+fn its_search_leaves_the_mails_suggestions() {
+    let mut h = window();
+    run(&mut h, "ui.dismissReminder", json!({"all": true}));
+    open(&mut h, "people");
+    let at = rect(&h, 0, "searchBox", 0).expect("the search box").left_center() + egui::vec2(60.0, 0.0);
+    click(&mut h, at);
+    type_text(&mut h, "fro");
+    h.run_steps(3);
+    assert!(crate::search_suggest::Suggesting::is_open(&h.ctx), "from: is offered");
+}
+
+/// Its View tab has nothing that turns over or sorts the main window's messages.
+#[test]
+fn its_ribbon_leaves_the_message_lists_order() {
+    for (module, arranges) in [(Module::People, true), (Module::Calendar, false)] {
+        let mut h = window();
+        h.state_mut().session.view.module = module;
+        let tab = crate::ribbon::module_tab(h.state(), module, "View");
+        let keys: Vec<&str> = tab.groups.iter().flat_map(|g| g.items.iter().map(|i| i.key)).collect();
+        assert!(!keys.contains(&"view.reverseSort"), "{keys:?}");
+        assert_eq!(keys.contains(&"arrangeBy"), arranges, "{keys:?}");
+        assert!(tab.groups.iter().all(|g| !g.items.is_empty()));
+    }
+}
