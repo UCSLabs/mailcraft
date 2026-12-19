@@ -50,8 +50,12 @@ struct Known {
     /// Counts the changes to what is known (or to the owner's accounts): what was worked out
     /// against it is worked out again.
     generation: u64,
-    /// The owner's accounts as they were last read (address, name, shared).
+    /// The owner's addresses as they were last read: every address of every account
+    /// ([`mailcraft_model::Account::own_addresses`]), with the account's name and whether it is a
+    /// shared mailbox.
     accounts: Vec<(String, String, bool)>,
+    /// The domains the owner added to their organisation, as they were last read.
+    organisation_domains: Vec<String>,
 }
 
 impl Known {
@@ -69,10 +73,17 @@ impl Known {
         let fresh = self.at.is_none_or(|(openings, restored, _)| (openings, restored) != (at.0, at.1));
         self.at = Some(at);
         let mailbox = &session.mailbox;
-        let accounts: Vec<(String, String, bool)> =
-            mailbox.accounts.iter().map(|a| (a.email.trim().to_lowercase(), a.display_name.clone(), a.is_shared())).collect();
+        let accounts: Vec<(String, String, bool)> = mailbox
+            .accounts
+            .iter()
+            .flat_map(|a| a.own_addresses().map(move |address| (address.trim().to_lowercase(), a.display_name.clone(), a.is_shared())))
+            .collect();
         if accounts != self.accounts {
             self.accounts = accounts;
+            self.changed();
+        }
+        if mailbox.organisation_domains != self.organisation_domains {
+            self.organisation_domains = mailbox.organisation_domains.clone();
             self.changed();
         }
         let same = self.contacts.len() == mailbox.contacts.len()
@@ -218,8 +229,9 @@ impl SenderChecks {
             return facts.clone();
         }
         let known = &self.known;
-        let mut b =
-            FactsBuilder::default().accounts_by(known.accounts.iter().map(|(address, name, shared)| (address.as_str(), name.as_str(), *shared)));
+        let mut b = FactsBuilder::default()
+            .accounts_by(known.accounts.iter().map(|(address, name, shared)| (address.as_str(), name.as_str(), *shared)))
+            .organisation_domains(known.organisation_domains.iter().map(String::as_str));
         for (address, name) in &known.contact_names {
             b.known(address, name);
         }

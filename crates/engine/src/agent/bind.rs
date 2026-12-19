@@ -181,7 +181,9 @@ pub fn object(id: &str) -> Option<Object> {
         // The custom dictionary (File › Options › Spelling).
         | "ui.dictionary.add"
         | "ui.dictionary.remove"
-        | "ui.dictionary.list" => Options,
+        | "ui.dictionary.list"
+        // The domains counted as the organisation's (File > Options > Mail).
+        | "mail.setOrganisationDomains" => Options,
         _ => return None,
     })
 }

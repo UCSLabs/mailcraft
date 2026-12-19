@@ -143,6 +143,11 @@ msgid "\"{title}\" is cancelled, so it can't be added to the selection."
 msgstr "„{title}“ je zrušena, takže ji nelze přidat do výběru."
 
 #. what a command says
+#: crates/engine/src/cmd/organisation.rs
+msgid "\"{typed}\" isn't a domain"
+msgstr ""
+
+#. what a command says
 #: crates/engine/src/cmd/signing.rs
 #, fuzzy
 msgid "'{subject}' couldn't be Digitally signed, so it wasn't sent: {why}. It is held in the Outbox."
@@ -1159,7 +1164,7 @@ msgid "Actual Size"
 msgstr "Skutečná velikost"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/forms/junk.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/forms/junk.rs crates/ui-egui/src/organisation.rs
 #, fuzzy
 msgid "Add"
 msgstr "Přidat"
@@ -1431,6 +1436,11 @@ msgid "Added by a newer version of MailCraft: send and receive with it there"
 msgstr "Přidáno novější verzí MailCraftu: odesílejte a přijímejte v ní"
 
 #. interface
+#: crates/ui-egui/src/organisation.rs
+msgid "Added by you"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/address_book.rs
 #, fuzzy
 msgid "Added to Contacts"
@@ -1479,6 +1489,11 @@ msgstr "Adresa:"
 #, fuzzy
 msgid "Addresses"
 msgstr "Adresy"
+
+#. command label
+#: crates/engine/src/cmd/organisation.rs
+msgid "Addresses From the Server"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -2500,6 +2515,11 @@ msgstr "Požádat o oznámení, až zpráva dorazí do schránky příjemce. Ú�
 #, fuzzy
 msgid "Ask to keep tasks, rules and settings in step with Outlook"
 msgstr "Zeptat se, zda udržovat úkoly, pravidla a nastavení v souladu s Outlookem"
+
+#. interface
+#: crates/ui-egui/src/organisation.rs
+msgid "Ask your Exchange server again which addresses your mailbox takes mail at"
+msgstr ""
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt
@@ -5036,6 +5056,11 @@ msgid "Couldn't update: {why}. What it held stays."
 msgstr "Nepodařilo se aktualizovat: {why}. Původní obsah zůstává."
 
 #. interface
+#: crates/ui-egui/src/organisation.rs
+msgid "Count mail from this domain as from inside your organisation"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Country"
@@ -5789,6 +5814,11 @@ msgstr "Nedoručovat před:"
 #, fuzzy
 msgid "Doesn't repeat"
 msgstr "Neopakuje se"
+
+#. interface
+#: crates/ui-egui/src/organisation.rs
+msgid "Domain, such as example.org"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/agent_gate.rs
@@ -6952,7 +6982,7 @@ msgid "Fewer than two of these contacts are still here, so there is nothing to m
 msgstr "Zůstaly méně než dva z těchto kontaktů, takže není co sloučit."
 
 #. command label, interface, name, ribbon location
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/device_limits.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/help.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/tasks_remote.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/signatures.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/device_limits.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/help.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/organisation.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/tasks_remote.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "File"
 msgstr "Soubor"
@@ -14486,7 +14516,7 @@ msgid "Optional"
 msgstr "Nepovinné"
 
 #. command label, interface, name, ribbon location
-#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs
+#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/organisation.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs
 #, fuzzy
 msgid "Options"
 msgstr "Možnosti"
@@ -15540,11 +15570,21 @@ msgstr "Přečtené / nepřečtené"
 msgid "Read Invitation"
 msgstr "Přečíst pozvánku"
 
+#. command label
+#: crates/ui-egui/src/lib.rs
+msgid "Read Your Organisation from the Server"
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Read again for each new message. If unavailable, the usual signature is used."
 msgstr "Čte se znovu pro každou novou zprávu. Pokud není dostupný, použije se obvyklý podpis."
+
+#. interface
+#: crates/ui-egui/src/organisation.rs
+msgid "Read from server"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/advanced_search.rs
@@ -15591,6 +15631,11 @@ msgstr "Podokno čtení"
 #, fuzzy
 msgid "Reading accounts from GNOME…"
 msgstr "Čtení účtů z GNOME…"
+
+#. interface
+#: crates/ui-egui/src/organisation.rs
+msgid "Reading from the server"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/chrome.rs
@@ -16163,6 +16208,11 @@ msgstr "Odebrat tuto výjimku"
 #, fuzzy
 msgid "Remove your {format} key for {who} from this computer? It is deleted from the system's credential store, and MailCraft can't sign with it any more. Keep a copy of the file if you may need it again."
 msgstr "Odebrat z tohoto počítače váš klíč {format} pro {who}? Odstraní se z úložiště přihlašovacích údajů systému a MailCraft jím už nebude moci podepisovat. Pokud ho můžete znovu potřebovat, ponechte si kopii souboru."
+
+#. interface
+#: crates/ui-egui/src/organisation.rs
+msgid "Remove {domain}"
+msgstr ""
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt
@@ -18117,6 +18167,11 @@ msgstr "Nastavení serveru"
 #, fuzzy
 msgid "Server: {address}"
 msgstr "Server: {address}"
+
+#. command label
+#: crates/engine/src/cmd/organisation.rs
+msgid "Set Organisation Domains"
+msgstr ""
 
 #. command label
 #: crates/engine/src/cmd/senders.rs
@@ -25742,6 +25797,16 @@ msgstr "Tuto schůzku jste předběžně přijali."
 msgid "You're working offline. Turn off Work Offline (Send / Receive) to connect."
 msgstr "Pracujete offline. Chcete-li se připojit, vypněte Pracovat offline (Odeslat / přijmout)."
 
+#. command label
+#: crates/engine/src/cmd/organisation.rs
+msgid "Your Organisation"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/organisation.rs
+msgid "Your addresses here: {addresses}"
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
 #, fuzzy
@@ -25885,6 +25950,11 @@ msgstr "Vaše poštovní schránka byla opravena"
 #, fuzzy
 msgid "Your name"
 msgstr "Vaše jméno"
+
+#. interface
+#: crates/ui-egui/src/organisation.rs
+msgid "Your organisation"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
@@ -26660,6 +26730,11 @@ msgstr "poskytovatel identity, který se při návratu sám jmenuje, potřebuje 
 #, fuzzy
 msgid "an online archive stays under its mailbox: move that account"
 msgstr "online archiv zůstává pod svou poštovní schránkou: přesuňte tento účet"
+
+#. what a command says
+#: crates/engine/src/cmd/organisation.rs
+msgid "an organisation has {max} domains added at most"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -27631,7 +27706,7 @@ msgid "no account with id {account}"
 msgstr "žádný účet s id {account}"
 
 #. what a command says
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_remote.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/ews_directory.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/imap_fetch.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/remote.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/search_server.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/zimbra_mail.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_remote.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/ews_directory.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/imap_fetch.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/organisation.rs crates/engine/src/cmd/remote.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/search_server.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/zimbra_mail.rs
 #, fuzzy
 msgid "no account with id {id}"
 msgstr "žádný účet s id {id}"
@@ -30922,6 +30997,11 @@ msgstr "{days} (celý den)"
 #, fuzzy
 msgid "{day} at {time}"
 msgstr "{day} v {time}"
+
+#. what a command says
+#: crates/engine/src/cmd/organisation.rs
+msgid "{domain} is a public mail provider's or a suffix anybody may have a name under: everybody there would be inside"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs

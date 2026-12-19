@@ -225,6 +225,7 @@ const ROWS: &[(&str, &str, Setup)] = &[
     ("file.saveAs", "{}", Setup::None),
     // Options, rules, junk, signatures.
     ("mail.dismissWarnings", r#"{"ids": [$message]}"#, Setup::None),
+    ("mail.setOrganisationDomains", r#"{"domains": ["corvid.example"]}"#, Setup::None),
     ("file.options", "{}", Setup::None),
     ("sync.offline", "{}", Setup::None),
     ("sync.waitBeforeSending", r#"{"seconds": 10}"#, Setup::None),

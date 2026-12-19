@@ -5214,7 +5214,9 @@ impl Session {
         use crate::agent::Class;
         let step = if redo { self.redo.last() } else { self.history.last() }?;
         let (to, now) = (&step.mailbox, &self.mailbox);
-        if to.accounts != now.accounts {
+        // (What an account's server said its mailbox takes mail at is no part of it: the undo
+        // leaves it, #3005 review.)
+        if crate::undo::accounts_change(to, now) {
             return Some(Class::Accounts);
         }
         if self.undo_sends_items(redo) {
@@ -5261,6 +5263,7 @@ impl Session {
             || to.signatures != now.signatures
             || to.junk != now.junk
             || to.junk_accounts != now.junk_accounts
+            || to.organisation_domains != now.organisation_domains
             || step.touched.changed_keys()
     }
 
