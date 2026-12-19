@@ -379,6 +379,24 @@ fn this_computer_stays_chosen_beside_a_jmap_account_with_an_address_book() {
     assert_eq!(shown_account(&s), AccountChoice::Here);
 }
 
+/// On this computer stays chosen beside an account whose contacts come from a contacts server
+/// (CardDAV, #209) once that server has listed an address book: its contacts are read from its
+/// server too.
+#[test]
+fn this_computer_stays_chosen_beside_an_account_on_a_contacts_server() {
+    let mut s = Session::at(crate::sample::mailbox(NOW, 0), NOW, 0);
+    s.dav_enabled = true;
+    let bo = imap(&mut s);
+    run(&mut s, "account.davSet", json!({"id": bo, "contactHomes": ["https://dav.example.org/card/bo/"]}));
+    run(&mut s, "view.peopleAccount", json!({"value": "here"}));
+    assert_eq!(shown_account(&s), AccountChoice::All, "no address book listed yet");
+    let id = s.mailbox.alloc_id();
+    let book = "https://dav.example.org/card/bo/people/";
+    s.mailbox.contact_folders.push(ContactFolder { id, account: bo, name: "People".into(), remote: book.into(), ..Default::default() });
+    run(&mut s, "view.peopleAccount", json!({"value": "here"}));
+    assert_eq!(shown_account(&s), AccountChoice::Here);
+}
+
 /// Whether On this computer can stay chosen is asked of every contact the list counts, so it
 /// takes one pass over the accounts, however many a mailbox file holds (up to 1,000; the window
 /// adds 50): here the one that keeps contacts comes last.
