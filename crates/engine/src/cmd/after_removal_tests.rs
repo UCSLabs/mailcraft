@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! Which message is selected after the selected one leaves the list (#1604): the one below, as
 //! before, or, when the owner chose it in File › Options › Mail, the one above, or the way the
-//! keyboard was going through the list, as Apple Mail does.
+//! keyboard was going through the list.
 
 use mailcraft_model::{FolderKind, Id};
 use mailcraft_time::{Date, DateTime};
@@ -166,7 +166,7 @@ fn a_shift_range_after_it_runs_from_the_row_selected_not_the_first_copy() {
     assert!(!s.sel.messages.contains(&c));
 }
 
-// The way I was going (as Apple Mail does): above after Up, below after Down, below after a click.
+// The way I was going: above after Up, below after Down, below after a click.
 
 /// The sample's Inbox with "the way I was going" chosen.
 fn heading() -> (Session, Vec<Id>) {

@@ -230,8 +230,8 @@ pub enum AfterRemoval {
     Below,
     /// The nearest row above it.
     Above,
-    /// The way the keyboard last went through the list, as Apple Mail does: above after Up, below
-    /// after Down, and below when the keyboard has not moved since the list was clicked or changed
+    /// The way the keyboard last went through the list: above after Up, below after Down, and
+    /// below when the keyboard has not moved since the list was clicked or changed
     /// ([`Selection::heading`]). The default: it is "below" until the owner goes up the list.
     #[default]
     Heading,
