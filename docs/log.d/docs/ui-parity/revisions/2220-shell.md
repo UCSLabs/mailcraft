@@ -1,0 +1,1 @@
+| 2026-12-08 | minor | #2220 part 1: the light and dark themes' title bar, ribbon, module bar (at the side or the foot) and folder pane as MailCraft's card look has them; Themes says what the two share and that Classic Light keeps its look |
