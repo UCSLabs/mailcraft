@@ -191,14 +191,108 @@ fn a_draft_saved_here_with_a_plain_signature_opens_again_unmarked_and_sends_noth
 }
 
 #[test]
-fn a_message_sent_again_is_made_again_and_sends_nothing_while_its_signature_is_unmarked() {
+fn a_message_sent_again_is_made_again_and_sends_nothing() {
     let mut s = session();
     let id = in_folder(&s, FolderKind::Sent, "Lisbon conference travel");
     run(&mut s, "mail.resend", json!({"id": id}));
     let c = s.compose.as_ref().unwrap();
     assert!(c.reopened, "made again, though it is a new message");
     assert!(c.body.text().signature().is_none());
-    assert_eq!(to_check(&s), Err(Withheld::SignatureUnmarked));
+    assert_eq!(to_check(&s), Err(Withheld::OriginalNotApart), "what it was sent as isn't known");
+}
+
+/// A new message written here, saved as a draft, closed and opened again.
+fn reopened_new_draft(s: &mut Session) {
+    run(s, "mail.new", json!({"to": "maya@lumen.example", "subject": "Lisbon"}));
+    write(s, "Lisbon conference plans.");
+    run(s, "compose.saveDraft", json!({}));
+    let draft = s.compose.as_ref().unwrap().draft.unwrap();
+    run(s, "compose.close", json!({}));
+    run(s, "mail.editDraft", json!({"id": draft}));
+    assert!(s.compose.as_ref().unwrap().reopened || s.compose.as_ref().unwrap().mode == crate::ComposeMode::Draft);
+}
+
+/// Put the caret at the end of the body and insert the account's signature there.
+fn sign_at_the_end(s: &mut Session) {
+    let end = s.compose.as_ref().unwrap().body.text().len();
+    run(s, "compose.select", json!({"from": end}));
+    run(s, "compose.signature", json!({}));
+    assert!(s.compose.as_ref().unwrap().body.text().paragraphs().iter().any(|p| p.signature), "a signature is marked in the text now");
+}
+
+/// Save the message being written as a draft, close it and open the draft again.
+fn save_close_reopen(s: &mut Session) {
+    run(s, "compose.saveDraft", json!({}));
+    let draft = s.compose.as_ref().unwrap().draft.unwrap();
+    run(s, "compose.close", json!({}));
+    run(s, "mail.editDraft", json!({"id": draft}));
+}
+
+/// Delete the opening line of the original quoted in a plain-text reply.
+fn delete_opening_line(s: &mut Session) {
+    let (from, to) = place(s, "-----Original Message-----");
+    run(s, "compose.replaceText", json!({"from": from, "to": to, "expected": "-----Original Message-----", "text": ""}));
+}
+
+#[test]
+fn a_plain_reply_reopened_without_its_opening_line_sends_nothing_once_signed() {
+    let mut s = session();
+    let id = in_folder(&s, FolderKind::Inbox, "RE: Release checklist");
+    run(&mut s, "mail.reply", json!({"id": id}));
+    let c = s.compose.as_mut().unwrap();
+    let paragraphs: Vec<_> = c.body.text().paragraphs().iter().filter(|p| !p.signature).cloned().collect();
+    c.body = mailcraft_model::RichBody::new(mailcraft_model::RichText::from_paragraphs(paragraphs));
+    delete_opening_line(&mut s);
+    save_close_reopen(&mut s);
+    let c = s.compose.as_ref().unwrap();
+    assert!(!c.original_in_text, "nothing in the saved draft says the original was there");
+    assert!(c.body.plain().contains("Tomás"), "but it is");
+    sign_at_the_end(&mut s);
+    assert_eq!(to_check(&s), Err(Withheld::OriginalNotApart));
+}
+
+#[test]
+fn a_reply_sent_without_its_opening_line_sends_nothing_when_sent_again_and_signed() {
+    let mut s = session();
+    let id = in_folder(&s, FolderKind::Sent, "RE: Release checklist");
+    // Sent once its opening line was deleted.
+    let m = std::sync::Arc::make_mut(s.mailbox.messages.get_mut(&id).unwrap());
+    m.body.text = m.body.text.replace("-----Original Message-----", "");
+    m.body.html = None;
+    run(&mut s, "mail.resend", json!({"id": id}));
+    let c = s.compose.as_ref().unwrap();
+    assert!(!c.original_in_text && c.body.plain().contains("Tomás"));
+    sign_at_the_end(&mut s);
+    assert_eq!(to_check(&s), Err(Withheld::OriginalNotApart));
+}
+
+#[test]
+fn an_html_reply_with_its_original_edited_in_sends_nothing_once_reopened_and_signed() {
+    let mut s = session();
+    let id = html_message(&mut s);
+    run(&mut s, "mail.reply", json!({"id": id}));
+    write(&mut s, "Thanks.");
+    run(&mut s, "compose.editQuote", json!({}));
+    save_close_reopen(&mut s);
+    let c = s.compose.as_ref().unwrap();
+    assert!(c.quote.is_none() && !c.quote_away.in_text, "reopened, nothing says the original is in the text");
+    assert!(c.body.plain().contains("secret plans"), "but it is");
+    sign_at_the_end(&mut s);
+    assert_eq!(to_check(&s), Err(Withheld::OriginalNotApart));
+}
+
+#[test]
+fn an_html_reply_reopened_with_its_original_kept_apart_is_still_checked() {
+    let mut s = session();
+    let id = html_message(&mut s);
+    run(&mut s, "mail.reply", json!({"id": id}));
+    write(&mut s, "Thanks.");
+    save_close_reopen(&mut s);
+    assert!(s.compose.as_ref().unwrap().quote.is_some(), "the original is below the text, apart");
+    assert_eq!(to_check(&s), Err(Withheld::SignatureUnmarked), "where the owner's words end isn't marked yet");
+    sign_at_the_end(&mut s);
+    let sent = checked(&s);
+    assert!(sent.text.starts_with("Thanks.") && !sent.text.contains("secret"), "{:?}", sent.text);
 }
 
 #[test]
@@ -220,8 +314,7 @@ fn the_reopened_flag_is_kept_with_the_message_being_written() {
 #[test]
 fn lines_quoted_with_a_mark_in_a_reopened_message_send_nothing() {
     let mut s = session();
-    let id = in_folder(&s, FolderKind::Sent, "Lisbon conference travel");
-    run(&mut s, "mail.resend", json!({"id": id}));
+    reopened_new_draft(&mut s);
     // Marked as a signature, so only the quote can stop it.
     let c = s.compose.as_mut().unwrap();
     let mut paragraphs = c.body.text().paragraphs().to_vec();
@@ -280,8 +373,7 @@ fn no_message_nothing_to_check() {
 #[test]
 fn a_reopened_message_with_its_signature_marked_sends_the_words_above_it() {
     let mut s = session();
-    let id = in_folder(&s, FolderKind::Sent, "Lisbon conference travel");
-    run(&mut s, "mail.resend", json!({"id": id}));
+    reopened_new_draft(&mut s);
     let c = s.compose.as_mut().unwrap();
     let mut paragraphs = c.body.text().paragraphs().to_vec();
     paragraphs.push(mailcraft_model::rich::Paragraph {

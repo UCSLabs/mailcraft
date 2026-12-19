@@ -66,7 +66,10 @@ fn a_check_goes_to_this_computer_with_the_text_and_its_language_and_nothing_else
     assert!(request.starts_with("POST /v2/check HTTP/1.1\r\n"), "{request}");
     assert!(request.contains(&format!("Host: 127.0.0.1:{port}\r\n")), "{request}");
     assert!(request.contains("Content-Type: application/x-www-form-urlencoded\r\n"));
-    assert!(request.ends_with("text=It%27s%20a%20cat%20%26%20a%20dog.&language=en-GB") || request.contains("text=It%27s+a+cat"), "{request}");
+    // The body is the text and the language, read back exactly, and nothing else.
+    let (_, body) = request.split_once("\r\n\r\n").unwrap();
+    let sent = crate::http::pairs(body);
+    assert_eq!(sent, vec![("text".to_string(), "It's a cat & a dog.".to_string()), ("language".to_string(), "en-GB".to_string())], "{request}");
     let lower = request.to_ascii_lowercase();
     for header in ["authorization:", "cookie:", "referer:", "proxy-", "x-api-key"] {
         assert!(!lower.contains(header), "{header} sent: {request}");
@@ -233,8 +236,10 @@ proptest! {
 
 #[test]
 fn the_answer_has_one_deadline_however_it_drips_in() {
-    // The head comes inside the time allowed and the body after it, while each read on its own
-    // would still be within the time allowed: not taken.
+    // The head comes inside the time allowed and the body after it, while each wait on its own
+    // would still be within the time allowed: not taken. (Wide margins, so a busy machine only
+    // makes the answer later, which is still too slow; a check that waited per read would take
+    // it, once the body came, at least 1.5 s in.)
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();
     let server = thread::spawn(move || {
@@ -242,14 +247,14 @@ fn the_answer_has_one_deadline_however_it_drips_in() {
         let mut chunk = [0u8; 4096];
         let _ = stream.read(&mut chunk);
         let body = r#"{"matches":[]}"#;
-        thread::sleep(Duration::from_millis(300));
+        thread::sleep(Duration::from_millis(600));
         let _ = stream.write_all(format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len()).as_bytes());
-        thread::sleep(Duration::from_millis(400));
+        thread::sleep(Duration::from_millis(900));
         let _ = stream.write_all(body.as_bytes());
         thread::sleep(Duration::from_millis(200));
     });
     let started = std::time::Instant::now();
-    assert_eq!(check_within(port, &job("Hello"), Duration::from_millis(500)), Err(Failure::TooSlow));
-    assert!(started.elapsed() < Duration::from_millis(680), "{:?}", started.elapsed());
+    assert_eq!(check_within(port, &job("Hello"), Duration::from_millis(1000)), Err(Failure::TooSlow));
+    assert!(started.elapsed() < Duration::from_millis(1500), "waited for the body: {:?}", started.elapsed());
     let _ = server.join();
 }

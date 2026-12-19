@@ -6,8 +6,9 @@
 //! (`mailcraft_net::languagetool`); the engine does no I/O and builds for the browser.
 //!
 //! Where the owner's words end can't always be known for sure: an original quoted in the text (a
-//! reply or forward in plain text, or Edit Original), or a message made again from one saved
-//! before whose signature was not marked (a draft opened, Resend). Then nothing at all is asked
+//! reply or forward in plain text, or Edit Original), a reply, forward or Resend made again from
+//! one saved before without its original kept apart, or a message made again whose signature was
+//! not marked (a draft opened, Resend). Then nothing at all is asked
 //! about ([`Withheld`]), and the window says checking is paused. The text is the owner's: it is
 //! never logged here.
 
@@ -40,6 +41,11 @@ pub enum Withheld {
     /// Made again from a saved message whose signature isn't marked: where the owner's words end
     /// isn't known.
     SignatureUnmarked,
+    /// Made again from a saved reply or forward (a draft opened, Resend) that has no original kept
+    /// apart below the text: its original may be in the text with nothing left to mark it (its
+    /// opening line deleted before it was saved, or Edit Original), and a signature put in
+    /// afterwards would be taken for the end of the owner's words.
+    OriginalNotApart,
 }
 
 /// What of the message being written may be asked about: `Ok(None)` when there is nothing to ask
@@ -67,6 +73,13 @@ pub fn to_check_in(s: &Session, c: &Compose) -> Result<Option<ToCheck>, Withheld
     // is deleted.)
     if c.original_in_text || ((answers || reopened) && crate::cmd::compose::plain_quote_start(&c.body.plain()).is_some()) {
         return Err(Withheld::OriginalInText);
+    }
+    // Fails closed: whether the original was ever in the text isn't kept with a draft or a sent
+    // message, so a reply, forward or Resend made again without one kept apart is never asked
+    // about, whatever signature it has now.
+    let resend = c.reopened && c.mode == ComposeMode::New;
+    if (resend || (reopened && answers)) && c.quote.is_none() {
+        return Err(Withheld::OriginalNotApart);
     }
     let paragraphs = text.paragraphs();
     let own = match paragraphs.iter().position(|p| p.signature) {
