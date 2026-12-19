@@ -2806,10 +2806,10 @@ impl MailApp {
         self
     }
 
-    /// The address of the account `choice` names, kept beside its id in `ui.json`.
+    /// The address (or stable DAV server key) of the account `choice` names, kept beside its id in `ui.json`.
     fn choice_address(&self, choice: mailcraft_model::AccountChoice) -> String {
         match choice {
-            mailcraft_model::AccountChoice::Account(id) => self.session.mailbox.account(id).map(|a| a.email.trim().to_string()).unwrap_or_default(),
+            mailcraft_model::AccountChoice::Account(id) => self.session.mailbox.account(id).map(account_choice_key).unwrap_or_default(),
             _ => String::new(),
         }
     }
@@ -3359,7 +3359,10 @@ impl MailApp {
             None
         };
         // (Restoring the default OAuth settings may change the client a sign-in is for, #1844 review.)
-        let edited = if matches!(id, "account.edit" | "account.oauthRestoreDefaults" | "account.davSet" | "account.davOff" | "account.graphSwitch") {
+        let edited = if matches!(
+            id,
+            "account.edit" | "account.oauthRestoreDefaults" | "account.davSet" | "account.davAdd" | "account.davOff" | "account.graphSwitch"
+        ) {
             // (`account.graphSwitch` names its account `account`.)
             let key = if id == "account.graphSwitch" { "account" } else { "id" };
             params.get(key).and_then(Value::as_u64).and_then(|a| self.session.mailbox.account(a)).cloned()
@@ -7572,14 +7575,38 @@ impl MailApp {
     }
 }
 
+/// A stable identifier for `account` in `ui.json`: its email address when present, or for a
+/// standalone `AccountKind::Dav` account (which has an empty `email`) a `dav:`-prefixed server
+/// identity so preferences survive restarts without matching another mailbox's account.
+fn account_choice_key(account: &mailcraft_model::Account) -> String {
+    let email = account.email.trim();
+    if !email.is_empty() {
+        return email.to_string();
+    }
+    if account.kind == mailcraft_model::AccountKind::Dav {
+        if let Some(dav) = &account.dav {
+            let mut key = format!("dav:{}", dav.identity(&account.email));
+            for home in &dav.contact_homes {
+                key.push('\n');
+                key.push_str(home.trim());
+            }
+            return key.trim().to_string();
+        }
+        return format!("dav:{}", account.id);
+    }
+    String::new()
+}
+
 /// A list's saved choice of account, when `address` says it is the same account in `mailbox`;
 /// else All accounts (a file from before the address was kept says nothing, so All too).
 fn restored_choice(mailbox: &mailcraft_model::Mailbox, choice: mailcraft_model::AccountChoice, address: &str) -> mailcraft_model::AccountChoice {
     let address = address.trim();
+    let same = |a: &mailcraft_model::Account| {
+        let key = account_choice_key(a);
+        !key.is_empty() && if a.email.trim().is_empty() { key == address } else { key.eq_ignore_ascii_case(address) }
+    };
     match choice {
-        mailcraft_model::AccountChoice::Account(id)
-            if address.is_empty() || !mailbox.account(id).is_some_and(|a| a.email.trim().eq_ignore_ascii_case(address)) =>
-        {
+        mailcraft_model::AccountChoice::Account(id) if address.is_empty() || !mailbox.account(id).is_some_and(same) => {
             mailcraft_model::AccountChoice::All
         }
         choice => choice,

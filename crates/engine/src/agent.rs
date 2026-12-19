@@ -394,6 +394,7 @@ const SAFE: &[&str] = &[
     "calendar.addCalendar",
     "calendar.showCalendar",
     "calendar.setCurrent",
+    "calendar.setDefault",
     "calendar.invitation",
     "calendar.removeCancelled",
     "calendar.showInvitation",
@@ -436,6 +437,7 @@ const SAFE: &[&str] = &[
     // opened for the owner to send.
     "people.meeting",
     "people.forward",
+    "contacts.setDefault",
     "tasks.statusReport",
     "tasks.new",
     "tasks.edit",
@@ -586,6 +588,7 @@ const ACCOUNTS: &[&str] = &[
     // Calendar and contacts servers (#209): choosing where an account's calendars and contacts
     // are, and so where its password may be sent, is the owner's. (The question about a host
     // outside the owner's domain and trusting a certificate join them when their commands exist.)
+    "account.davAdd",
     "account.davSet",
     "account.davOff",
     "account.graphSwitch",

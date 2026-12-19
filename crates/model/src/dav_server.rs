@@ -436,16 +436,17 @@ pub fn origin_of(address: &str) -> Option<String> {
 
 impl crate::Account {
     /// Whether an account of this kind may have calendar and contacts servers of its own: one that
-    /// has mail servers or a server of its own (IMAP, JMAP, Exchange server), not a Microsoft account
-    /// (Microsoft Graph keeps its calendars) nor one that only lives here, nor a shared mailbox
-    /// (which follows its owner's), nor an online archive (which has no server or sign-in of its
-    /// own, and no line in Confirm servers, #2412). Settings that a file gives any other account
-    /// are never used: nothing is read from them and no password goes there, so that every host a
-    /// secret may go to is one Confirm servers shows (#2280). The one place this is decided.
+    /// has mail servers or a server of its own (IMAP, JMAP, Exchange server), or a standalone DAV
+    /// account, not a Microsoft account (Microsoft Graph keeps its calendars) nor one that only
+    /// lives here, nor a shared mailbox (which follows its owner's), nor an online archive (which
+    /// has no server or sign-in of its own, and no line in Confirm servers, #2412). Settings that a
+    /// file gives any other account are never used: nothing is read from them and no password goes
+    /// there, so that every host a secret may go to is one Confirm servers shows (#2280). The one
+    /// place this is decided.
     pub fn may_have_dav(&self) -> bool {
         !self.is_shared()
             && !self.is_archive()
-            && matches!(self.kind, crate::AccountKind::Imap | crate::AccountKind::Jmap | crate::AccountKind::Exchange)
+            && matches!(self.kind, crate::AccountKind::Imap | crate::AccountKind::Jmap | crate::AccountKind::Exchange | crate::AccountKind::Dav)
     }
 
     /// Whether the account's contacts are kept on a contacts server (CardDAV) its settings name.
@@ -468,16 +469,18 @@ impl crate::Account {
     /// Whether a contacts server named in the account's settings is read: no other server keeps
     /// its contacts (an Exchange server, a JMAP server, Microsoft for one that signs in there).
     pub fn may_have_contacts_in_dav(&self) -> bool {
-        self.may_have_dav() && self.kind == crate::AccountKind::Imap && !self.keeps_contacts()
+        self.may_have_dav() && matches!(self.kind, crate::AccountKind::Imap | crate::AccountKind::Dav) && !self.keeps_contacts()
     }
 
     /// Whether the account's mail secret never goes to a calendar or contacts server, whatever a
-    /// setting, a file or the window says: an Exchange server (EWS) account's password (often the
-    /// owner's password for a whole organisation), and a secret that is a token rather than a
-    /// password: a JMAP account's bearer token, an OAuth sign-in's, one GNOME Online Accounts
-    /// holds (#2408). The one place this is decided.
+    /// setting, a file or the window says: a standalone DAV account (which has no mail secret), an
+    /// Exchange server (EWS) account's password (often the owner's password for a whole
+    /// organisation), and a secret that is a token rather than a password: a JMAP account's bearer
+    /// token, an OAuth sign-in's, one GNOME Online Accounts holds (#2408). The one place this is
+    /// decided.
     pub fn mail_secret_never_to_dav(&self) -> bool {
-        self.kind == crate::AccountKind::Exchange
+        self.kind == crate::AccountKind::Dav
+            || self.kind == crate::AccountKind::Exchange
             || (self.kind == crate::AccountKind::Jmap && self.jmap.as_ref().is_some_and(|j| j.bearer))
             || self.oauth.is_some()
             || self.goa.is_some()

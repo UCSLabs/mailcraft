@@ -37,7 +37,7 @@ fn the_commands_are_there_and_switched_off_until_the_host_says() {
     let mut s = Session::empty();
     assert!(!s.dav_enabled, "off until a host switches it on");
     let id = s.run("account.add", &json!({"email": "ada@example.org", "incoming": {"host": "imap.example.org"}})).unwrap()["id"].as_u64().unwrap();
-    for command in ["account.davSet", "sync.davRequest", "sync.applyDav", "sync.davChanges", "sync.applyDavUploaded"] {
+    for command in ["account.davAdd", "account.davSet", "sync.davRequest", "sync.applyDav", "sync.davChanges", "sync.applyDavUploaded"] {
         assert!(s.registry.get(command).is_some(), "{command}");
         assert!(!s.enabled(command), "{command}");
         let said = s.run(command, &json!({"id": id, "calendarHomes": ["https://dav.example.org/"]}));
@@ -48,6 +48,7 @@ fn the_commands_are_there_and_switched_off_until_the_host_says() {
     assert!(s.enabled("account.davOff"));
     assert_eq!(s.run("account.davOff", &json!({"id": id})).unwrap()["off"], false);
     s.dav_enabled = true;
+    assert!(s.enabled("account.davAdd"));
     assert!(s.enabled("account.davSet"));
 }
 
@@ -179,7 +180,7 @@ fn the_host_side_refuses_what_is_not_built_and_asks_what_is() {
 #[test]
 fn an_agent_may_not_choose_where_a_password_goes() {
     let (s, id) = session();
-    for command in ["account.davSet", "account.davOff"] {
+    for command in ["account.davAdd", "account.davSet", "account.davOff"] {
         assert_eq!(classify(&s, command, &json!({"id": id})), Access::Owner(Class::Accounts), "{command}");
     }
     for command in SYNC {
@@ -245,4 +246,62 @@ fn an_oauth_accounts_servers_always_have_their_own_password() {
     s.mailbox.account_mut(id).unwrap().oauth = Some(mailcraft_model::OAuth::default());
     s.run("account.davSet", &json!({"id": id, "calendarHomes": ["https://dav.example.org/cal/ada/"], "separatePassword": false})).unwrap();
     assert!(s.mailbox.account(id).unwrap().dav.as_ref().unwrap().separate_password);
+}
+
+#[test]
+fn standalone_dav_account_is_added_without_mail_folders_and_removed_on_dav_off() {
+    let (mut s, _) = session();
+    let count_before = s.mailbox.accounts.len();
+
+    // Missing both calendarHomes and contactHomes is refused.
+    for bad in [
+        json!({}),
+        json!({"calendarHomes": [], "contactHomes": []}),
+        json!({"calendarHomes": ["http://dav.example.org/"]}),
+        json!({"name": 42, "calendarHomes": ["https://dav.example.org/cal/"]}),
+    ] {
+        assert!(s.run("account.davAdd", &bad).is_err(), "{bad}");
+    }
+    assert_eq!(s.mailbox.accounts.len(), count_before);
+
+    // Explicit name + calendarHomes + contactHomes.
+    let said = s
+        .run(
+            "account.davAdd",
+            &json!({
+                "name": "Nextcloud",
+                "calendarHomes": ["https://dav.example.org/cal/ada/"],
+                "contactHomes": ["https://cards.example.org/ada/"],
+                "username": "ada"
+            }),
+        )
+        .unwrap();
+    let id = said["id"].as_u64().unwrap();
+    assert_eq!(said["origins"], 2);
+    let account = s.mailbox.account(id).unwrap();
+    assert_eq!(account.kind, AccountKind::Dav);
+    assert_eq!(account.name, "Nextcloud");
+    assert!(account.email.is_empty());
+    assert!(account.dav.as_ref().unwrap().separate_password);
+    assert!(s.mailbox.folders.iter().all(|f| f.account != id));
+
+    // Name fallback: username, then host from origin_of without https://.
+    let by_user =
+        s.run("account.davAdd", &json!({"calendarHomes": ["https://dav.example.org/cal/"], "username": "bob"})).unwrap()["id"].as_u64().unwrap();
+    assert_eq!(s.mailbox.account(by_user).unwrap().name, "bob");
+    let by_host = s.run("account.davAdd", &json!({"contactHomes": ["https://cards.example.org:8443/bob/"]})).unwrap()["id"].as_u64().unwrap();
+    assert_eq!(s.mailbox.account(by_host).unwrap().name, "cards.example.org:8443");
+
+    // Add a contact folder to verify account.davOff cleans it up along with the account.
+    let cf_id = s.mailbox.alloc_id();
+    s.mailbox.contact_folders.push(mailcraft_model::contact_sync::ContactFolder {
+        id: cf_id,
+        account: id,
+        name: "Personal".into(),
+        ..Default::default()
+    });
+    let off = s.run("account.davOff", &json!({"id": id})).unwrap();
+    assert_eq!(off["off"], true);
+    assert!(s.mailbox.account(id).is_none());
+    assert!(s.mailbox.contact_folders.iter().all(|f| f.account != id));
 }
