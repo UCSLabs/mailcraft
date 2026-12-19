@@ -18607,6 +18607,12 @@ msgstr "הצגת ההודעות בשיחה זו"
 msgid "Show the picture at its own size"
 msgstr "הצגת התמונה בגודלה המקורי"
 
+#. command label, interface
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Show the unread count on the Dock icon"
+msgstr "הצגת מספר ההודעות שלא נקראו על הסמל ב-Dock"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt
 #, fuzzy
@@ -21420,6 +21426,12 @@ msgid "The message you were writing was saved to Drafts; a link opened a new one
 msgstr "ההודעה שנכתבה נשמרה בטיוטות; קישור פתח הודעה חדשה"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "The message you write, its signature and the original under a reply are shown on a white page, while the rest of the window stays dark. What is sent doesn't change."
+msgstr "ההודעה שאתם כותבים, החתימה שלה וההודעה המקורית מתחת לתשובה מוצגות על דף לבן, בעוד ששאר החלון נשאר כהה. מה שנשלח אינו משתנה."
+
+#. interface
 #: crates/ui-egui/src/printing.rs
 #, fuzzy
 msgid "The messages couldn't be laid out for printing."
@@ -21490,6 +21502,12 @@ msgstr "השם שבו שרת הדואר היוצא מזהה את החשבון"
 #, fuzzy
 msgid "The notes are too long to edit here."
 msgstr "ההערות ארוכות מדי לעריכה כאן."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "The number of unread messages in the Inboxes of your own accounts, on MailCraft's icon in the Dock. Shared mailboxes, mail on this computer, Junk and other folders aren't counted. macOS's notification settings for MailCraft can hide it too."
+msgstr "מספר ההודעות שלא נקראו בתיבות הדואר הנכנס של החשבונות שלך, על הסמל של MailCraft ב-Dock. תיבות דואר משותפות, דואר במחשב זה, דואר זבל ותיקיות אחרות אינם נספרים. גם הגדרות ההתראות של macOS עבור MailCraft עשויות להסתיר אותו."
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
@@ -25480,8 +25498,20 @@ msgstr "כתיבת הערה עם התשובה…"
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
+msgid "Write messages on a light background in the dark theme"
+msgstr "כתיבת הודעות על רקע בהיר בערכת הנושא הכהה"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Write new mail from this account when no other account is in view"
 msgstr "כתוב הודעות חדשות מחשבון זה כאשר אין חשבון אחר בתצוגה"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Write on a Light Background"
+msgstr "כתיבה על רקע בהיר"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -31004,6 +31034,12 @@ msgstr "{hour}:{minute} {ampm}"
 #, fuzzy
 msgid "{h} h {m} min"
 msgstr "{h} שע׳ {m} דק׳"
+
+#. interface
+#: crates/ui-egui/src/compose/editor.rs
+#, fuzzy
+msgid "{key}+click to open the link"
+msgstr "{key}+לחיצה לפתיחת הקישור"
 
 #. what a command says
 #: crates/i18n/src/lib.rs

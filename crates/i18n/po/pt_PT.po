@@ -18606,6 +18606,12 @@ msgstr "Mostrar as mensagens desta conversa"
 msgid "Show the picture at its own size"
 msgstr "Mostrar a imagem no tamanho original"
 
+#. command label, interface
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Show the unread count on the Dock icon"
+msgstr "Mostrar o número de mensagens não lidas no ícone da Dock"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt
 #, fuzzy
@@ -21419,6 +21425,12 @@ msgid "The message you were writing was saved to Drafts; a link opened a new one
 msgstr "A mensagem que escrevia foi guardada em Rascunhos; um link abriu uma nova"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "The message you write, its signature and the original under a reply are shown on a white page, while the rest of the window stays dark. What is sent doesn't change."
+msgstr "A mensagem que escreve, a sua assinatura e o original por baixo de uma resposta são mostrados numa página branca, enquanto o resto da janela se mantém escuro. O que é enviado não muda."
+
+#. interface
 #: crates/ui-egui/src/printing.rs
 #, fuzzy
 msgid "The messages couldn't be laid out for printing."
@@ -21489,6 +21501,12 @@ msgstr "O nome pelo qual o servidor de saída o conhece"
 #, fuzzy
 msgid "The notes are too long to edit here."
 msgstr "As notas são longas demais para editar aqui."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "The number of unread messages in the Inboxes of your own accounts, on MailCraft's icon in the Dock. Shared mailboxes, mail on this computer, Junk and other folders aren't counted. macOS's notification settings for MailCraft can hide it too."
+msgstr "O número de mensagens não lidas nas Caixas de Entrada das suas contas, no ícone do MailCraft na Dock. Caixas de correio partilhadas, e-mail neste computador, Lixo eletrônico e outras pastas não são contados. As definições de notificações do macOS para o MailCraft também o podem ocultar."
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
@@ -25476,8 +25494,20 @@ msgstr "Escrever uma Nota com a Resposta…"
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
+msgid "Write messages on a light background in the dark theme"
+msgstr "Escrever mensagens num fundo claro no tema escuro"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Write new mail from this account when no other account is in view"
 msgstr "Escrever as novas mensagens a partir desta conta quando nenhuma outra conta está a ser apresentada"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Write on a Light Background"
+msgstr "Escrever num fundo claro"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -30999,6 +31029,12 @@ msgstr "{hour}:{minute} {ampm}"
 #, fuzzy
 msgid "{h} h {m} min"
 msgstr "{h} h {m} min"
+
+#. interface
+#: crates/ui-egui/src/compose/editor.rs
+#, fuzzy
+msgid "{key}+click to open the link"
+msgstr "{key}+clique para abrir a ligação"
 
 #. what a command says
 #: crates/i18n/src/lib.rs

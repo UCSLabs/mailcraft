@@ -18610,6 +18610,12 @@ msgstr "Bu konuşmanın iletilerini göster"
 msgid "Show the picture at its own size"
 msgstr "Resmi kendi boyutunda göster"
 
+#. command label, interface
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Show the unread count on the Dock icon"
+msgstr "Okunmamış ileti sayısını Dock simgesinde göster"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt
 #, fuzzy
@@ -21423,6 +21429,12 @@ msgid "The message you were writing was saved to Drafts; a link opened a new one
 msgstr "Yazmakta olduğunuz ileti Taslaklar'a kaydedildi; bir bağlantı yeni bir ileti açtı"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "The message you write, its signature and the original under a reply are shown on a white page, while the rest of the window stays dark. What is sent doesn't change."
+msgstr "Yazdığınız ileti, imzası ve bir yanıtın altındaki özgün ileti beyaz bir sayfada gösterilir; pencerenin geri kalanı koyu kalır. Gönderilen değişmez."
+
+#. interface
 #: crates/ui-egui/src/printing.rs
 #, fuzzy
 msgid "The messages couldn't be laid out for printing."
@@ -21493,6 +21505,12 @@ msgstr "Giden sunucunun sizi tanıdığı ad"
 #, fuzzy
 msgid "The notes are too long to edit here."
 msgstr "Notlar burada düzenlenemeyecek kadar uzun."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "The number of unread messages in the Inboxes of your own accounts, on MailCraft's icon in the Dock. Shared mailboxes, mail on this computer, Junk and other folders aren't counted. macOS's notification settings for MailCraft can hide it too."
+msgstr "Kendi hesaplarınızın Gelen Kutularındaki okunmamış ileti sayısı, MailCraft'ın Dock'taki simgesinde. Paylaşılan posta kutuları, bu bilgisayardaki posta, Gereksiz ve diğer klasörler sayılmaz. macOS'un MailCraft için bildirim ayarları da bunu gizleyebilir."
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
@@ -25480,8 +25498,20 @@ msgstr "Yanıtla Birlikte Not Yaz…"
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
+msgid "Write messages on a light background in the dark theme"
+msgstr "Koyu temada iletileri açık arka planda yaz"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Write new mail from this account when no other account is in view"
 msgstr "Başka bir hesap görüntülenmediğinde yeni iletileri bu hesaptan yaz"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Write on a Light Background"
+msgstr "Açık arka planda yaz"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -31003,6 +31033,12 @@ msgstr "{ampm} {hour}:{minute}"
 #, fuzzy
 msgid "{h} h {m} min"
 msgstr "{h} sa {m} dk"
+
+#. interface
+#: crates/ui-egui/src/compose/editor.rs
+#, fuzzy
+msgid "{key}+click to open the link"
+msgstr "Bağlantıyı açmak için {key}+tıklayın"
 
 #. what a command says
 #: crates/i18n/src/lib.rs

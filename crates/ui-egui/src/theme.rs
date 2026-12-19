@@ -11,7 +11,8 @@ mod accent;
 mod blue;
 mod classic;
 pub use accent::{
-    Accent, AccentInk, DEFAULT_CUSTOM_COLOR, black_or_white_on, color_option, hex_string, lenient_bool, parse_color_value, parse_hex_color,
+    Accent, AccentInk, DEFAULT_CUSTOM_COLOR, black_or_white_on, color_option, hex_string, lenient_bool, lenient_bool_on, parse_color_value,
+    parse_hex_color,
 };
 pub use blue::DarkStyle;
 
@@ -516,6 +517,13 @@ impl Tokens {
         let dark = ctx.global_style().visuals.dark_mode;
         let palette = ctx.data(|d| d.get_temp::<Palette>(Palette::slot())).unwrap_or_else(Palette::builtin);
         palette.tokens(dark)
+    }
+
+    /// The light half of the palette in force, whichever theme the window is on: the light page a
+    /// message is written on in the dark theme (#2172), in the owner's accent and with High
+    /// Contrast when it is on.
+    pub fn light_of(ctx: &egui::Context) -> Tokens {
+        ctx.data(|d| d.get_temp::<Palette>(Palette::slot())).unwrap_or_else(Palette::builtin).tokens(false)
     }
 
     /// The tokens for what is drawn on a band filled with `fill` (the status bar, with
