@@ -1085,6 +1085,14 @@ fn read_token(node: &Node) -> String {
         .to_owned()
 }
 
+/// The name a server takes for this zone in `StartTimeZone`/`EndTimeZone`: EWS wants the Windows
+/// id (`W. Europe Standard Time`) and refuses an IANA name with "A time zone with the specified
+/// ID could not be found." A zone Windows has no name for goes out as it came.
+fn server_zone(zone: &str) -> String {
+    let zone = zone.trim();
+    mailcraft_time::Zone::named(zone).and_then(mailcraft_time::Zone::windows_name).unwrap_or(zone).to_owned()
+}
+
 /// The `t:CalendarItem` element of a new event, whole. Its parts are in the schema's order (the
 /// item's own, then the calendar's): a server that validates the order (Exchange Server) refuses
 /// anything else. `None` when its rule can't be said to the server as it is ([`UNKEPT_REPEAT`]).
@@ -1132,7 +1140,8 @@ pub fn calendar_item(event: &RemoteEvent, zone: &str, sender: Option<&Address>) 
         item = item.child(recurrence_element(rule, anchor_day(event.series_day, event.start, event.all_day, zone))?);
     }
     if !zone.trim().is_empty() {
-        item = item.child(Element::new("t:StartTimeZone").attr("Id", zone.trim())).child(Element::new("t:EndTimeZone").attr("Id", zone.trim()));
+        let zone = server_zone(zone);
+        item = item.child(Element::new("t:StartTimeZone").attr("Id", &zone)).child(Element::new("t:EndTimeZone").attr("Id", &zone));
     }
     Some(item.child(Element::new("t:AllowNewTimeProposal").text(if event.options.allow_proposals { "true" } else { "false" })))
 }
@@ -1712,8 +1721,9 @@ pub fn update_event(fields: &mailcraft_model::remote::EventFields, id: &str, cha
         put(set("calendar:End", Element::new("t:End").text(&mailcraft_time::format_iso_utc(time.end.max(time.start)))));
         put(set("calendar:IsAllDayEvent", Element::new("t:IsAllDayEvent").text(if time.all_day { "true" } else { "false" })));
         if !zone.is_empty() {
-            put(set("calendar:StartTimeZone", Element::new("t:StartTimeZone").attr("Id", zone)));
-            put(set("calendar:EndTimeZone", Element::new("t:EndTimeZone").attr("Id", zone)));
+            let zone = server_zone(zone);
+            put(set("calendar:StartTimeZone", Element::new("t:StartTimeZone").attr("Id", &zone)));
+            put(set("calendar:EndTimeZone", Element::new("t:EndTimeZone").attr("Id", &zone)));
         }
     }
     if let Some(show_as) = fields.show_as {

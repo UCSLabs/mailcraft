@@ -296,7 +296,7 @@ msgid "+Lines"
 msgstr "+Sorok"
 
 #. interface
-#: crates/ui-egui/src/calendar_view.rs
+#: crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/calendar_view/daily_tasks.rs
 #, fuzzy
 msgid "+{n} more"
 msgstr "+{n} további"
@@ -563,6 +563,12 @@ msgstr "Egy márka neve egy másik címen."
 msgid "A calendar change couldn't be sent yet and will be tried again: {error}"
 msgstr "A naptárváltást még nem lehetett elküldeni, és újra meg kell próbálni: {error}"
 
+#. interface
+#: crates/ui-egui/src/files.rs
+#, fuzzy
+msgid "A calendar link was left alone: close the open dialog, then open the link again"
+msgstr "Egy naptárhivatkozás megnyitása elmaradt: zárja be a nyitott párbeszédpanelt, majd nyissa meg újra a hivatkozást"
+
 #. what a command says
 #: crates/engine/src/cmd/calendar/selection.rs crates/engine/src/cmd/calendar_extra.rs
 #, fuzzy
@@ -700,6 +706,12 @@ msgstr "Egy link máshová megy."
 #, fuzzy
 msgid "A link that reads {named} goes to {host}."
 msgstr "A {named}-t olvasó link {host}-hoz kerül."
+
+#. interface
+#: crates/ui-egui/src/files.rs
+#, fuzzy
+msgid "A link to the calendar at {host}: nothing is read until you press Subscribe"
+msgstr "Hivatkozás a(z) {host} naptárára: semmi sem lesz beolvasva, amíg meg nem nyomja az Előfizetés gombot"
 
 #. interface
 #: crates/ui-egui/src/reading/warnings.rs
@@ -1646,7 +1658,7 @@ msgid "All accounts"
 msgstr "Minden fiók"
 
 #. android, interface, what a command says
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarSpeech.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarWeek.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReminderScheduler.kt crates/engine/src/cmd/calendar/share.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/printing.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarSpeech.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarWeek.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReminderScheduler.kt crates/engine/src/cmd/calendar/share.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/reminders.rs
 #, fuzzy
 msgid "All day"
 msgstr "Egész nap"
@@ -4524,11 +4536,29 @@ msgstr "Névjegyek"
 msgid "Contacts at this address aren't read for this kind of account."
 msgstr "Az ezen a címen lévő névjegyeket ennél a fióktípusnál a MailCraft nem olvassa be."
 
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts.rs
+#, fuzzy
+msgid "Contacts deleted here that may still be on the server, because it wasn't told: {n}."
+msgstr "Itt törölt névjegyek, amelyek még a kiszolgálón lehetnek, mert az nem kapott róla értesítést: {n}."
+
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Contacts don't go to Deleted Items."
 msgstr "A kontaktusok nem mennek a törölt tárgyakhoz."
+
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts.rs
+#, fuzzy
+msgid "Contacts kept on this computer, because what was changed in them wasn't sent: {n}."
+msgstr "Ezen a számítógépen megőrzött névjegyek, mert a módosításaik nem lettek elküldve: {n}."
+
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts.rs
+#, fuzzy
+msgid "Contacts that stay where they were, because they weren't moved to the server yet: {n}."
+msgstr "A helyükön maradó névjegyek, mert még nem lettek áthelyezve a kiszolgálóra: {n}."
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/opening.rs crates/ui-egui/src/server_sync.rs
@@ -4697,7 +4727,7 @@ msgid "Copy the version, the platform and the end of MailCraft's own record, to 
 msgstr "Másold le a verziót, a platformot és a MailCraft saját rekordjának végét, hogy beleillessz egy hibajelentésbe. Nincs benne üzenet, cím, jelszó vagy zseton, és nincs küldve."
 
 #. command label, interface
-#: crates/engine/src/cmd/mail.rs crates/ui-egui/src/ribbon.rs
+#: crates/engine/src/cmd/mail.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Copy to Folder"
 msgstr "Másolás mappába"
@@ -7090,6 +7120,12 @@ msgstr "Első"
 msgid "First Message"
 msgstr "Első üzenet"
 
+#. name
+#: crates/engine/src/session.rs
+#, fuzzy
+msgid "First Name"
+msgstr "Utónév"
+
 #. interface
 #: crates/ui-egui/src/credits.rs
 #, fuzzy
@@ -8370,8 +8406,8 @@ msgstr "Kiemelés"
 msgid "Hold Unsent Mail"
 msgstr "A nem küldött levelek megtartása"
 
-#. interface, ribbon location
-#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/category.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_move.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/gmail_move.rs crates/engine/src/cmd/junk.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/snooze.rs crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/view.rs crates/ui-egui/src/forms.rs
+#. ribbon location
+#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/category.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_move.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/gmail_move.rs crates/engine/src/cmd/junk.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/snooze.rs crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/view.rs
 #, fuzzy
 msgid "Home"
 msgstr "Kezdőlap"
@@ -10036,8 +10072,8 @@ msgstr "Kapcsoljon össze egy meglévő GNOME-mail fiókot, vagy állítsa be k�
 msgid "Link with GNOME"
 msgstr "Kapcsolódás a GNOME-hoz"
 
-#. ribbon
-#: crates/ui-egui/src/ribbon.rs
+#. interface, ribbon
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Links"
 msgstr "Hivatkozások"
@@ -10569,6 +10605,12 @@ msgstr "MailCraft még nem támogatja a POP-t. Használja a szolgáltató IMAP s
 #, fuzzy
 msgid "MailCraft has forgotten the sign-in of {address} on this computer. Microsoft keeps it until it expires; to end it now, remove MailCraft's access on Microsoft's page."
 msgstr "A MailCraft elfelejtette {address} bejelentkezését ezen a számítógépen. A Microsoft megtartja, amíg le nem jár; ha most szeretné megszüntetni, vonja vissza a MailCraft hozzáférését a Microsoft oldalán."
+
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "MailCraft has no copy of this contact's card as its server sent it, so a change could lose something of it"
+msgstr "A MailCraftnak nincs másolata a névjegy kártyájáról úgy, ahogyan a kiszolgálója küldte, ezért egy módosítással elveszhetne belőle valami"
 
 #. what a command says
 #: crates/engine/src/cmd/rules.rs
@@ -15136,6 +15178,12 @@ msgstr "Előnézeti sorok az üzenetlistában"
 msgid "Preview: calendars and contacts are read-only for now."
 msgstr "Előzetes verzió: a naptárak és a névjegyek egyelőre csak olvashatók."
 
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Preview: calendars are read-only for now."
+msgstr "Előzetes verzió: a naptárak egyelőre csak olvashatók."
+
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/security.rs
 #, fuzzy
@@ -15565,6 +15613,12 @@ msgstr "Érkezés ideje"
 #, fuzzy
 msgid "Received between takes one day or two (YYYY-MM-DD), the earlier first."
 msgstr "Az Érkezés ideje egy vagy két napot vár (ÉÉÉÉ-HH-NN), a korábbit elöl."
+
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+#, fuzzy
+msgid "Receiving mail…"
+msgstr "Levelek fogadása…"
 
 #. what a command says
 #: crates/engine/src/cmd/graph_down.rs
@@ -18393,6 +18447,12 @@ msgstr "Befejezett feladatok megjelenítése"
 msgid "Show details"
 msgstr "Részletek megjelenítése"
 
+#. interface
+#: crates/ui-egui/src/reading.rs
+#, fuzzy
+msgid "Show fewer recipients"
+msgstr "Kevesebb címzett megjelenítése"
+
 #. command label
 #: crates/engine/src/cmd/calendar/invitation.rs
 #, fuzzy
@@ -18422,6 +18482,12 @@ msgstr "Kevesebb megjelenítése"
 #, fuzzy
 msgid "Show messages on a light background in the dark theme"
 msgstr "Világos üzenetháttér sötét témában"
+
+#. interface
+#: crates/ui-egui/src/reading.rs
+#, fuzzy
+msgid "Show more recipients"
+msgstr "További címzettek megjelenítése"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TasksScreen.kt
@@ -19057,11 +19123,17 @@ msgstr "Intelligens kártya PIN-kódja"
 msgid "Smartcard {label}"
 msgstr "Intelligens kártya: {label}"
 
-#. android, command label, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReminderScheduler.kt crates/engine/src/cmd/snooze.rs crates/ui-egui/src/reminders.rs
+#. android, command label
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReminderScheduler.kt crates/engine/src/cmd/snooze.rs
 #, fuzzy
 msgid "Snooze"
 msgstr "Szundi"
+
+#. interface
+#: crates/ui-egui/src/reminders.rs
+#, fuzzy
+msgid "Snooze All"
+msgstr "Összes elhalasztása"
 
 #. command label
 #: crates/engine/src/cmd/followup.rs
@@ -19748,7 +19820,7 @@ msgid "Task:"
 msgstr "Feladat:"
 
 #. android, command label, interface, name, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/todo.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/tasks_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/todo.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/calendar_view/daily_tasks.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "Tasks"
 msgstr "Feladatok"
@@ -20550,6 +20622,12 @@ msgstr "A(z) {account} naptárkiszolgálójának tanúsítványa nem megbízhat�
 #, fuzzy
 msgid "The calendar server of {account} wouldn't sign in. MailCraft will try again later, or when the password changes."
 msgstr "A(z) {account} naptárkiszolgálója nem fogadta el a bejelentkezést. A MailCraft később újra próbálkozik, vagy amikor a jelszó megváltozik."
+
+#. interface
+#: crates/ui-egui/src/calendar_sync.rs
+#, fuzzy
+msgid "The calendar wasn't brought up to date: the account's sign-in changed while it was being asked. The next Send/Receive asks again."
+msgstr "A naptár nem frissült: a fiók bejelentkezése megváltozott a lekérdezés közben. A következő Küldés/Fogadás újra lekérdezi."
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -22005,6 +22083,12 @@ msgstr "A kiszolgáló válaszát nem lehetett olvasni, vagy olyan helyre vezete
 msgid "The server's answer for automatic setup couldn't be read. Type the server's address in Server settings."
 msgstr "A kiszolgáló automatikus beállításra adott válasza nem olvasható. Írja be a szerver címét a szerver beállításaiban."
 
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "The server's card of {name} can't be read, so what was changed here waits."
+msgstr "{name} kártyája a kiszolgálón nem olvasható, ezért az itteni módosítások várakoznak."
+
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
@@ -22454,6 +22538,12 @@ msgstr "Nincs itt kinyitható adatmappa"
 #, fuzzy
 msgid "There is no earlier version to go back to."
 msgstr "Nincs korábbi verzió, amihez visszamehetnénk."
+
+#. interface
+#: crates/ui-egui/src/import_pst.rs
+#, fuzzy
+msgid "There is no folder on this computer yet. Import into a new folder first; later imports can go under it."
+msgstr "Ezen a számítógépen még nincs mappa. Először importáljon egy új mappába; a későbbi importálások kerülhetnek alá."
 
 #. what a command says
 #: crates/mobile/src/fetch.rs
@@ -24032,7 +24122,7 @@ msgid "To: {names}"
 msgstr "Címzett: {names}"
 
 #. android, command label, interface, name, ribbon
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarSpeech.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/DueDates.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/time/src/lib.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/date_picker.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarSpeech.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/DueDates.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/time/src/lib.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/date_picker.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "Today"
 msgstr "Ma"
@@ -24050,7 +24140,7 @@ msgid "Token address"
 msgstr "Tokencím"
 
 #. android, interface, name, ribbon
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/DueDates.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/DueDates.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/forms.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "Tomorrow"
 msgstr "Holnap"
@@ -25411,8 +25501,8 @@ msgstr "Sárga kategória"
 msgid "Yes"
 msgstr "Igen"
 
-#. android, name
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/DueDates.kt crates/time/src/lib.rs
+#. android, interface, name
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/DueDates.kt crates/time/src/lib.rs crates/ui-egui/src/reminders.rs
 #, fuzzy
 msgid "Yesterday"
 msgstr "Tegnap"
@@ -26059,6 +26149,13 @@ msgstr "A szín #rggbb"
 msgid "a contact needs a name, a company or an e-mail address"
 msgstr "a névjegyhez név, cégnév vagy e-mail-cím szükséges"
 
+#. interface
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/people_view.rs
+#, fuzzy
+msgctxt "a contact's address or number"
+msgid "Home"
+msgstr "Otthoni"
+
 #. what a command says
 #: crates/engine/src/cmd/keys.rs
 #, fuzzy
@@ -26583,6 +26680,12 @@ msgstr "besorolás: {category}"
 #, fuzzy
 msgid "category is {words}"
 msgstr "a kategória: {words}"
+
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "changes to contacts on a contacts server are not sent in this version"
+msgstr "a névjegykiszolgálón lévő névjegyek módosításait ez a verzió nem küldi el"
 
 #. what a command says
 #: crates/engine/src/cmd/send_later.rs
@@ -27192,6 +27295,12 @@ msgstr "a saját fiókja"
 msgid "its address is on this computer or a private network"
 msgstr "a címe ezen a számítógépen vagy egy magánhálózaton van"
 
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "its card has a photo, or something else that can't be moved to another kind of server and would be lost"
+msgstr "a kártyáján fénykép van, vagy más olyasmi, ami nem helyezhető át másfajta kiszolgálóra, és elveszne"
+
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
 #, fuzzy
@@ -27697,7 +27806,7 @@ msgid "no signature named \"{name}\""
 msgstr "nincs \"{name}\" nevű aláírás."
 
 #. what a command says
-#: crates/engine/src/cmd/rules_remote.rs crates/engine/src/cmd/tasks_remote.rs
+#: crates/engine/src/cmd/dav_contacts.rs crates/engine/src/cmd/rules_remote.rs crates/engine/src/cmd/tasks_remote.rs
 #, fuzzy
 msgid "no such account"
 msgstr "nincs ilyen fiók"
@@ -28527,6 +28636,18 @@ msgstr "a fiók kiszolgálója most túl sok kérést kap: próbálja újra kés
 #, fuzzy
 msgid "the account's server refused to download it: press Send/Receive, then try again"
 msgstr "a fiók kiszolgálója nem volt hajlandó letölteni: nyomja meg a Küldés/fogadás gombot, majd próbálja újra"
+
+#. interface
+#: crates/ui-egui/src/calendar_sync.rs
+#, fuzzy
+msgid "the account's sign-in changed while it was being checked. Check it again."
+msgstr "a fiók bejelentkezése megváltozott az ellenőrzés közben. Ellenőrizze újra."
+
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "the address book doesn't take cards of the version this contact's is in, and changing that could lose something of it"
+msgstr "a címjegyzék nem fogad el olyan verziójú kártyát, mint ezé a névjegyé, és az átalakításkor valami elveszhet belőle"
 
 #. what a command says
 #: crates/mobile/src/error.rs
@@ -30095,10 +30216,22 @@ msgid "this build can't unsubscribe in one click"
 msgstr "ez a változat nem tud egy kattintással leiratkozni"
 
 #. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "this can't be written into the contact's card on its server without losing something of it"
+msgstr "ez nem írható be a névjegy kiszolgálón lévő kártyájába anélkül, hogy valami elveszne belőle"
+
+#. what a command says
 #: crates/engine/src/cmd/people.rs
 #, fuzzy
 msgid "this contact has no e-mail address"
 msgstr "a névjegyben nincs e-mail-cím"
+
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "this contact's server doesn't say which version of it there is, so a change could undo somebody else's"
+msgstr "a névjegy kiszolgálója nem közli, melyik verziója van meg, ezért egy módosítás visszavonhatná valaki másét"
 
 #. why a command can't run
 #: crates/engine/src/cmd/people.rs
@@ -30135,6 +30268,12 @@ msgstr "ez a piszkozat a saját kulcsával titkosítva van tárolva, és titkos�
 #, fuzzy
 msgid "this draft isn't downloaded yet: open it once you're online, then edit it"
 msgstr "Ez a vázlat még nem töltődött le: nyisd meg, ha már online vagy, majd szerkesztsd meg"
+
+#. what a command says
+#: crates/engine/src/cmd/compose.rs
+#, fuzzy
+msgid "this draft's HTML can't be read safely enough to edit it"
+msgstr "a piszkozat HTML-tartalma nem olvasható elég biztonságosan a szerkesztéshez"
 
 #. what a command says
 #: crates/engine/src/cmd/keys.rs
@@ -31139,6 +31278,12 @@ msgid "{name} is larger than {mb} MB"
 msgstr "A {name} nagyobb, mint a {mb} MB"
 
 #. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "{name} is made again on its server from what is shown here: a photo, or anything else its card had, isn't in it."
+msgstr "{name} újra létrejön a kiszolgálóján az itt láthatók alapján: a fénykép vagy bármi más, ami a kártyáján volt, nincs benne."
+
+#. what a command says
 #: crates/engine/src/cmd/contacts_move.rs
 #, fuzzy
 msgid "{name} is still being sent to its server: try again shortly."
@@ -31287,6 +31432,24 @@ msgstr "{name} a fiók mappáinak tetején marad"
 #, fuzzy
 msgid "{name} tentatively accepted this meeting."
 msgstr "{name} tátongóan elfogadta ezt a találkozót."
+
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "{name} was changed on the server after it was deleted here: it is back."
+msgstr "{name} módosult a kiszolgálón, miután itt törölték: újra megvan."
+
+#. what a command says
+#: crates/engine/src/cmd/contacts_remote.rs
+#, fuzzy
+msgid "{name} was changed on the server as well as here: it is as the server has it."
+msgstr "{name} a kiszolgálón és itt is módosult: úgy van, ahogyan a kiszolgálón szerepel."
+
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "{name} was changed on the server before it could be deleted there: it is in {folder} too."
+msgstr "{name} módosult a kiszolgálón, mielőtt ott törölhető lett volna: itt is megvan: {folder}."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ShareLoad.kt

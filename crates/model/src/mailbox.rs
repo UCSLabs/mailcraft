@@ -1719,6 +1719,12 @@ pub struct Mailbox {
     /// owner's again. Bounded ([`Mailbox::set_aside_refused_copy`]).
     #[serde(skip_serializing_if = "Vec::is_empty", deserialize_with = "crate::sync::lenient_or_default")]
     pub refused_copies: Vec<(Id, String, String)>,
+    /// The drafts an Exchange server kept of messages that went, which the run could not take away
+    /// (#2634), by account, Internet Message-ID and server id (or `marker:` id): listed in Drafts,
+    /// they are not drafts of the owner's, even after their delete was refused. The last
+    /// [`MAX_REFUSED_COPIES`] ([`Mailbox::note_sent_draft_left`]).
+    #[serde(skip_serializing_if = "Vec::is_empty", deserialize_with = "crate::sync::lenient_list")]
+    pub sent_drafts_left: Vec<(Id, String, String)>,
     /// The renames of each Microsoft account's list of categories that its server hasn't the new
     /// name of yet (#661): the old name, as the server has it, by [`category_key`] of the new one.
     /// When the server won't make the new name, its old one is kept there; any other deletion
@@ -1846,6 +1852,7 @@ impl Default for Mailbox {
             moved_across: BTreeMap::new(),
             gone_with_folders: BTreeMap::new(),
             refused_copies: Vec::new(),
+            sent_drafts_left: Vec::new(),
             own_lists_began: 0,
             zone: String::new(),
             redecoded: false,
@@ -1931,24 +1938,26 @@ pub fn held_for_moving_in(held: &str) -> bool {
 /// the message (or the copy) is not one being sent from where it was any more (AU3-26): filed in
 /// Sent Items, moved away by the owner, or a copy made of it. Nor is it a draft just sent that its
 /// server is still to file in Sent Items (#1160): the owner has put it somewhere, and that move
-/// goes up as any other.
-/// Moved on by its owner, once the move is made: a move its server refused is asked again, also
-/// when it comes back to that folder before the next run (#1928 review). A move that fails keeps it.
-fn moved_on(m: &mut Message) {
-    if let Some(server) = m.server.as_mut() {
-        server.refused_move = None;
-    }
-}
-
+/// goes up as any other. Nor is what Send decided of its Digital signature its own any more
+/// ([`Message::unsigned_at_send`], #2168): put back in an Outbox, it follows the account's setting.
 fn hold_if_put_in_outbox(m: &mut Message, into_outbox: bool) {
     m.sending = false;
     m.sent_here = false;
+    m.unsigned_at_send = false;
     if into_outbox {
         if m.held.is_empty() {
             m.held = if m.draft { DRAFT_MOVED_INTO_OUTBOX } else { MOVED_INTO_OUTBOX }.to_string();
         }
     } else if held_for_moving_in(&m.held) {
         m.held.clear();
+    }
+}
+
+/// Moved on by its owner, once the move is made: a move its server refused is asked again, also
+/// when it comes back to that folder before the next run (#1928 review). A move that fails keeps it.
+fn moved_on(m: &mut Message) {
+    if let Some(server) = m.server.as_mut() {
+        server.refused_move = None;
     }
 }
 
@@ -2125,6 +2134,7 @@ impl Mailbox {
         // Nor will any sent copy of theirs be listed to be deleted (#2211 review).
         self.sent_copies_unwanted.retain(|(account, _, _)| !going.contains(account));
         self.refused_copies.retain(|(account, ..)| !going.contains(account));
+        self.sent_drafts_left.retain(|(account, ..)| !going.contains(account));
         // Its to-dos stay, and use the shared list from now on: what they carry comes across.
         let carried: Vec<Category> = self
             .tasks
@@ -3958,6 +3968,25 @@ impl Mailbox {
         before - self.gone_with_folders.len()
     }
 
+    /// Records the draft a send of `account` left on the server ([`Mailbox::sent_drafts_left`]).
+    pub fn note_sent_draft_left(&mut self, account: Id, message_id: &str, left: &str) {
+        let entry = (account, message_id.to_owned(), left.to_owned());
+        if left.is_empty() || self.sent_drafts_left.contains(&entry) {
+            return;
+        }
+        let over = self.sent_drafts_left.len().saturating_add(1).saturating_sub(MAX_REFUSED_COPIES);
+        self.sent_drafts_left.drain(..over);
+        self.sent_drafts_left.push(entry);
+    }
+
+    /// Whether the server's item `id` with the Message-ID `message_id` (either may be empty, and
+    /// then says nothing) is the draft of a message of `account` that went.
+    pub fn sent_draft_left(&self, account: Id, message_id: &str, id: &str) -> bool {
+        self.sent_drafts_left
+            .iter()
+            .any(|(a, m, left)| *a == account && ((!message_id.is_empty() && m == message_id) || (!id.is_empty() && left == id)))
+    }
+
     /// Whether the server's copy of `account`'s message `message_id`, listed in Sent Items, is of
     /// one deleted here for good before it was ([`Mailbox::sent_copies_unwanted`]): once. At `now`
     /// (when known), those waited for long enough are let go of first: their copies come down. One
@@ -4885,7 +4914,8 @@ impl Mailbox {
         // takes no room from one that can be sent.)
         use crate::contact_sync::ContactChangeKind;
         let before = self.contact_changes.len();
-        // (A new contact gone here may wait only once sent: it is the record that it isn't wanted.)
+        // (A new contact that isn't in its folder may wait only once sent: it is the record that it
+        // isn't wanted there. One that is in another folder, only where its address there is known.)
         let owner: HashMap<Id, Id> = self.contact_folders.iter().map(|f| (f.id, f.account)).collect();
         let contacts = &self.contacts;
         // (A new or changed contact that is here is in the note's folder; a deleted one isn't.)
@@ -4893,8 +4923,10 @@ impl Mailbox {
             let contact = contacts.get(&c.contact);
             let here = contact.is_some_and(|x| x.folder == c.folder);
             let whole = match c.kind {
-                ContactChangeKind::Create => c.remote.is_empty() && contact.map_or(c.sent && c.contact != 0, |_| here),
-                ContactChangeKind::Change => here && !c.remote.is_empty() && c.base.is_some() && !c.fields.is_empty(),
+                ContactChangeKind::Create => {
+                    c.remote.is_empty() && (here || (c.sent && c.contact != 0 && (contact.is_none() || !c.place.is_empty())))
+                }
+                ContactChangeKind::Change => here && !c.remote.is_empty() && c.base.is_some() && (!c.fields.is_empty() || c.unsure.is_some()),
                 ContactChangeKind::Delete => !here && !c.remote.is_empty() && c.base.is_some(),
             };
             whole && accounts.contains(&c.account) && owner.get(&c.folder) == Some(&c.account)
@@ -6290,6 +6322,11 @@ impl Mailbox {
         self.sent_copies_unwanted.drain(..over);
         if self.sent_copies_unwanted.len() != unwanted {
             fixed.push("sent copies waiting to be deleted cut".to_string());
+        }
+        let over = self.sent_drafts_left.len().saturating_sub(MAX_REFUSED_COPIES);
+        if over > 0 {
+            self.sent_drafts_left.drain(..over);
+            fixed.push("drafts of messages sent, kept hidden, cut".to_string());
         }
         if self.migrate_junk_lists() {
             fixed.push("Safe and Blocked Senders moved to each account".to_string());

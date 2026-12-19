@@ -158,10 +158,14 @@ pub(super) fn paint(app: &mut MailApp, ui: &Ui, m: &Message, rect: Rect, unread:
     // A message under its open conversation starts its first text a step further in (#503);
     // a conversation's own row starts past its arrow in the first cell (#2475).
     let mut indent = if under { super::UNDER_INDENT } else { 0.0 };
+    // The words of the search in view, tinted in the subject (#2086).
+    let found = crate::search_marks::Found::in_view(app, ui.ctx(), mailcraft_model::words::SUBJECT);
     for (i, (column, cell)) in cells(&app.session.prefs.columns, rect).into_iter().enumerate() {
         let p = ui.painter().with_clip_rect(cell.intersect(ui.clip_rect()));
         let arrow_end = if i == 0 && members > 1 { rect.min.x + super::TEXT_LEFT } else { cell.min.x };
         let mut left = (cell.min.x + 7.0).max(arrow_end);
+        // Where the message's own subject is in the cell's text, for its tint; none for "(no subject)".
+        let mut subject_at = None;
         let text = match column {
             Column::From => {
                 left += std::mem::take(&mut indent);
@@ -169,11 +173,15 @@ pub(super) fn paint(app: &mut MailApp, ui: &Ui, m: &Message, rect: Rect, unread:
             }
             Column::Subject => {
                 left += std::mem::take(&mut indent);
-                let subject = if m.subject.trim().is_empty() { tl!("(no subject)") } else { &m.subject };
+                let own = !m.subject.trim().is_empty();
+                let subject = if own { &m.subject } else { tl!("(no subject)") };
                 let subject = crate::people_view::one_line(subject, 512);
                 let draft = if m.draft { tl!("[Draft]") } else { "" };
                 let count = if members > 1 { format!(" ({members})") } else { String::new() };
-                format!("{draft} {subject}{count}").trim_start().to_string()
+                let text = format!("{draft} {subject}{count}").trim_start().to_string();
+                let start = text.len().saturating_sub(subject.len().saturating_add(count.len()));
+                subject_at = own.then(|| start..start.saturating_add(subject.len()));
+                text
             }
             Column::Date => crate::dates::list_label(
                 mailcraft_engine::list::when(m),
@@ -255,7 +263,21 @@ pub(super) fn paint(app: &mut MailApp, ui: &Ui, m: &Message, rect: Rect, unread:
                 left += 16.0;
             }
         }
-        paint_clipped(&p, pos2(left, cell.center().y), (cell.max.x - left - 7.0).max(0.0), &text, font.clone(), ink);
+        let marks = match (&found, subject_at) {
+            (Some(found), Some(part)) => found.in_part(&text, part),
+            _ => Vec::new(),
+        };
+        crate::theme::paint_clipped_marked(
+            &p,
+            pos2(left, cell.center().y),
+            (cell.max.x - left - 7.0).max(0.0),
+            &text,
+            font.clone(),
+            ink,
+            false,
+            &marks,
+            t.find_highlight,
+        );
         // Cell bounds for deterministic UI tests; row interactions retain (id, copy).
         if !server {
             app.hit.add("messageColumn", (m.id.saturating_mul(16)).saturating_add(column as u64), cell);

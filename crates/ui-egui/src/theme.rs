@@ -186,7 +186,8 @@ pub struct Tokens {
     pub status_bar: Color32,
     /// A selected row or item.
     pub selection: Color32,
-    /// Search hits.
+    /// Behind the words of the search in view, where the list and the reading pane show them
+    /// (#2086).
     pub find_highlight: Color32,
     /// A flagged message's row in the message list: a faint tint, unlike a selected row or one
     /// under the pointer.
@@ -1399,10 +1400,28 @@ pub fn paint_clipped(painter: &egui::Painter, pos: egui::Pos2, width: f32, text:
 
 /// [`paint_clipped`], with `pos` the text's right edge when `from_right` (right-to-left text).
 pub fn paint_clipped_from(painter: &egui::Painter, pos: egui::Pos2, width: f32, text: &str, font: FontId, color: Color32, from_right: bool) -> f32 {
+    paint_clipped_marked(painter, pos, width, text, font, color, from_right, &[], Color32::TRANSPARENT)
+}
+
+/// [`paint_clipped_from`], with `fill` behind the bytes `marks` names: the words of a search, in a
+/// row of the message list (#2086).
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn paint_clipped_marked(
+    painter: &egui::Painter,
+    pos: egui::Pos2,
+    width: f32,
+    text: &str,
+    font: FontId,
+    color: Color32,
+    from_right: bool,
+    marks: &[std::ops::Range<usize>],
+    fill: Color32,
+) -> f32 {
     if width <= 4.0 || text.is_empty() {
         return 0.0;
     }
     let mut job = egui::text::LayoutJob::single_section(text.to_string(), egui::text::TextFormat { font_id: font, color, ..Default::default() });
+    crate::search_marks::tint(&mut job, marks, fill);
     job.wrap = egui::text::TextWrapping { max_width: width, max_rows: 1, break_anywhere: true, overflow_character: Some('…') };
     let galley = painter.layout_job(job);
     let size = galley.size();
