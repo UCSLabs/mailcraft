@@ -10,8 +10,8 @@ use crate::auth_results::{Failed, failed_check};
 use crate::brands::{BRANDS, named};
 use crate::confusables::{as_seen, skeleton};
 use crate::sender_warnings::{
-    Facts, FactsBuilder, Level, NameReason, Warning, banner_level, check, link_mismatches, link_targets, machine_made, name_key, registrable,
-    sender_domain, within_one_edit,
+    Facts, FactsBuilder, Level, NameReason, Warning, banner_level, check, known_name_alone, link_mismatches, link_targets, machine_made, name_key,
+    registrable, sender_domain, within_one_edit,
 };
 use crate::{Account, AccountKind, Address, FolderKind, Message, Security, Server};
 
@@ -168,6 +168,38 @@ fn a_known_name_or_the_owners_on_another_address() {
     // One word is nobody's name in particular; a stranger's name is nobody the owner knows.
     assert!(!kinds(&from("Maya", "maya@freemail.example")).contains(&"nameHidesAddress"));
     assert!(!kinds(&from("Robin Hale", "robin@freemail.example")).contains(&"nameHidesAddress"));
+}
+
+/// "It's them" (#2959): offered only where a known name on another address is all the banner
+/// warns of.
+#[test]
+fn only_a_known_name_alone_may_be_answered_as_theirs() {
+    // Maya's name from another address: the name is all, the External tag beside it is no warning.
+    let m = from("Maya Okafor", "maya.okafor@freemail.example");
+    assert_eq!(kinds(&m), ["nameHidesAddress", "external"]);
+    assert!(known_name_alone(&warnings(&m)));
+    // The server says the sender failed its checks: never, whether its domain asks for something
+    // to be done about it or not.
+    for results in ["mx.lumen.example; dmarc=fail header.from=freemail.example", "mx.lumen.example; dmarc=fail (p=NONE) header.from=freemail.example"]
+    {
+        let failed = with_results(from("Maya Okafor", "maya.okafor@freemail.example"), results);
+        assert!(kinds(&failed).contains(&"failedCheck"), "{results}");
+        assert!(!known_name_alone(&warnings(&failed)), "{results}");
+    }
+    // A domain one letter from a known one: never.
+    let odd = from("Lin Zhao", "lin.zhao@harborwork.example");
+    assert_eq!(kinds(&odd), ["nameHidesAddress", "lookalikeSender", "external"]);
+    assert!(!known_name_alone(&warnings(&odd)));
+    // A link that goes somewhere else beside it: never.
+    let account = imap("avery@lumen.example", "Avery Quinn");
+    let linked = check(&m, Some(&account), Some(FolderKind::Inbox), &facts(), Some([("harborworks.example/pay", "https://pay.evil.example/x")]));
+    assert!(linked.iter().any(|w| w.kind() == "linkMismatch"));
+    assert!(!known_name_alone(&linked));
+    // The owner's own name, an address in the name, the person's own address: never.
+    assert!(!known_name_alone(&warnings(&from("Avery Quinn", "avery.quinn@freemail.example"))));
+    assert!(!known_name_alone(&warnings(&from("maya@lumen.example", "maya.okafor@freemail.example"))));
+    assert!(!known_name_alone(&warnings(&from("Maya Okafor", "maya@lumen.example"))));
+    assert!(!known_name_alone(&[]));
 }
 
 #[test]

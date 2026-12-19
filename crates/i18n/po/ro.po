@@ -1216,6 +1216,11 @@ msgstr "Adăugare expeditor"
 msgid "Add Sender to Contacts"
 msgstr "Adăugare expeditor la Contacte"
 
+#. command label
+#: crates/engine/src/cmd/sender_address.rs
+msgid "Add Sender's Address to Contact"
+msgstr ""
+
 #. command label, interface
 #: crates/engine/src/cmd/shared.rs crates/ui-egui/src/dialogs.rs
 #, fuzzy
@@ -1423,6 +1428,11 @@ msgstr "Adăugare la Sarcini"
 #, fuzzy
 msgid "Add to calendar"
 msgstr "Adaugă în calendar"
+
+#. interface
+#: crates/ui-egui/src/reading/warnings.rs
+msgid "Add {address} to {name}'s contact, so that mail from it isn't warned of. Only if you know the address is theirs."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -9410,6 +9420,11 @@ msgstr "A fost descărcat înainte ca MailCraft să păstreze octeții cu care a
 msgid "It was sent with an older encryption that can't tell whether it was changed on the way, so its pictures are never downloaded."
 msgstr "A fost trimis cu o criptare mai veche, care nu poate spune dacă a fost modificat pe drum, deci imaginile sale nu sunt descărcate niciodată."
 
+#. interface
+#: crates/ui-egui/src/reading/warnings.rs
+msgid "It's them"
+msgstr ""
+
 #. android, command label, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/cmd/format.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -15579,7 +15594,7 @@ msgstr ""
 "citire"
 
 #. command label, ribbon, ribbon location
-#: crates/engine/src/cmd/mail.rs crates/engine/src/cmd/view.rs crates/ui-egui/src/ribbon.rs
+#: crates/engine/src/cmd/mail.rs crates/engine/src/cmd/sender_address.rs crates/engine/src/cmd/view.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Reading Pane"
 msgstr "Panou de citire"
@@ -27734,7 +27749,7 @@ msgid "no message is being written"
 msgstr "nu se scrie niciun mesaj"
 
 #. what a command says
-#: crates/engine/src/cmd/attach_item.rs crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/check_again.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/item_from_message.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/mail_source.rs crates/engine/src/cmd/mod.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/save_all.rs crates/engine/src/cmd/save_picture.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/tasks.rs crates/engine/src/print.rs crates/engine/src/session.rs
+#: crates/engine/src/cmd/attach_item.rs crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/check_again.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/item_from_message.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/mail_source.rs crates/engine/src/cmd/mod.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/save_all.rs crates/engine/src/cmd/save_picture.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/sender_address.rs crates/engine/src/cmd/tasks.rs crates/engine/src/print.rs crates/engine/src/session.rs
 #, fuzzy
 msgid "no message with id {id}"
 msgstr "nu există mesaj cu ID-ul {id}"
@@ -28028,6 +28043,11 @@ msgid "only the headers of “{subject}” are here, so it can't be saved as a m
 msgstr "din „{subject}” sunt aici doar antetele, deci nu poate fi salvat ca mesaj"
 
 #. what a command says
+#: crates/engine/src/cmd/sender_address.rs
+msgid "only the owner says that an address is someone's, in the window"
+msgstr ""
+
+#. what a command says
 #: crates/engine/src/cmd/calendar/share.rs
 #, fuzzy
 msgid "only your own calendars can be put in a message"
@@ -28208,7 +28228,7 @@ msgid "select a conversation in conversation view first"
 msgstr "selectați întâi o conversație în vizualizarea pe conversații"
 
 #. what a command says, why a command can't run
-#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/check_again.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/item_from_message.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/mail_source.rs crates/engine/src/cmd/mod.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/save_all.rs crates/engine/src/cmd/save_picture.rs crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/unsubscribe.rs crates/engine/src/print.rs
+#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/check_again.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/item_from_message.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/mail_source.rs crates/engine/src/cmd/mod.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/save_all.rs crates/engine/src/cmd/save_picture.rs crates/engine/src/cmd/sender_address.rs crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/unsubscribe.rs crates/engine/src/print.rs
 #, fuzzy
 msgid "select a message first"
 msgstr "selectați întâi un mesaj"
@@ -28390,6 +28410,11 @@ msgstr "subiectul sau corpul conține {words}"
 #, fuzzy
 msgid "that account isn't an online archive"
 msgstr "acel cont nu este o arhivă online"
+
+#. what a command says
+#: crates/engine/src/cmd/sender_address.rs
+msgid "that contact doesn't go by the sender's name"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs
@@ -28788,7 +28813,12 @@ msgid "the connection couldn't be set up"
 msgstr "conexiunea nu a putut fi stabilită"
 
 #. what a command says
-#: crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs
+#: crates/engine/src/cmd/sender_address.rs
+msgid "the contact has as many e-mail addresses as it can hold"
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/sender_address.rs
 #, fuzzy
 msgid "the contact is gone"
 msgstr "contactul nu mai există"
@@ -29423,7 +29453,7 @@ msgid "the sender has no address to put on the list"
 msgstr "expeditorul nu are o adresă de pus în listă"
 
 #. what a command says
-#: crates/engine/src/cmd/item_from_message.rs crates/engine/src/cmd/people.rs
+#: crates/engine/src/cmd/item_from_message.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/sender_address.rs
 #, fuzzy
 msgid "the sender has no usable e-mail address"
 msgstr "expeditorul nu are o adresă de e-mail utilizabilă"
@@ -29433,6 +29463,11 @@ msgstr "expeditorul nu are o adresă de e-mail utilizabilă"
 #, fuzzy
 msgid "the sender's address is longer than a rule looks for ({n} characters)"
 msgstr "adresa expeditorului este mai lungă decât caută o regulă ({n} caractere)"
+
+#. what a command says
+#: crates/engine/src/cmd/sender_address.rs
+msgid "the sender's name is nobody's in your contacts"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/selection.rs
@@ -30369,6 +30404,11 @@ msgstr "acest mesaj nu este încă descărcat: deschideți-l când sunteți onli
 #, fuzzy
 msgid "this message isn't downloaded: open it once you're online, then send it again"
 msgstr "acest mesaj nu este descărcat: deschideți-l când sunteți online, apoi trimiteți-l din nou"
+
+#. what a command says
+#: crates/engine/src/cmd/sender_address.rs
+msgid "this message isn't warned of only for carrying the name of someone you know on another address"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_send.rs

@@ -822,6 +822,9 @@ const NEVER: &[&str] = &[
     "ui.importPublicKey",
     "ui.verifyKey",
     "ui.markKeyVerified",
+    // The owner's answer that a sender warned of for carrying a known name is that person
+    // (#2959): it decides whom MailCraft trusts, so an agent never gives it, asked or not.
+    "people.addSenderAddress",
 ];
 
 /// A command's class by id; `None`: not classified (and so refused).

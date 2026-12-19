@@ -225,6 +225,71 @@ fn only_a_failed_check_or_a_hidden_address_marks_the_row() {
     }
 }
 
+/// The address Maya's contact has, letter case aside.
+fn mayas_has(harness: &Window, address: &str) -> bool {
+    harness.state().session.mailbox.contacts.values().any(|c| c.name() == "Maya Okafor" && c.has_email(address))
+}
+
+/// "It's them" (#2959): a known name on another address is answered from the banner, and the
+/// address joins the contact's; later mail from it is not warned of, and an undo brings the
+/// warning back.
+#[test]
+fn its_them_adds_the_address_to_the_contact_and_the_warning_goes() {
+    // A shot of the banner in each theme when `MAILCRAFT_SHOTS_DIR` says where.
+    if let Ok(dir) = std::env::var("MAILCRAFT_SHOTS_DIR") {
+        for theme in ["light", "dark"] {
+            let mut harness = window();
+            harness.state_mut().execute("ui.theme", json!({ "value": theme })).unwrap();
+            open(&mut harness, "Hidden");
+            harness.render().unwrap().save(std::path::Path::new(&dir).join(format!("its-them-{theme}.png"))).unwrap();
+        }
+    }
+    let mut harness = window();
+    let hidden = open(&mut harness, "Hidden");
+    assert!(says(&harness, "The name of someone you know."));
+    assert!(harness.state().hit.rect("addSenderAddress", hidden).is_some());
+    harness.get_by_label("It's them").click();
+    harness.run_steps(4);
+    assert!(mayas_has(&harness, "maya.okafor@freemail.example"));
+    assert!(harness.state().hit.rect("senderWarnings", hidden).is_none());
+    assert!(!says(&harness, "The name of someone you know."));
+    // The row's mark goes with it.
+    assert!(harness.state().hit.rect("messageWarning", hidden).is_none());
+    harness.state_mut().execute("edit.undo", json!({})).unwrap();
+    harness.run_steps(4);
+    assert!(!mayas_has(&harness, "maya.okafor@freemail.example"));
+    assert!(says(&harness, "The name of someone you know."));
+}
+
+/// Offered only where the name is all the banner warns of, and only for the owner's own click.
+#[test]
+fn its_them_is_offered_only_for_a_known_name_alone_and_only_to_the_owners_hand() {
+    let mut harness = window();
+    for subject in ["Failed", "Lookalike", "Link"] {
+        open(&mut harness, subject);
+        assert!(!says(&harness, "It's them"), "{subject}");
+    }
+    // A failed check beside the known name: not offered.
+    let hidden = open(&mut harness, "Hidden");
+    assert!(says(&harness, "It's them"));
+    let headers = harness.state().session.mailbox.message(hidden).unwrap().headers.clone();
+    harness.state_mut().session.mailbox.message_mut(hidden).unwrap().headers =
+        vec![("Authentication-Results".into(), "mx.lumen.example; dmarc=fail header.from=freemail.example".into())];
+    harness.run_steps(4);
+    assert!(says(&harness, "Failed check."));
+    assert!(!says(&harness, "It's them"));
+    assert!(harness.state().hit.rect("addSenderAddress", hidden).is_none());
+    harness.state_mut().session.mailbox.message_mut(hidden).unwrap().headers = headers;
+    harness.run_steps(4);
+    // A click the control channel put in (an agent's, through `click`) does nothing.
+    harness.state_mut().driven = true;
+    harness.get_by_label("It's them").click();
+    harness.run_steps(4);
+    harness.state_mut().driven = false;
+    assert!(!mayas_has(&harness, "maya.okafor@freemail.example"));
+    assert!(says(&harness, "The name of someone you know."));
+}
+
 #[test]
 fn what_the_banner_shows_never_turns_round() {
     // A right-to-left override would show `lumen.example` for `lumen.elpmaxe`.
