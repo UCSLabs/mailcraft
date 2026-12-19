@@ -304,6 +304,12 @@ fn a_jmap_account_takes_the_identities_its_server_lists_and_keeps_a_signature_ch
     let many: Vec<SenderAddress> = (0..MAX_SENDER_ADDRESSES + 5).map(|n| sender(&format!("a{n}@example.net"), "")).collect();
     assert!(a.take_server_senders(&many));
     assert_eq!(a.sender_addresses.len(), MAX_SENDER_ADDRESSES);
+    // A JMAP account's list written into its file by hand: one for a whole domain is never used,
+    // so never offered in From.
+    a.sender_addresses = vec![sender("*@example.org", ""), sender("info@example.org", "")];
+    let used: Vec<&str> = a.sender_addresses().map(|s| s.email.as_str()).collect();
+    assert_eq!(used, ["info@example.org"]);
+    assert!(a.sender_address("*@example.org").is_none() && !a.sends_as("*@example.org"));
     // An IMAP account's list is the owner's: a server's is not taken.
     let mut imap = ada();
     let before = imap.sender_addresses.clone();

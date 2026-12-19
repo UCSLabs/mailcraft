@@ -10771,6 +10771,12 @@ msgstr "MailCraft k přihlášení potřebuje systémový prohlížeč. Můžete
 msgid "MailCraft now installs its updates itself. Turn this off in File › About."
 msgstr "MailCraft teď instaluje aktualizace sám. Vypnete to v Soubor › O aplikaci."
 
+#. interface
+#: crates/ui-egui/src/account_setup/senders.rs
+#, fuzzy
+msgid "MailCraft offers at most {n} of the addresses the server lists; any after them are left out."
+msgstr "MailCraft nabízí nejvýše {n} adres, které server uvádí; další jsou vynechány."
+
 #. name
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
@@ -20454,8 +20460,9 @@ msgstr "Adresa kalendáře"
 
 #. interface
 #: crates/ui-egui/src/account_setup/senders.rs
+#, fuzzy
 msgid "The addresses your JMAP server lets this account send from. They come from the server with Send/Receive and are changed there."
-msgstr ""
+msgstr "Adresy, ze kterých váš server JMAP tomuto účtu dovoluje odesílat. Přicházejí ze serveru při Odeslat/přijmout a mění se tam."
 
 #. interface
 #: crates/ui-egui/src/approval.rs
@@ -22013,8 +22020,9 @@ msgstr "Server je zaneprázdněn. Zkuste to za několik minut znovu."
 
 #. interface
 #: crates/ui-egui/src/account_setup/senders.rs
+#, fuzzy
 msgid "The server lists no other address."
-msgstr ""
+msgstr "Server neuvádí žádnou další adresu."
 
 #. what a command says
 #: crates/engine/src/cmd/ews_mail.rs
@@ -26186,8 +26194,9 @@ msgstr "soubor .pst se importuje jen do složky v tomto počítači, nikdy do ú
 
 #. what a command says
 #: crates/engine/src/cmd/senders.rs
+#, fuzzy
 msgid "a JMAP account sends from the addresses its server lists, which come with Send/Receive"
-msgstr ""
+msgstr "účet JMAP odesílá z adres, které uvádí jeho server; přicházejí při Odeslat/přijmout"
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
@@ -30841,6 +30850,12 @@ msgstr "{address} je nastaven"
 #, fuzzy
 msgid "{address} isn't a shared mailbox open here."
 msgstr "{address} není sdílená poštovní schránka otevřená zde."
+
+#. what a command says
+#: crates/engine/src/cmd/compose.rs
+#, fuzzy
+msgid "{address} isn't one of the addresses this account's server lets it send from"
+msgstr "{address} není jednou z adres, ze kterých server tomuto účtu dovoluje odesílat"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs

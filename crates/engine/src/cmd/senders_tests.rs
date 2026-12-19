@@ -111,6 +111,12 @@ fn a_jmap_accounts_list_is_its_servers_and_not_cleared_by_hand() {
         assert!(why.contains("JMAP"), "{why}");
     }
     assert_eq!(s.mailbox.account(id).unwrap().sender_addresses.len(), 1, "the server's list stays");
+    // An address not on the server's list is refused without sending the owner to Account
+    // Settings, where nothing can be added to it.
+    let why = s.run("mail.new", &json!({"account": id, "from": "sales@jmap.example"})).unwrap_err().to_string();
+    assert!(why.contains("server lets it send from") && !why.contains("Account Settings"), "{why}");
+    s.run("mail.new", &json!({"account": id, "from": "info@jmap.example"})).unwrap();
+    assert_eq!(s.compose.as_ref().unwrap().from, "info@jmap.example");
 }
 
 #[test]

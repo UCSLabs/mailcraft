@@ -362,10 +362,15 @@ fn apply_jmap_news(s: &mut Session, result: JmapMailResult) -> CmdResult {
         }
     }
     // The addresses the server sends from for the account (#2377): its From list.
-    // With the state it was read at, for the next run's `Identity/changes`.
+    // With the state it was read at, for the next run's `Identity/changes`, held to the same rule
+    // as the server's answer: the parameters count as hostile.
     let senders_changed = result.identities.as_deref().is_some_and(|listed| {
         s.mailbox.account_mut(account).is_ok_and(|a| {
-            let state = if a.sender_addresses_from_server() { result.identities_state.clone().unwrap_or_default() } else { String::new() };
+            let state = if a.sender_addresses_from_server() {
+                result.identities_state.as_deref().and_then(mailcraft_model::sender_state).unwrap_or_default()
+            } else {
+                String::new()
+            };
             let state_changed = a.sender_state != state;
             a.sender_state = state;
             a.take_server_senders(listed) | state_changed

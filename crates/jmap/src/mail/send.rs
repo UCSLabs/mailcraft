@@ -102,9 +102,8 @@ const MAX_ADDRESS: usize = 254;
 const MAX_LOCAL: usize = 64;
 /// The most an answer may be, in bytes: the identities, and the import with the submission.
 const IDENTITY_BYTES: usize = 1 << 20;
-/// The most an answer to `Identity/changes` may be, in bytes, and the longest state kept.
+/// The most an answer to `Identity/changes` may be, in bytes.
 const IDENTITY_CHANGES_BYTES: usize = 1 << 16;
-const MAX_STATE: usize = 256;
 const SUBMIT_BYTES: usize = 1 << 20;
 /// The creation ids of the email imported and of its submission, within their request.
 const EMAIL: &str = "m";
@@ -232,9 +231,10 @@ pub(super) fn senders_of(answer: &Value) -> Option<Vec<SenderAddress>> {
     (usable || list.is_empty()).then_some(out)
 }
 
-/// A state as it is kept: a string of a few printable characters, else none.
+/// A state as it is kept: a string of a few printable characters, else none
+/// ([`mailcraft_model::sender_state`], the engine's rule too).
 pub(super) fn state_of(state: &str) -> Option<String> {
-    (!state.is_empty() && state.len() <= MAX_STATE && state.chars().all(|c| c.is_ascii_graphic())).then(|| state.to_string())
+    mailcraft_model::sender_state(state)
 }
 
 /// Whether an answer to `Identity/changes` says, beyond doubt, that nothing changed: no id created,
@@ -593,7 +593,8 @@ impl<H: HttpExchange> Run<'_, H> {
     /// The identities the server lists for the account, read when the request asks for them and
     /// it sends mail for the account: they are sent back as its From list (#2377), with the state they
     /// were read at, and the answer is kept for sending. With a state kept, `Identity/changes` is asked
-    /// first, and the list is read only when something changed since (or the server can't say). Trouble here is a line, and a run that is not whole (the list stays as it was);
+    /// first, and the list is read only when something changed since (or the server can't say). An `Identity/get` that fails is a line, and a run that is not whole (the list stays as it was);
+    /// an answer that can't be taken is logged only, the list staying as it was and the run whole;
     /// a stop that ends any step ends the run.
     pub(super) async fn identities(&self, out: &mut Outcome, emit: &mut dyn FnMut(JmapMailResult)) -> Result<Option<Value>, Stop> {
         let client = self.connection.client();
@@ -621,9 +622,10 @@ impl<H: HttpExchange> Run<'_, H> {
                     let state = answer.get("state").and_then(Value::as_str).and_then(state_of);
                     emit(self.piece(JmapMailResult { identities: Some(identities), identities_state: state, partial: true, ..Default::default() }));
                 } else {
-                    // An answer that is no list MailCraft takes: the one kept stays, and the run says so.
+                    // An answer that arrived but is no list MailCraft takes (addresses that are none, or
+                    // more than are taken in): the one kept stays and it is logged, but the run stays
+                    // whole, so that what the server deleted or moved is still swept here.
                     log::info!("jmap mail: the server's sending identities are no list that can be taken");
-                    out.identities.get_or_insert_with(|| "the answer is no list of addresses that can be taken".to_string());
                 }
                 Ok(Some(answer))
             }

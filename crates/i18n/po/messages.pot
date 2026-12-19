@@ -8919,6 +8919,11 @@ msgstr ""
 msgid "MailCraft now installs its updates itself. Turn this off in File › About."
 msgstr ""
 
+#. interface
+#: crates/ui-egui/src/account_setup/senders.rs
+msgid "MailCraft offers at most {n} of the addresses the server lists; any after them are left out."
+msgstr ""
+
 #. name
 #: crates/engine/src/cmd/rules.rs
 msgid "MailCraft reaches this account's rules on the server once it switches to Microsoft Graph"
@@ -25544,6 +25549,11 @@ msgstr ""
 #. what a command says
 #: crates/engine/src/cmd/calendar_opened.rs
 msgid "{address} isn't a shared mailbox open here."
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/compose.rs
+msgid "{address} isn't one of the addresses this account's server lets it send from"
 msgstr ""
 
 #. what a command says

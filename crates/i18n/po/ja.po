@@ -10730,6 +10730,12 @@ msgstr "サインインには、システムのブラウザーが必要です。
 msgid "MailCraft now installs its updates itself. Turn this off in File › About."
 msgstr "MailCraft は更新プログラムを自動でインストールするようになりました。オフにするには、ファイル › バージョン情報 を開いてください。"
 
+#. interface
+#: crates/ui-egui/src/account_setup/senders.rs
+#, fuzzy
+msgid "MailCraft offers at most {n} of the addresses the server lists; any after them are left out."
+msgstr "MailCraft はサーバーが示すアドレスのうち最大 {n} 件を表示します。それ以降は省略されます。"
+
 #. name
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
@@ -20394,8 +20400,9 @@ msgstr "予定表のアドレス"
 
 #. interface
 #: crates/ui-egui/src/account_setup/senders.rs
+#, fuzzy
 msgid "The addresses your JMAP server lets this account send from. They come from the server with Send/Receive and are changed there."
-msgstr ""
+msgstr "JMAP サーバーがこのアカウントに送信を許可しているアドレスです。送受信の際にサーバーから取得され、変更はサーバー側で行います。"
 
 #. interface
 #: crates/ui-egui/src/approval.rs
@@ -21945,8 +21952,9 @@ msgstr "サーバーがビジー状態です。数分後にもう一度お試し
 
 #. interface
 #: crates/ui-egui/src/account_setup/senders.rs
+#, fuzzy
 msgid "The server lists no other address."
-msgstr ""
+msgstr "サーバーは他のアドレスを示していません。"
 
 #. what a command says
 #: crates/engine/src/cmd/ews_mail.rs
@@ -26067,8 +26075,9 @@ msgstr ".pst ファイルは、このコンピューター上のフォルダー�
 
 #. what a command says
 #: crates/engine/src/cmd/senders.rs
+#, fuzzy
 msgid "a JMAP account sends from the addresses its server lists, which come with Send/Receive"
-msgstr ""
+msgstr "JMAP アカウントはサーバーが示すアドレスから送信します。アドレスは送受信の際に取得されます"
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
@@ -30707,6 +30716,12 @@ msgstr "{address}が設定されました"
 #, fuzzy
 msgid "{address} isn't a shared mailbox open here."
 msgstr "{address}はここで開かれている共有メールボックスではありません。"
+
+#. what a command says
+#: crates/engine/src/cmd/compose.rs
+#, fuzzy
+msgid "{address} isn't one of the addresses this account's server lets it send from"
+msgstr "{address} は、サーバーがこのアカウントに送信を許可しているアドレスではありません"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs

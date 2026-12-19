@@ -356,7 +356,7 @@ fn the_identities_are_read_from_a_hostile_list() {
 }
 
 #[test]
-fn an_identity_list_that_cannot_be_taken_leaves_the_list_as_it_was_and_the_run_not_whole() {
+fn an_identity_list_that_cannot_be_taken_leaves_the_list_as_it_was_and_the_run_whole() {
     // Only addresses that are none, or more identities than are taken in.
     for many in [false, true] {
         let (stand_in, _) = world();
@@ -371,8 +371,9 @@ fn an_identity_list_that_cannot_be_taken_leaves_the_list_as_it_was_and_the_run_n
         });
         let pieces = run_stand_in(&stand_in, &JmapMailRequest { identities: true, ..asks(SESSION) });
         assert!(pieces.iter().all(|piece| piece.identities.is_none()), "no list, so the one kept stays");
+        // Logged only: the run stays whole, so the sweep of what the server deleted still runs.
         let end = last(&pieces);
-        assert!(!end.whole && end.errors.iter().any(|line| line.contains("addresses the server sends from")), "{:?}", end.errors);
+        assert!(end.whole && end.errors.is_empty(), "{:?}", end.errors);
     }
 }
 

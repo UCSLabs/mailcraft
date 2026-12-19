@@ -172,5 +172,15 @@ impl Senders {
             let line = if row.name.trim().is_empty() { row.email.clone() } else { format!("{} <{}>", row.name, row.email) };
             ui.label(shown(&line, 200));
         }
+        // At the bound the server may list more than are offered: those after it are left out.
+        if self.rows.len() >= MAX_SENDER_ADDRESSES {
+            ui.label(
+                RichText::new(fmt(
+                    tl!("MailCraft offers at most {n} of the addresses the server lists; any after them are left out."),
+                    &[("n", &MAX_SENDER_ADDRESSES.to_string())],
+                ))
+                .color(t.text_dim),
+            );
+        }
     }
 }

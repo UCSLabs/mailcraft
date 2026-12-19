@@ -10751,6 +10751,12 @@ msgstr "შესასვლელად MailCraft-ს თქვენი ს�
 msgid "MailCraft now installs its updates itself. Turn this off in File › About."
 msgstr "MailCraft ახლა განახლებებს თავად აინსტალირებს. ამის გამორთვა შეგიძლიათ: ფაილი › შესახებ."
 
+#. interface
+#: crates/ui-egui/src/account_setup/senders.rs
+#, fuzzy
+msgid "MailCraft offers at most {n} of the addresses the server lists; any after them are left out."
+msgstr "MailCraft გთავაზობთ სერვერის მიერ ჩამოთვლილი მისამართებიდან მაქსიმუმ {n}-ს; დანარჩენი გამოტოვებულია."
+
 #. name
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
@@ -20424,8 +20430,9 @@ msgstr "კალენდრის მისამართი"
 
 #. interface
 #: crates/ui-egui/src/account_setup/senders.rs
+#, fuzzy
 msgid "The addresses your JMAP server lets this account send from. They come from the server with Send/Receive and are changed there."
-msgstr ""
+msgstr "მისამართები, საიდანაც თქვენი JMAP სერვერი ამ ანგარიშს გაგზავნის უფლებას აძლევს. ისინი სერვერიდან მოდის გაგზავნა/მიღებისას და იქ იცვლება."
 
 #. interface
 #: crates/ui-egui/src/approval.rs
@@ -21978,8 +21985,9 @@ msgstr "სერვერი დაკავებულია. სცადე
 
 #. interface
 #: crates/ui-egui/src/account_setup/senders.rs
+#, fuzzy
 msgid "The server lists no other address."
-msgstr ""
+msgstr "სერვერი სხვა მისამართს არ ასახელებს."
 
 #. what a command says
 #: crates/engine/src/cmd/ews_mail.rs
@@ -26129,8 +26137,9 @@ msgstr ".pst ფაილი შემოდის მხოლოდ ამ კ
 
 #. what a command says
 #: crates/engine/src/cmd/senders.rs
+#, fuzzy
 msgid "a JMAP account sends from the addresses its server lists, which come with Send/Receive"
-msgstr ""
+msgstr "JMAP ანგარიში აგზავნის სერვერის მიერ ჩამოთვლილი მისამართებიდან, რომლებიც გაგზავნა/მიღებისას მოდის"
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
@@ -30777,6 +30786,12 @@ msgstr "{address} დაყენებულია"
 #, fuzzy
 msgid "{address} isn't a shared mailbox open here."
 msgstr "{address} აქ გახსნილი საერთო საფოსტო ყუთი არ არის."
+
+#. what a command says
+#: crates/engine/src/cmd/compose.rs
+#, fuzzy
+msgid "{address} isn't one of the addresses this account's server lets it send from"
+msgstr "{address} არ არის იმ მისამართებს შორის, საიდანაც სერვერი ამ ანგარიშს გაგზავნის უფლებას აძლევს"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs

@@ -936,6 +936,16 @@ fn the_state_the_identities_were_read_at_is_kept_and_asked_from_next_time() {
     apply_jmap_mail(&mut s, with(None)).unwrap();
     assert_eq!(since(&s, false), None);
 
+    // The parameters count as hostile: a state that is none by the server's rule is not kept.
+    for bad in ["s".repeat(257), "with space".into(), "line\nbreak".into(), "\u{e9}t\u{e9}".into()] {
+        apply_jmap_mail(&mut s, with(Some("i5"))).unwrap();
+        apply_jmap_mail(&mut s, with(Some(&bad))).unwrap();
+        assert_eq!(since(&s, false), None, "{bad:?}");
+        assert_eq!(s.mailbox.account(account).unwrap().sender_state, "", "{bad:?}");
+    }
+    apply_jmap_mail(&mut s, with(Some(&"s".repeat(256)))).unwrap();
+    assert_eq!(since(&s, false).map(|state| state.len()), Some(256));
+
     // An edit that keeps the address and the session keeps the state; another address or session
     // drops it, and the whole list is read again.
     apply_jmap_mail(&mut s, with(Some("i3"))).unwrap();

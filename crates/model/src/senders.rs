@@ -18,6 +18,16 @@ use crate::{Account, AccountKind, Address, Message, clean_name, mailbox_address}
 /// Most sender addresses one account keeps besides its own.
 pub const MAX_SENDER_ADDRESSES: usize = 50;
 
+/// The longest state of a JMAP server's identities that is kept.
+const MAX_SENDER_STATE: usize = 256;
+
+/// The state of a JMAP server's identities as it is kept (#2377): a string of a few printable
+/// characters, else none. Held to the same rule wherever it comes from, the server's answer or a
+/// command's parameters, which count as hostile.
+pub fn sender_state(state: &str) -> Option<String> {
+    (!state.is_empty() && state.len() <= MAX_SENDER_STATE && state.chars().all(|c| c.is_ascii_graphic())).then(|| state.to_string())
+}
+
 /// Headers that say which of the owner's addresses a message was delivered to, read after its
 /// To and Cc lines: the address it was sent to before the server took it to the mailbox, and the
 /// mailbox's own. Read top down above the first `Received` header, the topmost value of each only.
@@ -109,7 +119,7 @@ impl Account {
 
     /// Take the identities a JMAP server listed as the account's other sender addresses: those that
     /// are addresses, not its own nor one for a whole domain (`*@domain`), each once, at most
-    /// [`MAX_SENDER_ADDRESSES`]. A signature chosen for one here stays with it. Whether it changed.
+    /// [`MAX_SENDER_ADDRESSES`]. Whether it changed.
     pub fn take_server_senders(&mut self, listed: &[SenderAddress]) -> bool {
         if !self.sender_addresses_from_server() {
             return false;
@@ -138,14 +148,15 @@ impl Account {
 
     /// Its other sender addresses that are used: none for an account that doesn't take them, and
     /// of a list read from a file only those that are still addresses, at most
-    /// [`MAX_SENDER_ADDRESSES`] (a file is anybody's to write).
+    /// [`MAX_SENDER_ADDRESSES`] (a file is anybody's to write); for a JMAP account, never one for a
+    /// whole domain (`*@domain`), as [`Account::take_server_senders`] leaves out.
     pub fn sender_addresses(&self) -> impl Iterator<Item = &SenderAddress> {
         let main = self.email.trim();
         self.sender_addresses
             .iter()
             .filter(move |s| {
                 (self.takes_sender_addresses() || self.sender_addresses_from_server())
-                    && mailbox_address(&s.email).is_some()
+                    && mailbox_address(&s.email).is_some_and(|email| !(self.sender_addresses_from_server() && email.starts_with("*@")))
                     && !s.email.eq_ignore_ascii_case(main)
             })
             .take(MAX_SENDER_ADDRESSES)

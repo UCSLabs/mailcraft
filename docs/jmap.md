@@ -181,10 +181,13 @@ to its server, and sends mail through it. The command line has no way to reach a
   since the state it kept (`Identity/changes`), and reads the whole list (`Identity/get`) only
   when there is no state yet, when something changed, or when the server can't say what did
   (`cannotCalculateChanges`); the Outbox goes with that answer. The account's own address, one for a whole domain (`*@domain`) and
-  one that is no address are left out; 50 at most. A list the server answers with nothing usable,
-  or that could not be read, leaves the one kept as it was. They are not typed in: Account
-  Settings › Other addresses you send from shows them, read only. A signature chosen for one stays
-  with it.
+  one that is no address are left out; 50 at most, and Account Settings says so when there are
+  that many. A list that could not be read leaves the one kept as it was, with a line and a
+  Send/Receive that is not whole; one that was read but can't be taken (nothing usable in it, or
+  more than 1,000 identities) leaves it as it was too, noted in the log only, so that the
+  Send/Receive stays whole and what was deleted or moved on the server is still swept here. They
+  are not typed in: Account Settings › Other addresses you send from shows them, read only, and
+  they have no signature of their own.
 - **Contacts are kept in step both ways** (#1068, #1076), when the server offers JMAP for
   Contacts (RFC 9610): with each Send/Receive, after the mail. Every address book the account may
   read is a contacts folder in People (its default one is the account's main Contacts), and so is
