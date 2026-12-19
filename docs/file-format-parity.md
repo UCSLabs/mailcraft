@@ -23,6 +23,9 @@ character set of the WHATWG Encoding Standard, as a browser reads them (ISO-8859
 an unlabelled part as UTF-8 when it is, else Windows-1252); a set it doesn't name is read as UTF-8,
 lossily (#178). vCard 2.1's `CHARSET=` is read by the same decoder, by the same rules (#180), whether the value is
 quoted-printable or raw 8-bit bytes: a contact file is read from its bytes, line by line (#185).
+A UTF-8 character that a writer's line fold cut in two (RFC 6350 §3.2, RFC 5545 §3.1) is read
+whole, in `.vcf` and `.ics` files, meeting invitations and subscribed calendars; in a contact file
+that is for a value read as UTF-8 outside vCard 2.1, whose folds keep their white space (#2790).
 Output is always UTF-8.
 
 ### `.mailcraft` exports

@@ -86,3 +86,22 @@ fn both_halves_of_a_week_split_between_december_and_january_select_the_same_row(
         assert_eq!(rig.range(), (d(2026, 12, 27), d(2027, 1, 9)));
     }
 }
+
+/// #2832: the Month view and the date navigator begin their rows on the same day, whichever of the
+/// seven it is, and number them alike.
+#[test]
+fn the_month_and_the_navigator_agree_on_every_first_day() {
+    let mut rig = Rig::sample();
+    rig.run("view.weekNumbers", json!({"value": true}));
+    rig.run("view.month", json!({}));
+    for day in Weekday::ALL {
+        rig.run("file.options", json!({"weekStart": day.name()}));
+        rig.frames(2);
+        let first = rig.range().0;
+        assert_eq!(first.weekday(), day);
+        let second = first.add_days(7);
+        let (a, b, below) = (rig.day("day", first).unwrap(), rig.day("day", first.add_days(6)).unwrap(), rig.day("day", second).unwrap());
+        assert!(a.min.x < b.min.x && a.min.y == b.min.y && below.min.x == a.min.x && below.min.y > a.min.y, "{day:?}");
+        assert!(rig.day("miniWeek", second).is_some(), "{day:?}: a row of the navigator begins there too");
+    }
+}

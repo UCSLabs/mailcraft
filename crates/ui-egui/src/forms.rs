@@ -1180,6 +1180,48 @@ mod event {
     use crate::MailApp;
     use crate::theme::{Tokens, c32, semibold};
 
+    /// The most links the form lists of an event's location and description.
+    const MAX_LINKS: usize = 20;
+    /// The most of an event's location, and of its description, that is read for links: an
+    /// invitation's links are at its start, and a long description is not read again in full.
+    const LINK_TEXT: usize = 16 * 1024;
+
+    /// The web addresses written in an event's location and description (a meeting's link to
+    /// join it by, most often), each once and in the order they come, at most [`MAX_LINKS`] of
+    /// them from the first [`LINK_TEXT`] bytes of each, as they are opened: only an `http` or
+    /// `https` address that a link in a message would be followed to, written the way
+    /// [`mailcraft_link::WebLink`] reads it, so that the host shown is the host reached (#2232).
+    pub(super) fn links_in(location: &str, description: &str) -> Vec<String> {
+        let mut links: Vec<String> = Vec::new();
+        for text in [location, description] {
+            for span in mailcraft_html::autolink(link_text(text)) {
+                let Some(url) = span.link.filter(|url| mailcraft_html::is_safe_url(url) && !mailcraft_html::is_embedded(url)) else { continue };
+                let Some(link) = mailcraft_link::WebLink::parse(&url).map(|link| link.as_str().to_string()) else { continue };
+                if !links.contains(&link) {
+                    links.push(link);
+                    if links.len() == MAX_LINKS {
+                        return links;
+                    }
+                }
+            }
+        }
+        links
+    }
+
+    /// The start of `text` that is read for links: all of it up to [`LINK_TEXT`] bytes, and
+    /// otherwise up to the last white space before that, so that no address is cut in two.
+    fn link_text(text: &str) -> &str {
+        if text.len() <= LINK_TEXT {
+            return text;
+        }
+        let mut end = LINK_TEXT;
+        while !text.is_char_boundary(end) {
+            end -= 1;
+        }
+        let head = text.get(..end).unwrap_or_default();
+        head.rfind(char::is_whitespace).and_then(|at| head.get(..at)).unwrap_or_default()
+    }
+
     /// The reminders offered, in minutes before the start (`None`: no reminder).
     const REMINDERS: [Option<u32>; 9] = [None, Some(0), Some(5), Some(10), Some(15), Some(30), Some(60), Some(120), Some(1440)];
 
@@ -3096,6 +3138,36 @@ mod event {
                     }
                 });
             }
+            // The web addresses in the location and the description, which are text to edit: each
+            // once, opened in the system's browser with a click, as a link in a message is, and
+            // with the same tip of where it really goes (#2232).
+            // (Read again only when the location or the description has changed.)
+            let key = kit::field_id("links");
+            let read = {
+                let mut hasher = std::hash::DefaultHasher::new();
+                std::hash::Hash::hash(&(&self.location, &self.description), &mut hasher);
+                std::hash::Hasher::finish(&hasher)
+            };
+            let links = match ui.data(|d| d.get_temp::<(u64, std::sync::Arc<Vec<String>>)>(key)) {
+                Some((was, links)) if was == read => links,
+                _ => {
+                    let links = std::sync::Arc::new(links_in(&self.location, &self.description));
+                    ui.data_mut(|d| d.insert_temp(key, (read, std::sync::Arc::clone(&links))));
+                    links
+                }
+            };
+            if !links.is_empty() {
+                row(ui, tl!("Links"), |ui| {
+                    ui.vertical(|ui| {
+                        for link in links.iter() {
+                            let shown = link.strip_prefix("https://").or_else(|| link.strip_prefix("http://")).unwrap_or(link);
+                            if ui.add(egui::Link::new(kit::shown(shown, 80))).on_hover_text(crate::reading::link_tip(link)).clicked() {
+                                ui.ctx().open_url(egui::OpenUrl::new_tab(link.clone()));
+                            }
+                        }
+                    });
+                });
+            }
             // Other times that people invited proposed (a meeting the owner organizes).
             if self.proposals > 0 && !self.guest {
                 row(ui, tl!("Proposals"), |ui| {
@@ -3534,7 +3606,8 @@ mod contact {
     fn label_text(label: &str) -> String {
         match label.trim().to_ascii_lowercase().as_str() {
             "work" => tl!("Work").to_string(),
-            "home" => tl!("Home").to_string(),
+            // (Not the ribbon tab of the same English name.)
+            "home" => tlc!("a contact's address or number", "Home").to_string(),
             "other" => tl!("Other").to_string(),
             "mobile" => tl!("Mobile").to_string(),
             "fax" => tl!("Fax").to_string(),
@@ -4332,11 +4405,11 @@ mod categories {
         crate::widgets::color_swatch_in(ui, ROW_H, Some(color), None, palette).flatten()
     }
 
-    /// The lists the Categories dialog can show (#633): each account's own, then the one the rest
-    /// share, whose account is 0.
-    fn lists(mailbox: &Mailbox) -> Vec<(Id, String)> {
-        let own = mailbox.accounts.iter().filter(|a| mailbox.account_categories.contains_key(&a.id));
-        let mut lists: Vec<(Id, String)> = own.map(|a| (a.id, shown(if a.email.is_empty() { &a.name } else { &a.email }, 60))).collect();
+    /// The lists the Categories dialog can show (#633): each account's own, down the folder pane,
+    /// then the one the rest share, whose account is 0.
+    pub(super) fn lists(mailbox: &Mailbox) -> Vec<(Id, String)> {
+        let own = mailbox.account_rows().into_iter().filter(|a| mailbox.account_categories.contains_key(&a.id));
+        let mut lists: Vec<(Id, String)> = own.map(|a| (a.id, shown(a.address_or_name(), 60))).collect();
         let others = mailbox.accounts.iter().any(|a| a.kind != AccountKind::Local && mailbox.category_list_owner(a.id).is_none());
         lists.push((0, if others { tl!("Other accounts and On this computer") } else { tl!("On this computer") }.to_string()));
         lists
@@ -5180,7 +5253,8 @@ pub(crate) mod rules {
     /// folder" starts on the mailbox in view.
     fn account_in_view(s: &Session) -> Id {
         let shown = rule_accounts(&s.mailbox);
-        let in_view = s.mailbox.folder(s.view.folder).map(|f| f.account).or(s.mailbox.default_account().map(|a| a.id));
+        // (An online archive's folder: its owner's rules, #2276.)
+        let in_view = s.mailbox.folder(s.view.folder).map(|f| s.mailbox.rules_owner(f.account)).or(s.mailbox.default_account().map(|a| a.id));
         in_view.filter(|a| shown.iter().any(|(id, _)| id == a)).or_else(|| first_with_rules(&s.mailbox)).unwrap_or(0)
     }
 

@@ -852,6 +852,22 @@ fn a_mailbox_without_an_archive_is_asked_about_once_a_week() {
     assert!(asks(&s, account));
 }
 
+/// A mailbox saved before the time of the answer was kept (#2683) has the count alone: the server is
+/// asked once more, and then rests.
+#[test]
+fn an_absent_archive_saved_without_a_time_is_asked_about_once_more() {
+    let (mut s, account) = session();
+    s.clock.now = Some(1_790_000_000);
+    let server = s.mailbox.account_mut(account).unwrap().ews.as_mut().unwrap();
+    let mut saved = serde_json::to_value(&*server).unwrap();
+    saved["archiveAbsent"] = json!(2);
+    assert!(saved.get("archiveAbsentAt").is_none(), "{saved}");
+    *server = serde_json::from_value(saved).unwrap();
+    assert!(ews_mail_request(&s, account, false).unwrap().probe_archive);
+    apply_ews_mail(&mut s, probed(account, ArchiveSeen::Absent)).unwrap();
+    assert!(!ews_mail_request(&s, account, false).unwrap().probe_archive);
+}
+
 #[test]
 fn a_hidden_or_cloud_archive_is_not_added() {
     for (hidden, cloud) in [(true, false), (false, true)] {

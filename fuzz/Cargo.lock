@@ -1983,6 +1983,7 @@ dependencies = [
  "mailcraft-names",
  "mailcraft-proto",
  "mailcraft-time",
+ "mailcraft-vcard",
  "quick-xml",
  "ring",
  "rustls",
