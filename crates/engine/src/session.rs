@@ -2182,15 +2182,20 @@ impl Session {
 
     /// The offset at `ts` of the zone the calendar is shown in, in minutes east of UTC.
     pub fn offset_at(&self, ts: Timestamp) -> i32 {
-        match self.clock.offset {
+        self.offsets()(ts)
+    }
+
+    /// [`Session::offset_at`] for many instants: the zone is found once (asked of the system and
+    /// the settings), not for each (#2594: a list of 100,000 messages asks it for each).
+    pub(crate) fn offsets(&self) -> impl Fn(Timestamp) -> i32 + '_ {
+        let fixed = self.clock.offset;
+        let zone = if fixed.is_none() { self.zone() } else { Zone::LOCAL };
+        move |ts| match fixed {
             Some(offset) => offset,
-            None => {
-                let zone = self.zone();
-                match (&self.fallback_offset, zone.is_local()) {
-                    (Some(fallback), true) => fallback(ts).clamp(-18 * 60, 18 * 60),
-                    _ => zone.offset_at(ts),
-                }
-            }
+            None => match (&self.fallback_offset, zone.is_local()) {
+                (Some(fallback), true) => fallback(ts).clamp(-18 * 60, 18 * 60),
+                _ => zone.offset_at(ts),
+            },
         }
     }
 
