@@ -241,6 +241,30 @@ fn an_earlier_answer_for_an_account_that_keeps_no_tasks_moves_nothing() {
     assert_eq!((local_task_count(&back), back.task_place), (waiting, None));
 }
 
+/// A task made from an appointment or a contact is where the list is, as `tasks.new` puts one, and
+/// that is where the next goes when the list shows every account, as after a `tasks.new`; an
+/// agent's isn't a place the owner chose.
+#[test]
+fn a_task_from_an_appointment_or_a_contact_is_remembered_as_the_last_place_like_a_new_one() {
+    let (mut s, work, home) = session();
+    let event = s.mailbox.events.keys().copied().next().unwrap();
+    let contact = s.mailbox.contacts.keys().copied().next().unwrap();
+    run(&mut s, "view.taskAccount", json!({"value": home}));
+    assert_eq!(run(&mut s, "tasks.fromEvent", json!({"id": event, "show": false}))["account"], json!(home));
+    assert_eq!(s.mailbox.task_place, Some(home));
+    run(&mut s, "view.taskAccount", json!({"value": work}));
+    assert_eq!(run(&mut s, "tasks.fromContact", json!({"id": contact, "show": false}))["account"], json!(work));
+    assert_eq!(s.mailbox.task_place, Some(work));
+    run(&mut s, "view.taskAccount", json!({"value": "all"}));
+    assert_eq!(new_task_place(&s), Some(work), "all accounts: where the last one went");
+    // An agent's task says nothing of where the owner's go.
+    run(&mut s, "view.taskAccount", json!({"value": home}));
+    s.agent = Some(Default::default());
+    run(&mut s, "tasks.fromContact", json!({"id": contact, "show": false}));
+    s.agent = None;
+    assert_eq!(s.mailbox.task_place, Some(work));
+}
+
 #[test]
 fn add_to_tasks_puts_it_in_the_messages_account() {
     let (mut s, work, home) = session();
