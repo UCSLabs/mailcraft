@@ -722,6 +722,28 @@ impl EventBuilder {
             let there = event.zone();
             let in_zone = |instant: Timestamp| there.map_or_else(|| offset_at(instant), |zone| zone.offset_at(instant));
             event.recurrence = self.rule.as_deref().and_then(|rule| rrule::parse_with(rule, Some(&in_zone)));
+            // (It may end on a day before the series' time of day: the day before is the last. Its
+            // start is an occurrence all the same.)
+            let ends = self.rule.as_deref().and_then(rrule::until).filter(|_| !event.all_day);
+            let first = there.map_or(event.start, |zone| zone.wall(event.instants(offset_at).0));
+            if let (Some(ends), Some(rule)) = (ends, event.recurrence.as_mut())
+                && let Some(last) = rule.until.filter(|last| *last > first.date)
+            {
+                let wall = DateTime { date: last, ..first };
+                let late = match ends {
+                    When::Date(_) => false,
+                    When::Local(at) => wall > at,
+                    When::Utc(at) => {
+                        let at = at.to_timestamp(0);
+                        let begins = there.map_or_else(|| wall.to_timestamp(offset_at(at)), |zone| zone.instant(wall));
+                        // (A time the clocks skip that day is not one that comes too late.)
+                        begins > at && there.is_none_or(|zone| zone.wall(begins) == wall)
+                    }
+                };
+                if late {
+                    rule.until = Some(last.add_days(-1));
+                }
+            }
         }
         if series {
             let mut days: Vec<Date> = Vec::with_capacity(self.exceptions.len());

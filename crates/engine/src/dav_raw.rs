@@ -11,12 +11,17 @@
 //! kept. A file that no event names any more is swept. Without a mailbox file (the browser, a
 //! mailbox that lives in memory) nothing is kept and every event is read-only.
 //!
+//! Each file starts with a line that names the ETag its document came with (by its hash): a document
+//! is only ever answered for that ETag. One left from another version of the resource (a crash, or a
+//! full disk, between the mailbox's save and this one's) is none: an edit written into it would take
+//! back, without a word, what was changed elsewhere since.
+//!
 //! **These files are a cache, not the record.** The events are in the mailbox file, which is
 //! saved durably; a document here is written without waiting for the disk (the folder is flushed
 //! once for a whole taking-in), so a crash or a full disk may leave one missing, or the folder may
 //! be cleared by hand. That is expected: [`read`] and [`has`] answer "none", and whatever edits a
-//! server's event (D6) must then treat it as read-only or read the document from the server again
-//! before it writes. Nothing may assume that an event from a calendar server has its document.
+//! server's event (D6) refuses then, and has the document read from the server again
+//! ([`crate::Session::want_document`]). Nothing may assume that an event from a calendar server has its document.
 //!
 //! **The disk work is not done on the caller's thread** (the window's, when a read is taken in):
 //! writes, removals, the sweep and the flush go, in order, to one thread of their own
@@ -200,17 +205,19 @@ impl Store {
         self.remove(&name);
     }
 
-    /// Keeps `raw` for `href`, when it is small enough and there is room. `end` is when its events
+    /// Keeps `raw`, which came with `etag`, for `href`, when it is small enough and there is room. `end` is when its events
     /// end (a series that never does: `i64::MAX`); `ends` is asked, at most once in the store's
     /// life, for the end of each document already kept, by name. When there is no room, the
     /// documents whose events ended first go first, never one that ends later than this one: a
     /// document older than everything held has no room made for it. Whether it was kept.
-    pub fn keep(&mut self, href: &str, raw: &str, end: i64, ends: &dyn Fn() -> HashMap<String, i64>) -> bool {
-        if raw.len() > MAX_RAW {
-            return false;
-        }
+    pub fn keep(&mut self, href: &str, etag: &str, raw: &str, end: i64, ends: &dyn Fn() -> HashMap<String, i64>) -> bool {
+        raw.len() <= MAX_RAW && self.put(href, [name_of(etag).as_bytes(), b"\n", raw.as_bytes()].concat(), end, ends)
+    }
+
+    /// [`Store::keep`], of the whole `bytes` of the file.
+    pub(crate) fn put(&mut self, href: &str, bytes: Vec<u8>, end: i64, ends: &dyn Fn() -> HashMap<String, i64>) -> bool {
         let name = name_of(href);
-        let needed = raw.len() as u64;
+        let needed = bytes.len() as u64;
         let own = self.held.get(&name).copied().unwrap_or(0);
         let after = |total: u64| total.saturating_sub(own).saturating_add(needed);
         if after(self.total) > MAX_ACCOUNT_RAW {
@@ -245,7 +252,7 @@ impl Store {
                 return false;
             }
         }
-        let (dir, file, bytes) = (self.dir.clone(), name.clone(), raw.as_bytes().to_vec());
+        let (dir, file) = (self.dir.clone(), name.clone());
         writer::run(Box::new(move || {
             if crate::store::create_private_dir_all(&dir).is_ok() {
                 let _ = write_cached(&dir, &file, &bytes);
@@ -292,12 +299,27 @@ fn write_cached(dir: &Path, name: &str, bytes: &[u8]) -> std::io::Result<()> {
     done
 }
 
-/// The document kept for `href`, if one is. None is an answer to expect (module's note).
-pub fn read(mailbox_file: &Path, account: Id, href: &str) -> Option<String> {
-    read_in(&folder(mailbox_file, account), href)
+/// Whether the first line of a kept file says its document came with `etag`. An empty `etag` (the
+/// event waits for its next read, or its server gives none) is any.
+fn came_with(line: &[u8], etag: &str) -> bool {
+    line.len() == name_of(etag).len() && (etag.is_empty() || line == name_of(etag).as_bytes())
 }
 
-/// [`read`], in the folder `dir`.
+/// The document kept for `href` as it came with `etag`, if it is. None is an answer to expect
+/// (module's note).
+pub fn read(mailbox_file: &Path, account: Id, href: &str, etag: &str) -> Option<String> {
+    settle();
+    let bytes = std::fs::read(folder(mailbox_file, account).join(name_of(href))).ok()?;
+    let at = bytes.iter().position(|b| *b == b'\n')?;
+    let (line, raw) = (bytes.get(..at)?, bytes.get(at.checked_add(1)?..)?);
+    if raw.len() > MAX_RAW || !came_with(line, etag) {
+        return None;
+    }
+    String::from_utf8(raw.to_vec()).ok()
+}
+
+/// The whole file kept for `href` in the folder `dir`, as it was put ([`Store::put`]): a contact's
+/// card, which says its ETag itself.
 pub(crate) fn read_in(dir: &Path, href: &str) -> Option<String> {
     settle();
     let bytes = std::fs::read(dir.join(name_of(href))).ok()?;
@@ -307,10 +329,17 @@ pub(crate) fn read_in(dir: &Path, href: &str) -> Option<String> {
     String::from_utf8(bytes).ok()
 }
 
-/// Whether a document is kept for `href`.
-pub fn has(mailbox_file: &Path, account: Id, href: &str) -> bool {
+/// Whether a document is kept for `href` as it came with `etag`. One that is there and can't be
+/// looked into just now is.
+pub fn has(mailbox_file: &Path, account: Id, href: &str, etag: &str) -> bool {
+    use std::io::Read;
     settle();
-    std::fs::metadata(folder(mailbox_file, account).join(name_of(href))).is_ok_and(|m| m.is_file())
+    let mut line = Vec::new();
+    let long = name_of(etag).len().saturating_add(1) as u64;
+    match std::fs::File::open(folder(mailbox_file, account).join(name_of(href))).and_then(|file| file.take(long).read_to_end(&mut line)) {
+        Ok(_) => line.pop() == Some(b'\n') && came_with(&line, etag),
+        Err(e) => e.kind() != std::io::ErrorKind::NotFound,
+    }
 }
 
 /// Lets go of the document of `href`.
