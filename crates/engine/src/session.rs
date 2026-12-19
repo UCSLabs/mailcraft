@@ -1711,11 +1711,19 @@ pub struct Session {
     /// what [`Session::read_waiting`] names, so that the same message selected again starts its
     /// wait again.
     pub(crate) read_waits: u64,
+    /// The wait a step's command started (the message a removal went to, #2004), by the second
+    /// half of [`Session::waiting_read`], and the step count right after that step: while that
+    /// wait and that count stand, the mark made once the seconds are up goes into the step, as
+    /// one made at once does ([`Session::read_into_step`]). (An Undo or Redo refused once it ran
+    /// puts that step back, and the count it moved on to with it.)
+    read_wait_step: Option<(u64, u64)>,
     /// The known correspondents, and the sender warnings worked out against them
     /// ([`Session::sender_warnings`]). Never saved.
     pub(crate) sender_checks: crate::sender_warnings::SenderChecks,
     /// The messages opened whose header block was looked at for lines this version reads by
-    /// name ([`Session::lift_working_headers`], #1751): each once a session. Never saved.
+    /// name ([`Session::lift_working_headers`], #1751): each once a session, and once more after
+    /// an Undo or Redo, which may put back a message from before it (as
+    /// [`Session::drawn_checked`]). Never saved.
     lifted: std::collections::HashSet<Id>,
     /// The message a selection showed (in the reading pane, or opened), read or not, whose header
     /// lines are looked at once the command that selected it has done ([`Session::opened`] is
@@ -2054,6 +2062,7 @@ impl Session {
             opened: None,
             waiting_read: None,
             read_waits: 0,
+            read_wait_step: None,
             sender_checks: Default::default(),
             lifted: Default::default(),
             shown: None,
@@ -2374,7 +2383,9 @@ impl Session {
     /// The unread message the reading pane shows while File › Options waits a number of seconds
     /// before marking it read (#1757): the host counts them from when this first names it, and
     /// then runs `mail.markShownRead`. With it, a number that changes each time a message starts
-    /// waiting, the same one selected again too. None when nothing waits.
+    /// waiting, the same one selected again too. None when nothing waits. With no seconds to
+    /// wait too, for a message a removal selected while a message is being written (#2004): the
+    /// pane may show that one instead.
     pub fn read_waiting(&self) -> Option<(Id, u64)> {
         self.waiting_read
     }
@@ -2805,6 +2816,33 @@ impl Session {
             self.keep_through_read_marks(&[id], rev_before, counts_before, true);
         }
         self.keep_thread_index(rev_before);
+    }
+
+    /// Message `id`, waiting since `wait` ([`Session::waiting_read`]), is to be marked read now
+    /// that File › Options' seconds are up (`mail.markShownRead`). When a step's command started
+    /// that wait (the message a removal went to, #2004), and that step is still the last one
+    /// done (nothing done or undone since, as for [`Session::undo_send_latest`]), the step holds
+    /// the message read, as [`Session::run`] has it hold a mark made at once: its Undo leaves
+    /// the message read, one the step moved too included.
+    pub(crate) fn read_into_step(&mut self, id: Id, wait: u64) {
+        if self.read_wait_step != Some((wait, self.steps_moved)) {
+            return;
+        }
+        let Some(was) = self.history.last().and_then(|step| step.mailbox.messages.get(&id)).filter(|m| !m.read) else { return };
+        let mut read = Message::clone(was);
+        read.read = true;
+        let read = Arc::new(read);
+        // What it keeps on disk (its header block, from before its lines were lifted) may be named
+        // by the copy it replaces alone: kept from the sweep before that copy is let go of, as
+        // [`Session::revise_step_messages`] keeps what it puts in a step.
+        self.hold([&read]);
+        let Some(step) = self.history.last_mut() else { return };
+        step.mailbox.messages.insert(id, read);
+        // And read as the step left it, where that is noted (the message of a Microsoft, Exchange
+        // or JMAP account): the mark is then no change of the step's, as one made at once isn't.
+        if let Some(after) = step.touched.message_mut(id) {
+            Arc::make_mut(after).read = true;
+        }
     }
 
     /// Message `id`, just opened: the header lines this version reads by name that an earlier
@@ -5037,6 +5075,13 @@ impl Session {
             }
         }
         self.normalize();
+        // Undo and Redo put a selection back and open nothing. A message waiting for File ›
+        // Options' seconds (#1757) waits no more once the selection is another: the window would
+        // go on with the seconds it counted, and a Redo that selects it again would have it marked
+        // read early (#2004).
+        if self.sel.messages != cur.sel.messages {
+            self.waiting_read = None;
+        }
         cur
     }
 
@@ -5597,8 +5642,10 @@ impl Session {
         // (Undo and Redo bring the counts in step with what they put back themselves, [`Session::swap`].)
         let steps = matches!(id, "edit.undo" | "edit.redo");
         if steps {
-            // A message put back as it was before its pictures were told is told again.
+            // A message put back as it was before its pictures were told is told again, and one
+            // put back as it was before its header lines were lifted has them lifted again.
             self.drawn_checked.clear();
+            self.lifted.clear();
         }
         let counts_aside = if spec.mutates && !steps { self.counts_cache.take() } else { None };
         // How many messages the command finds, beside the revision the counts are keyed by
@@ -5614,6 +5661,9 @@ impl Session {
         let composing = self.composing.clone();
         let signature_edit = self.signature_edit.clone();
         let view = self.view.clone();
+        let waiting_read = self.waiting_read;
+        // A wait whose mark goes into the last step done ([`Session::read_into_step`]), while it does.
+        let wait_step = self.read_wait_step.filter(|(_, at)| *at == self.steps_moved);
         let list_before = self.list_of();
         // The counts as they stand before the command: only those are carried through read marks
         // alone ([`Session::keep_through_read_marks`]). Counts the command builds as it runs
@@ -5667,10 +5717,23 @@ impl Session {
         };
         // The message a selection opened is marked read now that the command is done; one that
         // failed marks nothing.
-        if let Some(opened) = self.opened.take().filter(|_| result.is_ok()) {
+        let opened = self.opened.take().filter(|_| result.is_ok());
+        let shown = self.shown.take().filter(|_| result.is_ok());
+        // A step that selected it (the message a removal goes to, #2004) holds neither the mark
+        // nor the header lines lifted: as after a click, its Undo leaves them (only the mark, of
+        // a message the step changed too, whose lines are lifted again when next shown). Each
+        // message as the command left it, to be put in the step's `before` as it is after them.
+        let read_after: Vec<(Id, Arc<Message>)> = if history {
+            opened.iter().chain(&shown).filter_map(|id| Some((*id, self.mailbox.messages.get(id)?.clone()))).collect()
+        } else {
+            Vec::new()
+        };
+        if let Some(opened) = opened {
             self.mark_opened_read(opened, light, if light { counts_before.clone() } else { None });
         }
-        if let Some(shown) = self.shown.take().filter(|_| result.is_ok()) {
+        // (One first looked at here is looked at again if a refusal below puts back the mailbox.)
+        let lifting = shown.filter(|id| !self.lifted.contains(id));
+        if let Some(shown) = shown {
             self.lift_working_headers(shown, light);
         }
         // An agent's command that did more than it was allowed (mail into an Outbox, messages
@@ -5779,6 +5842,23 @@ impl Session {
                     } else if history {
                         self.dirty = true;
                         let mut before = before;
+                        // One the command itself left alone goes in as it is now. One it changed too
+                        // (moved along with the message removed, and still listed where the
+                        // selection fell) keeps the step's change, with the read mark as it is now
+                        // unless the command changed that mark itself.
+                        for (id, left) in &read_after {
+                            let (Some(was), Some(now)) = (before.mailbox.messages.get(id), self.mailbox.messages.get(id).cloned()) else { continue };
+                            if Arc::ptr_eq(was, left) {
+                                before.mailbox.messages.insert(*id, now);
+                            } else if was.read == left.read && was.read != now.read {
+                                let mut marked = Message::clone(was);
+                                marked.read = now.read;
+                                let marked = Arc::new(marked);
+                                // (Kept from the sweep, as [`Session::read_into_step`] keeps its copy.)
+                                self.hold([&marked]);
+                                before.mailbox.messages.insert(*id, marked);
+                            }
+                        }
                         before.touched = crate::undo::touched(&before.mailbox, &self.mailbox);
                         before.mail = before.mailbox.messages != self.mailbox.messages || before.mailbox.folders != self.mailbox.folders;
                         self.history.push(before);
@@ -5787,6 +5867,13 @@ impl Session {
                             self.history.remove(0);
                         }
                         self.redo.clear();
+                        // A wait the command started (the message a removal went to, #2004) has
+                        // its mark go into this step while it is the last one done.
+                        if self.waiting_read != waiting_read
+                            && let Some((_, wait)) = self.waiting_read
+                        {
+                            self.read_wait_step = Some((wait, self.steps_moved));
+                        }
                     } else if background {
                         // Not to undo, but to keep: the file is written.
                         self.dirty = true;
@@ -5803,14 +5890,28 @@ impl Session {
                         self.rev += 1;
                     }
                     self.mailbox = before.mailbox;
+                    // The message shown, put back from before its header lines were lifted
+                    // (#1751; the message a removal went to, #2004), has them lifted when next shown.
+                    if let Some(id) = lifting {
+                        self.lifted.remove(&id);
+                    }
                 }
                 // A list built for what the command kept may lack what was kept before it (#428).
                 if self.sel.stays != before.sel.stays {
                     self.list_cache = None;
                 }
                 self.sel = before.sel;
+                // The message selected waits File › Options' seconds as it did: what the command
+                // did to the wait goes with the selection it made (an Undo refused after it ran
+                // had ended it, the message a removal went to had started one, #2004).
+                self.waiting_read = waiting_read;
                 if let Some((history, redo, step)) = stacks {
                     self.put_back_step(id == "edit.redo", history, redo, step);
+                    // That step is the last one done again, though the count moved on with the
+                    // Undo or Redo: the wait put back has its mark go into it still (#2004).
+                    if let Some((wait, _)) = wait_step {
+                        self.read_wait_step = Some((wait, self.steps_moved));
+                    }
                 }
                 self.compose = compose;
                 self.composing = composing;

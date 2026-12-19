@@ -290,6 +290,8 @@ pub mod printing;
 mod printing_tests;
 mod problem_log;
 mod read_delay;
+#[cfg(test)]
+mod read_delay_pane_tests;
 pub mod reading;
 mod recent_attachments;
 mod reminder_dialog;
