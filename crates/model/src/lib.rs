@@ -75,6 +75,8 @@ pub mod thread_index;
 pub mod unsubscribe;
 pub mod update;
 pub mod words;
+#[cfg(test)]
+mod words_found_tests;
 mod zimbra_server;
 pub mod zoned;
 
@@ -284,6 +286,8 @@ mod search_tests;
 mod send_warnings_tests;
 #[cfg(test)]
 mod sender_warnings_tests;
+#[cfg(test)]
+mod shown_ids_tokenizer_tests;
 #[cfg(test)]
 mod shown_tests;
 #[cfg(test)]
