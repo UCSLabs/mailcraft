@@ -1436,7 +1436,10 @@ pub(crate) fn show_doc(app: &mut MailApp, ui: &mut Ui, which: Which, min_height:
                 Event::Copy | Event::Cut if !sel.is_empty() => {
                     // HTML of the set and its text, through the host's clipboard where it has
                     // one that takes HTML (the desktop); egui's takes the text. A cut refused (one
-                    // that would join a picture onto the signature, #580) says why.
+                    // that would join a picture onto the signature, #580) says why, and puts
+                    // nothing on the clipboard. A cut whose set holds a picture that the host's
+                    // clipboard then refuses is undone (egui's would carry only the picture's
+                    // description), and the status bar says so.
                     let cut = matches!(event, Event::Cut);
                     if let Ok(got) = app.run(if cut { "edit.cut" } else { "edit.copy" }, json!({})) {
                         let text = got.get("text").and_then(Value::as_str).unwrap_or_default().to_string();
@@ -1446,7 +1449,10 @@ pub(crate) fn show_doc(app: &mut MailApp, ui: &mut Ui, which: Which, min_height:
                             (Some(board), None) => board.put_text(&text),
                             (None, _) => Err(String::new()),
                         };
-                        if put.is_err() {
+                        let pictures = got.get("pictures").and_then(Value::as_u64).unwrap_or(0);
+                        if cut && put.is_err() && pictures > 0 && app.services.clipboard.is_some() && app.run("compose.undo", json!({})).is_ok() {
+                            app.status(tl!("Nothing was cut: the clipboard didn't take the picture"));
+                        } else if put.is_err() {
                             ctx.copy_text(text);
                         }
                         reveal = true;

@@ -40,7 +40,8 @@ fn a_picture_mark_written_by_the_html_never_becomes_a_picture() {
                 let pictures = read(&html).pictures();
                 let real = html.contains("cid:real") && !name.starts_with("from_html_for") && name != "from_html";
                 assert!(pictures.iter().all(|id| *id == REAL), "{name} {html}: {pictures:?}");
-                assert!(pictures.len() <= usize::from(real), "{name} {html}: {pictures:?}");
+                // The real one stands once where a reader takes pictures, and is never dropped.
+                assert_eq!(pictures.len(), usize::from(real), "{name} {html}: {pictures:?}");
             }
         }
     }

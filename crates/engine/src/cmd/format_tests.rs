@@ -382,7 +382,7 @@ fn list_items_indent_and_the_selection_is_copied_as_html_and_text() {
     assert_eq!(levels, [0, 1]);
     // The selection as the clipboard takes it: the set's HTML (a list in an item) and the text.
     let copied = run(&mut s, "edit.copy", json!({"from": 0, "to": 3}));
-    assert_eq!(copied["text"], "- a\n   - b");
+    assert_eq!((&copied["text"], &copied["pictures"]), (&json!("- a\n   - b"), &json!(0)));
     let html = copied["html"].as_str().unwrap();
     assert!(html.starts_with("<ul") && html.contains("<li>a\r\n<ul") && html.contains("<li>b</li>"), "{html}");
     assert_eq!(compose(&s).body.plain(), "a\nb", "copying changes nothing");
@@ -800,7 +800,7 @@ fn cutting_a_picture_alone_answers_its_description_as_text_and_pasting_it_back_m
     let id = with_picture(&mut s, 1, "Sales chart");
     let cut = run(&mut s, "edit.cut", json!({"from": 5, "to": 6}));
     // A program that takes text gets the description, so a paste of it is never of nothing.
-    assert_eq!(cut["text"], "[Sales chart]");
+    assert_eq!((&cut["text"], &cut["pictures"]), (&json!("[Sales chart]"), &json!(1)));
     let html = cut["html"].as_str().unwrap().to_string();
     assert!(html.contains("<img src=\"cid:pic-") && html.contains("@mailcraft.invalid\"") && html.contains("alt=\"Sales chart\""), "{html}");
     assert_eq!(mine(&s), "Hello world");
@@ -816,6 +816,24 @@ fn cutting_a_picture_alone_answers_its_description_as_text_and_pasting_it_back_m
     let html = m.body.html.as_deref().unwrap();
     assert_eq!((parts.len(), html.matches("<img").count()), (1, 1), "{html}");
     assert!(html.contains(&format!("world<img src=\"cid:{}\" width=\"120\"", parts[0].content_id)), "{html}");
+}
+
+#[test]
+fn a_cut_whose_html_a_paste_would_refuse_is_refused_when_it_holds_a_picture() {
+    let mut s = session();
+    with_picture(&mut s, 1, "Sales chart");
+    // Ampersands are five bytes each in HTML: well within the text, past what a paste takes.
+    let many = "&".repeat(super::format::MAX_PASTE / 5 + 1);
+    run(&mut s, "compose.select", json!({"from": 0}));
+    run(&mut s, "compose.type", json!({"text": many}));
+    let end = compose(&s).body.text().len();
+    let before = compose(&s).body.text().clone();
+    let refused = s.run("edit.cut", &json!({"from": 0, "to": end}));
+    assert!(refused.is_err_and(|e| e.to_string().contains("smaller parts")));
+    assert_eq!(compose(&s).body.text(), &before);
+    // Without the picture, it is cut.
+    let picture = before.text().chars().position(|c| c == OBJECT).unwrap();
+    assert!(s.run("edit.cut", &json!({"from": 0, "to": picture})).is_ok());
 }
 
 #[test]
@@ -1265,6 +1283,18 @@ fn a_line_with_a_picture_is_not_joined_onto_the_signature_above_it_and_the_pictu
     // Nor does a selection over the break, typed over.
     run(&mut s, "compose.select", json!({"from": line - 3, "to": line}));
     assert!(s.run("compose.type", &json!({"text": "x"})).is_err());
+    // Nor the whole text set without that break (`compose.set`'s body, which keeps what didn't
+    // change: an agent's, or a plain editor's). Its text can't hold a picture, so what it changes
+    // runs past the last picture after the change: the picture is taken out of the text (as any
+    // `compose.set` of a text with pictures does), never joined onto the signature.
+    let whole = compose(&s).body.text().text();
+    let mut chars: Vec<char> = whole.chars().collect();
+    assert_eq!(chars.remove(line - 1), '\n');
+    run(&mut s, "compose.set", json!({"body": chars.iter().collect::<String>()}));
+    let signature_pictures =
+        compose(&s).body.text().paragraphs().iter().filter(|p| p.signature).flat_map(|p| &p.runs).filter(|r| r.picture.is_some()).count();
+    assert_eq!(signature_pictures, 0, "{:?}", paragraphs(&s));
+    run(&mut s, "compose.undo", json!({}));
     assert_eq!(paragraphs(&s), before);
     // The picture is still the message's own: it copies as itself.
     let copied = run(&mut s, "edit.copy", json!({"from": line, "to": line + 1}));

@@ -2442,15 +2442,38 @@ fn every_input_a_review_found_reads_as_parse_reads_it() {
     }
 }
 
+/// How long reading the input `html(scale)` takes at scale 1 and at scale 4, each the quickest of
+/// three reads (so that a busy runner's pause counts less), and whether the second is well under
+/// 16 times the first: an input 4 times as large in both of the ways that multiply in a read that
+/// goes over the line again for each picture. A read that doesn't takes about 4 times as long.
+fn grows_linearly(html: impl Fn(usize) -> String, read: impl Fn(&str)) -> Result<(), String> {
+    let time = |scale| {
+        let html = html(scale);
+        (0..3)
+            .map(|_| {
+                let started = std::time::Instant::now();
+                read(&html);
+                started.elapsed()
+            })
+            .min()
+            .unwrap_or_default()
+    };
+    let (small, large) = (time(1), time(4));
+    // (With a little room for timings too short to compare.)
+    let fits = large < small * 10 + std::time::Duration::from_millis(20);
+    if fits { Ok(()) } else { Err(format!("{small:?} at scale 1, {large:?} at scale 4")) }
+}
+
 /// A long line before many attached pictures that are refused: each refusal looks at the line,
 /// never copies it.
 #[test]
 fn many_refused_pictures_after_a_long_line_are_read_in_a_moment() {
-    let html = format!("{}{}", "A".repeat(1 << 20), " <img src=\"cid:missing\">".repeat(18_000));
-    let started = std::time::Instant::now();
-    let blocks = parse_text_with(&html, &mut |_| None);
-    assert!(started.elapsed() < std::time::Duration::from_secs(2), "{:?}", started.elapsed());
-    assert_eq!(taken_among(&blocks), 0);
+    let html = |scale: usize| format!("{}{}", "A".repeat(scale << 18), " <img src=\"cid:missing\">".repeat(scale * 4_500));
+    assert_eq!(taken_among(&parse_text_with(&html(4), &mut |_| None)), 0);
+    grows_linearly(html, |html| {
+        parse_text_with(html, &mut |_| None);
+    })
+    .unwrap();
 }
 
 /// What `blocks` say in line breaks, table cells walked.
@@ -2505,11 +2528,14 @@ fn a_list_item_holds_one_marker_whichever_of_its_pictures_are_taken() {
 /// without looking at the line again.
 #[test]
 fn many_pictures_taken_after_a_long_run_of_white_space_are_read_in_a_moment() {
-    let html = format!("<pre><img src=\"cid:missing\">{}{}</pre>", " ".repeat(500_000), "<img src=\"cid:mine\">".repeat(12_000));
-    let started = std::time::Instant::now();
-    let blocks = parse_text_with(&html, &mut |p| (p.cid == "mine").then_some(1));
-    assert!(started.elapsed() < std::time::Duration::from_secs(2), "{:?}", started.elapsed());
-    assert!(taken_among(&blocks) > 0);
+    let html = |scale: usize| {
+        format!("<pre><img src=\"cid:missing\">{}{}</pre>", " ".repeat(scale * 125_000), "<img src=\"cid:mine\">".repeat(scale * 3_000))
+    };
+    assert!(taken_among(&parse_text_with(&html(4), &mut |p| (p.cid == "mine").then_some(1))) > 0);
+    grows_linearly(html, |html| {
+        parse_text_with(html, &mut |p| (p.cid == "mine").then_some(1));
+    })
+    .unwrap();
 }
 
 /// A white space alone before a picture in a list item, which the pane leaves out with the

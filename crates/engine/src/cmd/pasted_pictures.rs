@@ -23,6 +23,9 @@ use crate::{CmdError, Session};
 /// Where the pictures written into a paste are kept: the open signature, or the message being
 /// written. Each picture is kept once however often the paste shows it alike (the same bytes,
 /// width and description); written with another width or description, it is a picture of its own.
+/// It keeps them as the paste is read, before the paste is known to fit: a paste refused after
+/// that leaves nothing behind only because `Session::run` restores the message and the open
+/// signature when a command fails.
 pub(super) struct Keeper<'a> {
     place: Place<'a>,
     kept: Vec<(Arc<Vec<u8>>, Option<u16>, String, u32)>,

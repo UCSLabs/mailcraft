@@ -11219,6 +11219,11 @@ msgid "Nothing was copied or cut: copy or cut an appointment first"
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/compose/editor.rs
+msgid "Nothing was cut: the clipboard didn't take the picture"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/senders.rs
 msgid "Nothing was done: these senders have {n} messages in this folder, and Delete All and Move All take at most {max} at once. Tick fewer senders, or delete or move some of their messages from the message list first."
 msgstr ""
@@ -23558,6 +23563,11 @@ msgstr ""
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs
 msgid "that event doesn't repeat"
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/format.rs
+msgid "that is more than a paste brings back with its pictures: cut it in smaller parts"
 msgstr ""
 
 #. what a command says

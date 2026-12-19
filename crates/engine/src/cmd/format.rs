@@ -83,11 +83,11 @@ pub fn specs() -> Vec<CommandSpec> {
             .when_writing(needs_html),
         CommandSpec::new("edit.copy", "Copy", "Message › Clipboard", copy)
             .pure()
-            .params(r#"{"from"?: number, "to"?: number} — answers the selection as {"html", "text"} for the clipboard (HTML only in an HTML message); a picture of the message's own, or of the open signature, is an <img> naming it by a cid: (never its bytes), and its description in brackets in the text; changes nothing"#)
+            .params(r#"{"from"?: number, "to"?: number} — answers the selection as {"html", "text", "pictures"} for the clipboard (HTML only in an HTML message); a picture of the message's own, or of the open signature, is an <img> naming it by a cid: (never its bytes), and its description in brackets in the text; "pictures" counts the pictures it names; changes nothing"#)
             .when_writing(needs_doc),
         CommandSpec::new("edit.cut", "Cut", "Message › Clipboard", cut)
             .pure()
-            .params(r#"{"from"?: number, "to"?: number} — answers the selection as edit.copy does, and takes it out of the text (a picture taken out comes back with edit.paste, in the same message or signature)"#)
+            .params(r#"{"from"?: number, "to"?: number} — answers the selection as edit.copy does, and takes it out of the text (a picture taken out comes back with edit.paste, in the same message or signature); refused when it holds a picture and its HTML is more than edit.paste takes"#)
             .when_writing(needs_doc),
         CommandSpec::new("edit.paste", "Paste", "Message › Clipboard", paste)
             .pure()
@@ -545,7 +545,7 @@ fn clipboard(s: &mut Session, v: &Value) -> Result<Value, CmdError> {
     let names: Vec<(u32, Img)> = pictures.iter().filter(|p| shown.contains(&p.id)).map(|p| (p.id, Img::of(p, picture_cid(prefix, p)))).collect();
     let img = |id: u32| names.iter().find(|(held, _)| *held == id).map(|(_, img)| img.clone());
     let html = (!plain).then(|| mailcraft_mime_model::rich::to_html_with(&part, &img));
-    Ok(json!({"text": plain_text(s, &part), "html": html}))
+    Ok(json!({"text": plain_text(s, &part), "html": html, "pictures": names.len()}))
 }
 
 /// `part` of the text being edited as plain text, as a copy of it has it: a picture of the
@@ -649,6 +649,12 @@ fn copy(s: &mut Session, v: &Value) -> CmdResult {
 
 fn cut(s: &mut Session, v: &Value) -> CmdResult {
     let out = clipboard(s, v)?;
+    // A picture comes back only with the HTML, which a paste takes up to [`MAX_PASTE`]: one cut
+    // with more than that would come back as its description.
+    let html = out.get("html").and_then(Value::as_str).map_or(0, str::len);
+    if html > MAX_PASTE && out.get("pictures").and_then(Value::as_u64).is_some_and(|n| n > 0) {
+        return Err(fail("that is more than a paste brings back with its pictures: cut it in smaller parts"));
+    }
     edit(s, &json!({}), |b| {
         let sel = b.selection();
         b.delete(sel.start(), sel.end())
@@ -836,7 +842,11 @@ fn paste(s: &mut Session, v: &Value) -> CmdResult {
                 RichText::from_plain(&rich.to_plain_with(|n| described.get(usize::try_from(n).ok()?).cloned()))
             } else {
                 // Counted as they are pasted, the pictures written into the HTML as well: one past
-                // the most paragraphs a text holds is not. (A paste refused here keeps nothing.)
+                // the most paragraphs a text holds is not. (A paste refused here keeps nothing,
+                // though the keeper above has already added pictures, and may have let go of
+                // unshown ones: `Session::run` puts the message and the open signature back as
+                // they were when a command fails. A caller that runs `paste` without it must do
+                // the same.)
                 let shown = rich.pictures().len();
                 match room(s) {
                     None if shown > 0 => return Err(not_in_signature()),

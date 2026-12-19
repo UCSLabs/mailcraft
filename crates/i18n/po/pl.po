@@ -13557,6 +13557,11 @@ msgid "Nothing was copied or cut: copy or cut an appointment first"
 msgstr "Nic nie zostało skopiowane ani wycięte: najpierw skopiuj lub wytnij termin"
 
 #. interface
+#: crates/ui-egui/src/compose/editor.rs
+msgid "Nothing was cut: the clipboard didn't take the picture"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/senders.rs
 #, fuzzy
 msgid "Nothing was done: these senders have {n} messages in this folder, and Delete All and Move All take at most {max} at once. Tick fewer senders, or delete or move some of their messages from the message list first."
@@ -28463,6 +28468,11 @@ msgstr "to konto nie jest archiwum online"
 #, fuzzy
 msgid "that event doesn't repeat"
 msgstr "to wydarzenie się nie powtarza"
+
+#. what a command says
+#: crates/engine/src/cmd/format.rs
+msgid "that is more than a paste brings back with its pictures: cut it in smaller parts"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/save_picture.rs

@@ -668,6 +668,44 @@ fn cut_and_paste(h: &mut Window, board: &PictureBoard, to: usize) {
     h.run_steps(2);
 }
 
+/// A clipboard that takes nothing, as one another program holds may.
+struct Refusing;
+
+impl RichClipboard for Refusing {
+    fn put(&self, _: &str, _: &str) -> Result<(), String> {
+        Err("busy".into())
+    }
+    fn html(&self) -> Option<String> {
+        None
+    }
+}
+
+#[test]
+fn a_cut_the_clipboard_refuses_keeps_its_picture_and_says_so() {
+    let board = PictureBoard::default();
+    let mut h = writing_with(&board);
+    type_in(&mut h, "ab");
+    h.state_mut().execute("insert.picture", json!({"data": crate::files::base64_lite::encode(&png(40)), "alt": "Chart", "at": 0})).unwrap();
+    h.state_mut().services.clipboard = Some(Box::new(Refusing));
+    h.state_mut().execute("compose.select", json!({"from": 0, "to": 2})).unwrap();
+    h.run_steps(1);
+    h.event(Event::Cut);
+    h.run_steps(2);
+    assert_eq!(plain(&h), format!("{OBJECT}ab"), "the picture and the text cut with it stay");
+    assert_eq!(pictures(&h), 1);
+    let said = h.state().status_msg.clone();
+    assert!(said.as_ref().is_some_and(|(m, _)| m.contains("didn't take the picture")), "{said:?}");
+    // Text alone is cut as before, through egui's clipboard.
+    h.state_mut().execute("compose.select", json!({"from": 1, "to": 3})).unwrap();
+    h.run_steps(1);
+    h.event(Event::Cut);
+    h.step();
+    // (Told in the frame that took the cut.)
+    assert!(h.output().platform_output.commands.iter().any(|c| matches!(c, egui::OutputCommand::CopyText(t) if t == "ab")));
+    h.run_steps(1);
+    assert_eq!(plain(&h), OBJECT.to_string());
+}
+
 #[test]
 fn ctrl_x_and_ctrl_v_move_a_picture_in_the_body_and_in_a_signature() {
     let board = PictureBoard::default();
