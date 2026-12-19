@@ -44,7 +44,7 @@ fn rules_round_trip_as_json() {
         ..Default::default()
     };
     let json = serde_json::to_string(&rule).unwrap();
-    assert!(json.contains(r#""type":"moveTo","value":9"#), "{json}");
+    assert!(json.contains(r#"{"type":"moveTo","value":9}"#), "{json}");
     assert_eq!(serde_json::from_str::<Rule>(&json).unwrap(), rule);
 }
 
@@ -631,4 +631,51 @@ fn sent_only_to_me_doesnt_hold_of_recipients_cut_short() {
     let copied = mb.messages.values().filter(|m| m.folder == theirs).count();
     let placed = mb.queued.iter().filter(|q| matches!(q, Queued::PlaceMessage { account, .. } if *account == other)).count();
     assert!(!rule.matches_in(&msg, &how) && (copied, placed) == (0, 0), "acted on a guess: copies {copied}, placed on the IMAP server {placed}");
+}
+
+#[test]
+fn repeated_words_or_conditions_compare_by_how_many_of_each() {
+    let subject = |w: &[&str]| Condition::SubjectContains(words(w));
+    // (#2430) Every word of one is in the other, but not as often: a change, which is sent.
+    assert!(!same_conditions(&[subject(&["a", "a", "b"])], &[subject(&["a", "b", "b"])]));
+    assert!(!same_conditions(&[subject(&["a"]), subject(&["a"]), subject(&["b"])], &[subject(&["a"]), subject(&["b"]), subject(&["b"])]));
+    assert!(same_conditions(&[subject(&["A", "b", "a"])], &[subject(&["b", "a", "a"])]));
+    assert!(same_conditions(&[Condition::HasAttachment, subject(&["x"])], &[subject(&["X"]), Condition::HasAttachment]));
+}
+
+/// A message its server stores encrypted (#1520): a rule reads of it what that server listed and nothing
+/// else, so not what is beside the encryption, hidden or not, nor the header it comes with.
+#[test]
+fn a_rule_reads_of_a_sealed_message_only_what_its_server_listed() {
+    let me = "ada@example.org";
+    let how = Matching { me, ..Default::default() };
+    let plain = Message {
+        from: Address::new("", "vault@example.org"),
+        to: vec![Address::new("", me)],
+        cc: vec![Address::new("", me)],
+        subject: "The vault".into(),
+        body: Body { text: "vault".into(), html: None },
+        hidden_text: "vault".into(),
+        headers: vec![("Auto-Submitted".into(), "auto-replied".into())],
+        ..Default::default()
+    };
+    let word = || words(&["vault"]);
+    let by_listing = [
+        Condition::FromContains(word()),
+        Condition::ToMe,
+        Condition::CcMe,
+        Condition::SubjectContains(word()),
+        Condition::SubjectOrBodyContains(word()),
+    ];
+    let never = [Condition::BodyContains(word()), Condition::AutomaticReply];
+    let all = SealedListing { from: Listed::Whole, to: Listed::Whole, cc: Listed::Whole, subject: Listed::Whole };
+    let part = SealedListing { from: Listed::Part, to: Listed::Part, cc: Listed::Part, subject: Listed::Part };
+    for c in by_listing.iter().chain(&never) {
+        assert!(c.holds_in(&plain, &how), "{c:?}");
+        let sealed = |sealed_listing| Message { parts_sealed: true, sealed_listing, ..plain.clone() };
+        let listed = !never.contains(c);
+        assert_eq!((c.holds_in(&sealed(all), &how), c.holds_in(&sealed(part), &how)), (listed, listed), "{c:?}");
+        let unlisted = sealed(SealedListing::default());
+        assert!(!c.matches_in(&unlisted, &how) && c.unread_in(&unlisted) && c.unread_in(&sealed(part)), "{c:?}");
+    }
 }

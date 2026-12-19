@@ -452,3 +452,15 @@ fn an_agents_ask_for_a_shared_mailboxs_permission_names_the_owners_account() {
         assert!(d.contains("noor@example.org") && !d.contains("team@example.org"), "{id}: {d}");
     }
 }
+
+/// A password handed to `ui.sync`, the incoming one or the outgoing server's own, is the
+/// owner's to give: an agent's would be sent, and on a refusal forget the owner's (#1089).
+#[test]
+fn a_password_given_to_send_and_receive_is_the_owners_to_give() {
+    let s = sample();
+    assert_eq!(classify(&s, "ui.sync", &json!({})), Access::Safe);
+    assert_eq!(classify(&s, "ui.sync", &json!({"password": null, "smtpPassword": null})), Access::Safe);
+    assert_eq!(classify(&s, "ui.sync", &json!({"password": "x"})), Access::Owner(Class::Accounts));
+    assert_eq!(classify(&s, "ui.sync", &json!({"account": 1, "smtpPassword": "x"})), Access::Owner(Class::Accounts));
+    assert_eq!(classify(&s, "ui.sync", &json!({"smtpPassword": ""})), Access::Owner(Class::Accounts));
+}

@@ -1055,6 +1055,24 @@ fn the_beginning_of_a_long_name_the_item_carries_given_with_it_is_a_name_of_its_
     assert_eq!(names(&s, a), [start.as_str()]);
 }
 
+/// A long name given with tabs in it, cut as the list cuts it, is not taken for another long name
+/// the item has whose beginning is the same: it was cut, so it is the item's only as written
+/// whole (#454).
+#[test]
+fn a_long_name_with_tabs_in_it_is_cut_as_the_list_cuts_it() {
+    let (mut s, a, _) = rig();
+    read(&mut s, a, vec![]);
+    let start = "x".repeat(100);
+    let had = format!("{start}{}{}", " ".repeat(5), "y".repeat(30));
+    let given = format!("{start}{}{}", "\t".repeat(5), "y".repeat(20));
+    let event = event_of(&mut s, a);
+    s.mailbox.event_mut(event).unwrap().categories = vec![had.clone()];
+    s.run("calendar.edit", &json!({"id": event, "categories": [given]})).unwrap();
+    let carried = carried_by(&s, "calendar.edit", event);
+    assert_eq!(carried, [format!("{start}{}{}", " ".repeat(5), "y".repeat(15))]);
+    assert_ne!(carried, [had]);
+}
+
 /// Many copies of a long name the item carries, against many copies of its beginning, are
 /// matched in one read of each list, not each given name against each one carried.
 #[test]
@@ -1109,4 +1127,16 @@ fn a_deletion_clears_notes_and_journal_entries_on_the_list_they_use() {
     let items = note_and_entry(&mut s, &["Other", "OLD"]);
     s.run("category.remove", &json!({"name": "Old"})).unwrap();
     assert_eq!(of_note_and_entry(&s, items), (vec!["Other".to_string()], vec!["Other".to_string()]));
+}
+
+#[test]
+fn the_accounts_with_lists_of_their_own_go_in_the_folder_panes_order() {
+    // #775: they went in the order the accounts were added, whatever the folder pane showed.
+    let (mut s, a, b) = rig();
+    read(&mut s, a, vec![tag("Red", RED)]);
+    read(&mut s, b, vec![tag("Other", RED)]);
+    s.run("account.move", &json!({"id": b, "before": a})).unwrap();
+    let list = s.run("category.list", &json!({})).unwrap();
+    let accounts = list["accounts"].as_array().unwrap();
+    assert_eq!(accounts.iter().map(|x| x["id"].as_u64().unwrap()).collect::<Vec<_>>(), [b, a]);
 }

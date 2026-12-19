@@ -13,7 +13,9 @@
 //! the list shows at most are drawn.
 //!
 //! The dialog moves the selection and nothing else: it takes no ids, so that whoever opens it (an
-//! agent may, through `ui.dialog`) can't have the owner move messages they didn't select.
+//! agent may, through `ui.dialog`) can't have the owner move messages they didn't select. Only
+//! Senders' Move All, which has selected the messages it moves, pins them ([`MoveItems::only`]):
+//! a selected conversation's row stands for all of its messages, the other senders' too.
 
 use egui::{Key, Ui, vec2};
 
@@ -39,6 +41,8 @@ pub struct MoveItems {
     /// The folder the keys or a click marked.
     marked: Option<Id>,
     error: String,
+    /// The messages moved, when they are pinned ([`MoveItems::only`]); else the selection.
+    ids: Option<Vec<Id>>,
 }
 
 /// What the dialog did in a frame.
@@ -58,7 +62,12 @@ impl MoveItems {
         // reaches another account too. Built in one pass, as the Move to Folder menu builds it.)
         let scope = if copy { FolderScope::CopyTargets } else { FolderScope::EveryAccount };
         let (rows, _) = crate::ribbon::folder_rows(app, scope);
-        Some(MoveItems { copy, query: String::new(), rows, marked: None, error: String::new() })
+        Some(MoveItems { copy, query: String::new(), rows, marked: None, error: String::new(), ids: None })
+    }
+
+    /// Moves exactly `ids` (those selected), never what a selected conversation's row stands for.
+    pub(crate) fn only(&mut self, ids: Vec<Id>) {
+        self.ids = Some(ids);
     }
 
     /// The dialog's name, as `ui.dialog` takes it.
@@ -92,7 +101,11 @@ impl MoveItems {
     /// The command OK runs with the folder marked; `None` while none is.
     pub fn command(&self) -> Option<(&'static str, Value)> {
         let folder = self.marked?;
-        Some((if self.copy { "mail.copy" } else { "mail.move" }, json!({"folder": folder})))
+        let params = match &self.ids {
+            Some(ids) => json!({"folder": folder, "ids": ids}),
+            None => json!({"folder": folder}),
+        };
+        Some((if self.copy { "mail.copy" } else { "mail.move" }, params))
     }
 
     /// Runs the command with the folder marked: the dialog closes when it is done, and says why when

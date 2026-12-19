@@ -4,7 +4,7 @@
 //! has a translation in every language, and the default category names read in the interface
 //! language.
 
-use mailcraft_i18n::po;
+use mailcraft_i18n::{Lang, po};
 
 const POS: [(&str, &str); 17] = [
     ("cs", include_str!("../../i18n/po/cs.po")),
@@ -57,6 +57,18 @@ fn fixed_texts_are_in_every_catalogue() {
             let entry = file.entries.iter().find(|e| e.id == id && !e.obsolete);
             assert!(entry.is_some_and(|e| e.translated()), "{lang}: `{id}` has no translation");
         }
+    }
+}
+
+/// Every language the interface is offered in but English has its catalogue checked above, so a
+/// language added later is checked too (#2432).
+#[test]
+fn every_language_is_checked() {
+    for lang in Lang::ALL {
+        if matches!(lang, Lang::English | Lang::Pseudo) {
+            continue;
+        }
+        assert!(POS.iter().any(|(code, _)| *code == lang.code()), "{}: not checked", lang.code());
     }
 }
 

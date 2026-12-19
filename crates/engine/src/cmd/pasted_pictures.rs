@@ -81,7 +81,8 @@ pub(super) fn read(s: &mut Session, found: &Found) -> Result<(RichText, usize), 
             if !used.insert(t.cid.clone()) {
                 return None;
             }
-            let id = sig.add_picture(&t.name, t.bytes.clone(), Some(img.alt.as_str()).filter(|a| !a.is_empty()), None).ok()?;
+            let id = sig.add_picture_after(e.picture_seq, &t.name, t.bytes.clone(), Some(img.alt.as_str()).filter(|a| !a.is_empty()), None).ok()?;
+            e.picture_seq = id;
             if let Some(width) = t.width {
                 let _ = sig.set_picture(id, Some(Some(width)), None);
             }

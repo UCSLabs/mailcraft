@@ -1180,6 +1180,48 @@ mod event {
     use crate::MailApp;
     use crate::theme::{Tokens, c32, semibold};
 
+    /// The most links the form lists of an event's location and description.
+    const MAX_LINKS: usize = 20;
+    /// The most of an event's location, and of its description, that is read for links: an
+    /// invitation's links are at its start, and a long description is not read again in full.
+    const LINK_TEXT: usize = 16 * 1024;
+
+    /// The web addresses written in an event's location and description (a meeting's link to
+    /// join it by, most often), each once and in the order they come, at most [`MAX_LINKS`] of
+    /// them from the first [`LINK_TEXT`] bytes of each, as they are opened: only an `http` or
+    /// `https` address that a link in a message would be followed to, written the way
+    /// [`mailcraft_link::WebLink`] reads it, so that the host shown is the host reached (#2232).
+    pub(super) fn links_in(location: &str, description: &str) -> Vec<String> {
+        let mut links: Vec<String> = Vec::new();
+        for text in [location, description] {
+            for span in mailcraft_html::autolink(link_text(text)) {
+                let Some(url) = span.link.filter(|url| mailcraft_html::is_safe_url(url) && !mailcraft_html::is_embedded(url)) else { continue };
+                let Some(link) = mailcraft_link::WebLink::parse(&url).map(|link| link.as_str().to_string()) else { continue };
+                if !links.contains(&link) {
+                    links.push(link);
+                    if links.len() == MAX_LINKS {
+                        return links;
+                    }
+                }
+            }
+        }
+        links
+    }
+
+    /// The start of `text` that is read for links: all of it up to [`LINK_TEXT`] bytes, and
+    /// otherwise up to the last white space before that, so that no address is cut in two.
+    fn link_text(text: &str) -> &str {
+        if text.len() <= LINK_TEXT {
+            return text;
+        }
+        let mut end = LINK_TEXT;
+        while !text.is_char_boundary(end) {
+            end -= 1;
+        }
+        let head = text.get(..end).unwrap_or_default();
+        head.rfind(char::is_whitespace).and_then(|at| head.get(..at)).unwrap_or_default()
+    }
+
     /// The reminders offered, in minutes before the start (`None`: no reminder).
     const REMINDERS: [Option<u32>; 9] = [None, Some(0), Some(5), Some(10), Some(15), Some(30), Some(60), Some(120), Some(1440)];
 
@@ -3096,6 +3138,36 @@ mod event {
                     }
                 });
             }
+            // The web addresses in the location and the description, which are text to edit: each
+            // once, opened in the system's browser with a click, as a link in a message is, and
+            // with the same tip of where it really goes (#2232).
+            // (Read again only when the location or the description has changed.)
+            let key = kit::field_id("links");
+            let read = {
+                let mut hasher = std::hash::DefaultHasher::new();
+                std::hash::Hash::hash(&(&self.location, &self.description), &mut hasher);
+                std::hash::Hasher::finish(&hasher)
+            };
+            let links = match ui.data(|d| d.get_temp::<(u64, std::sync::Arc<Vec<String>>)>(key)) {
+                Some((was, links)) if was == read => links,
+                _ => {
+                    let links = std::sync::Arc::new(links_in(&self.location, &self.description));
+                    ui.data_mut(|d| d.insert_temp(key, (read, std::sync::Arc::clone(&links))));
+                    links
+                }
+            };
+            if !links.is_empty() {
+                row(ui, tl!("Links"), |ui| {
+                    ui.vertical(|ui| {
+                        for link in links.iter() {
+                            let shown = link.strip_prefix("https://").or_else(|| link.strip_prefix("http://")).unwrap_or(link);
+                            if ui.add(egui::Link::new(kit::shown(shown, 80))).on_hover_text(crate::reading::link_tip(link)).clicked() {
+                                ui.ctx().open_url(egui::OpenUrl::new_tab(link.clone()));
+                            }
+                        }
+                    });
+                });
+            }
             // Other times that people invited proposed (a meeting the owner organizes).
             if self.proposals > 0 && !self.guest {
                 row(ui, tl!("Proposals"), |ui| {
@@ -3534,7 +3606,8 @@ mod contact {
     fn label_text(label: &str) -> String {
         match label.trim().to_ascii_lowercase().as_str() {
             "work" => tl!("Work").to_string(),
-            "home" => tl!("Home").to_string(),
+            // (Not the ribbon tab of the same English name.)
+            "home" => tlc!("a contact's address or number", "Home").to_string(),
             "other" => tl!("Other").to_string(),
             "mobile" => tl!("Mobile").to_string(),
             "fax" => tl!("Fax").to_string(),
@@ -4332,11 +4405,11 @@ mod categories {
         crate::widgets::color_swatch_in(ui, ROW_H, Some(color), None, palette).flatten()
     }
 
-    /// The lists the Categories dialog can show (#633): each account's own, then the one the rest
-    /// share, whose account is 0.
-    fn lists(mailbox: &Mailbox) -> Vec<(Id, String)> {
-        let own = mailbox.accounts.iter().filter(|a| mailbox.account_categories.contains_key(&a.id));
-        let mut lists: Vec<(Id, String)> = own.map(|a| (a.id, shown(if a.email.is_empty() { &a.name } else { &a.email }, 60))).collect();
+    /// The lists the Categories dialog can show (#633): each account's own, down the folder pane,
+    /// then the one the rest share, whose account is 0.
+    pub(super) fn lists(mailbox: &Mailbox) -> Vec<(Id, String)> {
+        let own = mailbox.account_rows().into_iter().filter(|a| mailbox.account_categories.contains_key(&a.id));
+        let mut lists: Vec<(Id, String)> = own.map(|a| (a.id, shown(a.address_or_name(), 60))).collect();
         let others = mailbox.accounts.iter().any(|a| a.kind != AccountKind::Local && mailbox.category_list_owner(a.id).is_none());
         lists.push((0, if others { tl!("Other accounts and On this computer") } else { tl!("On this computer") }.to_string()));
         lists
@@ -4770,10 +4843,13 @@ pub(crate) mod rules {
         from: String,
         to: String,
         category: String,
-        /// A sender's text Always Move filled in that isn't a whole address: looked for as one
-        /// text, a semicolon in it too, as `rules.fromMessage` looks for it, while the field still
-        /// holds it as filled in.
+        /// A sender's text Always Move filled in that isn't a whole address, or an address Create
+        /// Rule… offers: looked for as one text, a semicolon in it too, as `rules.fromMessage`
+        /// looks for it, while the field still holds it as filled in.
         whole: Option<String>,
+        /// The field's text is one text, a semicolon in it too, however it is edited: the subject
+        /// Create Rule… offers, in a field of its own (#2257).
+        phrase: bool,
     }
 
     impl Default for Cond {
@@ -4789,14 +4865,19 @@ pub(crate) mod rules {
                 to: String::new(),
                 category: String::new(),
                 whole: None,
+                phrase: false,
             }
         }
     }
 
     impl Cond {
         /// The words it looks for: the field's, set apart by its semicolons, or the sender's text
-        /// as Always Move filled it in, whole.
+        /// as Always Move filled it in, whole, or the field's text whole when it is a phrase.
         fn words(&self) -> Vec<String> {
+            if self.phrase {
+                let text = self.text.trim();
+                return if text.is_empty() { Vec::new() } else { vec![text.to_string()] };
+            }
             match &self.whole {
                 Some(whole) if *whole == self.text => vec![whole.trim().to_string()],
                 _ => split_words(&self.text),
@@ -5172,7 +5253,8 @@ pub(crate) mod rules {
     /// folder" starts on the mailbox in view.
     fn account_in_view(s: &Session) -> Id {
         let shown = rule_accounts(&s.mailbox);
-        let in_view = s.mailbox.folder(s.view.folder).map(|f| f.account).or(s.mailbox.default_account().map(|a| a.id));
+        // (An online archive's folder: its owner's rules, #2276.)
+        let in_view = s.mailbox.folder(s.view.folder).map(|f| s.mailbox.rules_owner(f.account)).or(s.mailbox.default_account().map(|a| a.id));
         in_view.filter(|a| shown.iter().any(|(id, _)| id == a)).or_else(|| first_with_rules(&s.mailbox)).unwrap_or(0)
     }
 
@@ -5477,6 +5559,18 @@ pub(crate) mod rules {
         if theirs || !choices.iter().any(|f| f.0 == folder) { first } else { folder }
     }
 
+    /// A value of the message Create Rule… was opened from, offered as a condition with a box to
+    /// tick (#2257): its sender, its subject, the address it was sent to. None starts ticked.
+    #[derive(Clone, Debug, PartialEq, Eq)]
+    pub struct Offer {
+        ticked: bool,
+        cond: Cond,
+        /// The box's words: the sender or the address in full (the subject has a field of its own).
+        shown: String,
+        /// What it gives the rule's name while the owner hasn't written one.
+        named: String,
+    }
+
     /// The Rules dialog.
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
     pub struct RulesForm {
@@ -5504,6 +5598,11 @@ pub(crate) mod rules {
         /// Opened so: the sender the name was made of, and that name, so that the name follows
         /// the move's folder while the owner hasn't changed it.
         named_for: Option<(String, String)>,
+        /// Opened by Create Rule… on a message (#2257): its values offered as conditions, ticked
+        /// ones before the conditions of `conds`.
+        offers: Vec<Offer>,
+        /// The ticked offers name the rule, until the owner writes in its name field.
+        offers_name: bool,
         /// The folders a move can go to: id and path.
         folders: Vec<(Id, String)>,
         /// The folder and category a fresh action starts with.
@@ -5532,6 +5631,8 @@ pub(crate) mod rules {
             f.open = s.mailbox.rules.is_empty();
             if let Some(folder) = params.get("folder").and_then(Value::as_u64) {
                 f.fill_from_message(s, folder, params.get("id").and_then(Value::as_u64).or(s.reading()));
+            } else if let Some(message) = params.get("message").and_then(Value::as_u64) {
+                f.offer_from_message(s, message);
             }
             // Edit an existing rule if requested
             #[allow(clippy::collapsible_if)]
@@ -5575,6 +5676,17 @@ pub(crate) mod rules {
             rule.account != 0 && !unread && Self::parts_of(rule).is_some()
         }
 
+        /// What the Rules window's Run Rules Now runs the rules of `account` over: the folder in
+        /// view when they are its account's rules (an online archive's are its owner's, #2276),
+        /// else their account's Inbox: Outlook's Run in Folder, set to that account's Inbox.
+        fn run_rules_now_over(mb: &Mailbox, account: Id, in_view: Id) -> Option<Id> {
+            if mb.folder(in_view).is_some_and(|f| mb.rules_owner(f.account) == account) {
+                Some(in_view)
+            } else {
+                mb.folder_of_kind(account, FolderKind::Inbox)
+            }
+        }
+
         /// The name Always Move Messages From This Sender gives a rule.
         fn always_move_name(sender: &str, folder: &str) -> String {
             crate::i18n::fmt(tl!("{sender} to {folder}"), &[("sender", sender), ("folder", folder)]).chars().take(mailcraft_model::MAX_NAME).collect()
@@ -5590,7 +5702,8 @@ pub(crate) mod rules {
             let Some(m) = id.and_then(|id| mb.message(id)) else { return };
             let Some(target) = mb.folder(folder).filter(|_| !mb.is_send_queue(folder)) else { return };
             let sender = m.from.email.trim();
-            let account = m.account;
+            // (An online archive's message: its owner's rule, #2276.)
+            let account = mb.rules_owner(m.account);
             if sender.is_empty() || !rule_accounts(mb).iter().any(|(id, _)| *id == account) {
                 return;
             }
@@ -5611,6 +5724,83 @@ pub(crate) mod rules {
             self.open = true;
             self.run_in = Some((m.folder, crate::nav::folder_path(mb, m.folder)));
             self.then_run = true;
+        }
+
+        /// Create Rule… on message `id` (#2257): the New rule for the account the message came
+        /// to, offering its sender, its subject (without `Re:` and the like) and the address it
+        /// was sent to (the account's own when it is among the recipients, else the first in To)
+        /// as conditions to tick, none ticked, as Outlook's Create Rule offers them. Nothing for a
+        /// message that isn't there or a shared mailbox's (its rules are its own).
+        fn offer_from_message(&mut self, s: &Session, id: Id) {
+            let mb = &s.mailbox;
+            let Some(m) = mb.message(id) else { return };
+            // (An online archive's message: its owner's rule, #2276.)
+            let account = mb.rules_owner(m.account);
+            if !rule_accounts(mb).iter().any(|(a, _)| *a == account) {
+                return;
+            }
+            self.choose(mb, account);
+            let mut offers = Vec::new();
+            let sender = m.from.email.trim();
+            if !sender.is_empty() {
+                // By the whole address, as Always Move takes it, a semicolon in a quoted one too;
+                // a sender's that isn't one is looked for as one text.
+                let kind = if by_address(sender) { When::Person } else { When::From };
+                let cond = Cond { kind, text: sender.to_string(), whole: Some(sender.to_string()), ..Default::default() };
+                let who = if m.from.name.trim().is_empty() { sender.to_string() } else { format!("{} <{sender}>", m.from.display()) };
+                let shown = crate::i18n::fmt(tl!("From {sender}"), &[("sender", &who)]);
+                offers.push(Offer { ticked: false, cond, shown, named: m.from.display().to_string() });
+            }
+            // A longer subject is looked for by its start: the rule still finds it, where
+            // `rules.add` would refuse it whole.
+            let topic: String = m.topic().trim().chars().take(MAX_WORD).collect();
+            let topic = topic.trim().to_string();
+            if !topic.is_empty() {
+                // Looked for whole, a semicolon in it too, as offered or as edited.
+                let cond = Cond { kind: When::Subject, text: topic.clone(), phrase: true, ..Default::default() };
+                offers.push(Offer { ticked: false, cond, shown: String::new(), named: topic });
+            }
+            let me = mb.account(account).map(|a| a.email.trim().to_string()).unwrap_or_default();
+            let mine = m.to.iter().chain(&m.cc).map(|a| a.email.trim()).find(|e| !me.is_empty() && e.eq_ignore_ascii_case(&me));
+            if let Some(to) = mine.or_else(|| m.to.first().map(|a| a.email.trim())).filter(|e| by_address(e)) {
+                let shown = crate::i18n::fmt(tl!("Sent to {address}"), &[("address", to)]);
+                // (Whole, a semicolon in a quoted one too.)
+                let cond = Cond { kind: When::SentTo, text: to.to_string(), whole: Some(to.to_string()), ..Default::default() };
+                offers.push(Offer { ticked: false, cond, shown, named: to.to_string() });
+            }
+            self.offers = offers;
+            // What else to look for is the owner's to add.
+            self.conds.clear();
+            self.name.clear();
+            self.offers_name = true;
+            self.open = true;
+            self.focus = true;
+            // Offered, not ticked: Outlook's Create Rule asks too.
+            self.run_in = Some((m.folder, crate::nav::folder_path(mb, m.folder)));
+            self.then_run = false;
+        }
+
+        /// The name the ticked offers give the rule: their values, in order.
+        fn offered_name(&self) -> String {
+            // The subject as its field holds it now.
+            fn part(o: &Offer) -> &str {
+                if o.cond.kind == When::Subject { o.cond.text.trim() } else { o.named.as_str() }
+            }
+            let parts: Vec<&str> = self.offers.iter().filter(|o| o.ticked).map(part).filter(|p| !p.is_empty()).collect();
+            parts.join(", ").chars().take(mailcraft_model::MAX_NAME).collect()
+        }
+
+        /// A tick or the subject changed: the rule is named after the ticked offers again, unless
+        /// the owner has written in its name field since Create Rule… opened it.
+        fn name_from_offers(&mut self) {
+            if self.offers_name {
+                self.name = self.offered_name();
+            }
+        }
+
+        /// The rule's conditions: the ticked offers, then those of the builder's rows.
+        fn conditions(&self) -> impl Iterator<Item = &Cond> {
+            self.offers.iter().filter(|o| o.ticked).map(|o| &o.cond).chain(&self.conds)
         }
 
         /// Show the rules of `account`: a new rule is for its mail, and moves it to its folders.
@@ -5636,8 +5826,9 @@ pub(crate) mod rules {
                 self.name = Self::always_move_name(sender, &to.name);
                 given.clone_from(&self.name);
             }
-            // The mail already there that the new rule may run over is the account's own.
-            if self.run_in.as_ref().is_some_and(|(f, _)| mb.folder(*f).is_none_or(|f| f.account != account)) {
+            // The mail already there that the new rule may run over is the account's own (an
+            // online archive's is its owner's, #2276).
+            if self.run_in.as_ref().is_some_and(|(f, _)| mb.folder(*f).is_none_or(|f| mb.rules_owner(f.account) != account)) {
                 self.run_in = None;
                 self.then_run = false;
             }
@@ -5653,6 +5844,8 @@ pub(crate) mod rules {
             self.run_in = None;
             self.then_run = false;
             self.named_for = None;
+            self.offers.clear();
+            self.offers_name = false;
             self.conds = vec![Cond::default()];
             self.acts = vec![self.fresh_action()];
             self.editing = 0;
@@ -5666,7 +5859,7 @@ pub(crate) mod rules {
 
         /// The command Add runs, with its params.
         pub fn command(&self) -> (&'static str, Value) {
-            let conditions: Vec<Value> = self.conds.iter().map(Cond::param).collect();
+            let conditions: Vec<Value> = self.conditions().map(Cond::param).collect();
             let actions: Vec<Value> = self.acts.iter().map(Act::param).collect();
             let mut params = json!({"name": self.name, "conditions": conditions, "actions": actions, "stop": self.stop});
             // An edit says them whatever they are: no exceptions, no alert, is a change too.
@@ -5707,7 +5900,10 @@ pub(crate) mod rules {
                         map.remove(part);
                     }
                 }
-                if place.is_some_and(|(_, cannot)| cannot.is_some()) && self.account != 0 {
+                // (One the server has stays there, and the edit is refused as `rules.edit` refuses
+                // it, unless the owner unticks the box: taking it off the server deletes it there,
+                // #2430.)
+                if place.is_some_and(|(_, cannot)| cannot.is_some()) && self.account != 0 && !self.was_on_server() {
                     map.insert("server".into(), json!(false));
                 }
             }
@@ -5719,11 +5915,16 @@ pub(crate) mod rules {
             self.editing != 0
         }
 
+        /// Whether the rule being edited was kept on its server when the editor opened.
+        fn was_on_server(&self) -> bool {
+            self.editing != 0 && self.opened.get("server") == Some(&json!(true))
+        }
+
         /// What the rule still needs before Add can run, in words: a name, all that each
         /// condition and exception needs, something to do (an action or the alert), a folder for
         /// every move and copy and a category for every Categorize. `None` when it can.
         fn lacks(&self) -> Option<&'static str> {
-            if let Some(why) = self.conds.iter().chain(&self.unless).find_map(Cond::lacks) {
+            if let Some(why) = self.conditions().chain(&self.unless).find_map(Cond::lacks) {
                 return Some(why);
             }
             // Exceptions of one kind are one, as `rules.add` keeps them (`fold_exceptions`): their
@@ -5757,7 +5958,7 @@ pub(crate) mod rules {
                 Do::Categorize => !a.category.trim().is_empty(),
                 _ => true,
             });
-            if self.name.trim().is_empty() || self.conds.is_empty() {
+            if self.name.trim().is_empty() || self.conditions().next().is_none() {
                 return Some(tl!("A rule needs a name, and something to look for."));
             }
             (!acts).then_some(tl!("Move to folder and Copy to folder need a folder; Categorize needs a category."))
@@ -5783,11 +5984,7 @@ pub(crate) mod rules {
             let (there, here): (Vec<Rule>, Vec<Rule>) = rules.into_iter().partition(|r| r.account == account && r.keep == Keep::Server);
             let servers = rule_accounts(mb).into_iter().filter(|(id, _)| mb.keeps_rules(*id)).collect::<Vec<_>>();
             let categories: Vec<String> = mb.every_category().into_iter().map(|c| c.name).collect();
-            // Run Rules Now runs the rules shown, over the folder in view when it is their account's,
-            // else over their account's Inbox: Outlook's Run in Folder, set to that account's Inbox.
-            let in_view = app.session.view.folder;
-            let over =
-                if mb.folder(in_view).is_some_and(|f| f.account == account) { Some(in_view) } else { mb.folder_of_kind(account, FolderKind::Inbox) };
+            let over = Self::run_rules_now_over(mb, account, app.session.view.folder);
             let folder_over = over.map(|f| crate::nav::folder_path(mb, f)).unwrap_or_default();
             // (Never a shared mailbox's folder: the dialog shows the rules of the owner's own
             // accounts, and the rules leave a shared mailbox's mail alone.)
@@ -5934,16 +6131,40 @@ pub(crate) mod rules {
             // A rule kept on the server looks at addresses alone, as the server does; one kept here
             // at names too.
             let on_server = self.server && place.is_some_and(|(_, cannot)| cannot.is_none());
+            let mut named_by_hand = false;
             row(ui, tl!("Name"), |ui| {
                 let resp = pass.text(ui, "rule_name", &mut self.name, f32::INFINITY, "");
+                named_by_hand = resp.changed();
                 if std::mem::take(&mut self.focus) {
                     resp.request_focus();
                 }
             });
+            // A name the owner wrote is theirs: the ticks no longer name the rule.
+            if named_by_hand {
+                self.offers_name = false;
+            }
+            // Create Rule…: the message's values, each with a box to tick (#2257).
+            let mut offers_changed = false;
+            for (i, o) in self.offers.iter_mut().enumerate() {
+                row(ui, if i == 0 { tl!("When") } else { "" }, |ui| {
+                    if o.cond.kind == When::Subject {
+                        offers_changed |= ui.checkbox(&mut o.ticked, tl!("Subject contains")).changed();
+                        let width = ui.available_width().max(60.0);
+                        // The subject edited names the rule as edited, when it is ticked.
+                        offers_changed |= pass.text(ui, ("offer_subject", i), &mut o.cond.text, width, "").changed() && o.ticked;
+                    } else {
+                        offers_changed |= ui.checkbox(&mut o.ticked, shown(&o.shown, 200)).changed();
+                    }
+                });
+            }
+            if offers_changed {
+                self.name_from_offers();
+            }
+            let offered = !self.offers.is_empty();
             let mut drop_cond = None;
-            let many = self.conds.len() > 1;
+            let many = self.conds.len() > 1 || offered;
             for (i, c) in self.conds.iter_mut().enumerate() {
-                row(ui, if i == 0 { tl!("When") } else { tl!("and") }, |ui| {
+                row(ui, if i == 0 && !offered { tl!("When") } else { tl!("and") }, |ui| {
                     if cond_row(ui, pass, c, ("when", i), on_server, categories, many) {
                         drop_cond = Some(i);
                     }
@@ -6058,10 +6279,12 @@ pub(crate) mod rules {
             // when it can't.
             if let Some((address, cannot)) = place {
                 let can = cannot.is_none();
-                let mut ticked = self.server && can;
+                // (One the server has can be taken off it whatever the edit: the box stays live.)
+                let kept = self.was_on_server();
+                let mut ticked = self.server && (can || kept);
                 let label = crate::i18n::fmt(tl!("Keep on the server of {address}"), &[("address", address)]);
                 row(ui, "", |ui| {
-                    if ui.add_enabled(can, egui::Checkbox::new(&mut ticked, label)).changed() {
+                    if ui.add_enabled(can || kept, egui::Checkbox::new(&mut ticked, label)).changed() {
                         self.server = ticked;
                     }
                 });
@@ -6069,6 +6292,13 @@ pub(crate) mod rules {
                     Some(NotOnServer::NoServer) => {
                         (tl!("MailCraft keeps this account's rules on this computer: the rule runs while MailCraft is open.").to_string(), false)
                     }
+                    Some(why) if ticked => (
+                        crate::i18n::fmt(
+                            tl!("The server can't keep this change: {why}. Untick the box to take the rule off the server and run it on this computer, while MailCraft is open."),
+                            &[("why", tl!(why.said()))],
+                        ),
+                        true,
+                    ),
                     Some(why) => (
                         crate::i18n::fmt(
                             tl!("This rule can't be kept on the server: {why}. It runs on this computer, while MailCraft is open."),
@@ -6117,6 +6347,9 @@ pub(crate) mod rules {
 
     #[cfg(test)]
     mod keep_tests;
+
+    #[cfg(test)]
+    mod create_rule_tests;
 
     #[cfg(test)]
     mod tests;

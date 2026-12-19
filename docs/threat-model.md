@@ -1,11 +1,13 @@
 # Threat model
 
-> **Last reviewed:** 2026-10-15 · **Last updated:** 2026-11-23 · **Change:** minor · **Target:** Microsoft Outlook (Microsoft 365)
+> **Last reviewed:** 2026-10-15 · **Last updated:** 2026-12-13 · **Change:** patch · **Target:** Microsoft Outlook (Microsoft 365)
 
 What MailCraft protects, from whom, and how, with the code that does it. Rules for working in the
 code are in [`CLAUDE.md`](../CLAUDE.md) and [`AGENTS.md`](../AGENTS.md); how to report a
 vulnerability is in [`SECURITY.md`](../SECURITY.md). A claim here that the code doesn't keep is a
-bug: report it like one.
+bug: report it like one. The minimum under all of it is the App Defense Alliance's CASA
+specification, requirement by requirement, in [`casa-requirements.md`](casa-requirements.md):
+this threat model goes further than CASA, and is never weaker.
 
 ## Assets
 
@@ -63,7 +65,7 @@ Writes any bytes into a message: crafted MIME, HTML, headers, attachments, pictu
   look the message's `@media` gives it (a narrow pane, a dark one): they read only the lines every
   look shows (the text part when no look shows the HTML), an agent is told when that left out
   words the wide pane shows (`bodyWithheld`), and what one look hides is with the hidden words
-  (`hiddenText`). A picture's alt text is read only as the pane's stand-in shows it (one rule for both: `mailcraft_html::stand_in_label`), never for a picture the pane draws or may draw. A PGP or S/MIME signature of a part beside others counts only when the pane shows what was signed, whole words at each end. Text over a picture of the message's own, whose colours the pane doesn't judge, has a thin black or white edge round each letter, so that no picture hides text the readers take in. A soft hyphen or zero-width space inside a word doesn't split it for search. Working out what a body shows costs, and a sender can make it cost much: every list a search builds (the window's, a phone's, `mail.list` and `list_messages`, the one a Delete or a Move picks the next row from, the one a question to the owner counts) reads no more HTML than a set amount (and, where there is a clock, for no longer than a set time), newest first, and says how many messages it didn't get to (`unsearched`, the window's and a phone's line, and the command line's `list`, which allows a few minutes) rather than take them for no match; a body kept on disk that it had no time to bring in counts the same; what it read is kept for the next search. Mail that came is read into the word index at once only within such an amount, the rest in the background. The snippets of one `mail.list` are read within such an amount; a row past it has none (`snippetUnread`), never its text part. The rules read the text of mail as it comes within such an amount, given again once a second however many answers come in it (its first body whatever that costs). A message whose body may not fit has all its rules wait, unrun, kept with it in the file, while the reading goes on with others; they run in order in a later second, with or without a server answer, its body brought in from disk first when it is kept there (one the owner files meanwhile is left where they put it, as for mail that waits to be fetched). A signature part with no bytes it came as kept is said to be one (to be checked again) only of a message whose words the pane shows all of: an older signed HTML message read before its bytes were kept shows no signature at all, rather than one that may not be of what it shows. A message whose HTML is kept
+  (`hiddenText`). A picture's alt text is read only as the pane's stand-in shows it (one rule for both: `mailcraft_html::stand_in_label`), never for a picture the pane draws or may draw. A PGP or S/MIME signature of a part beside others counts only when the pane shows what was signed, whole words at each end. Text over a picture of the message's own, whose colours the pane doesn't judge, has a thin black or white edge round each letter, so that no picture hides text the readers take in. A soft hyphen or zero-width space inside a word doesn't split it for search. Working out what a body shows costs, and a sender can make it cost much: every list a search builds (the window's, a phone's, `mail.list` and `list_messages`, the one a Delete or a Move picks the next row from, the one a question to the owner counts) reads no more HTML than a set amount (and, where there is a clock, for no longer than a set time), newest first, and says how many messages it didn't get to (`unsearched`, the window's and a phone's line, and the command line's `list`, which allows a few minutes) rather than take them for no match; a body kept on disk that it had no time to bring in counts the same; what it read is kept for the next search. Mail that came is read into the word index at once only within such an amount, the rest in the background. The snippets of one `mail.list` are read within such an amount; a row past it has none (`snippetUnread`), never its text part. The rules read the text of mail as it comes within such an amount, given again once a second however many answers come in it (its first body whatever that costs, and the next second counted from when the turn that read it ended, so a body that costs more than a second still leaves the window a second free before the next). A message whose body may not fit has all its rules wait, unrun, kept with it in the file, while the reading goes on with others; they run in order in a later second, with or without a server answer, its body brought in from disk first when it is kept there (one the owner files meanwhile is left where they put it, as for mail that waits to be fetched). A signature part with no bytes it came as kept is said to be one (to be checked again) only of a message whose words the pane shows all of: an older signed HTML message read before its bytes were kept shows no signature at all, rather than one that may not be of what it shows. A message whose HTML is kept
   on disk is read from there first (a row, `snippet`, a to-do made from it, a search that has the
   time), or reads as nothing (a rule) or as not searched (a search without the time), never as its
   text part. Phones decide by
@@ -79,19 +81,40 @@ Writes any bytes into a message: crafted MIME, HTML, headers, attachments, pictu
   memory, only a part that is a picture is taken to be one it shows.
 - **Nothing is fetched by itself.** Pictures attached to the message (`cid:`) are shown, and so are
   pictures written into it (`data:image/…;base64,` in an `<img>`, #533): only a PNG, JPEG, GIF or
-  WebP by its declared type and its own bytes (never SVG, HTML or text), decoded within caps
-  checked before decoding (10 MB a picture, 32 pictures and 40 MB a message), anything else a
-  placeholder; a `data:` address is never a link (`crates/html/src/data.rs`). A picture behind a
+  WebP by its declared type and its own bytes, or a plain SVG drawing (below, #565); never HTML or
+  text. They are decoded within caps checked before decoding (10 MB a picture, 32 pictures and
+  40 MB a message), anything else a placeholder; a `data:` address is never a link
+  (`crates/html/src/data.rs`). A picture behind a
   table, a cell, a block or the body is shown only when it is attached (`cid:`) or written into the
   message (`data:`, within the same caps; none for a box that is hidden or 2 px or less across,
-  #601); an address on the web is never one: `crates/html/src/bg.rs` keeps none, so nothing asks for
+  #601), and never an SVG drawing (that is the picture of an `<img>` only); an address on the web is never one: `crates/html/src/bg.rs` keeps none, so nothing asks for
   it, in Junk E-mail or out of it, whatever the owner allows.
-  Under a reply or forward, each one the reading pane would show goes as a part of its own beside
+  Under a reply or forward, each one the reading pane would show (never an SVG drawing) goes as a part of its own beside
   the HTML, which refers to it by a Content-ID naming nothing of the owner (#602,
   `mailcraft_html::quotable_with_pictures`); one refused, hidden or past the caps is left out, and
   a `data:` address is never sent on. Pictures on the web only on the owner's say-so, and only
   `<img>` addresses (no backgrounds, style sheets, fonts or frames, nothing 2 px or smaller), so a
   tracking pixel doesn't fire.
+- **An SVG picture is a stranger's program for a renderer that was not made for strangers, so
+  only the plainest drawings are shown** (#565, `crates/ui-egui/src/reading/svg.rs`; fuzzed by the
+  `svg` target). An `<img>` of one (attached by `cid:`, written into the message, or on the web
+  once the owner asked) is read with `resvg` built with none of its features: no text, so no font
+  is looked for, and the resolvers that would load another drawing, a picture or a file answer
+  nothing, so nothing a drawing names is fetched or read. An `<svg>` element in the message is
+  never drawn. Before anything reads it: at most 256 KB of UTF-8 (`svgz` is not unpacked), 40
+  levels deep (counted with no stack, ahead of the XML reader, which recurses), 20,000 nodes, no
+  entity or internal subset, an `<svg>` root in SVG's namespace. Then an allowlist: the shapes,
+  groups and gradients, their geometry and paint (a `style` of those properties alone, `opacity` on a
+  shape alone); no `<use>`, style sheet (of any namespace), `href`, clip, mask, marker, pattern,
+  filter, dash, blend mode, text or picture, and at most 5,000 shapes. A stroke is weighed
+  twice, as the text says it will be (the lines of the paths, round joins and caps most, and
+  its width against the drawing's size: usvg strokes every path as it builds its tree, to find
+  its bounds, and a stroke far wider than its curve makes that very slow) and again in the tree
+  usvg made (no clip, mask, filter or layer in a layer; at most 2,000,000 weighted lines). A
+  drawing is read and drawn only on a thread of its own, one at a time, never on the window's; one
+  that takes longer than 10 seconds is a broken picture and holds the next back until it ends. It
+  is drawn at the size it is shown, with fewer pixels the more shapes, layers and lines it has.
+  The browser build, which has no threads, shows none. A panic in the renderer is a broken picture.
 - **"Always download pictures" is not a trust in a `From:` line**, and nor is "Download pictures
   in mail from people in my contacts" (#891): a contact is an address anybody can write in a
   `From:` too. A remembered sender or domain, and a sender in the contacts (that address exactly,
@@ -247,7 +270,11 @@ Writes any bytes into a message: crafted MIME, HTML, headers, attachments, pictu
   and Greek capitals and mathematical letters too), without the punctuation round them. A name
   or a link's text with more characters that aren't shown than are, or longer than 65,536
   characters, is a warning by itself (padded to slip past what reads it); names and domains
-  shown in the banner lose their direction marks. The rules are
+  shown in the banner lose their direction marks. The banner cuts a name, or a link's own text,
+  at 60 characters, keeping its start; the address a message came from, a domain, the place a
+  link goes and a signer's address are shown whole, since their end is what says whose they
+  are, and past 254 characters only their start is cut; the signature bar's one line keeps a
+  signer's address to 60 characters by cutting its start (#2842). The rules are
   `crates/model/src/sender_warnings.rs`; the known correspondents are gathered in
   `crates/engine/src/sender_warnings.rs`. What they rely on: the server's verdict (a server that
   writes none, or a message from a file, gives no failed check: MailCraft does no DNS, DKIM or SPF
@@ -347,14 +374,22 @@ Writes any bytes into a message: crafted MIME, HTML, headers, attachments, pictu
 Gets the request for a picture the owner asked for.
 
 - `mailcraft_net::pictures::fetch` (`crates/net/src/pictures.rs`) is the only way a picture is
-  fetched. It sends the address and nothing else: no cookies, no referrer, no credentials.
+  fetched by MailCraft itself. It sends the address and nothing else: no cookies, no referrer, no credentials.
 - **No pivot into the owner's network:** public hosts only. Loopback, private, link-local,
   unique-local and similar addresses are refused, checked on every redirect and against the
   addresses actually connected to (DNS rebinding).
 - **Bounded:** at most five redirects (`MAX_REDIRECTS`), 8 MB (`MAX_BYTES`), a time limit, and what
-  arrives must be a PNG, JPEG, GIF or WebP by its own bytes.
+  arrives must be a PNG, JPEG, GIF or WebP by its own bytes, or an SVG drawing that passes the
+  reader above.
 - The picture cache (`apps/mailcraft/src/picture_cache.rs`) names files by hashes and never writes
   the address; it is capped and read back through the same checks as a download.
+- In a JMAP account whose server stores every message encrypted and offers to fetch pictures, that
+  server is asked instead (`crates/jmap/src/pictures.rs`, #1524) and the picture host never sees the owner. The
+  credential goes to the session's own origin alone, no redirect is followed, and no failure falls back to a
+  direct download. One refusal of the credential stops them all, so a message with many pictures
+  can't lock the account. A server that passes on what the picture's host answered gives that host, which the
+  sender chose, no more than a hold on that account's pictures: only a refusal of the session itself signs the
+  account out.
 
 ### A reaction sent by one click
 
@@ -753,14 +788,24 @@ A malicious or vulnerable dependency, GitHub Action or build step.
 - **Workflows:** every third-party action is pinned to a full commit SHA, kept current by Dependabot
   with a week's cooldown; checkouts don't keep credentials; workflows get read-only permissions
   unless a job needs more; the release passes its signing secrets by name, not `inherit`.
-- **Release signing:** the signing secrets are kept in the protected `release` environment (version
-  tags only, a maintainer's approval), and only the jobs that sign a pushed version tag, and the
-  one that makes the release, run in it; a dry run started by hand, on any ref, is unsigned and
-  gets no secrets. A pushed tag is built and signed only when its commit is on `main` and `ci-ok`
-  passed on it (checked by the first job, which the others need). Dependencies are compiled in a
+- **Release signing:** the signing secrets are kept in the protected `release` environment, which
+  accepts the branch `main` only and has required reviewers (the release allow-list), so each job
+  in it waits for one of them to approve it. That approval is the boundary: GitHub enforces it
+  outside the repository, while the workflows, the allow-list and `cargo xtask workflows` are
+  repository code that anything merged to `main` can change. Only the jobs that sign, and the one
+  that makes the release, run in it, on a release run alone. No tag starts a build: a release run
+  is started by hand on `main` by someone on the allow-list (`packaging/ci/release-gate.sh`, a
+  second check), and only when CI's own `ci-ok` passed on its commit and its version is not
+  published (checked by the first job, which the others need); every job that signs runs the
+  same gate first, so a re-run by anyone else stops too. A test build is unsigned and gets no
+  secrets. The draft has no tag; only a repository admin can publish it (the `v*` tag ruleset),
+  and immutable releases keep a published release as it was. The tag and the notes are not public
+  before Publish; the run's log and summary are, and its artifacts for at most a day. A stolen
+  account on the allow-list can start a run and approve it itself, so it could sign a draft of
+  `main`, but not publish it unless it is also an admin's. Dependencies are compiled in a
   step with no signing secret in its environment (Windows and macOS builds, and `xtask`, which
   signs the checksums), and the secrets reach only the step that signs; release builds use no build
-  cache. The workflow makes a draft release, which a maintainer publishes by hand.
+  cache. The workflow makes a draft release, which an admin publishes by hand.
   [zizmor](https://docs.zizmor.sh/) checks the workflows on every change to them, and
   [OpenSSF Scorecard](https://scorecard.dev/) scores the repository weekly.
 - **Build tools:** the shared workflows are pinned to full commit SHAs too, and every tool the
@@ -785,7 +830,7 @@ the file that holds it.
 **Trust boundaries.** Everything from outside is hostile and checked where it crosses in:
 messages and attachments (`crates/mime`, `crates/html`, `crates/ical`, `crates/vcard`,
 `crates/charset`); mail servers and Microsoft Graph (`crates/proto`, `crates/net`); the web, for
-pictures the owner asked for (`mailcraft_net::pictures::fetch`, the only way out); mailbox and
+pictures the owner asked for (`mailcraft_net::pictures::fetch`, the only way out but for the account's own server, `crates/jmap/src/pictures.rs`); mailbox and
 settings files (`crates/engine/src/store.rs`); commands from the control channel and MCP
 (`crates/engine`, the agent gate in `docs/mcp.md`).
 
@@ -854,6 +899,8 @@ settings files (`crates/engine/src/store.rs`); commands from the control channel
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-13 | patch | #1524: a malicious picture host: pictures asked of the account's own server, and what stops them |
+| 2026-12-09 | minor | #2606: release signing: no tag starts a build; a release run is started by hand on `main` by someone on the allow-list, every signing job runs the same gate and waits for a required reviewer of the `release` environment (the boundary, enforced by GitHub), which accepts `main` only; only an admin publishes, immutable releases; the draft has no tag and the run's artifacts are kept a day at most |
 | 2026-11-23 | patch | What an agent, search, the word index, rules, a message list, a to-do and a meeting made from a message read is the text the reading pane shows in every look its `@media` gives it, one decision for all (phones too), never a text part beside HTML that the pane doesn't show; a body kept on disk is read first or reads as nothing; `cargo xtask text-part` lists the code that reads a text part as it is; a picture's alt text is read only as its stand-in shows it; a PGP or S/MIME signature of a part beside others counts only when the pane shows what was signed; text over a message's own picture is edged so that the picture can't hide it; a soft hyphen or zero-width space doesn't split a word for search; every list a search builds (phones, agents, the command line, the row after a Delete too) reads a bounded amount of HTML, newest first, keeps what it read for the next one and counts what it didn't get to, bodies on disk included; the snippets of `mail.list` are read within a bounded amount; the rules read arriving mail within a bounded amount each second, and a message that may not fit has all its rules wait, unrun, in the file, to run in order in a later second, with or without a server answer; a signature part without its message's bytes is said to be one only when the pane shows all of the message's words |
 | 2026-11-22 | patch | The quote of a reply or forward follows the reading pane's own reading of where hidden content starts and ends, whatever it is nested in, at the width and in the theme of the pane or window it was read in, as the other places that read it for one not read there, else only what every look shows |
 | 2026-11-22 | minor | SEC-2: on Linux and the BSDs an attachment opens only when its kind is one the desktop knows by name and the desktop, asked first (within five seconds), takes the file for that kind or a doubled kind ending in it; files are never handed to `xdg-open`; in a Flatpak sandbox a kind whose name has several types is not opened, and the owner is told why; Markdown, keys, certificates and signatures ask first everywhere |
@@ -863,6 +910,7 @@ settings files (`crates/engine/src/store.rs`); commands from the control channel
 | 2026-11-17 | patch | #1568: a failed check gives way to Exchange Online's `compauth=none reason=905`, its word that it didn't enforce DMARC because the mail came through another service first (a filtering gateway), for a sender outside the account's own domain; no other `compauth=none` code does, such mail is still not vouched for, and the limit (a spoof of an outside domain sent past the gateway) is said |
 | 2026-11-17 | patch | #566 part 2: a rule by a category reads a sender's `Keywords` on IMAP mail, as Outlook does |
 | 2026-11-16 | minor | #1544: a reaction sent by one click: six fixed emoji, one recipient (the sender, never the Reply-To, shown beside the emoji), nothing quoted, refused for a message with a sender warning, for drafts, own mail, Junk E-mail and automated mail, held back by Undo Send, asked about for an agent |
+| 2026-11-15 | minor | #565: SVG pictures are attack surface: an `<img>` of one is read by a reader of our own (an allowlist, caps before and after usvg's tree, a stroke weighed by its width) with `resvg` built with none of its features, nothing it names is fetched or read, and it is read and drawn only on a thread of its own; fuzzed (`svg`) |
 | 2026-11-15 | patch | #891: what an agent opens with `file.open` is marked too, a server's update keeps the mark, and the People card says which contacts don't bring pictures and why |
 | 2026-11-15 | patch | Known limits: S/MIME and OpenPGP signatures are checked; encrypting and signing sent mail are not built |
 | 2026-11-14 | minor | #1393: People's Address Book downloads an Exchange server account's Offline Address Book from its own server alone, reads it with a capped reader of its own, and keeps of each person what a look-up keeps and their S/MIME certificates (capped, never trusted for being there), in memory alone |
