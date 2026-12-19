@@ -130,6 +130,8 @@ enum Setup {
     /// The account is a Microsoft account whose list of categories is kept in step with
     /// Outlook's, and MailCraft may change it there; the first contact is the account's (#661).
     Synced,
+    /// The suggestion of Google sign-in is on screen for the account (#984).
+    Suggestion,
 }
 
 /// One row for every command an agent can be asked about: its params in the sample mailbox and
@@ -278,7 +280,7 @@ const ROWS: &[(&str, &str, Setup)] = &[
     ("ui.dismissUpdateNotice", "{}", Setup::None),
     ("ui.dismissSettingsNotice", "{}", Setup::None),
     ("ui.dismissSoftwareNotice", "{}", Setup::None),
-    ("ui.dismissGoogleSignInSuggestion", r#"{"account": $account, "forGood": true}"#, Setup::None),
+    ("ui.dismissGoogleSignInSuggestion", r#"{"account": $account, "forGood": true}"#, Setup::Suggestion),
     // What is asked about only now and then (`agent::classify`).
     ("edit.undo", "{}", Setup::Step(false)),
     ("edit.redo", "{}", Setup::Step(true)),
@@ -407,6 +409,10 @@ fn set_up(a: &mut MailApp, setup: Setup, i: &Ids) {
             let download = mailcraft_model::remote::CategoriesDownload { account: i.account, email, categories: vec![red], complete: true };
             a.session.run("sync.applyCategories", &json!({"download": download})).unwrap();
             a.session.run("sync.categoryWrites", &json!({"account": i.account, "allowed": true})).unwrap();
+        }
+        Setup::Suggestion => {
+            a.google_suggestion.on_screen = Some(i.account);
+            a.google_suggestion.puts += 1;
         }
         Setup::Step(redo) => {
             a.execute("junk.add", json!({"list": "safe", "entry": "z@example.org"})).unwrap();

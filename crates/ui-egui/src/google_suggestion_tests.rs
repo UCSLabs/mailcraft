@@ -401,3 +401,71 @@ fn switch_opens_the_accounts_settings_and_dont_show_again_waits_for_it_to_succee
         }
     }
 }
+
+/// Cancelled on Google's sign-in page, or put back to an app password there, the switch Switch
+/// started has ended: a tick given with it is not kept when the owner later switches from the
+/// settings by hand (CodeRabbit on #3004).
+#[test]
+fn a_switch_called_off_in_the_settings_forgets_the_tick() {
+    for action in [crate::account_setup::Action::Back, crate::account_setup::Action::GooglePassword] {
+        let (app, id, asked, answers) = setup_answered();
+        let mut h = window(app);
+        h.get_by_role_and_label(Role::CheckBox, "Don't show this again for this account").click();
+        h.run_steps(2);
+        h.get_by_role_and_label(Role::Button, "Switch to Google sign-in").click();
+        h.run_steps(5);
+        assert_eq!(h.state().google_suggestion.switching, Some(id));
+        h.state_mut().with_account_dialog(|setup, app| setup.act(app, action)).unwrap();
+        h.run_steps(3);
+        assert!(matches!(&h.state().dialog, Some(Dialog::Form(Form::Account(_)))), "{action:?}: the settings stay open");
+        assert_eq!(h.state().google_suggestion.switching, None, "{action:?}: the switch was called off");
+        // The owner switches by hand later, from the same settings: the tick isn't theirs.
+        h.state_mut().with_account_dialog(|setup, app| setup.act(app, crate::account_setup::Action::ConvertToGoogle)).unwrap();
+        h.run_steps(3);
+        assert_eq!(asked.lock().unwrap().len(), 2, "{action:?}");
+        answers.lock().unwrap()[1].send(Ok(signed_in("owner@example.org"))).unwrap();
+        h.run_steps(6);
+        assert!(h.state().session.mailbox.account(id).is_some_and(|a| a.oauth.is_some()), "{action:?}");
+        assert!(h.state().prefs().google_suggestion_off.is_empty(), "{action:?}: kept only for the switch it was given with");
+    }
+}
+
+/// `command` sent by an agent allowed nothing in advance: its answer when it has one now.
+fn agent(app: &mut MailApp, params: serde_json::Value) -> (Option<serde_json::Value>, mpsc::Receiver<serde_json::Value>) {
+    use crate::control::{ControlRequest, Outcome};
+    let (req, rx) = ControlRequest::new("engine.execute", json!({"command": "ui.dismissGoogleSignInSuggestion", "params": params}));
+    let out = crate::control::handle(app, &egui::Context::default(), &req.from_agent(Vec::new()));
+    (if let Outcome::Done(v) = out { Some(v) } else { None }, rx)
+}
+
+/// An agent's dismissal is asked about only for the suggestion on screen, and the owner's yes
+/// reaches that suggestion alone: never one put up later, for this account or another
+/// (CodeRabbit on #3004).
+#[test]
+fn an_agents_dismissal_reaches_only_the_suggestion_on_screen_when_asked() {
+    let (mut app, id, _) = setup();
+    let other = gmail(&mut app, "second@example.org");
+    offer(&mut app);
+    assert_eq!(app.google_suggestion.on_screen, Some(id));
+    // Another account's than the one on screen: nothing to ask the owner about.
+    let (now, _rx) = agent(&mut app, json!({"account": other, "forGood": true}));
+    assert!(app.asking.is_empty(), "not asked about a suggestion that isn't on screen");
+    assert_eq!(now.unwrap()["result"]["dismissed"], false);
+    // Asked about the one on screen; it is answered, and put up again before the owner's yes.
+    let (now, rx) = agent(&mut app, json!({"account": id, "forGood": true}));
+    assert!(now.is_none() && app.asking.len() == 1);
+    dismiss(&mut app, id, false);
+    app.google_suggestion.put.clear();
+    offer(&mut app);
+    assert_eq!(app.google_suggestion.on_screen, Some(id));
+    crate::agent_gate::answer(&mut app, true);
+    let r = rx.try_recv().unwrap();
+    assert_eq!(r["ok"], false, "{r}");
+    assert_eq!(app.google_suggestion.on_screen, Some(id), "the suggestion put up later stays");
+    assert!(app.prefs().google_suggestion_off.is_empty());
+    // The control: asked and answered about the same one, it is dismissed.
+    let (_, rx) = agent(&mut app, json!({"account": id, "forGood": true}));
+    crate::agent_gate::answer(&mut app, true);
+    assert_eq!(rx.try_recv().unwrap()["result"]["dismissed"], true);
+    assert_eq!(app.prefs().google_suggestion_off, ["owner@example.org"]);
+}

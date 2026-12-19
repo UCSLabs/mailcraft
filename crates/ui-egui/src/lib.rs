@@ -5336,7 +5336,7 @@ impl MailApp {
             self.sync_asking.clear();
             self.sync_declined.clear();
             // So does the suggestion of Google sign-in: its account ids are the old mailbox's.
-            self.google_suggestion = Default::default();
+            google_suggestion::reset(self);
             self.smtp_send_waits.clear();
             self.shared_page_given.clear();
             self.shared_send_refused.clear();

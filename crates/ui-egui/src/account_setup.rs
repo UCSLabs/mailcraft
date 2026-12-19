@@ -2144,6 +2144,16 @@ impl AccountSetup {
         self.done
     }
 
+    /// Whether the settings of `account` wait for Google's sign-in that switches it off its app
+    /// password (#984): called off, refused or put back to the app password, they no longer do.
+    pub(crate) fn switching_to_google(&self, account: Id) -> bool {
+        self.edit.as_ref().is_some_and(|edit| edit.id == account)
+            && self.page == Page::SignIn
+            && self.waiting
+            && !self.reconnecting_google
+            && self.oauth.as_ref().is_some_and(|oauth| oauth.provider == OAuthProvider::Google)
+    }
+
     // ---- leaving ----
 
     /// Blank the password, in the form and in what its field kept between frames.

@@ -42,6 +42,9 @@ pub(crate) struct Suggestion {
     /// The account Switch was pressed for with Don't show this again ticked: its address is kept
     /// only when its Google sign-in succeeds ([`switched`]).
     pub(crate) switching: Option<Id>,
+    /// How many times it has been put up in this run, kept when the mailbox is replaced: which
+    /// one an agent's question about it was about ([`on_screen`]).
+    pub(crate) puts: u64,
 }
 
 /// How an address is kept in the settings.
@@ -84,8 +87,21 @@ pub(crate) fn offer(app: &mut MailApp) {
     if let Some(id) = due(app) {
         app.google_suggestion.put.insert(id);
         app.google_suggestion.on_screen = Some(id);
+        app.google_suggestion.puts = app.google_suggestion.puts.wrapping_add(1);
         app.google_suggestion.never = false;
     }
+}
+
+/// The suggestion on screen, as an agent's question about dismissing it is bound to it: the
+/// account it is about and which time it was put up. A yes reaches that one alone, never one put
+/// up later, for this account or another (CodeRabbit on #3004).
+pub(crate) fn on_screen(app: &MailApp) -> Option<(Id, u64)> {
+    app.google_suggestion.on_screen.map(|id| (id, app.google_suggestion.puts))
+}
+
+/// Start the suggestion afresh for another mailbox, whose account ids may name others.
+pub(crate) fn reset(app: &mut MailApp) {
+    app.google_suggestion = Suggestion { puts: app.google_suggestion.puts, ..Default::default() };
 }
 
 /// Keep `account`'s address for Don't show this again.
@@ -156,8 +172,11 @@ fn switch(app: &mut MailApp, id: Id) {
 
 /// The window, while it is on screen. Hidden (and kept) while it is held back ([`held`]).
 pub(crate) fn show(app: &mut MailApp, ctx: &egui::Context) {
-    // The account's settings closed before its switch worked ([`switch_ended`]).
-    if app.google_suggestion.switching.is_some() && !matches!(app.dialog, Some(crate::dialogs::Dialog::Form(crate::forms::Form::Account(_)))) {
+    // The switch ended before it worked ([`switch_ended`]): the account's settings closed, or
+    // they no longer wait for it (called off, or put back to the app password, there).
+    if let Some(account) = app.google_suggestion.switching
+        && !matches!(&app.dialog, Some(crate::dialogs::Dialog::Form(crate::forms::Form::Account(setup))) if setup.switching_to_google(account))
+    {
         switch_ended(app);
     }
     offer(app);

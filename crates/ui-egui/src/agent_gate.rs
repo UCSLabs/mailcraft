@@ -63,6 +63,9 @@ pub struct Asking {
     shown: agent::bind::Shown,
     /// And the windows as it saw them (AU3-20).
     windows: crate::windows::Seen,
+    /// The suggestion of Google sign-in on screen when it was asked, which a dismissal of it is
+    /// about ([`crate::google_suggestion::on_screen`]).
+    suggestion: Option<(mailcraft_model::Id, u64)>,
 }
 
 /// The owner's answer to an agent's question.
@@ -143,6 +146,14 @@ fn gate(app: &mut MailApp, req: &ControlRequest, id: &str, mut params: Value, al
     if let Some(why) = overwrites(app, id, &params) {
         return err(why);
     }
+    // A dismissal of the suggestion of Google sign-in is about the one on screen: of any other
+    // there is nothing to ask the owner (CodeRabbit on #3004).
+    if id == "ui.dismissGoogleSignInSuggestion" {
+        let Some(account) = params.get("account").and_then(Value::as_u64) else { return err("account is required") };
+        if crate::google_suggestion::on_screen(app).map(|(on, _)| on) != Some(account) {
+            return ok(json!({"dismissed": false}));
+        }
+    }
     // A send warning is the owner's to answer, every time (#509).
     let (params, warnings) = crate::send_warnings::for_agent(app, id, params);
     match agent::check(&app.session, id, &params, allow) {
@@ -213,6 +224,7 @@ fn queue(
         warnings,
         shown,
         windows: crate::windows::seen(app),
+        suggestion: crate::google_suggestion::on_screen(app),
     });
     Outcome::Pending
 }
@@ -444,6 +456,8 @@ pub fn answer_with(app: &mut MailApp, said: Answer) {
         // window, what it names, and the windows, as they were.
         let reach = if crate::windows::seen(app) != a.windows {
             Err(format!("the windows `{}` was asked about have changed since the owner was asked: nothing was done. Ask the owner again", a.id))
+        } else if a.id == "ui.dismissGoogleSignInSuggestion" && crate::google_suggestion::on_screen(app) != a.suggestion {
+            Err(format!("the suggestion `{}` was asked about has changed since the owner was asked: nothing was done", a.id))
         } else {
             a.shown.check(&app.session, &a.id, &params)
         };
