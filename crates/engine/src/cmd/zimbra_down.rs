@@ -170,9 +170,12 @@ fn take_folder_page(mb: &mut Mailbox, index: &mut ServerIndex, account: Id, page
 /// ends, and a run cut there leaves the marks: a run that then ends whole as a plain delta would
 /// remove mail the server still has. So an account that went on from a token names `folder` to be
 /// read again before that can happen: it joins the saved resume entries (from its start) unless
-/// one is there already. False when the list can hold no more live folders — the caller takes no
-/// page then and counts the run cut.
+/// one is there already. False when `folder` is no folder id, or when the list can hold no more
+/// live folders — the caller takes no page then and counts the run cut.
 pub(crate) fn read_again(mb: &mut Mailbox, account: Id, folder: &str) -> bool {
+    if !zimbra_id_ok(folder) {
+        return false;
+    }
     let Some(server) = mb.account(account).and_then(|a| a.zimbra.as_ref()) else {
         return false;
     };
@@ -196,8 +199,6 @@ pub(crate) fn read_again(mb: &mut Mailbox, account: Id, folder: &str) -> bool {
             return false;
         };
         server.resume.retain(|entry| !dead.contains(&entry.folder));
-        server.resume.push(ZimbraResume { folder: folder.to_string(), ..ZimbraResume::default() });
-        return true;
     }
     let Some(server) = mb.account_mut(account).ok().and_then(|a| a.zimbra.as_mut()) else {
         return false;

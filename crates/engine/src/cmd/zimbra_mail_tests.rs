@@ -614,6 +614,36 @@ fn a_fresh_page_for_a_folder_the_saved_list_cannot_hold_takes_nothing_and_cuts_t
 }
 
 #[test]
+fn a_fresh_page_whose_folder_is_no_id_names_nothing_and_cuts_the_run() {
+    let (mut s, account) = session();
+    first_read(&mut s, account);
+    // A folder id that is no id is never named to be read again: the page is not taken and the
+    // run counts as cut.
+    assert!(!crate::cmd::zimbra_down::read_again(&mut s.mailbox, account, ""));
+    assert!(!crate::cmd::zimbra_down::read_again(&mut s.mailbox, account, "bad\u{7}id"));
+    assert!(s.mailbox.account(account).unwrap().zimbra.as_ref().unwrap().resume.is_empty());
+    // The piece's own check already refuses such a page: nothing is marked gone, and the run
+    // that was cut moves no token on its end.
+    let mut page = result(account, "4711");
+    page.partial = true;
+    page.pages.push(ZimbraMessagePage {
+        folder: "bad\u{7}id".into(),
+        messages: vec![mail("257", "2", "Hello", false)],
+        afresh: true,
+        ..Default::default()
+    });
+    assert!(s.run("sync.applyZimbra", &json!({"result": page})).is_err());
+    assert!(s.mailbox.messages.values().all(|m| m.server.as_ref().is_none_or(|server| !server.gone)));
+    let mut end = result(account, "4711");
+    (end.token, end.whole, end.resume) = ("4800".into(), true, Some(Vec::new()));
+    apply(&mut s, end);
+    let server = s.mailbox.account(account).unwrap().zimbra.as_ref().unwrap();
+    assert_eq!(server.token, "4711");
+    assert!(server.resume.is_empty());
+    assert_eq!(subjects(&s, account, "Inbox"), ["Hello", "Later"]);
+}
+
+#[test]
 fn an_end_piece_that_brings_no_token_removes_nothing() {
     let (mut s, account) = session();
     first_read(&mut s, account);
