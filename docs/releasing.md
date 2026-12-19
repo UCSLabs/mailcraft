@@ -282,8 +282,10 @@ sign-in for general use, the maintainer should:
 
 As of the November 3 desktop acceptance, developer registrations demonstrated Gmail and
 Workspace sign-in, legacy password restart/conversion, refresh and incoming synchronization;
-SMTP authentication was checked on TLS 465 and STARTTLS 587 without sending. The project's
-production registration and public verification are not claimed complete. The broader
+SMTP authentication was checked on TLS 465 and STARTTLS 587 without sending. Google
+approved the restricted-scope verification of the project's production registration on
+2026-12-18, after the CASA assessment; the live acceptance above was with developer
+registrations. The broader
 interoperability limits remain in [gaps](gaps.md) and [Google acceptance scope](google-accounts.md#what-has-been-verified-and-what-has-not).
 
 [google-verification]: https://developers.google.com/identity/protocols/oauth2/production-readiness/restricted-scope-verification

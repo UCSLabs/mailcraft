@@ -697,6 +697,7 @@ const SETTINGS: &[&str] = &[
     "ui.dismissUpdateNotice",
     "ui.dismissSettingsNotice",
     "ui.dismissSoftwareNotice",
+    "ui.dismissGoogleSignInSuggestion",
 ];
 
 const NEVER: &[&str] = &[
@@ -981,6 +982,9 @@ pub fn classify(s: &Session, id: &str, params: &Value) -> Access {
         "compose.discard" if writing => return Access::Asked(Class::Delete),
         "ui.closeWindow" if unsaved(params) => return Access::Asked(Class::Delete),
         "file.new" | "file.open" if owner_writing_any(s) || unsaved(params) => return Access::Asked(Class::Mailbox),
+        // Whether Google sign-in is suggested for an address again is the owner's to say, every
+        // time, whatever `--allow settings` says (#984: fail-closed).
+        "ui.dismissGoogleSignInSuggestion" => return Access::Asked(Class::Settings),
         "mail.removeImportedDuplicates" if p::bool(params, "preview") == Some(true) => return Access::Safe,
         _ => {}
     }
@@ -3861,6 +3865,19 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
             format!("confirm the servers of the mailbox opened from a file, so that it connects to {}", to.join("; "))
         }
         "account.addSharedMailbox" => format!("open the shared mailbox {}", clip(st("address"), 80)),
+        // Named by the address the window shows and Don't show this again is kept for (#984): the
+        // whole of it, up to the 254 characters an address can have, so two alike at the start are
+        // told apart (CodeRabbit on #3004).
+        "ui.dismissGoogleSignInSuggestion" => {
+            let a = p::id(params, "account")
+                .and_then(|a| s.mailbox.account(a))
+                .map_or_else(|| "an account that isn't there".to_string(), |a| clip(a.email.trim(), 254));
+            if p::bool(params, "forGood") == Some(true) {
+                format!("close the suggestion to switch {a} to Google sign-in, and never show it again for {a}")
+            } else {
+                format!("close the suggestion to switch {a} to Google sign-in, for now")
+            }
+        }
         // An Exchange server account's online archive (#1818), named by the account's address.
         "account.archive.hide" | "account.archive.show" => {
             let a = p::id(params, "account")

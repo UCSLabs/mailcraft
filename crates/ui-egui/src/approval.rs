@@ -234,7 +234,7 @@ impl MailApp {
 
     /// Do something with the account dialog that needs the app as well; `None` when it isn't
     /// open. It stays open unless what was done says it is finished.
-    fn with_account_dialog<R>(&mut self, act: impl FnOnce(&mut crate::account_setup::AccountSetup, &mut MailApp) -> R) -> Option<R> {
+    pub(crate) fn with_account_dialog<R>(&mut self, act: impl FnOnce(&mut crate::account_setup::AccountSetup, &mut MailApp) -> R) -> Option<R> {
         let mut dialog = self.dialog.take()?;
         let (out, finished) = match &mut dialog {
             Dialog::Form(Form::Account(setup)) => {

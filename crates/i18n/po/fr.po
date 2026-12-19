@@ -475,6 +475,12 @@ msgstr "Il n'est pas encore possible de mettre en attente les e-mails d'un compt
 msgid "A brand's name on another address."
 msgstr "Le nom d'une marque à une autre adresse."
 
+#. interface
+#: crates/ui-egui/src/account_setup/help.rs
+#, fuzzy
+msgid "A build made with its own Google registration that is still in testing lets only that registration's test users sign in, and their sign-ins may last only seven days."
+msgstr "Une version compilée avec son propre enregistrement Google encore en test ne permet la connexion qu'aux utilisateurs test de cet enregistrement, et leurs connexions peuvent ne durer que sept jours."
+
 #. what a command says
 #: crates/engine/src/sync_driver/calendar_plan.rs
 msgid "A calendar change couldn't be sent yet and will be tried again: {error}"
@@ -4562,6 +4568,12 @@ msgid "Couldn't open \"{name}\" to permanently delete messages"
 msgstr "Impossible d'ouvrir « {name} » pour supprimer définitivement des messages"
 
 #. interface
+#: crates/ui-egui/src/google_suggestion.rs
+#, fuzzy
+msgid "Couldn't open the account's settings"
+msgstr "Impossible d'ouvrir les paramètres du compte"
+
+#. interface
 #: crates/ui-egui/src/opening.rs
 #, fuzzy
 msgid "Couldn't open {name}: {error}"
@@ -5337,6 +5349,12 @@ msgid "Dismiss All"
 msgstr "Ignorer tout"
 
 #. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Dismiss Google Sign-In Suggestion"
+msgstr "Fermer la suggestion de connexion Google"
+
+#. command label
 #: crates/engine/src/cmd/followup.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Dismiss Reminder"
@@ -5473,6 +5491,12 @@ msgstr "Ne pas envoyer de réponse"
 #, fuzzy
 msgid "Don't send automatic replies"
 msgstr "Ne pas envoyer de réponses automatiques"
+
+#. interface
+#: crates/ui-egui/src/google_suggestion.rs
+#, fuzzy
+msgid "Don't show this again for this account"
+msgstr "Ne plus afficher pour ce compte"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -5817,12 +5841,6 @@ msgstr "Échéance demain"
 #, fuzzy
 msgid "Due {when}"
 msgstr "Échéance : {when}"
-
-#. interface
-#: crates/ui-egui/src/account_setup/help.rs
-#, fuzzy
-msgid "During development, Google may restrict sign-in to approved test users. In testing mode, Google refresh tokens may expire after seven days."
-msgstr "Pendant le développement, Google peut restreindre la connexion aux testeurs approuvés. En mode test, les jetons d'actualisation de Google peuvent expirer au bout de sept jours."
 
 #. interface
 #: crates/ui-egui/src/forms.rs crates/ui-egui/src/merge_contacts.rs
@@ -7629,8 +7647,8 @@ msgstr "Google n'a pas confirmé ce compte inchangé. Sa connexion et son courri
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
 #, fuzzy
-msgid "Google did not return to MailCraft. If you saw Error 403 or Access blocked because the app is in testing, ask the developer to add you as a test user. If your organization blocked it, ask its Workspace administrator. Otherwise, retry. Mail and settings are unchanged."
-msgstr "Google n'est pas revenu vers MailCraft. Si vous avez vu Erreur 403 ou Accès bloqué parce que l'application est en test, demandez au développeur de vous ajouter comme testeur. Si votre organisation l'a bloqué, demandez à son administrateur Workspace. Sinon, réessayez. Le courrier et les paramètres sont inchangés."
+msgid "Google did not return to MailCraft. If you saw Error 403 or Access blocked, your organization may block MailCraft (ask its Workspace administrator), or a build with its own Google registration may let only its test users in. Otherwise, retry. Mail and settings are unchanged."
+msgstr "Google n'est pas revenu à MailCraft. Si vous avez vu l'erreur 403 ou « Accès bloqué », votre organisation bloque peut-être MailCraft (demandez à son administrateur Workspace), ou une version avec son propre enregistrement Google n'admet que ses utilisateurs test. Sinon, réessayez. Le courrier et les paramètres sont inchangés."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -7665,12 +7683,6 @@ msgstr "La connexion Google n'est pas configurée pour cette version."
 #, fuzzy
 msgid "Google sign-in is not configured for this build. Use an app password instead."
 msgstr "La connexion Google n'est pas configurée pour cette version. Utilisez plutôt un mot de passe d'application."
-
-#. interface
-#: crates/ui-egui/src/account_setup.rs
-#, fuzzy
-msgid "Google sign-in is open only to invited testers while Google reviews MailCraft."
-msgstr "La connexion Google n'est ouverte qu'aux testeurs invités pendant que Google examine MailCraft."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -8097,22 +8109,10 @@ msgid "Identity provider (issuer)"
 msgstr "Fournisseur d'identité (émetteur)"
 
 #. interface
-#: crates/ui-egui/src/account_setup/help.rs
-#, fuzzy
-msgid "If Google says the app is in testing, ask the developer to add your email as a test user. If your organization blocks MailCraft, ask its Workspace administrator. Those pages may not return here: cancel, then retry when access is granted or use an app password if allowed."
-msgstr "Si Google indique que l'application est en test, demandez au développeur d'ajouter votre adresse e-mail comme testeur. Si votre organisation bloque MailCraft, demandez à son administrateur Workspace. Ces pages peuvent ne pas revenir ici : annulez, puis réessayez quand l'accès est accordé, ou utilisez un mot de passe d'application si c'est permis."
-
-#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "If Google's page says the setting isn't available, either 2-Step Verification is off or the account doesn't allow app passwords (some work or school accounts, accounts with Advanced Protection, and accounts whose 2-Step Verification uses only security keys)."
 msgstr "Si la page de Google indique que le paramètre n'est pas disponible, la validation en deux étapes est désactivée, ou le compte n'autorise pas les mots de passe d'application (certains comptes professionnels ou scolaires, et les comptes avec la Protection avancée)."
-
-#. interface
-#: crates/ui-egui/src/account_setup/help.rs
-#, fuzzy
-msgid "If MailCraft is still in Google's testing mode, ask its developer to add this address to the Test users list. If your organization blocked access, ask your Google Workspace administrator. Your mailbox was not changed."
-msgstr "Si MailCraft est encore en mode test chez Google, demandez à son développeur d'ajouter cette adresse à la liste des testeurs. Si votre organisation a bloqué l'accès, demandez à votre administrateur Google Workspace. Votre boîte aux lettres n'a pas été modifiée."
 
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
@@ -8191,6 +8191,18 @@ msgstr "Si vous disposez vous-même d'un compte administrateur, le premier choix
 #, fuzzy
 msgid "If you have one, paste its application (client) ID here. It comes from a Microsoft Entra app registration: a public client with the redirect URI http://localhost, for accounts in any directory and personal accounts."
 msgstr "Si vous en avez un, collez ici son ID d'application (client). Il provient d'une inscription d'application Microsoft Entra : un client public avec l'URI de redirection http://localhost, pour les comptes de tout annuaire et les comptes personnels."
+
+#. interface
+#: crates/ui-egui/src/account_setup/help.rs
+#, fuzzy
+msgid "If your organization blocked access, ask your Google Workspace administrator to allow MailCraft. A build made with its own Google registration that is still in testing lets only its test users sign in. Your mailbox was not changed."
+msgstr "Si votre organisation a bloqué l'accès, demandez à votre administrateur Google Workspace d'autoriser MailCraft. Une version avec son propre enregistrement Google encore en test ne permet la connexion qu'à ses utilisateurs test. Votre boîte aux lettres n'a pas été modifiée."
+
+#. interface
+#: crates/ui-egui/src/account_setup/help.rs
+#, fuzzy
+msgid "If your organization uses Google Workspace and blocks MailCraft, ask its administrator to allow it. Those pages may not return here: cancel, then retry once access is granted, or use an app password if your account allows one."
+msgstr "Si votre organisation utilise Google Workspace et bloque MailCraft, demandez à son administrateur de l'autoriser. Ces pages peuvent ne pas revenir ici : annulez, puis réessayez une fois l'accès accordé, ou utilisez un mot de passe d'application si votre compte le permet."
 
 #. command label, interface
 #: crates/ui-egui/src/lib.rs crates/ui-egui/src/spelling.rs crates/ui-egui/src/spelling_dialog.rs
@@ -12776,7 +12788,7 @@ msgid "Not much room on this phone"
 msgstr "Peu de place sur ce téléphone"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TasksScreen.kt crates/ui-egui/src/account_setup/help.rs crates/ui-egui/src/task_sync.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TasksScreen.kt crates/ui-egui/src/account_setup/help.rs crates/ui-egui/src/google_suggestion.rs crates/ui-egui/src/task_sync.rs
 #, fuzzy
 msgid "Not now"
 msgstr "Pas maintenant"
@@ -19106,9 +19118,15 @@ msgid "Switch"
 msgstr "Basculer"
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/google_suggestion.rs
 msgid "Switch to Google sign-in"
 msgstr "Passer à la connexion avec Google"
+
+#. interface
+#: crates/ui-egui/src/google_suggestion.rs
+#, fuzzy
+msgid "Switch to Google sign-in?"
+msgstr "Passer à la connexion Google ?"
 
 #. interface
 #: crates/ui-egui/src/compose.rs
@@ -24694,6 +24712,12 @@ msgid "Windows keeps the certificate and its private key in your certificate sto
 msgstr "Windows conserve le certificat et sa clé privée dans votre magasin de certificats, et vous demande avant que MailCraft ne l'utilise."
 
 #. interface
+#: crates/ui-egui/src/google_suggestion.rs
+#, fuzzy
+msgid "With Google sign-in, MailCraft keeps no password for this account's mail, only access that Google gave to MailCraft. Google's own checks, such as 2-Step Verification, apply when you sign in, and you can remove MailCraft's access alone from your Google Account's security page."
+msgstr "Avec la connexion Google, MailCraft ne conserve aucun mot de passe pour le courrier de ce compte, seulement un accès que Google a accordé à MailCraft. Les contrôles de Google, comme la validation en deux étapes, s'appliquent à la connexion, et vous pouvez retirer l'accès de MailCraft seul depuis la page Sécurité de votre compte Google."
+
+#. interface
 #: crates/ui-egui/src/reading/remote.rs
 #, fuzzy
 msgid "With this off, nothing about pictures from the web is written to this computer's disk. They are held in memory only while MailCraft runs, and dropped when the window is hidden or you clear pictures. A picture is then downloaded again when it is next needed, so its server may see more openings. Pictures already kept stay until you clear them."
@@ -30134,6 +30158,12 @@ msgid "{address} looks like {like}, which you write to, but isn't the same addre
 msgstr "{address} ressemble à {like}, à qui vous écrivez, mais n'est pas la même adresse."
 
 #. interface
+#: crates/ui-egui/src/google_suggestion.rs
+#, fuzzy
+msgid "{address} signs in with an app password: a 16-character code that gives full access to your mail, from anywhere it is used, until it is revoked. Google recommends its own sign-in instead."
+msgstr "{address} se connecte avec un mot de passe d'application : un code de 16 caractères qui donne un accès complet à votre courrier, depuis n'importe où il est utilisé, jusqu'à sa révocation. Google recommande plutôt sa propre connexion."
+
+#. interface
 #: crates/ui-egui/src/shared_mailboxes.rs
 #, fuzzy
 msgid "{address}: {error}. It will try again at the next Send/Receive."
@@ -32306,6 +32336,26 @@ msgstr "−Bin"
 #: crates/ui-egui/src/credits.rs
 msgid "−Lines"
 msgstr "−Lignes"
+
+#, fuzzy
+#~ msgid "During development, Google may restrict sign-in to approved test users. In testing mode, Google refresh tokens may expire after seven days."
+#~ msgstr "Pendant le développement, Google peut restreindre la connexion aux testeurs approuvés. En mode test, les jetons d'actualisation de Google peuvent expirer au bout de sept jours."
+
+#, fuzzy
+#~ msgid "Google did not return to MailCraft. If you saw Error 403 or Access blocked because the app is in testing, ask the developer to add you as a test user. If your organization blocked it, ask its Workspace administrator. Otherwise, retry. Mail and settings are unchanged."
+#~ msgstr "Google n'est pas revenu vers MailCraft. Si vous avez vu Erreur 403 ou Accès bloqué parce que l'application est en test, demandez au développeur de vous ajouter comme testeur. Si votre organisation l'a bloqué, demandez à son administrateur Workspace. Sinon, réessayez. Le courrier et les paramètres sont inchangés."
+
+#, fuzzy
+#~ msgid "Google sign-in is open only to invited testers while Google reviews MailCraft."
+#~ msgstr "La connexion Google n'est ouverte qu'aux testeurs invités pendant que Google examine MailCraft."
+
+#, fuzzy
+#~ msgid "If Google says the app is in testing, ask the developer to add your email as a test user. If your organization blocks MailCraft, ask its Workspace administrator. Those pages may not return here: cancel, then retry when access is granted or use an app password if allowed."
+#~ msgstr "Si Google indique que l'application est en test, demandez au développeur d'ajouter votre adresse e-mail comme testeur. Si votre organisation bloque MailCraft, demandez à son administrateur Workspace. Ces pages peuvent ne pas revenir ici : annulez, puis réessayez quand l'accès est accordé, ou utilisez un mot de passe d'application si c'est permis."
+
+#, fuzzy
+#~ msgid "If MailCraft is still in Google's testing mode, ask its developer to add this address to the Test users list. If your organization blocked access, ask your Google Workspace administrator. Your mailbox was not changed."
+#~ msgstr "Si MailCraft est encore en mode test chez Google, demandez à son développeur d'ajouter cette adresse à la liste des testeurs. Si votre organisation a bloqué l'accès, demandez à votre administrateur Google Workspace. Votre boîte aux lettres n'a pas été modifiée."
 
 #, fuzzy
 #~ msgid "Saving sends nothing itself. MailCraft then reads the servers on its own. Giving an account other servers can't be undone, and nor can anything done before it."

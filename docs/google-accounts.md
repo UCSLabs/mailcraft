@@ -1,6 +1,6 @@
 # Gmail and Google Workspace on the desktop
 
-> **Status:** desktop implementation; official MailCraft registration and public Google verification remain release requirements · **Written:** 2026-11-03 · **Last updated:** 2026-12-10 · **Change:** patch
+> **Status:** desktop implementation; MailCraft's Google registration is verified and in production · **Written:** 2026-11-03 · **Last updated:** 2026-12-10 · **Change:** patch
 
 MailCraft offers **Sign in with Google** first for new Google accounts when its Desktop OAuth
 registration is configured. **Use an app password instead** is a separate alternative. An
@@ -13,10 +13,9 @@ SMTP. It does not add Google Calendar or Contacts, nor Gmail access in the brows
 
 ## Add a Google account
 
-> **For now, testers only.** While Google reviews MailCraft, Google sign-in works only for the
-> addresses added to the project's test users; anyone else gets Google's "Access blocked" page.
-> Until then a new Gmail account starts on an [app password](#app-password-alternative), with
-> **Use Google sign-in instead** as the second choice.
+Google has verified MailCraft's registration, so **Sign in with Google** is open to every Gmail
+and Google Workspace address (a Workspace administrator can still block it, see
+[Google restrictions](#google-restrictions-and-useful-error-distinctions)).
 
 1. Open **Send / Receive → Add Account**, enter your email address and continue. For a custom
    Workspace domain that is not recognised, select **Google — Gmail and Google Workspace** as
@@ -81,6 +80,16 @@ routes clears an entered password.
 
 Opening or upgrading MailCraft does not convert an app-password account. Its servers,
 credentials and downloaded mail remain as they are.
+
+A Gmail or Workspace account that still signs in with an app password is offered Google
+sign-in once each time its mailbox is opened (when MailCraft starts, or with File › Open), in a small window that holds nothing back: mail keeps
+coming and the rest of the window works while it is open. **Switch to Google sign-in** opens
+the account's settings and starts the switch below; **Not now** (or Escape) closes it until the mailbox is next opened;
+**Don't show this again for this account** keeps it closed for that address (a Google account
+added later is still asked once). Ticked when you press Switch, it is kept only once the switch
+succeeds: a sign-in cancelled or refused, or the settings closed before it worked, leaves the suggestion able to come back. It appears only when the build can sign in with Google, never
+over another dialog, and never from the command line, MCP or the control channel. It sends
+nothing anywhere.
 
 To convert an existing Gmail or Workspace account, open its **Account Settings**, save or
 discard any edits, then select **Switch to Google sign-in**. The account must already use
@@ -249,7 +258,7 @@ only after the relevant restriction is addressed.
 
 | What Google or MailCraft says | What to check |
 |---|---|
-| The app is in testing; your account is not an approved test user | Ask the registration owner to add the exact address to the project's Test users list. |
+| The app is in testing; your account is not an approved test user | Only a build made with its own [development registration](#development-registration) says this: ask that registration's owner to add the exact address to its Test users list. |
 | Your organisation blocks this app, or `admin_policy_enforced` | Ask your Google Workspace administrator to review the client and requested data access. Microsoft's administrator-consent page is not applicable. |
 | `org_internal` | The registration is restricted to its own organisation; an external account is outside that audience. |
 | `invalid_client` or `redirect_uri_mismatch` | The developer should check the matching Desktop client ID/secret and client type, not your mail-account password. |
@@ -372,10 +381,10 @@ coverage; this does not imply that every negative policy was forced on a real us
 The desktop flow and its documentation do not implement browser Gmail, Google Calendar or
 Google Contacts.
 
-Code review can proceed with a development registration. Public rollout still needs the
-maintainer-owned registration and the applicable [Google restricted-scope verification][verification]
-work. Development/testing has different verification requirements; a successful test-user
-sign-in is not public-app approval. See [release readiness](releasing.md#google-desktop-oauth-release-readiness).
+Google has verified MailCraft's own registration ([Google restricted-scope verification][verification]),
+which public rollout needed. Code review can still proceed with a development registration;
+development/testing has different verification requirements, and a successful test-user
+sign-in there is not public-app approval. See [release readiness](releasing.md#google-desktop-oauth-release-readiness).
 
 ## Revision history
 

@@ -464,3 +464,16 @@ fn a_password_given_to_send_and_receive_is_the_owners_to_give() {
     assert_eq!(classify(&s, "ui.sync", &json!({"account": 1, "smtpPassword": "x"})), Access::Owner(Class::Accounts));
     assert_eq!(classify(&s, "ui.sync", &json!({"smtpPassword": ""})), Access::Owner(Class::Accounts));
 }
+
+/// The question about closing the Google sign-in suggestion for good names the whole address the
+/// window shows: two addresses alike for their first 80 characters are told apart (#984).
+#[test]
+fn the_question_about_the_google_suggestion_names_the_whole_address() {
+    let mut s = sample();
+    let stem = "a".repeat(90);
+    let one = s.run("account.add", &json!({"email": format!("{stem}1@example.org")})).unwrap()["id"].as_u64().unwrap();
+    let two = s.run("account.add", &json!({"email": format!("{stem}2@example.org")})).unwrap()["id"].as_u64().unwrap();
+    let ask = |id| describe(&s, "ui.dismissGoogleSignInSuggestion", &json!({"account": id, "forGood": true}));
+    assert!(ask(one).contains(&format!("{stem}1@example.org")), "{}", ask(one));
+    assert_ne!(ask(one), ask(two));
+}

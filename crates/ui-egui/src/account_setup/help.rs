@@ -316,14 +316,14 @@ impl AccountSetup {
                 note(
                     ui,
                     tl!(
-                        "During development, Google may restrict sign-in to approved test users. In testing mode, Google refresh tokens may expire after seven days."
+                        "If your organization uses Google Workspace and blocks MailCraft, ask its administrator to allow it. Those pages may not return here: cancel, then retry once access is granted, or use an app password if your account allows one."
                     ),
                     t.text_dim,
                 );
                 note(
                     ui,
                     tl!(
-                        "If Google says the app is in testing, ask the developer to add your email as a test user. If your organization blocks MailCraft, ask its Workspace administrator. Those pages may not return here: cancel, then retry when access is granted or use an app password if allowed."
+                        "A build made with its own Google registration that is still in testing lets only that registration's test users sign in, and their sign-ins may last only seven days."
                     ),
                     t.text_dim,
                 );
@@ -383,7 +383,7 @@ impl AccountSetup {
                 Some(SignInEnd::Approval) => (
                     tl!("Google blocked access to MailCraft"),
                     tl!(
-                        "If MailCraft is still in Google's testing mode, ask its developer to add this address to the Test users list. If your organization blocked access, ask your Google Workspace administrator. Your mailbox was not changed."
+                        "If your organization blocked access, ask your Google Workspace administrator to allow MailCraft. A build made with its own Google registration that is still in testing lets only its test users sign in. Your mailbox was not changed."
                     ),
                 ),
                 Some(SignInEnd::Declined) => (
@@ -393,7 +393,7 @@ impl AccountSetup {
                 Some(SignInEnd::TimedOut) => (
                     tl!("Google sign-in did not finish"),
                     tl!(
-                        "Google did not return to MailCraft. If you saw Error 403 or Access blocked because the app is in testing, ask the developer to add you as a test user. If your organization blocked it, ask its Workspace administrator. Otherwise, retry. Mail and settings are unchanged."
+                        "Google did not return to MailCraft. If you saw Error 403 or Access blocked, your organization may block MailCraft (ask its Workspace administrator), or a build with its own Google registration may let only its test users in. Otherwise, retry. Mail and settings are unchanged."
                     ),
                 ),
                 Some(SignInEnd::NoBrowser) => (

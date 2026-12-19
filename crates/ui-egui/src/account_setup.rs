@@ -461,9 +461,6 @@ pub struct AccountSetup {
     google_app_password_selected: bool,
     /// The steps for making a Google app password are open under the password field.
     app_password_steps: bool,
-    /// Google sign-in is open only to the project's testers ([`Services::google_testers_only`]):
-    /// a new Gmail account starts on an app password.
-    google_testers_only: bool,
     email: String,
     /// The owner's name, as recipients see it.
     name: String,
@@ -638,7 +635,7 @@ fn forget_field(ctx: &egui::Context) {
 /// A Google OAuth conversion must retain the saved IMAP/SMTP servers and user name.
 /// Only standard TLS-protected Google endpoints are accepted: a different or edited
 /// server must be explicitly saved by the owner before a sign-in can replace its password.
-fn google_conversion_ready(account: &Account) -> bool {
+pub(crate) fn google_conversion_ready(account: &Account) -> bool {
     let incoming = account
         .incoming
         .as_ref()
@@ -683,7 +680,6 @@ impl AccountSetup {
             app_passwords: false,
             google_app_password_selected: false,
             app_password_steps: false,
-            google_testers_only: false,
             service: String::new(),
             note: String::new(),
             oauth: None,
@@ -782,8 +778,6 @@ impl AccountSetup {
 
     fn with_identity(app: &MailApp, email: &str, display_name: &str) -> AccountSetup {
         let mut w = AccountSetup::blank(Page::Address);
-        w.google_testers_only = app.services.google_testers_only;
-        w.google_app_password_selected = w.google_testers_only;
         w.email = line(email, LINE);
         w.name = line(display_name, LINE);
         if w.name.is_empty() {
@@ -1109,7 +1103,7 @@ impl AccountSetup {
 
     /// Take over what `account.preset` answered.
     fn take(&mut self, preset: Preset) {
-        self.google_app_password_selected = self.google_testers_only;
+        self.google_app_password_selected = false;
         self.service = preset.service;
         self.note = preset.note;
         self.oauth = preset.oauth.map(|provider| OAuth { provider, ..Default::default() });
@@ -1688,6 +1682,7 @@ impl AccountSetup {
         match app.execute("account.edit", json!({"id": id, "auth": "oauth2", "provider": "google"})) {
             Ok(_) => {
                 app.adopt_tokens(id, tokens);
+                crate::google_suggestion::switched(app, id);
                 let _ = app.execute("ui.sync", json!({"account": id}));
                 self.done = true;
             }
@@ -2073,15 +2068,19 @@ impl AccountSetup {
                 } else {
                     self.add_signed_in(app, tokens);
                 }
+                // (A switch that worked has kept its Don't show this again by now.)
+                crate::google_suggestion::switch_ended(app);
             }
             Some(Err(e)) => {
                 self.waiting = false;
                 self.sign_in_ended(e);
+                crate::google_suggestion::switch_ended(app);
             }
             // Given up from elsewhere (Cancel Sign-In): back to the start, as Cancel here does.
             // (From the approval page there is nowhere to go back to: it says what to do.)
             None if !app.signing_in() => {
                 self.waiting = false;
+                crate::google_suggestion::switch_ended(app);
                 if self.page == Page::SignIn {
                     if self.edit.as_ref().is_some_and(|edit| app.session.mailbox.account(edit.id).is_some()) {
                         // A cancellation from elsewhere must not discard an existing account.
@@ -2143,6 +2142,16 @@ impl AccountSetup {
     /// that ran on it): whoever holds it lets it go.
     pub(crate) fn finished(&self) -> bool {
         self.done
+    }
+
+    /// Whether the settings of `account` wait for Google's sign-in that switches it off its app
+    /// password (#984): called off, refused or put back to the app password, they no longer do.
+    pub(crate) fn switching_to_google(&self, account: Id) -> bool {
+        self.edit.as_ref().is_some_and(|edit| edit.id == account)
+            && self.page == Page::SignIn
+            && self.waiting
+            && !self.reconnecting_google
+            && self.oauth.as_ref().is_some_and(|oauth| oauth.provider == OAuthProvider::Google)
     }
 
     // ---- leaving ----
@@ -2468,11 +2477,7 @@ impl AccountSetup {
             }
             if oauth_first {
                 note(ui, tl!("Sign in securely with Google in your browser. Your Google password is never entered in MailCraft."), t.text);
-                if self.google_testers_only {
-                    note(ui, google_testers_note(), t.orange);
-                } else {
-                    note(ui, tl!("Recommended"), t.accent);
-                }
+                note(ui, tl!("Recommended"), t.accent);
                 ui.add_space(4.0);
                 if button(ui, tl!("Use an app password instead"), false, true).clicked() {
                     change_method = Some(Action::GooglePassword);
@@ -2484,9 +2489,6 @@ impl AccountSetup {
                     } else {
                         if button(ui, tl!("Use Google sign-in instead"), false, true).clicked() {
                             change_method = Some(Action::GooglePreferSignIn);
-                        }
-                        if self.google_testers_only {
-                            note(ui, google_testers_note(), t.text_dim);
                         }
                     }
                 }
@@ -3178,10 +3180,6 @@ fn google_app_password_steps(ui: &mut Ui, t: &Tokens) {
         ),
         t.text_dim,
     );
-}
-
-fn google_testers_note() -> &'static str {
-    tl!("Google sign-in is open only to invited testers while Google reviews MailCraft.")
 }
 
 /// Whether `host` is Google's mail server (Gmail, Google Workspace).
