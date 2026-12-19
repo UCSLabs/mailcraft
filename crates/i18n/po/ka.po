@@ -567,6 +567,18 @@ msgid "A calendar link was left alone: close the open dialog, then open the link
 msgstr "კალენდრის ბმული არ გაიხსნა: დახურეთ ღია დიალოგი და ხელახლა გახსენით ბმული"
 
 #. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
+msgid "A calendar server's calendar takes appointments from here, not meetings yet: the server could send invitations by itself. Keep the meeting in a calendar on this computer."
+msgstr "კალენდრის სერვერის კალენდარი აქედან იღებს შეხვედრებს, მაგრამ ჯერ არა თათბირებს: სერვერს შეუძლია თავად გაგზავნოს მოწვევები. შეინახეთ თათბირი ამ კომპიუტერის კალენდარში."
+
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
+msgid "A calendar server's calendar takes single appointments from here, not series yet. Keep the series in a calendar on this computer."
+msgstr "კალენდრის სერვერის კალენდარი აქედან მხოლოდ ცალკეულ შეხვედრებს იღებს, სერიებს ჯერ არა. შეინახეთ სერია ამ კომპიუტერის კალენდარში."
+
+#. what a command says
 #: crates/engine/src/cmd/calendar/selection.rs crates/engine/src/cmd/calendar_extra.rs
 #, fuzzy
 msgid "A calendar that only shows when people are busy has no appointment to copy: open one of the calendars that can be read."
@@ -583,6 +595,14 @@ msgstr "კალენდარში, რომელიც მხოლოდ
 #, fuzzy
 msgid "A certificate or key to sign with is chosen"
 msgstr "არჩეულია სერტიფიკატი ან გასაღები ხელმოსაწერად"
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "A change still waiting to be sent to the previous calendar server is lost: {titles}."
+msgid_plural "Changes to {n} events still waiting to be sent to the previous calendar server are lost: {titles}."
+msgstr[0] "დაიკარგა ცვლილება, რომელიც ჯერ კიდევ ელოდა წინა კალენდრის სერვერზე გაგზავნას: {titles}."
+msgstr[1] "დაიკარგა {n} მოვლენის ცვლილებები, რომლებიც ჯერ კიდევ ელოდა წინა კალენდრის სერვერზე გაგზავნას: {titles}."
 
 #. what a command says
 #: crates/engine/src/sync_driver/calendar_plan.rs
@@ -649,6 +669,18 @@ msgstr "ჯერ, როგორც ყოველთვის, მის გ
 #, fuzzy
 msgid "A date"
 msgstr "კონკრეტული თარიღი"
+
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
+msgid "A day of a series on a calendar server that was changed on its own can't be changed from here yet: change it on the server."
+msgstr "კალენდრის სერვერზე სერიის ცალკე შეცვლილი დღის აქედან შეცვლა ჯერ შეუძლებელია: შეცვალეთ ის სერვერზე."
+
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
+#, fuzzy
+msgid "A day of a series on a calendar server that was changed on its own can't be deleted from here yet: delete it on the server."
+msgstr "კალენდრის სერვერზე სერიის ცალკე შეცვლილი დღის აქედან წაშლა ჯერ შეუძლებელია: წაშალეთ ის სერვერზე."
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -757,6 +789,18 @@ msgstr "შეხვედრის სხვა საფოსტო ყუთ
 #, fuzzy
 msgid "A meeting is forwarded to {n} people at most at once."
 msgstr "შეხვედრა ერთდროულად მაქსიმუმ {n} ადამიანს გადაეგზავნება."
+
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
+msgid "A meeting on a calendar server can't be changed from here yet: change it on the server."
+msgstr "კალენდრის სერვერზე შეხვედრა აქედან ჯერ ვერ შეიცვლება: შეცვალეთ სერვერზე."
+
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
+#, fuzzy
+msgid "A meeting on a calendar server can't be deleted from here yet: the server could send cancellations by itself."
+msgstr "კალენდრის სერვერზე არსებული თათბირის წაშლა აქედან ჯერ შეუძლებელია: სერვერს შეუძლია თავად გაგზავნოს გაუქმებები."
 
 #. interface
 #: crates/ui-egui/src/reading/invitation.rs
@@ -1931,6 +1975,12 @@ msgstr "აპლიკაციის ID შედგება ასოებ�
 #, fuzzy
 msgid "An appointment marked private shows only that you are busy. Nobody invited to anything is named."
 msgstr "პირადად მონიშნული ჩანაწერი მხოლოდ იმას აჩვენებს, რომ დაკავებული ხართ. მოწვეულთა სახელები არ ჩანს."
+
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
+#, fuzzy
+msgid "An appointment on a calendar server can't be moved to another calendar from here yet."
+msgstr "კალენდრის სერვერზე არსებული შეხვედრის სხვა კალენდარში გადატანა აქედან ჯერ შეუძლებელია."
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
@@ -13717,6 +13767,12 @@ msgstr "თარიღი"
 msgid "On Wayland, restart MailCraft after enabling this option. A reachable X11/XWayland server and a system tray are required."
 msgstr "Wayland-ზე ამ პარამეტრის ჩართვის შემდეგ MailCraft ხელახლა გაუშვით. საჭიროა ხელმისაწვდომი X11/XWayland სერვერი და სისტემური უჯრა."
 
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
+msgid "On a calendar server only an appointment's title, time, location, description, reminder, categories, privacy and repetition can be changed from here yet: change the rest on the server."
+msgstr "კალენდრის სერვერზე აქედან ჯერჯერობით მხოლოდ შეხვედრის სათაური, დრო, ადგილი, აღწერა, შეხსენება, კატეგორიები, კონფიდენციალურობა და გამეორება შეიცვლება: დანარჩენი შეცვალეთ სერვერზე."
+
 #. interface
 #: crates/ui-egui/src/senders.rs
 #, fuzzy
@@ -13836,6 +13892,12 @@ msgstr "როგორც კი იმუშავებს, თქვენ�
 #, fuzzy
 msgid "Once the server has taken it, MailCraft keeps it in your system's credential store, as File › Options lets it."
 msgstr "როცა სერვერი მას მიიღებს, MailCraft შეინახავს მას თქვენი სისტემის ავტორიზაციის მონაცემთა საცავში, როგორც ამას ფაილი › პარამეტრები დაუშვებს."
+
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
+#, fuzzy
+msgid "One day of a series on a calendar server can't be changed on its own from here yet: change the whole series, or that day on the server."
+msgstr "კალენდრის სერვერზე სერიის ერთი დღე აქედან ცალკე ჯერ ვერ შეიცვლება: შეცვალეთ მთელი სერია, ან ეს დღე სერვერზე."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
@@ -15198,14 +15260,14 @@ msgstr "წინასწარი ხედის სტრიქონებ�
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
-msgid "Preview: calendars and contacts are read-only for now."
-msgstr "საცდელი ვერსია: კალენდრები და კონტაქტები ჯერჯერობით მხოლოდ წასაკითხია."
+msgid "Preview: appointments and contacts can be changed here too where the server allows it."
+msgstr "გადახედვა: შეხვედრებისა და კონტაქტების შეცვლა აქაც შეიძლება, სადაც სერვერი ამის უფლებას იძლევა."
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
-msgid "Preview: calendars are read-only for now."
-msgstr "საცდელი ვერსია: კალენდრები ჯერჯერობით მხოლოდ წასაკითხია."
+msgid "Preview: calendars and contacts are read-only for now."
+msgstr "საცდელი ვერსია: კალენდრები და კონტაქტები ჯერჯერობით მხოლოდ წასაკითხია."
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/security.rs
@@ -20479,8 +20541,20 @@ msgstr "კალენდარი „{name}“ JMAP სერვერზე�
 #. what a command says
 #: crates/engine/src/cmd/remote.rs
 #, fuzzy
+msgid "The calendar \"{name}\" is on a calendar server: this version can't send that change to it yet."
+msgstr "კალენდარი \"{name}\" კალენდრის სერვერზეა: ამ ვერსიას ჯერ არ შეუძლია მისთვის ამ ცვლილების გაგზავნა."
+
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
 msgid "The calendar \"{name}\" is on a calendar server: this version reads it but can't send changes to it yet."
 msgstr "კალენდარი „{name}“ კალენდრის სერვერზეა: ეს ვერსია მას კითხულობს, მაგრამ ცვლილებების გაგზავნა ჯერ არ შეუძლია."
+
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
+msgid "The calendar \"{name}\" on the calendar server can only be read: the server doesn't let this account change it."
+msgstr "კალენდრის სერვერზე არსებული კალენდარი \"{name}\" მხოლოდ წასაკითხია: სერვერი ამ ანგარიშს მისი შეცვლის უფლებას არ აძლევს."
 
 #. what a command says
 #: crates/engine/src/cmd/remote.rs
@@ -20619,6 +20693,22 @@ msgstr ""
 "კალენდარი ({name}) ახლა თქვენი კალენდრების სიაშია, რადგან გაგიზიარეს და მიიღეთ. თქვენ ის მისამართითაც გახსენით, ამიტომ ორჯერ ჩანს.\n"
 "\n"
 "წაიშალოს მისამართით გახსნილი ასლი? მეორე რჩება და სერვერზე არაფერი იცვლება."
+
+#. interface
+#: crates/ui-egui/src/dav_job.rs
+#, fuzzy
+msgid "The calendar server didn't take \"{title}\": it is kept in a calendar on this computer."
+msgid_plural "The calendar server didn't take {n} new events: they are kept in a calendar on this computer."
+msgstr[0] "კალენდრის სერვერმა არ მიიღო \"{title}\": ის რჩება ამ კომპიუტერის კალენდარში."
+msgstr[1] "კალენდრის სერვერმა არ მიიღო {n} ახალი მოვლენა: ისინი რჩება ამ კომპიუტერის კალენდარში."
+
+#. interface
+#: crates/ui-egui/src/dav_job.rs
+#, fuzzy
+msgid "The calendar server kept \"{title}\": it was changed there, or can't be changed or deleted from here. It is shown again."
+msgid_plural "The calendar server kept {n} events: they were changed there, or can't be changed or deleted from here. They are shown again."
+msgstr[0] "კალენდრის სერვერმა შეინარჩუნა \"{title}\": ის იქ შეიცვალა, ან აქედან ვერ შეიცვლება ან წაიშლება. ის კვლავ ჩანს."
+msgstr[1] "კალენდრის სერვერმა შეინარჩუნა {n} მოვლენა: ისინი იქ შეიცვალა, ან აქედან ვერ შეიცვლება ან წაიშლება. ისინი კვლავ ჩანს."
 
 #. interface
 #: crates/ui-egui/src/dav_password_ask.rs
@@ -20899,6 +20989,14 @@ msgstr "წინა დღე"
 #, fuzzy
 msgid "The day of this meeting is not one the account's calendar can be asked about."
 msgstr "ამ შეხვედრის დღის შესახებ ანგარიშის კალენდრის გამოკითხვა შეუძლებელია."
+
+#. what a command says
+#: crates/engine/src/session.rs
+#, fuzzy
+msgid "The deletion of {n} event had been sent to its calendar server before it was undone: if the server took it, the event is gone."
+msgid_plural "The deletions of {n} events had been sent to their calendar server before they were undone: those it took are gone."
+msgstr[0] "{n} მოვლენის წაშლა კალენდრის სერვერზე უკვე გაგზავნილი იყო, სანამ გაუქმდებოდა: თუ სერვერმა შეასრულა, მოვლენა აღარ არსებობს."
+msgstr[1] "{n} მოვლენის წაშლა კალენდრის სერვერზე უკვე გაგზავნილი იყო, სანამ გაუქმდებოდა: წაშლილები აღარ არსებობს."
 
 #. interface
 #: crates/ui-egui/src/report_problem.rs
@@ -21856,6 +21954,12 @@ msgstr "გამგზავნის სახელად ჩანს {shown
 #, fuzzy
 msgid "The series needs a day to end by"
 msgstr "სერიას დასრულების დღე სჭირდება"
+
+#. what a command says
+#: crates/engine/src/cmd/dav_sync.rs
+#, fuzzy
+msgid "The series would start on a day it doesn't repeat on: choose another day, or change its repetition too."
+msgstr "სერია დაიწყებოდა დღეს, რომელზეც არ მეორდება: აირჩიეთ სხვა დღე ან შეცვალეთ გამეორებაც."
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -22903,6 +23007,24 @@ msgstr "ამ ანგარიშის კალენდრის გამ
 msgid "This account's sign-in never goes to these servers: they need a password of their own."
 msgstr "ამ ანგარიშის შესვლის მონაცემები ამ სერვერებზე არასოდეს იგზავნება: მათ საკუთარი პაროლი სჭირდებათ."
 
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
+#, fuzzy
+msgid "This appointment's document from the calendar server isn't kept on this computer, so it can't be changed from here now. It is read again: try again in a few minutes, or change it on the server."
+msgstr "ამ შეხვედრის დოკუმენტი კალენდრის სერვერიდან ამ კომპიუტერზე შენახული არ არის, ამიტომ ახლა აქედან მისი შეცვლა შეუძლებელია. ის ხელახლა იკითხება: სცადეთ რამდენიმე წუთში ან შეცვალეთ სერვერზე."
+
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
+#, fuzzy
+msgid "This appointment's document from the calendar server isn't kept on this computer, so it can't be deleted from here now. It is read again: try again in a few minutes, or delete it on the server."
+msgstr "ამ შეხვედრის დოკუმენტი კალენდრის სერვერიდან ამ კომპიუტერზე შენახული არ არის, ამიტომ ახლა აქედან მისი წაშლა შეუძლებელია. ის ხელახლა იკითხება: სცადეთ რამდენიმე წუთში ან წაშალეთ სერვერზე."
+
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
+msgid "This appointment's document on the calendar server holds more than MailCraft shows of it (more days, people, or more than one appointment), so it can't be changed or deleted from here: do that on the server."
+msgstr "ამ შეხვედრის დოკუმენტი კალენდრის სერვერზე მეტს შეიცავს, ვიდრე MailCraft აჩვენებს (სხვა დღეებს, ადამიანებს ან ერთზე მეტ შეხვედრას), ამიტომ აქედან ვერც შეიცვლება და ვერც წაიშლება: გააკეთეთ ეს სერვერზე."
+
 #. interface
 #: crates/ui-egui/src/attachment_preview.rs
 #, fuzzy
@@ -23786,6 +23908,12 @@ msgstr "ამ წესის სერვერზე შენახვა �
 #, fuzzy
 msgid "This series is still on its way to the account's server. Change one of its days once it is there (in a moment)."
 msgstr "ეს სერია ჯერ კიდევ გზაშია ანგარიშის სერვერისკენ. მისი რომელიმე დღე შეცვალეთ, როცა იქ აღმოჩნდება (ცოტა ხანში)."
+
+#. what a command says
+#: crates/engine/src/cmd/dav_sync.rs
+#, fuzzy
+msgid "This series repeats by a rule MailCraft shows only in part, so its time and repetition can't be changed from here: do that on the server."
+msgstr "ეს სერია მეორდება წესით, რომელსაც MailCraft მხოლოდ ნაწილობრივ აჩვენებს, ამიტომ მისი დროისა და გამეორების აქედან შეცვლა შეუძლებელია: გააკეთეთ ეს სერვერზე."
 
 #. interface
 #: crates/ui-egui/src/shared_mailboxes.rs
@@ -32968,6 +33096,22 @@ msgid "−Lines"
 msgstr "−სტრ."
 
 #, fuzzy
+#~ msgid "A series or a meeting on a calendar server can't be changed from here yet: change it on the server."
+#~ msgstr "კალენდრის სერვერზე არსებული სერიის ან თათბირის შეცვლა აქედან ჯერ შეუძლებელია: შეცვალეთ სერვერზე."
+
+#, fuzzy
+#~ msgid "On a calendar server only an appointment's title, time, location, description, reminder, categories and privacy can be changed from here yet: change the rest on the server."
+#~ msgstr "კალენდრის სერვერზე აქედან ჯერჯერობით მხოლოდ შეხვედრის სათაური, დრო, ადგილი, აღწერა, შეხსენება, კატეგორიები და კონფიდენციალურობა იცვლება: დანარჩენი შეცვალეთ სერვერზე."
+
+#, fuzzy
+#~ msgid "One day of a series on a calendar server can't be deleted from here yet: delete the whole series, or that day on the server."
+#~ msgstr "კალენდრის სერვერზე არსებული სერიის ერთი დღის წაშლა აქედან ჯერ შეუძლებელია: წაშალეთ მთელი სერია, ან ეს დღე სერვერზე."
+
+#, fuzzy
+#~ msgid "Preview: calendars are read-only for now."
+#~ msgstr "საცდელი ვერსია: კალენდრები ჯერჯერობით მხოლოდ წასაკითხია."
+
+#, fuzzy
 #~ msgid "Saving sends nothing itself. MailCraft then reads the servers on its own. Giving an account other servers can't be undone, and nor can anything done before it."
 #~ msgstr "შენახვა თავისთავად არაფერს აგზავნის. შემდეგ MailCraft სერვერებს თავად კითხულობს. ანგარიშისთვის სხვა სერვერების მიცემის გაუქმება შეუძლებელია, და ვერც მანამდე გაკეთებული გაუქმდება."
 
@@ -33426,4 +33570,8 @@ msgstr "−სტრ."
 #, fuzzy
 #~ msgid "Some messages couldn't be dragged out: those not downloaded whole, and any beyond the first 20. Save Message As takes those."
 #~ msgstr "ზოგიერთი შეტყობინების ფანჯრის გარეთ გადატანა ვერ მოხერხდა: ისინი, რომლებიც სრულად ჩამოტვირთული არ არის, და პირველ 20-ს მიღმა მყოფი ყველა. შეინახეთ ისინი ბრძანებით „შეტყობინების შენახვა როგორც“."
+
+#, fuzzy
+#~ msgid "Preview: appointments can be changed here too where the server allows it, and contacts are read-only for now."
+#~ msgstr "გადახედვა: შეხვედრების შეცვლა აქაც შეიძლება, სადაც სერვერი ამის უფლებას იძლევა; კონტაქტები ჯერჯერობით მხოლოდ წასაკითხია."
 
