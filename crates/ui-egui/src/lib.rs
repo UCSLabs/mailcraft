@@ -107,6 +107,7 @@ mod close_to_tray_tests;
 pub mod compose;
 #[cfg(test)]
 mod confirm_ids_tests;
+mod contact_pictures;
 pub mod control;
 pub mod credits;
 pub mod data_removal;
@@ -2534,6 +2535,8 @@ pub struct MailApp {
     pub(crate) unsubscribing: reading::unsubscribe::Unsubscribing,
     /// The pictures of the senders in the message list, as far as they have come.
     pub(crate) sender_images: sender_images::SenderImages,
+    /// Contacts' own pictures, decoded ([`contact_pictures`]).
+    pub(crate) contact_pictures: contact_pictures::ContactPictures,
     /// Letting go of memory while the main window is out of sight ([`out_of_sight`]).
     pub(crate) out_of_sight: out_of_sight::OutOfSight,
     /// The text selected in the messages that are being read, in the pane and in windows.
@@ -2789,6 +2792,7 @@ impl MailApp {
             print_job: None,
             unsubscribing: Default::default(),
             sender_images: Default::default(),
+            contact_pictures: Default::default(),
             out_of_sight: Default::default(),
             text_selection: Default::default(),
             ran: (0, String::new(), Ok(Value::Null)),

@@ -14145,7 +14145,7 @@ msgid "Pick the last day"
 msgstr "Wählen Sie den letzten Tag aus"
 
 #. interface
-#: crates/ui-egui/src/reading/layout.rs
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/reading/layout.rs
 msgid "Picture"
 msgstr "Bild"
 
