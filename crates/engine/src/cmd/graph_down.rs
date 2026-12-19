@@ -153,7 +153,10 @@ pub fn take_page(mb: &mut Mailbox, index: &mut ServerIndex, account: Id, page: &
     let in_sent = mb.folder(folder).is_some_and(|f| f.kind == FolderKind::Sent);
     let sent_items = in_sent && mb.keeps_drafts_on_server(account);
     // (Nor in an online archive, which only holds mail moved there, #1834 review.)
-    let ruling = sorting && mb.account(account).is_some_and(|a| !a.is_shared() && !a.is_archive());
+    // (Nor a Zimbra account's while nothing of its changes goes up yet: a rule's move or send
+    // would wait for an upload this part never makes. Junk sorting by the Safe/Blocked Senders
+    // lists stays.)
+    let ruling = sorting && mb.account(account).is_some_and(|a| !a.is_shared() && !a.is_archive() && a.kind != AccountKind::Zimbra);
     let archive = mb.account(account).is_some_and(mailcraft_model::Account::is_archive);
     // What was sent from here as MIME and is kept in Sent Items until the server's copy comes down
     // (`graph_send::send_done_at`): that copy, listed, is the same message, taken by its Message-ID.
@@ -303,6 +306,11 @@ pub fn take_page(mb: &mut Mailbox, index: &mut ServerIndex, account: Id, page: &
             // A further copy of a refused send, set aside while its message was held: not a draft of
             // the owner's, though the message has gone since.
             None if mb.refused_copy(account, &there.server.id).is_some() => {}
+            // The draft of a message that went, which the run could not take away (`draft_left`):
+            // not a draft of the owner's any more, and brought in here it would be one that sends
+            // the message a second time.
+            // (Not one released just above: changed in another program, it is the owner's.)
+            None if in_drafts && !released && mb.sent_draft_left(account, &there.message_id, &there.server.id) => {}
             None => {
                 let mut message = new_message(folder, &page.folder, there);
                 message.server_attachments = message.server_attachments.filter(|_| answers);
@@ -764,7 +772,8 @@ pub fn fetch_queue_passing_over(mb: &Mailbox, account: Id, most: usize, now: Tim
     let mut out: Vec<String> = mb
         .messages
         .values()
-        .filter(|m| (still_to_fetch(mb, m) || wants_from_source(m)) && !m.incomplete)
+        // (Only a message being moved out matters here: tested first, as it is rare.)
+        .filter(|m| m.moving_out.is_some() && (still_to_fetch(mb, m) || wants_from_source(m)) && !m.incomplete)
         .filter_map(|m| m.moving_out.as_ref().filter(|out| out.account == account && !skip(&out.id)).map(|out| out.id.clone()))
         .take(most)
         .collect();
@@ -1067,9 +1076,9 @@ pub(crate) fn wants_from_source(m: &Message) -> bool {
 /// here, has no change of the owner's waiting to go up, and isn't in an Outbox. Only such a message
 /// is asked for, so that one whose answer would be dropped is never asked for again and again.
 pub(crate) fn still_to_fetch(mb: &Mailbox, m: &Message) -> bool {
-    let queued = mb.folder(m.folder).is_some_and(|f| f.kind == FolderKind::Outbox);
-    let edited = m.server_draft.as_ref().is_some_and(|d| d.pending);
-    m.unfetched && !edited && !queued
+    // (The cheap tests first: the folder is looked up by a walk over the folders, and this is asked
+    // of every message of the mailbox, most of them whole: tens of milliseconds for a large one.)
+    m.unfetched && !m.server_draft.as_ref().is_some_and(|d| d.pending) && !mb.folder(m.folder).is_some_and(|f| f.kind == FolderKind::Outbox)
 }
 
 /// Back to its headers and `preview` (#143): what [`take_fetched`] brought in goes, and the

@@ -24,7 +24,8 @@
 use std::collections::BTreeMap;
 
 use mailcraft_model::sync::{
-    FolderListing, GraphFolder, GraphMessage, MAX_ZIMBRA_PAGES, MessagePage, ZimbraMailResult, ZimbraMessagePage, zimbra_id_ok,
+    FolderListing, GraphFolder, GraphMessage, MAX_LISTED_FOLDERS, MAX_ZIMBRA_PAGES, MessagePage, ZimbraMailResult, ZimbraMessagePage, ZimbraResume,
+    zimbra_id_ok,
 };
 use mailcraft_model::{FolderKind, Id, Mailbox};
 
@@ -86,6 +87,12 @@ fn bounded_folder(f: &mut GraphFolder) -> bool {
         f.kind = FolderKind::Custom;
     }
     f.name = line(&f.name, MAX_NAME);
+    if f.name.is_empty() {
+        // A name that cleans to nothing can't be passed over without making the listing
+        // incomplete and cutting every run for good: the folder goes by its id, a name that
+        // shows.
+        f.name = f.id.clone();
+    }
     f.counted = false;
     !f.name.is_empty()
 }
@@ -122,6 +129,8 @@ pub(crate) fn bounded(mut result: ZimbraMailResult) -> (ZimbraMailResult, bool, 
     let trouble =
         reported_errors || result.stopped || result.auth_refused || result.code_needed || result.busy_for.is_some() || !result.untrusted.is_empty();
     result.whole &= !cut && !trouble && !result.partial;
+    // A last piece with no token to go on from never prunes or sweeps.
+    result.whole &= !result.token.is_empty();
     if cut || trouble || result.partial {
         result.token.clear();
         // Only a run's last piece may say where each half-read folder goes on from — with no
@@ -163,6 +172,47 @@ fn take_folder_page(mb: &mut Mailbox, index: &mut ServerIndex, account: Id, page
         server.caught_up = page.caught_up;
         server.round_ended = page.caught_up || (!page.afresh && ended);
     }
+    true
+}
+
+/// A page that begins a folder's fresh read marks what the folder holds gone until the read
+/// ends, and a run cut there leaves the marks: a run that then ends whole as a plain delta would
+/// remove mail the server still has. So an account that went on from a token names `folder` to be
+/// read again before that can happen: it joins the saved resume entries (from its start) unless
+/// one is there already. False when `folder` is no folder id, or when the list can hold no more — the caller takes no
+/// page then and counts the run cut.
+pub(crate) fn read_again(mb: &mut Mailbox, account: Id, folder: &str) -> bool {
+    if !zimbra_id_ok(folder) {
+        return false;
+    }
+    let Some(server) = mb.account(account).and_then(|a| a.zimbra.as_ref()) else {
+        return false;
+    };
+    if server.resume.iter().any(|entry| entry.folder == folder) {
+        return true;
+    }
+    if server.resume.len() >= MAX_LISTED_FOLDERS {
+        // Entries for folders the mailbox no longer has give way first.
+        let dead: Vec<String> = server
+            .resume
+            .iter()
+            .map(|entry| entry.folder.clone())
+            .collect::<Vec<_>>()
+            .into_iter()
+            .filter(|id| mb.folder_by_server(account, id).is_none())
+            .collect();
+        if dead.is_empty() {
+            return false;
+        }
+        let Some(server) = mb.account_mut(account).ok().and_then(|a| a.zimbra.as_mut()) else {
+            return false;
+        };
+        server.resume.retain(|entry| !dead.contains(&entry.folder));
+    }
+    let Some(server) = mb.account_mut(account).ok().and_then(|a| a.zimbra.as_mut()) else {
+        return false;
+    };
+    server.resume.push(ZimbraResume { folder: folder.to_string(), ..ZimbraResume::default() });
     true
 }
 
