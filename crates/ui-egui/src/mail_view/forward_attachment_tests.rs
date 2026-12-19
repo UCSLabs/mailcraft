@@ -38,6 +38,9 @@ fn window() -> Window {
         );
     harness.run_steps(4);
     let _ = harness.state_mut().execute("ui.dismissReminder", json!({"all": true}));
+    // The classic look's menu, Forward as Attachment after Forward; the card look's has it under
+    // More Actions (`context_menu_tests`).
+    harness.state_mut().execute("ui.theme", json!({"value": "classicLight"})).unwrap();
     harness.run_steps(3);
     harness
 }

@@ -47,6 +47,14 @@ fn open_combo(w: &mut Harness<'_, MailApp>, shown: &str) {
     w.run();
 }
 
+/// People in Classic Light.
+fn classic() -> Harness<'static, MailApp> {
+    let mut w = testing::window("view.people");
+    w.state_mut().execute("ui.theme", json!({"value": "classicLight"})).unwrap();
+    w.run();
+    w
+}
+
 fn folder_of(w: &Harness<'_, MailApp>, id: Id) -> Id {
     w.state().session.mailbox.contact(id).unwrap().folder
 }
@@ -101,7 +109,9 @@ fn the_card_says_where_it_is_kept_and_what_waits() {
 
 #[test]
 fn one_folder_is_shown_alone_from_the_choice_above_the_list() {
-    let mut w = testing::window("view.people");
+    // (In Classic Light, whose books are a drop-down above the list: the card look's are a pane,
+    // `one_folder_is_shown_alone_from_the_books_pane`.)
+    let mut w = classic();
     let ada = add(&mut w, "ada@example.org");
     put(&mut w, ada, None, "Mo Main");
     let fay = put(&mut w, ada, remote("fr", "Friends", FolderOwner::Own, true), "Fay Friend");
@@ -118,7 +128,9 @@ fn one_folder_is_shown_alone_from_the_choice_above_the_list() {
 
 #[test]
 fn a_new_contact_goes_in_the_folder_picked() {
-    let mut w = testing::window("view.people");
+    // (In Classic Light, whose books are a drop-down above the list: the card look's are a pane,
+    // `one_folder_is_shown_alone_from_the_books_pane`.)
+    let mut w = classic();
     let ada = add(&mut w, "ada@example.org");
     put(&mut w, ada, None, "Mo Main");
     let fay = put(&mut w, ada, remote("fr", "Friends", FolderOwner::Own, true), "Fay Friend");
@@ -144,7 +156,9 @@ fn a_new_contact_goes_in_the_folder_picked() {
 /// after another folder was: the contact then goes in that folder, made for it.
 #[test]
 fn the_folder_a_new_contact_goes_in_by_itself_can_be_picked_again() {
-    let mut w = testing::window("view.people");
+    // (In Classic Light, whose books are a drop-down above the list: the card look's are a pane,
+    // `one_folder_is_shown_alone_from_the_books_pane`.)
+    let mut w = classic();
     let ada = add(&mut w, "ada@example.org");
     put(&mut w, ada, remote("fr", "Friends", FolderOwner::Own, true), "Fay Friend");
     assert_eq!(w.state().session.mailbox.main_contact_folder(ada), None);
@@ -210,4 +224,26 @@ fn every_refusal_from_the_server_is_said() {
     let kept: Vec<String> = (0..20).map(|i| format!("{i}.")).collect();
     let line = crate::feedback("sync.applyContactChanges", &json!({"messages": kept, "refused": 21})).unwrap();
     assert_eq!(line, "0. 1. 2. And 18 more changes were put back.");
+}
+
+/// In the card look People's books are a pane of their own left of the list, as the design has
+/// them: each account with its folders under it; a click shows one folder alone.
+#[test]
+fn one_folder_is_shown_alone_from_the_books_pane() {
+    let mut w = testing::window("view.people");
+    let ada = add(&mut w, "ada@example.org");
+    put(&mut w, ada, None, "Mo Main");
+    let fay = put(&mut w, ada, remote("fr", "Friends", FolderOwner::Own, true), "Fay Friend");
+    let ctx = w.state().ctx.clone().unwrap();
+    run(&mut w, "view.peopleAccount", json!({"value": "all"}));
+    assert_eq!(w.query_all_by_role(egui::accesskit::Role::ComboBox).count(), 0, "no drop-down");
+    assert!(w.state().hit.rect("peopleBook", 0).is_some(), "the pane");
+    w.get_by_label("Friends (ada@example.org)").click();
+    w.run();
+    assert_eq!(people::shown_folder(&w.state().session), Some(folder_of(&w, fay)));
+    let list = list_layout(w.state(), &ctx);
+    assert_eq!((list.total, list.rows.iter().map(|r| r.id).collect::<Vec<_>>()), (1, vec![fay]));
+    w.get_by_label("All accounts").click();
+    w.run();
+    assert_eq!(people::shown_folder(&w.state().session), None);
 }

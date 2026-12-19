@@ -37,6 +37,15 @@ pub(super) const SIZE: [f32; 2] = [980.0, 720.0];
 /// The tabs of its ribbon, in order.
 pub(crate) const TABS: [&str; 5] = ["Message", "Insert", "Options", "Format Text", "Review"];
 
+/// The card look's, as the design has them: Format (Format Text) before Options, and Review's
+/// proofing on Format.
+pub(crate) const CARD_TABS: [&str; 4] = ["Message", "Insert", "Format Text", "Options"];
+
+/// The tabs of its ribbon as the window looks now.
+pub(crate) fn tabs(app: &MailApp) -> &'static [&'static str] {
+    if app.card_look() { &CARD_TABS } else { &TABS }
+}
+
 /// The commands that answer a message: the reading pane is theirs, and a window only from a
 /// message's own window or when File › Options says so; at the bound they stay in the pane.
 pub(crate) const ANSWERS: [&str; 5] = ["mail.reply", "mail.replyAll", "mail.replyAndDelete", "mail.forward", "mail.forwardAsAttachment"];
