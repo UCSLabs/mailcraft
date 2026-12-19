@@ -496,19 +496,23 @@ pub(crate) fn back(app: &mut MailApp, fronted: Option<Fronted>) {
 /// it, [`super::keys_of`]), and the body's chords (Ctrl+B, Z…) are the body's.
 fn run_keys(app: &mut MailApp, ctx: &egui::Context) {
     let in_body = crate::compose::editor::has_focus(ctx);
-    let pressed: Vec<(Key, egui::Modifiers)> = ctx.input(|i| {
-        i.events
-            .iter()
-            .filter_map(|e| match e {
-                egui::Event::Key { key, pressed: true, repeat: false, modifiers, .. } => Some((*key, *modifiers)),
-                _ => None,
-            })
-            .take(8)
-            .collect()
-    });
-    for (key, modifiers) in pressed {
+    let events = ctx.input(|i| i.events.clone());
+    let (mac, typing) = (crate::keys::on_mac(ctx), ctx.egui_wants_keyboard_input());
+    let pressed: Vec<(usize, Key, egui::Modifiers)> = events
+        .iter()
+        .enumerate()
+        .filter_map(|(at, e)| match e {
+            egui::Event::Key { key, pressed: true, repeat: false, modifiers, .. } => Some((at, *key, *modifiers)),
+            _ => None,
+        })
+        .take(8)
+        .collect();
+    for (at, key, modifiers) in pressed {
         let Some(name) = crate::keys::key_name(key) else { continue };
         let function = name.len() > 1 && name.starts_with('F') && name[1..].chars().all(|c| c.is_ascii_digit());
+        if typing && crate::keys::typed_by_chord(mac, &events, at) {
+            continue;
+        }
         if !(modifiers.command || modifiers.alt || function)
             || (in_body && modifiers.command && crate::compose::editor::owns_chord(app, ctx, key, modifiers))
         {

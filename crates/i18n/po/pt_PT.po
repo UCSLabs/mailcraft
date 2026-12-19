@@ -560,6 +560,12 @@ msgstr "O nome de uma marca em outro endereço."
 msgid "A calendar change couldn't be sent yet and will be tried again: {error}"
 msgstr "Uma alteração de calendário ainda não pôde ser enviada e será tentada de novo: {error}"
 
+#. interface
+#: crates/ui-egui/src/files.rs
+#, fuzzy
+msgid "A calendar link was left alone: close the open dialog, then open the link again"
+msgstr "Uma ligação de calendário não foi aberta: feche a caixa de diálogo aberta e abra a ligação novamente"
+
 #. what a command says
 #: crates/engine/src/cmd/calendar/selection.rs crates/engine/src/cmd/calendar_extra.rs
 #, fuzzy
@@ -697,6 +703,12 @@ msgstr "Um link leva a outro lugar."
 #, fuzzy
 msgid "A link that reads {named} goes to {host}."
 msgstr "Um link cujo texto é {named} leva a {host}."
+
+#. interface
+#: crates/ui-egui/src/files.rs
+#, fuzzy
+msgid "A link to the calendar at {host}: nothing is read until you press Subscribe"
+msgstr "Uma ligação para o calendário em {host}: nada é lido até premir Assinar"
 
 #. interface
 #: crates/ui-egui/src/reading/warnings.rs
@@ -7122,6 +7134,12 @@ msgstr "Primeiro"
 msgid "First Message"
 msgstr "Primeira Mensagem"
 
+#. name
+#: crates/engine/src/session.rs
+#, fuzzy
+msgid "First Name"
+msgstr "Nome próprio"
+
 #. interface
 #: crates/ui-egui/src/credits.rs
 #, fuzzy
@@ -8406,8 +8424,8 @@ msgstr "Realce"
 msgid "Hold Unsent Mail"
 msgstr "Reter E-mail Não Enviado"
 
-#. interface, ribbon location
-#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/category.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_move.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/gmail_move.rs crates/engine/src/cmd/junk.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/snooze.rs crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/view.rs crates/ui-egui/src/forms.rs
+#. ribbon location
+#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/category.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_move.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/gmail_move.rs crates/engine/src/cmd/junk.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/snooze.rs crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/view.rs
 #, fuzzy
 msgid "Home"
 msgstr "Início"
@@ -15620,6 +15638,12 @@ msgstr "Recebida entre"
 msgid "Received between takes one day or two (YYYY-MM-DD), the earlier first."
 msgstr "Recebido entre aceita um ou dois dias (AAAA-MM-DD), o mais cedo primeiro."
 
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+#, fuzzy
+msgid "Receiving mail…"
+msgstr "A receber correio…"
+
 #. what a command says
 #: crates/engine/src/cmd/graph_down.rs
 #, fuzzy
@@ -22534,6 +22558,12 @@ msgstr "Não há pasta de dados para abrir aqui"
 msgid "There is no earlier version to go back to."
 msgstr "Não há versão anterior para voltar."
 
+#. interface
+#: crates/ui-egui/src/import_pst.rs
+#, fuzzy
+msgid "There is no folder on this computer yet. Import into a new folder first; later imports can go under it."
+msgstr "Ainda não há nenhuma pasta neste computador. Importe primeiro para uma nova pasta; as importações seguintes podem ir para dentro dela."
+
 #. what a command says
 #: crates/mobile/src/fetch.rs
 #, fuzzy
@@ -26147,6 +26177,13 @@ msgstr "uma cor é escrita #rrggbb"
 #, fuzzy
 msgid "a contact needs a name, a company or an e-mail address"
 msgstr "um contacto precisa de nome, empresa ou endereço de e-mail"
+
+#. interface
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/people_view.rs
+#, fuzzy
+msgctxt "a contact's address or number"
+msgid "Home"
+msgstr "Casa"
 
 #. what a command says
 #: crates/engine/src/cmd/keys.rs

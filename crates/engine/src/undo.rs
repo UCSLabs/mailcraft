@@ -579,6 +579,10 @@ pub(crate) fn keep_in_step(mut out: Mailbox, touched: &Touched, now: &Mailbox, l
         }
     }
     out.gone_with_folders = parked;
+    // What a send left on the server (#2634) is the server's too: kept as it is now.
+    let mut left = now.sent_drafts_left.clone();
+    left.retain(|(account, ..)| out.account(*account).is_some());
+    out.sent_drafts_left = left;
     returned(&mut out, now);
     dav_books_stay(&mut out, now);
     dav_stay(&mut out, touched, now);

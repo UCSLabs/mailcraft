@@ -450,14 +450,15 @@ fn named_or_selected(s: &Session, named: Option<Vec<Id>>) -> Result<Vec<Id>, Cmd
 /// work out, and the window waits on this, however many answers it takes in at a frame. First
 /// the mail whose rules wait for that has them run, oldest first (a body kept on disk brought in
 /// for it); then the answer's own mail. A message whose body doesn't fit has its rules wait, kept
-/// with it in the file, for a later turn. The messages a rule that waited now marks for a desktop
-/// alert are added to the answer's `alerts`.
+/// with it in the file, for a later turn. A turn that reads the first body of a period begins the
+/// period again as it ends ([`Session::rule_work_left`]). The messages a rule that waited now
+/// marks for a desktop alert are added to the answer's `alerts`.
 pub(crate) fn with_rule_work(s: &mut Session, take_in: impl FnOnce(&mut Session) -> CmdResult) -> CmdResult {
     s.mailbox.rule_work = Some(s.rule_work_now());
     let alerted = rules_due(s);
     let taken = take_in(s);
     if let Some(left) = s.mailbox.rule_work.take() {
-        s.rule_left = left;
+        s.rule_work_left(left);
     }
     s.rules_still_waiting = s.mailbox.messages.values().any(|m| m.rules_waiting.is_some() && !m.partly_here() && !rules_held(s, m));
     let mut taken = taken?;

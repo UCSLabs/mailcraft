@@ -45,10 +45,10 @@ use crate::folder::Store;
 use crate::http::HttpExchange;
 use crate::run::{Asked, Run, base};
 
-/// Codes a server gives when it doesn't have a property (the flag, here).
 /// Most markers one run looks for clear copies of (the engine asks for no more).
 const MAX_CLEAR_COPIES: usize = 10;
 
+/// Codes a server gives when it doesn't have a property (the flag, here).
 const LACKS_PROPERTY: [&str; 3] = ["ErrorInvalidPropertyRequest", "ErrorInvalidPropertyForOperation", "ErrorInvalidPropertySet"];
 
 /// Most moves asked in one request.
