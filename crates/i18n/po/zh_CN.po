@@ -558,6 +558,12 @@ msgstr "品牌名称出现在其他地址上。"
 msgid "A calendar change couldn't be sent yet and will be tried again: {error}"
 msgstr "日历更改尚无法发送，将重试：{error}"
 
+#. interface
+#: crates/ui-egui/src/files.rs
+#, fuzzy
+msgid "A calendar link was left alone: close the open dialog, then open the link again"
+msgstr "日历链接未打开：请关闭已打开的对话框，然后重新打开该链接"
+
 #. what a command says
 #: crates/engine/src/cmd/calendar/selection.rs crates/engine/src/cmd/calendar_extra.rs
 #, fuzzy
@@ -695,6 +701,12 @@ msgstr "链接会转到其他地方。"
 #, fuzzy
 msgid "A link that reads {named} goes to {host}."
 msgstr "显示为 {named} 的链接指向 {host}。"
+
+#. interface
+#: crates/ui-egui/src/files.rs
+#, fuzzy
+msgid "A link to the calendar at {host}: nothing is read until you press Subscribe"
+msgstr "指向 {host} 上日历的链接：在您按“订阅”之前不会读取任何内容"
 
 #. interface
 #: crates/ui-egui/src/reading/warnings.rs
@@ -7104,6 +7116,12 @@ msgstr "首个"
 msgid "First Message"
 msgstr "第一封邮件"
 
+#. name
+#: crates/engine/src/session.rs
+#, fuzzy
+msgid "First Name"
+msgstr "名字"
+
 #. interface
 #: crates/ui-egui/src/credits.rs
 #, fuzzy
@@ -8384,8 +8402,8 @@ msgstr "突出显示"
 msgid "Hold Unsent Mail"
 msgstr "保留未发送的邮件"
 
-#. interface, ribbon location
-#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/category.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_move.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/gmail_move.rs crates/engine/src/cmd/junk.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/snooze.rs crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/view.rs crates/ui-egui/src/forms.rs
+#. ribbon location
+#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/category.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_move.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/gmail_move.rs crates/engine/src/cmd/junk.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/snooze.rs crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/view.rs
 #, fuzzy
 msgid "Home"
 msgstr "首页"
@@ -15635,6 +15653,12 @@ msgstr "接收时间介于"
 msgid "Received between takes one day or two (YYYY-MM-DD), the earlier first."
 msgstr "“接收时间介于”需要一个或两个日期（YYYY-MM-DD），较早的在前。"
 
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+#, fuzzy
+msgid "Receiving mail…"
+msgstr "正在接收邮件…"
+
 #. what a command says
 #: crates/engine/src/cmd/graph_down.rs
 #, fuzzy
@@ -22549,6 +22573,12 @@ msgstr "这里没有可打开的数据文件夹"
 msgid "There is no earlier version to go back to."
 msgstr "没有可以返回的早期版本。"
 
+#. interface
+#: crates/ui-egui/src/import_pst.rs
+#, fuzzy
+msgid "There is no folder on this computer yet. Import into a new folder first; later imports can go under it."
+msgstr "此计算机上还没有文件夹。请先导入到新文件夹；之后的导入可以放在它下面。"
+
 #. what a command says
 #: crates/mobile/src/fetch.rs
 #, fuzzy
@@ -26150,6 +26180,13 @@ msgstr "颜色使用 #rrggbb 格式"
 #, fuzzy
 msgid "a contact needs a name, a company or an e-mail address"
 msgstr "联系人至少需要姓名、公司或电子邮件地址"
+
+#. interface
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/people_view.rs
+#, fuzzy
+msgctxt "a contact's address or number"
+msgid "Home"
+msgstr "住宅"
 
 #. what a command says
 #: crates/engine/src/cmd/keys.rs

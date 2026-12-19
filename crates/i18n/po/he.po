@@ -559,6 +559,12 @@ msgstr "שם של מותג על כתובת זרה."
 msgid "A calendar change couldn't be sent yet and will be tried again: {error}"
 msgstr "השינוי ביומן עדיין לא נשלח. המערכת תנסה שוב: {error}"
 
+#. interface
+#: crates/ui-egui/src/files.rs
+#, fuzzy
+msgid "A calendar link was left alone: close the open dialog, then open the link again"
+msgstr "קישור ליומן לא נפתח: סגור את תיבת הדו-שיח הפתוחה ופתח שוב את הקישור"
+
 #. what a command says
 #: crates/engine/src/cmd/calendar/selection.rs crates/engine/src/cmd/calendar_extra.rs
 #, fuzzy
@@ -696,6 +702,12 @@ msgstr "הקישור מוביל לכתובת אחרת."
 #, fuzzy
 msgid "A link that reads {named} goes to {host}."
 msgstr "קישור שהטקסט שלו הוא {named} מוביל אל {host}."
+
+#. interface
+#: crates/ui-egui/src/files.rs
+#, fuzzy
+msgid "A link to the calendar at {host}: nothing is read until you press Subscribe"
+msgstr "קישור ליומן ב-{host}: דבר לא נקרא עד שתלחץ על הרשמה כמנוי"
 
 #. interface
 #: crates/ui-egui/src/reading/warnings.rs
@@ -7121,6 +7133,12 @@ msgstr "ראשון"
 msgid "First Message"
 msgstr "הודעה ראשונה"
 
+#. name
+#: crates/engine/src/session.rs
+#, fuzzy
+msgid "First Name"
+msgstr "שם פרטי"
+
 #. interface
 #: crates/ui-egui/src/credits.rs
 #, fuzzy
@@ -8407,8 +8425,8 @@ msgstr "הדגשה"
 msgid "Hold Unsent Mail"
 msgstr "השארת דואר שלא נשלח בהמתנה"
 
-#. interface, ribbon location
-#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/category.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_move.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/gmail_move.rs crates/engine/src/cmd/junk.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/snooze.rs crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/view.rs crates/ui-egui/src/forms.rs
+#. ribbon location
+#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/category.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_move.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/gmail_move.rs crates/engine/src/cmd/junk.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/snooze.rs crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/view.rs
 #, fuzzy
 msgid "Home"
 msgstr "בית"
@@ -15669,6 +15687,12 @@ msgstr "התקבל בין"
 msgid "Received between takes one day or two (YYYY-MM-DD), the earlier first."
 msgstr "״התקבל בין״ מקבל יום אחד או שניים (YYYY-MM-DD), המוקדם קודם."
 
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+#, fuzzy
+msgid "Receiving mail…"
+msgstr "דואר מתקבל…"
+
 #. what a command says
 #: crates/engine/src/cmd/graph_down.rs
 #, fuzzy
@@ -22603,6 +22627,12 @@ msgstr "אין כאן תיקיית נתונים שאפשר לפתוח"
 msgid "There is no earlier version to go back to."
 msgstr "אין גרסה קודמת לחזור אליה."
 
+#. interface
+#: crates/ui-egui/src/import_pst.rs
+#, fuzzy
+msgid "There is no folder on this computer yet. Import into a new folder first; later imports can go under it."
+msgstr "עדיין אין תיקייה במחשב הזה. ייבאו תחילה לתיקייה חדשה; ייבואים הבאים יוכלו להיכנס תחתיה."
+
 #. what a command says
 #: crates/mobile/src/fetch.rs
 #, fuzzy
@@ -26219,6 +26249,13 @@ msgstr "צבע נכתב בתבנית #rrggbb"
 #, fuzzy
 msgid "a contact needs a name, a company or an e-mail address"
 msgstr "איש קשר צריך שם, חברה או כתובת דוא״ל"
+
+#. interface
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/people_view.rs
+#, fuzzy
+msgctxt "a contact's address or number"
+msgid "Home"
+msgstr "בית"
 
 #. what a command says
 #: crates/engine/src/cmd/keys.rs

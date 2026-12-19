@@ -564,6 +564,12 @@ msgstr "Ime znamke na drugem naslovu."
 msgid "A calendar change couldn't be sent yet and will be tried again: {error}"
 msgstr "Spremembe koledarja še ni bilo mogoče poslati in poskus se bo ponovil: {error}"
 
+#. interface
+#: crates/ui-egui/src/files.rs
+#, fuzzy
+msgid "A calendar link was left alone: close the open dialog, then open the link again"
+msgstr "Povezava do koledarja ni bila odprta: zaprite odprto pogovorno okno in povezavo odprite znova"
+
 #. what a command says
 #: crates/engine/src/cmd/calendar/selection.rs crates/engine/src/cmd/calendar_extra.rs
 #, fuzzy
@@ -701,6 +707,12 @@ msgstr "Povezava vodi drugam."
 #, fuzzy
 msgid "A link that reads {named} goes to {host}."
 msgstr "Povezava z napisom {named} vodi na {host}."
+
+#. interface
+#: crates/ui-egui/src/files.rs
+#, fuzzy
+msgid "A link to the calendar at {host}: nothing is read until you press Subscribe"
+msgstr "Povezava do koledarja na {host}: nič se ne prebere, dokler ne pritisnete Naroči se"
 
 #. interface
 #: crates/ui-egui/src/reading/warnings.rs
@@ -7154,6 +7166,12 @@ msgstr "Prva"
 msgid "First Message"
 msgstr "Prvo sporočilo"
 
+#. name
+#: crates/engine/src/session.rs
+#, fuzzy
+msgid "First Name"
+msgstr "Osebno ime"
+
 #. interface
 #: crates/ui-egui/src/credits.rs
 #, fuzzy
@@ -8448,8 +8466,8 @@ msgstr "Označevanje"
 msgid "Hold Unsent Mail"
 msgstr "Zadrži neposlano pošto"
 
-#. interface, ribbon location
-#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/category.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_move.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/gmail_move.rs crates/engine/src/cmd/junk.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/snooze.rs crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/view.rs crates/ui-egui/src/forms.rs
+#. ribbon location
+#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/category.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_move.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/gmail_move.rs crates/engine/src/cmd/junk.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/snooze.rs crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/view.rs
 #, fuzzy
 msgid "Home"
 msgstr "Osnovno"
@@ -15724,6 +15742,12 @@ msgstr "Prejeto med"
 msgid "Received between takes one day or two (YYYY-MM-DD), the earlier first."
 msgstr "Prejeto med sprejme en ali dva dneva (LLLL-MM-DD), prej zgodnejšega."
 
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+#, fuzzy
+msgid "Receiving mail…"
+msgstr "Prejemanje pošte…"
+
 #. what a command says
 #: crates/engine/src/cmd/graph_down.rs
 #, fuzzy
@@ -22688,6 +22712,12 @@ msgstr "Tukaj ni podatkovne mape za odpiranje"
 msgid "There is no earlier version to go back to."
 msgstr "Ni starejše različice, na katero bi se vrnili."
 
+#. interface
+#: crates/ui-egui/src/import_pst.rs
+#, fuzzy
+msgid "There is no folder on this computer yet. Import into a new folder first; later imports can go under it."
+msgstr "Na tem računalniku še ni nobene mape. Najprej uvozite v novo mapo; poznejši uvozi lahko gredo vanjo."
+
 #. what a command says
 #: crates/mobile/src/fetch.rs
 #, fuzzy
@@ -26336,6 +26366,13 @@ msgstr "barva se zapiše kot #rrggbb"
 #, fuzzy
 msgid "a contact needs a name, a company or an e-mail address"
 msgstr "stik potrebuje ime, podjetje ali e-poštni naslov"
+
+#. interface
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/people_view.rs
+#, fuzzy
+msgctxt "a contact's address or number"
+msgid "Home"
+msgstr "Doma"
 
 #. what a command says
 #: crates/engine/src/cmd/keys.rs
