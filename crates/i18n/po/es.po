@@ -4000,6 +4000,12 @@ msgid "Choose Signature File"
 msgstr "Elegir archivo de firma"
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Choose Yahoo sign-in, or select Use an app password instead."
+msgstr "Elija el inicio de sesión de Yahoo o seleccione Usar una contraseña de aplicación."
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Choose a category"
@@ -10858,6 +10864,18 @@ msgstr "MailCraft {version} no se instaló: sigue instalada esta versión."
 #, fuzzy
 msgid "MailCraft's Google Desktop registration is not yet configured for this build."
 msgstr "El registro de Google Desktop de MailCraft aún no está configurado para esta compilación."
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth/yahoo.rs
+#, fuzzy
+msgid "MailCraft's Yahoo client id is invalid"
+msgstr "El ID de cliente de Yahoo de MailCraft no es válido"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth/yahoo.rs
+#, fuzzy
+msgid "MailCraft's Yahoo client secret is invalid"
+msgstr "El secreto de cliente de Yahoo de MailCraft no es válido"
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
@@ -18792,6 +18810,12 @@ msgid "Sign in securely with Google in your browser. Your Google password is nev
 msgstr "Inicia sesión de forma segura con Google en el navegador. Nunca introduces tu contraseña de Google en MailCraft."
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Sign in securely with Yahoo in your browser. Your Yahoo password is never entered in MailCraft."
+msgstr "Inicie sesión de forma segura con Yahoo en su navegador. Su contraseña de Yahoo nunca se escribe en MailCraft."
+
+#. interface
 #: crates/ui-egui/src/account_setup/help.rs
 #, fuzzy
 msgid "Sign in there as {address}. This window carries on by itself once you have."
@@ -18849,6 +18873,12 @@ msgstr "Primero inicie sesión con Enviar y recibir y después cambie sus respue
 #, fuzzy
 msgid "Sign in with Send/Receive to see when other people are busy."
 msgstr "Inicie sesión con Enviar y recibir para ver cuándo están ocupadas otras personas."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Sign in with Yahoo"
+msgstr "Iniciar sesión con Yahoo"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -25461,7 +25491,7 @@ msgid "YYYY-MM-DD"
 msgstr "AAAA-MM-DD"
 
 #. name
-#: crates/ui-egui/src/account_setup.rs
+#: crates/model/src/mailbox.rs crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Yahoo"
 msgstr "Yahoo"
@@ -25471,6 +25501,24 @@ msgstr "Yahoo"
 #, fuzzy
 msgid "Yahoo Mail"
 msgstr "Yahoo Mail"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth/yahoo.rs
+#, fuzzy
+msgid "Yahoo didn't say which account signed in"
+msgstr "Yahoo no indicó qué cuenta inició sesión"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth.rs
+#, fuzzy
+msgid "Yahoo sign-in is for mail only, not Microsoft Graph"
+msgstr "El inicio de sesión de Yahoo es solo para el correo, no para Microsoft Graph"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth/yahoo.rs
+#, fuzzy
+msgid "Yahoo sign-in isn't available in this build: use an app password"
+msgstr "El inicio de sesión de Yahoo no está disponible en esta compilación: use una contraseña de aplicación"
 
 #. interface
 #: crates/ui-egui/src/ribbon.rs
@@ -26107,6 +26155,12 @@ msgstr "una cuenta de Microsoft o Exchange envía desde otras direcciones solo s
 msgid "a Microsoft sign-in is only used with Microsoft's own mail servers: this account names another server"
 msgstr "un inicio de sesión de Microsoft solo se usa con los servidores de correo de Microsoft: esta cuenta indica otro servidor"
 
+#. why a mail server couldn't be used
+#: crates/net/src/sync.rs
+#, fuzzy
+msgid "a Yahoo sign-in is only used with Yahoo's and AOL's own mail servers, over an encrypted connection"
+msgstr "un inicio de sesión de Yahoo solo se usa con los servidores de correo propios de Yahoo y AOL, por una conexión cifrada"
+
 #. what a command says
 #: crates/engine/src/cmd/account.rs
 #, fuzzy
@@ -26407,6 +26461,12 @@ msgstr "las reglas de un buzón compartido son suyas: esta versión no las crea"
 #, fuzzy
 msgid "a sign-in with your identity provider is never sent to Microsoft's or Google's mail servers"
 msgstr "un inicio de sesión con su proveedor de identidad nunca se envía a los servidores de correo de Microsoft ni de Google"
+
+#. why a mail server couldn't be used
+#: crates/net/src/sync.rs
+#, fuzzy
+msgid "a sign-in with your identity provider is never sent to Yahoo's or AOL's mail servers"
+msgstr "un inicio de sesión con su proveedor de identidad nunca se envía a los servidores de correo de Yahoo ni de AOL"
 
 #. why a mail server couldn't be used
 #: crates/net/src/sync.rs
@@ -30020,6 +30080,12 @@ msgstr "este envío y recepción era para otra cuenta, no para {name}"
 #, fuzzy
 msgid "this Send/Receive was for the server {name} named before"
 msgstr "este Enviar y recibir era para el servidor {name} indicado antes"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth/yahoo.rs
+#, fuzzy
+msgid "this account doesn't sign in with Yahoo"
+msgstr "esta cuenta no inicia sesión con Yahoo"
 
 #. why a mail server couldn't be used
 #: crates/net/src/oauth/custom.rs

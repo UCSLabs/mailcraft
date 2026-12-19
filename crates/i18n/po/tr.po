@@ -4007,6 +4007,12 @@ msgid "Choose Signature File"
 msgstr "İmza Dosyası Seç"
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Choose Yahoo sign-in, or select Use an app password instead."
+msgstr "Yahoo ile oturum açmayı seçin ya da Bunun yerine uygulama parolası kullan'ı seçin."
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Choose a category"
@@ -10875,6 +10881,18 @@ msgstr "MailCraft {version} yüklenmedi: hâlâ bu sürüm kullanılıyor."
 #, fuzzy
 msgid "MailCraft's Google Desktop registration is not yet configured for this build."
 msgstr "MailCraft'ın Google Masaüstü kaydı henüz bu derleme için yapılandırılmamış."
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth/yahoo.rs
+#, fuzzy
+msgid "MailCraft's Yahoo client id is invalid"
+msgstr "MailCraft'ın Yahoo istemci kimliği geçersiz"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth/yahoo.rs
+#, fuzzy
+msgid "MailCraft's Yahoo client secret is invalid"
+msgstr "MailCraft'ın Yahoo istemci gizli anahtarı geçersiz"
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
@@ -18819,6 +18837,12 @@ msgid "Sign in securely with Google in your browser. Your Google password is nev
 msgstr "Tarayıcınızda Google ile güvenli şekilde oturum açın. Google parolanız MailCraft'a hiçbir zaman girilmez."
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Sign in securely with Yahoo in your browser. Your Yahoo password is never entered in MailCraft."
+msgstr "Tarayıcınızda Yahoo ile güvenle oturum açın. Yahoo parolanız asla MailCraft'a girilmez."
+
+#. interface
 #: crates/ui-egui/src/account_setup/help.rs
 #, fuzzy
 msgid "Sign in there as {address}. This window carries on by itself once you have."
@@ -18877,6 +18901,12 @@ msgstr "Önce Gönder/Al ile oturum açın, ardından otomatik yanıtlarınızı
 #, fuzzy
 msgid "Sign in with Send/Receive to see when other people are busy."
 msgstr "Diğer kişilerin ne zaman meşgul olduğunu görmek için Gönder/Al ile oturum açın."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Sign in with Yahoo"
+msgstr "Yahoo ile oturum aç"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -25496,7 +25526,7 @@ msgid "YYYY-MM-DD"
 msgstr "YYYY-AA-GG"
 
 #. name
-#: crates/ui-egui/src/account_setup.rs
+#: crates/model/src/mailbox.rs crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Yahoo"
 msgstr "Yahoo"
@@ -25506,6 +25536,24 @@ msgstr "Yahoo"
 #, fuzzy
 msgid "Yahoo Mail"
 msgstr "Yahoo Mail"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth/yahoo.rs
+#, fuzzy
+msgid "Yahoo didn't say which account signed in"
+msgstr "Yahoo hangi hesabın oturum açtığını belirtmedi"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth.rs
+#, fuzzy
+msgid "Yahoo sign-in is for mail only, not Microsoft Graph"
+msgstr "Yahoo oturum açma yalnızca posta içindir, Microsoft Graph için değil"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth/yahoo.rs
+#, fuzzy
+msgid "Yahoo sign-in isn't available in this build: use an app password"
+msgstr "Yahoo oturum açma bu sürümde kullanılamıyor: bir uygulama parolası kullanın"
 
 #. interface
 #: crates/ui-egui/src/ribbon.rs
@@ -26143,6 +26191,12 @@ msgstr "bir Microsoft veya Exchange hesabı, yalnızca sunucusunun izin verdiği
 msgid "a Microsoft sign-in is only used with Microsoft's own mail servers: this account names another server"
 msgstr "Microsoft oturum açma yöntemi yalnızca Microsoft'un kendi posta sunucularıyla kullanılır: bu hesap başka bir sunucu belirtiyor"
 
+#. why a mail server couldn't be used
+#: crates/net/src/sync.rs
+#, fuzzy
+msgid "a Yahoo sign-in is only used with Yahoo's and AOL's own mail servers, over an encrypted connection"
+msgstr "bir Yahoo oturumu yalnızca Yahoo ve AOL'un kendi posta sunucularıyla, şifreli bir bağlantı üzerinden kullanılır"
+
 #. what a command says
 #: crates/engine/src/cmd/account.rs
 #, fuzzy
@@ -26443,6 +26497,12 @@ msgstr "paylaşılan bir posta kutusunun kuralları kendine aittir: bu sürüm o
 #, fuzzy
 msgid "a sign-in with your identity provider is never sent to Microsoft's or Google's mail servers"
 msgstr "kimlik sağlayıcınızla yapılan bir oturum açma asla Microsoft'un veya Google'ın posta sunucularına gönderilmez"
+
+#. why a mail server couldn't be used
+#: crates/net/src/sync.rs
+#, fuzzy
+msgid "a sign-in with your identity provider is never sent to Yahoo's or AOL's mail servers"
+msgstr "kimlik sağlayıcınızla yapılan oturum açma asla Yahoo veya AOL posta sunucularına gönderilmez"
 
 #. why a mail server couldn't be used
 #: crates/net/src/sync.rs
@@ -30057,6 +30117,12 @@ msgstr "bu Gönder/Al işlemi {name} için değil, başka bir hesap içindi"
 #, fuzzy
 msgid "this Send/Receive was for the server {name} named before"
 msgstr "bu Gönder/Al işlemi daha önce belirtilen {name} sunucusu içindi"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth/yahoo.rs
+#, fuzzy
+msgid "this account doesn't sign in with Yahoo"
+msgstr "bu hesap Yahoo ile oturum açmıyor"
 
 #. why a mail server couldn't be used
 #: crates/net/src/oauth/custom.rs

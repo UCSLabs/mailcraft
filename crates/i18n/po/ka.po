@@ -4004,6 +4004,12 @@ msgid "Choose Signature File"
 msgstr "ხელმოწერის ფაილის არჩევა"
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Choose Yahoo sign-in, or select Use an app password instead."
+msgstr "აირჩიეთ Yahoo-ით შესვლა, ან მის ნაცვლად აპის პაროლის გამოყენება."
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Choose a category"
@@ -10872,6 +10878,18 @@ msgstr "MailCraft {version} არ დაინსტალირდა: აქ 
 #, fuzzy
 msgid "MailCraft's Google Desktop registration is not yet configured for this build."
 msgstr "MailCraft-ის Google Desktop რეგისტრაცია ამ ანაწყობში ჯერ არ არის კონფიგურირებული."
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth/yahoo.rs
+#, fuzzy
+msgid "MailCraft's Yahoo client id is invalid"
+msgstr "MailCraft-ის Yahoo-ს კლიენტის ID არასწორია"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth/yahoo.rs
+#, fuzzy
+msgid "MailCraft's Yahoo client secret is invalid"
+msgstr "MailCraft-ის Yahoo-ს კლიენტის საიდუმლო არასწორია"
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
@@ -18815,6 +18833,12 @@ msgid "Sign in securely with Google in your browser. Your Google password is nev
 msgstr "შედით უსაფრთხოდ Google-ით თქვენს ბრაუზერში. თქვენი Google-ის პაროლი MailCraft-ში არასოდეს შეიყვანება."
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Sign in securely with Yahoo in your browser. Your Yahoo password is never entered in MailCraft."
+msgstr "უსაფრთხოდ შედით Yahoo-ით თქვენს ბრაუზერში. Yahoo-ს პაროლი MailCraft-ში არასოდეს შეიყვანება."
+
+#. interface
 #: crates/ui-egui/src/account_setup/help.rs
 #, fuzzy
 msgid "Sign in there as {address}. This window carries on by itself once you have."
@@ -18873,6 +18897,12 @@ msgstr "ჯერ შედით „გაგზავნა/მიღები
 #, fuzzy
 msgid "Sign in with Send/Receive to see when other people are busy."
 msgstr "შედით „გაგზავნა/მიღებით“, რომ ნახოთ, როდის არიან სხვები დაკავებული."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Sign in with Yahoo"
+msgstr "Yahoo-ით შესვლა"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -25494,7 +25524,7 @@ msgid "YYYY-MM-DD"
 msgstr "წწწწ-თთ-დდ"
 
 #. name
-#: crates/ui-egui/src/account_setup.rs
+#: crates/model/src/mailbox.rs crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Yahoo"
 msgstr "Yahoo"
@@ -25504,6 +25534,24 @@ msgstr "Yahoo"
 #, fuzzy
 msgid "Yahoo Mail"
 msgstr "Yahoo Mail"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth/yahoo.rs
+#, fuzzy
+msgid "Yahoo didn't say which account signed in"
+msgstr "Yahoo-მ არ თქვა, რომელი ანგარიშით შევიდა"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth.rs
+#, fuzzy
+msgid "Yahoo sign-in is for mail only, not Microsoft Graph"
+msgstr "Yahoo-ით შესვლა მხოლოდ ფოსტისთვისაა, არა Microsoft Graph-ისთვის"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth/yahoo.rs
+#, fuzzy
+msgid "Yahoo sign-in isn't available in this build: use an app password"
+msgstr "Yahoo-ით შესვლა ამ ვერსიაში მიუწვდომელია: გამოიყენეთ აპის პაროლი"
 
 #. interface
 #: crates/ui-egui/src/ribbon.rs
@@ -26141,6 +26189,12 @@ msgstr "Microsoft-ის ან Exchange-ის ანგარიში სხ�
 msgid "a Microsoft sign-in is only used with Microsoft's own mail servers: this account names another server"
 msgstr "Microsoft-ით შესვლა მხოლოდ Microsoft-ის საკუთარ საფოსტო სერვერებთან გამოიყენება: ეს ანგარიში სხვა სერვერს ასახელებს"
 
+#. why a mail server couldn't be used
+#: crates/net/src/sync.rs
+#, fuzzy
+msgid "a Yahoo sign-in is only used with Yahoo's and AOL's own mail servers, over an encrypted connection"
+msgstr "Yahoo-ით შესვლა გამოიყენება მხოლოდ Yahoo-სა და AOL-ის საკუთარ ფოსტის სერვერებთან, დაშიფრული კავშირით"
+
 #. what a command says
 #: crates/engine/src/cmd/account.rs
 #, fuzzy
@@ -26441,6 +26495,12 @@ msgstr "საერთო საფოსტო ყუთის წესებ
 #, fuzzy
 msgid "a sign-in with your identity provider is never sent to Microsoft's or Google's mail servers"
 msgstr "იდენტობის პროვაიდერით შესვლა არასოდეს იგზავნება Microsoft-ის ან Google-ის საფოსტო სერვერებზე"
+
+#. why a mail server couldn't be used
+#: crates/net/src/sync.rs
+#, fuzzy
+msgid "a sign-in with your identity provider is never sent to Yahoo's or AOL's mail servers"
+msgstr "თქვენი იდენტობის პროვაიდერით შესვლა არასოდეს იგზავნება Yahoo-ს ან AOL-ის ფოსტის სერვერებზე"
 
 #. why a mail server couldn't be used
 #: crates/net/src/sync.rs
@@ -30056,6 +30116,12 @@ msgstr "ეს „გაგზავნა/მიღება“ სხვა �
 #, fuzzy
 msgid "this Send/Receive was for the server {name} named before"
 msgstr "ეს „გაგზავნა/მიღება“ იყო სერვერისთვის, რომელსაც {name} ადრე ასახელებდა"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth/yahoo.rs
+#, fuzzy
+msgid "this account doesn't sign in with Yahoo"
+msgstr "ეს ანგარიში Yahoo-ით არ შედის"
 
 #. why a mail server couldn't be used
 #: crates/net/src/oauth/custom.rs
