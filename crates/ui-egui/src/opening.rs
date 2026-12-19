@@ -171,6 +171,13 @@ impl MailApp {
     }
 }
 
+impl Opening {
+    /// The mailbox has arrived with trouble, and waits for the owner's Continue.
+    pub(crate) fn holds(&self) -> bool {
+        self.held.is_some()
+    }
+}
+
 /// Once a frame while the window waits: answer the control channel, and take the mailbox when it
 /// has arrived.
 pub(crate) fn logic(app: &mut MailApp, ctx: &egui::Context) {

@@ -773,6 +773,40 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
   `--control-agents-only` every control request is an agent's, allowed nothing in advance, so the
   running window can't be driven past the owner's question; the mailbox file and `mailcraft-cli`
   stay within such an agent's reach.
+- **Starting at sign-in (Windows, #1373)** writes one value, `MailCraft`, in the owner's own
+  `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, and only on the owner's tick in File ›
+  Options or their own `ui.startAtLogin` (an agent is asked about it every time, whatever `--allow`
+  says; a script holding the control key is the owner, as for every command, so it can turn this
+  on without a question, and the entry outlasts the window and its key; `--control-agents-only`
+  has it asked about too): the quoted path of the
+  running copy and `--background`, built from nothing a message or a server could give, and refused
+  when the path holds a quote or a control character, or makes a command longer than Windows
+  starts. Task Manager's own on/off mark is read and
+  never written, so what the owner turned off there stays off. The sample and runs without settings
+  never write it; Remove MailCraft's data removes it before anything else goes, and when it
+  can't while the list says it would start MailCraft, removes nothing, so a removal cut short
+  doesn't leave the entry starting MailCraft again (one turned off in Task Manager, or a list that
+  can't be read, doesn't keep the owner's data here: the removal goes on and says what stayed); it
+  removes it once more after the files, in case another MailCraft window
+  turned it on meanwhile, whatever the value says by then (its name is MailCraft's, and any command
+  under it counts as the option being on; the entry is the Windows account's, not a window's: an owner who turns
+  it on in another window after that, or during a removal then cut short, has it), and the
+  `.msi`'s uninstall removes it for the Windows account that uninstalls, when it can (the uninstall
+  goes on either way). Another account's entry stays, turned on, naming a program no longer there:
+  the installer can't reach that account's own settings. If MailCraft is installed again at the same
+  path, that account's next sign-in starts it again without being asked anew; that account's owner
+  turned it on and never off, and turns it off in File › Options or Task Manager's Startup apps. A copy that was moved rewrites only an entry worded as MailCraft
+  writes it, never one the owner wrote. It can't tell the copy that was moved from another one: while
+  the entry names a copy that is gone from a drive that is there, any MailCraft the owner opens on
+  that account (with its settings kept) takes the entry over, turned on or off in Task Manager as it
+  was. Going back to an older version with the `.msi` keeps the entry, as an update does; a version
+  from before the option opens its window at sign-in instead of starting in the tray, and can't turn
+  it off itself: the owner turns it off in Task Manager's Startup apps. Started that way,
+  MailCraft runs as any start does: nothing secret is on its command line, and accounts whose
+  passwords are kept in memory only (JMAP, and Exchange server while Remember passwords and sign-ins is off) don't
+  sync until the owner signs in. A
+  program running as the owner could change that value to start something else; that is malware
+  running as the owner, out of scope below.
 
 ### A supply-chain compromise
 

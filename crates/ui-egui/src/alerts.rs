@@ -435,7 +435,11 @@ fn tell(app: &mut MailApp, ctx: &egui::Context, mut found: Vec<Arrival>, opening
     if found.is_empty() {
         return;
     }
-    let focused = ctx.input(|i| i.focused);
+    // Whether the window has the keyboard as the system said last, also in a pass of logic alone
+    // (eframe's while the window isn't drawn: hidden in the tray, minimized), which updates the
+    // raw input and not the rest (#1373). A window never shown, as at a start at sign-in, has
+    // never had it.
+    let focused = ctx.input(|i| i.raw.focused);
     let on = app.ui.alert_new_mail;
     if !focused {
         let waiting = |a: &&Arrival| (on || a.rule) && app.session.mailbox.message(a.message).is_some_and(|m| m.rules_waiting.is_some());

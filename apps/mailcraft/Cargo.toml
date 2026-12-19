@@ -145,9 +145,11 @@ encoding_rs = { workspace = true }
 sysinfo = { version = "0.40.1", default-features = false, features = ["disk"] }
 # Windows Credential Manager, for the credential store above.
 windows-native-keyring-store = "1.1"
-# Three registry values read, never written: where the `.msi` put the program (whether this copy
-# updates itself), an organisation's policy that turns updating off (`install.rs`, `updater.rs`), and
-# the system's ANSI code page, for the names in recent-file shortcuts (`recent_attachments.rs`).
+# Three registry values read: where the `.msi` put the program (whether this copy updates itself), an
+# organisation's policy that turns updating off (`install.rs`, `updater.rs`), and the system's ANSI
+# code page, for the names in recent-file shortcuts (`recent_attachments.rs`). One value written, on
+# the owner's tick alone: `MailCraft` in the owner's own `HKCU\…\CurrentVersion\Run`, and Task
+# Manager's mark for it read, never written (`sign_in_start.rs`, #1373).
 winreg = "0.56"
 # A message dragged out of the window and dropped on the desktop or a folder becomes an `.eml`
 # there (`drag_out.rs`, #2306): Windows' OLE drag source needs `unsafe`, which this program forbids,

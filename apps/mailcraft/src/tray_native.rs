@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! Windows notification area and macOS menu bar, created and owned on the GUI thread.
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 
 #[cfg(target_os = "windows")]
 use tray_icon::menu::MenuEvent;
@@ -13,6 +13,23 @@ use tray_icon::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIc
 use super::{QUIT, SYNC};
 use super::{SHOW, Signals};
 use mailcraft_ui_egui::i18n::{self, Lang};
+
+const TOOLTIP: &str = "MailCraft";
+
+/// Whose icon is in the tray now. tray-icon keeps the first click handler it is given for the whole
+/// run, so the handler looks here: an icon made again answers its clicks too.
+static CLICKS: Mutex<Option<Arc<Signals>>> = Mutex::new(None);
+
+pub(super) fn take_clicks(signals: Arc<Signals>) {
+    *CLICKS.lock().unwrap_or_else(PoisonError::into_inner) = Some(signals);
+}
+
+pub(super) fn clicked() {
+    let signals = CLICKS.lock().unwrap_or_else(PoisonError::into_inner).clone();
+    if let Some(signals) = signals {
+        signals.send(SHOW);
+    }
+}
 
 pub struct Backend {
     icon: Option<TrayIcon>,
@@ -44,7 +61,7 @@ impl Backend {
             let builder = builder.with_icon_templated(plain.clone());
             #[cfg(not(target_os = "macos"))]
             let builder = builder.with_icon(plain.clone());
-            let icon = builder.with_tooltip("MailCraft").with_menu(Box::new(menu)).with_menu_on_left_click(cfg!(target_os = "macos")).build()?;
+            let icon = builder.with_tooltip(TOOLTIP).with_menu(Box::new(menu)).with_menu_on_left_click(cfg!(target_os = "macos")).build()?;
             Ok((icon, [plain, badged]))
         };
         let (icon, icons) = match build() {
@@ -65,10 +82,10 @@ impl Backend {
                 }
             })));
         }
-        let clicks = signals;
-        TrayIconEvent::set_event_handler(Some(move |event| {
+        take_clicks(signals);
+        TrayIconEvent::set_event_handler(Some(|event| {
             if matches!(event, TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. }) {
-                clicks.send(SHOW);
+                clicked();
             }
         }));
         Self { icon, show, sync, quit, lang: i18n::current(), icons, badged: false }
@@ -99,6 +116,18 @@ impl Backend {
     }
     pub fn ready(&self) -> bool {
         self.icon.is_some()
+    }
+
+    /// The icon is in the tray itself. On Windows the icon can be made before the taskbar is up
+    /// (at sign-in): it is put in place when the taskbar comes. Until then, and once the taskbar
+    /// is gone, the shell knows of no place for it and refuses to change it. One among the hidden
+    /// icons may have no place either, but the shell still takes a change to it (its tooltip, to
+    /// what it is already), and the owner can still click it.
+    pub fn placed(&self) -> bool {
+        #[cfg(target_os = "windows")]
+        return self.icon.as_ref().is_some_and(|icon| icon.rect().is_some() || icon.set_tooltip(Some(TOOLTIP)).is_ok());
+        #[cfg(not(target_os = "windows"))]
+        return self.icon.is_some();
     }
 }
 

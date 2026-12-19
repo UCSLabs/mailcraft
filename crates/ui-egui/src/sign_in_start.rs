@@ -1,0 +1,202 @@
+// SPDX-FileCopyrightText: MailCraft contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+//! File › Options › General › Start MailCraft when I sign in to Windows (#1373): the host keeps
+//! one entry in the system's own list of programs started at sign-in, which starts MailCraft in
+//! the system tray. That list is the truth: the window only ever shows what the host reads back,
+//! and what the owner turned off with the system's own tools stays off.
+
+use serde_json::{Value, json};
+
+use crate::MailApp;
+
+/// Where MailCraft stands in the system's list of programs started at sign-in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SignInStart {
+    /// Not in the list.
+    Off,
+    /// In the list, and started at sign-in.
+    On,
+    /// In the list, but the owner turned it off with the system's own tools (Task Manager's
+    /// Startup apps): never turned back on from here.
+    TurnedOffBySystem,
+}
+
+impl SignInStart {
+    pub fn code(self) -> &'static str {
+        match self {
+            SignInStart::Off => "off",
+            SignInStart::On => "on",
+            SignInStart::TurnedOffBySystem => "turnedOffBySystem",
+        }
+    }
+}
+
+/// The host's side: read and change the one entry. Absent in the browser, the tests, the sample
+/// and a run without preferences, which never write to the system's list.
+pub trait Host {
+    /// What the system's list says now.
+    fn read(&self) -> Result<SignInStart, String>;
+    /// Add (`true`) or remove the entry, and say what the list says afterwards. An error means
+    /// the change could not be made, or could not be confirmed: the window then reads the list
+    /// again and shows what it says, never the error's guess.
+    fn set(&self, on: bool) -> Result<SignInStart, String>;
+}
+
+/// How long a reading of the system's list is shown before it is read again, while File ›
+/// Options is open: a change made in Task Manager meanwhile shows up by itself.
+const FRESH_MS: f64 = 2000.0;
+
+impl MailApp {
+    /// What the system's list says, read again when the last reading is older than [`FRESH_MS`].
+    /// `None` without a host.
+    pub(crate) fn sign_in_start_state(&mut self, now: f64) -> Option<Result<SignInStart, String>> {
+        let host = self.services.sign_in_start.as_ref()?;
+        match &self.sign_in_start_seen {
+            Some((state, at)) if now - *at < FRESH_MS && now >= *at => Some(state.clone()),
+            _ => {
+                let state = host.read();
+                self.sign_in_start_seen = Some((state.clone(), now));
+                Some(state)
+            }
+        }
+    }
+
+    /// `ui.startAtLogin`: add MailCraft to the system's list of programs started at sign-in, or
+    /// take it out. `{"value"?: bool}` (default: toggle).
+    pub(crate) fn start_at_sign_in(&mut self, p: &Value) -> Result<Value, String> {
+        let Some(host) = self.services.sign_in_start.as_ref() else {
+            return Err(tl!("Starting MailCraft when you sign in isn't available here").to_string());
+        };
+        // MailCraft's data was removed from this computer, the entry with it: nothing puts it back
+        // before the window closes.
+        if self.data_removed {
+            return Err(tl!("MailCraft's data was removed from this computer").to_string());
+        }
+        let now = host.read();
+        let want = match p.get("value") {
+            // While the list can't be read there is no telling which way a toggle goes.
+            None => match &now {
+                Ok(state) => *state != SignInStart::On,
+                Err(e) => return Err(crate::i18n::fmt(tl!("The programs started when you sign in couldn't be read: {why}"), &[("why", e)])),
+            },
+            Some(Value::Bool(value)) => *value,
+            Some(_) => return Err("value must be a boolean".into()),
+        };
+        if want && now == Ok(SignInStart::TurnedOffBySystem) {
+            self.sign_in_start_seen = Some((now, crate::now_ms()));
+            return Err(
+                tl!("MailCraft was turned off in Task Manager's Startup apps. Turn it on there to start MailCraft when you sign in.").to_string()
+            );
+        }
+        let done = host.set(want);
+        // What the list says afterwards, whatever came of the change: the box never shows a
+        // change that didn't happen.
+        let after = match &done {
+            Ok(state) => Ok(*state),
+            Err(_) => host.read(),
+        };
+        self.sign_in_start_seen = Some((after, crate::now_ms()));
+        self.sign_in_start_failed = done.as_ref().err().map(|_| want);
+        match done {
+            Ok(state) => Ok(json!({"value": state == SignInStart::On, "state": state.code()})),
+            Err(e) => {
+                let said = if want {
+                    crate::i18n::fmt(tl!("MailCraft couldn't be added to the programs started when you sign in: {why}"), &[("why", &e)])
+                } else {
+                    crate::i18n::fmt(tl!("MailCraft couldn't be removed from the programs started when you sign in: {why}"), &[("why", &e)])
+                };
+                self.status(said.clone());
+                Err(said)
+            }
+        }
+    }
+
+    /// Remove MailCraft's data from this computer (#177) takes the entry out too. `None`: there
+    /// was nothing to do, or it was done.
+    pub(crate) fn forget_sign_in_start(&mut self) -> Option<String> {
+        let host = self.services.sign_in_start.as_ref().or(self.services.sign_in_start_removal.as_ref())?;
+        if host.read() == Ok(SignInStart::Off) {
+            return None;
+        }
+        let failed = host.set(false).err();
+        self.sign_in_start_seen = None;
+        failed
+    }
+
+    /// The system's list says MailCraft starts at the next sign-in.
+    pub(crate) fn starts_at_sign_in(&self) -> bool {
+        let host = self.services.sign_in_start.as_ref().or(self.services.sign_in_start_removal.as_ref());
+        host.is_some_and(|host| host.read() == Ok(SignInStart::On))
+    }
+
+    /// The window keeps running in the system tray when closed: the owner asked for it, or this
+    /// run was started at sign-in, in the tray, and the tray is the only way back to it.
+    pub fn keeps_running_in_tray(&self) -> bool {
+        self.ui.close_to_tray || self.background_start
+    }
+
+    /// Something in the window waits for the owner (a sign-in, a question, an error to read, an
+    /// agent's request to answer, a mailbox that opened with trouble and waits for Continue): a
+    /// window hidden in the tray comes back for it rather than keep it waiting out of sight
+    /// (Send/Receive doesn't start by itself while a dialog is open).
+    pub fn waits_for_owner(&self) -> bool {
+        self.dialog.is_some() || !self.asking.is_empty() || self.opening.as_ref().is_some_and(crate::opening::Opening::holds)
+    }
+}
+
+/// The row in File › Options › General, under Close to system tray. Only where a host offers it.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn option(app: &mut MailApp, ui: &mut egui::Ui) {
+    let Some(state) = app.sign_in_start_state(crate::now_ms()) else { return };
+    let mut on = state == Ok(SignInStart::On);
+    let enabled = state != Ok(SignInStart::TurnedOffBySystem);
+    let switch = ui
+        .add_enabled(enabled, egui::Checkbox::new(&mut on, tl!("Start MailCraft when I sign in to Windows")))
+        .on_hover_text(tl!(
+            "MailCraft starts in the system tray when you sign in, with your mail loaded and kept in sync, and tells you when new mail arrives. Closing its window then keeps it running in the tray; choose Quit MailCraft from the icon's menu to exit."
+        ));
+    app.hit.add("optionStartAtSignIn", 0, switch.rect);
+    // Only the owner's own hand ticks it: a click injected through the control channel changes
+    // nothing (an agent's `ui.startAtLogin` asks the owner every time).
+    if switch.changed() && !app.driven {
+        let _ = app.run("ui.startAtLogin", json!({"value": on}));
+    }
+    // A change that failed is said where it was made (Options has no status bar): the box itself
+    // shows what the list reads back. While the list can't be read, the line below says so alone:
+    // whether the entry was added isn't known then.
+    if let Some(want) = app.sign_in_start_failed.filter(|want| !*want || state.is_ok()) {
+        ui.label(if want {
+            tl!("MailCraft couldn't be added to the programs started when you sign in.")
+        } else {
+            tl!("MailCraft couldn't be removed from the programs started when you sign in.")
+        });
+    }
+    match state {
+        Ok(SignInStart::TurnedOffBySystem) => {
+            ui.label(tl!("Turned off in Task Manager's Startup apps. Turn MailCraft on there to start it when you sign in."));
+        }
+        Err(e) => {
+            ui.label(crate::i18n::fmt(tl!("The programs started when you sign in couldn't be read: {why}"), &[("why", &e)]));
+        }
+        Ok(SignInStart::On) => {
+            // What a start at sign-in can't do by itself, said where it is chosen: these accounts'
+            // passwords are kept in memory only (a JMAP account's always, an Exchange server
+            // account's while Remember sign-in is off), so they wait until the owner signs in.
+            let remembers = app.ui.remember_sign_in;
+            let waiting = app.session.mailbox.accounts.iter().any(|a| {
+                !a.is_shared()
+                    && match a.kind {
+                        mailcraft_model::AccountKind::Jmap => true,
+                        mailcraft_model::AccountKind::Exchange => !remembers,
+                        _ => false,
+                    }
+            });
+            if waiting {
+                ui.label(tl!(
+                    "Some accounts are kept in sync only once you have signed in to them after starting, because their passwords aren't remembered: JMAP accounts, and Exchange server accounts while \"Remember passwords and sign-ins on this computer\" is off."
+                ));
+            }
+        }
+        Ok(SignInStart::Off) => {}
+    }
+}

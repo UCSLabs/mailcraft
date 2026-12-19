@@ -1,0 +1,157 @@
+// SPDX-FileCopyrightText: MailCraft contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+//! New mail while MailCraft runs hidden in the tray since it was started at sign-in (#1373): the
+//! server's word that mail has come (IMAP IDLE) starts the account's Send/Receive, and what it
+//! brings gets a desktop alert, frame after frame of the window's own logic, without a click or a
+//! key. A window that was never shown has never had the keyboard: winit only says a window is
+//! focused once it is, so its input says `focused: false` from the start. The servers and the
+//! system's notifications are stand-ins; every address is invented.
+
+use std::sync::atomic::AtomicBool;
+use std::sync::mpsc::{self, Sender};
+use std::sync::{Arc, Mutex};
+
+use mailcraft_engine::Session;
+use mailcraft_model::sync::{FolderDelta, IdleNote, SyncRequest, SyncResult};
+use mailcraft_model::{Address, FolderKind, Id, Message};
+use serde_json::json;
+
+use crate::alerts::{AlertHost, AlertTrouble, DesktopAlert};
+use crate::{IdleWatch, MailApp, Services};
+
+#[derive(Clone, Default)]
+struct Shown(Arc<Mutex<Vec<DesktopAlert>>>);
+
+impl AlertHost for Shown {
+    fn show(&self, alert: &DesktopAlert) -> Result<(), String> {
+        self.0.lock().unwrap().push(alert.clone());
+        Ok(())
+    }
+    fn trouble(&self) -> Option<AlertTrouble> {
+        None
+    }
+    fn clicked(&self) -> Vec<u64> {
+        Vec::new()
+    }
+}
+
+/// What the stand-in servers were asked, and the ends to answer through.
+#[derive(Default)]
+struct Servers {
+    runs: Vec<(SyncRequest, Sender<SyncResult>)>,
+    idle: Vec<Sender<IdleNote>>,
+}
+
+fn window() -> (MailApp, Shown, Arc<Mutex<Servers>>, Id, Id) {
+    let shown = Shown::default();
+    let mut app = MailApp::new(Session::empty(), Services { alert: Some(Box::new(shown.clone())), ..Services::default() });
+    app.autosave = false;
+    app.background_start = true;
+    let account = app
+        .execute("account.add", json!({"email": "noor@example.org", "incoming": {"host": "imap.example.org", "port": 993, "security": "tls"}}))
+        .unwrap()["id"]
+        .as_u64()
+        .unwrap();
+    let inbox = app.session.mailbox.folder_of_kind(account, FolderKind::Inbox).unwrap();
+    app.session.prefs.sync_minutes = 30;
+    app.passwords.insert(account, "a-made-up-secret".into());
+    let servers: Arc<Mutex<Servers>> = Default::default();
+    let asked = servers.clone();
+    app.services.sync = Some(Box::new(move |request| {
+        let (tx, rx) = mpsc::channel();
+        asked.lock().unwrap().runs.push((request, tx));
+        rx
+    }));
+    let listened = servers.clone();
+    app.services.idle = Some(Box::new(move |_request| {
+        let (tx, notes) = mpsc::channel();
+        listened.lock().unwrap().idle.push(tx);
+        IdleWatch { stop: Arc::new(AtomicBool::new(false)), notes }
+    }));
+    (app, shown, servers, account, inbox)
+}
+
+/// A frame of the window's logic, with no input but whether the window has the keyboard.
+fn frame(app: &mut MailApp, ctx: &egui::Context, focused: bool) {
+    let raw = egui::RawInput { focused, ..Default::default() };
+    let _ = ctx.run_logic(&raw, |ctx| app.logic(ctx));
+}
+
+fn frames(app: &mut MailApp, ctx: &egui::Context, focused: bool) {
+    for _ in 0..4 {
+        frame(app, ctx, focused);
+    }
+}
+
+/// The run the window last asked for brings `messages` to the Inbox.
+fn answer(servers: &Arc<Mutex<Servers>>, account: Id, inbox: Id, messages: &[(u32, &str, &str)]) {
+    let new: Vec<Message> = messages
+        .iter()
+        .map(|(uid, from, subject)| Message {
+            uid: *uid,
+            from: Address::new(*from, "sender@sender.example"),
+            subject: (*subject).into(),
+            ..Default::default()
+        })
+        .collect();
+    let uid_seen = messages.iter().map(|m| m.0).max().unwrap_or(0);
+    let delta =
+        FolderDelta { id: Some(inbox), remote: "INBOX".into(), kind: FolderKind::Inbox, uid_validity: 7, uid_seen, new, ..Default::default() };
+    let servers = servers.lock().unwrap();
+    let (_, tx) = servers.runs.last().expect("a Send/Receive was asked for");
+    tx.send(SyncResult { account, folders: vec![delta], ..Default::default() }).unwrap();
+}
+
+#[test]
+fn new_mail_while_hidden_since_sign_in_is_fetched_and_alerted_without_a_click() {
+    let (mut app, shown, servers, account, inbox) = window();
+    let ctx = egui::Context::default();
+    // Started: the first Send/Receive goes by itself, and its first download is not news.
+    frames(&mut app, &ctx, false);
+    assert_eq!(servers.lock().unwrap().runs.len(), 1, "the start's own Send/Receive");
+    answer(&servers, account, inbox, &[(1, "Old Friend", "From before")]);
+    frames(&mut app, &ctx, false);
+    assert!(shown.0.lock().unwrap().is_empty(), "no alert for a first download");
+
+    // The server says mail has come: the account's run starts by itself, and what it brings is
+    // alerted, once, with the sender and subject alone.
+    assert_eq!(servers.lock().unwrap().idle.len(), 1, "the Inbox is listened to");
+    servers.lock().unwrap().idle[0].send(IdleNote::Arrived).unwrap();
+    frames(&mut app, &ctx, false);
+    assert_eq!(servers.lock().unwrap().runs.len(), 2, "IDLE started a Send/Receive");
+    answer(&servers, account, inbox, &[(2, "Rowan Pike", "Lunch on Friday?")]);
+    frames(&mut app, &ctx, false);
+    let alerts = shown.0.lock().unwrap().clone();
+    assert_eq!(alerts.iter().map(|a| (a.title.as_str(), a.body.as_str())).collect::<Vec<_>>(), [("Rowan Pike", "Lunch on Friday?")]);
+
+    // With the window in front, mail that comes is seen there: no alert.
+    servers.lock().unwrap().idle[0].send(IdleNote::Arrived).unwrap();
+    frames(&mut app, &ctx, true);
+    answer(&servers, account, inbox, &[(3, "Rowan Pike", "Seen in the window")]);
+    frames(&mut app, &ctx, true);
+    let runs = servers.lock().unwrap().runs.len();
+    let alerts = shown.0.lock().unwrap().clone();
+    assert_eq!(alerts.len(), 1, "{runs} runs: {alerts:?}");
+}
+
+/// The window had the keyboard when it was last drawn, then went to the tray: the passes of logic
+/// alone that follow say it hasn't any more, and new mail is alerted (the focus a full pass saw
+/// last is not taken for the window's).
+#[test]
+fn a_window_hidden_after_it_had_the_keyboard_is_not_taken_for_focused() {
+    let (mut app, shown, servers, account, inbox) = window();
+    let ctx = egui::Context::default();
+    frames(&mut app, &ctx, true);
+    answer(&servers, account, inbox, &[(1, "Old Friend", "From before")]);
+    frames(&mut app, &ctx, true);
+    // A full pass with the keyboard, as the last one drawn before the window was hidden.
+    ctx.begin_pass(egui::RawInput { focused: true, ..Default::default() });
+    app.logic(&ctx);
+    ctx.end_pass().textures_delta.clear();
+    servers.lock().unwrap().idle[0].send(IdleNote::Arrived).unwrap();
+    frames(&mut app, &ctx, false);
+    answer(&servers, account, inbox, &[(2, "Rowan Pike", "While hidden")]);
+    frames(&mut app, &ctx, false);
+    let alerts = shown.0.lock().unwrap().clone();
+    assert_eq!(alerts.iter().map(|a| a.body.as_str()).collect::<Vec<_>>(), ["While hidden"]);
+}
