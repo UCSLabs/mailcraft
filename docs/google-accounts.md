@@ -1,6 +1,6 @@
 # Gmail and Google Workspace on the desktop
 
-> **Status:** desktop implementation; official MailCraft registration and public Google verification remain release requirements · **Written:** 2026-11-03 · **Last updated:** 2026-12-07 · **Change:** minor
+> **Status:** desktop implementation; official MailCraft registration and public Google verification remain release requirements · **Written:** 2026-11-03 · **Last updated:** 2026-12-10 · **Change:** patch
 
 MailCraft offers **Sign in with Google** first for new Google accounts when its Desktop OAuth
 registration is configured. **Use an app password instead** is a separate alternative. An
@@ -381,6 +381,7 @@ sign-in is not public-app approval. See [release readiness](releasing.md#google-
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-10 | patch | #2633: removing a Google account revokes its access token too; removing a Microsoft account offers Microsoft's page to end MailCraft's access there |
 | 2026-12-07 | patch | #2427: removing a Google account signs MailCraft out of that Google account on every computer; a sign-in switching or reconnecting a removed account is revoked too |
 | 2026-12-01 | minor | #2196: removing an account revokes its Google sign-in at Google; what happens offline or when Google refuses |
 | 2026-11-17 | minor | #911: moving mail between Gmail's categories is switched on |

@@ -20,6 +20,8 @@ mod address_book_tests;
 mod folder_tests;
 #[cfg(test)]
 mod share_tests;
+#[cfg(test)]
+mod sort_tests;
 
 pub fn specs() -> Vec<CommandSpec> {
     vec![
@@ -40,7 +42,7 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("people.categorize", "Categorize", "Home › Tags", categorize)
             .params(r#"{"category": string, "value"?: bool, "id"?: number}"#)
             .selection(needs_changeable_contact),
-        CommandSpec::new("people.arrange", "Arrange Contacts By", "View › Arrangement", arrange).pure().params(r#"{"by": "name"|"categories"}"#),
+        CommandSpec::new("people.arrange", "Arrange Contacts By", "View › Arrangement", arrange).pure().params(r#"{"by": "name"|"firstName"|"categories"}"#),
         CommandSpec::new("people.email", "Email", "Home › Communicate", email)
             .pure()
             .params(r#"{"id"?: number, "discard"?: true} (default: the selected contact; a message being written stays open beside it, #286; `discard` changes nothing)"#)
@@ -54,7 +56,7 @@ pub fn specs() -> Vec<CommandSpec> {
             .selection(needs_contact),
         CommandSpec::new("people.addressBook", "Address Book", "Home › Find", address_book)
             .reads()
-            .params(r#"{"account"?: number} (an Exchange server account; default: the first) — People shows that account's organisation's address list in place of the contacts, searched for what is typed in its search box: the window looks it up on the account's server, and who is found is shown there and kept nowhere (a script or an agent is shown nothing of it and has nothing looked up). view.peopleAccount goes back to the contacts"#)
+            .params(r#"{"account"?: number} (an Exchange server account; default: the first down the folder pane) — People shows that account's organisation's address list in place of the contacts, searched for what is typed in its search box: the window looks it up on the account's server, and who is found is shown there and kept nowhere (a script or an agent is shown nothing of it and has nothing looked up). view.peopleAccount goes back to the contacts"#)
             .when(needs_address_list),
         CommandSpec::new("people.fromMessage", "Add to Contacts", "Home › Actions", from_message)
             .params(r#"{"id"?: number} (a message; default: the selected one) — a new contact is kept on this computer; the list moves to show the contact"#)
@@ -63,7 +65,7 @@ pub fn specs() -> Vec<CommandSpec> {
 }
 
 const ONE: &str = r#"{"id"?: number} (default: the selected contact). An `id` that names nothing (null, text, 0, a fraction) is refused"#;
-const CONTACT: &str = r#"{"first"?: string, "last"?: string, "displayName"?: string, "company"?: string, "title"?: string, "department"?: string, "nickname"?: string, "email"?: string (primary) | "emails"?: [{"label", "value"}], "phone"?: string | "phones"?: [{"label", "value"}], "address"?: {"label", "street", "city", "region", "postalCode", "country"}, "website"?: string, "birthday"?: "YYYY-MM-DD" | null, "notes"?: string, "categories"?: [string], "favorite"?: bool, "keys"?: [{"keep": number (the card's key at that place, as people.get lists them)} | {"data": base64 (a Public key from a file: an X.509 certificate for mail or an OpenPGP Public key; a private key is refused)}] (the card's keys afterwards, in order; what isn't kept goes), "keepAddressList"?: bool (people.new only: true keeps an address list People shows in view, as Add to Contacts on its card does; by default People shows the contacts), "folder"?: number (people.new only: the contacts folder it goes in, 0 for On this computer; default: the folder the list shows alone (view.peopleFolder); else with one account that keeps contacts, its main folder; with more, the account the list shows, else the folder last used)} — in a folder an account's server keeps, it goes to the server too (people.get says "notSent" until it has, and "localOnly": {"emails", "phones", "addresses", "websites": [index]} for the entries its server has no place for, which stay on this computer; nothing is ever refused for that); the list moves to show it"#;
+const CONTACT: &str = r#"{"first"?: string, "last"?: string, "displayName"?: string, "company"?: string, "title"?: string, "department"?: string, "nickname"?: string, "email"?: string (primary) | "emails"?: [{"label", "value"}], "phone"?: string | "phones"?: [{"label", "value"}], "address"?: {"label", "street", "city", "region", "postalCode", "country"}, "website"?: string, "birthday"?: "YYYY-MM-DD" | null, "notes"?: string, "categories"?: [string], "favorite"?: bool, "keys"?: [{"keep": number (the card's key at that place, as people.get lists them)} | {"data": base64 (a Public key from a file: an X.509 certificate for mail or an OpenPGP Public key; a private key is refused)}] (the card's keys afterwards, in order; what isn't kept goes), "keepAddressList"?: bool (people.new only: true keeps an address list People shows in view, as Add to Contacts on its card does; by default People shows the contacts), "folder"?: number (people.new only: the contacts folder it goes in, 0 for On this computer; default: the folder the list shows alone (view.peopleFolder); else with one account that keeps contacts, its main folder; with more, the account the list shows, else the folder last used, else that of the first of them down the folder pane that has one to write to)} — in a folder an account's server keeps, it goes to the server too (people.get says "notSent" until it has, and "localOnly": {"emails", "phones", "addresses", "websites": [index]} for the entries its server has no place for, which stay on this computer; nothing is ever refused for that); the list moves to show it"#;
 
 fn needs_contact(s: &Session) -> Option<&'static str> {
     if s.sel.contact.is_none() { Some("select a contact first") } else { None }
@@ -77,19 +79,21 @@ fn needs_changeable_contact(s: &Session) -> Option<&'static str> {
 }
 
 /// Whether the account's contacts are read from its server: a Microsoft account's, and a JMAP
-/// account's once its server has listed an address book (one that keeps none has nowhere to put
-/// a contact).
+/// account's or one's on a contacts server (CardDAV) once that server has listed an address book
+/// (one that keeps none has nowhere to put a contact).
 pub fn keeps_contacts(mailbox: &Mailbox, account: Id) -> bool {
     mailbox.account(account).is_some_and(|a| kept(mailbox, a))
 }
 
 fn kept(mailbox: &Mailbox, a: &mailcraft_model::Account) -> bool {
-    a.keeps_contacts() || (a.kind == mailcraft_model::AccountKind::Jmap && mailbox.contact_folders.iter().any(|f| f.account == a.id))
+    a.keeps_contacts()
+        || ((a.kind == mailcraft_model::AccountKind::Jmap || a.contacts_in_dav()) && mailbox.contact_folders.iter().any(|f| f.account == a.id))
 }
 
-/// The Exchange server accounts whose organisation's address list can be searched (#1262).
+/// The Exchange server accounts whose organisation's address list can be searched (#1262), down
+/// the folder pane: an online archive too, after its account, as the pane shows it.
 pub fn address_lists(mailbox: &Mailbox) -> Vec<Id> {
-    mailbox.accounts.iter().map(|a| a.id).filter(|id| super::ews_mail::has_address_list(mailbox, *id)).collect()
+    mailbox.pane_order().into_iter().map(|a| a.id).filter(|id| super::ews_mail::has_address_list(mailbox, *id)).collect()
 }
 
 /// The account whose address list People shows in place of the contacts, while it has one.
@@ -116,9 +120,17 @@ fn address_book(s: &mut Session, v: &Value) -> CmdResult {
     Ok(json!({"account": account}))
 }
 
-/// The accounts whose contacts are read from their servers.
+/// The accounts whose contacts are read from their servers, down the folder pane.
 pub fn contact_accounts(mailbox: &Mailbox) -> Vec<Id> {
-    mailbox.accounts.iter().filter(|a| kept(mailbox, a)).map(|a| a.id).collect()
+    mailbox.account_rows().into_iter().filter(|a| kept(mailbox, a)).map(|a| a.id).collect()
+}
+
+/// Whether any account's contacts are read from its server ([`contact_accounts`] isn't empty, as
+/// it leaves out an online archive), asked without putting the accounts in the folder pane's
+/// order, and in one pass over them: while On this computer is chosen, [`shows`] asks it of every
+/// contact the list counts.
+fn has_contact_accounts(mailbox: &Mailbox) -> bool {
+    mailbox.accounts.iter().any(|a| !a.is_archive() && kept(mailbox, a))
 }
 
 /// Whose contacts the list shows: what the owner chose, while it means something. With no account
@@ -127,7 +139,7 @@ pub fn contact_accounts(mailbox: &Mailbox) -> Vec<Id> {
 pub fn shown_account(s: &Session) -> AccountChoice {
     match s.view.people_account {
         AccountChoice::Account(account) if keeps_contacts(&s.mailbox, account) => s.view.people_account,
-        AccountChoice::Here if !contact_accounts(&s.mailbox).is_empty() => AccountChoice::Here,
+        AccountChoice::Here if has_contact_accounts(&s.mailbox) => AccountChoice::Here,
         _ => AccountChoice::All,
     }
 }
@@ -169,7 +181,7 @@ fn reveal_beside_list(s: &mut Session, id: Id) {
 /// "On this computer" means something only beside an account that keeps contacts: once the last
 /// of them goes, the list is back on All accounts, so one added later doesn't open People on it.
 pub(crate) fn forget_here(s: &mut Session) {
-    if s.view.people_account == AccountChoice::Here && contact_accounts(&s.mailbox).is_empty() {
+    if s.view.people_account == AccountChoice::Here && !has_contact_accounts(&s.mailbox) {
         s.view.people_account = AccountChoice::All;
     }
 }
@@ -349,22 +361,25 @@ pub fn sorted(s: &Session, query: &str) -> Vec<Id> {
     ids
 }
 
-/// Contacts of `account` in the People list's order: by name, favourites first; arranged by
-/// categories, by name alone (the list then puts each under each of its categories, and favourites
+/// Contacts of `account` in the People list's order: by name (or by first name, #1702),
+/// favourites first; arranged by categories, by name alone (the list then puts each under each of its categories, and favourites
 /// have no heading of their own there). Each contact once.
 pub fn sorted_of(s: &Session, query: &str, account: AccountChoice) -> Vec<Id> {
     let mut v: Vec<&Contact> =
         s.mailbox.contacts.values().map(|c| c.as_ref()).filter(|c| account.shows(&c.origin)).filter(|c| c.matches(query)).collect();
     let by_name = |a: &Contact, b: &Contact| a.file_as().to_lowercase().cmp(&b.file_as().to_lowercase()).then(a.id.cmp(&b.id));
+    // By first name: by the name as the row shows it ("Aisha Rahman", or a display name), #1702.
+    let by_first = |a: &Contact, b: &Contact| a.name().to_lowercase().cmp(&b.name().to_lowercase()).then(a.id.cmp(&b.id));
     match s.view.people_sort {
         PeopleSort::Name => v.sort_by(|a, b| b.favorite.cmp(&a.favorite).then_with(|| by_name(a, b))),
+        PeopleSort::FirstName => v.sort_by(|a, b| b.favorite.cmp(&a.favorite).then_with(|| by_first(a, b))),
         PeopleSort::Categories => v.sort_by(|a, b| by_name(a, b)),
     }
     v.into_iter().map(|c| c.id).collect()
 }
 
 fn arrange(s: &mut Session, v: &Value) -> CmdResult {
-    s.view.people_sort = parse_enum::<PeopleSort>(p::req_str(v, "by")?).ok_or_else(|| bad("`by` is name or categories"))?;
+    s.view.people_sort = parse_enum::<PeopleSort>(p::req_str(v, "by")?).ok_or_else(|| bad("`by` is name, firstName or categories"))?;
     Ok(json!({"by": s.view.people_sort}))
 }
 

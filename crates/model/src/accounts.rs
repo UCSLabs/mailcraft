@@ -7,9 +7,10 @@
 //!   is the default one, and [`Mailbox::account_row`] is the one with an id. They give
 //!   [`AccountRow`]s: an account with what the list says of it.
 //! - What an account can do is a `can_…` check of its row, one for each thing, whatever server
-//!   does it: a calendar is kept in step through Microsoft, an Exchange server or a calendar
-//!   server (CalDAV). Whether one item can be changed is the item's to say: a calendar server's
-//!   calendars are only read in this version, as is a calendar its owner only lets others read.
+//!   does it: a calendar is kept in step through Microsoft, an Exchange server, a calendar server
+//!   (CalDAV) or a JMAP server. Whether one item can be changed is the item's to say: a calendar
+//!   server's and a JMAP server's calendars are only read in this version, as is a calendar its
+//!   owner only lets others read.
 //!   Where only Microsoft's server does a thing in this version, its check says yes only of an
 //!   account read through Microsoft (with its own sign-in, or for a shared mailbox the sign-in of
 //!   the account it is opened through): that is the check's to know, not its caller's. The facts
@@ -26,10 +27,11 @@
 //!   [`Mailbox::rows_removed_with`].
 //!
 //! New code that needs one of these yes-or-nos asks here, and doesn't look at [`Account::kind`]
-//! or [`Account::oauth`] to find out. Code that speaks to a server reads [`Account::kind`] and
-//! that server's settings, which it needs anyway. Whether the owner has given a sign-in the
-//! permission a thing needs, or whether something has been read from the server yet, is the
-//! caller's to check:
+//! or [`Account::oauth`] to find out. Some checks list, under "To move here (#775)", older code
+//! that works the same thing out its own way: the places to compare when that code moves to the
+//! check. Code that speaks to a server reads [`Account::kind`] and that server's settings, which
+//! it needs anyway. Whether the owner has given a sign-in the permission a thing needs, or
+//! whether something has been read from the server yet, is the caller's to check:
 //!
 //! ```
 //! # let mailbox = mailcraft_model::Mailbox::default();
@@ -51,7 +53,7 @@ use crate::{Account, AccountKind, Id, Mailbox, OAuthProvider, SenderAddress, mai
 
 /// One account of the list: the account itself (its fields read as the account's: `row.id`,
 /// `row.email`), and what the list of accounts says of it. It is worked out when the row is made
-/// and holds nothing else of the mailbox but the account whose sign-in reads it
+/// and borrows nothing else of the mailbox but the account whose sign-in reads it
 /// ([`AccountRow::sign_in_account`]). The mailbox can't change while a row is borrowed from it.
 #[derive(Clone, Copy, Debug)]
 pub struct AccountRow<'a> {
@@ -63,8 +65,16 @@ pub struct AccountRow<'a> {
     reader: Option<&'a Account>,
     /// Whether it is a shared mailbox with one of its calendars ticked.
     has_ticked_calendar: bool,
-    /// Whether it is a JMAP account whose server has listed an address book of it.
+    /// Whether its JMAP or contacts server (CardDAV) has listed an address book of it.
     has_address_book: bool,
+    /// Whether it is a JMAP account of its own whose JMAP server has listed a calendar of it. Not
+    /// one at an address ([`crate::remote::at_address`]): that is a calendar server's, whatever
+    /// its settings have of it.
+    has_jmap_calendar: bool,
+    /// The account whose rules are its rules ([`Mailbox::rules_owner`]).
+    rules_owner: Id,
+    /// Whether the owner can make it the default account ([`Mailbox::default_refusal`]).
+    can_be_default: bool,
 }
 
 /// Whether `account` signs in with Microsoft itself: an IMAP or a Microsoft account whose sign-in
@@ -81,11 +91,11 @@ fn signs_in_with_microsoft(account: &Account) -> bool {
         && account.oauth.as_ref().is_some_and(|o| o.provider == OAuthProvider::Microsoft)
 }
 
-/// Whether the calendar of `account` is read from its Exchange server (Exchange Web Services,
-/// #962): an Exchange server account of its own whose server settings can be used
-/// ([`crate::EwsServer::problem`]). Not a shared mailbox nor an online archive, which have no
-/// server of their own to read it from.
-fn has_calendar_on_exchange_server(account: &Account) -> bool {
+/// Whether `account` is an Exchange server account of its own whose server settings can be used
+/// ([`crate::EwsServer::problem`]): its calendar and contacts are kept in step through that
+/// server (Exchange Web Services, #962), and its automatic replies set there (#2110). Not a shared
+/// mailbox nor an online archive, which have no server of their own.
+fn has_own_exchange_server(account: &Account) -> bool {
     account.kind == AccountKind::Exchange
         && !account.is_shared()
         && !account.is_archive()
@@ -155,8 +165,14 @@ impl<'a> AccountRow<'a> {
         // (Each is worked out only for an account whose check asks, so that the row of any other
         // account doesn't go through every calendar and address book.)
         let has_ticked_calendar = account.is_shared() && mailbox.calendars.iter().any(|c| c.origin.account == account.id && c.visible);
-        let has_address_book = account.kind == AccountKind::Jmap && mailbox.contact_folders.iter().any(|f| f.account == account.id);
-        AccountRow { account, is_default, reader, has_ticked_calendar, has_address_book }
+        let has_address_book =
+            (account.kind == AccountKind::Jmap || account.contacts_in_dav()) && mailbox.contact_folders.iter().any(|f| f.account == account.id);
+        let has_jmap_calendar = account.kind == AccountKind::Jmap
+            && !account.is_shared()
+            && mailbox.calendars.iter().any(|c| c.origin.account == account.id && !crate::remote::at_address(&c.origin.id));
+        let rules_owner = mailbox.rules_owner(account.id);
+        let can_be_default = mailbox.default_refusal(account).is_none();
+        AccountRow { account, is_default, reader, has_ticked_calendar, has_address_book, has_jmap_calendar, rules_owner, can_be_default }
     }
 
     /// Whether it signs in with Microsoft itself ([`signs_in_with_microsoft`]).
@@ -198,10 +214,22 @@ impl<'a> AccountRow<'a> {
         self.account.kind.sends_mail() && !self.account.is_archive() && reached && has_outgoing
     }
 
-    /// Whether the mail it keeps in full can be limited to its mail to keep offline, with older
-    /// mail as headers and a preview ([`AccountKind::has_offline_window`]).
+    /// Whether its mail to keep offline can be set here: how far back its mail is kept in full,
+    /// with older mail as headers and a preview ([`AccountKind::keeps_offline_window`], an IMAP
+    /// account's too since #653). Not for a shared mailbox, which has no window of its own to set
+    /// ([`Mailbox::keep_offline_of`]), nor for an online archive, which has no settings to change
+    /// here ([`AccountRow::can_change_settings`]).
+    /// To move here (#775): File › Info (`crates/ui-egui/src/backstage.rs`, `info`), which asks
+    /// `has_offline_window() && !is_shared()` and, apart, whether it is an IMAP account;
+    /// `AccountSetup::edit` (`crates/ui-egui/src/account_setup.rs`) and `account_of` in
+    /// `crates/engine/src/cmd/offline.rs`, which ask `keeps_offline_window() && !is_shared()` and
+    /// take an online archive; `offline_freed` in `crates/mobile/src/settings.rs`, which asks
+    /// `has_offline_window() && !is_shared()` and takes an online archive; `keepOffline` in `edit`
+    /// (`crates/engine/src/cmd/account.rs`) and `set_keep_offline` in the phone's settings, which
+    /// ask only whether it is a shared mailbox; and `own_account` and the phone's defaults in
+    /// `crates/mobile/src/limits.rs`, which ask for a Microsoft account only.
     pub fn can_limit_offline_mail(&self) -> bool {
-        self.account.kind.has_offline_window()
+        self.account.kind.keeps_offline_window() && !self.account.is_shared() && !self.account.is_archive()
     }
 
     /// What a menu or a list calls it: its account name (Account Settings › Account name), or its
@@ -248,15 +276,17 @@ impl<'a> AccountRow<'a> {
     /// Whether its calendar can be kept in step with a server: through Microsoft when it signs in
     /// with Microsoft, or when it is a shared mailbox with a calendar that was ticked (#70), read
     /// with the sign-in of the account it is opened through; through its Exchange server (#962);
-    /// or through a calendar server set for it (CalDAV, #209), whose calendars this version only
-    /// reads. Whether a calendar can be changed is its own to say ([`crate::Calendar::can_edit`]);
-    /// whether the sign-in has given the permission for it, and whether the host runs that
-    /// server's synchronisation, is the caller's to check.
+    /// through a calendar server set for it (CalDAV, #209); or through its JMAP server once that
+    /// has listed a calendar of it (#1072). This version only reads a calendar server's and a JMAP
+    /// server's calendars. Whether a calendar can be changed is its own to say
+    /// ([`crate::Calendar::can_edit`]); whether the sign-in has given the permission for it, and
+    /// whether the host runs that server's synchronisation, is the caller's to check.
     pub fn can_sync_calendar(&self) -> bool {
         self.signs_in()
             || (self.account.is_shared() && self.has_ticked_calendar && self.reader.is_some())
-            || has_calendar_on_exchange_server(self.account)
+            || has_own_exchange_server(self.account)
             || has_calendar_server(self.account)
+            || self.has_jmap_calendar
     }
 
     /// Whether its to-dos can be kept in step with its server ([`Account::keeps_tasks`], of an
@@ -268,11 +298,10 @@ impl<'a> AccountRow<'a> {
     /// Whether its contacts can be kept in step with a server ([`Account::keeps_contacts`]):
     /// through Microsoft, of an account that signs in with Microsoft; through its Exchange server, one
     /// that can be used (#962);
-    /// or its JMAP server once that has listed an address book of it (one that keeps none has
-    /// nowhere to put a contact). A contacts server (CardDAV) set for it isn't read in this version.
+    /// or its JMAP server or contacts server (CardDAV) once that has listed an address book of it
+    /// (one that keeps none has nowhere to put a contact).
     pub fn can_sync_contacts(&self) -> bool {
-        (self.account.keeps_contacts() && (self.signs_in() || has_calendar_on_exchange_server(self.account)))
-            || (self.account.kind == AccountKind::Jmap && self.has_address_book)
+        (self.account.keeps_contacts() && (self.signs_in() || has_own_exchange_server(self.account))) || self.has_address_book
     }
 
     /// Whether the Favorites of its owner's Outlook can be read from its server. Whether they are
@@ -286,9 +315,13 @@ impl<'a> AccountRow<'a> {
         self.signs_in()
     }
 
-    /// Whether its automatic replies can be read and set on its server.
+    /// Whether its automatic replies can be read and set on its server: it signs in with
+    /// Microsoft, or it is an Exchange server account of its own whose server can be used (#2110).
+    /// To move here (#775): `can_reply` in `crates/engine/src/cmd/auto_replies.rs`, which, of an
+    /// account that is neither a shared mailbox nor an Exchange server account, asks only that it
+    /// has a Microsoft sign-in and isn't a JMAP account.
     pub fn can_set_auto_replies(&self) -> bool {
-        self.signs_in()
+        self.signs_in() || has_own_exchange_server(self.account)
     }
 
     /// Whether its server can be asked when a meeting's attendees are free or busy: it signs in
@@ -335,6 +368,180 @@ impl<'a> AccountRow<'a> {
     /// account that signs in with Microsoft): it signs in with Microsoft and is kept in step by IMAP.
     pub fn can_switch_to_graph(&self) -> bool {
         self.signs_in() && self.account.on_imap_with_microsoft()
+    }
+
+    /// Whether it has rules of its own, shown and changed here: not a shared mailbox (whose mail
+    /// the rules leave alone), nor an online archive (whose rules are its owner's,
+    /// [`Mailbox::rules_owner`]), nor an account a newer MailCraft added
+    /// ([`AccountKind::Unknown`]), whose rules this version can't tell.
+    /// To move here (#775): `has_rules` of the Rules dialog in `crates/ui-egui/src/forms.rs`, asked
+    /// through `rule_accounts` and `first_with_rules`, also when Create Rule… and Always Move
+    /// Messages From This Sender fill the dialog (`offer_from_message`, `fill_from_message`).
+    /// Asked of the account a new rule is for: those menu items in `rules_menu`
+    /// (`crates/ui-egui/src/ribbon.rs`), which grey them for a shared mailbox's message, and
+    /// `rule_account` and `rule_from_message` in `crates/engine/src/cmd/rules.rs`. The menu items
+    /// and the engine's commands treat a shared mailbox in their own ways, and refuse no account a
+    /// newer MailCraft added. `has_rules` takes an online archive, which `rule_accounts` leaves out
+    /// through [`Mailbox::accounts_in_order`] and `first_with_rules` doesn't.
+    pub fn can_have_rules(&self) -> bool {
+        !self.account.is_shared() && !self.account.is_archive() && self.account.kind != AccountKind::Unknown
+    }
+
+    /// Whether its signatures can be chosen here: not for an account a newer MailCraft added
+    /// ([`AccountKind::Unknown`]), which keeps them as its file has them.
+    /// To move here (#775): the `kind != AccountKind::Unknown` tests in
+    /// `crates/engine/src/cmd/signature.rs` and in `crates/ui-egui/src/signatures.rs` (`defaults`).
+    pub fn can_have_signatures(&self) -> bool {
+        self.account.kind != AccountKind::Unknown
+    }
+
+    /// Whether its settings can be changed here: not for an online archive, which has none to
+    /// change here (File › Info doesn't list one, and `account.edit` finds its address taken by
+    /// its account), nor for an account a newer MailCraft added ([`AccountKind::Unknown`]), whose
+    /// settings are written back as its file has them.
+    /// To move here (#775): `edit` in `crates/engine/src/cmd/account.rs`, and in the window
+    /// `AccountSetup::edit` (`crates/ui-egui/src/account_setup.rs`, where `newer` also says why)
+    /// and the conversation question in `dialogs.rs`. Its `settable` also asks for an address,
+    /// and today offers "Don't ask again" for an online archive's conversation, which
+    /// `account.edit` then refuses.
+    pub fn can_change_settings(&self) -> bool {
+        !self.account.is_archive() && self.account.kind != AccountKind::Unknown
+    }
+
+    /// Whether a calendar and contacts server (CalDAV, CardDAV) can be set for it
+    /// ([`Account::may_have_dav`]): an IMAP, JMAP or Exchange server account of its own, not a
+    /// shared mailbox nor an online archive. What a file sets for any other account is never used.
+    /// Its contacts server is read only for an IMAP account whose contacts no other server keeps
+    /// ([`Account::may_have_contacts_in_dav`]). Whether the host has switched the feature on
+    /// (`Session::dav_enabled`) is the caller's to check.
+    /// To move here (#775): `may_have` in `crates/engine/src/cmd/dav_account.rs` and its callers in
+    /// `crates/ui-egui/src/dav_settings.rs` and `dialogs.rs`; [`Account::may_have_dav`] in
+    /// `crates/engine/src/cmd/dav_sync.rs`, in `dav_changed` (`crates/engine/src/session.rs`, asked
+    /// of the mailbox as it was before a command), and in `crates/ui-egui/src/dav_password_ask.rs`
+    /// and `dav_secret_read.rs`. (In `crates/engine/src/cmd/account.rs`, `apply_fields`, which
+    /// `account.add` and `account.edit` go through, asks it of the account it is making or
+    /// changing, before and after the change, which no row reads; and `servers_text` of an account
+    /// that may have no row.)
+    pub fn can_have_dav_server(&self) -> bool {
+        self.account.may_have_dav()
+    }
+
+    /// Whether it can send from other addresses of its own ([`Account::takes_sender_addresses`]):
+    /// an IMAP account, which sends through SMTP, and not a shared mailbox.
+    /// To move here (#775): `crates/engine/src/cmd/senders.rs` (`list`, `set`) and
+    /// `crates/ui-egui/src/account_setup/senders.rs` (`Senders::of`).
+    pub fn can_have_sender_addresses(&self) -> bool {
+        self.account.takes_sender_addresses()
+    }
+
+    /// Whether a message it sends can be Digitally signed: its mail goes from here (IMAP and SMTP,
+    /// Microsoft Graph, Exchange Web Services). A JMAP account sends, but nothing signs what it
+    /// sends yet; one of this computer's sends nothing off this computer. Whether it has a key is
+    /// the caller's to check.
+    /// To move here (#775): `mailcraft_engine::cmd::signing::can_sign`, and its callers in the
+    /// engine and in `crates/ui-egui/src/account_setup.rs` and `digital_signatures.rs`.
+    pub fn can_sign(&self) -> bool {
+        matches!(self.account.kind, AccountKind::Imap | AccountKind::Microsoft | AccountKind::Exchange)
+    }
+
+    /// Whether a message it sends can be Encrypted: as [`AccountRow::can_sign`].
+    /// To move here (#775): `mailcraft_engine::cmd::encrypting::can_encrypt` and its callers.
+    pub fn can_encrypt(&self) -> bool {
+        self.can_sign()
+    }
+
+    /// Whether its Inbox has Gmail's categories (#911): a Gmail account of its own, whose mail is
+    /// on Gmail's servers ([`Account::is_gmail`]), not a shared mailbox. Whether the folder pane
+    /// shows them is the owner's choice too ([`Account::shows_gmail_categories`]).
+    /// To move here (#775): `!is_shared() && is_gmail()` in `crates/engine/src/gmail.rs`
+    /// (`moves_offered`, `why_not_movable`), and with the owner's choice in `has_categories` and
+    /// `offered` there; `is_gmail()` in `crates/engine/src/arrivals.rs`, in `account.list`
+    /// (`crates/engine/src/cmd/account.rs`) and in `AccountSetup::edit`
+    /// (`crates/ui-egui/src/account_setup.rs`).
+    pub fn has_gmail_categories(&self) -> bool {
+        !self.account.is_shared() && self.account.is_gmail()
+    }
+
+    /// Whether mail of its Inbox can be moved between Gmail's categories (#911): it has them
+    /// ([`AccountRow::has_gmail_categories`]) and signs in with Google, whose token Gmail's API
+    /// takes ([`Account::moves_gmail_categories`]). Whether such moves are switched on is the
+    /// caller's to check.
+    /// To move here (#775): `crates/engine/src/gmail.rs` (`moves_offered`, `why_not_movable`) and
+    /// `gmail_moves_go` in `crates/engine/src/cmd/account.rs`.
+    pub fn can_move_gmail_categories(&self) -> bool {
+        !self.account.is_shared() && self.account.moves_gmail_categories()
+    }
+
+    /// Whether the rules act on its mail at all, whichever way they are run
+    /// ([`Mailbox::rules_reach`]): not on a shared mailbox's, which the rules leave alone (#566).
+    /// An online archive's mail is acted on by its account's rules ([`AccountRow::rules_owner`]).
+    /// To move here (#775): the callers of [`Mailbox::rules_reach`] outside the model, in
+    /// `crates/engine/src/agent.rs` and `cmd/rules.rs` (`run`), and `crates/ui-egui/src/lib.rs`
+    /// (Run Rules Now) and `nav.rs` (the folder's menu).
+    pub fn can_run_rules(&self) -> bool {
+        !self.account.is_shared()
+    }
+
+    /// The account whose rules are its rules ([`Mailbox::rules_owner`], #2276): itself, or for an
+    /// online archive the account it is the archive of, while that one is here and can have one.
+    /// To move here (#775): the callers of [`Mailbox::rules_owner`] outside the model, in
+    /// `crates/engine/src/agent.rs`, `agent/bind.rs` and `cmd/rules.rs`, and
+    /// `crates/ui-egui/src/forms.rs` and `ribbon.rs`; and `own_account` in
+    /// `crates/engine/src/cmd/rules.rs`, which takes a shared mailbox to the account it is opened
+    /// through too.
+    pub fn rules_owner(&self) -> Id {
+        self.rules_owner
+    }
+
+    /// Whether the owner can make it the default account, which new mail is written from: one of
+    /// the owner's own accounts, not a shared mailbox nor an online archive, that sends mail
+    /// ([`Mailbox::default_refusal`] says why not). Until the owner makes one the default, the
+    /// first added is, whatever it can do ([`AccountRow::is_default`]).
+    /// To move here (#775): `crates/ui-egui/src/backstage.rs` (`info`: the Set as default link).
+    pub fn can_be_default(&self) -> bool {
+        self.can_be_default
+    }
+
+    /// Whether its new mail is the owner's new mail, for new-mail alerts and the tray's unread
+    /// mark. An account of the owner's own whose mail a server keeps: not a shared mailbox, not
+    /// an online archive, which only holds mail moved there ([`Mailbox::counts_as_new_mail`]), not
+    /// one of this computer's, nor one a newer MailCraft added. Whether the owner has turned its
+    /// alerts off, or down to Gmail's Primary mail, is the caller's to check.
+    /// To move here (#775): `own` in `crates/engine/src/arrivals.rs` and `has_unread` in
+    /// `apps/mailcraft/src/tray.rs`, which ask the same with [`Mailbox::counts_as_new_mail`]; and
+    /// the Desktop mail alerts switch in `AccountSetup::edit`
+    /// (`crates/ui-egui/src/account_setup.rs`), which an online archive's settings show too.
+    pub fn can_alert_new_mail(&self) -> bool {
+        !self.account.is_shared() && !self.account.is_archive() && self.account.kind.has_server()
+    }
+
+    /// Whether it can have an online archive (#1818): an Exchange server account of its own, not a
+    /// shared mailbox nor an online archive itself, as [`Mailbox::add_archive`] asks.
+    /// To move here (#775): the conditions in [`Mailbox::add_archive`] and
+    /// [`Mailbox::archive_owner`]; `archive_holder` (Hide and Show Online Archive, asked of the
+    /// archive's account) and `take_archive` in `crates/engine/src/cmd/ews_mail.rs`; and the
+    /// account part of `archive_hidden` in `crates/ui-egui/src/nav.rs`.
+    pub fn can_have_online_archive(&self) -> bool {
+        self.account.kind == AccountKind::Exchange && !self.account.is_shared() && !self.account.is_archive()
+    }
+
+    /// Whether its organisation's address list can be searched (People's Address Book, #1262): an
+    /// Exchange server account whose server settings can be used ([`crate::EwsServer::problem`]),
+    /// and an online archive through its account's.
+    /// To move here (#775): `has_address_list` in `crates/engine/src/cmd/ews_mail.rs`, which
+    /// `crates/engine/src/cmd/people.rs` asks.
+    pub fn has_address_list(&self) -> bool {
+        let holder = if self.account.is_archive() { self.reader } else { Some(self.account) };
+        self.account.kind == AccountKind::Exchange && holder.and_then(|h| h.ews.as_ref()).is_some_and(|server| server.problem().is_none())
+    }
+
+    /// Whether a message in it can be answered with a reaction (#1544), a small message sent as its
+    /// mail is (one of this computer's files it in Sent Items): one of this computer's, an IMAP or
+    /// a JMAP account. Not a Microsoft or Exchange server account, whatever its server could do on
+    /// its own.
+    /// To move here (#775): `why_not` in `crates/engine/src/cmd/react.rs`.
+    pub fn can_send_reactions(&self) -> bool {
+        matches!(self.account.kind, AccountKind::Local | AccountKind::Imap | AccountKind::Jmap)
     }
 }
 

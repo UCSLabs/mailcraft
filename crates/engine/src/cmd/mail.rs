@@ -8,7 +8,7 @@ use std::sync::Arc;
 use mailcraft_model::{FlagStatus, FolderKind, Id, Queued, ThreadKey};
 use serde_json::{Value, json};
 
-use super::{bad, deliver, done, fail, message_json, needs_message, select_after_removal, targets, targets_whole};
+use super::{bad, deliver, done, fail, mac_or, message_json, needs_message, select_after_removal, targets, targets_whole};
 use crate::list::{Row, listed, position, position_of};
 use crate::{AfterRemoval, CmdResult, CommandSpec, Session, p};
 
@@ -51,7 +51,10 @@ pub fn specs() -> Vec<CommandSpec> {
             .key("Mod+Shift+Y")
             .params(MOVE)
             .selection(needs_message),
-        CommandSpec::new("mail.markRead", "Mark as Read", "Home › Tags", mark_read).key("Mod+Q").params(IDS).selection(needs_message),
+        CommandSpec::new("mail.markRead", "Mark as Read", "Home › Tags", mark_read)
+            .key(mac_or("Mod+T", "Mod+Q"))
+            .params(IDS)
+            .selection(needs_message),
         CommandSpec::new("mail.markUnread", "Mark as Unread", "Home › Tags", mark_unread).key("Mod+U").params(IDS).selection(needs_message),
         CommandSpec::new("mail.toggleRead", "Unread/ Read", "Home › Tags", toggle_read).params(IDS).selection(needs_message),
         CommandSpec::new("mail.markAllRead", "Mark All as Read", "Folder › Clean Up", mark_all_read)
@@ -1194,7 +1197,7 @@ fn save_attachment(s: &mut Session, v: &Value) -> CmdResult {
     // A message can name its attachment anything: the name is made safe as for opening it.
     let name = crate::opening::save_name(&a.name);
     // The file's bytes, from where the mailbox keeps them when they aren't in memory.
-    let bytes = s.content(id, crate::Part::Attachment(index))?;
+    let bytes = s.read_attachment(id, index)?;
     // (Marked as from the Internet where it is written, as everything from mail is.)
     deliver(v, &name, bytes.as_ref().clone())
 }
