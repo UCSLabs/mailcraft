@@ -819,24 +819,6 @@ fn cutting_a_picture_alone_answers_its_description_as_text_and_pasting_it_back_m
 }
 
 #[test]
-fn a_cut_whose_html_a_paste_would_refuse_is_refused_when_it_holds_a_picture() {
-    let mut s = session();
-    with_picture(&mut s, 1, "Sales chart");
-    // Ampersands are five bytes each in HTML: well within the text, past what a paste takes.
-    let many = "&".repeat(super::format::MAX_PASTE / 5 + 1);
-    run(&mut s, "compose.select", json!({"from": 0}));
-    run(&mut s, "compose.type", json!({"text": many}));
-    let end = compose(&s).body.text().len();
-    let before = compose(&s).body.text().clone();
-    let refused = s.run("edit.cut", &json!({"from": 0, "to": end}));
-    assert!(refused.is_err_and(|e| e.to_string().contains("smaller parts")));
-    assert_eq!(compose(&s).body.text(), &before);
-    // Without the picture, it is cut.
-    let picture = before.text().chars().position(|c| c == OBJECT).unwrap();
-    assert!(s.run("edit.cut", &json!({"from": 0, "to": picture})).is_ok());
-}
-
-#[test]
 fn a_picture_copied_from_another_message_with_the_same_id_is_not_replaced_by_this_ones() {
     let mut s = session();
     let first = with_picture(&mut s, 1, "Sales chart");

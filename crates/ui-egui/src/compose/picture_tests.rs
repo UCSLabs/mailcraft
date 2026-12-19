@@ -686,6 +686,10 @@ fn a_cut_the_clipboard_refuses_keeps_its_picture_and_says_so() {
     let mut h = writing_with(&board);
     type_in(&mut h, "ab");
     h.state_mut().execute("insert.picture", json!({"data": crate::files::base64_lite::encode(&png(40)), "alt": "Chart", "at": 0})).unwrap();
+    // Something to redo, which a refused cut leaves as it is.
+    h.state_mut().execute("compose.select", json!({"from": 3})).unwrap();
+    h.state_mut().execute("compose.type", json!({"text": "z"})).unwrap();
+    h.state_mut().execute("compose.undo", json!({})).unwrap();
     h.state_mut().services.clipboard = Some(Box::new(Refusing));
     h.state_mut().execute("compose.select", json!({"from": 0, "to": 2})).unwrap();
     h.run_steps(1);
@@ -694,7 +698,9 @@ fn a_cut_the_clipboard_refuses_keeps_its_picture_and_says_so() {
     assert_eq!(plain(&h), format!("{OBJECT}ab"), "the picture and the text cut with it stay");
     assert_eq!(pictures(&h), 1);
     let said = h.state().status_msg.clone();
-    assert!(said.as_ref().is_some_and(|(m, _)| m.contains("didn't take the picture")), "{said:?}");
+    assert!(said.as_ref().is_some_and(|(m, _)| m.contains("wasn't cut")), "{said:?}");
+    h.state_mut().execute("compose.redo", json!({})).unwrap();
+    assert_eq!(plain(&h), format!("{OBJECT}abz"));
     // Text alone is cut as before, through egui's clipboard.
     h.state_mut().execute("compose.select", json!({"from": 1, "to": 3})).unwrap();
     h.run_steps(1);
@@ -703,7 +709,39 @@ fn a_cut_the_clipboard_refuses_keeps_its_picture_and_says_so() {
     // (Told in the frame that took the cut.)
     assert!(h.output().platform_output.commands.iter().any(|c| matches!(c, egui::OutputCommand::CopyText(t) if t == "ab")));
     h.run_steps(1);
-    assert_eq!(plain(&h), OBJECT.to_string());
+    assert_eq!(plain(&h), format!("{OBJECT}z"));
+    // In File › Signatures, a saved signature's logo stays too, the signature unchanged, and the
+    // page says so where it says things; once the clipboard takes it, the logo is cut, and the
+    // note goes.
+    let mut h = signature_page();
+    h.state_mut().execute("compose.select", json!({"from": 0})).unwrap();
+    h.state_mut().execute("signature.picture.add", json!({"data": crate::files::base64_lite::encode(&png(40)), "alt": "Logo"})).unwrap();
+    h.state_mut().execute("signature.save", json!({})).unwrap();
+    assert!(!h.state().session.signature_edit.as_ref().unwrap().dirty);
+    h.state_mut().services.clipboard = Some(Box::new(Refusing));
+    let at = h.state().hit.rect("signatureBody", 0).unwrap().max - egui::vec2(4.0, 4.0);
+    h.event(Event::PointerMoved(at));
+    h.step();
+    for pressed in [true, false] {
+        h.event(Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: Modifiers::NONE });
+        h.step();
+    }
+    h.state_mut().execute("compose.select", json!({"from": 0, "to": 1})).unwrap();
+    h.run_steps(1);
+    let before = h.state().session.signature_edit.as_ref().unwrap().body.text().clone();
+    h.event(Event::Cut);
+    h.run_steps(2);
+    let e = h.state().session.signature_edit.as_ref().unwrap();
+    assert_eq!((e.body.text(), e.dirty), (&before, false));
+    let note = h.state().signature_note.as_ref().map(|n| n.text.clone());
+    assert!(note.as_ref().is_some_and(|n| n.contains("wasn't cut")), "{note:?}");
+    let board = PictureBoard::default();
+    h.state_mut().services.clipboard = Some(Box::new(board.clone()));
+    h.event(Event::Cut);
+    h.run_steps(2);
+    assert!(h.state().session.signature_edit.as_ref().unwrap().body.text().pictures().is_empty());
+    assert!(board.0.borrow().1.as_ref().is_some_and(|html| html.contains("<img")));
+    assert!(h.state().signature_note.is_none());
 }
 
 #[test]

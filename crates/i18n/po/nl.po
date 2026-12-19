@@ -13130,11 +13130,6 @@ msgid "Nothing was copied or cut: copy or cut an appointment first"
 msgstr "Er is niets gekopieerd of geknipt: kopieer of knip eerst een afspraak"
 
 #. interface
-#: crates/ui-egui/src/compose/editor.rs
-msgid "Nothing was cut: the clipboard didn't take the picture"
-msgstr ""
-
-#. interface
 #: crates/ui-egui/src/senders.rs
 #, fuzzy
 msgid "Nothing was done: these senders have {n} messages in this folder, and Delete All and Move All take at most {max} at once. Tick fewer senders, or delete or move some of their messages from the message list first."
@@ -21038,6 +21033,11 @@ msgid "The picture was too big, so it was made smaller ({w} px wide)."
 msgstr "De afbeelding was te groot en is daarom kleiner gemaakt ({w} px breed)."
 
 #. interface
+#: crates/ui-egui/src/compose/editor.rs
+msgid "The picture wasn't cut: the clipboard didn't take it"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
 msgid "The place your keys are kept (GnuPG, the system's certificates or a smartcard) can't be reached."
@@ -27749,11 +27749,6 @@ msgstr "dat account is geen onlinearchief"
 #, fuzzy
 msgid "that event doesn't repeat"
 msgstr "die gebeurtenis herhaalt zich niet"
-
-#. what a command says
-#: crates/engine/src/cmd/format.rs
-msgid "that is more than a paste brings back with its pictures: cut it in smaller parts"
-msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/save_picture.rs

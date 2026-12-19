@@ -1435,13 +1435,22 @@ pub(crate) fn show_doc(app: &mut MailApp, ui: &mut Ui, which: Which, min_height:
                 }
                 Event::Copy | Event::Cut if !sel.is_empty() => {
                     // HTML of the set and its text, through the host's clipboard where it has
-                    // one that takes HTML (the desktop); egui's takes the text. A cut refused (one
-                    // that would join a picture onto the signature, #580) says why, and puts
-                    // nothing on the clipboard. A cut whose set holds a picture that the host's
-                    // clipboard then refuses is undone (egui's would carry only the picture's
-                    // description), and the status bar says so.
+                    // one that takes HTML (the desktop); egui's takes the text. A cut whose HTML
+                    // names a picture goes on that clipboard first, and comes out of the text only
+                    // once it went: egui's would carry only the picture's description. Any other
+                    // cut comes out first, so that one refused (one that would join a picture onto
+                    // the signature, #580) puts nothing on the clipboard, and says why.
                     let cut = matches!(event, Event::Cut);
-                    if let Ok(got) = app.run(if cut { "edit.cut" } else { "edit.copy" }, json!({})) {
+                    let copied = if cut && app.services.clipboard.is_some() { app.run("edit.copy", json!({})).ok() } else { None };
+                    let copied = copied.filter(|got| {
+                        got.get("html").is_some_and(Value::is_string) && got.get("pictures").and_then(Value::as_u64).is_some_and(|n| n > 0)
+                    });
+                    let first = copied.is_some();
+                    let got = match copied {
+                        Some(got) => Ok(got),
+                        None => app.run(if cut { "edit.cut" } else { "edit.copy" }, json!({})),
+                    };
+                    if let Ok(got) = got {
                         let text = got.get("text").and_then(Value::as_str).unwrap_or_default().to_string();
                         let html = got.get("html").and_then(Value::as_str);
                         let put = match (&app.services.clipboard, html) {
@@ -1449,11 +1458,27 @@ pub(crate) fn show_doc(app: &mut MailApp, ui: &mut Ui, which: Which, min_height:
                             (Some(board), None) => board.put_text(&text),
                             (None, _) => Err(String::new()),
                         };
-                        let pictures = got.get("pictures").and_then(Value::as_u64).unwrap_or(0);
-                        if cut && put.is_err() && pictures > 0 && app.services.clipboard.is_some() && app.run("compose.undo", json!({})).is_ok() {
-                            app.status(tl!("Nothing was cut: the clipboard didn't take the picture"));
-                        } else if put.is_err() {
-                            ctx.copy_text(text);
+                        let cut_now = match (first, put) {
+                            (true, Ok(())) => app.run("edit.cut", json!({})).is_ok(),
+                            // Said where the refusal of a cut is.
+                            (true, Err(_)) => {
+                                let why = tl_later!("The picture wasn't cut: the clipboard didn't take it");
+                                match app.session.signature_edit {
+                                    Some(_) => crate::signatures::refuse(app, tl!(why).to_string()),
+                                    None => app.say_refused("edit.cut", why),
+                                }
+                                false
+                            }
+                            (false, put) => {
+                                if put.is_err() {
+                                    ctx.copy_text(text);
+                                }
+                                cut
+                            }
+                        };
+                        // A cut in File › Signatures takes away the note of an earlier one refused.
+                        if cut_now && app.session.signature_edit.is_some() {
+                            app.signature_note = None;
                         }
                         reveal = true;
                     }

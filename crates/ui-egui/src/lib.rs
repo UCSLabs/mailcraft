@@ -3350,7 +3350,7 @@ impl MailApp {
     /// Command `id` was refused with `e`: said in the status bar, in the interface language (the
     /// engine's refusal, its template filled; any other text looked up whole), and, when the
     /// owner has just done it by hand, in a message box too, as Outlook does (#152).
-    fn say_refused(&mut self, id: &str, e: &str) {
+    pub(crate) fn say_refused(&mut self, id: &str, e: &str) {
         let said = self.refusal_said(e);
         if self.by_hand && refusal_worth_a_box(id, e) {
             self.refused = Some(said.clone());
