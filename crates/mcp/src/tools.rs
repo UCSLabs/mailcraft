@@ -738,7 +738,11 @@ pub fn call_tool(b: &mut dyn Backend, pol: &Policy, name: &str, a: &Value) -> To
                 params["account"] = json!("all");
             }
             // The To-Do List (#2369): the tasks and the flagged messages.
-            let flagged = a.get("flagged").and_then(Value::as_bool).unwrap_or(false);
+            let flagged = match a.get("flagged") {
+                None | Some(Value::Null) => false,
+                Some(Value::Bool(flagged)) => *flagged,
+                Some(_) => return ToolResult::error("`flagged` is true or false".to_owned()),
+            };
             wrap(exec(b, if flagged { "todo.list" } else { "tasks.list" }, params))
         }
         "parity" => wrap(b.call("ui.parity", json!({}))),

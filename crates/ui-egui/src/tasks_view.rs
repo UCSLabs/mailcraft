@@ -282,10 +282,16 @@ fn lists(app: &MailApp, ctx: &egui::Context) -> Lists {
 // ---- keyboard ----
 
 /// Up and Down move the selection, Space ticks the task off and Enter opens it, unless a text
-/// field, a menu or a dialog has the keyboard.
+/// field, a menu, a dialog or a window inside the main one (a message opened there) has the
+/// keyboard.
 fn keyboard(app: &mut MailApp, ui: &Ui, lists: &Lists) {
     let layout = &lists.layout;
-    if app.dialog.is_some() || ui.ctx().egui_wants_keyboard_input() || egui::Popup::is_any_open(ui.ctx()) || !ui.input(|i| i.modifiers.is_none()) {
+    if app.dialog.is_some()
+        || ui.ctx().egui_wants_keyboard_input()
+        || egui::Popup::is_any_open(ui.ctx())
+        || !ui.input(|i| i.modifiers.is_none())
+        || crate::keys::active(ui.ctx()) != crate::keys::main_layer()
+    {
         return;
     }
     let none = egui::Modifiers::NONE;
@@ -300,7 +306,7 @@ fn keyboard(app: &mut MailApp, ui: &Ui, lists: &Lists) {
     let selected = selected_row(app);
     let at = chosen_row(ui.ctx(), TASK_ROW, layout, selected);
     if step != 0
-        && let Some((id, copy)) = layout.neighbour_row(at, step)
+        && let Some((id, copy)) = step_row(layout, at, step)
         && at != Some((id, copy))
     {
         choose_copy(ui.ctx(), TASK_ROW, id, copy);
@@ -308,7 +314,10 @@ fn keyboard(app: &mut MailApp, ui: &Ui, lists: &Lists) {
             select_row(app, lists, id);
         }
     }
-    let message = if app.session.sel.task.is_none() { todo::selected_message(&app.session) } else { None };
+    // Only a message the list in view shows a row of: one the filter leaves out is never changed
+    // unseen.
+    let message = if app.session.sel.task.is_none() { todo::selected_message(&app.session) } else { None }
+        .filter(|m| lists.mail.contains_key(m) && layout.resolve_row((*m, 0)).is_some());
     if space && let Some(m) = message {
         tick_message(app, m);
     } else if space && app.session.sel.task.is_some() {
@@ -323,6 +332,15 @@ fn keyboard(app: &mut MailApp, ui: &Ui, lists: &Lists) {
                 let _ = app.run("tasks.edit", json!({}));
             }
         }
+    }
+}
+
+/// The row `step` rows from `at`. With no row chosen, the first press lands on the first row (or,
+/// going up, the last) and each further one moves one more, as from a chosen row.
+fn step_row(layout: &Layout<Heading>, at: Option<(Id, u16)>, step: i64) -> Option<(Id, u16)> {
+    match at {
+        Some(_) => layout.neighbour_row(at, step),
+        None => layout.neighbour_row(None, step).and_then(|first| layout.neighbour_row(Some(first), step - step.signum())),
     }
 }
 
@@ -1035,9 +1053,9 @@ fn message_details(app: &mut MailApp, ui: &mut Ui, f: &Flagged) {
             detail(ui, label_w, "folder", tl!("Folder"), &message_place(app, f, false), t.text);
             detail(ui, label_w, "account", tl!("Account"), &widgets::place_name(&app.session.mailbox, f.account), t.text);
             let none = tl!("None");
-            let start = f.start.map(Date::medium);
+            let start = f.start.map(crate::dates::medium);
             detail(ui, label_w, "calendar", tl!("Start"), start.as_deref().unwrap_or(none), if f.start.is_some() { t.text } else { t.text_dim });
-            let due = f.due.map(Date::medium);
+            let due = f.due.map(crate::dates::medium);
             let due_color = if f.is_overdue(today) {
                 t.red
             } else if f.due.is_some() {

@@ -54,6 +54,8 @@ fn the_tick_marks_the_message_complete_and_again_flags_it() {
 fn space_marks_the_selected_message_complete_and_again_flags_it() {
     let mut w = testing::window("view.tasks");
     let id = flagged(&w)[0];
+    // All: a message marked complete stays in the list, under Completed.
+    w.state_mut().execute("view.taskFilter", json!({"value": "all"})).unwrap();
     w.state_mut().execute("todo.select", json!({"message": id})).unwrap();
     w.run_steps(3);
     testing::key(&mut w, egui::Key::Space);
@@ -144,4 +146,71 @@ fn a_flag_due_next_week_is_under_next_week() {
         }
     }
     assert_eq!(under, Some(Bucket::NextWeek));
+}
+
+/// The flag of a message the list doesn't show, though it is still selected, never changes unseen.
+fn space_leaves(w: &mut testing::Window, id: Id, flag: FlagStatus) {
+    w.run_steps(3);
+    testing::key(w, egui::Key::Space);
+    assert_eq!(w.state().session.mailbox.message(id).unwrap().flag, flag);
+}
+
+#[test]
+fn space_leaves_a_message_moved_to_deleted_items_alone() {
+    let mut w = testing::window("view.tasks");
+    let id = flagged(&w)[0];
+    w.state_mut().execute("todo.select", json!({"message": id})).unwrap();
+    let s = &w.state().session;
+    let account = s.mailbox.message(id).unwrap().account;
+    let deleted = s.mailbox.folders.iter().find(|f| f.account == account && f.kind == mailcraft_model::FolderKind::Deleted).map(|f| f.id).unwrap();
+    w.state_mut().execute("mail.move", json!({"ids": [id], "folder": deleted})).unwrap();
+    assert_eq!(w.state().session.mailbox.message(id).unwrap().flag, FlagStatus::Flagged, "it goes to Deleted Items still flagged");
+    space_leaves(&mut w, id, FlagStatus::Flagged);
+}
+
+#[test]
+fn space_leaves_a_message_the_filter_no_longer_shows_alone() {
+    let mut w = testing::window("view.tasks");
+    let id = flagged(&w)[0];
+    w.state_mut().execute("todo.select", json!({"message": id})).unwrap();
+    w.run_steps(3);
+    // Active: marked complete, it leaves the list; a second Space doesn't flag it again unseen.
+    testing::key(&mut w, egui::Key::Space);
+    assert_eq!(w.state().session.mailbox.message(id).unwrap().flag, FlagStatus::Complete);
+    space_leaves(&mut w, id, FlagStatus::Complete);
+}
+
+#[test]
+fn space_leaves_the_message_alone_under_the_tasks_alone_after_undo() {
+    let mut w = testing::window("view.tasks");
+    let id = flagged(&w)[0];
+    w.state_mut().execute("todo.select", json!({"message": id})).unwrap();
+    w.state_mut().execute("view.todoList", json!({"value": false})).unwrap();
+    // Undo brings the owner's earlier selection back whole; the tasks alone don't show it.
+    w.state_mut().session.sel.todo_message = Some(id);
+    assert!(w.state().session.view.tasks_only);
+    space_leaves(&mut w, id, FlagStatus::Flagged);
+}
+
+#[test]
+fn with_nothing_selected_two_presses_in_a_frame_go_to_the_second_row() {
+    let mut w = testing::window("view.tasks");
+    let ctx = w.state().ctx.clone().unwrap();
+    w.state_mut().execute("tasks.select", json!({"id": null})).unwrap();
+    w.state_mut().execute("todo.select", json!({"message": null})).unwrap();
+    w.run_steps(3);
+    let second = lists(w.state(), &ctx).layout.rows[1].id;
+    for _ in 0..2 {
+        for pressed in [true, false] {
+            w.input_mut().events.push(egui::Event::Key {
+                key: egui::Key::ArrowDown,
+                physical_key: None,
+                pressed,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            });
+        }
+    }
+    w.run_steps(2);
+    assert_eq!(selected_row(w.state()), Some(second));
 }

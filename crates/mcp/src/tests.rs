@@ -177,6 +177,12 @@ fn list_tasks_with_flagged_lists_the_flagged_mail_as_data() {
     assert!(items.iter().any(|i| i["kind"] == "task"));
     let tasks = tool(&mut s, "list_tasks", json!({}));
     assert!(tasks.get("items").is_none() && tasks["tasks"].is_array());
+    // `flagged` is true or false: anything else is refused, not taken for false.
+    for wrong in [json!("yes"), json!(1), json!([true])] {
+        let r = call(&mut s, 10, "tools/call", json!({"name": "list_tasks", "arguments": {"flagged": wrong}}));
+        assert_eq!(r["result"]["isError"], true, "{wrong}: {r}");
+    }
+    assert!(tool(&mut s, "list_tasks", json!({"flagged": null}))["tasks"].is_array());
 }
 
 #[test]

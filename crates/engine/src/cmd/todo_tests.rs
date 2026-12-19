@@ -267,6 +267,53 @@ fn a_flagged_message_is_selected_until_its_flag_is_cleared() {
 }
 
 #[test]
+fn a_selected_message_the_list_no_longer_shows_is_not_the_selection() {
+    let mut s = session();
+    let id = flagged(&s)[0];
+    let account = s.mailbox.message(id).unwrap().account;
+    // Deleted: in Deleted Items still flagged, but off the list.
+    run(&mut s, "todo.select", json!({"message": id}));
+    let deleted = s.mailbox.folders.iter().find(|f| f.account == account && f.kind == FolderKind::Deleted).map(|f| f.id).unwrap();
+    run(&mut s, "mail.move", json!({"ids": [id], "folder": deleted}));
+    assert_eq!(s.mailbox.message(id).unwrap().flag, FlagStatus::Flagged);
+    assert_eq!(todo::selected_message(&s), None);
+    // Nor can it, or one in Junk Email, be selected.
+    assert!(s.run("todo.select", &json!({"message": id})).is_err());
+    let other = flagged(&s).into_iter().find(|m| *m != id).unwrap();
+    let other_account = s.mailbox.message(other).unwrap().account;
+    let junk = s.mailbox.folders.iter().find(|f| f.account == other_account && f.kind == FolderKind::Junk).map(|f| f.id).unwrap();
+    run(&mut s, "mail.move", json!({"ids": [other], "folder": junk}));
+    assert!(s.run("todo.select", &json!({"message": other})).is_err());
+    // The tasks alone: a selection Undo brings back isn't the list's.
+    let inbox = s.mailbox.folders.iter().find(|f| f.account == other_account && f.kind == FolderKind::Inbox).map(|f| f.id).unwrap();
+    run(&mut s, "mail.move", json!({"ids": [other], "folder": inbox}));
+    run(&mut s, "todo.select", json!({"message": other}));
+    s.view.tasks_only = true;
+    assert_eq!(todo::selected_message(&s), None);
+    s.view.tasks_only = false;
+    assert_eq!(todo::selected_message(&s), Some(other));
+}
+
+#[test]
+fn another_account_in_view_lets_go_of_the_selected_message() {
+    let mut s = session();
+    let id = flagged(&s)[0];
+    // A Microsoft account, which keeps its to-dos there and can be the account in view.
+    let work =
+        s.run("account.add", &json!({"email": "work@example.org", "incoming": {"host": "outlook.example.org"}, "auth": "oauth2"})).unwrap()["id"]
+            .as_u64()
+            .unwrap();
+    assert_ne!(s.mailbox.message(id).unwrap().account, work);
+    run(&mut s, "todo.select", json!({"message": id}));
+    run(&mut s, "view.taskAccount", json!({"value": work}));
+    assert_eq!((s.sel.todo_message, todo::selected_message(&s)), (None, None));
+    assert!(s.run("todo.select", &json!({"message": id})).is_err(), "nor is it selected while another account is in view");
+    run(&mut s, "view.taskAccount", json!({"value": "all"}));
+    run(&mut s, "todo.select", json!({"message": id}));
+    assert_eq!(todo::selected_message(&s), Some(id));
+}
+
+#[test]
 fn agents_may_read_the_list_and_its_subjects_are_said_to_be_data() {
     let r = crate::cmd::registry();
     let spec = r.get("todo.list").unwrap();
