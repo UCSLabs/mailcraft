@@ -18879,6 +18879,12 @@ msgstr "ამ მიმოწერის წერილების ჩვე
 msgid "Show the picture at its own size"
 msgstr "სურათის ჩვენება რეალური ზომით"
 
+#. command label, interface
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Show the unread count on the Dock icon"
+msgstr "წაუკითხავების რაოდენობის ჩვენება Dock-ის ხატულაზე"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt
 #, fuzzy
@@ -21786,6 +21792,12 @@ msgstr "სახელი, რომლითაც გამავალი �
 #, fuzzy
 msgid "The notes are too long to edit here."
 msgstr "შენიშვნები ზედმეტად გრძელია აქ რედაქტირებისთვის."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "The number of unread messages in the Inboxes of your own accounts, on MailCraft's icon in the Dock. Shared mailboxes, mail on this computer, Junk and other folders aren't counted. macOS's notification settings for MailCraft can hide it too."
+msgstr "წაუკითხავი შეტყობინებების რაოდენობა თქვენი საკუთარი ანგარიშების „შემოსულებში“, MailCraft-ის ხატულაზე Dock-ში. საერთო საფოსტო ყუთები, ამ კომპიუტერზე არსებული ფოსტა, „არასასურველი“ და სხვა საქაღალდეები არ ითვლება. მისი დამალვა MailCraft-ისთვის macOS-ის შეტყობინებების პარამეტრებსაც შეუძლია."
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
@@ -31352,6 +31364,12 @@ msgstr "{items} · {selected}"
 #, fuzzy
 msgid "{items} · {unread}"
 msgstr "{items} · {unread}"
+
+#. interface
+#: crates/ui-egui/src/compose/editor.rs
+#, fuzzy
+msgid "{key}+click to open the link"
+msgstr "{key}+დაწკაპუნება ბმულის გასახსნელად"
 
 #. what a command says
 #: crates/i18n/src/lib.rs

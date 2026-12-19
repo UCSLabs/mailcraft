@@ -19,6 +19,8 @@ mod attachment_tests;
 mod chips_tests;
 pub(crate) mod editor;
 #[cfg(test)]
+mod follow_link_tests;
+#[cfg(test)]
 mod font_tests;
 #[cfg(test)]
 mod forwarded_logo_tests;

@@ -18838,6 +18838,12 @@ msgstr "显示此会话中的邮件"
 msgid "Show the picture at its own size"
 msgstr "以图片自身大小显示"
 
+#. command label, interface
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Show the unread count on the Dock icon"
+msgstr "在 Dock 图标上显示未读邮件数"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt
 #, fuzzy
@@ -21740,6 +21746,12 @@ msgstr "发件服务器识别您所用的名称"
 #, fuzzy
 msgid "The notes are too long to edit here."
 msgstr "备注太长，无法在此编辑。"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "The number of unread messages in the Inboxes of your own accounts, on MailCraft's icon in the Dock. Shared mailboxes, mail on this computer, Junk and other folders aren't counted. macOS's notification settings for MailCraft can hide it too."
+msgstr "您自己账户的收件箱中的未读邮件数，显示在 Dock 中的 MailCraft 图标上。共享邮箱、此电脑上的邮件、垃圾邮件和其他文件夹不计在内。macOS 中 MailCraft 的通知设置也可能将其隐藏。"
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
@@ -31277,6 +31289,12 @@ msgstr "{items} · {selected}"
 #, fuzzy
 msgid "{items} · {unread}"
 msgstr "{items} · {unread}"
+
+#. interface
+#: crates/ui-egui/src/compose/editor.rs
+#, fuzzy
+msgid "{key}+click to open the link"
+msgstr "{key}+单击以打开链接"
 
 #. what a command says
 #: crates/i18n/src/lib.rs

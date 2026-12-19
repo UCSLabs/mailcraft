@@ -117,7 +117,10 @@ mailbox when the tray is enabled or the app starts. Shared mailboxes, local and 
 Archive, custom folders, Drafts, Outbox, Sent, Junk and Deleted Items do not count. Windows and
 Linux/BSD use the same artwork. On macOS the menu bar shows a one-colour envelope that follows
 the menu bar's light or dark look, and the same unread mail adds a dot at its top right instead.
-Numbered unread-count badges are still absent.
+The Dock icon on macOS also shows the number of those unread messages, as other Mac apps do,
+whether or not the tray is on, and nothing at zero (File › Options › General › Show the unread
+count on the Dock icon, on by default; #2859). Windows' taskbar button and Linux launchers have
+no number yet.
 
 The generated Windows and Linux/BSD tray icons at enlarged and 24 px sizes (artwork preview):
 
