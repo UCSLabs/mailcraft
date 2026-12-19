@@ -169,6 +169,15 @@ fn what_a_server_is_given_less_of_is_looked_at_here() {
     assert_eq!(Query::parse("from:ada@example.org subject:\"budget review\"").for_server().local.len(), 1);
 }
 
+/// `attachment:` looks in the attachments' names and their extracted text here (#2166), and still
+/// goes to a server as its attachment field.
+#[test]
+fn attachment_words_reach_the_server_as_its_attachment_field() {
+    let split = Query::parse("attachment:invoice").for_server();
+    assert_eq!(split.terms, [ServerTerm::Words { field: Some(ServerField::Attachment), words: vec!["invoice".into()] }]);
+    assert!(split.local.is_empty());
+}
+
 /// A plus-address stays in one piece, for the server too; elsewhere `+` parts words.
 #[test]
 fn a_plus_address_stays_whole() {
@@ -246,4 +255,19 @@ proptest::proptest! {
             proptest::prop_assert!(q.is_address_term(0) && q.matches(&from(&address), 0));
         }
     }
+}
+
+/// #2166 review: a phrase is found in the text read of one attachment, in either keyword's
+/// reach, but not backwards and not from one file into the next.
+#[test]
+fn a_phrase_is_looked_for_in_each_attachments_text() {
+    let m = Message { subject: "Plan".into(), ..Default::default() };
+    let attexts = vec!["Der Geheimvertrag Timelkam".to_string(), "Linz Wels".to_string()];
+    let hit = |q: &str, attexts: &[String]| Query::parse(q).matches_within_full(&m, |_| 0, |_| None, || Some("".into()), attexts);
+    assert_eq!(hit("attachment:\"Geheimvertrag Timelkam\"", &attexts), Some(true));
+    assert_eq!(hit("\"Geheimvertrag Timelkam\"", &attexts), Some(true));
+    assert_eq!(hit("attachment:\"Timelkam Geheimvertrag\"", &attexts), Some(false));
+    assert_eq!(hit("attachment:\"Timelkam Linz\"", &attexts), Some(false));
+    // Without the text read, as before.
+    assert_eq!(hit("attachment:\"Geheimvertrag Timelkam\"", &[]), Some(false));
 }
