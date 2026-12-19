@@ -3177,6 +3177,12 @@ msgstr "După importanță"
 #. interface
 #: crates/ui-egui/src/mail_view.rs
 #, fuzzy
+msgid "By Read"
+msgstr "După citire"
+
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+#, fuzzy
 msgid "By Size"
 msgstr "După dimensiune"
 
@@ -13091,7 +13097,7 @@ msgid "Nobody, or more than one of your contacts, matches: {names}"
 msgstr "Nu se potrivește niciunul sau se potrivesc mai multe contacte: {names}"
 
 #. android, interface, name, what a command says
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsSummaries.kt crates/engine/src/cmd/tasks/status.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/date_picker.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/swipe.rs crates/ui-egui/src/tasks_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsSummaries.kt crates/engine/src/cmd/tasks/status.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/date_picker.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/swipe.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "None"
 msgstr "Niciunul"
@@ -15520,8 +15526,8 @@ msgstr "Interval"
 msgid "React"
 msgstr "Reacționează"
 
-#. interface
-#: crates/ui-egui/src/advanced_search.rs
+#. interface, name
+#: crates/engine/src/session.rs crates/ui-egui/src/advanced_search.rs
 #, fuzzy
 msgid "Read"
 msgstr "Citit"
@@ -15543,6 +15549,12 @@ msgstr "Citire invitație"
 #, fuzzy
 msgid "Read again for each new message. If unavailable, the usual signature is used."
 msgstr "Se citește din nou pentru fiecare mesaj nou. Dacă nu este disponibil, se folosește semnătura obișnuită."
+
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+#, fuzzy
+msgid "Read on top"
+msgstr "Citite sus"
 
 #. interface
 #: crates/ui-egui/src/advanced_search.rs
@@ -22593,6 +22605,12 @@ msgid "Theme"
 msgstr "Temă"
 
 #. interface
+#: crates/ui-egui/src/mail_view.rs
+#, fuzzy
+msgid "Then By"
+msgstr "Apoi după"
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Then run it over the mail already in {folder}"
@@ -24516,6 +24534,12 @@ msgstr "Necitit"
 #, fuzzy
 msgid "Unread messages in the folder itself"
 msgstr "Mesaje necitite în dosarul propriu-zis"
+
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+#, fuzzy
+msgid "Unread on top"
+msgstr "Necitite sus"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs

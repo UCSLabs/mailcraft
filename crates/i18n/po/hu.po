@@ -3172,6 +3172,12 @@ msgstr "Fontosság szerint"
 #. interface
 #: crates/ui-egui/src/mail_view.rs
 #, fuzzy
+msgid "By Read"
+msgstr "Olvasottság szerint"
+
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+#, fuzzy
 msgid "By Size"
 msgstr "Méret szerint"
 
@@ -13047,7 +13053,7 @@ msgid "Nobody, or more than one of your contacts, matches: {names}"
 msgstr "Senki, vagy több, mint egy kapcsolatod, egyezik: {names}"
 
 #. android, interface, name, what a command says
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsSummaries.kt crates/engine/src/cmd/tasks/status.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/date_picker.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/swipe.rs crates/ui-egui/src/tasks_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsSummaries.kt crates/engine/src/cmd/tasks/status.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/date_picker.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/swipe.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "None"
 msgstr "Nincs"
@@ -15474,8 +15480,8 @@ msgstr "Távolság"
 msgid "React"
 msgstr "Reagálás"
 
-#. interface
-#: crates/ui-egui/src/advanced_search.rs
+#. interface, name
+#: crates/engine/src/session.rs crates/ui-egui/src/advanced_search.rs
 #, fuzzy
 msgid "Read"
 msgstr "Olvasott"
@@ -15497,6 +15503,12 @@ msgstr "Meghívó elolvasása"
 #, fuzzy
 msgid "Read again for each new message. If unavailable, the usual signature is used."
 msgstr "Minden új üzenetnél újra beolvassa. Ha nem érhető el, a szokásos aláírás lesz használatban."
+
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+#, fuzzy
+msgid "Read on top"
+msgstr "Olvasottak elöl"
 
 #. interface
 #: crates/ui-egui/src/advanced_search.rs
@@ -22522,6 +22534,12 @@ msgid "Theme"
 msgstr "Téma"
 
 #. interface
+#: crates/ui-egui/src/mail_view.rs
+#, fuzzy
+msgid "Then By"
+msgstr "Majd"
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Then run it over the mail already in {folder}"
@@ -24432,6 +24450,12 @@ msgstr "Olvasatlan"
 #, fuzzy
 msgid "Unread messages in the folder itself"
 msgstr "Az üzenetek olvasása a mappában"
+
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+#, fuzzy
+msgid "Unread on top"
+msgstr "Olvasatlanok elöl"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs

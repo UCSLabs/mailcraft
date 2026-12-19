@@ -3172,6 +3172,12 @@ msgstr "לפי חשיבות"
 #. interface
 #: crates/ui-egui/src/mail_view.rs
 #, fuzzy
+msgid "By Read"
+msgstr "לפי נקרא"
+
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+#, fuzzy
 msgid "By Size"
 msgstr "לפי גודל"
 
@@ -13070,7 +13076,7 @@ msgid "Nobody, or more than one of your contacts, matches: {names}"
 msgstr "אף אחד מאנשי הקשר אינו תואם, או שקיימת יותר מהתאמה אחת, עבור: {names}"
 
 #. android, interface, name, what a command says
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsSummaries.kt crates/engine/src/cmd/tasks/status.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/date_picker.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/swipe.rs crates/ui-egui/src/tasks_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsSummaries.kt crates/engine/src/cmd/tasks/status.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/date_picker.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/swipe.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "None"
 msgstr "ללא"
@@ -15497,8 +15503,8 @@ msgstr "טווח"
 msgid "React"
 msgstr "הבע תגובה"
 
-#. interface
-#: crates/ui-egui/src/advanced_search.rs
+#. interface, name
+#: crates/engine/src/session.rs crates/ui-egui/src/advanced_search.rs
 #, fuzzy
 msgid "Read"
 msgstr "נקרא"
@@ -15520,6 +15526,12 @@ msgstr "קריאת הזמנה"
 #, fuzzy
 msgid "Read again for each new message. If unavailable, the usual signature is used."
 msgstr "נקרא מחדש עבור כל הודעה חדשה. אם הקובץ אינו זמין, נעשה שימוש בחתימה הרגילה."
+
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+#, fuzzy
+msgid "Read on top"
+msgstr "נקראו למעלה"
 
 #. interface
 #: crates/ui-egui/src/advanced_search.rs
@@ -22556,6 +22568,12 @@ msgid "Theme"
 msgstr "ערכת נושא"
 
 #. interface
+#: crates/ui-egui/src/mail_view.rs
+#, fuzzy
+msgid "Then By"
+msgstr "ואז לפי"
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Then run it over the mail already in {folder}"
@@ -24468,6 +24486,12 @@ msgstr "לא נקראו"
 #, fuzzy
 msgid "Unread messages in the folder itself"
 msgstr "הודעות שלא נקראו בתיקייה עצמה"
+
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+#, fuzzy
+msgid "Unread on top"
+msgstr "שלא נקראו למעלה"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
