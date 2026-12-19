@@ -38,6 +38,7 @@ pub mod items;
 mod json;
 pub mod run;
 pub mod soap;
+pub mod up;
 
 #[cfg(any(test, feature = "stand-in"))]
 pub mod standin;
@@ -46,7 +47,10 @@ pub mod standin;
 mod hostile_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod up_tests;
 
+pub use auth::{Credentials, Trust};
 pub use error::{Error, Fault};
 pub use http::{EndpointError, HttpExchange, HttpRequest, HttpResponse, Method, Secret, TransportError};
 pub use run::{fetch_messages, sync_mail};
