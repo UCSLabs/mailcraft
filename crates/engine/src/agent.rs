@@ -315,6 +315,7 @@ const SAFE: &[&str] = &[
     // View.
     "view.favorites",
     "view.reminders",
+    "view.newWindow",
     "view.mail",
     "view.calendar",
     "view.people",

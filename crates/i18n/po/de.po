@@ -66,6 +66,12 @@ msgstr "„{line}“ ist keine SMTP-Antwort"
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
+msgid "\"{name}\" has changes that aren't saved. Continue without saving them?"
+msgstr "„{name}“ enthält nicht gespeicherte Änderungen. Ohne Speichern fortfahren?"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
 msgid "\"{name}\" has changes that aren't saved. Save them?"
 msgstr "„{name}“ enthält nicht gespeicherte Änderungen. Speichern?"
 
@@ -11598,6 +11604,16 @@ msgstr ""
 "Neue\n"
 "Aufgabe"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid ""
+"New\n"
+"Window"
+msgstr ""
+"Neues\n"
+"Fenster"
+
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
 msgid "New All Day Event"
@@ -13482,6 +13498,12 @@ msgstr "Eine gesendete Nachricht als neue Nachricht öffnen"
 #, fuzzy
 msgid "Open event"
 msgstr "Termin öffnen"
+
+#. command label, interface, ribbon
+#: crates/engine/src/cmd/view.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Open in New Window"
+msgstr "In neuem Fenster öffnen"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
@@ -19054,7 +19076,7 @@ msgid "That calendar wasn't opened by address: it is in the account's own list."
 msgstr "Dieser Kalender wurde nicht über eine Adresse geöffnet: Er befindet sich in der eigenen Kalenderliste des Kontos."
 
 #. interface
-#: crates/ui-egui/src/windows.rs
+#: crates/ui-egui/src/module_window.rs crates/ui-egui/src/windows.rs
 #, fuzzy
 msgid "That can't be opened in a window of its own"
 msgstr "Das kann nicht in einem eigenen Fenster geöffnet werden"

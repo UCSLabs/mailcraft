@@ -310,7 +310,7 @@ fn run(app: &mut MailApp, id: &str, params: Value, allow: &[Class], only: Option
         return err(e);
     }
     let said_yes = params.get("unsaved").is_some_and(|v| !v.is_null());
-    let asked = matches!(id, "ui.closeDialog" | "ui.dialog") && said_yes;
+    let asked = said_yes && (matches!(id, "ui.closeDialog" | "ui.dialog") || id == "ui.closeWindow" && crate::windows::closes_dialog(app, &params));
     let owners = match &app.dialog {
         Some(crate::dialogs::Dialog::Form(form)) if form.changed() && !asked => app.dialog.take(),
         _ => None,
@@ -327,6 +327,10 @@ fn run(app: &mut MailApp, id: &str, params: Value, allow: &[Class], only: Option
     app.session.only_shown = only;
     let owner = app.windows.dialog_for;
     let r = app.execute(id, params);
+    // (The owner said yes to this one already.)
+    if asked && id == "ui.dialog" && r.is_ok() {
+        app.show_next_dialog();
+    }
     app.session.agent = None;
     app.session.owner_changing = Vec::new();
     app.session.only_shown = None;
@@ -334,8 +338,8 @@ fn run(app: &mut MailApp, id: &str, params: Value, allow: &[Class], only: Option
         // The form was only set aside. A dialog the command opened is not shown, and the form
         // is still the one its window had open.
         let opened = app.dialog.replace(form);
-        if let Some(compose) = owner {
-            app.windows.claim_dialog(compose);
+        if let Some(owner) = owner {
+            app.windows.claim_dialog(owner);
         }
         if let Some(opened) = opened {
             return err(format!(

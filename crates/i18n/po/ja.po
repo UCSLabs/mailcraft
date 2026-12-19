@@ -69,6 +69,12 @@ msgstr "「{line}」は SMTP の応答ではありません"
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
+msgid "\"{name}\" has changes that aren't saved. Continue without saving them?"
+msgstr "「{name}」に未保存の変更があります。保存せずに続行しますか?"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
 msgid "\"{name}\" has changes that aren't saved. Save them?"
 msgstr "「{name}」に未保存の変更があります。保存しますか?"
 
@@ -12195,6 +12201,16 @@ msgstr ""
 "新しい\n"
 "タスク"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid ""
+"New\n"
+"Window"
+msgstr ""
+"新しい\n"
+"ウィンドウ"
+
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
 #, fuzzy
@@ -14195,6 +14211,12 @@ msgstr "送信したメッセージを新規メッセージとして開く"
 #, fuzzy
 msgid "Open event"
 msgstr "イベントを開く"
+
+#. command label, interface, ribbon
+#: crates/engine/src/cmd/view.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Open in New Window"
+msgstr "新しいウィンドウで開く"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
@@ -20045,7 +20067,7 @@ msgid "That calendar wasn't opened by address: it is in the account's own list."
 msgstr "その予定表はアドレスで開いたものではなく、アカウント自身の一覧にあります。"
 
 #. interface
-#: crates/ui-egui/src/windows.rs
+#: crates/ui-egui/src/module_window.rs crates/ui-egui/src/windows.rs
 #, fuzzy
 msgid "That can't be opened in a window of its own"
 msgstr "別のウィンドウでは開けません"

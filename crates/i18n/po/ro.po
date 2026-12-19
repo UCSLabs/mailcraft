@@ -67,6 +67,12 @@ msgstr "„{line}” nu este un răspuns SMTP"
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
+msgid "\"{name}\" has changes that aren't saved. Continue without saving them?"
+msgstr "„{name}” are modificări nesalvate. Continuați fără a le salva?"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
 msgid "\"{name}\" has changes that aren't saved. Save them?"
 msgstr "„{name}” are modificări nesalvate. Le salvați?"
 
@@ -12240,6 +12246,16 @@ msgstr ""
 "Sarcină\n"
 "nouă"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid ""
+"New\n"
+"Window"
+msgstr ""
+"Fereastră\n"
+"nouă"
+
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
 #, fuzzy
@@ -14242,6 +14258,12 @@ msgstr "Deschideți ca mesaj nou un mesaj pe care l-ați trimis"
 #, fuzzy
 msgid "Open event"
 msgstr "Deschide evenimentul"
+
+#. command label, interface, ribbon
+#: crates/engine/src/cmd/view.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Open in New Window"
+msgstr "Deschidere în fereastră nouă"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
@@ -20103,7 +20125,7 @@ msgid "That calendar wasn't opened by address: it is in the account's own list."
 msgstr "Calendarul acela nu a fost deschis după adresă: este în lista proprie a contului."
 
 #. interface
-#: crates/ui-egui/src/windows.rs
+#: crates/ui-egui/src/module_window.rs crates/ui-egui/src/windows.rs
 #, fuzzy
 msgid "That can't be opened in a window of its own"
 msgstr "Acesta nu poate fi deschis într-o fereastră proprie"
