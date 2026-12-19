@@ -6,7 +6,7 @@
 //!
 //! `--background` is what Windows starts MailCraft with at sign-in when the owner asked for that
 //! (`sign_in_start`, #1373): the window stays hidden, the icon is in the system tray, and the
-//! mailbox opens and keeps in sync; a MailCraft already running is left alone.
+//! mailbox opens and keeps in sync; a MailCraft that already has that mailbox open is left alone.
 //!
 //! The mailbox lives in `<settings>/mailbox.mailcraft` (or the file `--mailbox` names) and is saved
 //! as you go. `--sample` opens the sample mailbox instead and keeps nothing. On the command line
@@ -1912,7 +1912,7 @@ fn main() -> eframe::Result {
         Some(path) => {
             match if background && files.is_empty() { single_instance::start_in_background(&path) } else { single_instance::start(&path, &files) } {
                 single_instance::Start::First(guard) => Some(guard),
-                // (A start at sign-in leaves the MailCraft already running alone, #1373.)
+                // (A start at sign-in leaves the MailCraft that has the mailbox alone, #1373.)
                 single_instance::Start::Handed | single_instance::Start::Running => return Ok(()),
                 single_instance::Start::Unreachable(why) => {
                     log::error!("MailCraft already has {} open and can't be reached: {why}", path.display());

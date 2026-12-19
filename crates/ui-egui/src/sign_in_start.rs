@@ -148,6 +148,9 @@ impl MailApp {
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn option(app: &mut MailApp, ui: &mut egui::Ui) {
     let Some(state) = app.sign_in_start_state(crate::now_ms()) else { return };
+    // Drawn again once the reading is old, so a change made in Task Manager shows without a move of
+    // the mouse (a little after: egui may wake up to a frame early, when the reading still stands).
+    ui.ctx().request_repaint_after(std::time::Duration::from_millis(FRESH_MS as u64 + 100));
     let mut on = state == Ok(SignInStart::On);
     let enabled = state != Ok(SignInStart::TurnedOffBySystem);
     let switch = ui

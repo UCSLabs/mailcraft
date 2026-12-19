@@ -116,7 +116,8 @@ and closing it keeps MailCraft in the tray whatever Close to system tray says. W
 hasn't taken the icon within 30 seconds, or loses it later for as long, the window is shown, and a question that needs the owner
 (a sign-in, an error) brings the window back. A copy that was moved puts its entry right at its
 next start, Remove MailCraft's data and the `.msi`'s uninstall take it out (the uninstall for the account that runs it alone), and the sample and runs
-without settings never write it. A second start at sign-in leaves a MailCraft already running alone.
+without settings never write it. A start at sign-in opens the usual mailbox, and leaves a MailCraft
+that already has it open alone; one running with another mailbox doesn't stop it.
 On Windows and Linux/BSD, a small red circle at the top left of the tray icon indicates unread
 mail in the Inboxes of
 the owner’s own server accounts, following the account and folder scope of new-mail alerts.

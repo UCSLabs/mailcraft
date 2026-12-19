@@ -140,8 +140,13 @@ impl<K: RunKeys> SignInStartList<K> {
         Ok(Some(self.state()?).filter(|state| *state != SignInStart::Off))
     }
 
-    /// The entry as it was before a change that couldn't be confirmed.
-    fn put_back(&self, before: Option<&str>) -> std::io::Result<()> {
+    /// The entry as it was before a change that couldn't be confirmed. One that can be read now and
+    /// isn't the command just `written` is left alone: a program that knows nothing of the hold put
+    /// it there, or took it out.
+    fn put_back(&self, written: &str, before: Option<&str>) -> std::io::Result<()> {
+        if self.keys.command().is_ok_and(|now| now.as_deref() != Some(written)) {
+            return Ok(());
+        }
         match before {
             Some(command) => self.keys.set_command(command),
             None => self.keys.remove_command(),
@@ -179,7 +184,7 @@ impl<K: RunKeys> Host for SignInStartList<K> {
                 Ok(None) => Err("the entry wasn't kept".into()),
                 // Written, but there is no telling what came of it: put back as it was, so that
                 // an error never leaves MailCraft starting at sign-in.
-                Err(e) => Err(match self.put_back(before.as_deref()) {
+                Err(e) => Err(match self.put_back(&command, before.as_deref()) {
                     Ok(()) => e.to_string(),
                     Err(undo) => {
                         format!("it was written, but couldn't be checked ({e}) or taken back ({undo}), so MailCraft may start when you sign in")

@@ -30,6 +30,9 @@ struct Keys {
     mark_readable_for: Cell<Option<u32>>,
     /// A removal is refused, though a write goes through.
     stuck: bool,
+    /// What another program, which knows nothing of the hold, leaves there (`None`: nothing) the
+    /// moment Task Manager's mark stops being readable.
+    replaced_by: Option<Option<String>>,
 }
 
 /// The keys held ([`RunKeys::hold`]): a removal that waited goes through when they are let go.
@@ -96,7 +99,12 @@ impl<'a> RunKeys for &'a Keys {
     }
     fn approval(&self) -> std::io::Result<Option<Vec<u8>>> {
         match self.mark_readable_for.get() {
-            Some(0) => return Err(denied()),
+            Some(0) => {
+                if let Some(other) = &self.replaced_by {
+                    self.command.borrow_mut().clone_from(other);
+                }
+                return Err(denied());
+            }
             Some(n) => self.mark_readable_for.set(Some(n - 1)),
             None => {}
         }
@@ -318,6 +326,17 @@ fn an_entry_that_cant_be_confirmed_is_put_back_as_it_was() {
             assert_eq!(list(&keys).set(true), Err("access is denied".to_string()), "{command:?} {mark:?}");
             assert_eq!(*keys.command.borrow(), before, "{command:?} {mark:?}");
         }
+    }
+    // What another program put there meanwhile, or took out, stays so.
+    for other in [None, Some(r#""D:\Other\other.exe""#.to_string())] {
+        let keys = Keys {
+            command: RefCell::new(Some(old.to_string())),
+            mark_readable_for: Cell::new(Some(1)),
+            replaced_by: Some(other.clone()),
+            ..Keys::default()
+        };
+        assert_eq!(list(&keys).set(true), Err("access is denied".to_string()));
+        assert_eq!(*keys.command.borrow(), other);
     }
     // One that can't be taken back either is said to be there.
     let stuck = Keys { readable_for: Cell::new(Some(1)), stuck: true, ..Keys::default() };

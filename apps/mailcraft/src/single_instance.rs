@@ -230,7 +230,7 @@ pub fn start(mailbox: &Path, args: &[String]) -> Start {
     start_within(mailbox, args, REACH)
 }
 
-/// A start at sign-in, into the tray (#1373): a MailCraft already running is not disturbed.
+/// A start at sign-in, into the tray (#1373): the MailCraft that has the mailbox is not disturbed.
 pub fn start_in_background(mailbox: &Path) -> Start {
     start_with(mailbox, &[], REACH, true)
 }

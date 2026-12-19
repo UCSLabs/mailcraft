@@ -169,6 +169,16 @@ fn removing_mailcrafts_data_takes_the_entry_out_and_says_when_it_could_not() {
 
 #[cfg(not(target_arch = "wasm32"))]
 #[test]
+fn the_checkbox_is_drawn_again_without_waiting_for_input() {
+    let list = Rc::new(RefCell::new(List::default()));
+    let mut harness = egui_kittest::Harness::new_ui_state(|ui, app: &mut MailApp| crate::sign_in_start::option(app, ui), app_with(&list));
+    harness.run_steps(4);
+    let wakes = harness.output().viewport_output.values().map(|v| v.repaint_delay).min().unwrap();
+    assert!(wakes <= std::time::Duration::from_millis(2_100), "{wakes:?}");
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
 fn the_checkbox_shows_the_list_in_light_and_dark() {
     use egui_kittest::kittest::Queryable as _;
     for theme in ["light", "dark"] {
