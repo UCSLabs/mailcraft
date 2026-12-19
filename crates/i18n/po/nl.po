@@ -972,6 +972,12 @@ msgid "A text signature file is at most 10,000 characters."
 msgstr "Een tekstbestand voor een handtekening mag maximaal 10.000 tekens bevatten."
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "A time zone of its own"
+msgstr "Een eigen tijdzone"
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "A web address, an email address, a phone number (tel:) or another address such as ms-settings:network-vpn. With nothing selected, the address is put in as it is."
@@ -7158,6 +7164,12 @@ msgstr "Voorlopig blijven taken op deze computer en worden uw automatische antwo
 #, fuzzy
 msgid "For now, your automatic replies aren't changed: {error}"
 msgstr "Voorlopig worden uw automatische antwoorden niet gewijzigd: {error}"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "For the times of this account's mail in the list and the reading pane. Without one, they follow File › Options."
+msgstr "Voor de tijden van de e-mail van dit account in de lijst en het leesvenster. Zonder eigen tijdzone volgen ze Bestand › Opties."
 
 #. interface
 #: crates/ui-egui/src/ews_setup.rs
@@ -23378,7 +23390,7 @@ msgid "Time scale"
 msgstr "Tijdschaal"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Time zone"
 msgstr "Tijdzone"

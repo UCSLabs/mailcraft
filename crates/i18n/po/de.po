@@ -920,6 +920,12 @@ msgid "A text signature file is at most 10,000 characters."
 msgstr "Eine Textsignaturdatei darf höchstens 10.000 Zeichen enthalten."
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "A time zone of its own"
+msgstr "Eine eigene Zeitzone"
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 msgid "A web address, an email address, a phone number (tel:) or another address such as ms-settings:network-vpn. With nothing selected, the address is put in as it is."
 msgstr "Eine Webadresse, eine E-Mail-Adresse, eine Telefonnummer (tel:) oder eine andere Adresse wie ms-settings:network-vpn. Wenn nichts ausgewählt ist, wird die Adresse unverändert eingefügt."
@@ -7044,6 +7050,12 @@ msgstr "Vorerst bleiben Aufgaben auf diesem Computer, und Ihre automatischen Ant
 #, fuzzy
 msgid "For now, your automatic replies aren't changed: {error}"
 msgstr "Vorerst werden Ihre automatischen Antworten nicht geändert: {error}"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "For the times of this account's mail in the list and the reading pane. Without one, they follow File › Options."
+msgstr "Für die Zeiten der E-Mails dieses Kontos in der Liste und im Lesebereich. Ohne eigene gilt die aus Datei › Optionen."
 
 #. interface
 #: crates/ui-egui/src/ews_setup.rs
@@ -22773,7 +22785,7 @@ msgid "Time scale"
 msgstr "Zeitskala"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Time zone"
 msgstr "Zeitzone"

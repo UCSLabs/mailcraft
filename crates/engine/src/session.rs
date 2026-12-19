@@ -2194,6 +2194,20 @@ impl Session {
         }
     }
 
+    /// The offset at `ts`, in minutes east of UTC, that the times of `account`'s mail are shown
+    /// by (#1903): its own time zone's, when the owner gave it one; else the zone the calendar is
+    /// shown in ([`Session::offset_at`]), as for every account before there were zones of their own.
+    pub fn mail_offset_at(&self, account: Id, ts: Timestamp) -> i32 {
+        // (Asked for with every row of a list: most mailboxes have no account with a zone of its own.)
+        if self.mailbox.accounts.iter().all(|a| a.time_zone.is_empty()) {
+            return self.offset_at(ts);
+        }
+        match self.mailbox.account(account).and_then(mailcraft_model::Account::own_zone) {
+            Some(zone) => zone.offset_at(ts),
+            None => self.offset_at(ts),
+        }
+    }
+
     /// The wall-clock time in the zone the calendar is shown in at `ts`, by the same offset as
     /// [`Session::offset_at`] (the phone's, where the system names no zone).
     pub fn wall_at(&self, ts: Timestamp) -> DateTime {

@@ -974,6 +974,12 @@ msgid "A text signature file is at most 10,000 characters."
 msgstr "קובץ חתימה טקסטואלי מוגבל לעד 10,000 תווים."
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "A time zone of its own"
+msgstr "אזור זמן משלו"
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "A web address, an email address, a phone number (tel:) or another address such as ms-settings:network-vpn. With nothing selected, the address is put in as it is."
@@ -7402,6 +7408,12 @@ msgstr "לעת עתה המשימות נשארות במחשב זה והתשובו
 #, fuzzy
 msgid "For now, your automatic replies aren't changed: {error}"
 msgstr "לעת עתה התשובות האוטומטיות אינן משתנות: {error}"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "For the times of this account's mail in the list and the reading pane. Without one, they follow File › Options."
+msgstr "לשעות הדואר של חשבון זה ברשימה ובחלונית הקריאה. בלעדיו, הן לפי קובץ › אפשרויות."
 
 #. interface
 #: crates/ui-egui/src/ews_setup.rs
@@ -23990,7 +24002,7 @@ msgid "Time scale"
 msgstr "קנה מידה של זמן"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Time zone"
 msgstr "אזור זמן"
