@@ -150,7 +150,17 @@ fn sort_mark_x(cell: Rect, written: f32) -> Option<f32> {
 
 /// Metadata only: no body or attachment is loaded to paint a column, but for the seal, whose check
 /// reads the bytes a signed message came as, one row a frame ([`crate::reading::signature_seal`]).
-pub(super) fn paint(app: &mut MailApp, ui: &Ui, m: &Message, rect: Rect, unread: bool, members: usize, under: bool, server: bool) {
+pub(super) fn paint(
+    app: &mut MailApp,
+    ui: &Ui,
+    m: &Message,
+    rect: Rect,
+    background: egui::Color32,
+    unread: bool,
+    members: usize,
+    under: bool,
+    server: bool,
+) {
     let t = Tokens::get(ui.ctx());
     let font = if unread { semibold(12.0) } else { regular(12.0) };
     let overdue = super::FollowUp::of(m, &app.session) == super::FollowUp::Overdue;
@@ -267,16 +277,17 @@ pub(super) fn paint(app: &mut MailApp, ui: &Ui, m: &Message, rect: Rect, unread:
             (Some(found), Some(part)) => found.in_part(&text, part),
             _ => Vec::new(),
         };
-        crate::theme::paint_clipped_marked(
+        // (The ink kept readable on the tint.)
+        crate::widgets::paint_found_clipped(
             &p,
             pos2(left, cell.center().y),
             (cell.max.x - left - 7.0).max(0.0),
             &text,
+            marks,
             font.clone(),
             ink,
-            false,
-            &marks,
-            t.find_highlight,
+            background,
+            &t,
         );
         // Cell bounds for deterministic UI tests; row interactions retain (id, copy).
         if !server {

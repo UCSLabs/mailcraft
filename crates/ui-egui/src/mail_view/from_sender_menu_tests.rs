@@ -14,6 +14,9 @@ use crate::people_view::testing;
 fn the_menu_looks_for_the_sender_of_the_message_clicked() {
     let mut w = testing::window("view.mail");
     w.state_mut().execute("ui.dismissReminder", json!({"all": true})).unwrap();
+    // The classic look's menu, where it is at the top level (the card look's has it under Find
+    // Related and More Actions: `context_menu_tests`).
+    w.state_mut().execute("ui.theme", json!({"value": "classicLight"})).unwrap();
     w.run_steps(3);
     let rows = w.state_mut().session.rows();
     let sender = |w: &testing::Window, id| w.state().session.mailbox.message(id).map(|m| m.from.email.trim().to_string()).unwrap();
@@ -39,6 +42,9 @@ fn the_menu_looks_for_the_sender_of_the_message_clicked() {
 fn details_in_the_menu_are_those_of_the_message_clicked() {
     let mut w = testing::window("view.mail");
     w.state_mut().execute("ui.dismissReminder", json!({"all": true})).unwrap();
+    // The classic look's menu, where it is at the top level (the card look's has it under More
+    // Actions: `context_menu_tests`).
+    w.state_mut().execute("ui.theme", json!({"value": "classicLight"})).unwrap();
     w.run_steps(3);
     let rows = w.state_mut().session.rows();
     let (clicked, focused) = (rows.first().map(|r| r.id).unwrap(), rows.get(1).map(|r| r.id).unwrap());

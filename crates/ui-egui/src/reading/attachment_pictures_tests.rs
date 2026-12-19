@@ -424,7 +424,7 @@ fn checkbox_in_view(h: &mut Window) -> egui::Pos2 {
 #[test]
 fn file_options_has_the_choice_as_a_checkbox() {
     let mut h = window_with_picture();
-    h.state_mut().execute("ui.backstage", json!({"value": true, "page": "options"})).unwrap();
+    h.state_mut().execute("ui.backstage", json!({"value": true, "page": "options", "section": "privacy"})).unwrap();
     h.run_steps(4);
     let at = checkbox_in_view(&mut h);
     assert!(h.state().ui.attachment_pictures);

@@ -195,6 +195,8 @@ fn a_recurrence_being_filled_in_holds_it_too() {
     let (mut w, waiting, jobs) = drawn();
     assert_eq!(w.state_mut().run("mail.reply", json!({"id": waiting})).unwrap()["pending"], "download");
     owner_writes(w.state_mut(), "Mine");
+    // (Classic Light's Make it repeat…: the card look's row says Does not repeat.)
+    w.state_mut().execute("ui.theme", json!({"value": "classicLight"})).unwrap();
     w.state_mut().execute("ui.dialog", json!({"name": "event"})).unwrap();
     w.run_steps(3);
     // Make it repeat, ending after a number of times: in the Appointment Recurrence dialog only.

@@ -11,6 +11,7 @@ fn row(name: &str) -> FolderRow {
         name: name.to_string(),
         path: name.to_string(),
         depth: 0,
+        kind: mailcraft_model::FolderKind::default(),
         fold: mailcraft_model::words::fold(name),
         account: String::new(),
         heading: None,

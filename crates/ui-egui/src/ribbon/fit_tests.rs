@@ -147,6 +147,9 @@ fn window(size_percent: u32) -> Window {
     let _ = harness.state_mut().execute("ui.dismissReminder", json!({"all": true}));
     harness.state_mut().execute("ui.ribbonMode", json!({"value": "classic"})).unwrap();
     harness.state_mut().execute("ui.interfaceSize", json!({"value": size_percent})).unwrap();
+    // The row of tabs, with Search commands at its end, is the one under the title bar: the
+    // card look has its tabs in the title bar instead.
+    harness.state_mut().execute("ui.theme", json!({"value": "classicLight"})).unwrap();
     harness.run_steps(4);
     harness
 }
