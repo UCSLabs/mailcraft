@@ -92,6 +92,7 @@ pub(crate) use signature::row_seal as signature_seal;
 pub(crate) use view::char_at;
 #[cfg(test)]
 pub(crate) use view::preview_picture_stats;
+pub(crate) use view::wheel_zoom;
 pub(crate) use warnings::row_mark as warning_mark;
 
 use crate::theme::{Tokens, paint_clipped, regular, semibold};

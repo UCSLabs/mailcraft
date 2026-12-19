@@ -6266,6 +6266,7 @@ impl MailApp {
                     log::warn!("send/receive: the run stopped without an answer (its thread ended early)");
                     self.logged_problems.end_run(*whose, "mail");
                     self.session.end_run_unfinished(*whose);
+                    self.session.sync_progress.end(*whose, true);
                     (self.sync_rx, self.sync_password) = (None, None);
                     self.sync_totals = Default::default();
                     self.session.sync_status = tl!("Send/Receive stopped unexpectedly").to_string();

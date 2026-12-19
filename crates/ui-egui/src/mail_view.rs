@@ -8,9 +8,11 @@
 use std::sync::Arc;
 
 use egui::{Align2, Color32, Rect, Sense, Stroke, Ui, pos2, vec2};
+use mailcraft_engine::cmd::sync_progress::RunState;
 use mailcraft_engine::list::Row;
 use mailcraft_engine::{Drawn, Filter, Pane, SortBy};
-use mailcraft_model::{FlagStatus, Id, Importance, Message};
+use mailcraft_model::sync::SyncPhase;
+use mailcraft_model::{AccountKind, FlagStatus, FolderKind, Id, Importance, Message};
 use serde_json::json;
 
 use crate::theme::{Tokens, paint_clipped, regular, semibold};
@@ -688,6 +690,20 @@ fn list_notices(app: &mut MailApp, ui: &mut Ui) {
     }
 }
 
+/// Whether the selected server folder's IMAP account is receiving mail.
+fn receiving_mail(app: &MailApp) -> bool {
+    let mailbox = &app.session.mailbox;
+    let Some(folder) = mailbox.folder(app.session.view.folder) else { return false };
+    if folder.remote.is_empty() || !mailbox.account(folder.account).is_some_and(|a| a.kind == AccountKind::Imap) {
+        return false;
+    }
+    app.session.sync_progress.accounts.iter().any(|run| {
+        run.account == folder.account
+            && run.state == RunState::Running
+            && (run.phase == Some(SyncPhase::NewMail) || (run.phase == Some(SyncPhase::Inbox) && folder.kind == FolderKind::Inbox))
+    })
+}
+
 fn list_body(app: &mut MailApp, ui: &mut Ui, in_columns: bool) {
     let t = Tokens::get(ui.ctx());
     let rows = app.session.rows();
@@ -714,6 +730,8 @@ fn list_body(app: &mut MailApp, ui: &mut Ui, in_columns: bool) {
             tl!("Nothing matches the search.")
         } else if app.session.view.filter != Filter::All {
             tl!("Nothing matches this filter.")
+        } else if receiving_mail(app) {
+            tl!("Receiving mail…")
         } else {
             tl!("Nothing here yet.")
         };

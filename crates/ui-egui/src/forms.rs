@@ -3534,7 +3534,8 @@ mod contact {
     fn label_text(label: &str) -> String {
         match label.trim().to_ascii_lowercase().as_str() {
             "work" => tl!("Work").to_string(),
-            "home" => tl!("Home").to_string(),
+            // (Not the ribbon tab of the same English name.)
+            "home" => tlc!("a contact's address or number", "Home").to_string(),
             "other" => tl!("Other").to_string(),
             "mobile" => tl!("Mobile").to_string(),
             "fax" => tl!("Fax").to_string(),
