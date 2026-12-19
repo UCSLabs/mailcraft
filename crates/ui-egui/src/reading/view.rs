@@ -481,11 +481,21 @@ fn found_in_texts(ctx: &egui::Context, message: &Arc<Message>, key: Option<Key>,
         Some(ItemKind::Text(text)) => {
             let mut between = String::new();
             text.join.write(&mut between);
-            Some((i as usize, between, text.job.text.as_str()))
+            // Searched as written: a number turned round to be drawn is found as it reads (#2909).
+            Some((i as usize, between, text.written.as_ref().map_or(text.job.text.as_str(), |written| written.text())))
         }
         _ => None,
     });
-    let marks = Arc::new(found.in_texts(texts));
+    let mut marks = found.in_texts(texts);
+    // ...and marked where it is drawn.
+    for (&i, ranges) in marks.iter_mut() {
+        if let Some(ItemKind::Text(text)) = laid.items.get(i).map(|item| &item.kind)
+            && let Some(written) = &text.written
+        {
+            *ranges = written.shown(ranges);
+        }
+    }
+    let marks = Arc::new(marks);
     ctx.data_mut(|d| d.insert_temp::<Kept>(slot, (key, found.clone(), marks.clone())));
     marks
 }

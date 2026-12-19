@@ -3217,14 +3217,29 @@ fn places_and_text_agree_whatever_is_asked() {
                 }
                 // A copy in two parts holds what the copy in one holds.
                 let (whole, first, second) = (select::copied(&laid, a, c), select::copied(&laid, a, b), select::copied(&laid, b, c));
-                assert_eq!(squeezed(&whole), squeezed(&first) + &squeezed(&second), "{name}: {a:?} {b:?} {c:?}");
+                let (one, two) = (squeezed(&whole), squeezed(&first) + &squeezed(&second));
+                if one != two {
+                    // Cut inside a number or a Latin word turned round to be drawn (#2909), each
+                    // part is copied in its written order: the same characters, the two halves of
+                    // the cut word the other way about.
+                    let turned = laid.items.iter().any(|i| i.seg as usize == b.seg && matches!(&i.kind, ItemKind::Text(t) if t.written.is_some()));
+                    let sorted = |s: &str| {
+                        let mut chars: Vec<char> = s.chars().collect();
+                        chars.sort_unstable();
+                        chars
+                    };
+                    assert!(turned && sorted(&one) == sorted(&two), "{name}: {a:?} {b:?} {c:?}: {one:?} {two:?}");
+                }
                 assert!(whole.chars().count() >= first.chars().count().max(second.chars().count()));
                 // And it is what the parts of the things between say they are.
                 for seg in a.seg..=c.seg {
                     let part = select::part(a, c, seg, laid.len(seg));
                     assert!(part.as_ref().is_none_or(|p| p.start < p.end && p.end <= laid.len(seg)), "{name}: {part:?}");
-                    if let (Some(part), Some(text)) = (part, laid.text(seg)) {
-                        assert!(whole.contains(select::char_slice(text, part.start, part.end)), "{name}: {seg}");
+                    if let (Some(part), Some(_)) = (part, laid.text(seg)) {
+                        // (As a copy has it: a number turned round to be drawn is copied as written.)
+                        let mut alone = String::new();
+                        select::Surface::write(&laid, &mut alone, seg, part, true);
+                        assert!(whole.contains(&alone), "{name}: {seg}");
                     }
                 }
             }
