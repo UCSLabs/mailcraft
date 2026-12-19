@@ -340,7 +340,7 @@ fn no_more_pictures_are_taken_than_a_text_holds() {
     use mailcraft_model::rich::MAX_CHARS;
 
     let mut asked = 0usize;
-    let (_, claimed) = super::mark_pictures(&r#"<img src="cid:a">"#.repeat(MAX_CHARS + 10), &mut |_| {
+    let (_, claimed) = super::mark_pictures(&r#"<img src="cid:a">"#.repeat(MAX_CHARS + 10), true, &mut |_| {
         asked += 1;
         Some(7)
     });
