@@ -13,6 +13,13 @@
 //! compositor's data-control protocol where it has one (KDE Plasma, wlroots compositors), else
 //! the X11 clipboard (an X11 session, or XWayland, which hands it on to Wayland programs).
 //!
+//! Files go on it and come off it too (#807), as a file manager puts the ones it copies there: an
+//! attachment the owner copied, for a file manager to paste, and files copied in one, for a
+//! message being written to attach. Windows' file list (`CF_HDROP`), file addresses on the macOS
+//! pasteboard, and on Linux and FreeBSD `text/uri-list` (`file://` addresses only), which
+//! Dolphin and current GNOME Files read; older file managers that read only
+//! `x-special/gnome-copied-files` (older GNOME Files, Thunar) don't see them.
+//!
 //! Under Wayland in the Flatpak neither of those is there (no data-control protocol, no X11), so
 //! HTML, pictures and text are read through winit's own `wl_data_device`, the one the window
 //! already uses for its text and file drops: the types asked for and the caps are in
@@ -22,9 +29,11 @@
 //! HTML offer.
 //!
 //! One clipboard is opened at the first copy or paste and kept: on X11 and Wayland what was
-//! copied is served from this program for as long as it holds the clipboard.
+//! copied is served from this program for as long as it holds the clipboard (when MailCraft
+//! quits, it is gone unless a clipboard manager keeps it).
 
 use std::cell::RefCell;
+use std::path::PathBuf;
 
 use mailcraft_ui_egui::{RichClipboard, clipboard_picture_png as png};
 
@@ -233,6 +242,19 @@ impl RichClipboard for Board {
         png(image.width, image.height, &image.bytes)
     }
 
+    fn put_files(&self, paths: &[PathBuf]) -> Result<(), String> {
+        let r = self.with(|b| b.set().file_list(paths));
+        if let Err(e) = &r {
+            log::warn!("the clipboard took no file: {e}");
+        }
+        r
+    }
+
+    fn files(&self) -> Vec<PathBuf> {
+        let listed = self.with(|b| b.get().file_list()).unwrap_or_default();
+        local_files(listed)
+    }
+
     /// Windows only: its emoji panel is the one place a GIF comes on the clipboard as its web
     /// address beside a still frame (`mailcraft_ui_egui` `web_gif`). Elsewhere nothing is downloaded.
     fn picture_downloader(&self) -> Option<mailcraft_ui_egui::PictureDownloader> {
@@ -292,6 +314,14 @@ fn finish_wayland_write(primary: Result<(), String>, text: &str, fallback: impl 
 fn html_of(html: &str) -> Option<String> {
     let html = fragment(html);
     (!html.trim().is_empty() && html.len() <= MAX_HTML).then(|| html.to_string())
+}
+
+/// Of the paths a clipboard names, those that are whole paths of this computer, all of them: the
+/// paste matches its text against the whole list, and only then keeps at most as many as it looks
+/// at (`file_paste::MOST_FILES` in the window). Whether each is a file that can be read is for the
+/// paste to find out.
+fn local_files(listed: Vec<PathBuf>) -> Vec<PathBuf> {
+    listed.into_iter().filter(|p| p.is_absolute()).collect()
 }
 
 /// The HTML itself out of what a clipboard hands over. Windows' "HTML Format" can come with its
