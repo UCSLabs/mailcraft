@@ -1330,6 +1330,12 @@ msgstr "הוספת חשבון נוסף"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
+msgid "Add another address"
+msgstr "הוספת כתובת נוספת"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "Add another e-mail address"
 msgstr "הוספת כתובת דואר אלקטרוני נוספת"
 

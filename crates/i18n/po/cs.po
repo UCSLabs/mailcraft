@@ -1333,6 +1333,12 @@ msgstr "Přidat další účet"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
+msgid "Add another address"
+msgstr "Přidat další adresu"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "Add another e-mail address"
 msgstr "Přidat další e-mailovou adresu"
 

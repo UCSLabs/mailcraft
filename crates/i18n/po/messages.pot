@@ -1105,6 +1105,11 @@ msgstr ""
 
 #. interface
 #: crates/ui-egui/src/forms.rs
+msgid "Add another address"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/forms.rs
 msgid "Add another e-mail address"
 msgstr ""
 

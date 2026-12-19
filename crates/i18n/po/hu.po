@@ -1334,6 +1334,12 @@ msgstr "Újabb fiók hozzáadása"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
+msgid "Add another address"
+msgstr "Másik cím hozzáadása"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "Add another e-mail address"
 msgstr "Másik e-mail-cím hozzáadása"
 

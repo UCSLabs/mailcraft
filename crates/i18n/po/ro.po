@@ -1333,6 +1333,12 @@ msgstr "Adăugați alt cont"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
+msgid "Add another address"
+msgstr "Adăugați altă adresă"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "Add another e-mail address"
 msgstr "Adăugați altă adresă de e-mail"
 

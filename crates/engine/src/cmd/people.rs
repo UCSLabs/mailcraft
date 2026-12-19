@@ -65,7 +65,7 @@ pub fn specs() -> Vec<CommandSpec> {
 }
 
 const ONE: &str = r#"{"id"?: number} (default: the selected contact). An `id` that names nothing (null, text, 0, a fraction) is refused"#;
-const CONTACT: &str = r#"{"first"?: string, "last"?: string, "displayName"?: string, "company"?: string, "title"?: string, "department"?: string, "nickname"?: string, "email"?: string (primary) | "emails"?: [{"label", "value"}], "phone"?: string | "phones"?: [{"label", "value"}], "address"?: {"label", "street", "city", "region", "postalCode", "country"}, "website"?: string, "birthday"?: "YYYY-MM-DD" | null, "notes"?: string, "categories"?: [string], "favorite"?: bool, "keys"?: [{"keep": number (the card's key at that place, as people.get lists them)} | {"data": base64 (a Public key from a file: an X.509 certificate for mail or an OpenPGP Public key; a private key is refused)}] (the card's keys afterwards, in order; what isn't kept goes), "keepAddressList"?: bool (people.new only: true keeps an address list People shows in view, as Add to Contacts on its card does; by default People shows the contacts), "folder"?: number (people.new only: the contacts folder it goes in, 0 for On this computer; default: the folder the list shows alone (view.peopleFolder); else with one account that keeps contacts, its main folder; with more, the account the list shows, else the folder last used, else that of the first of them down the folder pane that has one to write to)} — in a folder an account's server keeps, it goes to the server too (people.get says "notSent" until it has, and "localOnly": {"emails", "phones", "addresses", "websites": [index]} for the entries its server has no place for, which stay on this computer; nothing is ever refused for that); the list moves to show it"#;
+const CONTACT: &str = r#"{"first"?: string, "last"?: string, "displayName"?: string, "company"?: string, "title"?: string, "department"?: string, "nickname"?: string, "email"?: string (primary) | "emails"?: [{"label", "value"}], "phone"?: string | "phones"?: [{"label", "value"}], "address"?: {"label", "street", "city", "region", "postalCode", "country"} (the first; the others stay) | "addresses"?: [{the same}] (all of them afterwards, in order), "website"?: string, "birthday"?: "YYYY-MM-DD" | null, "notes"?: string, "categories"?: [string], "favorite"?: bool, "keys"?: [{"keep": number (the card's key at that place, as people.get lists them)} | {"data": base64 (a Public key from a file: an X.509 certificate for mail or an OpenPGP Public key; a private key is refused)}] (the card's keys afterwards, in order; what isn't kept goes), "keepAddressList"?: bool (people.new only: true keeps an address list People shows in view, as Add to Contacts on its card does; by default People shows the contacts), "folder"?: number (people.new only: the contacts folder it goes in, 0 for On this computer; default: the folder the list shows alone (view.peopleFolder); else with one account that keeps contacts, its main folder; with more, the account the list shows, else the folder last used, else that of the first of them down the folder pane that has one to write to)} — in a folder an account's server keeps, it goes to the server too (people.get says "notSent" until it has, and "localOnly": {"emails", "phones", "addresses", "websites": [index]} for the entries its server has no place for, which stay on this computer; nothing is ever refused for that); the list moves to show it"#;
 
 fn needs_contact(s: &Session) -> Option<&'static str> {
     if s.sel.contact.is_none() { Some("select a contact first") } else { None }
@@ -219,6 +219,24 @@ fn labeled(v: &Value, k: &str) -> Option<Vec<Labeled>> {
     )
 }
 
+/// The postal address `a` says. A field sent back as one of the contact's addresses (`had`) has it
+/// stays as it was, also where it is longer than one typed here may be.
+fn postal(a: &Value, had: &[PostalAddress]) -> PostalAddress {
+    let field = |key: &str, of: fn(&PostalAddress) -> &String, typed: String| match p::str(a, key) {
+        Some(sent) if had.iter().any(|old| of(old) == sent) => sent.to_string(),
+        _ => typed,
+    };
+    let typed = |key: &str| line(a, key).unwrap_or_default();
+    PostalAddress {
+        label: field("label", |o| &o.label, line(a, "label").unwrap_or_else(|| "work".into())),
+        street: field("street", |o| &o.street, p::str(a, "street").unwrap_or("").trim().chars().take(500).collect()),
+        city: field("city", |o| &o.city, typed("city")),
+        region: field("region", |o| &o.region, typed("region")),
+        postal_code: field("postalCode", |o| &o.postal_code, typed("postalCode")),
+        country: field("country", |o| &o.country, typed("country")),
+    }
+}
+
 fn apply(c: &mut Contact, v: &Value) -> Result<(), CmdError> {
     for (key, field) in [
         ("first", &mut c.first),
@@ -264,15 +282,14 @@ fn apply(c: &mut Contact, v: &Value) -> Result<(), CmdError> {
             (None, true) => {}
         }
     }
+    if let Some(list) = v.get("addresses").and_then(Value::as_array) {
+        // (A contact that has more than a hundred, from its server, keeps them.)
+        let most = c.addresses.len().max(100);
+        c.addresses = list.iter().take(most).filter(|a| a.is_object()).map(|a| postal(a, &c.addresses)).filter(|a| !a.is_empty()).collect();
+    }
+    // `address` sets the first one and leaves the others.
     if let Some(a) = v.get("address").filter(|a| a.is_object()) {
-        let addr = PostalAddress {
-            label: line(a, "label").unwrap_or_else(|| "work".into()),
-            street: p::str(a, "street").unwrap_or("").trim().chars().take(500).collect(),
-            city: line(a, "city").unwrap_or_default(),
-            region: line(a, "region").unwrap_or_default(),
-            postal_code: line(a, "postalCode").unwrap_or_default(),
-            country: line(a, "country").unwrap_or_default(),
-        };
+        let addr = postal(a, &c.addresses);
         c.addresses = if addr.is_empty() {
             c.addresses.iter().skip(1).cloned().collect()
         } else {

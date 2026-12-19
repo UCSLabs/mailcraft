@@ -1331,6 +1331,12 @@ msgstr "別のアカウントの追加"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
+msgid "Add another address"
+msgstr "別の住所の追加"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "Add another e-mail address"
 msgstr "別のメール アドレスの追加"
 

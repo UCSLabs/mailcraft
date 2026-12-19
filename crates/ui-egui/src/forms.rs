@@ -3599,7 +3599,8 @@ mod contact {
     const EMAIL_LABELS: [&str; 3] = ["work", "home", "other"];
     const PHONE_LABELS: [&str; 5] = ["mobile", "work", "home", "fax", "other"];
     const ADDRESS_LABELS: [&str; 3] = ["work", "home", "other"];
-    /// How many e-mail rows, and phone rows, the form offers. A contact that has more keeps them.
+    /// How many e-mail rows, phone rows and postal addresses the form offers. A contact that has
+    /// more keeps them.
     const MAX_ROWS: usize = 3;
 
     /// A label (`work`, `mobile`) as its menu shows it.
@@ -3697,9 +3698,53 @@ mod contact {
             });
         }
         if add {
-            // The next label nobody has yet.
-            let label = labels.iter().find(|l| !rows.iter().any(|r| r.label.eq_ignore_ascii_case(l))).or(labels.last()).copied().unwrap_or_default();
+            let label = free_label(labels, rows.iter().map(|r| r.label.as_str()));
             rows.push(Labeled::new(label, ""));
+        }
+    }
+
+    /// The next label nobody has yet.
+    fn free_label<'a>(labels: &[&'a str], used: impl Iterator<Item = &'a str> + Clone) -> &'a str {
+        labels.iter().find(|l| !used.clone().any(|u| u.eq_ignore_ascii_case(l))).or(labels.last()).copied().unwrap_or_default()
+    }
+
+    /// A postal address with nothing in it yet.
+    fn no_address(label: &str) -> PostalAddress {
+        PostalAddress { label: label.into(), ..Default::default() }
+    }
+
+    /// The postal addresses, each with its label and its fields, with a button that adds one more.
+    fn address_rows(ui: &mut Ui, pass: &mut Pass, list: &mut Vec<PostalAddress>) {
+        let count = list.len();
+        let mut add = false;
+        for (i, a) in list.iter_mut().enumerate() {
+            row(ui, tl!("Address"), |ui| {
+                label_combo(ui, ("address", "label", i), &mut a.label, &ADDRESS_LABELS);
+                if i + 1 == count && count < MAX_ROWS {
+                    // Under the buttons of the rows above.
+                    ui.add_space(ui.available_width() - 30.0 + ui.spacing().item_spacing.x);
+                    add = icon_button(ui, "plus", tl!("Add another address"), 12.0, true).clicked();
+                }
+            });
+            tall_row(ui, tl!("Street"), |ui| {
+                multiline(ui, ("street", i), &mut a.street, 2);
+            });
+            row(ui, tl!("City"), |ui| {
+                pass.text(ui, ("city", i), &mut a.city, f32::INFINITY, "");
+            });
+            row(ui, tl!("State or region"), |ui| {
+                pass.text(ui, ("region", i), &mut a.region, f32::INFINITY, "");
+            });
+            row(ui, tl!("Postal code"), |ui| {
+                pass.text(ui, ("postal", i), &mut a.postal_code, 140.0, "");
+            });
+            row(ui, tl!("Country"), |ui| {
+                pass.text(ui, ("country", i), &mut a.country, f32::INFINITY, "");
+            });
+        }
+        if add {
+            let label = free_label(&ADDRESS_LABELS, list.iter().map(|a| a.label.as_str()));
+            list.push(no_address(label));
         }
     }
 
@@ -3736,8 +3781,7 @@ mod contact {
         department: String,
         emails: Vec<Labeled>,
         phones: Vec<Labeled>,
-        /// The first postal address.
-        address: PostalAddress,
+        addresses: Vec<PostalAddress>,
         /// The first website.
         website: String,
         birthday: String,
@@ -3784,7 +3828,7 @@ mod contact {
             let mut f = ContactForm {
                 emails: vec![Labeled::new("work", "")],
                 phones: vec![Labeled::new("mobile", "")],
-                address: PostalAddress { label: "work".into(), ..Default::default() },
+                addresses: vec![no_address("work")],
                 focus: true,
                 ..Default::default()
             };
@@ -3818,7 +3862,7 @@ mod contact {
                 department: c.department.clone(),
                 emails: rows(&c.emails, "work"),
                 phones: rows(&c.phones, "mobile"),
-                address: c.addresses.first().cloned().unwrap_or_else(|| PostalAddress { label: "work".into(), ..Default::default() }),
+                addresses: if c.addresses.is_empty() { vec![no_address("work")] } else { c.addresses.clone() },
                 website: c.websites.first().cloned().unwrap_or_default(),
                 birthday: c.birthday.map(Date::iso).unwrap_or_default(),
                 notes: c.notes.clone(),
@@ -3866,7 +3910,6 @@ mod contact {
             let list = |rows: &[Labeled]| {
                 rows.iter().filter(|r| !r.value.trim().is_empty()).map(|r| json!({"label": r.label, "value": r.value})).collect::<Vec<_>>()
             };
-            let a = &self.address;
             object(json!({
                 "first": self.first,
                 "last": self.last,
@@ -3876,7 +3919,7 @@ mod contact {
                 "department": self.department,
                 "emails": list(&self.emails),
                 "phones": list(&self.phones),
-                "address": {"label": a.label, "street": a.street, "city": a.city, "region": a.region, "postalCode": a.postal_code, "country": a.country},
+                "addresses": self.addresses.iter().filter(|a| !a.is_empty()).collect::<Vec<_>>(),
                 "website": self.website,
                 "birthday": date_value(&self.birthday),
                 "notes": self.notes,
@@ -3887,6 +3930,27 @@ mod contact {
                     CardKey::Added { data, .. } => json!({"data": data}),
                 }).collect::<Vec<_>>(),
             }))
+        }
+
+        /// Before changed addresses are saved, which sends all of them: one that came to the
+        /// contact since the form opened (a synchronisation brought it) joins them, and one that
+        /// went from it goes, unless it was changed here.
+        fn follow_addresses(&mut self, s: &Session) {
+            let Some(contact) = self.id.and_then(|id| s.mailbox.contact(id)) else { return };
+            let before = self.baseline.get("addresses").cloned().unwrap_or_default();
+            if self.fields().get("addresses") == Some(&before) {
+                return;
+            }
+            let opened: Vec<PostalAddress> = serde_json::from_value(before).unwrap_or_default();
+            self.addresses.retain(|a| !opened.contains(a) || contact.addresses.contains(a));
+            for a in contact.addresses.iter().filter(|a| !a.is_empty() && !opened.contains(a)) {
+                if !self.addresses.contains(a) {
+                    self.addresses.push(a.clone());
+                }
+            }
+            // (Followed once: should the save fail, one deleted here before the next stays deleted.)
+            let now: Vec<_> = contact.addresses.iter().filter(|a| !a.is_empty()).collect();
+            self.baseline.insert("addresses".into(), json!(now));
         }
 
         /// The command OK runs, with its params: the fields that were filled in for a new
@@ -3953,22 +4017,7 @@ mod contact {
                 });
                 labeled_rows(ui, &mut pass, tl!("E-mail"), "email", &mut self.emails, &EMAIL_LABELS, tl!("Add another e-mail address"));
                 labeled_rows(ui, &mut pass, tl!("Phone"), "phone", &mut self.phones, &PHONE_LABELS, tl!("Add another phone number"));
-                row(ui, tl!("Address"), |ui| label_combo(ui, "address_label", &mut self.address.label, &ADDRESS_LABELS));
-                tall_row(ui, tl!("Street"), |ui| {
-                    multiline(ui, "street", &mut self.address.street, 2);
-                });
-                row(ui, tl!("City"), |ui| {
-                    pass.text(ui, "city", &mut self.address.city, f32::INFINITY, "");
-                });
-                row(ui, tl!("State or region"), |ui| {
-                    pass.text(ui, "region", &mut self.address.region, f32::INFINITY, "");
-                });
-                row(ui, tl!("Postal code"), |ui| {
-                    pass.text(ui, "postal", &mut self.address.postal_code, 140.0, "");
-                });
-                row(ui, tl!("Country"), |ui| {
-                    pass.text(ui, "country", &mut self.address.country, f32::INFINITY, "");
-                });
+                address_rows(ui, &mut pass, &mut self.addresses);
                 row(ui, tl!("Website"), |ui| {
                     pass.text(ui, "website", &mut self.website, f32::INFINITY, "");
                 });
@@ -4024,6 +4073,7 @@ mod contact {
                     }
                 };
             } else if clicked.ok || (pass.submit && ready) {
+                self.follow_addresses(&app.session);
                 Some(self.command())
             } else {
                 None
