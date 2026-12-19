@@ -176,3 +176,48 @@ fn a_reply_the_control_channel_s_input_asked_for_opens_as_its_own_once_the_messa
     assert!(app.windows.is_agents(window), "the window is the control channel's, as the key that asked for it");
     assert!(!app.driven, "and the window is no longer driven afterwards");
 }
+
+/// A store that keeps part of what it removes, as the macOS keychain keeps an item an earlier
+/// build made that this one may not remove: a read afterwards finds nothing, but the removal says
+/// that part of it stayed.
+#[derive(Default)]
+struct KeepsPart(Mutex<std::collections::HashMap<String, String>>);
+
+impl crate::SecretStore for KeepsPart {
+    fn get(&self, key: &str) -> Option<String> {
+        self.0.lock().unwrap().get(key).cloned()
+    }
+    fn set(&self, key: &str, secret: &str) -> Result<(), mailcraft_host::SecretError> {
+        self.0.lock().unwrap().insert(key.into(), secret.into());
+        Ok(())
+    }
+    fn delete(&self, key: &str) {
+        self.0.lock().unwrap().remove(key);
+    }
+    fn remove(&self, key: &str) -> Result<(), mailcraft_host::SecretError> {
+        let had = self.0.lock().unwrap().remove(key).is_some();
+        if had { Err(mailcraft_host::SecretError::Other("the system's credential store kept part of it")) } else { Ok(()) }
+    }
+}
+
+/// A reply waits for the whole message, and the server refuses the password, which the store
+/// keeps part of: what the waiting command comes to takes the status bar, and it says too that
+/// the sign-in could not be removed (#1830).
+#[test]
+fn a_refused_password_the_store_kept_part_of_is_said_with_what_the_waiting_command_came_to() {
+    let (mut app, waiting, jobs) = window(true);
+    let account = app.session.mailbox.message(waiting).unwrap().account;
+    let store = Arc::new(KeepsPart::default());
+    let key = MailApp::secret_key("password", app.session.mailbox.account(account).unwrap());
+    crate::SecretStore::set(&*store, &key, "hunter2").unwrap();
+    app.services.secrets = Some(store);
+    let said = app.run("mail.reply", json!({"id": waiting})).unwrap();
+    assert_eq!(said["pending"], "download");
+    let refused = jobs.lock().unwrap().pop().unwrap();
+    refused.1.send(GraphFetchResult { account, email: "ada@mail.example".into(), auth_refused: true, ..Default::default() }).unwrap();
+    app.drive_fetch();
+    let status = app.status_msg.as_ref().map(|(s, _)| s.clone()).unwrap_or_default();
+    let told = "1 remembered sign-in could not be removed from the credential store";
+    assert!(status.ends_with(told), "{status}");
+    assert!(status.len() > told.len() + 1, "what the reply came to is there too: {status}");
+}

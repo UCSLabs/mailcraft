@@ -507,3 +507,20 @@ fn a_refused_password_the_store_kept_part_of_is_told_with_the_runs_summary() {
     assert!(said.ends_with(told), "{said}");
     assert!(said.len() > told.len() + 1, "the summary is there too: {said}");
 }
+
+/// Both servers refuse in one run, and the store keeps part of both passwords: one account, so
+/// one sign-in could not be removed, not two.
+#[test]
+fn both_servers_refusing_with_both_kept_back_is_one_sign_in() {
+    let store = Store::default();
+    let (mut a, id, pipe) = own_outgoing_run(&store);
+    let account = a.session.mailbox.account(id).cloned().unwrap();
+    store.set(&MailApp::secret_key("password", &account), TYPED).unwrap();
+    store.set(&MailApp::secret_key("smtp", &account), "relay-secret").unwrap();
+    a.services.secrets = Some(Arc::new(KeepsPart(store.clone())));
+    let refused =
+        SyncResult { account: id, auth_refused: Some(true), smtp_auth_refused: Some(true), errors: vec!["refused".into()], ..Default::default() };
+    send(&mut a, &pipe, refused);
+    let said = a.status_msg.as_ref().map(|(s, _)| s.clone()).unwrap_or_default();
+    assert!(said.ends_with("1 remembered sign-in could not be removed from the credential store"), "{said}");
+}

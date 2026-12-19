@@ -779,6 +779,8 @@ fn sign_ins_are_counted_by_what_they_are_for() {
         "password:avery@mail.example|imap=imap.mail.example:993|smtp=none",
         "password:avery@mail.example",
         "refresh:avery@mail.example|graph",
+        "smtp:avery@mail.example|smtp=smtp.mail.example:465|user=avery",
+        "oauth-client:avery@mail.example|issuer=https://login.example.org",
         "password:blake@mail.example|imap=imap.mail.example:993|smtp=none",
         "dav-password:avery@mail.example|dav=https://dav.example:443|user=avery@mail.example|pin=",
         "dav-password:avery@mail.example|dav=https://other.example:443|user=avery@mail.example|pin=",
@@ -786,6 +788,7 @@ fn sign_ins_are_counted_by_what_they_are_for() {
     ]
     .map(String::from)
     .to_vec();
+    // (Avery's password, refresh token, outgoing server's password and client secret are one.)
     assert_eq!(MailApp::sign_ins_among(&keys), 5);
     assert_eq!(MailApp::sign_ins_among(&Vec::new()), 0);
 }

@@ -3351,11 +3351,18 @@ impl MailApp {
     /// engine's refusal, its template filled; any other text looked up whole), and, when the
     /// owner has just done it by hand, in a message box too, as Outlook does (#152).
     fn say_refused(&mut self, id: &str, e: &str) {
+        self.say_refused_kept_back(id, e, 0);
+    }
+
+    /// [`Self::say_refused`], with the status bar also saying that the credential store kept
+    /// back `kept` sign-ins of what was forgotten on the way ([`Self::with_kept_back`]); a box,
+    /// when one is worth it, says the refusal alone.
+    pub(crate) fn say_refused_kept_back(&mut self, id: &str, e: &str, kept: usize) {
         let said = self.refusal_said(e);
         if self.by_hand && refusal_worth_a_box(id, e) {
             self.refused = Some(said.clone());
         }
-        self.status(said);
+        self.status(Self::with_kept_back(said, kept));
     }
 
     /// What a dialog or the status bar says of `e`, the refusal of the command just run: in the
@@ -4351,7 +4358,9 @@ impl MailApp {
                         // (`started` already leaves out a name in use that wasn't refused; a refused
                         // one is in use, and kept back is kept back.)
                         let kept: Vec<String> = started.into_iter().filter(|key| !confirmed.contains(key)).collect();
-                        self.tell_kept_back(Self::sign_ins_among(&kept));
+                        // (The answer comes later, after what the window said of the server's
+                        // refusal: said beside it, not in its place.)
+                        self.tell_kept_back_later(Self::sign_ins_among(&kept));
                     }
                 },
                 Err(std::sync::mpsc::TryRecvError::Empty) => waiting.push((receive, started)),
@@ -4565,6 +4574,18 @@ impl MailApp {
     pub(crate) fn tell_kept_back(&mut self, sign_ins: usize) {
         if let Some(said) = Self::kept_back_said(sign_ins) {
             self.status(said);
+        }
+    }
+
+    /// [`Self::tell_kept_back`] for an answer that comes later, on a thread of its own: what the
+    /// status bar said a moment ago (a server's refusal, said when the removal was started) stays,
+    /// with this after it; an older line is not added to.
+    pub(crate) fn tell_kept_back_later(&mut self, sign_ins: usize) {
+        /// How recent a line is still the one this belongs beside.
+        const BESIDE_MS: f64 = 10_000.0;
+        let recent = self.status_msg.as_ref().filter(|(_, at)| now_ms() - at < BESIDE_MS).map(|(said, _)| said.clone()).unwrap_or_default();
+        if sign_ins > 0 {
+            self.status(Self::with_kept_back(recent, sign_ins));
         }
     }
 
@@ -6527,7 +6548,8 @@ impl MailApp {
             let outgoing = totals.smtp_auth_refused == Some(true);
             // Sign-ins the store kept back of what is forgotten here: said with the summary below,
             // which would otherwise take the status bar's place.
-            let mut kept_back = 0;
+            // (One removal for both, so that one account's two passwords count as one sign-in.)
+            let mut forget = Vec::new();
             if outgoing {
                 let same = self
                     .sync_outgoing_password
@@ -6536,7 +6558,7 @@ impl MailApp {
                 if same {
                     self.outgoing_passwords.remove(&account);
                     if let Some(key) = smtp_key.clone() {
-                        kept_back += self.forget_keys(vec![key]);
+                        forget.push(key);
                     }
                 }
             }
@@ -6553,7 +6575,7 @@ impl MailApp {
                     // (Part of it the store kept back would be read and tried again at the next
                     // start: the owner is told, as for any removal.)
                     if let Some(key) = self.session.mailbox.account(account).map(|a| Self::secret_key("password", a)) {
-                        kept_back += self.forget_keys(vec![key]);
+                        forget.push(key);
                     }
                     // (Kept for a run called off to go on after this Send/Receive's one renewal: the
                     // run that goes on uses it rather than renewing a second time, #1844 review.)
@@ -6582,6 +6604,8 @@ impl MailApp {
                     self.keep_sync_problems(account, std::slice::from_ref(&line));
                 }
             }
+            // (Nothing to forget, nothing asked of the store: its trouble from elsewhere is told there.)
+            let kept_back = if forget.is_empty() { 0 } else { self.forget_keys(forget) };
             let summary = self.sync_summary_said(account, totals.summary_in(i18n::current()));
             self.status(Self::with_kept_back(summary, kept_back));
             self.note_pushed(account);

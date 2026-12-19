@@ -390,6 +390,8 @@ fn a_refused_password_the_store_kept_part_of_is_told() {
             server: job.ask.server.clone(),
             generation: job.ask.generation,
             problem: mailcraft_model::DavProblem::WrongPassword,
+            // (The origins that were sent the password and refused it.)
+            refused: job.passwords.keys().cloned().collect(),
             ..Default::default()
         };
         send.send(crate::DavDone { download }).unwrap();
@@ -401,5 +403,7 @@ fn a_refused_password_the_store_kept_part_of_is_told() {
     let key = MailApp::dav_secret_key(a.session.mailbox.account(id).unwrap(), A).unwrap();
     assert!(a.ui.remembered_keys.contains(&key), "noted for a later removal");
     let said = a.status_msg.as_ref().map(|(s, _)| s.clone()).unwrap_or_default();
-    assert!(said.contains("1 remembered sign-in could not be removed"), "{said}");
+    // Said after what the window said of the refusal, which stays.
+    assert!(said.ends_with("1 remembered sign-in could not be removed from the credential store"), "{said}");
+    assert!(said.contains("wouldn't sign in"), "the refusal is there too: {said}");
 }

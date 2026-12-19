@@ -369,9 +369,14 @@ impl MailApp {
         let kept = self.fetch_sign_in_refused(&result);
         // What came is taken in, and what the command that waits does next is the engine's to say.
         let answered = self.session.fetch_now_answered(&messages, opening, result);
+        // Sign-ins the store kept back are said with whatever the status bar says last: what the
+        // command that waits came to when it says something (it takes the bar's place), else the
+        // refusal, else on their own.
+        let next_says = matches!(answered.next, NowNext::Stopped { .. } | NowNext::Note(_));
+        let (refusal_kept, next_kept) = if next_says { (0, kept) } else { (kept, 0) };
         match answered.refused {
-            Some(said) => self.status(Self::with_kept_back(said, kept)),
-            None => self.tell_kept_back(kept),
+            Some(said) => self.status(Self::with_kept_back(said, refusal_kept)),
+            None => self.tell_kept_back(refusal_kept),
         }
         // A rule's desktop alert for one of them comes once the download is over.
         if let Some(said) = &answered.taken {
@@ -382,11 +387,15 @@ impl MailApp {
             NowNext::Run(waiting) => self.run_waited(waiting),
             NowNext::Stopped { command, error } => {
                 let said = self.kept(error);
-                self.say_refused(&command, &said);
+                self.say_refused_kept_back(&command, &said, next_kept);
             }
-            NowNext::Note(NowNote::Why(why)) => self.status(why),
-            NowNext::Note(NowNote::NotSent) => self.status(tl!("The server didn't send the messages. Try again in a few minutes.")),
-            NowNext::Note(NowNote::NotHere) => self.status(tl!("This message isn't on this computer yet. It will download when you're online.")),
+            NowNext::Note(NowNote::Why(why)) => self.status(Self::with_kept_back(why, next_kept)),
+            NowNext::Note(NowNote::NotSent) => {
+                self.status(Self::with_kept_back(tl!("The server didn't send the messages. Try again in a few minutes."), next_kept))
+            }
+            NowNext::Note(NowNote::NotHere) => {
+                self.status(Self::with_kept_back(tl!("This message isn't on this computer yet. It will download when you're online."), next_kept))
+            }
         }
     }
 
