@@ -499,6 +499,13 @@ pub struct ContactsDownload {
     /// didn't make it ([`crate::contact_sync::ContactChange::unconfirmed`]).
     #[serde(skip_serializing_if = "is_zero_time")]
     pub read_at: Timestamp,
+    /// The individual lookups this read's by-id confirmations actually put to the server for
+    /// this book: the engine steps the book's confirmation cursor by this many
+    /// ([`crate::contact_sync::ContactFolder::confirm_cursor`]), so the next window's head
+    /// stands where this book's confirmations stopped working however little a single read
+    /// got to ask (#1270 review round 38).
+    #[serde(skip_serializing_if = "is_zero")]
+    pub confirm_asked: u32,
 }
 
 impl ContactsDownload {

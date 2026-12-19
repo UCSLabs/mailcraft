@@ -319,17 +319,17 @@ fn distinct_labels<S: Borrow<str> + Clone + PartialEq>(found: &mut [PublicFolder
 /// and joins the removal words — whether or not an earlier read had named it gone already
 /// (#1270 review round 29).
 /// The first [`crate::directory_run::MAX_GONE_CONFIRMED`] of `candidates`, taken from a window
-/// that slides by [`crate::run::CONFIRM_ONE_AT_A_TIME`] — what one read can put to the server
-/// one at a time — with `step`, the book's own confirmation cursor: candidates that all stand
+/// whose head stands at `step`, the book's own confirmation cursor: candidates that all stand
 /// leave the cache never, so a fixed window would ask the same ones on every refresh while a
 /// deleted one behind them waits unseen. Sliding by the window's own width would not be enough
-/// either: a prefix of contacts that each need a lookup of their own and stay unresolved spends
-/// every window's budget from its head, and a deletion behind that prefix waits unseen in every
-/// window that holds it — at the confirmation budget's stride the prefix walks out of the head's
-/// reach within a few reads and every candidate sits at it with a fresh budget (#1270 review
-/// rounds 35–37). A clock would be no carrier — runs an hour apart over a list whose length
-/// divides an hour would point at the same window every time; this book's own reads move this
-/// one.
+/// either, nor by the confirmation budget: a read only puts to the server what its share of the
+/// allowance still allows — earlier books and dead prefixes spend it — and a head that moves
+/// more than the read worked skips candidates for good. So the cursor counts the individual
+/// lookups this book actually made, one by one: the head stands where this book's confirmations
+/// stopped working, and every candidate comes to it eventually, however little a single read
+/// gets (#1270 review rounds 35–38). A clock would be no carrier — runs an hour apart over a
+/// list whose length divides an hour would point at the same window every time; this book's own
+/// reads move this one.
 fn rotate_window(candidates: &[(String, String)], step: u64) -> Vec<(String, String)> {
     let n = candidates.len();
     if n == 0 {
@@ -337,8 +337,7 @@ fn rotate_window(candidates: &[(String, String)], step: u64) -> Vec<(String, Str
     }
     let take = n.min(crate::directory_run::MAX_GONE_CONFIRMED);
     let span = u64::try_from(n).unwrap_or(u64::MAX);
-    let stride = u64::try_from(n.min(crate::run::CONFIRM_ONE_AT_A_TIME as usize)).unwrap_or(u64::MAX);
-    let off = usize::try_from(step.wrapping_mul(stride).rem_euclid(span)).unwrap_or(0);
+    let off = usize::try_from(step.rem_euclid(span)).unwrap_or(0);
     candidates.iter().cycle().skip(off).take(take).cloned().collect()
 }
 
@@ -1155,10 +1154,23 @@ impl<E: HttpExchange> Run<'_, E> {
             // every refresh. The same bounded by-id question the finished books get, against the
             // latest walk's observations; the book stays not whole, so absence still takes nothing
             // (#1270 review round 35).)
-            for picked in waiting.iter() {
+            // (Fair shares: a book confirmed before this one can't spend the later books'
+            // individual lookups before they've had one — every waiting book keeps at least
+            // one of the run's remaining allowance, and the run-wide cap stands. And what a
+            // book's read spends, spends: even where its server answers nothing at all and the
+            // read zeroes the allowance, only this book's share is gone — the later books'
+            // lookups ride on (#1270 review round 38).)
+            let books = waiting.len().max(1);
+            for (at, picked) in waiting.iter().enumerate() {
+                let left = u32::try_from(books.saturating_sub(at).max(1)).unwrap_or(u32::MAX);
+                let remaining = self.confirm_at_a_time;
+                let share = if remaining == 0 { 0 } else { remaining.checked_div(left).unwrap_or(0).max(1) };
+                self.confirm_at_a_time = share;
                 let walked = std::collections::HashSet::new();
                 let seen = last_seen.get(&picked.id).unwrap_or(&walked);
-                self.confirm_left_out(out, &picked.id, seen, room, request.contact_held.as_deref()).await?;
+                let read = self.confirm_left_out(out, &picked.id, seen, room, request.contact_held.as_deref()).await;
+                self.confirm_at_a_time = remaining.saturating_sub(share.saturating_sub(self.confirm_at_a_time));
+                read?;
             }
         }
         // (A picked book the run couldn't finish shows only part of itself, and the owner must
@@ -1201,7 +1213,11 @@ impl<E: HttpExchange> Run<'_, E> {
         contact_held: Option<&[mailcraft_model::sync::BookHeld]>,
         last_seen: &mut std::collections::HashMap<String, std::collections::HashSet<String>>,
     ) -> Result<(), Asked> {
-        for picked in waiting {
+        // (Fair shares: a book reconciled before this one can't spend the later books'
+        // individual lookups before they've had one — every book keeps at least one of the
+        // run's remaining allowance, and the run-wide cap stands (#1270 review round 38).)
+        let books = waiting.len().max(1);
+        for (at, picked) in waiting.iter().enumerate() {
             let book =
                 |d: &ContactsDownload| d.account == account && d.folder.as_ref().is_some_and(|f| f.owner == FolderOwner::Public && f.id == picked.id);
             // (What the mailbox cache holds in this book: candidates for the by-id
@@ -1240,6 +1256,12 @@ impl<E: HttpExchange> Run<'_, E> {
             let mut walked: std::collections::HashSet<String> = std::collections::HashSet::new();
             match self.read_public_contacts(&folder, room, 1, &seen, true, &mut walked, &mut Vec::new(), &mut Vec::new()).await {
                 Ok((_, _, _, listing, observed, _, _)) => {
+                    // (The newest walk's word replaces the entry an earlier pass left: an id
+                    // this listing didn't name and no answer settled is a candidate again for
+                    // the final confirmation — the older listing that carried it into the map
+                    // describes a listing that is not this one (#1270 review round 38). What
+                    // this pass settles by id joins below.)
+                    last_seen.insert(picked.id.clone(), walked.clone());
                     // (The same positive word as in the retry rounds: a contact this listing
                     // carries contradicts an earlier read's removal evidence, whole walk or
                     // not — an engine merge of an earlier round may already have recorded the
@@ -1286,7 +1308,15 @@ impl<E: HttpExchange> Run<'_, E> {
                             }
                         }
                         if !candidates.is_empty() {
-                            // (The asked window rotates with the run's start, as in
+                            let left = u32::try_from(books.saturating_sub(at).max(1)).unwrap_or(u32::MAX);
+                            // (This book spends its share of the run's remaining allowance — and
+                            // spends only that: even where its server answers nothing at all and
+                            // the read zeroes the allowance, the later books' lookups ride on
+                            // (#1270 review round 38).)
+                            let remaining = self.confirm_at_a_time;
+                            let share = if remaining == 0 { 0 } else { remaining.checked_div(left).unwrap_or(0).max(1) };
+                            self.confirm_at_a_time = share;
+                            // (The asked window rotates with the book's own cursor, as in
                             // `confirm_left_out`: a standing prefix doesn't spend every
                             // refresh's budget while a deletion behind it waits unseen
                             // (#1270 review round 35).)
@@ -1297,6 +1327,9 @@ impl<E: HttpExchange> Run<'_, E> {
                             // the batch before the later "not found"s are asked, or spend room
                             // this pass can't hold - the confirmation asks, it keeps nothing
                             // (#1270 review round 34).)
+                            // (What this read puts to the server one at a time is the distance
+                            // the book's window head moves for the next one, and it travels
+                            // back on the download's record (#1270 review round 38).)
                             let read = self
                                 .read_contacts_whole_reporting(
                                     &asked,
@@ -1311,6 +1344,11 @@ impl<E: HttpExchange> Run<'_, E> {
                                     &mut Vec::new(),
                                 )
                                 .await;
+                            let spent = share.saturating_sub(self.confirm_at_a_time);
+                            // (What the read spent — its whole share even where the read then
+                            // zeroed the allowance — comes off the run's remainder; the rest
+                            // stands for the books behind this one.)
+                            self.confirm_at_a_time = remaining.saturating_sub(spent);
                             // (Known to the final confirmation now where an answer settled an id:
                             // that pass asks this book from this knowledge and must not spend a
                             // second window on ids the server just answered. What stayed
@@ -1331,6 +1369,7 @@ impl<E: HttpExchange> Run<'_, E> {
                                 Err(_) => None,
                             };
                             if let Some(held) = out.contacts.iter_mut().find(|d| book(d)) {
+                                held.confirm_asked = held.confirm_asked.saturating_add(spent);
                                 // (And the standing word crosses too: a contact the server
                                 // answered with a body cancels its own stale gone entry
                                 // (#1270 review round 34).)
@@ -1423,6 +1462,10 @@ impl<E: HttpExchange> Run<'_, E> {
         let asked = rotate_window(&candidates, step);
         let mut confirm_gone: Vec<String> = Vec::new();
         let mut confirm_stood: Vec<String> = Vec::new();
+        // (What this read puts to the server one at a time is the distance the book's window
+        // head moves for the next one: it travels back on the download's record, whatever the
+        // answers say and whether or not a stop follows (#1270 review round 38).)
+        let budget_before = self.confirm_at_a_time;
         let read = self
             .read_contacts_whole_reporting(
                 &asked,
@@ -1437,6 +1480,7 @@ impl<E: HttpExchange> Run<'_, E> {
                 &mut Vec::new(),
             )
             .await;
+        held.confirm_asked = held.confirm_asked.saturating_add(budget_before.saturating_sub(self.confirm_at_a_time));
         // (The answers the decoded rows already gave stand whatever came after them: they join
         // and clear the book's words before a stop or a failure goes up. A confirmed "not
         // there" also takes the download's own copy of that id out with its room: the engine

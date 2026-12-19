@@ -519,17 +519,18 @@ pub fn apply_ews_directory(s: &mut Session, result: &EwsDirectoryResult) -> CmdR
             if says_public(download) && !download.folder.as_ref().is_some_and(|f| book_picks.iter().any(|pick| pick == f.id.trim())) {
                 continue;
             }
-            // (This book's confirmation cursor steps with this read alone: the by-id window
-            // slides one step per read of this book, so the days on screen and the other
-            // accounts' runs can't pin the window over a standing prefix — only a read of the
-            // book itself moves on (#1270 review round 37).)
+            // (This book's confirmation cursor steps with this read alone — by what the read
+            // actually put to the server one at a time: the by-id window's head stands where
+            // this book's confirmations stopped working, so the days on screen and the other
+            // accounts' runs can't pin it, and a read that got little asks the next time where
+            // this one stopped (#1270 review rounds 37–38).)
             if says_public(download)
                 && let Some(f) = download.folder.as_ref()
                 && let Some(folder) = s.mailbox.contact_folders.iter_mut().find(|cf| {
                     cf.account == download.account && cf.owner == mailcraft_model::contact_sync::FolderOwner::Public && cf.remote == f.id.trim()
                 })
             {
-                folder.confirm_cursor = folder.confirm_cursor.saturating_add(1);
+                folder.confirm_cursor = folder.confirm_cursor.saturating_add(u64::from(download.confirm_asked));
             }
             contacts = contacts.saturating_add(download.contacts.len());
             if let Err(e) = super::remote::apply_contacts(s, download) {

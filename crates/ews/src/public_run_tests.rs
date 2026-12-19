@@ -6368,9 +6368,9 @@ fn an_own_book_of_the_same_remote_id_does_not_answer_for_the_public_pick() {
 
 /// More cached contacts face the bounded confirmation than one run asks about, and a thousand
 /// of them stand in a row: a window that always starts at the head spends every refresh's
-/// budget on the prefix while the deletion behind it waits unseen. The window slides by its own
-/// width with the session's directory-read number, so the next refresh reaches behind this
-/// window (#1270 review round 35).
+/// budget on the prefix while the deletion behind it waits unseen. The window's head stands
+/// where this book's own confirmations stopped working, so the next refresh reaches behind this
+/// window (#1270 review rounds 35 and 38).
 #[test]
 fn the_confirmation_window_rotates_with_the_run() {
     let server = PublicServer { huge_reconcile: true, rotate: true, ..PublicServer::new() };
@@ -6398,7 +6398,8 @@ fn the_confirmation_window_rotates_with_the_run() {
         .ok()
         .unwrap();
     assert!(out.contacts[0].gone.is_empty(), "a run at zero asks the first thousand and the deletion behind them waits: {:?}", out.contacts[0].gone);
-    // (The book was read once since: its own cursor is one, whatever other runs ran between.)
+    // (One lookup of its own stands on this book's record: its head moves exactly that far,
+    // whatever other runs ran between.)
     let held_next =
         [mailcraft_model::sync::BookHeld { book: "pf-h9".into(), ids: (0..=1_000).map(|i| format!("c-h9-{i}")).collect(), public: true, cursor: 1 }];
     let mut room = crate::directory_run::ContactsRoom::sized(1, crate::directory_run::kept_bytes(&mailcraft_model::remote::RemoteContact::default()));
@@ -6486,10 +6487,16 @@ fn the_final_confirmation_asks_what_the_by_id_pass_could_not_confirm() {
         ..Default::default()
     });
     let book = &[picked("pf-h9", "Unsettled", PublicFolderKind::Contacts)];
+    // (An earlier pass left the deleted id in the book's known set: that listing is not this
+    // one, and nothing here answered for the id — the newest walk's word replaces the entry, or
+    // the final confirmation would walk past the deletion the stale entry names (#1270 review
+    // round 38).)
     let mut last_seen = std::collections::HashMap::new();
+    last_seen.insert("pf-h9".to_owned(), std::collections::HashSet::from(["c-h9-1000".to_owned()]));
     let mut room = crate::directory_run::ContactsRoom::sized(1, crate::directory_run::kept_bytes(&mailcraft_model::remote::RemoteContact::default()));
     crate::standin::block_on(run.reconcile_books(1, &mut out, book, &mut room, Some(&held), &mut last_seen)).unwrap().ok().unwrap();
     let seen = last_seen.get("pf-h9").cloned().unwrap_or_default();
+    assert!(!seen.contains("c-h9-1000"), "the entry an older listing left doesn't vouch over this one's silence: {seen:?}");
     assert!(seen.contains("c-h9-1001"), "the body the server answered with is settled: {seen:?}");
     assert!(!seen.contains("c-h9-1000"), "the ambiguous negative the spent allowance couldn't look up alone is no answer: {seen:?}");
     assert!(out.contacts[0].gone.is_empty(), "nothing is taken for gone on an answer that can't pair: {:?}", out.contacts[0].gone);
@@ -6618,90 +6625,178 @@ fn a_stopped_public_fetch_publishes_what_it_had_kept() {
     assert!(stop_contacts.iter().all(|c| c.id.starts_with("c-f7-")), "and they are this book's contacts");
 }
 
-/// Runs an hour apart over a book whose three thousand six hundred cached contacts divide an
-/// hour saw the same window every time when the window was pointed at by the clock: the hour
-/// advanced, the offset did not, and the deletion behind the first window waited forever. The
-/// window slides by the confirmation budget with this book's own cursor, so its reads — however
-/// far apart in time — walk the head of the window along the candidates until every one of them
-/// has stood at it (#1270 review rounds 36–37).
+/// A book whose cached contacts mostly answer every row with an error a batch can't attribute
+/// spends its whole one-at-a-time allowance on that prefix while a deletion behind it waits
+/// unseen. A cursor that stepped a fixed distance per read moved the window's head past answers
+/// the read never reached — or past lookups it never made. The head now stands where this book's
+/// confirmations stopped working: the cursor steps by the lookups the book's own read actually
+/// put to the server, so its reads — however far apart in time — walk the head along the
+/// candidates by exactly that distance until the deletion stands at it (#1270 review rounds
+/// 36–38).
 #[test]
 fn consecutive_runs_reach_behind_a_full_window_of_live_contacts() {
-    struct BehindTheWindow {
-        asked: std::sync::Mutex<Vec<String>>,
+    struct DeadPrefix {
+        singles: std::sync::Mutex<Vec<String>>,
     }
-    impl crate::http::HttpExchange for BehindTheWindow {
+    impl crate::http::HttpExchange for DeadPrefix {
         async fn exchange(&self, request: &HttpRequest) -> Result<HttpResponse, TransportError> {
             let body = String::from_utf8_lossy(request.body()).into_owned();
             let ids: Vec<String> =
                 body.split("Id=\"c-st-").skip(1).map(|rest| rest.chars().take_while(|c| c.is_ascii_digit()).collect::<String>()).collect();
-            self.asked.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).extend(ids.iter().cloned());
+            if ids.len() == 1 {
+                self.singles.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).extend(ids.iter().cloned());
+            }
             let mut rows = String::new();
             for n in &ids {
-                if n == "1500" {
+                if n == "250" {
+                    // (The deleted one: a batch row says only "not found" — whose row it was is
+                    // the single lookup's word.)
                     rows.push_str(r#"<m:GetItemResponseMessage ResponseClass="Error"><m:ResponseCode>ErrorItemNotFound</m:ResponseCode><m:Items/></m:GetItemResponseMessage>"#);
                 } else {
-                    rows.push_str(&format!(
-                        "<m:GetItemResponseMessage ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode><m:Items><t:Contact><t:ItemId Id=\"c-st-{n}\" ChangeKey=\"AQ==\"/><t:DisplayName>Person {n}</t:DisplayName></t:Contact></m:Items></m:GetItemResponseMessage>"
-                    ));
+                    // (The standing ones refuse in a way no batch row can settle: every one of
+                    // them spends a lookup of its own and answers nothing.)
+                    rows.push_str(r#"<m:GetItemResponseMessage ResponseClass="Error"><m:ResponseCode>ErrorMailboxStoreUnavailable</m:ResponseCode><m:Items/></m:GetItemResponseMessage>"#);
                 }
             }
             Ok(HttpResponse::new(200, response("GetItem", &rows).into_bytes()))
         }
     }
-    let server = BehindTheWindow { asked: std::sync::Mutex::new(Vec::new()) };
+    let server = DeadPrefix { singles: std::sync::Mutex::new(Vec::new()) };
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
+    // (One run's allowance, and the book's cached contacts behind the head: the deleted one
+    // stands at 250, past what two runs' lookups can reach from the head.)
+    let budget: u32 = 100;
+    let ids: Vec<String> = (0..300).map(|i| format!("c-st-{i}")).collect();
+    let walked = std::collections::HashSet::new();
+    let mut cursor = 0u64;
+    let mut reached = false;
+    for round in 0..5 {
+        // (Each round is a run of its own: a fresh run, a fresh download, the book's cursor as
+        // the engine last left it. The days on screen and the other accounts' runs in between
+        // move nothing — only this book's reads carry its cursor on.)
+        let mut run = public_run(&client, &server);
+        run.confirm_at_a_time = budget;
+        let held = [mailcraft_model::sync::BookHeld { book: "pf-st".into(), ids: ids.clone(), public: true, cursor }];
+        let mut out = EwsDirectoryResult::default();
+        out.contacts.push(ContactsDownload {
+            account: 1,
+            email: "ada@example.org".into(),
+            folder: Some(RemoteContactFolder {
+                id: "pf-st".into(),
+                name: "Slid past".into(),
+                owner: FolderOwner::Public,
+                writable: false,
+                ..Default::default()
+            }),
+            ..Default::default()
+        });
+        crate::standin::block_on(run.confirm_left_out(
+            &mut out,
+            "pf-st",
+            &walked,
+            &mut crate::directory_run::ContactsRoom::sized(1, crate::directory_run::kept_bytes(&mailcraft_model::remote::RemoteContact::default())),
+            Some(&held),
+        ))
+        .unwrap()
+        .ok()
+        .unwrap();
+        // (The book's read spent its whole allowance on the dead prefix — and that, not a
+        // standing contact's count, is how far its head moves for the next run.)
+        assert_eq!(out.contacts[0].confirm_asked, budget, "the cursor steps by the lookups this book's read actually asked");
+        cursor = cursor.saturating_add(u64::from(out.contacts[0].confirm_asked));
+        let singles = server.singles.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clone();
+        if round < 2 {
+            assert!(
+                out.contacts[0].gone.is_empty(),
+                "the deletion behind the asked lookups waits while the head walks the dead prefix: {:?}",
+                out.contacts[0].gone
+            );
+            assert!(!singles.iter().any(|n| n == "250"), "the head reaches no further than this book's lookups stopped working: {singles:?}");
+        }
+        if out.contacts[0].gone.iter().any(|g| g == "c-st-250") {
+            assert!(singles.iter().any(|n| n == "250"), "the deletion settles on its own lookup");
+            assert_eq!(round, 2, "two hundred lookups walk the head to the deletion, no further and no slower");
+            reached = true;
+            break;
+        }
+    }
+    assert!(
+        reached,
+        "the book's own reads walk the head by the distance they actually worked until the deletion behind the dead prefix stands at it"
+    );
+}
+
+/// Two books wait for the run's bounded one-at-a-time confirmations at once. The first holds a
+/// prefix whose rows no batch answer can settle, so every row spends a lookup of its own: when
+/// one book's confirmations could spend the run's whole allowance before the second ever asked,
+/// the second book's deletion waited behind a budget it never got to touch. Each book now gets
+/// its share of the allowance — and spends only that, even where its server answers nothing at
+/// all — so the second book's deletion settles in the same run (#1270 review round 38).
+#[test]
+fn one_books_dead_prefix_spends_no_more_than_its_share_of_the_lookups() {
+    struct TwoBooksOneBudget;
+    impl crate::http::HttpExchange for TwoBooksOneBudget {
+        async fn exchange(&self, request: &HttpRequest) -> Result<HttpResponse, TransportError> {
+            let body = String::from_utf8_lossy(request.body()).into_owned();
+            if body.contains("<m:FindItem") {
+                // (One page, never the last: the walk ends at its page budget without a listing
+                // to vouch for, and the held ids come to the by-id confirmation.)
+                return Ok(HttpResponse::new(200, items_raw("", 999, false).into_bytes()));
+            }
+            let mut rows = String::new();
+            for part in body.split("Id=\"c-f").skip(1) {
+                let n: String = part.chars().take_while(|c| *c == '1' || *c == '2' || c.is_ascii_digit()).collect();
+                let code = if n.starts_with('1') {
+                    // (Book one refuses in a way no batch row can settle: every row of its
+                    // window spends a lookup of its own.)
+                    "ErrorMailboxStoreUnavailable"
+                } else {
+                    // (Book two's rows say "not found" — inside a batch that settles nothing,
+                    // but a lookup of its own makes it the deletion's word.)
+                    "ErrorItemNotFound"
+                };
+                rows.push_str(&format!(
+                    r#"<m:GetItemResponseMessage ResponseClass="Error"><m:ResponseCode>{code}</m:ResponseCode><m:Items/></m:GetItemResponseMessage>"#
+                ));
+            }
+            Ok(HttpResponse::new(200, response("GetItem", &rows).into_bytes()))
+        }
+    }
+    let server = TwoBooksOneBudget;
     let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
     let mut run = public_run(&client, &server);
-    let ids: Vec<String> = (0..3_600).map(|i| format!("c-st-{i}")).collect();
-    let held = [mailcraft_model::sync::BookHeld { book: "pf-st".into(), ids, public: true, cursor: 0 }];
+    // (The run's whole allowance: enough for one book's dead prefix alone, not for two.)
+    run.confirm_at_a_time = 60;
+    let held = [
+        mailcraft_model::sync::BookHeld { book: "pf-f1".into(), ids: (0..100).map(|i| format!("c-f1-{i}")).collect(), public: true, cursor: 0 },
+        mailcraft_model::sync::BookHeld { book: "pf-f2".into(), ids: (0..100).map(|i| format!("c-f2-{i}")).collect(), public: true, cursor: 0 },
+    ];
     let mut out = EwsDirectoryResult::default();
-    out.contacts.push(ContactsDownload {
-        account: 1,
-        email: "ada@example.org".into(),
-        folder: Some(RemoteContactFolder {
-            id: "pf-st".into(),
-            name: "Slid past".into(),
-            owner: FolderOwner::Public,
-            writable: false,
+    for (id, name) in [("pf-f1", "First"), ("pf-f2", "Second")] {
+        out.contacts.push(ContactsDownload {
+            account: 1,
+            email: "ada@example.org".into(),
+            folder: Some(RemoteContactFolder { id: id.into(), name: name.into(), owner: FolderOwner::Public, writable: false, ..Default::default() }),
             ..Default::default()
-        }),
-        ..Default::default()
-    });
-    let walked = std::collections::HashSet::new();
-    crate::standin::block_on(run.confirm_left_out(
-        &mut out,
-        "pf-st",
-        &walked,
-        &mut crate::directory_run::ContactsRoom::sized(1, crate::directory_run::kept_bytes(&mailcraft_model::remote::RemoteContact::default())),
-        Some(&held),
-    ))
-    .unwrap()
-    .ok()
-    .unwrap();
-    assert!(out.contacts[0].gone.is_empty(), "the first read asks the head window and nothing beyond it: {:?}", out.contacts[0].gone);
-    {
-        let asked = server.asked.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-        assert!(!asked.iter().any(|n| n == "1500"), "the deletion behind a full window stays unasked only until a later read slides past it");
+        });
     }
-    // (Three reads of this book behind it: its own cursor is three — the window has slid by the
-    // confirmation budget each time, and its head now stands at 600 with 1500 inside the window.
-    // The days on screen and the other accounts' runs in between moved nothing (#1270 review
-    // round 37).)
-    let held_next =
-        [mailcraft_model::sync::BookHeld { book: "pf-st".into(), ids: (0..3_600).map(|i| format!("c-st-{i}")).collect(), public: true, cursor: 3 }];
-    crate::standin::block_on(run.confirm_left_out(
-        &mut out,
-        "pf-st",
-        &walked,
-        &mut crate::directory_run::ContactsRoom::sized(1, crate::directory_run::kept_bytes(&mailcraft_model::remote::RemoteContact::default())),
-        Some(&held_next),
-    ))
-    .unwrap()
-    .ok()
-    .unwrap();
+    let book = &[picked("pf-f1", "First", PublicFolderKind::Contacts), picked("pf-f2", "Second", PublicFolderKind::Contacts)];
+    let mut room = crate::directory_run::ContactsRoom::sized(1, crate::directory_run::kept_bytes(&mailcraft_model::remote::RemoteContact::default()));
+    crate::standin::block_on(run.reconcile_books(1, &mut out, book, &mut room, Some(&held), &mut std::collections::HashMap::new()))
+        .unwrap()
+        .ok()
+        .unwrap();
+    // (The first book spent its share — the run's allowance halved — and no more: what its
+    // server refused, it refused for its share's lookups.)
+    assert_eq!(out.contacts[0].confirm_asked, 30, "the first book spends its share of the run's allowance, not all of it");
+    assert!(out.contacts[0].gone.is_empty(), "book one's refusals settle nothing: {:?}", out.contacts[0].gone);
+    // (The second book got its share too: its cached contact's "not found" answered on its own
+    // lookup, in this same run.)
+    assert_eq!(out.contacts[1].confirm_asked, 30, "the second book keeps the allowance's other half");
     assert!(
-        out.contacts[0].gone.iter().any(|g| g == "c-st-1500"),
-        "the book's own reads slide the window by the confirmation budget until the deletion behind the first window stands at its head: {:?}",
-        out.contacts[0].gone
+        out.contacts[1].gone.iter().any(|g| g == "c-f2-0"),
+        "the second book's deletion settles in the run the first book's dead prefix walks through: {:?}",
+        out.contacts[1].gone
     );
 }
 

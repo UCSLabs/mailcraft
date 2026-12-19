@@ -2385,12 +2385,13 @@ impl<E: HttpExchange> Run<'_, E> {
         // stretch doesn't want — is accounted for; the listed ids keep the older reading.)
         let by_name = series_ids.get(series_ids.len().saturating_sub(asked_by_name)..).unwrap_or_default();
         let mut changed_kind = Vec::new();
-        let mut series_answered: Vec<String> = Vec::new();
-        let series_read = self.read_whole(&series_ids, room, by_name, known, &mut changed_kind, &wanted, &mut series_answered, said_gone).await;
         // (What those answers said exists leaves with the caller even if a later request fails:
         // a view that goes wrong must not bury the server's word about a series an older read
-        // said was gone (#1270 review).)
-        answered_out.extend(series_answered.iter().cloned());
+        // said was gone (#1270 review). The read records into `answered_out` as it goes, and a
+        // retirement it records takes that id back out again: the newest answer for an id is
+        // its word, and a stop behind it must not leave the older one in force (#1270 review
+        // round 38).)
+        let series_read = self.read_whole(&series_ids, room, by_name, known, &mut changed_kind, &wanted, answered_out, said_gone).await;
         let (read, all_read, gone) = series_read?;
         // (What else was read whole to know what it is: not read again below, at that version.)
         let (masters, mut read_already): (Vec<RemoteEvent>, Vec<RemoteEvent>) =
@@ -2515,7 +2516,6 @@ impl<E: HttpExchange> Run<'_, E> {
             room.give_back(&stepped);
         }
         download.events = rest;
-        let mut answered: Vec<String> = Vec::new();
         // (The masters this read holds are expected here: one that answers as another kind is a
         // kind change the way the series read records one — the server has said the series is no
         // more, and the obsolete master may not stand again below while the download says it is
@@ -2523,25 +2523,18 @@ impl<E: HttpExchange> Run<'_, E> {
         // window test again, not a plain "keep everything": the view named the id at its own
         // moment, but an answer standing outside the stretch — a series that moved back out
         // between the listing and this read — says nothing that should clear a removal, and
-        // keeping its copy would spend room on what the stretch doesn't want (#1270 review).)
-        let held_masters: Vec<String> = read_masters.iter().cloned().collect();
+        // keeping its copy would spend room on what the stretch doesn't want (#1270 review).
+        // A known series whose read of its own was refused is expected here too: the view
+        // listed it, and the answer coming back now is the newest word on its kind just as a
+        // held master's would be (#1270 review round 38).)
+        let mut view_expected: Vec<String> = known.to_vec();
+        let extra: Vec<String> = read_masters.iter().filter(|id| !view_expected.iter().any(|held| held == *id)).cloned().collect();
+        view_expected.extend(extra);
         let mut turned_kind: Vec<String> = Vec::new();
-        let view_read = self.read_whole(&listed, room, &[], &held_masters, &mut turned_kind, &wanted, &mut answered, said_gone).await;
-        // (The same for this read's answers: what came back is the server's word, whatever the
-        // rest of the read makes of it (#1270 review).)
-        answered_out.extend(answered.iter().cloned());
-        // (And the view's word about a series the listing's read already answered for stands is
-        // later than that listing: an id this read retired as a kind the stretch doesn't want
-        // leaves the answered set, so a stop in a later batch retires it — the caller's stop
-        // handler clears the older removal and applies this one — just as a view that finished
-        // whole settles the kind change on its own. A view that answered the id as an item the
-        // stretch wants keeps its newer word: existence still cancels an older retirement
-        // (#1270 review round 37).)
-        for id in said_gone.iter() {
-            if !answered.iter().any(|found| found == id) {
-                answered_out.retain(|found| found != id);
-            }
-        }
+        // (The same recording into `answered_out`, the same retirement taking the id back out:
+        // this read's answers are later than everything before them, and a stop inside it must
+        // carry that order to the caller unbroken (#1270 review round 37 follow-up).)
+        let view_read = self.read_whole(&listed, room, &[], &view_expected, &mut turned_kind, &wanted, answered_out, said_gone).await;
         let (mut events, all_read, _) = view_read?;
         // (An item that couldn't be read whole is not here: the list isn't whole, so nothing
         // missing from it is taken for gone.)
@@ -2663,7 +2656,7 @@ impl<E: HttpExchange> Run<'_, E> {
         // outside keeps its removal (#1270 review).)
         if !download.gone.is_empty() {
             let held: std::collections::HashSet<&str> =
-                download.events.iter().map(|event| event.id.as_str()).chain(answered.iter().map(|id| id.as_str())).collect();
+                download.events.iter().map(|event| event.id.as_str()).chain(answered_out.iter().map(|id| id.as_str())).collect();
             download.gone.retain(|id| !held.contains(id.as_str()));
         }
         cap_download(&mut download);
@@ -2735,14 +2728,20 @@ impl<E: HttpExchange> Run<'_, E> {
                         // same moment: a series the batch already answers as something the
                         // stretch doesn't want has lost its series word, and a stop behind it —
                         // a 401 on the next row's lookup of its own — must not leave the cached
-                        // recurrence standing because `took` never ran (#1270 review round 37).)
+                        // recurrence standing because `took` never ran (#1270 review round 37).
+                        // The retirement takes the id out of what earlier answers said stood —
+                        // the listing's own word included: it is the older answer now, and only
+                        // a wanted answer behind this one puts the id back (#1270 review
+                        // round 38).)
                         if expected.iter().any(|k| k == id)
                             && let directory::Got::Item(event) = item
                             && !wanted(event)
                             && event.kind != RemoteEventKind::SeriesMaster
-                            && !said_gone.iter().any(|said| said == id)
                         {
-                            said_gone.push(id.clone());
+                            answered.retain(|found| found != id);
+                            if !said_gone.iter().any(|said| said == id) {
+                                said_gone.push(id.clone());
+                            }
                         }
                     }
                     // (An answer settles nothing it can't pair: no row it failed, and no
@@ -2797,8 +2796,15 @@ impl<E: HttpExchange> Run<'_, E> {
                                             kind_flip =
                                                 expected.iter().any(|k| k == id) && !wanted(event) && event.kind != RemoteEventKind::SeriesMaster;
                                         }
-                                        if (matches!(got, directory::Got::Gone) || kind_flip) && !said_gone.iter().any(|said| said == id) {
-                                            said_gone.push(id.clone());
+                                        if matches!(got, directory::Got::Gone) || kind_flip {
+                                            // (The retirement supersedes every earlier answer
+                                            // for this id — a wanted answer behind it here or in
+                                            // a later batch puts it back (#1270 review
+                                            // round 38).)
+                                            answered.retain(|found| found != id);
+                                            if !said_gone.iter().any(|said| said == id) {
+                                                said_gone.push(id.clone());
+                                            }
                                         }
                                         *item = got;
                                     }
@@ -3229,7 +3235,11 @@ fn took(
                         // (The same word the caller's `gone` gets from this vector — carried into
                         // the sink that crosses a stop too: a later request can end the read
                         // before the caller ever merges this batch, and the kind the server
-                        // reported then must not be lost with it (#1270 review round 36).)
+                        // reported then must not be lost with it (#1270 review round 36). The
+                        // retirement supersedes every earlier answer for the id; a wanted answer
+                        // behind this one — here or in a later batch — puts it back
+                        // (#1270 review round 38).)
+                        answered.retain(|found| found != id);
                         if !said_gone.iter().any(|said| said == id) {
                             said_gone.push(id.clone());
                         }
@@ -3262,7 +3272,9 @@ fn took(
                     // (A by-name "not found" is the server's own word about an id the caller
                     // holds, recorded right here: a later request that stops the read takes the
                     // trial answers with it, and a caller that carries a held download across
-                    // that boundary keeps this one (#1270 review round 30).)
+                    // that boundary keeps this one (#1270 review round 30). It supersedes any
+                    // earlier word that the id stands (#1270 review round 38).)
+                    answered.retain(|found| found != id);
                     said_gone.push(id.clone());
                 }
                 gone.push(id.clone());

@@ -525,7 +525,9 @@ fn the_confirmation_cursor_walks_with_the_books_own_reads() {
             .unwrap_or(u64::MAX)
     };
     assert_eq!((cursor_in_request(&s, "pf-book-0"), cursor_in_request(&s, "pf-book-1")), (0, 0), "a book never read asks its first window");
-    // (A read of the first book alone.)
+    // (A read of the first book alone: its by-id confirmations put two lookups to the server,
+    // and that is how far its window head moves — not a fixed step per read (#1270 review
+    // round 38).)
     let one = RemoteContact { id: "c-p0".into(), display_name: "Grace H.".into(), ..Default::default() };
     let list = ContactsDownload {
         account,
@@ -533,16 +535,31 @@ fn the_confirmation_cursor_walks_with_the_books_own_reads() {
         complete: true,
         contacts: vec![one],
         folder: Some(RemoteContactFolder { id: "pf-book-0".into(), name: "Book 0".into(), owner: FolderOwner::Public, ..Default::default() }),
+        confirm_asked: 2,
         ..Default::default()
     };
     apply_ews_directory(&mut s, &EwsDirectoryResult { account, email: ME.into(), url: URL.into(), contacts: vec![list], ..Default::default() })
         .unwrap();
-    assert_eq!(cursor_of(&s, "pf-book-0"), 1, "the read book's own cursor steps");
+    assert_eq!(cursor_of(&s, "pf-book-0"), 2, "the read book's own cursor steps by what its read asked");
     assert_eq!(cursor_of(&s, "pf-book-1"), 0, "the book this read didn't bring waits with its own");
-    assert_eq!((cursor_in_request(&s, "pf-book-0"), cursor_in_request(&s, "pf-book-1")), (1, 0), "the next request carries each book's own");
+    assert_eq!((cursor_in_request(&s, "pf-book-0"), cursor_in_request(&s, "pf-book-1")), (2, 0), "the next request carries each book's own");
     // (A calendar-only read of the same account: days on screen move no book's window.)
     apply_ews_directory(&mut s, &EwsDirectoryResult { account, email: ME.into(), url: URL.into(), ..Default::default() }).unwrap();
-    assert_eq!(cursor_of(&s, "pf-book-0"), 1, "a read without this book's contacts steps nothing");
+    assert_eq!(cursor_of(&s, "pf-book-0"), 2, "a read without this book's contacts steps nothing");
+    // (A read of the first book that asked nothing one at a time: the head stands where the
+    // confirmations stopped working — a whole listing spends no lookup and moves nothing.)
+    let again = RemoteContact { id: "c-p0".into(), display_name: "Grace H.".into(), ..Default::default() };
+    let list = ContactsDownload {
+        account,
+        email: ME.into(),
+        complete: true,
+        contacts: vec![again],
+        folder: Some(RemoteContactFolder { id: "pf-book-0".into(), name: "Book 0".into(), owner: FolderOwner::Public, ..Default::default() }),
+        ..Default::default()
+    };
+    apply_ews_directory(&mut s, &EwsDirectoryResult { account, email: ME.into(), url: URL.into(), contacts: vec![list], ..Default::default() })
+        .unwrap();
+    assert_eq!(cursor_of(&s, "pf-book-0"), 2, "a read that put no lookup of its own moves the head not at all");
     // (The other book's read steps its own cursor, leaving the first where it stands.)
     let two = RemoteContact { id: "c-p1".into(), display_name: "Ada L.".into(), ..Default::default() };
     let list = ContactsDownload {
@@ -551,11 +568,12 @@ fn the_confirmation_cursor_walks_with_the_books_own_reads() {
         complete: true,
         contacts: vec![two],
         folder: Some(RemoteContactFolder { id: "pf-book-1".into(), name: "Book 1".into(), owner: FolderOwner::Public, ..Default::default() }),
+        confirm_asked: 1,
         ..Default::default()
     };
     apply_ews_directory(&mut s, &EwsDirectoryResult { account, email: ME.into(), url: URL.into(), contacts: vec![list], ..Default::default() })
         .unwrap();
-    assert_eq!((cursor_of(&s, "pf-book-0"), cursor_of(&s, "pf-book-1")), (1, 1), "each book walks its own cursor, one step per own read");
+    assert_eq!((cursor_of(&s, "pf-book-0"), cursor_of(&s, "pf-book-1")), (2, 1), "each book walks its own cursor, one place per lookup it made");
 }
 
 /// Contacts come down through the directory the way a Microsoft account's do; a list that isn't

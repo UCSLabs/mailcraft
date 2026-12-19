@@ -2358,3 +2358,317 @@ fn a_stopped_retry_carries_the_removal_a_later_kind_change_confirmed() {
     assert_eq!(ids, ["a"], "the retired series leaves the cut read: {ids:?}");
     assert_eq!(room.events, 2, "the leaving copy hands its place back to the run: {:?}", room.events);
 }
+
+/// The masters listing named the series and the whole read that followed answered a single
+/// standing outside the stretch — the retirement. When the view's listing is the request that
+/// meets the 401, the stop must still carry that retirement: the listing's positive word is
+/// the older answer, and the kind change that came after it is the one in force. A stop behind
+/// the kind change used to leave the listing's word in the answered set and bury the newer one
+/// (#1270 review round 38).
+#[test]
+fn a_stopped_retry_carries_the_kind_change_answered_before_the_view_listing_refused() {
+    use mailcraft_model::remote::RemoteEvent;
+    let master = r#"<t:CalendarItem><t:ItemId Id="s" ChangeKey="k"/><t:Subject>s</t:Subject><t:Start>2026-10-14T09:00:00Z</t:Start><t:End>2026-10-14T10:00:00Z</t:End><t:CalendarItemType>RecurringMaster</t:CalendarItemType></t:CalendarItem>"#;
+    let moved = r#"<t:CalendarItem><t:ItemId Id="s" ChangeKey="k"/><t:Subject>s</t:Subject><t:Start>2036-01-02T09:00:00Z</t:Start><t:End>2036-01-02T10:00:00Z</t:End><t:CalendarItemType>Single</t:CalendarItemType></t:CalendarItem>"#;
+    // (The listing names `s`, its read answers the moved single. The queue ends there: the
+    // view's FindItems — the very next request — is the one the server refuses.)
+    let answers = vec![view(master), whole(&[Some(moved.to_owned())])];
+    let server = AfterAnswers401 { answers: Mutex::new(answers.into_iter().collect()) };
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
+    static CANCEL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    let mut run = crate::run::Run {
+        client: &client,
+        exchange: &server,
+        cancel: &CANCEL,
+        wait: Box::leak(Box::new(|_| true)),
+        shape: crate::items::Shape::Full,
+        flag_lacking: false,
+        preview_lacking: false,
+        read_unsaid: false,
+        own: Default::default(),
+        reread_folders: false,
+        needs_change_key: false,
+        recipients_unsaid: false,
+        one_at_a_time: crate::run::ONE_AT_A_TIME,
+        confirm_at_a_time: crate::run::CONFIRM_ONE_AT_A_TIME,
+        sends: 0,
+        send_cap: usize::MAX,
+        route: None,
+        routes: Default::default(),
+        page: crate::run::PAGE,
+        page_said: false,
+        store: crate::folder::Store::Primary,
+        on_screen: &crate::run::no_folder,
+    };
+    let request = mailcraft_model::sync::EwsDirectoryRequest {
+        account: 1,
+        from: 0,
+        to: 2_000_000_000,
+        series: vec![mailcraft_model::remote::CalendarAsk { calendar: String::new(), series: vec!["s".to_owned()], ..Default::default() }],
+        ..Default::default()
+    };
+    let held = |id: &str| RemoteEvent { id: id.to_owned(), ..Default::default() };
+    let had = mailcraft_model::remote::EventsDownload { events: vec![held("a"), held("s")], gone: vec![], ..Default::default() };
+    let mut out = mailcraft_model::sync::EwsDirectoryResult { events: vec![had], ..Default::default() };
+    let mut room = crate::directory_run::EventsRoom::for_tests(1, 1 << 20);
+    let cut = [crate::directory_run::CutCalendar {
+        folder: calendar_folder(),
+        calendar: String::new(),
+        group: String::new(),
+        from: 0,
+        to: 2_000_000_000,
+        plain: false,
+    }];
+    let stopped = crate::standin::block_on(run.read_calendars_again(&request, &mut out, &mut room, &cut));
+    assert!(matches!(stopped, Some(Err(crate::run::Asked::Stop(crate::run::Stop::Auth)))), "the 401 on the view listing stops the run");
+    assert!(
+        out.events[0].gone.iter().any(|said| said == "s"),
+        "the kind change answered before the refused view listing retires the series across the stop: {:?}",
+        out.events[0].gone
+    );
+    let ids: Vec<&str> = out.events[0].events.iter().map(|e| e.id.as_str()).collect();
+    assert_eq!(ids, ["a"], "the retired series leaves the cut read: {ids:?}");
+    assert_eq!(room.events, 2, "the leaving copy hands its place back to the run: {:?}", room.events);
+}
+
+/// The listing repeated a series on a later page and a later batch answered it whole as the
+/// master it is — after an earlier batch had answered it as a single standing outside the
+/// stretch. The newest answer is its word: the id stands, and a stop behind the view's read
+/// must not let the earlier retirement beat the master answer that came after it. The view's
+/// word used to be weighed against a set that only the view's own answers had entered, and a
+/// stop inside the view read took the master answer out of it (#1270 review round 38).
+#[test]
+fn a_stopped_retry_keeps_the_standing_word_a_later_batch_answer_gave_after_a_retirement() {
+    use mailcraft_model::remote::RemoteEvent;
+    let master_row = |id: &str| {
+        format!(
+            r#"<t:CalendarItem><t:ItemId Id="{id}" ChangeKey="k"/><t:Subject>{id}</t:Subject><t:Start>2026-10-14T09:00:00Z</t:Start><t:End>2026-10-14T10:00:00Z</t:End><t:CalendarItemType>RecurringMaster</t:CalendarItemType></t:CalendarItem>"#
+        )
+    };
+    let moved = r#"<t:CalendarItem><t:ItemId Id="s" ChangeKey="k"/><t:Subject>s</t:Subject><t:Start>2036-01-02T09:00:00Z</t:Start><t:End>2036-01-02T10:00:00Z</t:End><t:CalendarItemType>Single</t:CalendarItemType></t:CalendarItem>"#;
+    let x_item = r#"<t:CalendarItem><t:ItemId Id="x" ChangeKey="k"/><t:Subject>x</t:Subject><t:Start>2026-10-14T11:00:00Z</t:Start><t:End>2026-10-14T12:00:00Z</t:End><t:CalendarItemType>Single</t:CalendarItemType></t:CalendarItem>"#;
+    // (The first listing page leads with `s` and stands at exactly one read batch; the second
+    // page repeats `s` — the listing shifted under the walk. Batch one answers `s` as the moved
+    // single (a retirement) and the fillers as masters; batch two, holding only the repeated
+    // `s`, answers the master — the newer word. The view lists `x`, and reading `x` whole is
+    // the request the queue has nothing left for.)
+    let fillers: Vec<String> = (1..=24).map(|i| master_row(&format!("f-{i}"))).collect();
+    let page1 = response(
+        "FindItem",
+        &format!(
+            r#"<m:FindItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:RootFolder IncludesLastItemInRange="false"><t:Items>{}{}</t:Items></m:RootFolder></m:FindItemResponseMessage>"#,
+            master_row("s"),
+            fillers.concat()
+        ),
+    );
+    let page2 = view(&master_row("s"));
+    let mut first_batch: Vec<Option<String>> = vec![Some(moved.to_owned())];
+    first_batch.extend(fillers.into_iter().map(Some));
+    let answers = vec![page1, page2, whole(&first_batch), whole(&[Some(master_row("s"))]), view(x_item)];
+    let server = AfterAnswers401 { answers: Mutex::new(answers.into_iter().collect()) };
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
+    static CANCEL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    let mut run = crate::run::Run {
+        client: &client,
+        exchange: &server,
+        cancel: &CANCEL,
+        wait: Box::leak(Box::new(|_| true)),
+        shape: crate::items::Shape::Full,
+        flag_lacking: false,
+        preview_lacking: false,
+        read_unsaid: false,
+        own: Default::default(),
+        reread_folders: false,
+        needs_change_key: false,
+        recipients_unsaid: false,
+        one_at_a_time: crate::run::ONE_AT_A_TIME,
+        confirm_at_a_time: crate::run::CONFIRM_ONE_AT_A_TIME,
+        sends: 0,
+        send_cap: usize::MAX,
+        route: None,
+        routes: Default::default(),
+        page: crate::run::PAGE,
+        page_said: false,
+        store: crate::folder::Store::Primary,
+        on_screen: &crate::run::no_folder,
+    };
+    let request = mailcraft_model::sync::EwsDirectoryRequest {
+        account: 1,
+        from: 0,
+        to: 2_000_000_000,
+        series: vec![mailcraft_model::remote::CalendarAsk { calendar: String::new(), series: vec!["s".to_owned()], ..Default::default() }],
+        ..Default::default()
+    };
+    let held = |id: &str| RemoteEvent { id: id.to_owned(), ..Default::default() };
+    let had = mailcraft_model::remote::EventsDownload { events: vec![held("a"), held("s")], gone: vec![], ..Default::default() };
+    let mut out = mailcraft_model::sync::EwsDirectoryResult { events: vec![had], ..Default::default() };
+    let mut room = crate::directory_run::EventsRoom::for_tests(30, 1 << 20);
+    let cut = [crate::directory_run::CutCalendar {
+        folder: calendar_folder(),
+        calendar: String::new(),
+        group: String::new(),
+        from: 0,
+        to: 2_000_000_000,
+        plain: false,
+    }];
+    let stopped = crate::standin::block_on(run.read_calendars_again(&request, &mut out, &mut room, &cut));
+    assert!(matches!(stopped, Some(Err(crate::run::Asked::Stop(crate::run::Stop::Auth)))), "the 401 inside the view read stops the run");
+    assert!(
+        out.events[0].gone.iter().all(|said| said != "s"),
+        "the master answer that came after the retirement is the word in force: {:?}",
+        out.events[0].gone
+    );
+    let ids: Vec<&str> = out.events[0].events.iter().map(|e| e.id.as_str()).collect();
+    assert_eq!(ids, ["a", "s"], "the series the last batch answered as its master keeps its place: {ids:?}");
+}
+
+/// A known series the masters listing left out, whose read of its own was refused — neither a
+/// body nor a "not found" — and which the view then listed: the view's answer for it is the
+/// newest word on its kind just as a held master's would be. When that answer is a single
+/// standing outside the stretch, the download says the series is gone as a series. The view
+/// only weighed the masters it held, so a refused read took the series out of the set the
+/// view's kind word was measured against, and the flip went unrecorded (#1270 review
+/// round 38).
+#[test]
+fn the_views_answer_for_a_series_whose_own_read_was_refused_carries_its_kind_change() {
+    use mailcraft_model::remote::RemoteEvent;
+    let moved = r#"<t:CalendarItem><t:ItemId Id="s" ChangeKey="k"/><t:Subject>s</t:Subject><t:Start>2036-01-02T09:00:00Z</t:Start><t:End>2036-01-02T10:00:00Z</t:End><t:CalendarItemType>Single</t:CalendarItemType></t:CalendarItem>"#;
+    let refused = response(
+        "GetItem",
+        r#"<m:GetItemResponseMessage ResponseClass="Error"><m:ResponseCode>ErrorMailboxStoreUnavailable</m:ResponseCode><m:Items/></m:GetItemResponseMessage>"#,
+    );
+    // (The masters list names nothing, so `s` is asked by name — and the server refuses to
+    // say. The view then lists `s` as a single outside the stretch, and its whole read
+    // confirms the kind.)
+    let answers = vec![view(""), refused, view(moved), whole(&[Some(moved.to_owned())])];
+    let server = AfterAnswers401 { answers: Mutex::new(answers.into_iter().collect()) };
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
+    static CANCEL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    let mut run = crate::run::Run {
+        client: &client,
+        exchange: &server,
+        cancel: &CANCEL,
+        wait: Box::leak(Box::new(|_| true)),
+        shape: crate::items::Shape::Full,
+        flag_lacking: false,
+        preview_lacking: false,
+        read_unsaid: false,
+        own: Default::default(),
+        reread_folders: false,
+        needs_change_key: false,
+        recipients_unsaid: false,
+        one_at_a_time: crate::run::ONE_AT_A_TIME,
+        confirm_at_a_time: crate::run::CONFIRM_ONE_AT_A_TIME,
+        sends: 0,
+        send_cap: usize::MAX,
+        route: None,
+        routes: Default::default(),
+        page: crate::run::PAGE,
+        page_said: false,
+        store: crate::folder::Store::Primary,
+        on_screen: &crate::run::no_folder,
+    };
+    let request = mailcraft_model::sync::EwsDirectoryRequest {
+        account: 1,
+        from: 0,
+        to: 2_000_000_000,
+        series: vec![mailcraft_model::remote::CalendarAsk { calendar: String::new(), series: vec!["s".to_owned()], ..Default::default() }],
+        ..Default::default()
+    };
+    let held = |id: &str| RemoteEvent { id: id.to_owned(), ..Default::default() };
+    let had = mailcraft_model::remote::EventsDownload { events: vec![held("a"), held("s")], gone: vec![], ..Default::default() };
+    let mut out = mailcraft_model::sync::EwsDirectoryResult { events: vec![had], ..Default::default() };
+    let mut room = crate::directory_run::EventsRoom::for_tests(4, 1 << 20);
+    let cut = [crate::directory_run::CutCalendar {
+        folder: calendar_folder(),
+        calendar: String::new(),
+        group: String::new(),
+        from: 0,
+        to: 2_000_000_000,
+        plain: false,
+    }];
+    let result = crate::standin::block_on(run.read_calendars_again(&request, &mut out, &mut room, &cut));
+    assert!(matches!(result, Some(Ok(()))), "the read finished, refusal and all");
+    assert!(
+        out.events[0].gone.iter().any(|said| said == "s"),
+        "the view's out-of-window single retires the series the refused read left open: {:?}",
+        out.events[0].gone
+    );
+    assert!(!out.events[0].complete, "the refused read of its own keeps the download from vouching for the rest");
+}
+
+/// The retry's listing named the series, and its batch answered that listed id as a single
+/// standing outside the stretch — a retirement behind the listing's word. The same batch asked
+/// another series by name, and that confirmation's lookup of its own is the request that meets
+/// the 401: the stop must carry the kind change the batch rows answered before it, or the
+/// listing's positive word from before the batch beats the kind change that came after it and
+/// the cached recurrence stands (#1270 review round 38 follow-up).
+#[test]
+fn a_stopped_by_name_confirmation_carries_the_kind_change_of_a_listed_series_in_its_batch() {
+    use mailcraft_model::remote::RemoteEvent;
+    let master = r#"<t:CalendarItem><t:ItemId Id="s" ChangeKey="k"/><t:Subject>s</t:Subject><t:Start>2026-10-14T09:00:00Z</t:Start><t:End>2026-10-14T10:00:00Z</t:End><t:CalendarItemType>RecurringMaster</t:CalendarItemType></t:CalendarItem>"#;
+    let moved = r#"<t:CalendarItem><t:ItemId Id="s" ChangeKey="k"/><t:Subject>s</t:Subject><t:Start>2036-01-02T09:00:00Z</t:Start><t:End>2036-01-02T10:00:00Z</t:End><t:CalendarItemType>Single</t:CalendarItemType></t:CalendarItem>"#;
+    // (The listing names `s` as a master — the positive word the retirement must supersede.
+    // The batch answers `s` as the moved single and leaves `t` an error row; `t` is asked by
+    // name, and its lookup of its own is the request the queue has nothing left for.)
+    let answers = vec![view(master), whole(&[Some(moved.to_owned()), None])];
+    let server = AfterAnswers401 { answers: Mutex::new(answers.into_iter().collect()) };
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
+    static CANCEL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    let mut run = crate::run::Run {
+        client: &client,
+        exchange: &server,
+        cancel: &CANCEL,
+        wait: Box::leak(Box::new(|_| true)),
+        shape: crate::items::Shape::Full,
+        flag_lacking: false,
+        preview_lacking: false,
+        read_unsaid: false,
+        own: Default::default(),
+        reread_folders: false,
+        needs_change_key: false,
+        recipients_unsaid: false,
+        one_at_a_time: crate::run::ONE_AT_A_TIME,
+        confirm_at_a_time: crate::run::CONFIRM_ONE_AT_A_TIME,
+        sends: 0,
+        send_cap: usize::MAX,
+        route: None,
+        routes: Default::default(),
+        page: crate::run::PAGE,
+        page_said: false,
+        store: crate::folder::Store::Primary,
+        on_screen: &crate::run::no_folder,
+    };
+    let request = mailcraft_model::sync::EwsDirectoryRequest {
+        account: 1,
+        from: 0,
+        to: 2_000_000_000,
+        series: vec![mailcraft_model::remote::CalendarAsk {
+            calendar: String::new(),
+            series: vec!["s".to_owned(), "t".to_owned()],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let held = |id: &str| RemoteEvent { id: id.to_owned(), ..Default::default() };
+    let had = mailcraft_model::remote::EventsDownload { events: vec![held("a"), held("s")], gone: vec![], ..Default::default() };
+    let mut out = mailcraft_model::sync::EwsDirectoryResult { events: vec![had], ..Default::default() };
+    let mut room = crate::directory_run::EventsRoom::for_tests(1, 1 << 20);
+    let cut = [crate::directory_run::CutCalendar {
+        folder: calendar_folder(),
+        calendar: String::new(),
+        group: String::new(),
+        from: 0,
+        to: 2_000_000_000,
+        plain: false,
+    }];
+    let stopped = crate::standin::block_on(run.read_calendars_again(&request, &mut out, &mut room, &cut));
+    assert!(matches!(stopped, Some(Err(crate::run::Asked::Stop(crate::run::Stop::Auth)))), "the 401 on the by-name confirmation stops the run");
+    assert!(
+        out.events[0].gone.iter().any(|said| said == "s"),
+        "the batch's kind change supersedes the listing's earlier positive word across the stop in the same batch: {:?}",
+        out.events[0].gone
+    );
+    let ids: Vec<&str> = out.events[0].events.iter().map(|e| e.id.as_str()).collect();
+    assert_eq!(ids, ["a"], "the retired series leaves the cut read: {ids:?}");
+}
