@@ -84,6 +84,19 @@ pub(super) fn sign_in_custom_refused(
     patience: Duration,
 ) -> Result<Tokens, Refused> {
     let used = registration(oauth, client_secret)?;
+    signed_in(&used, client_secret, login_hint, open, cancel, patience)
+}
+
+/// The sign-in on the page at `used`'s addresses, for its client (an own identity provider's, or
+/// Yahoo's, [`super::yahoo`]): PKCE, the state, the loopback redirect, the trade of the code.
+pub(super) fn signed_in(
+    used: &mailcraft_model::OAuthDefaults,
+    client_secret: &str,
+    login_hint: &str,
+    open: &dyn Fn(&str),
+    cancel: &AtomicBool,
+    patience: Duration,
+) -> Result<Tokens, Refused> {
     provider_url(&used.authorize)?;
     let token_endpoint = provider_url(&used.token)?;
     if cancel.load(Ordering::Relaxed) {
@@ -96,7 +109,7 @@ pub(super) fn sign_in_custom_refused(
     let redirect_uri = format!("http://127.0.0.1:{}/", redirect.port);
     let verifier = random(32)?;
     let state = random(24)?;
-    open(&page(&used, &redirect_uri, &state, &challenge(&verifier), login_hint));
+    open(&page(used, &redirect_uri, &state, &challenge(&verifier), login_hint));
     let (issuer, iss_required) = (used.issuer.clone(), used.issuer_in_response);
     let code = redirect.wait_for(&state, cancel, patience, |request, state| judge_issued(request, state, &issuer, iss_required))?;
     drop(redirect);
@@ -106,9 +119,9 @@ pub(super) fn sign_in_custom_refused(
         ("redirect_uri", redirect_uri.as_str()),
         ("code_verifier", verifier.as_str()),
     ];
-    let authorization = client_authentication(&used, client_secret, &mut fields);
+    let authorization = client_authentication(used, client_secret, &mut fields);
     let secrets = [code.as_str(), verifier.as_str(), client_secret, credentials(&authorization)];
-    trade_custom(&token_endpoint, &fields, authorization.as_deref(), expected(&used), "", &secrets).map_err(Refused::from)
+    trade_custom(&token_endpoint, &fields, authorization.as_deref(), expected(used), "", &secrets).map_err(Refused::from)
 }
 
 /// How the client proves who it is to the token or revocation address (RFC 6749 §2.3.1, §3.2.1):
@@ -233,15 +246,20 @@ pub(super) fn plaintext_allowed() -> bool {
 /// as it was.
 pub fn refresh_custom(oauth: &OAuth, client_secret: &str, refresh_token: &str) -> Result<Tokens, NetError> {
     let used = registration(oauth, client_secret)?;
+    renewed(&used, client_secret, refresh_token)
+}
+
+/// [`refresh_custom`] at `used`'s token address, for its client.
+pub(super) fn renewed(used: &mailcraft_model::OAuthDefaults, client_secret: &str, refresh_token: &str) -> Result<Tokens, NetError> {
     let token_endpoint = provider_url(&used.token)?;
     if refresh_token.is_empty() || !usable(refresh_token) {
         return Err(NetError::Proto(ProtoError::Auth(said!("there is no earlier sign-in to renew"))));
     }
     // (No scope: the new tokens are for what the sign-in was given, RFC 6749 §6.)
     let mut fields = vec![("grant_type", "refresh_token"), ("refresh_token", refresh_token)];
-    let authorization = client_authentication(&used, client_secret, &mut fields);
+    let authorization = client_authentication(used, client_secret, &mut fields);
     let secrets = [refresh_token, client_secret, credentials(&authorization)];
-    trade_custom(&token_endpoint, &fields, authorization.as_deref(), expected(&used), refresh_token, &secrets)
+    trade_custom(&token_endpoint, &fields, authorization.as_deref(), expected(used), refresh_token, &secrets)
 }
 
 /// Give a refresh token back to the identity provider (RFC 7009), when it names where: what is
@@ -253,13 +271,18 @@ pub fn revoke_custom(oauth: &OAuth, client_secret: &str, refresh_token: &str) ->
         // (Settings that can't sign in may still say where to give a token back.)
         if oauth.provider == OAuthProvider::Custom && !oauth.revoke.trim().is_empty() { Ok(oauth.effective()) } else { Err(error) }
     })?;
+    given_back(&used, client_secret, refresh_token)
+}
+
+/// [`revoke_custom`] at `used`'s revocation address, for its client.
+pub(super) fn given_back(used: &mailcraft_model::OAuthDefaults, client_secret: &str, refresh_token: &str) -> Result<(), NetError> {
     if used.revoke.is_empty() || refresh_token.is_empty() || !usable(refresh_token) {
         return Ok(());
     }
     mailcraft_model::oauth::endpoint(&used.revoke).map_err(|why| NetError::Config(said!("the revocation address {why}", why)))?;
     let endpoint = provider_url(&used.revoke)?;
     let mut fields = vec![("token", refresh_token), ("token_type_hint", "refresh_token")];
-    let authorization = client_authentication(&used, client_secret, &mut fields);
+    let authorization = client_authentication(used, client_secret, &mut fields);
     let answer = http::post_form_as(&endpoint, &fields, authorization.as_deref(), TOKEN_TIMEOUT).map_err(|e| {
         [refresh_token, client_secret, credentials(&authorization)].iter().filter(|s| !s.is_empty()).fold(e, |e, secret| e.without(secret))
     })?;
@@ -277,9 +300,9 @@ pub fn revoke_custom(oauth: &OAuth, client_secret: &str, refresh_token: &str) ->
 }
 
 /// Who an identity token that comes with the tokens has to be from and for: the issuer the
-/// settings name, and the client id registered there ([`super::vouched`]).
+/// settings name (Yahoo's own, for Yahoo), and the client id registered there ([`super::vouched`]).
 fn expected(used: &mailcraft_model::OAuthDefaults) -> Expected<'_> {
-    Expected { provider: OAuthProvider::Custom, client_id: &used.client_id, issuer: &used.issuer }
+    Expected { provider: used.provider, client_id: &used.client_id, issuer: &used.issuer }
 }
 
 /// POST the form to the token endpoint and read the tokens out of the answer, the refusal by its

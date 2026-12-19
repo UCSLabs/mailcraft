@@ -74,6 +74,20 @@ pub fn google(consumer: bool) -> Preset {
     }
 }
 
+/// Yahoo Mail or AOL Mail when the owner chooses Yahoo sign-in (#1101): the servers of their
+/// app-password presets, signed in on Yahoo's page. Only offered by a host that has Yahoo's
+/// client id; the presets by domain stay app-password ones.
+pub fn yahoo(aol: bool) -> Preset {
+    let (service, imap, smtp) = if aol { ("AOL", "imap.aol.com", "smtp.aol.com") } else { ("Yahoo", "imap.mail.yahoo.com", "smtp.mail.yahoo.com") };
+    Preset {
+        service,
+        oauth: Some(OAuthProvider::Yahoo),
+        incoming: server(imap, 993, Security::Tls),
+        outgoing: server(smtp, 465, Security::Tls),
+        note: "Yahoo sign-in opens Yahoo's page; MailCraft does not ask for your Yahoo password.",
+    }
+}
+
 /// Whether `host` is the IMAP server of Microsoft's own mail (Exchange Online, Outlook.com).
 pub fn is_microsoft_imap_host(host: &str) -> bool {
     let host = host.trim().trim_end_matches('.').to_ascii_lowercase();

@@ -1119,6 +1119,8 @@ pub enum OAuthProvider {
     Microsoft,
     /// Gmail and Google Workspace over IMAP/SMTP XOAUTH2.
     Google,
+    /// Yahoo Mail and AOL Mail (both sign in on Yahoo's page) over IMAP/SMTP XOAUTH2 (#1101).
+    Yahoo,
     /// The owner's own identity provider (an OpenID Connect or OAuth 2.0 server such as Keycloak
     /// or Authentik) in front of their own IMAP and SMTP servers: its addresses, the client id
     /// registered there and the rest are the account's own settings ([`OAuth::issuer`] and on),
@@ -1147,6 +1149,7 @@ impl OAuthProvider {
         match s.trim().to_ascii_lowercase().as_str() {
             "microsoft" | "outlook" | "office365" | "microsoft365" => Some(OAuthProvider::Microsoft),
             "google" | "gmail" | "googleworkspace" => Some(OAuthProvider::Google),
+            "yahoo" | "aol" => Some(OAuthProvider::Yahoo),
             "custom" | "generic" | "oidc" | "own" => Some(OAuthProvider::Custom),
             _ => None,
         }
@@ -1156,6 +1159,7 @@ impl OAuthProvider {
         match self {
             OAuthProvider::Microsoft => "microsoft",
             OAuthProvider::Google => "google",
+            OAuthProvider::Yahoo => "yahoo",
             OAuthProvider::Custom => "custom",
         }
     }
@@ -1164,6 +1168,7 @@ impl OAuthProvider {
         match self {
             OAuthProvider::Microsoft => "Microsoft",
             OAuthProvider::Google => "Google",
+            OAuthProvider::Yahoo => "Yahoo",
             OAuthProvider::Custom => "your identity provider",
         }
     }

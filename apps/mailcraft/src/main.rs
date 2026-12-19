@@ -653,6 +653,17 @@ fn google_client_secret() -> String {
     if secret.len() <= 512 && secret.bytes().all(|b| b.is_ascii_graphic()) { secret } else { String::new() }
 }
 
+/// The build's Yahoo registration (#1101): `MAILCRAFT_YAHOO_CLIENT_ID` and
+/// `MAILCRAFT_YAHOO_CLIENT_SECRET` when the app starts, else the ones the build was given. Empty
+/// (and Yahoo and AOL accounts on app passwords only) when either is missing or unusable.
+fn yahoo_registration() -> (String, String) {
+    let built_in = (option_env!("MAILCRAFT_YAHOO_CLIENT_ID").unwrap_or_default(), option_env!("MAILCRAFT_YAHOO_CLIENT_SECRET").unwrap_or_default());
+    let id = std::env::var("MAILCRAFT_YAHOO_CLIENT_ID").unwrap_or_else(|_| built_in.0.into()).trim().to_string();
+    let secret = std::env::var("MAILCRAFT_YAHOO_CLIENT_SECRET").unwrap_or_else(|_| built_in.1.into());
+    let usable = |value: &str, most: usize| !value.is_empty() && value.len() <= most && value.bytes().all(|b| b.is_ascii_graphic());
+    if usable(&id, 200) && usable(&secret, 512) { (id, secret) } else { (String::new(), String::new()) }
+}
+
 /// Open one of the provider's pages in the system's browser: whether a browser could be started.
 /// (Made here, rather than through the window's own links, so that a browser that can't be
 /// started is known of, instead of leaving the owner looking at a page that waits.) On Linux and
@@ -892,6 +903,15 @@ fn sign_in_with(request: SignInRequest, open_page: &dyn Fn(&str) -> bool) -> Res
                 &open,
                 &request.cancel,
             )
+        } else if request.oauth.provider == mailcraft_model::OAuthProvider::Yahoo {
+            mailcraft_net::oauth::sign_in_yahoo_explained_at(
+                endpoints,
+                &request.oauth,
+                &request.client_secret,
+                &request.email,
+                &open,
+                &request.cancel,
+            )
         } else if request.oauth.provider == mailcraft_model::OAuthProvider::Custom {
             mailcraft_net::oauth::sign_in_custom_explained(&request.oauth, &request.client_secret, &request.email, &open, &request.cancel)
         } else {
@@ -928,6 +948,8 @@ fn sign_in_with(request: SignInRequest, open_page: &dyn Fn(&str) -> bool) -> Res
         log::info!("sign-in: renewing with the refresh token");
         let refreshed = if request.oauth.provider == mailcraft_model::OAuthProvider::Google {
             mailcraft_net::oauth::refresh_google_at(&Endpoints::of(&request.oauth), &request.oauth, &request.client_secret, &request.refresh)
+        } else if request.oauth.provider == mailcraft_model::OAuthProvider::Yahoo {
+            mailcraft_net::oauth::refresh_yahoo_at(&Endpoints::of(&request.oauth), &request.oauth, &request.client_secret, &request.refresh)
         } else if request.oauth.provider == mailcraft_model::OAuthProvider::Custom {
             mailcraft_net::oauth::refresh_custom(&request.oauth, &request.client_secret, &request.refresh)
         } else {
@@ -1315,6 +1337,7 @@ fn services(
             None
         }
     };
+    let yahoo = yahoo_registration();
     Services {
         platform_calls,
 
@@ -1503,7 +1526,12 @@ fn services(
         })),
         revoke_sign_in: Some(Box::new(|oauth: mailcraft_model::OAuth, secret: String, refresh: String| {
             let started = std::thread::Builder::new().name("give back a sign-in".into()).spawn(move || {
-                if mailcraft_net::oauth::revoke_custom(&oauth, &secret, &refresh).is_err() {
+                let given_back = if oauth.provider == mailcraft_model::OAuthProvider::Yahoo {
+                    mailcraft_net::oauth::revoke_yahoo(&oauth, &secret, &refresh)
+                } else {
+                    mailcraft_net::oauth::revoke_custom(&oauth, &secret, &refresh)
+                };
+                if given_back.is_err() {
                     log::info!("the identity provider couldn't be told to forget a removed account's sign-in");
                 }
             });
@@ -1663,6 +1691,8 @@ fn services(
         microsoft_client_id: microsoft_client_id(),
         google_client_id: google_client_id(),
         google_client_secret: google_client_secret(),
+        yahoo_client_id: yahoo.0,
+        yahoo_client_secret: yahoo.1,
         // ponytail: false once Google has verified the app (#232).
         google_testers_only: true,
         // Whether a new version is out: GitHub is asked about this build's repository and told

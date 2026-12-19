@@ -38,6 +38,20 @@ pub const GOOGLE_REVOKE: &str = "https://oauth2.googleapis.com/revoke";
 pub const GOOGLE_SCOPE: &str = "https://mail.google.com/ openid email";
 /// The mail servers a Google account's token is for.
 pub const GOOGLE_HOSTS: [&str; 2] = ["imap.gmail.com", "smtp.gmail.com"];
+/// Yahoo's identity provider, which signs in Yahoo Mail and AOL Mail (its discovery document,
+/// `https://api.login.yahoo.com/.well-known/openid-configuration`).
+pub const YAHOO_ISSUER: &str = "https://api.login.yahoo.com";
+/// Yahoo's sign-in page.
+pub const YAHOO_AUTHORIZE: &str = "https://api.login.yahoo.com/oauth2/request_auth";
+/// Yahoo's token endpoint.
+pub const YAHOO_TOKEN: &str = "https://api.login.yahoo.com/oauth2/get_token";
+/// Where Yahoo takes a refresh token back.
+pub const YAHOO_REVOKE: &str = "https://api.login.yahoo.com/oauth2/revoke";
+/// What a Yahoo account's sign-in asks for: who signs in, and IMAP and SMTP (`mail-w` is read
+/// and write).
+pub const YAHOO_SCOPE: &str = "openid email mail-w";
+/// The mail servers a Yahoo account's token is for: Yahoo's and AOL's IMAP and SMTP servers.
+pub const YAHOO_HOSTS: [&str; 4] = ["imap.mail.yahoo.com", "smtp.mail.yahoo.com", "imap.aol.com", "smtp.aol.com"];
 /// What an own identity provider is always asked for: who signs in, their address, and a refresh
 /// token so that the owner isn't asked again each time a token runs out.
 pub const CUSTOM_SCOPE: &str = "openid email offline_access";
@@ -199,6 +213,22 @@ impl OAuthProvider {
                 client_id: String::new(),
                 built_in_client: true,
                 hosts: GOOGLE_HOSTS.iter().map(|h| h.to_string()).collect(),
+                redirect_port: None,
+            },
+            // (Yahoo takes no public client: its secret goes in the `Authorization` header.)
+            OAuthProvider::Yahoo => OAuthDefaults {
+                provider: self,
+                issuer: YAHOO_ISSUER.into(),
+                authorize: YAHOO_AUTHORIZE.into(),
+                token: YAHOO_TOKEN.into(),
+                revoke: YAHOO_REVOKE.into(),
+                scopes: YAHOO_SCOPE.into(),
+                mechanism: SaslChoice::XOAuth2,
+                client_auth: ClientAuth::Basic,
+                issuer_in_response: false,
+                client_id: String::new(),
+                built_in_client: true,
+                hosts: YAHOO_HOSTS.iter().map(|h| h.to_string()).collect(),
                 redirect_port: None,
             },
             OAuthProvider::Custom => {

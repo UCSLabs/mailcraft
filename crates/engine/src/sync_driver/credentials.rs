@@ -15,6 +15,8 @@ pub struct ClientIds<'a> {
     pub microsoft_built_in: &'a str,
     pub google_chosen: &'a str,
     pub google_built_in: &'a str,
+    /// The build's Yahoo client id (#1101); empty when it has none. There is no owner's own.
+    pub yahoo_built_in: &'a str,
 }
 
 /// `oauth` with the application id filled in where the account names none: the owner's own
@@ -24,6 +26,7 @@ pub fn effective_oauth(mut oauth: OAuth, ids: &ClientIds) -> OAuth {
         let (chosen, built_in) = match oauth.provider {
             OAuthProvider::Microsoft => (ids.microsoft_chosen, ids.microsoft_built_in),
             OAuthProvider::Google => (ids.google_chosen, ids.google_built_in),
+            OAuthProvider::Yahoo => ("", ids.yahoo_built_in),
             // (An own identity provider has no id but the one registered there.)
             OAuthProvider::Custom => return oauth,
         };
@@ -42,7 +45,8 @@ pub fn signed_in_as_other(account: &Account, tokens: &Tokens) -> bool {
     if account.signs_in_with_own_provider() {
         return false;
     }
-    if account.oauth.as_ref().is_some_and(|o| o.provider == OAuthProvider::Google) && !tokens.email.trim().is_empty() {
+    // (Yahoo's the same way, #1101.)
+    if account.oauth.as_ref().is_some_and(|o| matches!(o.provider, OAuthProvider::Google | OAuthProvider::Yahoo)) && !tokens.email.trim().is_empty() {
         !tokens.email.trim().eq_ignore_ascii_case(account.email.trim())
     } else {
         tokens.someone_else(&account.email, &account.username)

@@ -14,10 +14,10 @@ use mailcraft_net::token_may_go_to;
 /// Every provider with mail servers of its own. (A new one fails to build here until it has its
 /// row; an own identity provider has its own test below.)
 fn providers() -> Vec<OAuthProvider> {
-    let all = [OAuthProvider::Microsoft, OAuthProvider::Google, OAuthProvider::Custom];
+    let all = [OAuthProvider::Microsoft, OAuthProvider::Google, OAuthProvider::Yahoo, OAuthProvider::Custom];
     all.into_iter()
         .filter(|provider| match provider {
-            OAuthProvider::Microsoft | OAuthProvider::Google => true,
+            OAuthProvider::Microsoft | OAuthProvider::Google | OAuthProvider::Yahoo => true,
             OAuthProvider::Custom => false,
         })
         .collect()
@@ -28,6 +28,7 @@ fn own_hosts(provider: OAuthProvider) -> [&'static str; 2] {
     match provider {
         OAuthProvider::Microsoft => ["outlook.office365.com", "smtp.office365.com"],
         OAuthProvider::Google => ["imap.gmail.com", "smtp.gmail.com"],
+        OAuthProvider::Yahoo => ["imap.mail.yahoo.com", "smtp.mail.yahoo.com"],
         OAuthProvider::Custom => ["mail.example.org", "mail.example.org"],
     }
 }
@@ -38,6 +39,9 @@ const REFUSED: &[&str] = &[
     "outlook.office365.com.attacker.example",
     "office365.com-mail.example",
     "imap.gmail.com.attacker.example",
+    "imap.mail.yahoo.com.attacker.example",
+    "imap.yahoo.attacker.example",
+    "mail.yahoo.com",
     // Gmail's API takes the Google token for one call of its own (#911), never as a mail server.
     "gmail.googleapis.com",
     "127.0.0.1",
@@ -138,8 +142,15 @@ fn a_token_from_an_own_identity_provider_goes_to_the_accounts_own_servers_and_no
     for host in ["mail.example.org", "imap.attacker.example", "192.0.2.10"] {
         assert_eq!(allowed(OAuthProvider::Custom, host), [true, true], "{host}");
     }
-    // Never Microsoft's or Google's, whose tokens come from their own providers, nor this computer.
+    // Never Microsoft's, Google's or Yahoo's, whose tokens come from their own providers, nor this
+    // computer.
     for host in own_hosts(OAuthProvider::Microsoft).into_iter().chain(own_hosts(OAuthProvider::Google)).chain([
+        // Yahoo's and AOL's, with or without the dot at the end (#1101).
+        "imap.mail.yahoo.com",
+        "SMTP.MAIL.YAHOO.COM.",
+        "imap.aol.com",
+        "smtp.aol.com",
+        "export.imap.mail.yahoo.com",
         "gmail.googleapis.com",
         // Microsoft's other clouds too (#1844 review).
         "outlook.office365.us",
@@ -154,4 +165,28 @@ fn a_token_from_an_own_identity_provider_goes_to_the_accounts_own_servers_and_no
     let a = account(OAuthProvider::Custom, "mail.example.org");
     let elsewhere = Server { host: "imap.attacker.example".into(), port: 993, security: Security::Tls };
     assert!(token_may_go_to(&a, &elsewhere, "imap.gmail.com").is_err());
+}
+
+/// Yahoo's token (which signs in AOL Mail too) goes to Yahoo's and AOL's IMAP and SMTP servers,
+/// encrypted, and nowhere else (#1101).
+#[test]
+fn a_yahoo_token_goes_to_yahoos_and_aols_mail_servers_over_tls_only() {
+    for host in ["imap.mail.yahoo.com", "smtp.mail.yahoo.com", "imap.aol.com", "smtp.aol.com", " IMAP.AOL.COM. "] {
+        assert_eq!(allowed(OAuthProvider::Yahoo, host), [true, true], "{host}");
+        // STARTTLS is encryption too.
+        let mut a = account(OAuthProvider::Yahoo, host);
+        let mut server = a.incoming.clone().unwrap();
+        server.security = Security::StartTls;
+        assert!(token_may_go_to(&a, &server, "imap.gmail.com").is_ok(), "{host} starttls");
+        // Never in the clear, even to Yahoo's own name.
+        server.security = Security::None;
+        a.incoming = Some(server.clone());
+        assert!(token_may_go_to(&a, &server, "imap.gmail.com").is_err(), "{host} plain");
+    }
+    // Microsoft's and Google's tokens never go to Yahoo's or AOL's servers.
+    for provider in [OAuthProvider::Microsoft, OAuthProvider::Google] {
+        for host in ["imap.mail.yahoo.com", "smtp.mail.yahoo.com", "imap.aol.com", "smtp.aol.com"] {
+            assert_eq!(allowed(provider, host), [false, false], "{provider:?} token to {host}");
+        }
+    }
 }

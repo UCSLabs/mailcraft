@@ -743,6 +743,9 @@ fn run(args: &[String]) -> Result<(), Failure> {
                                     mailcraft_model::OAuthProvider::Google => {
                                         ("MAILCRAFT_GOOGLE_CLIENT_ID", option_env!("MAILCRAFT_GOOGLE_CLIENT_ID").unwrap_or_default())
                                     }
+                                    mailcraft_model::OAuthProvider::Yahoo => {
+                                        ("MAILCRAFT_YAHOO_CLIENT_ID", option_env!("MAILCRAFT_YAHOO_CLIENT_ID").unwrap_or_default())
+                                    }
                                     // (Its client id is the account's own setting: there is no other.)
                                     mailcraft_model::OAuthProvider::Custom => ("", ""),
                                 };
@@ -767,6 +770,18 @@ fn run(args: &[String]) -> Result<(), Failure> {
                                 mailcraft_model::OAuthProvider::Custom => {
                                     let secret = client_secret(&oauth, std::env::var("MAILCRAFT_CLIENT_SECRET").ok())?;
                                     mailcraft_net::oauth::sign_in_custom(&oauth, &secret, &request.account.email, &open, &cancel)
+                                }
+                                mailcraft_model::OAuthProvider::Yahoo => {
+                                    let default = option_env!("MAILCRAFT_YAHOO_CLIENT_SECRET").unwrap_or_default();
+                                    let secret = std::env::var("MAILCRAFT_YAHOO_CLIENT_SECRET").unwrap_or_else(|_| default.to_string());
+                                    mailcraft_net::oauth::sign_in_yahoo_at(
+                                        &mailcraft_net::oauth::Endpoints::of(&oauth),
+                                        &oauth,
+                                        &secret,
+                                        &request.account.email,
+                                        &open,
+                                        &cancel,
+                                    )
                                 }
                                 mailcraft_model::OAuthProvider::Google => {
                                     let default = option_env!("MAILCRAFT_GOOGLE_CLIENT_SECRET").unwrap_or_default();

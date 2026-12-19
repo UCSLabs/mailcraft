@@ -126,6 +126,11 @@ const GOOGLE_DESKTOP_SECRET: &str = match option_env!("MAILCRAFT_GOOGLE_CLIENT_S
     Some(secret) => secret,
     None => "",
 };
+/// The build's Yahoo client secret (#1101): Yahoo takes no public client.
+const YAHOO_CLIENT_SECRET: &str = match option_env!("MAILCRAFT_YAHOO_CLIENT_SECRET") {
+    Some(secret) => secret,
+    None => "",
+};
 /// IMAP and SMTP, a refresh token to go with the access token, and who it is that signed in.
 const MICROSOFT_SCOPE: &str = mailcraft_model::oauth::MICROSOFT_MAIL_SCOPE;
 /// Microsoft Graph: sending mail, reading the calendar and writing to it (events made, moved,
@@ -412,6 +417,10 @@ impl Endpoints {
                 fewer: String::new(),
                 lesser: String::new(),
             },
+            OAuthProvider::Yahoo => {
+                let used = oauth.effective();
+                Endpoints { authorize: used.authorize, token: used.token, scope: used.scopes, ..Endpoints::default() }
+            }
             // The owner's own identity provider: its addresses are the account's own settings,
             // and it is asked for mail and nothing else (it has no Microsoft Graph).
             OAuthProvider::Custom => {
@@ -462,6 +471,9 @@ pub fn sign_in_for(oauth: &OAuth, login_hint: &str, open: &dyn Fn(&str), cancel:
     if oauth.provider == OAuthProvider::Google && resource != Resource::Mail {
         return Err(NetError::Config("Google sign-in supports mail only, not Microsoft Graph".into()));
     }
+    if oauth.provider == OAuthProvider::Yahoo && resource != Resource::Mail {
+        return Err(NetError::Config(said!("Yahoo sign-in is for mail only, not Microsoft Graph")));
+    }
     if oauth.provider == OAuthProvider::Custom && resource != Resource::Mail {
         return Err(NetError::Config(said!("a sign-in with your own identity provider is for mail only, not Microsoft Graph")));
     }
@@ -490,6 +502,9 @@ pub fn sign_in_at(endpoints: &Endpoints, oauth: &OAuth, login_hint: &str, open: 
     if oauth.provider == OAuthProvider::Google {
         return sign_in_google_at(endpoints, oauth, GOOGLE_DESKTOP_SECRET, login_hint, open, cancel);
     }
+    if oauth.provider == OAuthProvider::Yahoo {
+        return sign_in_yahoo_at(endpoints, oauth, YAHOO_CLIENT_SECRET, login_hint, open, cancel);
+    }
     // (Its addresses are its settings': a public client, with no secret. One with a secret signs
     // in with [`sign_in_custom`], which the host hands it to.)
     if oauth.provider == OAuthProvider::Custom {
@@ -509,6 +524,10 @@ pub fn sign_in_explained(
 ) -> Result<Tokens, SignInEnd> {
     if oauth.provider == OAuthProvider::Google {
         return google::sign_in_google_refused(endpoints, oauth, GOOGLE_DESKTOP_SECRET, login_hint, open, cancel, SIGN_IN_TIMEOUT)
+            .map_err(SignInEnd::from);
+    }
+    if oauth.provider == OAuthProvider::Yahoo {
+        return yahoo::sign_in_yahoo_refused(endpoints, oauth, YAHOO_CLIENT_SECRET, login_hint, open, cancel, SIGN_IN_TIMEOUT)
             .map_err(SignInEnd::from);
     }
     if oauth.provider == OAuthProvider::Custom {
@@ -1380,6 +1399,12 @@ pub fn refresh_for_at(endpoints: &Endpoints, oauth: &OAuth, refresh_token: &str,
         }
         return refresh_google_at(endpoints, oauth, GOOGLE_DESKTOP_SECRET, refresh_token);
     }
+    if oauth.provider == OAuthProvider::Yahoo {
+        if resource != Resource::Mail {
+            return Err(NetError::Config(said!("Yahoo sign-in is for mail only, not Microsoft Graph")));
+        }
+        return refresh_yahoo_at(endpoints, oauth, YAHOO_CLIENT_SECRET, refresh_token);
+    }
     let client_id = client_id(oauth)?;
     tenant(oauth)?;
     let token_endpoint = Url::parse(&endpoints.token)?;
@@ -1900,6 +1925,8 @@ fn vouched(id_token: &str, expected: Expected, now: i64) -> Result<(), &'static 
     let text = |name: &str| claims.get(name).and_then(Value::as_str);
     let from_provider = match expected.provider {
         OAuthProvider::Google => matches!(text("iss"), Some("https://accounts.google.com" | "accounts.google.com")),
+        // Yahoo's one issuer, byte for byte, whatever else is said (#1101).
+        OAuthProvider::Yahoo => text("iss") == Some(mailcraft_model::oauth::YAHOO_ISSUER),
         // Each directory has its own issuer, named by the token's `tid`; a personal account's is
         // the directory of personal accounts.
         OAuthProvider::Microsoft => {
@@ -2393,6 +2420,10 @@ pub fn sign_in_explained_via(
 
 mod google;
 pub use google::{refresh_google_at, revoke_google, sign_in_google_at};
+mod yahoo;
+#[cfg(test)]
+use yahoo::revoke_yahoo_at;
+pub use yahoo::{refresh_yahoo_at, revoke_yahoo, sign_in_yahoo_at, sign_in_yahoo_explained_at};
 mod custom;
 pub use custom::{refresh_custom, revoke_custom, sign_in_custom, sign_in_custom_explained};
 
@@ -2430,3 +2461,5 @@ mod scheme_tests;
 mod smtp_send_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod yahoo_tests;

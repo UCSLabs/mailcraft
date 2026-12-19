@@ -612,8 +612,20 @@ pub fn token_may_go_to(account: &Account, server: &Server, google_host: &str) ->
             }
             Err(NetError::Config(said!("a Microsoft sign-in is only used with Microsoft's own mail servers: this account names another server")))
         }
+        Some(OAuthProvider::Yahoo) => yahoo_destination(server),
         Some(OAuthProvider::Custom) => own_provider_destination(account, &server.host),
     }
+}
+
+/// Where a Yahoo token may go: Yahoo's and AOL's IMAP and SMTP servers
+/// ([`mailcraft_model::oauth::YAHOO_HOSTS`]), encrypted; a fake server on this computer in a test.
+fn yahoo_destination(server: &Server) -> Result<(), NetError> {
+    let host = server.host.trim().trim_end_matches('.').to_ascii_lowercase();
+    let yahoos = mailcraft_model::oauth::YAHOO_HOSTS.contains(&host.as_str()) && server.security != Security::None;
+    if yahoos || (microsoft_loopback_allowed() && crate::transport::is_loopback(&host)) {
+        return Ok(());
+    }
+    Err(NetError::Config(said!("a Yahoo sign-in is only used with Yahoo's and AOL's own mail servers, over an encrypted connection")))
 }
 
 /// Where a token from the owner's own identity provider may go: the account's own IMAP and SMTP
@@ -630,6 +642,10 @@ fn own_provider_destination(account: &Account, host: &str) -> Result<(), NetErro
     // (The same check refuses such an account's settings in `account.edit`.)
     if mailcraft_model::is_microsoft_or_google_host(&host) {
         return Err(NetError::Config(said!("a sign-in with your identity provider is never sent to Microsoft's or Google's mail servers")));
+    }
+    // (Nor Yahoo's or AOL's, which sign in with Yahoo, #1101.)
+    if mailcraft_model::is_yahoo_host(&host) {
+        return Err(NetError::Config(said!("a sign-in with your identity provider is never sent to Yahoo's or AOL's mail servers")));
     }
     if crate::transport::is_loopback(&host) && !microsoft_loopback_allowed() {
         return Err(NetError::Config(said!("a sign-in with your identity provider is only sent to a mail server on this computer in a test")));
