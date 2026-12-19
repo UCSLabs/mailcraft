@@ -24,7 +24,7 @@ use mailcraft_model::{Address, Attachment, Attendee, Body, Calendar, Event, Fold
 use mailcraft_time::{Date, DateTime, Timestamp};
 use serde_json::{Value, json};
 
-use super::super::{bad, fail, remote};
+use super::super::{bad, calendar_settings, fail, remote};
 use crate::{CmdError, CmdResult, CommandSpec, Module, Session, p};
 
 /// The largest calendar part that is read, how many parts of a message are looked at, and how
@@ -279,9 +279,22 @@ fn exchange_uid_matches(stored: &str, uid: &str) -> bool {
     extra.is_empty() && pairs.iter().map(byte).eq(expected.map(|b| Some(u32::from(b))))
 }
 
+/// Whether the event is in somebody else's calendar that its account lists, a colleague's or the
+/// copy of a shared mailbox's under Shared Calendars ([`calendar_settings::is_shared_with`]): not
+/// the account's own, nor a shared mailbox's own when the shared mailbox is the account.
+fn in_someone_elses(s: &Session, event: &Event) -> bool {
+    let (Some(calendar), Some(account)) = (s.mailbox.calendar(event.calendar), s.mailbox.account(event.origin.account)) else {
+        return false;
+    };
+    calendar_settings::is_shared_with(&s.mailbox, account, calendar)
+}
+
 fn matches_uid(s: &Session, event: &Event, uid: &str, account: Id) -> bool {
     let stored = event.uid.trim();
-    stored.eq_ignore_ascii_case(uid) || (event.origin.account == account && exchange_uid_matches(stored, uid) && answered_there(s, event))
+    // (Exchange's wrapped ID only in the account's own calendars: a colleague's copy of the same
+    // meeting is never taken for the owner's while the owner's hasn't come down.)
+    stored.eq_ignore_ascii_case(uid)
+        || (event.origin.account == account && exchange_uid_matches(stored, uid) && answered_there(s, event) && !in_someone_elses(s, event))
 }
 
 /// The events of the calendar that have a `UID`, best first: the copy that the server of the
@@ -301,9 +314,14 @@ fn with_uid<'a>(s: &'a Session, uid: &str, account: Id, dav: bool) -> Vec<&'a Ev
     // (A copy in somebody else's calendar that the account lists, a colleague's or a shared
     // mailbox's, comes after the owner's own: when both were invited, both copies have the `UID`,
     // and what is answered or removed is the owner's.)
-    let theirs = |event: &Event| s.mailbox.calendar(event.calendar).is_some_and(|c| !remote::is_own_calendar(&s.mailbox, c));
     found.sort_by_cached_key(|event| {
-        (event.origin.account != account, theirs(event), event.recurrence.is_none() && !event.origin.series.is_empty(), event.start, event.id)
+        (
+            event.origin.account != account,
+            in_someone_elses(s, event),
+            event.recurrence.is_none() && !event.origin.series.is_empty(),
+            event.start,
+            event.id,
+        )
     });
     found
 }

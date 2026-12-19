@@ -219,34 +219,44 @@ fn an_exchange_uid_requires_the_whole_id_and_the_receiving_account() {
 /// #2807: when the owner and a colleague were both invited, the account may list the colleague's
 /// calendar with a copy of the meeting under the same `UID`, wrapped by Exchange or plain. The
 /// owner's own copy is the one answered, even when the colleague's came first.
+/// Ada's account with her own calendar and Cy's, which Cy shares with her (Graph names an owner
+/// for both).
+fn with_cys_calendar() -> (Session, Id) {
+    let (mut s, a) = session();
+    let owner = |address: &str, name: &str| Some(CalendarOwner { address: address.into(), name: name.into() });
+    let calendars = vec![
+        RemoteCalendar { id: "main".into(), name: "Calendar".into(), main: true, owner: owner("ada@example.org", "Ada"), ..Default::default() },
+        RemoteCalendar { id: "cy".into(), name: "Cy".into(), rights: Rights::Edit, owner: owner("cy@example.org", "Cy"), ..Default::default() },
+    ];
+    let listing = CalendarsDownload { account: a, email: "ada@example.org".into(), complete: true, calendars, ..Default::default() };
+    remote::apply_calendars(&mut s, &listing).unwrap();
+    (s, a)
+}
+
+/// Brings Bo's meeting, under `uid`, into one of account `a`'s calendars ("" for its own main one)
+/// as the server's event `id`. The event's id here.
+fn bring(s: &mut Session, a: Id, calendar: &str, id: &str, uid: &str) -> Id {
+    let copy = RemoteEvent { id: id.into(), uid: uid.into(), ..guest_meeting() };
+    let download = EventsDownload {
+        account: a,
+        email: "ada@example.org".into(),
+        calendar: calendar.into(),
+        from: clock(1, 0).to_timestamp(0),
+        to: clock(31, 0).to_timestamp(0),
+        complete: true,
+        events: vec![copy],
+        ..Default::default()
+    };
+    remote::apply_events(s, &download).unwrap();
+    s.mailbox.events.values().find(|e| e.origin.id == id).unwrap().id
+}
+
 #[test]
 fn the_owners_own_copy_is_answered_before_one_in_a_colleagues_calendar() {
     for uid in [EXCHANGE_UID, "uid-1"] {
-        let (mut s, a) = session();
-        let owner = |address: &str, name: &str| Some(CalendarOwner { address: address.into(), name: name.into() });
-        let calendars = vec![
-            RemoteCalendar { id: "main".into(), name: "Calendar".into(), main: true, owner: owner("ada@example.org", "Ada"), ..Default::default() },
-            RemoteCalendar { id: "cy".into(), name: "Cy".into(), rights: Rights::Edit, owner: owner("cy@example.org", "Cy"), ..Default::default() },
-        ];
-        let listing = CalendarsDownload { account: a, email: "ada@example.org".into(), complete: true, calendars, ..Default::default() };
-        remote::apply_calendars(&mut s, &listing).unwrap();
-        let mut bring = |calendar: &str, id: &str| {
-            let copy = RemoteEvent { id: id.into(), uid: uid.into(), ..guest_meeting() };
-            let download = EventsDownload {
-                account: a,
-                email: "ada@example.org".into(),
-                calendar: calendar.into(),
-                from: clock(1, 0).to_timestamp(0),
-                to: clock(31, 0).to_timestamp(0),
-                complete: true,
-                events: vec![copy],
-                ..Default::default()
-            };
-            remote::apply_events(&mut s, &download).unwrap();
-            s.mailbox.events.values().find(|e| e.origin.id == id).unwrap().id
-        };
-        let theirs = bring("cy", "g-cy");
-        let mine = bring("", "g-1");
+        let (mut s, a) = with_cys_calendar();
+        let theirs = bring(&mut s, a, "cy", "g-cy", uid);
+        let mine = bring(&mut s, a, "", "g-1", uid);
         assert!(theirs < mine, "{uid}: the colleague's copy comes first");
 
         let request = mail(&mut s, a, "bo@example.org", "REQUEST", "uid-1", "bo@example.org");
@@ -260,6 +270,24 @@ fn the_owners_own_copy_is_answered_before_one_in_a_colleagues_calendar() {
         assert_eq!(run(&mut s, "calendar.removeCancelled", json!({"message": cancel}))["removed"].as_u64(), Some(mine), "{uid}");
         assert!(s.mailbox.event(theirs).is_some(), "{uid}");
     }
+}
+
+/// #2807: Exchange's wrapped ID is looked for only in the account's own calendars. While only
+/// the colleague's copy has come down, the invitation finds no meeting: neither the answer nor the
+/// organizer's cancellation reaches the colleague's copy.
+#[test]
+fn a_colleagues_copy_under_the_exchange_uid_is_never_taken_for_the_owners() {
+    let (mut s, a) = with_cys_calendar();
+    let theirs = bring(&mut s, a, "cy", "g-cy", EXCHANGE_UID);
+    let request = mail(&mut s, a, "bo@example.org", "REQUEST", "uid-1", "bo@example.org");
+    assert!(run(&mut s, "calendar.invitation", json!({"message": request}))["event"].is_null());
+    let before = s.mailbox.event(theirs).cloned().unwrap();
+    let _ = s.run("calendar.respond", &json!({"message": request, "response": "decline"}));
+    let cancel = mail(&mut s, a, "bo@example.org", "CANCEL", "uid-1", "bo@example.org");
+    assert!(!removable(&mut s, cancel));
+    let _ = s.run("calendar.removeCancelled", &json!({"message": cancel}));
+    assert_eq!(s.mailbox.event(theirs), Some(&before));
+    assert!(remote::event_upload(&s, a).unwrap().ops.iter().all(|op| op.remote != "g-cy"));
 }
 
 /// #2807: a cancellation reaches a meeting kept under Exchange's wrapped ID as it does one kept
