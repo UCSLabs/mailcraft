@@ -8460,6 +8460,22 @@ msgstr "Visoka na vrhu"
 msgid "Highlight"
 msgstr "Označevanje"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid ""
+"Highlight\n"
+"Unread"
+msgstr ""
+"Poudari\n"
+"neprebrano"
+
+#. command label
+#: crates/engine/src/cmd/view/display.rs
+#, fuzzy
+msgid "Highlight Unread Messages"
+msgstr "Poudari neprebrana sporočila"
+
 #. command label
 #: crates/engine/src/cmd/graph_send.rs
 #, fuzzy

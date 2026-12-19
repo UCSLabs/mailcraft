@@ -8419,6 +8419,22 @@ msgstr "ჯერ მაღალი"
 msgid "Highlight"
 msgstr "მარკერი"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid ""
+"Highlight\n"
+"Unread"
+msgstr ""
+"წაუკითხავის\n"
+"გამოყოფა"
+
+#. command label
+#: crates/engine/src/cmd/view/display.rs
+#, fuzzy
+msgid "Highlight Unread Messages"
+msgstr "წაუკითხავი შეტყობინებების გამოყოფა"
+
 #. command label
 #: crates/engine/src/cmd/graph_send.rs
 #, fuzzy

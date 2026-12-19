@@ -8400,6 +8400,22 @@ msgstr "高を上に表示"
 msgid "Highlight"
 msgstr "蛍光ペン"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid ""
+"Highlight\n"
+"Unread"
+msgstr ""
+"未読を\n"
+"強調"
+
+#. command label
+#: crates/engine/src/cmd/view/display.rs
+#, fuzzy
+msgid "Highlight Unread Messages"
+msgstr "未読メッセージを強調表示"
+
 #. command label
 #: crates/engine/src/cmd/graph_send.rs
 #, fuzzy

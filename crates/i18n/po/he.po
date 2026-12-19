@@ -8419,6 +8419,22 @@ msgstr "חשיבות גבוהה בראש הרשימה"
 msgid "Highlight"
 msgstr "הדגשה"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid ""
+"Highlight\n"
+"Unread"
+msgstr ""
+"הדגש\n"
+"לא נקראו"
+
+#. command label
+#: crates/engine/src/cmd/view/display.rs
+#, fuzzy
+msgid "Highlight Unread Messages"
+msgstr "הדגש הודעות שלא נקראו"
+
 #. command label
 #: crates/engine/src/cmd/graph_send.rs
 #, fuzzy

@@ -7978,6 +7978,22 @@ msgstr "Haute en haut"
 msgid "Highlight"
 msgstr "Surbrillance"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid ""
+"Highlight\n"
+"Unread"
+msgstr ""
+"Surligner\n"
+"non lus"
+
+#. command label
+#: crates/engine/src/cmd/view/display.rs
+#, fuzzy
+msgid "Highlight Unread Messages"
+msgstr "Surligner les messages non lus"
+
 #. command label
 #: crates/engine/src/cmd/graph_send.rs
 #, fuzzy

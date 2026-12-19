@@ -8405,6 +8405,22 @@ msgstr "Alta arriba"
 msgid "Highlight"
 msgstr "Resaltado"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid ""
+"Highlight\n"
+"Unread"
+msgstr ""
+"Resaltar\n"
+"no leídos"
+
+#. command label
+#: crates/engine/src/cmd/view/display.rs
+#, fuzzy
+msgid "Highlight Unread Messages"
+msgstr "Resaltar mensajes no leídos"
+
 #. command label
 #: crates/engine/src/cmd/graph_send.rs
 #, fuzzy

@@ -1170,6 +1170,12 @@ pub struct Prefs {
     /// and the next begins is seen at a glance (`view.shadeRows`, #1657).
     #[serde(skip_serializing_if = "is_false")]
     pub shade_rows: bool,
+    /// An unread message wears a bar in the accent down its row's left edge in place of the dot,
+    /// and its subject and time are in the accent's colour too, so that unread mail stands out
+    /// down the list (`view.highlightUnread`, #2817). Off unless the owner turns it on, so the list
+    /// keeps its dot for everybody else.
+    #[serde(skip_serializing_if = "is_false")]
+    pub highlight_unread: bool,
     /// How large the text of the message being read is, in percent (`view.zoom`): read through
     /// [`Prefs::zoom_percent`], which keeps it in range whatever the settings file says.
     pub zoom: u16,
@@ -1250,6 +1256,7 @@ impl Default for Prefs {
             recent_zones: Vec::new(),
             tight_spacing: false,
             shade_rows: false,
+            highlight_unread: false,
             zoom: Prefs::ZOOM_DEFAULT,
             recent_searches: Vec::new(),
             offline: false,

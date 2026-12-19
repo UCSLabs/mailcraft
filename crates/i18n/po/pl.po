@@ -8439,6 +8439,22 @@ msgstr "Wysoka na górze"
 msgid "Highlight"
 msgstr "Wyróżnienie"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid ""
+"Highlight\n"
+"Unread"
+msgstr ""
+"Wyróżnij\n"
+"nieprzeczytane"
+
+#. command label
+#: crates/engine/src/cmd/view/display.rs
+#, fuzzy
+msgid "Highlight Unread Messages"
+msgstr "Wyróżnij nieprzeczytane wiadomości"
+
 #. command label
 #: crates/engine/src/cmd/graph_send.rs
 #, fuzzy

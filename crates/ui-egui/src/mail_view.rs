@@ -268,6 +268,17 @@ const DENSE_ROWS: f32 = 8.0;
 
 /// How wide the bar in the accent is down a selected row's left edge ([`Tokens::row_bar`]).
 const ROW_BAR_W: f32 = 3.0;
+/// How wide the bar in the accent is down an unread row's left edge with View › Highlight Unread
+/// Messages (#2817).
+const UNREAD_BAR_W: f32 = 4.0;
+
+/// Where an unread row's bar (View › Highlight Unread Messages, #2817) starts: beside the
+/// account's stripe when there is one, never under it, and in a look whose selection is a bar
+/// (#1203) just right of where that bar goes, so that a selected row shows both.
+fn unread_bar_left(rect: Rect, stripe: bool, row_bar: bool) -> f32 {
+    let edge = if stripe { rect.min.x + 2.0 + ACCOUNT_STRIPE } else { rect.min.x + ROW_INSET };
+    if row_bar { edge + ROW_BAR_W + 1.0 } else { edge }
+}
 
 /// How much shorter a row is in all: tighter spacing (`tight`) and a dense look (`dense`).
 fn row_tightening(tight: bool, dense: bool, one_line: bool) -> f32 {
@@ -1179,7 +1190,18 @@ fn message_row_content(app: &mut MailApp, ui: &mut Ui, row: &Row, rect: Rect, lo
             if unread { tl!("Mark as read") } else { tl!("Mark as unread") },
         )
     };
-    let strip = Rect::from_min_max(rect.min, pos2(rect.min.x + READ_STRIP, rect.max.y));
+    // Where mail of several accounts is listed together, its account's colour (#893): painted below.
+    let stripe_color = account_stripe(&app.session, &m);
+    // With View › Highlight Unread Messages the switch reaches over all of the row's bar (an
+    // unread row's, or the outline a read row shows under the pointer), which can end past
+    // `READ_STRIP` (#2817).
+    let highlighted = unread && app.session.prefs.highlight_unread;
+    let strip_end = if app.session.prefs.highlight_unread {
+        (rect.min.x + READ_STRIP).max(unread_bar_left(rect, stripe_color.is_some(), t.row_bar) + UNREAD_BAR_W)
+    } else {
+        rect.min.x + READ_STRIP
+    };
+    let strip = Rect::from_min_max(rect.min, pos2(strip_end, rect.max.y));
     let read_resp = read_switch(ui, strip, "msg_read");
     app.hit.add("messageRead", row.id, strip);
     let one = app.session.prefs.one_line || in_columns;
@@ -1279,8 +1301,6 @@ fn message_row_content(app: &mut MailApp, ui: &mut Ui, row: &Row, rect: Rect, lo
     // tint of a row that is not selected.
     // (With a bar in the accent instead of the outline, #1203, the card runs to the list's edge.)
     let card = if t.row_bar { body.shrink2(vec2(0.0, 1.0)) } else { body.shrink2(vec2(4.0, 1.0)) };
-    // Where mail of several accounts is listed together, its account's colour (#893): painted below.
-    let stripe_color = account_stripe(&app.session, &m);
     let corner = f32::from(t.control_radius);
     if let Some(tint) = layers.flag {
         p.rect_filled(card, corner, tint);
@@ -1313,8 +1333,20 @@ fn message_row_content(app: &mut MailApp, ui: &mut Ui, row: &Row, rect: Rect, lo
     // Unread wears a dot in the accent; under the pointer a read message shows a ring, so the
     // switch can be found. Placed at body.min.x + 10 (8.5..15.5 from the row's edge) so it clears
     // both the left card/selection bar (<= 8) and a conversation's arrow (17..29, #2475).
+    // With View › Highlight Unread Messages it wears a bar in the accent down the row's left edge
+    // instead, as unread results from the server do, and a read row under the pointer the bar's
+    // faint outline in the ring's place (#2817; [`unread_bar_left`]).
     let dot = pos2(body.min.x + 10.0, line1);
-    if unread {
+    let bar_on = app.session.prefs.highlight_unread;
+    let bar_left = unread_bar_left(rect, stripe_color.is_some(), t.row_bar);
+    let bar = Rect::from_min_max(pos2(bar_left, body.min.y + 1.0), pos2(bar_left + UNREAD_BAR_W, body.max.y - 1.0));
+    if highlighted {
+        p.rect_filled(bar, 0.0, t.accent);
+        app.hit.add("messageUnreadBar", row.id, bar);
+    } else if read_hovered && bar_on {
+        p.rect_stroke(bar, 0.0, Stroke::new(1.0, t.selection_edge_unfocused), egui::StrokeKind::Inside);
+        app.hit.add("messageReadBarOutline", row.id, bar);
+    } else if unread {
         p.circle_filled(dot, 3.5, t.accent);
         app.hit.add("messageUnreadDot", row.id, Rect::from_center_size(dot, vec2(7.0, 7.0)));
     } else if read_hovered {
@@ -1348,7 +1380,7 @@ fn message_row_content(app: &mut MailApp, ui: &mut Ui, row: &Row, rect: Rect, lo
     if in_columns {
         // The count is the conversation's in every folder, as the row's lines give it (#503).
         let count = if row.conversation() { row.size() } else { 1 };
-        columns::paint(app, ui, &m, rect, unread, count, row.under.is_some(), false);
+        columns::paint(app, ui, &m, rect, unread, count, row.under.is_some(), false, under);
         if let Some((delete, flag)) = &quick {
             let flag_icon = if complete { "complete" } else { "flag" };
             for (resp, at, icon) in [(delete, delete_rect, "delete"), (flag, flag_target, flag_icon)] {
@@ -1510,8 +1542,12 @@ fn row_lines(app: &mut MailApp, ui: &mut Ui, m: Arc<Message>, row: &Row, rect: R
     let mut x = sender_line_end;
     let date =
         crate::dates::list_label(mailcraft_engine::list::when(&m), app.session.now(), app.session.offset_at(m.date), app.session.prefs.twelve_hour);
+    // With View › Highlight Unread Messages an unread message's subject and time are in the
+    // accent's text colour too, not only its sender (#2817).
+    let highlight = app.session.prefs.highlight_unread;
+    let unread_ink = if highlight { ink(t.accent_text) } else { t.text };
     let (date_font, date_color) = match (unread, overdue) {
-        (true, false) => (semibold(LIST_TEXT), t.text),
+        (true, false) => (semibold(LIST_TEXT), unread_ink),
         (true, true) => (semibold(LIST_TEXT), ink(t.overdue)),
         (false, _) => (regular(LIST_TEXT), if overdue { ink(t.overdue) } else { t.text }),
     };
@@ -1690,7 +1726,7 @@ fn row_lines(app: &mut MailApp, ui: &mut Ui, m: Arc<Message>, row: &Row, rect: R
     }
     let subject = if m.subject.trim().is_empty() { tl!("(no subject)") } else { m.subject.as_str() };
     let (sfont, scolor) = match (unread, overdue) {
-        (true, false) => (semibold(LIST_TEXT), t.text),
+        (true, false) => (semibold(LIST_TEXT), unread_ink),
         (true, true) => (semibold(LIST_TEXT), ink(t.overdue)),
         (false, _) => (regular(LIST_TEXT), if overdue { ink(t.overdue) } else { t.text }),
     };
@@ -1873,6 +1909,8 @@ mod forward_attachment_tests;
 mod from_sender_menu_tests;
 #[cfg(test)]
 mod hidden_selection_tests;
+#[cfg(test)]
+mod highlight_unread_tests;
 #[cfg(test)]
 mod list_height_tests;
 #[cfg(test)]

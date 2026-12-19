@@ -8396,6 +8396,22 @@ msgstr "高重要性在上"
 msgid "Highlight"
 msgstr "突出显示"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid ""
+"Highlight\n"
+"Unread"
+msgstr ""
+"突出显示\n"
+"未读"
+
+#. command label
+#: crates/engine/src/cmd/view/display.rs
+#, fuzzy
+msgid "Highlight Unread Messages"
+msgstr "突出显示未读邮件"
+
 #. command label
 #: crates/engine/src/cmd/graph_send.rs
 #, fuzzy

@@ -7994,6 +7994,22 @@ msgstr "Hoch oben"
 msgid "Highlight"
 msgstr "Hervorhebung"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid ""
+"Highlight\n"
+"Unread"
+msgstr ""
+"Ungelesene\n"
+"hervorheben"
+
+#. command label
+#: crates/engine/src/cmd/view/display.rs
+#, fuzzy
+msgid "Highlight Unread Messages"
+msgstr "Ungelesene Nachrichten hervorheben"
+
 #. command label
 #: crates/engine/src/cmd/graph_send.rs
 #, fuzzy

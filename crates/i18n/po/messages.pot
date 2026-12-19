@@ -6975,6 +6975,18 @@ msgstr ""
 msgid "Highlight"
 msgstr ""
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+msgid ""
+"Highlight\n"
+"Unread"
+msgstr ""
+
+#. command label
+#: crates/engine/src/cmd/view/display.rs
+msgid "Highlight Unread Messages"
+msgstr ""
+
 #. command label
 #: crates/engine/src/cmd/graph_send.rs
 msgid "Hold Unsent Mail"
