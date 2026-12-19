@@ -287,9 +287,26 @@ impl MailApp {
             self.archive_failed.remove(&account);
         }
         let inbox_pass = p.get("inboxPass").and_then(Value::as_bool).unwrap_or(false);
-        let light = p.get("light").and_then(Value::as_bool).unwrap_or(false);
-        let params = json!({"account": account, "background": quiet, "inboxPass": inbox_pass, "light": light});
-        let request = self.session.run("sync.ewsRequest", &params).map_err(|e| e.to_string())?;
+        // (A light look at the folder on screen, `crate::ews_folder_look`.)
+        let look = p.get("light").and_then(Value::as_bool).unwrap_or(false);
+        // A run nobody asked for that was started only to tell the server what changed here reads
+        // nothing, and one its server's news of new mail started reads the Inbox and the folder on
+        // screen ([`mailcraft_engine::sync_driver::RoundDriver::light_next`]): not every folder, the
+        // calendar and the contacts again for each message moved or arriving (#2594). (Each mark
+        // is taken, so that it is not left for a run the owner asks for.)
+        let push_only = self.session.driver.round.push_only_next.remove(&account) && quiet && !inbox_pass && !look;
+        let light_next = self.session.driver.round.light_next.remove(&account) && quiet && !inbox_pass;
+        let light = look || light_next;
+        let params = json!({"account": account, "background": quiet, "inboxPass": inbox_pass, "light": light, "pushOnly": push_only});
+        let request = match self.session.run("sync.ewsRequest", &params) {
+            Ok(request) => request,
+            // (Its folders aren't the server's yet: a run that lists them, which is a whole one.)
+            Err(_) if push_only => {
+                let params = json!({"account": account, "background": quiet, "inboxPass": inbox_pass, "light": light});
+                self.session.run("sync.ewsRequest", &params).map_err(|e| e.to_string())?
+            }
+            Err(e) => return Err(e.to_string()),
+        };
         let mut request: EwsMailRequest = serde_json::from_value(request).map_err(|e| e.to_string())?;
         // A certificate a file trusts counts once the owner has confirmed the file (AU3-02).
         if self.unconfirmed {
@@ -311,11 +328,12 @@ impl MailApp {
         (self.sync_refused, self.sync_password, self.ews_run_trouble, self.ews_run_stopped) = (false, sent, false, false);
         self.ews_run_said = false;
         self.ews_run_follows = follows;
+        self.ews_run_marks = (push_only, light_next);
         // (Something made here while the run is under way calls it off to go up first, as a Microsoft account's does.)
         self.sync_run = Some((account, Some(self.waiting_to_go(account)), false, quiet));
         self.sync_rx = Some(MailRun::Ews { account, opening: self.session.openings(), pieces });
         // (A light look at the folder on screen is quiet: no row of Progress, no word in the status line.)
-        if light && quiet {
+        if look && quiet {
             return Ok(json!({"started": true, "account": account, "ews": true, "light": true}));
         }
         // (Send/Receive Progress: under way from now, the server's folders first.)
@@ -470,6 +488,13 @@ impl MailApp {
             // Called off for something else (a shared mailbox's first read): it goes on after.
             if let Some((whose, _, true, quiet)) = self.sync_run.take() {
                 self.session.driver.round.queue.push_front((whose, quiet));
+                let (push_only, light) = std::mem::take(&mut self.ews_run_marks);
+                if push_only {
+                    self.session.driver.round.push_only_next.insert(whose);
+                }
+                if light {
+                    self.session.driver.round.light_next.insert(whose);
+                }
             }
             if std::mem::take(&mut self.sync_refused) {
                 self.ews_password_refused(account);

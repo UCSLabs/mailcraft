@@ -169,7 +169,45 @@ pub fn ews_directory_request(
         contact_changes,
         read_at: s.now(),
         background,
+        // Where its calendars and contacts folders were read up to: one the server says nothing
+        // changed in since isn't read again (#2594). (Of this opening of the mailbox, for this
+        // address: another file of the same account may hold other days.)
+        calendar_states: s
+            .ews_calendar_states
+            .get(&account)
+            .filter(|(opening, email, _)| *opening == s.openings() && *email == a.email)
+            .map(|(_, _, states)| states.clone())
+            .unwrap_or_default(),
+        contact_states: s
+            .mailbox
+            .contact_folders
+            .iter()
+            .filter(|f| f.account == account && !f.delta.is_empty() && f.owner == mailcraft_model::contact_sync::FolderOwner::Own)
+            .take(mailcraft_model::contact_sync::MAX_CONTACT_FOLDERS)
+            .map(|f| mailcraft_model::sync::EwsFolderState { folder: f.remote.clone(), state: f.delta.clone() })
+            .collect(),
     })
+}
+
+/// Keep where `result`'s calendars are read up to (#2594), for a result that went through: each
+/// calendar's in place of the one kept, unless it was read for less of the calendar (a read of
+/// the days on screen) — the one kept, older, says more has changed, never less.
+fn keep_calendar_states(s: &mut Session, result: &EwsDirectoryResult) {
+    let Some(email) = s.mailbox.account(result.account).map(|a| a.email.clone()) else { return };
+    let opening = s.openings();
+    let entry = s.ews_calendar_states.entry(result.account).or_insert_with(|| (opening, email.clone(), Vec::new()));
+    if entry.0 != opening || entry.1 != email {
+        *entry = (opening, email, Vec::new());
+    }
+    for state in result.calendar_states.iter().take(mailcraft_model::remote::MAX_REMOTE_CALENDARS) {
+        let room = entry.2.len() < mailcraft_model::remote::MAX_REMOTE_CALENDARS;
+        match entry.2.iter_mut().find(|kept| kept.calendar == state.calendar) {
+            Some(kept) if state.to < kept.to => {}
+            Some(kept) => *kept = state.clone(),
+            None if room => entry.2.push(state.clone()),
+            None => {}
+        }
+    }
 }
 
 fn request(s: &mut Session, v: &Value) -> CmdResult {
@@ -258,6 +296,9 @@ pub fn apply_ews_directory(s: &mut Session, result: &EwsDirectoryResult) -> CmdR
     }
     counts["events"] = json!(events);
     let calendars_refused = refused;
+    if refused == 0 && result.whole() {
+        keep_calendar_states(s, result);
+    }
     // The contacts merge through the same code a Microsoft account's do, folder by folder.
     let mut contacts = 0usize;
     for download in &result.contacts {
@@ -301,3 +342,7 @@ pub fn apply_ews_directory(s: &mut Session, result: &EwsDirectoryResult) -> CmdR
 #[cfg(test)]
 #[path = "ews_directory_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "ews_directory_unchanged_tests.rs"]
+mod unchanged_tests;

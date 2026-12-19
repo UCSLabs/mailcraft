@@ -1,0 +1,160 @@
+// SPDX-FileCopyrightText: MailCraft contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+//! #2594: a calendar or contacts folder the server says nothing changed in since the last run
+//! read it isn't read again. The run asks where each is at first (`SyncFolderItems`, by ids); one
+//! unchanged comes back as a list that changes nothing, and keeps where it is at. A change, a
+//! stretch moved by a day, or a server that can't say, and it is read whole, as before.
+
+use std::future::Future;
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+
+use mailcraft_model::sync::{EwsCalendarState, EwsDirectoryRequest, EwsDirectoryResult, EwsFolderState};
+
+use super::*;
+
+const DAY: i64 = 86_400;
+const FROM: i64 = 1_791_000_000;
+const TO: i64 = 1_793_000_000;
+
+/// The stand-in, whose calendar and contacts folders are at state `S{version}`: asked from that
+/// state, nothing changed; from any other, one change. Every request is written down.
+struct Versioned {
+    standin: crate::standin::StandIn,
+    version: AtomicU32,
+    /// `SyncFolderItems` is refused, as by a server that won't sync those folders.
+    refuse: AtomicBool,
+    bodies: Mutex<Vec<String>>,
+}
+
+impl Versioned {
+    fn new() -> Self {
+        Self { standin: crate::standin::StandIn::new(), version: AtomicU32::new(1), refuse: AtomicBool::new(false), bodies: Mutex::new(Vec::new()) }
+    }
+
+    /// How many requests since the last time asked had `what` in them.
+    fn asked(&self, what: &str) -> usize {
+        let mut bodies = self.bodies.lock().unwrap();
+        let n = bodies.iter().filter(|b| b.contains(what)).count();
+        bodies.clear();
+        n
+    }
+}
+
+impl crate::http::HttpExchange for Versioned {
+    fn exchange(&self, request: &crate::http::HttpRequest) -> impl Future<Output = Result<crate::http::HttpResponse, crate::http::TransportError>> {
+        let body = String::from_utf8_lossy(request.body()).into_owned();
+        self.bodies.lock().unwrap().push(body.clone());
+        let answer = body.contains("<m:SyncFolderItems").then(|| {
+            if self.refuse.load(Ordering::Relaxed) {
+                return crate::standin::response(
+                    "SyncFolderItems",
+                    r#"<m:SyncFolderItemsResponseMessage ResponseClass="Error"><m:ResponseCode>ErrorInvalidOperation</m:ResponseCode></m:SyncFolderItemsResponseMessage>"#,
+                );
+            }
+            let now = format!("S{}", self.version.load(Ordering::Relaxed));
+            let changes = if body.contains(&format!("<m:SyncState>{now}</m:SyncState>")) { "" } else { r#"<t:Create><t:CalendarItem><t:ItemId Id="any" /></t:CalendarItem></t:Create>"# };
+            crate::standin::response(
+                "SyncFolderItems",
+                &format!(
+                    r#"<m:SyncFolderItemsResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:SyncState>{now}</m:SyncState><m:IncludesLastItemInRange>true</m:IncludesLastItemInRange><m:Changes>{changes}</m:Changes></m:SyncFolderItemsResponseMessage>"#
+                ),
+            )
+        });
+        let standin = &self.standin;
+        async move {
+            match answer {
+                Some(reply) => Ok(crate::http::HttpResponse::new(200, reply.into_bytes())),
+                None => standin.exchange(request).await,
+            }
+        }
+    }
+}
+
+fn request(calendar_states: Vec<EwsCalendarState>, contact_states: Vec<EwsFolderState>, from: i64, to: i64) -> EwsDirectoryRequest {
+    EwsDirectoryRequest {
+        account: 1,
+        email: "ada@example.org".into(),
+        url: "http://127.0.0.1/EWS/Exchange.asmx".into(),
+        calendars: true,
+        contacts: true,
+        from,
+        to,
+        calendar_states,
+        contact_states,
+        ..Default::default()
+    }
+}
+
+fn run(server: &Versioned, request: &EwsDirectoryRequest) -> EwsDirectoryResult {
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
+    let cancel = AtomicBool::new(false);
+    let result = crate::standin::block_on(sync_directory(&client, server, request, &cancel, &mut |_| true)).unwrap();
+    assert!(result.errors.is_empty(), "{}", result.errors.join("; "));
+    assert!(result.check().is_ok());
+    result
+}
+
+/// What a run says it is read up to, as the next run is asked with it.
+fn kept(result: &EwsDirectoryResult) -> (Vec<EwsCalendarState>, Vec<EwsFolderState>) {
+    let contacts = result
+        .contacts
+        .iter()
+        .filter(|d| !d.delta.is_empty())
+        .map(|d| EwsFolderState { folder: d.folder.as_ref().map(|f| f.id.clone()).unwrap_or_default(), state: d.delta.clone() })
+        .collect();
+    (result.calendar_states.clone(), contacts)
+}
+
+#[test]
+fn an_unchanged_calendar_and_address_book_are_not_read_again() {
+    let server = Versioned::new();
+    // The first run reads everything, and says where each folder is at.
+    let first = run(&server, &request(Vec::new(), Vec::new(), FROM, TO));
+    assert!(server.asked("<m:FindItem") > 0, "read whole");
+    assert!(!first.events.is_empty() && first.events.iter().all(|d| !d.unchanged && d.complete));
+    assert_eq!(first.calendar_states.len(), first.events.len());
+    assert!(first.calendar_states.iter().all(|c| c.state == "S1" && (c.from, c.to) == (FROM, TO)));
+    assert!(!first.contacts.is_empty() && first.contacts.iter().all(|d| d.delta == "S1" && d.complete));
+    let (calendars, contacts) = kept(&first);
+
+    // Nothing changed: nothing is read, and nothing here changes.
+    let second = run(&server, &request(calendars.clone(), contacts.clone(), FROM + 600, TO + 600));
+    assert_eq!(server.asked("<m:FindItem") + server.asked("<m:GetItem"), 0, "nothing read");
+    assert!(second.events.iter().all(|d| d.unchanged && d.complete && d.events.is_empty() && (d.from, d.to) == (FROM + 600, TO + 600)));
+    assert_eq!(second.events.len(), first.events.len());
+    assert!(second.calendar_states.iter().all(|c| (c.from, c.to) == (FROM, TO)), "still read for the stretch it was read for");
+    assert!(second.contacts.iter().all(|d| !d.complete && d.contacts.is_empty() && d.delta == "S1" && d.folder.is_some()));
+    assert_eq!(second.contacts.len(), first.contacts.len());
+
+    // A change there: read whole again.
+    server.version.store(2, Ordering::Relaxed);
+    let third = run(&server, &request(calendars.clone(), contacts.clone(), FROM, TO));
+    assert!(server.asked("<m:FindItem") > 0);
+    assert!(third.events.iter().all(|d| !d.unchanged) && third.calendar_states.iter().all(|c| c.state == "S2"));
+    assert!(third.contacts.iter().all(|d| d.complete && d.delta == "S2"));
+}
+
+#[test]
+fn a_calendar_is_read_again_once_its_stretch_has_moved_a_day_or_reaches_further() {
+    let server = Versioned::new();
+    let (calendars, contacts) = kept(&run(&server, &request(Vec::new(), Vec::new(), FROM, TO)));
+    server.asked("");
+    for (from, to) in [(FROM + DAY, TO + DAY), (FROM - 1, TO), (FROM, TO + DAY + 1)] {
+        let result = run(&server, &request(calendars.clone(), contacts.clone(), from, to));
+        assert!(result.events.iter().all(|d| !d.unchanged), "{from}..{to}");
+        // (The address books have no stretch: still unchanged.)
+        assert!(result.contacts.iter().all(|d| !d.complete && d.contacts.is_empty()));
+    }
+}
+
+#[test]
+fn a_server_that_cant_say_what_changed_is_read_whole_and_nothing_is_kept() {
+    let server = Versioned::new();
+    let (calendars, contacts) = kept(&run(&server, &request(Vec::new(), Vec::new(), FROM, TO)));
+    server.refuse.store(true, Ordering::Relaxed);
+    let result = run(&server, &request(calendars, contacts, FROM, TO));
+    assert!(result.events.iter().all(|d| !d.unchanged && d.complete));
+    assert!(result.calendar_states.is_empty());
+    assert!(result.contacts.iter().all(|d| d.complete && d.delta.is_empty()));
+}
