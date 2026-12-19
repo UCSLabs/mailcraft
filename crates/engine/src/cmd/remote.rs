@@ -3620,6 +3620,10 @@ pub fn take_in_events(s: &mut Session, download: &EventsDownload) -> Result<Merg
     if calendar.starts_with(mailcraft_model::remote::OPENED_PREFIX) && !here(calendar) {
         return Ok(Merged::default());
     }
+    // Nothing in it changed since it was last read whole: nothing here changes either (#2594).
+    if download.unchanged {
+        return Ok(Merged::default());
+    }
     let (offset_at, now) = (offset_of(s), s.now());
     // A change that no download has been able to say anything about for a day is not waited
     // for any longer (its event is outside everything that is asked for).

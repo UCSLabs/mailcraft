@@ -102,14 +102,108 @@ fn the_account_being_read_is_not_given_a_second_run() {
 }
 
 #[test]
-fn nothing_goes_up_beside_a_run_while_nothing_is_read() {
+fn a_change_goes_up_by_itself_while_nothing_is_read() {
     let (mut a, jobs, _) = app();
     let other = account(&mut a, "bo@example.org", "M2");
     delete_one(&mut a, other);
-    // Nobody is reading: the round's own look takes it up, as before, in a run that reads too.
+    // Nobody is reading: the round's own look takes it up in a run that only goes up. Read whole,
+    // every folder and the calendar and contacts after them would be read again for one change made
+    // here, and a run would follow each message filed (#2594). (The first look puts it in line,
+    // the next starts it.)
     a.auto_sync();
-    assert!(jobs.lock().unwrap().iter().all(|(_, only_up)| !only_up));
-    assert!(a.ews_extra.iter().all(|run| !run.push_only));
+    a.auto_sync();
+    assert_eq!(*jobs.lock().unwrap(), [(other, true)], "the change goes up, and nothing is read");
+    assert!(a.ews_extra.is_empty(), "the round's own run, not one beside it");
+}
+
+/// What a run was asked to read: whether it only goes up, whether it is light (the Inbox and the
+/// folder on screen), and whether it reads the calendar and contacts.
+type Asked = Arc<Mutex<Vec<(bool, bool, bool)>>>;
+
+fn app_asked() -> (MailApp, Asked) {
+    let mut a = MailApp::new(Session::empty(), Services::default());
+    a.autosave = false;
+    let asked: Asked = Default::default();
+    let seen = asked.clone();
+    a.services.ews = Some(Box::new(move |job| {
+        let light = matches!(job.request.scope, mailcraft_model::sync::EwsScope::Light { .. });
+        seen.lock().unwrap().push((job.request.push_only, light, job.request.directory.is_some()));
+        mpsc::channel().1
+    }));
+    (a, asked)
+}
+
+#[test]
+fn news_from_the_server_is_read_in_a_light_run_and_the_round_reads_everything() {
+    let (mut a, asked) = app_asked();
+    let ews = account(&mut a, "noor@example.org", "M1");
+    // The server said there is new mail ([`crate::idle_watch`]): the Inbox and the folder on
+    // screen are read, not every folder, the calendar and the contacts.
+    a.session.driver.round.queue.push_back((ews, true));
+    a.session.driver.round.light_next.insert(ews);
+    a.auto_sync();
+    assert_eq!(*asked.lock().unwrap(), [(false, true, false)]);
+    assert!(a.session.driver.round.light_next.is_empty());
+    // The owner's Send/Receive reads everything, the calendar and contacts too.
+    a.sync_rx = None;
+    a.session.driver.round.light_next.insert(ews);
+    assert_eq!(a.execute("ui.sync", json!({"account": ews})).unwrap()["started"], true);
+    assert_eq!(asked.lock().unwrap().last(), Some(&(false, false, true)));
+}
+
+/// A run that read less than every folder says nothing of the folders it didn't read: what File >
+/// Info said of them stays as the last whole run left it (#3027 review).
+#[test]
+fn a_light_run_leaves_what_was_said_of_folders_it_didnt_read() {
+    let (mut a, jobs, pipes) = app();
+    let ews = account(&mut a, "noor@example.org", "M1");
+    a.ews_unreadable.insert(ews, vec!["Projects".into()]);
+    a.session.driver.round.queue.push_back((ews, true));
+    a.session.driver.round.light_next.insert(ews);
+    a.auto_sync();
+    assert_eq!(*jobs.lock().unwrap(), [(ews, false)]);
+    pipes.lock().unwrap()[&ews].send(EwsMailResult { partial: false, ..piece(ews, "noor@example.org") }).unwrap();
+    a.poll_sync();
+    assert!(!a.syncing(), "the run is over");
+    assert_eq!(a.ews_unreadable.get(&ews), Some(&vec!["Projects".to_string()]));
+    // A whole run, which read every folder, says it afresh.
+    assert_eq!(a.execute("ui.sync", json!({"account": ews})).unwrap()["started"], true);
+    pipes.lock().unwrap()[&ews].send(EwsMailResult { partial: false, ..piece(ews, "noor@example.org") }).unwrap();
+    a.poll_sync();
+    assert!(!a.ews_unreadable.contains_key(&ews));
+}
+
+/// An account the server's news marked for a light run (or a change here for one that only goes
+/// up) isn't read whole beside another: it waits for the round's own run, which reads it as
+/// marked. One the owner asked for is read whole there, and the mark goes with it (#3027 review).
+#[test]
+fn a_marked_account_waits_for_the_rounds_own_run() {
+    let (mut a, jobs, _) = app();
+    let first = account(&mut a, "ada@example.org", "M1");
+    let second = account(&mut a, "bo@example.org", "M2");
+    assert_eq!(a.execute("ui.sync", json!({"account": first, "password": "invented-password"})).unwrap()["started"], true);
+    for light in [true, false] {
+        let round = &mut a.session.driver.round;
+        if light {
+            round.light_next.insert(second)
+        } else {
+            round.push_only_next.insert(second)
+        };
+        round.queue.push_back((second, true));
+        a.auto_sync();
+        assert_eq!(*jobs.lock().unwrap(), [(first, false)], "nothing beside the first");
+        assert!(a.ews_extra.is_empty());
+        a.session.driver.round.queue.clear();
+        a.session.driver.round.light_next.clear();
+        a.session.driver.round.push_only_next.clear();
+    }
+    // Asked for by the owner: read whole beside the first, and marked no more.
+    a.session.driver.round.light_next.insert(second);
+    a.session.driver.round.push_only_next.insert(second);
+    a.session.driver.round.queue.push_back((second, false));
+    a.auto_sync();
+    assert_eq!(*jobs.lock().unwrap(), [(first, false), (second, false)]);
+    assert!(!a.session.driver.round.light_next.contains(&second) && !a.session.driver.round.push_only_next.contains(&second));
 }
 
 /// The round's accounts are sent and received together, three at most, not one after another.

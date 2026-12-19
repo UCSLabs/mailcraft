@@ -50,6 +50,9 @@ pub struct RoundDriver {
     pub push_checked: f64,
     /// Accounts whose next run that nobody asked for only tells the server what changed here.
     pub push_only_next: HashSet<Id>,
+    /// Exchange server accounts whose next run that nobody asked for reads only the Inbox and the
+    /// folder on screen: their server said there is new mail (#2594).
+    pub light_next: HashSet<Id>,
     /// Per account: how much was still waiting after its last run, and when that was.
     pub push_seen: HashMap<Id, (usize, f64)>,
 }
@@ -66,6 +69,7 @@ impl RoundDriver {
         self.queue.retain(|(a, _)| !gone.contains(a));
         self.inbox_queue.retain(|(a, _)| !gone.contains(a));
         self.push_only_next.retain(|a| !gone.contains(a));
+        self.light_next.retain(|a| !gone.contains(a));
         self.push_seen.retain(|a, _| !gone.contains(a));
     }
 
@@ -186,6 +190,7 @@ impl RoundDriver {
         let was = self.is_queued(account);
         self.queue.retain(|(a, _)| *a != account);
         self.push_only_next.remove(&account);
+        self.light_next.remove(&account);
         was
     }
 }
