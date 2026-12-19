@@ -803,8 +803,14 @@ impl<E: HttpExchange> Run<'_, E> {
     /// One message sent (a saved draft is brought up to date and sent as the draft; one never saved
     /// goes as its MIME). Never twice: a lost answer is held.
     pub(crate) async fn send(&mut self, send: &SendUp) -> (SendDone, Result<(), Asked>) {
-        let mut done =
-            SendDone { message: send.message, outcome: SendOutcome::Waits, draft: None, draft_left: String::new(), blind_sent: Vec::new() };
+        let mut done = SendDone {
+            message: send.message,
+            outcome: SendOutcome::Waits,
+            draft: None,
+            draft_left: String::new(),
+            blind_sent: Vec::new(),
+            filed_as: String::new(),
+        };
         let ended = self.send_into(send, &mut done).await;
         (done, ended)
     }

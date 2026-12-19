@@ -141,6 +141,8 @@ pub(super) fn sends(
         match result {
             Ok(_) => {
                 done.outcome = SendOutcome::Sent;
+                // The Message-ID Outlook.com gave it, which its copy in Sent Items has (#2952 review).
+                done.filed_as = smtp.queued_as().unwrap_or_default().to_string();
                 // The draft it was saved as goes now that the message has: one that can't be taken
                 // away is named, and goes with the next run as any other delete.
                 if !discard.is_empty() {
@@ -211,7 +213,7 @@ fn kind_of(outcome: &SendOutcome) -> &'static str {
 }
 
 fn done(message: mailcraft_model::Id, outcome: SendOutcome) -> SendDone {
-    SendDone { message, outcome, draft: None, draft_left: String::new(), blind_sent: Vec::new() }
+    SendDone { message, outcome, draft: None, draft_left: String::new(), blind_sent: Vec::new(), filed_as: String::new() }
 }
 
 /// Why `message` can't go as it is, when it can't: only part of it here, or to be Digitally signed

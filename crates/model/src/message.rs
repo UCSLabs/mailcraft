@@ -698,19 +698,23 @@ pub struct Message {
     pub sealed: crate::encrypting::Sealed,
     /// A Microsoft account's draft sent here as the draft its server has (#1160): kept in Sent
     /// Items under that server id while the server may still list it in Drafts, a draft, for a
-    /// while. An Exchange server account's message sent as MIME is kept the same way, with no
-    /// server id, until the server's copy is listed and taken for it by its Message-ID
-    /// ([`Message::sent_clear`]). No move into Sent Items goes up for it (Exchange files it there
-    /// itself), and a listing of it as a draft outside Sent Items is not followed. Cleared once the
+    /// while. An Exchange server account's message sent as MIME, and a personal Microsoft
+    /// account's message sent over SMTP (#2952), is kept the same way, with no server id, until
+    /// the server's copy is listed and taken for it by its Message-ID ([`Message::sent_clear`]).
+    /// No move into Sent Items goes up for it (Exchange and Outlook.com file it there itself),
+    /// and a listing of it as a draft outside Sent Items is not followed. Cleared once the
     /// server says it is gone from a folder other than Sent Items. False for every other message.
     #[serde(skip_serializing_if = "is_false")]
     pub sent_here: bool,
-    /// An Exchange server account's message that the run it was handed to sends neither Signed nor
-    /// Encrypted, as decided when the run was asked for (#2211): only such a message is kept here
-    /// as what was sent once it has gone, whatever its account's settings are by the time the
-    /// answer comes. Stays with it, through moves, until the server's copy is listed and taken for
-    /// it by its Message-ID; one deleted for good before then has that copy deleted when it is
-    /// listed ([`crate::Mailbox::sent_copies_unwanted`]). False when not known: never kept.
+    /// An Exchange server account's message (#2211), or a personal Microsoft account's sent over
+    /// SMTP (#2952), that the run it was handed to sends neither Signed nor Encrypted, as decided
+    /// when the run was asked for: only such a message, with a Message-ID (for one sent over SMTP,
+    /// the one Outlook.com gave it, [`crate::sync::SendDone::filed_as`]), is kept here as what
+    /// was sent once it has gone, whatever its account's settings are by the time the answer
+    /// comes. Stays with it, through moves within its account, until the server's copy is listed
+    /// and taken for it by its Message-ID; one deleted for good or moved to another account before
+    /// then has that copy deleted when it is listed ([`crate::Mailbox::sent_copies_unwanted`]).
+    /// False when not known: never kept.
     #[serde(skip_serializing_if = "is_false")]
     pub sent_clear: bool,
     /// For a reply or forward written here and not sent yet: the message it answers or forwards,

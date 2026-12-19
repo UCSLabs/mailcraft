@@ -147,6 +147,29 @@ impl Mailbox {
 
     /// Remove `id` for good as part of the removal `r` ([`Mailbox::remove_message`]); what is
     /// done for every message removed at once is left to [`Mailbox::end_removal`].
+    /// The account and Message-ID of `id` when it is a message kept here as sent whose server's
+    /// copy is still to be listed (#2211, #2952): that copy is to be deleted when it is, should the
+    /// message leave its account. (Not one still in the Outbox: nothing says it went.)
+    pub(super) fn copy_to_come(&self, id: Id) -> Option<(Id, String)> {
+        self.message(id)
+            .filter(|m| m.sent_clear && m.server.is_none() && !m.message_id.is_empty())
+            .filter(|m| self.folder(m.folder).is_none_or(|f| f.kind != FolderKind::Outbox))
+            .map(|m| (m.account, m.message_id.clone()))
+    }
+
+    /// Note that the server's copy of `(account, message_id)` is to be deleted when it is listed
+    /// ([`Mailbox::sent_copies_unwanted`]), once, the oldest let go of past the cap.
+    pub(super) fn sent_copy_unwanted(&mut self, (account, message_id): (Id, String)) {
+        if self.sent_copies_unwanted.iter().any(|(a, id, _)| *a == account && *id == message_id) {
+            return;
+        }
+        let over = self.sent_copies_unwanted.len().saturating_add(1).saturating_sub(super::MAX_SENT_COPIES_UNWANTED);
+        self.sent_copies_unwanted.drain(..over);
+        // (Stamped when a listing first looks for it: `take_sent_copy_unwanted`. The message's date
+        // is when it was first offered, which may be long before it went, was deleted or moved.)
+        self.sent_copies_unwanted.push((account, message_id, 0));
+    }
+
     pub(super) fn remove_one(&mut self, id: Id, r: &mut Removal) -> Result<Arc<Message>, ModelError> {
         let (was_in, account, uid, message_id, seen, awaiting) = {
             let m = self.message(id).ok_or(not_found("message", id))?;
@@ -163,19 +186,8 @@ impl Mailbox {
         self.queue_graph_delete_in(id, true, r);
         // A message kept here as sent whose server's copy is still to be listed (#2211): that copy
         // is deleted when it is, not brought back. (Not one still in the Outbox: nothing says it went.)
-        let unwanted = self
-            .message(id)
-            .filter(|m| m.sent_clear && m.server.is_none() && !m.message_id.is_empty())
-            .filter(|m| self.folder(m.folder).is_none_or(|f| f.kind != FolderKind::Outbox))
-            // (Stamped when a listing first looks for it: `take_sent_copy_unwanted`. The message's
-            // date is when it was first offered, which may be long before it went or was deleted.)
-            .map(|m| (m.account, m.message_id.clone(), 0));
-        if let Some(entry) = unwanted
-            && !self.sent_copies_unwanted.iter().any(|(a, id, _)| *a == entry.0 && *id == entry.1)
-        {
-            let over = self.sent_copies_unwanted.len().saturating_add(1).saturating_sub(super::MAX_SENT_COPIES_UNWANTED);
-            self.sent_copies_unwanted.drain(..over);
-            self.sent_copies_unwanted.push(entry);
+        if let Some(entry) = self.copy_to_come(id) {
+            self.sent_copy_unwanted(entry);
         }
         // (Where the removal found it; should it not be there, it is looked for.)
         let waiting = match r.moves.get(&id) {
