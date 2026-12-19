@@ -1609,6 +1609,12 @@ pub struct Session {
     /// The conversations of the mailbox ([`Session::threads`]), as of the revision and message
     /// count they were worked out at.
     pub(crate) threads_cache: crate::conversations::ThreadsCache,
+    /// The count of changes waiting to go to each account's server, kept while the mailbox stands
+    /// as it was ([`crate::unpushed_cache`]).
+    pub(crate) unpushed_cache: crate::unpushed_cache::UnpushedCache,
+    /// When the last look found no message whose rules wait: how the mailbox was and at what time
+    /// ([`Session::rules_known_idle`]).
+    pub(crate) rules_idle_at: Option<(crate::unpushed_cache::Stamp, i64)>,
     /// How many times the list was built ([`Session::list_builds`]).
     list_builds: u64,
     /// The message a selection just opened, to be marked read once the command that selected it
@@ -1962,6 +1968,8 @@ impl Session {
             counts_cache: None,
             conversation_cache: None,
             threads_cache: Default::default(),
+            unpushed_cache: Default::default(),
+            rules_idle_at: None,
             list_builds: 0,
             opened: None,
             waiting_read: None,
@@ -3908,8 +3916,14 @@ impl Session {
         if m.body_is_kept() {
             return true;
         }
-        let ids = shown_ids(m.body.html.as_deref().unwrap_or(""));
-        m.attachments.iter().any(|a| !a.is_loaded() && (is_readable_calendar_part(a) || shown_in(&ids, a)))
+        // (Asked every frame of the message shown: its HTML is read only for a part not in memory
+        // that it may ask for, one with a Content-ID.)
+        let mut ids = None;
+        m.attachments.iter().any(|a| {
+            !a.is_loaded()
+                && (is_readable_calendar_part(a)
+                    || (!a.content_id.is_empty() && shown_in(ids.get_or_insert_with(|| shown_ids(m.body.html.as_deref().unwrap_or(""))), a)))
+        })
     }
 
     /// The whole mailbox with every part in memory, as a self-contained file needs it (File ›
@@ -5011,6 +5025,23 @@ impl Session {
         // the list to this computer, undone, has it back on the account it showed.
         if let Some(contact) = self.sel.contact {
             crate::cmd::people::reveal(self, contact);
+        }
+        // What the step puts back is by its clock, and the settle moves it to this one (as
+        // `normalize` would). The subscribed calendars' events are now's (`subscribed_stay`), by
+        // the step's clock only to come through that move, which one at a time that clock can't
+        // show doesn't come through whole: after it they are as now has them (#1709).
+        if self.mailbox.zone != cur.mailbox.zone {
+            self.settle_zone();
+            if self.mailbox.zone == cur.mailbox.zone {
+                // (The settle dated a selected one-off by its times as they came through it: put
+                // back as now has it, it may start on another day.)
+                let day = |s: &Self| s.sel.event.and_then(|id| s.mailbox.event(id)).filter(|e| e.recurrence.is_none()).map(|e| e.start.date);
+                let dated = day(self);
+                crate::undo::subscribed_as_now(&mut self.mailbox, &cur.mailbox);
+                if day(self) != dated {
+                    self.sel.event_day = day(self);
+                }
+            }
         }
         self.normalize();
         cur

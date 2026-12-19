@@ -457,12 +457,21 @@ fn named_or_selected(s: &Session, named: Option<Vec<Id>>) -> Result<Vec<Id>, Cmd
 /// marks for a desktop alert are added to the answer's `alerts`.
 pub(crate) fn with_rule_work(s: &mut Session, take_in: impl FnOnce(&mut Session) -> CmdResult) -> CmdResult {
     s.mailbox.rule_work = Some(s.rule_work_now());
-    let alerted = rules_due(s);
+    // (Both walks look over every message for one whose rules wait: when the last look found none
+    // and the mailbox is as it was, they are skipped, [`Session::rules_known_idle`].)
+    let idle_before = s.rules_known_idle();
+    let alerted = if idle_before { Vec::new() } else { rules_due(s) };
     let taken = take_in(s);
     if let Some(left) = s.mailbox.rule_work.take() {
         s.rule_work_left(left);
     }
-    s.rules_still_waiting = s.mailbox.messages.values().any(|m| m.rules_waiting.is_some() && !m.partly_here() && !rules_held(s, m));
+    if !(idle_before && s.rules_known_idle()) {
+        s.rules_still_waiting = s.mailbox.messages.values().any(|m| m.rules_waiting.is_some() && !m.partly_here() && !rules_held(s, m));
+        // Idle only when no message's rules wait at all: one held for what is not yet read comes
+        // back to waiting with the mailbox as it was, which the kept look would not see.
+        let any_waiting = s.mailbox.messages.values().any(|m| m.rules_waiting.is_some() && !m.partly_here());
+        s.note_rules_idle(!any_waiting);
+    }
     let mut taken = taken?;
     if !alerted.is_empty()
         && let Some(answer) = taken.as_object_mut()

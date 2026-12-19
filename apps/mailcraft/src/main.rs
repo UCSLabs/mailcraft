@@ -230,6 +230,16 @@ impl eframe::App for App {
         if let Some(bar) = &mut self.8 {
             bar.pump(&mut self.0, ctx);
         }
+        // As the frame begins: a window shown from the tray is made from the frame after; with X11,
+        // from a frame after the main window has the keyboard.
+        #[cfg(any(target_os = "linux", target_os = "freebsd", target_os = "openbsd", target_os = "netbsd", target_os = "dragonfly"))]
+        {
+            self.0.in_tray = tray::held_in_tray(self.6.hidden(), self.0.in_tray, ctx.input(|i| i.viewport().focused));
+        }
+        #[cfg(not(any(target_os = "linux", target_os = "freebsd", target_os = "openbsd", target_os = "netbsd", target_os = "dragonfly")))]
+        {
+            self.0.in_tray = self.6.hidden();
+        }
         self.0.logic(ctx);
         // Another mailbox file opened in the window (or File › New): the lock follows it (#517).
         if let Some(guard) = &self.4

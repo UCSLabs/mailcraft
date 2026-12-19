@@ -97,7 +97,7 @@ pub fn module_bar(app: &mut MailApp, ui: &mut Ui) {
             if takes && let Some(drag) = resp.dnd_release_payload::<crate::mail_view::MessageDrag>() {
                 drop_on_module(app, m, &drag.0);
             }
-            if resp.on_hover_text(format!("{} ({sc})", tl!(m.label()))).clicked() {
+            if crate::widgets::tip(resp, format!("{} ({sc})", tl!(m.label()))).clicked() {
                 let _ = app.run(id, json!({}));
             }
         }
@@ -269,7 +269,7 @@ pub fn module_foot(app: &mut MailApp, ui: &mut Ui) {
                 resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name));
                 ui.ctx().accesskit_node_builder(resp.id, |node| node.set_selected(active));
                 let sc = crate::widgets::shortcut_text(app, id);
-                if resp.on_hover_text(format!("{name} ({sc})")).clicked() {
+                if crate::widgets::tip(resp, format!("{name} ({sc})")).clicked() {
                     let _ = app.run(id, json!({}));
                 }
             }

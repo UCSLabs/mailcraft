@@ -31,7 +31,7 @@ fn running_browse(browse: bool, asked: bool) -> (MailApp, std::sync::mpsc::Sende
 fn a_same_file_reload_sends_the_asked_browse_back_into_the_round() {
     let (mut a, tx) = running_browse(true, true);
     tx.send(mailcraft_model::sync::EwsMailResult::default()).unwrap();
-    a.poll_ews();
+    a.poll_ews(&mut crate::ews_mail::EwsFrame::new(std::time::Duration::from_secs(3_600)));
     assert!(a.sync_rx.is_none(), "the superseded run is dropped");
     assert_eq!(a.session.driver.round.round(), vec![9], "the account with the kept browse goes back first in line");
 }
@@ -42,11 +42,11 @@ fn a_same_file_reload_sends_the_asked_browse_back_into_the_round() {
 fn a_reload_without_a_pending_browse_leaves_the_line_alone() {
     let (mut a, tx) = running_browse(true, false);
     tx.send(mailcraft_model::sync::EwsMailResult::default()).unwrap();
-    a.poll_ews();
+    a.poll_ews(&mut crate::ews_mail::EwsFrame::new(std::time::Duration::from_secs(3_600)));
     assert!(a.sync_rx.is_none());
     assert!(a.session.driver.round.round().is_empty(), "nothing asked, nothing to redo");
     let (mut a, tx) = running_browse(false, true);
     tx.send(mailcraft_model::sync::EwsMailResult::default()).unwrap();
-    a.poll_ews();
+    a.poll_ews(&mut crate::ews_mail::EwsFrame::new(std::time::Duration::from_secs(3_600)));
     assert!(a.session.driver.round.round().is_empty(), "a run without a browse gives the line nothing");
 }

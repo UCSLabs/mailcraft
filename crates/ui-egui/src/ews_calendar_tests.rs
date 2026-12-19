@@ -604,7 +604,7 @@ fn a_run_stops_reading_a_listing_once_the_listing_has_come() {
         ..Default::default()
     };
     tx.send(piece).unwrap();
-    a.poll_ews();
+    a.poll_ews(&mut crate::ews_mail::EwsFrame::new(std::time::Duration::from_secs(3_600)));
     assert!(a.sync_rx.is_some(), "the run goes on with its other requests");
     assert!(!a.public_listing_reading(account), "but its listing has come");
 }
