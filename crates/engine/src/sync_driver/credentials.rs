@@ -24,8 +24,7 @@ pub struct ClientIds<'a> {
 /// `oauth` with the application id filled in where the account names none: the owner's own
 /// choice for the provider, else the build's.
 pub fn effective_oauth(mut oauth: OAuth, ids: &ClientIds) -> OAuth {
-    // Yahoo's and AOL's client is the build's, whatever a mailbox file says: the build's secret
-    // is sent with it (#1101 review).
+    // Yahoo's and AOL's client is the build's, whatever a mailbox file says (#1101 review).
     match oauth.provider {
         OAuthProvider::Yahoo => oauth.client_id = ids.yahoo_built_in.to_string(),
         OAuthProvider::Aol => oauth.client_id = ids.aol_built_in.to_string(),

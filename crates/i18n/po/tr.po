@@ -10947,12 +10947,6 @@ msgstr "MailCraft'ın Google Masaüstü kaydı henüz bu derleme için yapıland
 msgid "MailCraft's Yahoo client id is invalid"
 msgstr "MailCraft'ın Yahoo istemci kimliği geçersiz"
 
-#. why a mail server couldn't be used
-#: crates/net/src/oauth/yahoo.rs
-#, fuzzy
-msgid "MailCraft's Yahoo client secret is invalid"
-msgstr "MailCraft'ın Yahoo istemci gizli anahtarı geçersiz"
-
 #. interface
 #: crates/ui-egui/src/data_removal.rs
 #, fuzzy
@@ -33168,6 +33162,10 @@ msgstr "−İkili"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Satır"
+
+#, fuzzy
+#~ msgid "MailCraft's Yahoo client secret is invalid"
+#~ msgstr "MailCraft'ın Yahoo istemci gizli anahtarı geçersiz"
 
 #, fuzzy
 #~ msgid "a Yahoo sign-in is only used with Yahoo's and AOL's own mail servers, over an encrypted connection"

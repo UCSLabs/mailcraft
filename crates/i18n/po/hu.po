@@ -10925,12 +10925,6 @@ msgstr "A MailCraft Google Desktop regisztrációja még nincs beállítva ehhez
 msgid "MailCraft's Yahoo client id is invalid"
 msgstr "A MailCraft Yahoo-ügyfélazonosítója érvénytelen"
 
-#. why a mail server couldn't be used
-#: crates/net/src/oauth/yahoo.rs
-#, fuzzy
-msgid "MailCraft's Yahoo client secret is invalid"
-msgstr "A MailCraft Yahoo-ügyféltitka érvénytelen"
-
 #. interface
 #: crates/ui-egui/src/data_removal.rs
 #, fuzzy
@@ -33128,6 +33122,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Sorok"
+
+#, fuzzy
+#~ msgid "MailCraft's Yahoo client secret is invalid"
+#~ msgstr "A MailCraft Yahoo-ügyféltitka érvénytelen"
 
 #, fuzzy
 #~ msgid "a Yahoo sign-in is only used with Yahoo's and AOL's own mail servers, over an encrypted connection"

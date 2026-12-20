@@ -9081,11 +9081,6 @@ msgstr ""
 msgid "MailCraft's Yahoo client id is invalid"
 msgstr ""
 
-#. why a mail server couldn't be used
-#: crates/net/src/oauth/yahoo.rs
-msgid "MailCraft's Yahoo client secret is invalid"
-msgstr ""
-
 #. interface
 #: crates/ui-egui/src/data_removal.rs
 msgid "MailCraft's data has been removed already"

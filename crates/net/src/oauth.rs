@@ -507,10 +507,9 @@ pub fn sign_in_at(endpoints: &Endpoints, oauth: &OAuth, login_hint: &str, open: 
     if oauth.provider == OAuthProvider::Google {
         return sign_in_google_at(endpoints, oauth, GOOGLE_DESKTOP_SECRET, login_hint, open, cancel);
     }
-    // (Always Yahoo's own addresses, whatever `endpoints` say: the build's secret goes nowhere
-    // else, #1101 review.)
+    // (Always Yahoo's own addresses, whatever `endpoints` say, #1101 review.)
     if matches!(oauth.provider, OAuthProvider::Yahoo | OAuthProvider::Aol) {
-        return sign_in_yahoo(oauth, yahoo::built_in_secret(oauth.provider), login_hint, open, cancel);
+        return sign_in_yahoo(oauth, login_hint, open, cancel);
     }
     // (Its addresses are its settings': a public client, with no secret. One with a secret signs
     // in with [`sign_in_custom`], which the host hands it to.)
@@ -534,7 +533,7 @@ pub fn sign_in_explained(
             .map_err(SignInEnd::from);
     }
     if matches!(oauth.provider, OAuthProvider::Yahoo | OAuthProvider::Aol) {
-        return sign_in_yahoo_explained(oauth, yahoo::built_in_secret(oauth.provider), login_hint, open, cancel);
+        return sign_in_yahoo_explained(oauth, login_hint, open, cancel);
     }
     if oauth.provider == OAuthProvider::Custom {
         return custom::sign_in_custom_refused(&at_endpoints(oauth, endpoints), "", login_hint, open, cancel, SIGN_IN_TIMEOUT)
@@ -1409,7 +1408,7 @@ pub fn refresh_for_at(endpoints: &Endpoints, oauth: &OAuth, refresh_token: &str,
         if resource != Resource::Mail {
             return Err(NetError::Config(said!("Yahoo sign-in is for mail only, not Microsoft Graph")));
         }
-        return refresh_yahoo(oauth, yahoo::built_in_secret(oauth.provider), refresh_token);
+        return refresh_yahoo(oauth, refresh_token);
     }
     let client_id = client_id(oauth)?;
     tenant(oauth)?;

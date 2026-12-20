@@ -10943,12 +10943,6 @@ msgstr "O registo Desktop do Google do MailCraft ainda não está configurado ne
 msgid "MailCraft's Yahoo client id is invalid"
 msgstr "O ID de cliente do Yahoo do MailCraft é inválido"
 
-#. why a mail server couldn't be used
-#: crates/net/src/oauth/yahoo.rs
-#, fuzzy
-msgid "MailCraft's Yahoo client secret is invalid"
-msgstr "O segredo de cliente do Yahoo do MailCraft é inválido"
-
 #. interface
 #: crates/ui-egui/src/data_removal.rs
 #, fuzzy
@@ -33165,6 +33159,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Linhas"
+
+#, fuzzy
+#~ msgid "MailCraft's Yahoo client secret is invalid"
+#~ msgstr "O segredo de cliente do Yahoo do MailCraft é inválido"
 
 #, fuzzy
 #~ msgid "a Yahoo sign-in is only used with Yahoo's and AOL's own mail servers, over an encrypted connection"

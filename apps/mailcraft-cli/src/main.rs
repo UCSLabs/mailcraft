@@ -777,14 +777,9 @@ fn run(args: &[String]) -> Result<(), Failure> {
                                     let secret = client_secret(&oauth, std::env::var("MAILCRAFT_CLIENT_SECRET").ok())?;
                                     mailcraft_net::oauth::sign_in_custom(&oauth, &secret, &request.account.email, &open, &cancel)
                                 }
+                                // (A public client: no secret, #1101.)
                                 mailcraft_model::OAuthProvider::Yahoo | mailcraft_model::OAuthProvider::Aol => {
-                                    let (variable, default) = if oauth.provider == mailcraft_model::OAuthProvider::Aol {
-                                        ("MAILCRAFT_AOL_CLIENT_SECRET", option_env!("MAILCRAFT_AOL_CLIENT_SECRET").unwrap_or_default())
-                                    } else {
-                                        ("MAILCRAFT_YAHOO_CLIENT_SECRET", option_env!("MAILCRAFT_YAHOO_CLIENT_SECRET").unwrap_or_default())
-                                    };
-                                    let secret = std::env::var(variable).unwrap_or_else(|_| default.to_string());
-                                    mailcraft_net::oauth::sign_in_yahoo(&oauth, &secret, &request.account.email, &open, &cancel)
+                                    mailcraft_net::oauth::sign_in_yahoo(&oauth, &request.account.email, &open, &cancel)
                                 }
                                 mailcraft_model::OAuthProvider::Google => {
                                     let default = option_env!("MAILCRAFT_GOOGLE_CLIENT_SECRET").unwrap_or_default();

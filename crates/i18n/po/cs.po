@@ -10965,12 +10965,6 @@ msgstr "Registrace desktopové aplikace Google pro MailCraft zatím není pro to
 msgid "MailCraft's Yahoo client id is invalid"
 msgstr "ID klienta Yahoo aplikace MailCraft je neplatné"
 
-#. why a mail server couldn't be used
-#: crates/net/src/oauth/yahoo.rs
-#, fuzzy
-msgid "MailCraft's Yahoo client secret is invalid"
-msgstr "Tajný klíč klienta Yahoo aplikace MailCraft je neplatný"
-
 #. interface
 #: crates/ui-egui/src/data_removal.rs
 #, fuzzy
@@ -33377,6 +33371,10 @@ msgstr "−Binární"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Řádky"
+
+#, fuzzy
+#~ msgid "MailCraft's Yahoo client secret is invalid"
+#~ msgstr "Tajný klíč klienta Yahoo aplikace MailCraft je neplatný"
 
 #, fuzzy
 #~ msgid "a Yahoo sign-in is only used with Yahoo's and AOL's own mail servers, over an encrypted connection"

@@ -41,9 +41,7 @@ fn app(store: &Store) -> (MailApp, Sent) {
     app.session.driver.set_auto_sync(false);
     app.services.secrets = Some(Arc::new(store.clone()));
     app.services.yahoo_client_id = "stand-in-yahoo-client".into();
-    app.services.yahoo_client_secret = "stand-in-yahoo-secret".into();
     app.services.aol_client_id = "stand-in-aol-client".into();
-    app.services.aol_client_secret = "stand-in-aol-secret".into();
     let sent = Sent::default();
     let recorded = sent.clone();
     app.services.revoke_sign_in = Some(Box::new(move |oauth: OAuth, secret, refresh| {
@@ -84,17 +82,17 @@ fn removal_gives_the_token_back_with_the_builds_client_for_its_namespace() {
     let id = yahoo(&mut a, "avery@yahoo.example");
     a.adopt_tokens(id, tokens("avery@yahoo.example", "give-back-yahoo"));
     a.execute("account.remove", json!({"id": id})).unwrap();
-    assert_eq!(*sent.lock().unwrap(), sent_one(OAuthProvider::Yahoo, "stand-in-yahoo-client", "stand-in-yahoo-secret", "give-back-yahoo"));
+    assert_eq!(*sent.lock().unwrap(), sent_one(OAuthProvider::Yahoo, "stand-in-yahoo-client", "", "give-back-yahoo"));
     assert!(!a.tokens.contains_key(&id) && store.0.lock().unwrap().is_empty());
 
     let (mut a, sent) = app(&store);
     let id = add(&mut a, "avery@aol.example", "aol", "imap.aol.com", "smtp.aol.com");
     a.adopt_tokens(id, tokens("avery@aol.example", "give-back-aol"));
     a.execute("account.remove", json!({"id": id})).unwrap();
-    assert_eq!(*sent.lock().unwrap(), sent_one(OAuthProvider::Aol, "stand-in-aol-client", "stand-in-aol-secret", "give-back-aol"));
+    assert_eq!(*sent.lock().unwrap(), sent_one(OAuthProvider::Aol, "stand-in-aol-client", "", "give-back-aol"));
 }
 
-/// The client id a mailbox file names is never the one the build's secret goes with.
+/// The client id a mailbox file names is never the one a revocation is sent for.
 #[test]
 fn a_files_own_client_id_is_never_used() {
     let store = Store::default();
@@ -105,7 +103,7 @@ fn a_files_own_client_id_is_never_used() {
     }
     a.adopt_tokens(id, tokens("avery@yahoo.example", "give-back-yahoo"));
     a.execute("account.remove", json!({"id": id})).unwrap();
-    assert_eq!(*sent.lock().unwrap(), sent_one(OAuthProvider::Yahoo, "stand-in-yahoo-client", "stand-in-yahoo-secret", "give-back-yahoo"));
+    assert_eq!(*sent.lock().unwrap(), sent_one(OAuthProvider::Yahoo, "stand-in-yahoo-client", "", "give-back-yahoo"));
 }
 
 /// A token the credential store alone holds (the background read hasn't brought it yet) is read
@@ -120,11 +118,7 @@ fn a_token_held_only_by_the_credential_store_is_given_back_too() {
         store.set(&key, "give-back-stored").unwrap();
         a.unconfirmed = unconfirmed;
         a.execute("account.remove", json!({"id": id})).unwrap();
-        let expected = if unconfirmed {
-            Vec::new()
-        } else {
-            sent_one(OAuthProvider::Yahoo, "stand-in-yahoo-client", "stand-in-yahoo-secret", "give-back-stored")
-        };
+        let expected = if unconfirmed { Vec::new() } else { sent_one(OAuthProvider::Yahoo, "stand-in-yahoo-client", "", "give-back-stored") };
         assert_eq!(*sent.lock().unwrap(), expected, "unconfirmed: {unconfirmed}");
         assert!(store.0.lock().unwrap().is_empty());
     }
@@ -193,7 +187,7 @@ fn a_sign_in_that_answers_after_removal_is_given_back_never_adopted() {
     tx.send(Ok(tokens("avery@yahoo.example", "give-back-late"))).unwrap();
     a.poll_sign_in();
     a.poll_revoking();
-    assert_eq!(*sent.lock().unwrap(), sent_one(OAuthProvider::Yahoo, "stand-in-yahoo-client", "stand-in-yahoo-secret", "give-back-late"));
+    assert_eq!(*sent.lock().unwrap(), sent_one(OAuthProvider::Yahoo, "stand-in-yahoo-client", "", "give-back-late"));
     assert!(!a.tokens.contains_key(&id) && a.revoking_sign_ins.is_empty());
     assert!(store.0.lock().unwrap().is_empty());
 }

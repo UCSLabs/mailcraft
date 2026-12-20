@@ -672,14 +672,12 @@ pub struct Services {
     /// Desktop registration supplied by the host's build or process environment. Kept in
     /// memory, never in UI preferences; not an owner access or refresh token.
     pub google_client_secret: String,
-    /// The build's Yahoo client id and secret (#1101), from the host's build or process
-    /// environment; empty when it has none, and then Yahoo and AOL accounts use an app password
-    /// only. Kept in memory, never in UI preferences; not an owner's token.
+    /// The build's Yahoo client id (#1101), from the host's build or process environment; empty
+    /// when it has none, and then Yahoo and AOL accounts use an app password only. A public
+    /// client: there is no secret.
     pub yahoo_client_id: String,
-    pub yahoo_client_secret: String,
     /// AOL's own (Yahoo asks for a client registration per namespace), the same way.
     pub aol_client_id: String,
-    pub aol_client_secret: String,
     /// Desktop: whether the system plays animations (Windows' Animation effects), for
     /// File › Options › Animations › Use system setting (#1183). `None` where the system says
     /// nothing MailCraft reads: animations then play unless the owner turns them off.
@@ -4762,27 +4760,15 @@ impl MailApp {
             && self.services.sign_in.is_some()
     }
 
-    /// The build's client id and secret for a Yahoo or AOL sign-in (#1101); empty for any other.
-    pub(crate) fn yahoo_registration(&self, provider: mailcraft_model::OAuthProvider) -> (&str, &str) {
-        match provider {
-            mailcraft_model::OAuthProvider::Yahoo => (&self.services.yahoo_client_id, &self.services.yahoo_client_secret),
-            mailcraft_model::OAuthProvider::Aol => (&self.services.aol_client_id, &self.services.aol_client_secret),
-            _ => ("", ""),
-        }
-    }
-
     /// Whether a new Yahoo (or, `provider`, AOL) account can sign in on Yahoo's page: the build
-    /// has that namespace's client id and secret, and a host that signs in (#1101).
+    /// has that namespace's client id, and a host that signs in (#1101).
     pub(crate) fn yahoo_registration_ready(&self, provider: mailcraft_model::OAuthProvider) -> bool {
-        let (id, secret) = self.yahoo_registration(provider);
-        let id = id.trim();
-        !id.is_empty()
-            && id.len() <= 200
-            && id.bytes().all(|b| b.is_ascii_graphic())
-            && !secret.is_empty()
-            && secret.len() <= 512
-            && secret.bytes().all(|b| b.is_ascii_graphic())
-            && self.services.sign_in.is_some()
+        let id = match provider {
+            mailcraft_model::OAuthProvider::Yahoo => self.services.yahoo_client_id.trim(),
+            mailcraft_model::OAuthProvider::Aol => self.services.aol_client_id.trim(),
+            _ => "",
+        };
+        !id.is_empty() && id.len() <= 200 && id.bytes().all(|b| b.is_ascii_graphic()) && self.services.sign_in.is_some()
     }
 
     /// Hand a sign-in to the host. `account` is 0 while an account is being set up.
@@ -4821,15 +4807,13 @@ impl MailApp {
         };
         let client_secret = match oauth.provider {
             mailcraft_model::OAuthProvider::Google => self.google_client_secret().to_string(),
-            provider @ (mailcraft_model::OAuthProvider::Yahoo | mailcraft_model::OAuthProvider::Aol) => {
-                self.yahoo_registration(provider).1.to_string()
-            }
             mailcraft_model::OAuthProvider::Custom => match self.session.mailbox.account(account) {
                 Some(a) => self.client_secret_for(a),
                 // (The account being set up: typed for these very settings, or none.)
                 None => self.typed_client_secret(account, Some(&oauth)),
             },
-            mailcraft_model::OAuthProvider::Microsoft => String::new(),
+            // (Yahoo and AOL: a public client, no secret, #1101.)
+            mailcraft_model::OAuthProvider::Microsoft | mailcraft_model::OAuthProvider::Yahoo | mailcraft_model::OAuthProvider::Aol => String::new(),
         };
         // An own provider's client that has a secret, with none here: asking the provider without
         // it only brings back a refusal that blames the client id. Said as it is instead.

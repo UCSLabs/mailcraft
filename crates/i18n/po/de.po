@@ -10373,12 +10373,6 @@ msgstr "Die Google-Desktop-Registrierung von MailCraft ist für diesen Build noc
 msgid "MailCraft's Yahoo client id is invalid"
 msgstr "Die Yahoo-Client-ID von MailCraft ist ungültig"
 
-#. why a mail server couldn't be used
-#: crates/net/src/oauth/yahoo.rs
-#, fuzzy
-msgid "MailCraft's Yahoo client secret is invalid"
-msgstr "Das Yahoo-Client-Geheimnis von MailCraft ist ungültig"
-
 #. interface
 #: crates/ui-egui/src/data_removal.rs
 msgid "MailCraft's data has been removed already"
@@ -31582,6 +31576,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Zeilen"
+
+#, fuzzy
+#~ msgid "MailCraft's Yahoo client secret is invalid"
+#~ msgstr "Das Yahoo-Client-Geheimnis von MailCraft ist ungültig"
 
 #~ msgid "During development, Google may restrict sign-in to approved test users. In testing mode, Google refresh tokens may expire after seven days."
 #~ msgstr "Während der Entwicklung kann Google die Anmeldung auf zugelassene Testnutzer beschränken. Im Testmodus können Google-Refresh-Tokens nach sieben Tagen ablaufen."

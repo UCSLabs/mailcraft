@@ -244,15 +244,15 @@ impl MailApp {
     }
 
     /// Hand a Yahoo or AOL refresh token to the host to give back, with the build's client for
-    /// its namespace (never one a mailbox file names). Nothing without a token.
+    /// its namespace (never one a mailbox file names; a public client, no secret). Nothing
+    /// without a token.
     pub(crate) fn give_back_yahoo(&mut self, oauth: &mailcraft_model::OAuth, refresh: String) {
         if refresh.is_empty() {
             return;
         }
         let oauth = self.effective_oauth(oauth.clone());
-        let secret = self.yahoo_registration(oauth.provider).1.to_string();
         if let Some(revoke) = self.services.revoke_sign_in.as_ref() {
-            revoke(oauth, secret, refresh);
+            revoke(oauth, String::new(), refresh);
         }
     }
 

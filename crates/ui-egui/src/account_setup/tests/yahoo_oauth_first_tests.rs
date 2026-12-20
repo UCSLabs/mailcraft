@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! New Yahoo and AOL accounts (#1101): Yahoo's page first only in a build with Yahoo's client id,
 //! an app password beside it; without one, the app password as before. Every address, client and
-//! secret here is made up; nothing is signed in to.
+//! client id here is made up; nothing is signed in to.
 
 use super::*;
 
@@ -12,9 +12,7 @@ const AOL_CLIENT: &str = "stand-in-aol-client";
 fn registered() -> MailApp {
     let mut app = app(false);
     app.services.yahoo_client_id = CLIENT.into();
-    app.services.yahoo_client_secret = "stand-in-yahoo-secret".into();
     app.services.aol_client_id = AOL_CLIENT.into();
-    app.services.aol_client_secret = "stand-in-aol-secret".into();
     app
 }
 

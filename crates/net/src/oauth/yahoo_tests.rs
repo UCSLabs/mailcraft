@@ -15,7 +15,6 @@ use super::*;
 use crate::fake::{FakeHttp, json_answer};
 
 const CLIENT: &str = "dj0yJmk9c3RhbmQtaW4tY2xpZW50";
-const SECRET: &str = "zq-stand-in-yahoo-secret";
 const PATIENCE: Duration = Duration::from_secs(10);
 
 fn yahoo() -> OAuth {
@@ -86,16 +85,19 @@ fn token_server(seen: Seen, change: Value, identify: bool) -> FakeHttp {
     })
 }
 
-fn sign_in_with(server: &FakeHttp, seen: &Seen, oauth: &OAuth, secret: &str) -> (Result<Tokens, NetError>, String) {
-    let got = sign_in_yahoo_at(&at(server), oauth, secret, "avery@yahoo.example", &browser(seen.clone()), &AtomicBool::new(false));
+fn sign_in_with(server: &FakeHttp, seen: &Seen, oauth: &OAuth) -> (Result<Tokens, NetError>, String) {
+    let got = sign_in_yahoo_at(&at(server), oauth, "avery@yahoo.example", &browser(seen.clone()), &AtomicBool::new(false));
     let page = seen.lock().unwrap().clone();
     (got, page)
 }
 
-/// The `Authorization` header's credentials: the client id and secret, each form-encoded, joined
-/// by a colon, in base64 (RFC 6749 §2.3.1).
-fn basic() -> String {
-    format!("Basic {}", mailcraft_charset::base64::STANDARD.encode(format!("{CLIENT}:{SECRET}").as_bytes()))
+/// A public client (RFC 8252 §8.4): its id in the form, no `Authorization` header, no secret.
+fn sent_as_a_public_client(server: &FakeHttp, at: usize) {
+    let request = server.request(at);
+    assert!(!request.lines().any(|line| line.to_ascii_lowercase().starts_with("authorization:")), "{request}");
+    let sent = form(server, at);
+    assert_eq!(sent.get("client_id").map(String::as_str), Some(CLIENT), "{sent:?}");
+    assert!(!sent.contains_key("client_secret"), "{sent:?}");
 }
 
 #[test]
@@ -127,18 +129,16 @@ fn yahoo_is_a_mail_only_provider_on_yahoos_own_addresses() {
     assert!(graph_sign_in(&OAuth { provider: OAuthProvider::Microsoft, ..Default::default() }).is_ok());
 }
 
-/// Authorization code with PKCE `S256`, a random state and nonce, the loopback redirect; the
-/// client secret in the `Authorization` header of the token request alone, never in the form or
-/// on the page.
+/// Authorization code with PKCE `S256`, a random state and nonce, the loopback redirect; a public
+/// client, with no secret anywhere (#1101: Yahoo takes desktop programs as public clients).
 #[test]
-fn sign_in_uses_pkce_and_sends_the_secret_to_the_token_endpoint_alone() {
+fn sign_in_uses_pkce_as_a_public_client() {
     let seen = Seen::default();
     let server = token_server(seen.clone(), json!({}), true);
-    let (got, page) = sign_in_with(&server, &seen, &yahoo(), SECRET);
+    let (got, page) = sign_in_with(&server, &seen, &yahoo());
     let got = got.unwrap();
     assert_eq!((got.access.as_str(), got.refresh.as_str(), got.email.as_str()), ("fake-access", "fake-refresh", "avery@yahoo.example"));
     assert!(page.starts_with(&server.url("/oauth2/request_auth?")), "{page}");
-    assert!(!page.contains(SECRET));
     let query: HashMap<String, String> = http::pairs(page.split_once('?').unwrap().1).into_iter().collect();
     assert_eq!(query["client_id"], CLIENT);
     assert_eq!(query["response_type"], "code");
@@ -148,47 +148,36 @@ fn sign_in_uses_pkce_and_sends_the_secret_to_the_token_endpoint_alone() {
     assert!(query["state"].len() >= 24 && query["redirect_uri"].starts_with("http://127.0.0.1:"));
     assert!(query["nonce"].len() >= 24 && query["nonce"] != query["state"]);
     assert_eq!(server.asked(), 1);
-    let request = server.request(0);
-    assert!(request.lines().any(|line| line == format!("Authorization: {}", basic())), "{request}");
+    sent_as_a_public_client(&server, 0);
     let sent = form(&server, 0);
     assert_eq!(sent["grant_type"], "authorization_code");
     assert_eq!(sent["code"], "synthetic-code");
     assert_eq!(sent["redirect_uri"], query["redirect_uri"]);
     assert_eq!(challenge(&sent["code_verifier"]), query["code_challenge"]);
-    assert!(!sent.contains_key("client_secret") && !sent.contains_key("client_id"), "{sent:?}");
 }
 
-/// A build without a client id (or a secret) never opens Yahoo's page: Yahoo takes no public
-/// client.
+/// A build without a client id never opens Yahoo's page.
 #[test]
-fn without_a_client_id_or_secret_nothing_is_opened_or_sent() {
+fn without_a_client_id_nothing_is_opened_or_sent() {
     let server = FakeHttp::answering(answer(Some(&claims("avery@yahoo.example"))));
     let cancel = AtomicBool::new(false);
     let never = |_: &str| panic!("the page was opened");
     let no_id = OAuth { client_id: String::new(), ..yahoo() };
     // (Unless the test build was given a Yahoo client id.)
     if option_env!("MAILCRAFT_YAHOO_CLIENT_ID").is_none() {
-        assert!(matches!(sign_in_yahoo_at(&at(&server), &no_id, SECRET, "", &never, &cancel), Err(NetError::Config(_))));
-        assert!(matches!(refresh_yahoo_at(&at(&server), &no_id, SECRET, "fake-refresh"), Err(NetError::Config(_))));
+        assert!(matches!(sign_in_yahoo_at(&at(&server), &no_id, "", &never, &cancel), Err(NetError::Config(_))));
+        assert!(matches!(refresh_yahoo_at(&at(&server), &no_id, "fake-refresh"), Err(NetError::Config(_))));
         assert!(matches!(sign_in_at(&at(&server), &no_id, "", &never, &cancel), Err(NetError::Config(_))));
     }
     // AOL's namespace has a registration of its own: Yahoo's never stands in for it.
     if option_env!("MAILCRAFT_AOL_CLIENT_ID").is_none() {
         let aol = OAuth { provider: OAuthProvider::Aol, ..no_id.clone() };
-        assert!(matches!(sign_in_yahoo_at(&at(&server), &aol, SECRET, "", &never, &cancel), Err(NetError::Config(_))));
+        assert!(matches!(sign_in_yahoo_at(&at(&server), &aol, "", &never, &cancel), Err(NetError::Config(_))));
         assert!(matches!(sign_in_at(&at(&server), &aol, "", &never, &cancel), Err(NetError::Config(_))));
     }
-    // The way in for every caller outside this crate's tests goes to Yahoo's own addresses alone,
-    // whatever addresses it is handed: with no secret built into this build, nothing is sent.
-    if option_env!("MAILCRAFT_YAHOO_CLIENT_SECRET").is_none() {
-        assert!(matches!(sign_in_at(&at(&server), &yahoo(), "", &never, &cancel), Err(NetError::Config(_))));
-        assert!(matches!(refresh_at(&at(&server), &yahoo(), "fake-refresh"), Err(NetError::Config(_))));
-    }
-    assert!(matches!(sign_in_yahoo_at(&at(&server), &yahoo(), "", "", &never, &cancel), Err(NetError::Config(_))));
-    assert!(matches!(refresh_yahoo_at(&at(&server), &yahoo(), "", "fake-refresh"), Err(NetError::Config(_))));
     // Nor is another provider's account signed in as Yahoo's.
     let google = OAuth { provider: OAuthProvider::Google, ..yahoo() };
-    assert!(matches!(sign_in_yahoo_at(&at(&server), &google, SECRET, "", &never, &cancel), Err(NetError::Config(_))));
+    assert!(matches!(sign_in_yahoo_at(&at(&server), &google, "", &never, &cancel), Err(NetError::Config(_))));
     assert_eq!(server.asked(), 0);
 }
 
@@ -209,69 +198,68 @@ fn an_identity_token_from_another_issuer_or_for_another_client_is_refused() {
     for (what, change) in bad {
         let seen = Seen::default();
         let server = token_server(seen.clone(), change, true);
-        let (got, _) = sign_in_with(&server, &seen, &yahoo(), SECRET);
+        let (got, _) = sign_in_with(&server, &seen, &yahoo());
         assert!(got.is_err(), "{what}");
     }
     // A sign-in that doesn't say who signed in can't be checked against the address.
     let seen = Seen::default();
     let server = token_server(seen.clone(), json!({}), false);
-    assert!(sign_in_with(&server, &seen, &yahoo(), SECRET).0.is_err());
+    assert!(sign_in_with(&server, &seen, &yahoo()).0.is_err());
     // (And the same stand-in, unchanged, signs in: the refusals above are the claims'.)
     let seen = Seen::default();
     let server = token_server(seen.clone(), json!({}), true);
-    assert!(sign_in_with(&server, &seen, &yahoo(), SECRET).0.is_ok());
+    assert!(sign_in_with(&server, &seen, &yahoo()).0.is_ok());
 }
 
-/// What Yahoo's endpoints say back never carries the client secret, the code or the refresh token
-/// into an error, nor its own words.
+/// What Yahoo's endpoints say back never carries the code or the refresh token into an error, nor
+/// its own words.
 #[test]
-fn the_secret_never_comes_back_in_an_error() {
+fn the_code_and_refresh_token_never_come_back_in_an_error() {
     let echo = |status: &str| {
-        let words = format!("bad client {SECRET} {} synthetic-code fake-refresh", basic());
+        let words = "bad client synthetic-code fake-refresh";
         json_answer(status, &json!({"error": "invalid_client", "error_description": words}).to_string())
     };
     let server = FakeHttp::answering(echo("401 Unauthorized"));
-    let (got, _) = sign_in_with(&server, &Seen::default(), &yahoo(), SECRET);
+    let (got, _) = sign_in_with(&server, &Seen::default(), &yahoo());
     let error = got.unwrap_err();
-    let refreshed = refresh_yahoo_at(&at(&server), &yahoo(), SECRET, "fake-refresh").unwrap_err();
-    let revoked = revoke_yahoo_at(&server.url("/oauth2/revoke"), &yahoo(), SECRET, "fake-refresh").unwrap_err();
+    let refreshed = refresh_yahoo_at(&at(&server), &yahoo(), "fake-refresh").unwrap_err();
+    let revoked = revoke_yahoo_at(&server.url("/oauth2/revoke"), &yahoo(), "fake-refresh").unwrap_err();
     for error in [error, refreshed, revoked] {
         let said = format!("{error} {error:?}");
-        for secret in [SECRET, &basic()[6..], "synthetic-code", "fake-refresh", "bad client"] {
+        for secret in ["synthetic-code", "fake-refresh", "bad client"] {
             assert!(!said.contains(secret), "{secret} in {said}");
         }
     }
     // A server that can't be reached says nothing of the request either.
     let gone = Endpoints { token: "http://127.0.0.1:1/oauth2/get_token".into(), ..at(&server) };
-    let error = refresh_yahoo_at(&gone, &yahoo(), SECRET, "fake-refresh").unwrap_err();
-    assert!(!format!("{error} {error:?}").contains(SECRET));
+    let error = refresh_yahoo_at(&gone, &yahoo(), "fake-refresh").unwrap_err();
+    assert!(!format!("{error} {error:?}").contains("fake-refresh"));
 }
 
-/// Renewal sends the refresh token with the secret in the header; a refusal of it is a sign-in to
+/// Renewal sends the refresh token as a public client; a refusal of it is a sign-in to
 /// do again, not a server that couldn't be reached.
 #[test]
 fn renewal_uses_the_refresh_token_and_a_refused_one_asks_for_a_sign_in() {
     let server = FakeHttp::answering(answer(None));
-    let got = refresh_yahoo_at(&at(&server), &yahoo(), SECRET, "fake-refresh").unwrap();
+    let got = refresh_yahoo_at(&at(&server), &yahoo(), "fake-refresh").unwrap();
     assert_eq!((got.access.as_str(), got.refresh.as_str()), ("fake-access", "fake-refresh"));
-    assert!(server.request(0).lines().any(|line| line == format!("Authorization: {}", basic())));
+    sent_as_a_public_client(&server, 0);
     let sent = form(&server, 0);
     assert_eq!((sent["grant_type"].as_str(), sent["refresh_token"].as_str()), ("refresh_token", "fake-refresh"));
-    assert!(!sent.contains_key("client_secret"));
     let refused = FakeHttp::answering(json_answer("400 Bad Request", r#"{"error":"invalid_grant"}"#));
-    assert!(refresh_yahoo_at(&at(&refused), &yahoo(), SECRET, "fake-refresh").unwrap_err().is_refused_sign_in());
+    assert!(refresh_yahoo_at(&at(&refused), &yahoo(), "fake-refresh").unwrap_err().is_refused_sign_in());
 }
 
-/// Removing the account gives the refresh token back (RFC 7009), with the secret in the header.
+/// Removing the account gives the refresh token back (RFC 7009), as a public client.
 #[test]
-fn revocation_sends_the_refresh_token_with_the_secret_in_the_header() {
+fn revocation_sends_the_refresh_token_as_a_public_client() {
     let server = FakeHttp::answering(json_answer("200 OK", "{}"));
-    revoke_yahoo_at(&server.url("/oauth2/revoke"), &yahoo(), SECRET, "fake-refresh").unwrap();
-    assert!(server.request(0).lines().any(|line| line == format!("Authorization: {}", basic())));
+    revoke_yahoo_at(&server.url("/oauth2/revoke"), &yahoo(), "fake-refresh").unwrap();
+    sent_as_a_public_client(&server, 0);
     let sent = form(&server, 0);
     assert_eq!((sent["token"].as_str(), sent["token_type_hint"].as_str()), ("fake-refresh", "refresh_token"));
     // Nothing to give back: nothing sent.
-    revoke_yahoo_at(&server.url("/oauth2/revoke"), &yahoo(), SECRET, "").unwrap();
+    revoke_yahoo_at(&server.url("/oauth2/revoke"), &yahoo(), "").unwrap();
     assert_eq!(server.asked(), 1);
 }
 
@@ -327,7 +315,7 @@ proptest! {
     fn any_token_answer_never_panics(status in 100u16..600, body in proptest::collection::vec(any::<u8>(), 0..2_000)) {
         let answer = Answer { status, body };
         let expected = Expected { provider: OAuthProvider::Yahoo, client_id: CLIENT, issuer: YAHOO_ISSUER, nonce: "" };
-        let _ = tokens_from(&answer, "", expected, mailcraft_time::now(), &[SECRET]);
+        let _ = tokens_from(&answer, "", expected, mailcraft_time::now(), &[]);
     }
 
     /// Nor whatever its identity token says.

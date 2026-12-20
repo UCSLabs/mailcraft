@@ -10944,12 +10944,6 @@ msgstr "רישום ה־Google Desktop של MailCraft עדיין אינו מוג�
 msgid "MailCraft's Yahoo client id is invalid"
 msgstr "מזהה הלקוח של MailCraft ב-Yahoo אינו תקין"
 
-#. why a mail server couldn't be used
-#: crates/net/src/oauth/yahoo.rs
-#, fuzzy
-msgid "MailCraft's Yahoo client secret is invalid"
-msgstr "סוד הלקוח של MailCraft ב-Yahoo אינו תקין"
-
 #. interface
 #: crates/ui-egui/src/data_removal.rs
 #, fuzzy
@@ -33170,6 +33164,10 @@ msgstr "−בינארי"
 #, fuzzy
 msgid "−Lines"
 msgstr "−שורות"
+
+#, fuzzy
+#~ msgid "MailCraft's Yahoo client secret is invalid"
+#~ msgstr "סוד הלקוח של MailCraft ב-Yahoo אינו תקין"
 
 #, fuzzy
 #~ msgid "a Yahoo sign-in is only used with Yahoo's and AOL's own mail servers, over an encrypted connection"

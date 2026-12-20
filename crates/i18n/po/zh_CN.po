@@ -10918,12 +10918,6 @@ msgstr "此构建版本尚未配置 MailCraft 的 Google 桌面应用注册。"
 msgid "MailCraft's Yahoo client id is invalid"
 msgstr "MailCraft 的 Yahoo 客户端 ID 无效"
 
-#. why a mail server couldn't be used
-#: crates/net/src/oauth/yahoo.rs
-#, fuzzy
-msgid "MailCraft's Yahoo client secret is invalid"
-msgstr "MailCraft 的 Yahoo 客户端密钥无效"
-
 #. interface
 #: crates/ui-egui/src/data_removal.rs
 #, fuzzy
@@ -32948,6 +32942,10 @@ msgstr "−二进制"
 #, fuzzy
 msgid "−Lines"
 msgstr "−行"
+
+#, fuzzy
+#~ msgid "MailCraft's Yahoo client secret is invalid"
+#~ msgstr "MailCraft 的 Yahoo 客户端密钥无效"
 
 #, fuzzy
 #~ msgid "a Yahoo sign-in is only used with Yahoo's and AOL's own mail servers, over an encrypted connection"

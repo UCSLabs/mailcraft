@@ -10478,12 +10478,6 @@ msgstr "L'enregistrement Google Desktop de MailCraft n'est pas encore configuré
 msgid "MailCraft's Yahoo client id is invalid"
 msgstr "L'identifiant client Yahoo de MailCraft n'est pas valide"
 
-#. why a mail server couldn't be used
-#: crates/net/src/oauth/yahoo.rs
-#, fuzzy
-msgid "MailCraft's Yahoo client secret is invalid"
-msgstr "Le secret client Yahoo de MailCraft n'est pas valide"
-
 #. interface
 #: crates/ui-egui/src/data_removal.rs
 #, fuzzy
@@ -32484,6 +32478,10 @@ msgstr "−Bin"
 #: crates/ui-egui/src/credits.rs
 msgid "−Lines"
 msgstr "−Lignes"
+
+#, fuzzy
+#~ msgid "MailCraft's Yahoo client secret is invalid"
+#~ msgstr "Le secret client Yahoo de MailCraft n'est pas valide"
 
 #, fuzzy
 #~ msgid "a Yahoo sign-in is only used with Yahoo's and AOL's own mail servers, over an encrypted connection"
