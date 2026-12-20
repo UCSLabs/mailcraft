@@ -264,9 +264,13 @@ impl eframe::App for App {
             self.0.in_tray = self.6.hidden();
         }
         self.0.logic(ctx);
-        // New mail since the window was last in front, as a red dot on the taskbar icon (Windows).
-        let (badge, in_front, words) = self.0.taskbar_overlay(ctx);
-        self.taskbar().apply(badge, in_front, &words);
+        // The taskbar icon (Windows): a red dot for new mail since the window was last in front,
+        // or the unread count, as Options chooses. Windows hears only of a change; a retry, or the
+        // overlay put back after Explorer restarts, wakes a window that draws nothing by itself.
+        let (badge, in_front, words) = self.0.taskbar_overlay(ctx, tray::unread_inbox_count);
+        if let Some(at) = self.taskbar().apply(taskbar_count::shown(badge, words), in_front) {
+            ctx.request_repaint_after(at.saturating_duration_since(std::time::Instant::now()));
+        }
         // Another mailbox file opened in the window (or File › New): the lock follows it (#517).
         if let Some(guard) = &self.4
             && !self.0.is_opening()

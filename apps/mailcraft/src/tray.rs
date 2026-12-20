@@ -36,7 +36,8 @@ fn has_unread(session: &mut mailcraft_engine::Session) -> bool {
 }
 
 /// How many messages the tray's dot stands for: the unread mail in the Inboxes of the owner's
-/// server accounts. The Dock's number (`dock_badge`, #2859) is this count, so the two agree.
+/// server accounts. The Dock's number (`dock_badge`, #2859) and the taskbar's (`taskbar_count`,
+/// #1308) are this count, so they agree.
 pub fn unread_inbox_count(session: &mut mailcraft_engine::Session) -> usize {
     use mailcraft_model::FolderKind;
     let counts = session.folder_counts();

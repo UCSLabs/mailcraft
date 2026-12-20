@@ -5933,6 +5933,11 @@ msgid "Done: {n} new"
 msgstr "Kész: {n} új"
 
 #. interface
+#: crates/ui-egui/src/alerts.rs
+msgid "Dot for new mail"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/compose.rs
 #, fuzzy
 msgid "Double-click to download {name}"
@@ -7427,11 +7432,6 @@ msgstr "Olyan kiszolgálóhoz, amely saját felhasználónevet és jelszót kér
 #, fuzzy
 msgid "For an account that signs in with Microsoft: the folders you keep under Favorites in Outlook, in the same order. They are read from the server and never changed there. Without this, the favourites you mark in MailCraft are shown."
 msgstr "Egy Microsoft-nál bejelentkező fiókhoz: az Outlook kedvencei alatt található mappák ugyanabból a sorrendben kerülnek bemutatásra. A szerverről olvasnak, és soha nem változtattak meg ott. Enélkül a MailCraft-ban található kedvencek jelennek meg."
-
-#. interface
-#: crates/ui-egui/src/alerts.rs
-msgid "For mail that arrived in every Inbox since the main window was last in front. Not Junk, and not mail that was already here. Looking at the main window clears it."
-msgstr ""
 
 #. interface
 #: crates/ui-egui/src/server_sync.rs
@@ -13417,6 +13417,11 @@ msgid "Notes"
 msgstr "Megjegyzések"
 
 #. interface
+#: crates/ui-egui/src/alerts.rs
+msgid "Nothing"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/approval.rs
 #, fuzzy
 msgid "Nothing came back from Microsoft's approval page: it was closed, or five minutes went by before the approval was given."
@@ -17235,7 +17240,7 @@ msgstr "Adja meg az emlékeztetőt az `event` és az `occurrence` paraméterrel,
 
 #. interface
 #: crates/ui-egui/src/lib.rs
-msgid "Say which: `newMail`, `reminders` or `taskbar` (true or false)"
+msgid "Say which: `newMail` or `reminders` (true or false), or `taskbar` (`off`, `dot` or `count`)"
 msgstr ""
 
 #. interface
@@ -18505,11 +18510,6 @@ msgstr "Asztali értesítés új levél érkezésekor"
 #, fuzzy
 msgid "Show a notification when a calendar or task reminder falls due, even when the app is closed. Off, none is shown; the reminders themselves stay in the calendar and in Tasks."
 msgstr "Értesítést jelenít meg, amikor egy naptár- vagy feladatemlékeztető esedékessé válik, akkor is, ha az alkalmazás be van zárva. Kikapcsolva nem jelenik meg értesítés; az emlékeztetők megmaradnak a naptárban és a Feladatokban."
-
-#. interface
-#: crates/ui-egui/src/alerts.rs
-msgid "Show a red dot on the taskbar icon when new mail arrives"
-msgstr ""
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -19922,6 +19922,11 @@ msgstr "Feladatállapot-jelentés:"
 #, fuzzy
 msgid "Task:"
 msgstr "Feladat:"
+
+#. interface
+#: crates/ui-egui/src/alerts.rs
+msgid "Taskbar icon"
+msgstr ""
 
 #. android, command label, interface, name, ribbon location
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/todo.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/calendar_view/daily_tasks.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/tasks_view.rs
@@ -23920,11 +23925,6 @@ msgid "This sync needs about {needed}. This phone has {free} free, and MailCraft
 msgstr "Ehhez a szinkronizáláshoz körülbelül {needed} kell. A telefonon {free} szabad hely van, és a MailCraft hagy némi helyet, hogy a telefon tovább működhessen. Szinkronizál mégis?"
 
 #. interface
-#: crates/ui-egui/src/alerts.rs
-msgid "This system doesn't mark the taskbar icon."
-msgstr ""
-
-#. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "This system has no place MailCraft knows for S/MIME certificates with a private key."
@@ -24553,6 +24553,11 @@ msgstr "Rögzítés feloldása"
 #, fuzzy
 msgid "Unread"
 msgstr "Olvasatlan"
+
+#. interface
+#: crates/ui-egui/src/alerts.rs
+msgid "Unread count"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/folder_properties.rs
@@ -26223,7 +26228,7 @@ msgstr "A `notice` értéke installsItself vagy didntStart lehet"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
-msgid "`taskbar` is true or false"
+msgid "`taskbar` is `off`, `dot` or `count`"
 msgstr ""
 
 #. interface
@@ -32700,8 +32705,8 @@ msgid_plural "{n} unread"
 msgstr[0] "{n} olvasatlan"
 msgstr[1] "{n} olvasatlan"
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AppDrawer.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AppDrawer.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "{n} unread message"
 msgid_plural "{n} unread messages"

@@ -5947,6 +5947,11 @@ msgid "Done: {n} new"
 msgstr "Hotovo: {n} nových"
 
 #. interface
+#: crates/ui-egui/src/alerts.rs
+msgid "Dot for new mail"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/compose.rs
 #, fuzzy
 msgid "Double-click to download {name}"
@@ -7458,11 +7463,6 @@ msgstr "Pro server, který vyžaduje vlastní uživatelské jméno a heslo, nap�
 #, fuzzy
 msgid "For an account that signs in with Microsoft: the folders you keep under Favorites in Outlook, in the same order. They are read from the server and never changed there. Without this, the favourites you mark in MailCraft are shown."
 msgstr "Pro účet, který se přihlašuje přes Microsoft: složky, které máte v Outlooku v Oblíbených, ve stejném pořadí. Načítají se ze serveru a nikdy se tam nemění. Bez toho se zobrazují oblíbené, které označíte v MailCraftu."
-
-#. interface
-#: crates/ui-egui/src/alerts.rs
-msgid "For mail that arrived in every Inbox since the main window was last in front. Not Junk, and not mail that was already here. Looking at the main window clears it."
-msgstr ""
 
 #. interface
 #: crates/ui-egui/src/server_sync.rs
@@ -13463,6 +13463,11 @@ msgid "Notes"
 msgstr "Poznámky"
 
 #. interface
+#: crates/ui-egui/src/alerts.rs
+msgid "Nothing"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/approval.rs
 #, fuzzy
 msgid "Nothing came back from Microsoft's approval page: it was closed, or five minutes went by before the approval was given."
@@ -17292,7 +17297,7 @@ msgstr "Uveďte, které připomenutí (`event` a `occurrence`), nebo `all`"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
-msgid "Say which: `newMail`, `reminders` or `taskbar` (true or false)"
+msgid "Say which: `newMail` or `reminders` (true or false), or `taskbar` (`off`, `dot` or `count`)"
 msgstr ""
 
 #. interface
@@ -18568,11 +18573,6 @@ msgstr "Zobrazovat upozornění na ploše při příchodu nové pošty"
 #, fuzzy
 msgid "Show a notification when a calendar or task reminder falls due, even when the app is closed. Off, none is shown; the reminders themselves stay in the calendar and in Tasks."
 msgstr "Zobrazit oznámení, když nastane připomenutí kalendáře nebo úkolu, i když je aplikace zavřená. Při vypnutí se žádné nezobrazí; samotná připomenutí zůstanou v kalendáři a v Úkolech."
-
-#. interface
-#: crates/ui-egui/src/alerts.rs
-msgid "Show a red dot on the taskbar icon when new mail arrives"
-msgstr ""
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -19985,6 +19985,11 @@ msgstr "Zpráva o stavu úkolu:"
 #, fuzzy
 msgid "Task:"
 msgstr "Úkol:"
+
+#. interface
+#: crates/ui-egui/src/alerts.rs
+msgid "Taskbar icon"
+msgstr ""
 
 #. android, command label, interface, name, ribbon location
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/todo.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/calendar_view/daily_tasks.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/tasks_view.rs
@@ -24004,11 +24009,6 @@ msgid "This sync needs about {needed}. This phone has {free} free, and MailCraft
 msgstr "Tato synchronizace potřebuje asi {needed}. Tento telefon má volných {free} a MailCraft ponechává trochu místa, aby telefon mohl dál fungovat. Přesto synchronizovat?"
 
 #. interface
-#: crates/ui-egui/src/alerts.rs
-msgid "This system doesn't mark the taskbar icon."
-msgstr ""
-
-#. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "This system has no place MailCraft knows for S/MIME certificates with a private key."
@@ -24639,6 +24639,11 @@ msgstr "Odepnout"
 #, fuzzy
 msgid "Unread"
 msgstr "Nepřečtené"
+
+#. interface
+#: crates/ui-egui/src/alerts.rs
+msgid "Unread count"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/folder_properties.rs
@@ -26320,7 +26325,7 @@ msgstr "`notice` je installsItself nebo didntStart"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
-msgid "`taskbar` is true or false"
+msgid "`taskbar` is `off`, `dot` or `count`"
 msgstr ""
 
 #. interface
@@ -32938,8 +32943,8 @@ msgstr[0] "{n} nepřečtená"
 msgstr[1] "{n} nepřečtené"
 msgstr[2] "{n} nepřečtených"
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AppDrawer.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AppDrawer.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "{n} unread message"
 msgid_plural "{n} unread messages"

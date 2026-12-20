@@ -5942,6 +5942,11 @@ msgid "Done: {n} new"
 msgstr "მზადაა: ახალი {n}"
 
 #. interface
+#: crates/ui-egui/src/alerts.rs
+msgid "Dot for new mail"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/compose.rs
 #, fuzzy
 msgid "Double-click to download {name}"
@@ -7444,11 +7449,6 @@ msgstr "სერვერისთვის, რომელიც საკუ
 #, fuzzy
 msgid "For an account that signs in with Microsoft: the folders you keep under Favorites in Outlook, in the same order. They are read from the server and never changed there. Without this, the favourites you mark in MailCraft are shown."
 msgstr "ანგარიშისთვის, რომელიც Microsoft-ით შედის: საქაღალდეები, რომლებიც Outlook-ში რჩეულებში გაქვთ, იმავე თანმიმდევრობით. ისინი სერვერიდან იკითხება და იქ არასოდეს იცვლება. ამის გარეშე ჩანს რჩეულები, რომლებსაც MailCraft-ში მონიშნავთ."
-
-#. interface
-#: crates/ui-egui/src/alerts.rs
-msgid "For mail that arrived in every Inbox since the main window was last in front. Not Junk, and not mail that was already here. Looking at the main window clears it."
-msgstr ""
 
 #. interface
 #: crates/ui-egui/src/server_sync.rs
@@ -13440,6 +13440,11 @@ msgid "Notes"
 msgstr "შენიშვნები"
 
 #. interface
+#: crates/ui-egui/src/alerts.rs
+msgid "Nothing"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/approval.rs
 #, fuzzy
 msgid "Nothing came back from Microsoft's approval page: it was closed, or five minutes went by before the approval was given."
@@ -17264,7 +17269,7 @@ msgstr "მიუთითეთ, რომელი შეხსენება
 
 #. interface
 #: crates/ui-egui/src/lib.rs
-msgid "Say which: `newMail`, `reminders` or `taskbar` (true or false)"
+msgid "Say which: `newMail` or `reminders` (true or false), or `taskbar` (`off`, `dot` or `count`)"
 msgstr ""
 
 #. interface
@@ -18538,11 +18543,6 @@ msgstr "ახალი ფოსტის მოსვლისას სამ
 #, fuzzy
 msgid "Show a notification when a calendar or task reminder falls due, even when the app is closed. Off, none is shown; the reminders themselves stay in the calendar and in Tasks."
 msgstr "შეტყობინების ჩვენება, როცა კალენდრის ან დავალების შეხსენების დრო დგება, მაშინაც კი, როცა აპლიკაცია დახურულია. გამორთულის შემთხვევაში შეტყობინება არ ჩანს; თავად შეხსენებები კალენდარსა და „დავალებებში“ რჩება."
-
-#. interface
-#: crates/ui-egui/src/alerts.rs
-msgid "Show a red dot on the taskbar icon when new mail arrives"
-msgstr ""
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -19955,6 +19955,11 @@ msgstr "დავალების მდგომარეობის მო�
 #, fuzzy
 msgid "Task:"
 msgstr "დავალება:"
+
+#. interface
+#: crates/ui-egui/src/alerts.rs
+msgid "Taskbar icon"
+msgstr ""
 
 #. android, command label, interface, name, ribbon location
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/todo.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/calendar_view/daily_tasks.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/tasks_view.rs
@@ -23952,11 +23957,6 @@ msgid "This sync needs about {needed}. This phone has {free} free, and MailCraft
 msgstr "ამ სინქრონიზაციას დაახლოებით {needed} სჭირდება. ამ ტელეფონზე თავისუფალია {free}, და MailCraft გარკვეულ ადგილს ტოვებს, რომ ტელეფონმა მუშაობა გააგრძელოს. მაინც გაგრძელდეს სინქრონიზაცია?"
 
 #. interface
-#: crates/ui-egui/src/alerts.rs
-msgid "This system doesn't mark the taskbar icon."
-msgstr ""
-
-#. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "This system has no place MailCraft knows for S/MIME certificates with a private key."
@@ -24587,6 +24587,11 @@ msgstr "ჩამაგრების მოხსნა"
 #, fuzzy
 msgid "Unread"
 msgstr "წაუკითხავი"
+
+#. interface
+#: crates/ui-egui/src/alerts.rs
+msgid "Unread count"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/folder_properties.rs
@@ -26263,7 +26268,7 @@ msgstr "`notice` არის installsItself ან didntStart"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
-msgid "`taskbar` is true or false"
+msgid "`taskbar` is `off`, `dot` or `count`"
 msgstr ""
 
 #. interface
@@ -32740,8 +32745,8 @@ msgid_plural "{n} unread"
 msgstr[0] "წაუკითხავი: {n}"
 msgstr[1] "წაუკითხავი: {n}"
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AppDrawer.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AppDrawer.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "{n} unread message"
 msgid_plural "{n} unread messages"

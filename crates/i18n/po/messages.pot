@@ -4936,6 +4936,11 @@ msgid "Done: {n} new"
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/alerts.rs
+msgid "Dot for new mail"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/compose.rs
 msgid "Double-click to download {name}"
 msgstr ""
@@ -6176,11 +6181,6 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/favorites_sync.rs
 msgid "For an account that signs in with Microsoft: the folders you keep under Favorites in Outlook, in the same order. They are read from the server and never changed there. Without this, the favourites you mark in MailCraft are shown."
-msgstr ""
-
-#. interface
-#: crates/ui-egui/src/alerts.rs
-msgid "For mail that arrived in every Inbox since the main window was last in front. Not Junk, and not mail that was already here. Looking at the main window clears it."
 msgstr ""
 
 #. interface
@@ -11144,6 +11144,11 @@ msgid "Notes"
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/alerts.rs
+msgid "Nothing"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/approval.rs
 msgid "Nothing came back from Microsoft's approval page: it was closed, or five minutes went by before the approval was given."
 msgstr ""
@@ -14308,7 +14313,7 @@ msgstr ""
 
 #. interface
 #: crates/ui-egui/src/lib.rs
-msgid "Say which: `newMail`, `reminders` or `taskbar` (true or false)"
+msgid "Say which: `newMail` or `reminders` (true or false), or `taskbar` (`off`, `dot` or `count`)"
 msgstr ""
 
 #. interface
@@ -15359,11 +15364,6 @@ msgstr ""
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt
 msgid "Show a notification when a calendar or task reminder falls due, even when the app is closed. Off, none is shown; the reminders themselves stay in the calendar and in Tasks."
-msgstr ""
-
-#. interface
-#: crates/ui-egui/src/alerts.rs
-msgid "Show a red dot on the taskbar icon when new mail arrives"
 msgstr ""
 
 #. interface
@@ -16538,6 +16538,11 @@ msgstr ""
 #. what a command says
 #: crates/engine/src/cmd/tasks/status.rs
 msgid "Task:"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/alerts.rs
+msgid "Taskbar icon"
 msgstr ""
 
 #. android, command label, interface, name, ribbon location
@@ -19874,11 +19879,6 @@ msgid "This sync needs about {needed}. This phone has {free} free, and MailCraft
 msgstr ""
 
 #. interface
-#: crates/ui-egui/src/alerts.rs
-msgid "This system doesn't mark the taskbar icon."
-msgstr ""
-
-#. interface
 #: crates/ui-egui/src/security.rs
 msgid "This system has no place MailCraft knows for S/MIME certificates with a private key."
 msgstr ""
@@ -20386,6 +20386,11 @@ msgstr ""
 #. android, interface, name
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailRowParts.kt crates/engine/src/session.rs crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/senders.rs
 msgid "Unread"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/alerts.rs
+msgid "Unread count"
 msgstr ""
 
 #. interface
@@ -21780,7 +21785,7 @@ msgstr ""
 
 #. interface
 #: crates/ui-egui/src/lib.rs
-msgid "`taskbar` is true or false"
+msgid "`taskbar` is `off`, `dot` or `count`"
 msgstr ""
 
 #. interface
@@ -27229,8 +27234,8 @@ msgid_plural "{n} unread"
 msgstr[0] ""
 msgstr[1] ""
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AppDrawer.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AppDrawer.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt crates/ui-egui/src/lib.rs
 msgid "{n} unread message"
 msgid_plural "{n} unread messages"
 msgstr[0] ""

@@ -78,7 +78,8 @@ fn advancing_a_mark_does_not_start_watching_a_first_download() {
     let before = mark(&s.mailbox);
     apply(&mut s, account, vec![inbox_delta(inbox, vec![message(5, "A", "Old")])]);
     let refreshed = mark(&s.mailbox);
-    let moved = advance(&before, &s.mailbox);
+    let mut moved = before.clone();
+    advance(&mut moved, &s.mailbox);
     apply(&mut s, account, vec![inbox_delta(inbox, vec![message(6, "B", "Older")])]);
     assert_eq!(new_inbox_count(&s.mailbox, &moved), 0);
     assert_eq!(new_inbox_count(&s.mailbox, &refreshed), 1);

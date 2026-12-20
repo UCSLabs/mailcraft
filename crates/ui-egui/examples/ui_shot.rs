@@ -750,6 +750,8 @@ fn main() {
     let mut services = if stood_in { stand_in(&host) } else { Services::default() };
     // The system's notifications, always (File › Options shows its switches where there are some).
     services.alert = Some(Box::new(StandInAlerts(host.clone())));
+    // What the taskbar icon shows, a choice the app offers on Windows (#1308).
+    services.shows_taskbar_count = cfg!(target_os = "windows");
     // Remove MailCraft's data (#177): offered, and removes nothing here.
     services.data_wipe = Some(Box::new(StandInWipe));
     // The owner's keys for Digital signatures (#30), none of them real.

@@ -5934,6 +5934,11 @@ msgid "Done: {n} new"
 msgstr "完成：{n} 项新增"
 
 #. interface
+#: crates/ui-egui/src/alerts.rs
+msgid "Dot for new mail"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/compose.rs
 #, fuzzy
 msgid "Double-click to download {name}"
@@ -7425,11 +7430,6 @@ msgstr "适用于需要单独用户名和密码的服务器，例如其他提供
 #, fuzzy
 msgid "For an account that signs in with Microsoft: the folders you keep under Favorites in Outlook, in the same order. They are read from the server and never changed there. Without this, the favourites you mark in MailCraft are shown."
 msgstr "对于使用 Microsoft 登录的账户：按 Outlook 中的顺序显示“收藏夹”下的文件夹。它们从服务器读取，不会更改服务器上的内容。未开启时，显示在 MailCraft 中标记的收藏夹。"
-
-#. interface
-#: crates/ui-egui/src/alerts.rs
-msgid "For mail that arrived in every Inbox since the main window was last in front. Not Junk, and not mail that was already here. Looking at the main window clears it."
-msgstr ""
 
 #. interface
 #: crates/ui-egui/src/server_sync.rs
@@ -13410,6 +13410,11 @@ msgid "Notes"
 msgstr "注释"
 
 #. interface
+#: crates/ui-egui/src/alerts.rs
+msgid "Nothing"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/approval.rs
 #, fuzzy
 msgid "Nothing came back from Microsoft's approval page: it was closed, or five minutes went by before the approval was given."
@@ -17227,7 +17232,7 @@ msgstr "请指定提醒（`event` 和 `occurrence`），或 `all`"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
-msgid "Say which: `newMail`, `reminders` or `taskbar` (true or false)"
+msgid "Say which: `newMail` or `reminders` (true or false), or `taskbar` (`off`, `dot` or `count`)"
 msgstr ""
 
 #. interface
@@ -18497,11 +18502,6 @@ msgstr "新邮件到达时显示桌面通知"
 #, fuzzy
 msgid "Show a notification when a calendar or task reminder falls due, even when the app is closed. Off, none is shown; the reminders themselves stay in the calendar and in Tasks."
 msgstr "日历或任务提醒到期时显示通知，即使应用已关闭。关闭后不显示通知；提醒仍保留在日历和任务中。"
-
-#. interface
-#: crates/ui-egui/src/alerts.rs
-msgid "Show a red dot on the taskbar icon when new mail arrives"
-msgstr ""
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -19912,6 +19912,11 @@ msgstr "任务状态报告："
 #, fuzzy
 msgid "Task:"
 msgstr "任务："
+
+#. interface
+#: crates/ui-egui/src/alerts.rs
+msgid "Taskbar icon"
+msgstr ""
 
 #. android, command label, interface, name, ribbon location
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/todo.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/calendar_view/daily_tasks.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/tasks_view.rs
@@ -23889,11 +23894,6 @@ msgid "This sync needs about {needed}. This phone has {free} free, and MailCraft
 msgstr "此次同步大约需要 {needed}。此手机有 {free} 可用空间，MailCraft 还会留出一些空间让手机正常运行。仍然同步吗？"
 
 #. interface
-#: crates/ui-egui/src/alerts.rs
-msgid "This system doesn't mark the taskbar icon."
-msgstr ""
-
-#. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "This system has no place MailCraft knows for S/MIME certificates with a private key."
@@ -24524,6 +24524,11 @@ msgstr "取消固定"
 #, fuzzy
 msgid "Unread"
 msgstr "未读"
+
+#. interface
+#: crates/ui-egui/src/alerts.rs
+msgid "Unread count"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/folder_properties.rs
@@ -26195,7 +26200,7 @@ msgstr "`notice` 为 installsItself 或 didntStart"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
-msgid "`taskbar` is true or false"
+msgid "`taskbar` is `off`, `dot` or `count`"
 msgstr ""
 
 #. interface
@@ -32531,8 +32536,8 @@ msgid "{n} unread"
 msgid_plural "{n} unread"
 msgstr[0] "{n} 封未读"
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AppDrawer.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AppDrawer.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "{n} unread message"
 msgid_plural "{n} unread messages"
