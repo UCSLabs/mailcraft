@@ -201,4 +201,14 @@ fn the_signer_is_named_as_names_are_shown() {
     // An address that shows nothing is left out, not "Ann <>".
     let hidden = Signer { name: "Ann".into(), addresses: vec!["\u{200b}".into()], ..Default::default() };
     assert_eq!(super::signature::signed_by(&hidden), "Ann");
+    assert_eq!(super::signature::signer_said(&hidden), "Ann");
+    // The bar's line says the first address that shows something.
+    let second = Signer { name: "Ann".into(), addresses: vec!["\u{200b}".into(), "ann@exa\u{200b}mple.org".into()], ..Default::default() };
+    assert_eq!(super::signature::signer_said(&second), "ann@example.org");
+    // A long address keeps its domain in both: whole in Details, its end on the bar (#2842).
+    let long = format!("{}@evil.example", "a".repeat(80));
+    let signer = Signer { name: "Ann".into(), addresses: vec![long.clone()], ..Default::default() };
+    assert_eq!(super::signature::signed_by(&signer), format!("Ann <{long}>"));
+    let said = super::signature::signer_said(&signer);
+    assert!(said.chars().count() == 60 && said.starts_with('…') && said.ends_with("aaa@evil.example"), "{said}");
 }

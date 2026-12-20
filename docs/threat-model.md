@@ -1,11 +1,13 @@
 # Threat model
 
-> **Last reviewed:** 2026-10-15 · **Last updated:** 2026-12-09 · **Change:** minor · **Target:** Microsoft Outlook (Microsoft 365)
+> **Last reviewed:** 2026-10-15 · **Last updated:** 2026-12-13 · **Change:** patch · **Target:** Microsoft Outlook (Microsoft 365)
 
 What MailCraft protects, from whom, and how, with the code that does it. Rules for working in the
 code are in [`CLAUDE.md`](../CLAUDE.md) and [`AGENTS.md`](../AGENTS.md); how to report a
 vulnerability is in [`SECURITY.md`](../SECURITY.md). A claim here that the code doesn't keep is a
-bug: report it like one.
+bug: report it like one. The minimum under all of it is the App Defense Alliance's CASA
+specification, requirement by requirement, in [`casa-requirements.md`](casa-requirements.md):
+this threat model goes further than CASA, and is never weaker.
 
 ## Assets
 
@@ -63,7 +65,7 @@ Writes any bytes into a message: crafted MIME, HTML, headers, attachments, pictu
   look the message's `@media` gives it (a narrow pane, a dark one): they read only the lines every
   look shows (the text part when no look shows the HTML), an agent is told when that left out
   words the wide pane shows (`bodyWithheld`), and what one look hides is with the hidden words
-  (`hiddenText`). A picture's alt text is read only as the pane's stand-in shows it (one rule for both: `mailcraft_html::stand_in_label`), never for a picture the pane draws or may draw. A PGP or S/MIME signature of a part beside others counts only when the pane shows what was signed, whole words at each end. Text over a picture of the message's own, whose colours the pane doesn't judge, has a thin black or white edge round each letter, so that no picture hides text the readers take in. A soft hyphen or zero-width space inside a word doesn't split it for search. Working out what a body shows costs, and a sender can make it cost much: every list a search builds (the window's, a phone's, `mail.list` and `list_messages`, the one a Delete or a Move picks the next row from, the one a question to the owner counts) reads no more HTML than a set amount (and, where there is a clock, for no longer than a set time), newest first, and says how many messages it didn't get to (`unsearched`, the window's and a phone's line, and the command line's `list`, which allows a few minutes) rather than take them for no match; a body kept on disk that it had no time to bring in counts the same; what it read is kept for the next search. Mail that came is read into the word index at once only within such an amount, the rest in the background. The snippets of one `mail.list` are read within such an amount; a row past it has none (`snippetUnread`), never its text part. The rules read the text of mail as it comes within such an amount, given again once a second however many answers come in it (its first body whatever that costs). A message whose body may not fit has all its rules wait, unrun, kept with it in the file, while the reading goes on with others; they run in order in a later second, with or without a server answer, its body brought in from disk first when it is kept there (one the owner files meanwhile is left where they put it, as for mail that waits to be fetched). A signature part with no bytes it came as kept is said to be one (to be checked again) only of a message whose words the pane shows all of: an older signed HTML message read before its bytes were kept shows no signature at all, rather than one that may not be of what it shows. A message whose HTML is kept
+  (`hiddenText`). A picture's alt text is read only as the pane's stand-in shows it (one rule for both: `mailcraft_html::stand_in_label`), never for a picture the pane draws or may draw. A PGP or S/MIME signature of a part beside others counts only when the pane shows what was signed, whole words at each end. Text over a picture of the message's own, whose colours the pane doesn't judge, has a thin black or white edge round each letter, so that no picture hides text the readers take in. A soft hyphen or zero-width space inside a word doesn't split it for search. Working out what a body shows costs, and a sender can make it cost much: every list a search builds (the window's, a phone's, `mail.list` and `list_messages`, the one a Delete or a Move picks the next row from, the one a question to the owner counts) reads no more HTML than a set amount (and, where there is a clock, for no longer than a set time), newest first, and says how many messages it didn't get to (`unsearched`, the window's and a phone's line, and the command line's `list`, which allows a few minutes) rather than take them for no match; a body kept on disk that it had no time to bring in counts the same; what it read is kept for the next search. Mail that came is read into the word index at once only within such an amount, the rest in the background. The snippets of one `mail.list` are read within such an amount; a row past it has none (`snippetUnread`), never its text part. The rules read the text of mail as it comes within such an amount, given again once a second however many answers come in it (its first body whatever that costs, and the next second counted from when the turn that read it ended, so a body that costs more than a second still leaves the window a second free before the next). A message whose body may not fit has all its rules wait, unrun, kept with it in the file, while the reading goes on with others; they run in order in a later second, with or without a server answer, its body brought in from disk first when it is kept there (one the owner files meanwhile is left where they put it, as for mail that waits to be fetched). A signature part with no bytes it came as kept is said to be one (to be checked again) only of a message whose words the pane shows all of: an older signed HTML message read before its bytes were kept shows no signature at all, rather than one that may not be of what it shows. A message whose HTML is kept
   on disk is read from there first (a row, `snippet`, a to-do made from it, a search that has the
   time), or reads as nothing (a rule) or as not searched (a search without the time), never as its
   text part. Phones decide by
@@ -268,7 +270,11 @@ Writes any bytes into a message: crafted MIME, HTML, headers, attachments, pictu
   and Greek capitals and mathematical letters too), without the punctuation round them. A name
   or a link's text with more characters that aren't shown than are, or longer than 65,536
   characters, is a warning by itself (padded to slip past what reads it); names and domains
-  shown in the banner lose their direction marks. The rules are
+  shown in the banner lose their direction marks. The banner cuts a name, or a link's own text,
+  at 60 characters, keeping its start; the address a message came from, a domain, the place a
+  link goes and a signer's address are shown whole, since their end is what says whose they
+  are, and past 254 characters only their start is cut; the signature bar's one line keeps a
+  signer's address to 60 characters by cutting its start (#2842). The rules are
   `crates/model/src/sender_warnings.rs`; the known correspondents are gathered in
   `crates/engine/src/sender_warnings.rs`. What they rely on: the server's verdict (a server that
   writes none, or a message from a file, gives no failed check: MailCraft does no DNS, DKIM or SPF
@@ -343,8 +349,9 @@ Writes any bytes into a message: crafted MIME, HTML, headers, attachments, pictu
   backslash, a control character, no `//`, a space or `%` in the host) is no link. The opener is
   a program given that one string as its argument, never a shell (`rundll32.exe url.dll,
   FileProtocolHandler` on Windows, `open` on macOS, `$BROWSER` and the desktops' openers
-  elsewhere); `mailto:` and `tel:` are written without spaces or quotes first. There is no UTS
-  \#46 mapping: a name is shown and launched as written, lower-cased.
+  elsewhere, `$BROWSER` for web pages only); `mailto:` and `tel:` are written without spaces or
+  quotes first. There is no UTS \#46 mapping: a name is shown and launched as written,
+  lower-cased.
 - **Parsers never crash.** No `unwrap`, `expect`, `panic!` or `unsafe` in production code
   (`unsafe_code = "forbid"` in the workspace `Cargo.toml`, the clippy denials at every crate root);
   every format and protocol crate (`mime`, `html`, `ical`, `vcard`, `proto`, `net`, `model`,
@@ -361,7 +368,20 @@ Writes any bytes into a message: crafted MIME, HTML, headers, attachments, pictu
   an address taken off the list isn't sent. A reply's From is picked from the original's To, Cc,
   `X-Original-To` and `Delivered-To`, but only among the owner's own addresses: what a sender
   writes there can't make the owner's mail claim to be from an address the owner didn't list.
-  An agent changes the list only on the owner's yes (class accounts), shown every address.
+  An agent changes the list only on the owner's yes (class accounts), shown every address and
+  its kind.
+- **Whose a sender address is (#1313).** Each sender address is an alias (another address of the
+  owner's own mailbox) or a send-as address (a distribution list, a group, another person's
+  mailbox), as the owner names it; older lists read as aliases, and a kind a file names that
+  this version doesn't know reads as send-as. Only an alias counts as the owner's own
+  (`Account::own_addresses`: left out of Reply All and a reply's Reply-To, its mail answered to
+  its recipients, offered last in search suggestions); a send-as address is only offered in
+  From, since colleagues and spoofers send mail from it too, and mail sent to it is answered
+  from the account's own address. The owner's own copy of mail sent as one (in that account's
+  Sent Items or Outbox) is still the owner's for a reply and Resend. A wrong "send-as" costs the
+  owner a Reply All that keeps that address; a wrong "alias" would treat others' mail as the
+  owner's own. `a_send_as_address_is_never_the_owners_own_and_an_alias_is`
+  (`crates/engine/src/cmd/senders_tests.rs`) asks every reader.
 
 ### A malicious picture host
 
@@ -893,6 +913,7 @@ settings files (`crates/engine/src/store.rs`); commands from the control channel
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-13 | patch | #1524: a malicious picture host: pictures asked of the account's own server, and what stops them |
 | 2026-12-09 | minor | #2606: release signing: no tag starts a build; a release run is started by hand on `main` by someone on the allow-list, every signing job runs the same gate and waits for a required reviewer of the `release` environment (the boundary, enforced by GitHub), which accepts `main` only; only an admin publishes, immutable releases; the draft has no tag and the run's artifacts are kept a day at most |
 | 2026-11-23 | patch | What an agent, search, the word index, rules, a message list, a to-do and a meeting made from a message read is the text the reading pane shows in every look its `@media` gives it, one decision for all (phones too), never a text part beside HTML that the pane doesn't show; a body kept on disk is read first or reads as nothing; `cargo xtask text-part` lists the code that reads a text part as it is; a picture's alt text is read only as its stand-in shows it; a PGP or S/MIME signature of a part beside others counts only when the pane shows what was signed; text over a message's own picture is edged so that the picture can't hide it; a soft hyphen or zero-width space doesn't split a word for search; every list a search builds (phones, agents, the command line, the row after a Delete too) reads a bounded amount of HTML, newest first, keeps what it read for the next one and counts what it didn't get to, bodies on disk included; the snippets of `mail.list` are read within a bounded amount; the rules read arriving mail within a bounded amount each second, and a message that may not fit has all its rules wait, unrun, in the file, to run in order in a later second, with or without a server answer; a signature part without its message's bytes is said to be one only when the pane shows all of the message's words |
 | 2026-11-22 | patch | The quote of a reply or forward follows the reading pane's own reading of where hidden content starts and ends, whatever it is nested in, at the width and in the theme of the pane or window it was read in, as the other places that read it for one not read there, else only what every look shows |

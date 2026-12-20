@@ -1,6 +1,6 @@
 # Gmail and Google Workspace on the desktop
 
-> **Status:** desktop implementation; official MailCraft registration and public Google verification remain release requirements · **Written:** 2026-11-03 · **Last updated:** 2026-12-10 · **Change:** patch
+> **Status:** desktop implementation; MailCraft's registration verified by Google (restricted scope, after a CASA assessment at AL1), December 2026 · **Written:** 2026-11-03 · **Last updated:** 2026-12-10 · **Change:** patch
 
 MailCraft offers **Sign in with Google** first for new Google accounts when its Desktop OAuth
 registration is configured. **Use an app password instead** is a separate alternative. An
@@ -13,10 +13,11 @@ SMTP. It does not add Google Calendar or Contacts, nor Gmail access in the brows
 
 ## Add a Google account
 
-> **For now, testers only.** While Google reviews MailCraft, Google sign-in works only for the
-> addresses added to the project's test users; anyone else gets Google's "Access blocked" page.
-> Until then a new Gmail account starts on an [app password](#app-password-alternative), with
-> **Use Google sign-in instead** as the second choice.
+> **Verified by Google.** In December 2026 Google verified MailCraft's access to Gmail (the
+> restricted `https://mail.google.com/` scope), after MailCraft passed a CASA security assessment
+> at assurance level 1 (AL1). Any Gmail or Google Workspace address can sign in with Google,
+> unless a Workspace administrator blocks the app. An [app password](#app-password-alternative)
+> stays available as the alternative.
 
 1. Open **Send / Receive → Add Account**, enter your email address and continue. For a custom
    Workspace domain that is not recognised, select **Google — Gmail and Google Workspace** as
@@ -249,7 +250,7 @@ only after the relevant restriction is addressed.
 
 | What Google or MailCraft says | What to check |
 |---|---|
-| The app is in testing; your account is not an approved test user | Ask the registration owner to add the exact address to the project's Test users list. |
+| The app is in testing; your account is not an approved test user | Only in a build with a development registration: ask that registration's owner to add the exact address to its Test users list. MailCraft's own registration is verified and has no test-user list. |
 | Your organisation blocks this app, or `admin_policy_enforced` | Ask your Google Workspace administrator to review the client and requested data access. Microsoft's administrator-consent page is not applicable. |
 | `org_internal` | The registration is restricted to its own organisation; an external account is outside that audience. |
 | `invalid_client` or `redirect_uri_mismatch` | The developer should check the matching Desktop client ID/secret and client type, not your mail-account password. |
@@ -372,10 +373,11 @@ coverage; this does not imply that every negative policy was forced on a real us
 The desktop flow and its documentation do not implement browser Gmail, Google Calendar or
 Google Contacts.
 
-Code review can proceed with a development registration. Public rollout still needs the
-maintainer-owned registration and the applicable [Google restricted-scope verification][verification]
-work. Development/testing has different verification requirements; a successful test-user
-sign-in is not public-app approval. See [release readiness](releasing.md#google-desktop-oauth-release-readiness).
+Code review can proceed with a development registration. MailCraft's own registration passed
+[Google's restricted-scope verification][verification] in December 2026, with a CASA assessment
+at AL1; the App Defense Alliance asks for revalidation every year. A development registration is
+still limited to its test users, and a successful test-user sign-in there is not public-app
+approval. See [release readiness](releasing.md#google-desktop-oauth-release-readiness).
 
 ## Revision history
 

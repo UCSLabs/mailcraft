@@ -368,7 +368,7 @@ pub fn read_regular_file(path: &std::path::Path) -> Result<Vec<u8>, ReadError> {
 pub const OPENED_FROM: &str = mailcraft_mime::OPENED_FILE_HEADER;
 
 /// The SHA-256 of a file, in hex (none in the browser, which opens no files from the system).
-fn file_sha256(bytes: &[u8]) -> Option<String> {
+pub(crate) fn file_sha256(bytes: &[u8]) -> Option<String> {
     #[cfg(not(target_arch = "wasm32"))]
     {
         let digest = ring::digest::digest(&ring::digest::SHA256, bytes);
@@ -640,7 +640,9 @@ pub fn import(s: &mut Session, name: &str, bytes: &[u8], folder: Option<Id>) -> 
             }))
         }
         Format::Ics => {
-            let text = String::from_utf8_lossy(bytes);
+            // (A character a fold cut in two is put back together first: RFC 5545 §3.1.)
+            let whole = mailcraft_charset::fold::mended(bytes);
+            let text = String::from_utf8_lossy(&whole);
             // (Times in a zone become the times of the zone the calendar is shown in.)
             let file = mailcraft_ical::parse(&text, &crate::cmd::remote::offset_of(s));
             if file.events.is_empty() && file.tasks.is_empty() {

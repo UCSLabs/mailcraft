@@ -21,19 +21,45 @@ use super::remote::notice;
 use crate::theme::{Tokens, regular, semibold};
 use crate::{MailApp, icons};
 
-/// The most characters of a name, an address or a host a line of the banner shows.
+/// The most characters of a name (or of what a link's text reads) a line of the banner shows.
 const SHOWN: usize = 60;
 
+/// The most characters of an address, a domain or a host a line shows: as long as an address
+/// can be (RFC 5321), so a real one is never cut.
+const SHOWN_WHOLE: usize = mailcraft_model::MAX_ADDRESS;
+
 /// `text` as names are shown (#454): one line, without what shows nothing (a mark that turns the
-/// direction of text round would let a name or a domain show its letters in another order than
-/// they are written in, `moc.example`), cut to [`SHOWN`] characters with an ellipsis.
+/// direction of text round would let a name show its letters in another order than they are
+/// written in, `moc.example`), cut to [`SHOWN`] characters with an ellipsis.
 pub(super) fn short(text: &str) -> String {
     crate::forms::kit::shown(text, SHOWN)
 }
 
+/// An address, a domain or a host, whole: its end is what says whose it is, so the line wraps
+/// rather than cut it (#2842). Past [`SHOWN_WHOLE`] characters, which no real address reaches,
+/// the start goes, after an ellipsis, and the end stays.
+pub(super) fn whole(text: &str) -> String {
+    ending(text, SHOWN_WHOLE)
+}
+
+/// An address cut to [`SHOWN`] characters for a line that shares its row with buttons, keeping
+/// its end, the domain, after an ellipsis (#2842).
+pub(super) fn short_address(text: &str) -> String {
+    ending(text, SHOWN)
+}
+
+/// `text` without what shows nothing, direction marks with it
+/// ([`mailcraft_model::shown_whole_address`]), and past `most` characters its end only, after an
+/// ellipsis.
+fn ending(text: &str, most: usize) -> String {
+    let text = mailcraft_model::shown_whole_address(text);
+    let count = text.chars().count();
+    if count > most { ['…'].into_iter().chain(text.chars().skip(count.saturating_sub(most.saturating_sub(1)))).collect() } else { text }
+}
+
 /// What a reason is called, and what it means for this message.
 fn said(w: &Warning, m: &Message, links: usize) -> (String, String) {
-    let real = short(m.from.email.trim());
+    let real = whole(m.from.email.trim());
     let fill = |template: &str, pairs: &[(&str, &str)]| crate::i18n::fmt(template, pairs);
     match w {
         Warning::FailedCheck(Failed::DmarcPolicyNone) => (
@@ -67,14 +93,14 @@ fn said(w: &Warning, m: &Message, links: usize) -> (String, String) {
             tl!("Lookalike address.").to_string(),
             fill(
                 tl!("The sender's domain, {domain}, looks like {like}, which you correspond with, but it isn't the same."),
-                &[("domain", &short(domain)), ("like", &short(like))],
+                &[("domain", &whole(domain)), ("like", &whole(like))],
             ),
         ),
         Warning::LinkMismatch { text_host, host, .. } => {
             let first = if text_host.is_empty() {
-                fill(tl!("A link whose text is mostly characters that aren't shown goes to {host}."), &[("host", &short(host))])
+                fill(tl!("A link whose text is mostly characters that aren't shown goes to {host}."), &[("host", &whole(host))])
             } else {
-                fill(tl!("A link that reads {named} goes to {host}."), &[("named", &short(text_host)), ("host", &short(host))])
+                fill(tl!("A link that reads {named} goes to {host}."), &[("named", &short(text_host)), ("host", &whole(host))])
             };
             let more = links.saturating_sub(1);
             let rest = if more > 0 { format!(" {}", tln!(more, "And {n} more link like it.", "And {n} more links like it.")) } else { String::new() };
@@ -92,14 +118,14 @@ fn said(w: &Warning, m: &Message, links: usize) -> (String, String) {
             tl!("A brand's name on another address.").to_string(),
             fill(
                 tl!("The sender's name says {brand}, but this message came from {real}, and {domain} isn't one of {brand}'s domains."),
-                &[("brand", &short(brand)), ("real", &real), ("domain", &short(domain))],
+                &[("brand", &short(brand)), ("real", &real), ("domain", &whole(domain))],
             ),
         ),
         Warning::BrandLookalike { domain, brand } => (
             tl!("Looks like a brand.").to_string(),
             fill(
                 tl!("The sender's domain, {domain}, looks like {brand}'s, but it isn't one of {brand}'s domains."),
-                &[("domain", &short(domain)), ("brand", &short(brand))],
+                &[("domain", &whole(domain)), ("brand", &short(brand))],
             ),
         ),
         Warning::DomainInName { shown, .. } => (
@@ -111,18 +137,18 @@ fn said(w: &Warning, m: &Message, links: usize) -> (String, String) {
             tl!("An address with no domain.").to_string(),
             fill(
                 tl!("The sender's address is at {domain}, an internet address with no domain name: real organisations rarely send from one."),
-                &[("domain", &short(domain))],
+                &[("domain", &whole(domain))],
             ),
         ),
         Warning::MadeUpDomain { domain } => (
             tl!("A made-up domain.").to_string(),
             fill(
                 tl!("The sender's domain, {domain}, looks made by a machine or can't exist: real organisations rarely send from one."),
-                &[("domain", &short(domain))],
+                &[("domain", &whole(domain))],
             ),
         ),
         Warning::External { domain } => {
-            (tl!("From outside your organisation.").to_string(), fill(tl!("The sender's address is at {domain}."), &[("domain", &short(domain))]))
+            (tl!("From outside your organisation.").to_string(), fill(tl!("The sender's address is at {domain}."), &[("domain", &whole(domain))]))
         }
     }
 }

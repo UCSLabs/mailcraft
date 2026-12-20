@@ -2727,13 +2727,34 @@ pub struct StandIn {
 
 impl Drop for StandIn {
     /// Let go of the port: say stop, wake the thread blocked in `accept` with a connection of
-    /// our own, and wait for it, so that the port is free again when this returns.
+    /// our own, and wait for it, so that the port is free again when this returns. A thread that
+    /// couldn't be woken is left, never waited on: it ends at the next connection it takes.
     fn drop(&mut self) {
         self.stop.store(true, std::sync::atomic::Ordering::SeqCst);
-        let _ = TcpStream::connect_timeout(&std::net::SocketAddr::from(([127, 0, 0, 1], self.port)), std::time::Duration::from_secs(2));
-        if let Some(thread) = self.thread.take() {
+        if wake(self.port)
+            && let Some(thread) = self.thread.take()
+        {
             let _ = thread.join();
         }
+    }
+}
+
+/// Connect to `port` of 127.0.0.1, to wake a thread blocked in `accept` there. When every local
+/// port is taken (many test runs at once leave thousands closing), the connection can't be made
+/// at first: try again as ports come free, for two seconds at most.
+fn wake(port: u16) -> bool {
+    let to = std::net::SocketAddr::from(([127, 0, 0, 1], port));
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(2);
+    let mut pause = std::time::Duration::from_millis(10);
+    loop {
+        if TcpStream::connect_timeout(&to, std::time::Duration::from_secs(2)).is_ok() {
+            return true;
+        }
+        if std::time::Instant::now() + pause > until {
+            return false;
+        }
+        std::thread::sleep(pause);
+        pause = (pause * 2).min(std::time::Duration::from_millis(500));
     }
 }
 

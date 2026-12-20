@@ -57,6 +57,22 @@ fn indent_of(p: &Paragraph) -> f32 {
     INDENT * (f32::from(p.level) + marker)
 }
 
+/// How large the text of `which` is drawn, as a factor: the message being written follows the
+/// owner's zoom (`view.zoom`, #2484), as the message being read does; a signature in File ›
+/// Signatures is drawn as it comes. The zoom is the screen's alone: what is sent keeps its sizes.
+fn zoom_of(app: &MailApp, which: Which) -> f32 {
+    match which {
+        Which::Message => f32::from(app.session.prefs.zoom_percent()) / 100.0,
+        Which::Signature => 1.0,
+    }
+}
+
+/// `format` drawn `zoom` times as large.
+fn zoomed(mut format: TextFormat, zoom: f32) -> TextFormat {
+    format.font_id.size *= zoom;
+    format
+}
+
 /// Longest text an input method is shown composing.
 const MAX_PREEDIT: usize = 256;
 
@@ -214,6 +230,8 @@ pub(super) fn text_format(style: &Style, plain: bool, t: &Tokens, fonts: &mut Ch
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct LayoutKey {
     width: u32,
+    /// The zoom the text is drawn at ([`zoom_of`]), as the bits of its factor.
+    zoom: u32,
     dark: bool,
     scale: u32,
     plain: bool,
@@ -224,6 +242,17 @@ struct LayoutKey {
     /// Which message and document fonts egui has: a family read for a font arrives a frame after
     /// it was asked for, and what is drawn in it is laid out again ([`crate::fonts::generation`]).
     fonts: u64,
+    /// The palette's colours the text and pasted tables are laid out in ([`ink_key`]): turning High
+    /// Contrast on or off, or another accent, lays every paragraph out again in the new ones (#2172).
+    ink: u64,
+}
+
+#[cfg(test)]
+impl LayoutKey {
+    /// A key for laying out one paragraph `plain` or not, with the marks shown or not, unzoomed.
+    pub(super) fn at(plain: bool, marks: bool) -> Self {
+        Self { width: 0, zoom: 1f32.to_bits(), dark: false, scale: 1f32.to_bits(), plain, pictures: 0, marks, fonts: 0, ink: 0 }
+    }
 }
 
 /// A picture in a paragraph, laid out: where it stands in the paragraph's text and where it is
@@ -248,6 +277,8 @@ struct Para {
     /// Its number in a numbered list (0 otherwise).
     number: u32,
     galley: Arc<Galley>,
+    /// How far its text stands in, at the zoom it was laid out at.
+    indent: f32,
     /// How wide the room its rows stand in is (epaint wraps them at that width rounded to a whole
     /// point, `galley.job.wrap.max_width`).
     room: f32,
@@ -280,7 +311,7 @@ impl Para {
     }
 
     fn indent(&self) -> f32 {
-        indent_of(&self.source)
+        self.indent
     }
 
     fn height(&self) -> f32 {
@@ -360,9 +391,7 @@ impl Layout {
         // what isn't there yet is asked for once, at the end.
         let mut fonts = Chooser::new(ctx);
         let fresh: Vec<Para> = (prefix..n_new - suffix)
-            .filter_map(|i| {
-                Some(self.lay(ctx, paragraphs.get(i)?, numbers.get(i).copied().unwrap_or(0), key.plain, key.marks, pictures, t, width, &mut fonts))
-            })
+            .filter_map(|i| Some(self.lay(ctx, paragraphs.get(i)?, numbers.get(i).copied().unwrap_or(0), key, pictures, t, width, &mut fonts)))
             .collect();
         fonts.finish(ctx);
         self.paras.splice(prefix..n_old - suffix, fresh);
@@ -382,14 +411,16 @@ impl Layout {
         ctx: &egui::Context,
         p: &Paragraph,
         number: u32,
-        plain: bool,
-        marks: bool,
+        key: LayoutKey,
         pictures: &[Picture],
         t: &Tokens,
         width: f32,
         fonts: &mut Chooser,
     ) -> Para {
-        let indent = indent_of(p);
+        let LayoutKey { plain, marks, .. } = key;
+        // The text is zoomed, and the indents with it; pictures and tables keep their own sizes.
+        let zoom = f32::from_bits(key.zoom);
+        let indent = indent_of(p) * zoom;
         let room = (width - indent).max(24.0);
         // A picture is a gap in the line as wide as the picture before an unseen character, in a
         // line as tall as the picture; it is painted into the gap.
@@ -451,13 +482,13 @@ impl Layout {
                         // A manual line break is one character, laid out as a line break, so the
                         // caret's positions stay the text's.
                         let laid = layout_text(&run.text);
-                        job.append(&laid, carry, text_format(&run.style, plain, t, fonts));
+                        job.append(&laid, carry, zoomed(text_format(&run.style, plain, t, fonts), zoom));
                         carry = 0.0;
                     }
                 }
             }
             if job.sections.is_empty() {
-                job.append("", 0.0, text_format(&Style::default(), plain, t, fonts));
+                job.append("", 0.0, zoomed(text_format(&Style::default(), plain, t, fonts), zoom));
             }
             galley = ctx.fonts_mut(|f| f.layout_job(job));
             passes += 1;
@@ -516,6 +547,7 @@ impl Layout {
             source: p.clone(),
             number,
             galley,
+            indent,
             room,
             start: 0,
             top: 0.0,
@@ -831,6 +863,15 @@ fn pictures_key(pictures: &[Picture]) -> u64 {
     h.finish()
 }
 
+/// A key for the colours of `t` that a paragraph's laid-out text keeps ([`text_format`] and the
+/// pasted tables'), so a layout made in other colours isn't drawn on.
+fn ink_key(t: &Tokens) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    (t.dark, t.high_contrast, t.text, t.accent_text, t.surface, t.border).hash(&mut h);
+    h.finish()
+}
+
 /// The layout of the body, kept from frame to frame.
 fn store(ctx: &egui::Context, id: egui::Id) -> Arc<Mutex<Layout>> {
     ctx.data_mut(|d| d.get_temp_mut_or_default::<Arc<Mutex<Layout>>>(id.with("layout")).clone())
@@ -969,6 +1010,9 @@ struct State {
     spelling_typed_until: f64,
     /// Where the caret goes up and down from (the column it was in before it went up or down).
     column: Option<f32>,
+    /// The zoom [`State::column`] was measured at: a new zoom lays the lines out anew, and the
+    /// column is measured again from where the caret is then.
+    column_zoom: u32,
     /// What the pointer took where it went down, for dragging a selection from there.
     anchor: Option<Anchor<usize>>,
     /// What an input method is composing, not yet typed.
@@ -1025,10 +1069,16 @@ pub(crate) fn html_signature(app: &MailApp) -> Option<&str> {
     app.session.compose.as_ref()?.signature_html_shown()
 }
 
+/// Whether the signature is drawn under the text as its HTML, not laid out in the text: the one
+/// test for it, so that the room kept under the text and the signature drawn there agree.
+pub(crate) fn signature_below_text(app: &MailApp) -> bool {
+    html_signature(app).is_some()
+}
+
 /// Whether the message being written has a signature laid out in its text (not one drawn under it
 /// as its HTML).
 pub(crate) fn signature_in_text(app: &MailApp) -> bool {
-    app.session.compose.as_ref().is_some_and(|c| c.body.text().paragraphs().iter().any(|p| p.signature)) && html_signature(app).is_none()
+    app.session.compose.as_ref().is_some_and(|c| c.body.text().paragraphs().iter().any(|p| p.signature)) && !signature_below_text(app)
 }
 
 /// The signature's own HTML while it is still unedited: an HTML signature that ends an HTML
@@ -1059,21 +1109,25 @@ pub(crate) fn show_doc(app: &mut MailApp, ui: &mut Ui, which: Which, min_height:
     // Once a frame, as the reading pane does: what the threads brought in is taken in and given
     // to egui, so a font chosen here is drawn in a frame or two.
     crate::fonts::tick(&ctx);
-    let t = Tokens::get(&ctx);
+    // On a light page, in the light theme's colours, when the owner asked for one (#2172).
+    let t = if crate::reading::on_light_page(app, crate::reading::Place::Quote) { Tokens::light_of(&ctx) } else { Tokens::get(&ctx) };
     let id = which.id(app);
     ctx.data_mut(|d| d.insert_temp(id.with(BODY), true));
     let width = ui.available_width().max(40.0);
     let Some((_, plain)) = now(app, which) else { return };
     let editable = which == Which::Signature || app.session.signature_edit.is_none();
     let shown = pictures(app, which);
+    let zoom = zoom_of(app, which);
     let key = LayoutKey {
         width: width as u32,
+        zoom: zoom.to_bits(),
         dark: t.dark,
         scale: ctx.pixels_per_point().to_bits(),
         plain,
         pictures: pictures_key(&shown),
         marks: app.ui.show_formatting_marks,
         fonts: crate::fonts::generation(&ctx),
+        ink: ink_key(&t),
     };
     let store = store(&ctx, id);
     let mut layout = store.lock().unwrap_or_else(|e| e.into_inner());
@@ -1081,7 +1135,7 @@ pub(crate) fn show_doc(app: &mut MailApp, ui: &mut Ui, which: Which, min_height:
         if let Some((b, _)) = body(app, which) {
             let all = b.text().paragraphs();
             // An HTML signature drawn as it goes out is not in the text laid out here.
-            let html = which == Which::Message && html_signature(app).is_some();
+            let html = which == Which::Message && signature_below_text(app);
             let end = if html { all.iter().position(|p| p.signature).unwrap_or(all.len()) } else { all.len() };
             layout.sync(&ctx, all.get(..end).unwrap_or(all), &shown, key, &t, width);
         }
@@ -1089,11 +1143,19 @@ pub(crate) fn show_doc(app: &mut MailApp, ui: &mut Ui, which: Which, min_height:
     resync(&mut layout, app);
 
     let (rect, _) = ui.allocate_exact_size(vec2(width, layout.height.max(min_height)), Sense::hover());
+    // Ctrl with the wheel over the message being written zooms it, as over one being read (#2484):
+    // the next frame lays it out at the new size.
+    if which == Which::Message && ui.rect_contains_pointer(rect) {
+        crate::reading::wheel_zoom(app, ui);
+    }
     let resp = ui.interact(rect, id, if editable { Sense::click_and_drag() } else { Sense::hover() });
     app.hit.add(if which == Which::Message { "composeBody" } else { "signatureBody" }, 0, rect);
     let origin = rect.min;
     let state_id = id.with("state");
     let mut st: State = ctx.data(|d| d.get_temp(state_id)).unwrap_or_default();
+    if st.column_zoom != key.zoom {
+        (st.column, st.column_zoom) = (None, key.zoom);
+    }
     // Changed since the last frame, by a command from elsewhere (an agent's or a script's
     // `compose.select`, the ribbon's): not selected by the owner here.
     own(app, which, &mut st, None);
@@ -1261,7 +1323,18 @@ pub(crate) fn show_doc(app: &mut MailApp, ui: &mut Ui, which: Which, min_height:
     if resp.hovered() && editable {
         ctx.set_cursor_icon(egui::CursorIcon::Text);
         if let Some(url) = ui.input(|i| i.pointer.hover_pos()).and_then(|p| layout.link_at(p - origin)) {
-            resp.clone().on_hover_text(url);
+            // A plain click edits the link's text, so the link is followed with the command key
+            // held, as in Outlook and Word; the tip says so under the address.
+            let (held, shift) = ui.input(|i| (i.modifiers.command, i.modifiers.shift));
+            if held {
+                ctx.set_cursor_icon(egui::CursorIcon::PointingHand);
+            }
+            if held && !shift && resp.clicked() {
+                ctx.open_url(egui::OpenUrl::new_tab(url.clone()));
+            }
+            let key = if ctx.os() == egui::os::OperatingSystem::Mac { "\u{2318}" } else { "Ctrl" };
+            let how = crate::i18n::fmt(tl!("{key}+click to open the link"), &[("key", key)]);
+            resp.clone().on_hover_text(format!("{url}\n{how}"));
         }
     }
     // A right click: the caret goes where it is, unless that is on the selection; then the text's
@@ -1347,7 +1420,9 @@ pub(crate) fn show_doc(app: &mut MailApp, ui: &mut Ui, which: Which, min_height:
             let mut gif_html: Option<String> = None;
             let asked = match event {
                 // (A space may start a list, #973: the engine looks at the paragraph.)
-                Event::Text(text) if text == " " => ask("compose.type", json!({"text": text, "autoList": true, "autoCapitalize": true})),
+                Event::Text(text) if text == " " => {
+                    ask("compose.type", json!({"text": text, "autoList": true, "autoLink": true, "autoCapitalize": true}))
+                }
                 Event::Text(text) if !text.is_empty() => ask("compose.type", json!({"text": text})),
                 Event::Ime(egui::ImeEvent::Commit(text)) => {
                     st.preedit.clear();
@@ -1561,15 +1636,16 @@ pub(crate) fn show_doc(app: &mut MailApp, ui: &mut Ui, which: Which, min_height:
         }
         let row = p.galley.rows.first().map_or(Rect::from_min_size(at, vec2(0.0, p.height())), |r| r.rect().translate(at.to_vec2()));
         let ink = if plain { t.text } else { p.source.runs.first().map_or(t.text, |r| if r.style.link.is_some() { t.accent_text } else { t.text }) };
-        let size = if plain { BASE_SIZE } else { on_screen(p.source.runs.first().and_then(|r| r.style.size)) };
+        let size = zoom * if plain { BASE_SIZE } else { on_screen(p.source.runs.first().and_then(|r| r.style.size)) };
         // The marker stands in the last step of the indent: a bullet of the level's kind (filled
         // circle, open circle, square, and round again), or the item's number.
-        let step = origin.x + p.indent() - INDENT;
+        let last_step = INDENT * zoom;
+        let step = origin.x + p.indent() - last_step;
         match p.source.list {
             ListKind::None => {}
             ListKind::Bullet => {
-                let c = pos2(step + INDENT * 0.45, row.center().y);
-                let r = (size * 0.19).clamp(2.0, 5.0);
+                let c = pos2(step + last_step * 0.45, row.center().y);
+                let r = (size * 0.19).clamp(2.0, 5.0 * zoom.max(1.0));
                 match p.source.level % 3 {
                     0 => {
                         painter.circle_filled(c, r, ink);
@@ -1583,7 +1659,7 @@ pub(crate) fn show_doc(app: &mut MailApp, ui: &mut Ui, which: Which, min_height:
                 }
             }
             ListKind::Numbered => {
-                painter.text(pos2(step + INDENT - 7.0, row.center().y), Align2::RIGHT_CENTER, format!("{}.", p.number), regular(size), ink);
+                painter.text(pos2(step + last_step - 7.0 * zoom, row.center().y), Align2::RIGHT_CENTER, format!("{}.", p.number), regular(size), ink);
             }
         }
     }
@@ -1591,7 +1667,7 @@ pub(crate) fn show_doc(app: &mut MailApp, ui: &mut Ui, which: Which, min_height:
     layout.spelling_marks = marks;
     if layout.len() == 0 && !focused {
         let hint = if which == Which::Message { tl!("Write your message") } else { tl!("Write your signature") };
-        painter.text(origin, Align2::LEFT_TOP, hint, regular(BASE_SIZE), t.text_disabled);
+        painter.text(origin, Align2::LEFT_TOP, hint, regular(BASE_SIZE * zoom), t.text_disabled);
     }
     // The selected picture: a frame, and the corners that size it.
     if let Some((pid, r)) = layout.selected_picture(sel) {
@@ -1613,7 +1689,7 @@ pub(crate) fn show_doc(app: &mut MailApp, ui: &mut Ui, which: Which, min_height:
             painter.line_segment([caret.center_top(), caret.center_bottom()], Stroke::new(1.5, t.text));
         } else {
             // What the input method is composing, over the text at the caret until it is typed.
-            let galley = ctx.fonts_mut(|f| f.layout_no_wrap(st.preedit.clone(), regular(BASE_SIZE), t.text));
+            let galley = ctx.fonts_mut(|f| f.layout_no_wrap(st.preedit.clone(), regular(BASE_SIZE * zoom), t.text));
             let r = Rect::from_min_size(caret.left_top(), galley.size());
             painter.rect_filled(r.expand(1.0), 2.0, t.input);
             painter.galley(r.min, galley, t.text);
@@ -1926,8 +2002,10 @@ fn key_press(layout: &Layout, st: &mut State, sel: Selection, plain: bool, key: 
         Key::Home => to(if m.ctrl || m.command { 0 } else { layout.line_ends(head).0 }),
         Key::End => to(if m.ctrl || m.command { len } else { layout.line_ends(head).1 }),
         // Shift+Enter is a line break inside the paragraph; Enter starts another paragraph.
-        Key::Enter if m.shift && !m.command && !m.alt => ask("compose.type", json!({"text": LINE_BREAK.to_string(), "autoCapitalize": true})),
-        Key::Enter if !m.command && !m.alt => ask("compose.type", json!({"text": "\n", "autoCapitalize": true})),
+        Key::Enter if m.shift && !m.command && !m.alt => {
+            ask("compose.type", json!({"text": LINE_BREAK.to_string(), "autoLink": true, "autoCapitalize": true}))
+        }
+        Key::Enter if !m.command && !m.alt => ask("compose.type", json!({"text": "\n", "autoLink": true, "autoCapitalize": true})),
         Key::Backspace if sel.is_empty() && word && head > 0 => ask("compose.delete", json!({"from": layout.word_left(head), "to": head})),
         Key::Backspace => ask("compose.delete", json!({})),
         // (At the end, nothing: not the paragraph break before a signature that isn't shown.)
@@ -1972,6 +2050,14 @@ mod spreadsheet_tests;
 #[cfg(test)]
 #[path = "formatting_marks_tests.rs"]
 mod formatting_marks_tests;
+
+#[cfg(test)]
+#[path = "light_page_tests.rs"]
+mod light_page_tests;
+
+#[cfg(test)]
+#[path = "zoom_tests.rs"]
+mod zoom_tests;
 
 /// The HTML is one picture and nothing else that reads (a browser's Copy Image, #1217). A table
 /// or a rule (whose words `Block::text` doesn't hold) or a second picture is more than the one

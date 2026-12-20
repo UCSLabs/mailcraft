@@ -27,26 +27,31 @@ pub struct Address {
 /// ([`mailcraft_names::shown`]): a message may hold an address of any length.
 const ADDRESS_READ: usize = 65_536;
 
-/// An address in a name's place (#454): one line, without control characters or the characters
-/// Unicode marks as showing nothing, trimmed, and at most `max` characters, the last of them an
-/// ellipsis when it was longer, cut where a letter ends as a name is (a letter goes with its
-/// accents). Its spaces stay as they are, unlike a name's: inside quotes they are part of the
-/// address (`"a  b"@example.org` is another mailbox than `"a b"@example.org`).
-fn shown_address(email: &str, max: usize) -> String {
+/// An address as it is shown, whole (#454): one line, without control characters or the
+/// characters Unicode marks as showing nothing, trimmed. Its spaces stay as they are, unlike a
+/// name's: inside quotes they are part of the address (`"a  b"@example.org` is another mailbox
+/// than `"a b"@example.org`). Empty when nothing of it shows. Only for showing it: what is sent
+/// or compared is the address as kept.
+pub fn shown_whole_address(email: &str) -> String {
     let kept: String = email
         .chars()
-        .take(ADDRESS_READ)
         .map(|c| if c.is_whitespace() { ' ' } else { c })
         .filter(|&c| !c.is_control() && !mailcraft_names::is_format(c) && !mailcraft_names::is_ignorable(c))
         .collect();
     let kept = kept.trim();
     // An address of nothing that shows, as a name's cleaning judges it (a braille blank, variation
     // selectors alone), is none.
-    if mailcraft_names::incoming(kept, ADDRESS_READ).is_none() {
-        return String::new();
-    }
+    if mailcraft_names::incoming(kept, 1).is_none() { String::new() } else { kept.to_string() }
+}
+
+/// An address in a name's place (#454): [`shown_whole_address`] at most `max` characters, the
+/// last of them an ellipsis when it was longer, cut where a letter ends as a name is (a letter
+/// goes with its accents).
+fn shown_address(email: &str, max: usize) -> String {
+    let read = email.char_indices().nth(ADDRESS_READ).map_or(email.len(), |(at, _)| at);
+    let kept = shown_whole_address(email.get(..read).unwrap_or(email));
     if kept.chars().nth(max).is_none() {
-        return kept.to_string();
+        return kept;
     }
     if max == 0 {
         return String::new();

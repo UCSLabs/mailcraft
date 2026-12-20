@@ -129,7 +129,7 @@ fn a_message_from_another_sender_address_greets_with_the_account_own_domain() {
     // EHLO comes before any message: one connection may carry mail from several addresses.
     with_tls(|config| {
         let smtp = Fake::smtp(SmtpWorld { tls: handshake(config), ..smtp_world() });
-        let alias = mailcraft_model::SenderAddress { email: "support@product.example".into(), display_name: String::new(), signature: String::new() };
+        let alias = mailcraft_model::SenderAddress { email: "support@product.example".into(), ..Default::default() };
         let account = Account { sender_addresses: vec![alias], ..over(Security::Tls, &smtp) };
         let message = Message { from: Address::new("Support", "support@product.example"), ..hello() };
         assert_eq!(send(&account, PASSWORD, &message), Ok(()));

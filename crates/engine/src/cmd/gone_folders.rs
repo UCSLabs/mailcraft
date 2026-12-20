@@ -7,7 +7,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use mailcraft_model::sync::{RemoteFlags, same_category};
-use mailcraft_model::{Action, FlagStatus, FolderKind, Id, Importance, MailIdentity, Mailbox, Message, PREVIEW_CHARS, Pending};
+use mailcraft_model::{Action, FlagStatus, Folder, FolderKind, Id, Importance, MailIdentity, Mailbox, Message, PREVIEW_CHARS, Pending};
 
 use super::account::{MAX_NUMBERED, numbered, waiting_messages};
 
@@ -21,9 +21,31 @@ const MAX_NAMED: usize = 10;
 /// Most messages of the same Message-ID looked at as a message's copy.
 const MAX_ALIKE: usize = 8;
 
+/// Whether [`settle`] may take `f` once it is gone: an ordinary folder of the account's own that
+/// follows a server mailbox. Another user's or a shared folder that went is theirs to have gone,
+/// or the owner's rights to it: it stays as it is, as does one no listing has said of.
+fn may_go(f: &Folder) -> bool {
+    f.kind == FolderKind::Custom && !f.remote.is_empty() && f.theirs == Some(false)
+}
+
+/// Whether `f` is a folder [`settle`] may take at the end of a run whose complete listing leaves
+/// it out once more: one it [may take](may_go) that a complete listing has left out already,
+/// one time short of [`GONE_AFTER`] or more. A run doesn't ask its server to change the flags of
+/// a message in it (#2911): the server could only answer that the mailbox isn't there, and that
+/// would put settling off at every run. The change stays on the message: settling keeps the
+/// message on this computer as it is, and should a listing name the folder again, the next run
+/// asks for it. Only the folder is looked at, not its tree: while settling leaves it as it is
+/// for the tree it is in (a folder in it still listed or made here, a tree too deep to keep),
+/// the change waits on the message, with nothing said.
+pub(super) fn due_to_settle(f: &Folder) -> bool {
+    f.unlisted && f.unlisted_runs.saturating_add(1) >= GONE_AFTER && may_go(f)
+}
+
 /// What becomes of `account`'s folders that [`GONE_AFTER`] complete listings in a row left out.
 /// Called by the host's last piece of a run that went through without a problem and listed every
-/// folder. Fail-closed; when in doubt a folder stays. The invariants:
+/// folder; a flag changed here in a folder that is [due to settle](due_to_settle) isn't asked of
+/// the server, so that it doesn't stand in the way. Fail-closed; when in doubt a folder stays.
+/// The invariants:
 /// - Nothing is settled until every folder the server lists has been read whole here (no gap the
 ///   limit left, no message that keeps failing), and this run read each to its end: before that,
 ///   a renamed folder's mail may not have come down under its new name.
@@ -82,9 +104,7 @@ pub(super) fn settle(mb: &mut Mailbox, account: Id, lang: mailcraft_i18n::Lang) 
             if f.parent.is_none_or(|p| !gone.contains(&p)) {
                 tops.push(f.id);
             }
-            // Another user's or a shared folder that went is theirs to have gone, or the owner's
-            // rights to it: it stays as it is, as does one no listing has said of.
-            if f.kind == FolderKind::Custom && !f.remote.is_empty() && f.theirs == Some(false) {
+            if may_go(f) {
                 can_go.insert(f.id);
             }
             if owed.contains(f.remote.as_str()) {

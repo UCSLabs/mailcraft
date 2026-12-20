@@ -3,7 +3,7 @@
 //! What the calendar operations read and write: the shapes of `FindItem`, `FindFolder` and a
 //! calendar item, held to what the model keeps.
 
-use mailcraft_model::remote::{EventFields, RemoteEventKind};
+use mailcraft_model::remote::{EventFields, EventTime, EventZones, RemoteEventKind};
 
 use super::*;
 use crate::reply::Reply;
@@ -263,6 +263,37 @@ fn a_new_event_s_parts_are_in_the_schema_s_order() {
     assert!(written.contains("<t:StartDate>2027-01-15</t:StartDate>") && written.contains("<t:DaysOfWeek>Friday</t:DaysOfWeek>"), "{written}");
 }
 
+/// The zone written to a server is named as the server names it: an Exchange server refuses the
+/// IANA name ("A time zone with the specified ID could not be found."), and a zone read from the
+/// server (a Windows name) goes out unchanged. A zone Windows has no name for goes as it came.
+#[test]
+fn a_written_event_names_its_zone_as_the_server_does() {
+    let event = RemoteEvent { title: "Stand".into(), start: 1_800_000_000, end: 1_800_003_600, ..RemoteEvent::default() };
+    let written = calendar_item(&event, "Europe/Berlin", None).unwrap().write();
+    assert!(
+        written.contains(r#"<t:StartTimeZone Id="W. Europe Standard Time""#) && written.contains(r#"<t:EndTimeZone Id="W. Europe Standard Time""#),
+        "{written}"
+    );
+    assert!(!written.contains("Europe/Berlin"), "{written}");
+    let read_back = calendar_item(&event, "W. Europe Standard Time", None).unwrap().write();
+    assert!(read_back.contains(r#"<t:StartTimeZone Id="W. Europe Standard Time""#), "{read_back}");
+    let unknown = calendar_item(&event, "Mars/Olympus_Mons", None).unwrap().write();
+    assert!(unknown.contains(r#"<t:StartTimeZone Id="Mars/Olympus_Mons""#), "{unknown}");
+    let time = Some(EventTime { start: 1_800_000_000, end: 1_800_003_600, all_day: false });
+    // A change names the zone the server has for the event when it knows one; else the clock
+    // the send/receive runs by, said the server's way too.
+    let fields = EventFields {
+        time,
+        zones: Some(EventZones { start: "W. Europe Standard Time".into(), end: "W. Europe Standard Time".into() }),
+        ..EventFields::default()
+    };
+    let changed = update_event(&fields, "id-1", "key-1", false, "Europe/Berlin").unwrap().write();
+    assert!(changed.contains(r#"<t:StartTimeZone Id="W. Europe Standard Time""#), "{changed}");
+    let fields = EventFields { time, ..EventFields::default() };
+    let changed = update_event(&fields, "id-1", "key-1", false, "Europe/Berlin").unwrap().write();
+    assert!(changed.contains(r#"<t:StartTimeZone Id="W. Europe Standard Time""#) && !changed.contains("Europe/Berlin"), "{changed}");
+}
+
 /// A contacts listing gives ids and counts what it put in the page, whatever it was; the request
 /// names the default contacts folder of a mailbox, or one by its id.
 #[test]
@@ -451,4 +482,29 @@ fn a_contact_change_writes_only_what_the_change_names_and_only_to_its_version() 
     assert!(written.contains(r#"FieldIndex="EmailAddress2""#), "{written}");
     // No version to name: never written blind.
     assert!(update_contact(&fields, &contact, "c-1", "").is_none());
+}
+
+/// #2302: a second mobile or pager isn't sent as a business number — the server would give it back
+/// labelled "business". A new contact leaves it out; a change clears the business keys rather
+/// than put it there. It stays on this computer ([`mailcraft_model::contact_sync::keep_ews_overflow`]).
+#[test]
+fn a_second_mobile_or_pager_is_not_sent_as_a_business_number() {
+    let contact = RemoteContact {
+        display_name: "Grace Hopper".into(),
+        phones: vec![
+            Labeled::new("mobile", "+1 555 0100"),
+            Labeled::new("mobile", "+1 555 0101"),
+            Labeled::new("pager", "+1 555 0102"),
+            Labeled::new("pager", "+1 555 0103"),
+        ],
+        ..Default::default()
+    };
+    let written = contact_item(&contact).write();
+    assert!(written.contains(r#"<t:Entry Key="MobilePhone">+1 555 0100</t:Entry>"#), "{written}");
+    assert!(written.contains(r#"<t:Entry Key="Pager">+1 555 0102</t:Entry>"#), "{written}");
+    assert!(!written.contains("BusinessPhone") && !written.contains("+1 555 0101") && !written.contains("+1 555 0103"), "{written}");
+    let fields = [ContactField::Phones].into_iter().collect();
+    let written = update_contact(&fields, &contact, "c-1", "k-1").expect("a version is named").write();
+    assert!(!written.contains("+1 555 0101") && !written.contains("+1 555 0103"), "{written}");
+    assert!(written.contains(r#"<t:Entry Key="BusinessPhone"/>"#), "the business key is cleared: {written}");
 }

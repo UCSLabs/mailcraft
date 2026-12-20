@@ -3092,7 +3092,8 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
         Dialog::ViewSource(source) => {
             let shown = if source.details { tl!("Details of {subject}") } else { tl!("Source of {subject}") };
             let title = crate::i18n::fmt(shown, &[("subject", &source.subject)]);
-            let open = window(ctx, &title, 720.0, |ui| close |= crate::view_source::show(ui, source, &t));
+            let opening = app.windows.dialog_gen;
+            let open = window(ctx, &title, 720.0, |ui| close |= crate::view_source::show(ui, source, &t, opening));
             close |= !open;
         }
         Dialog::Refused { text } => {
