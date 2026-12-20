@@ -94,6 +94,41 @@ fn wayland_text_fallback_does_not_replace_an_empty_clipboard_with_empty_text() {
     assert!(!tried);
 }
 
+/// GNOME: `arboard` would succeed on XWayland's clipboard, so it must not be asked first (#2838).
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
+#[test]
+fn without_data_control_the_copy_goes_to_the_wayland_device_and_not_to_x11() {
+    let written = RefCell::new(None);
+    let mut x11 = false;
+    let native = |text: &str| {
+        *written.borrow_mut() = Some(text.to_string());
+        Ok(())
+    };
+    let result = wayland_write(true, "selected text", native, || {
+        x11 = true;
+        Ok(())
+    });
+    assert_eq!(result, (Ok(()), true));
+    assert_eq!(written.borrow().as_deref(), Some("selected text"));
+    assert!(!x11);
+}
+
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
+#[test]
+fn without_data_control_x11_still_takes_what_the_wayland_device_cannot() {
+    assert_eq!(wayland_write(true, "text", |_| Err("no seat".into()), || Ok(())), (Ok(()), false));
+    assert_eq!(wayland_write(true, "text", |_| Err("no seat".into()), || Err("no X11".into())), (Err("no seat; no X11".into()), false));
+    // A picture's HTML has no text, and the device's writer takes text alone.
+    assert_eq!(wayland_write(true, "", |_| Err("must not run".into()), || Ok(())), (Ok(()), false));
+}
+
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
+#[test]
+fn with_data_control_the_rich_clipboard_goes_first() {
+    assert_eq!(wayland_write(false, "text", |_| Err("must not run".into()), || Ok(())), (Ok(()), false));
+    assert_eq!(wayland_write(false, "text", |_| Ok(()), || Err("busy".into())), (Ok(()), true));
+}
+
 /// The real clipboard of the machine the test runs on: HTML put there comes back, and its
 /// text is there for programs that take text. Run by hand, in each kind of session
 /// (`WAYLAND_DISPLAY` unset for X11): `cargo test -p mailcraft clipboard -- --ignored`.

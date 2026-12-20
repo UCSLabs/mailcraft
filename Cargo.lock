@@ -3615,6 +3615,7 @@ dependencies = [
  "winit",
  "winreg",
  "winresource",
+ "wl-clipboard-rs",
  "x11rb 0.14.0",
  "x509-cert",
  "zbus",
