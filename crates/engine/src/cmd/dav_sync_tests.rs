@@ -2946,3 +2946,99 @@ fn caldav_take_listing_combined_calendars_and_task_lists_over_cap_is_not_whole()
         "listing with calendars + task_lists > MAX_COLLECTIONS must not be treated as whole"
     );
 }
+
+#[test]
+fn caldav_take_listing_gone_clears_active_view_task_list() {
+    const LIST_A: &str = "https://dav.example.org/cal/ada/a/";
+    let (mut s, id) = session();
+    apply(
+        &mut s,
+        id,
+        Some(DavListing {
+            task_lists: vec![mailcraft_model::DavCalendar {
+                href: LIST_A.into(),
+                name: "A".into(),
+                components: vec!["VTODO".into()],
+                ..Default::default()
+            }],
+            complete: true,
+            ..Default::default()
+        }),
+        vec![],
+    );
+    s.view.task_list = Some(LIST_A.into());
+    s.view.task_list_account = None;
+    apply(&mut s, id, Some(DavListing { complete: true, ..Default::default() }), vec![]);
+    assert!(s.view.task_list.is_none());
+    assert!(s.view.task_list_account.is_none());
+}
+
+#[test]
+fn caldav_mixed_to_vtodo_only_drops_old_calendar_and_events() {
+    const MIXED: &str = "https://dav.example.org/cal/ada/mixed/";
+    let (mut s, id) = session();
+    let ev_href = format!("{MIXED}ev1.ics");
+    apply(
+        &mut s,
+        id,
+        Some(DavListing {
+            calendars: vec![mailcraft_model::DavCalendar {
+                href: MIXED.into(),
+                name: "Mixed".into(),
+                components: vec!["VEVENT".into(), "VTODO".into()],
+                ..Default::default()
+            }],
+            complete: true,
+            ..Default::default()
+        }),
+        vec![DavRead {
+            href: MIXED.into(),
+            state: DavReadState::Read,
+            complete: true,
+            sync_token: "t1".into(),
+            ctag: "c1".into(),
+            changes: vec![DavChange { href: ev_href.clone(), etag: "\"e1\"".into(), raw: Some(event("ev1", 2, "Ev")), gone: false }],
+            members: Some(vec![ev_href]),
+        }],
+    );
+    assert!(s.mailbox.calendars.iter().any(|c| c.origin.account == id && c.origin.id == MIXED));
+    assert!(!s.mailbox.events.is_empty());
+
+    // Collection transitions to VTODO-only -> listed under task_lists instead of calendars.
+    apply(
+        &mut s,
+        id,
+        Some(DavListing {
+            task_lists: vec![mailcraft_model::DavCalendar {
+                href: MIXED.into(),
+                name: "Mixed".into(),
+                components: vec!["VTODO".into()],
+                ..Default::default()
+            }],
+            complete: true,
+            ..Default::default()
+        }),
+        vec![],
+    );
+    assert!(!s.mailbox.calendars.iter().any(|c| c.origin.account == id && c.origin.id == MIXED));
+    assert!(s.mailbox.events.is_empty());
+}
+
+#[test]
+fn caldav_tidy_task_truncates_multibyte_utf8_uid_by_bytes_and_preserves_recurrence_suffix() {
+    let long_utf8 = "🦀".repeat(100); // 400 bytes > MAX_KEY (256)
+    let mut master = mailcraft_model::Task { title: "Master".into(), uid: long_utf8.clone(), ..Default::default() };
+    let mut ov = mailcraft_model::Task { title: "Override".into(), uid: format!("{long_utf8}#20261012T140000"), ..Default::default() };
+    super::dav_sync::tidy_task(&mut master);
+    super::dav_sync::tidy_task(&mut ov);
+
+    assert!(master.uid.len() <= mailcraft_model::remote::MAX_KEY);
+    assert!(ov.uid.len() <= mailcraft_model::remote::MAX_KEY);
+    assert!(ov.uid.ends_with("#20261012T140000"));
+
+    // Put override before master; keyed_tasks must still partition master first (n == 0 -> href).
+    let href = "https://dav.example.org/t.ics";
+    let keyed = super::dav_sync::keyed_tasks(href, vec![ov, master]);
+    assert_eq!(keyed[0].0, href);
+    assert_eq!(keyed[0].1.title, "Master");
+}

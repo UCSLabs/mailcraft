@@ -702,37 +702,16 @@ fn take_listing(
             .collect();
         let pending: HashSet<Id> = s.mailbox.event_changes.iter().map(|c| c.event).collect();
         for href in gone {
-            let ids: HashSet<Id> = s.mailbox.calendars.iter().filter(|c| c.origin.account == account && c.origin.id == href).map(|c| c.id).collect();
-            // (Only what the server gave goes, as when the server is put away: anything else in
-            // the calendar stays, and the calendar with it, as the mailbox's own.)
-            let events: Vec<Id> = s
-                .mailbox
-                .events
-                .values()
-                .filter(|e| ids.contains(&e.calendar) && e.origin.account == account && !e.origin.id.is_empty())
-                .map(|e| e.id)
-                .collect();
             let tasks: Vec<Id> =
                 s.mailbox.tasks.values().filter(|t| t.origin.account == account && t.list == href && !t.origin.id.is_empty()).map(|t| t.id).collect();
-            // (A calendar with something in it that waits to be sent stays until that is settled.)
-            if events.iter().any(|e| pending.contains(e)) {
+            if !drop_calendar_events(s, account, &href, &pending, took) {
                 continue;
-            }
-            for event in events {
-                let _ = s.mailbox.remove_event(event);
-                took.removed += 1;
             }
             for task in tasks {
                 if s.mailbox.remove_task_quietly(task).is_ok() {
                     took.removed += 1;
                 }
             }
-            let in_use: HashSet<Id> = s.mailbox.events.values().map(|e| e.calendar).filter(|c| ids.contains(c)).collect();
-            for c in s.mailbox.calendars.iter_mut().filter(|c| in_use.contains(&c.id)) {
-                c.origin = Origin::default();
-                c.rights = Rights::default();
-            }
-            s.mailbox.calendars.retain(|c| !ids.contains(&c.id) || in_use.contains(&c.id));
             if let Ok(a) = s.mailbox.account_mut(account)
                 && let Some(d) = a.dav.as_mut()
             {
@@ -745,6 +724,10 @@ fn take_listing(
                 backfill.remove(&href);
             }
             s.mailbox.task_gone.retain(|g| !(g.account == account && g.list == href));
+            if s.view.task_list.as_deref() == Some(href.as_str()) && s.view.task_list_account.is_none_or(|a| a == account) {
+                s.view.task_list = None;
+                s.view.task_list_account = None;
+            }
             took.calendars += 1;
             changed = true;
         }
@@ -796,7 +779,7 @@ fn take_listing(
                     if let Some(backfill) = s.dav_task_backfill.get_mut(&account) {
                         backfill.remove(&item.href);
                     }
-                    if s.view.task_list.as_deref() == Some(item.href.as_str()) && s.view.task_list_account == Some(account) {
+                    if s.view.task_list.as_deref() == Some(item.href.as_str()) && s.view.task_list_account.is_none_or(|a| a == account) {
                         s.view.task_list = None;
                         s.view.task_list_account = None;
                     }
@@ -848,11 +831,24 @@ fn take_listing(
             None => took.skipped += 1,
         }
     }
+    let mut dropped_calendar = false;
+    let pending: HashSet<Id> = s.mailbox.event_changes.iter().map(|c| c.event).collect();
     for item in &listed_tasks {
         let name: String = mailcraft_names::incoming(&item.name, mailcraft_model::MAX_NAME).unwrap_or_default();
         let name = if name.trim().is_empty() { "Tasks".to_string() } else { name.trim().to_string() };
         let components: Vec<String> =
             if item.components.is_empty() { vec!["VTODO".to_string()] } else { item.components.iter().take(16).cloned().collect() };
+        // If a mixed calendar became VTODO-only, drop its server Calendar and events.
+        if s.mailbox.calendars.iter().any(|c| c.origin.account == account && c.origin.id == item.href)
+            && drop_calendar_events(s, account, &item.href, &pending, took)
+        {
+            if let Some(read_in) = s.dav_seen.get_mut(&account) {
+                read_in.retain(|_, r| r.collection != item.href);
+            }
+            took.calendars += 1;
+            dropped_calendar = true;
+            changed = true;
+        }
         let Ok(a) = s.mailbox.account_mut(account) else { return changed };
         let Some(d) = a.dav.as_mut() else { return changed };
         let room = d.collections.len() < DavServer::MAX_COLLECTIONS;
@@ -877,10 +873,38 @@ fn take_listing(
             None => took.skipped += 1,
         }
     }
-    if whole {
+    if whole || dropped_calendar {
         sweep(s, account, file);
     }
     changed
+}
+
+fn drop_calendar_events(s: &mut Session, account: Id, href: &str, pending: &HashSet<Id>, took: &mut Took) -> bool {
+    let ids: HashSet<Id> = s.mailbox.calendars.iter().filter(|c| c.origin.account == account && c.origin.id == href).map(|c| c.id).collect();
+    if ids.is_empty() {
+        return true;
+    }
+    let events: Vec<Id> = s
+        .mailbox
+        .events
+        .values()
+        .filter(|e| ids.contains(&e.calendar) && e.origin.account == account && !e.origin.id.is_empty())
+        .map(|e| e.id)
+        .collect();
+    if events.iter().any(|e| pending.contains(e)) {
+        return false;
+    }
+    for event in events {
+        let _ = s.mailbox.remove_event(event);
+        took.removed += 1;
+    }
+    let in_use: HashSet<Id> = s.mailbox.events.values().map(|e| e.calendar).filter(|c| ids.contains(c)).collect();
+    for c in s.mailbox.calendars.iter_mut().filter(|c| in_use.contains(&c.id)) {
+        c.origin = Origin::default();
+        c.rights = Rights::default();
+    }
+    s.mailbox.calendars.retain(|c| !ids.contains(&c.id) || in_use.contains(&c.id));
+    true
 }
 
 /// What the account's events from its server take up here: how many, and their text in bytes
@@ -1484,10 +1508,24 @@ fn task_text_size(t: &Task) -> usize {
         .fold(0usize, usize::saturating_add)
 }
 
-fn keyed_tasks(href: &str, tasks: Vec<Task>) -> Vec<(String, Task)> {
+fn truncate_bytes(s: &str, max_bytes: usize) -> &str {
+    let mut end = 0;
+    for (idx, ch) in s.char_indices() {
+        if idx + ch.len_utf8() > max_bytes {
+            break;
+        }
+        end = idx + ch.len_utf8();
+    }
+    &s[..end]
+}
+
+pub(super) fn keyed_tasks(href: &str, tasks: Vec<Task>) -> Vec<(String, Task)> {
     let uids: HashSet<String> = tasks.iter().map(|t| t.uid.clone()).collect();
-    let (mut main, mut others): (Vec<Task>, Vec<Task>) =
-        tasks.into_iter().take(MAX_PER_RESOURCE).partition(|t| !t.uid.rsplit_once('#').is_some_and(|(base, _)| uids.contains(base)));
+    let (mut main, mut others): (Vec<Task>, Vec<Task>) = tasks.into_iter().take(MAX_PER_RESOURCE).partition(|t| {
+        !t.uid.rsplit_once('#').is_some_and(|(base, suffix)| {
+            uids.contains(base) || (base.len() + 1 + suffix.len() >= MAX_KEY.saturating_sub(3) && uids.iter().any(|u| u.starts_with(base)))
+        })
+    });
     main.append(&mut others);
     let mut out: Vec<(String, Task)> = Vec::new();
     let mut keys: HashSet<String> = HashSet::new();
@@ -1500,7 +1538,7 @@ fn keyed_tasks(href: &str, tasks: Vec<Task>) -> Vec<(String, Task)> {
     out
 }
 
-fn tidy_task(task: &mut Task) {
+pub(super) fn tidy_task(task: &mut Task) {
     let line = |text: &str| mailcraft_names::incoming(text, MAX_LINE).unwrap_or_default();
     let plain =
         |text: &str, max: usize| -> String { text.chars().filter(|c| !c.is_control() && !mailcraft_names::is_format(*c)).take(max).collect() };
@@ -1513,19 +1551,12 @@ fn tidy_task(task: &mut Task) {
     } else if let Some((base, suffix)) = tidy_uid.rsplit_once('#') {
         if suffix.len() + 1 < MAX_KEY {
             let keep_base = MAX_KEY - suffix.len() - 1;
-            let mut end = 0;
-            for (idx, ch) in base.char_indices() {
-                if idx + ch.len_utf8() > keep_base {
-                    break;
-                }
-                end = idx + ch.len_utf8();
-            }
-            format!("{}#{suffix}", &base[..end])
+            format!("{}#{suffix}", truncate_bytes(base, keep_base))
         } else {
-            plain(&tidy_uid, MAX_KEY)
+            truncate_bytes(&tidy_uid, MAX_KEY).to_string()
         }
     } else {
-        plain(&tidy_uid, MAX_KEY)
+        truncate_bytes(&tidy_uid, MAX_KEY).to_string()
     };
     task.categories.truncate(MAX_CATEGORIES);
     task.categories = task.categories.iter().filter_map(|c| mailcraft_names::incoming(c, MAX_LINE)).collect();
