@@ -8439,7 +8439,7 @@ msgstr "Mitu sõnumit igas kaustas on ja kui palju ruumi need võtavad"
 #: crates/ui-egui/src/digital_signatures.rs
 #, fuzzy
 msgid "How this account signs was saved, but whether it encrypts couldn't be changed."
-msgstr "Konto sisselogimisviis salvestati, kuid seda, kas see krüptib, ei õnnestunud muuta."
+msgstr "Konto allkirjastamisviis salvestati, kuid seda, kas see krüptib, ei õnnestunud muuta."
 
 #. interface
 #: crates/ui-egui/src/senders.rs
@@ -14039,7 +14039,7 @@ msgstr "Ainult siis, kui MailCraft ei ole eesmisena avatud aken, ja ainult sinu 
 #: crates/ui-egui/src/digital_signatures.rs
 #, fuzzy
 msgid "Only you choose how this account signs, in the window"
-msgstr "Ainult sina valib aknas, kuidas see konto sisse logib"
+msgstr "Ainult sina valid aknas, kuidas see konto allkirjastab"
 
 #. android, interface, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reading/encrypted.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
@@ -16925,7 +16925,7 @@ msgstr "Salvesta mustand"
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Save or discard changes here before choosing how this account signs."
-msgstr "Salvesta või loobu muudatustest siin enne, kui valid, kuidas see konto sisse logib."
+msgstr "Salvesta või loobu muudatustest siin enne, kui valid, kuidas see konto allkirjastab."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -22407,7 +22407,7 @@ msgstr "Ülesandeid ei saanud lugeda."
 #: crates/ui-egui/src/calendar_sync.rs
 #, fuzzy
 msgid "The test appointment (\"MailCraft connection check\", a year from today) could not be deleted: please delete it in the calendar. Nothing else was read or changed."
-msgstr "Testkohtumist („MailCrafti ühenduse kontroll“, aasta pärast tänast) ei saanud kustutada: palun kustuta see kalendris. Midagi muud ei loetud ega muudetud."
+msgstr "Testkohtumist („MailCraft connection check“, aasta pärast tänast) ei saanud kustutada: palun kustuta see kalendris. Midagi muud ei loetud ega muudetud."
 
 #. interface
 #: crates/ui-egui/src/calendar_sync.rs
@@ -30916,7 +30916,7 @@ msgstr "{day}. {month} {year}"
 #: crates/ui-egui/src/calendar_view.rs
 #, fuzzy
 msgid "{month} {first} – {last}, {year}"
-msgstr "{month} {first} – {last}, {year}"
+msgstr "{first}.–{last}. {month} {year}"
 
 #. date and time
 #: crates/i18n/src/date.rs
@@ -31401,8 +31401,8 @@ msgstr[1] "{n} sisuosa või manust on postkasti sisukaustast puudu või kahjusta
 #, fuzzy
 msgid "{n} by a message from your account through your Outbox:"
 msgid_plural "{n} by a message each from your account through your Outbox:"
-msgstr[0] "{n} põhjustas sinu kontolt väljundkausta kaudu saadetud sõnum:"
-msgstr[1] "{n} igaühe põhjustas sinu kontolt väljundkausta kaudu saadetud sõnum:"
+msgstr[0] "{n} kohta saadetakse sinu kontolt Väljundkausta kaudu sõnum:"
+msgstr[1] "{n} kohta saadetakse sinu kontolt Väljundkausta kaudu eraldi sõnum:"
 
 #. what a command says
 #: crates/model/src/message.rs
