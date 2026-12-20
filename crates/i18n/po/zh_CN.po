@@ -14140,6 +14140,11 @@ msgstr "仅在 MailCraft 不是前台窗口时通知，且只适用于您自己�
 msgid "Only you choose how this account signs, in the window"
 msgstr "只有您可以在窗口中选择此账户如何签名"
 
+#. interface
+#: crates/ui-egui/src/lib.rs
+msgid "Only you say whose an address is, yourself, in the window"
+msgstr ""
+
 #. android, interface, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reading/encrypted.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy

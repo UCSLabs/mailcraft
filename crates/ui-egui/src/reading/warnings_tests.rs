@@ -290,6 +290,87 @@ fn its_them_is_offered_only_for_a_known_name_alone_and_only_to_the_owners_hand()
     assert!(says(&harness, "The name of someone you know."));
 }
 
+/// A request over the control channel, as a script sends it: not marked as an agent's.
+fn request(harness: &mut Window, method: &str, params: serde_json::Value) -> serde_json::Value {
+    let (req, _reply) = crate::ControlRequest::new(method, params);
+    let ctx = harness.ctx.clone();
+    match crate::control::handle(harness.state_mut(), &ctx, &req) {
+        crate::control::Outcome::Done(answer) => answer,
+        _ => panic!("{method} was not answered at once"),
+    }
+}
+
+/// Frames as the desktop runs them, each with what the control channel put in for it
+/// (`raw_input_hook`), until all of it is in, and a few more.
+fn driven_frames(harness: &mut Window) {
+    for _ in 0..50 {
+        let last = harness.state().synthetic.is_empty();
+        let mut raw = std::mem::take(harness.input_mut());
+        harness.state_mut().raw_input_hook(&mut raw);
+        *harness.input_mut() = raw;
+        harness.step();
+        if last {
+            break;
+        }
+    }
+    harness.run_steps(4);
+}
+
+/// Search Commands lists "It's them" too, and a request names the command by its id: keys the
+/// control channel put in that pick it there, and its request, marked as an agent's or not, add
+/// nothing. The owner's own Enter in Search Commands adds the address.
+#[test]
+fn its_them_from_command_search_or_a_request_is_the_owners_alone() {
+    let mut harness = window();
+    let hidden = open(&mut harness, "Hidden");
+    // A script opens Search Commands on it and presses Enter.
+    let opened =
+        request(&mut harness, "engine.execute", json!({"command": "ui.dialog", "params": {"name": "commands", "query": "people.addSenderAddress"}}));
+    assert_eq!(opened["ok"], true, "{opened}");
+    driven_frames(&mut harness);
+    assert_eq!(crate::people_view::testing::dialog(&harness), Some("commands"), "fixture: Search Commands is open");
+    let pressed = request(&mut harness, "ui.key", json!({"key": "Enter"}));
+    assert_eq!(pressed["ok"], true, "{pressed}");
+    driven_frames(&mut harness);
+    assert_ne!(crate::people_view::testing::dialog(&harness), Some("commands"), "Enter picked the command");
+    assert!(!mayas_has(&harness, "maya.okafor@freemail.example"));
+    assert!(says(&harness, "The name of someone you know."));
+    // Asked for by its id, with no agent named: refused all the same.
+    let asked = request(&mut harness, "engine.execute", json!({"command": "people.addSenderAddress", "params": {"id": hidden}}));
+    assert_eq!(asked["ok"], false, "{asked}");
+    harness.run_steps(4);
+    assert!(!mayas_has(&harness, "maya.okafor@freemail.example"));
+    assert!(says(&harness, "The name of someone you know."));
+    // The owner's own keys, in a window the control channel hasn't touched.
+    let mut harness = window();
+    open(&mut harness, "Hidden");
+    harness.state_mut().execute("ui.dialog", json!({"name": "commands", "query": "people.addSenderAddress"})).unwrap();
+    harness.run_steps(3);
+    assert_eq!(crate::people_view::testing::dialog(&harness), Some("commands"), "fixture: Search Commands is open");
+    for pressed in [true, false] {
+        harness.input_mut().events.push(egui::Event::Key {
+            key: egui::Key::Enter,
+            physical_key: None,
+            pressed,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        });
+        harness.step();
+    }
+    harness.run_steps(8);
+    assert!(mayas_has(&harness, "maya.okafor@freemail.example"));
+    assert!(!says(&harness, "The name of someone you know."));
+}
+
+/// Its tooltip names the address whole, the domain at its end too, as the banner's line does
+/// (#2842): cut at 60 characters, a long address lost the part that says whose it is.
+#[test]
+fn its_them_names_a_long_address_whole() {
+    let tip = super::warnings::its_them_tip(LONG, "Maya Okafor");
+    assert!(tip.contains(LONG), "{tip}");
+    assert!(tip.contains("Maya Okafor"), "{tip}");
+}
+
 #[test]
 fn what_the_banner_shows_never_turns_round() {
     // A right-to-left override would show `lumen.example` for `lumen.elpmaxe`.

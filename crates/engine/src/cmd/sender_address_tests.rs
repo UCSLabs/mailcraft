@@ -148,6 +148,28 @@ fn of_several_contacts_by_the_name_the_one_named_is_taken() {
     assert!(!s.mailbox.contact(first).unwrap().has_email("ana.example@work.example"));
 }
 
+/// The address goes up to the server in the contact: one with a line break or another control
+/// character in it, one that isn't an address, or one longer than an address can be is not taken
+/// (as `people.edit` takes an address only on one line, and capped).
+#[test]
+fn an_address_a_contact_cant_be_given_is_refused() {
+    let long = format!("{}@work.example", "a".repeat(250));
+    let mut s = session(vec![
+        mail("Ana Example", "ana\r\nbcc: x@work.example", "Broken"),
+        mail("Ana Example", "an\u{0}a@work.example", "Nul"),
+        mail("Ana Example", &long, "Long"),
+    ]);
+    for subject in ["Broken", "Nul", "Long"] {
+        // Warned of for Ana's name, as a usable address would be.
+        assert!(kinds(&mut s, subject).contains(&"nameHidesAddress".to_string()), "{subject}: {:?}", kinds(&mut s, subject));
+        let before = s.mailbox.clone();
+        let r = s.run("people.addSenderAddress", &json!({"id": id_of(&s, subject)}));
+        assert!(matches!(r, Err(CmdError::Failed(_))), "{subject}: {r:?}");
+        assert!(s.mailbox == before, "{subject} changed the mailbox");
+    }
+    assert_eq!(addresses(&s, "Ana Example"), ["ana@example.org"]);
+}
+
 /// Whose an address is decides whom MailCraft trusts: an agent may never say so, asked or not.
 #[test]
 fn an_agent_may_never_say_whose_an_address_is() {
@@ -166,8 +188,11 @@ fn an_agent_may_never_say_whose_an_address_is() {
 }
 
 /// An agent's redo of the owner's "It's them", after the owner took it back, is the agent's
-/// doing: the contact is marked as the agent's (#891), so the address earns no trust from the
-/// owner's word, exactly as when an agent gives the contact that address with `people.edit`.
+/// doing: the contact is marked as the agent's (#891), exactly as when an agent gives the contact
+/// that address with `people.edit`. The known-name check counts a contact an agent marked as much
+/// as any other, so the warning clears all the same: the redo does no more than that edit, which
+/// an agent may make already. What the mark withholds is the rest of the owner's trust, such as
+/// "Download pictures in mail from my contacts".
 #[test]
 fn an_agents_redo_of_its_them_leaves_the_contact_the_agents() {
     let mut s = session(vec![mail("Ana Example", "ana.example@work.example", "Monday")]);

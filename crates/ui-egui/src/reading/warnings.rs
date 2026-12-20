@@ -192,6 +192,15 @@ fn its_them(app: &mut MailApp, ui: &Ui, m: &Message, warnings: &[Warning]) -> Op
     found
 }
 
+/// What "It's them" does, said over it: the sender's address whole, its domain too, as the banner
+/// line above it shows it (#2842), and the contact's name.
+pub(super) fn its_them_tip(address: &str, name: &str) -> String {
+    crate::i18n::fmt(
+        tl!("Add {address} to {name}'s contact, so that mail from it isn't warned of. Only if you know the address is theirs."),
+        &[("address", &whole(address.trim())), ("name", &short(name))],
+    )
+}
+
 /// Whether the owner has opened the slim bar of a dismissed warning for `id`'s message again.
 fn reopened(ui: &Ui, id: u64) -> bool {
     ui.data(|d| d.get_temp::<bool>(egui::Id::unique(("senderWarningsOpen", id)))).unwrap_or(false)
@@ -265,10 +274,7 @@ pub(super) fn banner(app: &mut MailApp, ui: &mut Ui, m: &Message, place: Place, 
                     ui.add(egui::Label::new(egui::RichText::new(title).font(semibold(11.5)).color(t.text)).wrap());
                     ui.add(egui::Label::new(egui::RichText::new(why).font(regular(11.5)).color(t.text_dim)).wrap());
                     if let (Warning::NameHidesAddress { reason: NameReason::KnownName, .. }, Some((_, name))) = (w, &theirs) {
-                        let tip = crate::i18n::fmt(
-                            tl!("Add {address} to {name}'s contact, so that mail from it isn't warned of. Only if you know the address is theirs."),
-                            &[("address", &short(m.from.email.trim())), ("name", &short(name))],
-                        );
+                        let tip = its_them_tip(&m.from.email, name);
                         // A few words that stay together, on the next line when this one is full.
                         ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
                         claimed = Some(ui.add(egui::Link::new(egui::RichText::new(tl!("It's them")).font(semibold(11.5)))).on_hover_text(tip));
