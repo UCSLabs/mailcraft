@@ -107,7 +107,7 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("compose.highImportance", "High Importance", "Message › Tags", high_importance).pure().when_writing(needs_compose),
         CommandSpec::new("compose.lowImportance", "Low Importance", "Message › Tags", low_importance).pure().when_writing(needs_compose),
         CommandSpec::new("compose.send", "Send", "Message", send)
-            .key("Mod+Enter / Alt+S")
+            .key(super::mac_or("Mod+Enter", "Mod+Enter / Alt+S"))
             .params(r#"{"confirmed"?: true, "moveToBcc"?: true} — a message with a send warning (#509: a recipient one character from somebody the owner writes to, or 5 or more people outside the organisation, at 2 or more domains, who would see each other in To and Cc) is refused, and stays as it is being written, unless `confirmed` sends it anyway or `moveToBcc` moves those people to Bcc first. The window asks the owner which; an agent's send is asked about in the window, whatever it says"#)
             .when_writing(needs_compose),
         CommandSpec::new("compose.saveDraft", "Save Draft", "Message", save_draft).key("Mod+S").when_writing(needs_compose),
@@ -280,28 +280,37 @@ fn start_with(c: &mut Compose, sig: &Signature, at: usize) -> Result<(), CmdErro
     Ok(())
 }
 
-/// Whether `email` is one of the owner's: an account's own address or one of its sender
-/// addresses (#797), whatever its letter case.
+/// Whether `email` is one of the owner's: an account's own address or one of its aliases (#797;
+/// never a send-as address, #1313), whatever its letter case.
 pub(crate) fn is_owners(s: &Session, email: &str) -> bool {
-    s.mailbox.accounts.iter().any(|a| a.sends_as(email))
+    s.mailbox.is_owners(email)
 }
 
 /// Whether `email` is an address of the sign-in that mail in `account` is answered from: the
-/// account's own and its sender addresses, and for a shared mailbox and the account it is opened
+/// account's own and its aliases (not its send-as addresses, #1313), and for a shared mailbox and the account it is opened
 /// through, each other's. Reply All leaves these out and keeps the owner's other accounts as any
 /// other recipient, as Outlook does (#1874). Mail of an account that is gone: any of the owner's.
 fn answers_as(s: &Session, account: Id, email: &str) -> bool {
     let Some(a) = s.mailbox.account(account) else { return is_owners(s, email) };
     let sign_in = a.shared_of.unwrap_or(a.id);
-    s.mailbox.accounts.iter().any(|a| (a.id == sign_in || a.shared_of == Some(sign_in)) && a.sends_as(email))
+    s.mailbox.accounts.iter().any(|a| (a.id == sign_in || a.shared_of == Some(sign_in)) && a.is_own(email))
 }
 
-/// Whether `email` is an address the account `account` sends from: its own, its sender
-/// addresses, and those of the shared mailboxes opened through it (mail sent as one is kept in
+/// Whether `email` is an address of the account `account`'s own that it sends from: its own, its
+/// aliases (not its send-as addresses: others send from those too, #1313), and those of the shared mailboxes opened through it (mail sent as one is kept in
 /// the sender's own Sent Items). Mail in it from another of the owner's accounts is mail it
 /// received (#1727).
 fn sent_from(s: &Session, account: Id, email: &str) -> bool {
-    s.mailbox.accounts.iter().any(|a| (a.id == account || a.shared_of == Some(account)) && a.sends_as(email))
+    s.mailbox.accounts.iter().any(|a| (a.id == account || a.shared_of == Some(account)) && a.is_own(email))
+}
+
+/// The sender address (either kind) a message the owner sent is from: `m` in its account's Sent
+/// Items or Outbox, from one of that account's sender addresses (#1313). Mail a colleague sent as a
+/// list never lands there, so the owner's own copy sent as a send-as address is still the owner's
+/// for a reply and Resend, and only there.
+fn own_sent_copy_from(s: &Session, m: &Message) -> Option<String> {
+    let folder = s.mailbox.folder(m.folder).filter(|f| matches!(f.kind, FolderKind::Sent | FolderKind::Outbox))?;
+    s.mailbox.account(folder.account)?.sender_address(&m.from.email).map(|x| x.email.clone())
 }
 
 /// Whether a Reply All to mail from `from`, answered from `account`, leaves `a` out of its recipients: the
@@ -440,10 +449,10 @@ fn quoted_list(list: &[Address]) -> String {
 
 /// The sender address a reply to, or forward of, `m` is from (#797). The delivery headers it reads
 /// are in the message's header block, which a big mailbox keeps outside memory: brought in here,
-/// and only for an account that has sender addresses.
+/// and only for an account that has aliases.
 fn reply_from(s: &Session, m: &Message) -> String {
     let Some(a) = s.mailbox.account(m.account) else { return String::new() };
-    if a.sender_addresses().next().is_none() {
+    if a.aliases().next().is_none() {
         return String::new();
     }
     match s.mailbox.messages.get(&m.id) {
@@ -755,10 +764,14 @@ fn respond(s: &mut Session, v: &Value, mode: ComposeMode) -> CmdResult {
     }
     // (Answered from the account that sends: the copy here is this command's own.)
     m.account = composing_account(s, m.account);
-    let is_mine = |a: &Address| is_owners(s, &a.email);
-    // From the address the original was sent to (#797).
-    let from = reply_from(s, &m);
+    // From the address the original was sent to (#797), or the one the owner sent it from.
+    let sent_as = own_sent_copy_from(s, &m);
+    let from = sent_as.clone().unwrap_or_else(|| reply_from(s, &m));
     let is_from = |a: &Address| s.mailbox.account(m.account).is_some_and(|acc| acc.from_address(&from).same_mailbox(a));
+    // The owner's own Sent copy as a send-as address: that address is the reply's From, so it is
+    // left out of Reply-To and Reply All too (only there: in the Inbox it is someone else's).
+    let sent_as_from = |a: &Address| sent_as.is_some() && is_from(a);
+    let is_mine = |a: &Address| is_owners(s, &a.email) || sent_as_from(a);
     let (to, cc) = match mode {
         ComposeMode::Forward => (Vec::new(), Vec::new()),
         _ => {
@@ -781,7 +794,7 @@ fn respond(s: &mut Session, v: &Value, mode: ComposeMode) -> CmdResult {
                 // names nobody but the owner, and when it came from another of his accounts
                 // (#1727).
                 let others: Vec<&Address> = m.to.iter().filter(|a| !is_from(a)).collect();
-                if sent_from(s, m.account, &m.from.email) && !others.is_empty() {
+                if (sent_from(s, m.account, &m.from.email) || sent_as.is_some()) && !others.is_empty() {
                     for a in others {
                         add(&mut to, &[], a);
                     }
@@ -791,7 +804,11 @@ fn respond(s: &mut Session, v: &Value, mode: ComposeMode) -> CmdResult {
             }
             let mut cc = Vec::new();
             if mode == ComposeMode::ReplyAll {
-                let skip = |a: &Address| reply_all_skips(s, m.account, &m.from, a);
+                // The owner's own Sent copy as a send-as address is mail the owner sent: every
+                // owner address is left out, as for one sent from the owner's own.
+                let skip = |a: &Address| {
+                    if sent_as.is_some() { is_owners(s, &a.email) || sent_as_from(a) } else { reply_all_skips(s, m.account, &m.from, a) }
+                };
                 for a in m.to.iter().filter(|a| !skip(a)) {
                     add(&mut to, &[], a);
                 }
@@ -1223,7 +1240,7 @@ fn edit_draft(s: &mut Session, v: &Value) -> CmdResult {
     if m.unfetched {
         return Err(fail("this draft isn't downloaded yet: open it once you're online, then edit it"));
     }
-    let compose = s.open_compose(Compose { mode: ComposeMode::Draft, draft: Some(m.id), ..reopened(s, &m) })?;
+    let compose = s.open_compose(Compose { mode: ComposeMode::Draft, draft: Some(m.id), ..reopened(s, &m)? })?;
     Ok(json!({"composing": true, "draft": m.id, "compose": compose}))
 }
 
@@ -1241,7 +1258,7 @@ fn resend(s: &mut Session, v: &Value) -> CmdResult {
     if m.draft {
         return Err(fail("that message is a draft: open it to send it"));
     }
-    if !is_owners(s, &m.from.email) {
+    if !is_owners(s, &m.from.email) && own_sent_copy_from(s, &m).is_none() {
         return Err(fail("only a message you sent can be sent again"));
     }
     // An Encrypted message that was sent is kept as the Encrypted message: its text can't be had
@@ -1252,7 +1269,7 @@ fn resend(s: &mut Session, v: &Value) -> CmdResult {
     if m.unfetched || m.incomplete || not_downloaded(&m) {
         return Err(fail("this message isn't downloaded: open it once you're online, then send it again"));
     }
-    let c = reopened(s, &m);
+    let c = reopened(s, &m)?;
     let account = composing_account(s, c.account);
     let compose = s.open_compose(Compose { mode: ComposeMode::New, dirty: true, account, ..c })?;
     s.view.module = crate::Module::Mail;
@@ -1324,9 +1341,14 @@ fn asked_receipt(m: &Message) -> bool {
 }
 
 /// Recover a bounded, cleaned HTML signature and only the raster parts it actually draws.
-fn restored_signature<'h>(m: &Message, html: &'h str) -> Option<(&'h str, InsertedSignature, &'h str)> {
+fn restored_signature<'h>(m: &Message, html: &'h str, quote_at: Option<usize>) -> Option<(&'h str, InsertedSignature, &'h str)> {
+    let html_draft = m.draft && !m.draft_plain;
+    if html_draft && html.len() > mailcraft_html::MAX_INPUT {
+        return None;
+    }
     let (before, tail) = html.split_once(SIGNATURE_START)?;
     let (source, after) = tail.split_once(SIGNATURE_END)?;
+    // A saved signature's expanded CID markup uses the HTML read limit, as on main.
     if source.len() > mailcraft_html::MAX_INPUT
         || before.contains(SIGNATURE_END)
         || source.contains(SIGNATURE_START)
@@ -1335,12 +1357,21 @@ fn restored_signature<'h>(m: &Message, html: &'h str) -> Option<(&'h str, Insert
     {
         return None;
     }
+    let body_after = html.get(html.len() - after.len()..quote_at.unwrap_or(html.len()))?;
     let cleaned = mailcraft_html::signature_html(source, None);
+    if html_draft && cleaned.is_empty() {
+        return None;
+    }
     // A forged marker in hidden content, a comment or an unclosed element must not make
     // that content visible by removing its surrounding context. Only split when cleaning
     // the whole message and cleaning the three sections produce the same presentation.
-    let split = format!("{}{}{}", mailcraft_html::quotable(before), mailcraft_html::quotable(source), mailcraft_html::quotable(after));
-    if mailcraft_html::quotable(html) != split {
+    let matches_whole = |visible: fn(&str) -> String| {
+        let split = format!("{}{}{}", visible(before), visible(source), visible(after));
+        visible(html) == split
+    };
+    // Restoration reads the signature in the default environment. An intersection of media
+    // environments can agree even when this read would bring hidden text back.
+    if !matches_whole(mailcraft_html::quotable) || (html_draft && !matches_whole(|part| mailcraft_html::quotable_in(part, &[]))) {
         return None;
     }
     let drawn = mailcraft_mime_model::drawn_parts(&cleaned, &m.attachments);
@@ -1356,24 +1387,49 @@ fn restored_signature<'h>(m: &Message, html: &'h str) -> Option<(&'h str, Insert
         }
         parts.push(Attachment { inline: true, ..part.clone() });
     }
-    let text = mailcraft_mime_model::rich::from_html(&cleaned);
-    // Match signature.html's stand-in for a logo alone, including its alt text.
-    let text = if text.to_plain().trim().is_empty() { RichText::from_plain(mailcraft_html::to_text(&cleaned).trim()) } else { text };
+    let text = super::signature::html_stand_in(&cleaned);
+    let after = body_after.trim_end();
+    let after = after.strip_suffix("</body></html>").unwrap_or(after).trim();
     Some((before, InsertedSignature { text, html: Some(cleaned), parts, ..Default::default() }, after))
 }
 
 /// The message being written made again from `m` (a draft opened, a sent message to send again):
 /// its recipients, subject, text, files and the original quoted under it as they were.
-fn reopened(s: &Session, m: &Message) -> Compose {
+fn reopened(s: &Session, m: &Message) -> Result<Compose, CmdError> {
+    let html = m.body.html.as_deref();
+    let quote_at = html.and_then(|html| html.find(QUOTE_MARK));
+    let html_draft = m.draft && !m.draft_plain;
+    let marked = html.filter(|html| html.contains(SIGNATURE_START));
+    let restored = marked.and_then(|html| {
+        if html_draft {
+            restored_signature(m, html, quote_at)
+        } else {
+            let own = html.get(..quote_at.unwrap_or(html.len()))?;
+            restored_signature(m, own, None)
+        }
+    });
+    // A failed signature check only changes how the signature is restored. Preserve the
+    // quote boundary, but account for styles across it before reading either fragment.
+    let safe_split = marked
+        .zip(quote_at)
+        .filter(|_| html_draft && restored.is_none())
+        .map(|(html, at)| {
+            mailcraft_html::split_draft_quote(html, at, mailcraft_model::rich::safe_link)
+                .ok_or_else(|| failed!("this draft's HTML can't be read safely enough to edit it"))
+        })
+        .transpose()?;
     // A draft written here with an original quoted below opens as it was: the owner's text in
     // rich text, the original as it was carried. A draft is a file anybody could have written (or
     // an older MailCraft, which carried the original as it came), so what is below the mark is
     // made fit to quote again: for what this program wrote, that changes nothing.
     let mut quoted_files = None;
-    let (own_html, quote) = match m.body.html.as_deref().and_then(|h| h.find(QUOTE_MARK).map(|at| (h, at))) {
+    let (own_html, quote) = match html.zip(quote_at) {
         Some((html, at)) => {
-            let end = html.rfind("</body>").filter(|end| *end >= at).unwrap_or(html.len());
-            let quoted = mailcraft_html::quotable(html.get(at..end).unwrap_or("")).trim_end().to_string();
+            let (own, quoted) = safe_split.unwrap_or_else(|| {
+                let end = html.rfind("</body>").filter(|end| *end >= at).unwrap_or(html.len());
+                (html.get(..at).unwrap_or("").to_string(), mailcraft_html::quotable(html.get(at..end).unwrap_or("")))
+            });
+            let quoted = quoted.trim_end().to_string();
             // (Its text part is what the HTML reads as: the text part the draft file carries is
             // only asked which language the opening line is in.)
             let marker = mailcraft_i18n::Lang::ALL
@@ -1385,7 +1441,7 @@ fn reopened(s: &Session, m: &Message) -> Compose {
             let (pictures, files) = quoted_parts(m, &quoted);
             quoted_files = Some(files);
             (
-                Some(html.get(..at).unwrap_or("").to_string()),
+                Some(own),
                 // (A draft of a forward says so, `answers_of`; one that says nothing, its original
                 // gone before it was saved, is taken for one: its pictures go rather than are lost.)
                 Some(Quote { text, html: quoted, pictures, forward: m.answers.as_ref().is_none_or(|a| a.forward) }),
@@ -1405,7 +1461,6 @@ fn reopened(s: &Session, m: &Message) -> Compose {
     for a in m.attachments.iter().filter(|a| a.inline) {
         inline.entry(a.content_id.as_str()).or_insert(a);
     }
-    let restored = own_html.as_deref().and_then(|html| restored_signature(m, html));
     let mut claim = |img: &mailcraft_mime_model::rich::ImgRef| {
         if let Some(at) = taken.iter().position(|cid| *cid == img.cid) {
             return pictures.get(at).map(|p| p.id);
@@ -1469,7 +1524,7 @@ fn reopened(s: &Session, m: &Message) -> Compose {
             signature
         },
     );
-    Compose {
+    Ok(Compose {
         account: m.account,
         // From the sender address it was from, while the account still has it (#797).
         from: s.mailbox.account(m.account).and_then(|a| a.sender_address(&m.from.email)).map(|x| x.email.clone()).unwrap_or_default(),
@@ -1501,7 +1556,7 @@ fn reopened(s: &Session, m: &Message) -> Compose {
         in_reply_to: m.in_reply_to.clone(),
         references: m.references.clone(),
         ..Default::default()
-    }
+    })
 }
 
 fn set(s: &mut Session, v: &Value) -> CmdResult {
@@ -2074,16 +2129,16 @@ fn low_importance(s: &mut Session, _: &Value) -> CmdResult {
     toggle_importance(s, Importance::Low)
 }
 
-/// The message as written so far. `strict`: every recipient must be a deliverable address. Under
+/// The message as written so far. When sending, every recipient must be a deliverable address. Under
 /// the Message-ID `message_id` when it is given (a draft saved again keeps its own, and so do the
 /// Content-IDs of its pictures).
-fn build_as(s: &Session, c: &Compose, strict: bool, message_id: Option<&str>) -> Result<Message, CmdError> {
+fn build_as(s: &Session, c: &Compose, sending: bool, message_id: Option<&str>) -> Result<Message, CmdError> {
     // Mail written in a shared mailbox is from its address, kept in its Drafts and sent through
     // it (#70): never from its owner's own account instead.
     let account = s.mailbox.account(c.account).or(s.mailbox.default_account()).ok_or_else(|| fail("add an account first (File › Add Account)"))?;
     let parse = |line: &str, what: &'static str| -> Result<Vec<Address>, CmdError> {
         let list = Address::parse_list(line);
-        if strict && let Some(bad_one) = list.iter().find(|a| !a.is_valid()) {
+        if sending && let Some(bad_one) = list.iter().find(|a| !a.is_valid()) {
             return Err(failed!(
                 "\"{address}\" on the {what} line isn't an e-mail address",
                 address = bad_one.email,
@@ -2095,13 +2150,13 @@ fn build_as(s: &Session, c: &Compose, strict: bool, message_id: Option<&str>) ->
     let (to, cc, bcc) = (parse(&c.to, "To")?, parse(&c.cc, "Cc")?, parse(&c.bcc, "Bcc")?);
     // Where replies go: an address that isn't one never goes, a draft's included.
     let reply_to: Vec<Address> = parse(&c.reply_to, "Reply-To")?.into_iter().filter(Address::is_valid).take(MAX_REPLY_TO).collect();
-    if strict && to.is_empty() && cc.is_empty() && bcc.is_empty() {
+    if sending && to.is_empty() && cc.is_empty() && bcc.is_empty() {
         return Err(fail("add at least one recipient"));
     }
     // From the sender address chosen (#797), while the account still sends from it; a message
     // sent is never from an address that isn't the account's.
     let from = account.from_address(&c.from);
-    if strict && !c.from.trim().is_empty() && !from.email.eq_ignore_ascii_case(c.from.trim()) {
+    if sending && !c.from.trim().is_empty() && !from.email.eq_ignore_ascii_case(c.from.trim()) {
         return Err(failed!("{address} is no longer one of this account's sender addresses: choose another From", address = shown_address(&c.from)));
     }
     let now = s.now();
@@ -2115,7 +2170,7 @@ fn build_as(s: &Session, c: &Compose, strict: bool, message_id: Option<&str>) ->
             s.rev().wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ c.body.text().len() as u64 ^ (c.subject.len() as u64) << 32,
         ),
     };
-    let (body, attachments) = body_and_attachments(c, &message_id);
+    let (body, attachments) = body_and_attachments(c, &message_id, !sending);
     Ok(Message {
         account: account.id,
         in_reply_to: c.in_reply_to.clone(),
@@ -2154,7 +2209,7 @@ fn build_as(s: &Session, c: &Compose, strict: bool, message_id: Option<&str>) ->
 
 /// Prepare the body and its parts together so embedded HTML-signature pictures are decoded once
 /// and use the same Content-IDs in both the body and its attachments.
-fn body_and_attachments(c: &Compose, message_id: &str) -> (Body, Vec<Attachment>) {
+fn body_and_attachments(c: &Compose, message_id: &str, draft: bool) -> (Body, Vec<Attachment>) {
     let mut attachments = attachments_of(c, message_id);
     let signature = c.signature_html().filter(|_| c.format == BodyFormat::Html && sent_signature(c).is_some()).map(|html| {
         let local = message_id.split('@').next().unwrap_or("");
@@ -2201,7 +2256,7 @@ fn body_and_attachments(c: &Compose, message_id: &str) -> (Body, Vec<Attachment>
         if !replacements.is_empty() {
             html = remap_signature_sources(&html, &replacements);
         }
-        if !pictures.is_empty() {
+        if draft || !pictures.is_empty() {
             html = format!("{SIGNATURE_START}{html}{SIGNATURE_END}");
         }
         (html, pictures)
@@ -2467,6 +2522,9 @@ pub(super) fn send_now(s: &mut Session) -> CmdResult {
     // An account that sends its mail queues the message for the next Send/Receive; a local one
     // has nowhere to send it, so it is filed as sent (and delivered to local accounts it names).
     let queued = account.kind.sends_mail();
+    // Unsigned, with Sign left to the account's setting: it goes so, though Always is turned on
+    // before it goes (#2168). (One to be signed carries its key already; Sign stays the owner's.)
+    m.unsigned_at_send = queued && m.sign.is_none() && m.sign_with.is_none();
     let kind = if queued { FolderKind::Outbox } else { FolderKind::Sent };
     // Not before its Send time; a time that has passed is no delay. Else the wait of Undo Send,
     // if the owner has one. Its Date is the time it is to go, so that what is sent is the same
@@ -2559,7 +2617,7 @@ fn save_draft(s: &mut Session, _: &Value) -> CmdResult {
     // with the original Compose, so draft-only pictures never leak into a plain-text send.
     if c.format == BodyFormat::Plain && c.has_pictures() {
         let html = Compose { format: BodyFormat::Html, ..c.clone() };
-        (m.body, m.attachments) = body_and_attachments(&html, &m.message_id);
+        (m.body, m.attachments) = body_and_attachments(&html, &m.message_id, false);
         m.draft_plain = true;
     }
     // A reply or forward kept as a draft still knows its original, to be marked once it is sent.
@@ -2836,7 +2894,8 @@ fn own_keys(s: &Session) -> HashSet<String> {
         if !email.is_empty() {
             own.insert(email);
         }
-        for sender in account.sender_addresses() {
+        // (Its aliases; a send-as address is anybody's to write to, #1313.)
+        for sender in account.aliases() {
             let email = sender.email.trim().to_lowercase();
             if !email.is_empty() {
                 own.insert(email);
@@ -2982,7 +3041,8 @@ fn seed_candidates(s: &Session, typed: &Typed) -> (HashMap<String, ContactFact>,
     for account in &s.mailbox.accounts {
         remember_account_name(&mut account_names, &account.email, &account.display_name);
         seed_account(&mut people, &facts, typed, &account.display_name, &account.email);
-        for sender in account.sender_addresses() {
+        // (Its aliases: a send-as address is known by the name its mail gives it, #1313.)
+        for sender in account.aliases() {
             remember_account_name(&mut account_names, &sender.email, &sender.display_name);
             seed_account(&mut people, &facts, typed, &sender.display_name, &sender.email);
         }

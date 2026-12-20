@@ -293,7 +293,7 @@ msgid "+Lines"
 msgstr "+Linii"
 
 #. interface
-#: crates/ui-egui/src/calendar_view.rs
+#: crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/calendar_view/daily_tasks.rs
 #, fuzzy
 msgid "+{n} more"
 msgstr "încă +{n}"
@@ -379,8 +379,26 @@ msgstr "1. Copiați mesajul de mai jos și trimiteți-l administratorului organi
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
+msgid "1. Open Fastmail's Privacy & Security settings and sign in."
+msgstr "1. Deschideți setările Confidențialitate și securitate din Fastmail și conectați-vă."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "1. Open {service}'s account security page and sign in to the account you are adding."
+msgstr "1. Deschideți pagina de securitate a contului {service} și conectați-vă la contul pe care îl adăugați."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
 msgid "1. Turn on 2-Step Verification for your Google account, if it isn't on yet: Google offers app passwords only then."
 msgstr "1. Activați verificarea în doi pași pentru contul Google, dacă nu este încă activată: Google oferă parole pentru aplicații doar atunci."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "1. Turn on two-factor authentication for your Apple Account, if it isn't on yet: app-specific passwords need it."
+msgstr "1. Activați autentificarea cu doi factori pentru Apple Account, dacă nu este încă activată: parolele specifice aplicațiilor o necesită."
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
@@ -436,6 +454,24 @@ msgstr "2 ani"
 msgid "2. Open Google's App passwords page, sign in to the account you are adding, type a name such as MailCraft and press Create."
 msgstr "2. Deschideți pagina Google Parole pentru aplicații, conectați-vă la contul pe care îl adăugați, introduceți un nume, de exemplu MailCraft, și apăsați Creare."
 
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "2. Open the Apple Account page, sign in, choose Sign-In and Security, then App-Specific Passwords."
+msgstr "2. Deschideți pagina Apple Account, conectați-vă, alegeți Conectare și securitate, apoi Parole specifice aplicațiilor."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "2. Under Connected apps & API tokens, choose Manage app passwords and access, then New app password."
+msgstr "2. La Aplicații conectate și tokenuri API, alegeți Gestionare parole pentru aplicații și acces, apoi Parolă nouă pentru aplicații."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "2. Under External connections, choose Create app password (or Generate app password), type a name such as MailCraft and create it."
+msgstr "2. La Conexiuni externe, alegeți Creare parolă pentru aplicații, introduceți un nume, de exemplu MailCraft, și apăsați Generare parolă."
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
 #, fuzzy
@@ -469,8 +505,26 @@ msgstr "3 luni"
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
+msgid "3. Choose Generate an app-specific password, type a name such as MailCraft, then copy the password and paste it here."
+msgstr "3. Alegeți Generare parolă specifică aplicației, introduceți un nume, de exemplu MailCraft, apoi copiați parola și lipiți-o aici."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
 msgid "3. Copy the 16-letter password Google shows, which it shows only once, and paste it here."
 msgstr "3. Copiați parola de 16 litere pe care Google o arată o singură dată și lipiți-o aici."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "3. Copy the password {service} shows, which it shows only once, and paste it here."
+msgstr "3. Copiați parola pe care {service} o arată o singură dată și lipiți-o aici."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "3. Pick a name such as MailCraft, keep access to Mail, Contacts & Calendars, press Generate password, then copy it and paste it here."
+msgstr "3. Alegeți un nume, de exemplu MailCraft, păstrați accesul la E-mail, Contacte și Calendare, apăsați Generare parolă, apoi copiați-o și lipiți-o aici."
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
@@ -561,6 +615,12 @@ msgstr "Numele unei mărci pe o altă adresă."
 #, fuzzy
 msgid "A calendar change couldn't be sent yet and will be tried again: {error}"
 msgstr "O modificare a calendarului nu a putut fi trimisă încă și va fi reîncercată: {error}"
+
+#. interface
+#: crates/ui-egui/src/files.rs
+#, fuzzy
+msgid "A calendar link was left alone: close the open dialog, then open the link again"
+msgstr "Un link de calendar nu a fost deschis: închideți caseta de dialog deschisă, apoi deschideți din nou linkul"
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/selection.rs crates/engine/src/cmd/calendar_extra.rs
@@ -699,6 +759,12 @@ msgstr "Un link duce în altă parte."
 #, fuzzy
 msgid "A link that reads {named} goes to {host}."
 msgstr "Un link cu textul {named} duce la {host}."
+
+#. interface
+#: crates/ui-egui/src/files.rs
+#, fuzzy
+msgid "A link to the calendar at {host}: nothing is read until you press Subscribe"
+msgstr "Un link către calendarul de la {host}: nu se citește nimic până nu apăsați Abonare"
 
 #. interface
 #: crates/ui-egui/src/reading/warnings.rs
@@ -1303,8 +1369,8 @@ msgstr "Adăugare cont"
 #. interface
 #: crates/ui-egui/src/account_setup/senders.rs
 #, fuzzy
-msgid "Add address"
-msgstr "Adăugare adresă"
+msgid "Add alias"
+msgstr "Adăugați un alias"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -1353,6 +1419,12 @@ msgstr "Adăugare filtre"
 #, fuzzy
 msgid "Add from file…"
 msgstr "Adăugare din fișier…"
+
+#. interface
+#: crates/ui-egui/src/account_setup/senders.rs
+#, fuzzy
+msgid "Add send-as address"
+msgstr "Adăugați o adresă de trimitere în numele"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt
@@ -1483,8 +1555,14 @@ msgstr "Adrese separate prin ; (lăsați gol ca răspunsurile să vină la dvs.)
 #. interface
 #: crates/ui-egui/src/account_setup/senders.rs
 #, fuzzy
-msgid "Addresses your mail server lets this account send from with the same sign-in, such as aliases. Replies are sent from the address a message came to."
-msgstr "Adresele de la care serverul de poștă permite acestui cont să trimită cu aceeași autentificare, de exemplu aliasuri. Răspunsurile sunt trimise de la adresa la care a ajuns mesajul."
+msgid "Addresses that belong to others, such as a group or a distribution list, that the server lets you send as. They never count as yours: others may send from them too."
+msgstr "Adrese care aparțin altora, cum ar fi un grup sau o listă de distribuție, în numele cărora serverul vă permite să trimiteți. Nu contează niciodată ca ale dvs.: și alții pot trimite de pe ele."
+
+#. interface
+#: crates/ui-egui/src/account_setup/senders.rs
+#, fuzzy
+msgid "Addresses you may send as"
+msgstr "Adrese în numele cărora puteți trimite"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt
@@ -1652,7 +1730,7 @@ msgid "All accounts"
 msgstr "Toate conturile"
 
 #. android, interface, what a command says
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarSpeech.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarWeek.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReminderScheduler.kt crates/engine/src/cmd/calendar/share.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/printing.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarSpeech.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarWeek.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReminderScheduler.kt crates/engine/src/cmd/calendar/share.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/reminders.rs
 #, fuzzy
 msgid "All day"
 msgstr "Toată ziua"
@@ -4736,7 +4814,7 @@ msgid "Copy the version, the platform and the end of MailCraft's own record, to 
 msgstr "Copiază versiunea, platforma și finalul jurnalului propriu MailCraft, ca să le lipiți într-un raport de problemă. Nu conține niciun mesaj, adresă, parolă sau token și nu se trimite nimic."
 
 #. command label, interface
-#: crates/engine/src/cmd/mail.rs crates/ui-egui/src/ribbon.rs
+#: crates/engine/src/cmd/mail.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Copy to Folder"
 msgstr "Copiere în dosar"
@@ -4994,7 +5072,7 @@ msgid "Couldn't send \"{subject}\": it isn't downloaded yet"
 msgstr "Nu s-a putut trimite „{subject}”: nu este încă descărcat"
 
 #. why a mail server couldn't be used
-#: crates/net/src/sync.rs
+#: crates/net/src/graph/mail/smtp_send.rs crates/net/src/sync.rs
 #, fuzzy
 msgid "Couldn't send \"{subject}\": {error}"
 msgstr "„{subject}” nu a putut fi trimis: {error}"
@@ -6208,12 +6286,6 @@ msgid "Due {when}"
 msgstr "Scadent {when}"
 
 #. interface
-#: crates/ui-egui/src/account_setup/help.rs
-#, fuzzy
-msgid "During development, Google may restrict sign-in to approved test users. In testing mode, Google refresh tokens may expire after seven days."
-msgstr "În timpul dezvoltării, Google poate limita conectarea la utilizatorii de test aprobați. În modul de testare, tokenurile de reîmprospătare Google pot expira după șapte zile."
-
-#. interface
 #: crates/ui-egui/src/forms.rs crates/ui-egui/src/merge_contacts.rs
 #, fuzzy
 msgid "E-mail"
@@ -6897,6 +6969,12 @@ msgstr "EȘUAT"
 msgid "Failed check."
 msgstr "Verificare eșuată."
 
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Fastmail's Basic plan has no app passwords."
+msgstr "Planul Basic Fastmail nu are parole pentru aplicații."
+
 #. interface, ribbon
 #: crates/ui-egui/src/forms.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -7152,6 +7230,12 @@ msgstr "Primul"
 #, fuzzy
 msgid "First Message"
 msgstr "Primul mesaj"
+
+#. name
+#: crates/engine/src/session.rs
+#, fuzzy
+msgid "First Name"
+msgstr "Prenume"
 
 #. interface
 #: crates/ui-egui/src/credits.rs
@@ -8120,12 +8204,6 @@ msgstr "Conectarea Google nu este configurată pentru această versiune. Folosi�
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
-msgid "Google sign-in is open only to invited testers while Google reviews MailCraft."
-msgstr "Autentificarea Google este deschisă doar testerilor invitați cât timp Google evaluează MailCraft."
-
-#. interface
-#: crates/ui-egui/src/account_setup.rs
-#, fuzzy
 msgid "Google sign-in needs Google's IMAP server"
 msgstr "Conectarea Google are nevoie de serverul IMAP al Google"
 
@@ -8441,8 +8519,8 @@ msgstr "Evidențiere"
 msgid "Hold Unsent Mail"
 msgstr "Reținere e-mail netrimis"
 
-#. interface, ribbon location
-#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/category.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_move.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/gmail_move.rs crates/engine/src/cmd/junk.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/snooze.rs crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/view.rs crates/ui-egui/src/forms.rs
+#. ribbon location
+#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/category.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_move.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/gmail_move.rs crates/engine/src/cmd/junk.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/snooze.rs crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/view.rs
 #, fuzzy
 msgid "Home"
 msgstr "Pornire"
@@ -8556,22 +8634,10 @@ msgid "Identity provider (issuer)"
 msgstr "Furnizor de identitate (emitent)"
 
 #. interface
-#: crates/ui-egui/src/account_setup/help.rs
-#, fuzzy
-msgid "If Google says the app is in testing, ask the developer to add your email as a test user. If your organization blocks MailCraft, ask its Workspace administrator. Those pages may not return here: cancel, then retry when access is granted or use an app password if allowed."
-msgstr "Dacă Google spune că aplicația este în testare, cereți dezvoltatorului să vă adauge adresa ca utilizator de test. Dacă organizația dvs. blochează MailCraft, întrebați administratorul Workspace. Paginile acelea s-ar putea să nu revină aici: anulați, apoi reîncercați după ce primiți acces sau folosiți o parolă de aplicație, dacă e permisă."
-
-#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "If Google's page says the setting isn't available, either 2-Step Verification is off or the account doesn't allow app passwords (some work or school accounts, accounts with Advanced Protection, and accounts whose 2-Step Verification uses only security keys)."
 msgstr "Dacă pagina Google spune că setarea nu este disponibilă, fie verificarea în doi pași este dezactivată, fie contul nu permite parole pentru aplicații (unele conturi de serviciu sau de școală, conturile cu Protecție avansată și conturile a căror verificare în doi pași folosește doar chei de securitate)."
-
-#. interface
-#: crates/ui-egui/src/account_setup/help.rs
-#, fuzzy
-msgid "If MailCraft is still in Google's testing mode, ask its developer to add this address to the Test users list. If your organization blocked access, ask your Google Workspace administrator. Your mailbox was not changed."
-msgstr "Dacă MailCraft este încă în modul de testare Google, cereți dezvoltatorului să adauge această adresă în lista de utilizatori de test. Dacă organizația dvs. a blocat accesul, întrebați administratorul Google Workspace. Cutia poștală nu a fost modificată."
 
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
@@ -8602,6 +8668,18 @@ msgstr "Dacă pagina aceea spune că acest cont nu este administrator, apăsați
 #, fuzzy
 msgid "If that page says you need admin approval"
 msgstr "Dacă pagina aceea spune că aveți nevoie de aprobarea administratorului"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "If the option isn't there, {service} doesn't offer app passwords for that account."
+msgstr "Dacă opțiunea lipsește, {service} nu oferă parole pentru aplicații pentru acel cont."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "If this is your usual {service} password, {service} wants an app password instead: make one on its security page (the steps are below), then paste it here."
+msgstr "Dacă aceasta este parola obișnuită pentru {service}, {service} cere în schimb o parolă pentru aplicații: creați una pe pagina sa de securitate (pașii sunt mai jos), apoi lipiți-o aici."
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -8650,6 +8728,11 @@ msgstr "Dacă aveți propriul cont de administrator, prima opțiune vă permite 
 #, fuzzy
 msgid "If you have one, paste its application (client) ID here. It comes from a Microsoft Entra app registration: a public client with the redirect URI http://localhost, for accounts in any directory and personal accounts."
 msgstr "Dacă aveți unul, lipiți aici ID-ul aplicației (client). Provine dintr-o înregistrare de aplicație Microsoft Entra: un client public cu URI-ul de redirecționare http://localhost, pentru conturi din orice director și conturi personale."
+
+#. interface
+#: crates/ui-egui/src/account_setup/help.rs
+msgid "If your organization blocks MailCraft, ask its Workspace administrator. That page may not return here: cancel, then retry when access is granted or use an app password if allowed."
+msgstr "Dacă organizația dvs. blochează MailCraft, întrebați administratorul Workspace. Pagina aceea s-ar putea să nu revină aici: anulați, apoi reîncercați după ce primiți acces sau folosiți o parolă de aplicație, dacă e permisă."
 
 #. command label, interface
 #: crates/ui-egui/src/lib.rs crates/ui-egui/src/spelling.rs crates/ui-egui/src/spelling_dialog.rs
@@ -10109,8 +10192,8 @@ msgstr "Conectați un cont de e-mail GNOME existent sau configurați-l separat"
 msgid "Link with GNOME"
 msgstr "Legătură cu GNOME"
 
-#. ribbon
-#: crates/ui-egui/src/ribbon.rs
+#. interface, ribbon
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Links"
 msgstr "Linkuri"
@@ -11840,6 +11923,12 @@ msgid "Move this rule up: it runs earlier"
 msgstr "Mutați această regulă mai sus: rulează mai devreme"
 
 #. interface
+#: crates/ui-egui/src/account_setup/senders.rs
+#, fuzzy
+msgid "Move to Addresses you may send as"
+msgstr "Mutați în Adrese în numele cărora puteți trimite"
+
+#. interface
 #: crates/ui-egui/src/agent_gate.rs crates/ui-egui/src/send_warnings.rs
 #, fuzzy
 msgid "Move to Bcc"
@@ -11892,6 +11981,12 @@ msgstr "Mutare în calendarul contului meu"
 #, fuzzy
 msgid "Move to Your Account's Calendar"
 msgstr "Mutare în calendarul contului dvs."
+
+#. interface
+#: crates/ui-egui/src/account_setup/senders.rs
+#, fuzzy
+msgid "Move to Your other addresses (aliases)"
+msgstr "Mutați în Celelalte adrese ale dvs. (aliasuri)"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MovePerson.kt
@@ -14382,6 +14477,12 @@ msgid "Open {name}? {why}"
 msgstr "Deschideți {name}? {why}"
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Open {service}'s app password page"
+msgstr "Deschideți pagina de parole pentru aplicații {service}"
+
+#. interface
 #: crates/ui-egui/src/digital_signatures.rs
 #, fuzzy
 msgid "OpenPGP key"
@@ -14570,8 +14671,8 @@ msgstr "Alte conturi și Pe acest computer"
 #. interface
 #: crates/ui-egui/src/account_setup/senders.rs
 #, fuzzy
-msgid "Other addresses you send from"
-msgstr "Alte adrese de la care trimiteți"
+msgid "Other addresses of this mailbox that its mail server lets it send from. They count as yours: a reply to mail sent to one is sent from it."
+msgstr "Alte adrese ale acestei cutii poștale de pe care serverul de e-mail permite trimiterea. Contează ca ale dvs.: răspunsul la un mesaj trimis la una dintre ele pleacă de pe aceasta."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar_opened.rs
@@ -15661,6 +15762,12 @@ msgstr "Primit între"
 #, fuzzy
 msgid "Received between takes one day or two (YYYY-MM-DD), the earlier first."
 msgstr "„Primit între” primește una sau două zile (AAAA-LL-ZZ), mai întâi cea mai veche."
+
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+#, fuzzy
+msgid "Receiving mail…"
+msgstr "Se primesc mesaje…"
 
 #. what a command says
 #: crates/engine/src/cmd/graph_down.rs
@@ -18502,6 +18609,12 @@ msgstr "Afișează sarcinile finalizate"
 msgid "Show details"
 msgstr "Arată detaliile"
 
+#. interface
+#: crates/ui-egui/src/reading.rs
+#, fuzzy
+msgid "Show fewer recipients"
+msgstr "Afișează mai puțini destinatari"
+
 #. command label
 #: crates/engine/src/cmd/calendar/invitation.rs
 #, fuzzy
@@ -18531,6 +18644,12 @@ msgstr "Afișați mai puțin"
 #, fuzzy
 msgid "Show messages on a light background in the dark theme"
 msgstr "Afișați mesajele pe fundal deschis în tema întunecată"
+
+#. interface
+#: crates/ui-egui/src/reading.rs
+#, fuzzy
+msgid "Show more recipients"
+msgstr "Afișează mai mulți destinatari"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TasksScreen.kt
@@ -18615,6 +18734,12 @@ msgstr "Afișați mesajele acestei conversații"
 #, fuzzy
 msgid "Show the picture at its own size"
 msgstr "Afișează imaginea la propria ei dimensiune"
+
+#. command label, interface
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Show the unread count on the Dock icon"
+msgstr "Afișează numărul de mesaje necitite pe pictograma din Dock"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt
@@ -19166,11 +19291,17 @@ msgstr "PIN smartcard"
 msgid "Smartcard {label}"
 msgstr "Smartcard {label}"
 
-#. android, command label, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReminderScheduler.kt crates/engine/src/cmd/snooze.rs crates/ui-egui/src/reminders.rs
+#. android, command label
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReminderScheduler.kt crates/engine/src/cmd/snooze.rs
 #, fuzzy
 msgid "Snooze"
 msgstr "Amânare"
+
+#. interface
+#: crates/ui-egui/src/reminders.rs
+#, fuzzy
+msgid "Snooze All"
+msgstr "Amânare toate"
 
 #. command label
 #: crates/engine/src/cmd/followup.rs
@@ -19863,7 +19994,7 @@ msgid "Task:"
 msgstr "Sarcină:"
 
 #. android, command label, interface, name, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/todo.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/tasks_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/todo.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/calendar_view/daily_tasks.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "Tasks"
 msgstr "Sarcini"
@@ -20667,6 +20798,12 @@ msgid "The calendar server of {account} wouldn't sign in. MailCraft will try aga
 msgstr "Serverul de calendar al {account} nu a acceptat conectarea. MailCraft va încerca din nou mai târziu sau când se schimbă parola."
 
 #. interface
+#: crates/ui-egui/src/calendar_sync.rs
+#, fuzzy
+msgid "The calendar wasn't brought up to date: the account's sign-in changed while it was being asked. The next Send/Receive asks again."
+msgstr "Calendarul nu a fost actualizat: conectarea contului s-a schimbat în timp ce era interogat. Următorul Trimitere/Primire îl va interoga din nou."
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "The calendar {name} and its events kept on this computer will be removed, and so will the address kept for it. Nothing is sent anywhere; you can subscribe again with the address."
@@ -21426,6 +21563,12 @@ msgid "The message you were writing was saved to Drafts; a link opened a new one
 msgstr "Mesajul pe care îl scriați a fost salvat în Ciorne; un link a deschis unul nou"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "The message you write, its signature and the original under a reply are shown on a white page, while the rest of the window stays dark. What is sent doesn't change."
+msgstr "Mesajul pe care îl scrieți, semnătura sa și originalul de sub un răspuns sunt afișate pe o pagină albă, în timp ce restul ferestrei rămâne întunecat. Ce se trimite nu se schimbă."
+
+#. interface
 #: crates/ui-egui/src/printing.rs
 #, fuzzy
 msgid "The messages couldn't be laid out for printing."
@@ -21496,6 +21639,12 @@ msgstr "Numele sub care vă cunoaște serverul de ieșire"
 #, fuzzy
 msgid "The notes are too long to edit here."
 msgstr "Notele sunt prea lungi pentru a fi editate aici."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "The number of unread messages in the Inboxes of your own accounts, on MailCraft's icon in the Dock. Shared mailboxes, mail on this computer, Junk and other folders aren't counted. macOS's notification settings for MailCraft can hide it too."
+msgstr "Numărul de mesaje necitite din dosarele Mesaje primite ale propriilor conturi, pe pictograma MailCraft din Dock. Cutiile poștale partajate, e-mailurile de pe acest computer, Nedorit și celelalte dosare nu sunt numărate. Și setările de notificări din macOS pentru MailCraft îl pot ascunde."
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
@@ -22585,6 +22734,12 @@ msgstr "Aici nu există un dosar de date de deschis"
 #, fuzzy
 msgid "There is no earlier version to go back to."
 msgstr "Nu există o versiune anterioară la care să reveniți."
+
+#. interface
+#: crates/ui-egui/src/import_pst.rs
+#, fuzzy
+msgid "There is no folder on this computer yet. Import into a new folder first; later imports can go under it."
+msgstr "Nu există încă niciun dosar pe acest computer. Importați mai întâi într-un dosar nou; importurile următoare pot merge în el."
 
 #. what a command says
 #: crates/mobile/src/fetch.rs
@@ -24176,7 +24331,7 @@ msgid "To: {names}"
 msgstr "Către: {names}"
 
 #. android, command label, interface, name, ribbon
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarSpeech.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/DueDates.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/time/src/lib.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/date_picker.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarSpeech.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/DueDates.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/time/src/lib.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/date_picker.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "Today"
 msgstr "Azi"
@@ -24194,7 +24349,7 @@ msgid "Token address"
 msgstr "Adresă token"
 
 #. android, interface, name, ribbon
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/DueDates.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/DueDates.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/forms.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "Tomorrow"
 msgstr "Mâine"
@@ -25501,8 +25656,20 @@ msgstr "Scrie o notă împreună cu răspunsul…"
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
+msgid "Write messages on a light background in the dark theme"
+msgstr "Scrie mesajele pe fundal deschis în tema întunecată"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Write new mail from this account when no other account is in view"
 msgstr "Scrie mesajele noi din acest cont când niciun alt cont nu este afișat"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Write on a Light Background"
+msgstr "Scrie pe fundal deschis"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -25564,8 +25731,8 @@ msgstr "Categoria galbenă"
 msgid "Yes"
 msgstr "Da"
 
-#. android, name
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/DueDates.kt crates/time/src/lib.rs
+#. android, interface, name
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/DueDates.kt crates/time/src/lib.rs crates/ui-egui/src/reminders.rs
 #, fuzzy
 msgid "Yesterday"
 msgstr "Ieri"
@@ -25985,6 +26152,17 @@ msgid "Your organisation's rules don't allow this for your account. This is your
 msgstr "Regulile organizației dvs. nu permit aceasta pentru contul dvs. Aceasta este politica organizației dvs., nu o defecțiune a MailCraft."
 
 #. interface
+#: crates/ui-egui/src/account_setup/help.rs
+msgid "Your organization may have blocked MailCraft: ask your Google Workspace administrator to allow it. Your mailbox was not changed."
+msgstr "Este posibil ca organizația dvs. să fi blocat MailCraft: cereți administratorului Google Workspace să îl permită. Cutia poștală nu a fost modificată."
+
+#. interface
+#: crates/ui-egui/src/account_setup/senders.rs
+#, fuzzy
+msgid "Your other addresses (aliases)"
+msgstr "Celelalte adrese ale dvs. (aliasuri)"
+
+#. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Your own certificates and keys are used by MailCraft's desktop program: here Digital signatures are checked, and nothing is signed or decrypted."
@@ -26211,6 +26389,13 @@ msgstr "o culoare se scrie #rrggbb"
 #, fuzzy
 msgid "a contact needs a name, a company or an e-mail address"
 msgstr "un contact are nevoie de un nume, o companie sau o adresă de e-mail"
+
+#. interface
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/people_view.rs
+#, fuzzy
+msgctxt "a contact's address or number"
+msgid "Home"
+msgstr "Acasă"
 
 #. what a command says
 #: crates/engine/src/cmd/keys.rs
@@ -28624,6 +28809,12 @@ msgstr "serverul contului primește prea multe cereri în acest moment: încerca
 msgid "the account's server refused to download it: press Send/Receive, then try again"
 msgstr "serverul contului a refuzat să o descarce: apăsați Trimitere/primire, apoi încercați din nou"
 
+#. interface
+#: crates/ui-egui/src/calendar_sync.rs
+#, fuzzy
+msgid "the account's sign-in changed while it was being checked. Check it again."
+msgstr "conectarea contului s-a schimbat în timpul verificării. Verificați din nou."
+
 #. what a command says
 #: crates/engine/src/cmd/dav_contacts_up.rs
 #, fuzzy
@@ -30250,6 +30441,12 @@ msgid "this draft isn't downloaded yet: open it once you're online, then edit it
 msgstr "această ciornă nu este încă descărcată: deschideți-o când sunteți online, apoi editați-o"
 
 #. what a command says
+#: crates/engine/src/cmd/compose.rs
+#, fuzzy
+msgid "this draft's HTML can't be read safely enough to edit it"
+msgstr "codul HTML al acestei ciorne nu poate fi citit suficient de sigur pentru editare"
+
+#. what a command says
 #: crates/engine/src/cmd/keys.rs
 #, fuzzy
 msgid "this file holds a private key, which isn't imported as a Public key: import your own keys in File › Options › Security"
@@ -31011,6 +31208,12 @@ msgstr "{hour}:{minute} {ampm}"
 #, fuzzy
 msgid "{h} h {m} min"
 msgstr "{h} h {m} min"
+
+#. interface
+#: crates/ui-egui/src/compose/editor.rs
+#, fuzzy
+msgid "{key}+click to open the link"
+msgstr "{key}+clic pentru a deschide linkul"
 
 #. what a command says
 #: crates/i18n/src/lib.rs
@@ -33144,6 +33347,73 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Linii"
+
+#, fuzzy
+#~ msgid "Add address"
+#~ msgstr "Adăugare adresă"
+
+#, fuzzy
+#~ msgid "Addresses your mail server lets this account send from with the same sign-in, such as aliases. Replies are sent from the address a message came to."
+#~ msgstr "Adresele de la care serverul de poștă permite acestui cont să trimită cu aceeași autentificare, de exemplu aliasuri. Răspunsurile sunt trimise de la adresa la care a ajuns mesajul."
+
+#, fuzzy
+#~ msgid "Other addresses you send from"
+#~ msgstr "Alte adrese de la care trimiteți"
+
+#, fuzzy
+#~ msgid "{service} didn't accept the password. {service} wants an app password: make one on its security page (the steps are below), then paste it here in place of your usual password."
+#~ msgstr "{service} nu a acceptat parola. {service} cere o parolă pentru aplicații: creați una pe pagina sa de securitate (pașii sunt mai jos), apoi lipiți-o aici în locul parolei obișnuite."
+
+#, fuzzy
+#~ msgid "1. Open AOL's account security page and sign in to the account you are adding."
+#~ msgstr "1. Deschideți pagina de securitate a contului AOL și conectați-vă la contul pe care îl adăugați."
+
+#, fuzzy
+#~ msgid "1. Open Yahoo's account security page and sign in to the account you are adding."
+#~ msgstr "1. Deschideți pagina de securitate a contului Yahoo și conectați-vă la contul pe care îl adăugați."
+
+#, fuzzy
+#~ msgid "2. Choose Generate app password (or Create app password), type a name such as MailCraft and create it."
+#~ msgstr "2. Alegeți Generare parolă pentru aplicații (sau Creare parolă pentru aplicații), introduceți un nume, de exemplu MailCraft, și creați parola."
+
+#, fuzzy
+#~ msgid "2. Under External connections, choose Create app password, type a name such as MailCraft and press Generate password."
+#~ msgstr "2. La Conexiuni externe, alegeți Creare parolă pentru aplicații, introduceți un nume, de exemplu MailCraft, și apăsați Generare parolă."
+
+#, fuzzy
+#~ msgid "3. Copy the password AOL shows, which it shows only once, and paste it here."
+#~ msgstr "3. Copiați parola pe care AOL o arată o singură dată și lipiți-o aici."
+
+#, fuzzy
+#~ msgid "3. Copy the password Yahoo shows, which it shows only once, and paste it here."
+#~ msgstr "3. Copiați parola pe care Yahoo o arată o singură dată și lipiți-o aici."
+
+#, fuzzy
+#~ msgid "If the option isn't there, AOL doesn't offer app passwords for that account."
+#~ msgstr "Dacă opțiunea lipsește, AOL nu oferă parole pentru aplicații pentru acel cont."
+
+#, fuzzy
+#~ msgid "If the option isn't there, Yahoo doesn't offer app passwords for that account."
+#~ msgstr "Dacă opțiunea lipsește, Yahoo nu oferă parole pentru aplicații pentru acel cont."
+
+#, fuzzy
+#~ msgid "Use a {service} app password, not your everyday account password."
+#~ msgstr "Folosiți o parolă pentru aplicații {service}, nu parola obișnuită a contului."
+
+#~ msgid "During development, Google may restrict sign-in to approved test users. In testing mode, Google refresh tokens may expire after seven days."
+#~ msgstr "În timpul dezvoltării, Google poate limita conectarea la utilizatorii de test aprobați. În modul de testare, tokenurile de reîmprospătare Google pot expira după șapte zile."
+
+#, fuzzy
+#~ msgid "Google sign-in is open only to invited testers while Google reviews MailCraft."
+#~ msgstr "Autentificarea Google este deschisă doar testerilor invitați cât timp Google evaluează MailCraft."
+
+#, fuzzy
+#~ msgid "If Google says the app is in testing, ask the developer to add your email as a test user. If your organization blocks MailCraft, ask its Workspace administrator. Those pages may not return here: cancel, then retry when access is granted or use an app password if allowed."
+#~ msgstr "Dacă Google spune că aplicația este în testare, cereți dezvoltatorului să vă adauge adresa ca utilizator de test. Dacă organizația dvs. blochează MailCraft, întrebați administratorul Workspace. Paginile acelea s-ar putea să nu revină aici: anulați, apoi reîncercați după ce primiți acces sau folosiți o parolă de aplicație, dacă e permisă."
+
+#, fuzzy
+#~ msgid "If MailCraft is still in Google's testing mode, ask its developer to add this address to the Test users list. If your organization blocked access, ask your Google Workspace administrator. Your mailbox was not changed."
+#~ msgstr "Dacă MailCraft este încă în modul de testare Google, cereți dezvoltatorului să adauge această adresă în lista de utilizatori de test. Dacă organizația dvs. a blocat accesul, întrebați administratorul Google Workspace. Cutia poștală nu a fost modificată."
 
 #, fuzzy
 #~ msgid "Saving sends nothing itself. MailCraft then reads the servers on its own. Giving an account other servers can't be undone, and nor can anything done before it."

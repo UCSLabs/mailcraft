@@ -124,6 +124,19 @@ pub fn shown_account(s: &Session) -> AccountChoice {
     }
 }
 
+/// How many open tasks are in the currently shown account and task list.
+pub fn open_count(s: &Session) -> usize {
+    let shown = shown_account(s);
+    let list = active_task_list(s, shown);
+    s.mailbox
+        .tasks
+        .values()
+        .filter(|x| {
+            !x.is_complete() && shown.shows(&x.origin) && list.is_none_or(|(acct, href)| x.list == href && acct.is_none_or(|a| x.origin.account == a))
+        })
+        .count()
+}
+
 /// Where a new task goes when nothing else says: where the owner last put one, else the account
 /// they sent their local tasks to. `None` when they have never said: it stays here, and the
 /// question about local tasks offers it like any other.

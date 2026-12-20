@@ -11,6 +11,8 @@ Nothing in MailCraft may be weaker than CASA.
 
 **Every security review checks against this list**, whether it is a pull-request review, a release, an
 audit, or a review run by an agent ([How a security review uses this list](#how-a-security-review-uses-this-list)).
+Before that, **whoever raises a pull request checks it against this list themselves**
+([Before you raise a pull request](#before-you-raise-a-pull-request)).
 A change that makes a row below untrue does not merge. If a row here doesn't hold in the code,
 that is a security bug: report it as [`SECURITY.md`](../SECURITY.md) says.
 
@@ -39,6 +41,36 @@ evidence, reviewed by the lab) or 2 (the lab tests the app itself). Google, not 
 chooses the level. Either way the requirements are the same; only the method differs. The ADA asks
 for revalidation every year. This document is where the evidence starts
 ([`releasing.md`](releasing.md#google-desktop-oauth-release-readiness)).
+
+**Assessment.** MailCraft passed its CASA assessment at **Assurance Level 1 (AL1)** in December
+2026, and Google then verified its access to Gmail. Revalidation is due by December 2027. The
+assessment is not this list: the floor here covers every surface above, so the
+[gaps](#gaps-against-casa) below stay open until they are fixed.
+
+## Before you raise a pull request
+
+**Whoever raises a pull request is responsible for it not eroding this floor**: a contributor, a
+maintainer, or an agent working for either. That holds for every change, not only ones labelled
+"security": a feature, a refactor, a dependency bump, a build or CI change and a documentation
+change can each weaken a control. Review is a second line of defence, not the first.
+
+Before raising it:
+
+1. **Run the review below on your own change** ([How a security review uses this list](#how-a-security-review-uses-this-list)):
+   find the controls it touches, and confirm each touched row still holds.
+2. **Check that nothing erodes.** The change does not:
+   - lower a row's status (Met, By design or Owner to Gap, or anything to Not applicable without a
+     reason that holds);
+   - remove, weaken or skip the code or test a row names as its evidence;
+   - widen a "Not applicable" reason, or bring in a surface that makes it untrue (a new server, a
+     new port, a new way in for commands or mail);
+   - add a switch, build feature or environment variable that turns a control off or loosens it;
+   - loosen one of [MailCraft's own minimums](#beyond-casa-mailcrafts-own-minimums).
+
+   If the work can't be done without one of these, stop and ask the owner before raising it.
+3. **Update the rows** whose evidence or wording the change alters, in the same pull request.
+4. **Say so in the pull request.** Name the controls the change touches and how each still holds,
+   or say why it touches none. The pull-request template asks for this.
 
 ## How a security review uses this list
 

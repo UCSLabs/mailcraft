@@ -293,7 +293,7 @@ msgid "+Lines"
 msgstr "+სტრ."
 
 #. interface
-#: crates/ui-egui/src/calendar_view.rs
+#: crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/calendar_view/daily_tasks.rs
 #, fuzzy
 msgid "+{n} more"
 msgstr "+ კიდევ {n}"
@@ -377,8 +377,26 @@ msgstr "1. დააკოპირეთ ქვემოთ მოცემუ�
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
+msgid "1. Open Fastmail's Privacy & Security settings and sign in."
+msgstr "1. გახსენით Fastmail-ის კონფიდენციალურობისა და უსაფრთხოების პარამეტრები და შედით ანგარიშში."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "1. Open {service}'s account security page and sign in to the account you are adding."
+msgstr "1. გახსენით {service}-ს ანგარიშის უსაფრთხოების გვერდი და შედით იმ ანგარიშში, რომელსაც ამატებთ."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
 msgid "1. Turn on 2-Step Verification for your Google account, if it isn't on yet: Google offers app passwords only then."
 msgstr "1. ჩართეთ თქვენი Google-ის ანგარიშისთვის ორსაფეხურიანი ვერიფიკაცია, თუ ის ჯერ ჩართული არ არის: Google აპლიკაციის პაროლებს მხოლოდ მაშინ გვთავაზობს."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "1. Turn on two-factor authentication for your Apple Account, if it isn't on yet: app-specific passwords need it."
+msgstr "1. ჩართეთ თქვენი Apple Account-ისთვის ორფაქტორიანი ავთენტიფიკაცია, თუ ის ჯერ ჩართული არ არის: აპლიკაციისთვის განკუთვნილ პაროლებს ის სჭირდება."
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
@@ -434,6 +452,24 @@ msgstr "2 წელი"
 msgid "2. Open Google's App passwords page, sign in to the account you are adding, type a name such as MailCraft and press Create."
 msgstr "2. გახსენით Google-ის აპლიკაციის პაროლების გვერდი, შედით იმ ანგარიშში, რომელსაც ამატებთ, ჩაწერეთ სახელი, მაგალითად MailCraft, და დააჭირეთ ღილაკს „შექმნა“."
 
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "2. Open the Apple Account page, sign in, choose Sign-In and Security, then App-Specific Passwords."
+msgstr "2. გახსენით Apple Account-ის გვერდი, შედით ანგარიშში, აირჩიეთ შესვლა და უსაფრთხოება, შემდეგ კი აპლიკაციისთვის განკუთვნილი პაროლები."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "2. Under Connected apps & API tokens, choose Manage app passwords and access, then New app password."
+msgstr "2. განყოფილებაში დაკავშირებული აპლიკაციები და API ტოკენები აირჩიეთ აპლიკაციის პაროლებისა და წვდომის მართვა, შემდეგ კი ახალი აპლიკაციის პაროლი."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "2. Under External connections, choose Create app password (or Generate app password), type a name such as MailCraft and create it."
+msgstr "2. განყოფილებაში გარე კავშირები აირჩიეთ აპლიკაციის პაროლის შექმნა, ჩაწერეთ სახელი, მაგალითად MailCraft, და დააჭირეთ ღილაკს პაროლის გენერაცია."
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
 #, fuzzy
@@ -467,8 +503,26 @@ msgstr "3 თვე"
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
+msgid "3. Choose Generate an app-specific password, type a name such as MailCraft, then copy the password and paste it here."
+msgstr "3. აირჩიეთ აპლიკაციისთვის განკუთვნილი პაროლის გენერაცია, ჩაწერეთ სახელი, მაგალითად MailCraft, შემდეგ დააკოპირეთ პაროლი და ჩასვით აქ."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
 msgid "3. Copy the 16-letter password Google shows, which it shows only once, and paste it here."
 msgstr "3. დააკოპირეთ 16-ასოიანი პაროლი, რომელსაც Google მხოლოდ ერთხელ აჩვენებს, და ჩასვით აქ."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "3. Copy the password {service} shows, which it shows only once, and paste it here."
+msgstr "3. დააკოპირეთ პაროლი, რომელსაც {service} მხოლოდ ერთხელ აჩვენებს, და ჩასვით აქ."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "3. Pick a name such as MailCraft, keep access to Mail, Contacts & Calendars, press Generate password, then copy it and paste it here."
+msgstr "3. აირჩიეთ სახელი, მაგალითად MailCraft, დატოვეთ წვდომა ფოსტაზე, კონტაქტებსა და კალენდრებზე, დააჭირეთ ღილაკს პაროლის გენერაცია, შემდეგ დააკოპირეთ და ჩასვით აქ."
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
@@ -559,6 +613,12 @@ msgstr "ბრენდის სახელი სხვა მისამა
 #, fuzzy
 msgid "A calendar change couldn't be sent yet and will be tried again: {error}"
 msgstr "კალენდრის ცვლილება ჯერ ვერ გაიგზავნა და ხელახლა ვცდით: {error}"
+
+#. interface
+#: crates/ui-egui/src/files.rs
+#, fuzzy
+msgid "A calendar link was left alone: close the open dialog, then open the link again"
+msgstr "კალენდრის ბმული არ გაიხსნა: დახურეთ ღია დიალოგი და ხელახლა გახსენით ბმული"
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/selection.rs crates/engine/src/cmd/calendar_extra.rs
@@ -697,6 +757,12 @@ msgstr "ბმული სხვაგან მიდის."
 #, fuzzy
 msgid "A link that reads {named} goes to {host}."
 msgstr "ბმული ტექსტით {named} მიდის მისამართზე {host}."
+
+#. interface
+#: crates/ui-egui/src/files.rs
+#, fuzzy
+msgid "A link to the calendar at {host}: nothing is read until you press Subscribe"
+msgstr "ბმული კალენდარზე {host}-ზე: არაფერი წაიკითხება, სანამ არ დააჭერთ ღილაკს გამოწერა"
 
 #. interface
 #: crates/ui-egui/src/reading/warnings.rs
@@ -1301,8 +1367,8 @@ msgstr "ანგარიშის დამატება"
 #. interface
 #: crates/ui-egui/src/account_setup/senders.rs
 #, fuzzy
-msgid "Add address"
-msgstr "მისამართის დამატება"
+msgid "Add alias"
+msgstr "ფსევდონიმის დამატება"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -1351,6 +1417,12 @@ msgstr "ფილტრების დამატება"
 #, fuzzy
 msgid "Add from file…"
 msgstr "ფაილიდან დამატება…"
+
+#. interface
+#: crates/ui-egui/src/account_setup/senders.rs
+#, fuzzy
+msgid "Add send-as address"
+msgstr "გასაგზავნი მისამართის დამატება"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt
@@ -1483,8 +1555,14 @@ msgstr "მისამართები ; ნიშნით გამოყ�
 #. interface
 #: crates/ui-egui/src/account_setup/senders.rs
 #, fuzzy
-msgid "Addresses your mail server lets this account send from with the same sign-in, such as aliases. Replies are sent from the address a message came to."
-msgstr "მისამართები, საიდანაც თქვენი ფოსტის სერვერი ამ ანგარიშს იმავე შესვლით გაგზავნის უფლებას აძლევს, მაგალითად, ფსევდონიმები. პასუხები იგზავნება იმ მისამართიდან, რომელზეც წერილი მოვიდა."
+msgid "Addresses that belong to others, such as a group or a distribution list, that the server lets you send as. They never count as yours: others may send from them too."
+msgstr "სხვებს კუთვნილი მისამართები, მაგალითად ჯგუფის ან გავრცელების სიის, რომელთა სახელითაც სერვერი გაგზავნის უფლებას გაძლევთ. ისინი არასოდეს ითვლება თქვენად: მათგან სხვებსაც შეუძლიათ გაგზავნა."
+
+#. interface
+#: crates/ui-egui/src/account_setup/senders.rs
+#, fuzzy
+msgid "Addresses you may send as"
+msgstr "მისამართები, რომელთა სახელითაც შეგიძლიათ გაგზავნა"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt
@@ -1651,7 +1729,7 @@ msgid "All accounts"
 msgstr "ყველა ანგარიში"
 
 #. android, interface, what a command says
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarSpeech.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarWeek.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReminderScheduler.kt crates/engine/src/cmd/calendar/share.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/printing.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarSpeech.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarWeek.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReminderScheduler.kt crates/engine/src/cmd/calendar/share.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/reminders.rs
 #, fuzzy
 msgid "All day"
 msgstr "მთელი დღე"
@@ -4732,7 +4810,7 @@ msgid "Copy the version, the platform and the end of MailCraft's own record, to 
 msgstr "ვერსიის, პლატფორმისა და MailCraft-ის საკუთარი ჟურნალის ბოლოს კოპირება პრობლემის მოხსენებაში ჩასასმელად. მასში არ არის წერილები, მისამართები, პაროლები ან ტოკენები, და არაფერი იგზავნება."
 
 #. command label, interface
-#: crates/engine/src/cmd/mail.rs crates/ui-egui/src/ribbon.rs
+#: crates/engine/src/cmd/mail.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Copy to Folder"
 msgstr "საქაღალდეში კოპირება"
@@ -4990,7 +5068,7 @@ msgid "Couldn't send \"{subject}\": it isn't downloaded yet"
 msgstr "„{subject}“ ვერ გაიგზავნა, რადგან წერილი ჯერ არ ჩამოტვირთულა."
 
 #. why a mail server couldn't be used
-#: crates/net/src/sync.rs
+#: crates/net/src/graph/mail/smtp_send.rs crates/net/src/sync.rs
 #, fuzzy
 msgid "Couldn't send \"{subject}\": {error}"
 msgstr "„{subject}“ ვერ გაიგზავნა: {error}"
@@ -6202,12 +6280,6 @@ msgid "Due {when}"
 msgstr "ვადა: {when}"
 
 #. interface
-#: crates/ui-egui/src/account_setup/help.rs
-#, fuzzy
-msgid "During development, Google may restrict sign-in to approved test users. In testing mode, Google refresh tokens may expire after seven days."
-msgstr "შემუშავების პერიოდში Google-მა შეიძლება შესვლა მხოლოდ დამტკიცებულ სატესტო მომხმარებლებს დაუშვას. სატესტო რეჟიმში Google-ის განახლების ტოკენებს შეიძლება შვიდი დღის შემდეგ გაუვიდეს ვადა."
-
-#. interface
 #: crates/ui-egui/src/forms.rs crates/ui-egui/src/merge_contacts.rs
 #, fuzzy
 msgid "E-mail"
@@ -6883,6 +6955,12 @@ msgstr "ჩავარდა"
 msgid "Failed check."
 msgstr "შემოწმება ვერ გაიარა."
 
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Fastmail's Basic plan has no app passwords."
+msgstr "Fastmail-ის Basic გეგმაში აპლიკაციის პაროლები არ არის."
+
 #. interface, ribbon
 #: crates/ui-egui/src/forms.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -7138,6 +7216,12 @@ msgstr "პირველი"
 #, fuzzy
 msgid "First Message"
 msgstr "პირველი წერილი"
+
+#. name
+#: crates/engine/src/session.rs
+#, fuzzy
+msgid "First Name"
+msgstr "პირადი სახელი"
 
 #. interface
 #: crates/ui-egui/src/credits.rs
@@ -8104,12 +8188,6 @@ msgstr "Google-ით შესვლა ამ ანაწყობში ა�
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
-msgid "Google sign-in is open only to invited testers while Google reviews MailCraft."
-msgstr "სანამ Google MailCraft-ს განიხილავს, Google-ით შესვლა მხოლოდ მოწვეული ტესტერებისთვისაა ხელმისაწვდომი."
-
-#. interface
-#: crates/ui-egui/src/account_setup.rs
-#, fuzzy
 msgid "Google sign-in needs Google's IMAP server"
 msgstr "Google-ით შესვლას Google-ის IMAP სერვერი სჭირდება"
 
@@ -8425,8 +8503,8 @@ msgstr "მარკერი"
 msgid "Hold Unsent Mail"
 msgstr "გაუგზავნელი ფოსტის შეჩერება"
 
-#. interface, ribbon location
-#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/category.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_move.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/gmail_move.rs crates/engine/src/cmd/junk.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/snooze.rs crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/view.rs crates/ui-egui/src/forms.rs
+#. ribbon location
+#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/category.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_move.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/gmail_move.rs crates/engine/src/cmd/junk.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/snooze.rs crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/view.rs
 #, fuzzy
 msgid "Home"
 msgstr "მთავარი"
@@ -8540,22 +8618,10 @@ msgid "Identity provider (issuer)"
 msgstr "იდენტობის პროვაიდერი (გამცემი)"
 
 #. interface
-#: crates/ui-egui/src/account_setup/help.rs
-#, fuzzy
-msgid "If Google says the app is in testing, ask the developer to add your email as a test user. If your organization blocks MailCraft, ask its Workspace administrator. Those pages may not return here: cancel, then retry when access is granted or use an app password if allowed."
-msgstr "თუ Google წერს, რომ აპლიკაცია ტესტირების ეტაპზეა, სთხოვეთ დეველოპერს, თქვენი ელფოსტა სატესტო მომხმარებლად დაამატოს. თუ თქვენი ორგანიზაცია MailCraft-ს ბლოკავს, მიმართეთ მის Workspace-ის ადმინისტრატორს. ის გვერდები შეიძლება აქ არ დაბრუნდეს: გააუქმეთ და წვდომის მიღების შემდეგ კიდევ სცადეთ, ან, თუ ნებადართულია, აპლიკაციის პაროლი გამოიყენეთ."
-
-#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "If Google's page says the setting isn't available, either 2-Step Verification is off or the account doesn't allow app passwords (some work or school accounts, accounts with Advanced Protection, and accounts whose 2-Step Verification uses only security keys)."
 msgstr "თუ Google-ის გვერდი ამბობს, რომ პარამეტრი მიუწვდომელია, ან ორსაფეხურიანი ვერიფიკაცია გამორთულია, ან ანგარიში არ იძლევა აპლიკაციის პაროლების უფლებას (ზოგი სამსახურეობრივი ან სასკოლო ანგარიში, გაფართოებული დაცვის მქონე ანგარიშები და ანგარიშები, რომელთა ორსაფეხურიანი ვერიფიკაცია მხოლოდ უსაფრთხოების გასაღებებს იყენებს)."
-
-#. interface
-#: crates/ui-egui/src/account_setup/help.rs
-#, fuzzy
-msgid "If MailCraft is still in Google's testing mode, ask its developer to add this address to the Test users list. If your organization blocked access, ask your Google Workspace administrator. Your mailbox was not changed."
-msgstr "თუ MailCraft ჯერ კიდევ Google-ის ტესტირების რეჟიმშია, სთხოვეთ მის დეველოპერს, ეს მისამართი Test users სიაში დაამატოს. თუ თქვენმა ორგანიზაციამ წვდომა დაბლოკა, მიმართეთ თქვენს Google Workspace-ის ადმინისტრატორს. თქვენი საფოსტო ყუთი არ შეცვლილა."
 
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
@@ -8586,6 +8652,18 @@ msgstr "თუ იმ გვერდზე წერია, რომ ანგ
 #, fuzzy
 msgid "If that page says you need admin approval"
 msgstr "თუ იმ გვერდზე წერია, რომ ადმინისტრატორის თანხმობა გჭირდებათ"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "If the option isn't there, {service} doesn't offer app passwords for that account."
+msgstr "თუ ეს ვარიანტი არ არის, {service} ამ ანგარიშისთვის აპლიკაციის პაროლებს არ გვთავაზობს."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "If this is your usual {service} password, {service} wants an app password instead: make one on its security page (the steps are below), then paste it here."
+msgstr "თუ ეს თქვენი ჩვეულებრივი {service}-ის პაროლია, {service}-ს მის ნაცვლად აპლიკაციის პაროლი სჭირდება: შექმენით ის მის უსაფრთხოების გვერდზე (ნაბიჯები ქვემოთაა) და ჩასვით აქ."
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -8634,6 +8712,11 @@ msgstr "თუ თქვენი საკუთარი ადმინის
 #, fuzzy
 msgid "If you have one, paste its application (client) ID here. It comes from a Microsoft Entra app registration: a public client with the redirect URI http://localhost, for accounts in any directory and personal accounts."
 msgstr "თუ გაქვთ, აქ ჩასვით მისი აპლიკაციის (კლიენტის) ID. ის Microsoft Entra-ს აპლიკაციის რეგისტრაციიდან მოდის: საჯარო კლიენტი გადამისამართების URI-ით http://localhost, ნებისმიერი დირექტორიის ანგარიშებისა და პირადი ანგარიშებისთვის."
+
+#. interface
+#: crates/ui-egui/src/account_setup/help.rs
+msgid "If your organization blocks MailCraft, ask its Workspace administrator. That page may not return here: cancel, then retry when access is granted or use an app password if allowed."
+msgstr "თუ თქვენი ორგანიზაცია MailCraft-ს ბლოკავს, მიმართეთ მის Workspace-ის ადმინისტრატორს. ის გვერდი შეიძლება აქ არ დაბრუნდეს: გააუქმეთ და წვდომის მიღების შემდეგ კიდევ სცადეთ, ან, თუ ნებადართულია, აპლიკაციის პაროლი გამოიყენეთ."
 
 #. command label, interface
 #: crates/ui-egui/src/lib.rs crates/ui-egui/src/spelling.rs crates/ui-egui/src/spelling_dialog.rs
@@ -10091,8 +10174,8 @@ msgstr "დააკავშირეთ არსებული GNOME ფო�
 msgid "Link with GNOME"
 msgstr "დაუკავშირდით GNOME-ს"
 
-#. ribbon
-#: crates/ui-egui/src/ribbon.rs
+#. interface, ribbon
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Links"
 msgstr "ბმულები"
@@ -11820,6 +11903,12 @@ msgid "Move this rule up: it runs earlier"
 msgstr "ამ წესის აწევა: ის უფრო ადრე შესრულდება"
 
 #. interface
+#: crates/ui-egui/src/account_setup/senders.rs
+#, fuzzy
+msgid "Move to Addresses you may send as"
+msgstr "გადატანა: მისამართები, რომელთა სახელითაც შეგიძლიათ გაგზავნა"
+
+#. interface
 #: crates/ui-egui/src/agent_gate.rs crates/ui-egui/src/send_warnings.rs
 #, fuzzy
 msgid "Move to Bcc"
@@ -11872,6 +11961,12 @@ msgstr "ჩემი ანგარიშის კალენდარში 
 #, fuzzy
 msgid "Move to Your Account's Calendar"
 msgstr "თქვენი ანგარიშის კალენდარში გადატანა"
+
+#. interface
+#: crates/ui-egui/src/account_setup/senders.rs
+#, fuzzy
+msgid "Move to Your other addresses (aliases)"
+msgstr "გადატანა: თქვენი სხვა მისამართები (ფსევდონიმები)"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MovePerson.kt
@@ -14360,6 +14455,12 @@ msgid "Open {name}? {why}"
 msgstr "გაიხსნას {name}? {why}"
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Open {service}'s app password page"
+msgstr "გახსენით {service}-ის აპლიკაციის პაროლების გვერდი"
+
+#. interface
 #: crates/ui-egui/src/digital_signatures.rs
 #, fuzzy
 msgid "OpenPGP key"
@@ -14548,8 +14649,8 @@ msgstr "სხვა ანგარიშები და „ამ კომ�
 #. interface
 #: crates/ui-egui/src/account_setup/senders.rs
 #, fuzzy
-msgid "Other addresses you send from"
-msgstr "სხვა მისამართები, საიდანაც აგზავნით"
+msgid "Other addresses of this mailbox that its mail server lets it send from. They count as yours: a reply to mail sent to one is sent from it."
+msgstr "ამ საფოსტო ყუთის სხვა მისამართები, რომლებიდანაც ფოსტის სერვერი გაგზავნის უფლებას იძლევა. ისინი თქვენად ითვლება: მათგან ერთ-ერთზე გამოგზავნილ წერილზე პასუხი მისგან იგზავნება."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar_opened.rs
@@ -15638,6 +15739,12 @@ msgstr "მიღებულია შუალედში"
 #, fuzzy
 msgid "Received between takes one day or two (YYYY-MM-DD), the earlier first."
 msgstr "„მიღებულია შუალედში“ იღებს ერთ ან ორ დღეს (YYYY-MM-DD), ჯერ ადრინდელს."
+
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+#, fuzzy
+msgid "Receiving mail…"
+msgstr "ფოსტის მიღება…"
 
 #. what a command says
 #: crates/engine/src/cmd/graph_down.rs
@@ -18474,6 +18581,12 @@ msgstr "შესრულებული დავალებების ჩ�
 msgid "Show details"
 msgstr "დეტალების ჩვენება"
 
+#. interface
+#: crates/ui-egui/src/reading.rs
+#, fuzzy
+msgid "Show fewer recipients"
+msgstr "ნაკლები მიმღების ჩვენება"
+
 #. command label
 #: crates/engine/src/cmd/calendar/invitation.rs
 #, fuzzy
@@ -18503,6 +18616,12 @@ msgstr "ნაკლების ჩვენება"
 #, fuzzy
 msgid "Show messages on a light background in the dark theme"
 msgstr "წერილების ჩვენება ღია ფონზე მუქ თემაში"
+
+#. interface
+#: crates/ui-egui/src/reading.rs
+#, fuzzy
+msgid "Show more recipients"
+msgstr "მეტი მიმღების ჩვენება"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TasksScreen.kt
@@ -18587,6 +18706,12 @@ msgstr "ამ მიმოწერის წერილების ჩვე
 #, fuzzy
 msgid "Show the picture at its own size"
 msgstr "სურათის ჩვენება რეალური ზომით"
+
+#. command label, interface
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Show the unread count on the Dock icon"
+msgstr "წაუკითხავების რაოდენობის ჩვენება Dock-ის ხატულაზე"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt
@@ -19138,11 +19263,17 @@ msgstr "სმარტ-ბარათის PIN"
 msgid "Smartcard {label}"
 msgstr "სმარტ-ბარათი {label}"
 
-#. android, command label, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReminderScheduler.kt crates/engine/src/cmd/snooze.rs crates/ui-egui/src/reminders.rs
+#. android, command label
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReminderScheduler.kt crates/engine/src/cmd/snooze.rs
 #, fuzzy
 msgid "Snooze"
 msgstr "გადადება"
+
+#. interface
+#: crates/ui-egui/src/reminders.rs
+#, fuzzy
+msgid "Snooze All"
+msgstr "ყველას გადადება"
 
 #. command label
 #: crates/engine/src/cmd/followup.rs
@@ -19835,7 +19966,7 @@ msgid "Task:"
 msgstr "დავალება:"
 
 #. android, command label, interface, name, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/todo.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/tasks_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/todo.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/calendar_view/daily_tasks.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "Tasks"
 msgstr "დავალებები"
@@ -20639,6 +20770,12 @@ msgid "The calendar server of {account} wouldn't sign in. MailCraft will try aga
 msgstr "ანგარიშის {account} კალენდრის სერვერმა შესვლა არ დაუშვა. MailCraft მოგვიანებით ან პაროლის შეცვლისას კვლავ სცდის."
 
 #. interface
+#: crates/ui-egui/src/calendar_sync.rs
+#, fuzzy
+msgid "The calendar wasn't brought up to date: the account's sign-in changed while it was being asked. The next Send/Receive asks again."
+msgstr "კალენდარი არ განახლდა: ანგარიშის შესვლა შეიცვალა მოთხოვნის დროს. შემდეგი გაგზავნა/მიღება კვლავ მოითხოვს."
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "The calendar {name} and its events kept on this computer will be removed, and so will the address kept for it. Nothing is sent anywhere; you can subscribe again with the address."
@@ -21395,6 +21532,12 @@ msgid "The message you were writing was saved to Drafts; a link opened a new one
 msgstr "წერილი, რომელსაც წერდით, მონახაზებში შეინახა; ბმულმა ახალი გახსნა"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "The message you write, its signature and the original under a reply are shown on a white page, while the rest of the window stays dark. What is sent doesn't change."
+msgstr "თქვენ მიერ დაწერილი შეტყობინება, მისი ხელმოწერა და პასუხის ქვეშ მყოფი ორიგინალი ნაჩვენებია თეთრ გვერდზე, ხოლო ფანჯრის დანარჩენი ნაწილი მუქი რჩება. გაგზავნილი არ იცვლება."
+
+#. interface
 #: crates/ui-egui/src/printing.rs
 #, fuzzy
 msgid "The messages couldn't be laid out for printing."
@@ -21465,6 +21608,12 @@ msgstr "სახელი, რომლითაც გამავალი �
 #, fuzzy
 msgid "The notes are too long to edit here."
 msgstr "შენიშვნები ზედმეტად გრძელია აქ რედაქტირებისთვის."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "The number of unread messages in the Inboxes of your own accounts, on MailCraft's icon in the Dock. Shared mailboxes, mail on this computer, Junk and other folders aren't counted. macOS's notification settings for MailCraft can hide it too."
+msgstr "წაუკითხავი შეტყობინებების რაოდენობა თქვენი საკუთარი ანგარიშების „შემოსულებში“, MailCraft-ის ხატულაზე Dock-ში. საერთო საფოსტო ყუთები, ამ კომპიუტერზე არსებული ფოსტა, „არასასურველი“ და სხვა საქაღალდეები არ ითვლება. მისი დამალვა MailCraft-ისთვის macOS-ის შეტყობინებების პარამეტრებსაც შეუძლია."
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
@@ -22546,6 +22695,12 @@ msgstr "აქ გასახსნელი მონაცემების 
 #, fuzzy
 msgid "There is no earlier version to go back to."
 msgstr "დასაბრუნებელი წინა ვერსია არ არსებობს."
+
+#. interface
+#: crates/ui-egui/src/import_pst.rs
+#, fuzzy
+msgid "There is no folder on this computer yet. Import into a new folder first; later imports can go under it."
+msgstr "ამ კომპიუტერზე ჯერ საქაღალდე არ არის. ჯერ ახალ საქაღალდეში შემოიტანეთ; შემდეგი შემოტანები მის ქვეშ შეიძლება მოხვდეს."
 
 #. what a command says
 #: crates/mobile/src/fetch.rs
@@ -24126,7 +24281,7 @@ msgid "To: {names}"
 msgstr "ვის: {names}"
 
 #. android, command label, interface, name, ribbon
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarSpeech.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/DueDates.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/time/src/lib.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/date_picker.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarSpeech.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/DueDates.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/time/src/lib.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/date_picker.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "Today"
 msgstr "დღეს"
@@ -24144,7 +24299,7 @@ msgid "Token address"
 msgstr "ტოკენის მისამართი"
 
 #. android, interface, name, ribbon
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/DueDates.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/DueDates.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/forms.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "Tomorrow"
 msgstr "ხვალ"
@@ -25448,8 +25603,20 @@ msgstr "პასუხთან შენიშვნის დაწერა�
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
+msgid "Write messages on a light background in the dark theme"
+msgstr "შეტყობინებების წერა ღია ფონზე მუქ თემაში"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Write new mail from this account when no other account is in view"
 msgstr "ახალი წერილის ამ ანგარიშიდან დაწერა, როცა სხვა ანგარიში არ ჩანს"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Write on a Light Background"
+msgstr "წერა ღია ფონზე"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -25511,8 +25678,8 @@ msgstr "ყვითელი კატეგორია"
 msgid "Yes"
 msgstr "დიახ"
 
-#. android, name
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/DueDates.kt crates/time/src/lib.rs
+#. android, interface, name
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/DueDates.kt crates/time/src/lib.rs crates/ui-egui/src/reminders.rs
 #, fuzzy
 msgid "Yesterday"
 msgstr "გუშინ"
@@ -25932,6 +26099,17 @@ msgid "Your organisation's rules don't allow this for your account. This is your
 msgstr "თქვენი ორგანიზაციის წესები თქვენი ანგარიშისთვის ამას არ უშვებს. ეს თქვენი ორგანიზაციის პოლიტიკაა და არა MailCraft-ის ხარვეზი."
 
 #. interface
+#: crates/ui-egui/src/account_setup/help.rs
+msgid "Your organization may have blocked MailCraft: ask your Google Workspace administrator to allow it. Your mailbox was not changed."
+msgstr "შესაძლოა თქვენმა ორგანიზაციამ MailCraft დაბლოკა: სთხოვეთ თქვენს Google Workspace-ის ადმინისტრატორს, რომ ის დაუშვას. თქვენი საფოსტო ყუთი არ შეცვლილა."
+
+#. interface
+#: crates/ui-egui/src/account_setup/senders.rs
+#, fuzzy
+msgid "Your other addresses (aliases)"
+msgstr "თქვენი სხვა მისამართები (ფსევდონიმები)"
+
+#. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Your own certificates and keys are used by MailCraft's desktop program: here Digital signatures are checked, and nothing is signed or decrypted."
@@ -26158,6 +26336,13 @@ msgstr "ფერი იწერება ასე: #rrggbb"
 #, fuzzy
 msgid "a contact needs a name, a company or an e-mail address"
 msgstr "კონტაქტს სჭირდება სახელი, კომპანია ან ელფოსტის მისამართი"
+
+#. interface
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/people_view.rs
+#, fuzzy
+msgctxt "a contact's address or number"
+msgid "Home"
+msgstr "სახლის"
 
 #. what a command says
 #: crates/engine/src/cmd/keys.rs
@@ -28568,6 +28753,12 @@ msgstr "ანგარიშის სერვერი ახლა ძალ
 msgid "the account's server refused to download it: press Send/Receive, then try again"
 msgstr "ანგარიშის სერვერმა უარი თქვა მის ჩამოტვირთვაზე: დააჭირეთ „გაგზავნა/მიღებას“ და შემდეგ სცადეთ ხელახლა"
 
+#. interface
+#: crates/ui-egui/src/calendar_sync.rs
+#, fuzzy
+msgid "the account's sign-in changed while it was being checked. Check it again."
+msgstr "ანგარიშის შესვლა შეიცვალა შემოწმების დროს. შეამოწმეთ ხელახლა."
+
 #. what a command says
 #: crates/engine/src/cmd/dav_contacts_up.rs
 #, fuzzy
@@ -30195,6 +30386,12 @@ msgid "this draft isn't downloaded yet: open it once you're online, then edit it
 msgstr "ეს მონახაზი ჯერ არ ჩამოტვირთულა: გახსენით, როცა ონლაინ იქნებით, შემდეგ დაარედაქტირეთ"
 
 #. what a command says
+#: crates/engine/src/cmd/compose.rs
+#, fuzzy
+msgid "this draft's HTML can't be read safely enough to edit it"
+msgstr "ამ მონახაზის HTML-ის უსაფრთხოდ წაკითხვა რედაქტირებისთვის შეუძლებელია"
+
+#. what a command says
 #: crates/engine/src/cmd/keys.rs
 #, fuzzy
 msgid "this file holds a private key, which isn't imported as a Public key: import your own keys in File › Options › Security"
@@ -30953,6 +31150,12 @@ msgstr "{hour}:{minute} {ampm}"
 #, fuzzy
 msgid "{h} h {m} min"
 msgstr "{h} სთ {m} წთ"
+
+#. interface
+#: crates/ui-egui/src/compose/editor.rs
+#, fuzzy
+msgid "{key}+click to open the link"
+msgstr "{key}+დაწკაპუნება ბმულის გასახსნელად"
 
 #. what a command says
 #: crates/i18n/src/lib.rs
@@ -32941,6 +33144,73 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−სტრ."
+
+#, fuzzy
+#~ msgid "Add address"
+#~ msgstr "მისამართის დამატება"
+
+#, fuzzy
+#~ msgid "Addresses your mail server lets this account send from with the same sign-in, such as aliases. Replies are sent from the address a message came to."
+#~ msgstr "მისამართები, საიდანაც თქვენი ფოსტის სერვერი ამ ანგარიშს იმავე შესვლით გაგზავნის უფლებას აძლევს, მაგალითად, ფსევდონიმები. პასუხები იგზავნება იმ მისამართიდან, რომელზეც წერილი მოვიდა."
+
+#, fuzzy
+#~ msgid "Other addresses you send from"
+#~ msgstr "სხვა მისამართები, საიდანაც აგზავნით"
+
+#, fuzzy
+#~ msgid "{service} didn't accept the password. {service} wants an app password: make one on its security page (the steps are below), then paste it here in place of your usual password."
+#~ msgstr "{service}-მა პაროლი არ მიიღო. {service}-ს აპლიკაციის პაროლი სჭირდება: შექმენით ის მის უსაფრთხოების გვერდზე (ნაბიჯები ქვემოთაა) და ჩასვით აქ ჩვეულებრივი პაროლის ნაცვლად."
+
+#, fuzzy
+#~ msgid "1. Open AOL's account security page and sign in to the account you are adding."
+#~ msgstr "1. გახსენით AOL-ის ანგარიშის უსაფრთხოების გვერდი და შედით იმ ანგარიშში, რომელსაც ამატებთ."
+
+#, fuzzy
+#~ msgid "1. Open Yahoo's account security page and sign in to the account you are adding."
+#~ msgstr "1. გახსენით Yahoo-ს ანგარიშის უსაფრთხოების გვერდი და შედით იმ ანგარიშში, რომელსაც ამატებთ."
+
+#, fuzzy
+#~ msgid "2. Choose Generate app password (or Create app password), type a name such as MailCraft and create it."
+#~ msgstr "2. აირჩიეთ აპლიკაციის პაროლის გენერაცია (ან აპლიკაციის პაროლის შექმნა), ჩაწერეთ სახელი, მაგალითად MailCraft, და შექმენით."
+
+#, fuzzy
+#~ msgid "2. Under External connections, choose Create app password, type a name such as MailCraft and press Generate password."
+#~ msgstr "2. განყოფილებაში გარე კავშირები აირჩიეთ აპლიკაციის პაროლის შექმნა, ჩაწერეთ სახელი, მაგალითად MailCraft, და დააჭირეთ ღილაკს პაროლის გენერაცია."
+
+#, fuzzy
+#~ msgid "3. Copy the password AOL shows, which it shows only once, and paste it here."
+#~ msgstr "3. დააკოპირეთ პაროლი, რომელსაც AOL მხოლოდ ერთხელ აჩვენებს, და ჩასვით აქ."
+
+#, fuzzy
+#~ msgid "3. Copy the password Yahoo shows, which it shows only once, and paste it here."
+#~ msgstr "3. დააკოპირეთ პაროლი, რომელსაც Yahoo მხოლოდ ერთხელ აჩვენებს, და ჩასვით აქ."
+
+#, fuzzy
+#~ msgid "If the option isn't there, AOL doesn't offer app passwords for that account."
+#~ msgstr "თუ ეს ვარიანტი არ არის, AOL ამ ანგარიშისთვის აპლიკაციის პაროლებს არ გვთავაზობს."
+
+#, fuzzy
+#~ msgid "If the option isn't there, Yahoo doesn't offer app passwords for that account."
+#~ msgstr "თუ ეს ვარიანტი არ არის, Yahoo ამ ანგარიშისთვის აპლიკაციის პაროლებს არ გვთავაზობს."
+
+#, fuzzy
+#~ msgid "Use a {service} app password, not your everyday account password."
+#~ msgstr "გამოიყენეთ {service}-ის აპლიკაციის პაროლი და არა თქვენი ანგარიშის ჩვეულებრივი პაროლი."
+
+#~ msgid "During development, Google may restrict sign-in to approved test users. In testing mode, Google refresh tokens may expire after seven days."
+#~ msgstr "შემუშავების პერიოდში Google-მა შეიძლება შესვლა მხოლოდ დამტკიცებულ სატესტო მომხმარებლებს დაუშვას. სატესტო რეჟიმში Google-ის განახლების ტოკენებს შეიძლება შვიდი დღის შემდეგ გაუვიდეს ვადა."
+
+#, fuzzy
+#~ msgid "Google sign-in is open only to invited testers while Google reviews MailCraft."
+#~ msgstr "სანამ Google MailCraft-ს განიხილავს, Google-ით შესვლა მხოლოდ მოწვეული ტესტერებისთვისაა ხელმისაწვდომი."
+
+#, fuzzy
+#~ msgid "If Google says the app is in testing, ask the developer to add your email as a test user. If your organization blocks MailCraft, ask its Workspace administrator. Those pages may not return here: cancel, then retry when access is granted or use an app password if allowed."
+#~ msgstr "თუ Google წერს, რომ აპლიკაცია ტესტირების ეტაპზეა, სთხოვეთ დეველოპერს, თქვენი ელფოსტა სატესტო მომხმარებლად დაამატოს. თუ თქვენი ორგანიზაცია MailCraft-ს ბლოკავს, მიმართეთ მის Workspace-ის ადმინისტრატორს. ის გვერდები შეიძლება აქ არ დაბრუნდეს: გააუქმეთ და წვდომის მიღების შემდეგ კიდევ სცადეთ, ან, თუ ნებადართულია, აპლიკაციის პაროლი გამოიყენეთ."
+
+#, fuzzy
+#~ msgid "If MailCraft is still in Google's testing mode, ask its developer to add this address to the Test users list. If your organization blocked access, ask your Google Workspace administrator. Your mailbox was not changed."
+#~ msgstr "თუ MailCraft ჯერ კიდევ Google-ის ტესტირების რეჟიმშია, სთხოვეთ მის დეველოპერს, ეს მისამართი Test users სიაში დაამატოს. თუ თქვენმა ორგანიზაციამ წვდომა დაბლოკა, მიმართეთ თქვენს Google Workspace-ის ადმინისტრატორს. თქვენი საფოსტო ყუთი არ შეცვლილა."
 
 #, fuzzy
 #~ msgid "Saving sends nothing itself. MailCraft then reads the servers on its own. Giving an account other servers can't be undone, and nor can anything done before it."

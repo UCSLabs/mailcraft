@@ -3042,3 +3042,205 @@ fn caldav_tidy_task_truncates_multibyte_utf8_uid_by_bytes_and_preserves_recurren
     assert_eq!(keyed[0].0, href);
     assert_eq!(keyed[0].1.title, "Master");
 }
+
+#[test]
+fn caldav_mixed_calendar_tasks_survive_undo_and_redo() {
+    let (mut s, acct) = session();
+    s.clock.zone = Some(mailcraft_time::Zone::UTC);
+    s.mailbox.zone = "UTC".into();
+    let inbox = s.mailbox.folder_of_kind(acct, mailcraft_model::FolderKind::Inbox).unwrap();
+    let msg_id = s.mailbox.add_message(mailcraft_model::Message { folder: inbox, subject: "Mail to flag".into(), ..Default::default() }).unwrap();
+    s.run("mail.flag", &serde_json::json!({"ids": [msg_id]})).unwrap();
+
+    // Sync a mixed calendar with E1 + T1 after the mail action.
+    let col_href = "https://dav.example.org/cal/ada/mixed/";
+    let ics = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:e1\r\nSUMMARY:E1\r\nDTSTART:20261012T100000Z\r\nDTEND:20261012T110000Z\r\nEND:VEVENT\r\nBEGIN:VTODO\r\nUID:t1\r\nSUMMARY:T1\r\nEND:VTODO\r\nEND:VCALENDAR\r\n".to_string();
+    let item_href = format!("{col_href}item.ics");
+    apply(
+        &mut s,
+        acct,
+        Some(DavListing {
+            calendars: vec![mailcraft_model::DavCalendar {
+                href: col_href.into(),
+                name: "Mixed".into(),
+                components: vec!["VEVENT".into(), "VTODO".into()],
+                ..Default::default()
+            }],
+            complete: true,
+            ..Default::default()
+        }),
+        vec![DavRead {
+            href: col_href.into(),
+            state: DavReadState::Read,
+            complete: true,
+            sync_token: "tok1".into(),
+            ctag: "c1".into(),
+            changes: vec![DavChange { href: item_href.clone(), etag: "\"e1\"".into(), raw: Some(ics), gone: false }],
+            members: Some(vec![item_href]),
+        }],
+    );
+    assert_eq!(s.mailbox.events.values().filter(|e| e.title == "E1").count(), 1);
+    assert_eq!(s.mailbox.tasks.values().filter(|t| t.title == "T1").count(), 1);
+
+    // Undo the mail action: E1 and T1 must remain!
+    s.run("edit.undo", &serde_json::json!({})).unwrap();
+    assert_ne!(s.mailbox.message(msg_id).unwrap().flag, mailcraft_model::FlagStatus::Flagged);
+    assert_eq!(s.mailbox.events.values().filter(|e| e.title == "E1").count(), 1);
+    assert_eq!(s.mailbox.tasks.values().filter(|t| t.title == "T1").count(), 1);
+
+    // Redo: E1 and T1 must still remain!
+    s.run("edit.redo", &serde_json::json!({})).unwrap();
+    assert_eq!(s.mailbox.message(msg_id).unwrap().flag, mailcraft_model::FlagStatus::Flagged);
+    assert_eq!(s.mailbox.events.values().filter(|e| e.title == "E1").count(), 1);
+    assert_eq!(s.mailbox.tasks.values().filter(|t| t.title == "T1").count(), 1);
+}
+
+#[test]
+fn caldav_vtodo_only_list_and_tasks_survive_undo_and_redo() {
+    let (mut s, acct) = session();
+    s.clock.zone = Some(mailcraft_time::Zone::UTC);
+    s.mailbox.zone = "UTC".into();
+    let inbox = s.mailbox.folder_of_kind(acct, mailcraft_model::FolderKind::Inbox).unwrap();
+    let msg_id = s.mailbox.add_message(mailcraft_model::Message { folder: inbox, subject: "Mail to flag".into(), ..Default::default() }).unwrap();
+    s.run("mail.flag", &serde_json::json!({"ids": [msg_id]})).unwrap();
+
+    // Sync a VTODO-only list L + T1, T2 after the mail action.
+    let list_href = "https://dav.example.org/cal/ada/tasks/";
+    let h1 = format!("{list_href}t1.ics");
+    let h2 = format!("{list_href}t2.ics");
+    apply(
+        &mut s,
+        acct,
+        Some(DavListing {
+            task_lists: vec![mailcraft_model::DavCalendar {
+                href: list_href.into(),
+                name: "Work Tasks".into(),
+                components: vec!["VTODO".into()],
+                ..Default::default()
+            }],
+            complete: true,
+            ..Default::default()
+        }),
+        vec![DavRead {
+            href: list_href.into(),
+            state: DavReadState::Read,
+            complete: true,
+            sync_token: "tok1".into(),
+            ctag: "c1".into(),
+            changes: vec![
+                DavChange {
+                    href: h1.clone(),
+                    etag: "\"et1\"".into(),
+                    raw: Some("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VTODO\r\nUID:t1\r\nSUMMARY:T1\r\nEND:VTODO\r\nEND:VCALENDAR\r\n".into()),
+                    gone: false,
+                },
+                DavChange {
+                    href: h2.clone(),
+                    etag: "\"et2\"".into(),
+                    raw: Some("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VTODO\r\nUID:t2\r\nSUMMARY:T2\r\nEND:VTODO\r\nEND:VCALENDAR\r\n".into()),
+                    gone: false,
+                },
+            ],
+            members: Some(vec![h1, h2]),
+        }],
+    );
+    s.run("view.taskList", &serde_json::json!({"account": acct, "value": list_href})).unwrap();
+
+    // Undo: VTODO-only list L, T1, T2 and view.task_list must be preserved!
+    s.run("edit.undo", &serde_json::json!({})).unwrap();
+    assert_ne!(s.mailbox.message(msg_id).unwrap().flag, mailcraft_model::FlagStatus::Flagged);
+    assert!(s.mailbox.account(acct).unwrap().dav.as_ref().unwrap().collections.iter().any(|c| c.href == list_href && super::tasks::is_vtodo_col(c)));
+    assert_eq!(s.mailbox.tasks.values().filter(|t| t.list == list_href).count(), 2);
+    assert_eq!(s.view.task_list.as_deref(), Some(list_href));
+    assert_eq!(s.view.task_list_account, Some(acct));
+
+    // Redo: still preserved!
+    s.run("edit.redo", &serde_json::json!({})).unwrap();
+    assert_eq!(s.mailbox.message(msg_id).unwrap().flag, mailcraft_model::FlagStatus::Flagged);
+    assert_eq!(s.mailbox.tasks.values().filter(|t| t.list == list_href).count(), 2);
+}
+
+#[test]
+fn caldav_update_and_delete_after_action_not_reverted_by_undo() {
+    let (mut s, acct) = session();
+    let list_href = "https://dav.example.org/cal/ada/tasks/";
+    let h1 = format!("{list_href}t1.ics");
+    let h2 = format!("{list_href}t2.ics");
+    apply(
+        &mut s,
+        acct,
+        Some(DavListing {
+            task_lists: vec![mailcraft_model::DavCalendar {
+                href: list_href.into(),
+                name: "Tasks".into(),
+                components: vec!["VTODO".into()],
+                ..Default::default()
+            }],
+            complete: true,
+            ..Default::default()
+        }),
+        vec![DavRead {
+            href: list_href.into(),
+            state: DavReadState::Read,
+            complete: true,
+            sync_token: "tok1".into(),
+            ctag: "c1".into(),
+            changes: vec![
+                DavChange {
+                    href: h1.clone(),
+                    etag: "\"et1\"".into(),
+                    raw: Some("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VTODO\r\nUID:t1\r\nSUMMARY:T1 old\r\nEND:VTODO\r\nEND:VCALENDAR\r\n".into()),
+                    gone: false,
+                },
+                DavChange {
+                    href: h2.clone(),
+                    etag: "\"et2\"".into(),
+                    raw: Some(
+                        "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VTODO\r\nUID:t2\r\nSUMMARY:T2 initial\r\nEND:VTODO\r\nEND:VCALENDAR\r\n".into(),
+                    ),
+                    gone: false,
+                },
+            ],
+            members: Some(vec![h1.clone(), h2.clone()]),
+        }],
+    );
+
+    // Perform an undoable mail action.
+    let inbox = s.mailbox.folder_of_kind(acct, mailcraft_model::FolderKind::Inbox).unwrap();
+    let msg_id = s.mailbox.add_message(mailcraft_model::Message { folder: inbox, subject: "Mail".into(), ..Default::default() }).unwrap();
+    s.run("mail.flag", &serde_json::json!({"ids": [msg_id]})).unwrap();
+
+    // Server deletes t1 and updates t2 after the mail action.
+    apply(
+        &mut s,
+        acct,
+        None,
+        vec![DavRead {
+            href: list_href.into(),
+            state: DavReadState::Read,
+            complete: true,
+            sync_token: "tok2".into(),
+            ctag: "c2".into(),
+            changes: vec![
+                DavChange { href: h1, etag: String::new(), raw: None, gone: true },
+                DavChange {
+                    href: h2.clone(),
+                    etag: "\"et2b\"".into(),
+                    raw: Some(
+                        "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VTODO\r\nUID:t2\r\nSUMMARY:T2 updated\r\nEND:VTODO\r\nEND:VCALENDAR\r\n".into(),
+                    ),
+                    gone: false,
+                },
+            ],
+            members: Some(vec![h2]),
+        }],
+    );
+    assert!(!s.mailbox.tasks.values().any(|t| t.uid == "t1"));
+    assert_eq!(s.mailbox.tasks.values().find(|t| t.uid == "t2").unwrap().title, "T2 updated");
+
+    // Undo the mail action: t1 must NOT resurrect, t2 must keep "T2 updated"!
+    s.run("edit.undo", &serde_json::json!({})).unwrap();
+    assert_ne!(s.mailbox.message(msg_id).unwrap().flag, mailcraft_model::FlagStatus::Flagged);
+    assert!(!s.mailbox.tasks.values().any(|t| t.uid == "t1"));
+    assert_eq!(s.mailbox.tasks.values().find(|t| t.uid == "t2").unwrap().title, "T2 updated");
+}

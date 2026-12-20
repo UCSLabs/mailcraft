@@ -19,7 +19,7 @@ fn qat_button(ui: &mut Ui, app: &mut MailApp, icon: &str, tip: &str, id: &str) -
     let c = if enabled { t.icon } else { t.text_disabled };
     icons::paint(ui.painter(), Rect::from_center_size(r.center(), vec2(16.0, 16.0)), icon, c, if enabled { t.accent } else { c });
     let sc = crate::widgets::shortcut_text(app, if id == "ui.sync" { "sync.request" } else { id });
-    let resp = resp.on_hover_text(if sc.is_empty() { tip.to_string() } else { format!("{tip} ({sc})") });
+    let resp = crate::widgets::tip(resp, if sc.is_empty() { tip.to_string() } else { format!("{tip} ({sc})") });
     if resp.clicked() && enabled {
         let _ = app.run(id, json!({}));
     }
@@ -63,7 +63,7 @@ fn pill(ui: &mut Ui, app: &mut MailApp, h: f32, icon: &str, label: &str, tip: &s
     icons::paint(ui.painter(), Rect::from_center_size(pos2(icon_x, r.center().y), vec2(16.0, 16.0)), icon, t.icon, t.accent);
     ui.painter().text(pos2(text_x, r.center().y), align, label, font, t.text);
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
-    if resp.on_hover_text(tip).clicked() {
+    if crate::widgets::tip(resp, tip).clicked() {
         let _ = app.run(id, json!({}));
     }
 }
@@ -496,7 +496,8 @@ pub fn status_bar(app: &mut MailApp, ui: &mut Ui) {
                     let st = |ui: &mut Ui, s: &str, color: egui::Color32| st_most(ui, s, color, f32::INFINITY);
                     match app.session.view.module {
                         Module::Mail => {
-                            let shown = mailcraft_engine::list::listed(&app.session.rows());
+                            let rows = app.session.rows();
+                            let shown = app.listed_in(&rows);
                             let folder = app.session.view.folder;
                             st(ui, &tln!(shown, "{n} item", "{n} items"), t.text_dim);
                             // (Counted once per change, not at every frame: `Session::folder_counts`.)
@@ -536,8 +537,7 @@ pub fn status_bar(app: &mut MailApp, ui: &mut Ui) {
                             st(ui, &tln!(shown, "{n} contact", "{n} contacts"), t.text_dim);
                         }
                         Module::Tasks => {
-                            let shown = mailcraft_engine::cmd::tasks::shown_account(&app.session);
-                            let open = app.session.mailbox.tasks.values().filter(|x| !x.is_complete() && shown.shows(&x.origin)).count();
+                            let open = mailcraft_engine::cmd::tasks::open_count(&app.session);
                             st(ui, &tln!(open, "{n} open task", "{n} open tasks"), t.text_dim);
                         }
                     }
@@ -818,5 +818,56 @@ mod tests {
         assert_eq!(MAC_CONTENT_LEFT - lights_end, margin);
         // `egui::Margin` is in `i8`.
         assert!(MAC_CONTENT_LEFT <= f32::from(i8::MAX));
+    }
+
+    #[test]
+    fn status_bar_tasks_filters_by_active_task_list() {
+        use mailcraft_model::{Account, AccountKind, DavCollectionState, DavServer, Origin, Task};
+        use serde_json::json;
+
+        let mut w = crate::people_view::testing::window("view.tasks");
+        let s = &mut w.state_mut().session;
+        s.dav_enabled = true;
+        let acct = Account {
+            email: "ada@example.org".into(),
+            kind: AccountKind::Imap,
+            dav: Some(DavServer {
+                collections: vec![
+                    DavCollectionState { href: "https://dav.example.org/l1/".into(), components: vec!["VTODO".into()], ..Default::default() },
+                    DavCollectionState { href: "https://dav.example.org/l2/".into(), components: vec!["VTODO".into()], ..Default::default() },
+                ],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let id = s.mailbox.add_account(acct);
+        s.mailbox.add_task(Task {
+            title: "L1 open 1".into(),
+            list: "https://dav.example.org/l1/".into(),
+            origin: Origin { account: id, id: "https://dav.example.org/l1/a.ics#a".into(), ..Default::default() },
+            ..Default::default()
+        });
+        s.mailbox.add_task(Task {
+            title: "L1 open 2".into(),
+            list: "https://dav.example.org/l1/".into(),
+            origin: Origin { account: id, id: "https://dav.example.org/l1/b.ics#b".into(), ..Default::default() },
+            ..Default::default()
+        });
+        s.mailbox.add_task(Task {
+            title: "L1 done".into(),
+            list: "https://dav.example.org/l1/".into(),
+            completed: Some(1),
+            origin: Origin { account: id, id: "https://dav.example.org/l1/c.ics#c".into(), ..Default::default() },
+            ..Default::default()
+        });
+        s.mailbox.add_task(Task {
+            title: "L2 open".into(),
+            list: "https://dav.example.org/l2/".into(),
+            origin: Origin { account: id, id: "https://dav.example.org/l2/d.ics#d".into(), ..Default::default() },
+            ..Default::default()
+        });
+        s.run("view.taskList", &json!({"account": id, "value": "https://dav.example.org/l1/"})).unwrap();
+        assert_eq!(mailcraft_engine::cmd::tasks::open_count(s), 2);
+        w.run();
     }
 }
