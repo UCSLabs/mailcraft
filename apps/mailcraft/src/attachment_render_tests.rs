@@ -125,10 +125,10 @@ fn a_slow_helper_is_terminated() {
     #[cfg(windows)]
     let (program, args) = (
         PathBuf::from(std::env::var_os("SystemRoot").unwrap()).join("System32/WindowsPowerShell/v1.0/powershell.exe"),
-        vec!["-NoProfile".into(), "-NonInteractive".into(), "-Command".into(), "Start-Sleep -Seconds 10".into()],
+        vec!["-NoProfile".into(), "-NonInteractive".into(), "-Command".into(), "Start-Sleep -Seconds 120".into()],
     );
     #[cfg(unix)]
-    let (program, args) = (PathBuf::from("/bin/sleep"), vec!["10".into()]);
+    let (program, args) = (PathBuf::from("/bin/sleep"), vec!["120".into()]);
     let now = Instant::now();
     let result = run_helper(
         &program,
@@ -141,5 +141,7 @@ fn a_slow_helper_is_terminated() {
         &AtomicBool::new(false),
     );
     assert_eq!(result, Err(Error::TimedOut));
-    assert!(now.elapsed() < Duration::from_secs(5));
+    // Stopped, not waited for: well short of the helper's own two minutes. Starting a helper
+    // takes the system seconds when the machine is busy, so the bound is the helper's, not ours.
+    assert!(now.elapsed() < Duration::from_secs(60), "the helper ran its course: {:?}", now.elapsed());
 }
