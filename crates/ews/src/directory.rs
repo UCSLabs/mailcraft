@@ -571,6 +571,7 @@ fn read_contact(node: &Node) -> Option<RemoteContact> {
                     region: line(child_text(entry, "State"), MAX_LINE),
                     postal_code: line(child_text(entry, "PostalCode"), MAX_LINE),
                     country: line(child_text(entry, "CountryOrRegion"), MAX_LINE),
+                    ..Default::default()
                 })
                 .filter(|address| !address.is_empty())
                 .collect()
