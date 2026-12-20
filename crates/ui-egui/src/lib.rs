@@ -89,6 +89,7 @@ pub mod backstage;
 mod calendar_clipboard_wiring_tests;
 mod calendar_sync;
 pub mod calendar_view;
+mod caption;
 pub mod category_sync;
 #[cfg(test)]
 mod category_sync_tests;
@@ -2106,6 +2107,12 @@ pub struct MailApp {
     pub status_msg: Option<(String, f64)>,
     /// macOS: the window has no title bar; leave room for the traffic lights.
     pub integrated_titlebar: bool,
+    /// Windows: the window has no title bar of the system's; the title row is the window's title
+    /// bar, with its own minimise, maximise and close (#1851; `caption`). The host shows the
+    /// window's menu where [`MailApp::take_window_menu`] says.
+    pub drawn_caption: bool,
+    /// What the drawn caption keeps between frames.
+    caption: caption::State,
     /// The search box's text while it is being typed.
     pub(crate) search_text: String,
     pub(crate) search_focus: bool,
@@ -2646,6 +2653,8 @@ impl MailApp {
             people_picked: Vec::new(),
             status_msg: None,
             integrated_titlebar: false,
+            drawn_caption: false,
+            caption: caption::State::default(),
             search_text: String::new(),
             search_focus: false,
             advanced_search: None,
@@ -7294,6 +7303,8 @@ impl MailApp {
     /// Inject synthetic input events from the control channel (one pointer event per frame), and
     /// the Edit menu's input while the main window has the keyboard.
     pub fn raw_input_hook(&mut self, raw: &mut egui::RawInput) {
+        // The window's edges and Alt+Space, where the title row is the window's caption (#1851).
+        caption::input(self, raw);
         let main_has_keyboard = raw.viewport().focused != Some(false);
         raw.events.extend(self.edit_keys_for_main(main_has_keyboard));
         self.driven = !self.synthetic.is_empty();
@@ -7334,6 +7345,7 @@ impl MailApp {
     pub fn ui(&mut self, ui: &mut egui::Ui) {
         let t0 = now_ms();
         let ctx = ui.ctx().clone();
+        caption::begin(self, &ctx);
         self.apply_language();
         // Fonts installed by `logic` take effect on the next frame.
         if self.fonts_frames < 2 {
@@ -7343,7 +7355,9 @@ impl MailApp {
         }
         // Waiting for the mailbox: the opening screen and nothing else.
         if self.opening.is_some() {
+            caption::strip(self, ui);
             opening::show(self, ui);
+            caption::finish(self, &ctx);
             return;
         }
         let t = theme::Tokens::get(&ctx);
@@ -7427,9 +7441,17 @@ impl MailApp {
         }
         // Pictures are kept as textures only while something on screen shows them.
         reading::images::Pictures::of(&ctx).lock().unwrap_or_else(|e| e.into_inner()).release_unseen(&ctx);
+        caption::finish(self, &ctx);
         self.frame_ms = now_ms() - t0;
         self.report_dirty();
         text_menu::finish(&ctx, menus);
+    }
+
+    /// Where the window's menu (Restore, Move, Size, Minimize, Maximize, Close) is to open, in the
+    /// window's points, when a right click on the title row or Alt+Space asked for it this frame
+    /// (#1851): the host opens the system's own there. Only with [`MailApp::drawn_caption`].
+    pub fn take_window_menu(&mut self) -> Option<egui::Pos2> {
+        self.caption.menu.take()
     }
 
     /// The window's close button. MailCraft saves by itself, so closing only waits for a message

@@ -300,6 +300,11 @@ impl eframe::App for App {
     }
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         self.0.ui(ui);
+        // The window's menu, asked for on the title row that is the caption (#1851).
+        #[cfg(target_os = "windows")]
+        if let Some(at) = self.0.take_window_menu() {
+            window_menu(ui.ctx(), frame, at);
+        }
         // Messages dragged out of the window become `.eml` files wherever they are let go.
         #[cfg(target_os = "windows")]
         if let Some(out) = self.0.take_drag_out(ui.ctx()) {
@@ -695,6 +700,15 @@ fn connected_monitors(frame: &eframe::Frame) -> (Vec<egui::Rect>, Option<egui::V
         egui::vec2(size.width, size.height)
     });
     (window_geometry::monitors_in_points(listed, scale as f32), current)
+}
+
+/// The system's menu of the window (Restore, Move, Size, Minimize, Maximize, Close) at `at`, in the
+/// window's points: what a right click on its caption opens, where MailCraft draws the caption (#1851).
+#[cfg(target_os = "windows")]
+fn window_menu(ctx: &egui::Context, frame: &eframe::Frame, at: egui::Pos2) {
+    let Some(window) = frame.winit_window() else { return };
+    let ppp = f64::from(ctx.pixels_per_point());
+    window.show_window_menu(winit::dpi::PhysicalPosition::new(f64::from(at.x) * ppp, f64::from(at.y) * ppp));
 }
 
 /// The monitors connected now, in the system's pixels with each one's scale, for the windows of
@@ -1946,6 +1960,15 @@ fn main() -> eframe::Result {
     if let Some(icon) = app_icon() {
         options.viewport = options.viewport.with_icon(icon);
     }
+    // On Windows MailCraft's own title row is the window's title bar (#1851): the system draws no
+    // caption, the row has minimise, maximise and close, and is dragged, double-clicked and
+    // right-clicked as a caption is (`mailcraft_ui_egui::MailApp::drawn_caption`). The window keeps
+    // its frame's styles underneath, so snapping to the screen's edges, the shadow and the taskbar's
+    // title stay the system's.
+    #[cfg(target_os = "windows")]
+    {
+        options.viewport = options.viewport.with_decorations(false);
+    }
     // Under Wayland the window layer's clipboard can't see a picture or HTML (in the Flatpak it
     // has no clipboard of its own at all): the clipboard keys are handled by `mailcraft_ui_egui::paste_keys` (#1217).
     // Everywhere on Linux and the BSDs the keys that are paste, copy and cut besides Ctrl+V, C and
@@ -2106,6 +2129,7 @@ fn main() -> eframe::Result {
                 app.settings_unread = settings_unread;
                 app.software_drawing = software;
                 app.integrated_titlebar = cfg!(target_os = "macos");
+                app.drawn_caption = cfg!(target_os = "windows");
                 for f in files {
                     app.open_from_system(&f);
                 }
@@ -2114,6 +2138,13 @@ fn main() -> eframe::Result {
             let mut app =
                 MailApp::opening(mailcraft_ui_egui::opening::Opening::new(arriving, progress, build), first_prefs, system_locale::system_locale());
             app.integrated_titlebar = cfg!(target_os = "macos");
+            app.drawn_caption = cfg!(target_os = "windows");
+            // A window without the system's caption keeps Windows 11's rounded corners.
+            #[cfg(target_os = "windows")]
+            if let Some(window) = cc.winit_window() {
+                use winit::platform::windows::{CornerPreference, WindowExtWindows as _};
+                window.set_corner_preference(CornerPreference::Round);
+            }
             let mut key_file = None;
             if let Some(port) = control_port
                 && let Some((rx, file)) =
