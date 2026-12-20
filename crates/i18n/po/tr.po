@@ -6205,12 +6205,6 @@ msgid "Due {when}"
 msgstr "Son tarih: {when}"
 
 #. interface
-#: crates/ui-egui/src/account_setup/help.rs
-#, fuzzy
-msgid "During development, Google may restrict sign-in to approved test users. In testing mode, Google refresh tokens may expire after seven days."
-msgstr "Geliştirme aşamasında Google, oturum açmayı onaylı test kullanıcılarıyla kısıtlayabilir. Test modunda Google yenileme belirteçlerinin süresi yedi gün sonra dolabilir."
-
-#. interface
 #: crates/ui-egui/src/forms.rs crates/ui-egui/src/merge_contacts.rs
 #, fuzzy
 msgid "E-mail"
@@ -8107,12 +8101,6 @@ msgstr "Google ile oturum açma bu derleme için yapılandırılmamış. Bunun y
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
-msgid "Google sign-in is open only to invited testers while Google reviews MailCraft."
-msgstr "Google, MailCraft'ı incelerken Google ile oturum açma yalnızca davet edilen test kullanıcılarına açıktır."
-
-#. interface
-#: crates/ui-egui/src/account_setup.rs
-#, fuzzy
 msgid "Google sign-in needs Google's IMAP server"
 msgstr "Google ile oturum açma için Google'ın IMAP sunucusu gerekir"
 
@@ -8543,22 +8531,10 @@ msgid "Identity provider (issuer)"
 msgstr "Kimlik sağlayıcı (issuer)"
 
 #. interface
-#: crates/ui-egui/src/account_setup/help.rs
-#, fuzzy
-msgid "If Google says the app is in testing, ask the developer to add your email as a test user. If your organization blocks MailCraft, ask its Workspace administrator. Those pages may not return here: cancel, then retry when access is granted or use an app password if allowed."
-msgstr "Google uygulamanın test aşamasında olduğunu söylüyorsa geliştiriciden e-posta adresinizi test kullanıcısı olarak eklemesini isteyin. Kuruluşunuz MailCraft'ı engelliyorsa Workspace yöneticinize başvurun. Bu sayfalar buraya dönmeyebilir: İptal edin, ardından erişim verildiğinde yeniden deneyin veya izin veriliyorsa bir uygulama şifresi kullanın."
-
-#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "If Google's page says the setting isn't available, either 2-Step Verification is off or the account doesn't allow app passwords (some work or school accounts, accounts with Advanced Protection, and accounts whose 2-Step Verification uses only security keys)."
 msgstr "Google sayfası bu ayarın kullanılamadığını söylüyorsa ya 2 Adımlı Doğrulama kapalıdır ya da hesap uygulama şifrelerine izin vermiyordur (bazı iş veya okul hesapları, Gelişmiş Koruma etkin hesaplar ve 2 Adımlı Doğrulama için yalnızca güvenlik anahtarı kullanan hesaplar)."
-
-#. interface
-#: crates/ui-egui/src/account_setup/help.rs
-#, fuzzy
-msgid "If MailCraft is still in Google's testing mode, ask its developer to add this address to the Test users list. If your organization blocked access, ask your Google Workspace administrator. Your mailbox was not changed."
-msgstr "MailCraft hâlâ Google'ın test modundaysa geliştiricisinden bu adresi Test kullanıcıları listesine eklemesini isteyin. Kuruluşunuz erişimi engellediyse Google Workspace yöneticinize başvurun. Posta kutunuz değiştirilmedi."
 
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
@@ -8637,6 +8613,11 @@ msgstr "Kendi yönetici hesabınız varsa ilk seçenek Microsoft'un sayfasında 
 #, fuzzy
 msgid "If you have one, paste its application (client) ID here. It comes from a Microsoft Entra app registration: a public client with the redirect URI http://localhost, for accounts in any directory and personal accounts."
 msgstr "Varsa uygulama (istemci) kimliğini buraya yapıştırın. Bu kimlik, tüm dizinlerdeki hesaplar ve kişisel hesaplar için yönlendirme URI'si http://localhost olan herkese açık bir istemci şeklindeki Microsoft Entra uygulama kaydından gelir."
+
+#. interface
+#: crates/ui-egui/src/account_setup/help.rs
+msgid "If your organization blocks MailCraft, ask its Workspace administrator. That page may not return here: cancel, then retry when access is granted or use an app password if allowed."
+msgstr "Kuruluşunuz MailCraft'ı engelliyorsa Workspace yöneticinize başvurun. Bu sayfa buraya dönmeyebilir: İptal edin, ardından erişim verildiğinde yeniden deneyin veya izin veriliyorsa bir uygulama şifresi kullanın."
 
 #. command label, interface
 #: crates/ui-egui/src/lib.rs crates/ui-egui/src/spelling.rs crates/ui-egui/src/spelling_dialog.rs
@@ -25086,6 +25067,12 @@ msgid "Waiting for the approval stopped unexpectedly"
 msgstr "Onay bekleme beklenmedik şekilde durdu"
 
 #. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "Waiting for the system to say whether MailCraft may start when you sign in."
+msgstr "Sistemin, oturum açtığınızda MailCraft'ın başlayıp başlayamayacağını bildirmesi bekleniyor."
+
+#. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Waiting for the system's credential store…"
@@ -26094,6 +26081,11 @@ msgstr "Kuruluşunuzun kuralları (Koşullu Erişim), MailCraft'ın bu telefonda
 #, fuzzy
 msgid "Your organisation's rules don't allow this for your account. This is your organisation's policy, not a fault in MailCraft."
 msgstr "Kuruluşunuzun kuralları hesabınız için buna izin vermiyor. Bu, MailCraft'taki bir hata değil, kuruluşunuzun ilkesidir."
+
+#. interface
+#: crates/ui-egui/src/account_setup/help.rs
+msgid "Your organization may have blocked MailCraft: ask your Google Workspace administrator to allow it. Your mailbox was not changed."
+msgstr "Kuruluşunuz MailCraft'ı engellemiş olabilir: Google Workspace yöneticinizden buna izin vermesini isteyin. Posta kutunuz değiştirilmedi."
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -33132,6 +33124,22 @@ msgstr "−Satır"
 #, fuzzy
 #~ msgid "Exchange server and JMAP accounts are kept in sync once you have signed in to them after starting: their passwords aren't remembered."
 #~ msgstr "Exchange sunucusu ve JMAP hesapları, başlattıktan sonra bunlarda oturum açtığınızda eşitlenir: parolaları hatırlanmaz."
+
+#, fuzzy
+#~ msgid "During development, Google may restrict sign-in to approved test users. In testing mode, Google refresh tokens may expire after seven days."
+#~ msgstr "Geliştirme aşamasında Google, oturum açmayı onaylı test kullanıcılarıyla kısıtlayabilir. Test modunda Google yenileme belirteçlerinin süresi yedi gün sonra dolabilir."
+
+#, fuzzy
+#~ msgid "Google sign-in is open only to invited testers while Google reviews MailCraft."
+#~ msgstr "Google, MailCraft'ı incelerken Google ile oturum açma yalnızca davet edilen test kullanıcılarına açıktır."
+
+#, fuzzy
+#~ msgid "If Google says the app is in testing, ask the developer to add your email as a test user. If your organization blocks MailCraft, ask its Workspace administrator. Those pages may not return here: cancel, then retry when access is granted or use an app password if allowed."
+#~ msgstr "Google uygulamanın test aşamasında olduğunu söylüyorsa geliştiriciden e-posta adresinizi test kullanıcısı olarak eklemesini isteyin. Kuruluşunuz MailCraft'ı engelliyorsa Workspace yöneticinize başvurun. Bu sayfalar buraya dönmeyebilir: İptal edin, ardından erişim verildiğinde yeniden deneyin veya izin veriliyorsa bir uygulama şifresi kullanın."
+
+#, fuzzy
+#~ msgid "If MailCraft is still in Google's testing mode, ask its developer to add this address to the Test users list. If your organization blocked access, ask your Google Workspace administrator. Your mailbox was not changed."
+#~ msgstr "MailCraft hâlâ Google'ın test modundaysa geliştiricisinden bu adresi Test kullanıcıları listesine eklemesini isteyin. Kuruluşunuz erişimi engellediyse Google Workspace yöneticinize başvurun. Posta kutunuz değiştirilmedi."
 
 #, fuzzy
 #~ msgid "Saving sends nothing itself. MailCraft then reads the servers on its own. Giving an account other servers can't be undone, and nor can anything done before it."

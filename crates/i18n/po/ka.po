@@ -6202,12 +6202,6 @@ msgid "Due {when}"
 msgstr "ვადა: {when}"
 
 #. interface
-#: crates/ui-egui/src/account_setup/help.rs
-#, fuzzy
-msgid "During development, Google may restrict sign-in to approved test users. In testing mode, Google refresh tokens may expire after seven days."
-msgstr "შემუშავების პერიოდში Google-მა შეიძლება შესვლა მხოლოდ დამტკიცებულ სატესტო მომხმარებლებს დაუშვას. სატესტო რეჟიმში Google-ის განახლების ტოკენებს შეიძლება შვიდი დღის შემდეგ გაუვიდეს ვადა."
-
-#. interface
 #: crates/ui-egui/src/forms.rs crates/ui-egui/src/merge_contacts.rs
 #, fuzzy
 msgid "E-mail"
@@ -8104,12 +8098,6 @@ msgstr "Google-ით შესვლა ამ ანაწყობში ა�
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
-msgid "Google sign-in is open only to invited testers while Google reviews MailCraft."
-msgstr "სანამ Google MailCraft-ს განიხილავს, Google-ით შესვლა მხოლოდ მოწვეული ტესტერებისთვისაა ხელმისაწვდომი."
-
-#. interface
-#: crates/ui-egui/src/account_setup.rs
-#, fuzzy
 msgid "Google sign-in needs Google's IMAP server"
 msgstr "Google-ით შესვლას Google-ის IMAP სერვერი სჭირდება"
 
@@ -8540,22 +8528,10 @@ msgid "Identity provider (issuer)"
 msgstr "იდენტობის პროვაიდერი (გამცემი)"
 
 #. interface
-#: crates/ui-egui/src/account_setup/help.rs
-#, fuzzy
-msgid "If Google says the app is in testing, ask the developer to add your email as a test user. If your organization blocks MailCraft, ask its Workspace administrator. Those pages may not return here: cancel, then retry when access is granted or use an app password if allowed."
-msgstr "თუ Google წერს, რომ აპლიკაცია ტესტირების ეტაპზეა, სთხოვეთ დეველოპერს, თქვენი ელფოსტა სატესტო მომხმარებლად დაამატოს. თუ თქვენი ორგანიზაცია MailCraft-ს ბლოკავს, მიმართეთ მის Workspace-ის ადმინისტრატორს. ის გვერდები შეიძლება აქ არ დაბრუნდეს: გააუქმეთ და წვდომის მიღების შემდეგ კიდევ სცადეთ, ან, თუ ნებადართულია, აპლიკაციის პაროლი გამოიყენეთ."
-
-#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "If Google's page says the setting isn't available, either 2-Step Verification is off or the account doesn't allow app passwords (some work or school accounts, accounts with Advanced Protection, and accounts whose 2-Step Verification uses only security keys)."
 msgstr "თუ Google-ის გვერდი ამბობს, რომ პარამეტრი მიუწვდომელია, ან ორსაფეხურიანი ვერიფიკაცია გამორთულია, ან ანგარიში არ იძლევა აპლიკაციის პაროლების უფლებას (ზოგი სამსახურეობრივი ან სასკოლო ანგარიში, გაფართოებული დაცვის მქონე ანგარიშები და ანგარიშები, რომელთა ორსაფეხურიანი ვერიფიკაცია მხოლოდ უსაფრთხოების გასაღებებს იყენებს)."
-
-#. interface
-#: crates/ui-egui/src/account_setup/help.rs
-#, fuzzy
-msgid "If MailCraft is still in Google's testing mode, ask its developer to add this address to the Test users list. If your organization blocked access, ask your Google Workspace administrator. Your mailbox was not changed."
-msgstr "თუ MailCraft ჯერ კიდევ Google-ის ტესტირების რეჟიმშია, სთხოვეთ მის დეველოპერს, ეს მისამართი Test users სიაში დაამატოს. თუ თქვენმა ორგანიზაციამ წვდომა დაბლოკა, მიმართეთ თქვენს Google Workspace-ის ადმინისტრატორს. თქვენი საფოსტო ყუთი არ შეცვლილა."
 
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
@@ -8634,6 +8610,11 @@ msgstr "თუ თქვენი საკუთარი ადმინის
 #, fuzzy
 msgid "If you have one, paste its application (client) ID here. It comes from a Microsoft Entra app registration: a public client with the redirect URI http://localhost, for accounts in any directory and personal accounts."
 msgstr "თუ გაქვთ, აქ ჩასვით მისი აპლიკაციის (კლიენტის) ID. ის Microsoft Entra-ს აპლიკაციის რეგისტრაციიდან მოდის: საჯარო კლიენტი გადამისამართების URI-ით http://localhost, ნებისმიერი დირექტორიის ანგარიშებისა და პირადი ანგარიშებისთვის."
+
+#. interface
+#: crates/ui-egui/src/account_setup/help.rs
+msgid "If your organization blocks MailCraft, ask its Workspace administrator. That page may not return here: cancel, then retry when access is granted or use an app password if allowed."
+msgstr "თუ თქვენი ორგანიზაცია MailCraft-ს ბლოკავს, მიმართეთ მის Workspace-ის ადმინისტრატორს. ის გვერდი შეიძლება აქ არ დაბრუნდეს: გააუქმეთ და წვდომის მიღების შემდეგ კიდევ სცადეთ, ან, თუ ნებადართულია, აპლიკაციის პაროლი გამოიყენეთ."
 
 #. command label, interface
 #: crates/ui-egui/src/lib.rs crates/ui-egui/src/spelling.rs crates/ui-egui/src/spelling_dialog.rs
@@ -25082,6 +25063,12 @@ msgid "Waiting for the approval stopped unexpectedly"
 msgstr "დამტკიცების მოლოდინი მოულოდნელად შეწყდა"
 
 #. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "Waiting for the system to say whether MailCraft may start when you sign in."
+msgstr "ველოდებით სისტემის პასუხს, შეიძლება თუ არა MailCraft-ის გაშვება შესვლისას."
+
+#. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Waiting for the system's credential store…"
@@ -26092,6 +26079,11 @@ msgstr "თქვენი ორგანიზაციის წესებ�
 #, fuzzy
 msgid "Your organisation's rules don't allow this for your account. This is your organisation's policy, not a fault in MailCraft."
 msgstr "თქვენი ორგანიზაციის წესები თქვენი ანგარიშისთვის ამას არ უშვებს. ეს თქვენი ორგანიზაციის პოლიტიკაა და არა MailCraft-ის ხარვეზი."
+
+#. interface
+#: crates/ui-egui/src/account_setup/help.rs
+msgid "Your organization may have blocked MailCraft: ask your Google Workspace administrator to allow it. Your mailbox was not changed."
+msgstr "შესაძლოა თქვენმა ორგანიზაციამ MailCraft დაბლოკა: სთხოვეთ თქვენს Google Workspace-ის ადმინისტრატორს, რომ ის დაუშვას. თქვენი საფოსტო ყუთი არ შეცვლილა."
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -33132,6 +33124,22 @@ msgstr "−სტრ."
 #, fuzzy
 #~ msgid "Exchange server and JMAP accounts are kept in sync once you have signed in to them after starting: their passwords aren't remembered."
 #~ msgstr "Exchange სერვერისა და JMAP ანგარიშები სინქრონიზდება მას შემდეგ, რაც გაშვების შემდეგ მათში შეხვალთ: მათი პაროლები არ ინახება."
+
+#, fuzzy
+#~ msgid "During development, Google may restrict sign-in to approved test users. In testing mode, Google refresh tokens may expire after seven days."
+#~ msgstr "შემუშავების პერიოდში Google-მა შეიძლება შესვლა მხოლოდ დამტკიცებულ სატესტო მომხმარებლებს დაუშვას. სატესტო რეჟიმში Google-ის განახლების ტოკენებს შეიძლება შვიდი დღის შემდეგ გაუვიდეს ვადა."
+
+#, fuzzy
+#~ msgid "Google sign-in is open only to invited testers while Google reviews MailCraft."
+#~ msgstr "სანამ Google MailCraft-ს განიხილავს, Google-ით შესვლა მხოლოდ მოწვეული ტესტერებისთვისაა ხელმისაწვდომი."
+
+#, fuzzy
+#~ msgid "If Google says the app is in testing, ask the developer to add your email as a test user. If your organization blocks MailCraft, ask its Workspace administrator. Those pages may not return here: cancel, then retry when access is granted or use an app password if allowed."
+#~ msgstr "თუ Google წერს, რომ აპლიკაცია ტესტირების ეტაპზეა, სთხოვეთ დეველოპერს, თქვენი ელფოსტა სატესტო მომხმარებლად დაამატოს. თუ თქვენი ორგანიზაცია MailCraft-ს ბლოკავს, მიმართეთ მის Workspace-ის ადმინისტრატორს. ის გვერდები შეიძლება აქ არ დაბრუნდეს: გააუქმეთ და წვდომის მიღების შემდეგ კიდევ სცადეთ, ან, თუ ნებადართულია, აპლიკაციის პაროლი გამოიყენეთ."
+
+#, fuzzy
+#~ msgid "If MailCraft is still in Google's testing mode, ask its developer to add this address to the Test users list. If your organization blocked access, ask your Google Workspace administrator. Your mailbox was not changed."
+#~ msgstr "თუ MailCraft ჯერ კიდევ Google-ის ტესტირების რეჟიმშია, სთხოვეთ მის დეველოპერს, ეს მისამართი Test users სიაში დაამატოს. თუ თქვენმა ორგანიზაციამ წვდომა დაბლოკა, მიმართეთ თქვენს Google Workspace-ის ადმინისტრატორს. თქვენი საფოსტო ყუთი არ შეცვლილა."
 
 #, fuzzy
 #~ msgid "Saving sends nothing itself. MailCraft then reads the servers on its own. Giving an account other servers can't be undone, and nor can anything done before it."

@@ -6193,12 +6193,6 @@ msgid "Due {when}"
 msgstr "{when} 到期"
 
 #. interface
-#: crates/ui-egui/src/account_setup/help.rs
-#, fuzzy
-msgid "During development, Google may restrict sign-in to approved test users. In testing mode, Google refresh tokens may expire after seven days."
-msgstr "在开发过程中，Google 可能会将登录限制为经过批准的测试用户。在测试模式下，Google 刷新令牌可能会在 7 天后过期。"
-
-#. interface
 #: crates/ui-egui/src/forms.rs crates/ui-egui/src/merge_contacts.rs
 #, fuzzy
 msgid "E-mail"
@@ -8081,12 +8075,6 @@ msgstr "此版本未配置 Google 登录。请改用应用密码。"
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
-msgid "Google sign-in is open only to invited testers while Google reviews MailCraft."
-msgstr "在 Google 审核 MailCraft 期间，Google 登录仅对受邀测试人员开放。"
-
-#. interface
-#: crates/ui-egui/src/account_setup.rs
-#, fuzzy
 msgid "Google sign-in needs Google's IMAP server"
 msgstr "Google 登录需要 Google 的 IMAP 服务器"
 
@@ -8517,22 +8505,10 @@ msgid "Identity provider (issuer)"
 msgstr "身份提供程序（颁发者）"
 
 #. interface
-#: crates/ui-egui/src/account_setup/help.rs
-#, fuzzy
-msgid "If Google says the app is in testing, ask the developer to add your email as a test user. If your organization blocks MailCraft, ask its Workspace administrator. Those pages may not return here: cancel, then retry when access is granted or use an app password if allowed."
-msgstr "如果 Google 表示应用正在测试，请联系开发者将您的电子邮件地址添加为测试用户。如果您的组织阻止 MailCraft，请联系 Google Workspace 管理员。这些页面可能不会返回此处：请取消，待授权后重试；如果允许，也可使用应用密码。"
-
-#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "If Google's page says the setting isn't available, either 2-Step Verification is off or the account doesn't allow app passwords (some work or school accounts, accounts with Advanced Protection, and accounts whose 2-Step Verification uses only security keys)."
 msgstr "如果 Google 页面提示该设置不可用，则要么两步验证已关闭，要么该账号不允许使用应用专用密码（某些工作或学校账号、启用了高级保护的账号，以及两步验证仅使用安全密钥的账号）。"
-
-#. interface
-#: crates/ui-egui/src/account_setup/help.rs
-#, fuzzy
-msgid "If MailCraft is still in Google's testing mode, ask its developer to add this address to the Test users list. If your organization blocked access, ask your Google Workspace administrator. Your mailbox was not changed."
-msgstr "如果 MailCraft 仍处于 Google 测试模式，请联系开发者将此地址添加到测试用户列表。如果您的组织阻止访问，请联系 Google Workspace 管理员。您的邮箱没有更改。"
 
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
@@ -8611,6 +8587,11 @@ msgstr "如果您有管理员账户，可选择第一项，在 Microsoft 页面�
 #, fuzzy
 msgid "If you have one, paste its application (client) ID here. It comes from a Microsoft Entra app registration: a public client with the redirect URI http://localhost, for accounts in any directory and personal accounts."
 msgstr "如果您有应用程序（客户端）ID，请粘贴在此处。它来自 Microsoft Entra 应用注册：公共客户端，重定向 URI 为 http://localhost，支持任意目录中的账户和个人账户。"
+
+#. interface
+#: crates/ui-egui/src/account_setup/help.rs
+msgid "If your organization blocks MailCraft, ask its Workspace administrator. That page may not return here: cancel, then retry when access is granted or use an app password if allowed."
+msgstr "如果您的组织阻止 MailCraft，请联系其 Workspace 管理员。此页面可能不会返回此处：请取消，待授权后重试；如果允许，也可使用应用密码。"
 
 #. command label, interface
 #: crates/ui-egui/src/lib.rs crates/ui-egui/src/spelling.rs crates/ui-egui/src/spelling_dialog.rs
@@ -25014,6 +24995,12 @@ msgid "Waiting for the approval stopped unexpectedly"
 msgstr "等待审批的过程意外停止"
 
 #. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "Waiting for the system to say whether MailCraft may start when you sign in."
+msgstr "正在等待系统答复是否允许 MailCraft 在登录时启动。"
+
+#. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Waiting for the system's credential store…"
@@ -26024,6 +26011,11 @@ msgstr "您所在组织的规则（条件访问）不允许 MailCraft 在这部�
 #, fuzzy
 msgid "Your organisation's rules don't allow this for your account. This is your organisation's policy, not a fault in MailCraft."
 msgstr "您所在组织的规则不允许您的账户执行此操作。这是您组织的策略，不是 MailCraft 的故障。"
+
+#. interface
+#: crates/ui-egui/src/account_setup/help.rs
+msgid "Your organization may have blocked MailCraft: ask your Google Workspace administrator to allow it. Your mailbox was not changed."
+msgstr "您的组织可能已阻止 MailCraft：请联系 Google Workspace 管理员允许其访问。您的邮箱没有更改。"
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -32912,6 +32904,22 @@ msgstr "−行"
 #, fuzzy
 #~ msgid "Exchange server and JMAP accounts are kept in sync once you have signed in to them after starting: their passwords aren't remembered."
 #~ msgstr "Exchange 服务器和 JMAP 帐户会在启动后你登录它们之后保持同步：不会记住它们的密码。"
+
+#, fuzzy
+#~ msgid "During development, Google may restrict sign-in to approved test users. In testing mode, Google refresh tokens may expire after seven days."
+#~ msgstr "在开发过程中，Google 可能会将登录限制为经过批准的测试用户。在测试模式下，Google 刷新令牌可能会在 7 天后过期。"
+
+#, fuzzy
+#~ msgid "Google sign-in is open only to invited testers while Google reviews MailCraft."
+#~ msgstr "在 Google 审核 MailCraft 期间，Google 登录仅对受邀测试人员开放。"
+
+#, fuzzy
+#~ msgid "If Google says the app is in testing, ask the developer to add your email as a test user. If your organization blocks MailCraft, ask its Workspace administrator. Those pages may not return here: cancel, then retry when access is granted or use an app password if allowed."
+#~ msgstr "如果 Google 表示应用正在测试，请联系开发者将您的电子邮件地址添加为测试用户。如果您的组织阻止 MailCraft，请联系 Google Workspace 管理员。这些页面可能不会返回此处：请取消，待授权后重试；如果允许，也可使用应用密码。"
+
+#, fuzzy
+#~ msgid "If MailCraft is still in Google's testing mode, ask its developer to add this address to the Test users list. If your organization blocked access, ask your Google Workspace administrator. Your mailbox was not changed."
+#~ msgstr "如果 MailCraft 仍处于 Google 测试模式，请联系开发者将此地址添加到测试用户列表。如果您的组织阻止访问，请联系 Google Workspace 管理员。您的邮箱没有更改。"
 
 #, fuzzy
 #~ msgid "Saving sends nothing itself. MailCraft then reads the servers on its own. Giving an account other servers can't be undone, and nor can anything done before it."
