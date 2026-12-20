@@ -1618,8 +1618,13 @@ impl<E: HttpExchange> Run<'_, E> {
             if get.ids().is_empty() {
                 continue;
             }
-            match self.ask(&get.element(), &|reply| get.answer(reply)).await {
-                Ok(items) => {
+            match self.ask(&get.element(), &|reply| get.answer(reply).map(|items| (items, get.carries_extra(reply)))).await {
+                Ok((items, extra)) => {
+                    // (The answer carried an item nobody asked for: the retries below settle the
+                    // asked items alone, and the stranger's word — maybe the very item the
+                    // listing left out while it stands on the server — is lost in them. The read
+                    // stays not whole, so absence takes nothing away (CodeRabbit on #3093).)
+                    whole &= !extra;
                     // (A server may answer error rows out of step with the request, and an error
                     // row names nobody: the ids whose rows failed are read again one at a time,
                     // where an answer can't be mispaired — a "not found" alone for its id is

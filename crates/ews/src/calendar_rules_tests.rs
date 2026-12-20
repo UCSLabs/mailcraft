@@ -372,6 +372,17 @@ fn a_batch_row_recovered_by_its_own_read_leaves_the_calendar_whole() {
     let (ids, complete) = read_with(&[view(""), view(&listed), whole(&[Some(single("a-1")), None]), whole(&[None])]);
     assert_eq!(ids, ["a-1"]);
     assert!(!complete, "a row that fails again leaves the read not whole");
+    // (An answer with an item nobody asked for: the asked ones are read again and succeed, but
+    // the stranger — maybe a listed-out item that still stands — is settled by nobody.)
+    let (ids, complete) = read_with(&[
+        view(""),
+        view(&listed),
+        whole(&[Some(single("a-1")), Some(single("a-2")), Some(single("a-3"))]),
+        whole(&[Some(single("a-1"))]),
+        whole(&[Some(single("a-2"))]),
+    ]);
+    assert_eq!(ids, ["a-1", "a-2"], "the asked items are kept, the stranger is not");
+    assert!(!complete, "an answer that carried a stranger leaves the read not whole");
 }
 
 /// Send `ops` up through `server`, in one run: their outcomes.
