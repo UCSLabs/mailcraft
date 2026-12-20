@@ -98,7 +98,9 @@ pub fn send_receive_stretch(s: &Session) -> (i64, i64) {
     // The same all day (UTC), from the start of the day to the end of the day a year on, so
     // that a calendar read in it stands for the next run's while the server says nothing
     // changed (#2594, #3027 review): it moves a day at a time.
-    let day = s.now().saturating_sub(s.now().rem_euclid(DAY));
+    // (The clock read once: twice, a midnight between them would anchor it a second short.)
+    let now = s.now();
+    let day = now.saturating_sub(now.rem_euclid(DAY));
     let wide = (day.saturating_sub(WIDE_BEHIND), day.saturating_add(DAY).saturating_add(WIDE_AHEAD));
     let screen = on_screen(s);
     let both = (wide.0.min(screen.0), wide.1.max(screen.1));

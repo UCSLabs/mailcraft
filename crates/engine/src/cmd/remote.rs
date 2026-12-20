@@ -4111,6 +4111,9 @@ fn apply_categories_command(s: &mut Session, v: &Value) -> CmdResult {
 fn forget_command(s: &mut Session, v: &Value) -> CmdResult {
     let account = p::req_id(v, "account")?;
     let gone = forget(s, account)?;
+    // Nor are an Exchange server's calendars read from where they were read up to: a server that
+    // says nothing changed would bring none of them back (#3027 review).
+    s.ews_calendar_states.remove(&account);
     // Its calendar server's calendars went too (#209): they are read from the start again, not from
     // where the last read stopped, which would bring only what changed since.
     if let Some(server) = s.mailbox.account_mut(account).ok().and_then(|a| a.dav.as_mut()) {

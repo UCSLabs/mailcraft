@@ -293,9 +293,11 @@ impl MailApp {
         // nothing, and one its server's news of new mail started reads the Inbox and the folder on
         // screen ([`mailcraft_engine::sync_driver::RoundDriver::light_next`]): not every folder, the
         // calendar and the contacts again for each message moved or arriving (#2594). (Each mark
-        // is taken, so that it is not left for a run the owner asks for.)
-        let push_only = self.session.driver.round.push_only_next.remove(&account) && quiet && !inbox_pass && !look;
+        // is taken, so that it is not left for a run the owner asks for. With both, the news wins:
+        // a run called off to go up first keeps its mark, and news that came meanwhile is read,
+        // #3027 review.)
         let light_next = self.session.driver.round.light_next.remove(&account) && quiet && !inbox_pass;
+        let push_only = self.session.driver.round.push_only_next.remove(&account) && quiet && !inbox_pass && !look && !light_next;
         let light = look || light_next;
         let params = json!({"account": account, "background": quiet, "inboxPass": inbox_pass, "light": light, "pushOnly": push_only});
         let request = match self.session.run("sync.ewsRequest", &params) {
@@ -308,6 +310,9 @@ impl MailApp {
             Err(e) => return Err(e.to_string()),
         };
         let mut request: EwsMailRequest = serde_json::from_value(request).map_err(|e| e.to_string())?;
+        // (Whether it only goes up is the request's to say: one refused for folders not yet listed
+        // was asked again as a whole run, which reads every folder, #3027 review.)
+        let push_only = request.push_only;
         // A certificate a file trusts counts once the owner has confirmed the file (AU3-02).
         if self.unconfirmed {
             request.trusted.clear();

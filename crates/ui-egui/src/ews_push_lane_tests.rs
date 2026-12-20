@@ -498,3 +498,37 @@ fn a_run_beside_the_first_keeps_the_calendar_read_away() {
     assert!(a.ews_calendar_tick_at(crate::now_ms()));
     assert_eq!(*asked.lock().unwrap(), [third, third], "the second's days were read just now");
 }
+
+/// News from the server that came while a run that only went up was called off (to take a change
+/// made here up first) leaves both marks: the run started again reads the Inbox and the folder on
+/// screen, not nothing (#3027 review).
+#[test]
+fn news_from_the_server_wins_over_a_run_that_only_goes_up() {
+    let (mut a, asked) = app_asked();
+    let ews = account(&mut a, "noor@example.org", "M1");
+    a.session.driver.round.queue.push_back((ews, true));
+    a.session.driver.round.push_only_next.insert(ews);
+    a.session.driver.round.light_next.insert(ews);
+    a.auto_sync();
+    assert_eq!(*asked.lock().unwrap(), [(false, true, false)]);
+    assert!(a.session.driver.round.light_next.is_empty() && a.session.driver.round.push_only_next.is_empty());
+}
+
+/// A run that was to only go up, for an account whose folders aren't the server's yet, is a whole
+/// one (that lists them): it reads every folder, so it says which can't be read (#3027 review).
+#[test]
+fn a_run_to_only_go_up_that_reads_whole_says_which_folders_cant_be_read() {
+    let (mut a, jobs, pipes) = app();
+    let added = a.execute("account.add", json!({"email": "noor@example.org", "kind": "exchange", "ews": {"url": URL}})).unwrap();
+    let ews = added["id"].as_u64().unwrap();
+    a.passwords.insert(ews, "invented-password".into());
+    a.ews_unreadable.insert(ews, vec!["Projects".into()]);
+    a.session.driver.round.queue.push_back((ews, true));
+    a.session.driver.round.push_only_next.insert(ews);
+    a.auto_sync();
+    assert_eq!(*jobs.lock().unwrap(), [(ews, false)], "a whole run, not one that only goes up");
+    pipes.lock().unwrap()[&ews].send(EwsMailResult { partial: false, ..piece(ews, "noor@example.org") }).unwrap();
+    a.poll_sync();
+    assert!(!a.syncing(), "the run is over");
+    assert!(!a.ews_unreadable.contains_key(&ews));
+}

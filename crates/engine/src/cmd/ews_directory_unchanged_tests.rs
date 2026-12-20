@@ -186,3 +186,16 @@ fn a_send_receive_reads_the_same_stretch_all_day() {
     let next = send_receive_stretch(&s);
     assert_eq!(next, (stretch.0 + DAY, stretch.1 + DAY));
 }
+
+/// Forgetting what was downloaded of the account forgets where its calendars were read up to as
+/// well: the next run reads them again, rather than be told nothing changed and bring nothing
+/// back (#3027 review).
+#[test]
+fn forgetting_the_downloaded_calendars_has_them_read_again() {
+    let (mut s, account) = session();
+    apply_ews_directory(&mut s, &result(account, false, "S1", 1_000, 9_000)).unwrap();
+    assert!(!ews_directory_request(&s, account, Some(1_000), Some(9_000), Part::Whole, false).unwrap().calendar_states.is_empty());
+    s.run("sync.forgetRemote", &json!({"account": account})).unwrap();
+    assert!(s.mailbox.events.is_empty());
+    assert!(ews_directory_request(&s, account, Some(1_000), Some(9_000), Part::Whole, false).unwrap().calendar_states.is_empty());
+}
