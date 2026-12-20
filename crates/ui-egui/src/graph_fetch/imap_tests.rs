@@ -159,3 +159,20 @@ fn an_imap_server_that_failed_for_another_reason_is_asked_again() {
     app.drive_fetch();
     assert!(!app.jmap_refused.contains(&account) && app.passwords.contains_key(&account));
 }
+
+#[test]
+fn a_reply_the_control_channel_s_input_asked_for_opens_as_its_own_once_the_message_comes() {
+    // #2767: Reply from an agent's key waits for the download and runs in a later frame.
+    let (mut app, waiting, jobs) = window(true);
+    app.ui.replies_in_window = true;
+    app.driven = true;
+    let said = app.run("mail.reply", json!({"id": waiting})).unwrap();
+    assert_eq!(said["pending"], "download");
+    app.driven = false;
+    answer(&jobs);
+    app.drive_fetch();
+    let compose = app.session.compose.as_ref().map(|c| c.id).expect("the reply is being written");
+    let window = app.windows.of_compose(compose).expect("in a window of its own");
+    assert!(app.windows.is_agents(window), "the window is the control channel's, as the key that asked for it");
+    assert!(!app.driven, "and the window is no longer driven afterwards");
+}

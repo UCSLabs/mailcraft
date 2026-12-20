@@ -1297,6 +1297,7 @@ fn edit(s: &mut Session, v: &Value) -> CmdResult {
             dav.collections.retain(|c| !c.contacts);
         }
     }
+    let unsent = super::dav_contacts::unsent(&s.mailbox, id, &books_dropped);
     *s.mailbox.account_mut(id)? = a;
     if !books_dropped.is_empty() {
         s.mailbox.keep_dav_as_own(id, &books_dropped);
@@ -1306,6 +1307,7 @@ fn edit(s: &mut Session, v: &Value) -> CmdResult {
         super::dav_sync::forget_server(s, id);
         s.mailbox.keep_dav_as_own(id, &collections);
     }
+    let messages = super::dav_contacts::unsent_lines(&s.mailbox, &unsent);
     // Its online archive goes by its address, name and colour (#1834 review).
     s.mailbox.refresh_archive_of(id);
     if let Some(archive) = archive_goes {
@@ -1345,7 +1347,11 @@ fn edit(s: &mut Session, v: &Value) -> CmdResult {
             s.mailbox.message_mut(m)?.stale = false;
         }
     }
-    Ok(json!({"id": id}))
+    let mut done = json!({"id": id});
+    if !messages.is_empty() {
+        done["messages"] = json!(messages);
+    }
+    Ok(done)
 }
 
 /// Every folder the server has of `account`, and of the shared mailboxes opened through it, is
@@ -1383,12 +1389,13 @@ fn forget_ews_certificate(s: &mut Session, v: &Value) -> CmdResult {
 /// where the account's folder list went on from and where each of its folders did, so that the
 /// next run reads from the start (#252); and the signature the old one's server gave (#484), so
 /// that the other mailbox's is taken in as the first one is, beside the old one's, which stays as
-/// a signature of the owner's.
+/// a signature of the owner's; and that the old one has no online archive (#2683).
 fn forget_ews_states(mb: &mut mailcraft_model::Mailbox, account: Id) {
     if let Some(server) = mb.account_mut(account).ok().and_then(|a| a.ews.as_mut()) {
         server.hierarchy.clear();
         server.signature_seen = 0;
         server.signature_name.clear();
+        server.archive_absent = 0;
     }
     for f in mb.folders.iter_mut().filter(|f| f.account == account) {
         if let Some(server) = f.server.as_mut() {
@@ -1638,7 +1645,7 @@ pub fn sync_request(s: &Session, account: Id) -> Result<SyncRequest, CmdError> {
             status: f.imap_status.filter(|st| (0..super::graph_mail::FULL_SWEEP_EVERY).contains(&now.saturating_sub(st.at))),
         })
         .collect();
-    let (ops, _) = remote_ops(s, account, MAX_OPS);
+    let (ops, _) = remote_ops(s, account, MAX_OPS, true);
     let (places, _) = place_ops(s, account, MAX_PLACES);
     // What is sent goes whole: the files a message keeps on disk are read for it.
     // (Never one kept as Encrypted bytes: it holds a note where its text was, #30 part 7.)
@@ -1796,7 +1803,10 @@ fn gmail_refused(mb: &mut Mailbox, account: Id, (refused, unsent): (&[GmailMove]
 /// the next timed run. One pass over the messages, and nothing is built.
 ///
 /// A change the server refused stays counted until it goes through, so a host must not answer
-/// a count that doesn't fall by trying again at once.
+/// a count that doesn't fall by trying again at once. So does a flag change a run doesn't ask
+/// for in a folder that is [due to settle](super::gone_folders::due_to_settle) (#2911), until
+/// settling keeps its message on this computer (not while it leaves the folder as it is for its
+/// tree) or a listing names the folder again.
 pub fn unpushed(s: &Session, account: Id) -> usize {
     // An Exchange server account's changes are counted as a Microsoft account's (#252): folders,
     // messages, drafts.
@@ -1811,7 +1821,7 @@ pub fn unpushed(s: &Session, account: Id) -> usize {
     if s.mailbox.account(account).is_some_and(|a| a.kind == AccountKind::Zimbra) {
         return 0;
     }
-    remote_ops(s, account, 0).1 + place_ops(s, account, 0).1
+    remote_ops(s, account, 0, false).1 + place_ops(s, account, 0).1
 }
 
 /// How many originals of messages moved out of `account` wait on its server for their message to
@@ -1872,7 +1882,12 @@ fn destination(mb: &Mailbox, folder: &Folder) -> (String, Vec<String>) {
 ///
 /// A change is only asked for in a mailbox one of the account's folders follows with a
 /// `UIDVALIDITY` (the UIDs kept of it are good for that life of the mailbox only).
-fn remote_ops(s: &Session, account: Id, limit: usize) -> (Vec<RemoteOp>, usize) {
+///
+/// `asking`: for a run's request rather than a count. A flag change in a folder that is
+/// [due to settle](super::gone_folders::due_to_settle) is then left out (#2911): the server would
+/// only say the mailbox isn't there, and settling waits for a run without a problem. It is still
+/// counted: it hasn't gone up.
+fn remote_ops(s: &Session, account: Id, limit: usize, asking: bool) -> (Vec<RemoteOp>, usize) {
     let mb = &s.mailbox;
     let saved = s.file_is_current();
     let (mut ops, mut count) = (Vec::new(), 0usize);
@@ -1927,6 +1942,9 @@ fn remote_ops(s: &Session, account: Id, limit: usize) -> (Vec<RemoteOp>, usize) 
         let Some(base) = m.synced.filter(|base| m.uid != 0 && base.uid == m.uid && m.account == account) else { continue };
         let Some([read, flagged, answered]) = flag_changes(m, base) else { continue };
         let Some(folder) = folders.get(&m.folder).copied().filter(followed) else { continue };
+        if asking && super::gone_folders::due_to_settle(folder) {
+            continue;
+        }
         note(&|| Some(RemoteOp::Flags { folder: folder.remote.clone(), uid: m.uid, read, flagged, answered }));
     }
     (ops, count)

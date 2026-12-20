@@ -27,8 +27,9 @@
 //! and Review tabs over the same composer as the reading pane's.
 //!
 //! An appointment's window behaves as Outlook's does. Its bar saves and closes (or sends, for a
-//! meeting); Ctrl+S saves and stays, Ctrl+Enter and Alt+S send; and closing it (Escape, its
-//! close button, Ctrl+W) asks first when something in it was changed and not saved
+//! meeting); Ctrl+S saves and stays, Ctrl+Enter and Alt+S send (on a Mac, Option+S in a text
+//! field types its letter instead, #2697); and closing it (Escape, its close button, Ctrl+W)
+//! asks first when something in it was changed and not saved
 //! ([`crate::dialogs::unsaved_changes`]). A script that closes it (`ui.closeWindow`) is asked
 //! nothing: it said what it meant.
 
@@ -139,6 +140,11 @@ pub(crate) struct Open {
     /// It opened behind the owner's window without the keyboard (an agent's message, #286): it
     /// takes the keyboard once the owner goes to it.
     behind: bool,
+    /// The control channel opened it, not the owner: a control request ([`crate::control::handle`]
+    /// marks what it opened) or the input it injects (made while the window is driven).
+    by_agent: bool,
+    /// It has asked for the main window to come back from the tray ([`MailApp::wants_main`]).
+    asked_main: bool,
     /// It was last shown inside the main window rather than as a window of the system.
     embedded: bool,
     title: String,
@@ -284,16 +290,19 @@ impl Windows {
         if self.open.len() >= MAX_WINDOWS {
             return Err(tl!("Too many windows are open: close one first").to_string());
         }
-        Ok(self.add(What::File { message, bytes }))
+        Ok(self.add(What::File { message, bytes }, false))
     }
 
-    fn add(&mut self, what: What) -> u64 {
+    /// `by_agent`: the control channel opened it ([`Open::by_agent`]).
+    fn add(&mut self, what: What, by_agent: bool) -> u64 {
         self.last = self.last.saturating_add(1);
         self.open.push(Open {
             id: self.last,
             what,
             raise: true,
             behind: false,
+            by_agent,
+            asked_main: false,
             embedded: true,
             title: String::new(),
             asking: false,
@@ -305,6 +314,24 @@ impl Windows {
             seen: None,
         });
         self.last
+    }
+
+    /// Whether the window `id` is the control channel's ([`Open::by_agent`]).
+    #[cfg(test)]
+    pub(crate) fn is_agents(&self, id: u64) -> bool {
+        self.open.iter().any(|w| w.id == id && w.by_agent)
+    }
+
+    /// The number the newest window was given, for [`Self::opened_by_agent_after`].
+    pub(crate) fn newest(&self) -> u64 {
+        self.last
+    }
+
+    /// The windows opened after `since` ([`Self::newest`]) were opened by the control channel.
+    pub(crate) fn opened_by_agent_after(&mut self, since: u64) {
+        for window in self.open.iter_mut().filter(|w| w.id > since) {
+            window.by_agent = true;
+        }
     }
 
     /// The window that shows the message being written `compose`, by its number.
@@ -393,7 +420,7 @@ fn open_message(app: &mut MailApp, id: Id) -> Result<Value, String> {
     if app.windows.len() >= MAX_WINDOWS {
         return Err(tl!("Too many windows are open: close one first").to_string());
     }
-    let window = app.windows.add(What::Message { message: id, seen: m });
+    let window = app.windows.add(What::Message { message: id, seen: m }, app.driven);
     // A window the owner opened is the owner's choice; one the control channel opened is not.
     if !app.driven && !app.control_recent() {
         app.owner_picks(id);
@@ -438,7 +465,7 @@ fn open_event(app: &mut MailApp, id: Id, p: &Value) -> Result<Value, String> {
         fields.insert("proposed".into(), proposed.clone());
     }
     let Some(form) = Form::open("editEvent", app, &which) else { return Err(format!("no event with id {id}")) };
-    let window = app.windows.add(What::Event { event: Some((id, uid)), form: Box::new(form) });
+    let window = app.windows.add(What::Event { event: Some((id, uid)), form: Box::new(form) }, app.driven);
     Ok(json!({"window": window, "event": id}))
 }
 
@@ -451,7 +478,7 @@ fn open_new(app: &mut MailApp, meeting: bool, p: &Value) -> Result<Value, String
     }
     let name = if meeting { "meeting" } else { "event" };
     let Some(form) = Form::open(name, app, p) else { return Err(tl!("That can't be opened in a window of its own").to_string()) };
-    let window = app.windows.add(What::Event { event: None, form: Box::new(form) });
+    let window = app.windows.add(What::Event { event: None, form: Box::new(form) }, app.driven);
     Ok(json!({"window": window, "new": if meeting { "meeting" } else { "appointment" }}))
 }
 
@@ -904,22 +931,25 @@ struct Keys {
 
 /// The keys of a window, taken out of what was pressed so that they are nobody else's: Escape
 /// (when it is the window's, [`crate::keys`]) and Ctrl+W close it; in an appointment's, Ctrl+S
-/// saves, and Ctrl+Enter and Alt+S send (a meeting) or save and close (an appointment). While a
-/// window asks about its unsaved changes, or its form has a dialog of its own open, Escape and
-/// Enter are that question's or that dialog's, and the others are nobody's. A held key is one
-/// press: its repeats are taken, and do nothing (#406). `layer` is the window's.
+/// saves, and Ctrl+Enter and Alt+S send (a meeting) or save and close (an appointment); on a Mac,
+/// Option+S in a text field is the letter it types, not the key (#2697). While a window asks
+/// about its unsaved changes, or its form has a dialog of its own open, Escape and Enter are that
+/// question's or that dialog's, and the others are nobody's. A held key is one press: its repeats
+/// are taken, and do nothing (#406). `layer` is the window's.
 fn keys_of(ctx: &egui::Context, window: &Open, layer: egui::LayerId) -> Keys {
     let engaged = window.asking || window.what.form().is_some_and(Form::engaged);
     let form = window.what.form().is_some();
     let escape = crate::keys::take_escape(ctx, layer);
+    let typing_mac = crate::keys::on_mac(ctx) && ctx.egui_wants_keyboard_input();
     ctx.input_mut(|i| {
+        let typed = crate::keys::key_typed(typing_mac, &i.events, Key::S);
         let mut keys = Keys { close: take_key(i, Modifiers::COMMAND, Key::W) | escape, ask: None, mine: true };
         if form {
             if take_key(i, Modifiers::COMMAND, Key::S) {
                 keys.ask = Some(Ask::Save);
             }
             // (Taken before a text field could see them.)
-            if take_key(i, Modifiers::COMMAND, Key::Enter) | take_key(i, Modifiers::ALT, Key::S) {
+            if take_key(i, Modifiers::COMMAND, Key::Enter) | (!typed && take_key(i, Modifiers::ALT, Key::S)) {
                 keys.ask = Some(Ask::Send);
             }
         }
@@ -940,6 +970,14 @@ fn take_key(input: &mut egui::InputState, modifiers: Modifiers, key: Key) -> boo
 /// The viewport of the window numbered `id`, where it is a window of the system.
 fn viewport_of(id: u64) -> egui::ViewportId {
     egui::ViewportId::from_hash_of(("mailcraft-window", id))
+}
+
+/// The mailbox message shown in this native reading window, while it is still the same message.
+pub(crate) fn message_in_viewport(app: &MailApp, viewport: egui::ViewportId) -> Option<Id> {
+    let window = app.windows.open.iter().find(|w| viewport_of(w.id) == viewport)?;
+    let What::Message { message, seen } = &window.what else { return None };
+    let now = app.session.mailbox.message(*message)?;
+    same_message(seen, now).then_some(*message)
 }
 
 /// The viewports of the windows that are open.
@@ -1223,8 +1261,9 @@ fn placed(window: &Open) -> Option<egui::Rect> {
     window.seen.and_then(|p| p.rect()).or(window.start.and_then(|s| s.rect()))
 }
 
-/// The main window is minimized, or hidden (a pass of it may then run with no event loop to make
-/// a window in).
+/// The main window is minimized or covered, as the system reports it (a pass of it may then run
+/// with no event loop to make a window in). One hidden with `Visible(false)` is neither on
+/// Windows and X11: [`MailApp::in_tray`] is the host's word for that.
 fn main_is_hidden(ctx: &egui::Context) -> bool {
     ctx.input(|i| i.viewport().visible()) == Some(false)
 }
@@ -1266,8 +1305,14 @@ fn show_native(app: &mut MailApp, ctx: &egui::Context, window: &mut Open, last: 
     // A window of the system that doesn't exist yet is made by the backend from inside this
     // frame, which it can't do for a main window that is minimized or hidden: it paints such a
     // main window outside its event loop, finds no window to make, never runs the callback, and
-    // egui panics (#1224). The window waits, still open, until the main window is on screen.
-    if !window.asked && main_is_hidden(ctx) {
+    // egui panics (#1224). The window waits, still open, until the main window is on screen. On
+    // Windows and X11 a main window the host put away in the tray reports neither minimized nor
+    // occluded (#2767), so the host's word for it counts too. One the owner opened asks for the
+    // main window back, once; one an agent opened (behind, or `by_agent`) does not.
+    if !window.asked && (main_is_hidden(ctx) || app.in_tray) {
+        if app.in_tray && !std::mem::replace(&mut window.asked_main, true) {
+            app.wants_main |= !(window.behind || window.by_agent);
+        }
         ctx.request_repaint_after(std::time::Duration::from_millis(250));
         return false;
     }
@@ -1439,7 +1484,8 @@ pub(crate) fn edit_keys(app: &mut MailApp, ctx: &egui::Context) {
 pub(crate) fn clipboard_keys(app: &MailApp, ctx: &egui::Context) {
     if app.services.clipboard_keys {
         let board = app.services.clipboard.as_deref();
-        ctx.input_mut(|i| crate::paste_keys::translate(&mut i.events, board));
+        let typing = ctx.egui_wants_keyboard_input();
+        ctx.input_mut(|i| crate::paste_keys::translate(&mut i.events, board, typing));
     }
 }
 

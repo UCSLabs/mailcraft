@@ -36,6 +36,13 @@ Every change reaches `main` through a pull request. A reviewer checks, before ap
 - **The rules.** No panics or `unsafe` in production code, everything from outside treated as
   hostile, secrets never in our files or logs, nothing newly sent off the computer, no copied
   code or vendor assets ([`AGENTS.md`](AGENTS.md)).
+- **The CASA floor.** Whoever raised the pull request has checked it against the requirements
+  it touches in [`docs/casa-requirements.md`](docs/casa-requirements.md) and says which they
+  are, or why none; a pull request that doesn't say is sent back. The reviewer checks again
+  (sign-in, secrets, connections, anything read from outside, the control port or MCP,
+  dependencies, logs), and the change doesn't merge if it leaves one unmet or erodes one (a
+  row's status lowered, its evidence removed, a "Not applicable" widened), whatever its
+  severity. Meeting CASA is the minimum.
 - **Tests.** New behaviour has tests; a crash or data-loss fix has a regression test; nothing
   touches a real mailbox.
 - **Docs.** What a user or contributor would need to know is updated in the same pull request,
