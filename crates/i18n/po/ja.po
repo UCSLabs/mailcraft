@@ -1385,6 +1385,12 @@ msgstr "別のアカウントの追加"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
+msgid "Add another address"
+msgstr "別の住所の追加"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "Add another e-mail address"
 msgstr "別のメール アドレスの追加"
 
@@ -1653,14 +1659,14 @@ msgstr "文字の配置"
 msgid "All"
 msgstr "すべて"
 
-#. command label, interface
-#: crates/engine/src/cmd/view.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/nav.rs
+#. android, command label, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AppDrawer.kt crates/engine/src/cmd/view.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "All Accounts"
 msgstr "すべてのアカウント"
 
-#. interface
-#: crates/ui-egui/src/nav.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/UnifiedFolder.kt crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "All Archives"
 msgstr "すべてのアーカイブ"
@@ -1683,20 +1689,20 @@ msgstr "すべての分類項目"
 msgid "All Categories…"
 msgstr "すべての分類項目…"
 
-#. interface
-#: crates/ui-egui/src/nav.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/UnifiedFolder.kt crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "All Deleted Items"
 msgstr "すべての削除済みアイテム"
 
-#. interface
-#: crates/ui-egui/src/nav.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/UnifiedFolder.kt crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "All Drafts"
 msgstr "すべての下書き"
 
-#. interface
-#: crates/ui-egui/src/nav.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/UnifiedFolder.kt crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "All Inboxes"
 msgstr "すべての受信トレイ"
@@ -1707,8 +1713,8 @@ msgstr "すべての受信トレイ"
 msgid "All Mailboxes"
 msgstr "すべてのメールボックス"
 
-#. interface
-#: crates/ui-egui/src/nav.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/UnifiedFolder.kt crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "All Sent Items"
 msgstr "すべての送信済みアイテム"
@@ -22584,6 +22590,12 @@ msgstr "To Do を取り込めませんでした: {error}"
 #, fuzzy
 msgid "The to-dos sent couldn't be noted: {error}"
 msgstr "送信した To Do を記録できませんでした: {error}"
+
+#. interface
+#: crates/ui-egui/src/task_sync.rs
+#, fuzzy
+msgid "The to-dos weren't kept in step: the account's sign-in changed while they were being asked for. They're asked for again once the account is signed in."
+msgstr "アカウントのサインインが取得中に変更されたため、ToDoは同期されませんでした。アカウントがサインインされると、再度取得します。"
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs

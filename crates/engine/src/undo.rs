@@ -149,6 +149,16 @@ impl Touched {
     pub(crate) fn told_event(&self, id: Id) -> bool {
         self.told_events.contains(&id)
     }
+
+    /// What the change did, with none of the events of the calendars subscribed in `now` among the
+    /// events it made, changed or took away: an undo or redo puts every one back as `now` has it
+    /// ([`subscribed_stay`]). After a move of the clock, each one the step's clock changes is put
+    /// back as a copy by it, for the settle to move, and would otherwise count as changed (#1709).
+    pub(crate) fn without_subscribed(mut self, now: &Mailbox) -> Self {
+        let subscribed = |id: &Id| now.event(*id).is_some_and(|e| now.calendar(e.calendar).is_some_and(Calendar::is_subscribed));
+        self.changed_events.retain(|id| !subscribed(id));
+        self
+    }
 }
 
 /// The accounts of `mb` whose mail is known to its server by the ids the server hands out, and

@@ -1197,6 +1197,12 @@ msgstr "Ajouter un autre compte"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Add another address"
+msgstr "Ajouter une autre adresse"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
 msgid "Add another e-mail address"
 msgstr "Ajouter une autre adresse e-mail"
 
@@ -1435,13 +1441,13 @@ msgstr "Aligner le texte"
 msgid "All"
 msgstr "Tout"
 
-#. command label, interface
-#: crates/engine/src/cmd/view.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/nav.rs
+#. android, command label, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AppDrawer.kt crates/engine/src/cmd/view.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/nav.rs
 msgid "All Accounts"
 msgstr "Tous les comptes"
 
-#. interface
-#: crates/ui-egui/src/nav.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/UnifiedFolder.kt crates/ui-egui/src/nav.rs
 msgid "All Archives"
 msgstr "Toutes les archives"
 
@@ -1460,18 +1466,18 @@ msgstr "Toutes les catégories"
 msgid "All Categories…"
 msgstr "Toutes les catégories…"
 
-#. interface
-#: crates/ui-egui/src/nav.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/UnifiedFolder.kt crates/ui-egui/src/nav.rs
 msgid "All Deleted Items"
 msgstr "Tous les éléments supprimés"
 
-#. interface
-#: crates/ui-egui/src/nav.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/UnifiedFolder.kt crates/ui-egui/src/nav.rs
 msgid "All Drafts"
 msgstr "Tous les brouillons"
 
-#. interface
-#: crates/ui-egui/src/nav.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/UnifiedFolder.kt crates/ui-egui/src/nav.rs
 msgid "All Inboxes"
 msgstr "Toutes les boîtes de réception"
 
@@ -1480,8 +1486,8 @@ msgstr "Toutes les boîtes de réception"
 msgid "All Mailboxes"
 msgstr "Toutes les boîtes aux lettres"
 
-#. interface
-#: crates/ui-egui/src/nav.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/UnifiedFolder.kt crates/ui-egui/src/nav.rs
 msgid "All Sent Items"
 msgstr "Tous les éléments envoyés"
 
@@ -22016,6 +22022,12 @@ msgstr "Les tâches n'ont pas pu être récupérées : {error}"
 #, fuzzy
 msgid "The to-dos sent couldn't be noted: {error}"
 msgstr "Les tâches envoyées n'ont pas pu être notées : {error}"
+
+#. interface
+#: crates/ui-egui/src/task_sync.rs
+#, fuzzy
+msgid "The to-dos weren't kept in step: the account's sign-in changed while they were being asked for. They're asked for again once the account is signed in."
+msgstr "Les tâches n'ont pas été synchronisées : la connexion du compte a changé pendant leur interrogation. Elles seront interrogées de nouveau une fois le compte connecté."
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs

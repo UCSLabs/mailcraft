@@ -4160,15 +4160,7 @@ impl MailApp {
     /// its address and endpoints; login, transport security, ownership and OAuth registration
     /// also belong to its credential identity. Names, signatures and download preferences do not.
     fn same_sign_in_identity(before: &mailcraft_model::Account, after: &mailcraft_model::Account) -> bool {
-        before.id == after.id
-            && before.kind == after.kind
-            && before.shared_of == after.shared_of
-            && before.login() == after.login()
-            && Self::secret_key("refresh", before) == Self::secret_key("refresh", after)
-            && before.incoming.as_ref().map(|s| s.security) == after.incoming.as_ref().map(|s| s.security)
-            && before.outgoing.as_ref().map(|s| s.security) == after.outgoing.as_ref().map(|s| s.security)
-            && before.oauth.as_ref().map(|o| (o.provider, o.client_id.as_str(), o.tenant.as_str(), o.binding()))
-                == after.oauth.as_ref().map(|o| (o.provider, o.client_id.as_str(), o.tenant.as_str(), o.binding()))
+        mailcraft_host::job_sign_in::same_sign_in_identity(before, after)
     }
 
     /// Stop only this account's pending sign-in and remove its waiting text.
