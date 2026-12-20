@@ -1050,6 +1050,12 @@ msgstr "此计算机上的帐户"
 msgid "AM"
 msgstr "上午"
 
+#. name
+#: crates/model/src/mailbox.rs
+#, fuzzy
+msgid "AOL"
+msgstr "AOL"
+
 #. android, interface, ribbon location
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/ui-egui/src/dialogs.rs crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -4048,6 +4054,12 @@ msgstr "选择 Google 登录，或选择使用应用密码。"
 #, fuzzy
 msgid "Choose Signature File"
 msgstr "选择签名文件"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Choose Yahoo sign-in, or select Use an app password instead."
+msgstr "请选择 Yahoo 登录，或选择“改用应用专用密码”。"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -10899,6 +10911,12 @@ msgstr "MailCraft {version} 未安装；当前仍使用原版本。"
 #, fuzzy
 msgid "MailCraft's Google Desktop registration is not yet configured for this build."
 msgstr "此构建版本尚未配置 MailCraft 的 Google 桌面应用注册。"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth/yahoo.rs
+#, fuzzy
+msgid "MailCraft's Yahoo client id is invalid"
+msgstr "MailCraft 的 Yahoo 客户端 ID 无效"
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
@@ -18849,6 +18867,12 @@ msgid "Sign in securely with Google in your browser. Your Google password is nev
 msgstr "在浏览器中安全地使用 Google 登录。无需在 MailCraft 中输入 Google 密码。"
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Sign in securely with Yahoo in your browser. Your Yahoo password is never entered in MailCraft."
+msgstr "在浏览器中安全地使用 Yahoo 登录。您的 Yahoo 密码从不在 MailCraft 中输入。"
+
+#. interface
 #: crates/ui-egui/src/account_setup/help.rs
 #, fuzzy
 msgid "Sign in there as {address}. This window carries on by itself once you have."
@@ -18907,6 +18931,12 @@ msgstr "首先使用“发送/接收”登录，然后更改您的自动回复�
 #, fuzzy
 msgid "Sign in with Send/Receive to see when other people are busy."
 msgstr "使用“发送/接收”登录，以查看其他人的忙闲状态。"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Sign in with Yahoo"
+msgstr "使用 Yahoo 登录"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -25533,7 +25563,7 @@ msgid "YYYY-MM-DD"
 msgstr "YYYY-MM-DD"
 
 #. name
-#: crates/ui-egui/src/account_setup.rs
+#: crates/model/src/mailbox.rs crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Yahoo"
 msgstr "Yahoo"
@@ -25543,6 +25573,24 @@ msgstr "Yahoo"
 #, fuzzy
 msgid "Yahoo Mail"
 msgstr "Yahoo Mail"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth/yahoo.rs
+#, fuzzy
+msgid "Yahoo didn't say which account signed in"
+msgstr "Yahoo 未说明登录的是哪个账户"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth.rs
+#, fuzzy
+msgid "Yahoo sign-in is for mail only, not Microsoft Graph"
+msgstr "Yahoo 登录仅用于邮件，不用于 Microsoft Graph"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth/yahoo.rs
+#, fuzzy
+msgid "Yahoo sign-in isn't available in this build: use an app password"
+msgstr "此版本不提供 Yahoo 登录：请使用应用专用密码"
 
 #. interface
 #: crates/ui-egui/src/ribbon.rs
@@ -26185,6 +26233,12 @@ msgstr "Microsoft 或 Exchange 账户只能按其服务器允许的范围使用�
 msgid "a Microsoft sign-in is only used with Microsoft's own mail servers: this account names another server"
 msgstr "Microsoft 登录只能用于 Microsoft 自有的邮件服务器：此账户指定了其他服务器"
 
+#. why a mail server couldn't be used
+#: crates/net/src/sync.rs
+#, fuzzy
+msgid "a Yahoo or AOL sign-in is only used with its own mail servers, over an encrypted connection"
+msgstr "Yahoo 或 AOL 登录只通过加密连接用于其自己的邮件服务器"
+
 #. what a command says
 #: crates/engine/src/cmd/account.rs
 #, fuzzy
@@ -26485,6 +26539,12 @@ msgstr "共享邮箱有自己的规则：此版本无法创建这些规则"
 #, fuzzy
 msgid "a sign-in with your identity provider is never sent to Microsoft's or Google's mail servers"
 msgstr "使用身份提供程序的登录信息绝不会发送到 Microsoft 或 Google 的邮件服务器"
+
+#. why a mail server couldn't be used
+#: crates/net/src/sync.rs
+#, fuzzy
+msgid "a sign-in with your identity provider is never sent to Yahoo's or AOL's mail servers"
+msgstr "使用您自己的身份提供商的登录从不发送到 Yahoo 或 AOL 的邮件服务器"
 
 #. why a mail server couldn't be used
 #: crates/net/src/sync.rs
@@ -27962,6 +28022,12 @@ msgstr "每一个的"
 #, fuzzy
 msgid "on"
 msgstr "上"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth.rs
+#, fuzzy
+msgid "only a Microsoft sign-in can be used with Microsoft Graph"
+msgstr "只有 Microsoft 登录可用于 Microsoft Graph"
 
 #. why a mail server couldn't be used
 #: crates/net/src/graph/mail/smtp_send.rs crates/net/src/oauth.rs
@@ -30102,6 +30168,12 @@ msgstr "此次发送/接收针对的是另一个账户，不是 {name}"
 #, fuzzy
 msgid "this Send/Receive was for the server {name} named before"
 msgstr "此次发送/接收针对的是之前指定的服务器 {name}"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth/yahoo.rs
+#, fuzzy
+msgid "this account doesn't sign in with Yahoo"
+msgstr "此账户不使用 Yahoo 登录"
 
 #. why a mail server couldn't be used
 #: crates/net/src/oauth/custom.rs
@@ -32872,6 +32944,13 @@ msgid "−Lines"
 msgstr "−行"
 
 #, fuzzy
+#~ msgid "MailCraft's Yahoo client secret is invalid"
+#~ msgstr "MailCraft 的 Yahoo 客户端密钥无效"
+
+#, fuzzy
+#~ msgid "a Yahoo sign-in is only used with Yahoo's and AOL's own mail servers, over an encrypted connection"
+#~ msgstr "Yahoo 登录只通过加密连接用于 Yahoo 和 AOL 自己的邮件服务器"
+
 #~ msgid "{service} didn't accept the password. {service} wants an app password: make one on its security page (the steps are below), then paste it here in place of your usual password."
 #~ msgstr "{service} 未接受该密码。{service} 需要应用专用密码：请在其安全页面中创建一个（步骤见下方），然后粘贴到此处，代替你平时的密码。"
 

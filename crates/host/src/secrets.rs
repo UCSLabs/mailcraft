@@ -138,7 +138,12 @@ pub fn secret_key(kind: &str, a: &mailcraft_model::Account) -> String {
         None => "none".to_string(),
     };
     if a.kind == mailcraft_model::AccountKind::Microsoft {
-        microsoft_secret_key(kind, &address)
+        // (Another provider's sign-in on an account kept in step through Graph is never handed
+        // a Microsoft sign-in remembered for the address, #1101 review.)
+        match a.oauth.as_ref().filter(|_| !a.sign_in_fits_servers()) {
+            Some(oauth) => format!("{}|oauth={}|unfit", microsoft_secret_key(kind, &address), oauth.provider.code()),
+            None => microsoft_secret_key(kind, &address),
+        }
     } else if a.kind == mailcraft_model::AccountKind::Jmap {
         // (Its whole session address: another one, on the same server or not, is another server;
         // and a bearer token is no password.)
@@ -181,9 +186,16 @@ pub fn secret_key(kind: &str, a: &mailcraft_model::Account) -> String {
         // (An own identity provider's sign-in is also bound to the provider, its token address
         // and the client: a changed setting, whoever made it, finds nothing remembered and needs
         // a fresh sign-in on the provider's page, so that no remembered token goes anywhere new.)
-        match a.oauth.as_ref().filter(|o| o.provider == mailcraft_model::OAuthProvider::Custom) {
-            Some(oauth) => format!("{base}|oauth={}", oauth.binding()),
-            None => base,
+        // A sign-in on a provider's page whose servers aren't that provider's is never found
+        // under the name a real one is kept by, nor kept under it: a mailbox file can't pair one
+        // provider's remembered sign-in with another's token address (#1101 review). Yahoo's and
+        // AOL's are bound to the provider too (Microsoft's and Google's keep the names they had).
+        use mailcraft_model::OAuthProvider;
+        match a.oauth.as_ref() {
+            Some(oauth) if oauth.provider == OAuthProvider::Custom => format!("{base}|oauth={}", oauth.binding()),
+            Some(oauth) if !a.sign_in_fits_servers() => format!("{base}|oauth={}|unfit", oauth.provider.code()),
+            Some(oauth) if matches!(oauth.provider, OAuthProvider::Yahoo | OAuthProvider::Aol) => format!("{base}|oauth={}", oauth.provider.code()),
+            _ => base,
         }
     }
 }

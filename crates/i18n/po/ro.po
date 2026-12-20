@@ -1054,6 +1054,12 @@ msgstr "CONTURI PE ACEST CALCULATOR"
 msgid "AM"
 msgstr "AM"
 
+#. name
+#: crates/model/src/mailbox.rs
+#, fuzzy
+msgid "AOL"
+msgstr "AOL"
+
 #. android, interface, ribbon location
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/ui-egui/src/dialogs.rs crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -4060,6 +4066,12 @@ msgstr "Alegeți conectarea Google sau selectați Folosiți în schimb o parolă
 #, fuzzy
 msgid "Choose Signature File"
 msgstr "Alege fișierul de semnătură"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Choose Yahoo sign-in, or select Use an app password instead."
+msgstr "Alegeți conectarea cu Yahoo sau selectați Folosiți în schimb o parolă de aplicație."
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -10944,6 +10956,12 @@ msgstr "MailCraft {version} nu a fost instalat: aici a rămas tot această versi
 #, fuzzy
 msgid "MailCraft's Google Desktop registration is not yet configured for this build."
 msgstr "Înregistrarea Google Desktop a MailCraft nu este încă configurată pentru această versiune."
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth/yahoo.rs
+#, fuzzy
+msgid "MailCraft's Yahoo client id is invalid"
+msgstr "ID-ul de client Yahoo al MailCraft nu este valid"
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
@@ -18920,6 +18938,12 @@ msgid "Sign in securely with Google in your browser. Your Google password is nev
 msgstr "Conectați-vă securizat cu Google în browser. Parola Google nu se introduce niciodată în MailCraft."
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Sign in securely with Yahoo in your browser. Your Yahoo password is never entered in MailCraft."
+msgstr "Conectați-vă în siguranță cu Yahoo în browser. Parola Yahoo nu se introduce niciodată în MailCraft."
+
+#. interface
 #: crates/ui-egui/src/account_setup/help.rs
 #, fuzzy
 msgid "Sign in there as {address}. This window carries on by itself once you have."
@@ -18978,6 +19002,12 @@ msgstr "Conectați-vă întâi cu Trimitere/primire, apoi modificați răspunsur
 #, fuzzy
 msgid "Sign in with Send/Receive to see when other people are busy."
 msgstr "Conectați-vă cu Trimitere/primire ca să vedeți când sunt ocupate alte persoane."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Sign in with Yahoo"
+msgstr "Conectare cu Yahoo"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -25654,7 +25684,7 @@ msgid "YYYY-MM-DD"
 msgstr "AAAA-LL-ZZ"
 
 #. name
-#: crates/ui-egui/src/account_setup.rs
+#: crates/model/src/mailbox.rs crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Yahoo"
 msgstr "Yahoo"
@@ -25664,6 +25694,24 @@ msgstr "Yahoo"
 #, fuzzy
 msgid "Yahoo Mail"
 msgstr "Yahoo Mail"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth/yahoo.rs
+#, fuzzy
+msgid "Yahoo didn't say which account signed in"
+msgstr "Yahoo nu a spus ce cont s-a conectat"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth.rs
+#, fuzzy
+msgid "Yahoo sign-in is for mail only, not Microsoft Graph"
+msgstr "Conectarea cu Yahoo este doar pentru e-mail, nu pentru Microsoft Graph"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth/yahoo.rs
+#, fuzzy
+msgid "Yahoo sign-in isn't available in this build: use an app password"
+msgstr "Conectarea cu Yahoo nu este disponibilă în această versiune: folosiți o parolă de aplicație"
 
 #. interface
 #: crates/ui-egui/src/ribbon.rs
@@ -26306,6 +26354,12 @@ msgstr "Un cont Microsoft sau Exchange trimite de la alte adrese doar cât permi
 msgid "a Microsoft sign-in is only used with Microsoft's own mail servers: this account names another server"
 msgstr "o conectare Microsoft se folosește doar cu serverele de e-mail ale Microsoft: acest cont numește alt server"
 
+#. why a mail server couldn't be used
+#: crates/net/src/sync.rs
+#, fuzzy
+msgid "a Yahoo or AOL sign-in is only used with its own mail servers, over an encrypted connection"
+msgstr "o conectare cu Yahoo sau AOL se folosește doar cu propriile servere de e-mail, printr-o conexiune criptată"
+
 #. what a command says
 #: crates/engine/src/cmd/account.rs
 #, fuzzy
@@ -26606,6 +26660,12 @@ msgstr "regulile unei cutii poștale partajate sunt ale ei: această versiune nu
 #, fuzzy
 msgid "a sign-in with your identity provider is never sent to Microsoft's or Google's mail servers"
 msgstr "o conectare cu furnizorul de identitate nu este trimisă niciodată la serverele de e-mail Microsoft sau Google"
+
+#. why a mail server couldn't be used
+#: crates/net/src/sync.rs
+#, fuzzy
+msgid "a sign-in with your identity provider is never sent to Yahoo's or AOL's mail servers"
+msgstr "o conectare cu furnizorul dvs. de identitate nu este trimisă niciodată la serverele de e-mail Yahoo sau AOL"
 
 #. why a mail server couldn't be used
 #: crates/net/src/sync.rs
@@ -28090,6 +28150,12 @@ msgstr "la fiecare"
 #, fuzzy
 msgid "on"
 msgstr "pe"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth.rs
+#, fuzzy
+msgid "only a Microsoft sign-in can be used with Microsoft Graph"
+msgstr "doar o conectare Microsoft poate fi folosită cu Microsoft Graph"
 
 #. why a mail server couldn't be used
 #: crates/net/src/graph/mail/smtp_send.rs crates/net/src/oauth.rs
@@ -30229,6 +30295,12 @@ msgstr "această Trimitere/primire era pentru alt cont, nu pentru {name}"
 #, fuzzy
 msgid "this Send/Receive was for the server {name} named before"
 msgstr "această Trimitere/primire era pentru serverul pe care {name} îl numea înainte"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth/yahoo.rs
+#, fuzzy
+msgid "this account doesn't sign in with Yahoo"
+msgstr "acest cont nu se conectează cu Yahoo"
 
 #. why a mail server couldn't be used
 #: crates/net/src/oauth/custom.rs
@@ -33295,6 +33367,13 @@ msgid "−Lines"
 msgstr "−Linii"
 
 #, fuzzy
+#~ msgid "MailCraft's Yahoo client secret is invalid"
+#~ msgstr "Secretul de client Yahoo al MailCraft nu este valid"
+
+#, fuzzy
+#~ msgid "a Yahoo sign-in is only used with Yahoo's and AOL's own mail servers, over an encrypted connection"
+#~ msgstr "o conectare cu Yahoo se folosește doar cu serverele de e-mail proprii Yahoo și AOL, printr-o conexiune criptată"
+
 #~ msgid "{service} didn't accept the password. {service} wants an app password: make one on its security page (the steps are below), then paste it here in place of your usual password."
 #~ msgstr "{service} nu a acceptat parola. {service} cere o parolă pentru aplicații: creați una pe pagina sa de securitate (pașii sunt mai jos), apoi lipiți-o aici în locul parolei obișnuite."
 

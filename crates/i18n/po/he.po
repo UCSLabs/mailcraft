@@ -1051,6 +1051,12 @@ msgstr "חשבונות במחשב זה"
 msgid "AM"
 msgstr "לפנה״צ"
 
+#. name
+#: crates/model/src/mailbox.rs
+#, fuzzy
+msgid "AOL"
+msgstr "AOL"
+
 #. android, interface, ribbon location
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/ui-egui/src/dialogs.rs crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -4056,6 +4062,12 @@ msgstr "יש לבחור בכניסה באמצעות Google, או לבחור במ
 #, fuzzy
 msgid "Choose Signature File"
 msgstr "בחירת קובץ חתימה"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Choose Yahoo sign-in, or select Use an app password instead."
+msgstr "בחרו התחברות דרך Yahoo, או בחרו להשתמש בסיסמת אפליקציה במקום."
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -10925,6 +10937,12 @@ msgstr "MailCraft {version} לא הותקן: גרסה זו עדיין מותקנ
 #, fuzzy
 msgid "MailCraft's Google Desktop registration is not yet configured for this build."
 msgstr "רישום ה־Google Desktop של MailCraft עדיין אינו מוגדר בגרסה זו."
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth/yahoo.rs
+#, fuzzy
+msgid "MailCraft's Yahoo client id is invalid"
+msgstr "מזהה הלקוח של MailCraft ב-Yahoo אינו תקין"
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
@@ -18893,6 +18911,12 @@ msgid "Sign in securely with Google in your browser. Your Google password is nev
 msgstr "התחברות מאובטחת באמצעות Google בדפדפן. סיסמת Google לעולם אינה מוזנת ב־MailCraft."
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Sign in securely with Yahoo in your browser. Your Yahoo password is never entered in MailCraft."
+msgstr "התחברו בבטחה דרך Yahoo בדפדפן. סיסמת ה-Yahoo שלכם לעולם אינה מוקלדת ב-MailCraft."
+
+#. interface
 #: crates/ui-egui/src/account_setup/help.rs
 #, fuzzy
 msgid "Sign in there as {address}. This window carries on by itself once you have."
@@ -18951,6 +18975,12 @@ msgstr "תחילה יש להתחבר באמצעות שליחה/קבלה, ולא�
 #, fuzzy
 msgid "Sign in with Send/Receive to see when other people are busy."
 msgstr "יש להתחבר באמצעות ״שליחה/קבלה״ כדי לראות מתי אנשים אחרים עסוקים."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Sign in with Yahoo"
+msgstr "התחברות עם Yahoo"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -25603,7 +25633,7 @@ msgid "YYYY-MM-DD"
 msgstr "YYYY-MM-DD"
 
 #. name
-#: crates/ui-egui/src/account_setup.rs
+#: crates/model/src/mailbox.rs crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Yahoo"
 msgstr "Yahoo"
@@ -25613,6 +25643,24 @@ msgstr "Yahoo"
 #, fuzzy
 msgid "Yahoo Mail"
 msgstr "Yahoo Mail"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth/yahoo.rs
+#, fuzzy
+msgid "Yahoo didn't say which account signed in"
+msgstr "Yahoo לא ציינה איזה חשבון התחבר"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth.rs
+#, fuzzy
+msgid "Yahoo sign-in is for mail only, not Microsoft Graph"
+msgstr "ההתחברות דרך Yahoo מיועדת לדואר בלבד, לא ל-Microsoft Graph"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth/yahoo.rs
+#, fuzzy
+msgid "Yahoo sign-in isn't available in this build: use an app password"
+msgstr "התחברות דרך Yahoo אינה זמינה בגרסה זו: השתמשו בסיסמת אפליקציה"
 
 #. interface
 #: crates/ui-egui/src/ribbon.rs
@@ -26255,6 +26303,12 @@ msgstr "חשבון Microsoft או Exchange שולח מכתובות אחרות ר
 msgid "a Microsoft sign-in is only used with Microsoft's own mail servers: this account names another server"
 msgstr "כניסה באמצעות Microsoft משמשת רק עם שרתי הדואר של Microsoft עצמה: חשבון זה מציין שרת אחר"
 
+#. why a mail server couldn't be used
+#: crates/net/src/sync.rs
+#, fuzzy
+msgid "a Yahoo or AOL sign-in is only used with its own mail servers, over an encrypted connection"
+msgstr "התחברות דרך Yahoo או AOL משמשת רק עם שרתי הדואר שלה עצמה, בחיבור מוצפן"
+
 #. what a command says
 #: crates/engine/src/cmd/account.rs
 #, fuzzy
@@ -26555,6 +26609,12 @@ msgstr "כללי תיבת דואר משותפת שייכים לתיבה עצמה
 #, fuzzy
 msgid "a sign-in with your identity provider is never sent to Microsoft's or Google's mail servers"
 msgstr "כניסה באמצעות ספק הזהויות לעולם אינה נשלחת לשרתי הדואר של Microsoft או של Google"
+
+#. why a mail server couldn't be used
+#: crates/net/src/sync.rs
+#, fuzzy
+msgid "a sign-in with your identity provider is never sent to Yahoo's or AOL's mail servers"
+msgstr "התחברות דרך ספק הזהות שלכם לעולם אינה נשלחת לשרתי הדואר של Yahoo או AOL"
 
 #. why a mail server couldn't be used
 #: crates/net/src/sync.rs
@@ -28036,6 +28096,12 @@ msgstr "בכל"
 #, fuzzy
 msgid "on"
 msgstr "בתאריך"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth.rs
+#, fuzzy
+msgid "only a Microsoft sign-in can be used with Microsoft Graph"
+msgstr "רק התחברות דרך Microsoft יכולה לשמש עם Microsoft Graph"
 
 #. why a mail server couldn't be used
 #: crates/net/src/graph/mail/smtp_send.rs crates/net/src/oauth.rs
@@ -30176,6 +30242,12 @@ msgstr "פעולת ״שליחה/קבלה״ זו הייתה עבור חשבון �
 #, fuzzy
 msgid "this Send/Receive was for the server {name} named before"
 msgstr "פעולת ״שליחה/קבלה״ זו הייתה עבור השרת {name} שצוין קודם לכן"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth/yahoo.rs
+#, fuzzy
+msgid "this account doesn't sign in with Yahoo"
+msgstr "חשבון זה אינו מתחבר דרך Yahoo"
 
 #. why a mail server couldn't be used
 #: crates/net/src/oauth/custom.rs
@@ -33094,6 +33166,13 @@ msgid "−Lines"
 msgstr "−שורות"
 
 #, fuzzy
+#~ msgid "MailCraft's Yahoo client secret is invalid"
+#~ msgstr "סוד הלקוח של MailCraft ב-Yahoo אינו תקין"
+
+#, fuzzy
+#~ msgid "a Yahoo sign-in is only used with Yahoo's and AOL's own mail servers, over an encrypted connection"
+#~ msgstr "התחברות דרך Yahoo משמשת רק עם שרתי הדואר של Yahoo ו-AOL עצמם, בחיבור מוצפן"
+
 #~ msgid "{service} didn't accept the password. {service} wants an app password: make one on its security page (the steps are below), then paste it here in place of your usual password."
 #~ msgstr "{service} לא קיבלה את הסיסמה. {service} דורשת סיסמת אפליקציה: יש ליצור אחת בדף האבטחה שלה (השלבים מופיעים למטה) ולהדביק אותה כאן במקום הסיסמה הרגילה."
 

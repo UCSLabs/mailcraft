@@ -236,6 +236,16 @@ pub fn is_microsoft_or_google_host(host: &str) -> bool {
     is_exchange_online(host.trim()) || is_google_host(host)
 }
 
+/// Names that are Yahoo's (which signs in AOL Mail too): a name and every name under it.
+const YAHOO: [&str; 6] = ["yahoo.com", "yahoo.net", "yahoodns.net", "aol.com", "ymail.com", "rocketmail.com"];
+
+/// Whether `host` is, or is under, one of Yahoo's or AOL's names ([`YAHOO`]): their mail servers
+/// take a token from Yahoo's sign-in, never one from the owner's own identity provider (#1101).
+pub fn is_yahoo_host(host: &str) -> bool {
+    let host = host.trim().trim_end_matches('.').to_ascii_lowercase();
+    YAHOO.iter().any(|yahoo| is_within(&host, yahoo))
+}
+
 /// Whether `host` is `domain` or a name under it (`mail.example.org` is within `example.org`;
 /// `evil-example.org` is not).
 pub fn is_within(host: &str, domain: &str) -> bool {

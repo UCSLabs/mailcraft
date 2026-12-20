@@ -1056,6 +1056,12 @@ msgstr "RAČUNI NA TEM RAČUNALNIKU"
 msgid "AM"
 msgstr "AM"
 
+#. name
+#: crates/model/src/mailbox.rs
+#, fuzzy
+msgid "AOL"
+msgstr "AOL"
+
 #. android, interface, ribbon location
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/ui-egui/src/dialogs.rs crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -4069,6 +4075,12 @@ msgstr "Izberite prijavo z Google ali namesto tega izberite Uporabi geslo aplika
 #, fuzzy
 msgid "Choose Signature File"
 msgstr "Izberi datoteko s podpisom"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Choose Yahoo sign-in, or select Use an app password instead."
+msgstr "Izberite prijavo z Yahoo ali Namesto tega uporabi geslo za aplikacijo."
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -10972,6 +10984,12 @@ msgstr "MailCraft {version} ni bil nameščen: tukaj je še vedno ta različica.
 #, fuzzy
 msgid "MailCraft's Google Desktop registration is not yet configured for this build."
 msgstr "Registracija MailCrafta za Google Desktop za to gradnjo še ni nastavljena."
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth/yahoo.rs
+#, fuzzy
+msgid "MailCraft's Yahoo client id is invalid"
+msgstr "ID odjemalca Yahoo za MailCraft ni veljaven"
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
@@ -18958,6 +18976,12 @@ msgid "Sign in securely with Google in your browser. Your Google password is nev
 msgstr "Prijavite se varno z Googlom v brskalniku. Geslo za Google se v MailCraft nikoli ne vnese."
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Sign in securely with Yahoo in your browser. Your Yahoo password is never entered in MailCraft."
+msgstr "Varno se prijavite z Yahoo v brskalniku. Gesla za Yahoo nikoli ne vnesete v MailCraft."
+
+#. interface
 #: crates/ui-egui/src/account_setup/help.rs
 #, fuzzy
 msgid "Sign in there as {address}. This window carries on by itself once you have."
@@ -19016,6 +19040,12 @@ msgstr "Najprej se prijavite s Pošlji/prejmi, nato spremenite samodejne odgovor
 #, fuzzy
 msgid "Sign in with Send/Receive to see when other people are busy."
 msgstr "Prijavite se s Pošlji/prejmi, da vidite, kdaj so drugi zasedeni."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Sign in with Yahoo"
+msgstr "Prijava z Yahoo"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -25719,7 +25749,7 @@ msgid "YYYY-MM-DD"
 msgstr "YYYY-MM-DD"
 
 #. name
-#: crates/ui-egui/src/account_setup.rs
+#: crates/model/src/mailbox.rs crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Yahoo"
 msgstr "Yahoo"
@@ -25729,6 +25759,24 @@ msgstr "Yahoo"
 #, fuzzy
 msgid "Yahoo Mail"
 msgstr "Yahoo Mail"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth/yahoo.rs
+#, fuzzy
+msgid "Yahoo didn't say which account signed in"
+msgstr "Yahoo ni povedal, kateri račun se je prijavil"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth.rs
+#, fuzzy
+msgid "Yahoo sign-in is for mail only, not Microsoft Graph"
+msgstr "Prijava z Yahoo je samo za pošto, ne za Microsoft Graph"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth/yahoo.rs
+#, fuzzy
+msgid "Yahoo sign-in isn't available in this build: use an app password"
+msgstr "Prijava z Yahoo v tej različici ni na voljo: uporabite geslo za aplikacijo"
 
 #. interface
 #: crates/ui-egui/src/ribbon.rs
@@ -26371,6 +26419,12 @@ msgstr "račun Microsoft ali Exchange pošilja z drugih naslovov samo tako, kot 
 msgid "a Microsoft sign-in is only used with Microsoft's own mail servers: this account names another server"
 msgstr "prijava z Microsoftom se uporablja samo z Microsoftovimi poštnimi strežniki: ta račun imenuje drug strežnik"
 
+#. why a mail server couldn't be used
+#: crates/net/src/sync.rs
+#, fuzzy
+msgid "a Yahoo or AOL sign-in is only used with its own mail servers, over an encrypted connection"
+msgstr "prijava z Yahoo ali AOL se uporablja samo z lastnimi poštnimi strežniki, prek šifrirane povezave"
+
 #. what a command says
 #: crates/engine/src/cmd/account.rs
 #, fuzzy
@@ -26671,6 +26725,12 @@ msgstr "pravila skupnega poštnega predala so njegova: ta različica jih ne ustv
 #, fuzzy
 msgid "a sign-in with your identity provider is never sent to Microsoft's or Google's mail servers"
 msgstr "prijava s ponudnikom identitete se nikoli ne pošlje na Microsoftove ali Googlove poštne strežnike"
+
+#. why a mail server couldn't be used
+#: crates/net/src/sync.rs
+#, fuzzy
+msgid "a sign-in with your identity provider is never sent to Yahoo's or AOL's mail servers"
+msgstr "prijava z vašim ponudnikom identitete se nikoli ne pošlje poštnim strežnikom Yahoo ali AOL"
 
 #. why a mail server couldn't be used
 #: crates/net/src/sync.rs
@@ -28159,6 +28219,12 @@ msgstr "vsakega"
 #, fuzzy
 msgid "on"
 msgstr "ob"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth.rs
+#, fuzzy
+msgid "only a Microsoft sign-in can be used with Microsoft Graph"
+msgstr "z Microsoft Graph je mogoče uporabiti samo prijavo z Microsoft"
 
 #. why a mail server couldn't be used
 #: crates/net/src/graph/mail/smtp_send.rs crates/net/src/oauth.rs
@@ -30299,6 +30365,12 @@ msgstr "to Pošlji/prejmi je bilo za drug račun, ne za {name}"
 #, fuzzy
 msgid "this Send/Receive was for the server {name} named before"
 msgstr "to Pošlji/prejmi je bilo za prej navedeni strežnik {name}"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth/yahoo.rs
+#, fuzzy
+msgid "this account doesn't sign in with Yahoo"
+msgstr "ta račun se ne prijavlja z Yahoo"
 
 #. why a mail server couldn't be used
 #: crates/net/src/oauth/custom.rs
@@ -33513,6 +33585,13 @@ msgid "−Lines"
 msgstr "−Vrstice"
 
 #, fuzzy
+#~ msgid "MailCraft's Yahoo client secret is invalid"
+#~ msgstr "Skrivnost odjemalca Yahoo za MailCraft ni veljavna"
+
+#, fuzzy
+#~ msgid "a Yahoo sign-in is only used with Yahoo's and AOL's own mail servers, over an encrypted connection"
+#~ msgstr "prijava z Yahoo se uporablja samo z lastnimi poštnimi strežniki Yahoo in AOL, prek šifrirane povezave"
+
 #~ msgid "{service} didn't accept the password. {service} wants an app password: make one on its security page (the steps are below), then paste it here in place of your usual password."
 #~ msgstr "{service} gesla ni sprejel. {service} zahteva geslo za aplikacije: ustvarite ga na njegovi strani z varnostjo (koraki so spodaj) in ga prilepite sem namesto običajnega gesla."
 

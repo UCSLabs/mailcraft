@@ -1052,6 +1052,12 @@ msgstr "このコンピュータのアカウント"
 msgid "AM"
 msgstr "午前"
 
+#. name
+#: crates/model/src/mailbox.rs
+#, fuzzy
+msgid "AOL"
+msgstr "AOL"
+
 #. android, interface, ribbon location
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/ui-egui/src/dialogs.rs crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -4051,6 +4057,12 @@ msgstr "Google でサインインを選ぶか、[アプリ パスワードを使
 #, fuzzy
 msgid "Choose Signature File"
 msgstr "署名ファイルを選択"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Choose Yahoo sign-in, or select Use an app password instead."
+msgstr "Yahoo のサインインを選ぶか、「代わりにアプリパスワードを使う」を選んでください。"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -10903,6 +10915,12 @@ msgstr "MailCraft {version}はインストールされませんでした。現�
 #, fuzzy
 msgid "MailCraft's Google Desktop registration is not yet configured for this build."
 msgstr "このビルドでは、MailCraft の Google デスクトップ登録がまだ構成されていません。"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth/yahoo.rs
+#, fuzzy
+msgid "MailCraft's Yahoo client id is invalid"
+msgstr "MailCraft の Yahoo クライアント ID が無効です"
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
@@ -18862,6 +18880,12 @@ msgid "Sign in securely with Google in your browser. Your Google password is nev
 msgstr "ブラウザーで Google に安全にサインインします。Google のパスワードを MailCraft に入力することはありません。"
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Sign in securely with Yahoo in your browser. Your Yahoo password is never entered in MailCraft."
+msgstr "ブラウザーで Yahoo に安全にサインインします。Yahoo のパスワードを MailCraft に入力することはありません。"
+
+#. interface
 #: crates/ui-egui/src/account_setup/help.rs
 #, fuzzy
 msgid "Sign in there as {address}. This window carries on by itself once you have."
@@ -18920,6 +18944,12 @@ msgstr "先に送受信でサインインしてから、自動応答を変更し
 #, fuzzy
 msgid "Sign in with Send/Receive to see when other people are busy."
 msgstr "他の人の空き時間を確認するには、送受信でサインインしてください。"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Sign in with Yahoo"
+msgstr "Yahoo でサインイン"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -25539,7 +25569,7 @@ msgid "YYYY-MM-DD"
 msgstr "YYYY-MM-DD"
 
 #. name
-#: crates/ui-egui/src/account_setup.rs
+#: crates/model/src/mailbox.rs crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Yahoo"
 msgstr "Yahoo"
@@ -25549,6 +25579,24 @@ msgstr "Yahoo"
 #, fuzzy
 msgid "Yahoo Mail"
 msgstr "Yahoo メール"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth/yahoo.rs
+#, fuzzy
+msgid "Yahoo didn't say which account signed in"
+msgstr "Yahoo はどのアカウントでサインインしたかを示しませんでした"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth.rs
+#, fuzzy
+msgid "Yahoo sign-in is for mail only, not Microsoft Graph"
+msgstr "Yahoo のサインインはメール専用で、Microsoft Graph には使えません"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth/yahoo.rs
+#, fuzzy
+msgid "Yahoo sign-in isn't available in this build: use an app password"
+msgstr "このビルドでは Yahoo のサインインを使えません。アプリパスワードを使ってください"
 
 #. interface
 #: crates/ui-egui/src/ribbon.rs
@@ -26191,6 +26239,12 @@ msgstr "Microsoft または Exchange のアカウントでは、サーバーが�
 msgid "a Microsoft sign-in is only used with Microsoft's own mail servers: this account names another server"
 msgstr "Microsoft サインインは Microsoft 自身のメール サーバーでのみ使用できます。このアカウントは別のサーバーを指定しています"
 
+#. why a mail server couldn't be used
+#: crates/net/src/sync.rs
+#, fuzzy
+msgid "a Yahoo or AOL sign-in is only used with its own mail servers, over an encrypted connection"
+msgstr "Yahoo または AOL のサインインは、そのサービス自身のメールサーバーでのみ、暗号化された接続で使われます"
+
 #. what a command says
 #: crates/engine/src/cmd/account.rs
 #, fuzzy
@@ -26491,6 +26545,12 @@ msgstr "共有メールボックスのルールは独自のものです。この
 #, fuzzy
 msgid "a sign-in with your identity provider is never sent to Microsoft's or Google's mail servers"
 msgstr "ID プロバイダーによるサインインは、Microsoft や Google のメール サーバーには送信されません"
+
+#. why a mail server couldn't be used
+#: crates/net/src/sync.rs
+#, fuzzy
+msgid "a sign-in with your identity provider is never sent to Yahoo's or AOL's mail servers"
+msgstr "ご自身の ID プロバイダーでのサインインが Yahoo や AOL のメールサーバーに送られることはありません"
 
 #. why a mail server couldn't be used
 #: crates/net/src/sync.rs
@@ -27967,6 +28027,12 @@ msgstr "／間隔:"
 #, fuzzy
 msgid "on"
 msgstr "曜日:"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth.rs
+#, fuzzy
+msgid "only a Microsoft sign-in can be used with Microsoft Graph"
+msgstr "Microsoft Graph に使えるのは Microsoft のサインインだけです"
 
 #. why a mail server couldn't be used
 #: crates/net/src/graph/mail/smtp_send.rs crates/net/src/oauth.rs
@@ -30107,6 +30173,12 @@ msgstr "この送受信は{name}ではなく別のアカウントのものでし
 #, fuzzy
 msgid "this Send/Receive was for the server {name} named before"
 msgstr "この送受信は、以前に指定された {name}のサーバーのものでした"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth/yahoo.rs
+#, fuzzy
+msgid "this account doesn't sign in with Yahoo"
+msgstr "このアカウントは Yahoo でサインインしません"
 
 #. why a mail server couldn't be used
 #: crates/net/src/oauth/custom.rs
@@ -32877,6 +32949,13 @@ msgid "−Lines"
 msgstr "−行"
 
 #, fuzzy
+#~ msgid "MailCraft's Yahoo client secret is invalid"
+#~ msgstr "MailCraft の Yahoo クライアント シークレットが無効です"
+
+#, fuzzy
+#~ msgid "a Yahoo sign-in is only used with Yahoo's and AOL's own mail servers, over an encrypted connection"
+#~ msgstr "Yahoo のサインインは Yahoo と AOL 自身のメールサーバーでのみ、暗号化された接続で使われます"
+
 #~ msgid "{service} didn't accept the password. {service} wants an app password: make one on its security page (the steps are below), then paste it here in place of your usual password."
 #~ msgstr "{service} がパスワードを受け付けませんでした。{service} にはアプリ パスワードが必要です。セキュリティのページで作成し (手順は下にあります)、いつものパスワードの代わりにここに貼り付けてください。"
 

@@ -439,6 +439,8 @@ pub mod windows;
 #[cfg(test)]
 mod writing_tools_tests;
 #[cfg(test)]
+mod yahoo_revoke_tests;
+#[cfg(test)]
 mod zimbra_info_tests;
 mod zones;
 
@@ -670,6 +672,12 @@ pub struct Services {
     /// Desktop registration supplied by the host's build or process environment. Kept in
     /// memory, never in UI preferences; not an owner access or refresh token.
     pub google_client_secret: String,
+    /// The build's Yahoo client id (#1101), from the host's build or process environment; empty
+    /// when it has none, and then Yahoo and AOL accounts use an app password only. A public
+    /// client: there is no secret.
+    pub yahoo_client_id: String,
+    /// AOL's own (Yahoo asks for a client registration per namespace), the same way.
+    pub aol_client_id: String,
     /// Desktop: whether the system plays animations (Windows' Animation effects), for
     /// File › Options › Animations › Use system setting (#1183). `None` where the system says
     /// nothing MailCraft reads: animations then play unless the owner turns them off.
@@ -3495,6 +3503,8 @@ impl MailApp {
             let account = gone.id;
             // The Google grants it holds in memory are taken before anything is forgotten (#2196).
             let (held, access_alone) = self.google_grants_held(&gone);
+            // A Yahoo or AOL sign-in under way is listened to still, to give back what it brings.
+            self.listen_to_called_off_yahoo(&gone);
             // A Microsoft sign-in can't be ended from here: the owner is offered Microsoft's page
             // (decided while the tokens, which name the directory, are still known; #2633).
             self.note_microsoft_removed(&gone);
@@ -4603,6 +4613,8 @@ impl MailApp {
                 microsoft_built_in: &self.services.microsoft_client_id,
                 google_chosen: &self.ui.google_client_id,
                 google_built_in: &self.services.google_client_id,
+                yahoo_built_in: &self.services.yahoo_client_id,
+                aol_built_in: &self.services.aol_client_id,
             },
         )
     }
@@ -4701,17 +4713,33 @@ impl MailApp {
     /// Hand an own identity provider's refresh token for `gone`, an account being removed, to the
     /// host to give back (`Services::revoke_sign_in`), with its client secret. Nothing when it
     /// names nowhere to give it back, or there is none.
+    ///
+    /// A Yahoo or AOL account's too (#1101), when [`Self::yahoo_revocable`]: from memory, the
+    /// background read's cache, or else the credential store, read just before its entries are
+    /// deleted (as a Google account's is), with the build's client.
     fn revoke_own_sign_in(&mut self, gone: &mailcraft_model::Account) {
-        let Some(oauth) = gone.oauth.clone().filter(|o| o.provider == mailcraft_model::OAuthProvider::Custom && !o.revoke.trim().is_empty()) else {
-            return;
-        };
+        use mailcraft_model::OAuthProvider;
+        let Some(oauth) = gone.oauth.clone() else { return };
         let kept = self.tokens.get(&gone.id).map(|t| t.refresh.clone()).filter(|r| !r.is_empty());
-        let refresh = kept.or_else(|| self.secret_cache.get(&Self::secret_key("refresh", gone)).cloned()).unwrap_or_default();
-        // (Read through `gone`: the account is no longer in the mailbox, #1844 review.)
-        let secret = self.client_secret_for(gone);
-        self.client_secrets.remove(&gone.id);
-        if let (false, Some(revoke)) = (refresh.is_empty(), self.services.revoke_sign_in.as_ref()) {
-            revoke(oauth, secret, refresh);
+        let cached = || self.secret_cache.get(&Self::secret_key("refresh", gone)).cloned();
+        match oauth.provider {
+            OAuthProvider::Custom if !oauth.revoke.trim().is_empty() => {
+                let refresh = kept.or_else(cached).unwrap_or_default();
+                // (Read through `gone`: the account is no longer in the mailbox, #1844 review.)
+                let secret = self.client_secret_for(gone);
+                self.client_secrets.remove(&gone.id);
+                if let (false, Some(revoke)) = (refresh.is_empty(), self.services.revoke_sign_in.as_ref()) {
+                    revoke(oauth, secret, refresh);
+                }
+            }
+            OAuthProvider::Yahoo | OAuthProvider::Aol if self.yahoo_revocable(gone) => {
+                let refresh = match kept.or_else(cached) {
+                    Some(refresh) => refresh,
+                    None => self.yahoo_grant_stored(gone),
+                };
+                self.give_back_yahoo(&oauth, refresh);
+            }
+            _ => {}
         }
     }
 
@@ -4730,6 +4758,17 @@ impl MailApp {
             && secret.len() <= 512
             && secret.bytes().all(|b| b.is_ascii_graphic())
             && self.services.sign_in.is_some()
+    }
+
+    /// Whether a new Yahoo (or, `provider`, AOL) account can sign in on Yahoo's page: the build
+    /// has that namespace's client id, and a host that signs in (#1101).
+    pub(crate) fn yahoo_registration_ready(&self, provider: mailcraft_model::OAuthProvider) -> bool {
+        let id = match provider {
+            mailcraft_model::OAuthProvider::Yahoo => self.services.yahoo_client_id.trim(),
+            mailcraft_model::OAuthProvider::Aol => self.services.aol_client_id.trim(),
+            _ => "",
+        };
+        !id.is_empty() && id.len() <= 200 && id.bytes().all(|b| b.is_ascii_graphic()) && self.services.sign_in.is_some()
     }
 
     /// Hand a sign-in to the host. `account` is 0 while an account is being set up.
@@ -4773,7 +4812,8 @@ impl MailApp {
                 // (The account being set up: typed for these very settings, or none.)
                 None => self.typed_client_secret(account, Some(&oauth)),
             },
-            mailcraft_model::OAuthProvider::Microsoft => String::new(),
+            // (Yahoo and AOL: a public client, no secret, #1101.)
+            mailcraft_model::OAuthProvider::Microsoft | mailcraft_model::OAuthProvider::Yahoo | mailcraft_model::OAuthProvider::Aol => String::new(),
         };
         // An own provider's client that has a secret, with none here: asking the provider without
         // it only brings back a refusal that blames the client id. Said as it is instead.

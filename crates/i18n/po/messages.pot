@@ -877,6 +877,11 @@ msgstr ""
 msgid "AM"
 msgstr ""
 
+#. name
+#: crates/model/src/mailbox.rs
+msgid "AOL"
+msgstr ""
+
 #. android, interface, ribbon location
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/ui-egui/src/dialogs.rs crates/ui-egui/src/lib.rs
 msgid "About"
@@ -3368,6 +3373,11 @@ msgstr ""
 #. command label
 #: crates/ui-egui/src/lib.rs
 msgid "Choose Signature File"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+msgid "Choose Yahoo sign-in, or select Use an app password instead."
 msgstr ""
 
 #. interface
@@ -9064,6 +9074,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 msgid "MailCraft's Google Desktop registration is not yet configured for this build."
+msgstr ""
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth/yahoo.rs
+msgid "MailCraft's Yahoo client id is invalid"
 msgstr ""
 
 #. interface
@@ -15651,6 +15666,11 @@ msgid "Sign in securely with Google in your browser. Your Google password is nev
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+msgid "Sign in securely with Yahoo in your browser. Your Yahoo password is never entered in MailCraft."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/account_setup/help.rs
 msgid "Sign in there as {address}. This window carries on by itself once you have."
 msgstr ""
@@ -15698,6 +15718,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/scheduling.rs
 msgid "Sign in with Send/Receive to see when other people are busy."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+msgid "Sign in with Yahoo"
 msgstr ""
 
 #. interface
@@ -21224,13 +21249,28 @@ msgid "YYYY-MM-DD"
 msgstr ""
 
 #. name
-#: crates/ui-egui/src/account_setup.rs
+#: crates/model/src/mailbox.rs crates/ui-egui/src/account_setup.rs
 msgid "Yahoo"
 msgstr ""
 
 #. name
 #: crates/ui-egui/src/account_setup.rs
 msgid "Yahoo Mail"
+msgstr ""
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth/yahoo.rs
+msgid "Yahoo didn't say which account signed in"
+msgstr ""
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth.rs
+msgid "Yahoo sign-in is for mail only, not Microsoft Graph"
+msgstr ""
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth/yahoo.rs
+msgid "Yahoo sign-in isn't available in this build: use an app password"
 msgstr ""
 
 #. interface
@@ -21768,6 +21808,11 @@ msgstr ""
 msgid "a Microsoft sign-in is only used with Microsoft's own mail servers: this account names another server"
 msgstr ""
 
+#. why a mail server couldn't be used
+#: crates/net/src/sync.rs
+msgid "a Yahoo or AOL sign-in is only used with its own mail servers, over an encrypted connection"
+msgstr ""
+
 #. what a command says
 #: crates/engine/src/cmd/account.rs
 msgid "a Zimbra account's server, address and user name can't be changed once its mail is here: remove it and add the other one"
@@ -22017,6 +22062,11 @@ msgstr ""
 #. why a mail server couldn't be used
 #: crates/net/src/sync.rs
 msgid "a sign-in with your identity provider is never sent to Microsoft's or Google's mail servers"
+msgstr ""
+
+#. why a mail server couldn't be used
+#: crates/net/src/sync.rs
+msgid "a sign-in with your identity provider is never sent to Yahoo's or AOL's mail servers"
 msgstr ""
 
 #. why a mail server couldn't be used
@@ -23254,6 +23304,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/forms.rs
 msgid "on"
+msgstr ""
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth.rs
+msgid "only a Microsoft sign-in can be used with Microsoft Graph"
 msgstr ""
 
 #. why a mail server couldn't be used
@@ -25038,6 +25093,11 @@ msgstr ""
 #. what a command says
 #: crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/jmap_mail.rs
 msgid "this Send/Receive was for the server {name} named before"
+msgstr ""
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth/yahoo.rs
+msgid "this account doesn't sign in with Yahoo"
 msgstr ""
 
 #. why a mail server couldn't be used

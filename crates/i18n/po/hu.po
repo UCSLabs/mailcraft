@@ -1055,6 +1055,12 @@ msgstr "FIÓKOK EZEN A SZÁMÍTÓGÉPEN"
 msgid "AM"
 msgstr "de."
 
+#. name
+#: crates/model/src/mailbox.rs
+#, fuzzy
+msgid "AOL"
+msgstr "AOL"
+
 #. android, interface, ribbon location
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/ui-egui/src/dialogs.rs crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -4053,6 +4059,12 @@ msgstr "Válassza ki a Google-bejelentkezést, vagy válassza ki az alkalmazás 
 #, fuzzy
 msgid "Choose Signature File"
 msgstr "Aláírásfájl kiválasztása"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Choose Yahoo sign-in, or select Use an app password instead."
+msgstr "Válassza a Yahoo-bejelentkezést, vagy az Alkalmazásjelszó használata helyette lehetőséget."
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -10906,6 +10918,12 @@ msgstr "MailCraft {version} nem volt telepítve: ez a verzió még mindig az egy
 #, fuzzy
 msgid "MailCraft's Google Desktop registration is not yet configured for this build."
 msgstr "A MailCraft Google Desktop regisztrációja még nincs beállítva ehhez az épülethez."
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth/yahoo.rs
+#, fuzzy
+msgid "MailCraft's Yahoo client id is invalid"
+msgstr "A MailCraft Yahoo-ügyfélazonosítója érvénytelen"
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
@@ -18859,6 +18877,12 @@ msgid "Sign in securely with Google in your browser. Your Google password is nev
 msgstr "Jelentkezzen be a Google-fiókjába a böngészőben. A Google-jelszavát nem kell megadnia a MailCraft alkalmazásban."
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Sign in securely with Yahoo in your browser. Your Yahoo password is never entered in MailCraft."
+msgstr "Jelentkezzen be biztonságosan a Yahoo-val a böngészőjében. A Yahoo-jelszavát soha nem kell a MailCraftba beírni."
+
+#. interface
 #: crates/ui-egui/src/account_setup/help.rs
 #, fuzzy
 msgid "Sign in there as {address}. This window carries on by itself once you have."
@@ -18917,6 +18941,12 @@ msgstr "Először jelentkezzen be a Küldés/fogadás paranccsal, majd módosít
 #, fuzzy
 msgid "Sign in with Send/Receive to see when other people are busy."
 msgstr "Jelentkezz be a Küldés/Elfogadásnál, hogy mikor vannak mások elfoglaltak."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Sign in with Yahoo"
+msgstr "Bejelentkezés Yahoo-val"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -25561,7 +25591,7 @@ msgid "YYYY-MM-DD"
 msgstr "ÉÉÉÉ-HH-NN"
 
 #. name
-#: crates/ui-egui/src/account_setup.rs
+#: crates/model/src/mailbox.rs crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Yahoo"
 msgstr "Yahoo!"
@@ -25571,6 +25601,24 @@ msgstr "Yahoo!"
 #, fuzzy
 msgid "Yahoo Mail"
 msgstr "Yahoo Mail"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth/yahoo.rs
+#, fuzzy
+msgid "Yahoo didn't say which account signed in"
+msgstr "A Yahoo nem közölte, melyik fiók jelentkezett be"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth.rs
+#, fuzzy
+msgid "Yahoo sign-in is for mail only, not Microsoft Graph"
+msgstr "A Yahoo-bejelentkezés csak a levelezéshez való, a Microsoft Graphhoz nem"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth/yahoo.rs
+#, fuzzy
+msgid "Yahoo sign-in isn't available in this build: use an app password"
+msgstr "A Yahoo-bejelentkezés ebben a változatban nem érhető el: használjon alkalmazásjelszót"
 
 #. interface
 #: crates/ui-egui/src/ribbon.rs
@@ -26213,6 +26261,12 @@ msgstr "A Microsoft- vagy Exchange-fiók csak annyi más címről küldhet, amen
 msgid "a Microsoft sign-in is only used with Microsoft's own mail servers: this account names another server"
 msgstr "a Microsoft-bejelentkezés csak a Microsoft saját levelezőszervereivel használható: ez a fiók egy másik kiszolgálót nevez meg"
 
+#. why a mail server couldn't be used
+#: crates/net/src/sync.rs
+#, fuzzy
+msgid "a Yahoo or AOL sign-in is only used with its own mail servers, over an encrypted connection"
+msgstr "a Yahoo- vagy AOL-bejelentkezés csak a saját levelezőkiszolgálóival használható, titkosított kapcsolaton"
+
 #. what a command says
 #: crates/engine/src/cmd/account.rs
 #, fuzzy
@@ -26513,6 +26567,12 @@ msgstr "a megosztott postafiók szabályai a sajátjai: ez a verzió nem teszi �
 #, fuzzy
 msgid "a sign-in with your identity provider is never sent to Microsoft's or Google's mail servers"
 msgstr "az identitásszolgáltatóval történő bejelentkezés soha nem kerül a Microsoft vagy a Google levelezőkiszolgálóira"
+
+#. why a mail server couldn't be used
+#: crates/net/src/sync.rs
+#, fuzzy
+msgid "a sign-in with your identity provider is never sent to Yahoo's or AOL's mail servers"
+msgstr "a saját identitásszolgáltatójával történő bejelentkezés soha nem kerül a Yahoo vagy az AOL levelezőkiszolgálóira"
 
 #. why a mail server couldn't be used
 #: crates/net/src/sync.rs
@@ -27994,6 +28054,12 @@ msgstr "minden"
 #, fuzzy
 msgid "on"
 msgstr "A következő rész tartalmából:"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth.rs
+#, fuzzy
+msgid "only a Microsoft sign-in can be used with Microsoft Graph"
+msgstr "a Microsoft Graphhoz csak Microsoft-bejelentkezés használható"
 
 #. why a mail server couldn't be used
 #: crates/net/src/graph/mail/smtp_send.rs crates/net/src/oauth.rs
@@ -30134,6 +30200,12 @@ msgstr "ez a küldés és fogadás másik fiókon futott. A jelenlegi fiók: {na
 #, fuzzy
 msgid "this Send/Receive was for the server {name} named before"
 msgstr "Ez a Send/Receive a {name} nevű kiszolgálónak volt."
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth/yahoo.rs
+#, fuzzy
+msgid "this account doesn't sign in with Yahoo"
+msgstr "ez a fiók nem Yahoo-val jelentkezik be"
 
 #. why a mail server couldn't be used
 #: crates/net/src/oauth/custom.rs
@@ -33052,6 +33124,13 @@ msgid "−Lines"
 msgstr "−Sorok"
 
 #, fuzzy
+#~ msgid "MailCraft's Yahoo client secret is invalid"
+#~ msgstr "A MailCraft Yahoo-ügyféltitka érvénytelen"
+
+#, fuzzy
+#~ msgid "a Yahoo sign-in is only used with Yahoo's and AOL's own mail servers, over an encrypted connection"
+#~ msgstr "a Yahoo-bejelentkezés csak a Yahoo és az AOL saját levelezőkiszolgálóival használható, titkosított kapcsolaton"
+
 #~ msgid "{service} didn't accept the password. {service} wants an app password: make one on its security page (the steps are below), then paste it here in place of your usual password."
 #~ msgstr "A(z) {service} nem fogadta el a jelszót. A(z) {service} alkalmazásjelszót kér: hozzon létre egyet a biztonsági oldalán (a lépések alább láthatók), majd illessze be ide a megszokott jelszava helyett."
 

@@ -38,6 +38,24 @@ pub const GOOGLE_REVOKE: &str = "https://oauth2.googleapis.com/revoke";
 pub const GOOGLE_SCOPE: &str = "https://mail.google.com/ openid email";
 /// The mail servers a Google account's token is for.
 pub const GOOGLE_HOSTS: [&str; 2] = ["imap.gmail.com", "smtp.gmail.com"];
+/// Yahoo's identity provider, which signs in Yahoo Mail and AOL Mail (its discovery document,
+/// `https://api.login.yahoo.com/.well-known/openid-configuration`).
+pub const YAHOO_ISSUER: &str = "https://api.login.yahoo.com";
+/// Yahoo's sign-in page.
+pub const YAHOO_AUTHORIZE: &str = "https://api.login.yahoo.com/oauth2/request_auth";
+/// Yahoo's token endpoint.
+pub const YAHOO_TOKEN: &str = "https://api.login.yahoo.com/oauth2/get_token";
+/// Where Yahoo takes a refresh token back.
+pub const YAHOO_REVOKE: &str = "https://api.login.yahoo.com/oauth2/revoke";
+/// What a Yahoo account's sign-in asks for: who signs in, and IMAP and SMTP (`mail-w` is read
+/// and write).
+pub const YAHOO_SCOPE: &str = "openid email mail-w";
+/// The mail servers a Yahoo account's token is for.
+pub const YAHOO_HOSTS: [&str; 2] = ["imap.mail.yahoo.com", "smtp.mail.yahoo.com"];
+/// The mail servers an AOL account's token is for. AOL signs in on Yahoo's page, with a client
+/// registration of its own (Yahoo's sender documentation: "a separate set of client credentials
+/// for each namespace").
+pub const AOL_HOSTS: [&str; 2] = ["imap.aol.com", "smtp.aol.com"];
 /// What an own identity provider is always asked for: who signs in, their address, and a refresh
 /// token so that the owner isn't asked again each time a token runs out.
 pub const CUSTOM_SCOPE: &str = "openid email offline_access";
@@ -201,6 +219,23 @@ impl OAuthProvider {
                 hosts: GOOGLE_HOSTS.iter().map(|h| h.to_string()).collect(),
                 redirect_port: None,
             },
+            // (A public client, #1101: no secret, so `client_auth` goes unused. AOL is the same
+            // page and addresses, its own client.)
+            OAuthProvider::Yahoo | OAuthProvider::Aol => OAuthDefaults {
+                provider: self,
+                issuer: YAHOO_ISSUER.into(),
+                authorize: YAHOO_AUTHORIZE.into(),
+                token: YAHOO_TOKEN.into(),
+                revoke: YAHOO_REVOKE.into(),
+                scopes: YAHOO_SCOPE.into(),
+                mechanism: SaslChoice::XOAuth2,
+                client_auth: ClientAuth::Basic,
+                issuer_in_response: false,
+                client_id: String::new(),
+                built_in_client: true,
+                hosts: if self == OAuthProvider::Aol { AOL_HOSTS } else { YAHOO_HOSTS }.iter().map(|h| h.to_string()).collect(),
+                redirect_port: None,
+            },
             OAuthProvider::Custom => {
                 OAuthDefaults { provider: self, scopes: CUSTOM_SCOPE.into(), mechanism: SaslChoice::Auto, ..OAuthDefaults::default() }
             }
@@ -265,6 +300,11 @@ impl OAuth {
             || self.issuer_in_response
             || self.base_scopes.is_some()
             || self.has_secret;
+        // (Yahoo's and AOL's client is the build's registration alone, #1101 review: an account
+        // never names another.)
+        if matches!(self.provider, OAuthProvider::Yahoo | OAuthProvider::Aol) && !client.is_empty() {
+            return invalid(format!("{}'s client id is built in", self.provider.label()));
+        }
         if self.provider != OAuthProvider::Custom {
             if own {
                 return invalid(format!(

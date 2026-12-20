@@ -293,3 +293,47 @@ fn the_standard_scopes_asked_for_follow_what_the_provider_lists() {
     assert_eq!(OAuth { base_scopes: Some("openid email".into()), ..own() }.standard_scopes(), "openid email");
     assert_eq!(OAuth { base_scopes: Some(String::new()), ..own() }.standard_scopes(), "");
 }
+
+/// Yahoo's and AOL's client is the build's: an account that names one of its own is refused,
+/// since the build's secret would be sent with it (#1101 review).
+#[test]
+fn a_yahoo_or_aol_account_never_names_its_own_client() {
+    for provider in [OAuthProvider::Yahoo, OAuthProvider::Aol] {
+        assert!(OAuth { provider, ..Default::default() }.check().is_ok(), "{provider:?}");
+        assert!(OAuth { provider, client_id: "someone-elses".into(), ..Default::default() }.check().is_err(), "{provider:?}");
+    }
+}
+
+/// A sign-in on a provider's page fits only that provider's servers; an own provider's, a
+/// server on this computer, and an account with no servers are not judged here.
+#[test]
+fn a_sign_in_fits_its_providers_servers_alone() {
+    let with = |provider, host: &str| Account {
+        oauth: Some(OAuth { provider, ..Default::default() }),
+        incoming: Some(crate::Server { host: host.into(), port: 993, ..Default::default() }),
+        ..Default::default()
+    };
+    for (provider, host) in [
+        (OAuthProvider::Google, "imap.gmail.com"),
+        (OAuthProvider::Yahoo, "IMAP.MAIL.YAHOO.COM."),
+        (OAuthProvider::Aol, "imap.aol.com"),
+        (OAuthProvider::Microsoft, "outlook.office365.com"),
+        (OAuthProvider::Custom, "mail.example.org"),
+        (OAuthProvider::Yahoo, "127.0.0.1"),
+    ] {
+        assert!(with(provider, host).sign_in_fits_servers(), "{provider:?} {host}");
+    }
+    for (provider, host) in [
+        (OAuthProvider::Yahoo, "imap.aol.com"),
+        (OAuthProvider::Aol, "imap.mail.yahoo.com"),
+        (OAuthProvider::Yahoo, "imap.mail.yahoo.com.attacker.example"),
+        (OAuthProvider::Google, "outlook.office365.com"),
+        (OAuthProvider::Microsoft, "imap.gmail.com"),
+    ] {
+        assert!(!with(provider, host).sign_in_fits_servers(), "{provider:?} {host}");
+    }
+    assert!(Account::default().sign_in_fits_servers());
+    let graph =
+        Account { kind: AccountKind::Microsoft, oauth: Some(OAuth { provider: OAuthProvider::Yahoo, ..Default::default() }), ..Default::default() };
+    assert!(!graph.sign_in_fits_servers());
+}

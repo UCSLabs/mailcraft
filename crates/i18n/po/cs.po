@@ -1054,6 +1054,12 @@ msgstr "ÚČTY NA TOMTO POČÍTAČI"
 msgid "AM"
 msgstr "dop."
 
+#. name
+#: crates/model/src/mailbox.rs
+#, fuzzy
+msgid "AOL"
+msgstr "AOL"
+
 #. android, interface, ribbon location
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/ui-egui/src/dialogs.rs crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -4060,6 +4066,12 @@ msgstr "Zvolte přihlášení přes Google, nebo vyberte Použít heslo aplikace
 #, fuzzy
 msgid "Choose Signature File"
 msgstr "Vybrat soubor podpisu"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Choose Yahoo sign-in, or select Use an app password instead."
+msgstr "Zvolte přihlášení přes Yahoo, nebo vyberte Použít místo toho heslo aplikace."
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -10946,6 +10958,12 @@ msgstr "MailCraft {version} nebyl nainstalován: zde je stále tato verze."
 #, fuzzy
 msgid "MailCraft's Google Desktop registration is not yet configured for this build."
 msgstr "Registrace desktopové aplikace Google pro MailCraft zatím není pro toto sestavení nakonfigurována."
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth/yahoo.rs
+#, fuzzy
+msgid "MailCraft's Yahoo client id is invalid"
+msgstr "ID klienta Yahoo aplikace MailCraft je neplatné"
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
@@ -18922,6 +18940,12 @@ msgid "Sign in securely with Google in your browser. Your Google password is nev
 msgstr "Přihlaste se bezpečně přes Google v prohlížeči. Heslo ke Googlu se do MailCraftu nikdy nezadává."
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Sign in securely with Yahoo in your browser. Your Yahoo password is never entered in MailCraft."
+msgstr "Přihlaste se bezpečně přes Yahoo ve svém prohlížeči. Heslo k Yahoo se do MailCraftu nikdy nezadává."
+
+#. interface
 #: crates/ui-egui/src/account_setup/help.rs
 #, fuzzy
 msgid "Sign in there as {address}. This window carries on by itself once you have."
@@ -18980,6 +19004,12 @@ msgstr "Nejprve se přihlaste pomocí Odeslat/přijmout, pak změňte automatick
 #, fuzzy
 msgid "Sign in with Send/Receive to see when other people are busy."
 msgstr "Chcete-li vidět, kdy jsou ostatní zaneprázdněni, přihlaste se pomocí Odeslat/přijmout."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Sign in with Yahoo"
+msgstr "Přihlásit se přes Yahoo"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -25658,7 +25688,7 @@ msgid "YYYY-MM-DD"
 msgstr "RRRR-MM-DD"
 
 #. name
-#: crates/ui-egui/src/account_setup.rs
+#: crates/model/src/mailbox.rs crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Yahoo"
 msgstr "Yahoo"
@@ -25668,6 +25698,24 @@ msgstr "Yahoo"
 #, fuzzy
 msgid "Yahoo Mail"
 msgstr "Yahoo Mail"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth/yahoo.rs
+#, fuzzy
+msgid "Yahoo didn't say which account signed in"
+msgstr "Yahoo neuvedlo, který účet se přihlásil"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth.rs
+#, fuzzy
+msgid "Yahoo sign-in is for mail only, not Microsoft Graph"
+msgstr "Přihlášení přes Yahoo slouží jen k poště, ne k Microsoft Graph"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth/yahoo.rs
+#, fuzzy
+msgid "Yahoo sign-in isn't available in this build: use an app password"
+msgstr "Přihlášení přes Yahoo není v tomto sestavení k dispozici: použijte heslo aplikace"
 
 #. interface
 #: crates/ui-egui/src/ribbon.rs
@@ -26310,6 +26358,12 @@ msgstr "účet Microsoft nebo Exchange odesílá z jiných adres, jen pokud to j
 msgid "a Microsoft sign-in is only used with Microsoft's own mail servers: this account names another server"
 msgstr "přihlášení Microsoft se používá jen s vlastními poštovními servery Microsoftu: tento účet uvádí jiný server"
 
+#. why a mail server couldn't be used
+#: crates/net/src/sync.rs
+#, fuzzy
+msgid "a Yahoo or AOL sign-in is only used with its own mail servers, over an encrypted connection"
+msgstr "přihlášení přes Yahoo nebo AOL se používá jen s jeho vlastními poštovními servery, přes šifrované spojení"
+
 #. what a command says
 #: crates/engine/src/cmd/account.rs
 #, fuzzy
@@ -26610,6 +26664,12 @@ msgstr "sdílená poštovní schránka má vlastní pravidla: tato verze je nevy
 #, fuzzy
 msgid "a sign-in with your identity provider is never sent to Microsoft's or Google's mail servers"
 msgstr "přihlášení u vašeho zprostředkovatele identity se nikdy neodesílá na poštovní servery Microsoftu ani Googlu"
+
+#. why a mail server couldn't be used
+#: crates/net/src/sync.rs
+#, fuzzy
+msgid "a sign-in with your identity provider is never sent to Yahoo's or AOL's mail servers"
+msgstr "přihlášení přes vašeho poskytovatele identity se nikdy neposílá na poštovní servery Yahoo ani AOL"
 
 #. why a mail server couldn't be used
 #: crates/net/src/sync.rs
@@ -28095,6 +28155,12 @@ msgstr "s intervalem"
 #, fuzzy
 msgid "on"
 msgstr "v"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth.rs
+#, fuzzy
+msgid "only a Microsoft sign-in can be used with Microsoft Graph"
+msgstr "s Microsoft Graph lze použít jen přihlášení přes Microsoft"
 
 #. why a mail server couldn't be used
 #: crates/net/src/graph/mail/smtp_send.rs crates/net/src/oauth.rs
@@ -30235,6 +30301,12 @@ msgstr "toto Odeslat/přijmout bylo pro jiný účet, ne pro {name}"
 #, fuzzy
 msgid "this Send/Receive was for the server {name} named before"
 msgstr "toto Odeslat/přijmout bylo pro server, který {name} uváděl dříve"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth/yahoo.rs
+#, fuzzy
+msgid "this account doesn't sign in with Yahoo"
+msgstr "tento účet se nepřihlašuje přes Yahoo"
 
 #. why a mail server couldn't be used
 #: crates/net/src/oauth/custom.rs
@@ -33301,6 +33373,13 @@ msgid "−Lines"
 msgstr "−Řádky"
 
 #, fuzzy
+#~ msgid "MailCraft's Yahoo client secret is invalid"
+#~ msgstr "Tajný klíč klienta Yahoo aplikace MailCraft je neplatný"
+
+#, fuzzy
+#~ msgid "a Yahoo sign-in is only used with Yahoo's and AOL's own mail servers, over an encrypted connection"
+#~ msgstr "přihlášení přes Yahoo se používá jen s vlastními poštovními servery Yahoo a AOL, přes šifrované spojení"
+
 #~ msgid "{service} didn't accept the password. {service} wants an app password: make one on its security page (the steps are below), then paste it here in place of your usual password."
 #~ msgstr "{service} heslo nepřijal. {service} vyžaduje heslo aplikace: vytvořte ho na stránce zabezpečení (postup je níže) a vložte sem místo svého běžného hesla."
 

@@ -129,9 +129,13 @@ fn the_remembered_sign_ins_of_every_account_go_and_nothing_is_remembered_again()
     let (host, store) = (Host::default(), Store::default());
     let mut a = app(&host, &store);
     a.execute("account.add", json!({"email": "Avery@Mail.example", "incoming": {"host": "imap.mail.example"}})).unwrap();
-    a.execute("account.add", json!({"email": "quinn@mail.example", "auth": "oauth2", "incoming": {"host": "imap.mail.example"}})).unwrap();
+    a.execute(
+        "account.add",
+        json!({"email": "quinn@mail.example", "auth": "oauth2", "provider": "microsoft", "incoming": {"host": "outlook.office365.com"}}),
+    )
+    .unwrap();
     store.set("password:avery@mail.example|imap=imap.mail.example:0|smtp=none", "pw").unwrap();
-    store.set("refresh:quinn@mail.example|imap=imap.mail.example:0|smtp=none", "ref").unwrap();
+    store.set("refresh:quinn@mail.example|imap=outlook.office365.com:0|smtp=none", "ref").unwrap();
     // Someone else's entry in the same store is none of ours.
     store.set("password:other", "x").ok();
     a.passwords.insert(7, "in memory".into());
