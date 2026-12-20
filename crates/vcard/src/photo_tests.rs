@@ -30,6 +30,9 @@ fn reads_each_versions_form() {
     let jpeg = Some("image/jpeg".to_string());
     assert_eq!(picture("2.1", &format!("PHOTO;JPEG;ENCODING=BASE64:{}", b64(JPEG))).map(|p| p.mime), jpeg);
     assert_eq!(picture("2.1", &format!("PHOTO;TYPE=JPEG;ENCODING=BASE64:\r\n {}\r\n", b64(JPEG))).map(|p| p.mime), jpeg);
+    // vCard 2.1's bare encoding (`;BASE64`), as old phones write it, in one line or folded.
+    assert_eq!(picture("2.1", &format!("PHOTO;JPEG;BASE64:{}", b64(JPEG))).map(|p| p.mime), jpeg);
+    assert_eq!(picture("2.1", &format!("PHOTO;base64;JPEG:\r\n {}\r\n", b64(JPEG))).map(|p| p.mime), jpeg);
     assert_eq!(picture("3.0", &format!("PHOTO;ENCODING=b;TYPE=JPEG:{}", b64(JPEG))).map(|p| p.mime), jpeg);
     assert_eq!(picture("4.0", &format!("PHOTO:data:image/png;base64,{}", b64(PNG))).map(|p| p.mime), Some("image/png".into()));
     // The bytes are what came, folded or not.
@@ -79,6 +82,40 @@ fn junk_and_oversized_photos_are_dropped_and_the_card_read_on() {
     // At the cap exactly, it is kept.
     let at = [PNG, &vec![0u8; ContactPicture::MAX_BYTES - PNG.len()]].concat();
     assert_eq!(picture("3.0", &format!("PHOTO;ENCODING=b;TYPE=PNG:{}", b64(&at))).map(|p| p.data.len()), Some(ContactPicture::MAX_BYTES));
+}
+
+/// A text of `n` cards, each with a picture of exactly [`ContactPicture::MAX_BYTES`].
+fn cards_with_pictures_at_the_cap(n: usize) -> String {
+    let photo = b64(&[PNG, &vec![0u8; ContactPicture::MAX_BYTES - PNG.len()]].concat());
+    (0..n).map(|i| format!("BEGIN:VCARD\r\nVERSION:3.0\r\nFN:C{i}\r\nPHOTO;ENCODING=b;TYPE=PNG:{photo}\r\nEND:VCARD\r\n")).collect()
+}
+
+#[test]
+fn pictures_are_capped_per_text_and_the_cards_past_it_kept_without_one() {
+    let text = cards_with_pictures_at_the_cap(6);
+    let room = crate::read::Room { pictures: 3 * ContactPicture::MAX_BYTES + 100, ..crate::read::Room::FULL };
+    let got = crate::read::parse_keeping(&text, room);
+    assert_eq!(
+        got.iter().map(|c| (c.display_name.as_str(), c.picture.is_some())).collect::<Vec<_>>(),
+        [("C0", true), ("C1", true), ("C2", true), ("C3", false), ("C4", false), ("C5", false)]
+    );
+    // A smaller one still fits in what is left after a large one didn't.
+    let small = format!("BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Small\r\nPHOTO;ENCODING=b;TYPE=PNG:{}\r\nEND:VCARD\r\n", b64(PNG));
+    let got = crate::read::parse_keeping(&format!("{text}{small}"), room);
+    assert_eq!(got.last().map(|c| (c.display_name.as_str(), c.picture.is_some())), Some(("Small", true)));
+}
+
+#[test]
+fn a_file_of_many_pictures_at_the_cap_keeps_64_mib_of_them() {
+    // More cards than the allowance has room for, each picture at the cap: every card is read,
+    // the pictures kept add up to no more than the allowance.
+    let fit = crate::read::MAX_PICTURE_BYTES / ContactPicture::MAX_BYTES;
+    let got = parse(&cards_with_pictures_at_the_cap(fit + 4));
+    assert_eq!(got.len(), fit + 4);
+    let kept: usize = got.iter().filter_map(|c| c.picture.as_ref()).map(|p| p.data.len()).sum();
+    assert_eq!(kept, fit * ContactPicture::MAX_BYTES);
+    assert!(kept <= 64 << 20);
+    assert!(got.iter().skip(fit).all(|c| c.picture.is_none()));
 }
 
 #[test]

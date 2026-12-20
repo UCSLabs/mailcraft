@@ -268,6 +268,7 @@ const ROWS: &[(&str, &str, Setup)] = &[
     ("ui.downloadPicturesFromContacts", "{}", Setup::None),
     ("ui.keepPictures", "{}", Setup::None),
     ("ui.senderImages", "{}", Setup::None),
+    ("ui.contactPicturesConfirmed", "{}", Setup::None),
     ("ui.desktopAlerts", r#"{"newMail": true}"#, Setup::None),
     ("ui.closeToTray", r#"{"value": true}"#, Setup::None),
     ("ui.dockBadge", r#"{"value": false}"#, Setup::None),

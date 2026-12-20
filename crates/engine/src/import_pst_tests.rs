@@ -1120,15 +1120,29 @@ fn contacts_pictures_count_against_the_memory_an_import_may_hold() {
         ..Default::default()
     };
     assert!(crate::import_pst::item::held_contact(&one) > picture.len() as u64, "a batch counts the picture too");
-    let mut s = session();
-    let before = s.mailbox.contacts.len();
-    let refused =
-        import(&mut s, &people_file(vec![pictured("Ada One"), pictured("Bo Two"), pictured("Cy Three")]), json!({})).unwrap_err().to_string();
-    assert!(refused.contains("too large to import"), "{refused}");
-    assert_eq!(s.mailbox.contacts.len(), before, "nothing of it is kept");
-    // Two fit.
-    import(&mut s, &people_file(vec![pictured("Ada One"), pictured("Bo Two")]), json!({})).unwrap();
-    assert_eq!(s.mailbox.contacts.values().filter(|c| c.picture.is_some()).count(), 2);
+    // Past the budget a picture is left out, said in the report, and the import goes on: a
+    // picture is never written beside the mailbox, so a mailbox file makes no difference.
+    let dir = crate::import_pst_memory_tests::Temp::new("pictures");
+    for mut s in [session(), crate::import_pst_memory_tests::kept_session(&dir)] {
+        let three = people_file(vec![pictured("Ada One"), pictured("Bo Two"), pictured("Cy Three")]);
+        let answer = import(&mut s, &three, json!({})).unwrap();
+        assert_eq!(answer["contacts"], 3);
+        let pictured_names = |s: &Session| {
+            let mut names: Vec<String> = s.mailbox.contacts.values().filter(|c| c.picture.is_some()).map(|c| c.name().to_string()).collect();
+            names.sort();
+            names
+        };
+        assert_eq!(pictured_names(&s), ["Ada One", "Bo Two"]);
+        assert!(s.mailbox.contacts.values().any(|c| c.name() == "Cy Three" && c.picture.is_none()));
+        let notes: Vec<(String, String)> = answer["notes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|n| (n["what"].as_str().unwrap().to_string(), n["why"].as_str().unwrap().to_string()))
+            .collect();
+        assert!(notes.iter().any(|(what, why)| what == "contact \"Cy Three\"" && why.contains("its picture is left out")), "{notes:?}");
+        assert!(!notes.iter().any(|(what, _)| what.contains("Ada One") || what.contains("Bo Two")), "{notes:?}");
+    }
 }
 
 #[test]

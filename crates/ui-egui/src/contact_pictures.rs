@@ -6,14 +6,19 @@
 //! message list (where that shows pictures, [`crate::sender_images`]).
 //!
 //! Nothing is asked of anybody: the picture is in the mailbox. Its bytes still came from outside
-//! (a card, a file), so they are decoded within the same caps as a message's pictures
-//! ([`images::decode`]), one picture a frame, once, and kept as a small texture for as long as the
+//! (a card, a file), so they are decoded within the same caps as a message's pictures, as raster
+//! pictures only ([`images::decode_raster`]: a contact's picture is a PNG, JPEG or GIF, never a
+//! drawing to be read on the window's thread), one picture a frame, once, and kept as a small texture for as long as the
 //! contact's picture stays the same; one that isn't a picture within the caps keeps the initials.
 //!
-//! Beside mail it is shown as Outlook shows it: for whoever the mail is from or to that is one of
-//! the contacts, whatever the server said of the sender and whoever made the contact, but never
-//! for mail in Junk E-mail (or a folder under it), where a forged `From:` is most at home. Nothing
-//! is fetched for it, so it tells nobody anything. A sender's picture from the web keeps its own,
+//! Beside mail it is shown for whoever the mail is from or to that is one of the contacts, but
+//! never for mail in Junk E-mail (or a folder under it), where a forged `From:` is most at home.
+//! Beside mail from them, by default only when the server that took the mail in vouches for its
+//! sender (DMARC, [`crate::reading::remote::vouched`], as for a sender's picture from the web):
+//! anybody can write a `From:`, and a forgery should not wear the real person's face. The owner
+//! may turn that check off (`ui.contactPicturesConfirmed`), and the picture is then shown as
+//! Outlook shows it, whatever the server said of the sender. Whoever the mail went to is the
+//! owner's own word, and needs no server's. Nothing is fetched for it, so it tells nobody anything. A sender's picture from the web keeps its own,
 //! stricter rules ([`crate::sender_images`]).
 
 use std::collections::HashMap;
@@ -126,8 +131,8 @@ pub fn of_contact(app: &mut MailApp, ctx: &egui::Context, id: Id) -> Option<egui
     }
     state.decoded = Some(frame);
     trim(&mut state.looks, frame);
-    let fits = images::probe(&data).is_some_and(|[w, h]| w.max(h) <= MAX_SIDE);
-    let look = match fits.then(|| images::decode(&data, SIDE, SIDE)).flatten() {
+    let fits = images::probe_raster(&data).is_some_and(|[w, h]| w.max(h) <= MAX_SIDE);
+    let look = match fits.then(|| images::decode_raster(&data, SIDE, SIDE)).flatten() {
         Some(image) => Look::Ready(ctx.load_texture(format!("mailcraft-contact-picture-{id}"), image, egui::TextureOptions::LINEAR)),
         None => Look::Broken,
     };
@@ -157,14 +162,45 @@ pub fn contact_of(app: &mut MailApp, ctx: &egui::Context, address: &str) -> Opti
     app.contact_pictures.by_address.get(&key).copied()
 }
 
-/// The picture of the contact `who` is, beside the mail `m`, as Outlook shows it: never in Junk
-/// E-mail.
+/// The picture of the contact `who` is, beside the mail `m`: never in Junk E-mail, and for its
+/// sender, while the owner asks for it (`ui.contactPicturesConfirmed`, on by default), only when
+/// the server vouches for them.
 pub fn on_mail(app: &mut MailApp, ctx: &egui::Context, m: &Message, who: &Address) -> Option<egui::TextureHandle> {
     let id = contact_of(app, ctx, &who.email)?;
     if app.session.mailbox.in_junk(m.folder) {
         return None;
     }
+    if app.ui.contact_pictures_confirmed && is_sender(m, who) && !crate::reading::remote::vouched(app.session.mailbox.account(m.account), m) {
+        return None;
+    }
     of_contact(app, ctx, id)
+}
+
+/// Whether `who` is the sender of `m` (by address, in any case).
+fn is_sender(m: &Message, who: &Address) -> bool {
+    let (from, who) = (m.from.email.trim(), who.email.trim());
+    !from.is_empty() && from.eq_ignore_ascii_case(who)
+}
+
+/// The row of File › Options.
+pub fn options(app: &mut MailApp, ui: &mut egui::Ui, t: &crate::theme::Tokens) {
+    let mut on = app.ui.contact_pictures_confirmed;
+    if ui.checkbox(&mut on, tl!("Show a contact's picture beside their mail only when your mail server confirms it is from them")).changed() {
+        let _ = app.run("ui.contactPicturesConfirmed", serde_json::json!({"value": on}));
+    }
+    let said = tl!(
+        "Anybody can write a contact's address as the sender of a message. Off, their picture is shown beside any mail from their address. Never for Junk E-mail."
+    );
+    ui.label(egui::RichText::new(said).color(t.text_dim));
+}
+
+/// `ui.contactPicturesConfirmed`.
+pub(crate) fn ui_command(app: &mut MailApp, id: &str, p: &serde_json::Value) -> Option<Result<serde_json::Value, String>> {
+    (id == "ui.contactPicturesConfirmed").then(|| {
+        let on = p.get("value").and_then(serde_json::Value::as_bool).unwrap_or(!app.ui.contact_pictures_confirmed);
+        app.ui.contact_pictures_confirmed = on;
+        Ok(serde_json::json!({"value": on}))
+    })
 }
 
 /// A picture, round, in place of the initials avatar of `radius` at `center`: on the avatars'

@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! Contacts' own pictures: decoded once within the caps, shown in People and on the contact form,
-//! and beside mail as Outlook shows them, never in Junk E-mail.
+//! and beside mail: from a contact only when the server vouches for them unless the owner turns
+//! that off (then as Outlook shows them), to a contact always, never in Junk E-mail.
 
 use mailcraft_engine::Session;
 use mailcraft_model::{AccountKind, Contact, ContactPicture, FolderKind, Labeled, Mailbox, Security, Server};
@@ -140,7 +141,7 @@ fn another_mailbox_lets_go_of_the_old_ones_contacts_and_pictures() {
 }
 
 #[test]
-fn beside_mail_as_outlook_shows_it_but_never_in_junk() {
+fn beside_mail_from_them_only_when_vouched_for_unless_turned_off_and_never_in_junk() {
     let (mut mailbox, inbox, junk) = mailbox();
     let account = mailbox.accounts[0].id;
     let under_junk = mailbox.add_folder(account, Some(junk), "Later").unwrap();
@@ -164,15 +165,38 @@ fn beside_mail_as_outlook_shows_it_but_never_in_junk() {
     .collect();
     let mut app = app(mailbox);
     let ctx = egui::Context::default();
-    let got = frames(&mut app, &ctx, 3, |app, ctx| shown.iter().map(|m| on_mail(app, ctx, m, &m.from).is_some()).collect::<Vec<_>>());
-    // Vouched for or not, a contact an agent made too: shown. In Junk E-mail or a folder under
-    // it, and for a stranger: initials.
-    assert_eq!(got, Some(vec![true, true, true, false, false, false]));
-    // Whoever the owner's mail went to has theirs too.
+    let looked = |app: &mut MailApp, ctx: &egui::Context| shown.iter().map(|m| on_mail(app, ctx, m, &m.from).is_some()).collect::<Vec<_>>();
+    // By default only mail the server vouches for as theirs: a forged `From:` (the server says it
+    // failed DMARC) keeps the initials, whatever its case. In Junk E-mail or a folder under it,
+    // and for a stranger: initials.
+    assert!(app.ui.contact_pictures_confirmed);
+    assert_eq!(frames(&mut app, &ctx, 3, looked), Some(vec![true, false, false, false, false, false]));
+    // Whoever the owner's mail went to has theirs, with no server's word needed (the owner's own
+    // mail isn't vouched for: it was never taken in).
     let mut sent = mail(inbox, "avery@lumen-works.example", false);
     sent.to = vec![Address::new("Ada", "ada@example.org")];
     let to = sent.to[0].clone();
     assert_eq!(frames(&mut app, &ctx, 1, |app, ctx| on_mail(app, ctx, &sent, &to).is_some()), Some(true));
+    // Turned off, as Outlook shows it: vouched for or not, a contact an agent made too; still
+    // never in Junk E-mail.
+    assert_eq!(app.run("ui.contactPicturesConfirmed", json!({"value": false})).unwrap(), json!({"value": false}));
+    assert_eq!(frames(&mut app, &ctx, 3, looked), Some(vec![true, true, true, false, false, false]));
+    assert_eq!(frames(&mut app, &ctx, 1, |app, ctx| on_mail(app, ctx, &sent, &to).is_some()), Some(true));
+    // And on again (no value: a toggle).
+    assert_eq!(app.run("ui.contactPicturesConfirmed", json!({})).unwrap(), json!({"value": true}));
+    assert_eq!(frames(&mut app, &ctx, 1, looked), Some(vec![true, false, false, false, false, false]));
+}
+
+#[test]
+fn the_check_is_kept_with_the_settings_and_on_for_settings_saved_before_it() {
+    let saved = serde_json::to_value(crate::UiState { contact_pictures_confirmed: false, ..Default::default() }).unwrap();
+    assert_eq!(saved["contactPicturesConfirmed"], json!(false));
+    let back: crate::UiState = serde_json::from_value(saved.clone()).unwrap();
+    assert!(!back.contact_pictures_confirmed);
+    // Settings written before the check was there: on.
+    let mut older = saved;
+    older.as_object_mut().unwrap().remove("contactPicturesConfirmed");
+    assert!(serde_json::from_value::<crate::UiState>(older).unwrap().contact_pictures_confirmed);
 }
 
 #[test]
@@ -201,6 +225,8 @@ fn a_contacts_picture_on_mail_leaves_the_sender_image_rules_as_they_are() {
     };
     let mut app = MailApp::new(Session::at(mailbox, NOW, 0), services);
     app.ui.sender_images = true;
+    // (With the contacts' own pictures shown as Outlook shows them.)
+    app.ui.contact_pictures_confirmed = false;
     let ctx = egui::Context::default();
     let looked = |app: &mut MailApp, ctx: &egui::Context| {
         shown
