@@ -186,6 +186,9 @@ pub async fn sync_directory<E: HttpExchange>(
         needs_change_key: false,
         recipients_unsaid: false,
         one_at_a_time: crate::run::ONE_AT_A_TIME,
+        sends: 0,
+        send_cap: usize::MAX,
+        route: None,
         page: crate::run::PAGE,
         page_said: false,
         store: crate::folder::Store::Primary,
@@ -209,6 +212,12 @@ pub async fn sync_directory<E: HttpExchange>(
                 out.errors.push("The server's answer for the directory couldn't be used".to_owned());
             }
         }
+    }
+    // (A listing asked for that the run never came to is one that couldn't be made, not one
+    // still on its way.)
+    if request.browse_public {
+        out.public_browsed = true;
+        out.public_browse_token = request.browse_token;
     }
     out.errors.truncate(mailcraft_model::sync::MAX_EWS_ERRORS);
     out
@@ -301,6 +310,13 @@ impl<E: HttpExchange> Run<'_, E> {
                 Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
                 Err(_) => out.errors.push("Couldn't read the contacts from the server".to_owned()),
             }
+        }
+        // The public folders' listing, when the owner asked for it: the public folders belong to
+        // the account's own mailbox, never to one opened by address.
+        if mailbox.is_none()
+            && let Err(Asked::Stop(stop)) = self.public_folders(request, out).await
+        {
+            return Err(Asked::Stop(stop));
         }
         Ok(())
     }

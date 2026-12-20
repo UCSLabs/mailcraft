@@ -328,6 +328,9 @@ impl MailApp {
         let sent = Some(secret.clone());
         // (Only a run of every folder reads the folder on screen next, `crate::ews_folder_look`.)
         let follows = request.scope == EwsScope::All && !request.inbox_pass && !request.push_only;
+        // Whether this request carries the listing of the public folders the owner asked for:
+        // the dialog reads that account's list only while a run that carries it is under way.
+        let browse = request.directory.as_ref().is_some_and(|directory| directory.browse_public);
         // What it sends is marked so, on disk, before it leaves (AU3-26).
         let job = EwsJob { request, secret, cancel: self.services.sync_cancel.clone(), on_screen: self.ews_on_screen.clone() };
         let pieces = self.hand_ews(account, job)?;
@@ -336,7 +339,7 @@ impl MailApp {
         self.ews_run_follows = follows;
         // (Something made here while the run is under way calls it off to go up first, as a Microsoft account's does.)
         self.sync_run = Some((account, Some(self.waiting_to_go(account)), false, quiet));
-        self.sync_rx = Some(MailRun::Ews { account, opening: self.session.openings(), pieces });
+        self.sync_rx = Some(MailRun::Ews { account, opening: self.session.openings(), browse, pieces });
         // (A light look at the folder on screen is quiet: no row of Progress, no word in the status line.)
         if light && quiet {
             return Ok(json!({"started": true, "account": account, "ews": true, "light": true}));
@@ -378,8 +381,8 @@ impl MailApp {
                 self.ews_more = true;
                 return;
             }
-            let Some(MailRun::Ews { account, opening, pieces }) = &self.sync_rx else { return };
-            let (account, opening) = (*account, *opening);
+            let Some(MailRun::Ews { account, opening, pieces, browse }) = &self.sync_rx else { return };
+            let (account, opening, browse) = (*account, *opening, *browse);
             let piece = match pieces.try_recv() {
                 Ok(piece) => {
                     frame.took();
@@ -414,10 +417,19 @@ impl MailApp {
             if opening != self.session.openings() {
                 self.services.sync_cancel.store(true, Ordering::Relaxed);
                 if last {
+                    // (A same-file reload keeps a pending public-folder browse but invalidates the
+                    // run that was reading it: the listing still stands, so the account goes back
+                    // first in line and a fresh run asks the browse again, instead of the browse
+                    // waiting for a whole later round (#1270 review round 28). Results of the
+                    // previous opening stay refused here.)
+                    let retry_browse = browse && self.session.public_folders.get(&account).is_some_and(|listing| listing.asked);
                     (self.sync_rx, self.sync_run, self.sync_refused, self.sync_password) = (None, None, false, None);
                     // (Another mailbox: nothing of the folder look is about it any more.)
                     let _ = self.folder_look_ended(account);
                     self.session.sync_status.clear();
+                    if retry_browse {
+                        self.session.driver.round.put_back(account, true);
+                    }
                     return;
                 }
                 continue;
@@ -444,6 +456,14 @@ impl MailApp {
             }
             // The stretch of the calendar it read counts as read (#1274), once it was taken in.
             let stretch = piece.directory.as_deref().and_then(crate::ews_calendar::read_stretch);
+            // (The listing it carried arrives with this piece: the run goes on with other
+            // requests, but it no longer has a listing to read — the dialog's List Again must not
+            // show it as reading (#1270 review).)
+            if piece.directory.as_deref().is_some_and(|directory| directory.public_browsed)
+                && let Some(MailRun::Ews { browse, .. }) = &mut self.sync_rx
+            {
+                *browse = false;
+            }
             // (Whether it read the folder on screen, which may have been left to it.)
             let saw = self.folder_look_saw(account, &piece);
             // A light look at the folder on screen leaves Send/Receive Progress and the status as

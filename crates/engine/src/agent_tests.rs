@@ -479,3 +479,32 @@ fn a_password_given_to_send_and_receive_is_the_owners_to_give() {
     assert_eq!(classify(&s, "ui.sync", &json!({"account": 1, "smtpPassword": "x"})), Access::Owner(Class::Accounts));
     assert_eq!(classify(&s, "ui.sync", &json!({"smtpPassword": ""})), Access::Owner(Class::Accounts));
 }
+
+/// Two eligible sign-ins can carry addresses that read alike up to the eightieth character —
+/// and the ask shows the address clipped. When their labels and hosts read alike too, the
+/// account id is what tells the owner which sign-in will walk the folder tree before saying
+/// yes (#1270 review round 40).
+#[test]
+fn an_ask_about_public_folders_tells_apart_accounts_whose_addresses_clip_alike() {
+    let mut s = sample();
+    // (The addresses first part behind the eighty-character clip: shown, they read alike.)
+    let head = "someone.long.at.a.very.large.mailbox.with.a.rather.address.prefix.aaaaaa.bbbbccc";
+    assert_eq!(head.chars().count(), 80, "fixture: the parting stands past the clip");
+    for suffix in ["1", "2"] {
+        s.mailbox.add_account(mailcraft_model::Account {
+            name: "Work".into(),
+            display_name: "Same Label".into(),
+            email: format!("{head}{suffix}@example.org"),
+            kind: mailcraft_model::AccountKind::Exchange,
+            ews: Some(mailcraft_model::EwsServer { url: "https://mail.example.org/EWS/Exchange.asmx".into(), ..Default::default() }),
+            ..Default::default()
+        });
+    }
+    let first = s.mailbox.accounts.iter().rev().nth(1).expect("the first such account").id;
+    let second = s.mailbox.accounts.last().expect("the second such account").id;
+    let said = describe(&s, "publicFolders.list", &json!({}));
+    assert!(said.contains(&format!("account {first}")), "the ask names the sign-in it will walk: {said}");
+    let said2 = describe(&s, "publicFolders.list", &json!({"account": second}));
+    assert!(said2.contains(&format!("account {second}")), "and the other one by its own id: {said2}");
+    assert!(!said2.contains(&format!("account {first}")), "not by the first one's: {said2}");
+}

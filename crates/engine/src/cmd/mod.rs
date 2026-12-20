@@ -202,6 +202,7 @@ mod picture_link_tests;
 mod picture_tests;
 #[cfg(test)]
 mod protected_moves_tests;
+pub mod public_folders;
 pub mod quote_edit;
 #[cfg(test)]
 mod quote_edit_tests;
@@ -327,6 +328,7 @@ pub fn registry() -> Registry {
     v.extend(calendar_extra::specs());
     v.extend(calendar_opened::specs());
     v.extend(calendar_subscribed::specs());
+    v.extend(public_folders::specs());
     v.extend(calendar_settings::specs());
     v.extend(zones::specs());
     v.extend(people::specs());
