@@ -378,6 +378,26 @@ fn carries_unasked(node: &Node, asked: &[String]) -> bool {
     item_id(only).is_some_and(|(named, _)| !asked.contains(&named))
 }
 
+/// Whether the success row at `place` can't be paired with the id asked there: it holds no
+/// single item, or an item whose id can't be read, or one named otherwise than the id asked at
+/// its place. An error row is no row to pair.
+fn row_misplaced(place: usize, message: &crate::reply::Message<'_>, ids: &[String]) -> bool {
+    let Ok(node) = message.ok() else { return false };
+    // (A success row holds exactly one item in one container: one with none, with several, or
+    // with a second container, can't say which of the asked ids it stands for, and no "not
+    // found" elsewhere in the answer may be paired with a place on its strength - the row may be
+    // the very item another row says is gone (#1270 review, containers round 33).)
+    let Some(items) = sole_items(node) else { return true };
+    let mut typed = items.children.iter().filter(|c| *c.namespace == *TYPES);
+    let (Some(only), None) = (typed.next(), typed.next()) else { return true };
+    // (An item whose id can't be read names nobody: the row is no proof of its place either — a
+    // "not found" elsewhere in the answer may be this very item's (#1270 review).)
+    match item_id(only) {
+        None => true,
+        Some((named, _)) => ids.get(place).is_some_and(|asked| *asked != named),
+    }
+}
+
 /// Whether a `GetItem` answer can't be paired with the ids asked, place by place: a success
 /// naming an item other than the one asked at its place, or an answer for another number of
 /// items than were asked. The id a success names is read on its own — a body the calendar
@@ -391,24 +411,7 @@ fn misordered(messages: &[crate::reply::Message<'_>], ids: &[String]) -> bool {
         // can't be mispaired, settles an error by itself; a longer one leaves the rows unread,
         // and the by-name look asks about them one at a time (#1270 review round 20).)
         || (messages.len() > 1 && messages.iter().all(|message| message.ok().is_err()))
-        || messages.iter().enumerate().any(|(place, message)| {
-            let Ok(node) = message.ok() else { return false };
-            // (A success row holds exactly one item in one container: one with none, with
-            // several, or with a second container, can't say which of the asked ids it stands
-            // for, and no "not found" elsewhere in the answer may be paired with a place on its
-            // strength - the row may be the very item another row says is gone (#1270 review,
-            // containers round 33).)
-            let Some(items) = sole_items(node) else { return true };
-            let mut typed = items.children.iter().filter(|c| *c.namespace == *TYPES);
-            let (Some(only), None) = (typed.next(), typed.next()) else { return true };
-            // (An item whose id can't be read names nobody: the row is no proof of its place
-            // either — a "not found" elsewhere in the answer may be this very item's (#1270
-            // review).)
-            match item_id(only) {
-                None => true,
-                Some((named, _)) => ids.get(place).is_some_and(|asked| *asked != named),
-            }
-        })
+        || messages.iter().enumerate().any(|(place, message)| row_misplaced(place, message, ids))
 }
 
 /// A page of a contacts folder: the ids the list gave, the contacts themselves coming with
@@ -692,25 +695,7 @@ impl GetContactItems {
 /// answers for another number of contacts than were asked, or a success names another contact
 /// than the one asked at its place (read from the item id alone, whatever else the body says).
 fn contacts_misordered(messages: &[crate::reply::Message<'_>], ids: &[String]) -> bool {
-    messages.len() != ids.len()
-        || messages.iter().enumerate().any(|(place, message)| {
-            let Ok(node) = message.ok() else { return false };
-            // (A success row holds exactly one item in one container: one with none, with
-            // several, or with a second container, can't say which of the asked ids it stands
-            // for, and no "not found" elsewhere in the answer may be paired with a place on its
-            // strength - the row may be the very item another row says is gone (#1270 review,
-            // containers round 33).)
-            let Some(items) = sole_items(node) else { return true };
-            let mut typed = items.children.iter().filter(|c| *c.namespace == *TYPES);
-            let (Some(only), None) = (typed.next(), typed.next()) else { return true };
-            // (An item whose id can't be read names nobody: the row is no proof of its place
-            // either — a "not found" elsewhere in the answer may be this very item's (#1270
-            // review).)
-            match item_id(only) {
-                None => true,
-                Some((named, _)) => ids.get(place).is_some_and(|asked| *asked != named),
-            }
-        })
+    messages.len() != ids.len() || messages.iter().enumerate().any(|(place, message)| row_misplaced(place, message, ids))
 }
 
 /// An item as a list gives it: its id, and what the list says of it. One without its time
