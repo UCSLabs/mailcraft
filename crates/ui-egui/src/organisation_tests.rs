@@ -268,3 +268,48 @@ fn read_from_server_with_the_list_held_unchanged() {
         assert_eq!(said(&app, account), expected);
     }
 }
+
+/// Read from server for an account whose server has said what else its mailbox takes mail at,
+/// People not showing its list: Work Offline lets the download go, and the ask is kept, so it is
+/// asked for again once Work Offline is off.
+#[test]
+fn read_from_server_let_go_by_work_offline_is_asked_again_once_online() {
+    let (mut app, account, asked, _) = window_answering(|n, request| (n == 0).then(|| list(request.account, Some(vec!["avery@corvid.example"]))));
+    poll(&mut app);
+    assert_eq!(said(&app, account), Some(vec!["avery@corvid.example".to_string()]));
+    app.run("ui.readOrganisation", json!({})).unwrap();
+    poll(&mut app);
+    assert_eq!(asked.lock().unwrap().len(), 2);
+    assert!(app.downloading_address_list());
+    app.execute("sync.offline", json!({"value": true})).unwrap();
+    assert!(asked.lock().unwrap()[1].2.load(std::sync::atomic::Ordering::Relaxed), "the job is called off");
+    poll(&mut app);
+    assert_eq!(asked.lock().unwrap().len(), 2);
+    app.execute("sync.offline", json!({"value": false})).unwrap();
+    poll(&mut app);
+    assert_eq!(asked.lock().unwrap().len(), 3);
+    poll(&mut app);
+    assert_eq!(asked.lock().unwrap().len(), 3, "once a press");
+}
+
+/// Read from server for an account whose server has said what else its mailbox takes mail at,
+/// with no password at hand: why it didn't go is said, nothing is asked while there is none, and
+/// the read goes once one has been typed.
+#[test]
+fn read_from_server_without_a_password_goes_once_one_is_typed() {
+    let (mut app, account, asked, _) = window_answering(|_, request| Some(list(request.account, Some(vec!["avery@corvid.example"]))));
+    poll(&mut app);
+    assert_eq!(said(&app, account), Some(vec!["avery@corvid.example".to_string()]));
+    let password = app.passwords.remove(&account).unwrap();
+    app.run("ui.readOrganisation", json!({})).unwrap();
+    poll(&mut app);
+    poll(&mut app);
+    assert_eq!(asked.lock().unwrap().len(), 1);
+    assert_eq!(super::organisation_errors(&app).len(), 1, "why it didn't go is said");
+    app.passwords.insert(account, password);
+    poll(&mut app);
+    assert_eq!(asked.lock().unwrap().len(), 2);
+    poll(&mut app);
+    assert_eq!(asked.lock().unwrap().len(), 2, "once a press");
+    assert!(super::organisation_errors(&app).is_empty());
+}

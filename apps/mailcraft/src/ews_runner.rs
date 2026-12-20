@@ -943,7 +943,14 @@ fn run_address_list(request: &EwsResolveRequest, password: &str, cancel: &Arc<At
         Err(OabError::Cancelled) => {}
     }
     if look_up_own && !cancel.load(Ordering::Relaxed) {
-        out.own_addresses = own_addresses_looked_up(request, password, &transport);
+        match own_addresses_looked_up(request, password, &transport) {
+            Ok(said) => out.own_addresses = said,
+            // Said, so that Read from server tells it; what the server said before is kept. (A
+            // failure of the address book itself is said first.)
+            Err(why) => {
+                out.error.get_or_insert(why);
+            }
+        }
     }
     out
 }
@@ -951,20 +958,26 @@ fn run_address_list(request: &EwsResolveRequest, password: &str, cancel: &Arc<At
 /// What the account's own entry in the organisation's address list says its mailbox takes mail
 /// at besides its address, looked up by that address (`ResolveNames`, to the account's own server
 /// alone): the addresses of the mailbox found with it, of which the schema gives three at most,
-/// cleaned ([`mailcraft_model::organisation::clean_server_addresses`]). `None` when the look-up
-/// fails or finds no mailbox with that address.
-fn own_addresses_looked_up(request: &EwsResolveRequest, password: &str, transport: &Transport) -> Option<Vec<String>> {
+/// cleaned ([`mailcraft_model::organisation::clean_server_addresses`]). `None` when it finds no
+/// mailbox with that address; why, in words for the owner, when the look-up fails.
+fn own_addresses_looked_up(request: &EwsResolveRequest, password: &str, transport: &Transport) -> Result<Option<Vec<String>>, String> {
+    const LINE: &str = "Couldn't ask the server which addresses your mailbox takes mail at";
     let email = request.email.trim();
-    let lookup = ResolveNames::new(email)?;
-    let client = client(&request.url, &request.username, &request.email, password).ok()?;
-    let found = crate::block_on::block_on(client.resolve_names(transport, &lookup)).ok()?;
-    let own = found
+    // (An address that can't be looked up has no entry to find.)
+    let Some(lookup) = ResolveNames::new(email) else { return Ok(None) };
+    let client = client(&request.url, &request.username, &request.email, password).map_err(|why| format!("{LINE}: {why}"))?;
+    let found = crate::block_on::block_on(client.resolve_names(transport, &lookup))
+        .map_err(|error| format!("{LINE}: {}", server_words(&error, transport.problem().as_ref(), transport.auth_problem())))?;
+    let Some(own) = found
         .candidates
         .into_iter()
         .filter(|c| c.kind == RecipientKind::Mailbox)
-        .find(|c| c.email.trim().eq_ignore_ascii_case(email) || c.addresses.iter().any(|a| a.trim().eq_ignore_ascii_case(email)))?;
+        .find(|c| c.email.trim().eq_ignore_ascii_case(email) || c.addresses.iter().any(|a| a.trim().eq_ignore_ascii_case(email)))
+    else {
+        return Ok(None);
+    };
     let said = std::iter::once(own.email.as_str()).chain(own.addresses.iter().map(String::as_str));
-    Some(mailcraft_model::organisation::clean_server_addresses(email, said))
+    Ok(Some(mailcraft_model::organisation::clean_server_addresses(email, said)))
 }
 
 /// The person a candidate of the address list is to the window.

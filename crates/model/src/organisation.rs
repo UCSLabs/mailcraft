@@ -90,6 +90,18 @@ pub fn clean_server_addresses<'a>(main: &str, said: impl IntoIterator<Item = &'a
     kept
 }
 
+/// An Exchange server address as it is compared: trimmed, its scheme and host in lower case (they
+/// are in any case), its path and query as written (a server may tell `/EWS/A` from `/EWS/a`).
+fn ews_endpoint(url: &str) -> String {
+    let url = url.trim();
+    let start = url.find("://").map_or(0, |at| at.saturating_add(3));
+    let end = url.get(start..).and_then(|rest| rest.find(['/', '?', '#'])).map_or(url.len(), |at| start.saturating_add(at));
+    match (url.get(..end), url.get(end..)) {
+        (Some(head), Some(tail)) => format!("{}{tail}", head.to_lowercase()),
+        _ => url.to_string(),
+    }
+}
+
 impl Account {
     /// The addresses the owner takes mail at through it: its own and its aliases
     /// ([`Account::own_addresses`]; never a send-as address, #1313), and those its server says its
@@ -109,7 +121,7 @@ impl Account {
     /// for an Exchange server account the same server and the same name signing in. Under any
     /// other, what was said was said of another mailbox.
     pub fn same_mailbox(&self, other: &Account) -> bool {
-        let server = |a: &Account| a.ews.as_ref().map(|e| e.url.trim().to_lowercase());
+        let server = |a: &Account| a.ews.as_ref().map(|e| ews_endpoint(&e.url));
         let login = |a: &Account| {
             let name = a.ews.as_ref().map(|e| e.username.trim()).filter(|n| !n.is_empty()).unwrap_or(a.email.trim());
             name.to_lowercase()

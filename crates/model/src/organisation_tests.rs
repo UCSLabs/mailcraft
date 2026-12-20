@@ -243,3 +243,16 @@ fn a_hostile_value_in_the_file_reads_as_never_read() {
     assert_eq!(mb.accounts.first().and_then(|a| a.server_addresses.clone()), None);
     assert!(mb.organisation_domains.is_empty());
 }
+
+/// The same Exchange server address is the same mailbox in any case of its scheme and host; one
+/// whose path or query differs only in case is another endpoint.
+#[test]
+fn an_exchange_server_address_differing_in_its_paths_case_is_another_mailbox() {
+    let at = |url: &str| Account { ews: Some(crate::EwsServer { url: url.into(), ..crate::EwsServer::default() }), ..exchange() };
+    let was = at("https://mail.lumen.example/EWS/A");
+    assert!(was.same_mailbox(&at(" HTTPS://Mail.Lumen.Example/EWS/A ")));
+    assert!(!was.same_mailbox(&at("https://mail.lumen.example/EWS/a")));
+    assert!(!at("https://mail.lumen.example/EWS/A?m=Avery").same_mailbox(&at("https://mail.lumen.example/EWS/A?m=avery")));
+    assert!(at("https://Mail.Lumen.Example").same_mailbox(&at("https://mail.lumen.example")));
+    assert!(at("https://mail.lumen.example:443?x=Y").same_mailbox(&at("https://MAIL.lumen.example:443?x=Y")));
+}

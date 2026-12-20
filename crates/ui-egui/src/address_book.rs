@@ -146,6 +146,9 @@ struct Pending {
     cancel: Arc<AtomicBool>,
     /// The password it went with: only that one is forgotten when the server turns it down.
     used: String,
+    /// It carries the owner's ask to read the list again (`ui.readOrganisation`): let go of before
+    /// it has come (Work Offline), the ask is kept, to go again.
+    asked: bool,
 }
 
 impl Drop for Pending {
@@ -371,6 +374,8 @@ impl MailApp {
         let due = match self.address_lists.iter().find(|h| h.account == account) {
             None => true,
             Some(h) if h.pending.is_some() => false,
+            // (The owner's ask waits for a password too: it goes once one is at hand.)
+            Some(h) if h.blocked == Some(Blocked::Password) && self.ews_secret(account).is_none() => false,
             Some(_) if asked => true,
             Some(h) if h.blocked.is_some() => match h.blocked {
                 Some(Blocked::Offline) => true,
@@ -383,9 +388,6 @@ impl MailApp {
         if !due {
             return;
         }
-        if asked {
-            self.organisation_asked.retain(|a| *a != account);
-        }
         // The generation held goes with the request, so that the file is downloaded again only
         // when the server has written another; and whether it has an entry of the account's own,
         // so that its address is looked up when it hasn't.
@@ -395,7 +397,16 @@ impl MailApp {
             .map(|request| EwsResolveRequest { address_list_held: have, own_not_held, ..request })
             .map_err(|e| tl!(&e.to_string()).to_string())
             .map_err(|error| (error, None))
-            .and_then(|r| self.start_job(r, ""));
+            .and_then(|r| self.start_job(r, ""))
+            .map(|mut pending| {
+                pending.asked = asked;
+                pending
+            });
+        // The owner's ask is used up once it has set out, or has failed for good; one kept from
+        // setting out by a missing password stays, to go once one has been typed.
+        if asked && !matches!(started, Err((_, Some(Blocked::Password)))) {
+            self.organisation_asked.retain(|a| *a != account);
+        }
         if !self.address_lists.iter().any(|h| h.account == account) {
             let server = server_of(&self.session, account);
             self.address_lists.push(HeldList {
@@ -429,12 +440,22 @@ impl MailApp {
     }
 
     /// Work Offline turned on: each download of a whole list under way is let go of (it stops
-    /// before its next request), and asked for again at once when Work Offline is off.
+    /// before its next request), and asked for again at once when Work Offline is off; the
+    /// owner's ask it carried is kept for then.
     pub(crate) fn address_lists_went_offline(&mut self) {
+        let mut asked = Vec::new();
         for held in &mut self.address_lists {
-            if held.pending.take().is_some() {
+            if let Some(pending) = held.pending.take() {
                 held.error = Some(crate::send_receive::said());
                 held.blocked = Some(Blocked::Offline);
+                if pending.asked {
+                    asked.push(held.account);
+                }
+            }
+        }
+        for account in asked {
+            if !self.organisation_asked.contains(&account) {
+                self.organisation_asked.push(account);
             }
         }
     }
@@ -576,7 +597,7 @@ impl MailApp {
         let cancel = Arc::new(AtomicBool::new(false));
         let used = secret.clone();
         let rx = resolve(EwsResolveJob { request, secret, cancel: cancel.clone() });
-        Ok(Pending { query: query.to_string(), rx, cancel, used })
+        Ok(Pending { query: query.to_string(), rx, cancel, used, asked: false })
     }
 }
 

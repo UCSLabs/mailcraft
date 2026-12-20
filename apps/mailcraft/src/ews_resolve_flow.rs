@@ -281,3 +281,46 @@ fn read_from_server_looks_the_accounts_own_address_up_again_with_the_list_unchan
     assert_eq!(asked, ["Autodiscover", "oab.xml", "ResolveNames"]);
     assert!(state.writes.is_empty());
 }
+
+/// The look-up of the account's own address fails (the server is busy): that is said, and is
+/// never taken for an address that found nobody; what the server said before is kept.
+#[test]
+fn a_look_up_of_the_accounts_own_address_that_fails_is_said_and_what_was_said_is_kept() {
+    let server = serve();
+    server.standin.state().directory = vec![Person::new("Ada Lovelace", "ada.lovelace@example.org")];
+    let (mut app, account) = window(&server.url, "");
+    signed_in(&mut app, account, &server.standin);
+    let ctx = egui::Context::default();
+    for _ in 0..5_000 {
+        app.poll_address_book(&ctx);
+        if app.address_list(account).is_some() && !app.downloading_address_list() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    let held = app.address_list(account).map(|l| l.sequence);
+    assert!(held.is_some());
+    let before = vec!["me@corvid.example".to_string()];
+    app.session.mailbox.account_mut(account).unwrap().server_addresses = Some(before.clone());
+    server.standin.state().busy_ops = vec!["ResolveNames".into()];
+    // The host, as the window asks it: the generation held, with no entry of the account's own.
+    let request = mailcraft_model::sync::EwsResolveRequest {
+        address_list_held: held,
+        own_not_held: true,
+        ..mailcraft_engine::cmd::ews_mail::ews_address_list_request(&app.session, account).unwrap()
+    };
+    let result = crate::ews_runner::run_resolve_with(&request, PASSWORD, &std::sync::Arc::default());
+    assert!(result.address_list_unchanged);
+    assert_eq!(result.own_addresses, None);
+    assert!(result.error.as_deref().is_some_and(|e| e.contains("busy")), "{:?}", result.error);
+    // And through the window: Read from server leaves what was said before as it was.
+    app.run("ui.readOrganisation", json!({})).unwrap();
+    for _ in 0..5_000 {
+        app.poll_address_book(&ctx);
+        if !app.downloading_address_list() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    assert_eq!(app.session.mailbox.account(account).and_then(|a| a.server_addresses.clone()), Some(before));
+}
