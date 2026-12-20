@@ -607,10 +607,12 @@ impl EventBuilder {
             // The link to join by: an `https` address, or it is no link. (Whatever else a file
             // says of a meeting online, a dial-in number or a `conf:` address, is not read.) A file
             // may name any link its Teams link: it is called Teams only when it goes to Teams
-            // (#3038), and is any other service's otherwise.
+            // (#3038), through Safe Links or URL Defense or not, and is any other service's
+            // otherwise.
             "X-MICROSOFT-SKYPETEAMSMEETINGURL" => {
                 let link = OnlineMeeting::clean_link(&unescape_text(&line.value));
-                let provider = |link: &str| if mailcraft_model::teams::is_join_link(link) { OnlineProvider::Teams } else { OnlineProvider::Other };
+                let provider =
+                    |link: &str| if mailcraft_model::teams::goes_to_join_link(link) { OnlineProvider::Teams } else { OnlineProvider::Other };
                 self.join = link.map(|join_url| OnlineMeeting { provider: provider(&join_url), join_url }).or(self.join.take());
             }
             "CONFERENCE" if self.join.is_none() => {

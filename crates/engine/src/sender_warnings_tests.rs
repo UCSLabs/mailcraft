@@ -5,6 +5,7 @@
 //!
 //! The people, hosts and addresses are invented.
 
+use mailcraft_model::sender_warnings::Warning;
 use mailcraft_model::sync::{FolderDelta, SyncResult};
 use mailcraft_model::{Address, Body, FolderKind, Id, Message};
 use serde_json::{Value, json};
@@ -358,6 +359,23 @@ fn a_teams_invitation_whose_join_link_goes_elsewhere_is_warned_of() {
     for subject in ["real", "real text", "webinar"] {
         assert_eq!(kinds(&mut s, subject), Vec::<String>::new(), "{subject}");
     }
+}
+
+/// A message seen again with other text (the stored copy of an encrypted invitation, then what it
+/// opened to) is checked again, not given the warnings of the first: the Teams check reads the
+/// text (#3038 review).
+#[test]
+fn a_message_with_other_text_is_checked_again() {
+    let (mut s, _) = imap(vec![Message { body: Body { text: "Encrypted".into(), html: None }, ..mail("Rae Ito", "rae@lumen.example", "sealed") }]);
+    let stored = s.mailbox.messages.get(&id_of(&s, "sealed")).unwrap().clone();
+    assert!(!stored.body_is_kept());
+    assert!(s.sender_warnings(&stored, false).is_empty());
+    let mut opened = Message::clone(&stored);
+    opened.body.text = "Microsoft Teams meeting\r\nClick here to join the meeting<https://login.evil.example/join>\r\n".into();
+    let warned = |w: &Warning| matches!(w, Warning::NotTeams { host } if host == "login.evil.example");
+    assert!(s.sender_warnings(&opened, false).iter().any(warned));
+    assert!(s.sender_warnings(&opened, true).iter().any(warned));
+    assert!(s.sender_warnings(&stored, false).is_empty());
 }
 
 /// AU3-14: a message with more looks than are checked is said to be, so that a deceptive link in

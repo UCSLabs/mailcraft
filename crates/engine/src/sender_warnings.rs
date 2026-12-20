@@ -197,12 +197,23 @@ fn html_at(m: &Message, rev: u64) -> (Id, u64, usize, usize) {
     (m.id, rev, html.len(), html.as_ptr().addr())
 }
 
+/// What tells one text part (`text`) from another without reading it, as [`html_at`] for the
+/// HTML: the text the Teams check reads when there is no HTML is fingerprinted
+/// ([`mailcraft_model::text_hash`]) only when this changed (#3038 review), as a message opened
+/// from its encryption is the stored one with other text.
+fn text_at(text: &str, rev: u64) -> (u64, usize, usize) {
+    (rev, text.len(), text.as_ptr().addr())
+}
+
 /// A message's warnings as they were worked out.
 struct Kept {
     fingerprint: u64,
     generation: u64,
     /// The body's links were looked at, in the body of this [`html_print`].
     links: Option<u64>,
+    /// Where the text part they were worked out from was ([`text_at`]) and its hash
+    /// ([`mailcraft_model::text_hash`]): the text is hashed again only when it may have changed.
+    text: ((u64, usize, usize), u64),
     warnings: Arc<Vec<Warning>>,
 }
 
@@ -336,6 +347,13 @@ impl Session {
         let generation = checks.known.generation;
         let account = self.mailbox.account(m.account);
         let print = fingerprint(m, account);
+        // (Its text part, hashed: a fingerprint, never read as what the message says.)
+        let text_part = m.body.text.as_str();
+        let text_at = text_at(text_part, self.rev());
+        let text = match checks.kept.get(&m.id) {
+            Some(kept) if kept.text.0 == text_at => kept.text.1,
+            _ => mailcraft_model::text_hash(text_part),
+        };
         let html = links.then(|| {
             let at = html_at(m, self.rev());
             match checks.last_html {
@@ -347,11 +365,13 @@ impl Session {
                 }
             }
         });
-        if let Some(kept) = checks.kept.get(&m.id)
+        if let Some(kept) = checks.kept.get_mut(&m.id)
             && kept.fingerprint == print
             && kept.generation == generation
+            && kept.text.1 == text
             && (html.is_none() || kept.links == html)
         {
+            kept.text.0 = text_at;
             let warnings = kept.warnings.clone();
             self.sender_checks = checks;
             return warnings;
@@ -384,7 +404,7 @@ impl Session {
         if checks.kept.len() >= MAX_KEPT {
             checks.kept.clear();
         }
-        checks.kept.insert(m.id, Kept { fingerprint: print, generation, links: html, warnings: warnings.clone() });
+        checks.kept.insert(m.id, Kept { fingerprint: print, generation, links: html, text: (text_at, text), warnings: warnings.clone() });
         self.sender_checks = checks;
         warnings
     }

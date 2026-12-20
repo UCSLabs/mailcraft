@@ -1231,10 +1231,13 @@ mod event {
         }
 
         /// Whether `link` (one of [`Held::links`]) is the link to join by, `joins_by`, itself or
-        /// through a link rewriter: it is not listed twice.
+        /// through a link rewriter: it is not listed twice. Only a Teams meeting's link
+        /// ([`mailcraft_model::teams::goes_to_join_link`]) is left out: one that goes anywhere
+        /// else stays under Links, where its tip says where (#3038 review).
         pub(super) fn is_join(link: &str, joins_by: Option<&str>) -> bool {
-            let Some(joins_by) = joins_by.and_then(mailcraft_link::WebLink::parse) else { return false };
-            mailcraft_model::sender_warnings::link_targets(link).iter().any(|target| target.as_str() == joins_by.as_str())
+            let Some(joins_by) = joins_by.filter(|joins_by| mailcraft_model::teams::goes_to_join_link(joins_by)) else { return false };
+            let to = mailcraft_model::sender_warnings::link_targets(joins_by);
+            mailcraft_model::sender_warnings::link_targets(link).iter().any(|target| to.iter().any(|to| to.as_str() == target.as_str()))
         }
     }
 
@@ -2389,6 +2392,16 @@ mod event {
             self.page = Page::Appointment;
         }
 
+        /// The link the Teams meeting row shows to join by, of what the location and the
+        /// description hold (`held`): the server's while it is (to be) a Teams meeting, else the
+        /// description's Teams link (#3038). `None` when the row shows none, or isn't shown.
+        pub(super) fn join_shown(&self, held: &Held) -> Option<String> {
+            match mailcraft_model::OnlineMeeting::clean_link(&self.join_url) {
+                Some(link) => self.online.then_some(link),
+                None => held.teams.clone(),
+            }
+        }
+
         /// How much it matters, whether it is (to be) a Teams meeting, and the link to join by.
         pub(crate) fn meeting_state(&self) -> (Importance, bool, &str) {
             (self.importance, self.online, self.join_url.as_str())
@@ -3210,8 +3223,8 @@ mod event {
             // The web addresses in the location and the description, which are text to edit: each
             // once, opened in the system's browser with a click, as a link in a message is, and
             // with the same tip of where it really goes (#2232). The Teams meeting's link is the
-            // row above's, and not listed again (#3038).
-            let joins_by = server_link.or(described);
+            // row above's, and not listed again while that row shows it (#3038).
+            let joins_by = self.join_shown(&held);
             let links: Vec<&String> = held.links.iter().filter(|link| !Held::is_join(link, joins_by.as_deref())).collect();
             if !links.is_empty() {
                 row(ui, tl!("Links"), |ui| {

@@ -52,6 +52,16 @@ pub fn is_join_link(url: &str) -> bool {
     HOSTS.contains(&host.as_str()) && PATHS.iter().any(|start| path.get(..start.len()).is_some_and(|p| p.eq_ignore_ascii_case(start)))
 }
 
+/// Whether `url` is the link to join a Teams meeting by ([`is_join_link`]), or a link through Safe
+/// Links or URL Defense that stands for one: every link it stands for is one (#3038 review).
+pub fn goes_to_join_link(url: &str) -> bool {
+    if is_join_link(url) {
+        return true;
+    }
+    let targets = link_targets(url);
+    !targets.is_empty() && targets.iter().all(|link| is_join_link(link.as_str()))
+}
+
 /// Whether `host` is one of the [`HOSTS`].
 fn is_teams_host(host: &str) -> bool {
     let host = host.trim_end_matches('.').to_ascii_lowercase();

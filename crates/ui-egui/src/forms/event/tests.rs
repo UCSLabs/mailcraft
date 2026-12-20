@@ -1015,6 +1015,37 @@ fn what_a_description_holds_of_a_teams_meeting() {
     assert_eq!(Held::of("", "Lunch.").not_teams, None);
 }
 
+/// Links leaves out only a Teams meeting's link, and only while the Teams meeting row shows it:
+/// a server's link that goes elsewhere stays listed, and so does the Teams link once Teams is
+/// switched off (#3038 review).
+#[test]
+fn links_leave_out_only_the_teams_link_the_teams_row_shows() {
+    let mut s = session();
+    let mut form = |join_url: &str| {
+        let event = mailcraft_model::Event {
+            title: "Sync".into(),
+            online: Some(mailcraft_model::OnlineMeeting { join_url: join_url.into(), ..Default::default() }),
+            description: teams_block(join_url),
+            ..Default::default()
+        };
+        let id = s.mailbox.add_event(event).unwrap();
+        EventForm::edit(&s, &json!({"id": id})).unwrap()
+    };
+    let listed = |f: &EventForm| {
+        let held = Held::of(&f.location, &f.description);
+        let joins_by = f.join_shown(&held);
+        held.links.iter().filter(|link| !Held::is_join(link, joins_by.as_deref())).cloned().collect::<Vec<String>>()
+    };
+    let mut f = form(TEAMS_JOIN);
+    assert!(!listed(&f).iter().any(|link| link == TEAMS_JOIN));
+    f.online = false;
+    assert!(listed(&f).iter().any(|link| link == TEAMS_JOIN), "the row is hidden");
+    let evil = "https://login.evil.example/join";
+    let f = form(evil);
+    assert_eq!(f.join_shown(&Held::of(&f.location, &f.description)).as_deref(), Some(evil));
+    assert!(listed(&f).iter().any(|link| link == evil), "a link that goes elsewhere");
+}
+
 /// An Exchange server's Teams meeting, whose link is only in its description, has the Teams
 /// meeting row, and Join opens the link; a copy of the block whose join line goes elsewhere is
 /// warned about at the top of the window, and lights nothing up (#3038).

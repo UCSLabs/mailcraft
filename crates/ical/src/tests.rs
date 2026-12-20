@@ -245,6 +245,15 @@ fn importance_what_is_asked_of_the_people_invited_and_the_link_to_join_by_round_
         let online = read(&format!("X-MICROSOFT-SKYPETEAMSMEETINGURL:{named}")).online;
         assert_eq!(online, Some(OnlineMeeting { provider: OnlineProvider::Other, join_url: named.into() }), "{named}");
     }
+    // Through Safe Links, it is judged as the link it stands for (#3038 review).
+    let safe = |to: &str| format!("https://eur01.safelinks.protection.outlook.com/?url={to}&data=05");
+    for (to, provider) in [
+        ("https%3A%2F%2Fteams.microsoft.com%2Fl%2Fmeetup-join%2F1", OnlineProvider::Teams),
+        ("https%3A%2F%2Fevil.example%2Fjoin", OnlineProvider::Other),
+    ] {
+        let online = read(&format!("X-MICROSOFT-SKYPETEAMSMEETINGURL:{}", safe(to))).online;
+        assert_eq!(online.map(|online| online.provider), Some(provider), "{to}");
+    }
     assert_eq!(read("X-MICROSOFT-CDO-IMPORTANCE:2").importance, Importance::High);
     assert_eq!(read("PRIORITY:9\r\nX-MICROSOFT-CDO-IMPORTANCE:2").importance, Importance::Low, "PRIORITY is the standard's word");
     assert_eq!(read("PRIORITY:0\r\nPRIORITY:banana").importance, Importance::Normal);
