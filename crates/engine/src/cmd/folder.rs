@@ -167,7 +167,7 @@ fn favorites_json(s: &Session) -> Value {
         .collect();
     let accounts: Vec<Value> = s
         .mailbox
-        .mail_pane_order()
+        .mail_accounts_in_order()
         .into_iter()
         .map(|a| {
             let server = favorites_from_server(s, a.id);

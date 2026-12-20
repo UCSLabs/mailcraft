@@ -227,6 +227,7 @@ fn account_of(s: &Session, v: &Value) -> Result<Id, CmdError> {
     // (Its settings are written back as its file had them: a choice made here would be lost.)
     match s.mailbox.account(id) {
         Some(a) if a.kind == AccountKind::Unknown => Err(super::account::added_by_newer(a, "which keeps its signatures: choose them there")),
+        Some(a) if a.kind == AccountKind::Dav => Err(fail("a calendar and contacts account has no mail signatures")),
         _ => Ok(id),
     }
 }
@@ -397,6 +398,12 @@ pub(crate) fn picture_places(text: &RichText, id: u32) -> Vec<usize> {
     places
 }
 
+/// An HTML signature's editable copy, or its pictures' descriptions when it has no words.
+pub(super) fn html_stand_in(html: &str) -> RichText {
+    let rich = mailcraft_mime_model::rich::from_html(html);
+    if rich.to_plain().trim().is_empty() { RichText::from_plain(mailcraft_html::to_text(html).trim()) } else { rich }
+}
+
 fn html(s: &mut Session, v: &Value) -> CmdResult {
     let html = match v.get("html") {
         Some(Value::Null) => None,
@@ -408,12 +415,7 @@ fn html(s: &mut Session, v: &Value) -> CmdResult {
     let sig = named(s, v)?;
     let mut changed = sig.clone();
     changed.set_html(html.clone()).map_err(|e| fail(e.to_string()))?;
-    // What a message being written shows of it: its words and look as rich text, or for HTML
-    // with no words (a logo alone) its pictures' descriptions.
-    let stand_in = html.as_deref().map(|h| {
-        let rich = mailcraft_mime_model::rich::from_html(h);
-        if rich.to_plain().trim().is_empty() { RichText::from_plain(mailcraft_html::to_text(h).trim()) } else { rich }
-    });
+    let stand_in = html.as_deref().map(html_stand_in);
     if let Some(text) = &stand_in {
         // New words let the HTML go, so it is set again (checked above, while the pictures were there).
         changed.set_body(text.clone()).map_err(|e| fail(e.to_string()))?;

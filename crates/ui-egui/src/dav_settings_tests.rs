@@ -1395,6 +1395,7 @@ fn standalone_find_works_with_empty_email_and_explicit_url() {
     }));
     let mut d = DavSettings::open_standalone(&a).unwrap();
     d.calendars = format!("{CAL}/dav/");
+    d.username = "ada".into();
     d.password = "secret".into();
     assert!(d.find(&a));
     let recorded = seen.lock().unwrap();
@@ -1680,4 +1681,52 @@ fn wave3_existing_dav_empty_urls_find_disabled_and_ribbon_excludes_dav() {
     // W4: account.remove confirmation uses DAV account name instead of "Local mailbox".
     let q_rem = crate::dialogs::confirmation(&a, "account.remove", &json!({"id": dav_id})).unwrap();
     assert!(q_rem.text.contains("DAV") && !q_rem.text.contains("Local mailbox"), "{}", q_rem.text);
+}
+
+#[test]
+fn wave4_dav_labels_standalone_username_for_find_and_orphan_contact_folder() {
+    // W4.1.5: dav_password_ask & move_contacts fall back to account name when email is empty.
+    let mut mb = mailcraft_model::Mailbox::with_local_account("", "");
+    let dav_id =
+        mb.add_account(mailcraft_model::Account { kind: mailcraft_model::AccountKind::Dav, name: "Nextcloud Work".into(), ..Default::default() });
+    assert_eq!(crate::dav_password_ask::account_label(mb.account(dav_id).unwrap()), "Nextcloud Work");
+    let anon_dav = mailcraft_model::Account { kind: mailcraft_model::AccountKind::Dav, ..Default::default() };
+    assert_eq!(crate::dav_password_ask::account_label(&anon_dav), "CalDAV / CardDAV");
+
+    let cf_id = mb
+        .add_contact_folder(mailcraft_model::contact_sync::ContactFolder {
+            id: 0,
+            account: dav_id,
+            remote: "https://dav.example.org/card/team/".into(),
+            name: "Team".into(),
+            owner: mailcraft_model::contact_sync::FolderOwner::Own,
+            writable: true,
+            ..Default::default()
+        })
+        .unwrap();
+    let cf = mb.contact_folder(cf_id).unwrap();
+    assert_eq!(crate::move_contacts::folder_label(&mb, cf), "Team (Nextcloud Work)");
+
+    // W4.1.6: standalone Find requires non-empty username; editable_contact_folders skips orphan accounts.
+    let (mut a, _) = app();
+    a.services.dav_find = Some(Box::new(|_| std::sync::mpsc::channel().1));
+    let mut d = DavSettings::open_standalone(&a).unwrap();
+    d.calendars = format!("{CAL}/cal/");
+    d.password = "pw".into();
+    d.username.clear();
+    assert!(!d.find(&a));
+    d.username = "ada".into();
+    assert!(d.find(&a));
+
+    let orphan_cf = a.session.mailbox.alloc_id();
+    a.session.mailbox.contact_folders.push(mailcraft_model::contact_sync::ContactFolder {
+        id: orphan_cf,
+        account: 9999,
+        remote: "https://dav.example.org/card/orphan/".into(),
+        name: "Orphan".into(),
+        writable: true,
+        ..Default::default()
+    });
+    let items = crate::dav_settings::editable_contact_folders(&a);
+    assert!(!items.iter().any(|(id, _)| *id == orphan_cf));
 }

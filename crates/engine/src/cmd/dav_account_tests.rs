@@ -541,3 +541,54 @@ fn dav_off_cleans_orphaned_calendars_and_books_even_when_dav_is_none() {
     assert!(s.mailbox.contact_folder(cf_id).is_none());
     assert!(!s.mailbox.calendars.iter().any(|c| c.origin.account == dav_id));
 }
+
+#[test]
+fn move_account_and_favorites_exclude_online_archives_and_dav() {
+    let mut mb = mailcraft_model::Mailbox::default();
+    let ex = mb.add_account(mailcraft_model::Account {
+        kind: AccountKind::Microsoft,
+        name: "Exchange A".into(),
+        email: "a@example.com".into(),
+        ..Default::default()
+    });
+    let arch = mb.add_account(mailcraft_model::Account {
+        kind: AccountKind::Microsoft,
+        name: "Archive of A".into(),
+        email: "a@example.com".into(),
+        archive_of: Some(ex),
+        ..Default::default()
+    });
+    let imap = mb.add_account(mailcraft_model::Account {
+        kind: AccountKind::Imap,
+        name: "IMAP B".into(),
+        email: "b@example.com".into(),
+        ..Default::default()
+    });
+    let dav = mb.add_account(mailcraft_model::Account { kind: AccountKind::Dav, name: "DAV".into(), ..Default::default() });
+
+    // Exchange A is already before IMAP B: move_account(ex, Some(imap)) must be a no-op.
+    assert!(!mb.move_account(ex, Some(imap)).unwrap());
+    // Moving Exchange A to the end must move it once and be idempotent on repeat.
+    assert!(mb.move_account(ex, None).unwrap());
+    assert!(!mb.move_account(ex, None).unwrap());
+
+    let mut s = Session::new(mb);
+    let fav = s.run("view.favorites", &json!({})).unwrap();
+    let ids: Vec<u64> = fav["accounts"].as_array().unwrap().iter().filter_map(|a| a["account"].as_u64()).collect();
+    assert_eq!(ids, vec![imap, ex]);
+    assert!(!ids.contains(&arch));
+    assert!(!ids.contains(&dav));
+}
+
+#[test]
+fn mail_commands_refuse_dav_account() {
+    let mut s = Session::new(mailcraft_model::Mailbox::with_local_account("user@example.com", "User"));
+    let dav_id = s.mailbox.add_account(mailcraft_model::Account { kind: AccountKind::Dav, name: "DAV".into(), ..Default::default() });
+
+    assert!(s.run("mail.new", &json!({"account": dav_id})).is_err());
+    s.run("mail.new", &json!({})).unwrap();
+    assert!(s.run("compose.set", &json!({"account": dav_id})).is_err());
+    assert!(s.run("rules.add", &json!({"name": "R", "conditions": [{"type": "toMe"}], "actions": [{"type": "flag"}], "account": dav_id})).is_err());
+    assert!(s.run("junk.list", &json!({"list": "safe", "account": dav_id})).is_err());
+    assert!(s.run("signature.defaults", &json!({"account": dav_id})).is_err());
+}

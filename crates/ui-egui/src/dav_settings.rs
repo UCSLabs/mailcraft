@@ -251,6 +251,11 @@ impl DavSettings {
         // (Typed before an address, the password is for the server the address names now.)
         self.bind_typed_password();
         let (Some(search), Some(password)) = (app.services.dav_find.as_ref(), self.find_password(app)) else { return false };
+        if (self.standalone || app.session.mailbox.account(self.account).is_some_and(|a| a.kind == AccountKind::Dav))
+            && self.username.trim().is_empty()
+        {
+            return false;
+        }
         let (email, mail_host, trusted) = if self.standalone {
             if self.calendars.trim().is_empty() && self.contacts.trim().is_empty() {
                 return false;
@@ -641,7 +646,13 @@ pub fn show(ctx: &egui::Context, d: &mut DavSettings, app: &mut MailApp, t: &Tok
         ctx.request_repaint_after(std::time::Duration::from_millis(200));
     }
     let needs_address = account.as_ref().map_or_else(|| d.calendars.trim().is_empty() && d.contacts.trim().is_empty(), |a| d.needs_address(a));
-    let can_find = app.services.dav_find.is_some() && !needs_address && !app.unconfirmed && d.finding.is_none() && d.find_password(app).is_some();
+    let missing_username = is_dav && d.username.trim().is_empty();
+    let can_find = app.services.dav_find.is_some()
+        && !needs_address
+        && !missing_username
+        && !app.unconfirmed
+        && d.finding.is_none()
+        && d.find_password(app).is_some();
     let (mut submit, mut close, mut stop, mut find, mut answer) = (false, false, false, false, None);
     let open = window(ctx, tl!("Calendars and Contacts"), 480.0, |ui| {
         if d.standalone {
@@ -742,6 +753,8 @@ pub fn show(ctx: &egui::Context, d: &mut DavSettings, app: &mut MailApp, t: &Tok
                     tl!("Find signs in to one server at a time: leave one of the two addresses empty, or save and give each server its password in File › Info.")
                 } else if is_dav && d.calendars.trim().is_empty() && d.contacts.trim().is_empty() {
                     tl!("Enter a calendar or contacts server address first.")
+                } else if missing_username {
+                    tl!("Give the username first.")
                 } else if d.find_password(app).is_none() {
                     tl!("Give the password first.")
                 } else {
@@ -925,15 +938,6 @@ pub(crate) fn info_row(app: &mut MailApp, ui: &mut Ui, t: &Tokens, a: &Account) 
     ui.horizontal(|ui| {
         ui.add_space(36.0);
         let (line, link) = match a.dav.as_ref() {
-            None if own_calendars_elsewhere(a).is_some() => {
-                // (Its contacts too, but for one whose own server keeps them.)
-                let line = if a.may_have_contacts_in_dav() {
-                    tl!("Calendars and contacts from another server: not set up")
-                } else {
-                    tl!("Calendars from another server: not set up")
-                };
-                (line.to_string(), tl!("Set Up…"))
-            }
             None => (tl!("Calendars and contacts: not set up").to_string(), tl!("Set Up…")),
             Some(_) => (server_line(a), tl!("Change…")),
         };
@@ -991,7 +995,7 @@ pub(crate) fn editable_calendars(app: &MailApp) -> Vec<(Id, String)> {
 pub(crate) fn editable_contact_folders(app: &MailApp) -> Vec<(Id, String)> {
     let mut items = vec![(0, tl!("On this computer").to_string())];
     for f in &app.session.mailbox.contact_folders {
-        if f.writable {
+        if f.writable && (f.account == 0 || app.session.mailbox.account(f.account).is_some()) {
             let base = if f.name.trim().is_empty() { tl!("Contacts").to_string() } else { f.name.trim().to_string() };
             let name = match (f.account != 0).then(|| account_owner_label(app, f.account)).flatten() {
                 Some(owner) => format!("{base} ({owner})"),

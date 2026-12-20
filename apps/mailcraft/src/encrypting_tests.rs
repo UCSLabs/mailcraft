@@ -29,6 +29,8 @@ const SMIME_MAYA: &[u8] = include_bytes!("../../../crates/smime/testdata/maya.en
 const SMIME_OWNER: &[u8] = include_bytes!("../../../crates/smime/testdata/owner.enc.der");
 const SMIME_KIT: &[u8] = include_bytes!("../../../crates/smime/testdata/kit.enc.der");
 const FAKE_SIGNATURE: &str = "-----BEGIN PGP SIGNATURE-----\n\niQEzBAABCAAdFiEE\n=abcd\n-----END PGP SIGNATURE-----\n";
+// The spaces cannot occur inside ASCII armour or base64, unlike the digits alone.
+const CLEAR_TEXT: &str = "The vault code is 4417.";
 
 fn secret(user_id: &str, seed: u64) -> SignedSecretKey {
     let mut params = SecretKeyParamsBuilder::default();
@@ -59,7 +61,7 @@ fn message(id: u64) -> Message {
         subject: "Rota".into(),
         date: 1_790_000_000,
         message_id: format!("rota.{id}@mail.example"),
-        body: Body { text: "The vault code is 4417.\n".into(), html: None },
+        body: Body { text: format!("{CLEAR_TEXT}\n"), html: None },
         ..Message::default()
     }
 }
@@ -102,7 +104,8 @@ fn no_own(_: SignatureFormat, _: &str, _: Option<&str>, _: i64) -> Result<Vec<u8
 #[test]
 fn an_openpgp_message_is_encrypted_to_the_recipients_and_the_owner() {
     let (maya, ada, kit) = (secret("Maya <maya@lumen.example>", 71), secret("Ada <ada@mail.example>", 72), secret("Kit <kit@lumen.example>", 73));
-    let mut m = message(1);
+    // The same digits can also occur in a public header without exposing the body.
+    let mut m = message(4417);
     m.to.push(Address::new("Kit", "kit@lumen.example"));
     m.encrypt_with =
         Some(plan(SignatureFormat::OpenPgp, vec![("maya@lumen.example", public(&maya), false), ("kit@lumen.example", public(&kit), false)]));
@@ -121,8 +124,8 @@ fn an_openpgp_message_is_encrypted_to_the_recipients_and_the_owner() {
     // What goes out: the headers, and nothing of the text in the clear.
     let wire = mailcraft_mime_model::write(&m, &mailcraft_mime_model::WriteOptions::default());
     let text = String::from_utf8_lossy(&wire);
-    assert!(text.contains("multipart/encrypted") && text.contains("Subject: Rota"), "{text}");
-    assert!(!text.contains("4417"), "{text}");
+    assert!(text.contains("multipart/encrypted") && text.contains("Subject: Rota") && text.contains("rota.4417@mail.example"), "{text}");
+    assert!(!text.contains(CLEAR_TEXT), "{text}");
 }
 
 /// The key ids of the encrypted session keys in an armoured OpenPGP message.
@@ -302,7 +305,9 @@ fn what_the_sent_copy_is_handed_back_and_the_clear_text_never_is() {
     encrypt_with(&mut m, NOW, &mut seeded(34), &no_own).unwrap();
     let sealed = waiting.sealed.take().expect("handed back");
     assert_eq!(sealed.data.as_slice(), m.original_bytes().unwrap());
-    assert!(!String::from_utf8_lossy(&sealed.data).contains("4417"));
+    assert!(!String::from_utf8_lossy(&sealed.data).contains(CLEAR_TEXT));
+    let entity = mailcraft_mime_model::signable(&m);
+    assert_eq!(read_bytes(&sealed.data, &ada).as_deref(), Some(entity.as_slice()));
 }
 
 #[test]
@@ -419,7 +424,7 @@ fn an_smime_message_is_enveloped_data_in_the_form_mail_programs_read() {
     assert!(mailcraft_mime::is_encrypted(body) && !mailcraft_mime_model::encryption_missing(&m));
     let wire = mailcraft_mime_model::write(&m, &mailcraft_mime_model::WriteOptions::default());
     let text = String::from_utf8_lossy(&wire);
-    assert!(text.contains("smime-type=enveloped-data") && !text.contains("4417"), "{text}");
+    assert!(text.contains("smime-type=enveloped-data") && !text.contains(CLEAR_TEXT), "{text}");
     // Two recipients: Maya and the owner (each its own RecipientInfo).
     let der = mailcraft_charset::base64::STANDARD.decode(text.split("\r\n\r\n").nth(1).unwrap().replace("\r\n", "")).unwrap();
     assert!(der.windows(9).any(|w| w == [0x2A, 0x86, 0x48, 0x86, 0xF7, 0x0D, 0x01, 0x07, 0x03]), "an EnvelopedData");

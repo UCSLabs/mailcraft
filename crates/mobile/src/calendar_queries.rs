@@ -6,8 +6,7 @@
 //! What a server or an invitation wrote is cut to size and every list is held to a count.
 
 use mailcraft_engine::Session;
-use mailcraft_engine::cmd::calendar::current_calendar;
-use mailcraft_engine::cmd::calendar::occurrences;
+use mailcraft_engine::cmd::calendar::{default_event_calendar, occurrences};
 use mailcraft_model::{Event, Recurrence};
 use mailcraft_time::Weekday;
 
@@ -87,7 +86,7 @@ impl Core {
                 visible: c.visible,
                 editable: c.can_edit(),
             });
-            Ok(CalendarList { rev: s.rev(), calendars, current: current_calendar(s) })
+            Ok(CalendarList { rev: s.rev(), calendars, current: default_event_calendar(s) })
         })
         .await
     }
