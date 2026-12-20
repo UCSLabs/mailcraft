@@ -282,7 +282,7 @@ fn dav_task_lists_scroll_area_handles_100_lists_and_read_only_ui() {
     ctx.run_ui(
         egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(800.0, 320.0))), ..Default::default() },
         |ui| {
-            let _ = app.ui(ui);
+            app.ui(ui);
         },
     )
     .drop_without_applying_deltas();

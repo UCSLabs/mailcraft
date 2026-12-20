@@ -69,7 +69,6 @@ fn next(read: &DavRead, known: &[(&str, &str)]) -> DavAskCollection {
         sync_token: read.sync_token.clone(),
         ctag: read.ctag.clone(),
         known: known.iter().map(|(h, e)| DavKnown { href: (*h).into(), etag: (*e).into() }).collect(),
-        ..Default::default()
     }
 }
 
