@@ -148,8 +148,8 @@ impl<'a> AccountRow<'a> {
             None if account.is_archive() => mailbox.archive_owner(account.id),
             None => Some(account),
         };
-        // (Each is worked out only for an account whose check asks, so that the row of any other
-        // account doesn't go through every calendar and address book.)
+        // (The calendars and the address books are gone through only for an account whose check asks
+        // about them, not for the row of any other account.)
         let has_ticked_calendar = account.is_shared() && mailbox.calendars.iter().any(|c| c.origin.account == account.id && c.visible);
         let has_address_book =
             (account.kind == AccountKind::Jmap || account.contacts_in_dav()) && mailbox.contact_folders.iter().any(|f| f.account == account.id);
