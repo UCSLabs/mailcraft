@@ -202,8 +202,10 @@ fn off(s: &mut Session, v: &Value) -> CmdResult {
     let old = account.dav.take();
     let had = old.is_some();
     let mut messages = Vec::new();
-    if let Some(old) = old {
-        let collections: Vec<String> = old.collections.iter().map(|c| c.href.clone()).chain(books).chain(calendars).collect();
+    if old.is_some() || (is_dav && (!books.is_empty() || !calendars.is_empty())) {
+        let mut collections: Vec<String> = old.into_iter().flat_map(|o| o.collections.into_iter().map(|c| c.href)).collect();
+        collections.extend(books);
+        collections.extend(calendars);
         let unsent = super::dav_contacts::unsent(&s.mailbox, id, &collections);
         super::dav_sync::forget_account(s, id, &collections);
         messages = super::dav_contacts::unsent_lines(&s.mailbox, &unsent);

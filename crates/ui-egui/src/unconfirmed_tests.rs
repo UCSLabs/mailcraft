@@ -508,7 +508,7 @@ fn every_host_an_account_sends_a_secret_to_is_shown_and_fingerprinted() {
                 mailbox.accounts.push(Account { id: 1, ..base.clone() });
                 mailbox.accounts.push(Account { id: 2, ..a.clone() });
                 assert!(
-                    kind.connects_to_server() && (kind == AccountKind::Dav || mailbox.accounts_in_order().iter().any(|x| x.id == 2)),
+                    kind.connects_to_server() && mailbox.accounts_in_order().iter().any(|x| x.id == 2),
                     "{kind:?} {shared_of:?} {archive_of:?}: its DAV homes are used but it isn't in Confirm servers"
                 );
                 let confirm_app = MailApp::new(Session::new(mailbox), Services::default());

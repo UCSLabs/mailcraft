@@ -1173,7 +1173,7 @@ msgstr "Fiók hozzáadása"
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Add CalDAV / CardDAV Account"
-msgstr "Add CalDAV / CardDAV Account"
+msgstr "CalDAV / CardDAV fiók hozzáadása"
 
 #. command label
 #: crates/engine/src/cmd/calendar.rs
@@ -1185,7 +1185,7 @@ msgstr "Naptár hozzáadása"
 #: crates/engine/src/cmd/dav_account.rs
 #, fuzzy
 msgid "Add Calendar and Contacts Account"
-msgstr "Add Calendar and Contacts Account"
+msgstr "Naptár- és névjegyfiók hozzáadása"
 
 #. command label, interface
 #: crates/engine/src/cmd/followup.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/reminder_dialog.rs
@@ -2765,7 +2765,7 @@ msgstr "Automatikus (a nyelvé)"
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Automatic ({name})"
-msgstr "Automatic ({name})"
+msgstr "Automatikus ({name})"
 
 #. command label, interface
 #: crates/engine/src/cmd/auto_replies.rs crates/ui-egui/src/auto_replies.rs
@@ -3269,7 +3269,7 @@ msgstr "Naptárak"
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Calendars & Contacts (CalDAV / CardDAV)"
-msgstr "Calendars & Contacts (CalDAV / CardDAV)"
+msgstr "Naptárak és névjegyek (CalDAV / CardDAV)"
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -3681,9 +3681,8 @@ msgstr "Automatikus válasz módosítása"
 
 #. ribbon location
 #: crates/engine/src/cmd/picture.rs
-#, fuzzy
 msgid "Change Picture"
-msgstr "Change Picture"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -4485,7 +4484,7 @@ msgstr "Csatlakozási naptár és kapcsolatok"
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "Connect Nextcloud, ownCloud or any CalDAV/CardDAV server without adding an e-mail account"
-msgstr "Connect Nextcloud, ownCloud or any CalDAV/CardDAV server without adding an e-mail account"
+msgstr "Nextcloud, ownCloud vagy bármilyen CalDAV/CardDAV kiszolgáló csatlakoztatása e-mail-fiók hozzáadása nélkül"
 
 #. interface
 #: crates/ui-egui/src/favorites_sync.rs
@@ -4497,7 +4496,7 @@ msgstr "Csatlakoztassa az Outlook kedvenceit"
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Connect a Nextcloud or CalDAV/CardDAV server"
-msgstr "Connect a Nextcloud or CalDAV/CardDAV server"
+msgstr "Nextcloud vagy CalDAV/CardDAV kiszolgáló csatlakoztatása"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -5339,13 +5338,13 @@ msgstr "Alapértelmezett"
 #: crates/engine/src/cmd/calendar.rs
 #, fuzzy
 msgid "Default Calendar"
-msgstr "Default Calendar"
+msgstr "Alapértelmezett naptár"
 
 #. command label
 #: crates/engine/src/cmd/contacts_remote.rs
 #, fuzzy
 msgid "Default Contacts Folder"
-msgstr "Default Contacts Folder"
+msgstr "Alapértelmezett névjegymappa"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -5357,13 +5356,13 @@ msgstr "Alapértelmezett fiók"
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Default calendar"
-msgstr "Default calendar"
+msgstr "Alapértelmezett naptár"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Default contacts"
-msgstr "Default contacts"
+msgstr "Alapértelmezett névjegyek"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -6593,7 +6592,7 @@ msgstr "Jelszó megadása…"
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "Enter a calendar or contacts server address first."
-msgstr "Enter a calendar or contacts server address first."
+msgstr "Először adjon meg egy naptár- vagy névjegykiszolgáló-címet."
 
 #. interface
 #: crates/ui-egui/src/send_later.rs
@@ -16123,13 +16122,13 @@ msgstr "Távolítsa el őket, vagy küldje el az üzenetet titkosítás nélkül
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Remove this CalDAV / CardDAV account and what was read from it"
-msgstr "Remove this CalDAV / CardDAV account and what was read from it"
+msgstr "A CalDAV / CardDAV fiók és a belőle beolvasott adatok eltávolítása"
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "Remove this CalDAV / CardDAV account and what was read from it. The calendars and contacts on the servers stay as they are."
-msgstr "Remove this CalDAV / CardDAV account and what was read from it. The calendars and contacts on the servers stay as they are."
+msgstr "A CalDAV / CardDAV fiók és a belőle beolvasott adatok eltávolítása. A kiszolgálókon lévő naptárak és névjegyek változatlanok maradnak."
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -16291,9 +16290,8 @@ msgstr "Lecserélés"
 
 #. command label
 #: crates/engine/src/cmd/picture.rs
-#, fuzzy
 msgid "Replace Picture"
-msgstr "Replace Picture"
+msgstr ""
 
 #. command label
 #: crates/engine/src/cmd/compose.rs
@@ -19477,7 +19475,7 @@ msgstr "Naptár- és névjegykiszolgáló használatának leállítása"
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Stop Using Calendar and Contacts Servers"
-msgstr "Stop Using Calendar and Contacts Servers"
+msgstr "Naptár- és névjegykiszolgálók használatának leállítása"
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -19513,7 +19511,7 @@ msgstr "Ha a szerver újra megmutatja, és ez a számítógép nem bízik benne,
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Stop using"
-msgstr "Stop using"
+msgstr "Használat leállítása"
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -20281,7 +20279,7 @@ msgstr "A .pst fájlban {what} importálni; nem importáltak semmit"
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "The CalDAV and CardDAV servers for {account} and the calendars and contacts kept from them on this device will be removed. The mail account and the servers stay as they are. This cannot be undone."
-msgstr "The CalDAV and CardDAV servers for {account} and the calendars and contacts kept from them on this device will be removed. The mail account and the servers stay as they are. This cannot be undone."
+msgstr "A(z) {account} fiókhoz tartozó CalDAV és CardDAV kiszolgálók, valamint az ezekről ezen az eszközön tárolt naptárak és névjegyek eltávolításra kerülnek. A levelezőfiók és a kiszolgálók változatlanok maradnak. Ez nem vonható vissza."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -20503,7 +20501,7 @@ msgstr "A böngésző nem nyit fájlokat a rendszerből"
 #: crates/engine/src/cmd/calendar.rs
 #, fuzzy
 msgid "The calendar \"{name}\" can only be read."
-msgstr "The calendar \"{name}\" can only be read."
+msgstr "A(z) „{name}” naptár csak olvasható."
 
 #. what a command says
 #: crates/engine/src/cmd/remote.rs
@@ -20873,7 +20871,7 @@ msgstr "A kontaktlencséket nem lehetett felvenni: {error}"
 #: crates/engine/src/cmd/contacts_remote.rs
 #, fuzzy
 msgid "The contacts folder \"{name}\" can only be read."
-msgstr "The contacts folder \"{name}\" can only be read."
+msgstr "A(z) „{name}” névjegymappa csak olvasható."
 
 #. what a command says
 #: crates/engine/src/cmd/contacts_remote.rs
@@ -22847,7 +22845,7 @@ msgstr "Ez a fiók nincs levelező szerver, hogy küldje el a választ."
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "This account has no mail sign-in: these servers need a password of their own."
-msgstr "This account has no mail sign-in: these servers need a password of their own."
+msgstr "Ehhez a fiókhoz nem tartozik levelezési bejelentkezés: ezeknek a kiszolgálóknak saját jelszóra van szükségük."
 
 #. interface
 #: crates/ui-egui/src/lib.rs crates/ui-egui/src/server_sync.rs crates/ui-egui/src/shared_mailboxes.rs
@@ -25453,7 +25451,7 @@ msgstr "Munkanaptárban"
 #: crates/ui-egui/src/calendar_view.rs
 #, fuzzy
 msgid "Work in this calendar (new items go to the default calendar set in File › Info)"
-msgstr "Work in this calendar (new items go to the default calendar set in File › Info)"
+msgstr "Munka ebben a naptárban (az új elemek a Fájl › Információ alatt beállított alapértelmezett naptárba kerülnek)"
 
 #. name
 #: crates/ui-egui/src/account_setup.rs
@@ -26203,13 +26201,13 @@ msgstr "a Zimbra-fiók kiszolgálója, címe és felhasználóneve nem módosít
 #: crates/model/src/mailbox.rs
 #, fuzzy
 msgid "a calendar and contacts account has no mail folders"
-msgstr "a calendar and contacts account has no mail folders"
+msgstr "a naptár- és névjegyfióknak nincsenek levelezési mappái"
 
 #. what a command says
 #: crates/model/src/mailbox.rs
 #, fuzzy
 msgid "a calendar and contacts account isn't in the folder pane"
-msgstr "a calendar and contacts account isn't in the folder pane"
+msgstr "a naptár- és névjegyfiók nem szerepel a mappapanelen"
 
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs
@@ -30702,7 +30700,7 @@ msgstr "az Ön szervere"
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "{account} and the calendars and contacts kept for it on this device will be removed. Nothing on the server changes. This cannot be undone."
-msgstr "{account} and the calendars and contacts kept for it on this device will be removed. Nothing on the server changes. This cannot be undone."
+msgstr "A(z) {account} és az ehhez az eszközön tárolt naptárak és névjegyek eltávolításra kerülnek. A kiszolgálón semmi nem változik. Ez nem vonható vissza."
 
 #. interface
 #: crates/ui-egui/src/graph_switch.rs

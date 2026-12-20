@@ -1168,7 +1168,7 @@ msgstr "添加账户"
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Add CalDAV / CardDAV Account"
-msgstr "Add CalDAV / CardDAV Account"
+msgstr "添加 CalDAV / CardDAV 账户"
 
 #. command label
 #: crates/engine/src/cmd/calendar.rs
@@ -1180,7 +1180,7 @@ msgstr "添加日历"
 #: crates/engine/src/cmd/dav_account.rs
 #, fuzzy
 msgid "Add Calendar and Contacts Account"
-msgstr "Add Calendar and Contacts Account"
+msgstr "添加日历和联系人账户"
 
 #. command label, interface
 #: crates/engine/src/cmd/followup.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/reminder_dialog.rs
@@ -2758,7 +2758,7 @@ msgstr "自动（按语言）"
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Automatic ({name})"
-msgstr "Automatic ({name})"
+msgstr "自动 ({name})"
 
 #. command label, interface
 #: crates/engine/src/cmd/auto_replies.rs crates/ui-egui/src/auto_replies.rs
@@ -3262,7 +3262,7 @@ msgstr "日历"
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Calendars & Contacts (CalDAV / CardDAV)"
-msgstr "Calendars & Contacts (CalDAV / CardDAV)"
+msgstr "日历和联系人 (CalDAV / CardDAV)"
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -3676,9 +3676,8 @@ msgstr "更改自动回复"
 
 #. ribbon location
 #: crates/engine/src/cmd/picture.rs
-#, fuzzy
 msgid "Change Picture"
-msgstr "Change Picture"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -4480,7 +4479,7 @@ msgstr "连接日历和联系人"
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "Connect Nextcloud, ownCloud or any CalDAV/CardDAV server without adding an e-mail account"
-msgstr "Connect Nextcloud, ownCloud or any CalDAV/CardDAV server without adding an e-mail account"
+msgstr "无需添加电子邮件账户即可连接 Nextcloud、ownCloud 或任何 CalDAV/CardDAV 服务器"
 
 #. interface
 #: crates/ui-egui/src/favorites_sync.rs
@@ -4492,7 +4491,7 @@ msgstr "连接 Outlook 的收藏夹"
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Connect a Nextcloud or CalDAV/CardDAV server"
-msgstr "Connect a Nextcloud or CalDAV/CardDAV server"
+msgstr "连接 Nextcloud 或 CalDAV/CardDAV 服务器"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -5338,13 +5337,13 @@ msgstr "默认"
 #: crates/engine/src/cmd/calendar.rs
 #, fuzzy
 msgid "Default Calendar"
-msgstr "Default Calendar"
+msgstr "默认日历"
 
 #. command label
 #: crates/engine/src/cmd/contacts_remote.rs
 #, fuzzy
 msgid "Default Contacts Folder"
-msgstr "Default Contacts Folder"
+msgstr "默认联系人文件夹"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -5356,13 +5355,13 @@ msgstr "默认帐户"
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Default calendar"
-msgstr "Default calendar"
+msgstr "默认日历"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Default contacts"
-msgstr "Default contacts"
+msgstr "默认联系人"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -6593,7 +6592,7 @@ msgstr "输入密码…"
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "Enter a calendar or contacts server address first."
-msgstr "Enter a calendar or contacts server address first."
+msgstr "请先输入日历或联系人服务器地址。"
 
 #. interface
 #: crates/ui-egui/src/send_later.rs
@@ -16116,13 +16115,13 @@ msgstr "请移除他们，或不加密发送邮件：途中任何人都可以读
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Remove this CalDAV / CardDAV account and what was read from it"
-msgstr "Remove this CalDAV / CardDAV account and what was read from it"
+msgstr "移除此 CalDAV / CardDAV 账户及其读取的内容"
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "Remove this CalDAV / CardDAV account and what was read from it. The calendars and contacts on the servers stay as they are."
-msgstr "Remove this CalDAV / CardDAV account and what was read from it. The calendars and contacts on the servers stay as they are."
+msgstr "移除此 CalDAV / CardDAV 账户及其读取的内容。服务器上的日历和联系人保持不变。"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -16286,9 +16285,8 @@ msgstr "替换"
 
 #. command label
 #: crates/engine/src/cmd/picture.rs
-#, fuzzy
 msgid "Replace Picture"
-msgstr "Replace Picture"
+msgstr ""
 
 #. command label
 #: crates/engine/src/cmd/compose.rs
@@ -19467,7 +19465,7 @@ msgstr "停止使用日历和联系人服务器"
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Stop Using Calendar and Contacts Servers"
-msgstr "Stop Using Calendar and Contacts Servers"
+msgstr "停止使用日历和联系人服务器"
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -19503,7 +19501,7 @@ msgstr "不再信任此账户的这张证书。如果服务器再次出示该证
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Stop using"
-msgstr "Stop using"
+msgstr "停止使用"
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -20271,7 +20269,7 @@ msgstr ".pst 文件包含 {what} 可供导入；没有导入任何内容"
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "The CalDAV and CardDAV servers for {account} and the calendars and contacts kept from them on this device will be removed. The mail account and the servers stay as they are. This cannot be undone."
-msgstr "The CalDAV and CardDAV servers for {account} and the calendars and contacts kept from them on this device will be removed. The mail account and the servers stay as they are. This cannot be undone."
+msgstr "将移除 {account} 的 CalDAV 和 CardDAV 服务器以及从此设备上保留的日历和联系人。邮件账户和服务器保持不变。此操作无法撤销。"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -20493,7 +20491,7 @@ msgstr "浏览器无法打开系统文件"
 #: crates/engine/src/cmd/calendar.rs
 #, fuzzy
 msgid "The calendar \"{name}\" can only be read."
-msgstr "The calendar \"{name}\" can only be read."
+msgstr "日历“{name}”为只读。"
 
 #. what a command says
 #: crates/engine/src/cmd/remote.rs
@@ -20861,7 +20859,7 @@ msgstr "无法接收联系人：{error}"
 #: crates/engine/src/cmd/contacts_remote.rs
 #, fuzzy
 msgid "The contacts folder \"{name}\" can only be read."
-msgstr "The contacts folder \"{name}\" can only be read."
+msgstr "联系人文件夹“{name}”为只读。"
 
 #. what a command says
 #: crates/engine/src/cmd/contacts_remote.rs
@@ -22826,7 +22824,7 @@ msgstr "此账户没有可用于发送回复的邮件服务器。"
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "This account has no mail sign-in: these servers need a password of their own."
-msgstr "This account has no mail sign-in: these servers need a password of their own."
+msgstr "此账户没有邮件登录信息：这些服务器需要各自独立的密码。"
 
 #. interface
 #: crates/ui-egui/src/lib.rs crates/ui-egui/src/server_sync.rs crates/ui-egui/src/shared_mailboxes.rs
@@ -25425,7 +25423,7 @@ msgstr "在日历中工作"
 #: crates/ui-egui/src/calendar_view.rs
 #, fuzzy
 msgid "Work in this calendar (new items go to the default calendar set in File › Info)"
-msgstr "Work in this calendar (new items go to the default calendar set in File › Info)"
+msgstr "在此日历中工作（新项目将保存到“文件 › 信息”中设置的默认日历）"
 
 #. name
 #: crates/ui-egui/src/account_setup.rs
@@ -26175,13 +26173,13 @@ msgstr "Zimbra 账户的服务器、地址和用户名在邮件存储后无法�
 #: crates/model/src/mailbox.rs
 #, fuzzy
 msgid "a calendar and contacts account has no mail folders"
-msgstr "a calendar and contacts account has no mail folders"
+msgstr "日历和联系人账户没有邮件文件夹"
 
 #. what a command says
 #: crates/model/src/mailbox.rs
 #, fuzzy
 msgid "a calendar and contacts account isn't in the folder pane"
-msgstr "a calendar and contacts account isn't in the folder pane"
+msgstr "日历和联系人账户不在文件夹窗格中"
 
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs
@@ -30668,7 +30666,7 @@ msgstr "您的服务器"
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "{account} and the calendars and contacts kept for it on this device will be removed. Nothing on the server changes. This cannot be undone."
-msgstr "{account} and the calendars and contacts kept for it on this device will be removed. Nothing on the server changes. This cannot be undone."
+msgstr "将移除 {account} 及其在此设备上保留的日历和联系人。服务器上的内容不会更改。此操作无法撤销。"
 
 #. interface
 #: crates/ui-egui/src/graph_switch.rs

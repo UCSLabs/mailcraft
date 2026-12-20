@@ -1676,4 +1676,8 @@ fn wave3_existing_dav_empty_urls_find_disabled_and_ribbon_excludes_dav() {
     mail_only_a.execute("account.davAdd", json!({"name": "DAV", "calendarHomes": [format!("{CAL}/cal/")], "username": "ada"})).unwrap();
     let (_rows, many) = crate::ribbon::folder_rows_for(&mail_only_a, crate::ribbon::FolderScope::EveryAccount, None);
     assert!(!many);
+
+    // W4: account.remove confirmation uses DAV account name instead of "Local mailbox".
+    let q_rem = crate::dialogs::confirmation(&a, "account.remove", &json!({"id": dav_id})).unwrap();
+    assert!(q_rem.text.contains("DAV") && !q_rem.text.contains("Local mailbox"), "{}", q_rem.text);
 }

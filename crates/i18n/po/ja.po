@@ -1170,7 +1170,7 @@ msgstr "アカウントの追加"
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Add CalDAV / CardDAV Account"
-msgstr "Add CalDAV / CardDAV Account"
+msgstr "CalDAV / CardDAV アカウントを追加"
 
 #. command label
 #: crates/engine/src/cmd/calendar.rs
@@ -1182,7 +1182,7 @@ msgstr "予定表の追加"
 #: crates/engine/src/cmd/dav_account.rs
 #, fuzzy
 msgid "Add Calendar and Contacts Account"
-msgstr "Add Calendar and Contacts Account"
+msgstr "カレンダーと連絡先アカウントを追加"
 
 #. command label, interface
 #: crates/engine/src/cmd/followup.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/reminder_dialog.rs
@@ -2760,7 +2760,7 @@ msgstr "自動 (表示言語に従う)"
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Automatic ({name})"
-msgstr "Automatic ({name})"
+msgstr "自動 ({name})"
 
 #. command label, interface
 #: crates/engine/src/cmd/auto_replies.rs crates/ui-egui/src/auto_replies.rs
@@ -3264,7 +3264,7 @@ msgstr "予定表"
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Calendars & Contacts (CalDAV / CardDAV)"
-msgstr "Calendars & Contacts (CalDAV / CardDAV)"
+msgstr "カレンダーと連絡先 (CalDAV / CardDAV)"
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -4482,7 +4482,7 @@ msgstr "予定表と連絡先を接続"
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "Connect Nextcloud, ownCloud or any CalDAV/CardDAV server without adding an e-mail account"
-msgstr "Connect Nextcloud, ownCloud or any CalDAV/CardDAV server without adding an e-mail account"
+msgstr "メールアカウントを追加せずに Nextcloud、ownCloud、または任意の CalDAV/CardDAV サーバーに接続"
 
 #. interface
 #: crates/ui-egui/src/favorites_sync.rs
@@ -4494,7 +4494,7 @@ msgstr "Outlook のお気に入りを接続"
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Connect a Nextcloud or CalDAV/CardDAV server"
-msgstr "Connect a Nextcloud or CalDAV/CardDAV server"
+msgstr "Nextcloud または CalDAV/CardDAV サーバーに接続"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -5340,13 +5340,13 @@ msgstr "既定"
 #: crates/engine/src/cmd/calendar.rs
 #, fuzzy
 msgid "Default Calendar"
-msgstr "Default Calendar"
+msgstr "既定のカレンダー"
 
 #. command label
 #: crates/engine/src/cmd/contacts_remote.rs
 #, fuzzy
 msgid "Default Contacts Folder"
-msgstr "Default Contacts Folder"
+msgstr "既定の連絡先フォルダー"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -5358,13 +5358,13 @@ msgstr "既定のアカウント"
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Default calendar"
-msgstr "Default calendar"
+msgstr "既定のカレンダー"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Default contacts"
-msgstr "Default contacts"
+msgstr "既定の連絡先"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -6594,7 +6594,7 @@ msgstr "パスワードの入力…"
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "Enter a calendar or contacts server address first."
-msgstr "Enter a calendar or contacts server address first."
+msgstr "先にカレンダーまたは連絡先サーバーのアドレスを入力してください。"
 
 #. interface
 #: crates/ui-egui/src/send_later.rs
@@ -16123,13 +16123,13 @@ msgstr "削除するか、暗号化せずに送信してください。途中で
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Remove this CalDAV / CardDAV account and what was read from it"
-msgstr "Remove this CalDAV / CardDAV account and what was read from it"
+msgstr "この CalDAV / CardDAV アカウントと読み込んだデータを削除"
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "Remove this CalDAV / CardDAV account and what was read from it. The calendars and contacts on the servers stay as they are."
-msgstr "Remove this CalDAV / CardDAV account and what was read from it. The calendars and contacts on the servers stay as they are."
+msgstr "この CalDAV / CardDAV アカウントと読み込んだデータを削除します。サーバー上のカレンダーと連絡先はそのまま残ります。"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -19478,7 +19478,7 @@ msgstr "予定表と連絡先のサーバーの使用を停止"
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Stop Using Calendar and Contacts Servers"
-msgstr "Stop Using Calendar and Contacts Servers"
+msgstr "カレンダーと連絡先サーバーの使用を停止"
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -19514,7 +19514,7 @@ msgstr "このアカウントでこの証明書を信頼しなくなります。
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Stop using"
-msgstr "Stop using"
+msgstr "使用を停止"
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -20282,7 +20282,7 @@ msgstr ".pst ファイルに{what}があるため、何もインポートしま�
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "The CalDAV and CardDAV servers for {account} and the calendars and contacts kept from them on this device will be removed. The mail account and the servers stay as they are. This cannot be undone."
-msgstr "The CalDAV and CardDAV servers for {account} and the calendars and contacts kept from them on this device will be removed. The mail account and the servers stay as they are. This cannot be undone."
+msgstr "{account} の CalDAV および CardDAV サーバーと、このデバイスに保存されたカレンダーと連絡先が削除されます。メールアカウントとサーバーはそのまま残ります。この操作は元に戻せません。"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -20504,7 +20504,7 @@ msgstr "ブラウザーはシステムからファイルを開きません"
 #: crates/engine/src/cmd/calendar.rs
 #, fuzzy
 msgid "The calendar \"{name}\" can only be read."
-msgstr "The calendar \"{name}\" can only be read."
+msgstr "カレンダー「{name}」は読み取り専用です。"
 
 #. what a command says
 #: crates/engine/src/cmd/remote.rs
@@ -20872,7 +20872,7 @@ msgstr "連絡先を取り込めませんでした: {error}"
 #: crates/engine/src/cmd/contacts_remote.rs
 #, fuzzy
 msgid "The contacts folder \"{name}\" can only be read."
-msgstr "The contacts folder \"{name}\" can only be read."
+msgstr "連絡先フォルダー「{name}」は読み取り専用です。"
 
 #. what a command says
 #: crates/engine/src/cmd/contacts_remote.rs
@@ -22837,7 +22837,7 @@ msgstr "このアカウントには、返答を送信するメール サーバ�
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "This account has no mail sign-in: these servers need a password of their own."
-msgstr "This account has no mail sign-in: these servers need a password of their own."
+msgstr "このアカウントにはメールのサインインがありません。これらのサーバーには独自のパスワードが必要です。"
 
 #. interface
 #: crates/ui-egui/src/lib.rs crates/ui-egui/src/server_sync.rs crates/ui-egui/src/shared_mailboxes.rs
@@ -25429,7 +25429,7 @@ msgstr "作業対象の予定表にする"
 #: crates/ui-egui/src/calendar_view.rs
 #, fuzzy
 msgid "Work in this calendar (new items go to the default calendar set in File › Info)"
-msgstr "Work in this calendar (new items go to the default calendar set in File › Info)"
+msgstr "このカレンダーで作業する（新しい項目は「ファイル › 情報」で設定した既定のカレンダーに追加されます）"
 
 #. name
 #: crates/ui-egui/src/account_setup.rs
@@ -26179,13 +26179,13 @@ msgstr "Zimbra アカウントのサーバー、アドレス、ユーザー名�
 #: crates/model/src/mailbox.rs
 #, fuzzy
 msgid "a calendar and contacts account has no mail folders"
-msgstr "a calendar and contacts account has no mail folders"
+msgstr "カレンダーと連絡先アカウントにはメールフォルダーがありません"
 
 #. what a command says
 #: crates/model/src/mailbox.rs
 #, fuzzy
 msgid "a calendar and contacts account isn't in the folder pane"
-msgstr "a calendar and contacts account isn't in the folder pane"
+msgstr "カレンダーと連絡先アカウントはフォルダーウィンドウに表示されません"
 
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs
@@ -30671,7 +30671,7 @@ msgstr "お使いのサーバー"
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "{account} and the calendars and contacts kept for it on this device will be removed. Nothing on the server changes. This cannot be undone."
-msgstr "{account} and the calendars and contacts kept for it on this device will be removed. Nothing on the server changes. This cannot be undone."
+msgstr "{account} とこのデバイスに保存されたカレンダーと連絡先が削除されます。サーバー上のデータは変更されません。この操作は元に戻せません。"
 
 #. interface
 #: crates/ui-egui/src/graph_switch.rs

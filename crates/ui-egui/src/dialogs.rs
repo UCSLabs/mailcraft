@@ -784,7 +784,13 @@ pub fn confirmation(app: &MailApp, id: &str, params: &Value) -> Option<Question>
         "account.remove" => {
             let a = mb.account(params.get("id").and_then(Value::as_u64)?).filter(|a| mb.placeholder() != Some(a.id))?;
             // A local mailbox has no address: it is called as File › Info calls it.
-            let who = if a.email.is_empty() { tl!("Local mailbox").to_string() } else { a.email.clone() };
+            let who = if a.kind == mailcraft_model::AccountKind::Dav {
+                if a.name.trim().is_empty() { tl!("CalDAV / CardDAV").to_string() } else { a.name.trim().to_string() }
+            } else if a.email.trim().is_empty() {
+                tl!("Local mailbox").to_string()
+            } else {
+                a.email.clone()
+            };
             let text = crate::i18n::fmt(
                 tl!("{address} and the mail kept for it on this device will be removed. Mail on the server is not touched."),
                 &[("address", &who)],

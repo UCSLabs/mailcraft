@@ -1169,7 +1169,7 @@ msgstr "הוספת חשבון"
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Add CalDAV / CardDAV Account"
-msgstr "Add CalDAV / CardDAV Account"
+msgstr "הוסף חשבון CalDAV / CardDAV"
 
 #. command label
 #: crates/engine/src/cmd/calendar.rs
@@ -1181,7 +1181,7 @@ msgstr "הוספת לוח שנה"
 #: crates/engine/src/cmd/dav_account.rs
 #, fuzzy
 msgid "Add Calendar and Contacts Account"
-msgstr "Add Calendar and Contacts Account"
+msgstr "הוסף חשבון לוח שנה ואנשי קשר"
 
 #. command label, interface
 #: crates/engine/src/cmd/followup.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/reminder_dialog.rs
@@ -2765,7 +2765,7 @@ msgstr "אוטומטי (לפי השפה)"
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Automatic ({name})"
-msgstr "Automatic ({name})"
+msgstr "אוטומטי ({name})"
 
 #. command label, interface
 #: crates/engine/src/cmd/auto_replies.rs crates/ui-egui/src/auto_replies.rs
@@ -3269,7 +3269,7 @@ msgstr "לוחות שנה"
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Calendars & Contacts (CalDAV / CardDAV)"
-msgstr "Calendars & Contacts (CalDAV / CardDAV)"
+msgstr "לוחות שנה ואנשי קשר (CalDAV / CardDAV)"
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -4487,7 +4487,7 @@ msgstr "חיבור לוח שנה ואנשי קשר"
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "Connect Nextcloud, ownCloud or any CalDAV/CardDAV server without adding an e-mail account"
-msgstr "Connect Nextcloud, ownCloud or any CalDAV/CardDAV server without adding an e-mail account"
+msgstr "חבר את Nextcloud, ownCloud או כל שרת CalDAV/CardDAV מבלי להוסיף חשבון דוא\"ל"
 
 #. interface
 #: crates/ui-egui/src/favorites_sync.rs
@@ -4499,7 +4499,7 @@ msgstr "חיבור המועדפים של Outlook"
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Connect a Nextcloud or CalDAV/CardDAV server"
-msgstr "Connect a Nextcloud or CalDAV/CardDAV server"
+msgstr "חבר שרת Nextcloud או CalDAV/CardDAV"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -5345,13 +5345,13 @@ msgstr "ברירת מחדל"
 #: crates/engine/src/cmd/calendar.rs
 #, fuzzy
 msgid "Default Calendar"
-msgstr "Default Calendar"
+msgstr "לוח שנה ברירת מחדל"
 
 #. command label
 #: crates/engine/src/cmd/contacts_remote.rs
 #, fuzzy
 msgid "Default Contacts Folder"
-msgstr "Default Contacts Folder"
+msgstr "תיקיית אנשי קשר ברירת מחדל"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -5363,13 +5363,13 @@ msgstr "חשבון ברירת מחדל"
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Default calendar"
-msgstr "Default calendar"
+msgstr "לוח שנה ברירת מחדל"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Default contacts"
-msgstr "Default contacts"
+msgstr "אנשי קשר ברירת מחדל"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -6603,7 +6603,7 @@ msgstr "הזנת סיסמה…"
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "Enter a calendar or contacts server address first."
-msgstr "Enter a calendar or contacts server address first."
+msgstr "הזן תחילה כתובת של שרת לוח שנה או אנשי קשר."
 
 #. interface
 #: crates/ui-egui/src/send_later.rs
@@ -16149,13 +16149,13 @@ msgstr "הסירו אותם, או שלחו את ההודעה ללא הצפנה: 
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Remove this CalDAV / CardDAV account and what was read from it"
-msgstr "Remove this CalDAV / CardDAV account and what was read from it"
+msgstr "הסר חשבון CalDAV / CardDAV זה ואת הנתונים שנקראו ממנו"
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "Remove this CalDAV / CardDAV account and what was read from it. The calendars and contacts on the servers stay as they are."
-msgstr "Remove this CalDAV / CardDAV account and what was read from it. The calendars and contacts on the servers stay as they are."
+msgstr "הסר חשבון CalDAV / CardDAV זה ואת הנתונים שנקראו ממנו. לוחות השנה ואנשי הקשר בשרתים נשארים כפי שהם."
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -19509,7 +19509,7 @@ msgstr "הפסקת השימוש בשרת לוחות השנה ואנשי הקשר
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Stop Using Calendar and Contacts Servers"
-msgstr "Stop Using Calendar and Contacts Servers"
+msgstr "הפסק להשתמש בשרתי לוח השנה ואנשי הקשר"
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -19545,7 +19545,7 @@ msgstr "הפסקת האמון בתעודה זו עבור חשבון זה. אם �
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Stop using"
-msgstr "Stop using"
+msgstr "הפסק שימוש"
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -20313,7 +20313,7 @@ msgstr "קובץ ה־.pst מכיל {what} לייבוא; לא יובא דבר"
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "The CalDAV and CardDAV servers for {account} and the calendars and contacts kept from them on this device will be removed. The mail account and the servers stay as they are. This cannot be undone."
-msgstr "The CalDAV and CardDAV servers for {account} and the calendars and contacts kept from them on this device will be removed. The mail account and the servers stay as they are. This cannot be undone."
+msgstr "שרתי ה-CalDAV וה-CardDAV עבור {account} ולוחות השנה ואנשי הקשר שנשמרו מהם במכשיר זה יוסרו. חשבון הדואר והשרתים נשארים כפי שהם. לא ניתן לבטל פעולה זו."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -20535,7 +20535,7 @@ msgstr "הדפדפן אינו פותח קבצים מהמערכת"
 #: crates/engine/src/cmd/calendar.rs
 #, fuzzy
 msgid "The calendar \"{name}\" can only be read."
-msgstr "The calendar \"{name}\" can only be read."
+msgstr "לוח השנה \"{name}\" הוא לקריאה בלבד."
 
 #. what a command says
 #: crates/engine/src/cmd/remote.rs
@@ -20905,7 +20905,7 @@ msgstr "לא ניתן היה לקלוט את אנשי הקשר: {error}"
 #: crates/engine/src/cmd/contacts_remote.rs
 #, fuzzy
 msgid "The contacts folder \"{name}\" can only be read."
-msgstr "The contacts folder \"{name}\" can only be read."
+msgstr "תיקיית אנשי הקשר \"{name}\" היא לקריאה בלבד."
 
 #. what a command says
 #: crates/engine/src/cmd/contacts_remote.rs
@@ -22879,7 +22879,7 @@ msgstr "לחשבון זה אין שרת דואר שדרכו ניתן לשלוח 
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "This account has no mail sign-in: these servers need a password of their own."
-msgstr "This account has no mail sign-in: these servers need a password of their own."
+msgstr "לחשבון זה אין כניסת דואר: שרתים אלה זקוקים לסיסמה משלהם."
 
 #. interface
 #: crates/ui-egui/src/lib.rs crates/ui-egui/src/server_sync.rs crates/ui-egui/src/shared_mailboxes.rs
@@ -25492,7 +25492,7 @@ msgstr "עבודה בלוח השנה"
 #: crates/ui-egui/src/calendar_view.rs
 #, fuzzy
 msgid "Work in this calendar (new items go to the default calendar set in File › Info)"
-msgstr "Work in this calendar (new items go to the default calendar set in File › Info)"
+msgstr "עבוד בלוח שנה זה (פריטים חדשים עוברים ללוח השנה ברירת המחדל שהוגדר בקובץ › מידע)"
 
 #. name
 #: crates/ui-egui/src/account_setup.rs
@@ -26242,13 +26242,13 @@ msgstr "לא ניתן לשנות את השרת, הכתובת ושם המשתמש
 #: crates/model/src/mailbox.rs
 #, fuzzy
 msgid "a calendar and contacts account has no mail folders"
-msgstr "a calendar and contacts account has no mail folders"
+msgstr "לחשבון לוח שנה ואנשי קשר אין תיקיות דואר"
 
 #. what a command says
 #: crates/model/src/mailbox.rs
 #, fuzzy
 msgid "a calendar and contacts account isn't in the folder pane"
-msgstr "a calendar and contacts account isn't in the folder pane"
+msgstr "חשבון לוח שנה ואנשי קשר אינו בחלונית התיקיות"
 
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs
@@ -30740,7 +30740,7 @@ msgstr "השרת שלכם"
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "{account} and the calendars and contacts kept for it on this device will be removed. Nothing on the server changes. This cannot be undone."
-msgstr "{account} and the calendars and contacts kept for it on this device will be removed. Nothing on the server changes. This cannot be undone."
+msgstr "{account} ולוחות השנה ואנשי הקשר שנשמרו עבורו במכשיר זה יוסרו. דבר אינו משתנה בשרת. לא ניתן לבטל פעולה זו."
 
 #. interface
 #: crates/ui-egui/src/graph_switch.rs

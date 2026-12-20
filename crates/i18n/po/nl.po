@@ -1150,7 +1150,7 @@ msgstr "Account toevoegen"
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Add CalDAV / CardDAV Account"
-msgstr "Add CalDAV / CardDAV Account"
+msgstr "CalDAV- / CardDAV-account toevoegen"
 
 #. command label
 #: crates/engine/src/cmd/calendar.rs
@@ -1161,7 +1161,7 @@ msgstr "Agenda toevoegen"
 #: crates/engine/src/cmd/dav_account.rs
 #, fuzzy
 msgid "Add Calendar and Contacts Account"
-msgstr "Add Calendar and Contacts Account"
+msgstr "Agenda- en contactenaccount toevoegen"
 
 #. command label, interface
 #: crates/engine/src/cmd/followup.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/reminder_dialog.rs
@@ -2687,7 +2687,7 @@ msgstr "Automatisch (van de taal)"
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Automatic ({name})"
-msgstr "Automatic ({name})"
+msgstr "Automatisch ({name})"
 
 #. command label, interface
 #: crates/engine/src/cmd/auto_replies.rs crates/ui-egui/src/auto_replies.rs
@@ -3178,7 +3178,7 @@ msgstr "Agenda's"
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Calendars & Contacts (CalDAV / CardDAV)"
-msgstr "Calendars & Contacts (CalDAV / CardDAV)"
+msgstr "Agenda's & contacten (CalDAV / CardDAV)"
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -3584,9 +3584,8 @@ msgstr "Automatische antwoorden wijzigen"
 
 #. ribbon location
 #: crates/engine/src/cmd/picture.rs
-#, fuzzy
 msgid "Change Picture"
-msgstr "Change Picture"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -4358,7 +4357,7 @@ msgstr "Agenda en contactpersonen verbinden"
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "Connect Nextcloud, ownCloud or any CalDAV/CardDAV server without adding an e-mail account"
-msgstr "Connect Nextcloud, ownCloud or any CalDAV/CardDAV server without adding an e-mail account"
+msgstr "Verbind Nextcloud, ownCloud of een andere CalDAV/CardDAV-server zonder een e-mailaccount toe te voegen"
 
 #. interface
 #: crates/ui-egui/src/favorites_sync.rs
@@ -4370,7 +4369,7 @@ msgstr "Favorieten van Outlook verbinden"
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Connect a Nextcloud or CalDAV/CardDAV server"
-msgstr "Connect a Nextcloud or CalDAV/CardDAV server"
+msgstr "Een Nextcloud- of CalDAV/CardDAV-server verbinden"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -5189,13 +5188,13 @@ msgstr "Standaard"
 #: crates/engine/src/cmd/calendar.rs
 #, fuzzy
 msgid "Default Calendar"
-msgstr "Default Calendar"
+msgstr "Standaardagenda"
 
 #. command label
 #: crates/engine/src/cmd/contacts_remote.rs
 #, fuzzy
 msgid "Default Contacts Folder"
-msgstr "Default Contacts Folder"
+msgstr "Standaardmap voor contacten"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -5207,13 +5206,13 @@ msgstr "Standaardaccount"
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Default calendar"
-msgstr "Default calendar"
+msgstr "Standaardagenda"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Default contacts"
-msgstr "Default contacts"
+msgstr "Standaardcontacten"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -6398,7 +6397,7 @@ msgstr "Wachtwoord invoeren…"
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "Enter a calendar or contacts server address first."
-msgstr "Enter a calendar or contacts server address first."
+msgstr "Voer eerst het adres van een agenda- of contactenserver in."
 
 #. interface
 #: crates/ui-egui/src/send_later.rs
@@ -15678,13 +15677,13 @@ msgstr "Verwijder ze, of verzend het bericht zonder versleuteling: iedereen onde
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Remove this CalDAV / CardDAV account and what was read from it"
-msgstr "Remove this CalDAV / CardDAV account and what was read from it"
+msgstr "Dit CalDAV- / CardDAV-account en de gegevens ervan verwijderen"
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "Remove this CalDAV / CardDAV account and what was read from it. The calendars and contacts on the servers stay as they are."
-msgstr "Remove this CalDAV / CardDAV account and what was read from it. The calendars and contacts on the servers stay as they are."
+msgstr "Dit CalDAV- / CardDAV-account en de gegevens ervan verwijderen. De agenda's en contacten op de servers blijven ongewijzigd."
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -15843,9 +15842,8 @@ msgstr "Vervangen"
 
 #. command label
 #: crates/engine/src/cmd/picture.rs
-#, fuzzy
 msgid "Replace Picture"
-msgstr "Replace Picture"
+msgstr ""
 
 #. command label
 #: crates/engine/src/cmd/compose.rs
@@ -18932,7 +18930,7 @@ msgstr "Agenda- en contactenserver niet meer gebruiken"
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Stop Using Calendar and Contacts Servers"
-msgstr "Stop Using Calendar and Contacts Servers"
+msgstr "Stoppen met het gebruiken van agenda- en contactenservers"
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -18968,7 +18966,7 @@ msgstr "U vertrouwt dit certificaat niet meer voor dit account. Als de server he
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Stop using"
-msgstr "Stop using"
+msgstr "Stoppen met gebruiken"
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -19718,7 +19716,7 @@ msgstr "Het .pst-bestand heeft {what} om te importeren; er werd niets geïmporte
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "The CalDAV and CardDAV servers for {account} and the calendars and contacts kept from them on this device will be removed. The mail account and the servers stay as they are. This cannot be undone."
-msgstr "The CalDAV and CardDAV servers for {account} and the calendars and contacts kept from them on this device will be removed. The mail account and the servers stay as they are. This cannot be undone."
+msgstr "De CalDAV- en CardDAV-servers voor {account} en de bijbehorende agenda's en contacten op dit apparaat worden verwijderd. Het e-mailaccount en de servers blijven ongewijzigd. Dit kan niet ongedaan worden gemaakt."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -19940,7 +19938,7 @@ msgstr "De browser opent geen bestanden van het systeem"
 #: crates/engine/src/cmd/calendar.rs
 #, fuzzy
 msgid "The calendar \"{name}\" can only be read."
-msgstr "The calendar \"{name}\" can only be read."
+msgstr "De agenda \"{name}\" is alleen-lezen."
 
 #. what a command says
 #: crates/engine/src/cmd/remote.rs
@@ -20310,7 +20308,7 @@ msgstr "De contactpersonen konden niet worden opgehaald: {error}"
 #: crates/engine/src/cmd/contacts_remote.rs
 #, fuzzy
 msgid "The contacts folder \"{name}\" can only be read."
-msgstr "The contacts folder \"{name}\" can only be read."
+msgstr "De contactenmap \"{name}\" is alleen-lezen."
 
 #. what a command says
 #: crates/engine/src/cmd/contacts_remote.rs
@@ -22276,7 +22274,7 @@ msgstr "Dit account heeft geen e-mailserver om het antwoord door te verzenden."
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "This account has no mail sign-in: these servers need a password of their own."
-msgstr "This account has no mail sign-in: these servers need a password of their own."
+msgstr "Dit account heeft geen e-mailaanmelding: deze servers hebben een eigen wachtwoord nodig."
 
 #. interface
 #: crates/ui-egui/src/lib.rs crates/ui-egui/src/server_sync.rs crates/ui-egui/src/shared_mailboxes.rs
@@ -24846,7 +24844,7 @@ msgstr "In de agenda werken"
 #: crates/ui-egui/src/calendar_view.rs
 #, fuzzy
 msgid "Work in this calendar (new items go to the default calendar set in File › Info)"
-msgstr "Work in this calendar (new items go to the default calendar set in File › Info)"
+msgstr "In deze agenda werken (nieuwe items gaan naar de standaardagenda uit Bestand › Info)"
 
 #. name
 #: crates/ui-egui/src/account_setup.rs
@@ -25587,13 +25585,13 @@ msgstr "de server, het adres en de gebruikersnaam van een Zimbra-account kunnen 
 #: crates/model/src/mailbox.rs
 #, fuzzy
 msgid "a calendar and contacts account has no mail folders"
-msgstr "a calendar and contacts account has no mail folders"
+msgstr "een agenda- en contactenaccount heeft geen e-mailmappen"
 
 #. what a command says
 #: crates/model/src/mailbox.rs
 #, fuzzy
 msgid "a calendar and contacts account isn't in the folder pane"
-msgstr "a calendar and contacts account isn't in the folder pane"
+msgstr "een agenda- en contactenaccount staat niet in het mappenvenster"
 
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs
@@ -30076,7 +30074,7 @@ msgstr "uw server"
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "{account} and the calendars and contacts kept for it on this device will be removed. Nothing on the server changes. This cannot be undone."
-msgstr "{account} and the calendars and contacts kept for it on this device will be removed. Nothing on the server changes. This cannot be undone."
+msgstr "{account} en de bijbehorende agenda's en contacten op dit apparaat worden verwijderd. Er verandert niets op de server. Dit kan niet ongedaan worden gemaakt."
 
 #. interface
 #: crates/ui-egui/src/graph_switch.rs

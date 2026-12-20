@@ -509,3 +509,35 @@ fn folder_new_refuses_dav_and_folder_list_favorites_account_move_exclude_dav() {
     let order = moved["order"].as_array().unwrap();
     assert!(!order.iter().any(|id| *id == dav_id));
 }
+
+#[test]
+fn dav_off_cleans_orphaned_calendars_and_books_even_when_dav_is_none() {
+    let mut s = Session::new(mailcraft_model::Mailbox::with_local_account("", ""));
+    s.dav_enabled = true;
+    let dav_id =
+        s.mailbox.add_account(mailcraft_model::Account { kind: AccountKind::Dav, name: "BrokenDAV".into(), dav: None, ..Default::default() });
+    let cal_id = s.mailbox.alloc_id();
+    s.mailbox.calendars.push(mailcraft_model::Calendar {
+        id: cal_id,
+        name: "OrphanCal".into(),
+        origin: mailcraft_model::Origin { account: dav_id, id: "https://dav.example.org/cal/orphan/".into(), ..Default::default() },
+        rights: mailcraft_model::Rights::Edit,
+        ..Default::default()
+    });
+    let cf_id = s
+        .mailbox
+        .add_contact_folder(mailcraft_model::contact_sync::ContactFolder {
+            id: 0,
+            account: dav_id,
+            remote: "https://dav.example.org/card/orphan/".into(),
+            name: "OrphanBook".into(),
+            writable: true,
+            ..Default::default()
+        })
+        .unwrap();
+
+    s.run("account.davOff", &json!({"id": dav_id})).unwrap();
+    assert!(s.mailbox.account(dav_id).is_none());
+    assert!(s.mailbox.contact_folder(cf_id).is_none());
+    assert!(!s.mailbox.calendars.iter().any(|c| c.origin.account == dav_id));
+}
