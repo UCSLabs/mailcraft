@@ -461,7 +461,7 @@ fn list(app: &mut MailApp, ui: &mut Ui, lists: &Lists) {
         Heading::NoCategory => tl!("No category").to_string(),
     };
     // A flagged message says its folder, and its account where there are several.
-    let accounts = app.session.mailbox.accounts.iter().filter(|a| !a.is_shared()).count();
+    let accounts = app.session.mailbox.accounts.iter().filter(|a| !a.is_shared() && a.kind != mailcraft_model::AccountKind::Dav).count();
     let mail = lists.mail.clone();
     show_rows(ui, &lists.layout, reveal, app.overlay_scroll_bars, label, |ui, id, copy, rect| match mail.get(&id) {
         Some(f) => message_row(app, ui, f, copy, rect, today, accounts > 1),

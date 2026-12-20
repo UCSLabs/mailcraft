@@ -1594,7 +1594,7 @@ pub(crate) fn folder_rows(app: &MailApp, scope: FolderScope) -> (Vec<FolderRow>,
 }
 
 /// As `folder_rows`, but for a message in its own window instead of the main selection.
-fn folder_rows_for(app: &MailApp, scope: FolderScope, message: Option<Id>) -> (Vec<FolderRow>, bool) {
+pub(crate) fn folder_rows_for(app: &MailApp, scope: FolderScope, message: Option<Id>) -> (Vec<FolderRow>, bool) {
     let mb = &app.session.mailbox;
     let in_view = message.and_then(|id| mb.message(id).map(|m| m.account)).or_else(|| account_in_view(app));
     let mut accounts: Vec<&Account> = match scope {
@@ -1604,7 +1604,7 @@ fn folder_rows_for(app: &MailApp, scope: FolderScope, message: Option<Id>) -> (V
             whose.and_then(|id| mb.account(mb.rules_owner(id))).into_iter().collect()
         }
         FolderScope::EveryAccount | FolderScope::CopyTargets => {
-            let mut all = mb.pane_order();
+            let mut all = mb.mail_pane_order();
             // (Only where the mail selected may go, by the rule a move or a copy is refused by,
             // so the menu offers nothing that is then refused, #1834 review.)
             let selected: Vec<&mailcraft_model::Message> = if let Some(id) = message {

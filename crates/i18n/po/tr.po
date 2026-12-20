@@ -159,8 +159,9 @@ msgstr "'{subject}' Şifrelenemediği için gönderilmedi: {why}. Giden Kutusu'n
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
+#, fuzzy
 msgid "'{subject}' isn't moved on its mail server, which has moved or removed it since: it's kept on this computer only."
-msgstr ""
+msgstr "'{subject}' isn't moved on its mail server, which has moved or removed it since: it's kept on this computer only."
 
 #. what a command says
 #: crates/engine/src/undo.rs
@@ -1170,8 +1171,9 @@ msgstr "Hesap Ekle"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Add CalDAV / CardDAV Account"
-msgstr ""
+msgstr "Add CalDAV / CardDAV Account"
 
 #. command label
 #: crates/engine/src/cmd/calendar.rs
@@ -1181,8 +1183,9 @@ msgstr "Takvim Ekle"
 
 #. command label
 #: crates/engine/src/cmd/dav_account.rs
+#, fuzzy
 msgid "Add Calendar and Contacts Account"
-msgstr ""
+msgstr "Add Calendar and Contacts Account"
 
 #. command label, interface
 #: crates/engine/src/cmd/followup.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/reminder_dialog.rs
@@ -2762,6 +2765,12 @@ msgstr "Otomatik (OAUTHBEARER, olmazsa XOAUTH2)"
 msgid "Automatic (the language's)"
 msgstr "Otomatik (dilin varsayılanı)"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Automatic ({name})"
+msgstr "Automatic ({name})"
+
 #. command label, interface
 #: crates/engine/src/cmd/auto_replies.rs crates/ui-egui/src/auto_replies.rs
 #, fuzzy
@@ -3189,9 +3198,10 @@ msgid "By mail"
 msgstr "E-postayla"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/dav_settings.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/dialogs.rs
+#, fuzzy
 msgid "CalDAV / CardDAV"
-msgstr ""
+msgstr "CalDAV / CardDAV"
 
 #. android, command label, interface, name, ribbon, ribbon location, what a command says
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/selection.rs crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/reading/invitation.rs crates/ui-egui/src/ribbon.rs
@@ -3261,8 +3271,9 @@ msgstr "Takvimler"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Calendars & Contacts (CalDAV / CardDAV)"
-msgstr ""
+msgstr "Calendars & Contacts (CalDAV / CardDAV)"
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -4478,8 +4489,9 @@ msgstr "Takvim ve Kişileri Bağla"
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
 msgid "Connect Nextcloud, ownCloud or any CalDAV/CardDAV server without adding an e-mail account"
-msgstr ""
+msgstr "Connect Nextcloud, ownCloud or any CalDAV/CardDAV server without adding an e-mail account"
 
 #. interface
 #: crates/ui-egui/src/favorites_sync.rs
@@ -4489,8 +4501,9 @@ msgstr "Outlook Sık Kullanılanlarını Bağla"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Connect a Nextcloud or CalDAV/CardDAV server"
-msgstr ""
+msgstr "Connect a Nextcloud or CalDAV/CardDAV server"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -4551,7 +4564,7 @@ msgid "Contact Changes to Send"
 msgstr "Gönderilecek Kişi Değişiklikleri"
 
 #. interface
-#: crates/ui-egui/src/address_book.rs crates/ui-egui/src/check_names.rs crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/printing.rs
+#: crates/ui-egui/src/address_book.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/check_names.rs crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/printing.rs
 #, fuzzy
 msgid "Contacts"
 msgstr "Kişiler"
@@ -5334,13 +5347,15 @@ msgstr "Varsayılan"
 
 #. command label
 #: crates/engine/src/cmd/calendar.rs
+#, fuzzy
 msgid "Default Calendar"
-msgstr ""
+msgstr "Default Calendar"
 
 #. command label
 #: crates/engine/src/cmd/contacts_remote.rs
+#, fuzzy
 msgid "Default Contacts Folder"
-msgstr ""
+msgstr "Default Contacts Folder"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -5350,13 +5365,15 @@ msgstr "Varsayılan hesap"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Default calendar"
-msgstr ""
+msgstr "Default calendar"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Default contacts"
-msgstr ""
+msgstr "Default contacts"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -6585,6 +6602,12 @@ msgstr "İngilizce (ABD, yerleşik)"
 #, fuzzy
 msgid "Enter Password…"
 msgstr "Parolayı Gir…"
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Enter a calendar or contacts server address first."
+msgstr "Enter a calendar or contacts server address first."
 
 #. interface
 #: crates/ui-egui/src/send_later.rs
@@ -13801,7 +13824,7 @@ msgid "On the server: here it can be switched on or off, moved or deleted"
 msgstr "Sunucuda: burada açılıp kapatılabilir, taşınabilir veya silinebilir"
 
 #. interface
-#: crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/move_contacts.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/widgets.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/move_contacts.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/widgets.rs
 #, fuzzy
 msgid "On this computer"
 msgstr "Bu bilgisayarda"
@@ -16128,13 +16151,15 @@ msgstr "Onları kaldırın ya da iletiyi şifrelemeden gönderin: yoldaki herkes
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Remove this CalDAV / CardDAV account and what was read from it"
-msgstr ""
+msgstr "Remove this CalDAV / CardDAV account and what was read from it"
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
 msgid "Remove this CalDAV / CardDAV account and what was read from it. The calendars and contacts on the servers stay as they are."
-msgstr ""
+msgstr "Remove this CalDAV / CardDAV account and what was read from it. The calendars and contacts on the servers stay as they are."
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -19485,6 +19510,12 @@ msgid "Stop Using Calendar and Contacts Server"
 msgstr "Takvim ve Kişiler Sunucusunu Kullanmayı Durdur"
 
 #. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "Stop Using Calendar and Contacts Servers"
+msgstr "Stop Using Calendar and Contacts Servers"
+
+#. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Stop keeping this Public key"
@@ -19513,6 +19544,12 @@ msgstr "Bu Gönder/Al işlemini durdur; gelenler kalır"
 #, fuzzy
 msgid "Stop trusting this certificate for this account. If the server shows it again and this computer doesn't trust it, you are asked."
 msgstr "Bu hesap için bu sertifikaya güvenmeyi durdur. Sunucu bu sertifikayı yeniden gösterirse ve bu bilgisayar ona güvenmiyorsa size sorulur."
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "Stop using"
+msgstr "Stop using"
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -20277,6 +20314,12 @@ msgid "The .pst file has {what} to import; nothing was imported"
 msgstr ".pst dosyasında içe aktarılacak {what} var; hiçbir şey içe aktarılmadı"
 
 #. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "The CalDAV and CardDAV servers for {account} and the calendars and contacts kept from them on this device will be removed. The mail account and the servers stay as they are. This cannot be undone."
+msgstr "The CalDAV and CardDAV servers for {account} and the calendars and contacts kept from them on this device will be removed. The mail account and the servers stay as they are. This cannot be undone."
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "The DNS records of {domain} name {hosts} as its mail server, which isn't in your address's own domain."
@@ -20494,8 +20537,9 @@ msgstr "Tarayıcı sistemden dosya açamıyor"
 
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs
+#, fuzzy
 msgid "The calendar \"{name}\" can only be read."
-msgstr ""
+msgstr "The calendar \"{name}\" can only be read."
 
 #. what a command says
 #: crates/engine/src/cmd/remote.rs
@@ -20863,8 +20907,9 @@ msgstr "Kişiler alınamadı: {error}"
 
 #. what a command says
 #: crates/engine/src/cmd/contacts_remote.rs
+#, fuzzy
 msgid "The contacts folder \"{name}\" can only be read."
-msgstr ""
+msgstr "The contacts folder \"{name}\" can only be read."
 
 #. what a command says
 #: crates/engine/src/cmd/contacts_remote.rs
@@ -22836,8 +22881,9 @@ msgstr "Bu hesabın yanıtı göndereceği bir posta sunucusu yok."
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
 msgid "This account has no mail sign-in: these servers need a password of their own."
-msgstr ""
+msgstr "This account has no mail sign-in: these servers need a password of their own."
 
 #. interface
 #: crates/ui-egui/src/lib.rs crates/ui-egui/src/server_sync.rs crates/ui-egui/src/shared_mailboxes.rs
@@ -25444,6 +25490,12 @@ msgstr "Çalışma Haftası"
 msgid "Work in Calendar"
 msgstr "Takvimde Çalış"
 
+#. interface
+#: crates/ui-egui/src/calendar_view.rs
+#, fuzzy
+msgid "Work in this calendar (new items go to the default calendar set in File › Info)"
+msgstr "Work in this calendar (new items go to the default calendar set in File › Info)"
+
 #. name
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
@@ -26187,6 +26239,18 @@ msgstr "Microsoft oturum açma yöntemi yalnızca Microsoft'un kendi posta sunuc
 #, fuzzy
 msgid "a Zimbra account's server, address and user name can't be changed once its mail is here: remove it and add the other one"
 msgstr "bir Zimbra hesabının postaları buraya geldikten sonra sunucusu, adresi ve kullanıcı adı değiştirilemez: hesabı kaldırıp diğerini ekleyin"
+
+#. what a command says
+#: crates/model/src/mailbox.rs
+#, fuzzy
+msgid "a calendar and contacts account has no mail folders"
+msgstr "a calendar and contacts account has no mail folders"
+
+#. what a command says
+#: crates/model/src/mailbox.rs
+#, fuzzy
+msgid "a calendar and contacts account isn't in the folder pane"
+msgstr "a calendar and contacts account isn't in the folder pane"
 
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs
@@ -29947,7 +30011,7 @@ msgid "there are no tasks to print"
 msgstr "yazdırılacak görev yok"
 
 #. what a command says
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/shared.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/shared.rs
 #, fuzzy
 msgid "there are too many accounts"
 msgstr "çok fazla hesap var"
@@ -30673,6 +30737,12 @@ msgstr "kimlik sağlayıcınızın adresleri https:// ile başlamalıdır"
 #, fuzzy
 msgid "your server"
 msgstr "sunucunuz"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "{account} and the calendars and contacts kept for it on this device will be removed. Nothing on the server changes. This cannot be undone."
+msgstr "{account} and the calendars and contacts kept for it on this device will be removed. Nothing on the server changes. This cannot be undone."
 
 #. interface
 #: crates/ui-egui/src/graph_switch.rs

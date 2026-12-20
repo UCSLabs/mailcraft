@@ -2294,6 +2294,11 @@ msgstr ""
 msgid "Automatic (the language's)"
 msgstr ""
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Automatic ({name})"
+msgstr ""
+
 #. command label, interface
 #: crates/engine/src/cmd/auto_replies.rs crates/ui-egui/src/auto_replies.rs
 msgid "Automatic Replies"
@@ -2650,7 +2655,7 @@ msgid "By mail"
 msgstr ""
 
 #. interface
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/dav_settings.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/dialogs.rs
 msgid "CalDAV / CardDAV"
 msgstr ""
 
@@ -3783,7 +3788,7 @@ msgid "Contact Changes to Send"
 msgstr ""
 
 #. interface
-#: crates/ui-egui/src/address_book.rs crates/ui-egui/src/check_names.rs crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/printing.rs
+#: crates/ui-egui/src/address_book.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/check_names.rs crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/printing.rs
 msgid "Contacts"
 msgstr ""
 
@@ -5472,6 +5477,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/dav_password_ask.rs
 msgid "Enter Password…"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+msgid "Enter a calendar or contacts server address first."
 msgstr ""
 
 #. interface
@@ -11449,7 +11459,7 @@ msgid "On the server: here it can be switched on or off, moved or deleted"
 msgstr ""
 
 #. interface
-#: crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/move_contacts.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/widgets.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/move_contacts.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/widgets.rs
 msgid "On this computer"
 msgstr ""
 
@@ -16151,6 +16161,11 @@ msgid "Stop Using Calendar and Contacts Server"
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/dialogs.rs
+msgid "Stop Using Calendar and Contacts Servers"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/security.rs
 msgid "Stop keeping this Public key"
 msgstr ""
@@ -16173,6 +16188,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/ews_setup.rs
 msgid "Stop trusting this certificate for this account. If the server shows it again and this computer doesn't trust it, you are asked."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+msgid "Stop using"
 msgstr ""
 
 #. interface
@@ -16808,6 +16828,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/lib.rs
 msgid "The .pst file has {what} to import; nothing was imported"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+msgid "The CalDAV and CardDAV servers for {account} and the calendars and contacts kept from them on this device will be removed. The mail account and the servers stay as they are. This cannot be undone."
 msgstr ""
 
 #. interface
@@ -21103,6 +21128,11 @@ msgstr ""
 msgid "Work in Calendar"
 msgstr ""
 
+#. interface
+#: crates/ui-egui/src/calendar_view.rs
+msgid "Work in this calendar (new items go to the default calendar set in File › Info)"
+msgstr ""
+
 #. name
 #: crates/ui-egui/src/account_setup.rs
 msgid "Work or school mail"
@@ -21721,6 +21751,16 @@ msgstr ""
 #. what a command says
 #: crates/engine/src/cmd/account.rs
 msgid "a Zimbra account's server, address and user name can't be changed once its mail is here: remove it and add the other one"
+msgstr ""
+
+#. what a command says
+#: crates/model/src/mailbox.rs
+msgid "a calendar and contacts account has no mail folders"
+msgstr ""
+
+#. what a command says
+#: crates/model/src/mailbox.rs
+msgid "a calendar and contacts account isn't in the folder pane"
 msgstr ""
 
 #. what a command says
@@ -24860,7 +24900,7 @@ msgid "there are no tasks to print"
 msgstr ""
 
 #. what a command says
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/shared.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/shared.rs
 msgid "there are too many accounts"
 msgstr ""
 
@@ -25466,6 +25506,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/view_source.rs
 msgid "your server"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+msgid "{account} and the calendars and contacts kept for it on this device will be removed. Nothing on the server changes. This cannot be undone."
 msgstr ""
 
 #. interface

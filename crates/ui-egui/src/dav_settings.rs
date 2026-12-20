@@ -324,9 +324,11 @@ impl DavSettings {
                         // (The hosts the owner saw: typed, or said yes to. A question names a host
                         // with its port when that isn't 443, and a plain one with its scheme,
                         // which then makes no https origin.)
-                        let named = agreed.iter().map(|host| format!("https://{host}/")).chain([calendars.clone(), contacts.clone()]);
-                        let seen: Vec<String> = named.filter_map(|address| origin_of(&address)).collect();
-                        self.seen.extend(seen);
+                        let named = agreed
+                            .iter()
+                            .filter_map(|host| agreed_origin(host))
+                            .chain([calendars.clone(), contacts.clone()].into_iter().filter_map(|address| origin_of(&address)));
+                        self.seen.extend(named);
                         self.follow_agreed(carried, &agreed);
                     }
                     // (What wasn't put in the fields isn't offered as found: Save wouldn't keep it.)
@@ -364,14 +366,14 @@ impl DavSettings {
     /// ticked for while it searched: the field is emptied for that host's own password (one typed
     /// for another host when the window next looks, `drop_password_of_another_origin`; one typed
     /// before any address now, as nothing else would keep it from the host Find filled in).
-    fn follow_agreed(&mut self, carried: bool, agreed: &[String]) {
+    pub(crate) fn follow_agreed(&mut self, carried: bool, agreed: &[String]) {
         let Some(now) = self.password_origin() else { return };
         if self.password.is_empty() || self.typed_for.as_deref() == Some(now.as_str()) {
             return;
         }
         // (A question names an https host with its port when that isn't 443, as an origin does,
-        // and a plain one with its scheme, which no yes here covers.)
-        let yes = carried && now.strip_prefix("https://").is_some_and(|host| agreed.iter().any(|yes| yes.eq_ignore_ascii_case(host)));
+        // and a plain one with its scheme.)
+        let yes = carried && agreed.iter().filter_map(|host| agreed_origin(host)).any(|origin| origin == now);
         if yes {
             self.typed_for = Some(now);
         } else if self.typed_for.is_none() {
@@ -498,26 +500,21 @@ impl DavSettings {
                 return false;
             }
         }
-        let params = json!({
+        let mut params = json!({
             "id": self.account,
             "calendarHomes": calendar_homes,
             "contactHomes": contact_homes,
             "username": self.username.trim(),
             "separatePassword": self.own_password(),
         });
+        if app.session.mailbox.account(self.account).is_some_and(|a| a.kind == AccountKind::Dav)
+            && let Some(obj) = params.as_object_mut()
+        {
+            obj.insert("name".into(), json!(self.account_name.trim()));
+        }
         if let Err(e) = app.execute("account.davSet", params) {
             self.error = e;
             return false;
-        }
-        let trimmed_name = self.account_name.trim().to_string();
-        if !trimmed_name.is_empty()
-            && let Ok(a) = app.session.mailbox.account_mut(self.account)
-            && a.kind == AccountKind::Dav
-            && a.name != trimmed_name
-        {
-            a.name = trimmed_name;
-            app.session.dirty = true;
-            app.session.mailbox_changed();
         }
         // (A change of the rule drops what was held under the old one now, not at the next tick,
         // which would take the password typed with it for an old one.)
@@ -743,6 +740,8 @@ pub fn show(ctx: &egui::Context, d: &mut DavSettings, app: &mut MailApp, t: &Tok
                     line
                 } else if d.own_password() && d.contacts_elsewhere() {
                     tl!("Find signs in to one server at a time: leave one of the two addresses empty, or save and give each server its password in File › Info.")
+                } else if is_dav && d.calendars.trim().is_empty() && d.contacts.trim().is_empty() {
+                    tl!("Enter a calendar or contacts server address first.")
                 } else if d.find_password(app).is_none() {
                     tl!("Give the password first.")
                 } else {
@@ -853,7 +852,7 @@ pub fn show(ctx: &egui::Context, d: &mut DavSettings, app: &mut MailApp, t: &Tok
         d.find(app);
     }
     if stop {
-        return match app.execute("account.davOff", json!({"id": d.account})) {
+        return match app.run("account.davOff", json!({"id": d.account})) {
             Ok(_) => Outcome::Close,
             Err(e) => {
                 d.error = e;
@@ -909,7 +908,7 @@ pub(crate) fn info_row(app: &mut MailApp, ui: &mut Ui, t: &Tokens, a: &Account) 
             ui.add_space(36.0);
             ui.label(egui::RichText::new(server_line(a)).font(regular(11.5)).color(t.text_dim));
             if ui.link(tl!("Stop using these servers")).on_hover_text(stop_tip()).clicked()
-                && let Err(e) = app.execute("account.davOff", json!({"id": a.id}))
+                && let Err(e) = app.run("account.davOff", json!({"id": a.id}))
             {
                 app.status(e);
             }
@@ -952,6 +951,23 @@ pub(crate) fn info_row(app: &mut MailApp, ui: &mut Ui, t: &Tokens, a: &Account) 
     ui.add_space(4.0);
 }
 
+fn agreed_origin(host: &str) -> Option<String> {
+    let url = if host.contains("://") { format!("{host}/") } else { format!("https://{host}/") };
+    origin_of(&url)
+}
+
+fn account_owner_label(app: &MailApp, account: Id) -> Option<String> {
+    let a = app.session.mailbox.account(account)?;
+    let label = if !a.name.trim().is_empty() {
+        a.name.trim()
+    } else if !a.email.trim().is_empty() {
+        a.email.trim()
+    } else {
+        return None;
+    };
+    Some(label.to_string())
+}
+
 /// Editable non-subscribed calendars offered as the default calendar.
 pub(crate) fn editable_calendars(app: &MailApp) -> Vec<(Id, String)> {
     app.session
@@ -960,7 +976,11 @@ pub(crate) fn editable_calendars(app: &MailApp) -> Vec<(Id, String)> {
         .iter()
         .filter(|c| !c.is_subscribed() && c.can_edit())
         .map(|c| {
-            let name = if c.name.trim().is_empty() { tl!("Calendar").to_string() } else { c.name.trim().to_string() };
+            let base = if c.name.trim().is_empty() { tl!("Calendar").to_string() } else { c.name.trim().to_string() };
+            let name = match (c.origin.account != 0).then(|| account_owner_label(app, c.origin.account)).flatten() {
+                Some(owner) => format!("{base} ({owner})"),
+                None => base,
+            };
             (c.id, name)
         })
         .collect()
@@ -972,7 +992,11 @@ pub(crate) fn editable_contact_folders(app: &MailApp) -> Vec<(Id, String)> {
     let mut items = vec![(0, tl!("On this computer").to_string())];
     for f in &app.session.mailbox.contact_folders {
         if f.writable {
-            let name = if f.name.trim().is_empty() { tl!("Contacts").to_string() } else { f.name.trim().to_string() };
+            let base = if f.name.trim().is_empty() { tl!("Contacts").to_string() } else { f.name.trim().to_string() };
+            let name = match (f.account != 0).then(|| account_owner_label(app, f.account)).flatten() {
+                Some(owner) => format!("{base} ({owner})"),
+                None => base,
+            };
             items.push((f.id, name));
         }
     }

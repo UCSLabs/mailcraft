@@ -600,7 +600,10 @@ fn dav_section(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
         let cap = r.width() * CARD_BUTTON_SHARE;
         let settings_w = card_button_w(ui, tl!("Settings"), cap);
         let remove_w = card_button_w(ui, tl!("Remove"), cap);
-        let button_room = settings_w + 8.0 + remove_w + 8.0;
+        let settings_cut = card_button_w(ui, tl!("Settings"), f32::INFINITY) > settings_w;
+        let remove_cut = card_button_w(ui, tl!("Remove"), f32::INFINITY) > remove_w;
+        let tip = |label: &str, cut: bool, tip: &str| if cut { format!("{label}: {tip}") } else { tip.to_owned() };
+        let button_room = if app.session.dav_enabled { settings_w + 8.0 } else { 0.0 } + remove_w + 8.0;
         let text_w = (r.width() - 70.0 - button_room).max(0.0);
         crate::theme::paint_clipped(ui.painter(), pos2(r.min.x + 58.0, r.min.y + 20.0), text_w, &title, semibold(13.0), t.text);
         let detail = dav_line(app, a);
@@ -611,14 +614,15 @@ fn dav_section(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
         };
         let remove_at = remove_w + 12.0;
         let settings_at = settings_w + 12.0 + remove_w + 8.0;
-        if on_card(ui, settings_at, settings_w, egui::Button::new(tl!("Settings")).truncate())
-            .on_hover_text(tl!("Change this account's name, servers and sign-in"))
-            .clicked()
+        if app.session.dav_enabled
+            && on_card(ui, settings_at, settings_w, egui::Button::new(tl!("Settings")).truncate())
+                .on_hover_text(tip(tl!("Settings"), settings_cut, tl!("Change this account's name, servers and sign-in")))
+                .clicked()
         {
             let _ = app.run("ui.dialog", json!({"name": "davSettings", "id": a.id}));
         }
         if on_card(ui, remove_at, remove_w, egui::Button::new(tl!("Remove")).truncate())
-            .on_hover_text(tl!("Remove this CalDAV / CardDAV account and what was read from it"))
+            .on_hover_text(tip(tl!("Remove"), remove_cut, tl!("Remove this CalDAV / CardDAV account and what was read from it")))
             .clicked()
         {
             let _ = app.run("account.davOff", json!({"id": a.id}));
@@ -629,31 +633,63 @@ fn dav_section(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
         let _ = app.run("ui.dialog", json!({"name": "davSettings", "standalone": true}));
     }
     if show_default_cals {
-        let current = app.session.mailbox.default_calendar().or_else(|| calendars.first().map(|(id, _)| *id));
-        if let Some(chosen) = default_choice_card(ui, t, tl!("Default calendar"), "calendar", &calendars, current) {
+        let engine_cal = mailcraft_engine::cmd::calendar::automatic_event_calendar(&app.session);
+        let engine_cal_name = calendars
+            .iter()
+            .find(|(id, _)| *id == engine_cal)
+            .map(|(_, n)| n.as_str())
+            .or_else(|| app.session.mailbox.calendar(engine_cal).map(|c| c.name.as_str()))
+            .unwrap_or("");
+        let auto_label = crate::i18n::fmt(tl!("Automatic ({name})"), &[("name", engine_cal_name)]);
+        let explicit_cal = app.session.mailbox.default_calendar_id.filter(|&id| calendars.iter().any(|(cid, _)| *cid == id));
+        let mut items = vec![(None, auto_label)];
+        items.extend(calendars.into_iter().map(|(id, name)| (Some(id), name)));
+        if let Some(chosen) = default_choice_card(ui, t, tl!("Default calendar"), "calendar", &items, explicit_cal) {
             let _ = app.run("calendar.setDefault", json!({"calendar": chosen}));
         }
     }
     if show_default_contacts {
-        let current = Some(app.session.mailbox.default_contact_folder().unwrap_or(0));
-        if let Some(chosen) = default_choice_card(ui, t, tl!("Default contacts"), "people", &folders, current) {
+        let engine_name = match mailcraft_engine::cmd::contacts_remote::automatic_contact_folder(&app.session) {
+            Ok(id) => folders.iter().find(|(fid, _)| *fid == id).map(|(_, n)| n.clone()).unwrap_or_else(|| tl!("On this computer").to_string()),
+            Err(account_id) => app
+                .session
+                .mailbox
+                .account(account_id)
+                .map(|a| {
+                    if !a.name.trim().is_empty() {
+                        a.name.trim().to_string()
+                    } else if !a.email.trim().is_empty() {
+                        a.email.trim().to_string()
+                    } else {
+                        tl!("Contacts").to_string()
+                    }
+                })
+                .unwrap_or_else(|| tl!("On this computer").to_string()),
+        };
+        let auto_label = crate::i18n::fmt(tl!("Automatic ({name})"), &[("name", &engine_name)]);
+        let explicit_folder = app.session.mailbox.default_contact_folder_id.filter(|&id| folders.iter().any(|(fid, _)| *fid == id));
+        let mut items = vec![(None, auto_label)];
+        items.extend(folders.into_iter().map(|(id, name)| (Some(id), name)));
+        if let Some(chosen) = default_choice_card(ui, t, tl!("Default contacts"), "people", &items, explicit_folder) {
             let _ = app.run("contacts.setDefault", json!({"folder": chosen}));
         }
     }
 }
 
 /// Renders a compact card for the current default target with a `Change` button that opens a
-/// popup menu to pick another; returns the id clicked in the menu.
+/// popup menu to pick another; returns `Some(picked)` when an item is clicked in the menu.
 fn default_choice_card(
     ui: &mut Ui,
     t: &Tokens,
     title: &str,
     icon: &str,
-    items: &[(mailcraft_model::Id, String)],
+    items: &[(Option<mailcraft_model::Id>, String)],
     current: Option<mailcraft_model::Id>,
-) -> Option<mailcraft_model::Id> {
-    let current_name = current
-        .and_then(|cid| items.iter().find(|(id, _)| *id == cid).map(|(_, name)| name.as_str()))
+) -> Option<Option<mailcraft_model::Id>> {
+    let current_name = items
+        .iter()
+        .find(|(id, _)| *id == current)
+        .map(|(_, name)| name.as_str())
         .or_else(|| items.first().map(|(_, name)| name.as_str()))
         .unwrap_or("");
     let (r, _) = ui.allocate_exact_size(vec2(ui.available_width().min(560.0), 54.0), Sense::hover());
@@ -670,7 +706,7 @@ fn default_choice_card(
         let resp = ui.new_child(egui::UiBuilder::new().max_rect(br)).add_sized(br.size(), egui::Button::new(btn_label).truncate());
         egui::Popup::menu(&resp).show(|ui| {
             for (id, name) in items {
-                if ui.selectable_label(current == Some(*id), name).clicked() {
+                if ui.selectable_label(current == *id, name).clicked() {
                     picked = Some(*id);
                     ui.close();
                 }

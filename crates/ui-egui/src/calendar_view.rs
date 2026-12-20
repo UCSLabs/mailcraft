@@ -2006,7 +2006,18 @@ fn calendar_row(app: &mut MailApp, ui: &mut Ui, t: &Tokens, row: &CalendarRow, c
             part.context_menu(|ui| calendar_menu(ui, app, row, several));
         }
         let cant = tl!("This calendar can only be read: new items can't go to it");
-        let tip = if row.read_only { cant } else { tl!("New items go to the calendar that is picked here") };
+        let has_other_default = app
+            .session
+            .mailbox
+            .default_calendar_id
+            .is_some_and(|def| def != id && app.session.mailbox.calendar(def).is_some_and(|c| !c.is_subscribed() && c.can_edit()));
+        let tip = if row.read_only {
+            cant
+        } else if has_other_default {
+            tl!("Work in this calendar (new items go to the default calendar set in File › Info)")
+        } else {
+            tl!("New items go to the calendar that is picked here")
+        };
         if named.on_hover_text(tip).clicked() {
             if row.read_only {
                 app.status(cant);
@@ -3411,7 +3422,7 @@ fn move_pick(app: &mut MailApp, ctx: &egui::Context, frame: &mut Frame, key: egu
             let today = app.session.today();
             let day = [today, app.session.view.date].into_iter().find(in_view).unwrap_or(from);
             let slot = if month { Slot::day(day) } else { Slot::timed(day, work_start, scale.slot) };
-            let current = mailcraft_engine::cmd::calendar::current_calendar(&app.session);
+            let current = mailcraft_engine::cmd::calendar::default_event_calendar(&app.session);
             return place(app, ctx, frame, slot.in_calendar(front_of(app, current)));
         }
     };

@@ -536,7 +536,11 @@ pub(crate) struct AccountDrag(pub Id);
 /// The owner's own accounts, top to bottom: what a drag puts in another order. A shared mailbox
 /// goes with the account it is opened through.
 fn owners(mb: &Mailbox) -> Vec<Id> {
-    mb.accounts_in_order().into_iter().filter(|a| !a.is_shared() && !a.is_archive()).map(|a| a.id).collect()
+    mb.accounts_in_order()
+        .into_iter()
+        .filter(|a| !a.is_shared() && !a.is_archive() && a.kind != mailcraft_model::AccountKind::Dav)
+        .map(|a| a.id)
+        .collect()
 }
 
 /// What `account.move` is told to put `account` one place up (`up`) or down among the owner's
@@ -1248,7 +1252,7 @@ pub fn folder_pane(app: &mut MailApp, ui: &mut Ui) {
             let lists: Vec<(Id, String, Vec<(Folder, usize, bool)>)> = app
                 .session
                 .mailbox
-                .pane_order()
+                .mail_pane_order()
                 .into_iter()
                 .map(|a| {
                     let rows = visible_in(trees.remove(&a.id).unwrap_or_default(), &folded);

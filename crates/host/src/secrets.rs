@@ -92,18 +92,29 @@ pub const DAV_PASSWORD: &str = "dav-password";
 /// address when none is given) and to the certificate it trusts besides the system's, when it does
 /// (a password remembered for the server the system vouches for is never handed to a connection a
 /// pin lets through). `None` when the account has no DAV settings or `origin` is none.
+fn escape_dav_part(value: &str) -> String {
+    value.replace('%', "%25").replace('|', "%7C")
+}
+
 pub fn dav_secret_key(a: &mailcraft_model::Account, origin: &str) -> Option<String> {
     let dav = a.dav.as_ref()?;
     let origin = mailcraft_model::origin_of(origin)?;
-    let address = a.email.trim().to_ascii_lowercase();
+    let raw_address = a.email.trim().to_ascii_lowercase();
     // (The name keeps its case: a server may take "Ada" and "ada" for two users. The address,
     // which is the name when none is given, is not case-sensitive.)
-    let user = match dav.username.trim() {
-        "" => address.clone(),
-        name => name.to_string(),
+    let raw_user = match dav.username.trim() {
+        "" => raw_address.as_str(),
+        name => name,
     };
-    let pin = dav.trusted.trim().to_ascii_lowercase();
-    Some(format!("{DAV_PASSWORD}:{address}|dav={origin}|user={user}|pin={pin}"))
+    let address = escape_dav_part(&raw_address);
+    let origin = escape_dav_part(&origin);
+    let user = escape_dav_part(raw_user);
+    let pin = escape_dav_part(&dav.trusted.trim().to_ascii_lowercase());
+    if a.kind == mailcraft_model::AccountKind::Dav {
+        Some(format!("{DAV_PASSWORD}:{address}|dav={origin}|user={user}|pin={pin}|id={}", a.id))
+    } else {
+        Some(format!("{DAV_PASSWORD}:{address}|dav={origin}|user={user}|pin={pin}"))
+    }
 }
 
 /// Every name the account's DAV passwords may be kept under, one per origin its settings name:

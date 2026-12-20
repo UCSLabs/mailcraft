@@ -332,14 +332,8 @@ pub(crate) fn after_undo(mailbox: &mut Mailbox, now: &Mailbox, touched: &crate::
 /// that keeps contacts, its main folder; with more, the account the list shows (On this computer
 /// when it shows that), else the folder last used, else that of the first account that has one
 /// to write to. `Err(account)` is that account's main folder, not made yet.
-pub fn default_contact_folder(s: &Session) -> Result<Id, Id> {
+pub fn automatic_contact_folder(s: &Session) -> Result<Id, Id> {
     let usable = |f: Id| f == 0 || home(&s.mailbox, f).is_some_and(|f| f.writable);
-    if let Some(folder) = super::people::shown_folder(s).filter(|f| usable(*f)) {
-        return Ok(folder);
-    }
-    if let Some(folder) = s.mailbox.default_contact_folder_id.filter(|f| usable(*f)) {
-        return Ok(folder);
-    }
     let accounts = super::people::contact_accounts(&s.mailbox);
     // The account's folder to write to, or that it is still to be made; none when all it has may
     // only be read.
@@ -363,6 +357,17 @@ pub fn default_contact_folder(s: &Session) -> Result<Id, Id> {
             None => accounts.iter().find_map(|a| place(*a)).unwrap_or(Ok(0)),
         },
     }
+}
+
+pub fn default_contact_folder(s: &Session) -> Result<Id, Id> {
+    let usable = |f: Id| f == 0 || home(&s.mailbox, f).is_some_and(|f| f.writable);
+    if let Some(folder) = super::people::shown_folder(s).filter(|f| usable(*f)) {
+        return Ok(folder);
+    }
+    if let Some(folder) = s.mailbox.default_contact_folder_id.filter(|f| usable(*f)) {
+        return Ok(folder);
+    }
+    automatic_contact_folder(s)
 }
 
 /// The folder a new contact goes into: `"folder"` says it (0: On this computer; one that may

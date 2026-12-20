@@ -725,7 +725,7 @@ fn defaults(app: &mut MailApp, ui: &mut Ui, names: &[String]) {
         .mailbox
         .accounts_in_order()
         .into_iter()
-        .filter(|a| a.kind != mailcraft_model::AccountKind::Unknown)
+        .filter(|a| a.kind != mailcraft_model::AccountKind::Unknown && a.kind != mailcraft_model::AccountKind::Dav)
         .map(|a| {
             let shown = if a.is_shared() {
                 format!("    {}", crate::i18n::fmt(tl!("{address} (shared mailbox)"), &[("address", &a.email)]))

@@ -1165,7 +1165,7 @@ pub(crate) mod kit {
 }
 
 /// The appointment and meeting form.
-mod event {
+pub(crate) mod event {
     use egui::{Ui, vec2};
     use mailcraft_engine::Session;
     use mailcraft_model::{Address, Freq, Id, Importance, Recurrence, ResponseOptions, ShowAs, format_list};
@@ -2106,7 +2106,7 @@ mod event {
         /// The reminder was chosen here, so ticking All day leaves it alone.
         reminder_set: bool,
         show_as: ShowAs,
-        calendar: Id,
+        pub(crate) calendar: Id,
         categories: Vec<String>,
         private: bool,
         description: String,
@@ -2189,7 +2189,7 @@ mod event {
                     .get("calendar")
                     .and_then(Value::as_u64)
                     .filter(|c| s.mailbox.calendar(*c).is_some())
-                    .unwrap_or_else(|| mailcraft_engine::cmd::calendar::current_calendar(s)),
+                    .unwrap_or_else(|| mailcraft_engine::cmd::calendar::default_event_calendar(s)),
                 categories: p
                     .get("categories")
                     .and_then(Value::as_array)
@@ -4572,7 +4572,7 @@ mod categories {
 
 #[cfg(test)]
 mod categories_tests;
-mod junk;
+pub(crate) mod junk;
 #[cfg(test)]
 mod junk_tests;
 #[cfg(test)]
@@ -5167,7 +5167,7 @@ pub(crate) mod rules {
     /// Whether the dialog shows an account's rules: not a shared mailbox's, nor one of a kind this
     /// version doesn't know.
     fn has_rules(a: &mailcraft_model::Account) -> bool {
-        !a.is_shared() && a.kind != mailcraft_model::AccountKind::Unknown
+        !a.is_shared() && a.kind != mailcraft_model::AccountKind::Unknown && a.kind != mailcraft_model::AccountKind::Dav
     }
 
     /// The account the dialog falls back on when none is in view: the first added that has

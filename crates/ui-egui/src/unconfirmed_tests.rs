@@ -508,8 +508,13 @@ fn every_host_an_account_sends_a_secret_to_is_shown_and_fingerprinted() {
                 mailbox.accounts.push(Account { id: 1, ..base.clone() });
                 mailbox.accounts.push(Account { id: 2, ..a.clone() });
                 assert!(
-                    (kind.has_server() || kind == AccountKind::Dav) && mailbox.accounts_in_order().iter().any(|x| x.id == 2),
+                    kind.connects_to_server() && (kind == AccountKind::Dav || mailbox.accounts_in_order().iter().any(|x| x.id == 2)),
                     "{kind:?} {shared_of:?} {archive_of:?}: its DAV homes are used but it isn't in Confirm servers"
+                );
+                let confirm_app = MailApp::new(Session::new(mailbox), Services::default());
+                assert!(
+                    confirm_app.account_servers().iter().any(|line| line.contains("dav https://dav.example.org")),
+                    "{kind:?} {shared_of:?} {archive_of:?}: Confirm servers missing DAV origin"
                 );
             } else {
                 assert!(!a.dav_may_use_mail_password(origin), "{kind:?}: the mail password goes to DAV homes it may not have");

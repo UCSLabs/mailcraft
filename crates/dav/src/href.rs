@@ -81,7 +81,11 @@ impl Origin {
                 "" => default,
                 _ => after.strip_prefix(':').and_then(parse_port).ok_or(EndpointError::Malformed)?,
             };
-            (format!("[{}]", host.to_ascii_lowercase()), port)
+            let canonical = match host.parse::<std::net::Ipv6Addr>() {
+                Ok(ip) => format!("[{ip}]"),
+                Err(_) => format!("[{}]", host.to_ascii_lowercase()),
+            };
+            (canonical, port)
         } else {
             match authority.split_once(':') {
                 None => (authority.to_ascii_lowercase(), default),
@@ -115,7 +119,12 @@ impl Origin {
     /// `localhost` and the names under it (RFC 6761 §6.3), `127.0.0.0/8` or `[::1]`.
     pub fn is_loopback(&self) -> bool {
         let host = self.host.as_str();
-        host == "localhost" || host.ends_with(".localhost") || host == "[::1]" || {
+        let ipv6_loopback = host
+            .strip_prefix('[')
+            .and_then(|s| s.strip_suffix(']'))
+            .and_then(|s| s.parse::<std::net::Ipv6Addr>().ok())
+            .is_some_and(|ip| ip.is_loopback());
+        host == "localhost" || host.ends_with(".localhost") || ipv6_loopback || {
             let mut parts = host.split('.');
             parts.next() == Some("127")
                 && parts.clone().count() == 3

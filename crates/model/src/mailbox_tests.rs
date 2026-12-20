@@ -1612,3 +1612,102 @@ fn default_account_excludes_dav_and_keeps_local() {
     m.default_account_id = dav;
     assert_eq!(m.default_account().map(|a| a.id), Some(local));
 }
+
+#[test]
+fn connects_to_server_includes_dav_and_mail_pane_order_excludes_dav() {
+    assert!(AccountKind::Dav.connects_to_server());
+    assert!(!AccountKind::Dav.has_server());
+    assert!(!AccountKind::Local.connects_to_server());
+    assert!(AccountKind::Imap.connects_to_server());
+
+    let mut m = Mailbox::default();
+    let imap = m.add_account(Account { kind: AccountKind::Imap, email: "ada@example.org".into(), ..Default::default() });
+    let dav = m.add_account(Account { kind: AccountKind::Dav, name: "DAV".into(), ..Default::default() });
+    // `accounts_in_order()` / `pane_order()` keeps DAV for Info / calendars / lists,
+    // while `mail_pane_order()` excludes DAV and `move_account` refuses DAV.
+    let all_order: Vec<Id> = m.accounts_in_order().into_iter().map(|a| a.id).collect();
+    assert_eq!(all_order, vec![imap, dav]);
+    let mail_order: Vec<Id> = m.mail_pane_order().into_iter().map(|a| a.id).collect();
+    assert_eq!(mail_order, vec![imap]);
+    assert!(m.move_account(dav, None).is_err());
+}
+
+#[test]
+fn repair_default_account_excludes_dav_and_migrates_dav_refs_on_id_reassignment() {
+    let mut m = Mailbox::default();
+    let mail = m.add_account(Account { kind: AccountKind::Imap, email: "ada@example.org".into(), ..Default::default() });
+    // Two accounts sharing an id out of range (> MAX_ID) or duplicate: the DAV one gets a new id.
+    let old_dav_id = (1u64 << 53) + 10;
+    m.accounts.push(Account {
+        id: old_dav_id,
+        kind: AccountKind::Dav,
+        name: "DAV".into(),
+        dav: Some(crate::DavServer { calendar_homes: vec!["https://dav.example.org/cal/".into()], username: "ada".into(), ..Default::default() }),
+        ..Default::default()
+    });
+    m.default_account_id = old_dav_id;
+    let cal_id = m.alloc_id();
+    m.calendars.push(Calendar {
+        id: cal_id,
+        name: "Work".into(),
+        origin: crate::Origin { account: old_dav_id, id: "https://dav.example.org/cal/work/".into(), ..Default::default() },
+        ..Default::default()
+    });
+    let ev_id = m.alloc_id();
+    m.events.insert(
+        ev_id,
+        Arc::new(crate::Event {
+            id: ev_id,
+            calendar: cal_id,
+            origin: crate::Origin { account: old_dav_id, id: "ev1".into(), ..Default::default() },
+            ..Default::default()
+        }),
+    );
+    let cf_id = m.alloc_id();
+    m.contact_folders.push(crate::contact_sync::ContactFolder {
+        id: cf_id,
+        account: old_dav_id,
+        remote: "https://dav.example.org/cards/".into(),
+        name: "Team".into(),
+        writable: true,
+        ..Default::default()
+    });
+    let c_id = m.alloc_id();
+    m.contacts.insert(
+        c_id,
+        Arc::new(crate::Contact {
+            id: c_id,
+            folder: cf_id,
+            origin: crate::Origin { account: old_dav_id, id: "c1".into(), ..Default::default() },
+            ..Default::default()
+        }),
+    );
+
+    let fixed = m.repair();
+    assert!(!fixed.is_empty());
+    assert_eq!(m.default_account_id, 0);
+    let new_dav_id = m.accounts.iter().find(|a| a.kind == AccountKind::Dav).unwrap().id;
+    assert_ne!(new_dav_id, old_dav_id);
+    assert_ne!(new_dav_id, mail);
+    assert_eq!(m.calendar(cal_id).unwrap().origin.account, new_dav_id);
+    assert_eq!(m.event(ev_id).unwrap().origin.account, new_dav_id);
+    assert_eq!(m.contact_folder(cf_id).unwrap().account, new_dav_id);
+    assert_eq!(m.contact(c_id).unwrap().origin.account, new_dav_id);
+}
+
+#[test]
+fn dav_account_refuses_add_folder_and_moves_and_copies_into() {
+    let mut m = Mailbox::default();
+    let imap = m.add_account(Account { kind: AccountKind::Imap, email: "ada@example.org".into(), ..Default::default() });
+    let dav = m.add_account(Account { kind: AccountKind::Dav, name: "DAV".into(), ..Default::default() });
+    let inbox = m.folder_of_kind(imap, FolderKind::Inbox).unwrap();
+    let msg_id = m.add_message(Message { account: imap, folder: inbox, subject: "Hi".into(), ..Default::default() }).unwrap();
+
+    // W3.1.1: add_folder refuses AccountKind::Dav.
+    assert!(m.add_folder(dav, None, "Notes").is_err());
+
+    // W3.1.3: moves_into and copies_into refuse AccountKind::Dav.
+    let msg = m.message(msg_id).unwrap();
+    assert!(!m.moves_into(msg, dav));
+    assert!(!m.copies_into(msg, dav));
+}

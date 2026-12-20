@@ -21,7 +21,7 @@ pub fn folders(mb: &Mailbox, kind: FolderKind) -> Vec<Id> {
 /// Whether the folder pane offers All Accounts: two mailboxes at least (accounts, or an account
 /// and a shared mailbox).
 pub fn offered(mb: &Mailbox) -> bool {
-    mb.accounts.len() >= 2
+    mb.accounts.iter().filter(|a| a.kind != mailcraft_model::AccountKind::Dav).count() >= 2
 }
 
 /// The kind of folder the list shows of every account, when it shows one: while the folder in

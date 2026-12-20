@@ -4837,6 +4837,10 @@ impl Session {
         // The contacts it puts back go to their servers as such (#1917): undone after a change
         // went up, the server is told the opposite.
         let (no_room, read_only) = crate::cmd::contacts_remote::after_undo(&mut self.mailbox, &now, &u.touched);
+        // Re-validate after `after_undo` so a contact folder discovered after the snapshot is kept.
+        self.mailbox.default_contact_folder_id = now
+            .default_contact_folder_id
+            .filter(|&id| id == 0 || self.mailbox.contact_folder(id).is_some_and(|f| self.mailbox.account(f.account).is_some()));
         if no_room > 0 {
             let line = self.interface_language.tn(
                 no_room as u64,
@@ -5769,14 +5773,22 @@ fn wipes_history(id: &str) -> bool {
 /// step is undone past that: its settings would come back without what was read from it, or go
 /// and leave that behind, and the next read would make it all a second time.
 fn dav_changed(before: &Mailbox, now: &Mailbox) -> bool {
-    before.accounts.iter().filter(|a| a.may_have_dav()).any(|was| {
-        let Some(is) = now.account(was.id) else { return false };
+    let changed_or_removed = before.accounts.iter().filter(|a| a.may_have_dav()).any(|was| {
+        let Some(is) = now.account(was.id) else {
+            return was.dav.is_some() || was.kind == mailcraft_model::AccountKind::Dav;
+        };
         match (&was.dav, &is.dav) {
             (None, None) => false,
             (Some(a), Some(b)) => a.is_another_place(&was.email, b, &is.email) || was.contacts_in_dav() != is.contacts_in_dav(),
             _ => true,
         }
-    })
+    });
+    let added = now
+        .accounts
+        .iter()
+        .filter(|a| a.may_have_dav())
+        .any(|is| before.account(is.id).is_none() && (is.dav.is_some() || is.kind == mailcraft_model::AccountKind::Dav));
+    changed_or_removed || added
 }
 
 /// Whether an attachment is a calendar part (an invitation, an answer to one).

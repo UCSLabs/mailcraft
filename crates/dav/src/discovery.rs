@@ -582,6 +582,16 @@ impl Discovery {
     /// sent until the host performs the first [`Step`].
     pub fn new(email: &str, authorization: Secret, calendars: bool, contacts: bool) -> Result<Self, AddressError> {
         let domain = domain_of(email).ok_or(AddressError)?;
+        Ok(Self::with_domain(domain, authorization, calendars, contacts))
+    }
+
+    /// A search without an e-mail address, probing only the URLs given via [`Self::typed`]
+    /// (standalone CalDAV/CardDAV accounts).
+    pub fn for_urls(authorization: Secret, calendars: bool, contacts: bool) -> Self {
+        Self::with_domain(String::new(), authorization, calendars, contacts)
+    }
+
+    fn with_domain(domain: String, authorization: Secret, calendars: bool, contacts: bool) -> Self {
         let mut todo = VecDeque::new();
         if calendars {
             todo.push_back(Kind::Calendar);
@@ -589,16 +599,17 @@ impl Discovery {
         if contacts {
             todo.push_back(Kind::AddressBook);
         }
-        let waiting = if is_microsoft_domain(&domain) {
+        let waiting = if !domain.is_empty() && is_microsoft_domain(&domain) {
             Waiting::Done(Outcome::Microsoft)
-        } else if is_google_host(&domain) {
+        } else if !domain.is_empty() && is_google_host(&domain) {
             Waiting::Done(Outcome::Google)
         } else {
             Waiting::Idle
         };
-        Ok(Self {
+        let preset = if domain.is_empty() { None } else { provider::dav_by_domain(&domain) };
+        Self {
             authorization,
-            preset: provider::dav_by_domain(&domain),
+            preset,
             domain,
             mail_host: None,
             wanted: [calendars, contacts],
@@ -619,7 +630,7 @@ impl Discovery {
             waiting,
             requests: 0,
             reason: None,
-        })
+        }
     }
 
     /// The account's own mail server (its IMAP host, `imap.example.org`): asked after the domain,
@@ -795,6 +806,9 @@ impl Discovery {
         if let Some(preset) = self.preset {
             let url = if kind == Kind::Calendar { preset.caldav } else { preset.carddav };
             return VecDeque::from([Target::Probe(url.to_owned())]);
+        }
+        if self.domain.is_empty() {
+            return VecDeque::new();
         }
         let mut queue = VecDeque::from([Target::Srv, Target::Probe(format!("https://{}{}", self.domain, well_known(kind)))]);
         if let Some(host) = self.mail_host.as_ref().filter(|host| **host != self.domain) {

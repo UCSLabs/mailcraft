@@ -84,14 +84,14 @@ fn own_specs() -> Vec<CommandSpec> {
             .params(r#"{"calendar"?: number (default: every calendar on this computer), "send"?: bool} — puts what is only on this computer into the main calendar of the account's server, so that it is in the owner's Outlook calendar too: an appointment simply moves; a meeting with people invited moves only with "send": true, which makes the server send them the invitation (with "send": false it stays where it is; with neither, and meetings among them, nothing is moved and the command says so); one that the account's calendar has already (the same title at the same time) is not made a second time there: the copy on this computer goes; what can't go says why. A calendar on this computer that is empty afterwards goes away. Answers {"moved": number, "already": number, "kept": [{"id", "title", "why"}], "calendar": number, "removed": number}"#),
         CommandSpec::new("calendar.setCurrent", "Work in Calendar", "Home › Manage Calendars", set_current)
             .pure()
-            .params(r#"{"id": number | null} — the calendar new events go into (null: the account's server calendar when there is one, else the mailbox's own)"#),
+            .params(r#"{"id": number | null} — the calendar new events go into when no default calendar is set (null: the account's server calendar when there is one, else the mailbox's own)"#),
         CommandSpec::new("calendar.setDefault", "Default Calendar", "Home › Manage Calendars", set_default)
             .pure()
             .params(r#"{"calendar": number | null} — chooses the default calendar for the mailbox"#),
     ]
 }
 
-const EVENT: &str = r#"{"title": string, "start"?: "YYYY-MM-DDTHH:MM" (default: the next half hour on the day in view), "end"?: same (default: 30 minutes), "startZone"?: zone | null, "endZone"?: zone | null (the time zones the event has of its own, by a name `calendar.timeZones` lists: `Europe/Berlin`, `Eastern Standard Time`, `UTC+05:30`; a time given together with its zone is a time by that zone's clock, a zone given alone keeps the event's time on the clock and moves it; times given without a zone, and all times in answers, are by the clock of the zone the calendar is shown in, `view.timeZone`), "allDay"?: bool, "location"?: string, "description"?: string, "attendees"?: "a@x; b@y", "optional"?: "c@z", "recurrence"?: {"freq": "daily"|"weekly"|"monthly"|"yearly", "interval"?: n, "byDay"?: ["mon",…], "nth"?: 1-5|-1, "count"?: n, "until"?: "YYYY-MM-DD"} | null, "reminder"?: minutes | null, "showAs"?: string, "categories"?: [string], "private"?: bool, "importance"?: "high"|"normal"|"low", "requestResponses"?: bool, "allowProposals"?: bool (what the people invited to a meeting are asked for; both true unless said), "online"?: bool (a Teams meeting, which the server of the calendar makes: refused for a calendar on this computer, and for an account that can't make one), "calendar"?: number (default: the calendar being worked in, calendar.setCurrent), "send"?: bool} — a meeting with people invited that goes into a calendar an account's server keeps makes that server send the invitations by mail, so it has to say which is meant: "send": true invites them, "send": false keeps the meeting in a calendar on this computer and invites nobody (the answer then says "keptHere": true); without either the command refuses"#;
+const EVENT: &str = r#"{"title": string, "start"?: "YYYY-MM-DDTHH:MM" (default: the next half hour on the day in view), "end"?: same (default: 30 minutes), "startZone"?: zone | null, "endZone"?: zone | null (the time zones the event has of its own, by a name `calendar.timeZones` lists: `Europe/Berlin`, `Eastern Standard Time`, `UTC+05:30`; a time given together with its zone is a time by that zone's clock, a zone given alone keeps the event's time on the clock and moves it; times given without a zone, and all times in answers, are by the clock of the zone the calendar is shown in, `view.timeZone`), "allDay"?: bool, "location"?: string, "description"?: string, "attendees"?: "a@x; b@y", "optional"?: "c@z", "recurrence"?: {"freq": "daily"|"weekly"|"monthly"|"yearly", "interval"?: n, "byDay"?: ["mon",…], "nth"?: 1-5|-1, "count"?: n, "until"?: "YYYY-MM-DD"} | null, "reminder"?: minutes | null, "showAs"?: string, "categories"?: [string], "private"?: bool, "importance"?: "high"|"normal"|"low", "requestResponses"?: bool, "allowProposals"?: bool (what the people invited to a meeting are asked for; both true unless said), "online"?: bool (a Teams meeting, which the server of the calendar makes: refused for a calendar on this computer, and for an account that can't make one), "calendar"?: number (default: the default calendar if set and editable, otherwise the calendar being worked in, calendar.setCurrent), "send"?: bool} — a meeting with people invited that goes into a calendar an account's server keeps makes that server send the invitations by mail, so it has to say which is meant: "send": true invites them, "send": false keeps the meeting in a calendar on this computer and invites nobody (the answer then says "keptHere": true); without either the command refuses"#;
 
 /// How long before its first day a new whole-day event reminds, when reminders are on: 18
 /// hours, which is six in the evening of the day before.
@@ -293,15 +293,26 @@ pub fn current_calendar(s: &Session) -> Id {
     }
 }
 
+/// The calendar a new event goes into when `"calendar"` is omitted and no `default_calendar_id`
+/// is set: [`current_calendar`] if it is editable and non-subscribed, otherwise the first editable
+/// non-subscribed calendar, falling back to [`own_calendar`].
+pub fn automatic_event_calendar(s: &Session) -> Id {
+    let cur = current_calendar(s);
+    if s.mailbox.calendar(cur).is_some_and(|c| !c.is_subscribed() && c.can_edit()) {
+        return cur;
+    }
+    s.mailbox.calendars.iter().find(|c| !c.is_subscribed() && c.can_edit()).map(|c| c.id).unwrap_or_else(|| own_calendar(s))
+}
+
 /// The calendar a new event goes into when `"calendar"` is omitted: `default_calendar_id` if it
-/// names a valid, non-subscribed, editable calendar, otherwise [`current_calendar`].
-fn default_event_calendar(s: &Session) -> Id {
+/// names a valid, non-subscribed, editable calendar, otherwise [`automatic_event_calendar`].
+pub fn default_event_calendar(s: &Session) -> Id {
     if let Some(id) = s.mailbox.default_calendar_id
         && s.mailbox.calendar(id).is_some_and(|c| !c.is_subscribed() && c.can_edit())
     {
         return id;
     }
-    current_calendar(s)
+    automatic_event_calendar(s)
 }
 
 /// A calendar of the mailbox's own, for what is not to be on a server (a meeting nobody is to be

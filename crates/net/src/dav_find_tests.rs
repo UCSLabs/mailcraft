@@ -229,3 +229,25 @@ fn a_servers_own_password_for_no_address_is_asked_about_everywhere() {
     assert!(asked.contains(&"dav.example.net".to_string()));
     assert!(world.log.lock().unwrap().iter().all(|(_, password)| !password), "no password went anywhere");
 }
+
+#[test]
+fn find_with_works_without_email_when_typed_urls_present_and_fails_when_empty() {
+    let world = World::new();
+    let empty =
+        DavFindAsk { email: "", mail_host: "", username: USER, password: PASSWORD, calendars: "", contacts: "", trusted: "", password_for: None };
+    assert_eq!(find_with(&empty, &world, &mut |_, _| None, &mut |_, _| Some(false), &|| false), Err(DavFindFailure::BadSettings));
+
+    let standalone = DavFindAsk {
+        email: "",
+        mail_host: "",
+        username: USER,
+        password: PASSWORD,
+        calendars: "https://dav.example.net/dav/",
+        contacts: "",
+        trusted: "",
+        password_for: None,
+    };
+    let found = find_with(&standalone, &world, &mut |_, _| None, &mut |_, _| Some(false), &|| false).unwrap();
+    assert!(!found.calendar_homes.is_empty());
+    assert!(!world.log.lock().unwrap().is_empty());
+}

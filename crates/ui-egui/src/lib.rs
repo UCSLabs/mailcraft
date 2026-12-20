@@ -3313,10 +3313,7 @@ impl MailApp {
             None
         };
         // (Restoring the default OAuth settings may change the client a sign-in is for, #1844 review.)
-        let edited = if matches!(
-            id,
-            "account.edit" | "account.oauthRestoreDefaults" | "account.davSet" | "account.davAdd" | "account.davOff" | "account.graphSwitch"
-        ) {
+        let edited = if matches!(id, "account.edit" | "account.oauthRestoreDefaults" | "account.davSet" | "account.davOff" | "account.graphSwitch") {
             // (`account.graphSwitch` names its account `account`.)
             let key = if id == "account.graphSwitch" { "account" } else { "id" };
             params.get(key).and_then(Value::as_u64).and_then(|a| self.session.mailbox.account(a)).cloned()
@@ -5165,7 +5162,8 @@ impl MailApp {
     /// Nobody has set this mailbox up: it holds only the placeholder account and no mail.
     pub fn needs_setup(&self) -> bool {
         let mb = &self.session.mailbox;
-        mb.accounts.iter().all(|a| a.email.trim().is_empty()) && mb.messages.is_empty()
+        mb.accounts.iter().all(|a| a.email.trim().is_empty() && a.kind != mailcraft_model::AccountKind::Dav && a.dav.is_none())
+            && mb.messages.is_empty()
     }
 
     pub(crate) fn server_accounts(&self) -> Vec<Id> {
@@ -7512,18 +7510,30 @@ impl MailApp {
 /// standalone `AccountKind::Dav` account (which has an empty `email`) a `dav:`-prefixed server
 /// identity so preferences survive restarts without matching another mailbox's account.
 fn account_choice_key(account: &mailcraft_model::Account) -> String {
+    use sha2::{Digest as _, Sha256};
+
     let email = account.email.trim();
     if !email.is_empty() {
         return email.to_string();
     }
     if account.kind == mailcraft_model::AccountKind::Dav {
         if let Some(dav) = &account.dav {
-            let mut key = format!("dav:{}", dav.identity(&account.email));
-            for home in &dav.contact_homes {
-                key.push('\n');
-                key.push_str(home.trim());
+            let mut h = Sha256::new();
+            let feed = |h: &mut Sha256, tag: &[u8], s: &str| {
+                h.update(tag);
+                h.update((s.len() as u64).to_le_bytes());
+                h.update(s.as_bytes());
+            };
+            feed(&mut h, b"id", &dav.identity(&account.email));
+            for home in &dav.calendar_homes {
+                feed(&mut h, b"cal", home.trim());
             }
-            return key.trim().to_string();
+            for home in &dav.contact_homes {
+                feed(&mut h, b"card", home.trim());
+            }
+            let digest = h.finalize();
+            let hex: String = digest.iter().map(|b| format!("{b:02x}")).collect();
+            return format!("dav:{hex}");
         }
         return format!("dav:{}", account.id);
     }

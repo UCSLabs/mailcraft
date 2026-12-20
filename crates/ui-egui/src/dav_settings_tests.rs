@@ -1406,6 +1406,7 @@ fn standalone_save_stores_password_only_for_password_origin() {
     let (mut a, _) = app();
     let mut d = DavSettings::open_standalone(&a).unwrap();
     d.account_name = "Split".into();
+    d.username = "ada".into();
     d.calendars = format!("{CAL}/cal/");
     d.contacts = format!("{CARD}/card/");
     d.password = "cal-secret".into();
@@ -1421,15 +1422,16 @@ fn standalone_save_switches_to_created_account_when_hold_password_fails() {
     let (mut a, _) = app();
     let mut d = DavSettings::open_standalone(&a).unwrap();
     d.account_name = "Nextcloud".into();
+    d.username = "ada".into();
     d.calendars = format!("{CAL}/cal/");
     d.password = "secret".into();
 
     // Simulate a pending forget on the secret key that will be created for CAL.
-    let next_id = a.session.mailbox.accounts.iter().map(|acc| acc.id).max().unwrap_or(0) + 1;
+    let next_id = a.session.mailbox.alloc_id() + 1;
     let probe = mailcraft_model::Account {
         id: next_id,
         kind: mailcraft_model::AccountKind::Dav,
-        dav: Some(mailcraft_model::DavServer { calendar_homes: vec![d.calendars.clone()], ..Default::default() }),
+        dav: Some(mailcraft_model::DavServer { calendar_homes: vec![d.calendars.clone()], username: "ada".into(), ..Default::default() }),
         ..Default::default()
     };
     let key = MailApp::dav_secret_key(&probe, CAL).unwrap();
@@ -1451,6 +1453,7 @@ fn renaming_a_standalone_dav_account_alone_advances_rev() {
     let (mut a, _) = app();
     let mut d = DavSettings::open_standalone(&a).unwrap();
     d.account_name = "Nextcloud".into();
+    d.username = "ada".into();
     d.calendars = format!("{CAL}/cal/");
     d.password = "secret".into();
     assert!(d.save(&mut a));
@@ -1474,6 +1477,7 @@ fn existing_standalone_dav_account_needs_address_for_find_when_both_urls_are_emp
 
     let mut d = DavSettings::open_standalone(&a).unwrap();
     d.account_name = "Nextcloud".into();
+    d.username = "ada".into();
     d.calendars = format!("{CAL}/cal/");
     d.password = "secret".into();
     assert!(d.save(&mut a));
@@ -1505,4 +1509,171 @@ fn standalone_dialog_reads_contacts_before_account_is_created() {
         let _ = crate::dav_settings::show(ui.ctx(), &mut d, &mut a, &t, false);
     });
     assert!(!texts.iter().any(|line| line == "Contacts at this address aren't read for this kind of account."));
+}
+
+#[test]
+fn event_form_and_only_read_use_default_event_calendar() {
+    let (mut a, _) = app();
+    let cur = a.session.mailbox.calendars[0].id;
+    let ro_cal = a.session.mailbox.alloc_id();
+    a.session.mailbox.calendars.push(mailcraft_model::Calendar {
+        id: ro_cal,
+        name: "ReadOnly".into(),
+        rights: mailcraft_model::Rights::Read,
+        ..Default::default()
+    });
+    let rw_cal = a.session.mailbox.alloc_id();
+    a.session.mailbox.calendars.push(mailcraft_model::Calendar {
+        id: rw_cal,
+        name: "DefaultRW".into(),
+        rights: mailcraft_model::Rights::Edit,
+        ..Default::default()
+    });
+    a.session.view.in_calendar = cur;
+    a.session.mailbox.default_calendar_id = Some(rw_cal);
+    assert_eq!(mailcraft_engine::cmd::calendar::default_event_calendar(&a.session), rw_cal);
+
+    let form = crate::forms::event::EventForm::new(&a.session, &json!({}), false);
+    assert_eq!(form.calendar, rw_cal);
+    assert!(!crate::dialogs::only_read(&a, "calendar.new", &json!({})));
+
+    // If default_calendar_id points to a read-only calendar, default_event_calendar falls back to current_calendar.
+    a.session.mailbox.default_calendar_id = Some(ro_cal);
+    assert_eq!(mailcraft_engine::cmd::calendar::default_event_calendar(&a.session), cur);
+}
+
+#[test]
+fn unconfirmed_dav_only_and_confirmation_and_exclusions_and_labels() {
+    let (mut a, _) = app();
+    let dav_id = a
+        .execute("account.davAdd", json!({"name": "WorkDAV", "calendarHomes": [CAL], "contactHomes": [CARD], "username": "secret_user"}))
+        .unwrap()["id"]
+        .as_u64()
+        .unwrap();
+
+    // P1.3: Dav-only server list includes `dav <origin>`.
+    let mut dav_only_mb = mailcraft_model::Mailbox::default();
+    dav_only_mb.accounts.push(a.session.mailbox.account(dav_id).unwrap().clone());
+    let dav_only_app = MailApp::new(mailcraft_engine::Session::new(dav_only_mb), Services::default());
+    let servers = dav_only_app.account_servers();
+    assert_eq!(servers.len(), 1);
+    assert!(servers[0].contains("dav https://dav.example.org"), "{servers:?}");
+
+    // P1.12: account.davOff has a confirmation question.
+    assert!(crate::dialogs::confirmation(&a, "account.davOff", &json!({"id": dav_id})).is_some());
+
+    // P1.13 & CL1.2: DAV account excluded from compose from_list and RulesForm::rule_accounts.
+    assert!(!crate::compose::from_list::choices(&a.session.mailbox).iter().any(|c| c.account == dav_id));
+    assert!(!crate::forms::rules::rule_accounts(&a.session.mailbox).iter().any(|(id, _)| *id == dav_id));
+
+    // P1.14: editable_calendars / editable_contact_folders include account name; account_choice_key hashes identity and separates homes.
+    let cal_id = a.session.mailbox.alloc_id();
+    a.session.mailbox.calendars.push(mailcraft_model::Calendar {
+        id: cal_id,
+        name: "Calendar".into(),
+        origin: mailcraft_model::Origin { account: dav_id, id: "c1".into(), ..Default::default() },
+        rights: mailcraft_model::Rights::Edit,
+        ..Default::default()
+    });
+    let cf_id = a.session.mailbox.alloc_id();
+    a.session.mailbox.contact_folders.push(mailcraft_model::contact_sync::ContactFolder {
+        id: cf_id,
+        account: dav_id,
+        name: "Contacts".into(),
+        writable: true,
+        ..Default::default()
+    });
+    assert_eq!(editable_calendars(&a).iter().find(|(id, _)| *id == cal_id).unwrap().1, "Calendar (WorkDAV)");
+    assert_eq!(editable_contact_folders(&a).iter().find(|(id, _)| *id == cf_id).unwrap().1, "Contacts (WorkDAV)");
+
+    let dav_acct = a.session.mailbox.account(dav_id).unwrap();
+    let key1 = crate::account_choice_key(dav_acct);
+    assert!(key1.starts_with("dav:"));
+    assert!(!key1.contains("secret_user"), "identity must not be stored in plaintext: {key1}");
+    let mut swapped = dav_acct.clone();
+    swapped.dav.as_mut().unwrap().calendar_homes = vec![CARD.into()];
+    swapped.dav.as_mut().unwrap().contact_homes = vec![CAL.into()];
+    assert_ne!(key1, crate::account_choice_key(&swapped));
+}
+
+#[test]
+fn follow_agreed_handles_loopback_http_and_noncanonical_ipv6() {
+    let (a, id) = app();
+    let mut d = DavSettings::open(&a, id).unwrap();
+    d.password = "pw".into();
+    d.typed_for = None;
+
+    // Non-canonical IPv6 in agreed matches canonical origin in password_origin.
+    d.calendars = "https://[2001:0db8::1]:8443/cal/".into();
+    d.follow_agreed(true, &["[2001:0db8::1]:8443".into()]);
+    assert_eq!(d.password, "pw");
+    assert_eq!(d.typed_for.as_deref(), Some("https://[2001:db8::1]:8443"));
+
+    // Loopback http:// in agreed matches http://127.0.0.1:8080.
+    d.typed_for = None;
+    d.calendars = "http://127.0.0.1:8080/cal/".into();
+    d.follow_agreed(true, &["http://127.0.0.1:8080".into()]);
+    assert_eq!(d.password, "pw");
+    assert_eq!(d.typed_for.as_deref(), Some("http://127.0.0.1:8080"));
+}
+
+#[test]
+fn wave2_needs_setup_confirmation_text_and_junk_exclusion() {
+    // W2.1.9: needs_setup() is false when a standalone AccountKind::Dav account exists.
+    let mut mb = mailcraft_model::Mailbox::default();
+    let dav_id = mb.add_account(mailcraft_model::Account {
+        kind: mailcraft_model::AccountKind::Dav,
+        name: "Nextcloud".into(),
+        dav: Some(mailcraft_model::DavServer { calendar_homes: vec![format!("{CAL}/cal/")], username: "ada".into(), ..Default::default() }),
+        ..Default::default()
+    });
+    let mut s = mailcraft_engine::Session::new(mb);
+    s.dav_enabled = true;
+    let dav_app = MailApp::new(s, Services::default());
+    assert!(!dav_app.needs_setup());
+
+    // W2.1.6: confirmation text differs between AccountKind::Dav and mail+DAV account.
+    let q_dav = crate::dialogs::confirmation(&dav_app, "account.davOff", &json!({"id": dav_id})).unwrap();
+    assert_eq!(q_dav.title, "Remove Account");
+
+    let (mut mail_app, mail_id) = app();
+    mail_app.execute("account.davSet", json!({"id": mail_id, "calendarHomes": [format!("{CAL}/cal/")], "username": "ada"})).unwrap();
+    let q_mail = crate::dialogs::confirmation(&mail_app, "account.davOff", &json!({"id": mail_id})).unwrap();
+    assert_eq!(q_mail.title, "Stop Using Calendar and Contacts Servers");
+    assert!(q_mail.text.contains("mail account and the servers stay as they are"));
+
+    // W2.1.10: JunkForm::new refuses AccountKind::Dav.
+    let standalone_id =
+        mail_app.execute("account.davAdd", json!({"name": "DAV", "calendarHomes": [format!("{CAL}/cal/")], "username": "ada"})).unwrap()["id"]
+            .as_u64()
+            .unwrap();
+    let jf = crate::forms::junk::JunkForm::new(&mail_app.session, &json!({"account": standalone_id}));
+    assert_ne!(jf.add_command().1["account"].as_u64(), Some(standalone_id));
+}
+
+#[test]
+fn wave3_existing_dav_empty_urls_find_disabled_and_ribbon_excludes_dav() {
+    let (mut a, _) = app();
+    a.services.dav_find = Some(Box::new(|_| std::sync::mpsc::channel().1));
+    let dav_id = a.execute("account.davAdd", json!({"name": "DAV", "calendarHomes": [format!("{CAL}/cal/")], "username": "ada"})).unwrap()["id"]
+        .as_u64()
+        .unwrap();
+    let mut d = DavSettings::open(&a, dav_id).unwrap();
+    d.calendars.clear();
+    d.contacts.clear();
+    assert!(!d.standalone);
+    assert!(!d.find(&a));
+    // Render the dialog so the disabled Find tooltip path is exercised cleanly.
+    let t = crate::theme::Tokens::light();
+    let _ = shown(|ui| {
+        let _ = crate::dav_settings::show(ui.ctx(), &mut d, &mut a, &t, false);
+    });
+
+    // W3.1.3: folder_rows_for excludes AccountKind::Dav from move/copy targets and does not mark `many` for 1 mail + 1 DAV.
+    let mut s1 = mailcraft_engine::Session::new(mailcraft_model::Mailbox::with_local_account("", ""));
+    s1.dav_enabled = true;
+    let mut mail_only_a = MailApp::new(s1, Services::default());
+    mail_only_a.execute("account.davAdd", json!({"name": "DAV", "calendarHomes": [format!("{CAL}/cal/")], "username": "ada"})).unwrap();
+    let (_rows, many) = crate::ribbon::folder_rows_for(&mail_only_a, crate::ribbon::FolderScope::EveryAccount, None);
+    assert!(!many);
 }

@@ -285,12 +285,14 @@ fn standalone_dav_account_is_added_without_mail_folders_and_removed_on_dav_off()
     assert!(account.dav.as_ref().unwrap().separate_password);
     assert!(s.mailbox.folders.iter().all(|f| f.account != id));
 
-    // Name fallback: username, then host from origin_of without https://.
+    // Empty or missing username is refused on davAdd (P1.10).
+    assert!(s.run("account.davAdd", &json!({"contactHomes": ["https://cards.example.org:8443/bob/"]})).is_err());
+    assert!(s.run("account.davAdd", &json!({"contactHomes": ["https://cards.example.org:8443/bob/"], "username": "  "})).is_err());
+
+    // Name fallback: username.
     let by_user =
         s.run("account.davAdd", &json!({"calendarHomes": ["https://dav.example.org/cal/"], "username": "bob"})).unwrap()["id"].as_u64().unwrap();
     assert_eq!(s.mailbox.account(by_user).unwrap().name, "bob");
-    let by_host = s.run("account.davAdd", &json!({"contactHomes": ["https://cards.example.org:8443/bob/"]})).unwrap()["id"].as_u64().unwrap();
-    assert_eq!(s.mailbox.account(by_host).unwrap().name, "cards.example.org:8443");
 
     // Add a contact folder to verify account.davOff cleans it up along with the account.
     let cf_id = s.mailbox.alloc_id();
@@ -304,4 +306,206 @@ fn standalone_dav_account_is_added_without_mail_folders_and_removed_on_dav_off()
     assert_eq!(off["off"], true);
     assert!(s.mailbox.account(id).is_none());
     assert!(s.mailbox.contact_folders.iter().all(|f| f.account != id));
+}
+
+#[test]
+fn dav_add_and_off_clear_undo_history_and_keep_placeholder() {
+    let mut s = Session::new(mailcraft_model::Mailbox::with_local_account("", ""));
+    s.dav_enabled = true;
+    let mail_id = s.mailbox.add_account(mailcraft_model::Account { kind: AccountKind::Imap, email: "ada@example.org".into(), ..Default::default() });
+    let inbox = s.mailbox.folder_of_kind(mail_id, mailcraft_model::FolderKind::Inbox).unwrap();
+    let m = s.mailbox.add_message(mailcraft_model::Message { folder: inbox, subject: "hi".into(), ..Default::default() }).unwrap();
+    s.run("mail.flag", &json!({"ids": [m]})).unwrap();
+    assert!(s.can_undo());
+
+    // P1.5: account.davAdd clears undo history.
+    let dav_id =
+        s.run("account.davAdd", &json!({"name": "DAV", "calendarHomes": ["https://dav.example.org/cal/"], "username": "ada"})).unwrap()["id"]
+            .as_u64()
+            .unwrap();
+    assert!(!s.can_undo(), "cannot undo past account.davAdd");
+
+    // P1.6: removing the only mail account while a DAV account exists must reinsert placeholder.
+    s.run("account.remove", &json!({"id": mail_id})).unwrap();
+    assert!(s.mailbox.accounts.iter().any(|a| a.kind != AccountKind::Dav));
+    assert!(s.mailbox.account(dav_id).is_some());
+
+    // Make another undoable change, then account.davOff: undo history must be cleared and placeholder kept.
+    let m2 = s.mailbox.messages.keys().next().copied();
+    if let Some(id) = m2 {
+        s.run("mail.flag", &json!({"ids": [id]})).unwrap();
+        assert!(s.can_undo());
+    }
+    s.run("account.davOff", &json!({"id": dav_id})).unwrap();
+    assert!(!s.can_undo(), "cannot undo past account.davOff");
+    assert!(s.mailbox.accounts.iter().any(|a| a.kind != AccountKind::Dav));
+}
+
+#[test]
+fn dav_add_cap_edit_refusal_rename_and_servers_text() {
+    let mut s = Session::new(mailcraft_model::Mailbox::default());
+    s.dav_enabled = true;
+    let dav_id = s.run("account.davAdd", &json!({"name": "Initial", "calendarHomes": ["https://dav.example.org/cal/"], "username": "ada"})).unwrap()
+        ["id"]
+        .as_u64()
+        .unwrap();
+
+    // P1.9: account.edit refuses AccountKind::Dav.
+    assert!(s.run("account.edit", &json!({"id": dav_id, "name": "Nope"})).is_err());
+
+    // P1.8 & CL1.6: account.davSet renames AccountKind::Dav, strips CR/LF, and caps at 254 UTF-8 chars.
+    let long = format!("a\r\n{}", "é".repeat(260));
+    s.run("account.davSet", &json!({"id": dav_id, "name": long})).unwrap();
+    let renamed = &s.mailbox.account(dav_id).unwrap().name;
+    assert!(!renamed.contains('\r') && !renamed.contains('\n'));
+    assert_eq!(renamed.chars().count(), 254);
+
+    // CL1.5: servers_text omits "no server, " for AccountKind::Dav.
+    let text = super::account::servers_text(s.mailbox.account(dav_id).unwrap());
+    assert!(!text.contains("no server"), "{text}");
+    assert!(text.contains("dav https://dav.example.org"), "{text}");
+
+    // P1.3: file::servers_in includes AccountKind::Dav.
+    let bytes = crate::io::write_mailbox(&s.mailbox).unwrap();
+    let path = std::env::temp_dir().join(format!("mailcraft_dav_only_{}.mailcraft", std::process::id()));
+    std::fs::write(&path, bytes).unwrap();
+    let desc = super::file::servers_in(&json!({"path": path.to_string_lossy()}));
+    let _ = std::fs::remove_file(&path);
+    assert!(desc.contains("dav https://dav.example.org"), "{desc}");
+
+    // P1.17: calendar.setDefault and contacts.setDefault are not SAFE for agent.
+    assert_eq!(crate::agent::access("calendar.setDefault"), Some(crate::agent::Access::Owner(crate::agent::Class::Accounts)));
+    assert_eq!(crate::agent::access("contacts.setDefault"), Some(crate::agent::Access::Owner(crate::agent::Class::Accounts)));
+
+    // P1.7: MAX_ACCOUNTS cap enforced on account.davAdd.
+    while s.mailbox.accounts.len() < 50 {
+        let n = s.mailbox.accounts.len();
+        s.run("account.davAdd", &json!({"calendarHomes": ["https://dav.example.org/cal/"], "username": format!("u{n}")})).unwrap();
+    }
+    assert!(s.run("account.davAdd", &json!({"calendarHomes": ["https://dav.example.org/cal/"], "username": "over"})).is_err());
+}
+
+#[test]
+fn wave2_dav_visibility_validation_agent_bind_and_automatic_defaults() {
+    let mut s = Session::new(mailcraft_model::Mailbox::default());
+    s.dav_enabled = true;
+    let mail_id = s.mailbox.add_account(mailcraft_model::Account { kind: AccountKind::Imap, email: "ada@example.org".into(), ..Default::default() });
+    let dav_id = s
+        .run(
+            "account.davAdd",
+            &json!({"name": "Nextcloud", "calendarHomes": ["https://dav.example.org/cal/"], "contactHomes": ["https://dav.example.org/card/"], "username": "ada"}),
+        )
+        .unwrap()["id"]
+        .as_u64()
+        .unwrap();
+    let dav_cal = s.mailbox.alloc_id();
+    s.mailbox.calendars.push(mailcraft_model::Calendar {
+        id: dav_cal,
+        name: "NC Cal".into(),
+        origin: mailcraft_model::Origin { account: dav_id, id: "https://dav.example.org/cal/work/".into(), ..Default::default() },
+        rights: mailcraft_model::Rights::Edit,
+        ..Default::default()
+    });
+
+    // W2.1.1: calendar_groups, account.list, file.info all include AccountKind::Dav.
+    assert!(super::calendar_settings::calendar_groups(&s).iter().any(|g| g.account == dav_id));
+    let listed = s.run("account.list", &json!({})).unwrap();
+    assert!(listed["accounts"].as_array().unwrap().iter().any(|a| a["id"] == dav_id));
+    let info = s.run("file.info", &json!({})).unwrap();
+    assert!(info["accounts"].as_array().unwrap().iter().any(|a| a["id"] == dav_id));
+
+    // W2.1.2: account.davSet refuses empty username on AccountKind::Dav; clean_name strips all control chars; default_dav_name caps at 254.
+    assert!(s.run("account.davSet", &json!({"id": dav_id, "username": "  "})).is_err());
+    s.run("account.davSet", &json!({"id": dav_id, "name": "My\t\x07\u{001b}DAV"})).unwrap();
+    assert_eq!(s.mailbox.account(dav_id).unwrap().name, "My   DAV");
+    let long_name = "x".repeat(260);
+    s.run("account.davSet", &json!({"id": dav_id, "name": long_name})).unwrap();
+    assert_eq!(s.mailbox.account(dav_id).unwrap().name.chars().count(), 254);
+    let long_home =
+        format!("https://{}.{}.{}.{}.{}.example.org:8443/cal/", "a".repeat(55), "b".repeat(55), "c".repeat(55), "d".repeat(55), "e".repeat(15));
+    let long_srv = mailcraft_model::DavServer { calendar_homes: vec![long_home], ..Default::default() };
+    assert_eq!(super::dav_account::default_dav_name(&long_srv).chars().count(), 254);
+
+    // W2.1.3: calendar.setDefault binds to Object::Calendar (not Event); dav_identity hashes account.name.
+    assert_eq!(crate::agent::bind::object("calendar.setDefault"), Some(crate::agent::bind::Object::Calendar));
+    assert_eq!(crate::agent::bind::object("contacts.setDefault"), Some(crate::agent::bind::Object::Mailbox));
+    let what = crate::agent::what_it_does(&s, "account.davSet", &json!({"id": dav_id}));
+    let shown = crate::agent::bind::Shown::new(&s, "account.davSet", &json!({"id": dav_id}), &what).unwrap();
+    assert!(shown.check(&s, "account.davSet", &json!({"id": dav_id})).is_ok());
+    s.mailbox.account_mut(dav_id).unwrap().name = "Renamed".into();
+    assert!(shown.check(&s, "account.davSet", &json!({"id": dav_id})).is_err());
+
+    // W2.1.4: what_it_does uses account.name for Dav and warns about empty mailbox when removing last mail account.
+    let desc_dav = crate::agent::what_it_does(&s, "account.remove", &json!({"id": dav_id}));
+    assert!(desc_dav.contains("Renamed") && !desc_dav.contains("Local mailbox"), "{desc_dav}");
+    let desc_mail = crate::agent::what_it_does(&s, "account.remove", &json!({"id": mail_id}));
+    assert!(desc_mail.contains("the only account: leaves an empty mailbox"), "{desc_mail}");
+
+    // W2.1.5: automatic_event_calendar skips read-only current_calendar and ignores default_calendar_id.
+    let ro_cal = s.mailbox.alloc_id();
+    s.mailbox.calendars.push(mailcraft_model::Calendar {
+        id: ro_cal,
+        name: "ReadOnly".into(),
+        rights: mailcraft_model::Rights::Read,
+        ..Default::default()
+    });
+    s.view.in_calendar = ro_cal;
+    s.mailbox.default_calendar_id = Some(dav_cal);
+    let auto_cal = super::calendar::automatic_event_calendar(&s);
+    assert_ne!(auto_cal, ro_cal);
+    assert!(s.mailbox.calendar(auto_cal).unwrap().can_edit());
+
+    // W2.1.5: automatic_contact_folder ignores shown_folder and default_contact_folder_id.
+    let cf_id = s
+        .mailbox
+        .add_contact_folder(mailcraft_model::contact_sync::ContactFolder {
+            id: 0,
+            account: dav_id,
+            remote: "https://dav.example.org/card/".into(),
+            name: "Book".into(),
+            writable: true,
+            ..Default::default()
+        })
+        .unwrap();
+    s.view.people_folder = Some(0);
+    s.mailbox.default_contact_folder_id = Some(0);
+    assert_eq!(super::contacts_remote::automatic_contact_folder(&s), Ok(cf_id));
+}
+
+#[test]
+fn account_add_replaces_placeholder_at_max_accounts_cap() {
+    let mut s = Session::new(mailcraft_model::Mailbox::with_local_account("", ""));
+    s.dav_enabled = true;
+    assert!(s.mailbox.placeholder().is_some());
+    while s.mailbox.accounts.len() < 50 {
+        let n = s.mailbox.accounts.len();
+        s.run("account.davAdd", &json!({"calendarHomes": ["https://dav.example.org/cal/"], "username": format!("u{n}")})).unwrap();
+    }
+    // 1 placeholder + 49 DAV = 50 accounts; adding a real mail account replaces the placeholder (still 50).
+    assert!(s.run("account.add", &json!({"email": "ada@example.org", "incoming": {"host": "imap.example.org"}})).is_ok());
+    assert_eq!(s.mailbox.accounts.len(), 50);
+}
+
+#[test]
+fn folder_new_refuses_dav_and_folder_list_favorites_account_move_exclude_dav() {
+    let mut s = Session::new(mailcraft_model::Mailbox::with_local_account("", ""));
+    s.dav_enabled = true;
+    let imap1 = s.mailbox.add_account(mailcraft_model::Account { kind: AccountKind::Imap, email: "a@example.org".into(), ..Default::default() });
+    let imap2 = s.mailbox.add_account(mailcraft_model::Account { kind: AccountKind::Imap, email: "b@example.org".into(), ..Default::default() });
+    let dav_id =
+        s.run("account.davAdd", &json!({"name": "DAV", "calendarHomes": ["https://dav.example.org/cal/"], "username": "ada"})).unwrap()["id"]
+            .as_u64()
+            .unwrap();
+
+    assert!(s.run("folder.new", &json!({"name": "Bad", "account": dav_id})).is_err());
+
+    let listed = s.run("folder.list", &json!({})).unwrap();
+    assert!(!listed["accounts"].as_array().unwrap().iter().any(|a| a["id"] == dav_id));
+
+    let favs = s.run("view.favorites", &json!({})).unwrap();
+    assert!(!favs["accounts"].as_array().unwrap().iter().any(|a| a["account"] == dav_id));
+
+    let moved = s.run("account.move", &json!({"id": imap2, "before": imap1})).unwrap();
+    let order = moved["order"].as_array().unwrap();
+    assert!(!order.iter().any(|id| *id == dav_id));
 }

@@ -167,7 +167,7 @@ fn favorites_json(s: &Session) -> Value {
         .collect();
     let accounts: Vec<Value> = s
         .mailbox
-        .accounts_in_order()
+        .mail_pane_order()
         .into_iter()
         .map(|a| {
             let server = favorites_from_server(s, a.id);
@@ -440,7 +440,7 @@ fn list(s: &mut Session, _: &Value) -> CmdResult {
     let counts = s.folder_counts();
     let accounts: Vec<Value> = s
         .mailbox
-        .pane_order()
+        .mail_pane_order()
         .into_iter()
         .map(|a| {
             let unread = counts.account(a.id).unread;

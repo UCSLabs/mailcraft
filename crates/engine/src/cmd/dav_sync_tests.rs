@@ -1068,7 +1068,10 @@ fn calendar_new_prefers_default_calendar_id_over_current_calendar() {
 fn people_keeps_contacts_requires_discovered_carddav_collection() {
     let mut s = Session::new(mailcraft_model::Mailbox::default());
     s.dav_enabled = true;
-    let dav_id = s.run("account.davAdd", &json!({"name": "DAV", "calendarHomes": ["https://dav.example.org/cal/"]})).unwrap()["id"].as_u64().unwrap();
+    let dav_id =
+        s.run("account.davAdd", &json!({"name": "DAV", "calendarHomes": ["https://dav.example.org/cal/"], "username": "ada"})).unwrap()["id"]
+            .as_u64()
+            .unwrap();
     assert!(!crate::cmd::people::keeps_contacts(&s.mailbox, dav_id));
 
     let cal_listing = DavListing {
@@ -1115,4 +1118,34 @@ fn default_contact_folder_respects_explicit_local_zero() {
     assert_eq!(crate::cmd::contacts_remote::default_contact_folder(&s), Ok(remote_folder));
     s.run("contacts.setDefault", &json!({"folder": 0})).unwrap();
     assert_eq!(crate::cmd::contacts_remote::default_contact_folder(&s), Ok(0));
+}
+
+#[test]
+fn people_keeps_contacts_uses_may_have_contacts_in_dav_and_unified_excludes_dav() {
+    let mut s = Session::new(mailcraft_model::Mailbox::default());
+    s.dav_enabled = true;
+    let jmap_id = s.mailbox.add_account(mailcraft_model::Account {
+        kind: mailcraft_model::AccountKind::Jmap,
+        email: "jmap@example.org".into(),
+        dav: Some(mailcraft_model::DavServer {
+            collections: vec![mailcraft_model::DavCollectionState {
+                href: "https://dav.example.org/card/".into(),
+                name: "Book".into(),
+                contacts: true,
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+    // P1.15: JMAP does not support CardDAV via DAV, even if stale dav.collections exist.
+    assert!(!crate::cmd::people::keeps_contacts(&s.mailbox, jmap_id));
+
+    // P1.13: unified::offered ignores standalone AccountKind::Dav.
+    let mut mb = mailcraft_model::Mailbox::default();
+    mb.add_account(mailcraft_model::Account { kind: mailcraft_model::AccountKind::Imap, email: "a@example.org".into(), ..Default::default() });
+    mb.add_account(mailcraft_model::Account { kind: mailcraft_model::AccountKind::Dav, name: "DAV".into(), ..Default::default() });
+    assert!(!crate::unified::offered(&mb));
+    mb.add_account(mailcraft_model::Account { kind: mailcraft_model::AccountKind::Imap, email: "b@example.org".into(), ..Default::default() });
+    assert!(crate::unified::offered(&mb));
 }

@@ -249,3 +249,41 @@ fn unrelated_undo_keeps_default_calendar_and_contacts_folder_unless_gone() {
     assert_eq!(restored.default_calendar_id, None);
     assert_eq!(restored.default_contact_folder_id, None);
 }
+
+#[test]
+fn unrelated_undo_preserves_default_contact_folder_discovered_after_snapshot() {
+    use mailcraft_model::contact_sync::ContactFolder;
+
+    let mut s = Session::at(Mailbox::with_local_account("", ""), NOW, 0);
+    let inbox = s.mailbox.inbox().unwrap();
+    let m = s.mailbox.add_message(Message { folder: inbox, subject: "Mail".into(), ..Default::default() }).unwrap();
+    let account = s.mailbox.accounts[0].id;
+    s.mailbox.account_mut(account).unwrap().dav = Some(mailcraft_model::DavServer {
+        contact_homes: vec!["https://dav.example.org/card/".into()],
+        username: "ada".into(),
+        ..Default::default()
+    });
+
+    // Perform an undoable mail action BEFORE the CardDAV folder is discovered.
+    s.run("mail.flag", &json!({"ids": [m]})).unwrap();
+
+    // Discover a new CardDAV contact folder after the snapshot and set it as default.
+    let folder_id = s
+        .mailbox
+        .add_contact_folder(ContactFolder {
+            id: 0,
+            account,
+            remote: "https://dav.example.org/card/team/".into(),
+            name: "Team".into(),
+            writable: true,
+            ..Default::default()
+        })
+        .unwrap();
+    s.run("contacts.setDefault", &json!({"folder": folder_id})).unwrap();
+    assert_eq!(s.mailbox.default_contact_folder_id, Some(folder_id));
+
+    // Undoing the earlier mail action must preserve both the discovered folder and `default_contact_folder_id`.
+    assert!(undo(&mut s).is_empty());
+    assert!(s.mailbox.contact_folder(folder_id).is_some());
+    assert_eq!(s.mailbox.default_contact_folder_id, Some(folder_id));
+}

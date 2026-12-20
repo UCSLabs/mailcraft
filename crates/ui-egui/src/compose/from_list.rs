@@ -16,7 +16,7 @@ pub(crate) struct FromChoice {
 /// Every address a message can be from, in order.
 pub(crate) fn choices(mb: &Mailbox) -> Vec<FromChoice> {
     let mut out = Vec::new();
-    for a in mb.accounts_in_order() {
+    for a in mb.accounts_in_order().into_iter().filter(|a| a.kind != mailcraft_model::AccountKind::Dav) {
         out.push(FromChoice { account: a.id, from: String::new(), label: a.address().full() });
         for s in a.sender_addresses() {
             out.push(FromChoice { account: a.id, from: s.email.clone(), label: a.from_address(&s.email).full() });
@@ -28,7 +28,8 @@ pub(crate) fn choices(mb: &Mailbox) -> Vec<FromChoice> {
 /// Whether there is a choice to offer: more than one account, or an account with sender
 /// addresses of its own.
 pub(crate) fn has_choice(mb: &Mailbox) -> bool {
-    mb.accounts.len() > 1 || mb.accounts.iter().any(|a| a.sender_addresses().next().is_some())
+    let mut mail_accounts = mb.accounts.iter().filter(|a| a.kind != mailcraft_model::AccountKind::Dav);
+    mail_accounts.clone().count() > 1 || mail_accounts.any(|a| a.sender_addresses().next().is_some())
 }
 
 /// The From line as it is shown for a message from `account`'s sender address `from`.
