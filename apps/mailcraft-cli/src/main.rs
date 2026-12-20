@@ -735,7 +735,7 @@ fn run(args: &[String]) -> Result<(), Failure> {
                         Ok(token) => token,
                         Err(_) => {
                             // (Yahoo's and AOL's client is always the build's or the environment's,
-                            // never one a mailbox file names: the build's secret goes with it.)
+                            // never one a mailbox file names.)
                             let built_in_only = matches!(oauth.provider, mailcraft_model::OAuthProvider::Yahoo | mailcraft_model::OAuthProvider::Aol);
                             if oauth.client_id.is_empty() || built_in_only {
                                 // Never give a Google sign-in the Microsoft app registration.

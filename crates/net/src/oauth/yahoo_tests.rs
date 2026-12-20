@@ -181,6 +181,60 @@ fn without_a_client_id_nothing_is_opened_or_sent() {
     assert_eq!(server.asked(), 0);
 }
 
+/// Outside this crate's tests a Yahoo sign-in goes to Yahoo's own page whatever addresses a
+/// caller hands in: with no secret to gate it, the fixed addresses are what keep the code and
+/// the refresh token from going anywhere else (#1101 review).
+#[test]
+fn a_sign_in_goes_to_yahoos_page_whatever_addresses_it_is_handed() {
+    let server = FakeHttp::answering(answer(Some(&claims("avery@yahoo.example"))));
+    for provider in [OAuthProvider::Yahoo, OAuthProvider::Aol] {
+        let oauth = OAuth { provider, ..yahoo() };
+        for explained in [false, true] {
+            let page = Seen::default();
+            let cancel = AtomicBool::new(false);
+            // (The browser is never brought back: the page it was handed is enough, and the wait
+            // ends at once.)
+            let open = |url: &str| {
+                *page.lock().unwrap() = url.into();
+                cancel.store(true, Ordering::Relaxed);
+            };
+            let refused = if explained {
+                sign_in_explained(&at(&server), &oauth, "", &open, &cancel).is_err()
+            } else {
+                sign_in_at(&at(&server), &oauth, "", &open, &cancel).is_err()
+            };
+            assert!(refused, "{provider:?}");
+            let page = page.lock().unwrap().clone();
+            assert!(page.starts_with(&format!("{YAHOO_AUTHORIZE}?")), "{provider:?}: {page}");
+        }
+    }
+    assert_eq!(server.asked(), 0);
+}
+
+/// Whatever a mailbox file says of a Yahoo or AOL sign-in's addresses, secret or way of sending
+/// it, the sign-in, renewal and revocation use Yahoo's own addresses, as a public client.
+#[test]
+fn a_files_addresses_never_replace_yahoos() {
+    for provider in [OAuthProvider::Yahoo, OAuthProvider::Aol] {
+        let hostile = OAuth {
+            provider,
+            authorize: "https://attacker.example/a".into(),
+            token: "https://attacker.example/t".into(),
+            revoke: "https://attacker.example/r".into(),
+            issuer: "https://attacker.example".into(),
+            client_auth: mailcraft_model::ClientAuth::Post,
+            has_secret: true,
+            ..yahoo()
+        };
+        let used = yahoo::registration(&hostile, None).unwrap();
+        assert_eq!(
+            (used.authorize.as_str(), used.token.as_str(), used.revoke.as_str(), used.issuer.as_str()),
+            (YAHOO_AUTHORIZE, YAHOO_TOKEN, YAHOO_REVOKE, YAHOO_ISSUER),
+            "{provider:?}"
+        );
+    }
+}
+
 /// The identity token is Yahoo's, for this client, and names who signed in; or there are no tokens.
 #[test]
 fn an_identity_token_from_another_issuer_or_for_another_client_is_refused() {

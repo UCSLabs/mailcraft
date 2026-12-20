@@ -219,8 +219,8 @@ impl OAuthProvider {
                 hosts: GOOGLE_HOSTS.iter().map(|h| h.to_string()).collect(),
                 redirect_port: None,
             },
-            // (Yahoo's discovery document lists no public client: the secret goes in the
-            // `Authorization` header. AOL is the same page and addresses, its own client.)
+            // (A public client, #1101: no secret, so `client_auth` goes unused. AOL is the same
+            // page and addresses, its own client.)
             OAuthProvider::Yahoo | OAuthProvider::Aol => OAuthDefaults {
                 provider: self,
                 issuer: YAHOO_ISSUER.into(),
@@ -300,8 +300,8 @@ impl OAuth {
             || self.issuer_in_response
             || self.base_scopes.is_some()
             || self.has_secret;
-        // (Yahoo's and AOL's client is the build's alone, #1101 review: an account never names
-        // another, which would be sent with the build's secret.)
+        // (Yahoo's and AOL's client is the build's registration alone, #1101 review: an account
+        // never names another.)
         if matches!(self.provider, OAuthProvider::Yahoo | OAuthProvider::Aol) && !client.is_empty() {
             return invalid(format!("{}'s client id is built in", self.provider.label()));
         }

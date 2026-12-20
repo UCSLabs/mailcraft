@@ -37,7 +37,7 @@ const AOL_CLIENT_ID: &str = match option_env!("MAILCRAFT_AOL_CLIENT_ID") {
 /// What a Yahoo or AOL sign-in uses: Yahoo's addresses (`stand_in`'s sign-in and token addresses
 /// in their place, in this crate's tests alone), the client id the host handed in or the build's
 /// for the account's namespace. An error, and nothing sent, without one.
-fn registration(oauth: &OAuth, stand_in: Option<&Endpoints>) -> Result<OAuthDefaults, NetError> {
+pub(super) fn registration(oauth: &OAuth, stand_in: Option<&Endpoints>) -> Result<OAuthDefaults, NetError> {
     let built_in = match oauth.provider {
         OAuthProvider::Yahoo => YAHOO_CLIENT_ID,
         OAuthProvider::Aol => AOL_CLIENT_ID,
