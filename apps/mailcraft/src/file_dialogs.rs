@@ -94,6 +94,7 @@ const ALL: Filter = ("All files", &["*"]);
 fn filter_list(purpose: &str, macos: bool) -> Vec<Filter> {
     match purpose {
         "signatureFile" => vec![("Signature files", &["txt", "text", "htm", "html", "png", "jpg", "jpeg", "gif"])],
+        "personalFont" => vec![("Fonts (TrueType, OpenType)", &["ttf", "otf"])],
         "mailbox" => vec![("MailCraft mailbox", &["mailcraft", "json"]), ALL],
         // An mbox file often has no extension (Thunderbird's `Inbox`, `Sent`), and Import reads a
         // file by what it holds, so All files comes first and is the one the dialog opens on

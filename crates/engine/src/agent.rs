@@ -484,6 +484,7 @@ const SAFE: &[&str] = &[
     "ui.dialog",
     "ui.closeDialog",
     "ui.theme",
+    "ui.interfaceStyle",
     "ui.spelling",
     // Ignore All: kept until MailCraft quits, never saved.
     "ui.dictionary.ignore",
@@ -710,6 +711,11 @@ const NEVER: &[&str] = &[
     "account.setEncryption",
     "ui.signatureFile",
     "ui.chooseSignatureFile",
+    // The owner's own font and icon files are read from this computer's disk: the owner's alone.
+    "ui.chooseFont",
+    "ui.personalFont",
+    "ui.chooseIconFolder",
+    "ui.personalIcons",
     // The owner's Dismiss and Snooze of a follow-up reminder (#948): an agent never does either
     // for the owner.
     "mail.dismissReminder",

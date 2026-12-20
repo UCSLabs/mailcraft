@@ -1,0 +1,1 @@
+- The Mac interface style now has capsule-shaped toolbar groups, a list header with filter and New Email buttons, and writes messages in a floating window with its own title bar and formatting strip.

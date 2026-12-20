@@ -213,6 +213,9 @@ const CLEAR_COLOR: egui::Color32 = egui::Color32::from_rgb(12, 12, 12);
 
 impl eframe::App for App {
     fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
+        if self.0.translucent {
+            return [0.0; 4];
+        }
         CLEAR_COLOR.to_normalized_gamma_f32()
     }
     fn logic(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
@@ -1968,6 +1971,12 @@ fn main() -> eframe::Result {
     graphics::fit_limits_to_adapter(&mut options);
     let (prefs, settings_unread) = load_prefs();
     let close_to_tray = prefs.as_ref().is_some_and(|ui| ui.close_to_tray);
+    // The Mac style's sidebar is see-through, which a window is made for or not at all: choosing
+    // the style takes full effect at the next start. (Blur behind it is the compositor's.)
+    let translucent = cfg!(any(target_os = "linux", target_os = "freebsd")) && prefs.as_ref().is_some_and(|ui| ui.mac_interface);
+    if translucent {
+        options.viewport = options.viewport.with_transparent(true);
+    }
     let restored = prefs.as_ref().and_then(UiState::restored_window);
     if let Some(window) = restored {
         options.viewport = window.apply(options.viewport);
@@ -2104,6 +2113,7 @@ fn main() -> eframe::Result {
                 app.settings_unread = settings_unread;
                 app.software_drawing = software;
                 app.integrated_titlebar = cfg!(target_os = "macos");
+                app.translucent = translucent;
                 for f in files {
                     app.open_from_system(&f);
                 }
@@ -2112,6 +2122,7 @@ fn main() -> eframe::Result {
             let mut app =
                 MailApp::opening(mailcraft_ui_egui::opening::Opening::new(arriving, progress, build), first_prefs, system_locale::system_locale());
             app.integrated_titlebar = cfg!(target_os = "macos");
+            app.translucent = translucent;
             let mut key_file = None;
             if let Some(port) = control_port
                 && let Some((rx, file)) =

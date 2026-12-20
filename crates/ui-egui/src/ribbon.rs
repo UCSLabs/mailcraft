@@ -2990,7 +2990,9 @@ pub fn show(app: &mut MailApp, ui: &mut Ui) {
     }
     let current = if app.ui.backstage { String::new() } else { app.ui.tab.clone() };
     // The tabs and the ribbon start beside the module bar, in line with the panes under them.
-    if let Some((tab, double)) = strip(app, ui, &tabs, &current, egui::Id::unique("tabs")) {
+    // (Under the window's own three buttons, which the Mac style draws over the top left.)
+    let left = if crate::mac::own_chrome(app) { 76 } else { 3 };
+    if let Some((tab, double)) = strip(app, ui, &tabs, &current, egui::Id::unique("tabs"), left) {
         let _ = app.run("ui.tab", json!({"tab": tab}));
         if double && tab != "File" {
             let _ = app.run("ui.collapseRibbon", json!({}));
@@ -3005,7 +3007,7 @@ pub fn show(app: &mut MailApp, ui: &mut Ui) {
 
 pub(crate) fn show_attachment_window(app: &mut MailApp, ui: &mut Ui, window: u64, message: mailcraft_model::Id) -> bool {
     let Some(index) = crate::attachment_preview::target(app, window, message) else { return false };
-    if strip(app, ui, &["Message", "Attachments"], "Attachments", egui::Id::unique(("attachment-tabs", window)))
+    if strip(app, ui, &["Message", "Attachments"], "Attachments", egui::Id::unique(("attachment-tabs", window)), 3)
         .is_some_and(|(tab, _)| tab == "Message")
     {
         let _ = app.run("ui.showAttachmentMessage", no());
@@ -3024,7 +3026,7 @@ pub(crate) fn show_window(app: &mut MailApp, ui: &mut Ui, window: u64, tab: &mut
     if !tabs.contains(tab) {
         *tab = "Message";
     }
-    if let Some((chosen, _)) = strip(app, ui, &tabs, tab, egui::Id::unique(("tabs", window)))
+    if let Some((chosen, _)) = strip(app, ui, &tabs, tab, egui::Id::unique(("tabs", window)), 3)
         && let Some(chosen) = tabs.iter().find(|t| **t == chosen)
     {
         *tab = chosen;
@@ -3042,13 +3044,13 @@ pub(crate) fn show_window(app: &mut MailApp, ui: &mut Ui, window: u64, tab: &mut
 
 /// The row of tabs, `current` the one in view, with Search commands at its right end; `id` names
 /// its panel. The tab clicked, and whether it was a double click.
-fn strip(app: &mut MailApp, ui: &mut Ui, tabs: &[&'static str], current: &str, id: egui::Id) -> Option<(&'static str, bool)> {
+fn strip(app: &mut MailApp, ui: &mut Ui, tabs: &[&'static str], current: &str, id: egui::Id, left: i8) -> Option<(&'static str, bool)> {
     let t = Tokens::get(ui.ctx());
     let mut clicked = None;
     egui::Panel::top(id)
         .exact_size(TAB_H)
         .show_separator_line(false)
-        .frame(egui::Frame::NONE.fill(t.tab_strip).inner_margin(egui::Margin { left: 3, right: 10, top: 0, bottom: 0 }))
+        .frame(egui::Frame::NONE.fill(t.tab_strip).inner_margin(egui::Margin { left, right: 10, top: 0, bottom: 0 }))
         .show(ui, |ui| {
             ui.horizontal_centered(|ui| {
                 ui.spacing_mut().item_spacing = vec2(0.0, 0.0);

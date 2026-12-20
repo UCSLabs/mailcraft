@@ -21,7 +21,7 @@ pub const PAGES: &[(&str, &str, &str)] = &[
 
 pub fn show(app: &mut MailApp, ui: &mut Ui) {
     let t = Tokens::get(ui.ctx());
-    let top = if app.integrated_titlebar { crate::chrome::MAC_TITLE_BAR } else { 0.0 };
+    let top = if app.integrated_titlebar || crate::mac::own_chrome(app) { crate::chrome::MAC_TITLE_BAR } else { 0.0 };
     // The column of pages: the accent with its ink on a light window; in the dark a neutral
     // column, where the accent only marks the page in view.
     let (column, ink) = (t.backstage_column, t.backstage_ink);
@@ -798,7 +798,7 @@ fn choice_row<T: Copy + PartialEq>(
 }
 
 /// A labelled row: the label on the left, the control after it.
-fn row(ui: &mut Ui, label: &str, add: impl FnOnce(&mut Ui)) {
+pub(crate) fn row(ui: &mut Ui, label: &str, add: impl FnOnce(&mut Ui)) {
     crate::rtl::line(ui, |ui| {
         let t = Tokens::get(ui.ctx());
         // A label longer than the column, as a translation can be, pushes its control along.
@@ -1399,6 +1399,20 @@ fn options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     }
     crate::reading::invitation_options(app, ui);
     time_zones(app, ui, &prefs);
+    // (Last, so that what stood on the page before keeps its place.)
+    row(ui, tl!("Interface style"), |ui| {
+        let mac = app.ui.mac_interface;
+        let name = |mac: bool| if mac { tl!("Mac") } else { tl!("Classic") };
+        egui::ComboBox::from_id_salt("opt_interface_style").selected_text(name(mac)).show_ui(ui, |ui| {
+            for (value, code) in [(false, "classic"), (true, "mac")] {
+                if ui.selectable_label(value == mac, name(value)).clicked() {
+                    let _ = app.run("ui.interfaceStyle", json!({"value": code}));
+                }
+            }
+        });
+    });
+    #[cfg(not(target_arch = "wasm32"))]
+    crate::personal::options(app, ui);
 }
 
 /// The time zone the calendar is shown in, and a second one for its time bar, each with a label

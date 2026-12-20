@@ -133,10 +133,30 @@ pub fn list_label(ts: Timestamp, now: Timestamp, offset_minutes: i32, twelve_hou
     date::list_label(&dated(), day(t.date), t.hour, t.minute, days_ago, t.date.year == n.date.year, twelve_hour)
 }
 
+/// A row's date in the Mac style: today's time, "Yesterday", else the date in figures.
+pub(crate) fn mac_list_label(ts: Timestamp, now: Timestamp, offset_minutes: i32, twelve_hour: bool) -> String {
+    let (t, n) = (DateTime::from_timestamp(ts, offset_minutes), DateTime::from_timestamp(now, offset_minutes));
+    match t.date.days_until(n.date) {
+        0 => clock(t, twelve_hour),
+        1 => tl!("Yesterday").to_string(),
+        _ => {
+            let (d, m, y) = (t.date.day, t.date.month, t.date.year.rem_euclid(100));
+            if crate::i18n::current() == crate::i18n::Lang::English { format!("{m:02}/{d:02}/{y:02}") } else { format!("{d:02}/{m:02}/{y:02}") }
+        }
+    }
+}
+
 /// The date line of an open message: `Sun 10/11/2026 9:30 AM`.
 pub fn header_label(ts: Timestamp, offset_minutes: i32, twelve_hour: bool) -> String {
     let t = DateTime::from_timestamp(ts, offset_minutes);
     date::header_label(&dated(), day(t.date), t.hour, t.minute, twelve_hour)
+}
+
+/// The date line of an open message in the Mac style, as the reference writes it: `10 December
+/// 2026 at 21:42` (the day before the month where the language puts it so).
+pub fn mac_header_label(ts: Timestamp, offset_minutes: i32, twelve_hour: bool) -> String {
+    let t = DateTime::from_timestamp(ts, offset_minutes);
+    format!("{} {} {}", long_without_weekday(t.date), tl!("at"), clock(t, twelve_hour))
 }
 
 /// A length of time: `30 minutes`, `1 hour`, `1.5 hours`, `2 days`.

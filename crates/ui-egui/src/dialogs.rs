@@ -2465,6 +2465,26 @@ pub(crate) fn window(ctx: &egui::Context, title: &str, width: f32, add: impl FnO
     open
 }
 
+/// [`window`] without a title row, for a question that says its title itself (the Mac style).
+fn card_window(ctx: &egui::Context, width: f32, add: impl FnOnce(&mut Ui)) -> bool {
+    let id = egui::Id::unique("dialog");
+    ctx.move_to_top(egui::LayerId::new(egui::Order::Middle, id));
+    egui::Window::new("mac_question")
+        .id(id)
+        .title_bar(false)
+        .collapsible(false)
+        .resizable(false)
+        .anchor(Align2::CENTER_CENTER, vec2(0.0, -40.0))
+        .default_width(width)
+        .min_width(width)
+        .max_width(width)
+        .show(ctx, |ui| {
+            ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
+            add(ui);
+        });
+    true
+}
+
 /// A row of buttons along the right edge, one button high and no more. (A right-to-left layout
 /// that centres its buttons otherwise takes all the height that is left, which leaves a gap
 /// above and below them in a dialog that has room to spare.)
@@ -3122,7 +3142,19 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
             let mut picked: Option<Value> = None;
             // (A batch's list is as wide as a question with more than one way ahead.)
             let width = if ask.more.is_empty() && ask.listing.is_none() { 420.0 } else { 480.0 };
-            let open = window(ctx, &ask.title, width, |ui| {
+            // The Mac style: a narrow card with the title in the middle and the answers one under
+            // the other.
+            let mac = t.mac && ask.listing.is_none() && ask.calendar.is_none() && ask.note.is_none();
+            let width = if mac { 300.0 } else { width };
+            let ask_title = ask.title.clone();
+            let card = |ui: &mut Ui| {
+                if mac {
+                    ui.vertical_centered(|ui| {
+                        let (r, _) = ui.allocate_exact_size(vec2(48.0, 40.0), egui::Sense::hover());
+                        crate::icons::paint(ui.painter(), egui::Rect::from_center_size(r.center(), vec2(40.0, 40.0)), "mail", t.accent, t.accent);
+                        ui.add(egui::Label::new(egui::RichText::new(&ask_title).font(semibold(14.0))).wrap());
+                    });
+                }
                 if let Some(listing) = &ask.listing {
                     // A batch: what it does, then each item it names, in a box of their own that
                     // scrolls, so that the owner's buttons stay in reach (U-2).
@@ -3138,7 +3170,11 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
                     // A long question (the requests by mail of a selection, #1207) scrolls: its
                     // buttons stay on screen.
                     egui::ScrollArea::vertical().id_salt("question_text").max_height(360.0).auto_shrink([false, true]).show(ui, |ui| {
-                        ui.label(ask.text.as_str());
+                        if mac {
+                            ui.vertical_centered(|ui| ui.label(ask.text.as_str()));
+                        } else {
+                            ui.label(ask.text.as_str());
+                        }
                     });
                 }
                 if let Some((_, note, hint)) = &mut ask.note {
@@ -3154,14 +3190,21 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
                 ui.add_space(6.0);
                 // Escape cancels. Delete Permanently focuses Delete once so Enter confirms it;
                 // every other question keeps going ahead as a deliberate click.
-                if answers_one_under_the_other(ui, &ask.action, &ask.more, ask.cancel.as_deref()) {
+                if mac || answers_one_under_the_other(ui, &ask.action, &ask.more, ask.cancel.as_deref()) {
                     // Several ways of going ahead: one under the other, each saying what it does.
                     // (So is one the question's own width can't hold in a row: a row too wide for
                     // it runs off the question's left edge and paints its answer over what is
                     // behind — the smallest window's mixed Delete did.)
                     let answers = std::iter::once((&ask.action, &ask.with)).chain(ask.more.iter().map(|(label, with)| (label, with)));
                     for (i, (label, with)) in answers.enumerate() {
-                        let answer = ui.add(egui::Button::new(label.as_str()).min_size(vec2(ui.available_width(), 28.0)));
+                        let button = if mac && i == 0 {
+                            egui::Button::new(egui::RichText::new(label.as_str()).color(t.on_accent)).fill(t.accent)
+                        } else {
+                            egui::Button::new(label.as_str())
+                        };
+                        let size = vec2(ui.available_width(), 28.0);
+                        // (Sized, so that the Mac card's captions stand in the middle.)
+                        let answer = if mac { ui.add_sized(size, button) } else { ui.add(button.min_size(size)) };
                         if i == 0 {
                             app.hit.add("questionAction", 0, answer.rect);
                             if std::mem::take(&mut ask.focus_action) {
@@ -3172,13 +3215,19 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
                             picked = Some(with.clone());
                         }
                     }
-                    button_row(ui, |ui| {
-                        let cancel = ui.add(egui::Button::new(ask.cancel.as_deref().unwrap_or(tl!("Cancel"))).min_size(vec2(72.0, 26.0)));
+                    let mut cancel_button = |ui: &mut Ui, size: egui::Vec2| {
+                        let button = egui::Button::new(ask.cancel.as_deref().unwrap_or(tl!("Cancel")));
+                        let cancel = if mac { ui.add_sized(size, button) } else { ui.add(button.min_size(size)) };
                         app.hit.add("questionCancel", 0, cancel.rect);
                         if cancel.clicked() {
                             close = true;
                         }
-                    });
+                    };
+                    if mac {
+                        cancel_button(ui, vec2(ui.available_width(), 28.0));
+                    } else {
+                        button_row(ui, |ui| cancel_button(ui, vec2(72.0, 26.0)));
+                    }
                 } else {
                     button_row(ui, |ui| {
                         let cancel = ui.add(egui::Button::new(ask.cancel.as_deref().unwrap_or(tl!("Cancel"))).min_size(vec2(72.0, 26.0)));
@@ -3209,7 +3258,8 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
                         }
                     });
                 }
-            });
+            };
+            let open = if mac { card_window(ctx, width, card) } else { window(ctx, &ask_title, width, card) };
             close |= !open;
             // A copy question cancelled: its copy goes with it (the next one downloads afresh).
             if close && picked.is_none() && matches!(command.as_str(), "ui.replaceStoredMailbox" | "file.new" | "file.open") {
@@ -3253,7 +3303,14 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
         }
         Dialog::DiscardDraft { then, params } => {
             let mut answer: Option<&str> = None;
-            let open = window(ctx, tl!("Unsaved Message"), 400.0, |ui| {
+            let card = |ui: &mut Ui| {
+                if t.mac {
+                    ui.vertical_centered(|ui| {
+                        let (r, _) = ui.allocate_exact_size(vec2(48.0, 40.0), egui::Sense::hover());
+                        crate::icons::paint(ui.painter(), egui::Rect::from_center_size(r.center(), vec2(40.0, 40.0)), "mail", t.accent, t.accent);
+                        ui.label(egui::RichText::new(tl!("Unsaved Message")).font(semibold(14.0)));
+                    });
+                }
                 let n = if closes_all(then) { unsaved_closed_by(app, "file.new", params) } else { 1 };
                 if n > 1 {
                     ui.label(tln!(
@@ -3265,6 +3322,21 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
                     ui.label(tl!("The message you are writing has changes that aren't saved."));
                 }
                 ui.add_space(4.0);
+                if t.mac {
+                    let size = vec2(ui.available_width(), 28.0);
+                    let save = egui::Button::new(egui::RichText::new(tl!("Save Draft")).color(t.on_accent)).fill(t.accent);
+                    if ui.add_sized(size, save).clicked() {
+                        answer = Some("save");
+                    }
+                    if ui.add_sized(size, egui::Button::new(tl!("Discard"))).clicked() {
+                        answer = Some("discard");
+                    }
+                    ui.add_space(6.0);
+                    if ui.add_sized(size, egui::Button::new(tl!("Cancel"))).clicked() {
+                        answer = Some("cancel");
+                    }
+                    return;
+                }
                 button_row(ui, |ui| {
                     if ui.add(egui::Button::new(tl!("Cancel")).min_size(vec2(72.0, 26.0))).clicked() {
                         answer = Some("cancel");
@@ -3276,7 +3348,8 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
                         answer = Some("save");
                     }
                 });
-            });
+            };
+            let open = if t.mac { card_window(ctx, 300.0, card) } else { window(ctx, tl!("Unsaved Message"), 400.0, card) };
             close |= !open;
             if let Some(a) = answer {
                 close = true;
