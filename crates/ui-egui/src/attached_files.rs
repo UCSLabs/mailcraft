@@ -14,9 +14,10 @@
 use std::sync::Arc;
 
 use egui::Ui;
+use mailcraft_engine::CmdError;
 use mailcraft_engine::cmd::mail::attached::{AttachedFile, is_attached_message};
 use mailcraft_model::{ContentRef, Id};
-use serde_json::json;
+use serde_json::{Value, json};
 
 use crate::MailApp;
 
@@ -38,7 +39,7 @@ pub(crate) type Read = (u64, Id, usize, Bytes);
 /// The listing last read, the mailbox version it was read at, and the files (or why they couldn't
 /// be read). One that was read stands while its bytes do; one that couldn't be is tried again
 /// once the mailbox changes (its bytes may have come since).
-pub(crate) type Listing = Option<(Read, u64, Result<Vec<AttachedFile>, String>)>;
+pub(crate) type Listing = Option<(Read, u64, Result<Vec<AttachedFile>, CmdError>)>;
 
 /// Whether attachment `index` of message `id` is an attached message.
 pub(crate) fn is_attached(app: &MailApp, id: Id, index: usize) -> bool {
@@ -55,8 +56,9 @@ fn read_from(app: &MailApp, id: Id, index: usize) -> Option<Read> {
     Some((app.session.openings(), id, index, bytes))
 }
 
-/// The files inside attachment `index` of message `id`, read once for its bytes.
-pub(crate) fn listing(app: &mut MailApp, id: Id, index: usize) -> Result<Vec<AttachedFile>, String> {
+/// The files inside attachment `index` of message `id`, read once for its bytes (or why they
+/// can't be, said in the interface's language where it is shown).
+pub(crate) fn listing(app: &mut MailApp, id: Id, index: usize) -> Result<Vec<AttachedFile>, CmdError> {
     let from = read_from(app, id, index);
     let rev = app.session.rev();
     if let Some((at, read_at, files)) = &app.attached_files
@@ -65,7 +67,7 @@ pub(crate) fn listing(app: &mut MailApp, id: Id, index: usize) -> Result<Vec<Att
     {
         return files.clone();
     }
-    let files = app.session.attached_files(id, index).map_err(|e| e.to_string());
+    let files = app.session.attached_files(id, index);
     if let Some(from) = from {
         app.attached_files = Some((from, rev, files.clone()));
     }
@@ -108,7 +110,7 @@ pub(crate) fn menu(ui: &mut Ui, app: &mut MailApp, id: Id, index: usize) {
     });
     match &files {
         Err(why) => {
-            inner.response.on_disabled_hover_text(why.as_str());
+            inner.response.on_disabled_hover_text(why.in_lang(crate::i18n::current()));
         }
         Ok(list) if list.is_empty() => {
             inner.response.on_disabled_hover_text(tl!("The attached message has no files"));

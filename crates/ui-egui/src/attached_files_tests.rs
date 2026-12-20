@@ -10,6 +10,7 @@ use mailcraft_model::{Attachment, ContentRef, Mailbox, Message};
 use serde_json::json;
 
 use super::*;
+use crate::attachment_open::{ASKED, bind};
 use crate::{MailApp, Services};
 
 /// A message from Bo, as it is forwarded as an attachment, with `file` in it.
@@ -79,4 +80,123 @@ fn the_listing_is_read_once_for_the_attached_messages_bytes() {
     app.session.run("mail.flag", &json!({"id": id})).unwrap();
     assert!(listing(&mut app, id, 0).is_err());
     assert_eq!(app.attached_files.as_ref().map(|(_, rev, _)| *rev), Some(app.session.rev()), "tried again");
+}
+
+/// CodeRabbit on #3078: why the files can't be listed is kept as the engine says it, and shown in
+/// the interface's language, not in the English an agent is told.
+#[test]
+fn why_the_files_cant_be_listed_is_said_in_the_interfaces_language() {
+    let (mut app, id) = app();
+    app.session.mailbox.message_mut(id).unwrap().attachments[0] = Attachment::new("plans.txt", "text/plain", b"The plans.".to_vec());
+    let why = listing(&mut app, id, 0).unwrap_err();
+    assert_eq!(why.in_lang(mailcraft_i18n::Lang::German), "Anlage 0 ist keine angehängte Nachricht");
+    assert_eq!(why.in_lang(mailcraft_i18n::Lang::English), "attachment 0 isn't an attached message");
+}
+
+/// What the window was asked to open: each file's name and bytes.
+type Opened = std::sync::Arc<std::sync::Mutex<Vec<(String, Vec<u8>)>>>;
+
+/// A window as [`app`] gives it, whose attached message holds `file`, and which records what it
+/// is asked to open and answers its file dialogs with what the test sends.
+fn asking(file: &str) -> (MailApp, Id, Opened, std::sync::Arc<std::sync::Mutex<Option<std::sync::mpsc::Sender<Option<Vec<String>>>>>>) {
+    let (mut app, id) = app();
+    app.session.mailbox.message_mut(id).unwrap().attachments[0] = Attachment::new("The plans.eml", "message/rfc822", forwarded(file));
+    // (Read, as the chip's menu is: Save As is for the message being read.)
+    app.run("mail.select", json!({"id": id})).unwrap();
+    let opened: Opened = Default::default();
+    let sink = opened.clone();
+    app.services.open_file = Some(Box::new(move |name, bytes| {
+        sink.lock().unwrap().push((name.to_string(), bytes.to_vec()));
+        Ok(())
+    }));
+    let answer = std::sync::Arc::new(std::sync::Mutex::new(None));
+    let keep = answer.clone();
+    app.services.file_dialog = Some(Box::new(move |_| {
+        let (tx, rx) = std::sync::mpsc::channel();
+        *keep.lock().unwrap() = Some(tx);
+        rx
+    }));
+    (app, id, opened, answer)
+}
+
+/// Another message forwarded in place of Bo's while a question or a file dialog is open: its
+/// files have the same numbers.
+fn replaced(app: &mut MailApp, id: Id) {
+    app.session.mailbox.message_mut(id).unwrap().attachments[0] = Attachment::new("The plans.eml", "message/rfc822", forwarded("drawings.html"));
+}
+
+const CHANGED: &str = "Nothing was done: what you were asked about has changed since. Ask again.";
+
+/// CodeRabbit on #3078: a yes to open a web page inside an attached message holds for the attached
+/// message it was asked about. Another forwarded in its place meanwhile is not opened.
+#[test]
+fn a_file_inside_is_opened_only_from_the_attached_message_it_was_asked_about() {
+    for changed in [false, true] {
+        let (mut app, id, opened, _) = asking("plans.html");
+        let params = json!({"id": id, "index": 0, "inner": 0});
+        assert_eq!(app.run("mail.openAttachment", params.clone()).unwrap()["pending"], "confirm");
+        let Some(crate::dialogs::Dialog::Confirm { ask, .. }) = app.dialog.take() else { panic!("no question") };
+        assert!(ask.with.get(ASKED).is_some(), "{}", ask.with);
+        if changed {
+            replaced(&mut app, id);
+        }
+        let r = crate::dialogs::go_ahead(&mut app, "mail.openAttachment", crate::dialogs::answered(&params, &ask.with, None)).unwrap();
+        let opened = opened.lock().unwrap();
+        if changed {
+            assert_eq!(r.unwrap_err(), CHANGED);
+            assert!(opened.is_empty());
+        } else {
+            r.unwrap();
+            assert_eq!(opened.len(), 1);
+            assert_eq!(opened[0].0, "plans.html");
+        }
+    }
+}
+
+/// CodeRabbit on #3078: Save As for a file inside an attached message saves that file, of the
+/// attached message chosen, or nothing when another took its place while the Save dialog was open.
+#[test]
+fn a_file_inside_is_saved_only_from_the_attached_message_it_was_chosen_from() {
+    for changed in [false, true] {
+        let (mut app, id, _, answer) = asking("plans.txt");
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("plans.txt");
+        assert_eq!(app.run("mail.saveAttachment", json!({"id": id, "index": 0, "inner": 0})).unwrap()["pending"], "fileDialog");
+        if changed {
+            replaced(&mut app, id);
+        }
+        answer.lock().unwrap().take().unwrap().send(Some(vec![path.display().to_string()])).unwrap();
+        let r = crate::files::poll(&mut app).unwrap();
+        if changed {
+            assert_eq!(r.unwrap_err(), CHANGED);
+            assert!(!path.exists());
+        } else {
+            assert_eq!(r.unwrap()["inner"], 0);
+            assert_eq!(std::fs::read(&path).unwrap(), b"The plans.");
+        }
+    }
+}
+
+/// CodeRabbit on #3078: Save All Files in This Message saves the files of the attached message
+/// chosen, or none when another took its place while the folder was asked for.
+#[test]
+fn the_files_inside_are_saved_only_from_the_attached_message_they_were_chosen_from() {
+    for changed in [false, true] {
+        let (mut app, id, _, answer) = asking("plans.txt");
+        let dir = tempfile::tempdir().unwrap();
+        assert_eq!(app.run("mail.saveAllAttachments", json!({"id": id, "index": 0})).unwrap()["pending"], "fileDialog");
+        if changed {
+            replaced(&mut app, id);
+        }
+        answer.lock().unwrap().take().unwrap().send(Some(vec![dir.path().display().to_string()])).unwrap();
+        let r = crate::files::poll(&mut app).unwrap();
+        let saved: Vec<_> = std::fs::read_dir(dir.path()).unwrap().map(|e| e.unwrap().file_name()).collect();
+        if changed {
+            assert_eq!(r.unwrap_err(), CHANGED);
+            assert!(saved.is_empty(), "{saved:?}");
+        } else {
+            r.unwrap();
+            assert_eq!(saved, ["plans.txt"]);
+        }
+    }
 }

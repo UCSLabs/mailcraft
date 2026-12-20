@@ -167,7 +167,10 @@ pub(crate) fn intercept(app: &mut MailApp, id: &str, params: &Value) -> Option<R
             return Some(download_all(app, params.clone()));
         }
         app.services.file_dialog.as_ref()?;
-        return Some(ask(app, FileDialogRequest::Folder, AfterPick::Export { command: id.to_string(), params: params.clone() }));
+        // The files of an attached message: those of the one chosen, whatever happens to the
+        // message while the folder is asked for (#3026).
+        let params = crate::attachment_open::bind(app, params);
+        return Some(ask(app, FileDialogRequest::Folder, AfterPick::Export { command: id.to_string(), params }));
     }
     if params.get("path").is_some() || !app.enabled(id) {
         return None;
@@ -178,7 +181,10 @@ pub(crate) fn intercept(app: &mut MailApp, id: &str, params: &Value) -> Option<R
     }
     // No way to ask: let the command answer with its bytes (scripts, tests).
     app.services.file_dialog.as_ref()?;
-    Some(ask(app, FileDialogRequest::Save { name }, AfterPick::Export { command: id.to_string(), params: params.clone() }))
+    // An attachment, or a file inside an attached message: the one chosen, whatever happens to the
+    // message while where to save it is asked (#3026).
+    let params = if id == "mail.saveAttachment" { crate::attachment_open::bind(app, params) } else { params.clone() };
+    Some(ask(app, FileDialogRequest::Save { name }, AfterPick::Export { command: id.to_string(), params }))
 }
 
 /// Run an export without a path and hand its bytes to the browser.
@@ -299,6 +305,10 @@ pub(crate) fn poll(app: &mut MailApp) -> Option<Result<Value, String>> {
         AfterPick::Export { command, mut params } => {
             if let Some(o) = params.as_object_mut() {
                 o.insert("path".into(), json!(path));
+            }
+            if let Err(why) = crate::attachment_open::still_asked(app, &mut params) {
+                app.status(why.clone());
+                return Some(Err(why));
             }
             let r = app.execute(&command, params);
             // (Report a Problem says itself where its file went and what to do with it.)

@@ -14106,7 +14106,7 @@ msgid "Nothing was done: what the agent asked about changed after you were asked
 msgstr "Nič ni bilo storjeno: to, o čemer je spraševal agent, se je spremenilo, potem ko vam je bilo zastavljeno vprašanje."
 
 #. interface
-#: crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/dialogs.rs
+#: crates/ui-egui/src/attached_files.rs crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Nothing was done: what you were asked about has changed since. Ask again."
 msgstr "Nič ni bilo storjeno: to, o čemer ste bili vprašani, se je medtem spremenilo. Vprašajte znova."

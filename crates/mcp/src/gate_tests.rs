@@ -350,6 +350,31 @@ impl Backend for Bridge {
     }
 }
 
+/// CodeRabbit on #3078: a window from before `inner` answers the attached message whole. Its
+/// answer names no file inside, so nothing is handed over or written, and a null `inner` never
+/// reaches it.
+#[test]
+fn a_window_that_doesnt_name_the_inner_file_it_gave_gives_the_agent_nothing() {
+    let base = temp("older-window");
+    let root = base.join("files");
+    std::fs::create_dir_all(&root).unwrap();
+    let mut b = Bridge { seen: Vec::new() };
+    let pol = Policy { files: Some(FilesDir::new(&root).unwrap()), allow: Vec::new() };
+    let why = err(&mut b, &pol, "save_attachment", json!({"id": 1, "index": 0, "inner": 0}));
+    assert!(why.as_deref().is_some_and(|e| e.contains("older")), "{why:?}");
+    let why = err(&mut b, &pol, "save_attachment", json!({"id": 1, "index": 0, "inner": 0, "path": "plans.pdf"}));
+    assert!(why.as_deref().is_some_and(|e| e.contains("older")), "{why:?}");
+    assert!(!root.join("plans.pdf").exists(), "nothing written");
+    let asked = b.seen.len();
+    for inner in [json!(null), json!(-1), json!(0.5), json!("0")] {
+        assert!(err(&mut b, &pol, "save_attachment", json!({"id": 1, "index": 0, "inner": inner})).is_some(), "{inner}");
+    }
+    assert_eq!(b.seen.len(), asked, "refused here, never asked of the window");
+    // The attachment itself, without `inner`, goes as before.
+    assert!(err(&mut b, &pol, "save_attachment", json!({"id": 1, "index": 0})).is_none());
+    let _ = std::fs::remove_dir_all(&base);
+}
+
 #[test]
 fn no_path_ever_reaches_the_bridge() {
     let dir = temp("bridge");

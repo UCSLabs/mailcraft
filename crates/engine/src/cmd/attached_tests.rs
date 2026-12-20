@@ -118,16 +118,20 @@ fn a_file_inside_is_saved_by_its_number_under_a_safe_name() {
     let (mut s, id) = session();
     let saved = s.run("mail.saveAttachment", &json!({"id": id, "index": 0, "inner": 0})).unwrap();
     assert_eq!((saved["name"].as_str(), data(&saved)), (Some("plans.pdf"), plans_pdf()));
+    // The answer names the file it is, for an agent's bridge to check (CodeRabbit on #3078).
+    assert_eq!(saved["inner"], 0);
     // The name the sender wrote doesn't leave the folder.
     let notes = s.run("mail.saveAttachment", &json!({"id": id, "index": 0, "inner": 2})).unwrap();
     assert_eq!((notes["name"].as_str(), data(&notes)), (Some("notes.txt"), b"Bring the drawings.".to_vec()));
     let tmp = Temp::new("one");
     let path = tmp.0.join("plans.pdf");
-    s.run("mail.saveAttachment", &json!({"id": id, "index": 0, "inner": 0, "path": path})).unwrap();
+    let written = s.run("mail.saveAttachment", &json!({"id": id, "index": 0, "inner": 0, "path": path})).unwrap();
+    assert_eq!(written["inner"], 0);
     assert_eq!(std::fs::read(&path).unwrap(), plans_pdf());
     // Without `inner`, the attached message is saved whole, as before.
     let whole = s.run("mail.saveAttachment", &json!({"id": id, "index": 0})).unwrap();
     assert_eq!(data(&whole), forwarded(&plans_pdf()));
+    assert!(whole.get("inner").is_none());
 }
 
 #[test]
