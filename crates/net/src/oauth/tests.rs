@@ -1193,8 +1193,8 @@ fn answers_in_chunks_too_long_or_not_http() {
 
 #[test]
 fn a_server_that_is_not_there_is_a_connection_error() {
-    // A port that was just free: nothing listens there.
-    let port = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    // A port nothing listens on.
+    let (port, _held) = crate::fake::refusing_port();
     let endpoints = Endpoints {
         authorize: format!("http://127.0.0.1:{port}/a"),
         token: format!("http://127.0.0.1:{port}/t"),

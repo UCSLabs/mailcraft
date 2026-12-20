@@ -377,8 +377,26 @@ msgstr "1. 下のメッセージをコピーして、組織の管理者に送信
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
+msgid "1. Open Fastmail's Privacy & Security settings and sign in."
+msgstr "1. Fastmail の [プライバシーとセキュリティ] の設定を開き、サインインします。"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "1. Open {service}'s account security page and sign in to the account you are adding."
+msgstr "1. {service} のアカウント セキュリティのページを開き、追加するアカウントでサインインします。"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
 msgid "1. Turn on 2-Step Verification for your Google account, if it isn't on yet: Google offers app passwords only then."
 msgstr "1. Google アカウントで 2 段階認証プロセスをまだオンにしていなければ、オンにします。アプリ パスワードを使えるのは、オンのときだけです。"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "1. Turn on two-factor authentication for your Apple Account, if it isn't on yet: app-specific passwords need it."
+msgstr "1. Apple Account で 2 ファクタ認証をまだオンにしていなければ、オンにします。App 用パスワードにはこれが必要です。"
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
@@ -434,6 +452,24 @@ msgstr "2 年"
 msgid "2. Open Google's App passwords page, sign in to the account you are adding, type a name such as MailCraft and press Create."
 msgstr "2. Google のアプリ パスワードのページを開き、追加するアカウントでサインインして、MailCraft などの名前を入力し、[作成] を押します。"
 
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "2. Open the Apple Account page, sign in, choose Sign-In and Security, then App-Specific Passwords."
+msgstr "2. Apple Account のページを開いてサインインし、[サインインとセキュリティ]、[App 用パスワード] の順に選びます。"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "2. Under Connected apps & API tokens, choose Manage app passwords and access, then New app password."
+msgstr "2. [接続済みのアプリと API トークン] で [アプリ パスワードとアクセスを管理] を選び、[新しいアプリ パスワード] を選びます。"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "2. Under External connections, choose Create app password (or Generate app password), type a name such as MailCraft and create it."
+msgstr "2. [外部接続] で [アプリ パスワードを作成] を選び、MailCraft などの名前を入力して [パスワードを生成] を押します。"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
 #, fuzzy
@@ -467,8 +503,26 @@ msgstr "3 か月"
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
+msgid "3. Choose Generate an app-specific password, type a name such as MailCraft, then copy the password and paste it here."
+msgstr "3. [App 用パスワードを生成] を選び、MailCraft などの名前を入力して、パスワードをコピーし、ここに貼り付けます。"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
 msgid "3. Copy the 16-letter password Google shows, which it shows only once, and paste it here."
 msgstr "3. Google が表示する 16 文字のパスワードをコピーして、ここに貼り付けます。このパスワードは一度しか表示されません。"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "3. Copy the password {service} shows, which it shows only once, and paste it here."
+msgstr "3. {service} が表示するパスワードをコピーして、ここに貼り付けます。このパスワードは一度しか表示されません。"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "3. Pick a name such as MailCraft, keep access to Mail, Contacts & Calendars, press Generate password, then copy it and paste it here."
+msgstr "3. MailCraft などの名前を選び、メール、連絡先、予定表へのアクセスはそのままにして、[パスワードを生成] を押し、コピーしてここに貼り付けます。"
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
@@ -1307,8 +1361,8 @@ msgstr "アカウントの追加"
 #. interface
 #: crates/ui-egui/src/account_setup/senders.rs
 #, fuzzy
-msgid "Add address"
-msgstr "アドレスの追加"
+msgid "Add alias"
+msgstr "エイリアスを追加"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -1357,6 +1411,12 @@ msgstr "フィルターの追加"
 #, fuzzy
 msgid "Add from file…"
 msgstr "ファイルから追加…"
+
+#. interface
+#: crates/ui-egui/src/account_setup/senders.rs
+#, fuzzy
+msgid "Add send-as address"
+msgstr "代理送信アドレスを追加"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt
@@ -1487,8 +1547,14 @@ msgstr "アドレスを ; で区切ります (返信を自分宛てにする場�
 #. interface
 #: crates/ui-egui/src/account_setup/senders.rs
 #, fuzzy
-msgid "Addresses your mail server lets this account send from with the same sign-in, such as aliases. Replies are sent from the address a message came to."
-msgstr "メール サーバーが、同じサインインでこのアカウントからの送信を許可しているアドレス (エイリアスなど)。返信は、メッセージが届いたアドレスから送信されます。"
+msgid "Addresses that belong to others, such as a group or a distribution list, that the server lets you send as. They never count as yours: others may send from them too."
+msgstr "グループや配布リストなど、他者に属するアドレスで、サーバーがそのアドレスとしての送信を許可しているもの。あなたのアドレスとしては扱われません。他の人もそこから送信できます。"
+
+#. interface
+#: crates/ui-egui/src/account_setup/senders.rs
+#, fuzzy
+msgid "Addresses you may send as"
+msgstr "代理で送信できるアドレス"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt
@@ -4985,7 +5051,7 @@ msgid "Couldn't send \"{subject}\": it isn't downloaded yet"
 msgstr "「{subject}」を送信できませんでした: まだダウンロードされていません"
 
 #. why a mail server couldn't be used
-#: crates/net/src/sync.rs
+#: crates/net/src/graph/mail/smtp_send.rs crates/net/src/sync.rs
 #, fuzzy
 msgid "Couldn't send \"{subject}\": {error}"
 msgstr "「{subject}」を送信できませんでした: {error}"
@@ -6195,12 +6261,6 @@ msgid "Due {when}"
 msgstr "期限: {when}"
 
 #. interface
-#: crates/ui-egui/src/account_setup/help.rs
-#, fuzzy
-msgid "During development, Google may restrict sign-in to approved test users. In testing mode, Google refresh tokens may expire after seven days."
-msgstr "開発中は、Google が承認済みのテスト ユーザーにサインインを制限する場合があります。テスト モードでは、Google の更新トークンが 7 日で失効することがあります。"
-
-#. interface
 #: crates/ui-egui/src/forms.rs crates/ui-egui/src/merge_contacts.rs
 #, fuzzy
 msgid "E-mail"
@@ -6867,6 +6927,12 @@ msgstr "失敗"
 #, fuzzy
 msgid "Failed check."
 msgstr "確認に失敗しました。"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Fastmail's Basic plan has no app passwords."
+msgstr "Fastmail の Basic プランにはアプリ パスワードがありません。"
 
 #. interface, ribbon
 #: crates/ui-egui/src/forms.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/ribbon.rs
@@ -8085,12 +8151,6 @@ msgstr "このビルドでは Google のサインインが構成されていま�
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
-msgid "Google sign-in is open only to invited testers while Google reviews MailCraft."
-msgstr "Google が MailCraft を審査している間、Google のサインインは招待されたテスターのみ利用できます。"
-
-#. interface
-#: crates/ui-egui/src/account_setup.rs
-#, fuzzy
 msgid "Google sign-in needs Google's IMAP server"
 msgstr "Google のサインインには Google の IMAP サーバーが必要です"
 
@@ -8521,22 +8581,10 @@ msgid "Identity provider (issuer)"
 msgstr "ID プロバイダー (発行者)"
 
 #. interface
-#: crates/ui-egui/src/account_setup/help.rs
-#, fuzzy
-msgid "If Google says the app is in testing, ask the developer to add your email as a test user. If your organization blocks MailCraft, ask its Workspace administrator. Those pages may not return here: cancel, then retry when access is granted or use an app password if allowed."
-msgstr "Google からアプリがテスト中と表示された場合は、開発者にメール アドレスをテスト ユーザーとして追加してもらってください。組織が MailCraft をブロックしている場合は、Workspace の管理者にお問い合わせください。これらのページからここに戻らない場合があります。その場合はキャンセルし、アクセスが許可されてから再試行するか、許可されていればアプリ パスワードを使用してください。"
-
-#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "If Google's page says the setting isn't available, either 2-Step Verification is off or the account doesn't allow app passwords (some work or school accounts, accounts with Advanced Protection, and accounts whose 2-Step Verification uses only security keys)."
 msgstr "Google のページにこの設定は使用できないと表示される場合は、2 段階認証プロセスがオフになっているか、アプリ パスワードを使えないアカウントです (一部の職場や学校のアカウント、高度な保護機能プログラムを使っているアカウント、2 段階認証プロセスにセキュリティ キーだけを使っているアカウント)。"
-
-#. interface
-#: crates/ui-egui/src/account_setup/help.rs
-#, fuzzy
-msgid "If MailCraft is still in Google's testing mode, ask its developer to add this address to the Test users list. If your organization blocked access, ask your Google Workspace administrator. Your mailbox was not changed."
-msgstr "MailCraft がまだ Google のテスト モードの場合は、開発者にこのアドレスをテスト ユーザー リストに追加してもらってください。組織がアクセスをブロックしている場合は、Google Workspace の管理者にお問い合わせください。メールボックスは変更されていません。"
 
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
@@ -8567,6 +8615,18 @@ msgstr "そのページにアカウントが管理者ではないと表示され
 #, fuzzy
 msgid "If that page says you need admin approval"
 msgstr "そのページに管理者の承認が必要と表示された場合"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "If the option isn't there, {service} doesn't offer app passwords for that account."
+msgstr "このオプションが表示されない場合、{service} はそのアカウントにアプリ パスワードを提供していません。"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "If this is your usual {service} password, {service} wants an app password instead: make one on its security page (the steps are below), then paste it here."
+msgstr "いつもの {service} のパスワードの場合、{service} では代わりにアプリ パスワードが必要です。セキュリティのページで作成し (手順は下にあります)、ここに貼り付けてください。"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -8615,6 +8675,11 @@ msgstr "自分の管理者アカウントがある場合は、最初の選択肢
 #, fuzzy
 msgid "If you have one, paste its application (client) ID here. It comes from a Microsoft Entra app registration: a public client with the redirect URI http://localhost, for accounts in any directory and personal accounts."
 msgstr "お持ちの場合は、アプリケーション (クライアント) ID をここに貼り付けてください。これは Microsoft Entra アプリの登録から取得します。リダイレクト URI を http://localhost にしたパブリック クライアントで、任意のディレクトリのアカウントと個人用アカウントに対応します。"
+
+#. interface
+#: crates/ui-egui/src/account_setup/help.rs
+msgid "If your organization blocks MailCraft, ask its Workspace administrator. That page may not return here: cancel, then retry when access is granted or use an app password if allowed."
+msgstr "組織が MailCraft をブロックしている場合は、Workspace の管理者にお問い合わせください。このページからここに戻らない場合があります。その場合はキャンセルし、アクセスが許可されてから再試行するか、許可されていればアプリ パスワードを使用してください。"
 
 #. command label, interface
 #: crates/ui-egui/src/lib.rs crates/ui-egui/src/spelling.rs crates/ui-egui/src/spelling_dialog.rs
@@ -11797,6 +11862,12 @@ msgid "Move this rule up: it runs earlier"
 msgstr "このルールを上に移動: 実行順が前になります"
 
 #. interface
+#: crates/ui-egui/src/account_setup/senders.rs
+#, fuzzy
+msgid "Move to Addresses you may send as"
+msgstr "「代理で送信できるアドレス」へ移動"
+
+#. interface
 #: crates/ui-egui/src/agent_gate.rs crates/ui-egui/src/send_warnings.rs
 #, fuzzy
 msgid "Move to Bcc"
@@ -11849,6 +11920,12 @@ msgstr "自分のアカウントの予定表に移動"
 #, fuzzy
 msgid "Move to Your Account's Calendar"
 msgstr "自分のアカウントの予定表に移動"
+
+#. interface
+#: crates/ui-egui/src/account_setup/senders.rs
+#, fuzzy
+msgid "Move to Your other addresses (aliases)"
+msgstr "「その他のアドレス (エイリアス)」へ移動"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MovePerson.kt
@@ -14335,6 +14412,12 @@ msgid "Open {name}? {why}"
 msgstr "{name}を開きますか? {why}"
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Open {service}'s app password page"
+msgstr "{service} のアプリ パスワードのページを開く"
+
+#. interface
 #: crates/ui-egui/src/digital_signatures.rs
 #, fuzzy
 msgid "OpenPGP key"
@@ -14523,8 +14606,8 @@ msgstr "その他のアカウントとこのコンピューター上"
 #. interface
 #: crates/ui-egui/src/account_setup/senders.rs
 #, fuzzy
-msgid "Other addresses you send from"
-msgstr "送信に使う他のアドレス"
+msgid "Other addresses of this mailbox that its mail server lets it send from. They count as yours: a reply to mail sent to one is sent from it."
+msgstr "このメールボックスの他のアドレスで、メール サーバーが送信を許可しているもの。あなたのアドレスとして扱われます。いずれかに届いたメールへの返信はそのアドレスから送信されます。"
 
 #. what a command says
 #: crates/engine/src/cmd/calendar_opened.rs
@@ -25935,6 +26018,17 @@ msgid "Your organisation's rules don't allow this for your account. This is your
 msgstr "組織のルールにより、このアカウントではこの操作は許可されていません。これは組織のポリシーであり、MailCraft の不具合ではありません。"
 
 #. interface
+#: crates/ui-egui/src/account_setup/help.rs
+msgid "Your organization may have blocked MailCraft: ask your Google Workspace administrator to allow it. Your mailbox was not changed."
+msgstr "組織が MailCraft をブロックしている可能性があります。Google Workspace の管理者に許可を依頼してください。メールボックスは変更されていません。"
+
+#. interface
+#: crates/ui-egui/src/account_setup/senders.rs
+#, fuzzy
+msgid "Your other addresses (aliases)"
+msgstr "その他のアドレス (エイリアス)"
+
+#. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Your own certificates and keys are used by MailCraft's desktop program: here Digital signatures are checked, and nothing is signed or decrypted."
@@ -32844,6 +32938,73 @@ msgstr "−行"
 #, fuzzy
 #~ msgid "this signature has had as many pictures as it can"
 #~ msgstr "この署名には、追加できる上限まで画像が追加されています"
+
+#, fuzzy
+#~ msgid "Add address"
+#~ msgstr "アドレスの追加"
+
+#, fuzzy
+#~ msgid "Addresses your mail server lets this account send from with the same sign-in, such as aliases. Replies are sent from the address a message came to."
+#~ msgstr "メール サーバーが、同じサインインでこのアカウントからの送信を許可しているアドレス (エイリアスなど)。返信は、メッセージが届いたアドレスから送信されます。"
+
+#, fuzzy
+#~ msgid "Other addresses you send from"
+#~ msgstr "送信に使う他のアドレス"
+
+#, fuzzy
+#~ msgid "{service} didn't accept the password. {service} wants an app password: make one on its security page (the steps are below), then paste it here in place of your usual password."
+#~ msgstr "{service} がパスワードを受け付けませんでした。{service} にはアプリ パスワードが必要です。セキュリティのページで作成し (手順は下にあります)、いつものパスワードの代わりにここに貼り付けてください。"
+
+#, fuzzy
+#~ msgid "1. Open AOL's account security page and sign in to the account you are adding."
+#~ msgstr "1. AOL のアカウント セキュリティのページを開き、追加するアカウントでサインインします。"
+
+#, fuzzy
+#~ msgid "1. Open Yahoo's account security page and sign in to the account you are adding."
+#~ msgstr "1. Yahoo のアカウント セキュリティのページを開き、追加するアカウントでサインインします。"
+
+#, fuzzy
+#~ msgid "2. Choose Generate app password (or Create app password), type a name such as MailCraft and create it."
+#~ msgstr "2. [アプリ パスワードを生成] ([アプリ パスワードを作成]) を選び、MailCraft などの名前を入力して作成します。"
+
+#, fuzzy
+#~ msgid "2. Under External connections, choose Create app password, type a name such as MailCraft and press Generate password."
+#~ msgstr "2. [外部接続] で [アプリ パスワードを作成] を選び、MailCraft などの名前を入力して [パスワードを生成] を押します。"
+
+#, fuzzy
+#~ msgid "3. Copy the password AOL shows, which it shows only once, and paste it here."
+#~ msgstr "3. AOL が表示するパスワードをコピーして、ここに貼り付けます。このパスワードは一度しか表示されません。"
+
+#, fuzzy
+#~ msgid "3. Copy the password Yahoo shows, which it shows only once, and paste it here."
+#~ msgstr "3. Yahoo が表示するパスワードをコピーして、ここに貼り付けます。このパスワードは一度しか表示されません。"
+
+#, fuzzy
+#~ msgid "If the option isn't there, AOL doesn't offer app passwords for that account."
+#~ msgstr "このオプションが表示されない場合、AOL はそのアカウントにアプリ パスワードを提供していません。"
+
+#, fuzzy
+#~ msgid "If the option isn't there, Yahoo doesn't offer app passwords for that account."
+#~ msgstr "このオプションが表示されない場合、Yahoo はそのアカウントにアプリ パスワードを提供していません。"
+
+#, fuzzy
+#~ msgid "Use a {service} app password, not your everyday account password."
+#~ msgstr "普段のアカウントのパスワードではなく、{service} のアプリ パスワードを使ってください。"
+
+#~ msgid "During development, Google may restrict sign-in to approved test users. In testing mode, Google refresh tokens may expire after seven days."
+#~ msgstr "開発中は、Google が承認済みのテスト ユーザーにサインインを制限する場合があります。テスト モードでは、Google の更新トークンが 7 日で失効することがあります。"
+
+#, fuzzy
+#~ msgid "Google sign-in is open only to invited testers while Google reviews MailCraft."
+#~ msgstr "Google が MailCraft を審査している間、Google のサインインは招待されたテスターのみ利用できます。"
+
+#, fuzzy
+#~ msgid "If Google says the app is in testing, ask the developer to add your email as a test user. If your organization blocks MailCraft, ask its Workspace administrator. Those pages may not return here: cancel, then retry when access is granted or use an app password if allowed."
+#~ msgstr "Google からアプリがテスト中と表示された場合は、開発者にメール アドレスをテスト ユーザーとして追加してもらってください。組織が MailCraft をブロックしている場合は、Workspace の管理者にお問い合わせください。これらのページからここに戻らない場合があります。その場合はキャンセルし、アクセスが許可されてから再試行するか、許可されていればアプリ パスワードを使用してください。"
+
+#, fuzzy
+#~ msgid "If MailCraft is still in Google's testing mode, ask its developer to add this address to the Test users list. If your organization blocked access, ask your Google Workspace administrator. Your mailbox was not changed."
+#~ msgstr "MailCraft がまだ Google のテスト モードの場合は、開発者にこのアドレスをテスト ユーザー リストに追加してもらってください。組織がアクセスをブロックしている場合は、Google Workspace の管理者にお問い合わせください。メールボックスは変更されていません。"
 
 #, fuzzy
 #~ msgid "Saving sends nothing itself. MailCraft then reads the servers on its own. Giving an account other servers can't be undone, and nor can anything done before it."

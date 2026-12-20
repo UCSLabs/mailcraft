@@ -377,8 +377,26 @@ msgstr "1. Copie el mensaje siguiente y envíelo al administrador de su organiza
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
+msgid "1. Open Fastmail's Privacy & Security settings and sign in."
+msgstr "1. Abre los ajustes de Privacidad y seguridad de Fastmail e inicia sesión."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "1. Open {service}'s account security page and sign in to the account you are adding."
+msgstr "1. Abre la página de seguridad de la cuenta de {service} e inicia sesión en la cuenta que vas a añadir."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
 msgid "1. Turn on 2-Step Verification for your Google account, if it isn't on yet: Google offers app passwords only then."
 msgstr "1. Activa la verificación en dos pasos de tu cuenta de Google si aún no lo está: solo entonces Google ofrece contraseñas de aplicación."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "1. Turn on two-factor authentication for your Apple Account, if it isn't on yet: app-specific passwords need it."
+msgstr "1. Activa la autenticación de dos factores de tu Apple Account si aún no lo está: las contraseñas específicas de la app la necesitan."
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
@@ -434,6 +452,24 @@ msgstr "2 años"
 msgid "2. Open Google's App passwords page, sign in to the account you are adding, type a name such as MailCraft and press Create."
 msgstr "2. Abre la página Contraseñas de aplicaciones de Google, inicia sesión, escribe un nombre como MailCraft y pulsa Crear."
 
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "2. Open the Apple Account page, sign in, choose Sign-In and Security, then App-Specific Passwords."
+msgstr "2. Abre la página de Apple Account, inicia sesión, elige Inicio de sesión y seguridad y luego Contraseñas específicas de la app."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "2. Under Connected apps & API tokens, choose Manage app passwords and access, then New app password."
+msgstr "2. En Apps conectadas y tokens de API, elige Administrar contraseñas de aplicación y acceso y luego Nueva contraseña de aplicación."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "2. Under External connections, choose Create app password (or Generate app password), type a name such as MailCraft and create it."
+msgstr "2. En Conexiones externas, elige Crear contraseña de aplicación, escribe un nombre como MailCraft y pulsa Generar contraseña."
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
 #, fuzzy
@@ -467,8 +503,26 @@ msgstr "3 meses"
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
+msgid "3. Choose Generate an app-specific password, type a name such as MailCraft, then copy the password and paste it here."
+msgstr "3. Elige Generar una contraseña específica de la app, escribe un nombre como MailCraft, copia la contraseña y pégala aquí."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
 msgid "3. Copy the 16-letter password Google shows, which it shows only once, and paste it here."
 msgstr "3. Copia la contraseña de 16 letras que muestra Google, que solo la muestra una vez, y pégala aquí."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "3. Copy the password {service} shows, which it shows only once, and paste it here."
+msgstr "3. Copia la contraseña que muestra {service}, que solo la muestra una vez, y pégala aquí."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "3. Pick a name such as MailCraft, keep access to Mail, Contacts & Calendars, press Generate password, then copy it and paste it here."
+msgstr "3. Elige un nombre como MailCraft, mantén el acceso a Correo, Contactos y Calendarios, pulsa Generar contraseña, cópiala y pégala aquí."
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
@@ -1306,8 +1360,8 @@ msgstr "Agregar cuenta"
 #. interface
 #: crates/ui-egui/src/account_setup/senders.rs
 #, fuzzy
-msgid "Add address"
-msgstr "Agregar dirección"
+msgid "Add alias"
+msgstr "Añadir alias"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -1356,6 +1410,12 @@ msgstr "Agregar filtros"
 #, fuzzy
 msgid "Add from file…"
 msgstr "Agregar desde archivo…"
+
+#. interface
+#: crates/ui-egui/src/account_setup/senders.rs
+#, fuzzy
+msgid "Add send-as address"
+msgstr "Añadir dirección para enviar como"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt
@@ -1488,8 +1548,14 @@ msgstr "Direcciones separadas por ; (déjelo vacío para que las respuestas le l
 #. interface
 #: crates/ui-egui/src/account_setup/senders.rs
 #, fuzzy
-msgid "Addresses your mail server lets this account send from with the same sign-in, such as aliases. Replies are sent from the address a message came to."
-msgstr "Direcciones desde las que su servidor de correo permite enviar a esta cuenta con el mismo inicio de sesión, como alias. Las respuestas se envían desde la dirección a la que llegó el mensaje."
+msgid "Addresses that belong to others, such as a group or a distribution list, that the server lets you send as. They never count as yours: others may send from them too."
+msgstr "Direcciones que pertenecen a otros, como un grupo o una lista de distribución, desde las que el servidor le permite enviar. Nunca cuentan como suyas: otros también pueden enviar desde ellas."
+
+#. interface
+#: crates/ui-egui/src/account_setup/senders.rs
+#, fuzzy
+msgid "Addresses you may send as"
+msgstr "Direcciones desde las que puede enviar"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt
@@ -4985,7 +5051,7 @@ msgid "Couldn't send \"{subject}\": it isn't downloaded yet"
 msgstr "No se pudo enviar «{subject}» porque aún no se ha descargado."
 
 #. why a mail server couldn't be used
-#: crates/net/src/sync.rs
+#: crates/net/src/graph/mail/smtp_send.rs crates/net/src/sync.rs
 #, fuzzy
 msgid "Couldn't send \"{subject}\": {error}"
 msgstr "No se pudo enviar «{subject}»: {error}"
@@ -6197,12 +6263,6 @@ msgid "Due {when}"
 msgstr "Vence {when}"
 
 #. interface
-#: crates/ui-egui/src/account_setup/help.rs
-#, fuzzy
-msgid "During development, Google may restrict sign-in to approved test users. In testing mode, Google refresh tokens may expire after seven days."
-msgstr "Durante el desarrollo, Google puede restringir el inicio de sesión a usuarios de prueba aprobados. En modo de prueba, los tokens de actualización de Google pueden caducar a los siete días."
-
-#. interface
 #: crates/ui-egui/src/forms.rs crates/ui-egui/src/merge_contacts.rs
 #, fuzzy
 msgid "E-mail"
@@ -6877,6 +6937,12 @@ msgstr "ERROR"
 #, fuzzy
 msgid "Failed check."
 msgstr "Comprobación fallida."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Fastmail's Basic plan has no app passwords."
+msgstr "El plan Basic de Fastmail no incluye contraseñas de aplicación."
 
 #. interface, ribbon
 #: crates/ui-egui/src/forms.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/ribbon.rs
@@ -8092,12 +8158,6 @@ msgstr "El inicio de sesión de Google no está configurado para esta compilaci�
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
-msgid "Google sign-in is open only to invited testers while Google reviews MailCraft."
-msgstr "El inicio de sesión de Google está abierto solo a probadores invitados mientras Google revisa MailCraft."
-
-#. interface
-#: crates/ui-egui/src/account_setup.rs
-#, fuzzy
 msgid "Google sign-in needs Google's IMAP server"
 msgstr "El inicio de sesión de Google necesita el servidor IMAP de Google"
 
@@ -8526,22 +8586,10 @@ msgid "Identity provider (issuer)"
 msgstr "Proveedor de identidad (emisor)"
 
 #. interface
-#: crates/ui-egui/src/account_setup/help.rs
-#, fuzzy
-msgid "If Google says the app is in testing, ask the developer to add your email as a test user. If your organization blocks MailCraft, ask its Workspace administrator. Those pages may not return here: cancel, then retry when access is granted or use an app password if allowed."
-msgstr "Si Google indica que la aplicación está en pruebas, pida al desarrollador que agregue su correo como usuario de prueba. Si su organización bloquea MailCraft, consulte al administrador de Workspace. Es posible que esas páginas no vuelvan aquí: cancele y reintente cuando se conceda el acceso, o use una contraseña de aplicación si se permite."
-
-#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "If Google's page says the setting isn't available, either 2-Step Verification is off or the account doesn't allow app passwords (some work or school accounts, accounts with Advanced Protection, and accounts whose 2-Step Verification uses only security keys)."
 msgstr "Si la página de Google dice que el ajuste no está disponible, la verificación en dos pasos está desactivada o la cuenta no permite contraseñas de aplicación (algunas cuentas de trabajo o de centros educativos, y las cuentas con Protección Avanzada)."
-
-#. interface
-#: crates/ui-egui/src/account_setup/help.rs
-#, fuzzy
-msgid "If MailCraft is still in Google's testing mode, ask its developer to add this address to the Test users list. If your organization blocked access, ask your Google Workspace administrator. Your mailbox was not changed."
-msgstr "Si MailCraft sigue en el modo de pruebas de Google, pida a su desarrollador que agregue esta dirección a la lista de usuarios de prueba. Si su organización bloqueó el acceso, consulte al administrador de Google Workspace. Su buzón no se modificó."
 
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
@@ -8572,6 +8620,18 @@ msgstr "Si esa página indica que la cuenta no es de administrador, presione Can
 #, fuzzy
 msgid "If that page says you need admin approval"
 msgstr "Si esa página indica que necesita la aprobación de un administrador"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "If the option isn't there, {service} doesn't offer app passwords for that account."
+msgstr "Si la opción no aparece, {service} no ofrece contraseñas de aplicación para esa cuenta."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "If this is your usual {service} password, {service} wants an app password instead: make one on its security page (the steps are below), then paste it here."
+msgstr "Si es tu contraseña habitual de {service}, {service} requiere en su lugar una contraseña de aplicación: crea una en su página de seguridad (los pasos están abajo) y pégala aquí."
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -8620,6 +8680,11 @@ msgstr "Si tiene su propia cuenta de administrador, la primera opción le permit
 #, fuzzy
 msgid "If you have one, paste its application (client) ID here. It comes from a Microsoft Entra app registration: a public client with the redirect URI http://localhost, for accounts in any directory and personal accounts."
 msgstr "Si tiene uno, pegue aquí su id. de aplicación (cliente). Procede de un registro de aplicación de Microsoft Entra: un cliente público con el URI de redireccionamiento http://localhost, para cuentas de cualquier directorio y cuentas personales."
+
+#. interface
+#: crates/ui-egui/src/account_setup/help.rs
+msgid "If your organization blocks MailCraft, ask its Workspace administrator. That page may not return here: cancel, then retry when access is granted or use an app password if allowed."
+msgstr "Si su organización bloquea MailCraft, consulte al administrador de Workspace. Es posible que esa página no vuelva aquí: cancele y reintente cuando se conceda el acceso, o use una contraseña de aplicación si se permite."
 
 #. command label, interface
 #: crates/ui-egui/src/lib.rs crates/ui-egui/src/spelling.rs crates/ui-egui/src/spelling_dialog.rs
@@ -11805,6 +11870,12 @@ msgid "Move this rule up: it runs earlier"
 msgstr "Subir esta regla: se ejecuta antes"
 
 #. interface
+#: crates/ui-egui/src/account_setup/senders.rs
+#, fuzzy
+msgid "Move to Addresses you may send as"
+msgstr "Mover a Direcciones desde las que puede enviar"
+
+#. interface
 #: crates/ui-egui/src/agent_gate.rs crates/ui-egui/src/send_warnings.rs
 #, fuzzy
 msgid "Move to Bcc"
@@ -11857,6 +11928,12 @@ msgstr "Mover al calendario de mi cuenta"
 #, fuzzy
 msgid "Move to Your Account's Calendar"
 msgstr "Mover al calendario de su cuenta"
+
+#. interface
+#: crates/ui-egui/src/account_setup/senders.rs
+#, fuzzy
+msgid "Move to Your other addresses (aliases)"
+msgstr "Mover a Sus otras direcciones (alias)"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MovePerson.kt
@@ -14345,6 +14422,12 @@ msgid "Open {name}? {why}"
 msgstr "¿Abrir {name}? {why}"
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Open {service}'s app password page"
+msgstr "Abrir la página de contraseñas de aplicación de {service}"
+
+#. interface
 #: crates/ui-egui/src/digital_signatures.rs
 #, fuzzy
 msgid "OpenPGP key"
@@ -14533,8 +14616,8 @@ msgstr "Otras cuentas y En este equipo"
 #. interface
 #: crates/ui-egui/src/account_setup/senders.rs
 #, fuzzy
-msgid "Other addresses you send from"
-msgstr "Otras direcciones desde las que envía"
+msgid "Other addresses of this mailbox that its mail server lets it send from. They count as yours: a reply to mail sent to one is sent from it."
+msgstr "Otras direcciones de este buzón desde las que su servidor de correo le permite enviar. Cuentan como suyas: la respuesta a un correo enviado a una de ellas se envía desde ella."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar_opened.rs
@@ -25964,6 +26047,17 @@ msgid "Your organisation's rules don't allow this for your account. This is your
 msgstr "Las reglas de su organización no permiten esto para su cuenta. Es una política de su organización, no un fallo de MailCraft."
 
 #. interface
+#: crates/ui-egui/src/account_setup/help.rs
+msgid "Your organization may have blocked MailCraft: ask your Google Workspace administrator to allow it. Your mailbox was not changed."
+msgstr "Es posible que su organización haya bloqueado MailCraft: pida al administrador de Google Workspace que lo permita. Su buzón no se modificó."
+
+#. interface
+#: crates/ui-egui/src/account_setup/senders.rs
+#, fuzzy
+msgid "Your other addresses (aliases)"
+msgstr "Sus otras direcciones (alias)"
+
+#. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Your own certificates and keys are used by MailCraft's desktop program: here Digital signatures are checked, and nothing is signed or decrypted."
@@ -33019,6 +33113,73 @@ msgstr "−Líneas"
 #, fuzzy
 #~ msgid "this signature has had as many pictures as it can"
 #~ msgstr "esta firma ya ha tenido tantas imágenes como puede tener"
+
+#, fuzzy
+#~ msgid "Add address"
+#~ msgstr "Agregar dirección"
+
+#, fuzzy
+#~ msgid "Addresses your mail server lets this account send from with the same sign-in, such as aliases. Replies are sent from the address a message came to."
+#~ msgstr "Direcciones desde las que su servidor de correo permite enviar a esta cuenta con el mismo inicio de sesión, como alias. Las respuestas se envían desde la dirección a la que llegó el mensaje."
+
+#, fuzzy
+#~ msgid "Other addresses you send from"
+#~ msgstr "Otras direcciones desde las que envía"
+
+#, fuzzy
+#~ msgid "{service} didn't accept the password. {service} wants an app password: make one on its security page (the steps are below), then paste it here in place of your usual password."
+#~ msgstr "{service} no aceptó la contraseña. {service} requiere una contraseña de aplicación: crea una en su página de seguridad (los pasos están abajo) y pégala aquí en lugar de tu contraseña habitual."
+
+#, fuzzy
+#~ msgid "1. Open AOL's account security page and sign in to the account you are adding."
+#~ msgstr "1. Abre la página de seguridad de la cuenta de AOL e inicia sesión en la cuenta que vas a añadir."
+
+#, fuzzy
+#~ msgid "1. Open Yahoo's account security page and sign in to the account you are adding."
+#~ msgstr "1. Abre la página de seguridad de la cuenta de Yahoo e inicia sesión en la cuenta que vas a añadir."
+
+#, fuzzy
+#~ msgid "2. Choose Generate app password (or Create app password), type a name such as MailCraft and create it."
+#~ msgstr "2. Elige Generar contraseña de aplicación (o Crear contraseña de aplicación), escribe un nombre como MailCraft y créala."
+
+#, fuzzy
+#~ msgid "2. Under External connections, choose Create app password, type a name such as MailCraft and press Generate password."
+#~ msgstr "2. En Conexiones externas, elige Crear contraseña de aplicación, escribe un nombre como MailCraft y pulsa Generar contraseña."
+
+#, fuzzy
+#~ msgid "3. Copy the password AOL shows, which it shows only once, and paste it here."
+#~ msgstr "3. Copia la contraseña que muestra AOL, que solo la muestra una vez, y pégala aquí."
+
+#, fuzzy
+#~ msgid "3. Copy the password Yahoo shows, which it shows only once, and paste it here."
+#~ msgstr "3. Copia la contraseña que muestra Yahoo, que solo la muestra una vez, y pégala aquí."
+
+#, fuzzy
+#~ msgid "If the option isn't there, AOL doesn't offer app passwords for that account."
+#~ msgstr "Si la opción no aparece, AOL no ofrece contraseñas de aplicación para esa cuenta."
+
+#, fuzzy
+#~ msgid "If the option isn't there, Yahoo doesn't offer app passwords for that account."
+#~ msgstr "Si la opción no aparece, Yahoo no ofrece contraseñas de aplicación para esa cuenta."
+
+#, fuzzy
+#~ msgid "Use a {service} app password, not your everyday account password."
+#~ msgstr "Usa una contraseña de aplicación de {service}, no la contraseña habitual de tu cuenta."
+
+#~ msgid "During development, Google may restrict sign-in to approved test users. In testing mode, Google refresh tokens may expire after seven days."
+#~ msgstr "Durante el desarrollo, Google puede restringir el inicio de sesión a usuarios de prueba aprobados. En modo de prueba, los tokens de actualización de Google pueden caducar a los siete días."
+
+#, fuzzy
+#~ msgid "Google sign-in is open only to invited testers while Google reviews MailCraft."
+#~ msgstr "El inicio de sesión de Google está abierto solo a probadores invitados mientras Google revisa MailCraft."
+
+#, fuzzy
+#~ msgid "If Google says the app is in testing, ask the developer to add your email as a test user. If your organization blocks MailCraft, ask its Workspace administrator. Those pages may not return here: cancel, then retry when access is granted or use an app password if allowed."
+#~ msgstr "Si Google indica que la aplicación está en pruebas, pida al desarrollador que agregue su correo como usuario de prueba. Si su organización bloquea MailCraft, consulte al administrador de Workspace. Es posible que esas páginas no vuelvan aquí: cancele y reintente cuando se conceda el acceso, o use una contraseña de aplicación si se permite."
+
+#, fuzzy
+#~ msgid "If MailCraft is still in Google's testing mode, ask its developer to add this address to the Test users list. If your organization blocked access, ask your Google Workspace administrator. Your mailbox was not changed."
+#~ msgstr "Si MailCraft sigue en el modo de pruebas de Google, pida a su desarrollador que agregue esta dirección a la lista de usuarios de prueba. Si su organización bloqueó el acceso, consulte al administrador de Google Workspace. Su buzón no se modificó."
 
 #, fuzzy
 #~ msgid "Saving sends nothing itself. MailCraft then reads the servers on its own. Giving an account other servers can't be undone, and nor can anything done before it."

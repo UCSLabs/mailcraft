@@ -432,7 +432,7 @@ mod tests {
         });
         assert_eq!(config(latest_at(&format!("http://127.0.0.1:{port}"), REPO, false)), "GitHub took too long to answer");
         // Nobody there at all.
-        let closed = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+        let (closed, _held) = crate::fake::refusing_port();
         assert_eq!(config(latest_at(&format!("http://127.0.0.1:{closed}"), REPO, false)), "GitHub couldn't be reached");
     }
 

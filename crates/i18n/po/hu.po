@@ -380,8 +380,26 @@ msgstr "1. Másolja ki az alábbi üzenetet, és küldje el a szervezete rendsze
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
+msgid "1. Open Fastmail's Privacy & Security settings and sign in."
+msgstr "1. Nyissa meg a Fastmail Adatvédelem és biztonság beállításait, és jelentkezzen be."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "1. Open {service}'s account security page and sign in to the account you are adding."
+msgstr "1. Nyissa meg a {service} fiókbiztonsági oldalát, és jelentkezzen be a hozzáadni kívánt fiókba."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
 msgid "1. Turn on 2-Step Verification for your Google account, if it isn't on yet: Google offers app passwords only then."
 msgstr "1. Kapcsolja be a Google-fiókjában a kétlépéses azonosítást, ha még nincs bekapcsolva: a Google csak ekkor kínál alkalmazásjelszavakat."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "1. Turn on two-factor authentication for your Apple Account, if it isn't on yet: app-specific passwords need it."
+msgstr "1. Kapcsolja be a kétfaktoros hitelesítést az Apple Account fiókjában, ha még nincs bekapcsolva: az alkalmazásspecifikus jelszavakhoz erre szükség van."
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
@@ -437,6 +455,24 @@ msgstr "2 év"
 msgid "2. Open Google's App passwords page, sign in to the account you are adding, type a name such as MailCraft and press Create."
 msgstr "2. Nyissa meg a Google Alkalmazásjelszavak oldalát, jelentkezzen be a hozzáadni kívánt fiókba, adjon meg egy nevet, például MailCraft, és nyomja meg a Létrehozás gombot."
 
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "2. Open the Apple Account page, sign in, choose Sign-In and Security, then App-Specific Passwords."
+msgstr "2. Nyissa meg az Apple Account oldalt, jelentkezzen be, válassza a Bejelentkezés és biztonság, majd az Alkalmazásspecifikus jelszavak lehetőséget."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "2. Under Connected apps & API tokens, choose Manage app passwords and access, then New app password."
+msgstr "2. A Csatlakoztatott alkalmazások és API-tokenek alatt válassza az Alkalmazásjelszavak és hozzáférés kezelése, majd az Új alkalmazásjelszó lehetőséget."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "2. Under External connections, choose Create app password (or Generate app password), type a name such as MailCraft and create it."
+msgstr "2. A Külső kapcsolatok alatt válassza az Alkalmazásjelszó létrehozása lehetőséget, adjon meg egy nevet, például MailCraft, és nyomja meg a Jelszó létrehozása gombot."
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
 #, fuzzy
@@ -470,8 +506,26 @@ msgstr "3 hónap"
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
+msgid "3. Choose Generate an app-specific password, type a name such as MailCraft, then copy the password and paste it here."
+msgstr "3. Válassza az Alkalmazásspecifikus jelszó létrehozása lehetőséget, adjon meg egy nevet, például MailCraft, majd másolja ki a jelszót, és illessze be ide."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
 msgid "3. Copy the 16-letter password Google shows, which it shows only once, and paste it here."
 msgstr "3. Másolja ki a Google által csak egyszer megjelenített 16 betűs jelszót, és illessze be ide."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "3. Copy the password {service} shows, which it shows only once, and paste it here."
+msgstr "3. Másolja ki a {service} által csak egyszer megjelenített jelszót, és illessze be ide."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "3. Pick a name such as MailCraft, keep access to Mail, Contacts & Calendars, press Generate password, then copy it and paste it here."
+msgstr "3. Adjon meg egy nevet, például MailCraft, tartsa meg a hozzáférést a levelekhez, névjegyekhez és naptárakhoz, nyomja meg a Jelszó létrehozása gombot, majd másolja ki a jelszót, és illessze be ide."
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
@@ -1310,8 +1364,8 @@ msgstr "Fiók hozzáadása"
 #. interface
 #: crates/ui-egui/src/account_setup/senders.rs
 #, fuzzy
-msgid "Add address"
-msgstr "Cím hozzáadása"
+msgid "Add alias"
+msgstr "Alias hozzáadása"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -1360,6 +1414,12 @@ msgstr "Szűrők hozzáadása"
 #, fuzzy
 msgid "Add from file…"
 msgstr "Hozzáadás fájlból…"
+
+#. interface
+#: crates/ui-egui/src/account_setup/senders.rs
+#, fuzzy
+msgid "Add send-as address"
+msgstr "Küldési cím hozzáadása"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt
@@ -1490,8 +1550,14 @@ msgstr "Címek külön; (hagyja üresen a válaszokat, hogy jöjjön Önhöz)"
 #. interface
 #: crates/ui-egui/src/account_setup/senders.rs
 #, fuzzy
-msgid "Addresses your mail server lets this account send from with the same sign-in, such as aliases. Replies are sent from the address a message came to."
-msgstr "Azok a címek, amelyekről a levelezőszerver engedi ennek a fióknak a küldést ugyanazzal a bejelentkezéssel, például az álnevek. A válaszok arról a címről mennek, amelyre az üzenet érkezett."
+msgid "Addresses that belong to others, such as a group or a distribution list, that the server lets you send as. They never count as yours: others may send from them too."
+msgstr "Másokhoz tartozó címek, például egy csoporté vagy terjesztési listáé, amelyek nevében a kiszolgáló engedi a küldést. Sosem számítanak az Önéinek: mások is küldhetnek róluk."
+
+#. interface
+#: crates/ui-egui/src/account_setup/senders.rs
+#, fuzzy
+msgid "Addresses you may send as"
+msgstr "Címek, amelyek nevében küldhet"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt
@@ -4985,7 +5051,7 @@ msgid "Couldn't send \"{subject}\": it isn't downloaded yet"
 msgstr "Nem sikerült elküldeni: „{subject}”, mert még nincs letöltve"
 
 #. why a mail server couldn't be used
-#: crates/net/src/sync.rs
+#: crates/net/src/graph/mail/smtp_send.rs crates/net/src/sync.rs
 #, fuzzy
 msgid "Couldn't send \"{subject}\": {error}"
 msgstr "Nem tudtam elküldeni a \"{subject}\"-t: {error}"
@@ -6193,12 +6259,6 @@ msgid "Due {when}"
 msgstr "Esedékesség: {when}"
 
 #. interface
-#: crates/ui-egui/src/account_setup/help.rs
-#, fuzzy
-msgid "During development, Google may restrict sign-in to approved test users. In testing mode, Google refresh tokens may expire after seven days."
-msgstr "A fejlesztés során a Google korlátozhatja a bejelentkezést a tesztelt felhasználók számára. A tesztelési módban a Google frissítő zsetonok hét nap elteltével lejárhatnak."
-
-#. interface
 #: crates/ui-egui/src/forms.rs crates/ui-egui/src/merge_contacts.rs
 #, fuzzy
 msgid "E-mail"
@@ -6869,6 +6929,12 @@ msgstr "KÍSÉRLET"
 #, fuzzy
 msgid "Failed check."
 msgstr "Nem sikerült leellenőriznem."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Fastmail's Basic plan has no app passwords."
+msgstr "A Fastmail Basic csomagja nem tartalmaz alkalmazásjelszavakat."
 
 #. interface, ribbon
 #: crates/ui-egui/src/forms.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/ribbon.rs
@@ -8085,12 +8151,6 @@ msgstr "A Google bejelentkezés nem erre a konstrukcióra van beállítva. App j
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
-msgid "Google sign-in is open only to invited testers while Google reviews MailCraft."
-msgstr "A Google-bejelentkezés csak a meghívott tesztelők számára elérhető, míg a Google MailCraft-t értékeli."
-
-#. interface
-#: crates/ui-egui/src/account_setup.rs
-#, fuzzy
 msgid "Google sign-in needs Google's IMAP server"
 msgstr "A Google-bejelentkezéshez a Google IMAP-kiszolgálója szükséges"
 
@@ -8521,22 +8581,10 @@ msgid "Identity provider (issuer)"
 msgstr "Identitásszolgáltató (kibocsátó)"
 
 #. interface
-#: crates/ui-egui/src/account_setup/help.rs
-#, fuzzy
-msgid "If Google says the app is in testing, ask the developer to add your email as a test user. If your organization blocks MailCraft, ask its Workspace administrator. Those pages may not return here: cancel, then retry when access is granted or use an app password if allowed."
-msgstr "Ha a Google azt mondja, hogy az alkalmazás tesztelés alatt áll, kérje meg a fejlesztőt, hogy tesztfelhasználóként adja hozzá e-mailjét. Ha szervezete blokkolja a MailCraft-t, kérdezze meg a Workspace-kezelőjét. Ezek az oldalak nem térhetnek vissza ide: töröljék, majd újra próbálkozzanak, ha a hozzáférés engedélyezett, vagy ha engedélyezett, használja az alkalmazás jelszavát."
-
-#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "If Google's page says the setting isn't available, either 2-Step Verification is off or the account doesn't allow app passwords (some work or school accounts, accounts with Advanced Protection, and accounts whose 2-Step Verification uses only security keys)."
 msgstr "Ha a Google oldala szerint a beállítás nem érhető el, vagy a kétlépéses azonosítás ki van kapcsolva, vagy a fiók nem engedélyezi az alkalmazásjelszavakat (egyes munkahelyi vagy iskolai fiókok, a Speciális védelmet használó fiókok, és azok a fiókok, amelyek kétlépéses azonosítása csak biztonsági kulcsokat használ)."
-
-#. interface
-#: crates/ui-egui/src/account_setup/help.rs
-#, fuzzy
-msgid "If MailCraft is still in Google's testing mode, ask its developer to add this address to the Test users list. If your organization blocked access, ask your Google Workspace administrator. Your mailbox was not changed."
-msgstr "Ha a MailCraft még mindig a Google vizsgálati módjában van, kérje meg a fejlesztőt, hogy ezt a címet adja hozzá a Test felhasználói listához. Ha a szervezet blokkolta a hozzáférést, kérdezze meg a Google Workspace adminisztrátorát."
 
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
@@ -8567,6 +8615,18 @@ msgstr "Ha az oldal szerint a fiók nem rendszergazdai fiók, kattintson itt a M
 #, fuzzy
 msgid "If that page says you need admin approval"
 msgstr "Ha az oldal szerint admin jóváhagyás kell,"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "If the option isn't there, {service} doesn't offer app passwords for that account."
+msgstr "Ha az opció nem látható, a {service} nem kínál alkalmazásjelszavakat ehhez a fiókhoz."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "If this is your usual {service} password, {service} wants an app password instead: make one on its security page (the steps are below), then paste it here."
+msgstr "Ha ez a megszokott {service}-jelszava, a(z) {service} helyette alkalmazásjelszót kér: hozzon létre egyet a biztonsági oldalán (a lépések alább láthatók), majd illessze be ide."
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -8615,6 +8675,11 @@ msgstr "Ha van saját adminisztrátori fiókod, az első választási lehetősé
 #, fuzzy
 msgid "If you have one, paste its application (client) ID here. It comes from a Microsoft Entra app registration: a public client with the redirect URI http://localhost, for accounts in any directory and personal accounts."
 msgstr "Ha már van saját alkalmazásregisztrációja, illessze be az alkalmazás (ügyfél) azonosítóját. A Microsoft Entra nyilvános ügyfélalkalmazást vár, http://localhost átirányítási URI-val, bármely címtár fiókjaihoz és személyes fiókokhoz."
+
+#. interface
+#: crates/ui-egui/src/account_setup/help.rs
+msgid "If your organization blocks MailCraft, ask its Workspace administrator. That page may not return here: cancel, then retry when access is granted or use an app password if allowed."
+msgstr "Ha szervezete blokkolja a MailCraft-t, kérdezze meg a Workspace-kezelőjét. Ez az oldal nem biztos, hogy visszatér ide: szakítsa meg, majd próbálja újra, ha a hozzáférés engedélyezett, vagy ha engedélyezett, használja az alkalmazás jelszavát."
 
 #. command label, interface
 #: crates/ui-egui/src/lib.rs crates/ui-egui/src/spelling.rs crates/ui-egui/src/spelling_dialog.rs
@@ -11799,6 +11864,12 @@ msgid "Move this rule up: it runs earlier"
 msgstr "A szabály feljebb helyezése. Korábban fog lefutni."
 
 #. interface
+#: crates/ui-egui/src/account_setup/senders.rs
+#, fuzzy
+msgid "Move to Addresses you may send as"
+msgstr "Áthelyezés ide: Címek, amelyek nevében küldhet"
+
+#. interface
 #: crates/ui-egui/src/agent_gate.rs crates/ui-egui/src/send_warnings.rs
 #, fuzzy
 msgid "Move to Bcc"
@@ -11851,6 +11922,12 @@ msgstr "Áthelyezés a fiók naptárába"
 #, fuzzy
 msgid "Move to Your Account's Calendar"
 msgstr "Mozgás a fiók naptárába"
+
+#. interface
+#: crates/ui-egui/src/account_setup/senders.rs
+#, fuzzy
+msgid "Move to Your other addresses (aliases)"
+msgstr "Áthelyezés ide: További címei (aliasok)"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MovePerson.kt
@@ -14337,6 +14414,12 @@ msgid "Open {name}? {why}"
 msgstr "Megnyitja ezt: „{name}”? {why}"
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Open {service}'s app password page"
+msgstr "A(z) {service} alkalmazásjelszó-oldalának megnyitása"
+
+#. interface
 #: crates/ui-egui/src/digital_signatures.rs
 #, fuzzy
 msgid "OpenPGP key"
@@ -14525,8 +14608,8 @@ msgstr "Más fiókok és a helyi fiók"
 #. interface
 #: crates/ui-egui/src/account_setup/senders.rs
 #, fuzzy
-msgid "Other addresses you send from"
-msgstr "További címek, amelyekről küld"
+msgid "Other addresses of this mailbox that its mail server lets it send from. They count as yours: a reply to mail sent to one is sent from it."
+msgstr "A postafiók további címei, amelyekről a levelezőkiszolgáló engedi a küldést. Ezek az Ön címeinek számítanak: az egyikre küldött levélre adott válasz arról a címről megy."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar_opened.rs
@@ -25957,6 +26040,17 @@ msgid "Your organisation's rules don't allow this for your account. This is your
 msgstr "A szervezet szabályai nem engedik ezt a fiókjához. Ez a szervezet irányelve, nem a MailCraft hibája."
 
 #. interface
+#: crates/ui-egui/src/account_setup/help.rs
+msgid "Your organization may have blocked MailCraft: ask your Google Workspace administrator to allow it. Your mailbox was not changed."
+msgstr "Lehet, hogy a szervezete blokkolta a MailCraft-t: kérje meg a Google Workspace adminisztrátorát, hogy engedélyezze. A postafiókja nem változott."
+
+#. interface
+#: crates/ui-egui/src/account_setup/senders.rs
+#, fuzzy
+msgid "Your other addresses (aliases)"
+msgstr "További címei (aliasok)"
+
+#. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Your own certificates and keys are used by MailCraft's desktop program: here Digital signatures are checked, and nothing is signed or decrypted."
@@ -33019,6 +33113,73 @@ msgstr "−Sorok"
 #, fuzzy
 #~ msgid "this signature has had as many pictures as it can"
 #~ msgstr "ennek az aláírásnak már annyi képe volt, amennyi lehet"
+
+#, fuzzy
+#~ msgid "Add address"
+#~ msgstr "Cím hozzáadása"
+
+#, fuzzy
+#~ msgid "Addresses your mail server lets this account send from with the same sign-in, such as aliases. Replies are sent from the address a message came to."
+#~ msgstr "Azok a címek, amelyekről a levelezőszerver engedi ennek a fióknak a küldést ugyanazzal a bejelentkezéssel, például az álnevek. A válaszok arról a címről mennek, amelyre az üzenet érkezett."
+
+#, fuzzy
+#~ msgid "Other addresses you send from"
+#~ msgstr "További címek, amelyekről küld"
+
+#, fuzzy
+#~ msgid "{service} didn't accept the password. {service} wants an app password: make one on its security page (the steps are below), then paste it here in place of your usual password."
+#~ msgstr "A(z) {service} nem fogadta el a jelszót. A(z) {service} alkalmazásjelszót kér: hozzon létre egyet a biztonsági oldalán (a lépések alább láthatók), majd illessze be ide a megszokott jelszava helyett."
+
+#, fuzzy
+#~ msgid "1. Open AOL's account security page and sign in to the account you are adding."
+#~ msgstr "1. Nyissa meg az AOL fiókbiztonsági oldalát, és jelentkezzen be a hozzáadni kívánt fiókba."
+
+#, fuzzy
+#~ msgid "1. Open Yahoo's account security page and sign in to the account you are adding."
+#~ msgstr "1. Nyissa meg a Yahoo fiókbiztonsági oldalát, és jelentkezzen be a hozzáadni kívánt fiókba."
+
+#, fuzzy
+#~ msgid "2. Choose Generate app password (or Create app password), type a name such as MailCraft and create it."
+#~ msgstr "2. Válassza az Alkalmazásjelszó létrehozása lehetőséget, adjon meg egy nevet, például MailCraft, és hozza létre."
+
+#, fuzzy
+#~ msgid "2. Under External connections, choose Create app password, type a name such as MailCraft and press Generate password."
+#~ msgstr "2. A Külső kapcsolatok alatt válassza az Alkalmazásjelszó létrehozása lehetőséget, adjon meg egy nevet, például MailCraft, és nyomja meg a Jelszó létrehozása gombot."
+
+#, fuzzy
+#~ msgid "3. Copy the password AOL shows, which it shows only once, and paste it here."
+#~ msgstr "3. Másolja ki az AOL által csak egyszer megjelenített jelszót, és illessze be ide."
+
+#, fuzzy
+#~ msgid "3. Copy the password Yahoo shows, which it shows only once, and paste it here."
+#~ msgstr "3. Másolja ki a Yahoo által csak egyszer megjelenített jelszót, és illessze be ide."
+
+#, fuzzy
+#~ msgid "If the option isn't there, AOL doesn't offer app passwords for that account."
+#~ msgstr "Ha az opció nem látható, az AOL nem kínál alkalmazásjelszavakat ehhez a fiókhoz."
+
+#, fuzzy
+#~ msgid "If the option isn't there, Yahoo doesn't offer app passwords for that account."
+#~ msgstr "Ha az opció nem látható, a Yahoo nem kínál alkalmazásjelszavakat ehhez a fiókhoz."
+
+#, fuzzy
+#~ msgid "Use a {service} app password, not your everyday account password."
+#~ msgstr "A(z) {service} alkalmazásjelszavát használja, ne a fiókja megszokott jelszavát."
+
+#~ msgid "During development, Google may restrict sign-in to approved test users. In testing mode, Google refresh tokens may expire after seven days."
+#~ msgstr "A fejlesztés során a Google korlátozhatja a bejelentkezést a tesztelt felhasználók számára. A tesztelési módban a Google frissítő zsetonok hét nap elteltével lejárhatnak."
+
+#, fuzzy
+#~ msgid "Google sign-in is open only to invited testers while Google reviews MailCraft."
+#~ msgstr "A Google-bejelentkezés csak a meghívott tesztelők számára elérhető, míg a Google MailCraft-t értékeli."
+
+#, fuzzy
+#~ msgid "If Google says the app is in testing, ask the developer to add your email as a test user. If your organization blocks MailCraft, ask its Workspace administrator. Those pages may not return here: cancel, then retry when access is granted or use an app password if allowed."
+#~ msgstr "Ha a Google azt mondja, hogy az alkalmazás tesztelés alatt áll, kérje meg a fejlesztőt, hogy tesztfelhasználóként adja hozzá e-mailjét. Ha szervezete blokkolja a MailCraft-t, kérdezze meg a Workspace-kezelőjét. Ezek az oldalak nem térhetnek vissza ide: töröljék, majd újra próbálkozzanak, ha a hozzáférés engedélyezett, vagy ha engedélyezett, használja az alkalmazás jelszavát."
+
+#, fuzzy
+#~ msgid "If MailCraft is still in Google's testing mode, ask its developer to add this address to the Test users list. If your organization blocked access, ask your Google Workspace administrator. Your mailbox was not changed."
+#~ msgstr "Ha a MailCraft még mindig a Google vizsgálati módjában van, kérje meg a fejlesztőt, hogy ezt a címet adja hozzá a Test felhasználói listához. Ha a szervezet blokkolta a hozzáférést, kérdezze meg a Google Workspace adminisztrátorát."
 
 #, fuzzy
 #~ msgid "Saving sends nothing itself. MailCraft then reads the servers on its own. Giving an account other servers can't be undone, and nor can anything done before it."

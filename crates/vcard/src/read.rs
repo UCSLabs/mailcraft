@@ -11,7 +11,7 @@ use crate::lines::{ContentLine, Lines};
 use crate::text::{base64_bytes, component, multi, quoted_printable, single, split, unescape};
 
 /// Most cards read from one text.
-const MAX_CARDS: usize = 100_000;
+pub(crate) const MAX_CARDS: usize = 100_000;
 /// Most e-mail addresses, phone numbers, postal addresses or web sites kept per card.
 const MAX_ITEMS: usize = 100;
 const MAX_CATEGORIES: usize = 500;

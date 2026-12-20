@@ -3586,6 +3586,8 @@ fn hostile_params_never_panic() {
             ],
             "contacts": [{"id": "c-1", "displayName": "\u{0}", "emails": [{"value": "a@b.example\r\nBcc: x@example.org"}], "birthday": {"year": 0, "month": 13, "day": 32}}, {"id": "c-1"}, {}],
         }}),
+        // Sender addresses' kinds (#1313): unknown, of the wrong type, none.
+        json!({"id": 1, "addresses": [{"email": "a@example.org", "kind": "boss"}, {"email": "b@example.org", "kind": 5}, {"email": "c@example.org", "kind": null}, {"email": "d@example.org", "kind": "sendAs", "displayName": "\u{0}"}]}),
     ];
     let mut s = session();
     // Shared mailboxes switched on, under a Microsoft account, so that their commands get past

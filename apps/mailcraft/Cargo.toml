@@ -88,7 +88,7 @@ winresource = "0.1.34"
 # kAEOpenDocuments Apple event, which winit 0.30 doesn't handle. This audited crate (also used by
 # WordCraft, PdfCraft and PhotoCraft) registers the handler (Objective-C interop needs unsafe,
 # which our workspace forbids) behind a safe API. Pinned exactly: review the diff before bumping.
-fmv-macos-events = "=0.1.0"
+fmv-macos-events = "=0.2.0"
 # The menu bar at the top of the screen (`menubar.rs`, #253), made natively from the commands'
 # table. MIT OR Apache-2.0 (tauri's), already in the tree through the GUI stack: the same
 # version, with no default features (no image or serde).
