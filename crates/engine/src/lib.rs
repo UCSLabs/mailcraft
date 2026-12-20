@@ -472,6 +472,8 @@ mod gmail_tests;
 #[cfg(test)]
 mod imap_status_tests;
 #[cfg(test)]
+mod import_fold_tests;
+#[cfg(test)]
 mod import_pst_calendar_tests;
 #[cfg(test)]
 mod import_pst_memory_tests;

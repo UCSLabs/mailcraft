@@ -40,6 +40,11 @@ chooses the level. Either way the requirements are the same; only the method dif
 for revalidation every year. This document is where the evidence starts
 ([`releasing.md`](releasing.md#google-desktop-oauth-release-readiness)).
 
+**Assessment.** MailCraft passed its CASA assessment at **Assurance Level 1 (AL1)** in December
+2026, and Google then verified its access to Gmail. Revalidation is due by December 2027. The
+assessment is not this list: the floor here covers every surface above, so the
+[gaps](#gaps-against-casa) below stay open until they are fixed.
+
 ## How a security review uses this list
 
 1. **Find the controls the change touches.** Use this table as a guide; when in doubt, include the

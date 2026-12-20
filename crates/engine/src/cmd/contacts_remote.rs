@@ -904,8 +904,8 @@ pub fn apply_contact_outcomes(s: &mut Session, uploaded: &ContactsUploaded) -> R
                 if let Some(change) = at.and_then(|at| mailbox.contact_changes.get_mut(at)) {
                     hold(change);
                     // It may have reached the server, unless the server said it took nothing
-                    // (too many requests: the rest of the batch wasn't tried either).
-                    if kind == ContactChangeKind::Create && outcome.status != 429 {
+                    // (too many requests: the rest of the batch wasn't tried either; or a refusal).
+                    if kind == ContactChangeKind::Create && outcome.status != 429 && !outcome.taken_nothing {
                         (change.sent, change.tried, change.base) = (true, now, Some(Box::new(contact_from_remote(&outcome.op.values))));
                     }
                     applied.failed += 1;

@@ -3985,7 +3985,7 @@ msgid "Copy the version, the platform and the end of MailCraft's own record, to 
 msgstr ""
 
 #. command label, interface
-#: crates/engine/src/cmd/mail.rs crates/ui-egui/src/ribbon.rs
+#: crates/engine/src/cmd/mail.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs
 msgid "Copy to Folder"
 msgstr ""
 
@@ -5205,11 +5205,6 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/tasks_view.rs
 msgid "Due {when}"
-msgstr ""
-
-#. interface
-#: crates/ui-egui/src/account_setup/help.rs
-msgid "During development, Google may restrict sign-in to approved test users. In testing mode, Google refresh tokens may expire after seven days."
 msgstr ""
 
 #. interface
@@ -6784,11 +6779,6 @@ msgstr ""
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
-msgid "Google sign-in is open only to invited testers while Google reviews MailCraft."
-msgstr ""
-
-#. interface
-#: crates/ui-egui/src/account_setup.rs
 msgid "Google sign-in needs Google's IMAP server"
 msgstr ""
 
@@ -7136,18 +7126,8 @@ msgid "Identity provider (issuer)"
 msgstr ""
 
 #. interface
-#: crates/ui-egui/src/account_setup/help.rs
-msgid "If Google says the app is in testing, ask the developer to add your email as a test user. If your organization blocks MailCraft, ask its Workspace administrator. Those pages may not return here: cancel, then retry when access is granted or use an app password if allowed."
-msgstr ""
-
-#. interface
 #: crates/ui-egui/src/account_setup.rs
 msgid "If Google's page says the setting isn't available, either 2-Step Verification is off or the account doesn't allow app passwords (some work or school accounts, accounts with Advanced Protection, and accounts whose 2-Step Verification uses only security keys)."
-msgstr ""
-
-#. interface
-#: crates/ui-egui/src/account_setup/help.rs
-msgid "If MailCraft is still in Google's testing mode, ask its developer to add this address to the Test users list. If your organization blocked access, ask your Google Workspace administrator. Your mailbox was not changed."
 msgstr ""
 
 #. interface
@@ -7178,6 +7158,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 msgid "If the option isn't there, {service} doesn't offer app passwords for that account."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+msgid "If this is your usual {service} password, {service} wants an app password instead: make one on its security page (the steps are below), then paste it here."
 msgstr ""
 
 #. interface
@@ -7218,6 +7203,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 msgid "If you have one, paste its application (client) ID here. It comes from a Microsoft Entra app registration: a public client with the redirect URI http://localhost, for accounts in any directory and personal accounts."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/account_setup/help.rs
+msgid "If your organization blocks MailCraft, ask its Workspace administrator. That page may not return here: cancel, then retry when access is granted or use an app password if allowed."
 msgstr ""
 
 #. command label, interface
@@ -8434,8 +8424,8 @@ msgstr ""
 msgid "Link with GNOME"
 msgstr ""
 
-#. ribbon
-#: crates/ui-egui/src/ribbon.rs
+#. interface, ribbon
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs
 msgid "Links"
 msgstr ""
 
@@ -15388,6 +15378,11 @@ msgstr ""
 msgid "Show details"
 msgstr ""
 
+#. interface
+#: crates/ui-egui/src/reading.rs
+msgid "Show fewer recipients"
+msgstr ""
+
 #. command label
 #: crates/engine/src/cmd/calendar/invitation.rs
 msgid "Show in Calendar"
@@ -15411,6 +15406,11 @@ msgstr ""
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt crates/ui-egui/src/backstage.rs
 msgid "Show messages on a light background in the dark theme"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/reading.rs
+msgid "Show more recipients"
 msgstr ""
 
 #. android
@@ -15481,6 +15481,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/compose/picture_size.rs
 msgid "Show the picture at its own size"
+msgstr ""
+
+#. command label, interface
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
+msgid "Show the unread count on the Dock icon"
 msgstr ""
 
 #. android
@@ -17197,6 +17202,11 @@ msgid "The calendar server of {account} wouldn't sign in. MailCraft will try aga
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/calendar_sync.rs
+msgid "The calendar wasn't brought up to date: the account's sign-in changed while it was being asked. The next Send/Receive asks again."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 msgid "The calendar {name} and its events kept on this computer will be removed, and so will the address kept for it. Nothing is sent anywhere; you can subscribe again with the address."
 msgstr ""
@@ -17828,6 +17838,11 @@ msgid "The message you were writing was saved to Drafts; a link opened a new one
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "The message you write, its signature and the original under a reply are shown on a white page, while the rest of the window stays dark. What is sent doesn't change."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/printing.rs
 msgid "The messages couldn't be laid out for printing."
 msgstr ""
@@ -17885,6 +17900,11 @@ msgstr ""
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt
 msgid "The notes are too long to edit here."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "The number of unread messages in the Inboxes of your own accounts, on MailCraft's icon in the Dock. Shared mailboxes, mail on this computer, Junk and other folders aren't counted. macOS's notification settings for MailCraft can hide it too."
 msgstr ""
 
 #. interface
@@ -21195,7 +21215,17 @@ msgstr ""
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+msgid "Write messages on a light background in the dark theme"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
 msgid "Write new mail from this account when no other account is in view"
+msgstr ""
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+msgid "Write on a Light Background"
 msgstr ""
 
 #. ribbon
@@ -21611,6 +21641,11 @@ msgstr ""
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
 msgid "Your organisation's rules don't allow this for your account. This is your organisation's policy, not a fault in MailCraft."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/account_setup/help.rs
+msgid "Your organization may have blocked MailCraft: ask your Google Workspace administrator to allow it. Your mailbox was not changed."
 msgstr ""
 
 #. interface
@@ -23835,6 +23870,11 @@ msgstr ""
 msgid "the account's server refused to download it: press Send/Receive, then try again"
 msgstr ""
 
+#. interface
+#: crates/ui-egui/src/calendar_sync.rs
+msgid "the account's sign-in changed while it was being checked. Check it again."
+msgstr ""
+
 #. what a command says
 #: crates/engine/src/cmd/dav_contacts_up.rs
 msgid "the address book doesn't take cards of the version this contact's is in, and changing that could lose something of it"
@@ -25836,6 +25876,11 @@ msgstr ""
 msgid "{h} h {m} min"
 msgstr ""
 
+#. interface
+#: crates/ui-egui/src/compose/editor.rs
+msgid "{key}+click to open the link"
+msgstr ""
+
 #. what a command says
 #: crates/i18n/src/lib.rs
 msgid "{language} (preview)"
@@ -27375,11 +27420,6 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 msgid "{service} account"
-msgstr ""
-
-#. interface
-#: crates/ui-egui/src/account_setup.rs
-msgid "{service} didn't accept the password. {service} wants an app password: make one on its security page (the steps are below), then paste it here in place of your usual password."
 msgstr ""
 
 #. interface

@@ -463,9 +463,6 @@ pub struct AccountSetup {
     yahoo_app_password_selected: bool,
     /// The steps for making a Google app password are open under the password field.
     app_password_steps: bool,
-    /// Google sign-in is open only to the project's testers ([`Services::google_testers_only`]):
-    /// a new Gmail account starts on an app password.
-    google_testers_only: bool,
     email: String,
     /// The owner's name, as recipients see it.
     name: String,
@@ -686,7 +683,6 @@ impl AccountSetup {
             google_app_password_selected: false,
             yahoo_app_password_selected: false,
             app_password_steps: false,
-            google_testers_only: false,
             service: String::new(),
             note: String::new(),
             oauth: None,
@@ -785,8 +781,6 @@ impl AccountSetup {
 
     fn with_identity(app: &MailApp, email: &str, display_name: &str) -> AccountSetup {
         let mut w = AccountSetup::blank(Page::Address);
-        w.google_testers_only = app.services.google_testers_only;
-        w.google_app_password_selected = w.google_testers_only;
         w.email = line(email, LINE);
         w.name = line(display_name, LINE);
         if w.name.is_empty() {
@@ -1112,7 +1106,7 @@ impl AccountSetup {
 
     /// Take over what `account.preset` answered.
     fn take(&mut self, preset: Preset) {
-        self.google_app_password_selected = self.google_testers_only;
+        self.google_app_password_selected = false;
         self.yahoo_app_password_selected = false;
         self.service = preset.service;
         self.note = preset.note;
@@ -2146,26 +2140,37 @@ impl AccountSetup {
                 if google && e.starts_with("sign-in failed") && e != NO_PASSWORD_HERE {
                     self.error = tl!("Google didn't accept the password. An account with 2-Step Verification needs an app password: make one on Google's App passwords page, then paste it here in place of your usual password.").to_string();
                     self.app_passwords = true;
-                } else if let Some(page) = self.app_password_here().filter(|_| !google && e.starts_with("sign-in failed") && e != NO_PASSWORD_HERE) {
-                    self.error = fmt(
+                } else if let Some(page) =
+                    self.app_password_here(true).filter(|_| !google && e.starts_with("sign-in failed") && e != NO_PASSWORD_HERE)
+                {
+                    // The refusal is kept as the server said it: a wrong app password is refused the
+                    // same way, so the app password is offered as the likely remedy, not the cause.
+                    let advice = fmt(
                         tl!(
-                            "{service} didn't accept the password. {service} wants an app password: make one on its security page (the steps are below), then paste it here in place of your usual password."
+                            "If this is your usual {service} password, {service} wants an app password instead: make one on its security page (the steps are below), then paste it here."
                         ),
                         &[("service", page.service)],
                     );
+                    // The error label shows 400 characters: a long refusal is cut, never the advice.
+                    let room = 400usize.saturating_sub(advice.chars().count() + 2);
+                    self.error = format!("{}\n{advice}", shown(&self.error, room));
                     self.app_password_steps = true;
                 }
             }
         }
     }
 
-    /// The provider's app-password page, when its password is the only one the check sends and
-    /// only to that provider. An outgoing server of anyone else's, or one with a sign-in of its
-    /// own, could be the one that refused, and is not where that provider's password belongs.
-    fn app_password_here(&self) -> Option<&'static AppPasswordPage> {
+    /// The provider's app-password page, when its password goes to that provider alone: not to an
+    /// outgoing server of anyone else's. After a refusal (`refused`), also only when the provider's
+    /// servers are the only ones that could have said no: an outgoing server with a sign-in of its
+    /// own may be the one that refused.
+    fn app_password_here(&self, refused: bool) -> Option<&'static AppPasswordPage> {
         let page = app_password_page(&self.incoming.host)?;
         let outgoing = self.outgoing.host.trim().trim_end_matches('.');
-        (outgoing.is_empty() || (outgoing.eq_ignore_ascii_case(page.smtp) && !self.outgoing_own_sign_in)).then_some(page)
+        let own = self.outgoing_own_sign_in;
+        let alone =
+            outgoing.is_empty() || (self.outgoing_without_sign_in && !own) || (own && !refused) || (outgoing.eq_ignore_ascii_case(page.smtp) && !own);
+        alone.then_some(page)
     }
 
     /// Whether the host owes an answer: frames keep coming until it is in.
@@ -2541,11 +2546,7 @@ impl AccountSetup {
                 }
             } else if oauth_first {
                 note(ui, tl!("Sign in securely with Google in your browser. Your Google password is never entered in MailCraft."), t.text);
-                if self.google_testers_only {
-                    note(ui, google_testers_note(), t.orange);
-                } else {
-                    note(ui, tl!("Recommended"), t.accent);
-                }
+                note(ui, tl!("Recommended"), t.accent);
                 ui.add_space(4.0);
                 if button(ui, tl!("Use an app password instead"), false, true).clicked() {
                     change_method = Some(Action::GooglePassword);
@@ -2558,9 +2559,6 @@ impl AccountSetup {
                         if button(ui, tl!("Use Google sign-in instead"), false, true).clicked() {
                             change_method = Some(Action::GooglePreferSignIn);
                         }
-                        if self.google_testers_only {
-                            note(ui, google_testers_note(), t.text_dim);
-                        }
                     }
                 }
                 if google_password {
@@ -2570,7 +2568,7 @@ impl AccountSetup {
                         indented(ui, |ui| google_app_password_steps(ui, &t));
                     }
                 }
-                if let Some(page) = self.app_password_here().filter(|_| self.edit.is_none() && self.oauth.is_none()) {
+                if let Some(page) = self.app_password_here(false).filter(|_| self.edit.is_none() && self.oauth.is_none()) {
                     disclosure(ui, tl!("How do I make an app password?"), &mut self.app_password_steps, &t);
                     if self.app_password_steps {
                         indented(ui, |ui| app_password_steps(ui, &t, page));
@@ -3333,10 +3331,6 @@ fn app_password_steps(ui: &mut Ui, t: &Tokens, page: &AppPasswordPage) {
         note(ui, &fmt(tl!(*step), &[("service", page.service)]), t.text_dim);
     }
     ui.hyperlink_to(fmt(tl!("Open {service}'s app password page"), &[("service", page.service)]), page.url);
-}
-
-fn google_testers_note() -> &'static str {
-    tl!("Google sign-in is open only to invited testers while Google reviews MailCraft.")
 }
 
 /// Whether `host` is Google's mail server (Gmail, Google Workspace).
