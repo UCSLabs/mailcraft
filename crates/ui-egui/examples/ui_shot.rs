@@ -88,7 +88,8 @@
 //! And setting up an Exchange server account (#252, E7): `{"host": {"ews":
 //! …}}` is how the job of Add Account for one ends, from that line on and for the job waiting when the
 //! line comes: `"waits"` (it is searching), `"consent autodiscover.other.example"` (the owner is
-//! asked before the sign-in goes to that host), `"works"`, `"online"` (the mailbox is in Microsoft
+//! asked before the sign-in goes to that host), `"older autodiscover.example.org"` (a host of the
+//! search offers only older encryption, #1881), `"works"`, `"online"` (the mailbox is in Microsoft
 //! 365), `"certificate"` (the system doesn't trust the server's, which has a made-up fingerprint),
 //! `"changed"` (the one the account trusted has changed), `"expired"` (a certificate nobody may trust),
 //! `"refused"` (the password was not accepted) or `"fails"` (nobody answered).
@@ -352,7 +353,18 @@ impl Host {
                     reason: EwsConsentReason::Redirect,
                 });
             }
-            "works" => EwsSetupEvent::Finished(EwsSetupEnd::Works { url: URL.into(), signed_in_with: "basic".into(), cloud_archive: false }),
+            "older" => {
+                return Some(EwsSetupEvent::Consent {
+                    host: words.next().unwrap_or("autodiscover.example.org").into(),
+                    reason: EwsConsentReason::OlderEncryption,
+                });
+            }
+            "works" => EwsSetupEvent::Finished(EwsSetupEnd::Works {
+                url: URL.into(),
+                signed_in_with: "basic".into(),
+                cloud_archive: false,
+                older_encryption: false,
+            }),
             "online" => EwsSetupEvent::Finished(EwsSetupEnd::ExchangeOnline),
             "certificate" => EwsSetupEvent::Finished(certificate(false)),
             "changed" => EwsSetupEvent::Finished(certificate(true)),

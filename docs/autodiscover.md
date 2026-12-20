@@ -142,6 +142,33 @@ IMAP, there and when the domain names no Autodiscover host, is the servers the d
 records of RFC 6186 name (#1063), else the servers guessed from the domain, for the owner to
 check.
 
+## A host that offers only older encryption
+
+Some older Exchange servers offer only TLS cipher suites in CBC mode without forward secrecy,
+which MailCraft's own TLS (rustls) leaves out (#1881). On Windows the system's TLS still speaks
+them. When the search's handshake with a host fails for that reason alone, the search stops at
+that host and asks the owner, as it does before the sign-in goes to a host (`Step::NeedsYes`,
+`ConsentReason::OlderEncryption`):
+
+1. Nothing has been sent to the host: the handshake failed before the request.
+2. A yes makes the same request again, through the system's TLS, held to TLS 1.2, with the
+   certificate checked as on any other connection. Only requests to that host carry the yes
+   (`HttpRequest::older_encryption`). It is no yes to the sign-in: a host that may not have the
+   sign-in without a question is still asked about on its own.
+3. The yes is the mailbox's, not the host's, so the owner is asked once. The test of the account
+   that follows tries the Exchange server with MailCraft's own encryption first, and uses the yes
+   only if that server offers nothing newer either; the account keeps the yes only then. Nothing
+   asks the owner to weaken the encryption of an account that doesn't need it: the account's
+   settings offer the choice only to an account that uses it, or whose server a Send/Receive found
+   to offer nothing newer (File > Info then says so). The yes is taken back when the account's
+   server moves to another host.
+4. A no sends that host nothing more, and the search goes on at the next place. The host is not
+   asked about again in that search. A search where nothing else is found ends with that said
+   (`Failure::OlderEncryption`).
+
+Elsewhere, where the system's TLS doesn't speak them either, such a host is a secure connection
+that failed, as before.
+
 ## Revision history
 
 | Date | Change | Summary |

@@ -713,6 +713,9 @@ pub(crate) fn run_mail_following(
     let mut lap = Lap::start(transport.requests_asked());
     crate::block_on::block_on(mailcraft_ews::sync_mail_following(&client, &transport, request, cancel, &mut pause, on_screen, &mut |piece| {
         let mut piece = settled(piece, transport.problem().as_ref(), transport.auth_problem());
+        // A server that offers only older encryption, which the owner hasn't agreed to: the window
+        // offers the choice in the account's settings, now that it is known to be needed (#1881).
+        piece.older_offered = transport.older_encryption();
         piece.timings = lap.take(phase_of(request.inbox_pass, &piece, lap.phase), transport.requests_asked());
         // How it signed in: File › Info says so.
         if let Some(scheme) = transport.scheme_name() {

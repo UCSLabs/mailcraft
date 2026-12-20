@@ -535,6 +535,7 @@ fn every_failure_offers_server_settings_and_holds_nothing_a_server_wrote() {
         Failure::Declined,
         Failure::SignInRefused,
         Failure::TooManyRedirects,
+        Failure::OlderEncryption,
     ] {
         let text = failure.to_string();
         // (Kerberos only: typing the address would not help, and the words don't say it would.)
@@ -1398,4 +1399,117 @@ fn an_odd_or_hostile_owner_is_not_taken_for_the_mailbox() {
         let found = with_archive(&format!("<OwnerSmtpAddress>{owner}</OwnerSmtpAddress>"));
         assert!(found.archive().is_some(), "{owner:?}");
     }
+}
+
+// ---- a host that offers only older encryption (#1881) ----
+
+/// A host whose handshake offers only older encryption, and that is `inner` to a request that may
+/// use it.
+fn older_only(inner: Route) -> Route {
+    Route::OlderOnly(Box::new(inner))
+}
+
+/// The search stops at a host that offers only older encryption and asks the owner there, before
+/// anything is sent to it; a yes asks it again with older encryption, and the sign-in follows as
+/// at any other host.
+#[test]
+fn a_host_that_offers_only_older_encryption_stops_the_search_and_asks_there() {
+    let standin = AutodiscoverStandIn::new().route("autodiscover.example.org", older_only(good()));
+    let mut machine = search("ada@example.org");
+    // The domain itself: nobody there.
+    let Step::Request(request) = machine.step() else { panic!("no request") };
+    assert_eq!(request.url(), "https://example.org/autodiscover/autodiscover.xml");
+    machine.response(block_on(standin.exchange(&request)).unwrap());
+    let Step::Request(request) = machine.step() else { panic!("no second place") };
+    assert_eq!(request.url(), "https://autodiscover.example.org/autodiscover/autodiscover.xml");
+    assert!(!request.older_encryption(), "nobody has agreed yet");
+    machine.response(block_on(standin.exchange(&request)).unwrap());
+    // Stopped there, naming the host, as often as it is asked; no sign-in has gone anywhere.
+    for _ in 0..3 {
+        let Step::NeedsYes(consent) = machine.step() else { panic!("not asked") };
+        assert_eq!((consent.host(), consent.reason()), ("autodiscover.example.org", ConsentReason::OlderEncryption));
+    }
+    assert!(standin.hosts_sent_credentials().is_empty());
+    assert!(!machine.older_encryption_agreed());
+    machine.agree();
+    // The same request again, with older encryption and still without the sign-in.
+    let Step::Request(again) = machine.step() else { panic!("not asked again") };
+    assert_eq!(again.url(), "https://autodiscover.example.org/autodiscover/autodiscover.xml");
+    assert!(again.older_encryption() && again.field("authorization").is_none());
+    machine.response(block_on(standin.exchange(&again)).unwrap());
+    // The host's own challenge, and only then the sign-in, with older encryption too.
+    let Step::Request(signed) = machine.step() else { panic!("no sign-in") };
+    assert!(signed.older_encryption() && signed.field("authorization") == Some(BASIC));
+    machine.response(block_on(standin.exchange(&signed)).unwrap());
+    assert!(matches!(machine.step(), Step::Done(Outcome::Found(_))));
+    assert!(machine.older_encryption_agreed(), "the owner's yes is the mailbox's, for the test that follows");
+    assert_eq!(standin.hosts_sent_credentials(), ["autodiscover.example.org"]);
+}
+
+/// A yes to older encryption is no yes to the sign-in: a host that may not have it without a
+/// question is still asked about, and a no to that sends it nothing.
+#[test]
+fn a_yes_to_older_encryption_is_no_yes_to_the_sign_in() {
+    // In the domain, but not its Autodiscover host: the sign-in is its own question (AU3-V1).
+    let standin = AutodiscoverStandIn::new()
+        .route("example.org", Route::Redirect(302, "https://web.example.org/autodiscover/autodiscover.xml".into()))
+        .route("web.example.org", older_only(good()));
+    let run = strict(&standin, None, &[true, false]);
+    assert_eq!(run.asked, [("web.example.org".to_owned(), ConsentReason::OlderEncryption), ("web.example.org".to_owned(), ConsentReason::SignIn)]);
+    assert!(standin.hosts_sent_credentials().is_empty());
+    // Outside the domain: the host is asked about first, then its encryption, each on its own.
+    let standin = chain(&["example.org", "login.example.net"], older_only(good()));
+    let run = go(&standin, None, &[true, true]);
+    found(&run);
+    assert_eq!(
+        run.asked,
+        [("login.example.net".to_owned(), ConsentReason::Redirect), ("login.example.net".to_owned(), ConsentReason::OlderEncryption)]
+    );
+    only_to(&standin, &["login.example.net"]);
+}
+
+/// A no sends that host nothing more, the search goes on to the next place, and the host is not
+/// asked about again.
+#[test]
+fn a_no_to_older_encryption_goes_on_to_the_next_place_and_is_not_asked_again() {
+    let standin = AutodiscoverStandIn::new().route("example.org", older_only(good())).route("autodiscover.example.org", good());
+    let run = go(&standin, None, &[false]);
+    found(&run);
+    assert_eq!(run.asked, [("example.org".to_owned(), ConsentReason::OlderEncryption)]);
+    assert_eq!(standin.hosts_asked(), ["example.org", "autodiscover.example.org"]);
+    assert_eq!(standin.hosts_sent_credentials(), ["autodiscover.example.org"]);
+    assert!(standin.state().seen.iter().all(|seen| !seen.older_encryption), "nothing went with older encryption");
+    // Led back to it, the search doesn't ask again: the owner said no.
+    let standin = AutodiscoverStandIn::new()
+        .route("example.org", older_only(good()))
+        .route("autodiscover.example.org", Route::Redirect(302, "https://example.org/autodiscover/autodiscover.xml".into()));
+    let run = go(&standin, None, &[false, true]);
+    assert_eq!(run.asked.len(), 1, "{:?}", run.asked);
+    assert_eq!(run.outcome, Outcome::Failed(Failure::OlderEncryption));
+    assert!(standin.hosts_sent_credentials().is_empty());
+}
+
+/// The owner's yes goes with the requests to that host alone: the next host is asked with the
+/// program's own encryption.
+#[test]
+fn a_yes_to_older_encryption_goes_with_that_host_alone() {
+    let standin = AutodiscoverStandIn::new()
+        .route("example.org", older_only(Route::Redirect(302, "https://autodiscover.example.org/autodiscover/autodiscover.xml".into())))
+        .route("autodiscover.example.org", good());
+    let run = go(&standin, None, &[true]);
+    found(&run);
+    let seen = standin.state().seen.clone();
+    assert!(seen.iter().filter(|seen| seen.host == "autodiscover.example.org").all(|seen| !seen.older_encryption), "{seen:?}");
+    assert!(seen.iter().any(|seen| seen.host == "example.org" && seen.older_encryption), "{seen:?}");
+}
+
+/// Every place offering only older encryption, and each declined: the end says so, over the
+/// reasons that say less.
+#[test]
+fn a_search_where_every_host_offered_only_older_encryption_says_so() {
+    let standin = AutodiscoverStandIn::new().route("example.org", older_only(good())).route("autodiscover.example.org", older_only(good()));
+    let run = go(&standin, None, &[]);
+    assert_eq!(run.outcome, Outcome::Failed(Failure::OlderEncryption));
+    assert_eq!(run.asked.len(), 2);
+    assert!(standin.hosts_sent_credentials().is_empty());
 }

@@ -1175,6 +1175,11 @@ msgid "Account Settings"
 msgstr "ანგარიშის პარამეტრები"
 
 #. interface
+#: crates/ui-egui/src/ews_setup.rs
+msgid "Account Settings…"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Account name"
@@ -11707,6 +11712,11 @@ msgid "More commands"
 msgstr "სხვა ბრძანებები"
 
 #. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+msgid "More information"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/mail_view/server_rows.rs
 #, fuzzy
 msgid "More results on the server"
@@ -13992,6 +14002,11 @@ msgstr "აქედან მხოლოდ ფოსტით გამოწ
 msgid "Only confirm if you know these servers."
 msgstr "დაადასტურეთ მხოლოდ მაშინ, თუ ამ სერვერებს იცნობთ."
 
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+msgid "Only for a server that offers nothing newer. Your sign-in and mail are still encrypted, and the server's certificate is still checked."
+msgstr ""
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt
 #, fuzzy
@@ -14411,6 +14426,11 @@ msgstr "გვერდის გახსნა"
 #, fuzzy
 msgid "Open the page again"
 msgstr "გვერდის ხელახლა გახსნა"
+
+#. interface
+#: crates/ui-egui/src/ews_setup.rs
+msgid "Open this account's settings, where you can permit the use of older encryption for it."
+msgstr ""
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt
@@ -14963,6 +14983,11 @@ msgstr "მოსაწვევი ადამიანები"
 #, fuzzy
 msgid "Permissions"
 msgstr "ნებართვები"
+
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+msgid "Permit the use of older encryption for this account"
+msgstr ""
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PeopleScreen.kt crates/ui-egui/src/forms.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/signatures.rs
@@ -21996,7 +22021,7 @@ msgstr "სერვერმა უპასუხა, მაგრამ ა�
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
-msgid "The server at {host} offers only older encryption (CBC suites). MailCraft doesn't use it unless you agree: it is weaker than what current servers offer."
+msgid "The server at {host} uses an older kind of encryption, weaker than the one MailCraft uses by default. MailCraft only uses it if you agree."
 msgstr ""
 
 #. interface
@@ -22132,6 +22157,11 @@ msgstr[0] "ანგარიშის {account} სერვერი მოწ
 msgstr[1] "ანგარიშის {account} სერვერი მოწვეულ ადამიანებს ({n}) ატყობინებს, რომ შეხვედრა გაუქმდა."
 
 #. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+msgid "The server offers only encryption that uses CBC cipher suites without forward secrecy. MailCraft's own encryption (rustls) leaves these out. If you agree, MailCraft connects to this account's server through your system's own encryption (Schannel on Windows), limited to TLS 1.2, and checks the server's certificate exactly as it does for any other connection. The choice belongs to this account alone: no other account uses it, and it is withdrawn if the account's server address moves to another host. You can turn it off in the account's settings."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/dav_find.rs
 #, fuzzy
 msgid "The server or the organisation wouldn't give its calendars or contacts. Ask your administrator."
@@ -22184,6 +22214,11 @@ msgstr "სერვერმა ანგარიშით {name} შესვ
 #, fuzzy
 msgid "The server turned down the sign-in. Type the password again. If it was right, check the user name in the account's settings (File › Info)."
 msgstr "სერვერმა შესვლა უარყო. ხელახლა შეიყვანეთ პაროლი. თუ ის სწორი იყო, შეამოწმეთ მომხმარებლის სახელი ანგარიშის პარამეტრებში (ფაილი › ინფორმაცია)."
+
+#. interface
+#: crates/ui-egui/src/ews_setup.rs
+msgid "The server uses an older kind of encryption."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/dav_find.rs
@@ -24865,12 +24900,7 @@ msgstr "ჩემი სამუშაო საათების გამო
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
-msgid "Use older encryption for this account"
-msgstr ""
-
-#. interface
-#: crates/ui-egui/src/account_setup/exchange.rs
-msgid "Use older encryption for this server?"
+msgid "Use older encryption for this account?"
 msgstr ""
 
 #. name
@@ -26090,6 +26120,11 @@ msgid "Your organisation's rules don't allow this for your account. This is your
 msgstr "თქვენი ორგანიზაციის წესები თქვენი ანგარიშისთვის ამას არ უშვებს. ეს თქვენი ორგანიზაციის პოლიტიკაა და არა MailCraft-ის ხარვეზი."
 
 #. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+msgid "Your organisation's server offers only older encryption, and you didn't agree to use it. Connect again to be asked again, or type the server's address in Server settings."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/account_setup/help.rs
 msgid "Your organization may have blocked MailCraft: ask your Google Workspace administrator to allow it. Your mailbox was not changed."
 msgstr "შესაძლოა თქვენმა ორგანიზაციამ MailCraft დაბლოკა: სთხოვეთ თქვენს Google Workspace-ის ადმინისტრატორს, რომ ის დაუშვას. თქვენი საფოსტო ყუთი არ შეცვლილა."
@@ -26126,7 +26161,7 @@ msgstr "თქვენი სახელი."
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
-msgid "Your sign-in and mail are still encrypted, and the server's certificate is still checked. Agree only if your administrator can't turn the newer encryption on."
+msgid "Your sign-in and mail are still encrypted, and the server's certificate is still checked. If this is your organisation's server, this is how MailCraft can connect to it."
 msgstr ""
 
 #. interface

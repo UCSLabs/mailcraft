@@ -35,8 +35,10 @@ pub struct EwsSetupJob {
     /// The SHA-256 fingerprint of the one certificate the owner has just agreed to trust for this
     /// account although the system doesn't; empty for none.
     pub trusted: String,
-    /// The owner has just agreed to the older encryption (CBC suites) the server offers alone, for
-    /// this account ([`EwsSetupEnd::OlderEncryption`]).
+    /// The owner has agreed to older encryption (CBC suites) for this account, during the search
+    /// or at the test ([`EwsSetupEnd::OlderEncryption`]): the test uses it only if the server
+    /// offers nothing newer. A look at a saved account's certificate goes as its runs do, with it
+    /// when the account has it.
     pub older_encryption: bool,
     /// Only look at the certificate the server at `url` shows: nothing is signed in, so no
     /// password is sent ([`MailApp::review_ews_certificate`]).
@@ -71,6 +73,9 @@ pub enum EwsConsentReason {
     SignIn,
     /// A host the domain's `autodiscover` name is an alias of, not named by its SRV record.
     Alias,
+    /// A host of the search offers only older encryption (#1881): may this account use it? The
+    /// owner's yes is the account's, kept on it once it is added. Nothing has been sent there.
+    OlderEncryption,
 }
 
 /// A server that offers only older encryption, which the owner may be asked to agree to for this
@@ -160,6 +165,8 @@ pub enum EwsSetupFailure {
     SignInRefused,
     /// Too many redirects in a row.
     TooManyRedirects,
+    /// The search's server offers only older encryption, and the owner said no to it (#1881).
+    OlderEncryption,
     /// The organisation has switched Exchange Web Services off, or doesn't allow it.
     NotAllowed,
     /// The server answered, but not as an Exchange server does.
@@ -183,6 +190,9 @@ pub enum EwsSetupEnd {
         signed_in_with: String,
         /// The automatic setup found the mailbox's online archive kept in Exchange Online (#1818).
         cloud_archive: bool,
+        /// The server offers only older encryption, and the owner's yes to it was used: the account
+        /// keeps it. A yes the server didn't need is not kept (#1881).
+        older_encryption: bool,
     },
     /// The mailbox is in Microsoft 365. Nothing was sent there; it is a Microsoft account.
     ExchangeOnline,
@@ -264,6 +274,18 @@ pub(crate) fn info_rows(app: &mut MailApp, ui: &mut egui::Ui, t: &crate::theme::
                 shown(&server.trusted, 120)
             };
             ui.label(egui::RichText::new(text).monospace().size(11.0).color(t.text_dim));
+        });
+    }
+    // The server offers only older encryption, which this account doesn't use: the choice is in
+    // its settings, offered now that it is known to be needed (#1881).
+    if app.ews_older_offered.contains(&a.id) && !server.older_encryption {
+        ui.horizontal(|ui| {
+            ui.add_space(36.0);
+            ui.label(egui::RichText::new(tl!("The server uses an older kind of encryption.")).font(regular(11.5)).color(t.orange));
+            let tip = tl!("Open this account's settings, where you can permit the use of older encryption for it.");
+            if ui.link(tl!("Account Settings…")).on_hover_text(tip).clicked() {
+                let _ = app.run("ui.dialog", json!({"name": "account", "id": a.id}));
+            }
         });
     }
     if app.ews_certificate.contains_key(&a.id) {

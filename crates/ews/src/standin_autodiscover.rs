@@ -44,6 +44,10 @@ pub enum Route {
     Bytes(Vec<u8>),
     /// The secure connection fails.
     TlsFails,
+    /// The server offers only older encryption (#1881): a request that may not use it fails at
+    /// the handshake ([`TransportError::OlderEncryption`]), and one that may
+    /// ([`HttpRequest::older_encryption`]) is answered as this route.
+    OlderOnly(Box<Route>),
     /// Nobody answers.
     Unreachable,
 }
@@ -63,6 +67,8 @@ pub struct Seen {
     pub email: String,
     /// The status answered.
     pub status: u16,
+    /// Whether the request was one that may use older encryption (#1881).
+    pub older_encryption: bool,
 }
 
 /// The stand-in's state.
@@ -139,8 +145,17 @@ impl State {
             credentials: request.field("authorization").is_some(),
             ..Seen::default()
         };
-        let route = self.routes.iter().find(|(have, _)| *have == host).map(|(_, route)| route.clone());
+        let mut route = self.routes.iter().find(|(have, _)| *have == host).map(|(_, route)| route.clone());
+        seen.older_encryption = request.older_encryption();
+        // (A request that may use older encryption gets through the handshake of a server that
+        // offers nothing else; one that may not fails there, before anything is sent.)
+        let mut refused = false;
+        while let Some(Route::OlderOnly(inner)) = route {
+            refused |= !request.older_encryption();
+            route = Some(*inner);
+        }
         let result = match route {
+            _ if refused => Err(TransportError::OlderEncryption),
             None | Some(Route::Unreachable) => Err(TransportError::Unreachable),
             Some(Route::TlsFails) => Err(TransportError::Tls),
             Some(route) => Ok(answer(request, &route, &mut seen)),
@@ -169,7 +184,7 @@ fn answer(request: &HttpRequest, route: &Route, seen: &mut Seen) -> HttpResponse
         Route::Status(status) => HttpResponse::new(*status, Vec::new()),
         Route::Redirect(status, location) => HttpResponse::new(*status, Vec::new()).with_field("Location", location),
         Route::Bytes(bytes) => HttpResponse::new(200, bytes.clone()),
-        Route::TlsFails | Route::Unreachable => HttpResponse::new(500, Vec::new()),
+        Route::TlsFails | Route::Unreachable | Route::OlderOnly(_) => HttpResponse::new(500, Vec::new()),
     }
 }
 
