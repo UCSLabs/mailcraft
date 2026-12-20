@@ -32,6 +32,47 @@ fn sorted(uid: u32, category: GmailCategory) -> GmailSorted {
 }
 
 #[test]
+fn gmail_labels_are_nested_under_missing_parents() {
+    let mut world = gmail_world();
+    world.mailboxes.extend([
+        mailbox("Home/Finances", "\\HasChildren", 71, Vec::new()),
+        mailbox("Home/Finances/Bank", "\\HasNoChildren", 72, Vec::new()),
+        mailbox("Home/Shops/Cars", "\\HasNoChildren", 73, Vec::new()),
+        mailbox("Home/Shops/Bikes", "\\HasNoChildren", 74, Vec::new()),
+        mailbox("OUTBOX/Travel", "\\HasNoChildren", 75, Vec::new()),
+        mailbox("[Gmail]/Sent Mail", "\\Sent", 76, Vec::new()),
+    ]);
+    let imap = Fake::imap(world);
+    let listed = || {
+        let result = whole(&request(account(Some(&imap), None), local_folders()), Limits::in_pieces(), gmail());
+        assert!(result.errors.is_empty(), "{:?}", result.errors);
+        result.listed
+    };
+    let first = listed();
+    assert_eq!(first.iter().filter(|f| f.remote == "Home/Shops").count(), 1);
+    for (remote, parent, name, holder) in [
+        ("Home", "", "Home", true),
+        ("Home/Finances", "Home", "Finances", false),
+        ("Home/Finances/Bank", "Home/Finances", "Bank", false),
+        ("Home/Shops", "Home", "Shops", true),
+        ("Home/Shops/Cars", "Home/Shops", "Cars", false),
+        ("Home/Shops/Bikes", "Home/Shops", "Bikes", false),
+        ("OUTBOX", "", "OUTBOX", true),
+        ("OUTBOX/Travel", "OUTBOX", "Travel", false),
+    ] {
+        let row = first.iter().find(|f| f.remote == remote).map(|f| (f.parent.as_str(), f.name.as_str(), f.holds_only));
+        assert_eq!(row, Some((parent, name, holder)), "{remote}");
+    }
+    assert!(!first.iter().any(|f| f.remote == "[Gmail]"), "the system folder needs no grouping label");
+
+    imap.world().mailboxes.push(mailbox("Home/Shops", "\\HasChildren", 77, Vec::new()));
+    let again = listed();
+    assert_eq!(again.iter().filter(|f| f.remote == "Home/Shops").count(), 1);
+    let shops = again.iter().find(|f| f.remote == "Home/Shops").unwrap();
+    assert_eq!((shops.parent.as_str(), shops.name.as_str(), shops.holds_only), ("Home", "Shops", false));
+}
+
+#[test]
 fn an_inbox_on_gmail_comes_with_its_categories() {
     let imap = Fake::imap(gmail_world());
     let result = whole(&request(account(Some(&imap), None), local_folders()), Limits::in_pieces(), gmail());

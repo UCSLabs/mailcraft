@@ -85,6 +85,7 @@ pub fn graph_mail_request(s: &Session, account: Id) -> Result<GraphMailRequest, 
         bcc_keep: full_sweep_due(s, account).then(|| outbox_message_ids(s, account)).flatten(),
         clear_copies: super::graph_drafts::clear_copies(&s.mailbox, account, s.now()),
         sends,
+        send_by_smtp: super::graph_send::sends_by_smtp(a),
         // Mail moved or copied here from another mailbox of the same owner's (#70).
         places: super::graph_place::place_changes(s, account, MAX_PLACES).0,
         inbox_pass: None,
@@ -331,6 +332,7 @@ fn take_fetch(s: &mut Session, result: GraphFetchResult) -> CmdResult {
     let clock = s.rule_clock();
     let alerted = |s: &Session, id: Id| s.mailbox.message(id).is_some_and(|m| m.rule_alert);
     let mut alerts = Vec::new();
+    let last = super::last_message(&s.mailbox);
     for id in &taken {
         let before = alerted(s, *id);
         s.mailbox.run_rules_due(*id, &clock);
@@ -343,6 +345,11 @@ fn take_fetch(s: &mut Session, result: GraphFetchResult) -> CmdResult {
     let window = mailcraft_model::OfflineWindow::of(&s.mailbox, s.now());
     let outside: Vec<Id> = taken.iter().copied().filter(|id| s.mailbox.message(*id).is_some_and(|m| !window.within(m))).collect();
     s.kept_for_now.extend(outside);
+    // Counted against the memory budget, with what the rules copied of it: a long download
+    // doesn't hold all it brought (#2616).
+    let copies: Vec<Id> = super::made_after(&s.mailbox, last).collect();
+    s.took_whole(&taken);
+    s.took_whole(&copies);
     let taken = taken.len();
     // Gone before it could be fetched: a message being moved out of the account stays as it is.
     let incomplete = graph_up::missing(&mut s.mailbox, account, &result.missing);

@@ -232,6 +232,7 @@ pub fn by_domain(domain: &str) -> Option<Preset> {
         "zoho.com" | "zohomail.com" => with_password("Zoho", "imap.zoho.com", ("smtp.zoho.com", 465, tls), ""),
         "gmx.com" | "gmx.us" => with_password("GMX", "imap.gmx.com", ("mail.gmx.com", 587, starttls), ""),
         "gmx.net" | "gmx.de" | "gmx.at" | "gmx.ch" => with_password("GMX", "imap.gmx.net", ("mail.gmx.net", 587, starttls), ""),
+        "web.de" => with_password("WEB.DE", "imap.web.de", ("smtp.web.de", 587, starttls), ""),
         "mail.com" => with_password("mail.com", "imap.mail.com", ("smtp.mail.com", 587, starttls), ""),
         d if d == "ymail.com" || d == "rocketmail.com" || d.starts_with("yahoo.") => {
             with_password("Yahoo", "imap.mail.yahoo.com", ("smtp.mail.yahoo.com", 465, tls), APP_PASSWORD)
@@ -375,6 +376,13 @@ const ICLOUD_DAV: DavPreset = DavPreset {
 };
 const FASTMAIL_DAV: DavPreset =
     DavPreset { service: "Fastmail", caldav: "https://caldav.fastmail.com/", carddav: "https://carddav.fastmail.com/", shards: &[] };
+
+/// Whether `host` is one of iCloud's own DAV hosts, as [`DavPreset::trusts`] has it: the only ones
+/// that take a user name and password their 401 does not always offer to take (#2689).
+pub fn is_icloud_dav(host: &str) -> bool {
+    ICLOUD_DAV.trusts(host)
+}
+
 /// Infomaniak's help pages for CalDAV and CardDAV (FAQ 1544, 2046, 2047) name one server for
 /// both, `sync.infomaniak.com`; its `/.well-known/caldav` and `/.well-known/carddav` lead to the
 /// root, which names the signed-in account's principal (#1832). The DAV user name is a short
