@@ -333,6 +333,7 @@ fn constant(name: &str) -> Option<&'static str> {
         "AUTH_AS" => crate::auth_results::AUTH_AS,
         "DIRECTIONALITY" => crate::auth_results::DIRECTIONALITY,
         "RESULTS" => "Authentication-Results",
+        "ARC_RESULTS" => "ARC-Authentication-Results",
         "NOT_DOWNLOADED" => crate::NOT_DOWNLOADED,
         "OPENED_FROM" | "OPENED_FILE_HEADER" => "X-MailCraft-Opened-File-SHA256",
         "PST_ITEM_HEADER" => "X-MailCraft-Pst-Item",

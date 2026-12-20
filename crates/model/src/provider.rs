@@ -109,6 +109,21 @@ pub fn authserv_ids(imap_host: &str) -> &'static [&'static str] {
     }
 }
 
+/// The authserv-ids (RFC 8601) a provider writes its verdict with in an
+/// `ARC-Authentication-Results` header (RFC 8617, 4.1.1) and in no `Authentication-Results` at
+/// all, by the IMAP host its mail is read from. Empty for every other host: their
+/// `ARC-Authentication-Results` is never read. Zoho Mail (seen on a tester's mail, 2026-12-09:
+/// `ARC-Authentication-Results: i=2; mx.zohomail.com; dkim=pass; spf=pass …; dmarc=pass
+/// header.from=<…@…>` on top of the message, above the hop at which `mx.zohomail.com` took it in,
+/// and no `Authentication-Results`). The caller reads it only above that hop
+/// (`auth_results::arc_results`).
+pub fn arc_authserv_ids(imap_host: &str) -> &'static [&'static str] {
+    match imap_host.trim().trim_end_matches('.').to_ascii_lowercase().as_str() {
+        "imap.zoho.com" => &["mx.zohomail.com"],
+        _ => &[],
+    }
+}
+
 /// A host name fit to look up or connect to: letters, digits, dots and dashes, with a dot in it.
 pub fn is_domain(domain: &str) -> bool {
     !domain.is_empty()
