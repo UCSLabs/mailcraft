@@ -563,7 +563,17 @@ impl<E: HttpExchange> Run<'_, E> {
         let mut listed_books: Vec<String> = Vec::new();
         let mut room = ContactsRoom::new();
         let created = created_contacts(out);
-        let books: Vec<&FolderInfo> = folders.iter().take(mailcraft_model::contact_sync::MAX_CONTACT_FOLDERS).collect();
+        let mut books: Vec<&FolderInfo> = folders.iter().take(mailcraft_model::contact_sync::MAX_CONTACT_FOLDERS).collect();
+        // (The run's confirmation allowance may be smaller than the books are many: the books
+        // read first would take it every refresh, and the last ones would never be asked about.
+        // The books' cursors only ever grow, by what each refresh's confirmations answered, so
+        // their sum moves the starting book on by as many as the last refresh served: the
+        // service goes round the books instead of stopping at the same ones.)
+        if let Some(held) = request.contact_held.as_ref() {
+            let served = held.iter().fold(0u64, |sum, b| sum.saturating_add(b.cursor));
+            let first = served.checked_rem(books.len() as u64).unwrap_or(0);
+            books.rotate_left(usize::try_from(first).unwrap_or(0));
+        }
         for (at, folder) in books.iter().enumerate() {
             let main = default.as_ref().is_some_and(|default| default.id == folder.id);
             // (The main folder is named by nothing of its own, as a Microsoft account's contacts
@@ -1621,8 +1631,19 @@ impl<E: HttpExchange> Run<'_, E> {
                         .filter(|(_, item)| matches!(item, directory::Got::Failed))
                         .map(|(id, _)| id.clone())
                         .collect();
-                    whole &= took(get.ids(), items, &mut out, &mut gone, room);
-                    if get.ids().len() > 1 && !failed.is_empty() {
+                    let retried = get.ids().len() > 1 && !failed.is_empty();
+                    if retried {
+                        // (The failed rows of a multi-id batch settle through their own reads
+                        // below: a row recovered there leaves the read whole, a row that
+                        // fails again or can't be asked leaves it not whole. A failed row
+                        // here would clear `whole` before that read ran.)
+                        let (ids, items): (Vec<String>, Vec<directory::Got>) =
+                            get.ids().iter().cloned().zip(items).filter(|(_, item)| !matches!(item, directory::Got::Failed)).unzip();
+                        whole &= took(&ids, items, &mut out, &mut gone, room);
+                    } else {
+                        whole &= took(get.ids(), items, &mut out, &mut gone, room);
+                    }
+                    if retried {
                         log::info!("ews calendar: a batch answered some rows as errors; read those one at a time");
                         let mut any = false;
                         for id in &failed {

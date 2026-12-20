@@ -2335,6 +2335,52 @@ fn the_confirmation_batch_lookups_spend_the_shared_allowance() {
     assert_eq!(run.confirm_at_a_time, 1, "the batch lookups spent what they asked for: {}", run.confirm_at_a_time);
 }
 
+/// The confirmation allowance can be smaller than the books are many: the books read first
+/// must not take it every refresh while the last ones are never asked about. The cursors the
+/// engine carries only grow, by what each refresh's confirmations answered, and their sum moves
+/// the book read first on — so the service goes round the books (CodeRabbit on #3093).
+#[test]
+fn the_confirmation_service_goes_round_the_books() {
+    let client = calendar_client();
+    let exchange = TwoHeldBooks { stand_in: crate::standin::StandIn::new() };
+    let read = |a_cursor: u64| {
+        let mut run = directory_run(&client, &exchange);
+        // (One lookup for two books: whoever is read first takes it.)
+        run.confirm_at_a_time = 1;
+        let request = mailcraft_model::sync::EwsDirectoryRequest {
+            account: 1,
+            email: "ada@example.org".into(),
+            calendars: false,
+            contacts: true,
+            read_at: 1,
+            contact_held: Some(vec![
+                mailcraft_model::sync::BookHeld {
+                    book: String::new(),
+                    ids: ["a-1", "a-2"].iter().map(|s| s.to_string()).collect(),
+                    cursor: a_cursor,
+                },
+                mailcraft_model::sync::BookHeld { book: "ab-2".into(), ids: ["b-1", "b-2"].iter().map(|s| s.to_string()).collect(), cursor: 0 },
+            ]),
+            ..Default::default()
+        };
+        let mut out = mailcraft_model::sync::EwsDirectoryResult::default();
+        let Some(Ok(())) = crate::standin::block_on(run.read_contacts(&request, None, &mut out)) else { panic!("the books weren't read") };
+        let gone = |main: bool| {
+            out.contacts
+                .iter()
+                .find(|d| d.folder.as_ref().is_some_and(|f| f.id.is_empty() == main))
+                .map(|d| d.gone.clone())
+                .expect("the book was read")
+        };
+        (gone(true), gone(false))
+    };
+    let (a, b) = read(0);
+    assert_eq!((a, b), (vec!["a-1".to_string()], Vec::<String>::new()), "the first refresh serves the first book");
+    // (The engine adds the one answered position to the first book's cursor.)
+    let (a, b) = read(1);
+    assert_eq!((a, b), (Vec::<String>::new(), vec!["b-1".to_string()]), "the next refresh serves the book the first one left out");
+}
+
 /// A batch whose decoded rows all refuse, and whose one-at-a-time retries all fail too, stops
 /// that book's asking of its own: the batches behind it — candidates beyond one batch — still
 /// read their rows, but no longer spend one-at-a-time lookups on the failed ones. Their
