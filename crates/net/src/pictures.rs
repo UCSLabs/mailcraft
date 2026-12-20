@@ -1829,8 +1829,9 @@ mod tests {
 
     #[test]
     fn a_closed_port_and_a_server_that_hangs_up_are_errors() {
-        // A port that was just free: nothing listens there.
-        let closed = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap();
+        // A port nothing listens on.
+        let (port, _held) = crate::fake::refusing_port();
+        let closed = std::net::SocketAddr::from(([127, 0, 0, 1], port));
         let result = fetch_with(&format!("http://{closed}/a.png"), &Reach { lookup: &no_names, stand_ins: &[closed], dial: None }, &quick());
         assert!(matches!(&result, Err(PictureError::Net(NetError::Connect { host, .. })) if host == "127.0.0.1"), "{result:?}");
         // It answers the door and leaves.
