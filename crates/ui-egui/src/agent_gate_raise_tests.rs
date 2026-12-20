@@ -4,7 +4,7 @@
 //! in the main window, and a message an agent starts opens in a window of its own that the system
 //! still puts over the main window (macOS orders it in front, only without the keyboard). So the
 //! main window is asked to come forward once for each question, and no message or appointment
-//! window of its own is made while a question is up: it opens once the owner has answered.
+//! window of its own is made while a question is up: it opens once no question is left.
 //!
 //! Windows of the system here are the real ones egui asks a backend for
 //! (`ctx.embed_viewports() == false`): a stand-in backend runs each window's own pass and notes
@@ -23,7 +23,7 @@ use mailcraft_engine::Session;
 use mailcraft_model::{FolderKind, Id};
 use serde_json::{Value, json};
 
-use crate::agent_gate::answer;
+use crate::agent_gate::{WAIT_MS, answer, expire};
 use crate::control::ControlRequest;
 use crate::windows::Opens;
 use crate::{MailApp, Services};
@@ -291,6 +291,81 @@ fn a_reply_the_owner_starts_while_a_question_is_up_brings_the_question_forward()
     answer(&mut h.app, false);
     let after = h.passes(3);
     assert_eq!((after.made, after.raised), (1, 0), "once answered, the Reply opens");
+}
+
+/// The owner has a message in a window of its own, and a question is up, about deleting another
+/// message for good. The owner starts a Reply in the message's window: it waits, and the main
+/// window, with the question, is asked to come forward in its stead, once. While the Reply waits,
+/// a second question comes up, about deleting a third message. Also a time after the first
+/// question was asked and before the second was (the clock moves on between them): each runs out
+/// 50 s after it was asked.
+fn a_reply_behind_two_questions() -> (Host, f64) {
+    let mut h = host();
+    let read = h.received();
+    h.app.run("ui.openWindow", json!({"message": read})).unwrap();
+    assert_eq!(h.passes(3).made, 1, "the owner has the message in a window of its own");
+    let window = h.app.windows.of_message(read).unwrap();
+    let others: Vec<Id> = h.app.session.mailbox.messages.values().filter(|m| !m.draft && m.id != read).map(|m| m.id).take(2).collect();
+    let [first, second] = others[..] else { panic!("the mailbox has two other messages: {others:?}") };
+    h.agent("mail.deletePermanently", json!({"ids": [first]}));
+    assert_eq!(h.pass().raised, 1, "the first question comes up");
+    let between = crate::now_ms();
+    while crate::now_ms() <= between {
+        std::hint::spin_loop();
+    }
+
+    // As the message's window has its Reply button do.
+    h.app.windows.place = Some(Opens::Window { behind: false });
+    let replied = h.app.run("mail.reply", json!({"id": read, "window": window}));
+    h.app.windows.place = None;
+    let compose = replied.unwrap()["compose"].as_u64().unwrap();
+    assert!(h.app.windows.of_compose(compose).is_some(), "the Reply is to open in a window of its own");
+    let waiting = h.passes(5);
+    assert_eq!((waiting.made, waiting.raised), (0, 1), "it waits, and the main window is asked forward once in its stead");
+
+    // The second question comes up after the Reply began to wait.
+    h.agent("mail.deletePermanently", json!({"ids": [second]}));
+    let more = h.passes(3);
+    assert_eq!((more.made, more.raised), (0, 0), "the second waits behind the first, and the Reply still waits");
+    assert_eq!(h.app.asking.len(), 2, "both are up: {:?}", h.answered());
+    (h, between)
+}
+
+/// A Reply the owner starts while a question is up waits until no question is left, the one that
+/// came up while it waited too: it would otherwise cover that one, which comes forward as the
+/// first is answered.
+#[test]
+fn a_reply_the_owner_starts_waits_for_every_question_left() {
+    let (mut h, _) = a_reply_behind_two_questions();
+
+    answer(&mut h.app, false);
+    assert_eq!(h.app.asking.len(), 1, "the second question is up");
+    let next = h.passes(5);
+    assert_eq!((next.made, next.raised), (0, 1), "the Reply still waits; the main window is asked forward for the second question");
+
+    answer(&mut h.app, false);
+    assert!(h.app.asking.is_empty());
+    let after = h.passes(3);
+    assert_eq!((after.made, after.raised), (1, 0), "once no question is left, the Reply opens");
+}
+
+/// The first question runs out 50 s after it was asked, the second later: the Reply still waits,
+/// for the second.
+#[test]
+fn a_reply_the_owner_starts_waits_when_the_first_question_runs_out() {
+    let (mut h, between) = a_reply_behind_two_questions();
+
+    expire(&mut h.app, between + WAIT_MS);
+    let first = h.answers[0].try_recv().unwrap_or_default();
+    assert!(first["error"].as_str().unwrap_or_default().contains("in time"), "the first ran out: {first}");
+    assert_eq!(h.app.asking.len(), 1, "the second is still up");
+    assert!(h.answered().is_none(), "and still waits for the owner");
+    let next = h.passes(5);
+    assert_eq!((next.made, next.raised), (0, 1), "the Reply still waits; the main window is asked forward for the second question");
+
+    answer(&mut h.app, false);
+    let after = h.passes(3);
+    assert_eq!((after.made, after.raised), (1, 0), "once no question is left, the Reply opens");
 }
 
 /// A question that comes up while the main window is minimized: the system brings forward no
