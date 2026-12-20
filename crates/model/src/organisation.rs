@@ -4,8 +4,8 @@
 //! against ([`crate::sender_warnings::Facts`]).
 //!
 //! It is the domains of every address the owner takes mail at, other than a public mail
-//! provider's: each account's own address, an IMAP account's other sender addresses
-//! ([`crate::senders`]), and the addresses its server says the mailbox takes mail at
+//! provider's: each account's own address, an IMAP account's aliases ([`crate::senders`]; a
+//! send-as address is somebody else's), and the addresses its server says the mailbox takes mail at
 //! ([`Account::server_addresses`]: for an Exchange server account, the proxy addresses of its own
 //! entry in the organisation's Offline Address Book); and with them the domains the owner adds
 //! by hand ([`Mailbox::organisation_domains`]). The server's addresses are the owner's own as
@@ -91,12 +91,11 @@ pub fn clean_server_addresses<'a>(main: &str, said: impl IntoIterator<Item = &'a
 }
 
 impl Account {
-    /// The addresses the owner takes mail at through it: its own, its other sender addresses that
-    /// are used, and those its server says its mailbox takes mail at; as they are kept, each at
-    /// most once only within its own list.
-    pub fn own_addresses(&self) -> impl Iterator<Item = &str> {
-        let own = Some(self.email.as_str()).filter(|e| !e.trim().is_empty());
-        own.into_iter().chain(self.sender_addresses().map(|s| s.email.as_str())).chain(self.server_addresses())
+    /// The addresses the owner takes mail at through it: its own and its aliases
+    /// ([`Account::own_addresses`]; never a send-as address, #1313), and those its server says its
+    /// mailbox takes mail at; as they are kept, each at most once only within its own list.
+    pub fn takes_mail_at(&self) -> impl Iterator<Item = &str> {
+        self.own_addresses().chain(self.server_addresses())
     }
 
     /// What its server last said its mailbox takes mail at, other than its own address; nothing

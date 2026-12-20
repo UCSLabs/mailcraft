@@ -192,7 +192,7 @@ pub fn dismissed(warnings: &[Warning], dismissed: &[String]) -> bool {
 #[derive(Clone, Debug, Default)]
 pub struct Facts {
     /// The owner's own addresses, in lower case: every account's and shared mailbox's, with the
-    /// other addresses each takes mail at ([`Account::own_addresses`]).
+    /// other addresses each takes mail at ([`Account::takes_mail_at`]).
     own: HashSet<String>,
     /// The domains of the owner's organisation ([`crate::organisation`]): of those addresses,
     /// other than public mail providers', and those the owner added. Empty for an owner with only
@@ -255,9 +255,9 @@ pub struct FactsBuilder {
 
 impl FactsBuilder {
     /// The owner's own accounts and shared mailboxes.
-    /// Each counts with every address it takes mail at ([`Account::own_addresses`]).
+    /// Each counts with every address it takes mail at ([`Account::takes_mail_at`]).
     pub fn accounts<'a>(self, accounts: impl IntoIterator<Item = &'a Account>) -> Self {
-        self.accounts_by(accounts.into_iter().flat_map(|a| a.own_addresses().map(move |address| (address, a.display_name.as_str(), a.is_shared()))))
+        self.accounts_by(accounts.into_iter().flat_map(|a| a.takes_mail_at().map(move |address| (address, a.display_name.as_str(), a.is_shared()))))
     }
 
     /// The domains the owner added to their organisation ([`crate::Mailbox::organisation_domains`]):

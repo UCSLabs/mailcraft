@@ -54,6 +54,11 @@ updates:
       interval: weekly
     cooldown:
       default-days: 7
+    # Only the fuzz targets' own harness: every other crate here is a workspace crate's dependency,
+    # and an update to it rewrites that crate's Cargo.toml but not the workspace lock, so it can't
+    # build (#3040). Those come with the workspace's own updates above.
+    allow:
+      - dependency-name: "libfuzzer-sys"
     groups:
       fuzz-crates:
         patterns: ["*"]

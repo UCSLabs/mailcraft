@@ -254,3 +254,54 @@ fn appkit_hide_tracks_only_tray_closes_and_dock_unhide_ends_them() {
     tray.after_frame_with_visibility(&ctx, Some(false));
     assert!(!tray.hidden, "the Dock's unhide ends the tray hide");
 }
+
+#[test]
+fn the_tray_knows_the_main_window_is_hidden_until_it_is_shown() {
+    let ctx = Context::default();
+    let mut tray = Tray::new(&ctx, true);
+    assert!(!tray.hidden());
+    let _ = ctx.run_logic(&egui::RawInput::default(), |ctx| {
+        ctx.send_viewport_cmd(ViewportCommand::Visible(false));
+        tray.after_frame_with_visibility(ctx, None);
+    });
+    assert!(tray.hidden());
+    let _ = ctx.run_logic(&egui::RawInput::default(), |ctx| tray.show(ctx));
+    assert!(!tray.hidden());
+}
+
+#[test]
+fn windows_wait_until_the_main_window_is_back_with_the_keyboard() {
+    assert!(held_in_tray(true, false, Some(true)), "hidden");
+    assert!(held_in_tray(false, true, Some(false)), "shown, not yet focused");
+    assert!(held_in_tray(false, true, None), "shown, focus not reported");
+    assert!(!held_in_tray(false, true, Some(true)), "focused");
+    assert!(!held_in_tray(false, false, Some(false)), "never hidden");
+}
+
+#[cfg(any(target_os = "linux", target_os = "freebsd", target_os = "openbsd", target_os = "netbsd", target_os = "dragonfly"))]
+#[test]
+fn a_window_the_owner_waits_for_brings_the_main_window_back_from_the_tray() {
+    let ctx = Context::default();
+    let signals = Arc::new(Signals { pending: AtomicU8::new(0), online: AtomicBool::new(true), ctx: ctx.clone() });
+    let mut tray = Tray { backend: Some(backend::Backend::stand_in()), signals, hidden: true, can_hide: true };
+    let mut app = MailApp::new(mailcraft_engine::Session::new(mailcraft_model::Mailbox::default()), mailcraft_ui_egui::Services::default());
+    app.ui.close_to_tray = true;
+    let _ = ctx.run_logic(&egui::RawInput::default(), |ctx| tray.pump(ctx, &mut app));
+    assert!(tray.hidden(), "nothing asked for it");
+    app.wants_main = true;
+    let _ = ctx.run_logic(&egui::RawInput::default(), |ctx| tray.pump(ctx, &mut app));
+    assert!(!tray.hidden());
+    assert!(!app.wants_main);
+}
+
+#[test]
+fn a_window_waiting_for_a_main_window_that_is_shown_gives_it_the_keyboard() {
+    let ctx = Context::default();
+    let mut tray = Tray::new(&ctx, true);
+    let mut app = MailApp::new(mailcraft_engine::Session::new(mailcraft_model::Mailbox::default()), mailcraft_ui_egui::Services::default());
+    app.wants_main = true;
+    let out = ctx.run_logic(&egui::RawInput::default(), |ctx| tray.pump(ctx, &mut app));
+    let commands = out.viewport_commands.get(&egui::ViewportId::ROOT).cloned().unwrap_or_default();
+    assert!(commands.contains(&ViewportCommand::Focus));
+    assert!(!app.wants_main);
+}

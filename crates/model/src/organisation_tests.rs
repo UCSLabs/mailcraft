@@ -10,7 +10,7 @@ use std::collections::HashSet;
 use crate::organisation::{DomainProblem, MAX_ORGANISATION_DOMAINS, MAX_SERVER_ADDRESSES, clean_organisation_domains, clean_server_addresses};
 use crate::send_warnings::{self, SendWarning};
 use crate::sender_warnings::{Facts, FactsBuilder, Warning, check};
-use crate::{Account, AccountKind, Address, FolderKind, Mailbox, Message, SenderAddress};
+use crate::{Account, AccountKind, Address, FolderKind, Mailbox, Message, SenderAddress, SenderKind};
 
 /// Avery's Exchange mailbox at Lumen, which also takes mail at Corvid and Brightfield.
 fn exchange() -> Account {
@@ -91,6 +91,23 @@ fn an_imap_accounts_other_addresses_count_too() {
     let f = facts_of(&[&me], &[]);
     assert!(f.is_own("avery@corvid.example"));
     assert!(!external(&f, &me, "jordan@corvid.example"));
+}
+
+/// A send-as address (#1313) is somebody else's: neither the owner's own nor of their
+/// organisation.
+#[test]
+fn an_imap_accounts_send_as_address_counts_for_nothing() {
+    let me = Account {
+        kind: AccountKind::Imap,
+        email: "avery@lumen.example".into(),
+        display_name: "Avery Quinn".into(),
+        sender_addresses: vec![SenderAddress { email: "team@corvid.example".into(), kind: SenderKind::SendAs, ..SenderAddress::default() }],
+        ..Account::default()
+    };
+    assert_eq!(me.takes_mail_at().collect::<Vec<_>>(), ["avery@lumen.example"]);
+    let f = facts_of(&[&me], &[]);
+    assert!(!f.is_own("team@corvid.example"));
+    assert!(external(&f, &me, "jordan@corvid.example"));
 }
 
 #[test]

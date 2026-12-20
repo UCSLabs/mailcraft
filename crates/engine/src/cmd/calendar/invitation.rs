@@ -214,7 +214,9 @@ fn read(s: &Session, v: &Value) -> Result<Invitation, CmdError> {
     let calendar = |part: &(usize, &Attachment)| is_calendar(part.1);
     let offset_at = remote::offset_of(s);
     for (index, part) in message.attachments.iter().enumerate().filter(calendar).take(MAX_PARTS).filter(|(_, part)| part.data.len() <= MAX_ICS) {
-        let text = String::from_utf8_lossy(&part.data);
+        // (A character a fold cut in two is put back together first: RFC 5545 §3.1.)
+        let whole = mailcraft_charset::fold::mended(&part.data);
+        let text = String::from_utf8_lossy(&whole);
         let file = mailcraft_ical::parse_events(&text, &offset_at, 1);
         let notes = file.notes;
         // The meeting itself comes first; changed days of a series follow it.

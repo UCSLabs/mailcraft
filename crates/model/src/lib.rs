@@ -76,6 +76,8 @@ pub mod thread_index;
 pub mod unsubscribe;
 pub mod update;
 pub mod words;
+#[cfg(test)]
+mod words_found_tests;
 mod zimbra_server;
 pub mod zoned;
 
@@ -128,7 +130,7 @@ pub use rule::{
     RuleClock, RuleGone, RulePart, RuleParts, RuleWaiting, RuleWork, RulesWaiting, ServerRule, Words, fold_exceptions, said, same_conditions,
     same_word,
 };
-pub use senders::{MAX_SENDER_ADDRESSES, SenderAddress, SenderProblem, clean_sender_addresses};
+pub use senders::{MAX_SENDER_ADDRESSES, SenderAddress, SenderKind, SenderProblem, clean_sender_addresses};
 pub use signature::Signature;
 pub use task::{LocalTasks, MAX_TASK_GONE, SharedTaskList, SharedTaskLists, Task, TaskFields, TaskGone, TaskPatch};
 pub use thread_index::{Joined, ThreadIndex, ThreadKey};
@@ -285,6 +287,8 @@ mod search_tests;
 mod send_warnings_tests;
 #[cfg(test)]
 mod sender_warnings_tests;
+#[cfg(test)]
+mod shown_ids_tokenizer_tests;
 #[cfg(test)]
 mod shown_tests;
 #[cfg(test)]

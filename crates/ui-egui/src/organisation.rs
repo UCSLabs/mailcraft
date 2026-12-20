@@ -3,7 +3,7 @@
 //! File > Options > Mail > Your organisation: the domains that count as the owner's organisation
 //! for the External tag and the send warnings (`mailcraft_model::organisation`).
 //!
-//! Those of the owner's own addresses (each account's, an IMAP account's other sender addresses,
+//! Those of the owner's own addresses (each account's, an IMAP account's aliases,
 //! and what an Exchange server says the mailbox takes mail at) are shown as fixed chips, each
 //! with the addresses it comes from in its tooltip; those the owner added
 //! (`mail.setOrganisationDomains`) as chips with a cross, and a field to add more. For an
@@ -42,7 +42,7 @@ fn domains(app: &mut MailApp) -> (BTreeMap<String, Vec<String>>, Vec<String>) {
     let organisation = texts(&answer["organisation"]);
     let mut from_addresses: BTreeMap<String, Vec<String>> = BTreeMap::new();
     for account in &app.session.mailbox.accounts {
-        for address in account.own_addresses() {
+        for address in account.takes_mail_at() {
             let address = address.trim().to_lowercase();
             // (A public mail provider's domain is no organisation's.)
             let Some(domain) = sender_domain(&address).filter(|d| organisation.contains(d)) else { continue };

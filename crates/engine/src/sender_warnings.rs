@@ -51,7 +51,7 @@ struct Known {
     /// against it is worked out again.
     generation: u64,
     /// The owner's addresses as they were last read: every address of every account
-    /// ([`mailcraft_model::Account::own_addresses`]), with the account's name and whether it is a
+    /// ([`mailcraft_model::Account::takes_mail_at`]), with the account's name and whether it is a
     /// shared mailbox.
     accounts: Vec<(String, String, bool)>,
     /// The domains the owner added to their organisation, as they were last read.
@@ -76,7 +76,7 @@ impl Known {
         let accounts: Vec<(String, String, bool)> = mailbox
             .accounts
             .iter()
-            .flat_map(|a| a.own_addresses().map(move |address| (address.trim().to_lowercase(), a.display_name.clone(), a.is_shared())))
+            .flat_map(|a| a.takes_mail_at().map(move |address| (address.trim().to_lowercase(), a.display_name.clone(), a.is_shared())))
             .collect();
         if accounts != self.accounts {
             self.accounts = accounts;
