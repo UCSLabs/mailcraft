@@ -75,12 +75,14 @@ pub struct Fetching {
     /// What the background brought that isn't taken in yet, under which opening: taken in a few
     /// messages at a time over the next frames ([`MailApp::take_in_leftover`]).
     leftover: Option<(u64, GraphFetchResult)>,
+    /// Agents' commands waiting for the message they read ([`agents`]), each fetched on its own.
+    pub(crate) agents: Vec<agents::AgentRead>,
 }
 
 impl Fetching {
     /// Whether anything is being fetched, or a command whose messages came waits to go on.
     pub fn busy(&self) -> bool {
-        self.background.is_some() || self.now.is_some() || self.leftover.is_some()
+        self.background.is_some() || self.now.is_some() || self.leftover.is_some() || !self.agents.is_empty()
     }
 
     /// Whether `message` is being fetched for the owner now.
@@ -95,6 +97,9 @@ impl Fetching {
         self.cancel.store(true, Ordering::Relaxed);
         if let Some((_, _, cancel, _)) = self.now.take() {
             cancel.store(true, Ordering::Relaxed);
+        }
+        for a in self.agents.drain(..) {
+            a.forget();
         }
         self.background = None;
         self.leftover = None;
@@ -523,6 +528,11 @@ fn asked<R>(messages: &[Id], request: impl Fn(Option<Id>) -> Option<R>, ids: fn(
     }
     if ids(&mut all).is_empty() { None } else { Some(all) }
 }
+
+pub(crate) mod agents;
+
+#[cfg(test)]
+mod agents_tests;
 
 #[cfg(test)]
 mod ews_round_tests;

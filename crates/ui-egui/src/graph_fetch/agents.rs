@@ -1,0 +1,207 @@
+// SPDX-FileCopyrightText: MailCraft contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+//! An agent's read of a message of which only the headers and the server's preview are here (older
+//! than its account's mail to keep offline, or not downloaded yet): `mail.get`, or saving, opening
+//! or showing what is in it ([`agent_read_needs_whole`]). The message is downloaded first, as it is
+//! when the owner opens it, on a way of its own beside the owner's (a read of an agent's never
+//! calls off a download the owner waits for, nor the other way round), and the command runs once
+//! it is here; its answer goes back to the agent then, within the control channel's wait.
+//!
+//! When it can't be downloaded (not signed in this session, working offline, the server unreachable
+//! or without it), `mail.get` answers with what is here, its `bodyWithheld` saying it is only the
+//! preview and `notDownloaded` why; the other commands do nothing and say why.
+
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{Receiver, Sender, TryRecvError};
+
+use mailcraft_engine::agent::Class;
+use mailcraft_engine::sync_driver::fetch::agent_read_needs_whole;
+use mailcraft_model::Id;
+use mailcraft_model::sync::GraphFetchResult;
+use serde_json::{Value, json};
+
+use super::{take_in, way};
+use crate::control::Outcome;
+use crate::{MailApp, now_ms};
+
+/// How long an agent's read waits for its message (the control channel gives up at 60 s).
+pub const WAIT_MS: f64 = 45_000.0;
+
+/// Most agents' reads waiting for their message at once.
+pub const MOST: usize = 4;
+
+/// Why a message couldn't be downloaded for an agent: MailCraft's own words, never a server's.
+const NOT_SIGNED_IN: &str = "its account isn't signed in to its server in this session (a Send/Receive signs it in)";
+const WORKING_OFFLINE: &str = "MailCraft is working offline";
+const NOT_ASKED: &str = "its server has nothing more of it to send";
+const TOO_MANY: &str = "too many messages are being downloaded for agents at once; try again in a moment";
+const TOO_LONG: &str = "its server didn't send it in time";
+const STOPPED: &str = "the download stopped before it came";
+const UNREACHABLE: &str = "its server couldn't be reached";
+const SIGN_IN_REFUSED: &str = "its server turned the sign-in down";
+const GONE: &str = "its server no longer has it";
+const TOO_LARGE: &str = "it is larger than what is downloaded at a time";
+const BUSY: &str = "its server asked for a wait before it sends more";
+const REFUSED: &str = "its server wouldn't send it";
+const NOT_SENT: &str = "its server didn't send it";
+const NOT_TAKEN: &str = "what its server sent couldn't be taken in";
+
+/// An agent's command waiting for its message.
+pub(crate) struct AgentRead {
+    message: Id,
+    command: String,
+    params: Value,
+    allow: Vec<Class>,
+    reply: Sender<Value>,
+    /// The mailbox it was asked of (`Session::openings`): its ids are that mailbox's.
+    opening: u64,
+    deadline: f64,
+    cancel: Arc<AtomicBool>,
+    answer: Receiver<GraphFetchResult>,
+}
+
+impl AgentRead {
+    /// Another mailbox took the place of the one it was asked of: called off, and said to be.
+    pub(crate) fn forget(self) {
+        self.cancel.store(true, Ordering::Relaxed);
+        let _ = self.reply.send(json!({
+            "ok": false,
+            "error": format!("another mailbox was opened before message {} was downloaded for `{}`: nothing was done", self.message, self.command)
+        }));
+    }
+}
+
+/// An agent's command `id` the gate let run: `None` when it reads no message that waits to be
+/// downloaded (it runs now, as any other); else the download is asked for and the answer goes to
+/// `reply` once it is here (`Pending`), or, when it can't be asked for, what the command says
+/// without it.
+pub(crate) fn wait(app: &mut MailApp, reply: &Sender<Value>, id: &str, params: &Value, allow: &[Class]) -> Option<Outcome> {
+    let message = agent_read_needs_whole(&app.session, id, params)?;
+    let account = app.session.mailbox.message(message)?.account;
+    if app.fetching.agents.len() >= MOST {
+        return Some(without(app, id, params.clone(), allow, message, TOO_MANY));
+    }
+    if app.offline() {
+        return Some(without(app, id, params.clone(), allow, message, WORKING_OFFLINE));
+    }
+    let Some(way) = way(app, account) else {
+        return Some(without(app, id, params.clone(), allow, message, NOT_SIGNED_IN));
+    };
+    let cancel = Arc::new(AtomicBool::new(false));
+    let Some(answer) = app.hand_over(account, way, &[message], 1, cancel.clone()) else {
+        return Some(without(app, id, params.clone(), allow, message, NOT_ASKED));
+    };
+    app.fetching.agents.push(AgentRead {
+        message,
+        command: id.to_string(),
+        params: params.clone(),
+        allow: allow.to_vec(),
+        reply: reply.clone(),
+        opening: app.session.openings(),
+        deadline: now_ms() + WAIT_MS,
+        cancel,
+        answer,
+    });
+    Some(Outcome::Pending)
+}
+
+impl MailApp {
+    /// Each frame (minimized too): take in what came for agents' reads, run the commands that
+    /// waited for it, and answer those that waited too long.
+    pub(crate) fn poll_agent_reads(&mut self) {
+        self.poll_agent_reads_at(now_ms());
+    }
+
+    pub(crate) fn poll_agent_reads_at(&mut self, now: f64) {
+        let mut i = 0;
+        while let Some(a) = self.fetching.agents.get(i) {
+            let came = match a.answer.try_recv() {
+                Ok(result) => Ok(result),
+                Err(TryRecvError::Disconnected) => Err(STOPPED),
+                Err(TryRecvError::Empty) if now >= a.deadline => Err(TOO_LONG),
+                Err(TryRecvError::Empty) => {
+                    i += 1;
+                    continue;
+                }
+            };
+            let a = self.fetching.agents.remove(i);
+            self.agent_read_came(a, came);
+        }
+    }
+
+    fn agent_read_came(&mut self, a: AgentRead, came: Result<GraphFetchResult, &'static str>) {
+        if a.opening != self.session.openings() {
+            a.forget();
+            return;
+        }
+        let why = match came {
+            Ok(result) => {
+                self.fetch_sign_in_refused(&result);
+                let why = failure(&result);
+                match take_in(self, result) {
+                    Ok(_) => why,
+                    Err(e) => {
+                        log::warn!("an agent's download of message {}: {e}", a.message);
+                        Some(NOT_TAKEN)
+                    }
+                }
+            }
+            Err(why) => {
+                a.cancel.store(true, Ordering::Relaxed);
+                Some(why)
+            }
+        };
+        // (What an agent asked for is still the agent's doing, run now as when it asked.)
+        self.follow_zone();
+        self.touch_control();
+        let whole = self.session.mailbox.message(a.message).is_some_and(|m| !m.unfetched);
+        let out = if whole {
+            crate::agent_gate::run(self, &a.command, a.params, &a.allow, None)
+        } else {
+            without(self, &a.command, a.params, &a.allow, a.message, why.unwrap_or(NOT_SENT))
+        };
+        if let Outcome::Done(v) = out {
+            let _ = a.reply.send(v);
+        }
+    }
+}
+
+/// Why a download for an agent brought nothing, from what the host said of it.
+fn failure(result: &GraphFetchResult) -> Option<&'static str> {
+    if result.auth_refused {
+        Some(SIGN_IN_REFUSED)
+    } else if result.offline {
+        Some(UNREACHABLE)
+    } else if !result.missing.is_empty() {
+        Some(GONE)
+    } else if !result.too_large.is_empty() {
+        Some(TOO_LARGE)
+    } else if result.busy_for.is_some() {
+        Some(BUSY)
+    } else if !result.failed.is_empty() || !result.errors.is_empty() {
+        Some(REFUSED)
+    } else {
+        None
+    }
+}
+
+/// What command `id` says when its message couldn't be downloaded (`why`): `mail.get` answers with
+/// the headers and preview that are here, and says why there is no more; the others do nothing.
+fn without(app: &mut MailApp, id: &str, params: Value, allow: &[Class], message: Id, why: &str) -> Outcome {
+    if id != "mail.get" {
+        return Outcome::Done(json!({
+            "ok": false,
+            "error": format!("only the server's preview of message {message} is here, and the rest couldn't be downloaded: {why}. Nothing was done")
+        }));
+    }
+    match crate::agent_gate::run(app, id, params, allow, None) {
+        Outcome::Done(mut v) => {
+            if let Some(answer) = v.get_mut("result").and_then(Value::as_object_mut) {
+                answer.insert("notDownloaded".into(), json!(why));
+            }
+            Outcome::Done(v)
+        }
+        other => other,
+    }
+}
