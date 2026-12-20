@@ -75,6 +75,11 @@ pub struct Fetching {
     /// What the background brought that isn't taken in yet, under which opening: taken in a few
     /// messages at a time over the next frames ([`MailApp::take_in_leftover`]).
     leftover: Option<(u64, GraphFetchResult)>,
+    /// Sign-ins the credential store kept back of a password the background download had
+    /// refused ([`MailApp::fetch_sign_in_refused`]): said with the first part taken in, or beside
+    /// the error that stops it ([`MailApp::with_kept_back`]), so that neither takes the other's
+    /// place in the status bar.
+    kept_back: usize,
 }
 
 impl Fetching {
@@ -361,11 +366,17 @@ impl MailApp {
             Err(std::sync::mpsc::TryRecvError::Disconnected) => GraphFetchResult { offline: true, ..Default::default() },
         };
         let messages = self.fetching.now.take().map(|(messages, ..)| messages).unwrap_or_default();
-        self.fetch_sign_in_refused(&result);
+        let kept = self.fetch_sign_in_refused(&result);
         // What came is taken in, and what the command that waits does next is the engine's to say.
         let answered = self.session.fetch_now_answered(&messages, opening, result);
-        if let Some(said) = answered.refused {
-            self.status(said);
+        // Sign-ins the store kept back are said with whatever the status bar says last: what the
+        // command that waits came to when it says something (it takes the bar's place), else the
+        // refusal, else on their own.
+        let next_says = matches!(answered.next, NowNext::Stopped { .. } | NowNext::Note(_));
+        let (refusal_kept, next_kept) = if next_says { (0, kept) } else { (kept, 0) };
+        match answered.refused {
+            Some(said) => self.status(Self::with_kept_back(said, refusal_kept)),
+            None => self.tell_kept_back(refusal_kept),
         }
         // A rule's desktop alert for one of them comes once the download is over.
         if let Some(said) = &answered.taken {
@@ -376,11 +387,15 @@ impl MailApp {
             NowNext::Run(waiting) => self.run_waited(waiting),
             NowNext::Stopped { command, error } => {
                 let said = self.kept(error);
-                self.say_refused(&command, &said);
+                self.say_refused_kept_back(&command, &said, next_kept);
             }
-            NowNext::Note(NowNote::Why(why)) => self.status(why),
-            NowNext::Note(NowNote::NotSent) => self.status(tl!("The server didn't send the messages. Try again in a few minutes.")),
-            NowNext::Note(NowNote::NotHere) => self.status(tl!("This message isn't on this computer yet. It will download when you're online.")),
+            NowNext::Note(NowNote::Why(why)) => self.status(Self::with_kept_back(why, next_kept)),
+            NowNext::Note(NowNote::NotSent) => {
+                self.status(Self::with_kept_back(tl!("The server didn't send the messages. Try again in a few minutes."), next_kept))
+            }
+            NowNext::Note(NowNote::NotHere) => {
+                self.status(Self::with_kept_back(tl!("This message isn't on this computer yet. It will download when you're online."), next_kept))
+            }
         }
     }
 
@@ -401,7 +416,7 @@ impl MailApp {
         if opening != self.session.openings() {
             return;
         }
-        self.fetch_sign_in_refused(&result);
+        let kept = self.fetch_sign_in_refused(&result);
         // (Stopped by the owner, it is no server's doing: nothing to wait out.)
         let paused = self.session.sync_progress.full_paused;
         if let Some(stopped) = self.session.driver.fetch.background_came(account, paused, &result, now_ms()) {
@@ -414,6 +429,8 @@ impl MailApp {
                 );
             }
         }
+        // (Said with the first part taken in, or beside the error: `take_in_leftover`.)
+        self.fetching.kept_back = self.fetching.kept_back.saturating_add(kept);
         self.fetching.leftover = Some((opening, result));
         self.take_in_leftover();
     }
@@ -429,6 +446,7 @@ impl MailApp {
             // The mailbox of another opening: what is left is nobody's here.
             if *opening != self.session.openings() {
                 self.fetching.leftover = None;
+                self.fetching.kept_back = 0;
                 return;
             }
             let part = next_part(rest, FETCH_PART);
@@ -437,10 +455,15 @@ impl MailApp {
                 self.fetching.leftover = None;
             }
             match take_in(self, part) {
-                Ok(said) => self.show_fetch_progress(&said),
+                Ok(said) => {
+                    self.show_fetch_progress(&said);
+                    let kept = std::mem::take(&mut self.fetching.kept_back);
+                    self.tell_kept_back(kept);
+                }
                 Err(e) => {
                     self.fetching.leftover = None;
-                    self.status(e.to_string());
+                    let kept = std::mem::take(&mut self.fetching.kept_back);
+                    self.status(Self::with_kept_back(e.to_string(), kept));
                     return;
                 }
             }
@@ -476,25 +499,27 @@ impl MailApp {
     /// and what the system remembered of it too, and the next Send/Receive the owner asks for
     /// signs in anew. An account that signs in with OAuth is only left without its access token,
     /// which the next round renews through its refresh token.
-    fn fetch_sign_in_refused(&mut self, result: &GraphFetchResult) {
+    ///
+    /// Gives how many sign-ins the credential store kept back of the refused password (on macOS,
+    /// part an earlier build made, which would be read and tried again at the next start), for
+    /// the caller to tell beside what it says ([`MailApp::with_kept_back`]).
+    #[must_use]
+    fn fetch_sign_in_refused(&mut self, result: &GraphFetchResult) -> usize {
         let account = result.account;
-        let Some(a) = self.session.mailbox.account(account).filter(|a| a.kind == AccountKind::Imap) else { return };
+        let Some(a) = self.session.mailbox.account(account).filter(|a| a.kind == AccountKind::Imap) else { return 0 };
         if !result.auth_refused {
-            return;
+            return 0;
         }
         if a.oauth.is_some() {
             if let Some(tokens) = self.tokens.get_mut(&account) {
                 tokens.access.clear();
             }
-            return;
+            return 0;
         }
         let key = Self::secret_key("password", a);
         self.jmap_refused.insert(account);
         self.passwords.remove(&account);
-        if let Some(store) = &self.services.secrets {
-            store.delete(&key);
-        }
-        self.secret_cache.remove(&key);
+        self.forget_keys(vec![key])
     }
 
     /// Cancel: the background stops after the message in hand (at once where the host calls the

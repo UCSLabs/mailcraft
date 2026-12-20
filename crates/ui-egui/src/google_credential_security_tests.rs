@@ -686,3 +686,48 @@ fn google_security_microsoft_command_accepts_explicit_microsoft_accounts() {
         assert!(a.signing_in.as_ref().unwrap().browser);
     }
 }
+
+/// A store that keeps part of what it removes, as the macOS keychain keeps an item an earlier
+/// build made that this one may not remove: a read afterwards finds nothing, but the removal says
+/// that part of it stayed.
+struct KeepsPart(Store);
+
+impl SecretStore for KeepsPart {
+    fn get(&self, key: &str) -> Option<String> {
+        self.0.get(key)
+    }
+    fn set(&self, key: &str, value: &str) -> Result<(), mailcraft_host::SecretError> {
+        self.0.set(key, value)
+    }
+    fn delete(&self, key: &str) {
+        self.0.delete(key);
+    }
+    fn remove(&self, key: &str) -> Result<(), mailcraft_host::SecretError> {
+        let had = self.0.get(key).is_some();
+        self.0.delete(key);
+        if had { Err(mailcraft_host::SecretError::Other("the system's credential store kept part of it")) } else { Ok(()) }
+    }
+}
+
+/// Google says the refresh grant is revoked, and the store keeps part of it: the sign-in's end
+/// says so after its error, which would otherwise take its place.
+#[test]
+fn google_revoked_refresh_the_store_kept_part_of_is_told_with_the_error() {
+    let store = Store::default();
+    let mut a = app(&store);
+    let first = add_google(&mut a, "one@example.org");
+    a.adopt_tokens(first, tokens("one@example.org", "revoked"));
+    a.services.secrets = Some(Arc::new(KeepsPart(store.clone())));
+    a.services.sign_in = Some(Box::new(|_req| {
+        let (tx, rx) = mpsc::channel();
+        tx.send(Err(crate::approval::GOOGLE_REAUTH_REQUIRED.into())).unwrap();
+        rx
+    }));
+    let oauth = a.session.mailbox.account(first).unwrap().oauth.clone().unwrap();
+    a.begin_sign_in(first, oauth, "one@example.org", "audit-refresh-revoked-unique".into(), true, false).unwrap();
+    a.poll_sign_in();
+    let said = a.status_msg.as_ref().map(|(s, _)| s.clone()).unwrap_or_default();
+    let told = "1 remembered sign-in could not be removed from the credential store";
+    assert!(said.ends_with(told), "{said}");
+    assert!(said.len() > told.len() + 1, "the error is there too: {said}");
+}
