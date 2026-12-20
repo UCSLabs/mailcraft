@@ -726,3 +726,31 @@ fn a_number_a_server_written_before_2302_never_had_stays_here() {
     assert_eq!(fresh.phones, [Labeled::new("mobile", a), Labeled::new("business", c), Labeled::new("mobile", b)], "D goes, B stays");
     assert_eq!(base.phones, fresh.phones);
 }
+
+/// #3036: an address saved before it knew which server entry it was loads with none; one that
+/// knows keeps it through the file and a server's tidying, which drops a key that can't be one.
+#[test]
+fn which_server_entry_an_address_is_goes_through_a_file_and_old_files_load() {
+    let old: Contact = serde_json::from_value(serde_json::json!({"addresses": [{"label": "home", "street": "1 Mill Lane"}]})).unwrap();
+    assert_eq!(old.addresses[0].key, "");
+    assert!(!serde_json::to_string(&old).unwrap().contains("key"));
+    let mut c = old.clone();
+    (c.addresses[0].key, c.addresses[0].read_as) = ("a1".into(), c.addresses[0].said());
+    let back: Contact = serde_json::from_str(&serde_json::to_string(&c).unwrap()).unwrap();
+    assert_eq!(back.addresses[0].key, "a1");
+    // Equal only with the same key: a new one from the server is taken in.
+    assert_ne!(back, old);
+    let mut remote = crate::remote::RemoteContact::of(&back);
+    // A key that is none as it came (tidying would change it), or without what its entry said:
+    // none.
+    let at = |key: &str, read_as: &str| crate::PostalAddress {
+        street: "2 Dock Road".into(),
+        key: key.into(),
+        read_as: read_as.into(),
+        ..Default::default()
+    };
+    remote.addresses.extend([at("a 2", "x"), at(" a3", "x"), at("a4", ""), at("a5", "x")]);
+    remote.tidy();
+    let keys: Vec<(&str, &str)> = remote.addresses.iter().map(|a| (a.key.as_str(), a.read_as.as_str())).collect();
+    assert_eq!(keys, [("a1", back.addresses[0].read_as.as_str()), ("", ""), ("", ""), ("", ""), ("a5", "x")]);
+}

@@ -109,7 +109,15 @@ impl SyncFolderHierarchy {
         let node = message.ok()?;
         let state = node.child_in(MESSAGES, "SyncState").map(|n| n.text.trim().to_owned()).filter(|s| !s.is_empty()).ok_or(Error::Unexpected)?;
         // (Absent, the server has no more to say.)
-        let last = node.child_in(MESSAGES, "IncludesLastFolderInRange").is_none_or(|n| n.text.trim() != "false");
+        // (Present, it is an `xs:boolean`, #3001, whose white space collapses, so spaces around it
+        // are trimmed; its letter case is ignored, as a leniency. Only `true` or `1` ends the list:
+        // `false`, `0` and any other text say more pages follow. A list cut short would let a read
+        // afresh take away here, and the check before a folder is deleted for good miss, what its
+        // later pages hold; one read on stops at its caller's most pages.)
+        let last = node.child_in(MESSAGES, "IncludesLastFolderInRange").is_none_or(|n| {
+            let flag = n.text.trim();
+            flag == "1" || flag.eq_ignore_ascii_case("true")
+        });
         let mut page = HierarchyPage { state, last, ..HierarchyPage::default() };
         let Some(changes) = node.child_in(MESSAGES, "Changes") else { return Ok(page) };
         for change in changes.children.iter().filter(|c| *c.namespace == *TYPES) {
@@ -192,4 +200,4 @@ fn read_folder(change: &Node) -> Read {
 
 #[cfg(test)]
 #[path = "hierarchy_tests.rs"]
-mod hierarchy_tests;
+pub(crate) mod hierarchy_tests;

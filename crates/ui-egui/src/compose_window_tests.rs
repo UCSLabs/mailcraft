@@ -658,7 +658,7 @@ fn what_an_agent_opens_behind_never_takes_what_the_menu_bar_and_keys_act_on() {
     assert!(h.state().windows.of_compose(theirs).is_some());
     // From the next frame on, the owner's is current again: the menu bar's Save acts on it.
     assert_eq!(h.state().session.compose_id(), Some(mine));
-    let save = crate::menubar::Action::Command { id: "compose.saveDraft", params: "{}" };
+    let save = crate::menubar::Action::Compose { id: "compose.saveDraft", compose: mine };
     assert!(crate::menubar::enabled(h.state(), &save));
     crate::menubar::run(h.state_mut(), &save, String::new);
     h.run_steps(3);

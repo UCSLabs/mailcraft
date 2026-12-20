@@ -24,7 +24,7 @@ Fixes go into the latest release only. Please check that a problem still happens
 
 MailCraft holds itself to every applicable requirement of the App Defense Alliance's Cloud
 Application Security Assessment (CASA), as an absolute minimum. Every security review checks
-against it. **It doesn't meet that minimum yet:** three gaps are open, and they are fixed before
+against it. MailCraft passed a CASA assessment at assurance level 1 (AL1) in December 2026. **It doesn't meet that minimum yet:** three gaps are open, and they are fixed before
 feature work. [`docs/casa-requirements.md`](docs/casa-requirements.md) lists the requirements,
 where each is met and the gaps still open. A requirement there that MailCraft doesn't meet is a
 vulnerability.

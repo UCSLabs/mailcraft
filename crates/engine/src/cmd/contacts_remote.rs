@@ -962,6 +962,9 @@ pub fn apply_contact_outcomes(s: &mut Session, uploaded: &ContactsUploaded) -> R
                             if !outcome.change_key.is_empty() {
                                 base.origin.change_key.clone_from(&outcome.change_key);
                             }
+                            if outcome.op.fields.contains(&ContactField::Addresses) {
+                                reads_as_sent(&mut base, mailbox.contact_mut(id).ok(), &sent);
+                            }
                         } else if let Some(here) = mailbox.contact(id) {
                             // A download came first (its key stands). What the server took and is
                             // still so here is through: it isn't sent again. A field changed again
@@ -1003,6 +1006,23 @@ pub fn apply_contact_outcomes(s: &mut Session, uploaded: &ContactsUploaded) -> R
         s.mailbox_changed();
     }
     Ok(applied)
+}
+
+/// The server took `sent`'s addresses (#3036): each entry it keyed says the text it was sent with
+/// now, so the address under that key in the server's copy (`base`), and in the contact here
+/// (`live`) where it is still the one sent, reads as that text. Else the next change sent before
+/// a download would find the entry changed under it, and make a new one in its place, losing what
+/// MailCraft doesn't show of it. A key sent twice edited no entry: it is left as it was.
+fn reads_as_sent(base: &mut Contact, live: Option<&mut Contact>, sent: &Contact) {
+    let once = |key: &str| sent.addresses.iter().filter(|a| a.key == key).count() == 1;
+    let mut live = live;
+    for s in sent.addresses.iter().filter(|s| !s.key.is_empty() && once(&s.key)) {
+        let now = s.said();
+        let lists = std::iter::once(&mut base.addresses).chain(live.as_deref_mut().map(|c| &mut c.addresses));
+        for a in lists.flat_map(|l| l.iter_mut()).filter(|a| a.key == s.key && a.read_as == s.read_as) {
+            a.read_as.clone_from(&now);
+        }
+    }
 }
 
 /// The server refused the change at `at` for good: the contact is as the server has it again

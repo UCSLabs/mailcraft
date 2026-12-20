@@ -4984,8 +4984,9 @@ impl Session {
             self.undo_said.push(mailcraft_i18n::fmt(line, &[("n", &read_only.to_string())]));
         }
         // Undone, the step is to be done again from here: what that does is the way back (with
-        // the events it told their servers of again).
-        let touched = crate::undo::touched(&now, &self.mailbox);
+        // the events it told their servers of again), but for the subscribed calendars' events,
+        // put back as now has them (#1709).
+        let touched = crate::undo::touched(&now, &self.mailbox).without_subscribed(&now);
         // Where each message is, is looked at afresh.
         self.graph_index = Default::default();
         self.ews_run_cut.clear();
