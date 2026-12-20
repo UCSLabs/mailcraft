@@ -2361,3 +2361,103 @@ fn the_single_ask_refusal_moves_the_confirmation_head() {
     let Some(Ok((_contacts, _whole, gone, _walked))) = book(2) else { panic!("the book wasn't read") };
     assert!(gone.iter().any(|g| g == "d-gone"), "the third refresh's head stands behind the two answered ones and settles the deletion: {gone:?}");
 }
+
+/// The book whose confirmation reads all fail one at a time stops its own asking but does not
+/// spend the run's confirmation allowance: the book read after it stands on its own answers in
+/// the same refresh. The refusing book's window turns back to its refused ids on every rotation,
+/// so spending the whole allowance there would hold the later books' deletions back on every
+/// refresh forever (CodeRabbit follow-up on #3093).
+#[test]
+fn a_refusing_book_does_not_spend_the_later_books_their_share() {
+    struct RefusingAndHealthy {
+        stand_in: crate::standin::StandIn,
+    }
+    impl crate::http::HttpExchange for RefusingAndHealthy {
+        async fn exchange(&self, request: &crate::http::HttpRequest) -> Result<crate::http::HttpResponse, crate::http::TransportError> {
+            let body = String::from_utf8_lossy(request.body()).into_owned();
+            if body.contains("<m:FindFolder") && body.contains(r#"Id="msgfolderroot""#) {
+                let reply = self.stand_in.exchange(request).await?;
+                let text = String::from_utf8_lossy(reply.body()).into_owned();
+                let extra = r#"<t:ContactsFolder><t:FolderId Id="ab-2" ChangeKey="k-9"/><t:DisplayName>Second</t:DisplayName><t:FolderClass>IPF.Contact</t:FolderClass></t:ContactsFolder>"#;
+                let text = text.replace("<t:Folders/>", "<t:Folders></t:Folders>");
+                if let Some(at) = text.find("</t:Folders>") {
+                    let text = format!("{}{extra}{}", &text[..at], &text[at..]);
+                    return Ok(crate::http::HttpResponse::new(200, text.into_bytes()));
+                }
+                return Ok(reply);
+            }
+            if body.contains("<m:FindItem") {
+                // (Both books walk two pages, one contact each: the confirmation window needs
+                // a walked multi-page listing.)
+                let second = body.contains(r#"Id="ab-2""#);
+                let offset: u32 = body.split(r#"Offset=""#).nth(1).and_then(|rest| rest.split('"').next()).and_then(|n| n.parse().ok()).unwrap_or(0);
+                let row = |id: &str| format!(r#"<t:Contact><t:ItemId Id="{id}" ChangeKey="k"/></t:Contact>"#);
+                let (items, last) = match (second, offset) {
+                    (false, 0) => (row("c-1"), "false"),
+                    (false, _) => (String::new(), "true"),
+                    (true, 0) => (row("c-b1"), "false"),
+                    (true, _) => (String::new(), "true"),
+                };
+                let items: &str = &items;
+                return Ok(crate::http::HttpResponse::new(200, find_ok_text_total(items, last == "true", "1").into_bytes()));
+            }
+            if body.contains("<m:GetItem") {
+                let refused = r#"<m:GetItemResponseMessage ResponseClass="Error"><m:MessageText>Not now.</m:MessageText><m:ResponseCode>ErrorAccessDenied</m:ResponseCode><m:Items/></m:GetItemResponseMessage>"#;
+                let notfound = r#"<m:GetItemResponseMessage ResponseClass="Error"><m:ResponseCode>ErrorItemNotFound</m:ResponseCode><m:Items/></m:GetItemResponseMessage>"#;
+                if body.contains(r#"Id="a-x""#) && body.contains(r#"Id="a-y""#) {
+                    // (An answer that can't be read as a reply at all: both candidates are
+                    // then read one at a time — where the server refuses them.)
+                    return Ok(crate::http::HttpResponse::new(200, crate::standin::response("Nothing", "").into_bytes()));
+                }
+                let body_row = |id: &str| {
+                    format!(
+                        r#"<m:GetItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Items><t:Contact><t:ItemId Id="{id}" ChangeKey="k"/><t:DisplayName>{id}</t:DisplayName></t:Contact></m:Items></m:GetItemResponseMessage>"#
+                    )
+                };
+                let mut rows = String::new();
+                for id in ["a-x", "a-y"] {
+                    if body.contains(&format!(r#"Id="{id}""#)) {
+                        rows.push_str(refused);
+                    }
+                }
+                for id in ["c-1", "c-b1"] {
+                    if body.contains(&format!(r#"Id="{id}""#)) {
+                        rows.push_str(&body_row(id));
+                    }
+                }
+                for id in ["b-1", "b-2"] {
+                    if body.contains(&format!(r#"Id="{id}""#)) {
+                        rows.push_str(notfound);
+                    }
+                }
+                return Ok(crate::http::HttpResponse::new(200, crate::standin::response("GetItem", &rows).into_bytes()));
+            }
+            self.stand_in.exchange(request).await
+        }
+    }
+    let client = calendar_client();
+    let exchange = RefusingAndHealthy { stand_in: crate::standin::StandIn::new() };
+    let mut run = directory_run(&client, &exchange);
+    run.confirm_at_a_time = 4;
+    let request = mailcraft_model::sync::EwsDirectoryRequest {
+        account: 1,
+        email: "ada@example.org".into(),
+        calendars: false,
+        contacts: true,
+        read_at: 1,
+        contact_held: Some(vec![
+            mailcraft_model::sync::BookHeld { book: String::new(), ids: ["a-x", "a-y"].iter().map(|s| s.to_string()).collect(), cursor: 0 },
+            mailcraft_model::sync::BookHeld { book: "ab-2".into(), ids: ["b-1", "b-2"].iter().map(|s| s.to_string()).collect(), cursor: 0 },
+        ]),
+        ..Default::default()
+    };
+    let mut out = mailcraft_model::sync::EwsDirectoryResult::default();
+    let Some(Ok(())) = crate::standin::block_on(run.read_contacts(&request, None, &mut out)) else { panic!("the books weren't read") };
+    let a = out.contacts.iter().find(|d| d.folder.as_ref().is_some_and(|f| f.id.is_empty())).expect("the main book was read");
+    assert!(a.gone.is_empty(), "a refusal says no removal: {:?}", a.gone);
+    assert!(!a.complete, "the refusals leave the refusing book not whole");
+    assert_eq!(a.confirm_walked, 2, "the refused reads were answered: this book's head moved past them");
+    let b = out.contacts.iter().find(|d| d.folder.as_ref().is_some_and(|f| f.id == "ab-2")).expect("the second book was read");
+    assert_eq!(b.gone, ["b-1", "b-2"], "the later book's deletions are confirmed on the refusing book's refresh: {:?}", b.gone);
+    assert_eq!(b.confirm_walked, 2, "the later book's window walked its own candidates");
+}

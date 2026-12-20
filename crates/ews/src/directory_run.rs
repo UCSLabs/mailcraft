@@ -1064,6 +1064,9 @@ impl<E: HttpExchange> Run<'_, E> {
         // (An id nobody's answer can bring, or one the run's one-at-a-time budget left unread:
         // a later pass within the run wouldn't close that (#1270 review).)
         let mut hole = false;
+        // (This read's book saw a batch whose one-at-a-time confirmation reads all failed: it
+        // asks no more one at a time this run — see the `!any` block below.)
+        let mut confirm_refused = false;
         // (What the server's own rows said is no longer there — see the fifth answer.)
         let mut missing: Vec<String> = Vec::new();
         let mut batches = ids.chunks(directory::GET_BATCH);
@@ -1174,6 +1177,15 @@ impl<E: HttpExchange> Run<'_, E> {
                     if !unread.is_empty() {
                         log::info!("ews contacts: a batch settled nothing per row; its failed rows read one at a time");
                         for id in unread {
+                            if confirm && confirm_refused {
+                                // (An earlier batch's one-at-a-time reads all failed: this book
+                                // asks no more of its own this run — its remaining candidates
+                                // would meet the same refusal. The books read after it stand on
+                                // their own answers (#1270 review).)
+                                hole = true;
+                                whole = false;
+                                break;
+                            }
                             // (No room left for another - or the batch behind this row already
                             // said the room is done with: a capacity stop either way, not a
                             // hole, and not a budget unit spent on a request nothing of this
@@ -1261,7 +1273,7 @@ impl<E: HttpExchange> Run<'_, E> {
                 }
                 // An answer that can't be used (too big, too many parts, one contact the reader
                 // won't take): read again one at a time, as the calendar's read does.
-                Err(_) if get.ids().len() > 1 && self.single_budget_left(confirm) => {
+                Err(_) if get.ids().len() > 1 && !confirm_refused && self.single_budget_left(confirm) => {
                     log::info!("ews contacts: a batch of contacts couldn't be read whole; read one at a time");
                     let mut any = false;
                     for id in get.ids() {
@@ -1340,11 +1352,18 @@ impl<E: HttpExchange> Run<'_, E> {
                         }
                     }
                     if !any {
-                        // (Every one-at-a-time read of this batch failed too: the budget that
-                        // applies — the confirmation allowance for a confirmation read — is
-                        // spent for the rest of the run.)
+                        // (Every one-at-a-time read of this batch failed too. An ordinary read's
+                        // budget is the run's own: spent for the rest of the run. A confirmation
+                        // read's refusal stops its own book asking any more one at a time — its
+                        // later candidates would meet the same refusal — while the run's
+                        // allowance stands: the books read after a refusing one stand on their
+                        // own answers, and a refusing book's window turns back to its refused
+                        // ids on every refresh, so spending the whole allowance here would hold
+                        // the later books' deletions back on every refresh forever. What a
+                        // refusing server is asked stays bounded by the allowance itself — and
+                        // one answered refusal costs the window one ask, no more (#1270 review).)
                         if confirm {
-                            self.confirm_at_a_time = 0;
+                            confirm_refused = true;
                         } else {
                             self.one_at_a_time = 0;
                         }
