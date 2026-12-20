@@ -31,11 +31,14 @@ fn imap() -> (Session, Id) {
     (s, a)
 }
 
-/// HTML of some 32 KB in four looks (wide or narrow, light or dark), its own for `tag` and `uid`.
+/// HTML of some 32 KB in four looks (wide or narrow, light or dark), its own for `tag` and `uid`,
+/// and these tests' own: the shown text of a body is remembered for the whole process
+/// (`mailcraft_model::shown::remembered`), so a body another file's test makes too would be found
+/// there already worked out, whichever test ran first.
 fn html(tag: &str, uid: u32) -> String {
     let sheet = "<style>@media (max-width:600px){.c{color:#123}} @media (prefers-color-scheme: dark){.c{color:#eee}}</style>";
     let para = "<p class=c>Autumn offers on everything in store, this week only.</p>";
-    format!("{sheet}<p>Your invoice {tag} {uid}</p>{}", para.repeat(32 * 1024 / para.len()))
+    format!("{sheet}<p>Your invoice {tag} {uid} (a rule's)</p>{}", para.repeat(32 * 1024 / para.len()))
 }
 
 /// What working out one of those bodies costs (a body of its own, read once here).

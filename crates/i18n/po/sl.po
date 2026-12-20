@@ -381,8 +381,26 @@ msgstr "1. Kopirajte spodnje sporočilo in ga pošljite skrbniku vaše organizac
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
+msgid "1. Open Fastmail's Privacy & Security settings and sign in."
+msgstr "1. Odprite nastavitve Zasebnost in varnost pri Fastmailu in se prijavite."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "1. Open {service}'s account security page and sign in to the account you are adding."
+msgstr "1. Odprite stran z varnostjo računa {service} in se prijavite v račun, ki ga dodajate."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
 msgid "1. Turn on 2-Step Verification for your Google account, if it isn't on yet: Google offers app passwords only then."
 msgstr "1. V svojem računu Google vklopite dvostopenjsko preverjanje, če še ni vklopljeno: Google ponuja gesla za aplikacije šele takrat."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "1. Turn on two-factor authentication for your Apple Account, if it isn't on yet: app-specific passwords need it."
+msgstr "1. V svojem računu Apple Account vklopite dvofaktorsko overjanje, če še ni vklopljeno: gesla za posamezne aplikacije ga zahtevajo."
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
@@ -438,6 +456,24 @@ msgstr "2 leti"
 msgid "2. Open Google's App passwords page, sign in to the account you are adding, type a name such as MailCraft and press Create."
 msgstr "2. Odprite Googlovo stran Gesla za aplikacije, se prijavite v račun, ki ga dodajate, vnesite ime, na primer MailCraft, in pritisnite Ustvari."
 
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "2. Open the Apple Account page, sign in, choose Sign-In and Security, then App-Specific Passwords."
+msgstr "2. Odprite stran Apple Account, se prijavite, izberite Prijava in varnost ter nato Gesla za posamezne aplikacije."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "2. Under Connected apps & API tokens, choose Manage app passwords and access, then New app password."
+msgstr "2. Pod Povezane aplikacije in žetoni API izberite Upravljanje gesel za aplikacije in dostopa ter nato Novo geslo za aplikacijo."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "2. Under External connections, choose Create app password (or Generate app password), type a name such as MailCraft and create it."
+msgstr "2. Pod Zunanje povezave izberite Ustvari geslo za aplikacijo, vnesite ime, na primer MailCraft, in pritisnite Ustvari geslo."
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
 #, fuzzy
@@ -471,8 +507,26 @@ msgstr "3 meseci"
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
+msgid "3. Choose Generate an app-specific password, type a name such as MailCraft, then copy the password and paste it here."
+msgstr "3. Izberite Ustvari geslo za posamezno aplikacijo, vnesite ime, na primer MailCraft, nato geslo kopirajte in ga prilepite sem."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
 msgid "3. Copy the 16-letter password Google shows, which it shows only once, and paste it here."
 msgstr "3. Kopirajte 16-črkovno geslo, ki ga Google pokaže samo enkrat, in ga prilepite sem."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "3. Copy the password {service} shows, which it shows only once, and paste it here."
+msgstr "3. Kopirajte geslo, ki ga {service} pokaže samo enkrat, in ga prilepite sem."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "3. Pick a name such as MailCraft, keep access to Mail, Contacts & Calendars, press Generate password, then copy it and paste it here."
+msgstr "3. Izberite ime, na primer MailCraft, ohranite dostop do pošte, stikov in koledarjev, pritisnite Ustvari geslo, nato ga kopirajte in prilepite sem."
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
@@ -6910,6 +6964,12 @@ msgstr "NEUSPEŠNO"
 msgid "Failed check."
 msgstr "Preverjanje ni uspelo."
 
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Fastmail's Basic plan has no app passwords."
+msgstr "Paket Basic pri Fastmailu nima gesel za aplikacije."
+
 #. interface, ribbon
 #: crates/ui-egui/src/forms.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -8603,6 +8663,18 @@ msgstr "Če ta stran sporoči, da račun ni skrbniški, tukaj pritisnite Prekli�
 #, fuzzy
 msgid "If that page says you need admin approval"
 msgstr "Če ta stran sporoči, da potrebujete odobritev skrbnika"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "If the option isn't there, {service} doesn't offer app passwords for that account."
+msgstr "Če te možnosti ni, {service} za ta račun ne ponuja gesel za aplikacije."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "If this is your usual {service} password, {service} wants an app password instead: make one on its security page (the steps are below), then paste it here."
+msgstr "Če je to vaše običajno geslo za {service}, {service} namesto njega zahteva geslo za aplikacije: ustvarite ga na njegovi strani z varnostjo (koraki so spodaj) in ga prilepite sem."
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -14446,6 +14518,12 @@ msgstr "Odpri to sporočilo z vašimi ključi"
 #, fuzzy
 msgid "Open {name}? {why}"
 msgstr "Odpreti {name}? {why}"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Open {service}'s app password page"
+msgstr "Odpri stran z gesli za aplikacije storitve {service}"
 
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs
@@ -33547,6 +33625,45 @@ msgstr "−Vrstice"
 #~ msgstr "Računi strežnika Exchange in JMAP se usklajujejo, ko se po zagonu prijavite vanje: njihova gesla se ne shranjujejo."
 
 #, fuzzy
+#~ msgid "{service} didn't accept the password. {service} wants an app password: make one on its security page (the steps are below), then paste it here in place of your usual password."
+#~ msgstr "{service} gesla ni sprejel. {service} zahteva geslo za aplikacije: ustvarite ga na njegovi strani z varnostjo (koraki so spodaj) in ga prilepite sem namesto običajnega gesla."
+
+#, fuzzy
+#~ msgid "1. Open AOL's account security page and sign in to the account you are adding."
+#~ msgstr "1. Odprite stran z varnostjo računa AOL in se prijavite v račun, ki ga dodajate."
+
+#, fuzzy
+#~ msgid "1. Open Yahoo's account security page and sign in to the account you are adding."
+#~ msgstr "1. Odprite stran z varnostjo računa Yahoo in se prijavite v račun, ki ga dodajate."
+
+#, fuzzy
+#~ msgid "2. Choose Generate app password (or Create app password), type a name such as MailCraft and create it."
+#~ msgstr "2. Izberite Ustvari geslo za aplikacijo (ali Ustvari geslo za aplikacije), vnesite ime, na primer MailCraft, in ga ustvarite."
+
+#, fuzzy
+#~ msgid "2. Under External connections, choose Create app password, type a name such as MailCraft and press Generate password."
+#~ msgstr "2. Pod Zunanje povezave izberite Ustvari geslo za aplikacijo, vnesite ime, na primer MailCraft, in pritisnite Ustvari geslo."
+
+#, fuzzy
+#~ msgid "3. Copy the password AOL shows, which it shows only once, and paste it here."
+#~ msgstr "3. Kopirajte geslo, ki ga AOL pokaže samo enkrat, in ga prilepite sem."
+
+#, fuzzy
+#~ msgid "3. Copy the password Yahoo shows, which it shows only once, and paste it here."
+#~ msgstr "3. Kopirajte geslo, ki ga Yahoo pokaže samo enkrat, in ga prilepite sem."
+
+#, fuzzy
+#~ msgid "If the option isn't there, AOL doesn't offer app passwords for that account."
+#~ msgstr "Če te možnosti ni, AOL za ta račun ne ponuja gesel za aplikacije."
+
+#, fuzzy
+#~ msgid "If the option isn't there, Yahoo doesn't offer app passwords for that account."
+#~ msgstr "Če te možnosti ni, Yahoo za ta račun ne ponuja gesel za aplikacije."
+
+#, fuzzy
+#~ msgid "Use a {service} app password, not your everyday account password."
+#~ msgstr "Uporabite geslo za aplikacije storitve {service}, ne običajnega gesla računa."
+
 #~ msgid "During development, Google may restrict sign-in to approved test users. In testing mode, Google refresh tokens may expire after seven days."
 #~ msgstr "Med razvojem lahko Google omeji prijavo na odobrene preizkusne uporabnike. V preizkusnem načinu lahko Googlovi osvežitveni žetoni potečejo po sedmih dneh."
 

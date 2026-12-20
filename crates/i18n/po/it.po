@@ -377,8 +377,26 @@ msgstr "1. Copia il messaggio qui sotto e invialo all'amministratore della tua o
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
+msgid "1. Open Fastmail's Privacy & Security settings and sign in."
+msgstr "1. Apri le impostazioni Privacy e sicurezza di Fastmail e accedi."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "1. Open {service}'s account security page and sign in to the account you are adding."
+msgstr "1. Apri la pagina di sicurezza dell'account {service} e accedi all'account che stai aggiungendo."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
 msgid "1. Turn on 2-Step Verification for your Google account, if it isn't on yet: Google offers app passwords only then."
 msgstr "1. Attiva la verifica in due passaggi per il tuo account Google, se non è già attiva: solo allora Google offre le password per le app."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "1. Turn on two-factor authentication for your Apple Account, if it isn't on yet: app-specific passwords need it."
+msgstr "1. Attiva l'autenticazione a due fattori per il tuo Apple Account, se non è già attiva: le password specifiche per le app la richiedono."
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
@@ -434,6 +452,24 @@ msgstr "2 anni"
 msgid "2. Open Google's App passwords page, sign in to the account you are adding, type a name such as MailCraft and press Create."
 msgstr "2. Apri la pagina Password per le app di Google, accedi, scrivi un nome come MailCraft e premi Crea."
 
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "2. Open the Apple Account page, sign in, choose Sign-In and Security, then App-Specific Passwords."
+msgstr "2. Apri la pagina Apple Account, accedi, scegli Accesso e sicurezza e poi Password specifiche per le app."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "2. Under Connected apps & API tokens, choose Manage app passwords and access, then New app password."
+msgstr "2. In App connesse e token API, scegli Gestisci password per le app e accesso e poi Nuova password per le app."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "2. Under External connections, choose Create app password (or Generate app password), type a name such as MailCraft and create it."
+msgstr "2. In Connessioni esterne, scegli Crea password per le app, scrivi un nome come MailCraft e premi Genera password."
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
 #, fuzzy
@@ -467,8 +503,26 @@ msgstr "3 mesi"
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
+msgid "3. Choose Generate an app-specific password, type a name such as MailCraft, then copy the password and paste it here."
+msgstr "3. Scegli Genera una password specifica per le app, scrivi un nome come MailCraft, poi copia la password e incollala qui."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
 msgid "3. Copy the 16-letter password Google shows, which it shows only once, and paste it here."
 msgstr "3. Copia la password di 16 lettere che Google mostra, una volta sola, e incollala qui."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "3. Copy the password {service} shows, which it shows only once, and paste it here."
+msgstr "3. Copia la password che {service} mostra, una volta sola, e incollala qui."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "3. Pick a name such as MailCraft, keep access to Mail, Contacts & Calendars, press Generate password, then copy it and paste it here."
+msgstr "3. Scegli un nome come MailCraft, mantieni l'accesso a Posta, Contatti e Calendari, premi Genera password, poi copiala e incollala qui."
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
@@ -6868,6 +6922,12 @@ msgstr "NON RIUSCITO"
 msgid "Failed check."
 msgstr "Verifica non superata."
 
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Fastmail's Basic plan has no app passwords."
+msgstr "Il piano Basic di Fastmail non include password per le app."
+
 #. interface, ribbon
 #: crates/ui-egui/src/forms.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -8544,6 +8604,18 @@ msgstr "Se quella pagina indica che l'account non è di un amministratore, preme
 #, fuzzy
 msgid "If that page says you need admin approval"
 msgstr "Se quella pagina indica che serve l'approvazione dell'amministratore"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "If the option isn't there, {service} doesn't offer app passwords for that account."
+msgstr "Se l'opzione non c'è, {service} non offre password per le app per quell'account."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "If this is your usual {service} password, {service} wants an app password instead: make one on its security page (the steps are below), then paste it here."
+msgstr "Se è la tua solita password di {service}, {service} richiede invece una password per le app: creane una nella sua pagina di sicurezza (i passaggi sono qui sotto), poi incollala qui."
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -14370,6 +14442,12 @@ msgstr "Apri questo messaggio con le tue chiavi"
 #, fuzzy
 msgid "Open {name}? {why}"
 msgstr "Aprire {name}? {why}"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Open {service}'s app password page"
+msgstr "Apri la pagina delle password per le app di {service}"
 
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs
@@ -33061,6 +33139,45 @@ msgstr "−Righe"
 #~ msgstr "Gli account di server Exchange e JMAP vengono sincronizzati dopo che vi hai effettuato l'accesso dopo l'avvio: le loro password non vengono memorizzate."
 
 #, fuzzy
+#~ msgid "{service} didn't accept the password. {service} wants an app password: make one on its security page (the steps are below), then paste it here in place of your usual password."
+#~ msgstr "{service} non ha accettato la password. {service} richiede una password per le app: creane una nella sua pagina di sicurezza (i passaggi sono qui sotto), poi incollala qui al posto della password abituale."
+
+#, fuzzy
+#~ msgid "1. Open AOL's account security page and sign in to the account you are adding."
+#~ msgstr "1. Apri la pagina di sicurezza dell'account AOL e accedi all'account che stai aggiungendo."
+
+#, fuzzy
+#~ msgid "1. Open Yahoo's account security page and sign in to the account you are adding."
+#~ msgstr "1. Apri la pagina di sicurezza dell'account Yahoo e accedi all'account che stai aggiungendo."
+
+#, fuzzy
+#~ msgid "2. Choose Generate app password (or Create app password), type a name such as MailCraft and create it."
+#~ msgstr "2. Scegli Genera password per le app (o Crea password per le app), scrivi un nome come MailCraft e crea la password."
+
+#, fuzzy
+#~ msgid "2. Under External connections, choose Create app password, type a name such as MailCraft and press Generate password."
+#~ msgstr "2. In Connessioni esterne, scegli Crea password per le app, scrivi un nome come MailCraft e premi Genera password."
+
+#, fuzzy
+#~ msgid "3. Copy the password AOL shows, which it shows only once, and paste it here."
+#~ msgstr "3. Copia la password che AOL mostra, una volta sola, e incollala qui."
+
+#, fuzzy
+#~ msgid "3. Copy the password Yahoo shows, which it shows only once, and paste it here."
+#~ msgstr "3. Copia la password che Yahoo mostra, una volta sola, e incollala qui."
+
+#, fuzzy
+#~ msgid "If the option isn't there, AOL doesn't offer app passwords for that account."
+#~ msgstr "Se l'opzione non c'è, AOL non offre password per le app per quell'account."
+
+#, fuzzy
+#~ msgid "If the option isn't there, Yahoo doesn't offer app passwords for that account."
+#~ msgstr "Se l'opzione non c'è, Yahoo non offre password per le app per quell'account."
+
+#, fuzzy
+#~ msgid "Use a {service} app password, not your everyday account password."
+#~ msgstr "Usa una password per le app di {service}, non la password abituale del tuo account."
+
 #~ msgid "During development, Google may restrict sign-in to approved test users. In testing mode, Google refresh tokens may expire after seven days."
 #~ msgstr "Durante lo sviluppo Google può limitare l'accesso agli utenti di test approvati. In modalità di test, i token di aggiornamento di Google possono scadere dopo sette giorni."
 

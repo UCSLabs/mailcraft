@@ -628,8 +628,14 @@ fn shown(m: Message) -> (usize, usize) {
     let mut app = MailApp::new(Session::at(mailbox, NOW, 0), Services::default());
     app.autosave = false;
     app.session.driver.set_auto_sync(false);
-    let mut harness =
-        egui_kittest::Harness::builder().with_accessibility_check(false).allow_missing_glyphs().with_size(egui::vec2(1280.0, 800.0)).build_ui_state(
+    // The window's clock goes no faster than the wait below: at the harness's own quarter of a second
+    // a frame, a drawing is given up on after forty frames, before a busy machine has drawn it.
+    let mut harness = egui_kittest::Harness::builder()
+        .with_accessibility_check(false)
+        .allow_missing_glyphs()
+        .with_size(egui::vec2(1280.0, 800.0))
+        .with_step_dt(0.005)
+        .build_ui_state(
             |ui, app: &mut MailApp| {
                 let ctx = ui.ctx().clone();
                 app.logic(&ctx);

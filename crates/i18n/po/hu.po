@@ -380,8 +380,26 @@ msgstr "1. Másolja ki az alábbi üzenetet, és küldje el a szervezete rendsze
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
+msgid "1. Open Fastmail's Privacy & Security settings and sign in."
+msgstr "1. Nyissa meg a Fastmail Adatvédelem és biztonság beállításait, és jelentkezzen be."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "1. Open {service}'s account security page and sign in to the account you are adding."
+msgstr "1. Nyissa meg a {service} fiókbiztonsági oldalát, és jelentkezzen be a hozzáadni kívánt fiókba."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
 msgid "1. Turn on 2-Step Verification for your Google account, if it isn't on yet: Google offers app passwords only then."
 msgstr "1. Kapcsolja be a Google-fiókjában a kétlépéses azonosítást, ha még nincs bekapcsolva: a Google csak ekkor kínál alkalmazásjelszavakat."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "1. Turn on two-factor authentication for your Apple Account, if it isn't on yet: app-specific passwords need it."
+msgstr "1. Kapcsolja be a kétfaktoros hitelesítést az Apple Account fiókjában, ha még nincs bekapcsolva: az alkalmazásspecifikus jelszavakhoz erre szükség van."
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
@@ -437,6 +455,24 @@ msgstr "2 év"
 msgid "2. Open Google's App passwords page, sign in to the account you are adding, type a name such as MailCraft and press Create."
 msgstr "2. Nyissa meg a Google Alkalmazásjelszavak oldalát, jelentkezzen be a hozzáadni kívánt fiókba, adjon meg egy nevet, például MailCraft, és nyomja meg a Létrehozás gombot."
 
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "2. Open the Apple Account page, sign in, choose Sign-In and Security, then App-Specific Passwords."
+msgstr "2. Nyissa meg az Apple Account oldalt, jelentkezzen be, válassza a Bejelentkezés és biztonság, majd az Alkalmazásspecifikus jelszavak lehetőséget."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "2. Under Connected apps & API tokens, choose Manage app passwords and access, then New app password."
+msgstr "2. A Csatlakoztatott alkalmazások és API-tokenek alatt válassza az Alkalmazásjelszavak és hozzáférés kezelése, majd az Új alkalmazásjelszó lehetőséget."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "2. Under External connections, choose Create app password (or Generate app password), type a name such as MailCraft and create it."
+msgstr "2. A Külső kapcsolatok alatt válassza az Alkalmazásjelszó létrehozása lehetőséget, adjon meg egy nevet, például MailCraft, és nyomja meg a Jelszó létrehozása gombot."
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
 #, fuzzy
@@ -470,8 +506,26 @@ msgstr "3 hónap"
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
+msgid "3. Choose Generate an app-specific password, type a name such as MailCraft, then copy the password and paste it here."
+msgstr "3. Válassza az Alkalmazásspecifikus jelszó létrehozása lehetőséget, adjon meg egy nevet, például MailCraft, majd másolja ki a jelszót, és illessze be ide."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
 msgid "3. Copy the 16-letter password Google shows, which it shows only once, and paste it here."
 msgstr "3. Másolja ki a Google által csak egyszer megjelenített 16 betűs jelszót, és illessze be ide."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "3. Copy the password {service} shows, which it shows only once, and paste it here."
+msgstr "3. Másolja ki a {service} által csak egyszer megjelenített jelszót, és illessze be ide."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "3. Pick a name such as MailCraft, keep access to Mail, Contacts & Calendars, press Generate password, then copy it and paste it here."
+msgstr "3. Adjon meg egy nevet, például MailCraft, tartsa meg a hozzáférést a levelekhez, névjegyekhez és naptárakhoz, nyomja meg a Jelszó létrehozása gombot, majd másolja ki a jelszót, és illessze be ide."
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
@@ -6864,6 +6918,12 @@ msgstr "KÍSÉRLET"
 msgid "Failed check."
 msgstr "Nem sikerült leellenőriznem."
 
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Fastmail's Basic plan has no app passwords."
+msgstr "A Fastmail Basic csomagja nem tartalmaz alkalmazásjelszavakat."
+
 #. interface, ribbon
 #: crates/ui-egui/src/forms.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -8543,6 +8603,18 @@ msgstr "Ha az oldal szerint a fiók nem rendszergazdai fiók, kattintson itt a M
 #, fuzzy
 msgid "If that page says you need admin approval"
 msgstr "Ha az oldal szerint admin jóváhagyás kell,"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "If the option isn't there, {service} doesn't offer app passwords for that account."
+msgstr "Ha az opció nem látható, a {service} nem kínál alkalmazásjelszavakat ehhez a fiókhoz."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "If this is your usual {service} password, {service} wants an app password instead: make one on its security page (the steps are below), then paste it here."
+msgstr "Ha ez a megszokott {service}-jelszava, a(z) {service} helyette alkalmazásjelszót kér: hozzon létre egyet a biztonsági oldalán (a lépések alább láthatók), majd illessze be ide."
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -14370,6 +14442,12 @@ msgstr "A levél megnyitása a kulcsaival"
 #, fuzzy
 msgid "Open {name}? {why}"
 msgstr "Megnyitja ezt: „{name}”? {why}"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Open {service}'s app password page"
+msgstr "A(z) {service} alkalmazásjelszó-oldalának megnyitása"
 
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs
@@ -33086,6 +33164,45 @@ msgstr "−Sorok"
 #~ msgstr "Az Exchange-kiszolgáló- és JMAP-fiókok akkor szinkronizálódnak, ha az indítás után bejelentkezett beléjük: a jelszavukat a program nem jegyzi meg."
 
 #, fuzzy
+#~ msgid "{service} didn't accept the password. {service} wants an app password: make one on its security page (the steps are below), then paste it here in place of your usual password."
+#~ msgstr "A(z) {service} nem fogadta el a jelszót. A(z) {service} alkalmazásjelszót kér: hozzon létre egyet a biztonsági oldalán (a lépések alább láthatók), majd illessze be ide a megszokott jelszava helyett."
+
+#, fuzzy
+#~ msgid "1. Open AOL's account security page and sign in to the account you are adding."
+#~ msgstr "1. Nyissa meg az AOL fiókbiztonsági oldalát, és jelentkezzen be a hozzáadni kívánt fiókba."
+
+#, fuzzy
+#~ msgid "1. Open Yahoo's account security page and sign in to the account you are adding."
+#~ msgstr "1. Nyissa meg a Yahoo fiókbiztonsági oldalát, és jelentkezzen be a hozzáadni kívánt fiókba."
+
+#, fuzzy
+#~ msgid "2. Choose Generate app password (or Create app password), type a name such as MailCraft and create it."
+#~ msgstr "2. Válassza az Alkalmazásjelszó létrehozása lehetőséget, adjon meg egy nevet, például MailCraft, és hozza létre."
+
+#, fuzzy
+#~ msgid "2. Under External connections, choose Create app password, type a name such as MailCraft and press Generate password."
+#~ msgstr "2. A Külső kapcsolatok alatt válassza az Alkalmazásjelszó létrehozása lehetőséget, adjon meg egy nevet, például MailCraft, és nyomja meg a Jelszó létrehozása gombot."
+
+#, fuzzy
+#~ msgid "3. Copy the password AOL shows, which it shows only once, and paste it here."
+#~ msgstr "3. Másolja ki az AOL által csak egyszer megjelenített jelszót, és illessze be ide."
+
+#, fuzzy
+#~ msgid "3. Copy the password Yahoo shows, which it shows only once, and paste it here."
+#~ msgstr "3. Másolja ki a Yahoo által csak egyszer megjelenített jelszót, és illessze be ide."
+
+#, fuzzy
+#~ msgid "If the option isn't there, AOL doesn't offer app passwords for that account."
+#~ msgstr "Ha az opció nem látható, az AOL nem kínál alkalmazásjelszavakat ehhez a fiókhoz."
+
+#, fuzzy
+#~ msgid "If the option isn't there, Yahoo doesn't offer app passwords for that account."
+#~ msgstr "Ha az opció nem látható, a Yahoo nem kínál alkalmazásjelszavakat ehhez a fiókhoz."
+
+#, fuzzy
+#~ msgid "Use a {service} app password, not your everyday account password."
+#~ msgstr "A(z) {service} alkalmazásjelszavát használja, ne a fiókja megszokott jelszavát."
+
 #~ msgid "During development, Google may restrict sign-in to approved test users. In testing mode, Google refresh tokens may expire after seven days."
 #~ msgstr "A fejlesztés során a Google korlátozhatja a bejelentkezést a tesztelt felhasználók számára. A tesztelési módban a Google frissítő zsetonok hét nap elteltével lejárhatnak."
 

@@ -379,8 +379,26 @@ msgstr "1. Aşağıdaki iletiyi kopyalayıp kuruluşunuzun yöneticisine gönder
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
+msgid "1. Open Fastmail's Privacy & Security settings and sign in."
+msgstr "1. Fastmail'in Gizlilik ve Güvenlik ayarlarını açın ve oturum açın."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "1. Open {service}'s account security page and sign in to the account you are adding."
+msgstr "1. {service} hesap güvenliği sayfasını açın ve eklediğiniz hesapla oturum açın."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
 msgid "1. Turn on 2-Step Verification for your Google account, if it isn't on yet: Google offers app passwords only then."
 msgstr "1. Henüz açık değilse Google hesabınız için 2 Adımlı Doğrulama'yı açın: Google uygulama şifrelerini yalnızca bu durumda sunar."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "1. Turn on two-factor authentication for your Apple Account, if it isn't on yet: app-specific passwords need it."
+msgstr "1. Henüz açık değilse Apple Account'unuz için iki faktörlü kimlik doğrulamayı açın: uygulamaya özel şifreler bunu gerektirir."
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
@@ -436,6 +454,24 @@ msgstr "2 yıl"
 msgid "2. Open Google's App passwords page, sign in to the account you are adding, type a name such as MailCraft and press Create."
 msgstr "2. Google'ın Uygulama şifreleri sayfasını açın, eklediğiniz hesapla oturum açın, MailCraft gibi bir ad yazın ve Oluştur'a basın."
 
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "2. Open the Apple Account page, sign in, choose Sign-In and Security, then App-Specific Passwords."
+msgstr "2. Apple Account sayfasını açın, oturum açın, Oturum Açma ve Güvenlik'i, ardından Uygulamaya Özel Şifreler'i seçin."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "2. Under Connected apps & API tokens, choose Manage app passwords and access, then New app password."
+msgstr "2. Bağlı uygulamalar ve API belirteçleri altında Uygulama şifrelerini ve erişimi yönet'i, ardından Yeni uygulama şifresi'ni seçin."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "2. Under External connections, choose Create app password (or Generate app password), type a name such as MailCraft and create it."
+msgstr "2. Harici bağlantılar altında Uygulama şifresi oluştur'u seçin, MailCraft gibi bir ad yazın ve Şifre oluştur'a basın."
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
 #, fuzzy
@@ -469,8 +505,26 @@ msgstr "3 ay"
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
+msgid "3. Choose Generate an app-specific password, type a name such as MailCraft, then copy the password and paste it here."
+msgstr "3. Uygulamaya özel şifre oluştur'u seçin, MailCraft gibi bir ad yazın, ardından şifreyi kopyalayıp buraya yapıştırın."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
 msgid "3. Copy the 16-letter password Google shows, which it shows only once, and paste it here."
 msgstr "3. Google'ın yalnızca bir kez gösterdiği 16 harfli parolayı kopyalayıp buraya yapıştırın."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "3. Copy the password {service} shows, which it shows only once, and paste it here."
+msgstr "3. {service}'nun yalnızca bir kez gösterdiği şifreyi kopyalayıp buraya yapıştırın."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "3. Pick a name such as MailCraft, keep access to Mail, Contacts & Calendars, press Generate password, then copy it and paste it here."
+msgstr "3. MailCraft gibi bir ad seçin, E-posta, Kişiler ve Takvimler erişimini olduğu gibi bırakın, Şifre oluştur'a basın, ardından şifreyi kopyalayıp buraya yapıştırın."
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
@@ -6880,6 +6934,12 @@ msgstr "BAŞARISIZ"
 msgid "Failed check."
 msgstr "Denetim başarısız."
 
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Fastmail's Basic plan has no app passwords."
+msgstr "Fastmail'in Basic planında uygulama şifresi yoktur."
+
 #. interface, ribbon
 #: crates/ui-egui/src/forms.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -8565,6 +8625,18 @@ msgstr "O sayfada hesabın yönetici olmadığı yazıyorsa burada İptal'e bas�
 #, fuzzy
 msgid "If that page says you need admin approval"
 msgstr "O sayfada yönetici onayı gerektiği yazıyorsa"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "If the option isn't there, {service} doesn't offer app passwords for that account."
+msgstr "Seçenek yoksa {service} bu hesap için uygulama şifresi sunmuyor demektir."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "If this is your usual {service} password, {service} wants an app password instead: make one on its security page (the steps are below), then paste it here."
+msgstr "Bu her zamanki {service} şifrenizse, {service} bunun yerine bir uygulama şifresi istiyor: güvenlik sayfasından bir tane oluşturun (adımlar aşağıda), ardından buraya yapıştırın."
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -14396,6 +14468,12 @@ msgstr "Bu iletiyi anahtarlarınızla aç"
 #, fuzzy
 msgid "Open {name}? {why}"
 msgstr "{name} açılsın mı? {why}"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Open {service}'s app password page"
+msgstr "{service} uygulama şifresi sayfasını aç"
 
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs
@@ -33126,6 +33204,45 @@ msgstr "−Satır"
 #~ msgstr "Exchange sunucusu ve JMAP hesapları, başlattıktan sonra bunlarda oturum açtığınızda eşitlenir: parolaları hatırlanmaz."
 
 #, fuzzy
+#~ msgid "{service} didn't accept the password. {service} wants an app password: make one on its security page (the steps are below), then paste it here in place of your usual password."
+#~ msgstr "{service} şifreyi kabul etmedi. {service} bir uygulama şifresi istiyor: güvenlik sayfasından bir tane oluşturun (adımlar aşağıda), ardından her zamanki şifreniz yerine buraya yapıştırın."
+
+#, fuzzy
+#~ msgid "1. Open AOL's account security page and sign in to the account you are adding."
+#~ msgstr "1. AOL hesap güvenliği sayfasını açın ve eklediğiniz hesapla oturum açın."
+
+#, fuzzy
+#~ msgid "1. Open Yahoo's account security page and sign in to the account you are adding."
+#~ msgstr "1. Yahoo hesap güvenliği sayfasını açın ve eklediğiniz hesapla oturum açın."
+
+#, fuzzy
+#~ msgid "2. Choose Generate app password (or Create app password), type a name such as MailCraft and create it."
+#~ msgstr "2. Uygulama şifresi oluştur'u (veya Uygulama şifresi yarat'ı) seçin, MailCraft gibi bir ad yazın ve şifreyi oluşturun."
+
+#, fuzzy
+#~ msgid "2. Under External connections, choose Create app password, type a name such as MailCraft and press Generate password."
+#~ msgstr "2. Harici bağlantılar altında Uygulama şifresi oluştur'u seçin, MailCraft gibi bir ad yazın ve Şifre oluştur'a basın."
+
+#, fuzzy
+#~ msgid "3. Copy the password AOL shows, which it shows only once, and paste it here."
+#~ msgstr "3. AOL'un yalnızca bir kez gösterdiği şifreyi kopyalayıp buraya yapıştırın."
+
+#, fuzzy
+#~ msgid "3. Copy the password Yahoo shows, which it shows only once, and paste it here."
+#~ msgstr "3. Yahoo'nun yalnızca bir kez gösterdiği şifreyi kopyalayıp buraya yapıştırın."
+
+#, fuzzy
+#~ msgid "If the option isn't there, AOL doesn't offer app passwords for that account."
+#~ msgstr "Seçenek yoksa AOL bu hesap için uygulama şifresi sunmuyor demektir."
+
+#, fuzzy
+#~ msgid "If the option isn't there, Yahoo doesn't offer app passwords for that account."
+#~ msgstr "Seçenek yoksa Yahoo bu hesap için uygulama şifresi sunmuyor demektir."
+
+#, fuzzy
+#~ msgid "Use a {service} app password, not your everyday account password."
+#~ msgstr "Günlük hesap şifrenizi değil, bir {service} uygulama şifresi kullanın."
+
 #~ msgid "During development, Google may restrict sign-in to approved test users. In testing mode, Google refresh tokens may expire after seven days."
 #~ msgstr "Geliştirme aşamasında Google, oturum açmayı onaylı test kullanıcılarıyla kısıtlayabilir. Test modunda Google yenileme belirteçlerinin süresi yedi gün sonra dolabilir."
 

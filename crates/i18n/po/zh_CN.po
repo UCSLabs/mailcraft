@@ -375,8 +375,26 @@ msgstr "1. 复制下面的消息，并发送给您所在组织的管理员。"
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
+msgid "1. Open Fastmail's Privacy & Security settings and sign in."
+msgstr "1. 打开 Fastmail 的“隐私与安全”设置并登录。"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "1. Open {service}'s account security page and sign in to the account you are adding."
+msgstr "1. 打开 {service} 的账号安全页面，登录你要添加的账号。"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
 msgid "1. Turn on 2-Step Verification for your Google account, if it isn't on yet: Google offers app passwords only then."
 msgstr "1. 如果尚未开启，请先为你的 Google 账号开启两步验证：Google 只有在此之后才提供应用专用密码。"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "1. Turn on two-factor authentication for your Apple Account, if it isn't on yet: app-specific passwords need it."
+msgstr "1. 如果尚未开启，请先为你的 Apple Account 开启双重认证：App 专用密码需要它。"
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
@@ -432,6 +450,24 @@ msgstr "2 年"
 msgid "2. Open Google's App passwords page, sign in to the account you are adding, type a name such as MailCraft and press Create."
 msgstr "2. 打开 Google 的应用专用密码页面，登录你要添加的账号，输入一个名称（例如 MailCraft），然后点击创建。"
 
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "2. Open the Apple Account page, sign in, choose Sign-In and Security, then App-Specific Passwords."
+msgstr "2. 打开 Apple Account 页面，登录后选择“登录与安全”，再选择“App 专用密码”。"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "2. Under Connected apps & API tokens, choose Manage app passwords and access, then New app password."
+msgstr "2. 在“已连接的应用和 API 令牌”下，选择“管理应用密码和访问权限”，然后选择“新建应用密码”。"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "2. Under External connections, choose Create app password (or Generate app password), type a name such as MailCraft and create it."
+msgstr "2. 在“外部连接”下，选择“创建应用密码”，输入一个名称（例如 MailCraft），然后点击“生成密码”。"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
 #, fuzzy
@@ -465,8 +501,26 @@ msgstr "3 个月"
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
+msgid "3. Choose Generate an app-specific password, type a name such as MailCraft, then copy the password and paste it here."
+msgstr "3. 选择“生成 App 专用密码”，输入一个名称（例如 MailCraft），然后复制密码并粘贴到此处。"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
 msgid "3. Copy the 16-letter password Google shows, which it shows only once, and paste it here."
 msgstr "3. 复制 Google 显示的 16 位密码（它只显示一次），并粘贴到此处。"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "3. Copy the password {service} shows, which it shows only once, and paste it here."
+msgstr "3. 复制 {service} 显示的密码（它只显示一次），并粘贴到此处。"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "3. Pick a name such as MailCraft, keep access to Mail, Contacts & Calendars, press Generate password, then copy it and paste it here."
+msgstr "3. 选择一个名称（例如 MailCraft），保留对邮件、联系人和日历的访问权限，点击“生成密码”，然后复制并粘贴到此处。"
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
@@ -6860,6 +6914,12 @@ msgstr "失败"
 msgid "Failed check."
 msgstr "检查失败。"
 
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Fastmail's Basic plan has no app passwords."
+msgstr "Fastmail 的 Basic 套餐没有应用专用密码。"
+
 #. interface, ribbon
 #: crates/ui-egui/src/forms.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -8539,6 +8599,18 @@ msgstr "如果该页面显示此账户不是管理员，请在此点击“取消
 #, fuzzy
 msgid "If that page says you need admin approval"
 msgstr "如果该页面显示您需要管理员批准"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "If the option isn't there, {service} doesn't offer app passwords for that account."
+msgstr "如果没有该选项，说明 {service} 不为该账号提供应用专用密码。"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "If this is your usual {service} password, {service} wants an app password instead: make one on its security page (the steps are below), then paste it here."
+msgstr "如果这是你平时的 {service} 密码，{service} 需要改用应用专用密码：请在其安全页面中创建一个（步骤见下方），然后粘贴到此处。"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -14362,6 +14434,12 @@ msgstr "用您的密钥打开此邮件"
 #, fuzzy
 msgid "Open {name}? {why}"
 msgstr "打开 {name}？{why}"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Open {service}'s app password page"
+msgstr "打开 {service} 的应用专用密码页面"
 
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs
@@ -32906,6 +32984,45 @@ msgstr "−行"
 #~ msgstr "Exchange 服务器和 JMAP 帐户会在启动后你登录它们之后保持同步：不会记住它们的密码。"
 
 #, fuzzy
+#~ msgid "{service} didn't accept the password. {service} wants an app password: make one on its security page (the steps are below), then paste it here in place of your usual password."
+#~ msgstr "{service} 未接受该密码。{service} 需要应用专用密码：请在其安全页面中创建一个（步骤见下方），然后粘贴到此处，代替你平时的密码。"
+
+#, fuzzy
+#~ msgid "1. Open AOL's account security page and sign in to the account you are adding."
+#~ msgstr "1. 打开 AOL 的账号安全页面，登录你要添加的账号。"
+
+#, fuzzy
+#~ msgid "1. Open Yahoo's account security page and sign in to the account you are adding."
+#~ msgstr "1. 打开 Yahoo 的账号安全页面，登录你要添加的账号。"
+
+#, fuzzy
+#~ msgid "2. Choose Generate app password (or Create app password), type a name such as MailCraft and create it."
+#~ msgstr "2. 选择“生成应用专用密码”（或“创建应用专用密码”），输入一个名称（例如 MailCraft）并创建。"
+
+#, fuzzy
+#~ msgid "2. Under External connections, choose Create app password, type a name such as MailCraft and press Generate password."
+#~ msgstr "2. 在“外部连接”下，选择“创建应用密码”，输入一个名称（例如 MailCraft），然后点击“生成密码”。"
+
+#, fuzzy
+#~ msgid "3. Copy the password AOL shows, which it shows only once, and paste it here."
+#~ msgstr "3. 复制 AOL 显示的密码（它只显示一次），并粘贴到此处。"
+
+#, fuzzy
+#~ msgid "3. Copy the password Yahoo shows, which it shows only once, and paste it here."
+#~ msgstr "3. 复制 Yahoo 显示的密码（它只显示一次），并粘贴到此处。"
+
+#, fuzzy
+#~ msgid "If the option isn't there, AOL doesn't offer app passwords for that account."
+#~ msgstr "如果没有该选项，说明 AOL 不为该账号提供应用专用密码。"
+
+#, fuzzy
+#~ msgid "If the option isn't there, Yahoo doesn't offer app passwords for that account."
+#~ msgstr "如果没有该选项，说明 Yahoo 不为该账号提供应用专用密码。"
+
+#, fuzzy
+#~ msgid "Use a {service} app password, not your everyday account password."
+#~ msgstr "请使用 {service} 的应用专用密码，而不是日常的账号密码。"
+
 #~ msgid "During development, Google may restrict sign-in to approved test users. In testing mode, Google refresh tokens may expire after seven days."
 #~ msgstr "在开发过程中，Google 可能会将登录限制为经过批准的测试用户。在测试模式下，Google 刷新令牌可能会在 7 天后过期。"
 
