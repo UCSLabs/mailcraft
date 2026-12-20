@@ -518,15 +518,35 @@ pub fn merge_contacts(mailbox: &mut Mailbox, download: &ContactsDownload) -> Res
     let deleting: HashSet<String> =
         mailbox.contact_changes.iter().filter(|c| c.folder == folder && c.kind == ContactChangeKind::Delete).map(|c| c.remote.clone()).collect();
     let mut seen: HashSet<String> = HashSet::new();
+    // (The ids taken in for merging, kept apart from the ids seen: a row with nothing to show
+    // still says the id stands — `seen` guards a pending Delete from the whole-list sweep — but
+    // it reserves nothing, so a later row that names the same id can still bring the card in
+    // (#1270 review round 40).)
+    let mut accepted: HashSet<String> = HashSet::new();
     for remote in download.contacts.iter().take(MAX_CONTACTS) {
         let mut remote = remote.clone();
         remote.tidy();
         let mut fresh = contact_from_remote(&remote);
-        // Somebody with no name, company or address would be an empty line in the list.
-        if remote.id.is_empty() || fresh.name().is_empty() || !seen.insert(remote.id.clone()) {
+        if remote.id.is_empty() {
             merged.skipped += 1;
             continue;
         }
+        // Somebody with no name, company or address would be an empty line in the list — yet
+        // the server answered this id with a body, so the id is known to stand: it joins `seen`
+        // here, or a whole list would lose a contact it just saw and drop a Delete queued here
+        // for it without the server ever having been told (#1270 review round 37). It reserves
+        // no merge slot, so a later row that names the id is no duplicate of it (#1270 review
+        // round 40).
+        if fresh.name().is_empty() {
+            seen.insert(remote.id.clone());
+            merged.skipped += 1;
+            continue;
+        }
+        if !accepted.insert(remote.id.clone()) {
+            merged.skipped += 1;
+            continue;
+        }
+        seen.insert(remote.id.clone());
         if deleting.contains(&remote.id) {
             merged.unchanged += 1;
             continue;

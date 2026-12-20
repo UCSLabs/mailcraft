@@ -539,14 +539,19 @@ fn notes_or_people_not_kept_whole_are_never_written_back() {
 }
 
 /// A series the mailbox has that the server no longer has goes: asked for by name, and gone only
-/// when the server says there is no such item, never for any other answer.
+/// when the server says there is no such item, never for any other answer. A batch answered by
+/// nothing but errors identifies no item by its rows, so both series are read again one at a
+/// time — where a "not found" is the asked series' own word (#1270 review round 20).
 #[test]
 fn a_series_deleted_on_the_server_goes_here() {
     let refused_one = response(
         "GetItem",
         r#"<m:GetItemResponseMessage ResponseClass="Error"><m:ResponseCode>ErrorItemNotFound</m:ResponseCode><m:Items/></m:GetItemResponseMessage><m:GetItemResponseMessage ResponseClass="Error"><m:ResponseCode>ErrorAccessDenied</m:ResponseCode><m:Items/></m:GetItemResponseMessage>"#,
     );
-    let server = Script::new(&[view(""), refused_one, view("")]);
+    // (Series list, the batch of nothing but errors, the two one-item confirmations, the empty
+    // stretch view. The "not found" at s-gone's place may be s-unsure's — only s-gone's own
+    // answer settles it; s-unsure stays.)
+    let server = Script::new(&[view(""), refused_one, whole(&[None]), refused("GetItem", "ErrorAccessDenied"), view("")]);
     let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
     let mut run = test_run(&client, &server);
     let known = ["s-gone".to_owned(), "s-unsure".to_owned()];
@@ -561,7 +566,39 @@ fn a_series_deleted_on_the_server_goes_here() {
     )) else {
         panic!("not read")
     };
-    assert_eq!(read.gone, ["s-gone"]);
+    assert_eq!(read.gone, ["s-gone"], "only the series whose own one-item answer says gone goes");
+}
+
+/// A batch asked for S and T answers T's "not found" at S's place and S's refusal at T's: an
+/// answer of nothing but errors identifies nothing, so no row is anybody's word — read apart,
+/// S comes back alive and only T's own answer sends it away. The positional reading would have
+/// taken the living S for gone (#1270 review round 20).
+#[test]
+fn an_answer_of_nothing_but_errors_settles_no_removal_before_the_items_are_read_apart() {
+    let known = ["s".to_owned(), "t".to_owned()];
+    let batch = response(
+        "GetItem",
+        r#"<m:GetItemResponseMessage ResponseClass="Error"><m:ResponseCode>ErrorItemNotFound</m:ResponseCode><m:Items/></m:GetItemResponseMessage><m:GetItemResponseMessage ResponseClass="Error"><m:ResponseCode>ErrorAccessDenied</m:ResponseCode><m:Items/></m:GetItemResponseMessage>"#,
+    );
+    let alive = r#"<t:CalendarItem><t:ItemId Id="s" ChangeKey="ck-1"/><t:Subject>s</t:Subject><t:Start>2026-10-14T09:00:00Z</t:Start><t:End>2026-10-14T10:00:00Z</t:End><t:CalendarItemType>RecurringMaster</t:CalendarItemType></t:CalendarItem>"#;
+    // (Series list, the batch of nothing but errors, s alive on its own, t gone on its own, the
+    // empty stretch view.)
+    let server = Script::new(&[view(""), batch, whole(&[Some(alive.to_owned())]), whole(&[None]), view("")]);
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
+    let mut run = test_run(&client, &server);
+    let Some(Ok(read)) = crate::standin::block_on(run.read_events(
+        &calendar_folder(),
+        "",
+        0,
+        2_000_000_000,
+        false,
+        &known,
+        &mut crate::directory_run::EventsRoom::new(),
+    )) else {
+        panic!("not read")
+    };
+    assert_eq!(read.gone, ["t"], "the removal rides on t's own answer, not on the batch's place: {:?}", read.gone);
+    assert_eq!(read.events.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(), ["s"], "the living series stands: {:?}", read.events);
 }
 
 fn calendar_folder() -> crate::folder::FolderInfo {
@@ -594,6 +631,7 @@ fn test_run<'a>(client: &'a crate::Client, server: &'a Script) -> crate::run::Ru
         needs_change_key: false,
         recipients_unsaid: false,
         one_at_a_time: crate::run::ONE_AT_A_TIME,
+        confirm_at_a_time: crate::run::CONFIRM_ONE_AT_A_TIME,
         page: crate::run::PAGE,
         page_said: false,
         store: crate::folder::Store::Primary,

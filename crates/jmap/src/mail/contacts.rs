@@ -558,6 +558,7 @@ impl<H: HttpExchange> Run<'_, H> {
                     gone: if complete { Vec::new() } else { gone.iter().cloned().chain(elsewhere).collect() },
                     delta: delta.to_string(),
                     read_at,
+                    confirm_walked: 0,
                 }
             })
             .collect()

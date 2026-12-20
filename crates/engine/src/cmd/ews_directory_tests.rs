@@ -660,3 +660,83 @@ fn a_calendar_left_out_at_the_cap_is_not_taken() {
     // The same list with nothing to add is taken whole.
     assert_eq!(apply_ews_directory(&mut s, &a_result(account)).unwrap()["calendarsTaken"], true);
 }
+
+/// The contacts the mailbox holds travel with the request, by the book they stand in: a
+/// continuation of several pages asks about a held contact its listings step over before it lets
+/// the merge remove the copy (#1270 review).
+#[test]
+fn a_request_says_what_the_mailbox_holds_in_each_own_book() {
+    let (mut s, account) = session();
+    let main_contact = RemoteContact { id: "c-1".into(), display_name: "Grace H.".into(), ..Default::default() };
+    let second_contact = RemoteContact { id: "c-2".into(), display_name: "Ada L.".into(), ..Default::default() };
+    let book = RemoteContactFolder { id: "ab-2".into(), name: "Second".into(), writable: true, ..Default::default() };
+    let main = ContactsDownload { account, email: ME.into(), complete: true, contacts: vec![main_contact], ..Default::default() };
+    let second =
+        ContactsDownload { account, email: ME.into(), complete: true, contacts: vec![second_contact], folder: Some(book), ..Default::default() };
+    apply_ews_directory(
+        &mut s,
+        &EwsDirectoryResult { account, email: ME.into(), url: URL.into(), contacts: vec![main, second], ..Default::default() },
+    )
+    .unwrap();
+    // (A contact made here, not told to the server yet: the mailbox has it, but no server id
+    // names it — it goes in no book's list.)
+    s.run("people.new", &json!({"displayName": "Local", "email": "local@example.org"})).unwrap();
+    let request = ews_directory_request(&s, account, None, None, Part::Whole, false).unwrap();
+    let held = request.contact_held.expect("a contacts read says what the mailbox holds");
+    let ids_of = |book: &str| held.iter().find(|b| b.book == book).map(|b| b.ids.clone()).unwrap_or_default();
+    assert_eq!(ids_of(""), vec!["c-1".to_owned()], "the main book carries its contacts under the empty name the run reads it by");
+    assert_eq!(ids_of("ab-2"), vec!["c-2".to_owned()], "the second book by its server id");
+    // (A read of the calendar alone reads no books and sends no list of them either.)
+    let calendar = ews_directory_request(&s, account, None, None, Part::Calendar, true).unwrap();
+    assert!(calendar.contact_held.is_none(), "no books read, nothing held sent");
+}
+
+/// A contact deleted here stays held in its own book until the server says it is gone: the
+/// mailbox no longer holds it, but the queue of changes does, and a continuation that steps
+/// over the id could call the book complete around it — the merge would then drop the Delete
+/// the server was never told about, and the contact would come back (#1270 review round 36).
+#[test]
+fn a_pending_delete_stays_held_until_the_server_answers() {
+    let (mut s, account) = session();
+    let main_contact = RemoteContact { id: "c-1".into(), display_name: "Grace H.".into(), ..Default::default() };
+    let main = ContactsDownload { account, email: ME.into(), complete: true, contacts: vec![main_contact], ..Default::default() };
+    apply_ews_directory(&mut s, &EwsDirectoryResult { account, email: ME.into(), url: URL.into(), contacts: vec![main], ..Default::default() })
+        .unwrap();
+    let local = s.mailbox.contacts.values().find(|c| c.origin.id == "c-1").map(|c| c.id).expect("the server contact stands in the mailbox");
+    s.run("people.delete", &json!({"id": local})).unwrap();
+    assert!(s.mailbox.contacts.values().all(|c| c.origin.id != "c-1"), "the copy is gone from the mailbox");
+    let request = ews_directory_request(&s, account, None, None, Part::Whole, false).unwrap();
+    let held = request.contact_held.expect("a contacts read says what the mailbox holds");
+    let ids_of = |book: &str| held.iter().find(|b| b.book == book).map(|b| b.ids.clone()).unwrap_or_default();
+    assert!(ids_of("").contains(&"c-1".to_owned()), "the Delete the queue still holds stays held: {held:?}");
+}
+
+/// The account's own books carry their confirmation cursor the same way the picked public
+/// books do: their by-id windows rotate over the same cached contacts on every refresh, and a
+/// denied prefix would else spend every refresh while a deletion waiting behind it stays
+/// unseen (#1270 review round 40).
+#[test]
+fn the_own_books_confirmation_cursor_walks_with_its_own_reads() {
+    use mailcraft_model::contact_sync::{ContactFolder, FolderOwner};
+    let (mut s, account) = session();
+    s.mailbox.contact_folders.push(ContactFolder { id: 997, account, remote: String::new(), owner: FolderOwner::Own, ..Default::default() });
+    let own = RemoteContact { id: "c-w-1".into(), display_name: "Grace H.".into(), ..Default::default() };
+    let list = ContactsDownload {
+        account,
+        email: ME.into(),
+        complete: true,
+        contacts: vec![own],
+        folder: Some(RemoteContactFolder { id: String::new(), name: "Contacts".into(), owner: FolderOwner::Own, ..Default::default() }),
+        confirm_walked: 4,
+        ..Default::default()
+    };
+    apply_ews_directory(&mut s, &EwsDirectoryResult { account, email: ME.into(), url: URL.into(), contacts: vec![list], ..Default::default() })
+        .unwrap();
+    let cursor_of = |s: &Session| -> u64 {
+        s.mailbox.contact_folders.iter().find(|f| f.remote.is_empty() && f.owner == FolderOwner::Own).map(|f| f.confirm_cursor).unwrap_or(u64::MAX)
+    };
+    assert_eq!(cursor_of(&s), 4, "the own book's head stands where its confirmations stopped working");
+    let request = ews_directory_request(&s, account, None, None, Part::Whole, false).unwrap();
+    let cursor = request.contact_held.as_ref().and_then(|held| held.iter().find(|b| b.book.is_empty())).map(|b| b.cursor);
+    assert_eq!(cursor, Some(4), "and the next request carries it");
+}

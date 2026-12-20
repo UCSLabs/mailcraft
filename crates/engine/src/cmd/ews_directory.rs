@@ -152,6 +152,47 @@ pub fn ews_directory_request(
     // The address books ride the same run: they are read whole, and what waits in the queue of
     // contact changes goes first (the days on screen read calendars alone).
     let contact_changes = super::contacts_remote::contact_upload(s, account).ok().filter(|upload| whole && !upload.ops.is_empty());
+    let contacts = whole && a.keeps_contacts();
+    // (What the mailbox holds in each of the account's own books, by the id a run reads the book
+    // under (empty: the main one): a listing of several pages asks about a held contact its
+    // listings step over before it lets the merge remove the copy (#1270 review).)
+    let contact_held = contacts.then(|| {
+        s.mailbox
+            .contact_folders
+            .iter()
+            .filter(|f| f.account == account)
+            .map(|f| mailcraft_model::sync::BookHeld {
+                book: f.remote.clone(),
+                cursor: f.confirm_cursor,
+                ids: {
+                    let mut ids: Vec<String> = s
+                        .mailbox
+                        .contacts
+                        .values()
+                        .filter(|c| c.origin.account == account && !c.origin.id.is_empty() && c.folder == f.id)
+                        .map(|c| c.origin.id.clone())
+                        .collect();
+                    // (A contact deleted here still carries its server id on the queued Delete:
+                    // the next read must keep asking about it. Left out, a listing that steps
+                    // over the contact could call its book complete around an id it never saw,
+                    // and the merge would drop the Delete that had not gone up yet — the server
+                    // had never been told (#1270 review round 36). A "not found" settles the
+                    // Delete; a body says it stands and holds the read not whole.)
+                    for note in s.mailbox.contact_changes.iter().filter(|n| {
+                        n.account == account
+                            && n.kind == mailcraft_model::contact_sync::ContactChangeKind::Delete
+                            && n.folder == f.id
+                            && !n.remote.is_empty()
+                    }) {
+                        if !ids.contains(&note.remote) {
+                            ids.push(note.remote.clone());
+                        }
+                    }
+                    ids
+                },
+            })
+            .collect()
+    });
     Ok(EwsDirectoryRequest {
         account,
         email: a.email.clone(),
@@ -167,6 +208,7 @@ pub fn ews_directory_request(
         to,
         changes,
         contact_changes,
+        contact_held,
         read_at: s.now(),
         background,
     })
@@ -261,6 +303,17 @@ pub fn apply_ews_directory(s: &mut Session, result: &EwsDirectoryResult) -> CmdR
     // The contacts merge through the same code a Microsoft account's do, folder by folder.
     let mut contacts = 0usize;
     for download in &result.contacts {
+        // (This book's confirmation cursor steps with this read alone — by what the read actually
+        // put to the server one at a time: the by-id window's head stands where this book's
+        // confirmations stopped working, so the days on screen and the other accounts' runs can't
+        // pin it, and a read that got little asks the next time where this one stopped (#1270
+        // review rounds 37–40).)
+        if let Some(f) = download.folder.as_ref()
+            && let Some(folder) =
+                s.mailbox.contact_folders.iter_mut().find(|cf| cf.account == download.account && cf.owner == f.owner && cf.remote == f.id.trim())
+        {
+            folder.confirm_cursor = folder.confirm_cursor.saturating_add(u64::from(download.confirm_walked));
+        }
         contacts = contacts.saturating_add(download.contacts.len());
         if let Err(e) = super::remote::apply_contacts(s, download) {
             refused = refused.saturating_add(1);

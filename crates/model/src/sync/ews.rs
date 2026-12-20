@@ -165,6 +165,12 @@ pub struct EwsDirectoryRequest {
     /// The contact changes made here.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub contact_changes: Option<ContactsUpload>,
+    /// The contacts the mailbox holds in each of the account's own books, by the id the run
+    /// names the book under (empty: the main one): a listing of several pages asks about a
+    /// contact it steps over before it lets the merge remove the copy. None: the caller
+    /// doesn't say, and a listing of several pages then takes nothing for gone (#1270 review).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub contact_held: Option<Vec<BookHeld>>,
     /// Nobody is waiting: it gets the share of requests background work has.
     #[serde(skip_serializing_if = "is_false")]
     pub background: bool,
@@ -173,6 +179,26 @@ pub struct EwsDirectoryRequest {
     /// to a new contact is found again.
     #[serde(skip_serializing_if = "is_zero")]
     pub read_at: i64,
+}
+
+/// The contacts the mailbox holds in one of the account's own address books, as the engine says
+/// them to a directory run ([`EwsDirectoryRequest::contact_held`]).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct BookHeld {
+    /// The book as the run names it: empty for the account's main one.
+    pub book: String,
+    /// The ids of the contacts the mailbox holds there.
+    pub ids: Vec<String>,
+    /// How many by-id confirmation windows this book has spent: the engine steps it with every
+    /// read of this book alone, so the window slides along the book's cached contacts whatever
+    /// other reads run between two of its own (#1270 review round 37).
+    #[serde(skip_serializing_if = "is_zero_u64")]
+    pub cursor: u64,
+}
+
+fn is_zero_u64(value: &u64) -> bool {
+    *value == 0
 }
 
 fn is_zero(value: &i64) -> bool {
@@ -296,6 +322,7 @@ impl std::fmt::Debug for EwsDirectoryRequest {
             .field("contacts", &self.contacts)
             .field("changes", &self.changes.as_ref().map(|upload| upload.ops.len()))
             .field("contact_changes", &self.contact_changes.as_ref().map(|upload| upload.ops.len()))
+            .field("contact_held", &self.contact_held.as_ref().map(|books| books.iter().map(|b| b.ids.len()).sum::<usize>()))
             .field("background", &self.background)
             .finish()
     }
