@@ -62,14 +62,37 @@ pub(crate) struct AgentRead {
 }
 
 impl AgentRead {
-    /// Another mailbox took the place of the one it was asked of: called off, and said to be.
-    pub(crate) fn forget(self) {
+    /// Another mailbox took the place of the one it was asked of: called off, and said to be. What
+    /// its download's answer comes on, for it to be counted until it ends (`Fetching::agents_left`).
+    pub(crate) fn forget(self) -> Receiver<GraphFetchResult> {
         self.cancel.store(true, Ordering::Relaxed);
         let _ = self.reply.send(json!({
             "ok": false,
             "error": format!("another mailbox was opened before message {} was downloaded for `{}`: nothing was done", self.message, self.command)
         }));
+        self.answer
     }
+}
+
+/// Of the downloads given up on, those still running: one under way when it was called off goes
+/// on until its server answers or its host gives up, and is counted against [`MOST`] until then
+/// (#3099 review). What it brings is let go of.
+fn still_running(left: &mut Vec<Receiver<GraphFetchResult>>) {
+    left.retain(|answer| matches!(answer.try_recv(), Err(TryRecvError::Empty)));
+}
+
+/// `params` of command `id` with the message it reads named by `id`, when they left it to the
+/// selection: the command runs on that message once it is here, whatever is selected by then
+/// (#3099 review). A message they name is left as they name it.
+fn bound(id: &str, params: &Value, message: Id) -> Value {
+    // (These read only `id`; the others `id` or `ids`.)
+    let by_id = matches!(id, "mail.viewSource" | "mail.details" | "mail.saveAllAttachments");
+    let named = params.get("id").is_some() || (!by_id && params.get("ids").is_some());
+    let mut params = params.clone();
+    if !named && let Some(params) = params.as_object_mut() {
+        params.insert("id".into(), json!(message));
+    }
+    params
 }
 
 /// An agent's command `id` the gate let run: `None` when it reads no message that waits to be
@@ -79,23 +102,25 @@ impl AgentRead {
 pub(crate) fn wait(app: &mut MailApp, reply: &Sender<Value>, id: &str, params: &Value, allow: &[Class]) -> Option<Outcome> {
     let message = agent_read_needs_whole(&app.session, id, params)?;
     let account = app.session.mailbox.message(message)?.account;
-    if app.fetching.agents.len() >= MOST {
-        return Some(without(app, id, params.clone(), allow, message, TOO_MANY));
+    let params = bound(id, params, message);
+    still_running(&mut app.fetching.agents_left);
+    if app.fetching.agents.len().saturating_add(app.fetching.agents_left.len()) >= MOST {
+        return Some(without(app, id, params, allow, message, TOO_MANY));
     }
     if app.offline() {
-        return Some(without(app, id, params.clone(), allow, message, WORKING_OFFLINE));
+        return Some(without(app, id, params, allow, message, WORKING_OFFLINE));
     }
     let Some(way) = way(app, account) else {
-        return Some(without(app, id, params.clone(), allow, message, NOT_SIGNED_IN));
+        return Some(without(app, id, params, allow, message, NOT_SIGNED_IN));
     };
     let cancel = Arc::new(AtomicBool::new(false));
     let Some(answer) = app.hand_over(account, way, &[message], 1, cancel.clone()) else {
-        return Some(without(app, id, params.clone(), allow, message, NOT_ASKED));
+        return Some(without(app, id, params, allow, message, NOT_ASKED));
     };
     app.fetching.agents.push(AgentRead {
         message,
         command: id.to_string(),
-        params: params.clone(),
+        params,
         allow: allow.to_vec(),
         reply: reply.clone(),
         opening: app.session.openings(),
@@ -114,6 +139,7 @@ impl MailApp {
     }
 
     pub(crate) fn poll_agent_reads_at(&mut self, now: f64) {
+        still_running(&mut self.fetching.agents_left);
         let mut i = 0;
         while let Some(a) = self.fetching.agents.get(i) {
             let came = match a.answer.try_recv() {
@@ -132,7 +158,11 @@ impl MailApp {
 
     fn agent_read_came(&mut self, a: AgentRead, came: Result<GraphFetchResult, &'static str>) {
         if a.opening != self.session.openings() {
-            a.forget();
+            let gave_up = matches!(came, Err(why) if why == TOO_LONG);
+            let answer = a.forget();
+            if gave_up {
+                self.fetching.agents_left.push(answer);
+            }
             return;
         }
         let why = match came {
@@ -149,6 +179,10 @@ impl MailApp {
             }
             Err(why) => {
                 a.cancel.store(true, Ordering::Relaxed);
+                // (Called off, it may still be under way: counted until it ends.)
+                if why == TOO_LONG {
+                    self.fetching.agents_left.push(a.answer);
+                }
                 Some(why)
             }
         };

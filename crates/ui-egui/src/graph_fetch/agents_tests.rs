@@ -285,6 +285,60 @@ fn only_so_many_reads_wait_at_once() {
     assert_eq!(asked(&jobs).len(), MOST);
 }
 
+/// Downloads given up on may still be under way: they count against the most at once until they
+/// end, whether too slow or another mailbox was opened (#3099 review).
+#[test]
+fn reads_given_up_on_count_until_their_downloads_end() {
+    let (mut app, ids, jobs) = window(MOST + 1);
+    for id in &ids[..MOST - 1] {
+        assert!(pending(&agent(&mut app, "mail.get", json!({"id": id})).0));
+    }
+    app.poll_agent_reads_at(now_ms() + WAIT_MS + 1.0);
+    assert!(app.fetching.agents.is_empty() && !app.fetching.busy());
+    assert!(pending(&agent(&mut app, "mail.get", json!({"id": ids[MOST - 1]})).0));
+    app.fetching.forget();
+    let v = done(agent(&mut app, "mail.get", json!({"id": ids[MOST]})).0);
+    assert!(v["result"]["notDownloaded"].as_str().unwrap().contains("too many"), "{v}");
+    assert_eq!(asked(&jobs).len(), MOST);
+    // Once the first has ended (its server answered), there is room for one more.
+    answer(&jobs, "AAOLD0", None);
+    assert!(pending(&agent(&mut app, "mail.get", json!({"id": ids[MOST]})).0));
+}
+
+/// A read that leaves the message to the selection reads the message that was selected when it
+/// was asked, though another is selected while it downloads; one it names is read as named
+/// (#3099 review).
+#[test]
+fn a_read_of_the_selection_stays_with_the_message_it_was_asked_of() {
+    let (mut app, ids, jobs) = window(3);
+    app.execute("mail.select", json!({"id": ids[0]})).unwrap();
+    let (out, reply) = agent(&mut app, "mail.get", json!({}));
+    assert!(pending(&out));
+    assert_eq!(asked(&jobs), [["AAOLD0"]]);
+    app.execute("mail.select", json!({"id": ids[2]})).unwrap();
+    answer(&jobs, "AAOLD0", None);
+    app.poll_agent_reads();
+    let v = reply.try_recv().unwrap();
+    assert_eq!(v["result"]["id"], ids[0], "{v}");
+    assert!(v["result"]["body"].as_str().unwrap().contains("All of AAOLD0, enclosed."), "{v}");
+    // Nor is another message said not to have been downloaded.
+    app.execute("mail.select", json!({"id": ids[1]})).unwrap();
+    let (out, reply) = agent(&mut app, "mail.get", json!({}));
+    assert!(pending(&out));
+    app.execute("mail.select", json!({"id": ids[2]})).unwrap();
+    answer(&jobs, "AAOLD1", Some(GraphFetchResult { missing: vec!["AAOLD1".into()], ..Default::default() }));
+    app.poll_agent_reads();
+    let v = reply.try_recv().unwrap();
+    assert_eq!(v["result"]["id"], ids[1], "{v}");
+    assert!(v["result"]["notDownloaded"].as_str().unwrap().contains("no longer has it"), "{v}");
+    // A message named is read as named.
+    let (out, reply) = agent(&mut app, "mail.viewSource", json!({"id": ids[2]}));
+    assert!(pending(&out));
+    answer(&jobs, "AAOLD2", None);
+    app.poll_agent_reads();
+    assert_eq!(reply.try_recv().unwrap()["ok"], true);
+}
+
 #[test]
 fn a_whole_message_is_read_at_once() {
     let (mut app, ids, jobs) = window(1);

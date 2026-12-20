@@ -77,6 +77,10 @@ pub struct Fetching {
     leftover: Option<(u64, GraphFetchResult)>,
     /// Agents' commands waiting for the message they read ([`agents`]), each fetched on its own.
     pub(crate) agents: Vec<agents::AgentRead>,
+    /// Agents' downloads given up on (too slow, or another mailbox opened) that may still be under
+    /// way, a request being sent not stopping for its cancel: counted against [`agents::MOST`]
+    /// until they end, and what they bring let go of.
+    pub(crate) agents_left: Vec<Receiver<GraphFetchResult>>,
 }
 
 impl Fetching {
@@ -99,7 +103,7 @@ impl Fetching {
             cancel.store(true, Ordering::Relaxed);
         }
         for a in self.agents.drain(..) {
-            a.forget();
+            self.agents_left.push(a.forget());
         }
         self.background = None;
         self.leftover = None;
