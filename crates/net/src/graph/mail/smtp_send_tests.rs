@@ -149,7 +149,7 @@ fn a_server_that_says_later_or_cant_be_reached_leaves_it_waiting() {
     let all = run(&server, Some(&route(&smtp)), vec![up(message(5), "")]);
     assert!(all.sent.is_empty(), "{:?}", all.sent);
     // Nobody listening.
-    let port = { std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port() };
+    let (port, _held) = crate::fake::refusing_port();
     let gone = SmtpRoute::at(&account(), SMTP_TOKEN, Server { host: "127.0.0.1".into(), port, security: Security::None });
     let all = run(&server, Some(&gone), vec![up(message(5), "")]);
     assert!(all.sent.is_empty(), "{:?}", all.sent);

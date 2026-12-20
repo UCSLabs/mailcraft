@@ -105,7 +105,7 @@ fn a_first_that_cannot_be_reached_is_said_so_and_the_mailbox_is_not_opened_twice
     // No word of where it listens, then a port nobody answers on, then a wrong key.
     std::fs::remove_file(beside(&mailbox, "instance")).unwrap();
     assert!(matches!(start_within(&mailbox, &[], Duration::from_millis(300)), Start::Unreachable(_)));
-    let closed = TcpListener::bind(("127.0.0.1", 0)).unwrap().local_addr().unwrap().port();
+    let (closed, _held) = crate::test_ports::refusing_port();
     std::fs::write(beside(&mailbox, "instance"), json!({"port": closed, "key": "k"}).to_string()).unwrap();
     assert!(matches!(start_within(&mailbox, &[], Duration::from_millis(300)), Start::Unreachable(_)));
     for junk in ["", "{", "[]", r#"{"port": 0, "key": "k"}"#, r#"{"port": 70000, "key": "k"}"#, r#"{"port": "x"}"#] {

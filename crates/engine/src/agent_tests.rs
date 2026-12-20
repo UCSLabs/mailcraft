@@ -410,11 +410,26 @@ fn the_sender_addresses_question_names_the_names_and_the_replacement() {
         .unwrap();
     let list = json!([{"email": "support@example.org", "displayName": "Example Support"}, {"email": "sales@example.org"}]);
     let d = describe(&s, "account.setSenderAddresses", &json!({"id": id, "addresses": list}));
-    assert!(d.contains("whole list") && d.contains("support@example.org (shown as Example Support)") && d.contains("sales@example.org"), "{d}");
+    assert!(
+        d.contains("whole list")
+            && d.contains("support@example.org (an alias, counted as your own address, shown as Example Support)")
+            && d.contains("sales@example.org"),
+        "{d}"
+    );
     // A signature the owner picked is part of the question too.
     let list = json!([{"email": "support@example.org", "displayName": "Example Support", "signature": "Support"}, {"email": "sales@example.org", "signature": "Sales"}]);
     let d = describe(&s, "account.setSenderAddresses", &json!({"id": id, "addresses": list}));
-    assert!(d.contains("(shown as Example Support, signature Support)") && d.contains("sales@example.org (signature Sales)"), "{d}");
+    assert!(d.contains("(an alias, counted as your own address, shown as Example Support, signature Support)"), "{d}");
+    assert!(d.contains("sales@example.org (an alias, counted as your own address, signature Sales)"), "{d}");
+    // Each address's kind (#1313): a send-as address is said not to be the owner's.
+    let list = json!([{"email": "team@example.org", "kind": "sendAs"}, {"email": "ada@example.net", "kind": "alias"}]);
+    let d = describe(&s, "account.setSenderAddresses", &json!({"id": id, "addresses": list}));
+    assert!(
+        d.contains("team@example.org (a send-as address, not yours)") && d.contains("ada@example.net (an alias, counted as your own address)"),
+        "{d}"
+    );
+    let d = describe(&s, "account.setSenderAddresses", &json!({"id": id, "addresses": [{"email": "boss@example.org", "kind": "boss"}]}));
+    assert!(d.contains("boss@example.org (a kind that isn't one, which will be refused)"), "{d}");
     let d = describe(&s, "account.setSenderAddresses", &json!({"id": id, "addresses": []}));
     assert!(d.contains("whole list") && d.contains("none"), "{d}");
 }
