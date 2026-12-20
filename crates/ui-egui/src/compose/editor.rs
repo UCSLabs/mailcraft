@@ -242,13 +242,16 @@ struct LayoutKey {
     /// Which message and document fonts egui has: a family read for a font arrives a frame after
     /// it was asked for, and what is drawn in it is laid out again ([`crate::fonts::generation`]).
     fonts: u64,
+    /// The palette's colours the text and pasted tables are laid out in ([`ink_key`]): turning High
+    /// Contrast on or off, or another accent, lays every paragraph out again in the new ones (#2172).
+    ink: u64,
 }
 
 #[cfg(test)]
 impl LayoutKey {
     /// A key for laying out one paragraph `plain` or not, with the marks shown or not, unzoomed.
     pub(super) fn at(plain: bool, marks: bool) -> Self {
-        Self { width: 0, zoom: 1f32.to_bits(), dark: false, scale: 1f32.to_bits(), plain, pictures: 0, marks, fonts: 0 }
+        Self { width: 0, zoom: 1f32.to_bits(), dark: false, scale: 1f32.to_bits(), plain, pictures: 0, marks, fonts: 0, ink: 0 }
     }
 }
 
@@ -860,6 +863,15 @@ fn pictures_key(pictures: &[Picture]) -> u64 {
     h.finish()
 }
 
+/// A key for the colours of `t` that a paragraph's laid-out text keeps ([`text_format`] and the
+/// pasted tables'), so a layout made in other colours isn't drawn on.
+fn ink_key(t: &Tokens) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    (t.dark, t.high_contrast, t.text, t.accent_text, t.surface, t.border).hash(&mut h);
+    h.finish()
+}
+
 /// The layout of the body, kept from frame to frame.
 fn store(ctx: &egui::Context, id: egui::Id) -> Arc<Mutex<Layout>> {
     ctx.data_mut(|d| d.get_temp_mut_or_default::<Arc<Mutex<Layout>>>(id.with("layout")).clone())
@@ -1097,7 +1109,8 @@ pub(crate) fn show_doc(app: &mut MailApp, ui: &mut Ui, which: Which, min_height:
     // Once a frame, as the reading pane does: what the threads brought in is taken in and given
     // to egui, so a font chosen here is drawn in a frame or two.
     crate::fonts::tick(&ctx);
-    let t = Tokens::get(&ctx);
+    // On a light page, in the light theme's colours, when the owner asked for one (#2172).
+    let t = if crate::reading::on_light_page(app, crate::reading::Place::Quote) { Tokens::light_of(&ctx) } else { Tokens::get(&ctx) };
     let id = which.id(app);
     ctx.data_mut(|d| d.insert_temp(id.with(BODY), true));
     let width = ui.available_width().max(40.0);
@@ -1114,6 +1127,7 @@ pub(crate) fn show_doc(app: &mut MailApp, ui: &mut Ui, which: Which, min_height:
         pictures: pictures_key(&shown),
         marks: app.ui.show_formatting_marks,
         fonts: crate::fonts::generation(&ctx),
+        ink: ink_key(&t),
     };
     let store = store(&ctx, id);
     let mut layout = store.lock().unwrap_or_else(|e| e.into_inner());
@@ -1309,7 +1323,18 @@ pub(crate) fn show_doc(app: &mut MailApp, ui: &mut Ui, which: Which, min_height:
     if resp.hovered() && editable {
         ctx.set_cursor_icon(egui::CursorIcon::Text);
         if let Some(url) = ui.input(|i| i.pointer.hover_pos()).and_then(|p| layout.link_at(p - origin)) {
-            resp.clone().on_hover_text(url);
+            // A plain click edits the link's text, so the link is followed with the command key
+            // held, as in Outlook and Word; the tip says so under the address.
+            let (held, shift) = ui.input(|i| (i.modifiers.command, i.modifiers.shift));
+            if held {
+                ctx.set_cursor_icon(egui::CursorIcon::PointingHand);
+            }
+            if held && !shift && resp.clicked() {
+                ctx.open_url(egui::OpenUrl::new_tab(url.clone()));
+            }
+            let key = if ctx.os() == egui::os::OperatingSystem::Mac { "\u{2318}" } else { "Ctrl" };
+            let how = crate::i18n::fmt(tl!("{key}+click to open the link"), &[("key", key)]);
+            resp.clone().on_hover_text(format!("{url}\n{how}"));
         }
     }
     // A right click: the caret goes where it is, unless that is on the selection; then the text's
@@ -1395,7 +1420,9 @@ pub(crate) fn show_doc(app: &mut MailApp, ui: &mut Ui, which: Which, min_height:
             let mut gif_html: Option<String> = None;
             let asked = match event {
                 // (A space may start a list, #973: the engine looks at the paragraph.)
-                Event::Text(text) if text == " " => ask("compose.type", json!({"text": text, "autoList": true, "autoCapitalize": true})),
+                Event::Text(text) if text == " " => {
+                    ask("compose.type", json!({"text": text, "autoList": true, "autoLink": true, "autoCapitalize": true}))
+                }
                 Event::Text(text) if !text.is_empty() => ask("compose.type", json!({"text": text})),
                 Event::Ime(egui::ImeEvent::Commit(text)) => {
                     st.preedit.clear();
@@ -1975,8 +2002,10 @@ fn key_press(layout: &Layout, st: &mut State, sel: Selection, plain: bool, key: 
         Key::Home => to(if m.ctrl || m.command { 0 } else { layout.line_ends(head).0 }),
         Key::End => to(if m.ctrl || m.command { len } else { layout.line_ends(head).1 }),
         // Shift+Enter is a line break inside the paragraph; Enter starts another paragraph.
-        Key::Enter if m.shift && !m.command && !m.alt => ask("compose.type", json!({"text": LINE_BREAK.to_string(), "autoCapitalize": true})),
-        Key::Enter if !m.command && !m.alt => ask("compose.type", json!({"text": "\n", "autoCapitalize": true})),
+        Key::Enter if m.shift && !m.command && !m.alt => {
+            ask("compose.type", json!({"text": LINE_BREAK.to_string(), "autoLink": true, "autoCapitalize": true}))
+        }
+        Key::Enter if !m.command && !m.alt => ask("compose.type", json!({"text": "\n", "autoLink": true, "autoCapitalize": true})),
         Key::Backspace if sel.is_empty() && word && head > 0 => ask("compose.delete", json!({"from": layout.word_left(head), "to": head})),
         Key::Backspace => ask("compose.delete", json!({})),
         // (At the end, nothing: not the paragraph break before a signature that isn't shown.)
@@ -2021,6 +2050,10 @@ mod spreadsheet_tests;
 #[cfg(test)]
 #[path = "formatting_marks_tests.rs"]
 mod formatting_marks_tests;
+
+#[cfg(test)]
+#[path = "light_page_tests.rs"]
+mod light_page_tests;
 
 #[cfg(test)]
 #[path = "zoom_tests.rs"]

@@ -129,10 +129,11 @@ impl ResponseCode {
         }
     }
 
-    /// The code as a log line may say it (#2682): its name when it is one named above, else
-    /// [`UNLOGGED_CODE`]. Any other is whatever letters and digits the server wrote, which could
-    /// be the password it was sent: it goes in the reason the owner reads, never in the log.
-    pub(crate) fn logged(&self) -> String {
+    /// The code as a log line may say it (#2682): its name when it is one named above, else a
+    /// fixed text (`UNLOGGED_CODE`). Any other is whatever letters and digits the server wrote,
+    /// which could be the password it was sent: it goes in the reason the owner reads, never in
+    /// the log. For callers outside the crate too; an [`Error`] has [`Error::logged`].
+    pub fn logged(&self) -> String {
         match self {
             Self::Other(_) => UNLOGGED_CODE.to_owned(),
             named => named.to_string(),
@@ -247,6 +248,18 @@ impl fmt::Display for Error {
     }
 }
 
+impl Error {
+    /// The error as a log line may say it (#2682): the reason the owner reads (its `Display`),
+    /// with a server's code written as [`ResponseCode::logged`] writes it, so that a code
+    /// [`ResponseCode`] doesn't name never reaches the log.
+    pub fn logged(&self) -> String {
+        match self {
+            Self::Server(code) => format!("the server answered with {}", code.logged()),
+            other => other.to_string(),
+        }
+    }
+}
+
 impl std::error::Error for Error {}
 
 impl From<TransportError> for Error {
@@ -266,3 +279,7 @@ impl From<crate::xml::Malformed> for Error {
         Self::Malformed
     }
 }
+
+#[cfg(test)]
+#[path = "error_logged_tests.rs"]
+mod error_logged_tests;

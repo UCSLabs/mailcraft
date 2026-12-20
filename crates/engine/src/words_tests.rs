@@ -1061,3 +1061,279 @@ fn a_text_on_disk_is_not_read_when_the_html_in_memory_does_not_fit() {
     assert!(body_text_within(&m, &counting, &mut budget).is_none());
     assert_eq!((reads.get(), budget.work), (0, 50));
 }
+
+#[test]
+fn duplicate_words_in_sorted_unsorted_or_split_records_are_rejected() {
+    let tmp = Temp::new("dup-words");
+    let file = tmp.file();
+    let with = |records: &[(u8, Vec<u8>)]| {
+        let mut out = header().to_vec();
+        for (kind, p) in records {
+            record(&mut out, *kind, p);
+        }
+        std::fs::write(&file, out).unwrap();
+        Index::open(&file)
+    };
+    let words_rec = |ws: &[&str]| {
+        let mut p = Vec::new();
+        put_varint(&mut p, ws.len() as u64);
+        for w in ws {
+            put_varint(&mut p, w.len() as u64);
+            p.extend_from_slice(w.as_bytes());
+        }
+        (WORDS, p)
+    };
+    // Sorted adjacent duplicate.
+    assert!(with(&[words_rec(&["alpha", "alpha", "beta"])]).is_err());
+    // Unsorted duplicate within one record.
+    assert!(with(&[words_rec(&["gamma", "alpha", "beta", "gamma"])]).is_err());
+    // Duplicate across two separate WORDS records.
+    assert!(with(&[words_rec(&["alpha", "delta"]), words_rec(&["beta", "alpha"])]).is_err());
+}
+
+#[test]
+fn unsorted_incremental_words_support_prefix_lookup_after_open() {
+    let tmp = Temp::new("unsorted-words");
+    let file = tmp.file();
+    let words_rec = |ws: &[&str]| {
+        let mut p = Vec::new();
+        put_varint(&mut p, ws.len() as u64);
+        for w in ws {
+            put_varint(&mut p, w.len() as u64);
+            p.extend_from_slice(w.as_bytes());
+        }
+        (WORDS, p)
+    };
+    let doc = |id: u64, entries: &[(u64, u8)]| {
+        let mut p = Vec::new();
+        p.extend_from_slice(&id.to_le_bytes());
+        p.extend_from_slice(&0u64.to_le_bytes());
+        put_varint(&mut p, entries.len() as u64);
+        for (w, mask) in entries {
+            put_varint(&mut p, *w);
+            p.push(*mask);
+        }
+        (DOC, p)
+    };
+    let mut out = header().to_vec();
+    let (k, p) = words_rec(&["zebra", "apple"]);
+    record(&mut out, k, &p);
+    let (k, p) = words_rec(&["apricot", "mango", "application"]);
+    record(&mut out, k, &p);
+    let (k, p) = doc(10, &[(0, words::BODY), (1, words::SUBJECT)]);
+    record(&mut out, k, &p);
+    let (k, p) = doc(20, &[(2, words::BODY), (4, words::SUBJECT)]);
+    record(&mut out, k, &p);
+    let (k, p) = doc(30, &[(3, words::BODY)]);
+    record(&mut out, k, &p);
+    std::fs::write(&file, out).unwrap();
+
+    let index = Index::open(&file).unwrap();
+    assert_eq!(index.word_count(), 5);
+    assert_eq!(found(&index, "ap", words::ALL), [10, 20]);
+    assert_eq!(found(&index, "app", words::SUBJECT), [10, 20]);
+    assert_eq!(found(&index, "apr", words::BODY), [20]);
+    assert_eq!(found(&index, "zeb", words::BODY), [10]);
+    assert_eq!(found(&index, "man", words::ALL), [30]);
+}
+
+#[test]
+fn postings_slab_and_overflow_doc_appends_round_trip() {
+    let tmp = Temp::new("slab-overflow");
+    let file = tmp.file();
+    let mut words_p = Vec::new();
+    put_varint(&mut words_p, 2);
+    for w in ["alpha", "beta"] {
+        put_varint(&mut words_p, w.len() as u64);
+        words_p.extend_from_slice(w.as_bytes());
+    }
+    let mut slots_p = Vec::new();
+    put_varint(&mut slots_p, 2);
+    for id in [1u64, 2] {
+        slots_p.extend_from_slice(&id.to_le_bytes());
+        slots_p.extend_from_slice(&0u64.to_le_bytes());
+        slots_p.push(1);
+    }
+    let mut postings_p = Vec::new();
+    put_varint(&mut postings_p, 1);
+    put_varint(&mut postings_p, 0);
+    let raw_post = [0u8, words::SUBJECT, 1, words::BODY];
+    put_varint(&mut postings_p, raw_post.len() as u64);
+    postings_p.extend_from_slice(&raw_post);
+
+    // Append a DOC record after POSTINGS that hits word 0 ("alpha") and word 1 ("beta").
+    let mut doc_p = Vec::new();
+    doc_p.extend_from_slice(&3u64.to_le_bytes());
+    doc_p.extend_from_slice(&0u64.to_le_bytes());
+    put_varint(&mut doc_p, 2);
+    put_varint(&mut doc_p, 0);
+    doc_p.push(words::BODY);
+    put_varint(&mut doc_p, 1);
+    doc_p.push(words::SUBJECT);
+
+    let mut out = header().to_vec();
+    record(&mut out, WORDS, &words_p);
+    record(&mut out, SLOTS, &slots_p);
+    record(&mut out, POSTINGS, &postings_p);
+    record(&mut out, DOC, &doc_p);
+    std::fs::write(&file, out).unwrap();
+
+    let mut index = Index::open(&file).unwrap();
+    assert_eq!(found(&index, "alpha", words::ALL), [1, 2, 3]);
+    assert_eq!(found(&index, "alpha", words::SUBJECT), [1]);
+    assert_eq!(found(&index, "alpha", words::BODY), [2, 3]);
+    assert_eq!(found(&index, "beta", words::SUBJECT), [3]);
+
+    // Insert another message into overflow, compact, and reopen.
+    let m4 = message(4, "alpha", "Ada", "beta");
+    index.insert(Doc::of(&m4, &m4.body.text), None);
+    assert_eq!(found(&index, "alpha", words::SUBJECT), [1, 4]);
+    assert_eq!(found(&index, "beta", words::BODY), [4]);
+    index.compact();
+    let reopened = Index::open(&file).unwrap();
+    assert_eq!(found(&reopened, "alpha", words::ALL), [1, 2, 3, 4]);
+    assert_eq!(found(&reopened, "alpha", words::SUBJECT), [1, 4]);
+    assert_eq!(found(&reopened, "alpha", words::BODY), [2, 3]);
+    assert_eq!(found(&reopened, "beta", words::ALL), [3, 4]);
+}
+
+#[test]
+fn doc_followed_by_postings_for_same_word_is_rejected() {
+    let tmp = Temp::new("doc-then-postings");
+    let file = tmp.file();
+    let mut words_p = Vec::new();
+    put_varint(&mut words_p, 1);
+    put_varint(&mut words_p, 5);
+    words_p.extend_from_slice(b"alpha");
+
+    let mut doc_p = Vec::new();
+    doc_p.extend_from_slice(&1u64.to_le_bytes());
+    doc_p.extend_from_slice(&0u64.to_le_bytes());
+    put_varint(&mut doc_p, 1);
+    put_varint(&mut doc_p, 0);
+    doc_p.push(words::BODY);
+
+    let mut postings_p = Vec::new();
+    put_varint(&mut postings_p, 1);
+    put_varint(&mut postings_p, 0);
+    let raw_post = [0u8, words::SUBJECT];
+    put_varint(&mut postings_p, raw_post.len() as u64);
+    postings_p.extend_from_slice(&raw_post);
+
+    let mut out = header().to_vec();
+    record(&mut out, WORDS, &words_p);
+    record(&mut out, DOC, &doc_p);
+    record(&mut out, POSTINGS, &postings_p);
+    std::fs::write(&file, out).unwrap();
+
+    assert!(Index::open(&file).is_err());
+}
+
+#[test]
+fn large_incremental_insert_merges_flushes_reopens_and_compacts() {
+    let tmp = Temp::new("merge-extra");
+    let file = tmp.file();
+    let mut index = Index::new(Some(file.clone()));
+    let total = MERGE_EXTRA + 2_000;
+    let mut id = 1u64;
+    let mut start = 0usize;
+    while start < total {
+        let end = (start + 2_000).min(total);
+        let body: String = (start..end).map(|i| format!("tok{i:06} ")).collect();
+        let m = message(id, "bulk", "Ada", &body);
+        index.insert(Doc::of(&m, &m.body.text), None);
+        id += 1;
+        start = end;
+    }
+    assert!(index.word_count() >= total);
+    assert_eq!(found(&index, "tok000000", words::BODY), [1]);
+    let last_word = format!("tok{:06}", total - 1);
+    assert_eq!(found(&index, &last_word, words::BODY), [id - 1]);
+    assert!(!found(&index, "tok0000", words::BODY).is_empty());
+
+    index.flush();
+    let reopened = Index::open(&file).unwrap();
+    assert_eq!(reopened.word_count(), index.word_count());
+    assert_eq!(found(&reopened, "tok000000", words::BODY), [1]);
+    assert_eq!(found(&reopened, &last_word, words::BODY), [id - 1]);
+
+    let mut compacted = reopened;
+    compacted.remove(1);
+    compacted.compact();
+    let final_open = Index::open(&file).unwrap();
+    assert!(found(&final_open, "tok000000", words::BODY).is_empty());
+    assert_eq!(found(&final_open, &last_word, words::BODY), [id - 1]);
+}
+
+#[test]
+fn initial_build_packs_into_flat_slab() {
+    let mut index = Index::new(None);
+    for i in 0..5u64 {
+        let m = message(i + 1, "Initial", "Ada", &format!("alpha beta word{i}"));
+        index.insert(Doc::of(&m, &m.body.text), None);
+    }
+    assert!(index.slab.is_empty());
+    assert!(!index.overflow.is_empty());
+    index.finish_build();
+    assert!(index.extra.is_empty());
+    assert!(index.overflow.is_empty());
+    assert_eq!(index.overflow_bytes, 0);
+    assert!(!index.slab.is_empty());
+    assert_eq!(found(&index, "alpha", words::BODY), [1, 2, 3, 4, 5]);
+    assert_eq!(found(&index, "word4", words::BODY), [5]);
+}
+
+#[test]
+fn small_background_catchup_does_not_repack_existing_slab() {
+    let tmp = Temp::new("small-catchup");
+    let file = tmp.file();
+    let mut index = Index::new(Some(file.clone()));
+    for i in 0..20u64 {
+        let m = message(i + 1, "Base", "Ada", &format!("common baseword{i}"));
+        index.insert(Doc::of(&m, &m.body.text), None);
+    }
+    index.flush();
+    // Reopen so existing postings reside in `slab` and `order`.
+    let mut reopened = Index::open(&file).unwrap();
+    let base_slab_len = reopened.slab.len();
+    assert!(base_slab_len > 0 && reopened.overflow.is_empty() && reopened.overflow_bytes == 0);
+
+    // Append a small delta touching an existing word ("common") and adding one new word.
+    let extra_msg = message(100, "Delta", "Ada", "common newcomer");
+    reopened.insert(Doc::of(&extra_msg, &extra_msg.body.text), None);
+    let expected_overflow_bytes: usize = reopened.overflow.values().map(|p| p.bytes.len()).sum();
+    assert_eq!(reopened.overflow_bytes, expected_overflow_bytes);
+    assert!(!reopened.should_pack_postings());
+
+    // `finish_build` leaves the small delta searchable in place without copying `slab`.
+    reopened.finish_build();
+    assert_eq!(reopened.slab.len(), base_slab_len);
+    assert!(!reopened.overflow.is_empty());
+    assert!(!reopened.extra.is_empty());
+    assert_eq!(found(&reopened, "common", words::BODY).len(), 21);
+    assert_eq!(found(&reopened, "newcomer", words::BODY), [100]);
+    assert_eq!(found(&reopened, "baseword0", words::BODY), [1]);
+}
+
+#[test]
+fn allocation_failure_during_replace_invalidates_old_slot_and_retries() {
+    let mut index = Index::new(None);
+    let old = message(1, "Old subject", "Ada", "alpha");
+    assert!(index.try_insert(Doc::of(&old, &old.body.text), None));
+    assert_eq!(found(&index, "old", words::ALL), [1]);
+
+    // Simulate OOM while replacing an already-indexed message: old slot must be invalidated
+    // so searches fall back to text, and the new message must not be recorded as indexed.
+    index.fail_word_alloc = true;
+    let updated = message(1, "New subject", "Ada", "brandnewtoken");
+    assert!(!index.try_insert(Doc::of(&updated, &updated.body.text), None));
+    assert!(index.slot_of(1).is_none());
+    assert!(found(&index, "old", words::ALL).is_empty());
+    assert!(found(&index, "brandnewtoken", words::ALL).is_empty());
+
+    // Once memory recovers, retrying indexes the replacement cleanly.
+    index.fail_word_alloc = false;
+    assert!(index.try_insert(Doc::of(&updated, &updated.body.text), None));
+    assert!(index.slot_of(1).is_some());
+    assert_eq!(found(&index, "brandnewtoken", words::ALL), [1]);
+}

@@ -375,8 +375,26 @@ msgstr "1. 复制下面的消息，并发送给您所在组织的管理员。"
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
+msgid "1. Open Fastmail's Privacy & Security settings and sign in."
+msgstr "1. 打开 Fastmail 的“隐私与安全”设置并登录。"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "1. Open {service}'s account security page and sign in to the account you are adding."
+msgstr "1. 打开 {service} 的账号安全页面，登录你要添加的账号。"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
 msgid "1. Turn on 2-Step Verification for your Google account, if it isn't on yet: Google offers app passwords only then."
 msgstr "1. 如果尚未开启，请先为你的 Google 账号开启两步验证：Google 只有在此之后才提供应用专用密码。"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "1. Turn on two-factor authentication for your Apple Account, if it isn't on yet: app-specific passwords need it."
+msgstr "1. 如果尚未开启，请先为你的 Apple Account 开启双重认证：App 专用密码需要它。"
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
@@ -432,6 +450,24 @@ msgstr "2 年"
 msgid "2. Open Google's App passwords page, sign in to the account you are adding, type a name such as MailCraft and press Create."
 msgstr "2. 打开 Google 的应用专用密码页面，登录你要添加的账号，输入一个名称（例如 MailCraft），然后点击创建。"
 
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "2. Open the Apple Account page, sign in, choose Sign-In and Security, then App-Specific Passwords."
+msgstr "2. 打开 Apple Account 页面，登录后选择“登录与安全”，再选择“App 专用密码”。"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "2. Under Connected apps & API tokens, choose Manage app passwords and access, then New app password."
+msgstr "2. 在“已连接的应用和 API 令牌”下，选择“管理应用密码和访问权限”，然后选择“新建应用密码”。"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "2. Under External connections, choose Create app password (or Generate app password), type a name such as MailCraft and create it."
+msgstr "2. 在“外部连接”下，选择“创建应用密码”，输入一个名称（例如 MailCraft），然后点击“生成密码”。"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
 #, fuzzy
@@ -465,8 +501,26 @@ msgstr "3 个月"
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
+msgid "3. Choose Generate an app-specific password, type a name such as MailCraft, then copy the password and paste it here."
+msgstr "3. 选择“生成 App 专用密码”，输入一个名称（例如 MailCraft），然后复制密码并粘贴到此处。"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
 msgid "3. Copy the 16-letter password Google shows, which it shows only once, and paste it here."
 msgstr "3. 复制 Google 显示的 16 位密码（它只显示一次），并粘贴到此处。"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "3. Copy the password {service} shows, which it shows only once, and paste it here."
+msgstr "3. 复制 {service} 显示的密码（它只显示一次），并粘贴到此处。"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "3. Pick a name such as MailCraft, keep access to Mail, Contacts & Calendars, press Generate password, then copy it and paste it here."
+msgstr "3. 选择一个名称（例如 MailCraft），保留对邮件、联系人和日历的访问权限，点击“生成密码”，然后复制并粘贴到此处。"
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
@@ -1305,8 +1359,8 @@ msgstr "添加账户"
 #. interface
 #: crates/ui-egui/src/account_setup/senders.rs
 #, fuzzy
-msgid "Add address"
-msgstr "添加地址"
+msgid "Add alias"
+msgstr "添加别名"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -1355,6 +1409,12 @@ msgstr "添加过滤器"
 #, fuzzy
 msgid "Add from file…"
 msgstr "从文件添加…"
+
+#. interface
+#: crates/ui-egui/src/account_setup/senders.rs
+#, fuzzy
+msgid "Add send-as address"
+msgstr "添加代为发送的地址"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt
@@ -1485,8 +1545,14 @@ msgstr "多个地址用分号（;）分隔；留空则将回复发送给您"
 #. interface
 #: crates/ui-egui/src/account_setup/senders.rs
 #, fuzzy
-msgid "Addresses your mail server lets this account send from with the same sign-in, such as aliases. Replies are sent from the address a message came to."
-msgstr "邮件服务器允许此账户使用同一登录信息发送邮件的地址，例如别名。回复将从邮件送达的地址发出。"
+msgid "Addresses that belong to others, such as a group or a distribution list, that the server lets you send as. They never count as yours: others may send from them too."
+msgstr "属于他人的地址（例如组或通讯组列表），服务器允许您以这些地址发送。它们从不算作您的地址：其他人也可能从这些地址发送。"
+
+#. interface
+#: crates/ui-egui/src/account_setup/senders.rs
+#, fuzzy
+msgid "Addresses you may send as"
+msgstr "您可以代为发送的地址"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt
@@ -4724,7 +4790,7 @@ msgid "Copy the version, the platform and the end of MailCraft's own record, to 
 msgstr "复制 MailCraft 的版本、平台及其日志末尾内容，以便粘贴到问题报告中。内容不包含邮件、地址、密码或令牌，也不会发送任何信息。"
 
 #. command label, interface
-#: crates/engine/src/cmd/mail.rs crates/ui-egui/src/ribbon.rs
+#: crates/engine/src/cmd/mail.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Copy to Folder"
 msgstr "复制到文件夹"
@@ -4982,7 +5048,7 @@ msgid "Couldn't send \"{subject}\": it isn't downloaded yet"
 msgstr "无法发送“{subject}”：它尚未下载"
 
 #. why a mail server couldn't be used
-#: crates/net/src/sync.rs
+#: crates/net/src/graph/mail/smtp_send.rs crates/net/src/sync.rs
 #, fuzzy
 msgid "Couldn't send \"{subject}\": {error}"
 msgstr "无法发送“{subject}”：{error}"
@@ -6193,12 +6259,6 @@ msgid "Due {when}"
 msgstr "{when} 到期"
 
 #. interface
-#: crates/ui-egui/src/account_setup/help.rs
-#, fuzzy
-msgid "During development, Google may restrict sign-in to approved test users. In testing mode, Google refresh tokens may expire after seven days."
-msgstr "在开发过程中，Google 可能会将登录限制为经过批准的测试用户。在测试模式下，Google 刷新令牌可能会在 7 天后过期。"
-
-#. interface
 #: crates/ui-egui/src/forms.rs crates/ui-egui/src/merge_contacts.rs
 #, fuzzy
 msgid "E-mail"
@@ -6865,6 +6925,12 @@ msgstr "失败"
 #, fuzzy
 msgid "Failed check."
 msgstr "检查失败。"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Fastmail's Basic plan has no app passwords."
+msgstr "Fastmail 的 Basic 套餐没有应用专用密码。"
 
 #. interface, ribbon
 #: crates/ui-egui/src/forms.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/ribbon.rs
@@ -8081,12 +8147,6 @@ msgstr "此版本未配置 Google 登录。请改用应用密码。"
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
-msgid "Google sign-in is open only to invited testers while Google reviews MailCraft."
-msgstr "在 Google 审核 MailCraft 期间，Google 登录仅对受邀测试人员开放。"
-
-#. interface
-#: crates/ui-egui/src/account_setup.rs
-#, fuzzy
 msgid "Google sign-in needs Google's IMAP server"
 msgstr "Google 登录需要 Google 的 IMAP 服务器"
 
@@ -8517,22 +8577,10 @@ msgid "Identity provider (issuer)"
 msgstr "身份提供程序（颁发者）"
 
 #. interface
-#: crates/ui-egui/src/account_setup/help.rs
-#, fuzzy
-msgid "If Google says the app is in testing, ask the developer to add your email as a test user. If your organization blocks MailCraft, ask its Workspace administrator. Those pages may not return here: cancel, then retry when access is granted or use an app password if allowed."
-msgstr "如果 Google 表示应用正在测试，请联系开发者将您的电子邮件地址添加为测试用户。如果您的组织阻止 MailCraft，请联系 Google Workspace 管理员。这些页面可能不会返回此处：请取消，待授权后重试；如果允许，也可使用应用密码。"
-
-#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "If Google's page says the setting isn't available, either 2-Step Verification is off or the account doesn't allow app passwords (some work or school accounts, accounts with Advanced Protection, and accounts whose 2-Step Verification uses only security keys)."
 msgstr "如果 Google 页面提示该设置不可用，则要么两步验证已关闭，要么该账号不允许使用应用专用密码（某些工作或学校账号、启用了高级保护的账号，以及两步验证仅使用安全密钥的账号）。"
-
-#. interface
-#: crates/ui-egui/src/account_setup/help.rs
-#, fuzzy
-msgid "If MailCraft is still in Google's testing mode, ask its developer to add this address to the Test users list. If your organization blocked access, ask your Google Workspace administrator. Your mailbox was not changed."
-msgstr "如果 MailCraft 仍处于 Google 测试模式，请联系开发者将此地址添加到测试用户列表。如果您的组织阻止访问，请联系 Google Workspace 管理员。您的邮箱没有更改。"
 
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
@@ -8563,6 +8611,18 @@ msgstr "如果该页面显示此账户不是管理员，请在此点击“取消
 #, fuzzy
 msgid "If that page says you need admin approval"
 msgstr "如果该页面显示您需要管理员批准"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "If the option isn't there, {service} doesn't offer app passwords for that account."
+msgstr "如果没有该选项，说明 {service} 不为该账号提供应用专用密码。"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "If this is your usual {service} password, {service} wants an app password instead: make one on its security page (the steps are below), then paste it here."
+msgstr "如果这是你平时的 {service} 密码，{service} 需要改用应用专用密码：请在其安全页面中创建一个（步骤见下方），然后粘贴到此处。"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -8611,6 +8671,11 @@ msgstr "如果您有管理员账户，可选择第一项，在 Microsoft 页面�
 #, fuzzy
 msgid "If you have one, paste its application (client) ID here. It comes from a Microsoft Entra app registration: a public client with the redirect URI http://localhost, for accounts in any directory and personal accounts."
 msgstr "如果您有应用程序（客户端）ID，请粘贴在此处。它来自 Microsoft Entra 应用注册：公共客户端，重定向 URI 为 http://localhost，支持任意目录中的账户和个人账户。"
+
+#. interface
+#: crates/ui-egui/src/account_setup/help.rs
+msgid "If your organization blocks MailCraft, ask its Workspace administrator. That page may not return here: cancel, then retry when access is granted or use an app password if allowed."
+msgstr "如果您的组织阻止 MailCraft，请联系其 Workspace 管理员。此页面可能不会返回此处：请取消，待授权后重试；如果允许，也可使用应用密码。"
 
 #. command label, interface
 #: crates/ui-egui/src/lib.rs crates/ui-egui/src/spelling.rs crates/ui-egui/src/spelling_dialog.rs
@@ -11793,6 +11858,12 @@ msgid "Move this rule up: it runs earlier"
 msgstr "将此规则上移，使其提前执行"
 
 #. interface
+#: crates/ui-egui/src/account_setup/senders.rs
+#, fuzzy
+msgid "Move to Addresses you may send as"
+msgstr "移到“您可以代为发送的地址”"
+
+#. interface
 #: crates/ui-egui/src/agent_gate.rs crates/ui-egui/src/send_warnings.rs
 #, fuzzy
 msgid "Move to Bcc"
@@ -11845,6 +11916,12 @@ msgstr "移至我账户的日历"
 #, fuzzy
 msgid "Move to Your Account's Calendar"
 msgstr "移至您账户的日历"
+
+#. interface
+#: crates/ui-egui/src/account_setup/senders.rs
+#, fuzzy
+msgid "Move to Your other addresses (aliases)"
+msgstr "移到“您的其他地址（别名）”"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MovePerson.kt
@@ -14329,6 +14406,12 @@ msgid "Open {name}? {why}"
 msgstr "打开 {name}？{why}"
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Open {service}'s app password page"
+msgstr "打开 {service} 的应用专用密码页面"
+
+#. interface
 #: crates/ui-egui/src/digital_signatures.rs
 #, fuzzy
 msgid "OpenPGP key"
@@ -14517,8 +14600,8 @@ msgstr "其他账户和“在此计算机上”"
 #. interface
 #: crates/ui-egui/src/account_setup/senders.rs
 #, fuzzy
-msgid "Other addresses you send from"
-msgstr "您发送邮件时使用的其他地址"
+msgid "Other addresses of this mailbox that its mail server lets it send from. They count as yours: a reply to mail sent to one is sent from it."
+msgstr "此邮箱的其他地址，邮件服务器允许从这些地址发送。它们算作您的地址：回复发到其中某个地址的邮件时，从该地址发送。"
 
 #. what a command says
 #: crates/engine/src/cmd/calendar_opened.rs
@@ -18439,6 +18522,12 @@ msgstr "显示已完成的任务"
 msgid "Show details"
 msgstr "显示详细信息"
 
+#. interface
+#: crates/ui-egui/src/reading.rs
+#, fuzzy
+msgid "Show fewer recipients"
+msgstr "显示较少收件人"
+
 #. command label
 #: crates/engine/src/cmd/calendar/invitation.rs
 #, fuzzy
@@ -18468,6 +18557,12 @@ msgstr "显示更少"
 #, fuzzy
 msgid "Show messages on a light background in the dark theme"
 msgstr "深色主题下以浅色背景显示邮件"
+
+#. interface
+#: crates/ui-egui/src/reading.rs
+#, fuzzy
+msgid "Show more recipients"
+msgstr "显示更多收件人"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TasksScreen.kt
@@ -18552,6 +18647,12 @@ msgstr "显示此会话中的邮件"
 #, fuzzy
 msgid "Show the picture at its own size"
 msgstr "以图片自身大小显示"
+
+#. command label, interface
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Show the unread count on the Dock icon"
+msgstr "在 Dock 图标上显示未读邮件数"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt
@@ -20602,6 +20703,12 @@ msgid "The calendar server of {account} wouldn't sign in. MailCraft will try aga
 msgstr "{account} 的日历服务器未接受登录。MailCraft 稍后会重试，或在密码更改后重试。"
 
 #. interface
+#: crates/ui-egui/src/calendar_sync.rs
+#, fuzzy
+msgid "The calendar wasn't brought up to date: the account's sign-in changed while it was being asked. The next Send/Receive asks again."
+msgstr "日历未更新：查询期间账户的登录已更改。下次发送/接收时将再次查询。"
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "The calendar {name} and its events kept on this computer will be removed, and so will the address kept for it. Nothing is sent anywhere; you can subscribe again with the address."
@@ -21355,6 +21462,12 @@ msgid "The message you were writing was saved to Drafts; a link opened a new one
 msgstr "您正在撰写的邮件已保存到“草稿”；链接打开了一封新邮件"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "The message you write, its signature and the original under a reply are shown on a white page, while the rest of the window stays dark. What is sent doesn't change."
+msgstr "你正在撰写的邮件、其签名以及回复下方的原始邮件会显示在白色页面上，而窗口的其余部分保持深色。发送的内容不会改变。"
+
+#. interface
 #: crates/ui-egui/src/printing.rs
 #, fuzzy
 msgid "The messages couldn't be laid out for printing."
@@ -21425,6 +21538,12 @@ msgstr "发件服务器识别您所用的名称"
 #, fuzzy
 msgid "The notes are too long to edit here."
 msgstr "备注太长，无法在此编辑。"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "The number of unread messages in the Inboxes of your own accounts, on MailCraft's icon in the Dock. Shared mailboxes, mail on this computer, Junk and other folders aren't counted. macOS's notification settings for MailCraft can hide it too."
+msgstr "您自己账户的收件箱中的未读邮件数，显示在 Dock 中的 MailCraft 图标上。共享邮箱、此电脑上的邮件、垃圾邮件和其他文件夹不计在内。macOS 中 MailCraft 的通知设置也可能将其隐藏。"
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
@@ -25392,8 +25511,20 @@ msgstr "随回复写一条备注…"
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
+msgid "Write messages on a light background in the dark theme"
+msgstr "在深色主题中于浅色背景上撰写邮件"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Write new mail from this account when no other account is in view"
 msgstr "未显示其他帐户时，从此帐户撰写新邮件"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Write on a Light Background"
+msgstr "在浅色背景上撰写"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -25874,6 +26005,17 @@ msgstr "您所在组织的规则（条件访问）不允许 MailCraft 在这部�
 #, fuzzy
 msgid "Your organisation's rules don't allow this for your account. This is your organisation's policy, not a fault in MailCraft."
 msgstr "您所在组织的规则不允许您的账户执行此操作。这是您组织的策略，不是 MailCraft 的故障。"
+
+#. interface
+#: crates/ui-egui/src/account_setup/help.rs
+msgid "Your organization may have blocked MailCraft: ask your Google Workspace administrator to allow it. Your mailbox was not changed."
+msgstr "您的组织可能已阻止 MailCraft：请联系 Google Workspace 管理员允许其访问。您的邮箱没有更改。"
+
+#. interface
+#: crates/ui-egui/src/account_setup/senders.rs
+#, fuzzy
+msgid "Your other addresses (aliases)"
+msgstr "您的其他地址（别名）"
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -28515,6 +28657,12 @@ msgstr "账户服务器目前收到的请求过多：请稍后重试"
 msgid "the account's server refused to download it: press Send/Receive, then try again"
 msgstr "账户服务器拒绝下载该图片：请按“发送/接收”，然后重试"
 
+#. interface
+#: crates/ui-egui/src/calendar_sync.rs
+#, fuzzy
+msgid "the account's sign-in changed while it was being checked. Check it again."
+msgstr "检查期间账户的登录已更改。请重新检查。"
+
 #. what a command says
 #: crates/engine/src/cmd/dav_contacts_up.rs
 #, fuzzy
@@ -30904,6 +31052,12 @@ msgstr "{hour}:{minute} {ampm}"
 msgid "{h} h {m} min"
 msgstr "{h} 小时 {m} 分钟"
 
+#. interface
+#: crates/ui-egui/src/compose/editor.rs
+#, fuzzy
+msgid "{key}+click to open the link"
+msgstr "{key}+单击以打开链接"
+
 #. what a command says
 #: crates/i18n/src/lib.rs
 #, fuzzy
@@ -32746,6 +32900,73 @@ msgstr "−二进制"
 #, fuzzy
 msgid "−Lines"
 msgstr "−行"
+
+#, fuzzy
+#~ msgid "Add address"
+#~ msgstr "添加地址"
+
+#, fuzzy
+#~ msgid "Addresses your mail server lets this account send from with the same sign-in, such as aliases. Replies are sent from the address a message came to."
+#~ msgstr "邮件服务器允许此账户使用同一登录信息发送邮件的地址，例如别名。回复将从邮件送达的地址发出。"
+
+#, fuzzy
+#~ msgid "Other addresses you send from"
+#~ msgstr "您发送邮件时使用的其他地址"
+
+#, fuzzy
+#~ msgid "{service} didn't accept the password. {service} wants an app password: make one on its security page (the steps are below), then paste it here in place of your usual password."
+#~ msgstr "{service} 未接受该密码。{service} 需要应用专用密码：请在其安全页面中创建一个（步骤见下方），然后粘贴到此处，代替你平时的密码。"
+
+#, fuzzy
+#~ msgid "1. Open AOL's account security page and sign in to the account you are adding."
+#~ msgstr "1. 打开 AOL 的账号安全页面，登录你要添加的账号。"
+
+#, fuzzy
+#~ msgid "1. Open Yahoo's account security page and sign in to the account you are adding."
+#~ msgstr "1. 打开 Yahoo 的账号安全页面，登录你要添加的账号。"
+
+#, fuzzy
+#~ msgid "2. Choose Generate app password (or Create app password), type a name such as MailCraft and create it."
+#~ msgstr "2. 选择“生成应用专用密码”（或“创建应用专用密码”），输入一个名称（例如 MailCraft）并创建。"
+
+#, fuzzy
+#~ msgid "2. Under External connections, choose Create app password, type a name such as MailCraft and press Generate password."
+#~ msgstr "2. 在“外部连接”下，选择“创建应用密码”，输入一个名称（例如 MailCraft），然后点击“生成密码”。"
+
+#, fuzzy
+#~ msgid "3. Copy the password AOL shows, which it shows only once, and paste it here."
+#~ msgstr "3. 复制 AOL 显示的密码（它只显示一次），并粘贴到此处。"
+
+#, fuzzy
+#~ msgid "3. Copy the password Yahoo shows, which it shows only once, and paste it here."
+#~ msgstr "3. 复制 Yahoo 显示的密码（它只显示一次），并粘贴到此处。"
+
+#, fuzzy
+#~ msgid "If the option isn't there, AOL doesn't offer app passwords for that account."
+#~ msgstr "如果没有该选项，说明 AOL 不为该账号提供应用专用密码。"
+
+#, fuzzy
+#~ msgid "If the option isn't there, Yahoo doesn't offer app passwords for that account."
+#~ msgstr "如果没有该选项，说明 Yahoo 不为该账号提供应用专用密码。"
+
+#, fuzzy
+#~ msgid "Use a {service} app password, not your everyday account password."
+#~ msgstr "请使用 {service} 的应用专用密码，而不是日常的账号密码。"
+
+#~ msgid "During development, Google may restrict sign-in to approved test users. In testing mode, Google refresh tokens may expire after seven days."
+#~ msgstr "在开发过程中，Google 可能会将登录限制为经过批准的测试用户。在测试模式下，Google 刷新令牌可能会在 7 天后过期。"
+
+#, fuzzy
+#~ msgid "Google sign-in is open only to invited testers while Google reviews MailCraft."
+#~ msgstr "在 Google 审核 MailCraft 期间，Google 登录仅对受邀测试人员开放。"
+
+#, fuzzy
+#~ msgid "If Google says the app is in testing, ask the developer to add your email as a test user. If your organization blocks MailCraft, ask its Workspace administrator. Those pages may not return here: cancel, then retry when access is granted or use an app password if allowed."
+#~ msgstr "如果 Google 表示应用正在测试，请联系开发者将您的电子邮件地址添加为测试用户。如果您的组织阻止 MailCraft，请联系 Google Workspace 管理员。这些页面可能不会返回此处：请取消，待授权后重试；如果允许，也可使用应用密码。"
+
+#, fuzzy
+#~ msgid "If MailCraft is still in Google's testing mode, ask its developer to add this address to the Test users list. If your organization blocked access, ask your Google Workspace administrator. Your mailbox was not changed."
+#~ msgstr "如果 MailCraft 仍处于 Google 测试模式，请联系开发者将此地址添加到测试用户列表。如果您的组织阻止访问，请联系 Google Workspace 管理员。您的邮箱没有更改。"
 
 #, fuzzy
 #~ msgid "Saving sends nothing itself. MailCraft then reads the servers on its own. Giving an account other servers can't be undone, and nor can anything done before it."
