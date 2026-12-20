@@ -119,14 +119,15 @@ pub fn contact_accounts(mailbox: &Mailbox) -> Vec<Id> {
     mailbox.account_rows().into_iter().filter(|a| a.can_sync_contacts()).map(|a| a.id).collect()
 }
 
-/// Whether any account's contacts are read from its server ([`contact_accounts`] isn't empty, as
-/// it leaves out an online archive), asked without putting the accounts in the folder pane's
-/// order: while On this computer is chosen, [`shows`] asks it of every contact the list counts.
-/// So a row, whose making goes over the accounts again, is made only for
-/// an account [`mailcraft_model::AccountRow::can_sync_contacts`] may say yes of: one
+/// Whether any account's contacts are read from its server: [`contact_accounts`] isn't empty, as
+/// it leaves out an online archive. Asked without putting the accounts in the folder pane's order,
+/// as it is asked often: of every contact the list counts while On this computer is chosen
+/// ([`shows`]), and by the window each time it draws People. A row ([`Mailbox::account_row`]) goes
+/// over the accounts again, so one is made only for an account
+/// [`mailcraft_model::AccountRow::can_sync_contacts`] may say yes of: one
 /// [`mailcraft_model::Account::keeps_contacts`] says yes of, a JMAP account, or one on a contacts
 /// server (CardDAV).
-fn has_contact_accounts(mailbox: &Mailbox) -> bool {
+pub fn has_contact_accounts(mailbox: &Mailbox) -> bool {
     let may_keep = |a: &mailcraft_model::Account| a.keeps_contacts() || a.kind == mailcraft_model::AccountKind::Jmap || a.contacts_in_dav();
     mailbox.accounts.iter().filter(|a| !a.is_archive() && may_keep(a)).any(|a| keeps_contacts(mailbox, a.id))
 }

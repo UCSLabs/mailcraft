@@ -3927,7 +3927,7 @@ mod contact {
             let categories = app.session.mailbox.categories_of(account).to_vec();
             body(ui, |ui| {
                 // Where a new contact goes, where there is more than one place (#1917).
-                if self.id.is_none() && !mailcraft_engine::cmd::people::contact_accounts(&app.session.mailbox).is_empty() {
+                if self.id.is_none() && mailcraft_engine::cmd::people::has_contact_accounts(&app.session.mailbox) {
                     row(ui, tl!("Kept in"), |ui| folder_combo(ui, app, &mut self.folder));
                 }
                 row(ui, tl!("First name"), |ui| {
