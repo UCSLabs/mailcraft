@@ -162,24 +162,28 @@ pub fn contact_of(app: &mut MailApp, ctx: &egui::Context, address: &str) -> Opti
     app.contact_pictures.by_address.get(&key).copied()
 }
 
-/// The picture of the contact `who` is, beside the mail `m`: never in Junk E-mail, and for its
-/// sender, while the owner asks for it (`ui.contactPicturesConfirmed`, on by default), only when
-/// the server vouches for them.
-pub fn on_mail(app: &mut MailApp, ctx: &egui::Context, m: &Message, who: &Address) -> Option<egui::TextureHandle> {
+/// Whom an avatar beside mail stands for: whoever it says sent it, or whoever it went to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Role {
+    /// The sender: a stranger's word, until the server vouches for it.
+    Sender,
+    /// Whoever mail went to (the owner's own mail): the owner's word.
+    Recipient,
+}
+
+/// The picture of the contact `who` is, beside the mail `m`, as its `role`: never in Junk E-mail,
+/// and as its sender, while the owner asks for it (`ui.contactPicturesConfirmed`, on by default),
+/// only when the server vouches for them. (By the role the row gives, not by the address: the
+/// owner's mail to themselves shows a recipient whose address is the sender's too.)
+pub fn on_mail(app: &mut MailApp, ctx: &egui::Context, m: &Message, who: &Address, role: Role) -> Option<egui::TextureHandle> {
     let id = contact_of(app, ctx, &who.email)?;
     if app.session.mailbox.in_junk(m.folder) {
         return None;
     }
-    if app.ui.contact_pictures_confirmed && is_sender(m, who) && !crate::reading::remote::vouched(app.session.mailbox.account(m.account), m) {
+    if role == Role::Sender && app.ui.contact_pictures_confirmed && !crate::reading::remote::vouched(app.session.mailbox.account(m.account), m) {
         return None;
     }
     of_contact(app, ctx, id)
-}
-
-/// Whether `who` is the sender of `m` (by address, in any case).
-fn is_sender(m: &Message, who: &Address) -> bool {
-    let (from, who) = (m.from.email.trim(), who.email.trim());
-    !from.is_empty() && from.eq_ignore_ascii_case(who)
 }
 
 /// The row of File › Options.
@@ -194,13 +198,10 @@ pub fn options(app: &mut MailApp, ui: &mut egui::Ui, t: &crate::theme::Tokens) {
     ui.label(egui::RichText::new(said).color(t.text_dim));
 }
 
-/// `ui.contactPicturesConfirmed`.
+/// `ui.contactPicturesConfirmed`: a `value` that isn't true or false is refused, and the setting
+/// stays as it was.
 pub(crate) fn ui_command(app: &mut MailApp, id: &str, p: &serde_json::Value) -> Option<Result<serde_json::Value, String>> {
-    (id == "ui.contactPicturesConfirmed").then(|| {
-        let on = p.get("value").and_then(serde_json::Value::as_bool).unwrap_or(!app.ui.contact_pictures_confirmed);
-        app.ui.contact_pictures_confirmed = on;
-        Ok(serde_json::json!({"value": on}))
-    })
+    (id == "ui.contactPicturesConfirmed").then(|| crate::flip(&mut app.ui.contact_pictures_confirmed, p))
 }
 
 /// A picture, round, in place of the initials avatar of `radius` at `center`: on the avatars'

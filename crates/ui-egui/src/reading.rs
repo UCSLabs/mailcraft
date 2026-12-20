@@ -666,7 +666,7 @@ fn header(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, place: Place, pictur
                 // (Not in the mailbox: nothing is asked of the web for its sender.)
                 crate::widgets::avatar(ui, r.center(), 17.0, &m.from);
             } else {
-                crate::sender_images::avatar(app, ui, r.center(), 17.0, m, &m.from);
+                crate::sender_images::avatar(app, ui, r.center(), 17.0, m, &m.from, crate::contact_pictures::Role::Sender);
             }
             ui.vertical(|ui| {
                 ui.spacing_mut().item_spacing = vec2(0.0, 1.0);

@@ -52,6 +52,11 @@ pub const BATCH_BYTES: u64 = 64 << 20;
 /// an import that would pass this stops with an error saying the file is too large to import
 /// without a mailbox file, rather than run the computer out of memory.
 pub const MEMORY_BUDGET: u64 = if cfg!(test) { 1 << 20 } else { 256 << 20 };
+/// Most bytes of contacts' pictures one import keeps (64 MiB: as much as one vCard file may
+/// bring). Counted apart from [`MEMORY_BUDGET`], so that pictures, which are held in memory with a
+/// mailbox file or without one, never take the room a later message needs; a picture past it is
+/// left out, named in the report, and its contact comes in without it.
+pub const PICTURE_BUDGET: u64 = MEMORY_BUDGET / 4;
 /// Attachments this small stay in their message (the size the mailbox file keeps inline).
 #[cfg(not(target_arch = "wasm32"))]
 const SPILL_MIN: usize = 1024;
@@ -1130,6 +1135,8 @@ pub struct Running {
     calendar: Option<Id>,
     /// Bytes this import has added to memory ([`MEMORY_BUDGET`]).
     resident: u64,
+    /// Bytes of contacts' pictures it has kept ([`PICTURE_BUDGET`]).
+    pictures: u64,
     /// The attachments held in memory, by content, so that a file carried by many messages is one
     /// copy (#815).
     shared: HashMap<[u8; 32], std::sync::Arc<Vec<u8>>>,
@@ -1168,6 +1175,7 @@ impl Running {
             plans: Default::default(),
             calendar: None,
             resident: 0,
+            pictures: 0,
             shared: HashMap::new(),
             pictures_left_out: Vec::new(),
             pictures_left_out_more: 0,
@@ -1303,15 +1311,15 @@ impl Running {
         Ok(())
     }
 
-    /// Count a contact's picture against [`MEMORY_BUDGET`], as a message's attachments are: it is
-    /// held in memory whether or not there is a mailbox file.
+    /// Count a contact's picture against [`PICTURE_BUDGET`], apart from the messages' memory: it
+    /// is held in memory whether or not there is a mailbox file.
     ///
     /// A picture there is no room left for is left out, and the contact comes in without it (the
     /// report names it): a picture is never written to the mailbox file's content folder, so
     /// stopping the import would not help, with a file or without one.
     fn account_contact(&mut self, c: &mut mailcraft_model::Contact) {
         let cost = c.picture.as_ref().map_or(0, |p| p.data.len() as u64);
-        if self.resident.saturating_add(cost) > MEMORY_BUDGET {
+        if self.pictures.saturating_add(cost) > PICTURE_BUDGET {
             c.picture = None;
             if self.pictures_left_out.len() < MAX_PICTURES_LEFT_OUT {
                 let name = c.name();
@@ -1321,7 +1329,7 @@ impl Running {
             }
             return;
         }
-        self.resident = self.resident.saturating_add(cost);
+        self.pictures = self.pictures.saturating_add(cost);
     }
 
     /// Let go of what only a batch taken out again held.
@@ -1435,14 +1443,15 @@ pub fn apply(s: &mut Session, place: &Place, batch: Batch) -> Result<usize, CmdE
     };
     let (made, added, contacts, resident) = (run.made.len(), run.added.len(), run.contacts.len(), run.resident);
     let plans = [run.plans.events.len(), run.plans.tasks.len(), run.plans.notes.len(), run.plans.journal.len()];
-    let left_out = (run.pictures_left_out.len(), run.pictures_left_out_more);
+    let left_out = (run.pictures_left_out.len(), run.pictures_left_out_more, run.pictures);
     let r = put(s, &mut run, batch);
     if r.is_err() {
         run.roll_back(s, made, added, contacts, plans);
         run.forget_unused(resident);
-        // (The contacts taken out again aren't in the report either.)
+        // (The contacts taken out again aren't in the report either, nor do their pictures count.)
         run.pictures_left_out.truncate(left_out.0);
         run.pictures_left_out_more = left_out.1;
+        run.pictures = left_out.2;
     }
     s.pst_running = Some(run);
     r
@@ -1574,7 +1583,7 @@ pub fn finish(s: &mut Session, place: &Place, outcome: Outcome, staged: bool) ->
         s.view.module = if report.contacts_seen > 0 { crate::Module::People } else { crate::Module::Calendar };
     }
     if let Some(r) = &run {
-        let why = "its picture is left out: this import already holds as much in memory as it may";
+        let why = "its picture is left out: the pictures this import brings in already take all the memory kept for them";
         for what in &r.pictures_left_out {
             report.note(what, "", why);
         }

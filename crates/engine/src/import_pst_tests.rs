@@ -1107,9 +1107,9 @@ fn a_contacts_picture_comes_in_and_a_damaged_one_is_named() {
 
 #[test]
 fn contacts_pictures_count_against_the_memory_an_import_may_hold() {
-    // Three pictures of 400 KB: more than the tests' budget of 1 MiB, though no message comes.
+    // Three pictures of two fifths of what an import keeps of pictures each: two fit.
     let mut picture = b"\xff\xd8\xff\xe0\0\x10JFIF\0\x01\x01\0\0\x01\0\x01\0\0".to_vec();
-    picture.resize(400 << 10, 0);
+    picture.resize(usize::try_from(crate::import_pst::PICTURE_BUDGET * 2 / 5).unwrap(), 0);
     let pictured = |name: &str| {
         let mut c = contact_item(name, vec![(0x3001, w::unicode(name))]);
         c.attachments = vec![contact_photo(&picture)];
@@ -1143,6 +1143,37 @@ fn contacts_pictures_count_against_the_memory_an_import_may_hold() {
         assert!(notes.iter().any(|(what, why)| what == "contact \"Cy Three\"" && why.contains("its picture is left out")), "{notes:?}");
         assert!(!notes.iter().any(|(what, _)| what.contains("Ada One") || what.contains("Bo Two")), "{notes:?}");
     }
+}
+
+#[test]
+fn contacts_pictures_never_take_the_memory_a_later_message_needs() {
+    use crate::import_pst::{MEMORY_BUDGET, PICTURE_BUDGET};
+    // Pictures that fill what an import keeps of them, then mail that fills nearly all the
+    // memory an import may hold without a mailbox file: everything comes in.
+    let mut picture = b"\xff\xd8\xff\xe0\0\x10JFIF\0\x01\x01\0\0\x01\0\x01\0\0".to_vec();
+    picture.resize(usize::try_from(PICTURE_BUDGET / 2).unwrap(), 0);
+    let pictured = |name: &str| {
+        let mut c = contact_item(name, vec![(0x3001, w::unicode(name))]);
+        c.attachments = vec![contact_photo(&picture)];
+        c
+    };
+    let each = usize::try_from(MEMORY_BUDGET * 3 / 10).unwrap();
+    let letters: Vec<MessageSpec> = (0..3)
+        .map(|i| {
+            crate::import_pst_memory_tests::mail(
+                &format!("Letter {i}"),
+                vec![(format!("file{i}.bin"), crate::import_pst_memory_tests::noise(i + 1, each))],
+            )
+        })
+        .collect();
+    let file = w::build(&contacts_file(vec![
+        folder("Contacts", "IPF.Contact", vec![pictured("Ada One"), pictured("Bo Two")], vec![]),
+        folder("Inbox", "IPF.Note", letters, vec![]),
+    ]));
+    let mut s = session();
+    let answer = import(&mut s, &file, json!({})).unwrap();
+    assert_eq!((answer["contacts"].as_u64(), answer["messages"].as_u64()), (Some(2), Some(3)), "{answer}");
+    assert_eq!(s.mailbox.contacts.values().filter(|c| c.picture.is_some()).count(), 2);
 }
 
 #[test]

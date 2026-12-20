@@ -249,11 +249,11 @@ fn look(app: &mut MailApp, ctx: &egui::Context, address: String) -> Option<egui:
     }
 }
 
-/// `who`'s round avatar on the mail `m`: the picture of the contact they are when there is one
-/// ([`crate::contact_pictures`]), else their picture from the web when there is one, else their
-/// initials.
-pub fn avatar(app: &mut MailApp, ui: &Ui, center: egui::Pos2, radius: f32, m: &Message, who: &Address) {
-    let texture = crate::contact_pictures::on_mail(app, ui.ctx(), m, who).or_else(|| picture(app, ui.ctx(), m, who));
+/// `who`'s round avatar on the mail `m`, as its sender or one it went to (`role`): the picture of
+/// the contact they are when there is one ([`crate::contact_pictures`]), else their picture from
+/// the web when there is one, else their initials.
+pub fn avatar(app: &mut MailApp, ui: &Ui, center: egui::Pos2, radius: f32, m: &Message, who: &Address, role: crate::contact_pictures::Role) {
+    let texture = crate::contact_pictures::on_mail(app, ui.ctx(), m, who, role).or_else(|| picture(app, ui.ctx(), m, who));
     paint(ui, center, radius, texture, who);
 }
 

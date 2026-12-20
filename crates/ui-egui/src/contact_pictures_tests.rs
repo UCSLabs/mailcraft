@@ -165,7 +165,8 @@ fn beside_mail_from_them_only_when_vouched_for_unless_turned_off_and_never_in_ju
     .collect();
     let mut app = app(mailbox);
     let ctx = egui::Context::default();
-    let looked = |app: &mut MailApp, ctx: &egui::Context| shown.iter().map(|m| on_mail(app, ctx, m, &m.from).is_some()).collect::<Vec<_>>();
+    let looked =
+        |app: &mut MailApp, ctx: &egui::Context| shown.iter().map(|m| on_mail(app, ctx, m, &m.from, Role::Sender).is_some()).collect::<Vec<_>>();
     // By default only mail the server vouches for as theirs: a forged `From:` (the server says it
     // failed DMARC) keeps the initials, whatever its case. In Junk E-mail or a folder under it,
     // and for a stranger: initials.
@@ -176,15 +177,46 @@ fn beside_mail_from_them_only_when_vouched_for_unless_turned_off_and_never_in_ju
     let mut sent = mail(inbox, "avery@lumen-works.example", false);
     sent.to = vec![Address::new("Ada", "ada@example.org")];
     let to = sent.to[0].clone();
-    assert_eq!(frames(&mut app, &ctx, 1, |app, ctx| on_mail(app, ctx, &sent, &to).is_some()), Some(true));
+    assert_eq!(frames(&mut app, &ctx, 1, |app, ctx| on_mail(app, ctx, &sent, &to, Role::Recipient).is_some()), Some(true));
     // Turned off, as Outlook shows it: vouched for or not, a contact an agent made too; still
     // never in Junk E-mail.
     assert_eq!(app.run("ui.contactPicturesConfirmed", json!({"value": false})).unwrap(), json!({"value": false}));
     assert_eq!(frames(&mut app, &ctx, 3, looked), Some(vec![true, true, true, false, false, false]));
-    assert_eq!(frames(&mut app, &ctx, 1, |app, ctx| on_mail(app, ctx, &sent, &to).is_some()), Some(true));
+    assert_eq!(frames(&mut app, &ctx, 1, |app, ctx| on_mail(app, ctx, &sent, &to, Role::Recipient).is_some()), Some(true));
     // And on again (no value: a toggle).
     assert_eq!(app.run("ui.contactPicturesConfirmed", json!({})).unwrap(), json!({"value": true}));
     assert_eq!(frames(&mut app, &ctx, 1, looked), Some(vec![true, false, false, false, false, false]));
+}
+
+#[test]
+fn a_recipient_needs_no_servers_word_even_when_the_sender_has_the_same_address() {
+    // The owner's mail to themselves, and the owner one of the contacts: in a sent row the
+    // avatar stands for whoever it went to, whose address the sender has too.
+    let (mut mailbox, inbox, _) = mailbox();
+    mailbox.add_contact(pictured("Avery", "avery@lumen-works.example", png(4, 4)));
+    let mut to_self = mail(inbox, "avery@lumen-works.example", false);
+    to_self.to = vec![Address::new("Avery", "avery@lumen-works.example")];
+    let id = mailbox.add_message(to_self).unwrap();
+    let m = (**mailbox.messages.get(&id).unwrap()).clone();
+    let mut app = app(mailbox);
+    let ctx = egui::Context::default();
+    let to = m.to[0].clone();
+    let got = frames(&mut app, &ctx, 3, |app, ctx| {
+        (on_mail(app, ctx, &m, &to, Role::Recipient).is_some(), on_mail(app, ctx, &m, &m.from, Role::Sender).is_some())
+    });
+    // As whoever it went to: shown. As its sender, not vouched for: the initials.
+    assert_eq!(got, Some((true, false)));
+}
+
+#[test]
+fn a_value_that_is_not_true_or_false_is_refused_and_changes_nothing() {
+    let (mailbox, _, _) = mailbox();
+    let mut app = app(mailbox);
+    for junk in [json!({"value": "true"}), json!({"value": 1}), json!({"value": "false"}), json!({"value": []})] {
+        assert!(app.run("ui.contactPicturesConfirmed", junk.clone()).is_err(), "{junk}");
+        assert!(app.ui.contact_pictures_confirmed, "{junk}");
+    }
+    assert_eq!(app.run("ui.contactPicturesConfirmed", json!({"value": null})).unwrap(), json!({"value": false}));
 }
 
 #[test]
@@ -231,7 +263,7 @@ fn a_contacts_picture_on_mail_leaves_the_sender_image_rules_as_they_are() {
     let looked = |app: &mut MailApp, ctx: &egui::Context| {
         shown
             .iter()
-            .map(|m| (on_mail(app, ctx, m, &m.from).is_some(), crate::sender_images::picture(app, ctx, m, &m.from).is_some()))
+            .map(|m| (on_mail(app, ctx, m, &m.from, Role::Sender).is_some(), crate::sender_images::picture(app, ctx, m, &m.from).is_some()))
             .collect::<Vec<_>>()
     };
     let got = frames(&mut app, &ctx, 4, looked);
