@@ -47,7 +47,7 @@ pub fn shown_whole_address(email: &str) -> String {
 /// An address in a name's place (#454): [`shown_whole_address`] at most `max` characters, the
 /// last of them an ellipsis when it was longer, cut where a letter ends as a name is (a letter
 /// goes with its accents).
-fn shown_address(email: &str, max: usize) -> String {
+pub(crate) fn shown_address(email: &str, max: usize) -> String {
     let read = email.char_indices().nth(ADDRESS_READ).map_or(email.len(), |(at, _)| at);
     let kept = shown_whole_address(email.get(..read).unwrap_or(email));
     if kept.chars().nth(max).is_none() {

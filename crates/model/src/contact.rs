@@ -241,12 +241,9 @@ impl Contact {
     /// at most `max` characters, so that one that shows nothing gives way to the next. Empty when
     /// none shows anything.
     pub fn shown_name(&self, max: usize) -> String {
-        let full = [self.first.as_str(), self.middle.as_str(), self.last.as_str()]
-            .into_iter()
-            .map(|part| mailcraft_names::shown(part, max))
-            .filter(|part| !part.is_empty())
-            .collect::<Vec<_>>()
-            .join(" ");
+        // (First, middle and last are cleaned and cut once, as one name: a part that shows
+        // nothing leaves no space behind.)
+        let full = [self.first.as_str(), self.middle.as_str(), self.last.as_str()].join(" ");
         let email = self.emails.first().map_or("", |e| e.value.as_str());
         [self.display_name.as_str(), full.as_str(), self.company.as_str(), email]
             .into_iter()

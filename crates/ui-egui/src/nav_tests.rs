@@ -926,6 +926,12 @@ fn an_account_is_named_as_names_are_shown_in_the_folder_pane() {
     let a = app.session.mailbox.account(id).unwrap().clone();
     assert_eq!(heading_name(&app, &a), a.email.trim());
     assert_eq!((account_label(&a).as_str(), account_title(&a).as_str()), (a.email.trim(), a.email.trim()));
+    // Where the address goes beside the name, an account without one says it once.
+    assert_eq!(account_name(&a), a.email.trim());
+    let odd = mailcraft_model::Account { name: String::new(), email: "me\u{200b}@example.org".into(), ..Default::default() };
+    assert_eq!(account_name(&odd), "me@example.org");
+    let named = mailcraft_model::Account { name: "Work".into(), ..odd };
+    assert_eq!(account_name(&named), "Work (me@example.org)");
     // A name as long as Account Settings keeps is all there, and a folder search finds the
     // account's folders by its last word.
     app.session.mailbox.accounts[0].name = format!("{} ProjectZephyr", "A".repeat(199));

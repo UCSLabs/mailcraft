@@ -324,7 +324,7 @@ fn list_layout(app: &MailApp, ctx: &egui::Context) -> Arc<PeopleList> {
     let layout = match s.view.people_sort {
         PeopleSort::Name => Layout::new(ROW_H, contacts.map(|c| (c.id, group_of(c.favorite, &c.file_as())))),
         // By first name, each under the first letter of its name as the row shows it (#1702).
-        PeopleSort::FirstName => Layout::new(ROW_H, contacts.map(|c| (c.id, group_of(c.favorite, &c.name())))),
+        PeopleSort::FirstName => Layout::new(ROW_H, contacts.map(|c| (c.id, group_of(c.favorite, &c.shown_name(200))))),
         // As Outlook lists them: a contact under each of its categories, those with none first,
         // then the categories A to Z, the contacts by name under each (the order they come in).
         PeopleSort::Categories => {

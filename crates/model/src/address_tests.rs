@@ -75,3 +75,21 @@ fn a_name_beside_its_address_is_shown_cleaned() {
     blank.push(who("", "dee@example.org"));
     assert_eq!(shown_list_capped(&blank, 100, 200), (String::new(), 2));
 }
+
+#[test]
+fn a_contact_s_first_and_last_name_are_cut_once_as_one_name() {
+    let who = |first: &str, middle: &str, last: &str| crate::Contact {
+        first: first.into(),
+        middle: middle.into(),
+        last: last.into(),
+        ..Default::default()
+    };
+    // One ellipsis, where a letter ends, however long the first name is.
+    assert_eq!(who("ce\u{301}line", "", "Dion").shown_name(3), "c…");
+    assert_eq!(who(&"N".repeat(300), "", "Dion").shown_name(200), format!("{}…", "N".repeat(199)));
+    assert_eq!(who("Ada", "", "Lovelace").shown_name(8), "Ada Lov…");
+    // A part that shows nothing leaves no space behind.
+    assert_eq!(who(" Ada\n", "\u{200b}", "Love\u{200b}lace").shown_name(200), "Ada Lovelace");
+    assert_eq!(who("\u{200b}", "", "Lovelace").shown_name(200), "Lovelace");
+    assert_eq!(who("\u{200b}", " ", "\u{202e}").shown_name(200), "");
+}

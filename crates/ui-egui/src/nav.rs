@@ -1501,7 +1501,8 @@ pub(crate) fn account_title(a: &Account) -> String {
 /// too when the owner named it, so that two mailboxes are told apart.
 pub(crate) fn account_name(a: &Account) -> String {
     let label = account_label(a);
-    let email = a.email.trim();
+    // (The address as the label shows it for an account without a name, so that it isn't said twice.)
+    let email = mailcraft_model::Address::new("", a.email.as_str()).shown_name(ACCOUNT_NAME);
     // (An archive's label has its address in it already.)
     if email.is_empty() || email == label || a.is_archive() { label } else { format!("{label} ({email})") }
 }

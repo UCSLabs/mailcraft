@@ -741,11 +741,12 @@ impl Account {
         if self.email.trim().is_empty() { "Mailbox".into() } else { self.email.clone() }
     }
 
-    /// The account as a name is shown (#454): its name through [`mailcraft_names::shown`], at most
-    /// `max` characters, else its address as kept; empty when it has neither.
+    /// The account as a name is shown (#454): its name through [`mailcraft_names::shown`], else
+    /// its address as one is shown in a name's place, each at most `max` characters; empty when
+    /// neither shows anything.
     pub fn shown_name(&self, max: usize) -> String {
         let name = mailcraft_names::shown(&self.name, max);
-        if name.is_empty() { self.email.trim().to_string() } else { name }
+        if name.is_empty() { crate::address::shown_address(&self.email, max) } else { name }
     }
 
     /// Whether the account goes by its address in the folder pane, not a name the owner gave it
