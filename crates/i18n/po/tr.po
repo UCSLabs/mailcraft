@@ -159,9 +159,8 @@ msgstr "'{subject}' Şifrelenemediği için gönderilmedi: {why}. Giden Kutusu'n
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
-#, fuzzy
 msgid "'{subject}' isn't moved on its mail server, which has moved or removed it since: it's kept on this computer only."
-msgstr "'{subject}' isn't moved on its mail server, which has moved or removed it since: it's kept on this computer only."
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/undo.rs
