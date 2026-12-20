@@ -25,6 +25,11 @@
 //! so that removing all data finds it. A first sign-in is the binding's (open
 //! [`Platform::open_sign_in_page`], exchange the code) and is handed in with
 //! [`SendReceive::adopt_tokens`].
+//!
+//! Mail whose rules waited (for time to read it) may have them run as a run's answers are taken
+//! in: the messages a rule then marked for an alert are reported once by
+//! [`SendReceive::take_alerted`], for the binding to tell the owner of, as the desktop's window
+//! does with the same answers (#2145).
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -91,6 +96,10 @@ pub struct SendReceive {
     runner: Runner,
     /// Names of the credential-store entries written, not yet reported.
     written: Vec<String>,
+    /// Messages a rule that waited for them marked for an alert as answers were taken in (the
+    /// answers' `alerts`), not yet reported ([`Self::take_alerted`]); at most
+    /// [`mailcraft_engine::arrivals::MOST`].
+    alerted: Vec<Id>,
     /// Only accounts kept in step through Graph, not shared, are started (a front end that can't
     /// run the others). Off by default: every account with a server is a candidate.
     graph_only: bool,
@@ -109,6 +118,7 @@ impl Default for SendReceive {
             opening: None,
             runner: real_runner(),
             written: Vec::new(),
+            alerted: Vec::new(),
             graph_only: false,
             held: HashSet::new(),
         }
@@ -137,6 +147,8 @@ struct Running {
     stopped: bool,
     /// Lines for the owner's log from the pieces taken so far.
     errors: Vec<String>,
+    /// The run reads every folder (its plan's full sweep).
+    full: bool,
 }
 
 /// What [`SendReceive::adopt_tokens`] did.
@@ -195,8 +207,8 @@ pub enum Taken {
     /// The run is over. `errors` are lines for the owner's log (never a secret or a message).
     Done { account: Id, errors: Vec<String> },
     /// The run is over and the owner has to sign in again (`consent`: Microsoft wants the owner's
-    /// say-so first).
-    SignInAgain { account: Id, consent: bool },
+    /// say-so first). `errors` are what else the run had to say, as [`Taken::Done`]'s.
+    SignInAgain { account: Id, consent: bool, errors: Vec<String> },
     /// The tokens were somebody else's: the run is over and they were not kept.
     WrongPerson { account: Id },
 }
@@ -256,6 +268,17 @@ impl SendReceive {
         self.running.is_some()
     }
 
+    /// The account whose run is under way, if one is.
+    pub fn running_account(&self) -> Option<Id> {
+        self.running.as_ref().map(|r| r.account)
+    }
+
+    /// Whether the run under way reads every folder (a full sweep), as its plan said; false when
+    /// none is under way.
+    pub fn running_full_sweep(&self) -> bool {
+        self.running.as_ref().is_some_and(|r| r.full)
+    }
+
     /// Call the run under way off at its next safe place; the rest of the round with it.
     pub fn stop(&mut self, session: &mut Session) {
         self.cancel.store(true, Ordering::Relaxed);
@@ -288,6 +311,8 @@ impl SendReceive {
         let opening = session.openings();
         if self.opening != Some(opening) {
             self.forget();
+            // (Messages of the mailbox before are nobody's here.)
+            self.alerted.clear();
             self.opening = Some(opening);
         }
     }
@@ -302,6 +327,13 @@ impl SendReceive {
     /// note (see the module's contract). At most 1,000 are held.
     pub fn take_written_keys(&mut self) -> Vec<String> {
         std::mem::take(&mut self.written)
+    }
+
+    /// The messages a rule that waited for them marked for an alert as the answers of runs were
+    /// taken in since the last call (mail here whole whose rules waited for time to read it), for
+    /// the binding to tell the owner of (#2145). At most 1,000 are held.
+    pub fn take_alerted(&mut self) -> Vec<Id> {
+        std::mem::take(&mut self.alerted)
     }
 
     /// Take in the tokens of a sign-in the binding made: refused when they are somebody else's
@@ -408,7 +440,7 @@ impl SendReceive {
                 let waiting: Vec<Waiting> = self
                     .round_accounts(session)
                     .into_iter()
-                    .map(|account| Waiting { account, count: mailcraft_engine::sync_driver::waiting_to_go(session, account) })
+                    .map(|account| Waiting { account, count: mailcraft_engine::sync_driver::waiting_to_go_looked(session, account) })
                     .collect();
                 let due: Vec<Id> =
                     session.driver.round.pushes_due(&waiting, ctx.now_ms).into_iter().filter(|a| self.can_start_quietly(session, ctx, *a)).collect();
@@ -479,7 +511,7 @@ impl SendReceive {
         }
         let oauth = a.oauth.clone()?;
         let refresh = self.refresh_for(session, ctx, account)?;
-        Some(crate::fetch::Access::Renew { oauth: mailcraft_engine::sync_driver::effective_oauth(oauth, &ctx.ids), refresh })
+        Some(crate::fetch::Access::Renew { oauth: Box::new(mailcraft_engine::sync_driver::effective_oauth(oauth, &ctx.ids)), refresh })
     }
 
     fn start(&mut self, host: &Host, session: &mut Session, ctx: &Context, account: Id, quiet: bool) -> Step {
@@ -509,7 +541,7 @@ impl SendReceive {
             }
             Ok(MailStart::SignIn { oauth, address }) => {
                 session.sync_progress.leave_out(account);
-                return Step::SignIn { account, oauth: Box::new(mailcraft_engine::sync_driver::effective_oauth(oauth, &ctx.ids)), address };
+                return Step::SignIn { account, oauth: Box::new(mailcraft_engine::sync_driver::effective_oauth(*oauth, &ctx.ids)), address };
             }
             Err(MailRefusal::AccountGone) => {
                 session.sync_progress.leave_out(account);
@@ -528,6 +560,7 @@ impl SendReceive {
         };
         // What it sends is marked so, on disk, before it leaves (AU3-26).
         let going: Vec<Id> = plan.mail.sends.iter().map(|up| up.message).collect();
+        let full = plan.mail.full;
         if let Some(rev) = session.send_marking(account, &going)
             && let Some(persist) = ctx.persist
             && let Err(e) = persist(session, rev)
@@ -561,6 +594,7 @@ impl SendReceive {
             // A renewed sign-in that isn't the account's own (a shared mailbox's owner's) stops
             // the run before the Outbox or anything of the mail goes.
             signer: Some(signer),
+            contacts: None,
         };
         session.sync_progress.phase(account, SyncPhase::Sending);
         let runner = self.runner.clone();
@@ -575,6 +609,7 @@ impl SendReceive {
             called_off: false,
             stopped: false,
             errors: Vec::new(),
+            full,
         });
         Step::Started { account }
     }
@@ -601,12 +636,15 @@ impl SendReceive {
                         session.driver.fetch.wake();
                     }
                     match mailcraft_engine::cmd::graph_mail::apply_graph_mail(session, piece) {
-                        Ok(said) => running.errors.extend(
-                            said["errors"]
-                                .as_array()
-                                .map(|all| all.iter().filter_map(|v| v.as_str()).map(str::to_string).collect::<Vec<_>>())
-                                .unwrap_or_default(),
-                        ),
+                        Ok(said) => {
+                            note_alerted(&mut self.alerted, mailcraft_engine::arrivals::alerts_in(&said));
+                            running.errors.extend(
+                                said["errors"]
+                                    .as_array()
+                                    .map(|all| all.iter().filter_map(|v| v.as_str()).map(str::to_string).collect::<Vec<_>>())
+                                    .unwrap_or_default(),
+                            );
+                        }
                         Err(e) => {
                             running.errors.push(e.to_string());
                             session.driver.sending.doubted();
@@ -633,7 +671,7 @@ impl SendReceive {
             && let Some(baseline) = running.baseline
             && session.driver.auto_sync()
             && session.driver.round.run_look_due(true, ctx.now_ms)
-            && mailcraft_engine::sync_driver::waiting_to_go(session, account) > baseline
+            && mailcraft_engine::sync_driver::waiting_to_go_looked(session, account) > baseline
         {
             self.cancel.store(true, Ordering::Relaxed);
             running.called_off = true;
@@ -706,8 +744,9 @@ impl SendReceive {
         }
         if !result.sent.is_empty() {
             let sent = mailcraft_model::sync::SyncResult { account, sent: result.sent.clone(), filed: result.sent.clone(), ..Default::default() };
-            if let Err(e) = mailcraft_engine::cmd::account::apply_sync(session, sent) {
-                errors.push(e.to_string());
+            match mailcraft_engine::cmd::account::apply_sync(session, sent) {
+                Ok(said) => note_alerted(&mut self.alerted, mailcraft_engine::arrivals::alerts_in(&said)),
+                Err(e) => errors.push(e.to_string()),
             }
         }
         session.sync_progress.end(account, false);
@@ -719,18 +758,27 @@ impl SendReceive {
         }
         // No token for the mail: Microsoft wants the owner's say-so, or the sign-in has run out.
         if result.mail.is_none() && (result.consent_needed || result.sign_in_refused) {
-            return Taken::SignInAgain { account, consent: result.consent_needed };
+            return Taken::SignInAgain { account, consent: result.consent_needed, errors };
         }
         if let Some(mail) = result.mail.take() {
             match mailcraft_engine::cmd::graph_mail::apply_graph_mail(session, mail) {
-                Ok(taken) => errors.extend(
-                    taken["errors"]
-                        .as_array()
-                        .map(|all| all.iter().filter_map(|v| v.as_str()).map(str::to_string).collect::<Vec<_>>())
-                        .unwrap_or_default(),
-                ),
+                Ok(taken) => {
+                    note_alerted(&mut self.alerted, mailcraft_engine::arrivals::alerts_in(&taken));
+                    errors.extend(
+                        taken["errors"]
+                            .as_array()
+                            .map(|all| all.iter().filter_map(|v| v.as_str()).map(str::to_string).collect::<Vec<_>>())
+                            .unwrap_or_default(),
+                    );
+                }
                 Err(e) => errors.push(e.to_string()),
             }
+        }
+        // A personal account's mail to send waits for the owner's permission to go over SMTP
+        // (#2603): what the run read is taken in, and the owner is asked to sign in, whose page
+        // asks for it. Nothing of it was sent.
+        if result.smtp_consent_needed {
+            return Taken::SignInAgain { account, consent: true, errors };
         }
         Taken::Done { account, errors }
     }
@@ -782,4 +830,12 @@ fn real_runner() -> Runner {
         errors: vec!["this build can't connect to Microsoft".into()],
         ..Default::default()
     })
+}
+
+/// Note the messages an answer taken in names in its `alerts` (`named`: a rule that waited for them
+/// marked them for an alert, [`SendReceive::take_alerted`]), up to
+/// [`mailcraft_engine::arrivals::MOST`].
+fn note_alerted(alerted: &mut Vec<Id>, named: Vec<Id>) {
+    let room = mailcraft_engine::arrivals::MOST.saturating_sub(alerted.len());
+    alerted.extend(named.into_iter().take(room));
 }

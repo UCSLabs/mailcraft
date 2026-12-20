@@ -38,7 +38,11 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 
 private val Gutter = 16.dp
 
+/** Room under the last row for the floating buttons: the button (56dp) and its margins. */
+private val FabClearance = 88.dp
+
 /** What the list screen asks of the app. */
+@Suppress("LongParameterList")
 internal class MailListActions(
     val onSearch: (String) -> Unit,
     val onEverywhere: (Boolean) -> Unit,
@@ -54,11 +58,19 @@ internal class MailListActions(
     val onNoticeShown: (Int) -> Unit,
     /** A row was tapped: open its message. */
     val onOpen: (InboxRow) -> Unit = {},
+    /** Reply to a message (continue it, in Drafts), from the row's actions. */
+    val onReply: (InboxRow) -> Unit = {},
 ) {
     /** These actions with a tap on a row doing [open]. */
     fun withOpen(open: (InboxRow) -> Unit) = MailListActions(
         onSearch, onEverywhere, onFilter, onConversations, onSplit, onRefresh, onRange, onTriage, onUndo,
-        onNoticeShown, open,
+        onNoticeShown, open, onReply,
+    )
+
+    /** These actions with Reply on a row doing [reply]. */
+    fun withReply(reply: (InboxRow) -> Unit) = MailListActions(
+        onSearch, onEverywhere, onFilter, onConversations, onSplit, onRefresh, onRange, onTriage, onUndo,
+        onNoticeShown, onOpen, reply,
     )
 
     companion object {
@@ -78,7 +90,7 @@ internal class MailListContext(
 )
 
 /**
- * The Mail tab's list: a bar with the search and the funnel, the Inbox split's tabs, how fresh the
+ * The Mail tab's list: the filter chips (search and funnel are in the top bar), the Inbox split's tabs, how fresh the
  * list is, and the rows. A row swipes (the two actions the owner chose) and a long press opens all
  * its actions; the list is pulled down to check for mail.
  */
@@ -100,6 +112,14 @@ internal fun MailListScreen(
                 SplitTabs(ui.tabs, query.split, texts, actions.onSplit)
             }
             freshnessLine(texts, context.nowMillis, ui.updatedAtMillis, ui.offline)?.let {
+                Text(
+                    it,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = Gutter, vertical = 4.dp),
+                )
+            }
+            unsearchedLine(texts, ui)?.let {
                 Text(
                     it,
                     style = MaterialTheme.typography.labelMedium,
@@ -141,7 +161,9 @@ private fun PullableLine(text: String) {
 
 @Composable
 private fun Rows(context: MailListContext, ui: MailListUi, actions: MailListActions) {
-    val texts = context.texts
+    // During a search the visible rows can still belong to the previous query.
+    val visibleQuery = ui.rowsOf ?: ui.query
+    val markers = remember(visibleQuery, context.accounts) { rowAccounts(visibleQuery, context.accounts) }
     val state = rememberLazyListState()
     var menuFor by remember { mutableStateOf<InboxRow?>(null) }
     // The rows on screen are reported as they change, and again when the list is read afresh, so
@@ -152,17 +174,25 @@ private fun Rows(context: MailListContext, ui: MailListUi, actions: MailListActi
             .collect { (first, last) -> actions.onRange(first, last) }
     }
     LaunchedEffect(ui.query) { state.scrollToItem(0) }
-    LazyColumn(state = state, contentPadding = PaddingValues(bottom = Gutter), modifier = Modifier.fillMaxSize()) {
+    LazyColumn(
+        state = state,
+        contentPadding = PaddingValues(bottom = FabClearance),
+        modifier = Modifier.fillMaxSize(),
+    ) {
         items(
             count = ui.snapshot.total,
             key = { index -> ui.snapshot.row(index)?.id?.toString() ?: "page-$index" },
         ) { index ->
             val row = ui.snapshot.row(index)
-            if (row == null) RowPlaceholder() else ListedRow(context, row, actions) { menuFor = row }
+            if (row == null) {
+                RowPlaceholder()
+            } else {
+                ListedRow(context, row, actions, markers[row.account]) { menuFor = row }
+            }
         }
     }
     menuFor?.let { row ->
-        RowActionsSheet(context, row, actions.onTriage) { menuFor = null }
+        RowActionsSheet(context, row, actions.onTriage, actions.onReply) { menuFor = null }
     }
 }
 
@@ -171,6 +201,7 @@ private fun LazyItemScope.ListedRow(
     context: MailListContext,
     row: InboxRow,
     actions: MailListActions,
+    account: RowAccount?,
     onMenu: () -> Unit,
 ) {
     Column(modifier = Modifier.animateItem()) {
@@ -185,6 +216,7 @@ private fun LazyItemScope.ListedRow(
                 onOpen = { actions.onOpen(row) },
             ),
             avatar = context.avatars?.let { AvatarState(it[row.id]) },
+            account = account,
         )
         HorizontalDivider(modifier = Modifier.fillMaxWidth())
     }

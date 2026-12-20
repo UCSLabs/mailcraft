@@ -21,9 +21,11 @@ mod release_notes;
 mod spdx;
 mod stats;
 mod test_files;
+mod text_part;
 mod version;
 mod version_code;
 mod wasm_clock;
+mod web_manifest;
 mod workflows;
 
 use std::path::{Path, PathBuf};
@@ -39,14 +41,21 @@ commands:
   assets          check that every icon/image/font/asset is attributed in ATTRIBUTION.md
   spdx [--fix]    check that every Rust file starts with its SPDX copyright and licence lines
   test-files      tests live in files of their own: no new inline `#[cfg(test)] mod … { }` (CONTRIBUTING.md)
+  text-part       a message's text part is read as it is (`body.text`) only where xtask/text-part-readers.txt
+                  says so; what a message says is `Message::shown_text()` (GHSA-xh67-66vf-wmp6)
   layers          enforce the crate dependency layering (docs/architecture.md)
   workflows       no job of .github/workflows that holds signing material builds or runs what was built;
                   no `permissions: read-all`; curl only with `--proto =https` (docs/releasing.md)
   mobile          build, lint and test the Android app (needs the Android SDK, NDK, cargo-ndk); not part of `ci`
   wasm            cargo check --target wasm32-unknown-unknown for the wasm-safe crates
   wasm-clock      no std clock or sleep (they panic there) in code the browser build runs (#1337)
+  web-externalise <folder>
+                  move the browser page's inline start script into a file of its own (the CSP refuses inline scripts)
+  web-manifest <folder> --version <X.Y.Z> [--check]
+                  write <folder>/manifest.json (every file's SHA-256, sorted, plus the version) for the
+                  browser build and print its SHA-256; --check fails on an unlisted, missing or changed file
   deny            cargo deny check (advisories, licences, bans, sources; see deny.toml)
-  ci              the cheap checks first (fmt --check, assets, spdx, test-files, workflows, layers, wasm-clock,
+  ci              the cheap checks first (fmt --check, assets, spdx, test-files, text-part, workflows, layers, wasm-clock,
                   i18n --check, release-notes, docs-log), then clippy -D warnings, test, wasm, deny
                   (stops at first failure; XTASK_CI_ONLY=a,b runs only those steps, XTASK_CI_SKIP=a,b skips them)
   stats [--exact] count tests and lines per crate (--exact: ask the test harness via `-- --list`)
@@ -63,10 +72,10 @@ commands:
                   the Android version code of that version (default: the workspace's)
   release-notes [--write]
                   print the release notes with the fragments in packaging/release-notes.d/ joined in;
-                  --write (before tagging) joins them into packaging/release-notes.md and removes them
+                  --write joins them into packaging/release-notes.md and removes them
   docs-log [--check | --write]
                   print each document with the table-row fragments in docs/log.d/ joined in; --check
-                  only checks they join; --write (in the release's pull request) joins them and removes them
+                  only checks they join; --write (in the pull request after a release is published) joins them and removes them
   release-key new <dir>
                   make the two release keys (in use, spare): private keys into <dir>, public keys printed
   release-key sign <file>
@@ -84,11 +93,14 @@ fn main() -> ExitCode {
         Some("assets") => assets::run(&root()),
         Some("spdx") => spdx::run(&root(), rest.contains(&"--fix")),
         Some("test-files") => test_files::run(&root()),
+        Some("text-part") => text_part::run(&root()),
         Some("layers") => cmd_layers(),
         Some("workflows") => workflows::run(&root()),
         Some("mobile") => mobile::run(&root()),
         Some("wasm") => cmd_wasm(),
         Some("wasm-clock") => metadata().and_then(|m| wasm_clock::run(&root(), &m)),
+        Some("web-externalise") => web_manifest::externalise(&rest),
+        Some("web-manifest") => web_manifest::run(&rest),
         Some("deny") => cmd_deny(),
         Some("ci") => cmd_ci(),
         Some("stats") => stats::run(&root(), rest.contains(&"--exact")),
@@ -316,6 +328,7 @@ fn cmd_ci() -> Result<(), String> {
         ("assets", Box::new(|| assets::run(&root()))),
         ("spdx", Box::new(|| spdx::run(&root(), false))),
         ("test-files", Box::new(|| test_files::run(&root()))),
+        ("text-part", Box::new(|| text_part::run(&root()))),
         ("workflows", Box::new(|| workflows::run(&root()))),
         ("layers", Box::new(cmd_layers)),
         ("wasm-clock", Box::new(|| metadata().and_then(|m| wasm_clock::run(&root(), &m)))),

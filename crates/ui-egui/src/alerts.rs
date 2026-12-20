@@ -5,10 +5,16 @@
 //!
 //! - A reminder's alert comes as it falls due, whether the window is in front or not, beside the
 //!   reminders window ([`crate::reminders`]); a reminder put off comes again when it is due again.
-//! - New mail is told of only while the window is not in front, once a Send/Receive is over: what
+//! - New mail is told of only while the window is not in front, once a Send/Receive is over (new
+//!   mail here whole whose rules wait to read its text, once they have run, possibly during a
+//!   later Send/Receive, or after two minutes though they haven't, #2144): what
 //!   arrived is the engine's answer ([`mailcraft_engine::arrivals`]: never an account's first
 //!   download, mail a rule moved away, Junk E-mail or other folders, a shared mailbox, mail
-//!   already read).
+//!   already read). A rule that shows a desktop alert has one for the mail it acted on, in
+//!   whichever folder of its account it put it, even with the switch for new mail off (#566);
+//!   and for mail it could tell of only once it was fetched whole, once that download is over
+//!   (the next frame with no Send/Receive under way), unless the run that brought it told of it
+//!   already (since the window opened: what was told isn't kept).
 //! - Up to [`AT_ONCE`] at a time get an alert each; more get one that counts them.
 //! - What an alert says is the message's own text, and so hostile: the sender's name and the
 //!   subject only (never the body), as plain text, as a name is shown (#454): without control
@@ -24,7 +30,7 @@
 //!   The window keeps a list of what it showed, for scripts and tests to read (`ui.alerts`).
 //! - Alerts are not taken back when the message is read or the reminder dismissed.
 
-use std::collections::VecDeque;
+use std::collections::{HashSet, VecDeque};
 
 use mailcraft_engine::arrivals::{self, Arrival, InboxMark};
 use mailcraft_engine::cmd::view::Reminder;
@@ -42,6 +48,11 @@ pub const NAME_CHARS: usize = 64;
 pub const SUBJECT_CHARS: usize = 120;
 /// How many alerts shown are remembered for `ui.alerts`.
 const KEPT: usize = 200;
+/// How long new mail whose rules wait to run is held back from its alert. The rules run oldest
+/// first across the whole mailbox, a period's work at a time, so mail can wait behind a backlog;
+/// past this it is told of though its rules haven't run, as it was before #2144, and none goes
+/// without (#2144).
+const HELD_FOR: std::time::Duration = std::time::Duration::from_secs(120);
 
 /// What an alert is about.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -153,6 +164,22 @@ pub struct State {
     pub(crate) pending: usize,
     /// What the taskbar icon should show: `pending` while the switch is on and the window is elsewhere, else 0.
     pub(crate) badge: u32,
+    /// Messages fetched whole after the run that brought them, which a rule showing a desktop
+    /// alert acted on then (#566), with the opening of the mailbox they are of
+    /// ([`mailcraft_engine::Session::openings`]); at most [`arrivals::MOST`].
+    later: Option<(u64, Vec<Id>)>,
+    /// Of the messages a run's end told of, those whose rules still waited for them to be fetched
+    /// whole, with the opening of their mailbox: a rule's alert once they are isn't a second one.
+    /// Not kept: after a restart, such a message may have both.
+    /// At most [`arrivals::MOST`], the latest.
+    told: Option<(u64, VecDeque<Id>)>,
+    /// New mail a run's end held back because its rules still wait to run on mail that is here
+    /// whole, with the opening of its mailbox and when each was first held (#2144): told of once
+    /// its rules have run, or after [`HELD_FOR`]. At most [`arrivals::MOST`].
+    held: Option<(u64, Vec<(Id, mailcraft_time::Stopwatch)>)>,
+    /// How long mail is held instead of [`HELD_FOR`].
+    #[cfg(test)]
+    held_for: Option<std::time::Duration>,
 }
 
 /// Text from a message (or an appointment) made fit for an alert, as a name is shown (#454): one
@@ -170,10 +197,12 @@ pub struct Planned {
     pub opens: Opens,
 }
 
-/// The alerts for new mail that arrived in a run: none while the window is in front or the
-/// switch is off; one each for up to [`AT_ONCE`] messages, else one that counts them.
+/// The alerts for new mail that arrived in a run: none while the window is in front, and with
+/// the switch off only those a rule asked for (#566); one each for up to [`AT_ONCE`] messages,
+/// else one that counts them.
 pub fn plan_mail(found: &[Arrival], on: bool, focused: bool) -> Vec<Planned> {
-    if !on || focused || found.is_empty() {
+    let found: Vec<&Arrival> = found.iter().filter(|a| on || a.rule).collect();
+    if focused || found.is_empty() {
         return Vec::new();
     }
     if found.len() > AT_ONCE {
@@ -275,6 +304,17 @@ fn show(app: &mut MailApp, planned: Vec<Planned>) {
     }
 }
 
+/// Messages fetched whole ([`crate::graph_fetch`]): those the engine's answer names, which a rule
+/// that shows a desktop alert acted on now (#566), are told of at the next frame with no
+/// Send/Receive under way ([`tick`]).
+pub(crate) fn downloaded(app: &mut MailApp, said: &Value) {
+    let Some(ids) = said.get("alerts").and_then(Value::as_array) else { return };
+    let opening = app.session.openings();
+    let later = slot_for(&mut app.alerts.later, opening);
+    let room = arrivals::MOST.saturating_sub(later.len());
+    later.extend(ids.iter().filter_map(Value::as_u64).take(room));
+}
+
 /// Reminders that have just fallen due ([`crate::reminders::tick`]).
 pub fn reminders_due(app: &mut MailApp, due: &[Reminder]) {
     let planned = plan_reminders(due, app.ui.alert_reminders, app.session.prefs.twelve_hour);
@@ -308,7 +348,6 @@ pub(crate) fn in_front(ctx: &egui::Context) -> bool {
 /// is over, tell of the new mail it brought; take in the clicks on alerts.
 pub fn tick(app: &mut MailApp, ctx: &egui::Context) {
     clicks(app, ctx);
-    let focused = ctx.input(|i| i.focused);
     let in_front = in_front(ctx);
     // Looking at the window, or switching the dot off, clears it, even mid-run. Looking also
     // moves the taskbar's mark to the mailbox as it is now: mail already on screen is not
@@ -317,6 +356,7 @@ pub fn tick(app: &mut MailApp, ctx: &egui::Context) {
         app.alerts.pending = 0;
     }
     let path = app.session.path.clone();
+    let opening = app.session.openings();
     if busy(app) {
         if app.alerts.run.is_none() {
             app.alerts.run = app.alerts.idle.take();
@@ -330,15 +370,20 @@ pub fn tick(app: &mut MailApp, ctx: &egui::Context) {
                 app.alerts.taskbar = Some(arrivals::advance(mark, &app.session.mailbox));
             }
         }
+        // Mail held for its rules is told of as soon as they have run, a run under way or not.
+        let ready = release_held(app, ctx, opening);
+        tell(app, ctx, ready, opening);
         app.alerts.badge = u32::try_from(app.alerts.pending).unwrap_or(0);
         return;
     }
+    let mut found = Vec::new();
     if let Some((before, was)) = app.alerts.run.take()
         && was == path
     {
-        let found = arrivals::arrivals(&app.session.mailbox, &before);
-        let planned = plan_mail(&found, app.ui.alert_new_mail, focused);
-        show(app, planned);
+        let (now, held) = arrivals::arrivals_holding(&app.session.mailbox, &before);
+        found = now;
+        let over = hold(app, opening, held);
+        found.extend(arrivals::released(&app.session.mailbox, &over, |_| true).0);
         // The same run, counted once for the taskbar: every Inbox, including a shared mailbox.
         // From the taskbar's own mark, which a look during the run has moved forward.
         if !in_front && app.ui.taskbar_dot {
@@ -347,12 +392,111 @@ pub fn tick(app: &mut MailApp, ctx: &egui::Context) {
             app.alerts.pending = app.alerts.pending.saturating_add(n).min(arrivals::MOST);
         }
     }
+    found.extend(release_held(app, ctx, opening));
+    // A rule's alert for mail fetched whole after the run that brought it (#566): not for a
+    // message told of already, at the run's end or now.
+    if let Some((of, ids)) = app.alerts.later.take()
+        && of == opening
+    {
+        let mut told = app.alerts.told.as_mut().filter(|(of, _)| *of == opening).map(|(_, told)| told);
+        let mut fresh = Vec::new();
+        for id in ids {
+            if let Some(told) = told.as_mut()
+                && let Some(at) = told.iter().position(|t| *t == id)
+            {
+                told.remove(at);
+            } else if !found.iter().any(|a| a.message == id) {
+                fresh.push(id);
+            }
+        }
+        found.extend(arrivals::alerted(&app.session.mailbox, &fresh));
+    }
+    tell(app, ctx, found, opening);
     app.alerts.badge = u32::try_from(app.alerts.pending).unwrap_or(0);
     let rev = app.session.rev();
     if app.alerts.idle.is_none() || app.alerts.idle_rev != rev || app.alerts.idle.as_ref().is_some_and(|(_, p)| *p != path) {
         app.alerts.idle = Some((arrivals::mark(&app.session.mailbox), path));
         app.alerts.idle_rev = rev;
     }
+}
+
+impl State {
+    fn held_for(&self) -> std::time::Duration {
+        #[cfg(test)]
+        if let Some(limit) = self.held_for {
+            return limit;
+        }
+        HELD_FOR
+    }
+}
+
+/// What `slot` keeps for the mailbox opening `opening`: emptied first when it kept another's.
+fn slot_for<T: Default>(slot: &mut Option<(u64, T)>, opening: u64) -> &mut T {
+    let kept = slot.get_or_insert_with(|| (opening, T::default()));
+    if kept.0 != opening {
+        *kept = (opening, T::default());
+    }
+    &mut kept.1
+}
+
+/// Hold `held` ([`arrivals::arrivals_holding`]) back from its alert, at most [`arrivals::MOST`]
+/// in all; those that don't fit are returned, to be told of at once rather than not at all.
+fn hold(app: &mut MailApp, opening: u64, mut held: Vec<Id>) -> Vec<Id> {
+    let stored = slot_for(&mut app.alerts.held, opening);
+    let over = held.split_off(arrivals::MOST.saturating_sub(stored.len()).min(held.len()));
+    let since = mailcraft_time::Stopwatch::start();
+    stored.extend(held.into_iter().map(|id| (id, since)));
+    over
+}
+
+/// The held mail whose turn has come, to be told of: its rules have run, or it has been held
+/// [`HELD_FOR`]. Mail still waiting stays held, with frames asked for until it is let go of. A rule's
+/// alert among it is taken out of [`State::later`] too, so that it is told of once.
+fn release_held(app: &mut MailApp, ctx: &egui::Context, opening: u64) -> Vec<Arrival> {
+    let Some((of, held)) = app.alerts.held.take().filter(|(of, _)| *of == opening) else { return Vec::new() };
+    let limit = app.alerts.held_for();
+    let ids: Vec<Id> = held.iter().map(|(id, _)| *id).collect();
+    let late: HashSet<Id> = held.iter().filter(|(_, at)| at.so_far() >= limit).map(|(id, _)| *id).collect();
+    let (ready, waiting) = arrivals::released(&app.session.mailbox, &ids, |id| late.contains(&id));
+    let waiting: HashSet<Id> = waiting.into_iter().collect();
+    let still: Vec<_> = held.into_iter().filter(|(id, _)| waiting.contains(id)).collect();
+    if !still.is_empty() {
+        app.alerts.held = Some((of, still));
+        ctx.request_repaint_after(std::time::Duration::from_secs(1));
+    }
+    if let Some((later_of, later)) = app.alerts.later.as_mut()
+        && *later_of == opening
+    {
+        let told: HashSet<Id> = ready.iter().map(|a| a.message).collect();
+        later.retain(|id| !told.contains(id));
+    }
+    ready
+}
+
+/// Show the alerts for `found`: not for an account that mutes them; mail whose rules still wait
+/// is remembered, so that a rule's alert for it later isn't a second one.
+fn tell(app: &mut MailApp, ctx: &egui::Context, mut found: Vec<Arrival>, opening: u64) {
+    found.retain(|arrival| app.session.mailbox.account(arrival.account).is_some_and(|a| !a.mute_desktop_mail));
+    if found.is_empty() {
+        return;
+    }
+    let focused = ctx.input(|i| i.focused);
+    let on = app.ui.alert_new_mail;
+    if !focused {
+        let waiting = |a: &&Arrival| (on || a.rule) && app.session.mailbox.message(a.message).is_some_and(|m| m.rules_waiting.is_some());
+        let still: Vec<Id> = found.iter().filter(waiting).map(|a| a.message).collect();
+        if !still.is_empty() {
+            let told = slot_for(&mut app.alerts.told, opening);
+            for id in still {
+                if told.len() >= arrivals::MOST {
+                    told.pop_front();
+                }
+                told.push_back(id);
+            }
+        }
+    }
+    let planned = plan_mail(&found, on, focused);
+    show(app, planned);
 }
 
 /// Clicks on alerts: the window comes in front, and what the alert was about is opened.
@@ -379,6 +523,10 @@ pub fn open(app: &mut MailApp, ctx: &egui::Context, opens: Opens) {
                 // selection as they were; then the mail, from wherever the window was.
                 if app.run("mail.select", json!({"id": message, "elsewhere": true})).is_ok() {
                     let _ = app.execute("view.mail", json!({}));
+                    // (The owner's click on the notification, not a script's.)
+                    if !app.driven && !app.control_recent() {
+                        app.owner_picks(message);
+                    }
                     app.reveal_selection = true;
                 }
             } else if app.session.mailbox.folder(folder).is_some() {

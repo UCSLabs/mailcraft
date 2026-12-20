@@ -71,8 +71,21 @@ fn restore_access(p: &Path) {
     let _ = p;
 }
 
+/// [`Core::open`] with automatic Send/Receive off: the first round is due at once, and one that
+/// began during a test would hold what `fill` marked as sending.
 fn open(dir: &Dir) -> Arc<Core> {
-    Core::open(FakePlatform::new(), dir.path().to_string()).unwrap()
+    Core::start_stored(
+        FakePlatform::new(),
+        |keep| {
+            let mut s = Session::new(keep.unwrap().open());
+            s.prefs.sync_minutes = 0;
+            s
+        },
+        SendReceive::new(),
+        Some(dir.path().to_string()),
+        &[],
+    )
+    .unwrap()
 }
 
 fn drain(core: &Core) -> Vec<Event> {
@@ -326,6 +339,20 @@ fn removing_the_data_removes_the_files_and_the_sign_ins() {
     fill(&core);
     block_on(core.save_now()).unwrap();
     assert_eq!(on_disk(&dir.file()).len(), 3);
+}
+
+/// After Remove account and data the session still keeps its mailbox in the phone's file (#929
+/// review): letting go of bodies and the word index are keyed on that path, so an account added
+/// afterwards and synchronised in full would otherwise hold every body in memory until restart.
+#[test]
+fn removing_the_data_keeps_the_mailbox_file() {
+    let dir = Dir::new();
+    let core = open(&dir);
+    fill(&core);
+    block_on(core.save_now()).unwrap();
+    block_on(core.delete_local_data()).unwrap();
+    let path = block_on(core.call(|s| Ok(s.path.clone()))).unwrap();
+    assert_eq!(path, Some(dir.file()));
 }
 
 /// A core with a mailbox, its sign-in kept, and the platform that holds it.

@@ -118,5 +118,10 @@ fn an_export_says_how_much_it_saved_and_the_files_name_alone() {
     assert_eq!(said, "Saved 2071 messages to Inbox.mbox");
     assert_eq!(super::saved_said("file.exportFolder", &json!({"messages": 1}), "Inbox.mbox"), "Saved 1 message to Inbox.mbox");
     assert_eq!(super::saved_said("file.exportMessage", &json!({}), "Plans.eml"), "Saved the message to Plans.eml");
+    assert_eq!(
+        super::saved_said("file.saveAsPdf", &json!({"truncated": true, "maxPages": 2000}), "Long.pdf"),
+        "Saved Long.pdf: only its first 2000 pages were written, the rest is left out"
+    );
+    assert_eq!(super::saved_said("file.saveAsPdf", &json!({"truncated": false}), "Short.pdf"), "Saved Short.pdf");
     assert_eq!(super::file_name("/home/someone/mail/Inbox.mbox"), "Inbox.mbox");
 }

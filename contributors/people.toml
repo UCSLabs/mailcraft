@@ -68,3 +68,24 @@ sync_github_name = true
 
 [people.denix666]
 real_name = "Denis Salmanovich"
+
+[people.okura1234]
+display_name = "kaz32"
+
+[people.giocasalini]
+sync_github_name = true
+
+[people.inluck]
+real_name = "Jon Mitchell"
+display_name = "Jon Mitchell"
+
+[people.sealad886]
+sync_github_name = true
+
+[people.dnplkndll]
+real_name = "Don Kendall"
+sync_github_name = true
+
+[people.smoore100]
+real_name = "Simon Moore"
+sync_github_name = true

@@ -5,14 +5,17 @@
 //! Read-only: the session's own view (the folder in view, its filter, search and selection) is
 //! as it was when the query is answered, so a list drawn here never moves the desktop's state.
 
-use mailcraft_engine::{Filter, Scope, Session};
-use mailcraft_model::GmailCategory;
+use mailcraft_engine::{Filter, Scope, Session, unified};
+use mailcraft_model::{FolderKind, GmailCategory};
 use serde_json::Value;
 
 use crate::queries::row;
 use crate::records::{CategoryList, CategoryRecord, InboxSplit, ListQuery, MessageWindow, SplitTab};
 use crate::text;
 use crate::{Core, CoreError};
+
+/// The commands a new-mail notification's button may run ([`Core::notice_command`]).
+pub const NOTICE_COMMANDS: [&str; 5] = ["mail.delete", "mail.archive", "mail.junk", "mail.markRead", "mail.flag"];
 
 /// The longest search text read; more is cut.
 const MAX_SEARCH: usize = 256;
@@ -37,13 +40,34 @@ fn bad(message: &str) -> CoreError {
     CoreError::BadRequest { reason: message.to_string() }
 }
 
-/// The rows of the list `q` asks for; `conversations` is whether it folds conversations (`None`:
-/// as the session's own view does). The session's view and selection are as they were after.
-fn rows_of(s: &mut Session, q: &ListQuery, conversations: Option<bool>) -> Result<Vec<mailcraft_engine::list::Row>, CoreError> {
-    let filter: Filter = serde_json::from_value(Value::String(q.filter.clone())).map_err(|_| bad("that filter is not known"))?;
-    if s.mailbox.folder(q.folder).is_none() {
-        return Err(bad("there is no such folder"));
+/// Resolve the desktop's five All Accounts codes before queueing the request. A unified
+/// list has neither a caller-selected anchor nor an account-specific Inbox tab.
+fn unified_kind(code: &str, q: &ListQuery) -> Result<FolderKind, CoreError> {
+    if q.folder != 0 || !q.split.is_empty() {
+        return Err(bad("All Accounts takes no folder or Inbox tab"));
     }
+    unified::KINDS.into_iter().find(|kind| kind.code() == code).ok_or_else(|| bad("unknown All Accounts folder"))
+}
+
+/// The rows of the list `q` asks for; `conversations` is whether it folds conversations (`None`:
+/// as the session's own view does). The session's view and selection are as they were after. A
+/// search brings in the bodies kept on this phone and works out what they show within the
+/// session's time and work for it, newest first, as the desktop's list does (`Session::rows`):
+/// the second number is how many messages it couldn't say of, which aren't among the rows. The
+/// rows are kept while nothing changes, so the same call pages through the same list.
+fn rows_of(
+    s: &mut Session,
+    q: &ListQuery,
+    kind: Option<FolderKind>,
+    conversations: Option<bool>,
+) -> Result<(std::sync::Arc<Vec<mailcraft_engine::list::Row>>, usize), CoreError> {
+    let filter: Filter = serde_json::from_value(Value::String(q.filter.clone())).map_err(|_| bad("that filter is not known"))?;
+    let folder = match kind {
+        Some(_) if !unified::offered(&s.mailbox) => return Err(bad("All Accounts needs at least two mailboxes")),
+        Some(k) => unified::anchor(&s.mailbox, k).ok_or_else(|| bad("no account has that folder"))?,
+        None if s.mailbox.folder(q.folder).is_none() => return Err(bad("there is no such folder")),
+        None => q.folder,
+    };
     let split = if q.split.is_empty() {
         None
     } else {
@@ -53,13 +77,13 @@ fn rows_of(s: &mut Session, q: &ListQuery, conversations: Option<bool>) -> Resul
         }
         Some((q.folder, category))
     };
-    // The list is built by the engine's non-mutating path over a view made for this query alone
-    // (`Session::rows` would also move the selection's stays and the list cache of the folder in
-    // view), and the view is put back after. The selection's stays are set aside too: a message a
-    // selection keeps in the list it was made in would show though it fails the filter.
+    // The list is built over a view made for this query alone, and the view is put back after.
+    // The selection's stays are set aside, and put back, too: a message a selection keeps in the
+    // list it was made in would show though it fails the filter.
     let saved = s.view.clone();
     let stays = s.sel.stays.take();
-    s.view.folder = q.folder;
+    s.view.folder = folder;
+    s.view.unified = kind;
     s.view.filter = filter;
     s.view.search = text::clip(q.search.trim(), MAX_SEARCH);
     s.view.scope = if q.everywhere { Scope::Everywhere } else { Scope::Folder };
@@ -68,18 +92,50 @@ fn rows_of(s: &mut Session, q: &ListQuery, conversations: Option<bool>) -> Resul
         s.view.conversations = on;
     }
     s.view.open.clear();
-    let rows = mailcraft_engine::list::rows(s);
+    let rows = s.rows();
+    let unsearched = s.unsearched;
     s.view = saved;
     s.sel.stays = stays;
-    Ok(rows)
+    Ok((rows, unsearched))
 }
 
 /// The window of `count` rows from `offset` of the list `q` asks for; `conversations` as for [`rows_of`].
-pub(crate) fn window(s: &mut Session, q: &ListQuery, conversations: Option<bool>, offset: u32, count: usize) -> Result<MessageWindow, CoreError> {
-    let rows = rows_of(s, q, conversations)?;
+pub(crate) fn window(
+    s: &mut Session,
+    q: &ListQuery,
+    kind: Option<FolderKind>,
+    conversations: Option<bool>,
+    offset: u32,
+    count: usize,
+) -> Result<MessageWindow, CoreError> {
+    let (rows, unsearched) = rows_of(s, q, kind, conversations)?;
     let start = usize::try_from(offset).unwrap_or(usize::MAX);
     let window = rows.iter().skip(start).take(count).filter_map(|r| s.mailbox.message(r.id).map(|m| row(s, m, r))).collect();
-    Ok(MessageWindow { rev: s.rev(), folder: q.folder, total: text::count_of(rows.len()), offset, rows: window })
+    Ok(MessageWindow {
+        rev: s.rev(),
+        folder: q.folder,
+        total: text::count_of(rows.len()),
+        offset,
+        rows: window,
+        unsearched: text::count_of(unsearched),
+    })
+}
+
+impl Core {
+    async fn list_window(&self, kind: Option<FolderKind>, query: ListQuery, offset: u32, count: u32) -> Result<MessageWindow, CoreError> {
+        let count = text::window(count);
+        let (query, bytes) = held(query);
+        self.call_holding(bytes, move |s| window(s, &query, kind, Some(query.conversations), offset, count)).await
+    }
+
+    async fn list_members(&self, kind: Option<FolderKind>, query: ListQuery, id: u64) -> Result<Vec<u64>, CoreError> {
+        let (query, bytes) = held(query);
+        self.call_holding(bytes, move |s| {
+            let (rows, _) = rows_of(s, &query, kind, Some(query.conversations))?;
+            Ok(rows.iter().find(|r| r.id == id).map(|r| r.members.iter().copied().take(mailcraft_engine::p::MAX_IDS).collect()).unwrap_or_default())
+        })
+        .await
+    }
 }
 
 #[uniffi::export]
@@ -87,11 +143,18 @@ impl Core {
     /// A window of the message list `query` asks for: `count` rows (1 to 200) from row `offset`,
     /// stamped with the revision it was read at. A search reads what is on this phone: the
     /// sender, the subject and the preview of each message (what is not fetched yet has its
-    /// headers and preview only).
+    /// headers and preview only), and the text of bodies as far as its time allows, newest first
+    /// (`unsearched` says how many it didn't get to).
     pub async fn message_list(&self, query: ListQuery, offset: u32, count: u32) -> Result<MessageWindow, CoreError> {
-        let count = text::window(count);
-        let (query, bytes) = held(query);
-        self.call_holding(bytes, move |s| window(s, &query, Some(query.conversations), offset, count)).await
+        self.list_window(None, query, offset, count).await
+    }
+
+    /// All Accounts over the engine's inbox, drafts, sent, deleted or archive folders.
+    /// Pass folder zero and no split. Each row retains its message's own account and folder.
+    pub async fn unified_message_list(&self, kind: String, query: ListQuery, offset: u32, count: u32) -> Result<MessageWindow, CoreError> {
+        let folder = unified_kind(&kind, &query)?;
+        drop(kind);
+        self.list_window(Some(folder), query, offset, count).await
     }
 
     /// Every message the row of `id` stands for in the list `query` asks for, newest first (a
@@ -99,10 +162,32 @@ impl Core {
     /// [`mailcraft_engine::p::MAX_IDS`]: what a command on that row names. Empty when the list has no
     /// row for `id` (it changed since the row was read).
     pub async fn row_members(&self, query: ListQuery, id: u64) -> Result<Vec<u64>, CoreError> {
-        let (query, bytes) = held(query);
-        self.call_holding(bytes, move |s| {
-            let rows = rows_of(s, &query, Some(query.conversations))?;
-            Ok(rows.into_iter().find(|r| r.id == id).map(|r| r.members.into_iter().take(mailcraft_engine::p::MAX_IDS).collect()).unwrap_or_default())
+        self.list_members(None, query, id).await
+    }
+
+    /// The messages a row in [`Core::unified_message_list`] stands for, using the same view.
+    pub async fn unified_row_members(&self, kind: String, query: ListQuery, id: u64) -> Result<Vec<u64>, CoreError> {
+        let folder = unified_kind(&kind, &query)?;
+        drop(kind);
+        self.list_members(Some(folder), query, id).await
+    }
+
+    /// A new-mail notification's button: `command` (one of [`NOTICE_COMMANDS`], the list's own) on
+    /// message `id` alone, only while it is still in `folder`, where the notification found it. The
+    /// look and the command are one step on the session's thread, so nothing (a list command, a
+    /// synchronisation) moves the message in between, and a second Delete never finds it still
+    /// there and deletes it for good. `false` when it is gone or elsewhere and nothing was done; an
+    /// error when the command failed, the mailbox as it was.
+    pub async fn notice_command(&self, id: u64, folder: u64, command: String) -> Result<bool, CoreError> {
+        if !NOTICE_COMMANDS.contains(&command.as_str()) {
+            return Err(CoreError::BadRequest { reason: "not a command a notification's button runs".to_string() });
+        }
+        self.call(move |s| {
+            if s.mailbox.message(id).map(|m| m.folder) != Some(folder) {
+                return Ok(false);
+            }
+            s.run(&command, &serde_json::json!({ "ids": [id] }))?;
+            Ok(true)
         })
         .await
     }

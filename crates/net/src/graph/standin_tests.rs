@@ -72,8 +72,14 @@ fn done(server: &StandIn, op: EventOp, zone: &str) -> EventOutcome {
 
 /// October 2026 of a calendar of the stand-in's, as this crate reads it.
 fn october(server: &StandIn, calendar: &str) -> EventsDownload {
-    let query =
-        EventsQuery { calendar: calendar.into(), from: at(2026, 10, 1, 0, 0), to: at(2026, 11, 1, 0, 0), series: Vec::new(), shared: String::new() };
+    let query = EventsQuery {
+        calendar: calendar.into(),
+        from: at(2026, 10, 1, 0, 0),
+        to: at(2026, 11, 1, 0, 0),
+        series: Vec::new(),
+        shared: String::new(),
+        group: String::new(),
+    };
     events_in_at(&server.url(), TOKEN, &query).unwrap()
 }
 
@@ -192,8 +198,14 @@ fn whole_days_and_series_go_in_the_owners_zone() {
     assert_eq!((master.start, master.zone.as_str(), master.recurrence.is_some()), (at(2026, 10, 5, 13, 0), EASTERN, true));
     // It comes down as its occurrences and as itself, with its rule; after the clocks go back
     // it is still at nine there, which is an hour later in UTC.
-    let query =
-        EventsQuery { calendar: String::new(), from: at(2026, 10, 26, 0, 0), to: at(2026, 11, 8, 0, 0), series: Vec::new(), shared: String::new() };
+    let query = EventsQuery {
+        calendar: String::new(),
+        from: at(2026, 10, 26, 0, 0),
+        to: at(2026, 11, 8, 0, 0),
+        series: Vec::new(),
+        shared: String::new(),
+        group: String::new(),
+    };
     let down = events_in_at(&server.url(), TOKEN, &query).unwrap();
     let starts: Vec<Timestamp> =
         down.events.iter().filter(|e| e.kind == RemoteEventKind::Occurrence && e.series == made.remote).map(|e| e.start).collect();
@@ -586,7 +598,7 @@ fn the_connection_check_makes_reads_changes_reads_and_deletes_one_appointment() 
         [(401, "InvalidAuthenticationToken: Access token validation failure.")]
     );
     // No server at all.
-    let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    let (port, _held) = crate::fake::refusing_port();
     let check = check_calendar_at(&format!("http://127.0.0.1:{port}"), TOKEN, now, EASTERN, &eastern);
     assert_eq!((check.steps.len(), check.steps[0].ok, check.steps[0].status), (1, false, 0));
     assert!(!check.steps[0].said.is_empty() && !check.steps[0].said.contains(TOKEN));
@@ -865,8 +877,14 @@ fn a_series_in_a_zone_of_its_own_keeps_its_hour_there_across_a_change_of_the_clo
     assert_eq!(sent["start"], json!({"dateTime": "2026-10-19T09:00:00", "timeZone": "W. Europe Standard Time"}));
     assert_eq!(sent["recurrence"]["range"]["startDate"], json!("2026-10-19"));
     assert_eq!(sent["recurrence"]["range"]["recurrenceTimeZone"], json!("W. Europe Standard Time"));
-    let query =
-        EventsQuery { calendar: String::new(), from: at(2026, 10, 18, 0, 0), to: at(2026, 11, 10, 0, 0), series: Vec::new(), shared: String::new() };
+    let query = EventsQuery {
+        calendar: String::new(),
+        from: at(2026, 10, 18, 0, 0),
+        to: at(2026, 11, 10, 0, 0),
+        series: Vec::new(),
+        shared: String::new(),
+        group: String::new(),
+    };
     let down = events_in_at(&server.url(), TOKEN, &query).unwrap();
     let starts: Vec<Timestamp> =
         down.events.iter().filter(|e| e.kind == RemoteEventKind::Occurrence && e.series == made.remote).map(|e| e.start).collect();
@@ -967,4 +985,24 @@ fn a_zone_the_service_has_no_name_for_costs_the_name_and_never_the_moment() {
     let refused = push(&server, vec![create("44444444-d9cb-469f-a165-70867728950e", series)], EASTERN).remove(0);
     assert_eq!(refused.result, EventResult::Refused);
     assert!(server.state().event("Weekly visit").is_none());
+}
+
+#[test]
+fn a_stand_in_lets_go_even_when_it_cant_wake_its_own_thread() {
+    // Dropping a stand-in wakes its thread, blocked in `accept`, with a connection of its own.
+    // When that connection can't be made (every local port is taken, as when many test runs
+    // share the machine), dropping it still returns, rather than waiting on the thread for good.
+    let (refusing, _held) = crate::fake::refusing_port();
+    let mut standin = StandIn::start().unwrap();
+    let port = standin.port;
+    standin.port = refusing;
+    let (done, dropped) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        drop(standin);
+        let _ = done.send(());
+    });
+    let returned = dropped.recv_timeout(std::time::Duration::from_secs(30));
+    // The thread left behind ends at the next connection it takes.
+    let _ = std::net::TcpStream::connect(("127.0.0.1", port));
+    assert!(returned.is_ok(), "dropping the stand-in waited on its thread for good");
 }

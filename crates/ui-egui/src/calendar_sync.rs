@@ -36,7 +36,7 @@ use mailcraft_model::Id;
 use mailcraft_model::sync::Tokens;
 use serde_json::{Value, json};
 
-use crate::{CalendarCheckRequest, CalendarCheckResult, MailApp, now_ms};
+use crate::{CalendarCheckRequest, CalendarCheckResult, GraphResult, MailApp, now_ms};
 
 // How often the calendar is asked for, how long a change waits, how long the server is left alone
 // after a job that came to nothing, the stretch asked for and what is remembered between looks are
@@ -50,8 +50,14 @@ use mailcraft_engine::sync_driver::{AroundRefused, CalendarCame, CalendarFacts, 
 pub(crate) struct CalendarSync {
     /// The job in flight, kept by the host's driver of it ([`CalendarJobs`]).
     pub(crate) jobs: CalendarJobs,
-    /// A check of an account's calendar connection that the host is making.
+    /// A check of an account's calendar connection that the host is making, and the account as
+    /// it was when the check started.
     check_rx: Option<(Id, u64, Receiver<CalendarCheckResult>)>,
+    check_signer: Option<mailcraft_model::Account>,
+    /// The account the job in flight is for and the account whose sign-in it runs on (a shared
+    /// mailbox and its owner; otherwise the same account twice), as they were when the job
+    /// started: an answer that comes after either changed is not taken (#2328).
+    job_signer: Option<(mailcraft_model::Account, mailcraft_model::Account)>,
 }
 
 impl CalendarSync {
@@ -60,6 +66,8 @@ impl CalendarSync {
     pub(crate) fn forget_jobs(&mut self) {
         self.jobs.forget();
         self.check_rx = None;
+        self.check_signer = None;
+        self.job_signer = None;
     }
 }
 
@@ -97,6 +105,7 @@ impl MailApp {
     pub(crate) fn calendar_job_for(&self, account: Id) -> bool {
         let owner = self.session.mailbox.owner_of(account).map_or(account, |owner| owner.id);
         self.calendar.jobs.account().is_some_and(|busy| busy == owner || busy == account)
+            || self.server_searching.renewing_account().is_some_and(|busy| busy == owner || busy == account)
     }
 
     /// A Send/Receive the owner asked for was started for `account`: its calendar and contacts
@@ -147,7 +156,8 @@ impl MailApp {
         if self.services.graph.is_none() {
             return Err(tl!("This build can't reach the account's calendar.").to_string());
         }
-        let busy = self.job_busy().blocks(Start::CalendarAround);
+        let signer = self.session.mailbox.owner_of(account).map_or(account, |owner| owner.id);
+        let busy = self.job_busy().blocks(Start::CalendarAround, signer);
         let plan = match self.session.calendar_around(account, day, busy) {
             Ok(plan) => plan,
             Err(AroundRefused::Busy) => return Err(tl!("The calendar is being updated already.").to_string()),
@@ -190,7 +200,19 @@ impl MailApp {
         let offline = self.offline();
         let graph = self.services.graph.as_ref().filter(|_| !offline);
         // The request the plan makes, and the engine told, are the host's.
-        self.calendar.jobs.start(&mut self.session, plan, auth, now, |ask| graph.map(|graph| graph(ask)))
+        let started = self.calendar.jobs.start(&mut self.session, plan, auth, now, |ask| graph.map(|graph| graph(ask)));
+        if started {
+            self.calendar.job_signer = Some((owner, signer));
+        }
+        started
+    }
+
+    /// Whether `before`, an account as it was when a job started, still signs in as it did then
+    /// (the rule an edit of the account goes by, [`MailApp::same_sign_in_identity`]). A job that
+    /// started before the owner changed its servers or its sign-in, or removed it, ran on what was
+    /// let go of: its answer and its tokens are not this account's any more (#2328).
+    fn signs_in_as_when_started(&self, before: Option<&mailcraft_model::Account>) -> bool {
+        before.is_some_and(|before| self.session.mailbox.account(before.id).is_some_and(|after| Self::same_sign_in_identity(before, after)))
     }
 
     /// The calendar job answered: keep its token, take in what the server said to the changes
@@ -206,6 +228,24 @@ impl MailApp {
             CalendarPolled::Answer(answer) => answer,
         };
         let CalendarAnswer { account, carried, started, mut result, stopped_early, foreign } = *answer;
+        // The sign-in changed while the job ran: nothing of the answer is taken in and its tokens
+        // are not kept, as for somebody else's (#2328). The job counts as failed, and the next one
+        // runs on the sign-in the account has now.
+        // (Both the account it was for and the one it signed in as: a shared mailbox that names
+        // another mailbox or another owner now is another account's calendar.)
+        let started_as = self.calendar.job_signer.take();
+        let changed = !started_as.as_ref().is_some_and(|(target, signer)| {
+            target.id == account && self.signs_in_as_when_started(Some(target)) && self.signs_in_as_when_started(Some(signer))
+        });
+        let signer = started_as.map(|(_, signer)| signer.id);
+        if changed {
+            log::warn!("calendar, account {account}: the account's sign-in changed while the job ran; its answer is let go of");
+            // (But for what the server said to the changes that went up: they went, and are
+            // settled, or they would go again.)
+            result =
+                GraphResult { account, uploaded: result.uploaded.take(), contacts_uploaded: result.contacts_uploaded.take(), ..Default::default() };
+            refusals_as_failures(&mut result);
+        }
         // A shared mailbox's calendars (#70): their own token, and their own permission.
         let shared = self.session.mailbox.account(account).is_some_and(mailcraft_model::Account::is_shared);
         if result.consent_needed {
@@ -217,6 +257,9 @@ impl MailApp {
         let mut errors = std::mem::take(&mut result.errors);
         if stopped_early {
             errors.insert(0, tl!("The calendar couldn't be brought up to date: the job stopped unexpectedly").to_string());
+        }
+        if changed {
+            errors.push(tl!("The calendar wasn't brought up to date: the account's sign-in changed while it was being asked. The next Send/Receive asks again.").to_string());
         }
         // Somebody else's sign-in: the host refused the answer whole (nothing of it is taken in and
         // its token is not kept); the owner is told who to sign in as, as for any sign-in (#103).
@@ -234,8 +277,8 @@ impl MailApp {
         }
         if let Some(tokens) = result.tokens.take() {
             if shared {
-                let owner = self.session.mailbox.owner_of(account).map(|o| o.id);
-                if let Some(owner) = owner.filter(|owner| !self.signed_in_as_other(*owner, &tokens)) {
+                // (The owner it signed in as when it started, which is the owner now: else it changed.)
+                if let Some(owner) = signer.filter(|owner| !self.signed_in_as_other(*owner, &tokens)) {
                     self.keep_shared_calendar_tokens(account, owner, tokens);
                 }
             } else {
@@ -247,7 +290,8 @@ impl MailApp {
         }
         // What the engine keeps of the answer (the owner's permission among it); the words and the
         // dialogs are the window's, below.
-        let came = calendar_job::came(&result, !errors.is_empty());
+        let mut came = calendar_job::came(&result, !errors.is_empty());
+        came.let_go = changed;
         let taken = self.session.calendar_answered(account, carried, started, now_ms(), &came);
         if taken.consent_asked {
             self.status(tl!("Calendar and contacts need your permission: File › Info › Connect calendar and contacts"));
@@ -257,6 +301,11 @@ impl MailApp {
         // Calendars opened by address that the sign-in doesn't let be read yet: the owner is asked (#70).
         if result.shared_calendars_consent_needed {
             self.shared_calendars_consent(account);
+        }
+        // Contact changes that the sign-in doesn't let go up wait, and say why; the owner is asked
+        // the one question (#1917), unless a dialog is up or it went unanswered already.
+        if result.contacts_consent_needed && self.dialog.is_none() && self.signing_in.is_none() {
+            self.ask_sync(account);
         }
         self.say_calendar_taken(account, taken, &mut errors);
         self.note_problems_from("calendar", account, &errors, None, false);
@@ -278,7 +327,8 @@ impl MailApp {
     }
 
     /// A Graph token that a job obtained: kept for the session, and its refresh token is the
-    /// account's newest, for mail and Graph alike.
+    /// account's newest, for mail and Graph alike. A refresh token alone (a job that used the
+    /// access token it was handed, #2353) leaves the access token that is kept as it is.
     pub(crate) fn keep_graph_tokens(&mut self, account: Id, tokens: Tokens) {
         // Somebody else's are neither used nor remembered (#103).
         if self.signed_in_as_other(account, &tokens) {
@@ -290,6 +340,12 @@ impl MailApp {
             if let Some(mail) = self.tokens.get_mut(&account) {
                 mail.refresh = tokens.refresh.clone();
             }
+        }
+        if tokens.access.is_empty()
+            && let Some(held) = self.graph_tokens.get_mut(&account)
+        {
+            held.refresh = tokens.refresh;
+            return;
         }
         let now = mailcraft_time::now();
         self.graph_tokens.insert(account, Tokens { expires_at: tokens.expires_at.clamp(now, now.saturating_add(86_400)), ..tokens });
@@ -357,7 +413,7 @@ impl MailApp {
         let Some(oauth) = owner.oauth.clone().filter(|o| o.provider == mailcraft_model::OAuthProvider::Microsoft) else {
             return Err(tl!("This account doesn't sign in with Microsoft").to_string());
         };
-        if self.job_busy().blocks(Start::CalendarCheck) {
+        if self.job_busy().blocks(Start::CalendarCheck, owner.id) {
             return Err(tl!("The calendar is being updated: try again in a moment.").to_string());
         }
         let account = owner.id;
@@ -370,9 +426,10 @@ impl MailApp {
         if self.offline() {
             return Err(crate::send_receive::said());
         }
-        let request = CalendarCheckRequest { account: owner, oauth: self.effective_oauth(oauth), refresh, access };
+        let request = CalendarCheckRequest { account: owner.clone(), oauth: self.effective_oauth(oauth), refresh, access };
         let Some(check) = &self.services.check_calendar else { return Err(tl!("This build can't reach the account's calendar.").to_string()) };
         self.calendar.check_rx = Some((account, self.session.openings(), check(request)));
+        self.calendar.check_signer = Some(owner);
         self.status(tl!("Checking the calendar connection…"));
         Ok(json!({"pending": "calendarCheck", "account": account}))
     }
@@ -395,6 +452,7 @@ impl MailApp {
         if *opening != self.session.openings() {
             log::info!("calendar check: the answer is for a mailbox that is no longer open; let go of");
             self.calendar.check_rx = None;
+            self.calendar.check_signer = None;
             return;
         }
         let mut result = match rx.try_recv() {
@@ -406,6 +464,17 @@ impl MailApp {
             }
         };
         self.calendar.check_rx = None;
+        // A check that started before the account's sign-in changed keeps no token (#2328).
+        let signer = self.calendar.check_signer.take();
+        if !self.signs_in_as_when_started(signer.as_ref()) {
+            log::warn!("calendar check, account {account}: the account's sign-in changed while it ran; its answer is not kept");
+            result.tokens = None;
+            result.token_refused = false;
+            result.consent_needed = false;
+            // What it found was the sign-in the account no longer has: no verdict on this one.
+            result.ok = false;
+            result.error = tl!("the account's sign-in changed while it was being checked. Check it again.").to_string();
+        }
         if result.token_refused {
             self.graph_tokens.remove(&account);
         }
@@ -524,6 +593,23 @@ impl MailApp {
     pub(crate) fn calendar_connected(&mut self, account: Id) {
         remote::retry_event_changes(&mut self.session, account);
         self.session.driver.calendar.connected(account);
+    }
+}
+
+/// A refusal in an answer let go of was made to the sign-in the account no longer has (#2328): it
+/// says nothing of the permission of the one it has now, so it asks for none, and the change is
+/// tried again as one that couldn't be sent: one the server took nothing of, so a new contact
+/// isn't taken for sent. (A new event needs no such word: one is never taken for sent, its token
+/// tells the server's copy.)
+fn refusals_as_failures(result: &mut GraphResult) {
+    use mailcraft_model::contact_sync::ContactResult;
+    use mailcraft_model::remote::EventResult;
+    for outcome in result.uploaded.iter_mut().flat_map(|u| u.outcomes.iter_mut()).filter(|o| o.result == EventResult::Denied) {
+        outcome.result = EventResult::Failed;
+    }
+    for outcome in result.contacts_uploaded.iter_mut().flat_map(|u| u.outcomes.iter_mut()).filter(|o| o.result == ContactResult::Denied) {
+        outcome.result = ContactResult::Failed;
+        outcome.taken_nothing = true;
     }
 }
 

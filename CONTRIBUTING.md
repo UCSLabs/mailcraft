@@ -1,6 +1,6 @@
 # Contributing to MailCraft
 
-> **Status:** current · **Written:** 2026-10-15 · **Last updated:** 2026-11-17 · **Change:** minor
+> **Status:** current · **Written:** 2026-10-15 · **Last updated:** 2026-12-08 · **Change:** patch
 
 Thank you for wanting to help. MailCraft holds people's mail, so the way work comes in matters as
 much as the work.
@@ -10,7 +10,7 @@ much as the work.
 1. **Read [AGENTS.md](AGENTS.md).** It is for people as much as for agents: never crash, mail is
    private and hostile, no vendor assets, clean room. None of it is negotiable.
 2. **Read the plan.** Work to beta follows the roadmap reset, tracked in
-   [#2](https://github.com/UCS-Care-Group/mailcraft/issues/2). Work that goes against an accepted
+   [#2](https://github.com/UCSLabs/mailcraft/issues/2). Work that goes against an accepted
    decision won't be merged, however good it is; propose a change to the decision first.
 3. **Claim an issue by commenting on it.** Comment "I'm taking this" on an open issue that nobody
    has claimed in its comments, and start: you don't wait for anyone to assign it to you (a maintainer may add the `claimed`
@@ -27,7 +27,7 @@ much as the work.
    never from that pull request's code. The pull request can still be updated and merged if nobody
    has built the feature meanwhile.
 5. **Found a bug and have the fix? Send both at once.** Open the
-   [problem report](https://github.com/UCS-Care-Group/mailcraft/issues/new?template=problem.yml)
+   [problem report](https://github.com/UCSLabs/mailcraft/issues/new?template=problem.yml)
    and the pull request that fixes it together, with `Closes #<issue>` in the pull request: no
    claim and no wait. A report without a fix is just as welcome. If the fix needs one of the
    [owners' decisions](#decisions-that-are-the-owners-not-a-contributors) below, ask in the issue
@@ -54,9 +54,14 @@ Issues labelled `post-beta` are parked: they aren't open to claims until beta is
   it lets a maintainer bring your branch up to date with `main` or fix a small thing without
   waiting for you.
 - **`cargo xtask ci` passes** on your machine before every commit: the cheap checks first (fmt,
-  assets, spdx, test-files, workflows, layers, wasm-clock (no std clock in code the browser runs),
+  assets, spdx, test-files, text-part (a message's text part read as it is only where
+  `xtask/text-part-readers.txt` says why), workflows, layers, wasm-clock (no std clock in code the browser runs),
   i18n --check, release-notes, docs-log), then clippy, the tests, wasm, and cargo-deny when it is
   installed. Commits carry the task id (`R3.2: messages come down by delta`).
+- **No AI co-author lines.** Commits and pull requests carry no `Co-Authored-By` (or
+  `Co-authored-by`) trailer naming an AI tool or model, and no commit is authored as one: the
+  person who opens the pull request is its author and signs the CLA. If AI helped, end the commit
+  message with the line `Human-reviewed, AI-assisted, nobody's mailbox harmed.` instead.
 - **Rows of the documents' tables and lines of the release notes are files of their own.** A row
   of a document's revision history goes in `docs/log.d/<document without .md>/revisions/<issue>.md`,
   a row of `ROADMAP.md`'s progress log in `docs/log.d/ROADMAP/progress/<issue>.md`
@@ -71,6 +76,15 @@ Issues labelled `post-beta` are parked: they aren't open to claims until beta is
 - **Security fixes: a fix for a security finding comes with a test that covers every site of its
   root cause**, not only the one that was reported: a table over every command, reader or writer
   of that kind, built so that one added later without the fix fails it.
+- **Every change meets CASA at least, and checking that is the job of whoever raises the pull
+  request**, before a reviewer sees it. Check the change against the requirements it touches in
+  [`docs/casa-requirements.md`](docs/casa-requirements.md) (sign-in, secrets, connections,
+  anything read from outside, the control port or MCP, dependencies, logs and the rest of its
+  table), update their rows when how they are met changes, and say in the pull request which
+  controls it touches, or why none. A change may not erode the floor: no row's status lowered, no
+  evidence removed, no "Not applicable" widened, no new way to turn a control off
+  ([Before you raise a pull request](docs/casa-requirements.md#before-you-raise-a-pull-request)).
+  Leaving one unmet blocks the change.
 - **Tests go in files of their own**: `tests.rs`, `<name>_tests.rs` or a `tests/` directory,
   brought in with `#[cfg(test)] mod <name>_tests;`, not an inline `mod tests { … }` in a source
   file. Code scanning ([`.github/codeql/codeql-config.yml`](.github/codeql/codeql-config.yml))
@@ -93,16 +107,18 @@ Issues labelled `post-beta` are parked: they aren't open to claims until beta is
 - **A pull request** runs `quick` at once: the cheap checks of `cargo xtask ci` (formatting, SPDX
   lines, the catalogues, the fragments…), so a stale `.po` or a fragment that won't join fails in
   a few minutes. Beside it, the tests of the packages it changes and of every package that depends
-  on them, on Linux, macOS and Windows (`cargo xtask affected` turns the changed files into a
+  on them, on Linux and Windows (`cargo xtask affected` turns the changed files into a
   nextest filter; the run's log and summary say what it selected and why). A translation alone
   (`crates/i18n/po/` and documentation) runs on Linux only; the Android app's own files run its job
   and no Rust tests; documentation alone runs `quick` only. The check of the phone binding for
   Android runs when something it is built from changes.
-- **The whole suite** runs on every system when the pull request changes what every package is
+- **The whole suite** runs on Linux and Windows when the pull request changes what every package is
   built from (`Cargo.lock`, the root `Cargo.toml`, the toolchain, `.cargo/`, `.config/`, `xtask/`,
   `.github/workflows/`, `.github/scripts/`) or a file outside every package, on every push to
-  `main`, and on a run by hand. The merge queue runs the whole suite on Linux alone: macOS's
-  runners are scarce, and the push to `main` after the merge runs every system.
+  `main`, and on a run by hand. **macOS runs in the merge queue alone**, which runs the whole suite
+  on Linux, macOS and Windows before anything reaches `main`: macOS's runners are few and shared by
+  every UCSLabs repository, so a busy pull request queue here can't hold up another repository's
+  release. A change that breaks only macOS is caught there and leaves the queue.
 - **Label a pull request `full-ci`** to run the whole suite on it: adding the label starts the run.
 - **On a schedule:** coverage (nightly and on `main`, no longer on pull requests), FreeBSD and
   Windows on Arm (nightly), fuzzing of every reader (weekly, and on a pull request that changes
@@ -114,7 +130,7 @@ label.
 
 ## A first contribution
 
-Issues labelled [`good first issue`](https://github.com/UCS-Care-Group/mailcraft/labels/good%20first%20issue)
+Issues labelled [`good first issue`](https://github.com/UCSLabs/mailcraft/labels/good%20first%20issue)
 are small and self-contained, with the files to look at named in the issue. Comment on one to
 claim it.
 
@@ -137,9 +153,9 @@ Ask in an issue first, and don't put any of these into a pull request until the 
 ## Testing MailCraft
 
 Want to use it rather than build it? Sign up with the
-[tester form](https://github.com/UCS-Care-Group/mailcraft/issues/new?template=tester-signup.yml).
+[tester form](https://github.com/UCSLabs/mailcraft/issues/new?template=tester-signup.yml).
 Found something wrong? Use the
-[problem report](https://github.com/UCS-Care-Group/mailcraft/issues/new?template=problem.yml).
+[problem report](https://github.com/UCSLabs/mailcraft/issues/new?template=problem.yml).
 
 A build from this repository sends Help › Report a Problem › Send report to the project's real
 report relay (`MAILCRAFT_REPORT_URL` in `.cargo/config.toml`), where every report becomes an
@@ -151,6 +167,10 @@ issue the maintainers read. Don't press it to try the window out: build with
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-08 | patch | macOS runs in the merge queue alone, on the whole suite; pull requests and the push to `main` run Linux and Windows |
+| 2026-12-01 | minor | Commits and pull requests carry no AI co-author trailer and are never authored as an AI; AI help is credited with the line "Human-reviewed, AI-assisted, nobody's mailbox harmed." |
+| 2026-11-23 | patch | `cargo xtask ci` runs `text-part`: a message's text part read as it is only where `xtask/text-part-readers.txt` says why |
+| 2026-11-20 | minor | New interface texts in a pull request are translated in every catalogue and marked `#, fuzzy`; left empty, they don't block a review |
 | 2026-11-17 | patch | The merge queue runs the whole suite on Linux alone; the push to `main` runs every system |
 | 2026-11-16 | minor | Continuous integration: the tiers, the cheap checks first in `quick`, a pull request's tests chosen from the packages it changes, and the `full-ci` label that runs the whole suite |
 | 2026-11-15 | patch | `cargo xtask ci` lists all its steps (i18n --check, release-notes, docs-log) |

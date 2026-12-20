@@ -393,7 +393,7 @@ impl SyncHost {
         let ticket = inner.fetch.ticket;
         inner.fetch.searches.insert(account, Searched { query: query.clone(), next: next.clone(), ticket });
         let reply: SearchReply = Queue::new();
-        let request = GraphSearchRequest { account, email, shared: false, ticket, folder: String::new(), query, next };
+        let request = GraphSearchRequest { account, email, shared: false, ticket, folder: String::new(), query, next, received: None };
         self.want(&mut inner, Want::Search { account, request, reply: reply.clone() });
         self.start_wanted(&mut inner, session);
         drop(inner);
@@ -710,8 +710,11 @@ impl SyncHost {
         let (too_large, missing, failed) = (result.too_large.clone(), result.missing.clone(), result.failed.clone());
         let (offline, busy) = (result.offline, result.busy_for.is_some());
         let any = !result.fetched.is_empty();
-        if let Err(e) = mailcraft_engine::sync_driver::fetch::apply_fetch(session, result) {
-            log::warn!("fetch: what came couldn't be taken in: {e}");
+        match mailcraft_engine::sync_driver::fetch::apply_fetch(session, result) {
+            // Mail a rule shows an alert for now that it is here whole (#566), or now that its
+            // rules had the time to read it: told of as new mail is (#2145).
+            Ok(said) => self.rule_alerted(inner, session, mailcraft_engine::arrivals::alerts_in(&said)),
+            Err(e) => log::warn!("fetch: what came couldn't be taken in: {e}"),
         }
         if any {
             // What came counts toward the phone's storage.

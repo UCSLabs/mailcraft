@@ -117,6 +117,10 @@ pub struct TasksCame<'a> {
     /// The host's own job put something among its errors (a part it couldn't bring down, say):
     /// the answer is not counted a success, whatever else came.
     pub job_errors: bool,
+    /// The answer was let go of (the account's sign-in changed while the job ran, #2525): only
+    /// what the server said to the changes that went up is in it, and it says nothing of the
+    /// owner's permission, which stays as it was.
+    pub let_go: bool,
     pub uploaded: Option<&'a TasksUploaded>,
     pub download: Option<&'a TasksDownload>,
 }
@@ -132,14 +136,15 @@ impl Session {
     /// the first it can ([`Session::tasks_started`]). `refresh`: an account's refresh token now.
     pub fn tasks_due(&mut self, facts: &TasksFacts, refresh: impl Fn(Id) -> Option<String>, now: f64) -> Vec<Id> {
         let mut due = Vec::new();
-        // One thing at a time: the calendar's job, a Send/Receive and a sign-in go first.
-        if !facts.reachable || !self.driver.auto_sync() || facts.running || facts.busy.blocks(Start::Tasks) {
+        // One thing at a time: the calendar's job and a Send/Receive go first, and an account's
+        // sign-in goes before its own to-dos.
+        if !facts.reachable || !self.driver.auto_sync() || facts.running || facts.busy.blocks_every(Start::Tasks) {
             return due;
         }
         // Working offline: the books go on (a change waits its quiet time as ever), nothing is started.
         let offline = self.prefs.offline;
         for account in tasks_remote::task_accounts(&self.mailbox) {
-            if self.tasks_blocked(account, refresh(account).as_deref()) {
+            if facts.busy.blocks(Start::Tasks, account) || self.tasks_blocked(account, refresh(account).as_deref()) {
                 continue;
             }
             if matches!(self.driver.tasks.perm.get(&account), Some(Permission::SignInOver(_))) {
@@ -194,8 +199,17 @@ impl Session {
         };
         let said = || said!("This account may not use its to-dos through Microsoft Graph").in_lang(lang);
         let read = came.download.is_some() || came.uploaded.is_some();
-        let noted =
-            super::standing_in("tasks", &mut tasks.book, &mut tasks.perm, &mut tasks.settling, account, (failed_at, given), standing, (said, read));
+        let noted = !came.let_go
+            && super::standing_in(
+                "tasks",
+                &mut tasks.book,
+                &mut tasks.perm,
+                &mut tasks.settling,
+                account,
+                (failed_at, given),
+                standing,
+                (said, read),
+            );
         let mut worked = false;
         if let Some(uploaded) = came.uploaded {
             // (Taken in for the account as the job had it, never relabelled with what is here now.)

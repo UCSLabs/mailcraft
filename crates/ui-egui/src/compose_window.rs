@@ -35,7 +35,7 @@ use crate::{MailApp, theme::Tokens};
 pub(super) const SIZE: [f32; 2] = [980.0, 720.0];
 
 /// The tabs of its ribbon, in order.
-pub(crate) const TABS: [&str; 4] = ["Message", "Insert", "Format Text", "Review"];
+pub(crate) const TABS: [&str; 5] = ["Message", "Insert", "Options", "Format Text", "Review"];
 
 /// The commands that answer a message: the reading pane is theirs, and a window only from a
 /// message's own window or when File › Options says so; at the bound they stay in the pane.
@@ -207,7 +207,7 @@ pub(crate) fn before_run(app: &MailApp, id: &str, params: &Value) -> Result<(), 
 /// The message being written of the draft `mail.editDraft` with `params` would open, when it is
 /// being written already.
 fn being_written(app: &MailApp, params: &Value) -> Option<u64> {
-    let draft = mailcraft_engine::p::id(params, "id").or_else(|| app.session.sel.focus())?;
+    let draft = mailcraft_engine::p::id(params, "id").or_else(|| app.session.reading())?;
     Some(app.session.all_composing().find(|c| c.draft == Some(draft))?.id)
 }
 
@@ -277,7 +277,7 @@ fn put_in_window(app: &mut MailApp, compose: u64, behind: bool) -> Result<u64, S
     if app.windows.full() {
         return Err(too_many());
     }
-    let window = app.windows.add(What::Compose { compose, tab: "Message" });
+    let window = app.windows.add(What::Compose { compose, tab: "Message" }, app.driven);
     if let Some(open) = app.windows.open.iter_mut().find(|w| w.id == window) {
         open.behind = behind;
         open.raise = !behind;
@@ -428,6 +428,9 @@ pub(super) fn follow_focus(app: &mut MailApp, ctx: &egui::Context) {
         && let Some(want) = self::target(app)
     {
         app.session.show_compose(want);
+        // The native menu was drawn this frame before the message became current, with its
+        // writing items greyed: draw it again (#2937).
+        ctx.request_repaint();
     }
 }
 
@@ -496,20 +499,26 @@ pub(crate) fn back(app: &mut MailApp, fronted: Option<Fronted>) {
 /// it, [`super::keys_of`]), and the body's chords (Ctrl+B, Z…) are the body's.
 fn run_keys(app: &mut MailApp, ctx: &egui::Context) {
     let in_body = crate::compose::editor::has_focus(ctx);
-    let pressed: Vec<(Key, egui::Modifiers)> = ctx.input(|i| {
-        i.events
-            .iter()
-            .filter_map(|e| match e {
-                egui::Event::Key { key, pressed: true, repeat: false, modifiers, .. } => Some((*key, *modifiers)),
-                _ => None,
-            })
-            .take(8)
-            .collect()
-    });
-    for (key, modifiers) in pressed {
+    let events = ctx.input(|i| i.events.clone());
+    let (mac, typing) = (crate::keys::on_mac(ctx), ctx.egui_wants_keyboard_input());
+    let pressed: Vec<(usize, Key, egui::Modifiers)> = events
+        .iter()
+        .enumerate()
+        .filter_map(|(at, e)| match e {
+            egui::Event::Key { key, pressed: true, repeat: false, modifiers, .. } => Some((at, *key, *modifiers)),
+            _ => None,
+        })
+        .take(8)
+        .collect();
+    for (at, key, modifiers) in pressed {
         let Some(name) = crate::keys::key_name(key) else { continue };
         let function = name.len() > 1 && name.starts_with('F') && name[1..].chars().all(|c| c.is_ascii_digit());
-        if !(modifiers.command || modifiers.alt || function) || (in_body && modifiers.command && crate::compose::editor::owns_chord(key)) {
+        if typing && crate::keys::typed_by_chord(mac, &events, at) {
+            continue;
+        }
+        if !(modifiers.command || modifiers.alt || function)
+            || (in_body && modifiers.command && crate::compose::editor::owns_chord(app, ctx, key, modifiers))
+        {
             continue;
         }
         let combo = crate::keys::combo(modifiers, name);

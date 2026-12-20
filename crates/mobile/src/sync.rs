@@ -5,10 +5,12 @@
 //! pulls and the summaries it asks for.
 //!
 //! One [`SyncHost`] belongs to a [`crate::Core`]. A small thread of the core wakes it (a
-//! [`Pacer`]: quickly while a round is under way, now and then otherwise), the wake is a job on
-//! the session's thread like any other call, and every result is applied there, so the mailbox
-//! has one writer. The foreign side sees `RevChanged` (the session thread's own), `SyncProgress`,
-//! `SignInNeeded`, `Notification` for new mail and `SyncFinished`.
+//! [`Pacer`]: quickly while a round is under way, at the rules' period while mail here whole has
+//! rules waiting for time to read it, now and then otherwise), the wake is a job on the session's
+//! thread like any other call, and every result is applied there, so the mailbox has one writer.
+//! The foreign side sees `RevChanged` (the session thread's own), `SyncProgress`, `SignInNeeded`,
+//! `Notification` for new mail (and for mail a rule that waited for it shows an alert for once it
+//! has run, #2145) and `SyncFinished`.
 //!
 //! Secrets: a refresh token lives in memory for the session and, when the owner lets it be, in
 //! the platform's credential store (through the host), and nowhere else; none is in a `Debug`
@@ -25,15 +27,15 @@ use mailcraft_engine::arrivals::{self, Arrival, InboxMark};
 use mailcraft_engine::sync_driver::{ClientIds, server_accounts};
 use mailcraft_host::sync::{Adopted, Context, Left, SendReceive, Step, Taken};
 use mailcraft_host::{Host, NetworkState, SecretStore as HostSecretStore, secrets::secret_key};
-use mailcraft_model::AccountKind;
 use mailcraft_model::sync::Tokens;
+use mailcraft_model::{AccountKind, Id};
 use mailcraft_time::Zone;
 
 use crate::events::{Event, EventSink};
 use crate::keep::Keep;
 use crate::platform::Platform;
 use crate::queue::{Queue, Shed, Weight};
-use crate::{NotificationRecord, NotificationTopic};
+use crate::{CoreError, NotificationRecord, NotificationTopic, NotifiedMessage};
 
 /// The application id the build was made with (`MAILCRAFT_MS_CLIENT_ID`): an identifier, not a secret.
 pub(crate) const MS_CLIENT_ID: &str = match option_env!("MAILCRAFT_MS_CLIENT_ID") {
@@ -90,7 +92,8 @@ fn set_aside_index(store: &dyn HostSecretStore, now_s: i64) -> Option<bool> {
 
 /// The most names kept in the index (the host's own cap is the same).
 const MOST_KEYS: usize = 1000;
-/// How long the driver waits between wakes while a round is under way, and while none is.
+/// How long the driver waits between wakes while a round is under way, and while none is (but
+/// never longer than the rules' period while rules wait for time: [`SyncHost::next_wait`]).
 const BUSY_WAIT: Duration = Duration::from_millis(250);
 pub(crate) const IDLE_WAIT: Duration = Duration::from_secs(30);
 /// The first wake after the core starts.
@@ -105,6 +108,18 @@ const LONGEST_ERROR: usize = 200;
 const AT_ONCE: usize = 3;
 const NAME_CHARS: usize = 64;
 const SUBJECT_CHARS: usize = 120;
+/// The most pulls to refresh that wait for their mail at once; one past it is answered at once.
+const MOST_MAIL_WAITERS: usize = 16;
+
+/// Where a pull to refresh is told that the mail it asked for is in ([`crate::Core::mail_in`]).
+pub(crate) type MailReply = Arc<Queue<Result<(), CoreError>>>;
+
+/// A pull to refresh that waits for the mail runs of `accounts`.
+struct MailWaiter {
+    accounts: Vec<u64>,
+    since: Instant,
+    reply: MailReply,
+}
 
 /// What `sync_now` says: whether a round is under way, and if not, why, for the owner.
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
@@ -214,6 +229,8 @@ pub(crate) struct Inner {
     notice_checked: bool,
     /// The app's own number for the next notification that counts mail.
     next_key: u64,
+    /// Alerts of rules that waited, still to be told of, and what was told of while rules waited.
+    rule_alerts: RuleAlerts,
     /// Keeping the mailbox within the phone's limits (MB3.16).
     pub(crate) trim: crate::limits::Trimming,
     /// Messages fetched whole, searches on the server (MB3.17).
@@ -228,6 +245,85 @@ pub(crate) struct Inner {
     /// A background run waits for the round: its end also brings the messages within Mail to
     /// keep offline whole (on a connection that isn't paid by the byte), within its time.
     tail_fetch: bool,
+    /// Pulls to refresh waiting for their mail, not for the round's end.
+    mail_waiters: Vec<MailWaiter>,
+    /// The core is closing: no pull to refresh waits any more.
+    closed: bool,
+    /// For the device's log: the run under way (its account, when it began, whether it reads every
+    /// folder), when the round under way began and how many runs it started.
+    run_began: Option<(u64, Instant, bool)>,
+    round_began: Option<Instant>,
+    runs: u32,
+    /// When the owner last asked (a pull to refresh), for the log of its wait.
+    pull_began: Option<Instant>,
+    /// The accounts a pull asked for whose mail is still to come (in line or running), from the
+    /// moment it was asked: a stop keeps them in line whether or not the pull waits for them yet.
+    pulled: BTreeSet<u64>,
+}
+
+/// The alerts of rules that waited for their mail (for time to read it, or for it to be here
+/// whole), of one opening of the mailbox ([`Session::openings`]): told of as new mail is, once
+/// (#2145; the desktop's alerts do the same, #566).
+#[derive(Default)]
+struct RuleAlerts {
+    opening: u64,
+    /// Messages a rule that waited for them marked for an alert, still to be told of: at the next
+    /// wake with no round under way, or at the round's end with what it brought. At most
+    /// [`arrivals::MOST`].
+    later: Vec<Id>,
+    /// Of the messages a round's end told of, those whose rules still waited: a rule's alert once
+    /// they have run is not a second notification. Each is kept while its rules wait, however much
+    /// is told of after it; as more is told of, those whose rules have run or that are gone are let
+    /// go of (nothing more can come for them), so there are never more than there were messages
+    /// here with rules waiting then. Not kept: after a restart such a message may have both.
+    told: BTreeSet<Id>,
+}
+
+impl RuleAlerts {
+    /// Those of the mailbox opened `opening`: another's are let go of.
+    fn of(&mut self, opening: u64) -> &mut RuleAlerts {
+        if self.opening != opening {
+            *self = RuleAlerts { opening, ..RuleAlerts::default() };
+        }
+        self
+    }
+}
+
+/// Milliseconds since `since`, for the device's log.
+fn ms(since: Instant) -> u128 {
+    since.elapsed().as_millis()
+}
+
+/// Whether `account`'s mail is still to come in the round: its run is under way or it waits in
+/// line, and something can start (not Work Offline).
+fn mail_pending(session: &Session, running: Option<u64>, account: u64) -> bool {
+    !session.prefs.offline && (running == Some(account) || session.driver.round.is_queued(account))
+}
+
+/// The account a pull for `only` brings: that account; a shared mailbox's owner (the phone reads
+/// no shared mailbox of its own); every account (`None`) for one that is gone or of a kind the
+/// phone doesn't run, as a pull did before it could bring one account alone.
+fn pull_scope(session: &Session, only: Option<u64>) -> Option<u64> {
+    let account = session.mailbox.account(only?)?;
+    let own = session.mailbox.account(account.shared_of.unwrap_or(account.id))?;
+    (own.kind == AccountKind::Microsoft && !own.is_shared()).then_some(own.id)
+}
+
+/// The device's log line for a pull to refresh whose mail is in: the time since the owner asked.
+fn pull_line(since: Instant, accounts: usize) -> String {
+    format!("pull to refresh: mail in after {} ms, {accounts} accounts", ms(since))
+}
+
+/// The device's log line for an account's mail run: numbers, the account's number and fixed words
+/// only (the phases by their names in the code), never anything of the account's mail.
+pub(crate) fn run_line(account: u64, millis: u128, outcome: &str, full: bool, timings: &mailcraft_model::sync::Timings) -> String {
+    let phases: Vec<String> = timings.phases.iter().map(|p| format!("{:?} {} ms {} requests", p.phase, p.millis, p.requests)).collect();
+    format!(
+        "mail run: account {account}, {millis} ms, {outcome}, full sweep {}, phases [{}], {} folders unchanged",
+        if full { "yes" } else { "no" },
+        phases.join("; "),
+        timings.skipped
+    )
 }
 
 pub(crate) struct SyncHost {
@@ -239,6 +335,9 @@ pub(crate) struct SyncHost {
     inner: Mutex<Inner>,
     /// A round is under way (read by the driver thread to choose how long to wait).
     busy: AtomicBool,
+    /// Mail here whole has rules waiting for time to read it: the rules' period in milliseconds
+    /// (at least 1), else 0 (read by the driver thread, as `busy` is).
+    rules_wait_ms: AtomicU64,
     remember: AtomicBool,
     notify_mail: AtomicBool,
     /// A notification for new mail says "New mail" and nothing of the message (the owner's switch).
@@ -276,6 +375,7 @@ impl SyncHost {
             started: Instant::now(),
             inner: Mutex::new(Inner { sr, ..Default::default() }),
             busy: AtomicBool::new(false),
+            rules_wait_ms: AtomicU64::new(0),
             remember: AtomicBool::new(true),
             notify_mail: AtomicBool::new(true),
             notify_new_mail_only: AtomicBool::new(false),
@@ -296,10 +396,43 @@ impl SyncHost {
         self.inner.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// How long the driver waits before the next wake.
+    /// How long the driver waits before the next wake: while mail here whole has rules waiting
+    /// for time to read it, no longer than the rules' period, as the desktop's window comes back
+    /// for them (#2145), though never sooner than while a round is under way.
     pub(crate) fn next_wait(&self) -> Duration {
         let busy = self.busy.load(Ordering::Relaxed) || self.fetch_busy.load(Ordering::Relaxed) || self.jobs_busy.load(Ordering::Relaxed);
-        if busy { BUSY_WAIT } else { IDLE_WAIT }
+        let wait = if busy { BUSY_WAIT } else { IDLE_WAIT };
+        match self.rules_wait_ms.load(Ordering::Relaxed) {
+            0 => wait,
+            period => wait.min(Duration::from_millis(period).max(BUSY_WAIT)),
+        }
+    }
+
+    /// Note whether mail here whole has rules waiting for time to read it
+    /// ([`Session::rules_still_waiting`], as the last answer taken in left it), for
+    /// [`SyncHost::next_wait`]. The driver chose its wait before this wake ran: when the rules'
+    /// period is shorter, it is woken to choose again.
+    fn note_rules_waiting(&self, session: &Session) {
+        let period = if session.rules_still_waiting { u64::try_from(session.rule_period.as_millis()).unwrap_or(u64::MAX).max(1) } else { 0 };
+        let was = self.rules_wait_ms.swap(period, Ordering::Relaxed);
+        if period != 0 && (was == 0 || period < was) {
+            self.pacer.poke();
+        }
+    }
+
+    /// Messages a rule that waited for them marked for an alert (at a wake, as a fetch or a run's
+    /// answer was taken in): told of at the next wake with no round under way, or at the round's
+    /// end with what it brought ([`SyncHost::tell`]).
+    pub(crate) fn rule_alerted(&self, inner: &mut Inner, session: &Session, ids: Vec<Id>) {
+        let later = &mut inner.rule_alerts.of(session.openings()).later;
+        for id in ids {
+            if later.len() >= arrivals::MOST {
+                break;
+            }
+            if !later.contains(&id) {
+                later.push(id);
+            }
+        }
     }
 
     /// The clock of the round's and the background's timers, in milliseconds since the core began.
@@ -605,7 +738,12 @@ impl SyncHost {
     /// account's first one): start a round unless one is under way, and say so. `waiter`, when
     /// given, is woken with the round's summary. `release`: the owner asked (a pull to refresh),
     /// which lets go of every account held back first; any other round leaves them out.
-    pub(crate) fn ask(&self, session: &mut Session, waiter: Option<Arc<Queue<Wake>>>, release: bool) -> SyncAnswer {
+    ///
+    /// `only`: the round is that account's alone (a pull to refresh in one of its folders; a shared
+    /// mailbox's owner, every account for one the phone doesn't run), and only its hold is let go
+    /// of. An ask while a round is under way puts what the round doesn't have yet in its line: the
+    /// owner's first, the rest at its end; the run under way isn't started twice.
+    pub(crate) fn ask(&self, session: &mut Session, waiter: Option<Arc<Queue<Wake>>>, release: bool, only: Option<u64>) -> SyncAnswer {
         let mut inner = self.lock();
         let lang = session.interface_language;
         let refused = |message: &str| SyncAnswer { started: false, message: lang.t(message).to_string() };
@@ -615,14 +753,19 @@ impl SyncHost {
         if matches!(self.host.platform().network(), NetworkState::Offline) {
             return refused("There is no network connection.");
         }
-        let accounts = server_accounts(session);
+        let only = pull_scope(session, only);
+        let accounts: Vec<u64> = server_accounts(session).into_iter().filter(|id| only.is_none_or(|a| a == *id)).collect();
         if accounts.is_empty() {
             return refused("There is no account to send and receive.");
         }
-        // The owner asking (a pull to refresh) lets go of the accounts held back; a background
-        // run, and a round the app starts by itself, leave them out.
+        // The owner asking (a pull to refresh) lets go of the accounts held back that it asks
+        // for; a background run, and a round the app starts by itself, leave them out.
         if release {
-            inner.sr.release_all();
+            inner.pull_began = Some(Instant::now());
+            match only {
+                Some(account) => inner.sr.hold(account, false),
+                None => inner.sr.release_all(),
+            }
         }
         let mut supported = Vec::new();
         let mut held = false;
@@ -655,8 +798,32 @@ impl SyncHost {
                 inner.ran = false;
                 inner.errors.clear();
                 inner.needs_sign_in.clear();
+                inner.round_began = Some(Instant::now());
             }
             inner.active = true;
+        } else {
+            // Asked while a round is under way: what the round doesn't have yet joins its line, so
+            // that a pull brings the mail asked for, a new account's first round isn't left for the
+            // next one and a background run covers what it would have alone. The owner's go first
+            // (and are asked as the owner asks: a sign-in that is needed is said); the rest go at
+            // the end, a background run's quietly. The run under way is never started twice.
+            let running = inner.sr.running_account();
+            let queue = &mut session.driver.round.queue;
+            if release {
+                queue.retain(|(a, _)| !supported.contains(a));
+                for id in supported.iter().rev().filter(|id| running != Some(**id)) {
+                    queue.push_front((*id, false));
+                }
+            } else {
+                for id in &supported {
+                    if running != Some(*id) && !queue.iter().any(|(a, _)| a == id) {
+                        queue.push_back((*id, waiter.is_some()));
+                    }
+                }
+            }
+        }
+        if release {
+            inner.pulled.extend(supported.iter().copied());
         }
         if let Some(waiter) = waiter {
             inner.waiters.push(waiter);
@@ -680,8 +847,16 @@ impl SyncHost {
     }
 
     fn stop_locked(&self, inner: &mut Inner, session: &mut Session) -> SyncSummary {
+        // A stop (a background run's time ran out, or its call was dropped): the accounts a pull
+        // asked for that still wait in line stay there, first, and go on after. The run under way
+        // is called off all the same, a pull's or not: a stop always ends it.
+        let round = &session.driver.round;
+        let kept: Vec<u64> = inner.pulled.iter().copied().filter(|a| round.is_queued(*a)).collect();
         inner.sr.stop(session);
         session.driver.round.queue.clear();
+        for a in kept.iter().rev() {
+            session.driver.round.queue.push_front((*a, false));
+        }
         let summary = self.finish_round(inner, session, false);
         // Pages the run brought before the stop stay: keep the mailbox within the limits.
         inner.trim.due = true;
@@ -718,6 +893,10 @@ impl SyncHost {
 
     fn tick_locked(&self, inner: &mut Inner, session: &mut Session) {
         follow_time_zone(session, self.platform.as_ref());
+        // Rules waiting for time to read mail have their say a period's worth at a wake; the
+        // messages they then mark for an alert are told of as new mail is (#2145).
+        let alerted = session.rules_tick();
+        self.rule_alerted(inner, session, alerted);
         let platform_offline = matches!(self.host.platform().network(), NetworkState::Offline);
         let secrets = self.host.platform().secrets();
         let mut ctx = self.context(session, secrets.as_deref());
@@ -744,9 +923,17 @@ impl SyncHost {
         } else {
             inner.sr.run_due(&self.host, session, &ctx)
         };
-        self.took(inner, taken);
+        self.took(inner, session, taken);
+        // So are those the rules that waited marked as the run's answers were taken in.
+        let alerted = inner.sr.take_alerted();
+        self.rule_alerted(inner, session, alerted);
         self.stepped(inner, session, step);
         self.note_keys(inner);
+        // A pull to refresh is answered once none of its accounts runs or waits in line (or nothing
+        // can start: Work Offline), whatever the round's end still waits for.
+        let running = inner.sr.running_account();
+        self.answer_mail_waiters(inner, |account| mail_pending(session, running, account));
+        inner.pulled.retain(|account| mail_pending(session, running, *account));
         let working = inner.sr.busy() || !session.driver.round.queue.is_empty();
         self.busy.store(working, Ordering::Relaxed);
         // The round's mail is in, and its end is still to come.
@@ -764,6 +951,8 @@ impl SyncHost {
         }
         let jobs_busy = inner.jobs.busy();
         self.jobs_busy.store(jobs_busy, Ordering::Relaxed);
+        // Every answer of this wake is in: whether rules still wait for time.
+        self.note_rules_waiting(session);
         if working {
             self.progress(inner, session);
         } else {
@@ -774,6 +963,9 @@ impl SyncHost {
                 self.finish_round(inner, session, true);
                 // What a round brought may take the mailbox past the phone's limits.
                 inner.trim.due = true;
+            } else {
+                // Between rounds, the alerts of rules that waited are told of at once.
+                self.tell(inner, session, Vec::new());
             }
             // Between runs, never during one: a run's pages name the messages they change.
             if inner.trim.step(session) {
@@ -799,18 +991,93 @@ impl SyncHost {
         self.pacer.poke();
     }
 
-    fn took(&self, inner: &mut Inner, taken: Taken) {
+    /// Tell `reply` once the mail of `only` (every account's, for `None`) is in: none of those
+    /// accounts runs or waits in line (or nothing can start: Work Offline). At once when that is so
+    /// already, else at the wake that finds it, or the round's end; never later than the core's
+    /// closing, which says `Cancelled`.
+    pub(crate) fn wait_mail(&self, session: &Session, only: Option<u64>, reply: MailReply) {
+        let mut inner = self.lock();
+        if inner.closed {
+            reply.push(Err(CoreError::Cancelled));
+            return;
+        }
+        let accounts = pull_scope(session, only).map_or_else(|| server_accounts(session), |a| vec![a]);
+        let running = inner.sr.running_account();
+        let since = inner.pull_began.unwrap_or_else(Instant::now);
+        if session.prefs.offline {
+            reply.push(Ok(()));
+        } else if !accounts.iter().any(|a| mail_pending(session, running, *a)) {
+            // In already (the run ended before the wait was asked for).
+            self.log(pull_line(since, accounts.len()));
+            reply.push(Ok(()));
+        } else if inner.mail_waiters.len() >= MOST_MAIL_WAITERS {
+            // lean: past the cap a pull is answered at once (its spinner stops early); no app asks that often.
+            reply.push(Ok(()));
+        } else {
+            inner.mail_waiters.push(MailWaiter { accounts, since, reply });
+        }
+    }
+
+    /// Tell the pulls to refresh whose accounts are no longer `pending` that their mail is in.
+    fn answer_mail_waiters(&self, inner: &mut Inner, pending: impl Fn(u64) -> bool) {
+        let (done, waiting): (Vec<MailWaiter>, Vec<MailWaiter>) =
+            std::mem::take(&mut inner.mail_waiters).into_iter().partition(|w| !w.accounts.iter().any(|a| pending(*a)));
+        inner.mail_waiters = waiting;
+        for w in done {
+            self.log(pull_line(w.since, w.accounts.len()));
+            w.reply.push(Ok(()));
+        }
+    }
+
+    /// The core is closing: every pull to refresh that waits is let go of, and none waits after.
+    pub(crate) fn close_waiters(&self) {
+        let mut inner = self.lock();
+        inner.closed = true;
+        for w in inner.mail_waiters.drain(..) {
+            w.reply.push(Err(CoreError::Cancelled));
+        }
+    }
+
+    /// How many pulls wait for their mail (the tests').
+    #[cfg(test)]
+    pub(crate) fn mail_waiting(&self) -> usize {
+        self.lock().mail_waiters.len()
+    }
+
+    /// A line for the device's log ([`Event::SyncLog`]).
+    pub(crate) fn log(&self, line: String) {
+        self.sink.push(Event::SyncLog { line });
+    }
+
+    /// The device's log line for the run of `account` that just ended.
+    fn log_run(&self, inner: &mut Inner, session: &Session, account: u64, outcome: &str) {
+        let Some((began_for, since, full)) = inner.run_began.take() else { return };
+        if began_for != account {
+            return;
+        }
+        let timings = session.sync_progress.accounts.iter().find(|r| r.account == account).map(|r| r.timings.clone()).unwrap_or_default();
+        self.log(run_line(account, ms(since), outcome, full, &timings));
+    }
+
+    fn took(&self, inner: &mut Inner, session: &Session, taken: Taken) {
         match taken {
-            Taken::Done { errors, .. } => {
+            Taken::Done { account, errors } => {
+                self.log_run(inner, session, account, if errors.is_empty() { "done" } else { "done with problems" });
                 for line in errors {
                     add_error(&mut inner.errors, line);
                 }
             }
-            Taken::SignInAgain { account, .. } => {
+            Taken::SignInAgain { account, errors, .. } => {
+                self.log_run(inner, session, account, "sign-in needed");
+                // (What else the run had to say is said too, #2603.)
+                for line in errors {
+                    add_error(&mut inner.errors, line);
+                }
                 inner.needs_sign_in.insert(account);
                 self.sink.push(Event::SignInNeeded { account });
             }
             Taken::WrongPerson { account } => {
+                self.log_run(inner, session, account, "somebody else's sign-in");
                 inner.needs_sign_in.insert(account);
                 add_error(&mut inner.errors, words("That sign-in is for somebody else's mailbox, not this account's. Nothing was kept.").to_string());
                 self.sink.push(Event::SignInNeeded { account });
@@ -821,7 +1088,11 @@ impl SyncHost {
 
     fn stepped(&self, inner: &mut Inner, session: &mut Session, step: Step) {
         match step {
-            Step::Started { .. } => {
+            Step::Started { account } => {
+                let full = inner.sr.running_full_sweep();
+                inner.run_began = Some((account, Instant::now(), full));
+                inner.runs = inner.runs.saturating_add(1);
+                inner.round_began.get_or_insert_with(Instant::now);
                 inner.ran = true;
                 inner.active = true;
                 if inner.run_mark.is_none() {
@@ -863,26 +1134,53 @@ impl SyncHost {
         }
     }
 
-    /// The round is over (or was called off): notifications for what arrived, the summary, and
-    /// whoever waits for it.
+    /// Notifications for what a round brought (`found`) and for the messages a rule that waited
+    /// for them marked for an alert since the last ones (#2145), each once: not one the round
+    /// brought, nor one a round's end told of while its rules still waited (as the desktop's
+    /// alerts, #566). None while the owner has them off; with "Primary only", none for what Gmail
+    /// put in another category.
+    fn tell(&self, inner: &mut Inner, session: &Session, mut found: Vec<Arrival>) {
+        let alerts = inner.rule_alerts.of(session.openings());
+        let mut fresh = Vec::new();
+        for id in std::mem::take(&mut alerts.later) {
+            if !alerts.told.remove(&id) && !found.iter().any(|a| a.message == id) {
+                fresh.push(id);
+            }
+        }
+        found.extend(arrivals::alerted(&session.mailbox, &fresh));
+        if found.is_empty() || !self.notify_mail.load(Ordering::Relaxed) {
+            return;
+        }
+        let told = if self.notify_primary_only.load(Ordering::Relaxed) { primary_only(&session.mailbox, &found) } else { found };
+        // Kept while their rules wait. A rule's alert as they run is in `later` before the next
+        // telling (a tick's, a run's or a fetch's answer puts it there), so it was matched above
+        // before one is let go of here.
+        let waits = |id: &Id| session.mailbox.message(*id).is_some_and(|m| m.rules_waiting.is_some());
+        alerts.told.retain(waits);
+        alerts.told.extend(told.iter().map(|a| a.message).filter(waits));
+        for n in plan_notifications(session, &told, &mut inner.next_key, self.notify_new_mail_only.load(Ordering::Relaxed)) {
+            self.sink.push(Event::Notification { notification: n });
+        }
+    }
+
+    /// The round is over (or was called off): notifications for what arrived (and for the alerts
+    /// of rules that waited, [`SyncHost::tell`]), the summary, and whoever waits for it.
     fn finish_round(&self, inner: &mut Inner, session: &Session, finished: bool) -> SyncSummary {
         let lang = session.interface_language;
         let found = inner.run_mark.take().map(|mark| arrivals::arrivals(&session.mailbox, &mark)).unwrap_or_default();
-        if self.notify_mail.load(Ordering::Relaxed) {
-            let told = if self.notify_primary_only.load(Ordering::Relaxed) { primary_only(&session.mailbox, &found) } else { found.clone() };
-            for n in plan_notifications(session, &told, &mut inner.next_key, self.notify_new_mail_only.load(Ordering::Relaxed)) {
-                self.sink.push(Event::Notification { notification: n });
-            }
-        }
+        let new_mail = u64::try_from(found.len()).unwrap_or(u64::MAX);
+        self.tell(inner, session, found);
         let errors: Vec<String> = std::mem::take(&mut inner.errors).iter().map(|e| lang.t(e).to_string()).collect();
         inner.last_errors = errors.clone();
-        let summary = SyncSummary {
-            ran: inner.ran,
-            finished,
-            new_mail: u64::try_from(found.len()).unwrap_or(u64::MAX),
-            errors,
-            sign_in_needed: !inner.needs_sign_in.is_empty(),
-        };
+        let summary = SyncSummary { ran: inner.ran, finished, new_mail, errors, sign_in_needed: !inner.needs_sign_in.is_empty() };
+        if let Some(since) = inner.round_began.take() {
+            self.log(format!("round: {} ms, {} mail runs, {}", ms(since), inner.runs, if finished { "finished" } else { "called off" }));
+        }
+        inner.runs = 0;
+        // The round is over: a pull is answered unless what it waits for is still in line (kept
+        // there by a stop, [`Self::stop_locked`]).
+        let running = inner.sr.running_account();
+        self.answer_mail_waiters(inner, |account| mail_pending(session, running, account));
         inner.active = false;
         inner.ran = false;
         inner.tail_starts = 0;
@@ -923,10 +1221,10 @@ pub(crate) fn primary_only(mailbox: &mailcraft_model::Mailbox, found: &[Arrival]
         .collect()
 }
 
-/// The notifications for new mail: one each for up to [`AT_ONCE`], else one that counts them. What
-/// they say of a message is its own text, hostile, made plain and short as a name is shown. With
-/// `only_new_mail` (the owner's privacy switch) one notification says "New mail" and nothing else:
-/// no sender, no subject, no count, whatever the lock screen shows.
+/// The notifications for new mail (and for a rule's alerts): one each for up to [`AT_ONCE`], else
+/// one that counts them. What they say of a message is its own text, hostile, made plain and short
+/// as a name is shown. With `only_new_mail` (the owner's privacy switch) one notification says
+/// "New mail" and nothing else: no sender, no subject, no count, whatever the lock screen shows.
 fn plan_notifications(session: &Session, found: &[Arrival], next_key: &mut u64, only_new_mail: bool) -> Vec<NotificationRecord> {
     let lang = session.interface_language;
     if found.is_empty() {
@@ -939,12 +1237,19 @@ fn plan_notifications(session: &Session, found: &[Arrival], next_key: &mut u64, 
             topic: NotificationTopic::Mail,
             title: lang.t("New mail").to_string(),
             body: String::new(),
+            message: None,
         }];
     }
     if found.len() > AT_ONCE {
         *next_key = next_key.wrapping_add(1);
         let body = mailcraft_i18n::fmt(lang.tn(found.len() as u64, "{n} new message", "{n} new messages"), &[("n", &found.len().to_string())]);
-        return vec![NotificationRecord { key: *next_key, topic: NotificationTopic::Mail, title: lang.t("New mail").to_string(), body }];
+        return vec![NotificationRecord {
+            key: *next_key,
+            topic: NotificationTopic::Mail,
+            title: lang.t("New mail").to_string(),
+            body,
+            message: None,
+        }];
     }
     found
         .iter()
@@ -956,6 +1261,7 @@ fn plan_notifications(session: &Session, found: &[Arrival], next_key: &mut u64, 
                 topic: NotificationTopic::Mail,
                 title: if sender.is_empty() { lang.t("New message").to_string() } else { sender },
                 body: if subject.is_empty() { lang.t("(no subject)").to_string() } else { subject },
+                message: Some(NotifiedMessage { id: a.message, folder: a.folder }),
             }
         })
         .collect()

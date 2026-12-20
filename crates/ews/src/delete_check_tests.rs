@@ -9,6 +9,7 @@ use std::sync::atomic::AtomicBool;
 
 use mailcraft_model::sync::{ChangeOutcome, EwsMailRequest, EwsMailResult, FolderChange, Shown};
 
+use crate::hierarchy::hierarchy_tests::Flagged;
 use crate::standin::{AUTHORIZATION, StandIn, block_on};
 use crate::*;
 
@@ -163,4 +164,68 @@ fn a_folder_already_gone_on_the_server_is_gone() {
     let result = run_with(&standin, vec![delete(&top, &[&top, &sub], &messages)]);
     assert_eq!(result.changes[0].outcome, ChangeOutcome::Gone, "{:?}", result.changes);
     assert!(standin.state().deletes.is_empty());
+}
+
+/// A server whose answer to a page of more than one change is too heavy to read (#964's kind).
+struct Heavy<'a>(&'a StandIn);
+
+impl HttpExchange for Heavy<'_> {
+    fn exchange(&self, request: &HttpRequest) -> impl Future<Output = Result<HttpResponse, TransportError>> {
+        let body = String::from_utf8_lossy(request.body());
+        if body.contains("SyncFolderItems") && !body.contains("<m:MaxChangesReturned>1</m:MaxChangesReturned>") {
+            return std::future::ready(Err(TransportError::BodyTooLarge));
+        }
+        std::future::ready(block_on(self.0.exchange(request)).unwrap())
+    }
+}
+
+/// The check reads a folder whose pages are too heavy in smaller ones, as a run does, rather
+/// than refusing the deletion every run (#2417).
+#[test]
+fn a_folder_whose_pages_are_too_heavy_is_checked_in_smaller_ones() {
+    let (standin, top, sub, messages) = standin();
+    let result = run_with(&Heavy(&standin), vec![delete(&top, &[&top, &sub], &messages)]);
+    assert!(matches!(result.changes[0].outcome, ChangeOutcome::Done { .. }), "{:?}", result.changes);
+    assert!(!still_there(&standin, &top));
+    // And mail that arrived since still keeps it.
+    let (standin, top, sub, messages) = self::standin();
+    let result = run_with(&Heavy(&standin), vec![delete(&top, &[&top, &sub], &messages[..3])]);
+    assert!(!matches!(result.changes[0].outcome, ChangeOutcome::Done { .. }), "{:?}", result.changes);
+    assert!(still_there(&standin, &top));
+}
+
+/// The check reads the folder list on past a page that says `0`, or text that is neither true nor
+/// false (#3001), so a folder made elsewhere under the one to delete, which only the next page
+/// has, keeps it. Before, the list ended at that page, the folder went unseen, and the deletion
+/// took it on the server.
+#[test]
+fn a_folder_under_it_that_only_the_lists_next_page_has_keeps_it() {
+    for first in ["0", "yes"] {
+        let (standin, top, sub, messages) = standin();
+        let flags = [first, "1"];
+        let server = Flagged::new(&standin, &flags).later("Made on the phone", Some(&sub));
+        let result = run_with(&server, vec![delete(&top, &[&top, &sub], &messages)]);
+        assert_eq!(result.changes[0].outcome, ChangeOutcome::NotShown { items: 1 }, "{first:?}: {:?}", result.changes);
+        assert!(standin.state().deletes.is_empty(), "{first:?}: nothing was deleted");
+        let made = standin.state().folders.iter().find(|f| f.name == "Made on the phone").map(|f| f.id.clone()).unwrap();
+        assert!(still_there(&standin, &top) && still_there(&standin, &made), "{first:?}");
+        // The folder list is read afresh, and has it.
+        assert!(result.folders.as_ref().is_some_and(|f| f.afresh && f.changed.iter().any(|f| f.id == made)), "{first:?}: {:?}", result.folders);
+    }
+}
+
+/// A server whose folder list says `0` on every page is asked for at most `MAX_LIST_PAGES` of
+/// them by the check: then the check is no check, and the folder stays on the server (#3001). The
+/// folder list read afresh after it stops at `MAX_HIERARCHY_PAGES`, and no list is taken in.
+#[test]
+fn a_folder_list_that_always_says_0_keeps_the_folder() {
+    let (standin, top, sub, messages) = standin();
+    let server = Flagged::new(&standin, &["0"]);
+    let result = run_with(&server, vec![delete(&top, &[&top, &sub], &messages)]);
+    assert!(matches!(&result.changes[0].outcome, ChangeOutcome::Refused { why } if why.contains("check")), "{:?}", result.changes);
+    assert!(standin.state().deletes.is_empty());
+    assert!(still_there(&standin, &top) && still_there(&standin, &sub));
+    assert_eq!(server.answers(), crate::delete_check::MAX_LIST_PAGES + crate::run::MAX_HIERARCHY_PAGES);
+    assert!(result.folders.is_none());
+    assert!(result.errors.iter().any(|line| line == "Couldn't read the folders from the server"), "{:?}", result.errors);
 }
