@@ -88,31 +88,48 @@ fn pixel(rgba: &[u8], side: usize, x: usize, y: usize) -> [u8; 4] {
 }
 
 #[test]
-fn the_count_is_white_figures_on_a_red_disc_at_every_size() {
+fn the_count_is_white_figures_on_a_red_disc_in_a_ring_at_every_size() {
     for side in [16, 20, 24, 32] {
+        let ring = side / 16;
         for text in ["1", "7", "42", "99", "99+"] {
             let rgba = count_rgba(text, side);
             assert_eq!(rgba.len(), side * side * 4);
-            // The corners are clear, the edge's middle is red, and some of the inside is white.
+            // The corners are clear; the top of the edge is the ring, and just inside it the red.
             assert_eq!(pixel(&rgba, side, 0, 0)[3], 0, "{text} at {side}");
             assert_eq!(pixel(&rgba, side, side - 1, side - 1)[3], 0, "{text} at {side}");
-            assert_eq!(pixel(&rgba, side, side / 2, 0), [220, 32, 32, 255], "{text} at {side}");
-            let white = (0..side * side).filter(|i| pixel(&rgba, side, i % side, i / side) == [255, 255, 255, 255]).count();
-            assert!(white > 4, "{text} at {side}: {white} white pixels");
-            // The figures keep inside the disc: no white pixel is part clear.
-            assert!((0..side * side).all(|i| {
-                let p = pixel(&rgba, side, i % side, i / side);
-                p[..3] != [255, 255, 255] || p[3] == 255
-            }));
+            let top = pixel(&rgba, side, side / 2, 0);
+            assert!(top[..3] == RING && top[3] > 200, "{text} at {side}: {top:?}");
+            assert_eq!(pixel(&rgba, side, side / 2, ring + 1), [RED[0], RED[1], RED[2], 255], "{text} at {side}");
+            // The figures are there, and keep inside the red disc.
+            let room = side as f32 - 2.0 * side as f32 / 16.0;
+            let lit = figures(text, side, room);
+            assert!(lit.iter().filter(|c| **c > 0.9).count() > 3, "{text} at {side}");
+            let centre = side as f32 / 2.0;
+            for (i, c) in lit.iter().enumerate() {
+                let (dx, dy) = ((i % side) as f32 + 0.5 - centre, (i / side) as f32 + 0.5 - centre);
+                assert!(*c == 0.0 || (dx * dx + dy * dy).sqrt() < room / 2.0, "{text} at {side}: a figure leaves the disc");
+            }
         }
     }
     // Every count up to 99, and 99+, has figures at 16 pixels.
     for n in 1..=100 {
         let Some(text) = label(n) else { panic!("{n}") };
-        assert!(figures(&text, 16).iter().any(|lit| *lit), "{text}");
+        assert!(figures(&text, 16, 14.0).iter().any(|c| *c > 0.5), "{text}");
     }
-    // A figure that isn't drawn gives the plain disc rather than a part of the label.
-    assert!(!figures("1x", 16).iter().any(|lit| *lit));
+    // A figure that isn't in the face gives the plain disc rather than part of the label.
+    assert!(figures("1\u{10fffd}", 16, 14.0).iter().all(|c| *c == 0.0));
+    assert!(figures("", 16, 14.0).iter().all(|c| *c == 0.0));
+}
+
+#[test]
+fn white_figures_read_on_the_red() {
+    // WCAG 2's contrast ratio: at least 4.5 to 1.
+    let channel = |v: u8| {
+        let v = f64::from(v) / 255.0;
+        if v <= 0.03928 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }
+    };
+    let luminance = 0.2126 * channel(RED[0]) + 0.7152 * channel(RED[1]) + 0.0722 * channel(RED[2]);
+    assert!(1.05 / (luminance + 0.05) >= 4.5);
 }
 
 #[test]
@@ -124,9 +141,10 @@ fn the_count_icon_is_an_ico_of_one_picture() {
         assert_eq!(&bytes[..6], &[0, 0, 1, 0, 1, 0]);
         assert_eq!(usize::from(bytes[6]), side);
         assert_eq!(bytes.len(), 22 + 40 + side * side * 4 + mask_row * side);
-        // Bottom row first, blue green red alpha: the top row's middle is the disc's red.
-        let top = 62 + (side - 1) * side * 4 + (side / 2) * 4;
-        assert_eq!(&bytes[top..top + 4], &[32, 32, 220, 255]);
+        // Bottom row first, blue green red alpha: a row near the top is the disc's red.
+        let row = side - 1 - (side / 16 + 1);
+        let at = 62 + row * side * 4 + (side / 2) * 4;
+        assert_eq!(&bytes[at..at + 4], &[RED[2], RED[1], RED[0], 255]);
     }
     // Too few bytes give a clear square, not a panic.
     assert!(ico(16, &[]).len() > 62);

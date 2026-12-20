@@ -6,7 +6,8 @@
 //! when that changes.
 //!
 //! The overlay is an icon Windows puts at the button's lower corner. Painting into the icon
-//! cannot leave the icon's square. The dot and the figures are drawn here, in code.
+//! cannot leave the icon's square. The dot is drawn here; the count's figures are set in the
+//! interface's own Inter SemiBold, in a white ring that keeps the badge apart from the icon.
 
 use mailcraft_ui_egui::alerts::TaskbarBadge;
 
@@ -395,153 +396,262 @@ fn ico(side: usize, rgba: &[u8]) -> Vec<u8> {
     bytes
 }
 
-/// Figures drawn on a grid, `#` for a lit cell: each a few cells wide, all as tall as the font.
+/// The count's disc: a red that white figures read on (contrast 4.8 to 1, past WCAG's 4.5).
 #[cfg(any(test, target_os = "windows"))]
-struct Font {
-    rows: usize,
-    glyphs: &'static [(char, &'static [&'static str])],
+const RED: [u8; 3] = [207, 58, 66];
+
+/// The ring around the disc, which keeps it apart from the program's icon under it and from the
+/// taskbar, light or dark.
+#[cfg(any(test, target_os = "windows"))]
+const RING: [u8; 3] = [255, 255, 255];
+
+/// The figures' face: the interface's own Inter SemiBold, already in the program
+/// (`assets/fonts/Inter-SemiBold.ttf`, ATTRIBUTION.md).
+#[cfg(any(test, target_os = "windows"))]
+fn face() -> Option<skrifa::FontRef<'static>> {
+    skrifa::FontRef::new(mailcraft_print::INTER_SEMIBOLD).ok()
 }
 
-/// Figures three cells wide and five tall: they fit "99+" into 16 pixels.
+/// A glyph's outline as straight edges, in pixels, y downwards.
 #[cfg(any(test, target_os = "windows"))]
-const SMALL: Font = Font {
-    rows: 5,
-    glyphs: &[
-        ('0', &["###", "#.#", "#.#", "#.#", "###"]),
-        ('1', &[".#.", "##.", ".#.", ".#.", "###"]),
-        ('2', &["###", "..#", "###", "#..", "###"]),
-        ('3', &["###", "..#", ".##", "..#", "###"]),
-        ('4', &["#.#", "#.#", "###", "..#", "..#"]),
-        ('5', &["###", "#..", "###", "..#", "###"]),
-        ('6', &["###", "#..", "###", "#.#", "###"]),
-        ('7', &["###", "..#", "..#", "..#", "..#"]),
-        ('8', &["###", "#.#", "###", "#.#", "###"]),
-        ('9', &["###", "#.#", "###", "..#", "###"]),
-        ('+', &["...", ".#.", "###", ".#.", "..."]),
-    ],
-};
+#[derive(Default)]
+struct Edges {
+    edges: Vec<[f32; 4]>,
+    start: (f32, f32),
+    at: (f32, f32),
+}
 
-/// Rounder figures four cells wide and seven tall, for two figures in 16 pixels.
+/// How many straight pieces a curve is drawn with: plenty at 64 pixels.
 #[cfg(any(test, target_os = "windows"))]
-const TALL: Font = Font {
-    rows: 7,
-    glyphs: &[
-        ('0', &[".##.", "#..#", "#..#", "#..#", "#..#", "#..#", ".##."]),
-        ('1', &["..#.", ".##.", "..#.", "..#.", "..#.", "..#.", ".###"]),
-        ('2', &[".##.", "#..#", "...#", "..#.", ".#..", "#...", "####"]),
-        ('3', &[".##.", "#..#", "...#", ".##.", "...#", "#..#", ".##."]),
-        ('4', &["...#", "..##", ".#.#", "#..#", "####", "...#", "...#"]),
-        ('5', &["####", "#...", "###.", "...#", "...#", "#..#", ".##."]),
-        ('6', &[".##.", "#...", "#...", "###.", "#..#", "#..#", ".##."]),
-        ('7', &["####", "...#", "..#.", "..#.", ".#..", ".#..", ".#.."]),
-        ('8', &[".##.", "#..#", "#..#", ".##.", "#..#", "#..#", ".##."]),
-        ('9', &[".##.", "#..#", "#..#", ".###", "...#", "...#", ".##."]),
-        ('+', &["...", "...", ".#.", "###", ".#.", "...", "..."]),
-    ],
-};
+const PIECES: usize = 12;
+
+/// Edges at most: a few figures' outlines.
+#[cfg(any(test, target_os = "windows"))]
+const MOST_EDGES: usize = 20_000;
 
 #[cfg(any(test, target_os = "windows"))]
-impl Font {
-    fn glyph(&self, c: char) -> Option<&'static [&'static str]> {
-        self.glyphs.iter().find(|(g, _)| *g == c).map(|(_, rows)| *rows)
-    }
-
-    /// How many cells wide `label` is, a cell between figures; none when a figure isn't drawn.
-    fn width(&self, label: &str) -> Option<usize> {
-        let mut cells = 0usize;
-        for (i, c) in label.chars().enumerate() {
-            let glyph = self.glyph(c)?;
-            cells = cells.saturating_add(glyph.first().map_or(0, |row| row.len())).saturating_add(usize::from(i > 0));
+impl Edges {
+    fn to(&mut self, x: f32, y: f32) {
+        // (Font units are y upwards; a picture's rows go down.)
+        let (x0, y0) = self.at;
+        if self.edges.len() < MOST_EDGES && (x0, y0) != (x, -y) {
+            self.edges.push([x0, y0, x, -y]);
         }
-        Some(cells)
+        self.at = (x, -y);
     }
 }
 
-/// Which pixels of a `side` square are the figures of `label`, row by row: in the font and at the
-/// whole-pixel scale that make them tallest while their box stays inside the disc with a pixel to
-/// spare, and no taller than two thirds of it. Whole pixels keep the figures sharp at every size.
 #[cfg(any(test, target_os = "windows"))]
-fn figures(label: &str, side: usize) -> Vec<bool> {
-    let mut lit = vec![false; side.saturating_mul(side)];
-    let centre = side as f32 / 2.0;
-    let room = centre - 1.0;
-    let inside = |x: usize, y: usize| {
-        let (dx, dy) = (x as f32 - centre, y as f32 - centre);
-        dx * dx + dy * dy <= room * room
-    };
-    // (height, rounder font, font, scale, width)
-    let mut best: Option<(usize, bool, &Font, usize, usize)> = None;
-    for (font, round) in [(&SMALL, false), (&TALL, true)] {
-        let Some(cells) = font.width(label) else { continue };
-        for scale in 1..=8usize {
-            let (w, h) = (cells.saturating_mul(scale), font.rows.saturating_mul(scale));
-            if w > side || h.saturating_mul(3) > side.saturating_mul(2) {
-                continue;
-            }
-            let (x0, y0) = ((side - w) / 2, (side - h) / 2);
-            if !(inside(x0, y0) && inside(x0 + w, y0) && inside(x0, y0 + h) && inside(x0 + w, y0 + h)) {
-                continue;
-            }
-            if best.is_none_or(|(bh, bround, ..)| (h, round) > (bh, bround)) {
-                best = Some((h, round, font, scale, w));
-            }
+impl skrifa::outline::OutlinePen for Edges {
+    fn move_to(&mut self, x: f32, y: f32) {
+        self.start = (x, -y);
+        self.at = (x, -y);
+    }
+    fn line_to(&mut self, x: f32, y: f32) {
+        self.to(x, y);
+    }
+    fn quad_to(&mut self, cx: f32, cy: f32, x: f32, y: f32) {
+        let (x0, y0) = (self.at.0, -self.at.1);
+        for i in 1..=PIECES {
+            let t = i as f32 / PIECES as f32;
+            let u = 1.0 - t;
+            self.to(u * u * x0 + 2.0 * u * t * cx + t * t * x, u * u * y0 + 2.0 * u * t * cy + t * t * y);
         }
     }
-    let Some((h, _, font, scale, w)) = best else { return lit };
-    let (mut x, y0) = ((side - w) / 2, (side - h) / 2);
+    fn curve_to(&mut self, cx0: f32, cy0: f32, cx1: f32, cy1: f32, x: f32, y: f32) {
+        let (x0, y0) = (self.at.0, -self.at.1);
+        for i in 1..=PIECES {
+            let t = i as f32 / PIECES as f32;
+            let u = 1.0 - t;
+            let (a, b, c, d) = (u * u * u, 3.0 * u * u * t, 3.0 * u * t * t, t * t * t);
+            self.to(a * x0 + b * cx0 + c * cx1 + d * x, a * y0 + b * cy0 + c * cy1 + d * y);
+        }
+    }
+    fn close(&mut self) {
+        let (x, y) = self.start;
+        self.to(x, -y);
+    }
+}
+
+/// The outline of `label` set in the figures' face at `size` pixels, its pen starting at 0 on
+/// the baseline, `tracking` pixels between figures; none when a figure isn't in the face.
+#[cfg(any(test, target_os = "windows"))]
+fn set(label: &str, size: f32, tracking: f32) -> Option<Vec<[f32; 4]>> {
+    use skrifa::MetadataProvider;
+    use skrifa::instance::{LocationRef, Size};
+    let font = face()?;
+    let outlines = font.outline_glyphs();
+    let metrics = font.glyph_metrics(Size::new(size), LocationRef::default());
+    let mut all = Vec::new();
+    let mut pen_x = 0.0f32;
     for c in label.chars() {
-        let Some(glyph) = font.glyph(c) else { return lit };
-        let columns = glyph.first().map_or(0, |row| row.len());
-        for (r, row) in glyph.iter().enumerate() {
-            for (col, cell) in row.bytes().enumerate() {
-                if cell != b'#' {
-                    continue;
-                }
-                for dy in 0..scale {
-                    for dx in 0..scale {
-                        let (px, py) = (x + col * scale + dx, y0 + r * scale + dy);
-                        if px < side
-                            && let Some(spot) = lit.get_mut(py * side + px)
-                        {
-                            *spot = true;
-                        }
+        let glyph = font.charmap().map(c)?;
+        let outline = outlines.get(glyph)?;
+        let mut edges = Edges::default();
+        outline.draw(skrifa::outline::DrawSettings::unhinted(Size::new(size), LocationRef::default()), &mut edges).ok()?;
+        all.extend(edges.edges.into_iter().map(|[x0, y0, x1, y1]| [x0 + pen_x, y0, x1 + pen_x, y1]));
+        pen_x += metrics.advance_width(glyph).unwrap_or(size * 0.6) + tracking;
+    }
+    Some(all)
+}
+
+/// The box `edges` cover: left, top, right, bottom.
+#[cfg(any(test, target_os = "windows"))]
+fn ink(edges: &[[f32; 4]]) -> Option<[f32; 4]> {
+    let mut b: Option<[f32; 4]> = None;
+    for [x0, y0, x1, y1] in edges {
+        for (x, y) in [(*x0, *y0), (*x1, *y1)] {
+            b = Some(match b {
+                None => [x, y, x, y],
+                Some([l, t, r, bt]) => [l.min(x), t.min(y), r.max(x), bt.max(y)],
+            });
+        }
+    }
+    b
+}
+
+/// How much of each pixel of a `side` square `edges` cover (non-zero winding): 16 rows of
+/// samples to a pixel, each row's spans measured exactly across.
+#[cfg(any(test, target_os = "windows"))]
+fn coverage(edges: &[[f32; 4]], side: usize) -> Vec<f32> {
+    const ROWS: usize = 16;
+    let mut cover = vec![0.0f32; side * side];
+    let mut crossings: Vec<(f32, i32)> = Vec::new();
+    for sub in 0..side * ROWS {
+        let y = (sub as f32 + 0.5) / ROWS as f32;
+        let row = sub / ROWS;
+        crossings.clear();
+        for &[x0, y0, x1, y1] in edges {
+            let dir = if y0 <= y && y1 > y {
+                1
+            } else if y1 <= y && y0 > y {
+                -1
+            } else {
+                continue;
+            };
+            crossings.push((x0 + (y - y0) * (x1 - x0) / (y1 - y0), dir));
+        }
+        crossings.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let mut winding = 0;
+        let mut from = 0.0f32;
+        for &(x, dir) in &crossings {
+            let was = winding;
+            winding += dir;
+            if was == 0 && winding != 0 {
+                from = x;
+            } else if was != 0 && winding == 0 {
+                let (a, b) = (from.max(0.0), x.min(side as f32));
+                let mut px = a.floor().max(0.0) as usize;
+                while (px as f32) < b && px < side {
+                    let overlap = b.min(px as f32 + 1.0) - a.max(px as f32);
+                    if overlap > 0.0
+                        && let Some(c) = cover.get_mut(row * side + px)
+                    {
+                        *c += overlap / ROWS as f32;
                     }
+                    px += 1;
                 }
             }
         }
-        x += (columns + 1) * scale;
     }
-    lit
+    for c in &mut cover {
+        *c = c.clamp(0.0, 1.0);
+    }
+    cover
 }
 
-/// The red of the dot and of the count's disc.
+/// The figures of `label` in a disc `room` pixels across in the middle of a `side` square, as
+/// coverage: one figure a little over half the disc tall, two a little under, three as wide as
+/// fits; centred on their ink, the top of a flat figure on a whole pixel, and moved sideways by
+/// less than half a pixel to where their upright strokes are sharpest. Empty when a figure isn't
+/// in the face.
 #[cfg(any(test, target_os = "windows"))]
-const RED: [u8; 3] = [220, 32, 32];
+fn figures(label: &str, side: usize, room: f32) -> Vec<f32> {
+    let none = vec![0.0; side.saturating_mul(side)];
+    if label.is_empty() || label.chars().count() > 4 {
+        return none;
+    }
+    // The height of a lining figure ("1": flat top and foot) per pixel of size.
+    let Some(one) = set("1", 100.0, 0.0).as_deref().and_then(ink) else { return none };
+    let figure = (one[3] - one[1]) / 100.0;
+    if figure <= 0.0 {
+        return none;
+    }
+    // (How tall, how wide at most, and how much closer together than the face sets them.)
+    let (tall, wide, closer) = match label.chars().count() {
+        1 => (0.58, 0.70, 0.0),
+        2 => (0.50, 0.76, 0.0),
+        _ => (0.46, 0.82, 0.04),
+    };
+    let tracking = |size: f32| -size * closer;
+    let tall = (room * tall).round().max(5.0);
+    let mut size = tall / figure;
+    let Some(edges) = set(label, size, tracking(size)) else { return none };
+    let Some(b) = ink(&edges) else { return none };
+    let wide = room * wide;
+    if b[2] - b[0] > wide {
+        size *= wide / (b[2] - b[0]);
+    }
+    let Some(edges) = set(label, size, tracking(size)) else { return none };
+    let Some(b) = ink(&edges) else { return none };
+    let centre = side as f32 / 2.0;
+    let dx = centre - (b[0] + b[2]) / 2.0;
+    // Lining figures' height, centred, then the top put on a whole pixel.
+    let height = figure * size;
+    let top = (centre - height / 2.0).round();
+    let dy = top + height;
+    let place = |dx: f32| -> Vec<f32> {
+        let placed: Vec<[f32; 4]> = edges.iter().map(|[x0, y0, x1, y1]| [x0 + dx, y0 + dy, x1 + dx, y1 + dy]).collect();
+        coverage(&placed, side)
+    };
+    // The fewest part-covered pixels: upright strokes on whole pixels.
+    let blur = |c: &[f32]| c.iter().map(|v| v * (1.0 - v)).sum::<f32>();
+    let mut best = place(dx);
+    let mut least = blur(&best);
+    for step in [-0.375f32, -0.25, -0.125, 0.125, 0.25, 0.375] {
+        let tried = place(dx + step);
+        let b = blur(&tried);
+        if b < least {
+            (best, least) = (tried, b);
+        }
+    }
+    // Small figures are thin: their edges are filled out a little, so they hold their own on red.
+    if side <= 20 {
+        for c in &mut best {
+            *c = c.powf(0.7);
+        }
+    }
+    best
+}
 
-/// The count's picture: a red disc filling a `side` square, its edge smoothed, with the figures of
-/// `label` in white. RGBA, rows top to bottom, straight alpha.
+/// The count's picture: a white ring, a red disc inside it, and the figures of `label` in white,
+/// in a `side` square, edges smoothed. RGBA, rows top to bottom, straight alpha.
 #[cfg(any(test, target_os = "windows"))]
 fn count_rgba(label: &str, side: usize) -> Vec<u8> {
     let side = side.clamp(*SIDES.start(), *SIDES.end());
-    let lit = figures(label, side);
     let centre = side as f32 / 2.0;
-    const SAMPLES: usize = 4;
+    let ring = side as f32 / 16.0;
+    let (outer, inner) = (centre, centre - ring);
+    let lit = figures(label, side, inner * 2.0);
     let mut out = Vec::with_capacity(side * side * 4);
     for y in 0..side {
         for x in 0..side {
-            // How much of the pixel the disc covers, from a few points across it.
-            let mut covered = 0usize;
-            for sy in 0..SAMPLES {
-                for sx in 0..SAMPLES {
-                    let u = x as f32 + (sx as f32 + 0.5) / SAMPLES as f32 - centre;
-                    let v = y as f32 + (sy as f32 + 0.5) / SAMPLES as f32 - centre;
-                    covered += usize::from(u * u + v * v <= centre * centre);
+            let (dx, dy) = (x as f32 + 0.5 - centre, y as f32 + 0.5 - centre);
+            let d = (dx * dx + dy * dy).sqrt();
+            let a_ring = (outer - d + 0.5).clamp(0.0, 1.0);
+            let a_disc = (inner - d + 0.5).clamp(0.0, 1.0);
+            let a_text = lit.get(y * side + x).copied().unwrap_or(0.0) * a_disc;
+            // Layer over layer, premultiplied: the ring, the disc, the figures.
+            let mut px = [0.0f32; 4];
+            for (colour, a) in [(RING, a_ring), (RED, a_disc), ([255, 255, 255], a_text)] {
+                for (p, c) in px.iter_mut().zip(colour) {
+                    *p = f32::from(c) / 255.0 * a + *p * (1.0 - a);
                 }
+                px[3] = a + px[3] * (1.0 - a);
             }
-            let alpha = (covered * 255 / (SAMPLES * SAMPLES)) as u8;
-            let white = lit.get(y * side + x).copied().unwrap_or(false) && alpha > 0;
-            let [r, g, b] = if white { [255, 255, 255] } else { RED };
-            out.extend_from_slice(&[r, g, b, alpha]);
+            let alpha = px[3];
+            let straight = |v: f32| if alpha > 0.0 { (v / alpha * 255.0).round().clamp(0.0, 255.0) as u8 } else { 0 };
+            out.extend_from_slice(&[straight(px[0]), straight(px[1]), straight(px[2]), (alpha * 255.0).round().clamp(0.0, 255.0) as u8]);
         }
     }
     out

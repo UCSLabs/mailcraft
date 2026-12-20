@@ -24,6 +24,9 @@ image = { workspace = true }
 tempfile = { workspace = true }
 mailcraft-host = { workspace = true }
 mailcraft-ui-egui = { workspace = true }
+# The taskbar's unread count (#1308) is drawn in the interface's own Inter SemiBold, read with skrifa.
+mailcraft-print = { workspace = true }
+skrifa = { workspace = true }
 # The bundled spelling list is parsed off the frame thread at start (`main`).
 mailcraft-spell = { workspace = true }
 # The control key file's location (shared with the MCP bridge).
