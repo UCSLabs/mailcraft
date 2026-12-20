@@ -217,9 +217,9 @@ file gave, and a contact's names, postal addresses, phones and web sites. The se
 
 **Sender warnings.** `read_message` and `mail.get` answer a message's sender warnings (#508) in
 `warnings`: each a `kind` (`failedCheck`, `nameHidesAddress`, `brandName`, `lookalikeSender`, `brandLookalike`,
-`domainInName`, `madeUpDomain`, `linkMismatch`, `linksUnchecked`, `external`) and a `level` (`warning`, `caution`, `tag`), which are MailCraft's word, worked out from
+`domainInName`, `madeUpDomain`, `notTeams`, `linkMismatch`, `linksUnchecked`, `external`) and a `level` (`warning`, `caution`, `tag`), which are MailCraft's word, worked out from
 the account's own server's verdict, the owner's contacts and Sent Items, a short list of
-well-known brands, and the message's links ([control protocol](control-protocol.md#commands-worth-knowing)). What they are about (a name, an
+well-known brands, and the message's links (`notTeams`: a copy of a Teams invitation whose link to join the meeting goes elsewhere) ([control protocol](control-protocol.md#commands-worth-knowing)). What they are about (a name, an
 address, a domain, a link) is the message's own, framed as untrusted like the text above: a
 warning says a message may not be what it seems, never what to do about it.
 

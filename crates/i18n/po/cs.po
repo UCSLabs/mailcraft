@@ -13230,6 +13230,11 @@ msgid "Not Started"
 msgstr "Nezahájeno"
 
 #. interface
+#: crates/ui-egui/src/reading/warnings.rs
+msgid "Not a Teams link."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/advanced_search.rs
 #, fuzzy
 msgid "Not a date"
@@ -23666,6 +23671,11 @@ msgstr "Tuto schůzku organizátor zrušil."
 #, fuzzy
 msgid "This meeting's calendar is kept on this computer, which can't tell when other people are busy: only your own calendar is shown."
 msgstr "Kalendář této schůzky se uchovává v tomto počítači, který nedokáže zjistit, kdy jsou ostatní zaneprázdněni: zobrazuje se jen váš vlastní kalendář."
+
+#. interface
+#: crates/ui-egui/src/reading/warnings.rs
+msgid "This meeting's join link goes to {host}, not to Teams."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs

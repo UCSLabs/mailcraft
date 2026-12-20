@@ -13183,6 +13183,11 @@ msgid "Not Started"
 msgstr "未着手"
 
 #. interface
+#: crates/ui-egui/src/reading/warnings.rs
+msgid "Not a Teams link."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/advanced_search.rs
 #, fuzzy
 msgid "Not a date"
@@ -23570,6 +23575,11 @@ msgstr "この会議は開催者によってキャンセルされました。"
 #, fuzzy
 msgid "This meeting's calendar is kept on this computer, which can't tell when other people are busy: only your own calendar is shown."
 msgstr "この会議の予定表はこのコンピューターに保存されており、他のユーザーの空き時間情報を確認できないため、自分の予定表のみが表示されます。"
+
+#. interface
+#: crates/ui-egui/src/reading/warnings.rs
+msgid "This meeting's join link goes to {host}, not to Teams."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs

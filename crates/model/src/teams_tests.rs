@@ -1,0 +1,118 @@
+// SPDX-FileCopyrightText: MailCraft contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+//! Teams meetings known by their links (#3038). Every body here is invented.
+
+use crate::teams::{false_join, false_join_link, is_join_link, join_link_in, names_teams};
+use crate::{Event, OnlineMeeting, OnlineProvider};
+
+const JOIN: &str = "https://teams.microsoft.com/l/meetup-join/19%3ameeting_ZXhhbXBsZQ%40thread.v2/0?context=%7b%22Tid%22%3a%220000%22%7d";
+
+/// A Teams block as an Exchange server writes a meeting's body as text, joining by `link`.
+fn block(link: &str) -> String {
+    format!(
+        "Agenda: the quarterly figures.\r\n\r\n________________________________________________________________________________\r\n\
+         Microsoft Teams meeting\r\nJoin on your computer, mobile app or room device\r\n\
+         Click here to join the meeting<{link}>\r\nMeeting ID: 123 456 789 012\r\nPasscode: Ab3dE5\r\n\
+         Download Teams<https://www.example.org/download> | Join on the web<https://www.example.org/web>\r\n\
+         Learn More<https://aka.example.org/learn> | Meeting options<https://teams.microsoft.com/meetingOptions/?organizerId=1>\r\n\
+         ________________________________________________________________________________\r\n"
+    )
+}
+
+#[test]
+fn a_teams_link_is_an_https_address_at_teams_on_a_meeting_path() {
+    for good in [
+        JOIN,
+        "https://teams.live.com/meet/9876543210?p=AbCdEf",
+        "https://teams.microsoft.com/meet/123456789?p=xyz",
+        "https://TEAMS.Microsoft.com/L/Meetup-Join/19%3a1",
+    ] {
+        assert!(is_join_link(good), "{good}");
+    }
+    for bad in [
+        "http://teams.microsoft.com/l/meetup-join/19%3a1",
+        "https://teams.microsoft.com.evil.example/l/meetup-join/19%3a1",
+        "https://evilteams.microsoft.com/l/meetup-join/19%3a1",
+        "https://gov.teams.microsoft.example/l/meetup-join/19%3a1",
+        "https://teams.microsoft.com:8443/l/meetup-join/19%3a1",
+        "https://teams.microsoft.com@evil.example/l/meetup-join/19%3a1",
+        "https://user@teams.microsoft.com/l/meetup-join/19%3a1",
+        "https://teams.microsoft.com/meetingOptions/?organizerId=1",
+        "https://teams.microsoft.com/",
+        "https://teams.microsoft.com",
+        "javascript:alert(1)//teams.microsoft.com/l/meetup-join/",
+        "",
+    ] {
+        assert!(!is_join_link(bad), "{bad}");
+    }
+}
+
+#[test]
+fn an_exchange_meetings_body_holds_its_link_to_join_by() {
+    assert_eq!(join_link_in(&block(JOIN)).as_deref(), Some(JOIN));
+    // Through Safe Links, the link it stands for.
+    let safe = "https://eur01.safelinks.protection.outlook.com/?url=https%3A%2F%2Fteams.microsoft.com%2Fl%2Fmeetup-join%2F19%253ameeting_ZXhhbXBsZQ%2540thread.v2%2F0&data=05";
+    assert_eq!(join_link_in(&block(safe)).as_deref(), Some("https://teams.microsoft.com/l/meetup-join/19%3ameeting_ZXhhbXBsZQ%40thread.v2/0"));
+    // A bare address in running text, and one at the end of a sentence.
+    let said = "Join here: https://teams.live.com/meet/9876543210?p=AbCdEf.";
+    assert_eq!(join_link_in(said).as_deref(), Some("https://teams.live.com/meet/9876543210?p=AbCdEf"));
+    // Nothing that goes anywhere else, or is no meeting's.
+    assert_eq!(join_link_in(&block("https://teams.microsoft.com.evil.example/l/meetup-join/19%3a1")), None);
+    assert_eq!(join_link_in("Options: https://teams.microsoft.com/meetingOptions/?organizerId=1"), None);
+    assert_eq!(join_link_in("Lunch at noon."), None);
+    assert_eq!(join_link_in(""), None);
+}
+
+#[test]
+fn a_copy_of_the_teams_block_whose_join_line_goes_elsewhere_is_found() {
+    assert_eq!(false_join(&block("https://login.evil.example/teams/join")).as_deref(), Some("login.evil.example"));
+    // Through Safe Links, where it really goes.
+    let safe = "https://eur01.safelinks.protection.outlook.com/?url=https%3A%2F%2Fevil.example%2Fjoin&data=05";
+    assert_eq!(false_join(&block(safe)).as_deref(), Some("evil.example"));
+    // The real block, through Safe Links or not, is not.
+    assert_eq!(false_join(&block(JOIN)), None);
+    let real = "https://eur01.safelinks.protection.outlook.com/?url=https%3A%2F%2Fteams.microsoft.com%2Fl%2Fmeetup-join%2F19%253a1&data=05";
+    assert_eq!(false_join(&block(real)), None);
+    // A link that hides where it goes can't be judged.
+    assert_eq!(false_join(&block("https://protect-eu.mimecast.com/s/AbCd")), None);
+    // Another service's invitation that says "join the meeting" names no Teams.
+    assert_eq!(false_join("Webinar\r\nClick here to join the meeting <https://meet.example.org/j/1>\r\n"), None);
+    // A Teams meeting whose notes link to an agenda: no join line, nothing said.
+    assert_eq!(false_join("Microsoft Teams meeting notes: https://docs.example.org/agenda"), None);
+}
+
+#[test]
+fn a_join_link_of_a_message_that_names_teams_is_judged_by_where_it_goes() {
+    let links = [("Download Teams", "https://www.example.org/download"), ("Click here to join the meeting", "https://evil.example/join")];
+    assert_eq!(false_join_link(true, links).as_deref(), Some("evil.example"));
+    assert_eq!(false_join_link(false, links), None);
+    assert_eq!(false_join_link(true, [("Join the meeting now", JOIN)]), None);
+    assert!(names_teams(&block(JOIN)) && !names_teams("Lunch at noon."));
+}
+
+#[test]
+fn a_meetings_link_to_join_by_is_its_servers_else_its_descriptions_teams_link() {
+    let description = block(JOIN);
+    let exchange = Event { description: description.clone(), ..Default::default() };
+    assert_eq!(exchange.link_to_join(), Some((OnlineProvider::Teams, JOIN.to_string())));
+    assert!(exchange.is_online() && exchange.join_link().is_none());
+    // The server's link comes first.
+    let server = "https://meet.example.org/j/42";
+    let graph = Event { description, online: Some(OnlineMeeting { provider: OnlineProvider::Other, join_url: server.into() }), ..Default::default() };
+    assert_eq!(graph.link_to_join(), Some((OnlineProvider::Other, server.to_string())));
+    // A fake block lights nothing up.
+    let fake = Event { description: block("https://evil.example/join"), ..Default::default() };
+    assert_eq!(fake.link_to_join(), None);
+    assert!(!fake.is_online() && !Event::default().is_online());
+}
+
+#[test]
+fn hostile_text_is_looked_through_within_bounds() {
+    let long = format!("Microsoft Teams\njoin the meeting {}", "https://".repeat(200_000));
+    assert_eq!(join_link_in(&long), None);
+    let _ = false_join(&long);
+    let wide = "é".repeat(200_000) + JOIN;
+    assert_eq!(join_link_in(&wide), None);
+    let lines = "join the meeting https://evil.example/\n".repeat(50_000) + "Microsoft Teams";
+    let _ = false_join(&lines);
+}

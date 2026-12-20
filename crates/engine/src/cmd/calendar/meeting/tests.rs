@@ -1374,3 +1374,20 @@ fn an_item_with_files_attached_is_not_copied_without_them() {
     let copy = run(&mut s, "calendar.copy", json!({"id": dentist, "start": "2026-10-20T09:00", "calendar": side}));
     assert!(s.mailbox.event(copy["id"].as_u64().unwrap()).is_some_and(|e| e.calendar == side && e.title == "Eye test"));
 }
+
+/// An Exchange server's meeting carries its Teams link only in its body (#3038): that link is the
+/// one it is joined by. A description's link that goes anywhere else makes no online meeting.
+#[test]
+fn a_meeting_whose_description_holds_a_teams_link_is_joined_by_it() {
+    let (mut s, ..) = session();
+    let teams = "https://teams.microsoft.com/l/meetup-join/19%3ameeting_ZXhhbXBsZQ%40thread.v2/0";
+    let mut made = |description: String| {
+        let made = run(&mut s, "calendar.new", json!({"title": "Review", "start": "2026-10-20T09:00", "description": description}));
+        (made["id"].as_u64().unwrap(), s.run("calendar.join", &json!({"id": made["id"]})).map_err(|e| e.to_string()))
+    };
+    let block = |link: &str| format!("Microsoft Teams meeting\r\nClick here to join the meeting<{link}>\r\nMeeting ID: 123 456\r\n");
+    let (id, joined) = made(block(teams));
+    assert_eq!(joined.unwrap(), json!({"id": id, "url": teams, "provider": "teams"}));
+    let (_, fake) = made(block("https://evil.example/join"));
+    assert_eq!(fake.unwrap_err(), "This isn't an online meeting.");
+}

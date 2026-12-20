@@ -13184,6 +13184,11 @@ msgid "Not Started"
 msgstr "Nem kezdődött"
 
 #. interface
+#: crates/ui-egui/src/reading/warnings.rs
+msgid "Not a Teams link."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/advanced_search.rs
 #, fuzzy
 msgid "Not a date"
@@ -23585,6 +23590,11 @@ msgstr "Ezt a találkozót a szervezője húzta le."
 #, fuzzy
 msgid "This meeting's calendar is kept on this computer, which can't tell when other people are busy: only your own calendar is shown."
 msgstr "A találkozó naptára ezen a számítógépen van, ami nem tudja megmondani, mikor vannak mások elfoglaltak: csak a saját naptárad van feltüntetve."
+
+#. interface
+#: crates/ui-egui/src/reading/warnings.rs
+msgid "This meeting's join link goes to {host}, not to Teams."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs

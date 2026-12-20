@@ -150,10 +150,18 @@ fn said(w: &Warning, m: &Message, links: usize) -> (String, String) {
                 &[("domain", &whole(domain))],
             ),
         ),
+        Warning::NotTeams { host } => not_teams(host),
         Warning::External { domain } => {
             (tl!("From outside your organisation.").to_string(), fill(tl!("The sender's address is at {domain}."), &[("domain", &whole(domain))]))
         }
     }
+}
+
+/// What a warning says of a meeting whose link to join it by claims to be Teams and goes to
+/// `host` (#3038): in the reading pane and at the top of the event's window alike.
+pub(crate) fn not_teams(host: &str) -> (String, String) {
+    let rest = crate::i18n::fmt(tl!("This meeting's join link goes to {host}, not to Teams."), &[("host", &whole(host))]);
+    (tl!("Not a Teams link.").to_string(), rest)
 }
 
 /// A small close button (a cross) at the right of the banner, in the banner's hue: a click is

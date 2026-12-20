@@ -1208,6 +1208,36 @@ mod event {
         links
     }
 
+    /// What an event's location and description hold, read once for each change of them.
+    #[derive(Debug, Default)]
+    pub(super) struct Held {
+        /// Their web addresses ([`links_in`]).
+        pub(super) links: Vec<String>,
+        /// The Teams meeting's link to join by that the description holds
+        /// ([`mailcraft_model::teams::join_link_in`], #3038).
+        pub(super) teams: Option<String>,
+        /// The host a copy of a Teams invitation's join line in the description goes to, when
+        /// that isn't Teams ([`mailcraft_model::teams::false_join`], #3038).
+        pub(super) not_teams: Option<String>,
+    }
+
+    impl Held {
+        pub(super) fn of(location: &str, description: &str) -> Held {
+            Held {
+                links: links_in(location, description),
+                teams: mailcraft_model::teams::join_link_in(description),
+                not_teams: mailcraft_model::teams::false_join(description),
+            }
+        }
+
+        /// Whether `link` (one of [`Held::links`]) is the link to join by, `joins_by`, itself or
+        /// through a link rewriter: it is not listed twice.
+        pub(super) fn is_join(link: &str, joins_by: Option<&str>) -> bool {
+            let Some(joins_by) = joins_by.and_then(mailcraft_link::WebLink::parse) else { return false };
+            mailcraft_model::sender_warnings::link_targets(link).iter().any(|target| target.as_str() == joins_by.as_str())
+        }
+    }
+
     /// The start of `text` that is read for links: all of it up to [`LINK_TEXT`] bytes, and
     /// otherwise up to the last white space before that, so that no address is cut in two.
     fn link_text(text: &str) -> &str {
@@ -3100,6 +3130,36 @@ mod event {
             let windowed = kit::windowed();
             let (t, twelve) = (pass.t, pass.twelve);
             let mut asked = None;
+            // What the location and the description hold: their web addresses, the Teams
+            // meeting's link to join by, and the host a copy of a Teams invitation's join line
+            // goes to when that isn't Teams (#2232, #3038). Read again only when they change.
+            let key = kit::field_id("links");
+            let read = {
+                let mut hasher = std::hash::DefaultHasher::new();
+                std::hash::Hash::hash(&(&self.location, &self.description), &mut hasher);
+                std::hash::Hasher::finish(&hasher)
+            };
+            let held = match ui.data(|d| d.get_temp::<(u64, std::sync::Arc<Held>)>(key)) {
+                Some((was, held)) if was == read => held,
+                _ => {
+                    let held = std::sync::Arc::new(Held::of(&self.location, &self.description));
+                    ui.data_mut(|d| d.insert_temp(key, (read, std::sync::Arc::clone(&held))));
+                    held
+                }
+            };
+            // A join link that claims to be Teams and isn't: said first, in the words the reading
+            // pane has for it. Its buttons are left as they are.
+            if let Some(host) = &held.not_teams {
+                let (lead, rest) = crate::reading::not_teams_said(host);
+                crate::reading::remote::notice(t.red, &t).show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label(egui::RichText::new(lead).font(semibold(12.0)).color(t.text));
+                        ui.label(egui::RichText::new(rest).font(crate::theme::regular(12.0)).color(t.text));
+                    });
+                });
+                ui.add_space(4.0);
+            }
             row(ui, tl!("Title"), |ui| {
                 pass.text(ui, "title", &mut self.title, f32::INFINITY, "");
             });
@@ -3115,13 +3175,22 @@ mod event {
             row(ui, tl!("Location"), |ui| {
                 pass.text(ui, "location", &mut self.location, f32::INFINITY, "");
             });
-            // A Teams meeting: the link to join it by, as its server gave it. It is shown as it
-            // is (where it really leads), copied on request, and followed only on a click.
-            if self.online {
-                row(ui, tl!("Teams meeting"), |ui| match mailcraft_model::OnlineMeeting::clean_link(&self.join_url) {
+            // A Teams meeting: the link to join it by, as its server gave it, or for a meeting its
+            // server gave none (an Exchange server's), the Teams link its description holds
+            // (#3038). It is shown as it is (where it really leads), copied on request, and
+            // followed only on a click.
+            let server_link = mailcraft_model::OnlineMeeting::clean_link(&self.join_url);
+            let described = server_link.is_none().then(|| held.teams.clone()).flatten();
+            if self.online || described.is_some() {
+                row(ui, tl!("Teams meeting"), |ui| match server_link.clone().or_else(|| described.clone()) {
                     Some(link) => {
                         if ui.button(tl!("Join")).on_hover_text(link.as_str()).clicked() {
-                            asked = Some("join");
+                            if server_link.is_some() {
+                                asked = Some("join");
+                            } else {
+                                // (Only ever an https address at Teams: opened as a link is.)
+                                ui.ctx().open_url(egui::OpenUrl::new_tab(link.clone()));
+                            }
                         }
                         if ui.button(tl!("Copy Link")).on_hover_text(link.as_str()).clicked() {
                             ui.ctx().copy_text(link.clone());
@@ -3140,26 +3209,14 @@ mod event {
             }
             // The web addresses in the location and the description, which are text to edit: each
             // once, opened in the system's browser with a click, as a link in a message is, and
-            // with the same tip of where it really goes (#2232).
-            // (Read again only when the location or the description has changed.)
-            let key = kit::field_id("links");
-            let read = {
-                let mut hasher = std::hash::DefaultHasher::new();
-                std::hash::Hash::hash(&(&self.location, &self.description), &mut hasher);
-                std::hash::Hasher::finish(&hasher)
-            };
-            let links = match ui.data(|d| d.get_temp::<(u64, std::sync::Arc<Vec<String>>)>(key)) {
-                Some((was, links)) if was == read => links,
-                _ => {
-                    let links = std::sync::Arc::new(links_in(&self.location, &self.description));
-                    ui.data_mut(|d| d.insert_temp(key, (read, std::sync::Arc::clone(&links))));
-                    links
-                }
-            };
+            // with the same tip of where it really goes (#2232). The Teams meeting's link is the
+            // row above's, and not listed again (#3038).
+            let joins_by = server_link.or(described);
+            let links: Vec<&String> = held.links.iter().filter(|link| !Held::is_join(link, joins_by.as_deref())).collect();
             if !links.is_empty() {
                 row(ui, tl!("Links"), |ui| {
                     ui.vertical(|ui| {
-                        for link in links.iter() {
+                        for link in links {
                             let shown = link.strip_prefix("https://").or_else(|| link.strip_prefix("http://")).unwrap_or(link);
                             if ui.add(egui::Link::new(kit::shown(shown, 80))).on_hover_text(crate::reading::link_tip(link)).clicked() {
                                 ui.ctx().open_url(egui::OpenUrl::new_tab(link.clone()));

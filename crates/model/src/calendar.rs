@@ -808,6 +808,24 @@ impl Event {
         self.online.as_ref().map(|online| online.join_url.as_str()).filter(|link| !link.is_empty())
     }
 
+    /// The link to join it by and the service it is held with: the link its server gave, and
+    /// for a meeting its server gave none (an Exchange server's, whose link is only in its body),
+    /// the Teams meeting's link its description holds ([`crate::teams::join_link_in`], #3038).
+    /// Either is an `https` address; one from the description only ever goes to Teams.
+    pub fn link_to_join(&self) -> Option<(OnlineProvider, String)> {
+        if let Some(online) = &self.online
+            && let Some(link) = OnlineMeeting::clean_link(&online.join_url)
+        {
+            return Some((online.provider, link));
+        }
+        crate::teams::join_link_in(&self.description).map(|link| (OnlineProvider::Teams, link))
+    }
+
+    /// It is held online: its server says so, or its description holds a Teams meeting's link.
+    pub fn is_online(&self) -> bool {
+        self.online.is_some() || self.link_to_join().is_some()
+    }
+
     /// Minutes from start to end; never negative.
     pub fn duration_minutes(&self) -> i64 {
         self.start.minutes_until(self.end).max(0)

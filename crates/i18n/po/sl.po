@@ -13258,6 +13258,11 @@ msgid "Not Started"
 msgstr "Ni začeto"
 
 #. interface
+#: crates/ui-egui/src/reading/warnings.rs
+msgid "Not a Teams link."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/advanced_search.rs
 #, fuzzy
 msgid "Not a date"
@@ -23720,6 +23725,11 @@ msgstr "To srečanje je odpovedal organizator."
 #, fuzzy
 msgid "This meeting's calendar is kept on this computer, which can't tell when other people are busy: only your own calendar is shown."
 msgstr "Koledar tega srečanja je shranjen v tem računalniku, ki ne ve, kdaj so drugi zasedeni: prikazan je samo vaš koledar."
+
+#. interface
+#: crates/ui-egui/src/reading/warnings.rs
+msgid "This meeting's join link goes to {host}, not to Teams."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs

@@ -988,3 +988,96 @@ fn a_link_in_an_events_location_opens_with_a_click() {
     }
     assert_eq!(opened, ["https://meet.google.com/abc-defg-hij"]);
 }
+
+/// The link a made-up Teams meeting is joined by.
+const TEAMS_JOIN: &str = "https://teams.microsoft.com/l/meetup-join/19%3ameeting_ZXhhbXBsZQ%40thread.v2/0";
+
+/// A Teams block as an Exchange server writes a meeting's body as text, joining by `link`.
+fn teams_block(link: &str) -> String {
+    format!(
+        "Agenda: the quarterly figures.\n\n________________\nMicrosoft Teams meeting\nJoin on your computer, mobile app or room device\n\
+         Click here to join the meeting<{link}>\nMeeting ID: 123 456 789 012\nPasscode: Ab3dE5\n\
+         Learn More<https://www.example.org/learn> | Meeting options<https://teams.microsoft.com/meetingOptions/?organizerId=1>\n________________"
+    )
+}
+
+#[test]
+fn what_a_description_holds_of_a_teams_meeting() {
+    let real = Held::of("Microsoft Teams Meeting", &teams_block(TEAMS_JOIN));
+    assert_eq!((real.teams.as_deref(), real.not_teams.as_deref()), (Some(TEAMS_JOIN), None));
+    let listed: Vec<&String> = real.links.iter().filter(|link| !Held::is_join(link, real.teams.as_deref())).collect();
+    assert_eq!(listed, ["https://www.example.org/learn", "https://teams.microsoft.com/meetingOptions/?organizerId=1"]);
+    // Through Safe Links, the join link is not listed again either.
+    let safe = "https://eur01.safelinks.protection.outlook.com/?url=https%3A%2F%2Fteams.microsoft.com%2Fl%2Fmeetup-join%2F19%253ameeting_ZXhhbXBsZQ%2540thread.v2%2F0&data=05";
+    assert!(Held::is_join(safe, Some(TEAMS_JOIN)) && !Held::is_join(safe, None));
+    let fake = Held::of("", &teams_block("https://login.evil.example/join"));
+    assert_eq!((fake.teams, fake.not_teams.as_deref()), (None, Some("login.evil.example")));
+    assert_eq!(Held::of("", "Lunch.").not_teams, None);
+}
+
+/// An Exchange server's Teams meeting, whose link is only in its description, has the Teams
+/// meeting row, and Join opens the link; a copy of the block whose join line goes elsewhere is
+/// warned about at the top of the window, and lights nothing up (#3038).
+#[test]
+fn an_events_window_knows_a_teams_meeting_by_its_description() {
+    use egui_kittest::kittest::Queryable as _;
+    let mut app = crate::MailApp::new(session(), crate::Services::default());
+    app.autosave = false;
+    let mut ids = app.session.mailbox.events.values().map(|e| e.id);
+    let (real, fake) = (ids.next().unwrap(), ids.next().unwrap());
+    for (id, link) in [(real, TEAMS_JOIN), (fake, "https://login.evil.example/join")] {
+        let event = app.session.mailbox.event_mut(id).unwrap();
+        (event.online, event.location, event.description) = (None, "Microsoft Teams Meeting".into(), teams_block(link));
+    }
+    let mut harness = egui_kittest::Harness::builder()
+        .with_accessibility_check(false)
+        .allow_missing_glyphs()
+        .with_size(egui::vec2(1280.0, 800.0))
+        .with_step_dt(1.0 / 60.0)
+        .build_ui_state(
+            |ui, app: &mut crate::MailApp| {
+                let ctx = ui.ctx().clone();
+                app.logic(&ctx);
+                app.ui(ui);
+            },
+            app,
+        );
+    harness.run_steps(8);
+    let _ = harness.state_mut().execute("ui.dismissReminder", serde_json::json!({"all": true}));
+    let shots = std::env::var("MAILCRAFT_SHOTS_DIR").ok();
+    let shoot = |harness: &mut egui_kittest::Harness<crate::MailApp>, name: &str| {
+        let Some(dir) = &shots else { return };
+        for theme in ["light", "dark"] {
+            harness.state_mut().execute("ui.theme", serde_json::json!({"value": theme})).unwrap();
+            harness.run_steps(3);
+            harness.render().unwrap().save(std::path::Path::new(dir).join(format!("{name}-{theme}.png"))).unwrap();
+        }
+    };
+
+    harness.state_mut().execute("ui.openWindow", serde_json::json!({"event": real})).unwrap();
+    harness.run_steps(5);
+    shoot(&mut harness, "teams-description");
+    assert!(harness.query_by_label("Not a Teams link.").is_none());
+    let copy = harness.query_by_label("Copy Link").expect("Copy Link").rect().center();
+    let join =
+        harness.query_all_by_label("Join").map(|node| node.rect().center()).min_by(|a, b| (a.y - copy.y).abs().total_cmp(&(b.y - copy.y).abs()));
+    let at = join.expect("Join beside Copy Link");
+    harness.event(egui::Event::PointerMoved(at));
+    harness.step();
+    let mut opened: Vec<String> = Vec::new();
+    for pressed in [true, false] {
+        harness.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE });
+        harness.step();
+        opened.extend(harness.output().platform_output.commands.iter().filter_map(|command| match command {
+            egui::OutputCommand::OpenUrl(open) => Some(open.url.clone()),
+            _ => None,
+        }));
+    }
+    assert_eq!(opened, [TEAMS_JOIN]);
+
+    harness.state_mut().execute("ui.openWindow", serde_json::json!({"event": fake})).unwrap();
+    harness.run_steps(5);
+    shoot(&mut harness, "teams-fake");
+    assert!(harness.query_by_label("Not a Teams link.").is_some(), "the warning");
+    assert!(harness.query_by_label_contains("login.evil.example, not to Teams").is_some());
+}

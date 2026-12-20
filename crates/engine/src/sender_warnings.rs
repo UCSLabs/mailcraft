@@ -172,6 +172,16 @@ fn fingerprint(m: &Message, account: Option<&Account>) -> u64 {
     hasher.finish()
 }
 
+/// Where the link that joins the meeting of `m` goes, when `m` is a copy of a Teams invitation
+/// and that is not Teams (#3038): read from the text the reading pane shows, and from its HTML's
+/// links (`links`, each its text and where it goes) when they were looked at.
+fn not_teams<'a>(m: &Message, links: Option<impl IntoIterator<Item = (&'a str, &'a str)>>) -> Option<Warning> {
+    let shown = m.shown_text();
+    let from_text = mailcraft_model::teams::false_join(&shown);
+    let from_html = || links.and_then(|links| mailcraft_model::teams::false_join_link(mailcraft_model::teams::names_teams(&shown), links));
+    from_text.or_else(from_html).map(|host| Warning::NotTeams { host })
+}
+
 /// A fingerprint of the HTML of `m`, whose links the warnings read.
 fn html_print(m: &Message) -> u64 {
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
@@ -351,6 +361,16 @@ impl Session {
         let body = links.then(|| m.body.html.as_deref().map(links_in_every_look)).flatten();
         let pairs = body.as_ref().map(|(pairs, _)| pairs.iter().map(|(text, href)| (text.as_str(), href.as_str())));
         let mut warnings = sender_warnings::check(m, account, kind, &facts, pairs);
+        // A copy of a Teams invitation whose join link goes elsewhere (#3038): a warning, said
+        // after the other warnings and before the cautions, where the sender is judged at all.
+        let pairs = body.as_ref().map(|(pairs, _)| pairs.iter().map(|(text, href)| (text.as_str(), href.as_str())));
+        if !matches!(kind, Some(FolderKind::Sent | FolderKind::Drafts | FolderKind::Outbox))
+            && !facts.is_own(&m.from.email)
+            && let Some(warning) = not_teams(m, pairs)
+        {
+            let at = warnings.iter().position(|w| w.level() < sender_warnings::Level::Warning).unwrap_or(warnings.len());
+            warnings.insert(at, warning);
+        }
         // A look not checked may hold a link that goes somewhere else (AU3-14): said, before the
         // External tag, where the links are judged at all.
         if body.as_ref().is_some_and(|(_, every)| !every)

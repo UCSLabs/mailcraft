@@ -605,10 +605,13 @@ impl EventBuilder {
             }
             "X-MICROSOFT-DISALLOW-COUNTER" => self.no_counter = keyword(&line.value) == "TRUE",
             // The link to join by: an `https` address, or it is no link. (Whatever else a file
-            // says of a meeting online, a dial-in number or a `conf:` address, is not read.)
+            // says of a meeting online, a dial-in number or a `conf:` address, is not read.) A file
+            // may name any link its Teams link: it is called Teams only when it goes to Teams
+            // (#3038), and is any other service's otherwise.
             "X-MICROSOFT-SKYPETEAMSMEETINGURL" => {
                 let link = OnlineMeeting::clean_link(&unescape_text(&line.value));
-                self.join = link.map(|join_url| OnlineMeeting { provider: OnlineProvider::Teams, join_url }).or(self.join.take());
+                let provider = |link: &str| if mailcraft_model::teams::is_join_link(link) { OnlineProvider::Teams } else { OnlineProvider::Other };
+                self.join = link.map(|join_url| OnlineMeeting { provider: provider(&join_url), join_url }).or(self.join.take());
             }
             "CONFERENCE" if self.join.is_none() => {
                 self.join = OnlineMeeting::clean_link(&line.value).map(|join_url| OnlineMeeting { provider: OnlineProvider::Other, join_url });

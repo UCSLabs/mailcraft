@@ -332,6 +332,34 @@ fn a_deceptive_link_one_look_alone_shows_is_warned_of() {
     assert!(!kinds(&mut s, "narrow").contains(&"linksUnchecked".to_string()));
 }
 
+/// A copy of a Teams invitation whose link to join the meeting goes anywhere but Teams is a
+/// warning (#3038), in an HTML message or one of text, through Safe Links or not. The real one,
+/// and another service's invitation, are not.
+#[test]
+fn a_teams_invitation_whose_join_link_goes_elsewhere_is_warned_of() {
+    let join = "https://teams.microsoft.com/l/meetup-join/19%3ameeting_ZXhhbXBsZQ%40thread.v2/0";
+    let html = |href: &str| format!("<p>Microsoft Teams meeting</p><p><a href=\"{href}\">Join the meeting now</a></p><p>Meeting ID: 123 456</p>");
+    let text = |link: &str| format!("Microsoft Teams meeting\r\nClick here to join the meeting<{link}>\r\nMeeting ID: 123 456\r\n");
+    let message = |subject: &str, body: Body| Message { body, ..mail("Rae Ito", "rae@lumen.example", subject) };
+    let safe = "https://eur01.safelinks.protection.outlook.com/?url=https%3A%2F%2Fevil.example%2Fjoin&data=05";
+    let (mut s, _) = imap(vec![
+        message("real", Body { text: "Microsoft Teams meeting".into(), html: Some(html(join)) }),
+        message("fake html", Body { text: "Microsoft Teams meeting".into(), html: Some(html("https://login.evil.example/join")) }),
+        message("fake text", Body { text: text("https://login.evil.example/join"), html: None }),
+        message("fake safe", Body { text: text(safe), html: None }),
+        message("real text", Body { text: text(join), html: None }),
+        message("webinar", Body { text: "Webinar\r\nClick here to join the meeting<https://meet.example.org/j/1>\r\n".into(), html: None }),
+    ]);
+    for subject in ["fake html", "fake text", "fake safe"] {
+        assert_eq!(kinds(&mut s, subject), ["notTeams"], "{subject}");
+    }
+    let got = s.run("mail.get", &json!({"id": id_of(&s, "fake text")})).unwrap();
+    assert_eq!(got["warnings"][0], json!({"kind": "notTeams", "level": "warning", "host": "login.evil.example"}));
+    for subject in ["real", "real text", "webinar"] {
+        assert_eq!(kinds(&mut s, subject), Vec::<String>::new(), "{subject}");
+    }
+}
+
 /// AU3-14: a message with more looks than are checked is said to be, so that a deceptive link in
 /// a look past the last one checked never passes in silence: here twenty bands of width, the link
 /// only between 800 and 850 pixels.

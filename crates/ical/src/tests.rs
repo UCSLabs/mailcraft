@@ -170,7 +170,7 @@ fn every_free_busy_state_and_response_round_trips() {
 #[test]
 fn importance_what_is_asked_of_the_people_invited_and_the_link_to_join_by_round_trip() {
     use mailcraft_model::{OnlineMeeting, OnlineProvider, ResponseOptions};
-    let join = "https://teams.example.org/l/meetup-join/19%3ameeting_abc%40thread.v2/0?context=%7b%22Tid%22%3a%221%22%7d";
+    let join = "https://teams.microsoft.com/l/meetup-join/19%3ameeting_abc%40thread.v2/0?context=%7b%22Tid%22%3a%221%22%7d";
     let invited = vec![Attendee { address: Address::new("Bo", "bo@example.org"), optional: false, response: Response::None }];
     let base = Event { uid: "x".into(), attendees: invited, ..Default::default() };
     for importance in [Importance::Low, Importance::Normal, Importance::High] {
@@ -231,12 +231,20 @@ fn importance_what_is_asked_of_the_people_invited_and_the_link_to_join_by_round_
     assert!(!text.contains("javascript") && !text.contains("eve@example.org"), "{text}");
     // As Outlook writes them, and as another program may.
     let outlook = read(
-        "PRIORITY:5\r\nX-MICROSOFT-CDO-IMPORTANCE:1\r\nX-MICROSOFT-SKYPETEAMSMEETINGURL:https://teams.example.org/l/meetup-join/1\r\nX-MICROSOFT-DISALLOW-COUNTER:FALSE",
+        "PRIORITY:5\r\nX-MICROSOFT-CDO-IMPORTANCE:1\r\nX-MICROSOFT-SKYPETEAMSMEETINGURL:https://teams.microsoft.com/l/meetup-join/1\r\nX-MICROSOFT-DISALLOW-COUNTER:FALSE",
     );
     assert_eq!(
         (outlook.importance, outlook.response_options, outlook.online.map(|online| online.provider)),
         (Importance::Normal, ResponseOptions::default(), Some(OnlineProvider::Teams))
     );
+    // A file may name any link its Teams link: one that doesn't go to Teams is not called
+    // Teams (#3038).
+    for named in
+        ["https://teams.example.org/l/meetup-join/1", "https://teams.microsoft.com.evil.example/l/meetup-join/1", "https://evil.example/join"]
+    {
+        let online = read(&format!("X-MICROSOFT-SKYPETEAMSMEETINGURL:{named}")).online;
+        assert_eq!(online, Some(OnlineMeeting { provider: OnlineProvider::Other, join_url: named.into() }), "{named}");
+    }
     assert_eq!(read("X-MICROSOFT-CDO-IMPORTANCE:2").importance, Importance::High);
     assert_eq!(read("PRIORITY:9\r\nX-MICROSOFT-CDO-IMPORTANCE:2").importance, Importance::Low, "PRIORITY is the standard's word");
     assert_eq!(read("PRIORITY:0\r\nPRIORITY:banana").importance, Importance::Normal);

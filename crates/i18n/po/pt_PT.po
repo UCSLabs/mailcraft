@@ -13206,6 +13206,11 @@ msgid "Not Started"
 msgstr "Não Iniciada"
 
 #. interface
+#: crates/ui-egui/src/reading/warnings.rs
+msgid "Not a Teams link."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/advanced_search.rs
 #, fuzzy
 msgid "Not a date"
@@ -23618,6 +23623,11 @@ msgstr "Esta reunião foi cancelada pelo organizador."
 #, fuzzy
 msgid "This meeting's calendar is kept on this computer, which can't tell when other people are busy: only your own calendar is shown."
 msgstr "O calendário desta reunião fica neste computador, que não sabe quando outras pessoas estão ocupadas: só seu calendário é mostrado."
+
+#. interface
+#: crates/ui-egui/src/reading/warnings.rs
+msgid "This meeting's join link goes to {host}, not to Teams."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs

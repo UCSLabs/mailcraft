@@ -13207,6 +13207,11 @@ msgid "Not Started"
 msgstr "לא התחילה"
 
 #. interface
+#: crates/ui-egui/src/reading/warnings.rs
+msgid "Not a Teams link."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/advanced_search.rs
 #, fuzzy
 msgid "Not a date"
@@ -23619,6 +23624,11 @@ msgstr "פגישה זו בוטלה על ידי המארגן שלה."
 #, fuzzy
 msgid "This meeting's calendar is kept on this computer, which can't tell when other people are busy: only your own calendar is shown."
 msgstr "לוח השנה של פגישה זו שמור במחשב זה, שאינו יכול לדעת מתי אנשים אחרים עסוקים: רק לוח השנה המקומי מוצג."
+
+#. interface
+#: crates/ui-egui/src/reading/warnings.rs
+msgid "This meeting's join link goes to {host}, not to Teams."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
