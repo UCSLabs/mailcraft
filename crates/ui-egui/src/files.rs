@@ -109,8 +109,12 @@ fn export_name(app: &MailApp, id: &str, params: &Value) -> Option<String> {
         "mail.saveAttachment" => {
             let index = params.get("index").and_then(Value::as_u64)? as usize;
             let id = params.get("id").and_then(Value::as_u64).or(s.reading())?;
-            // Only the file's own name, cleaned: a message can name its attachment anything.
-            mailcraft_engine::opening::save_name(&s.mailbox.message(id)?.attachments.get(index)?.name)
+            // Only the file's own name, cleaned: a message can name its attachment anything. A
+            // file inside an attached message (#3026) is saved under its own.
+            match mailcraft_engine::cmd::mail::attached::inner_param(params).ok()? {
+                Some(inner) => mailcraft_engine::opening::save_name(&s.attached_file(id, index, inner).ok()?.0),
+                None => mailcraft_engine::opening::save_name(&s.mailbox.message(id)?.attachments.get(index)?.name),
+            }
         }
         // A picture of the message, or the bytes the window holds of one (its name only from its bytes).
         "mail.savePicture" => mailcraft_engine::cmd::mail::save_picture::suggested_name(s, params)?,
@@ -152,7 +156,11 @@ pub(crate) fn intercept(app: &mut MailApp, id: &str, params: &Value) -> Option<R
     // files to save says so without a folder being asked for.)
     let has_files = || {
         let named = params.get("id").and_then(Value::as_u64).or(app.session.reading());
-        named.and_then(|m| app.session.mailbox.message(m)).is_some_and(|m| m.listed_attachments().next().is_some())
+        match params.get("index").and_then(Value::as_u64).and_then(|i| usize::try_from(i).ok()) {
+            // The files of the message attached there (#3026).
+            Some(index) => named.and_then(|m| app.session.attached_files(m, index).ok()).is_some_and(|files| !files.is_empty()),
+            None => named.and_then(|m| app.session.mailbox.message(m)).is_some_and(|m| m.listed_attachments().next().is_some()),
+        }
     };
     if id == "mail.saveAllAttachments" && params.get("path").is_none() && has_files() {
         if app.services.download.is_some() {

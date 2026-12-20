@@ -83,6 +83,47 @@ fn opened(o: &Opened) -> Vec<(String, Vec<u8>)> {
     o.lock().unwrap().clone()
 }
 
+/// A message from Bo, as it is forwarded as an attachment, with `plans.txt` (#3026).
+const FORWARDED: &[u8] = b"From: Bo Brandt <bo@example.org>\r\nSubject: The plans\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=\"b\"\r\n\r\n--b\r\nContent-Type: text/plain\r\n\r\nAttached.\r\n--b\r\nContent-Type: text/plain; name=\"plans.txt\"\r\nContent-Disposition: attachment; filename=\"plans.txt\"\r\n\r\nThe plans.\r\n--b--\r\n";
+
+/// The entry of the open menus whose label starts with `label` (a submenu's ends with its arrow).
+fn choose_starting(h: &mut Window, label: &str) {
+    let at = h
+        .query_all_by_label_contains(label)
+        .find(|n| n.accesskit_node().role() == Role::Button && n.accesskit_node().label().is_some_and(|l| l.trim().starts_with(label)))
+        .unwrap_or_else(|| panic!("no {label}"))
+        .rect()
+        .center();
+    click(h, at, PointerButton::Primary, 1);
+}
+
+/// An attached message's menu reaches the files inside it (#3026): Files in This Message lists
+/// each under the name it is saved by, and a file's Open opens that file, not the message.
+#[test]
+fn an_attached_messages_menu_opens_a_file_inside_it() {
+    let (mut h, o) = window();
+    h.state_mut().session.mailbox.message_mut(A).unwrap().attachments =
+        vec![Attachment::new("The plans.eml", "message/rfc822", FORWARDED.to_vec()), Attachment::new("cover.pdf", "application/pdf", b"c".to_vec())];
+    h.run_steps(5);
+    let at = arrow(&h, A, 0).center();
+    click(&mut h, at, PointerButton::Primary, 1);
+    menu_has_its_entries(&h);
+    assert!(entry_nodes(&h, "Save All Files in This Message…").next().is_some());
+    choose_starting(&mut h, "Files in This Message");
+    choose_starting(&mut h, "plans.txt");
+    // The file's own Open, in its submenu: the one furthest right (the chip menu has one too).
+    let at = entry_nodes(&h, "Open").map(|n| n.rect().center()).max_by(|a, b| a.x.total_cmp(&b.x)).unwrap();
+    assert!(entry_nodes(&h, "Open").count() >= 2, "the file's submenu is open");
+    click(&mut h, at, PointerButton::Primary, 1);
+    assert_eq!(opened(&o), vec![("plans.txt".to_string(), b"The plans.".to_vec())]);
+    // A file of any other kind has no such entries.
+    key(&mut h, Key::Escape);
+    let at = arrow(&h, A, 1).center();
+    click(&mut h, at, PointerButton::Primary, 1);
+    menu_has_its_entries(&h);
+    assert!(h.query_all_by_label_contains("Files in This Message").next().is_none());
+}
+
 #[test]
 fn a_click_on_the_arrow_opens_the_menu_and_a_second_closes_it() {
     let (mut h, _) = window();

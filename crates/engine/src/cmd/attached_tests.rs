@@ -1,0 +1,207 @@
+// SPDX-FileCopyrightText: MailCraft contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+//! The files inside an attached message (#3026): listed by `mail.get`, saved and opened by
+//! `inner`, saved all at once by `index`, and refused for anything else.
+//!
+//! The people, hosts and files are invented.
+
+use mailcraft_model::{Address, Attachment, Id, Mailbox, Message};
+use serde_json::{Value, json};
+
+use crate::{CmdError, Session};
+
+/// The bytes of a PDF of Bo's plans (not a real one: only its start is a PDF's).
+pub(crate) fn plans_pdf() -> Vec<u8> {
+    let mut pdf = b"%PDF-1.4\n".to_vec();
+    pdf.extend((0..3_000u32).map(|i| (i % 251) as u8));
+    pdf
+}
+
+/// A message from Bo, as it is forwarded as an attachment: its text, then `plans.pdf`, a program
+/// and a file whose name tries to leave the folder it is saved in.
+pub(crate) fn forwarded(pdf: &[u8]) -> Vec<u8> {
+    let encoded = mailcraft_charset::base64::STANDARD.encode(pdf);
+    let lines: Vec<&str> = encoded.as_bytes().chunks(76).filter_map(|c| std::str::from_utf8(c).ok()).collect();
+    format!(
+        "From: Bo Brandt <bo@example.org>\r\n\
+         To: Ada <ada@example.org>\r\n\
+         Subject: The plans\r\n\
+         Date: Tue, 3 Nov 2026 10:00:00 +0000\r\n\
+         Message-ID: <plans@example.org>\r\n\
+         MIME-Version: 1.0\r\n\
+         Content-Type: multipart/mixed; boundary=\"inner\"\r\n\
+         \r\n\
+         --inner\r\n\
+         Content-Type: text/plain; charset=utf-8\r\n\
+         \r\n\
+         The plans are attached.\r\n\
+         --inner\r\n\
+         Content-Type: application/pdf; name=\"plans.pdf\"\r\n\
+         Content-Disposition: attachment; filename=\"plans.pdf\"\r\n\
+         Content-Transfer-Encoding: base64\r\n\
+         \r\n\
+         {}\r\n\
+         --inner\r\n\
+         Content-Type: application/x-msdownload; name=\"setup.exe\"\r\n\
+         Content-Disposition: attachment; filename=\"setup.exe\"\r\n\
+         Content-Transfer-Encoding: base64\r\n\
+         \r\n\
+         TVqQAAMAAAAEAAAA\r\n\
+         --inner\r\n\
+         Content-Type: text/plain; name=\"notes.txt\"\r\n\
+         Content-Disposition: attachment; filename=\"../../notes.txt\"\r\n\
+         \r\n\
+         Bring the drawings.\r\n\
+         --inner--\r\n",
+        lines.join("\r\n")
+    )
+    .into_bytes()
+}
+
+/// Ada's mailbox with one message in its Inbox: Bo's message attached (0) and a cover PDF (1).
+fn session() -> (Session, Id) {
+    let mut mb = Mailbox::with_local_account("Ada", "ada@example.org");
+    let inbox = mb.inbox().unwrap();
+    let m = Message {
+        folder: inbox,
+        subject: "Fw: The plans".into(),
+        from: Address::new("Cy Cole", "cy@example.net"),
+        to: vec![Address::new("Ada", "ada@example.org")],
+        date: 1_790_000_000,
+        attachments: vec![
+            Attachment::new("The plans.eml", "Message/RFC822; charset=utf-8", forwarded(&plans_pdf())),
+            Attachment::new("cover.pdf", "application/pdf", b"%PDF-1.4 cover".to_vec()),
+        ],
+        ..Default::default()
+    };
+    let id = mb.add_message(m).unwrap();
+    (Session::new(mb), id)
+}
+
+fn data(v: &Value) -> Vec<u8> {
+    crate::cmd::base64_decode(v["data"].as_str().unwrap()).unwrap()
+}
+
+/// A folder of its own under the system's temporary one, removed when the test is over.
+struct Temp(std::path::PathBuf);
+
+impl Temp {
+    fn new(name: &str) -> Temp {
+        let dir = std::env::temp_dir().join(format!("mailcraft-attached-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        Temp(dir)
+    }
+}
+
+impl Drop for Temp {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+#[test]
+fn mail_get_lists_the_files_inside_an_attached_message() {
+    let (mut s, id) = session();
+    let got = s.run("mail.get", &json!({"id": id})).unwrap();
+    let inner = &got["attachments"][0]["attachments"];
+    let names: Vec<&str> = inner.as_array().unwrap().iter().filter_map(|f| f["name"].as_str()).collect();
+    assert_eq!(names, ["plans.pdf", "setup.exe", "../../notes.txt"]);
+    assert_eq!(inner[0], json!({"inner": 0, "name": "plans.pdf", "mime": "application/pdf", "size": plans_pdf().len(), "inline": false}));
+    // A file of any other kind lists nothing inside it.
+    assert!(got["attachments"][1].get("attachments").is_none() && got["attachments"][1].get("unread").is_none());
+    assert_eq!(s.attached_files(id, 0).unwrap().iter().map(|f| f.inner).collect::<Vec<_>>(), [0, 1, 2]);
+}
+
+#[test]
+fn a_file_inside_is_saved_by_its_number_under_a_safe_name() {
+    let (mut s, id) = session();
+    let saved = s.run("mail.saveAttachment", &json!({"id": id, "index": 0, "inner": 0})).unwrap();
+    assert_eq!((saved["name"].as_str(), data(&saved)), (Some("plans.pdf"), plans_pdf()));
+    // The name the sender wrote doesn't leave the folder.
+    let notes = s.run("mail.saveAttachment", &json!({"id": id, "index": 0, "inner": 2})).unwrap();
+    assert_eq!((notes["name"].as_str(), data(&notes)), (Some("notes.txt"), b"Bring the drawings.".to_vec()));
+    let tmp = Temp::new("one");
+    let path = tmp.0.join("plans.pdf");
+    s.run("mail.saveAttachment", &json!({"id": id, "index": 0, "inner": 0, "path": path})).unwrap();
+    assert_eq!(std::fs::read(&path).unwrap(), plans_pdf());
+    // Without `inner`, the attached message is saved whole, as before.
+    let whole = s.run("mail.saveAttachment", &json!({"id": id, "index": 0})).unwrap();
+    assert_eq!(data(&whole), forwarded(&plans_pdf()));
+}
+
+#[test]
+fn a_file_inside_is_opened_by_what_its_own_name_says() {
+    let (mut s, id) = session();
+    // A program is refused, whatever the attached message around it is.
+    let program = s.run("mail.openAttachment", &json!({"id": id, "index": 0, "inner": 1})).unwrap_err();
+    assert!(matches!(&program, CmdError::Failed(t) if t.contains("setup.exe")), "{program}");
+    // A PDF is the window's to open.
+    let pdf = s.run("mail.openAttachment", &json!({"id": id, "index": 0, "inner": 0})).unwrap_err();
+    assert!(matches!(pdf, CmdError::Disabled(_)), "{pdf}");
+}
+
+#[test]
+fn save_all_by_index_saves_the_files_of_the_attached_message() {
+    let (mut s, id) = session();
+    let all = s.run("mail.saveAllAttachments", &json!({"id": id, "index": 0})).unwrap();
+    assert_eq!(all["saved"], 3);
+    let files = all["files"].as_array().unwrap();
+    assert_eq!(
+        files.iter().map(|f| (f["inner"].as_u64(), f["name"].as_str())).collect::<Vec<_>>(),
+        [(Some(0), Some("plans.pdf")), (Some(1), Some("setup.exe")), (Some(2), Some("notes.txt"))]
+    );
+    assert_eq!(data(&files[0]), plans_pdf());
+    let tmp = Temp::new("all");
+    let folder = tmp.0.join("out");
+    std::fs::create_dir_all(&folder).unwrap();
+    s.run("mail.saveAllAttachments", &json!({"id": id, "index": 0, "path": folder})).unwrap();
+    let mut written: Vec<String> = std::fs::read_dir(&folder).unwrap().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+    written.sort();
+    assert_eq!(written, ["notes.txt", "plans.pdf", "setup.exe"]);
+    // Nothing was written beside the folder.
+    assert_eq!(std::fs::read_dir(&tmp.0).unwrap().count(), 1);
+    // Without `index`, the message's own files, as before.
+    let own = s.run("mail.saveAllAttachments", &json!({"id": id})).unwrap();
+    assert_eq!(own["files"].as_array().unwrap().iter().filter_map(|f| f["index"].as_u64()).collect::<Vec<_>>(), [0, 1]);
+}
+
+#[test]
+fn anything_but_a_file_inside_an_attached_message_is_refused() {
+    let (mut s, id) = session();
+    let refused = |s: &mut Session, command: &str, params: Value| s.run(command, &params).is_err();
+    // A PDF has nothing inside it.
+    assert!(refused(&mut s, "mail.saveAttachment", json!({"id": id, "index": 1, "inner": 0})));
+    assert!(refused(&mut s, "mail.saveAllAttachments", json!({"id": id, "index": 1})));
+    assert!(s.attached_files(id, 1).unwrap_err().to_string().contains("isn't an attached message"));
+    // No such file inside, nor such attachment.
+    assert!(refused(&mut s, "mail.saveAttachment", json!({"id": id, "index": 0, "inner": 3})));
+    assert!(refused(&mut s, "mail.openAttachment", json!({"id": id, "index": 0, "inner": 3})));
+    assert!(refused(&mut s, "mail.saveAttachment", json!({"id": id, "index": 2, "inner": 0})));
+    assert!(refused(&mut s, "mail.saveAllAttachments", json!({"id": id, "index": 2})));
+    // `inner` and `index` that aren't whole numbers are refused, never taken for the message.
+    for junk in [json!(null), json!("0"), json!(-1), json!(0.5), json!([0]), json!(true)] {
+        let e = s.run("mail.saveAttachment", &json!({"id": id, "index": 0, "inner": junk})).unwrap_err();
+        assert!(matches!(e, CmdError::Params(_)), "{junk}: {e}");
+        assert!(refused(&mut s, "mail.openAttachment", json!({"id": id, "index": 0, "inner": junk})), "{junk}");
+        assert!(refused(&mut s, "mail.saveAllAttachments", json!({"id": id, "index": junk})), "{junk}");
+    }
+}
+
+#[test]
+fn an_attached_message_that_isnt_a_message_lists_nothing_and_saves_nothing() {
+    let mut mb = Mailbox::with_local_account("Ada", "ada@example.org");
+    let inbox = mb.inbox().unwrap();
+    // Said to be a message, and nothing of the kind: read as a message of no files.
+    let m = Message {
+        folder: inbox,
+        attachments: vec![Attachment::new("odd.eml", "message/rfc822", vec![0xFF, 0x00, b'-', b'-', 0xFE])],
+        ..Default::default()
+    };
+    let id = mb.add_message(m).unwrap();
+    let mut s = Session::new(mb);
+    let got = s.run("mail.get", &json!({"id": id})).unwrap();
+    assert_eq!(got["attachments"][0]["attachments"], json!([]));
+    assert!(s.run("mail.saveAllAttachments", &json!({"id": id, "index": 0})).is_err());
+    assert!(s.run("mail.saveAttachment", &json!({"id": id, "index": 0, "inner": 0})).is_err());
+}

@@ -1724,6 +1724,45 @@ fn what_a_command_reads_of_a_message_is_fetched_from_disk() {
     assert!(err.to_string().contains("missing") && !tmp.0.join("gone.bin").exists(), "{err}");
 }
 
+/// The files inside an attached message kept on disk (#3026) are read from its bytes there; one
+/// whose content file has gone is said to be unread, never listed as having no files.
+#[test]
+fn the_files_inside_an_attached_message_kept_on_disk_are_read_from_it() {
+    use crate::cmd::mail::attached_tests::{forwarded, plans_pdf};
+    let tmp = Temp::new("attached");
+    let path = tmp.file();
+    let mut mb = Mailbox::with_local_account("Avery Quinn", "avery@example.org");
+    let inbox = mb.inbox().unwrap();
+    let eml = forwarded(&plans_pdf());
+    assert!(eml.len() > INLINE_MAX);
+    let m = Message {
+        folder: inbox,
+        subject: "Fw: The plans".into(),
+        attachments: vec![Attachment::new("The plans.eml", "message/rfc822", eml.clone())],
+        ..Default::default()
+    };
+    let id = mb.add_message(m).unwrap();
+    save(&path, &mb).unwrap();
+    clear_cache();
+    let mut s = Session::new(with_budget(1, || open(&path).unwrap()).mailbox);
+    s.path = Some(path.clone());
+    assert!(!s.mailbox.message(id).unwrap().attachments[0].is_loaded());
+    let got = s.run("mail.get", &json!({"id": id})).unwrap();
+    assert_eq!(got["attachments"][0]["attachments"][0]["name"], "plans.pdf");
+    let saved = s.run("mail.saveAttachment", &json!({"id": id, "index": 0, "inner": 0})).unwrap();
+    assert_eq!(crate::cmd::base64_decode(saved["data"].as_str().unwrap()).unwrap(), plans_pdf());
+    // Nothing of it was kept in memory for it.
+    assert!(!s.mailbox.message(id).unwrap().attachments[0].is_loaded());
+    fs::remove_file(blob_file(&path, &eml)).unwrap();
+    clear_cache();
+    let mut fresh = Session::new(with_budget(1, || open(&path).unwrap()).mailbox);
+    fresh.path = Some(path.clone());
+    let got = fresh.run("mail.get", &json!({"id": id})).unwrap();
+    assert_eq!(got["attachments"][0]["unread"], true);
+    assert!(got["attachments"][0].get("attachments").is_none());
+    assert!(fresh.run("mail.saveAttachment", &json!({"id": id, "index": 0, "inner": 0})).is_err());
+}
+
 #[test]
 fn a_picture_that_can_t_be_read_is_asked_for_once_not_every_frame() {
     let tmp = Temp::new("picture");

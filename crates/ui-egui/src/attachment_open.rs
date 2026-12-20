@@ -25,8 +25,9 @@ pub(crate) const OPEN_DRAFT: &str = "ui.openDraftAttachment";
 /// A picture the message shows in its text, opened (or opened with…) like an attachment (#288).
 pub(crate) const OPEN_PICTURE: &str = "ui.openPicture";
 
-/// The attachment the params name: its message, its index and its name.
-fn target(app: &MailApp, p: &Value) -> Result<(Id, usize, String), String> {
+/// The attachment the params name: its message, its index, the file inside it they name when it
+/// is an attached message (`inner`, #3026), and the name of what is opened.
+fn target(app: &MailApp, p: &Value) -> Result<(Id, usize, Option<usize>, String), String> {
     // Read as the engine reads it (#553): named wrongly, it is refused, never taken for the selection.
     let id = mailcraft_engine::p::message_strict(p)
         .map_err(|e| e.to_string())?
@@ -36,14 +37,18 @@ fn target(app: &MailApp, p: &Value) -> Result<(Id, usize, String), String> {
     let index = usize::try_from(index).map_err(|_| tl!("The message has no such attachment").to_string())?;
     let m = app.session.mailbox.message(id).ok_or_else(|| tl!("The message isn't there any more").to_string())?;
     let a = m.attachments.get(index).ok_or_else(|| tl!("The message has no such attachment").to_string())?;
-    Ok((id, index, a.name.clone()))
+    match mailcraft_engine::cmd::mail::attached::inner_param(p).map_err(|e| e.to_string())? {
+        // Judged, named and opened as the file it is, not as the message around it.
+        Some(inner) => app.session.attached_file(id, index, inner).map(|(name, _)| (id, index, Some(inner), name)).map_err(|e| e.to_string()),
+        None => Ok((id, index, None, a.name.clone())),
+    }
 }
 
 /// What the owner is asked before an Office file with macros, a web page, Markdown, or a key,
 /// certificate or signature is opened; `None`
 /// for everything else (it opens, or it is refused, without a question).
 pub(crate) fn question(app: &MailApp, p: &Value) -> Option<crate::dialogs::Question> {
-    let (message, index, name) = target(app, p).ok()?;
+    let (message, index, _, name) = target(app, p).ok()?;
     let (title, text, action) = warning(&name)?;
     let asked = app.session.mailbox.message(message)?.attachments.get(index).map(draft_attachment_identity)?;
     Some(crate::dialogs::Question::new(&title, text, &action, json!({"confirmed": true, "attachmentAsked": asked})))
@@ -130,14 +135,18 @@ pub(crate) fn ui_command(app: &mut MailApp, id: &str, p: &Value) -> Option<Resul
 }
 
 fn open(app: &mut MailApp, p: &Value, with: bool) -> Result<Value, String> {
-    let (message, index, name) = target(app, p)?;
+    let (message, index, inner, name) = target(app, p)?;
     if asked_about_another(app, p, message, index) {
         return Err(tl!("Nothing was done: what you were asked about has changed since. Ask again.").into());
     }
     let file = checked_file(&name, p, false)?;
     // (Before the file is read: a system with no window to pick a program in opens nothing.)
     check_with(app, with)?;
-    let bytes = app.session.read_attachment(message, index).map_err(|e| e.to_string())?;
+    let bytes = match inner {
+        Some(inner) => app.session.attached_file(message, index, inner).map(|(_, bytes)| bytes),
+        None => app.session.read_attachment(message, index),
+    }
+    .map_err(|e| e.to_string())?;
     handoff(app, file, &bytes, false, with)
 }
 
