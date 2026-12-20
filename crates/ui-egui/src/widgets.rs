@@ -327,8 +327,15 @@ pub fn icon_text_button(ui: &mut Ui, icon: &str, label: &str, enabled: bool) -> 
 
 /// A filled button in the app colour (Send, Save, the default answer of a dialog).
 pub fn primary_button(ui: &mut Ui, label: &str, enabled: bool) -> Response {
+    primary_button_sensing(ui, label, if enabled { Sense::click() } else { Sense::hover() })
+}
+
+/// [`primary_button`] with the given sense: [`Sense::CLICK`] for one that can be clicked but that
+/// Tab doesn't reach and Space doesn't press (an agent's question while its yes is held, #2233).
+pub(crate) fn primary_button_sensing(ui: &mut Ui, label: &str, sense: Sense) -> Response {
+    let enabled = sense.senses_click();
     let t = Tokens::get(ui.ctx());
-    let (r, resp) = ui.allocate_exact_size(vec2(primary_button_width(ui, label), 26.0), if enabled { Sense::click() } else { Sense::hover() });
+    let (r, resp) = ui.allocate_exact_size(vec2(primary_button_width(ui, label), 26.0), sense);
     let fill = if !enabled {
         t.pressed
     } else if resp.hovered() {

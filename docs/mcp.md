@@ -163,7 +163,14 @@ no. While the question is up, no click or key from the control channel reaches t
 main window is asked to come forward when each question comes up (#2233), and a message or
 appointment window of its own that is to open while one is up (an agent's message, say, which the
 system may put in front even when it opens behind the owner's) waits until the question is
-answered or runs out.
+answered or runs out. Coming forward, the main window may take the keyboard from where the owner
+was typing, so the question's yes (Send, Delete, Allow, Move to Bcc) is dimmed and can't be
+pressed, by key or click, for a second once the question is on the screen, after it comes forward
+or the main window gets the keyboard (an agent's `ui.focus` gives it the keyboard too), and for a
+second after each key or click meanwhile; none of its buttons takes the keyboard then. Don't can
+be clicked, and Enter and Escape say no, at once. This stops keys that keep coming, not keys after
+a pause: after a second with no key or click, Shift+Tab then Space (or Shift+Enter, Cmd+Return)
+says yes, as it always has when the owner was in the main window.
 
 **Whom the gate binds.** An agent that reaches MailCraft only through MCP. The control channel
 takes a request without the bridge's `agent` marking for the owner's own script, and runs it
