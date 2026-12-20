@@ -33,6 +33,11 @@ struct Keys {
     /// What another program, which knows nothing of the hold, leaves there (`None`: nothing) the
     /// moment Task Manager's mark stops being readable.
     replaced_by: Option<Option<String>>,
+    /// What another program puts in the entry's place right after it is written, while Task
+    /// Manager's mark is looked at.
+    swapped_for: Option<String>,
+    /// The hold keeps nobody out (a folder that can't be locked).
+    open_to_all: bool,
 }
 
 /// The keys held ([`RunKeys::hold`]): a removal that waited goes through when they are let go.
@@ -56,6 +61,9 @@ impl<'a> RunKeys for &'a Keys {
     fn hold(&self) -> std::io::Result<Held<'a>> {
         assert!(!self.held.replace(true), "held twice");
         Ok(Held(self))
+    }
+    fn alone(held: &Held<'a>) -> bool {
+        !held.0.open_to_all
     }
     fn command(&self) -> std::io::Result<Option<String>> {
         if self.unreadable {
@@ -107,6 +115,11 @@ impl<'a> RunKeys for &'a Keys {
             }
             Some(n) => self.mark_readable_for.set(Some(n - 1)),
             None => {}
+        }
+        if let Some(other) = &self.swapped_for
+            && self.command.borrow().is_some()
+        {
+            *self.command.borrow_mut() = Some(other.clone());
         }
         Ok(self.approval.clone())
     }
@@ -379,4 +392,22 @@ fn the_hold_keeps_others_out_and_leaves_no_file() {
     drop(held);
     assert!(waits.join().unwrap());
     assert!(!path.exists());
+}
+
+#[test]
+fn an_entry_swapped_right_after_the_write_is_not_taken_for_ours() {
+    let other = r#""C:\Other\other.exe""#;
+    let keys = Keys { swapped_for: Some(other.into()), ..Keys::default() };
+    assert!(list(&keys).set(true).is_err());
+    assert_eq!(keys.command.borrow().as_deref(), Some(other), "what the other program put there is its own");
+}
+
+#[test]
+fn nothing_is_repaired_where_the_hold_keeps_nobody_out() {
+    let old = r#""C:\Old\mailcraft.exe" --background"#;
+    for open_to_all in [true, false] {
+        let keys = Keys { command: RefCell::new(Some(old.into())), open_to_all, ..Keys::default() };
+        assert_eq!(list(&keys).follow_moved_copy(|_| true).unwrap(), !open_to_all);
+        assert_eq!(keys.command.borrow().as_deref() == Some(old), open_to_all);
+    }
 }

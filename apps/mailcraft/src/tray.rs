@@ -187,6 +187,8 @@ pub struct Tray {
     /// Frames the window is still asked to be minimized in: a desktop takes it only once the
     /// window is there.
     minimizing: u8,
+    /// Started at sign-in and minimized, and the owner hasn't brought the window up since.
+    put_away: bool,
 }
 
 /// A desktop that may have no tray at all (GNOME without an extension, Wayland on its own) keeps
@@ -199,7 +201,18 @@ impl Tray {
     /// Called on the GUI thread after eframe has created its window and event loop.
     pub fn new(ctx: &Context, can_hide: bool) -> Self {
         let signals = Arc::new(Signals { pending: AtomicU8::new(0), online: AtomicBool::new(false), ctx: ctx.clone() });
-        Self { backend: None, signals, hidden: false, can_hide, waiting: None, owner_waited: false, background: false, settling: None, minimizing: 0 }
+        Self {
+            backend: None,
+            signals,
+            hidden: false,
+            can_hide,
+            waiting: None,
+            owner_waited: false,
+            background: false,
+            settling: None,
+            minimizing: 0,
+            put_away: false,
+        }
     }
 
     /// A start at sign-in (`--background`, #1373): the window is hidden at once, in the pass whose
@@ -221,6 +234,7 @@ impl Tray {
     /// The window is put away without a tray: in the taskbar or the overview, never in front.
     fn minimize(&mut self, ctx: &Context) {
         self.hidden = false;
+        self.put_away = true;
         self.minimizing = 3;
         self.keep_minimizing(ctx);
     }
@@ -299,11 +313,25 @@ impl Tray {
         self.hidden = false;
         self.settling = None;
         self.minimizing = 0;
+        self.put_away = false;
+    }
+
+    /// The window is asked to come forward in this frame (MailCraft started again, a link): what
+    /// put it away at sign-in no longer stands.
+    fn called_forward(ctx: &Context) -> bool {
+        ctx.viewport(|v| {
+            v.commands.iter().any(|c| matches!(c, ViewportCommand::Focus | ViewportCommand::Minimized(false) | ViewportCommand::Visible(true)))
+        })
     }
 
     /// After the app's logic: tray actions and existing requests to focus the window (a
     /// notification, another launch, an unsaved-work question) restore a hidden window too.
     pub fn pump(&mut self, ctx: &Context, app: &mut MailApp) {
+        let focused = self.minimizing == 0 && ctx.input(|i| i.viewport().focused) == Some(true);
+        if Self::called_forward(ctx) || app.wants_main || focused {
+            self.minimizing = 0;
+            self.put_away = false;
+        }
         self.keep_minimizing(ctx);
         // A start at sign-in keeps the tray whatever Close to system tray says: the icon is the
         // way back to the window.
@@ -323,10 +351,7 @@ impl Tray {
         if wanted && !self.hidden {
             ctx.send_viewport_cmd(ViewportCommand::Focus);
         }
-        let focus = wanted
-            || ctx.viewport(|v| {
-                v.commands.iter().any(|c| matches!(c, ViewportCommand::Focus | ViewportCommand::Minimized(false) | ViewportCommand::Visible(true)))
-            });
+        let focus = wanted || Self::called_forward(ctx);
         if pending & QUIT != 0 {
             app.quit_requested = true;
         }
@@ -343,6 +368,7 @@ impl Tray {
         let unreachable = self.waiting.is_none() && !(self.available() && (!self.background || placed));
         if pending & (SHOW | QUIT) != 0
             || app.quit_requested
+            || self.put_away && new_question
             || self.hidden && (focus || new_question || unreachable || !app.keeps_running_in_tray() && self.waiting.is_none())
         {
             self.show(ctx);

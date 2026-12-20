@@ -3,9 +3,9 @@
 //! A stand-in for the desktop's portal and a temporary folder for its list: no test asks the real
 //! one for anything.
 
-use std::cell::RefCell;
 use std::path::{Path, PathBuf};
-use std::rc::Rc;
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::{Duration, Instant};
 
 use mailcraft_ui_egui::sign_in_start::{Host, SignInStart};
 
@@ -16,12 +16,15 @@ use super::{Portal, PortalStart, folder};
 struct Fake {
     list: PathBuf,
     allowed: bool,
-    asked: Rc<RefCell<Vec<bool>>>,
+    asked: Arc<Mutex<Vec<bool>>>,
+    /// The desktop asks the owner first: nothing is answered while this is held.
+    owner: Arc<Mutex<()>>,
 }
 
 impl Portal for Fake {
     fn autostart(&self, on: bool) -> Result<bool, String> {
-        self.asked.borrow_mut().push(on);
+        self.asked.lock().unwrap().push(on);
+        let _answered = self.owner.lock().unwrap();
         let entry = entry(&self.list);
         if on && self.allowed {
             std::fs::create_dir_all(&self.list).unwrap();
@@ -39,37 +42,67 @@ fn entry(list: &Path) -> PathBuf {
 }
 
 /// The host over the list `seen` from the sandbox, with the portal writing to `list`.
-fn start(list: &Path, seen: &Path, allowed: bool) -> (PortalStart<Fake>, Rc<RefCell<Vec<bool>>>) {
-    let fake = Fake { list: list.to_path_buf(), allowed, asked: Rc::default() };
-    let asked = fake.asked.clone();
-    (PortalStart::new(fake, seen.to_path_buf()), asked)
+fn start(list: &Path, seen: &Path, allowed: bool) -> (PortalStart<Fake>, Fake) {
+    let fake = Fake { list: list.to_path_buf(), allowed, asked: Arc::default(), owner: Arc::default() };
+    (PortalStart::new(fake.clone(), seen.to_path_buf()), fake)
+}
+
+impl Fake {
+    fn asked(&self) -> Vec<bool> {
+        self.asked.lock().unwrap().clone()
+    }
+    /// The owner is being asked until this is let go.
+    fn owner_thinks(&self) -> MutexGuard<'_, ()> {
+        self.owner.lock().unwrap()
+    }
+}
+
+/// How things stand once the desktop has answered.
+fn settled(host: &PortalStart<Fake>) -> Result<SignInStart, String> {
+    let since = Instant::now();
+    loop {
+        match host.read() {
+            Ok(SignInStart::Asking) => {}
+            state => return state,
+        }
+        assert!(since.elapsed() < Duration::from_secs(20), "never answered");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+/// A change and what came of it, however busy the computer is.
+fn set(host: &PortalStart<Fake>, on: bool) -> Result<SignInStart, String> {
+    match host.set(on) {
+        Ok(SignInStart::Asking) => settled(host),
+        done => done,
+    }
 }
 
 #[test]
 fn the_portal_adds_and_removes_the_entry() {
     let dir = tempfile::tempdir().unwrap();
-    let (host, asked) = start(dir.path(), dir.path(), true);
+    let (host, fake) = start(dir.path(), dir.path(), true);
     assert_eq!(host.read(), Ok(SignInStart::Off));
-    assert!(asked.borrow().is_empty(), "reading asks the desktop for nothing");
-    assert_eq!(host.set(true), Ok(SignInStart::On));
+    assert!(fake.asked().is_empty(), "reading asks the desktop for nothing");
+    assert_eq!(set(&host, true), Ok(SignInStart::On));
     assert_eq!(host.read(), Ok(SignInStart::On));
-    assert_eq!(host.set(false), Ok(SignInStart::Off));
+    assert_eq!(set(&host, false), Ok(SignInStart::Off));
     assert_eq!(host.read(), Ok(SignInStart::Off));
-    assert_eq!(*asked.borrow(), [true, false]);
+    assert_eq!(fake.asked(), [true, false]);
 }
 
 #[test]
 fn an_entry_turned_off_in_the_desktop_is_never_asked_for_again() {
     for off in ["Hidden=true", "X-GNOME-Autostart-enabled=false"] {
         let dir = tempfile::tempdir().unwrap();
-        let (host, asked) = start(dir.path(), dir.path(), true);
+        let (host, fake) = start(dir.path(), dir.path(), true);
         let written = format!("[Desktop Entry]\nType=Application\n{off}\n");
         std::fs::write(entry(dir.path()), &written).unwrap();
         assert_eq!(host.read(), Ok(SignInStart::TurnedOffBySystem));
-        assert_eq!(host.set(true), Ok(SignInStart::TurnedOffBySystem));
-        assert!(asked.borrow().is_empty());
+        assert_eq!(set(&host, true), Ok(SignInStart::TurnedOffBySystem));
+        assert!(fake.asked().is_empty());
         assert_eq!(std::fs::read_to_string(entry(dir.path())).unwrap(), written);
-        assert_eq!(host.set(false), Ok(SignInStart::Off), "taking it out is always possible");
+        assert_eq!(set(&host, false), Ok(SignInStart::Off), "taking it out is always possible");
         assert_eq!(host.read(), Ok(SignInStart::Off));
     }
 }
@@ -78,7 +111,7 @@ fn an_entry_turned_off_in_the_desktop_is_never_asked_for_again() {
 fn a_desktop_that_refuses_is_an_error_and_leaves_the_option_off() {
     let dir = tempfile::tempdir().unwrap();
     let (host, _) = start(dir.path(), dir.path(), false);
-    assert!(host.set(true).is_err());
+    assert!(set(&host, true).is_err());
     assert_eq!(host.read(), Ok(SignInStart::Off));
 }
 
@@ -87,20 +120,20 @@ fn until_the_next_start_the_answer_counts_when_the_list_is_out_of_sight() {
     let dir = tempfile::tempdir().unwrap();
     let (host, _) = start(&dir.path().join("host"), &dir.path().join("sandbox"), true);
     assert_eq!(host.read(), Ok(SignInStart::Off));
-    assert_eq!(host.set(true), Ok(SignInStart::On));
+    assert_eq!(set(&host, true), Ok(SignInStart::On));
     assert_eq!(host.read(), Ok(SignInStart::On));
-    assert_eq!(host.set(false), Ok(SignInStart::Off));
+    assert_eq!(set(&host, false), Ok(SignInStart::Off));
     assert_eq!(host.read(), Ok(SignInStart::Off));
 }
 
 #[test]
 fn an_entry_that_cant_be_read_is_not_written_over() {
     let dir = tempfile::tempdir().unwrap();
-    let (host, asked) = start(dir.path(), dir.path(), true);
+    let (host, fake) = start(dir.path(), dir.path(), true);
     std::fs::write(entry(dir.path()), [0xff, 0xfe]).unwrap();
     assert!(host.read().is_err());
-    assert!(host.set(true).is_err());
-    assert!(asked.borrow().is_empty());
+    assert!(set(&host, true).is_err());
+    assert!(fake.asked().is_empty());
 }
 
 #[test]
@@ -116,4 +149,88 @@ fn the_list_is_the_owners_and_not_the_sandboxs() {
 #[test]
 fn the_answer_is_listened_for_where_the_portal_gives_it() {
     assert_eq!(super::bus::request_path(":1.42", "mailcraft_7_0"), "/org/freedesktop/portal/desktop/request/1_42/mailcraft_7_0");
+}
+
+#[test]
+fn a_desktop_that_asks_the_owner_first_never_holds_the_window() {
+    let dir = tempfile::tempdir().unwrap();
+    let (host, fake) = start(dir.path(), dir.path(), true);
+    let thinking = fake.owner_thinks();
+    let since = Instant::now();
+    assert_eq!(host.set(true), Ok(SignInStart::Asking));
+    assert!(since.elapsed() < Duration::from_secs(5));
+    assert_eq!(host.read(), Ok(SignInStart::Asking), "neither on nor off until the answer is in");
+    drop(thinking);
+    assert_eq!(settled(&host), Ok(SignInStart::On), "the late answer counts");
+}
+
+#[test]
+fn turned_off_while_the_desktop_still_asks_ends_up_off() {
+    let dir = tempfile::tempdir().unwrap();
+    // (Seen by the sandbox or not: the portal's last answer says the same.)
+    for seen in [dir.path().to_path_buf(), dir.path().join("sandbox")] {
+        let (host, fake) = start(dir.path(), &seen, true);
+        let thinking = fake.owner_thinks();
+        assert_eq!(host.set(true), Ok(SignInStart::Asking));
+        assert_eq!(host.set(false), Ok(SignInStart::Asking));
+        drop(thinking);
+        assert_eq!(settled(&host), Ok(SignInStart::Off));
+        assert!(!entry(dir.path()).exists());
+        assert_eq!(fake.asked().last(), Some(&false));
+    }
+}
+
+#[test]
+fn an_entry_turned_off_while_another_request_is_open_stays_so() {
+    let dir = tempfile::tempdir().unwrap();
+    let (host, fake) = start(dir.path(), dir.path(), false);
+    let thinking = fake.owner_thinks();
+    assert_eq!(host.set(true), Ok(SignInStart::Asking));
+    drop(thinking);
+    assert_eq!(settled(&host), Ok(SignInStart::Off));
+    let written = "[Desktop Entry]\nHidden=true\n";
+    std::fs::write(entry(dir.path()), written).unwrap();
+    assert_eq!(set(&host, true), Ok(SignInStart::TurnedOffBySystem));
+    assert_eq!(std::fs::read_to_string(entry(dir.path())).unwrap(), written);
+    assert_eq!(fake.asked(), [true]);
+}
+
+/// Another window added the entry, in a folder that wasn't there when this one started.
+#[test]
+fn a_list_out_of_sight_is_not_known_to_be_empty() {
+    let dir = tempfile::tempdir().unwrap();
+    let (host, fake) = start(dir.path(), &dir.path().join("sandbox"), true);
+    std::fs::write(entry(dir.path()), "[Desktop Entry]\n").unwrap();
+    assert_eq!(host.read(), Ok(SignInStart::Off));
+    assert!(host.unseen(), "asked to take it out all the same");
+    assert_eq!(set(&host, false), Ok(SignInStart::Off));
+    assert!(!entry(dir.path()).exists());
+    assert!(!host.unseen());
+    assert_eq!(fake.asked(), [false]);
+    // Seen, an empty list is an empty list.
+    assert!(!start(dir.path(), dir.path(), true).0.unseen());
+}
+
+/// Says no more than that it got no answer.
+struct Mute;
+
+impl Portal for Mute {
+    fn autostart(&self, _: bool) -> Result<bool, String> {
+        Err("the desktop didn't answer in time".into())
+    }
+}
+
+#[test]
+fn no_answer_leaves_a_list_out_of_sight_unknown() {
+    let dir = tempfile::tempdir().unwrap();
+    let host = PortalStart::new(Mute, dir.path().join("sandbox"));
+    host.shared.asked().starts = Some(false);
+    assert!(!host.unseen());
+    let _ = host.set(true);
+    let since = Instant::now();
+    while host.read() == Ok(SignInStart::Asking) {
+        assert!(since.elapsed() < Duration::from_secs(20));
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert!(host.unseen());
 }

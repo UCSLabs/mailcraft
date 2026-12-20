@@ -60,10 +60,14 @@ pub trait RunKeys {
     fn marked_off(&self, _entry: &str) -> std::io::Result<bool> {
         Ok(self.approval()?.is_some_and(|mark| turned_off(&mark)))
     }
-    /// The same for a window that shows it, again and again: where asking the system takes a
-    /// while, what it said a moment ago.
-    fn shown_off(&self, entry: &str) -> std::io::Result<bool> {
-        self.marked_off(entry)
+    /// The same for a window that shows it, again and again, and must never wait: where asking the
+    /// system takes a while, what it said a moment ago, or `None` while it hasn't said yet.
+    fn shown_off(&self, entry: &str) -> std::io::Result<Option<bool>> {
+        self.marked_off(entry).map(Some)
+    }
+    /// The hold does keep others out (a folder may not let itself be locked).
+    fn alone(_held: &Self::Held) -> bool {
+        true
     }
 }
 
@@ -127,9 +131,13 @@ impl<K: RunKeys> SignInStartList<K> {
         Self { keys, exe }
     }
 
-    fn state(&self, off: impl Fn(&K, &str) -> std::io::Result<bool>) -> std::io::Result<SignInStart> {
+    fn state(&self) -> std::io::Result<SignInStart> {
         let Some(entry) = self.keys.command()? else { return Ok(SignInStart::Off) };
-        Ok(if off(&self.keys, &entry)? { SignInStart::TurnedOffBySystem } else { SignInStart::On })
+        Ok(match self.keys.shown_off(&entry)? {
+            None => SignInStart::Asking,
+            Some(true) => SignInStart::TurnedOffBySystem,
+            Some(false) => SignInStart::On,
+        })
     }
 
     /// At start: an entry that names a copy which is gone (`gone`: a portable copy that was moved,
@@ -153,7 +161,12 @@ impl<K: RunKeys> SignInStartList<K> {
         if self.keys.same(&named, &self.exe) || !gone(&named) {
             return Ok(false);
         }
-        let _held = self.keys.hold()?;
+        let held = self.keys.hold()?;
+        // Nothing keeps another window from taking the entry out between the look below and the
+        // write, which would put it back: not repaired then.
+        if !K::alone(&held) {
+            return Ok(false);
+        }
         // Changed or removed meanwhile (the owner turned it off in another window), or naming a
         // copy that is back: left as it is.
         if self.keys.command()?.as_deref() != Some(command.as_str()) || !gone(&named) {
@@ -174,10 +187,13 @@ impl<K: RunKeys> SignInStartList<K> {
 
     /// What the list says of the command just written; `None` when it doesn't hold that one.
     fn written(&self, wanted: &str) -> std::io::Result<Option<SignInStart>> {
-        if self.keys.command()?.as_deref() != Some(wanted) {
+        let there = || Ok::<_, std::io::Error>(self.keys.command()?.as_deref() == Some(wanted));
+        if !there()? {
             return Ok(None);
         }
-        Ok(Some(self.state(K::marked_off)?).filter(|state| *state != SignInStart::Off))
+        let off = self.keys.marked_off(wanted)?;
+        // The mark is of the entry looked at: one another program put there meanwhile isn't.
+        Ok(there()?.then_some(if off { SignInStart::TurnedOffBySystem } else { SignInStart::On }))
     }
 
     /// The entry as it was before a change that couldn't be confirmed. One that can be read now and
@@ -205,7 +221,7 @@ impl<K: RunKeys> SignInStartList<K> {
 
 impl<K: RunKeys> Host for SignInStartList<K> {
     fn read(&self) -> Result<SignInStart, String> {
-        self.state(K::shown_off).map_err(|e| e.to_string())
+        self.state().map_err(|e| e.to_string())
     }
 
     fn set(&self, on: bool) -> Result<SignInStart, String> {
@@ -368,9 +384,13 @@ fn system_list() -> Option<(EntryFile, PathBuf)> {
 fn system_list() -> Option<(EntryFile, PathBuf)> {
     let named = |name: &str| std::env::var_os(name).map(PathBuf::from);
     let folder = sign_in_files::folder(Form::Desktop, named("XDG_CONFIG_HOME"), named("HOME"))?;
-    let exe = match crate::install::found() {
-        crate::install::Install::AppImage => named("APPIMAGE")?,
-        _ => std::env::current_exe().ok()?,
+    let exe = std::env::current_exe().ok()?;
+    let exe = match sign_in_files::image(named("APPIMAGE"), named("APPDIR"), &exe) {
+        // An AppImage with a folder of settings beside it is given that one for its own: the
+        // desktop doesn't look there at sign-in, and what it does look at isn't said.
+        Some(image) if sign_in_files::beside_image(&image, &folder) => return None,
+        Some(image) => image,
+        None => exe,
     };
     Some((EntryFile::new(&folder, Form::Desktop), exe))
 }

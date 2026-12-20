@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use mailcraft_ui_egui::sign_in_start::{Host, SignInStart};
 
-use super::{EntryFile, Form, folder, gone, switched_off};
+use super::{EntryFile, Form, Said, beside_image, folder, gone, image, switched_off};
 use crate::sign_in_start::{RunKeys, SignInStartList};
 
 /// A full path on the system the test runs on.
@@ -163,6 +163,8 @@ fn an_entry_the_desktop_turned_off_is_shown_so_and_never_written_over() {
     assert_eq!(place.entry(), None);
 }
 
+/// (Windows locks no folder, and without the lock nothing is repaired.)
+#[cfg(not(windows))]
 #[test]
 fn a_moved_copy_puts_its_own_entry_right_and_leaves_the_owners_words() {
     for form in [Form::Desktop, Form::LaunchAgent] {
@@ -272,10 +274,13 @@ fn a_launch_agent_switched_off_in_login_items_is_shown_so_and_left_alone() {
     assert_eq!(list().set(true), Ok(SignInStart::TurnedOffBySystem));
     std::fs::remove_file(&off).unwrap();
     assert_eq!(list().read(), Ok(SignInStart::On));
-    // A system that can't say: the entry is there.
+    // A system that doesn't say: neither on nor off, and nothing is written. Taking the entry out
+    // needs no answer.
     std::fs::write(&off, "").unwrap();
     std::fs::write(place.folder().join("mute"), "").unwrap();
-    assert_eq!(list().read(), Ok(SignInStart::On));
+    assert!(list().read().is_err());
+    assert!(list().set(true).is_err());
+    assert_eq!(list().set(false), Ok(SignInStart::Off));
 }
 
 #[test]
@@ -297,10 +302,61 @@ fn a_window_left_open_sees_the_switch_move_and_a_change_asks_at_once() {
 #[test]
 fn only_the_systems_own_numbers_say_how_the_switch_stands() {
     assert_eq!(switched_off("2\n"), Some(true));
-    for on in ["0\n", "1\n", "3\n"] {
+    for on in ["0\n", "1\n", "3\n", "no switch\n"] {
         assert_eq!(switched_off(on), Some(false));
     }
     for odd in ["", "undefined", "22", "-2", "2 2"] {
         assert_eq!(switched_off(odd), None);
     }
+}
+
+#[test]
+fn an_older_answer_never_takes_a_newer_ones_place() {
+    let mut said = Said::default();
+    let (older, newer) = (said.begin(), said.begin());
+    said.answer(newer, Some(true));
+    said.answer(older, Some(false));
+    assert_eq!(said.off.map(|(off, _)| off), Some(Some(true)));
+    let newest = said.begin();
+    said.answer(newest, None);
+    assert_eq!(said.off.map(|(off, _)| off), Some(None));
+}
+
+/// Login Items that take their time.
+fn slow(_: &Path) -> Option<bool> {
+    std::thread::sleep(std::time::Duration::from_millis(1_500));
+    Some(true)
+}
+
+#[test]
+fn the_first_question_never_holds_the_window() {
+    let place = Place::new(Form::LaunchAgent);
+    let exe = "/Applications/MailCraft.app/Contents/MacOS/mailcraft";
+    place.list(exe).set(true).unwrap();
+    let list = SignInStartList::new(EntryFile::with_switch(&place.folder(), slow), full(exe));
+    let since = std::time::Instant::now();
+    assert_eq!(list.read(), Ok(SignInStart::Asking));
+    while list.read() == Ok(SignInStart::Asking) {
+        assert!(since.elapsed() < std::time::Duration::from_secs(20), "never answered");
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    assert_eq!(list.read(), Ok(SignInStart::TurnedOffBySystem));
+}
+
+#[test]
+fn a_renamed_appimage_is_still_the_one_to_start() {
+    let (file, mounted) = (full("/home/avery/Apps/My Mail.run"), full("/tmp/.mount_MyMailx"));
+    let exe = mounted.join("usr").join("bin").join("mailcraft");
+    assert_eq!(image(Some(file.clone()), Some(mounted.clone()), &exe), Some(file.clone()));
+    // Named by another AppImage this one was started from: not ours.
+    assert_eq!(image(Some(file.clone()), Some(mounted.clone()), &full("/usr/bin/mailcraft")), None);
+    assert_eq!(image(Some(file.clone()), None, &exe), None);
+    assert_eq!(image(None, Some(mounted), &exe), None);
+    assert_eq!(image(Some("My Mail.run".into()), Some(full("/tmp")), &full("/tmp/mailcraft")), None);
+
+    // Its own folder of settings beside it: not where the desktop looks at sign-in.
+    let beside = |ext: &str| PathBuf::from(format!("{}{ext}", file.display())).join("autostart");
+    assert!(beside_image(&file, &beside(".config")) && beside_image(&file, &beside(".home").join("x")));
+    assert!(!beside_image(&file, &full("/home/avery/.config").join("autostart")));
+    assert!(!beside_image(&file, &beside(".configs")));
 }

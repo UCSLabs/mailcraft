@@ -19,6 +19,8 @@ pub enum SignInStart {
     /// In the list, but the owner turned it off with the system's own tools (Task Manager's
     /// Startup apps, macOS's Login Items, a Linux desktop's startup programs): never turned back on from here.
     TurnedOffBySystem,
+    /// The system was asked and hasn't answered yet (a desktop that asks the owner first).
+    Asking,
 }
 
 impl SignInStart {
@@ -27,11 +29,13 @@ impl SignInStart {
             SignInStart::Off => "off",
             SignInStart::On => "on",
             SignInStart::TurnedOffBySystem => "turnedOffBySystem",
+            SignInStart::Asking => "asking",
         }
     }
 }
 
-/// The host's side: read and change the one entry. Absent in the browser, the tests, the sample
+/// The host's side: read and change the one entry. Neither waits for the owner to answer the
+/// system: that is [`SignInStart::Asking`] until a later reading says what came of it. Absent in the browser, the tests, the sample
 /// and a run without preferences, which never write to the system's list.
 pub trait Host {
     /// What the system's list says now.
@@ -40,23 +44,47 @@ pub trait Host {
     /// the change could not be made, or could not be confirmed: the window then reads the list
     /// again and shows what it says, never the error's guess.
     fn set(&self, on: bool) -> Result<SignInStart, String>;
+    /// The list is out of sight and nothing has said what is in it: an `Off` is then only what is
+    /// likely, and removing MailCraft's data asks for the entry's removal all the same.
+    fn unseen(&self) -> bool {
+        false
+    }
 }
 
 /// How long a reading of the system's list is shown before it is read again, while File ›
 /// Options is open: a change made in Task Manager meanwhile shows up by itself.
 #[cfg(not(target_arch = "wasm32"))]
 const FRESH_MS: f64 = 2000.0;
+/// The same while the system's answer is waited for.
+#[cfg(not(target_arch = "wasm32"))]
+const ASKING_MS: f64 = 250.0;
+
+#[cfg(not(target_arch = "wasm32"))]
+fn lasts(state: &Result<SignInStart, String>) -> f64 {
+    if *state == Ok(SignInStart::Asking) { ASKING_MS } else { FRESH_MS }
+}
+
+/// While the system's answer is waited for.
+fn waiting() -> &'static str {
+    tl!("Waiting for the system to say whether MailCraft may start when you sign in.")
+}
 
 impl MailApp {
-    /// What the system's list says, read again when the last reading is older than [`FRESH_MS`].
+    /// What the system's list says, read again when the last reading is too old ([`lasts`]).
     /// `None` without a host. (No host is there in the browser, nor anything that asks.)
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn sign_in_start_state(&mut self, now: f64) -> Option<Result<SignInStart, String>> {
         let host = self.services.sign_in_start.as_ref()?;
         match &self.sign_in_start_seen {
-            Some((state, at)) if now - *at < FRESH_MS && now >= *at => Some(state.clone()),
+            Some((state, at)) if now - *at < lasts(state) && now >= *at => Some(state.clone()),
             _ => {
                 let state = host.read();
+                // A change the system took its time over: done now, or not.
+                if state != Ok(SignInStart::Asking)
+                    && let Some(want) = self.sign_in_start_asked.take()
+                {
+                    self.sign_in_start_failed = (want != (state == Ok(SignInStart::On))).then_some(want);
+                }
                 self.sign_in_start_seen = Some((state.clone(), now));
                 Some(state)
             }
@@ -78,6 +106,7 @@ impl MailApp {
         let want = match p.get("value") {
             // While the list can't be read there is no telling which way a toggle goes.
             None => match &now {
+                Ok(SignInStart::Asking) => return Err(waiting().to_string()),
                 Ok(state) => *state != SignInStart::On,
                 Err(e) => return Err(crate::i18n::fmt(tl!("The programs started when you sign in couldn't be read: {why}"), &[("why", e)])),
             },
@@ -102,6 +131,10 @@ impl MailApp {
             Ok(state) => Ok(*state),
             Err(_) => host.read(),
         };
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            self.sign_in_start_asked = (done == Ok(SignInStart::Asking)).then_some(want);
+        }
         self.note_sign_in_start(after, Some(done.as_ref().err().map(|_| want)));
         match done {
             Ok(state) => Ok(json!({"value": state == SignInStart::On, "state": state.code()})),
@@ -132,10 +165,13 @@ impl MailApp {
     /// was nothing to do, or it was done.
     pub(crate) fn forget_sign_in_start(&mut self) -> Option<String> {
         let host = self.services.sign_in_start.as_ref().or(self.services.sign_in_start_removal.as_ref())?;
-        if host.read() == Ok(SignInStart::Off) {
+        if host.read() == Ok(SignInStart::Off) && !host.unseen() {
             return None;
         }
-        let failed = host.set(false).err();
+        let failed = match host.set(false) {
+            Ok(SignInStart::Asking) => Some(waiting().to_string()),
+            done => done.err(),
+        };
         #[cfg(not(target_arch = "wasm32"))]
         {
             self.sign_in_start_seen = None;
@@ -143,10 +179,10 @@ impl MailApp {
         failed
     }
 
-    /// The system's list says MailCraft starts at the next sign-in.
+    /// The system's list says MailCraft starts at the next sign-in, or may yet come to.
     pub(crate) fn starts_at_sign_in(&self) -> bool {
         let host = self.services.sign_in_start.as_ref().or(self.services.sign_in_start_removal.as_ref());
-        host.is_some_and(|host| host.read() == Ok(SignInStart::On))
+        host.is_some_and(|host| matches!(host.read(), Ok(SignInStart::On | SignInStart::Asking)))
     }
 
     /// The window keeps running in the system tray when closed: the owner asked for it, or this
@@ -170,9 +206,9 @@ pub(crate) fn option(app: &mut MailApp, ui: &mut egui::Ui) {
     let Some(state) = app.sign_in_start_state(crate::now_ms()) else { return };
     // Drawn again once the reading is old, so a change made in Task Manager shows without a move of
     // the mouse (a little after: egui may wake up to a frame early, when the reading still stands).
-    ui.ctx().request_repaint_after(std::time::Duration::from_millis(FRESH_MS as u64 + 100));
+    ui.ctx().request_repaint_after(std::time::Duration::from_millis(lasts(&state) as u64 + 100));
     let mut on = state == Ok(SignInStart::On);
-    let enabled = state != Ok(SignInStart::TurnedOffBySystem);
+    let enabled = !matches!(state, Ok(SignInStart::TurnedOffBySystem | SignInStart::Asking));
     let switch = ui
         .add_enabled(enabled, egui::Checkbox::new(&mut on, tl!("Start MailCraft when I sign in")))
         .on_hover_text(tl!(
@@ -225,6 +261,9 @@ pub(crate) fn option(app: &mut MailApp, ui: &mut egui::Ui) {
                     "Some accounts are kept in sync only once you have signed in to them after starting, because their passwords aren't remembered: JMAP accounts, and Exchange server accounts while \"Remember passwords and sign-ins on this computer\" is off."
                 ));
             }
+        }
+        Ok(SignInStart::Asking) => {
+            ui.label(waiting());
         }
         Ok(SignInStart::Off) => {}
     }

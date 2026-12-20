@@ -17,6 +17,10 @@ struct List {
     state: Option<SignInStart>,
     refuse: bool,
     unreadable: bool,
+    /// The system asks the owner first: a change isn't answered when it is made.
+    asks: bool,
+    /// The list is out of sight.
+    unseen: bool,
     writes: usize,
 }
 
@@ -35,9 +39,17 @@ impl Host for Fake {
             return Err("access is denied".into());
         }
         list.writes += 1;
+        if list.asks {
+            list.state = Some(SignInStart::Asking);
+            return Ok(SignInStart::Asking);
+        }
         let state = if on { SignInStart::On } else { SignInStart::Off };
         list.state = Some(state);
+        list.unseen = false;
         Ok(state)
+    }
+    fn unseen(&self) -> bool {
+        self.0.borrow().unseen
     }
 }
 
@@ -275,5 +287,76 @@ fn an_agents_toggle_is_the_change_it_was_asked_about() {
         let out = handle(&mut app, &egui::Context::default(), &req.from_agent(Vec::new()));
         assert!(matches!(out, Outcome::Done(ref v) if v["ok"] == false), "{method} {params}");
         assert!(app.asking.is_empty());
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn a_change_the_system_takes_its_time_over_is_neither_on_nor_failed_until_it_answers() {
+    for (want, answer, failed) in
+        [(true, SignInStart::On, None), (true, SignInStart::Off, Some(true)), (false, SignInStart::Off, None), (false, SignInStart::On, Some(false))]
+    {
+        let list = Rc::new(RefCell::new(List { asks: true, ..List::default() }));
+        let mut app = app_with(&list);
+        let said = app.execute("ui.startAtLogin", json!({"value": want})).unwrap();
+        assert_eq!(said, json!({"value": false, "state": "asking"}));
+        assert_eq!(app.sign_in_start_failed, None);
+        // Which way a toggle would go isn't known yet.
+        assert!(app.execute("ui.startAtLogin", json!({})).is_err());
+        assert_eq!(list.borrow().writes, 1);
+        let now = crate::now_ms();
+        assert_eq!(app.sign_in_start_state(now + 5_000.0), Some(Ok(SignInStart::Asking)));
+        assert_eq!(app.sign_in_start_failed, None);
+        list.borrow_mut().state = Some(answer);
+        assert_eq!(app.sign_in_start_state(now + 6_000.0), Some(Ok(answer)));
+        assert_eq!(app.sign_in_start_failed, failed, "{want} {answer:?}");
+    }
+}
+
+#[test]
+fn an_agents_toggle_is_refused_while_the_system_hasnt_answered() {
+    use crate::control::{ControlRequest, Outcome, handle};
+    let list = Rc::new(RefCell::new(List { state: Some(SignInStart::Asking), ..List::default() }));
+    let mut app = app_with(&list);
+    let (req, _rx) = ControlRequest::new("ui.startAtLogin", json!({}));
+    let out = handle(&mut app, &egui::Context::default(), &req.from_agent(Vec::new()));
+    assert!(matches!(out, Outcome::Done(ref v) if v["ok"] == false));
+    assert!(app.asking.is_empty());
+}
+
+#[test]
+fn nothing_is_erased_while_the_system_may_yet_start_mailcraft() {
+    let list = Rc::new(RefCell::new(List { state: Some(SignInStart::Asking), asks: true, ..List::default() }));
+    let mut app = app_with(&list);
+    assert!(app.forget_sign_in_start().is_some());
+    assert!(app.starts_at_sign_in());
+    list.borrow_mut().asks = false;
+    assert_eq!(app.forget_sign_in_start(), None);
+    assert!(!app.starts_at_sign_in());
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn the_row_says_that_the_system_is_being_waited_for() {
+    use egui_kittest::kittest::Queryable as _;
+    let list = Rc::new(RefCell::new(List { state: Some(SignInStart::Asking), ..List::default() }));
+    let mut harness = egui_kittest::Harness::new_ui_state(|ui, app: &mut MailApp| crate::sign_in_start::option(app, ui), app_with(&list));
+    harness.run_steps(4);
+    harness.get_by_label_contains("Waiting for the system to say");
+    harness.get_by_label("Start MailCraft when I sign in").click();
+    harness.run_steps(4);
+    assert_eq!(list.borrow().writes, 0);
+    let wakes = harness.output().viewport_output.values().map(|v| v.repaint_delay).min().unwrap();
+    assert!(wakes <= std::time::Duration::from_millis(350), "{wakes:?}");
+}
+
+#[test]
+fn removing_mailcrafts_data_asks_for_the_entrys_removal_when_the_list_is_out_of_sight() {
+    for unseen in [true, false] {
+        let list = Rc::new(RefCell::new(List { unseen, ..List::default() }));
+        let mut app = app_with(&list);
+        assert_eq!(app.forget_sign_in_start(), None);
+        assert_eq!(app.forget_sign_in_start(), None);
+        assert_eq!(list.borrow().writes, usize::from(unseen), "once, and not at all for a list seen to be empty");
     }
 }

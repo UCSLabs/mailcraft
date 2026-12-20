@@ -13,61 +13,145 @@
 //!
 //! The entry names the Flatpak, not a file, so there is no moved copy to follow.
 
-use std::cell::Cell;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
 
 use mailcraft_ui_egui::sign_in_start::{Host, SignInStart};
 
 use crate::sign_in_files::{EntryFile, Form, desktop_entry_off};
 use crate::sign_in_start::RunKeys as _;
 
-/// Asks the desktop for the entry (`true`) or for its removal, and says whether MailCraft is
-/// started at sign-in afterwards.
+/// How long a change waits for the desktop before the window goes on and shows that it is waiting.
+/// (The desktop answers at once, unless the owner has told it to ask them every time.)
+const FIRST_WAIT: Duration = Duration::from_millis(300);
+
+/// Asks the desktop for the entry (`true`) or for its removal, waits for the answer, and says
+/// whether MailCraft is started at sign-in afterwards.
 pub trait Portal {
     fn autostart(&self, on: bool) -> Result<bool, String>;
 }
 
-pub struct PortalStart<P> {
-    portal: P,
-    /// The desktop's list, as the sandbox sees it.
-    folder: PathBuf,
+/// What the desktop is asked, one request after the other on a thread of its own.
+#[derive(Default)]
+struct Asked {
+    /// The change wanted last, until the thread takes it up: an earlier one it hasn't come to yet
+    /// is dropped, one the desktop is being asked for is settled first.
+    wish: Option<bool>,
+    running: bool,
+    /// What came of the last one.
+    done: Option<Result<SignInStart, String>>,
     /// What the portal last answered in this run.
-    answered: Cell<Option<bool>>,
+    starts: Option<bool>,
 }
 
-impl<P: Portal> PortalStart<P> {
-    pub fn new(portal: P, folder: PathBuf) -> Self {
-        Self { portal, folder, answered: Cell::new(None) }
+#[derive(Default)]
+struct Shared {
+    asked: Mutex<Asked>,
+    settled: Condvar,
+}
+
+impl Shared {
+    fn asked(&self) -> MutexGuard<'_, Asked> {
+        self.asked.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
 
-impl<P: Portal> Host for PortalStart<P> {
-    fn read(&self) -> Result<SignInStart, String> {
-        if !self.folder.is_dir() {
-            return Ok(if self.answered.get() == Some(true) { SignInStart::On } else { SignInStart::Off });
+pub struct PortalStart<P> {
+    portal: Arc<P>,
+    /// The desktop's list, as the sandbox sees it.
+    folder: PathBuf,
+    shared: Arc<Shared>,
+}
+
+impl<P: Portal + Send + Sync + 'static> PortalStart<P> {
+    pub fn new(portal: P, folder: PathBuf) -> Self {
+        Self { portal: Arc::new(portal), folder, shared: Arc::default() }
+    }
+}
+
+/// How things stand in the list, or `None` when the sandbox doesn't see it.
+fn listed(folder: &Path) -> Result<Option<SignInStart>, String> {
+    if !folder.is_dir() {
+        return Ok(None);
+    }
+    let entry = EntryFile::new(folder, Form::Desktop).command().map_err(|e| e.to_string())?;
+    Ok(Some(match entry {
+        None => SignInStart::Off,
+        Some(entry) if desktop_entry_off(&entry) => SignInStart::TurnedOffBySystem,
+        Some(_) => SignInStart::On,
+    }))
+}
+
+/// One change, start to end.
+fn carry_out(portal: &impl Portal, folder: &Path, shared: &Shared, on: bool) -> Result<SignInStart, String> {
+    // The portal writes the entry anew, which would undo what the owner turned off: looked at
+    // once more just before, and nothing is asked for while it can't be read.
+    if on && listed(folder)? == Some(SignInStart::TurnedOffBySystem) {
+        return Ok(SignInStart::TurnedOffBySystem);
+    }
+    let starts = portal.autostart(on);
+    {
+        let mut asked = shared.asked();
+        match &starts {
+            Ok(starts) => asked.starts = Some(*starts),
+            // It may have been done without our hearing of it (or yet be, once the owner answers
+            // a question left open): no longer known to be off.
+            Err(_) => asked.starts = asked.starts.filter(|starts| *starts),
         }
-        let entry = EntryFile::new(&self.folder, Form::Desktop).command().map_err(|e| e.to_string())?;
-        Ok(match entry {
-            None => SignInStart::Off,
-            Some(entry) if desktop_entry_off(&entry) => SignInStart::TurnedOffBySystem,
-            Some(_) => SignInStart::On,
-        })
+    }
+    let starts = starts?;
+    match (on, starts) {
+        (true, true) => Ok(SignInStart::On),
+        (false, false) => Ok(SignInStart::Off),
+        (true, false) => Err("the desktop doesn't let MailCraft run in the background".into()),
+        (false, true) => Err("the entry is still there".into()),
+    }
+}
+
+impl<P: Portal + Send + Sync + 'static> Host for PortalStart<P> {
+    fn read(&self) -> Result<SignInStart, String> {
+        let starts = {
+            let asked = self.shared.asked();
+            if asked.running {
+                return Ok(SignInStart::Asking);
+            }
+            asked.starts
+        };
+        Ok(listed(&self.folder)?.unwrap_or(if starts == Some(true) { SignInStart::On } else { SignInStart::Off }))
     }
 
     fn set(&self, on: bool) -> Result<SignInStart, String> {
-        // The portal writes the entry anew, which would undo what the owner turned off: looked at
-        // once more just before, and nothing is asked for while it can't be read.
-        if on && self.read()? == SignInStart::TurnedOffBySystem {
-            return Ok(SignInStart::TurnedOffBySystem);
+        let mut asked = self.shared.asked();
+        asked.wish = Some(on);
+        if !asked.running {
+            let (portal, folder, shared) = (self.portal.clone(), self.folder.clone(), self.shared.clone());
+            let started = std::thread::Builder::new().name("sign-in-start".into()).spawn(move || {
+                let mut asked = shared.asked();
+                while let Some(on) = asked.wish.take() {
+                    drop(asked);
+                    let done = carry_out(&*portal, &folder, &shared, on);
+                    asked = shared.asked();
+                    asked.done = Some(done);
+                }
+                asked.running = false;
+                shared.settled.notify_all();
+            });
+            if let Err(why) = started {
+                asked.wish = None;
+                return Err(why.to_string());
+            }
+            asked.running = true;
         }
-        let starts = self.portal.autostart(on)?;
-        self.answered.set(Some(starts));
-        match (on, starts) {
-            (true, true) => Ok(SignInStart::On),
-            (false, false) => Ok(SignInStart::Off),
-            (true, false) => Err("the desktop doesn't let MailCraft run in the background".into()),
-            (false, true) => Err("the entry is still there".into()),
+        let (mut asked, _) = self.shared.settled.wait_timeout_while(asked, FIRST_WAIT, |asked| asked.running).unwrap_or_else(PoisonError::into_inner);
+        if asked.running {
+            return Ok(SignInStart::Asking);
         }
+        asked.done.take().unwrap_or_else(|| Err("the desktop didn't answer".into()))
+    }
+
+    fn unseen(&self) -> bool {
+        !self.folder.is_dir() && self.shared.asked().starts.is_none()
     }
 }
 
@@ -98,25 +182,22 @@ mod bus {
     const REQUEST: &str = "org.freedesktop.portal.Request";
     /// The program in the Flatpak, as its manifest's `command`.
     const COMMAND: &str = "mailcraft";
-    /// How long one call may take, and how long the window waits for the answer in all. (The
-    /// desktop answers at once, unless the owner has told it to ask them every time.)
+    /// How long one call may take, and how long the owner has to answer the desktop's question.
+    /// The request is taken back then; a desktop that goes by a later answer all the same is seen
+    /// in its list, or counts as [`Host::unseen`](super::Host::unseen).
     const CALL_TIMEOUT: Duration = Duration::from_secs(2);
-    const ANSWER_WAIT: Duration = Duration::from_secs(5);
+    const ANSWER_WAIT: Duration = Duration::from_secs(120);
 
     /// The desktop this session runs on.
     pub struct Desktop;
 
     impl Portal for Desktop {
-        /// On a thread of its own: a desktop that doesn't answer never holds the window for long.
         fn autostart(&self, on: bool) -> Result<bool, String> {
-            let (tx, rx) = std::sync::mpsc::channel();
-            std::thread::Builder::new()
-                .name("sign-in-start".into())
-                .spawn(move || {
-                    let _ = tx.send(ask(on).map_err(|e| e.to_string()));
-                })
-                .map_err(|e| e.to_string())?;
-            rx.recv_timeout(ANSWER_WAIT).map_err(|_| "the desktop didn't answer in time".to_string())?
+            let bus = connection::Builder::session().and_then(|bus| bus.method_timeout(CALL_TIMEOUT).build()).map_err(|e| e.to_string())?;
+            let answer = ask(&bus, on).map_err(|e| e.to_string());
+            // Whatever came of it: a thread still listening ends with the connection.
+            let _ = bus.close();
+            answer
         }
     }
 
@@ -135,21 +216,30 @@ mod bus {
             .build()
     }
 
-    fn ask(on: bool) -> zbus::Result<bool> {
+    fn ask(bus: &Connection, on: bool) -> zbus::Result<bool> {
         static ASKED: AtomicU32 = AtomicU32::new(0);
-        let bus = connection::Builder::session()?.method_timeout(CALL_TIMEOUT).build()?;
         let token = format!("mailcraft_{}_{}", std::process::id(), ASKED.fetch_add(1, Ordering::Relaxed));
         let sender = bus.unique_name().map(|name| name.to_string()).unwrap_or_default();
-        let request = portal_proxy(&bus, request_path(&sender, &token), REQUEST)?;
+        let request = portal_proxy(bus, request_path(&sender, &token), REQUEST)?;
         let mut answers = request.receive_signal("Response")?;
         let options: HashMap<&str, Value<'_>> = HashMap::from([
             ("handle_token", Value::from(token.as_str())),
             ("autostart", Value::from(on)),
             ("commandline", Value::from(vec![COMMAND, BACKGROUND])),
         ]);
-        let portal = portal_proxy(&bus, PORTAL_PATH.to_string(), ASKING)?;
+        let portal = portal_proxy(bus, PORTAL_PATH.to_string(), ASKING)?;
         let _handle: OwnedObjectPath = portal.call("RequestBackground", &("", options))?;
-        let answer = answers.next().ok_or_else(|| zbus::Error::Failure("the desktop didn't answer".into()))?;
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::Builder::new()
+            .name("sign-in-answer".into())
+            .spawn(move || {
+                let _ = tx.send(answers.next());
+            })
+            .map_err(|e| zbus::Error::Failure(e.to_string()))?;
+        let Ok(Some(answer)) = rx.recv_timeout(ANSWER_WAIT) else {
+            let _ = request.call_method("Close", &());
+            return Err(zbus::Error::Failure("the desktop didn't answer in time".into()));
+        };
         // (The first number only says whether running in the background is allowed, which the
         // second part tells apart from what became of the entry.)
         let (_, results): (u32, HashMap<String, OwnedValue>) = answer.body().deserialize()?;

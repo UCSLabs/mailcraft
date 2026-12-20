@@ -5,8 +5,9 @@
 //! Usage: `mailcraft [--control <port> [--control-agents-only]] [--sample] [--mailbox <file>] [--background] [files or mailto: links…]`
 //!
 //! `--background` is what the system starts MailCraft with at sign-in when the owner asked for that
-//! (`sign_in_start`, #1373): the window stays hidden, the icon is in the system tray, and the
-//! mailbox opens and keeps in sync; a MailCraft that already has that mailbox open is left alone.
+//! (`sign_in_start`, #1373): the window stays hidden while the icon is in the system tray (without
+//! a tray it is shown or minimized, so that it can be reached), and the mailbox opens and keeps in
+//! sync; a MailCraft that already has that mailbox open is left alone.
 //!
 //! The mailbox lives in `<settings>/mailbox.mailcraft` (or the file `--mailbox` names) and is saved
 //! as you go. `--sample` opens the sample mailbox instead and keeps nothing. On the command line

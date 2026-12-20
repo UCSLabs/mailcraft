@@ -147,6 +147,11 @@ fn gate(app: &mut MailApp, req: &ControlRequest, id: &str, mut params: Value, al
         && let Some(host) = app.services.sign_in_start.as_ref()
     {
         match host.read() {
+            Ok(crate::sign_in_start::SignInStart::Asking) => {
+                return err(format!(
+                    "the system hasn't answered the last change yet, so `{id}` can't tell on from off: nothing was done. Say which with `value`"
+                ));
+            }
             Ok(state) => params = json!({"value": state != crate::sign_in_start::SignInStart::On}),
             Err(why) => {
                 return err(format!(

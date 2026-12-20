@@ -2225,6 +2225,9 @@ pub struct MailApp {
     /// The last change asked of that list failed: `Some(wanted on)`, said in File › Options.
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) sign_in_start_failed: Option<bool>,
+    /// The change the system hasn't answered yet.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) sign_in_start_asked: Option<bool>,
     /// The jobs that reach servers, put aside while the mailbox is unconfirmed.
     pub(crate) held: unconfirmed::Held,
     /// The file the window started with (the owner's own mailbox, or the one `--mailbox` named),
@@ -2706,6 +2709,8 @@ impl MailApp {
             sign_in_start_seen: None,
             #[cfg(not(target_arch = "wasm32"))]
             sign_in_start_failed: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            sign_in_start_asked: None,
             held: Default::default(),
             own_mailbox,
             secrets_trouble: None,

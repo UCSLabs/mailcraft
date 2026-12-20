@@ -43,8 +43,8 @@ pub struct EntryFile {
     switch: Option<Switch>,
 }
 
-/// Whether the system's own switch for the entry at this path is off; `None` when the system can't
-/// say.
+/// Whether the system's own switch for the entry at this path is off; `None` when the system
+/// didn't say.
 type AskSwitch = fn(&Path) -> Option<bool>;
 
 /// A switch the system keeps out of the entry, and what it last said of it: asking takes a program
@@ -56,43 +56,69 @@ struct Switch {
 
 #[derive(Default)]
 struct Said {
-    off: Option<(bool, Instant)>,
+    off: Option<(Option<bool>, Instant)>,
+    /// A thread is asking for a window that shows the switch.
     asking: bool,
+    /// How many questions were begun, and which of them `off` answers: one begun earlier and
+    /// answered later never takes its place.
+    begun: u64,
+    answered: u64,
+}
+
+impl Said {
+    fn begin(&mut self) -> u64 {
+        self.begun = self.begun.saturating_add(1);
+        self.begun
+    }
+
+    fn answer(&mut self, question: u64, off: Option<bool>) {
+        if question >= self.answered {
+            (self.off, self.answered) = (Some((off, Instant::now())), question);
+        }
+    }
 }
 
 /// How long what the system said may be shown while it is asked again.
 const SAID_LASTS: Duration = Duration::from_secs(10);
+/// How long a window waits for the first answer, which takes a few hundredths of a second: longer
+/// than this, and it shows that it is waiting.
+const FIRST_WAIT: Duration = Duration::from_millis(150);
 
 impl Switch {
-    /// Asked now. A system that can't say counts as on: the entry is there, and writing it
-    /// doesn't move the switch.
-    fn now(&self, path: &Path) -> bool {
-        let off = (self.ask)(path).unwrap_or(false);
-        self.said.lock().unwrap_or_else(PoisonError::into_inner).off = Some((off, Instant::now()));
+    fn said(&self) -> std::sync::MutexGuard<'_, Said> {
+        self.said.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Asked now, for a change.
+    fn now(&self, path: &Path) -> Option<bool> {
+        let question = self.said().begin();
+        let off = (self.ask)(path);
+        self.said().answer(question, off);
         off
     }
 
-    /// What was said a moment ago, asked again meanwhile on a thread of its own, so that a window
-    /// that shows it never stutters; asked now when that was too long ago, or never.
-    fn lately(&self, path: &Path) -> bool {
-        let mut said = self.said.lock().unwrap_or_else(PoisonError::into_inner);
-        let Some((off, _)) = said.off.filter(|(_, at)| at.elapsed() < SAID_LASTS) else {
-            drop(said);
-            return self.now(path);
-        };
+    /// For a window that shows it: what was said a moment ago, asked again meanwhile on a thread
+    /// of its own. The outer `None`: that was too long ago, or never, and the answer isn't in yet.
+    fn lately(&self, path: &Path) -> Option<Option<bool>> {
+        let mut said = self.said();
+        let known = said.off.filter(|(_, at)| at.elapsed() < SAID_LASTS).map(|(off, _)| off);
+        let (tx, answer) = std::sync::mpsc::channel();
         if !said.asking {
+            let question = said.begin();
             let (ask, shared, path) = (self.ask, self.said.clone(), path.to_path_buf());
             said.asking = std::thread::Builder::new()
                 .name("login-items".into())
                 .spawn(move || {
-                    let off = ask(&path).unwrap_or(false);
+                    let off = ask(&path);
                     let mut said = shared.lock().unwrap_or_else(PoisonError::into_inner);
-                    said.off = Some((off, Instant::now()));
+                    said.answer(question, off);
                     said.asking = false;
+                    let _ = tx.send(off);
                 })
                 .is_ok();
         }
-        off
+        drop(said);
+        known.or_else(|| answer.recv_timeout(FIRST_WAIT).ok())
     }
 }
 
@@ -202,7 +228,8 @@ pub fn desktop_entry_off(entry: &str) -> bool {
 
 impl RunKeys for EntryFile {
     /// The folder itself, locked while held (unlocked when closed): no file is left behind.
-    /// `None` where it can't be: an entry is replaced whole all the same.
+    /// `None` where it can't be: what the owner asks for is done all the same (an entry is
+    /// replaced whole), and nothing is repaired ([`RunKeys::alone`]).
     type Held = Option<std::fs::File>;
 
     fn hold(&self) -> Result<Self::Held> {
@@ -219,6 +246,10 @@ impl RunKeys for EntryFile {
             }
         })
         .map(|locked| locked.then_some(file))
+    }
+
+    fn alone(held: &Self::Held) -> bool {
+        held.is_some()
     }
 
     /// The whole entry.
@@ -285,18 +316,45 @@ impl RunKeys for EntryFile {
 
     fn marked_off(&self, entry: &str) -> Result<bool> {
         Ok(match &self.switch {
-            Some(switch) => !entry.is_empty() && switch.now(&self.path),
+            Some(switch) => !entry.is_empty() && switch.now(&self.path).ok_or_else(unsaid)?,
             None => self.form == Form::Desktop && desktop_entry_off(entry),
         })
     }
 
-    fn shown_off(&self, entry: &str) -> Result<bool> {
+    fn shown_off(&self, entry: &str) -> Result<Option<bool>> {
         match &self.switch {
-            Some(switch) => Ok(!entry.is_empty() && switch.lately(&self.path)),
-            None => self.marked_off(entry),
+            Some(switch) => switch.lately(&self.path).map(|off| off.ok_or_else(unsaid)).transpose(),
+            None => self.marked_off(entry).map(Some),
         }
     }
 }
+
+/// The system was asked about its switch and didn't say: not taken for on, nor for off.
+fn unsaid() -> Error {
+    Error::other("macOS didn't say whether MailCraft is turned off in Login Items")
+}
+
+/// The AppImage this program runs from: the runtime names it and the folder it is mounted on, and
+/// the program is in there. Whatever the file is called now: the owner may have renamed it.
+#[cfg_attr(any(target_os = "windows", target_os = "macos"), allow(dead_code))]
+pub fn image(image: Option<PathBuf>, mounted: Option<PathBuf>, exe: &Path) -> Option<PathBuf> {
+    let mounted = mounted.filter(|dir| dir.is_absolute() && exe.starts_with(dir));
+    image.filter(|image| image.is_absolute() && mounted.is_some())
+}
+
+/// `folder` is in one of the two the AppImage runtime puts in place of the owner's own when they
+/// are beside the image (`….config` for `$XDG_CONFIG_HOME`, `….home` for `$HOME`).
+#[cfg_attr(any(target_os = "windows", target_os = "macos"), allow(dead_code))]
+pub fn beside_image(image: &Path, folder: &Path) -> bool {
+    [".config", ".home"].iter().any(|ext| {
+        let mut beside = image.as_os_str().to_os_string();
+        beside.push(ext);
+        folder.starts_with(Path::new(&beside))
+    })
+}
+
+/// What the script says on a macOS that has no such switch (before 13).
+const NO_SWITCH: &str = "no switch";
 
 /// The number the system answered with (`SMAppServiceStatus`): 2, "requires approval", is an entry
 /// the owner turned off in Login Items. Anything that isn't one of its numbers says nothing.
@@ -304,7 +362,7 @@ impl RunKeys for EntryFile {
 fn switched_off(answer: &str) -> Option<bool> {
     match answer.trim() {
         "2" => Some(true),
-        "0" | "1" | "3" => Some(false),
+        "0" | "1" | "3" | NO_SWITCH => Some(false),
         _ => None,
     }
 }
@@ -316,8 +374,11 @@ fn switched_off(answer: &str) -> Option<bool> {
 #[cfg(target_os = "macos")]
 pub fn login_items(path: &Path) -> Option<bool> {
     const SCRIPT: &str = "ObjC.import('ServiceManagement'); \
-        function run(argv) { return $.SMAppService.statusForLegacyURL($.NSURL.fileURLWithPath($(argv[0]))); }";
-    const WAIT: Duration = Duration::from_secs(3);
+        function run(argv) { \
+            try { return $.SMAppService.statusForLegacyURL($.NSURL.fileURLWithPath($(argv[0]))); } \
+            catch (e) { return 'no switch'; } \
+        }";
+    const WAIT: Duration = Duration::from_secs(2);
     let mut asked = std::process::Command::new("/usr/bin/osascript")
         .args(["-l", "JavaScript", "-e", SCRIPT])
         .arg(path)

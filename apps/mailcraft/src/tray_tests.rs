@@ -190,6 +190,7 @@ fn hidden_windows_remain_reachable_and_quit_keeps_using_the_apps_save_path() {
             background: false,
             settling: None,
             minimizing: 0,
+            put_away: false,
         };
         let mut app = MailApp::new(mailcraft_engine::Session::new(mailcraft_model::Mailbox::default()), mailcraft_ui_egui::Services::default());
         app.ui.close_to_tray = true;
@@ -437,6 +438,7 @@ fn a_window_the_owner_waits_for_brings_the_main_window_back_from_the_tray() {
         background: false,
         settling: None,
         minimizing: 0,
+        put_away: false,
     };
     let mut app = MailApp::new(mailcraft_engine::Session::new(mailcraft_model::Mailbox::default()), mailcraft_ui_egui::Services::default());
     app.ui.close_to_tray = true;
@@ -458,4 +460,49 @@ fn a_window_waiting_for_a_main_window_that_is_shown_gives_it_the_keyboard() {
     let commands = out.viewport_commands.get(&egui::ViewportId::ROOT).cloned().unwrap_or_default();
     assert!(commands.contains(&ViewportCommand::Focus));
     assert!(!app.wants_main);
+}
+
+/// The commands the window is sent in one frame of `pump`, after what else the frame asks.
+fn pumped(ctx: &Context, tray: &mut Tray, app: &mut MailApp, before: impl Fn(&Context)) -> Vec<ViewportCommand> {
+    let out = ctx.run_logic(&egui::RawInput::default(), |ctx| {
+        before(ctx);
+        tray.pump(ctx, app);
+    });
+    out.viewport_commands.get(&egui::ViewportId::ROOT).cloned().unwrap_or_default()
+}
+
+/// MailCraft started again while a start at sign-in is still being minimized (#1373): the owner's
+/// wish stands.
+#[test]
+fn a_window_called_forward_is_not_minimized_again() {
+    let ctx = Context::default();
+    let mut tray = Tray::new(&ctx, false);
+    let mut app = MailApp::new(mailcraft_engine::Session::new(mailcraft_model::Mailbox::default()), mailcraft_ui_egui::Services::default());
+    let _ = ctx.run_logic(&egui::RawInput::default(), |ctx| tray.start_in_background(ctx, std::time::Instant::now()));
+    assert!(pumped(&ctx, &mut tray, &mut app, |_| {}).contains(&ViewportCommand::Minimized(true)));
+    for _ in 0..3 {
+        let commands = pumped(&ctx, &mut tray, &mut app, |ctx| ctx.send_viewport_cmd(ViewportCommand::Minimized(false)));
+        assert!(!commands.contains(&ViewportCommand::Minimized(true)), "{commands:?}");
+    }
+    assert!(!tray.put_away);
+}
+
+/// A window minimized at sign-in comes up for a question, as a hidden one does (#1373); one the
+/// owner minimized themselves stays where it is.
+#[test]
+fn a_question_brings_up_a_window_minimized_at_sign_in() {
+    let ctx = Context::default();
+    let mut app = MailApp::new(mailcraft_engine::Session::new(mailcraft_model::Mailbox::default()), mailcraft_ui_egui::Services::default());
+    let mut tray = Tray::new(&ctx, false);
+    let _ = ctx.run_logic(&egui::RawInput::default(), |ctx| tray.start_in_background(ctx, std::time::Instant::now()));
+    for _ in 0..5 {
+        assert!(!pumped(&ctx, &mut tray, &mut app, |_| {}).contains(&ViewportCommand::Focus));
+    }
+    app.execute("ui.dialog", serde_json::json!({"name": "about"})).unwrap();
+    let commands = pumped(&ctx, &mut tray, &mut app, |_| {});
+    assert!(commands.contains(&ViewportCommand::Minimized(false)) && commands.contains(&ViewportCommand::Focus), "{commands:?}");
+    assert!(!pumped(&ctx, &mut tray, &mut app, |_| {}).contains(&ViewportCommand::Focus), "once for each question");
+
+    let mut own = Tray::new(&ctx, false);
+    assert!(!pumped(&ctx, &mut own, &mut app, |_| {}).contains(&ViewportCommand::Focus));
 }
