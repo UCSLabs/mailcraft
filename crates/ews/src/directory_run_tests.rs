@@ -1733,7 +1733,14 @@ fn a_confirmation_read_spends_its_own_one_at_a_time_allowance() {
     };
     assert!(found.is_empty() && !whole && hole, "no ordinary allowance left is said as a hole: whole {whole} hole {hole}");
     assert!(missing.is_empty(), "a settled nothing is no gone word: {missing:?}");
-    assert_eq!(run.confirm_at_a_time, crate::run::CONFIRM_ONE_AT_A_TIME - 2, "the confirmation spent two of its own: {}", run.confirm_at_a_time);
+    // (The batch's two by-id lookups spend the allowance too, and the two retried rows spend a
+    // lookup of their own each: four of its own in all (#1270 review).)
+    assert_eq!(
+        run.confirm_at_a_time,
+        crate::run::CONFIRM_ONE_AT_A_TIME - 4,
+        "the confirmation spent its batch's two lookups and their two retries: {}",
+        run.confirm_at_a_time
+    );
 }
 
 /// A batch whose first copy doesn't fit swallows the decoded rows behind it: the retention loop
@@ -1795,11 +1802,11 @@ fn a_too_big_copy_refused_for_bytes_leaves_the_rooms_slots() {
 }
 
 /// The own books' confirmation window rotates with the book's own cursor: a prefix of
-/// candidates that all refuse spends a refresh's lookups up to the cursor's distance — no
-/// further — so the next refresh reaches behind the prefix, and a deletion waiting there
-/// settles while every refused contact stays cached. Both runs read the same book from the
-/// same listing; only the cursor the engine carried on stands between them (#1270 review
-/// round 40).
+/// candidates that all refuse stops the book's asking after its first batch of them, so each
+/// refresh walks one batch, and the next refresh reaches behind the prefix: a deletion waiting
+/// there settles while every refused contact stays cached. Every refresh reads the same book
+/// from the same listing; only the cursor the engine carried on stands between them (#1270
+/// review round 40).
 #[test]
 fn the_own_books_confirmation_window_walks_on_from_its_cursor() {
     struct DeniedPrefix {
@@ -1872,15 +1879,17 @@ fn the_own_books_confirmation_window_walks_on_from_its_cursor() {
         let mut room = ContactsRoom::new();
         crate::standin::block_on(run.read_book(&folder, None, &mut room, Some(&held), cursor, crate::run::CONFIRM_ONE_AT_A_TIME as usize, &mut None))
     };
-    let Some(Ok((_contacts, whole, gone, walked))) = book(0) else { panic!("the book wasn't read") };
-    assert_eq!(walked, 100, "the window walks as far as this book's lookups worked, no further");
-    assert!(gone.is_empty(), "the deletion behind the refused prefix waits unseen: {gone:?}");
-    assert!(!whole, "unverified omissions keep the book not whole");
-    let Some(Ok((_contacts, _whole, gone, walked))) = book(100) else { panic!("the book wasn't read") };
-    assert_eq!(walked, 100, "the next refresh picks up where this book's head stands");
-    assert!(gone.is_empty(), "and still reaches no further than its own lookups: {gone:?}");
-    let Some(Ok((_contacts, whole, gone, _walked))) = book(200) else { panic!("the book wasn't read") };
-    assert!(gone.iter().any(|g| g == "c-x-250"), "the third refresh's head stands at the deletion and its lookup settles it: {gone:?}");
+    // (The first batch's twenty-five reads all fail one at a time: this book asks no more
+    // that refresh, and its window walks those twenty-five alone. Every refresh walks on from
+    // its head until the head stands at the deletion.)
+    for refresh in 0..10u64 {
+        let Some(Ok((_contacts, whole, gone, walked))) = book(refresh * 25) else { panic!("the book wasn't read") };
+        assert_eq!(walked, 25, "refresh {refresh}: the window walks as far as the book's first batch worked: {walked}");
+        assert!(gone.is_empty(), "refresh {refresh}: the deletion behind the refused prefix waits unseen: {gone:?}");
+        assert!(!whole, "unverified omissions keep the book not whole");
+    }
+    let Some(Ok((_contacts, whole, gone, _walked))) = book(250) else { panic!("the book wasn't read") };
+    assert!(gone.iter().any(|g| g == "c-x-250"), "the head stands at the deletion and its lookup settles it: {gone:?}");
     assert!(
         !gone.iter().any(|g| g == "c-x-249" || g == "c-x-251"),
         "a refused contact stays cached — only the deletion's own answer removes: {gone:?}"
@@ -2192,6 +2201,64 @@ fn find_ok(items: &str, last: bool) -> String {
     )
 }
 
+/// Two books in the folder's inventory, each walking a two-page listing of one contact;
+/// every held id the server plainly doesn't have (#1270 review).
+struct TwoHeldBooks {
+    stand_in: crate::standin::StandIn,
+}
+impl crate::http::HttpExchange for TwoHeldBooks {
+    async fn exchange(&self, request: &crate::http::HttpRequest) -> Result<crate::http::HttpResponse, crate::http::TransportError> {
+        let body = String::from_utf8_lossy(request.body()).into_owned();
+        if body.contains("<m:FindFolder") && body.contains(r#"Id="msgfolderroot""#) {
+            let reply = self.stand_in.exchange(request).await?;
+            let text = String::from_utf8_lossy(reply.body()).into_owned();
+            let extra = r#"<t:ContactsFolder><t:FolderId Id="ab-2" ChangeKey="k-9"/><t:DisplayName>Second</t:DisplayName><t:FolderClass>IPF.Contact</t:FolderClass></t:ContactsFolder>"#;
+            let text = text.replace("<t:Folders/>", "<t:Folders></t:Folders>");
+            if let Some(at) = text.find("</t:Folders>") {
+                let text = format!("{}{extra}{}", &text[..at], &text[at..]);
+                return Ok(crate::http::HttpResponse::new(200, text.into_bytes()));
+            }
+            return Ok(reply);
+        }
+        if body.contains("<m:FindItem") {
+            // (Both books walk two pages, one contact each: the confirmation window needs
+            // a walked multi-page listing.)
+            let second = body.contains(r#"Id="ab-2""#);
+            let offset: u32 = body.split(r#"Offset=""#).nth(1).and_then(|rest| rest.split('"').next()).and_then(|n| n.parse().ok()).unwrap_or(0);
+            let row = |id: &str| format!(r#"<t:Contact><t:ItemId Id="{id}" ChangeKey="k"/></t:Contact>"#);
+            let (items, last) = match (second, offset) {
+                (false, 0) => (row("c-1"), "false"),
+                (false, _) => (String::new(), "true"),
+                (true, 0) => (row("c-b1"), "false"),
+                (true, _) => (String::new(), "true"),
+            };
+            let items: &str = &items;
+            return Ok(crate::http::HttpResponse::new(200, find_ok_text_total(items, last == "true", "1").into_bytes()));
+        }
+        if body.contains("<m:GetItem") {
+            let notfound = r#"<m:GetItemResponseMessage ResponseClass="Error"><m:ResponseCode>ErrorItemNotFound</m:ResponseCode><m:Items/></m:GetItemResponseMessage>"#;
+            let body_row = |id: &str| {
+                format!(
+                    r#"<m:GetItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Items><t:Contact><t:ItemId Id="{id}" ChangeKey="k"/><t:DisplayName>{id}</t:DisplayName></t:Contact></m:Items></m:GetItemResponseMessage>"#
+                )
+            };
+            let mut rows = String::new();
+            for id in ["c-1", "c-b1"] {
+                if body.contains(&format!(r#"Id="{id}""#)) {
+                    rows.push_str(&body_row(id));
+                }
+            }
+            for id in ["a-1", "a-2", "a-3", "a-4", "b-1", "b-2"] {
+                if body.contains(&format!(r#"Id="{id}""#)) {
+                    rows.push_str(notfound);
+                }
+            }
+            return Ok(crate::http::HttpResponse::new(200, crate::standin::response("GetItem", &rows).into_bytes()));
+        }
+        self.stand_in.exchange(request).await
+    }
+}
+
 /// One book's left-out contacts must not spend the whole confirmation allowance before a
 /// later book's deletions are ever asked about: the books read in one run share what is left
 /// of the allowance, each asking at most its share of its window. The share the first book
@@ -2199,65 +2266,12 @@ fn find_ok(items: &str, last: bool) -> String {
 /// book's own "not found" answers carry its deletions, complete.
 #[test]
 fn a_hungry_book_leaves_the_later_books_their_confirmation_share() {
-    struct TwoHeldBooks {
-        stand_in: crate::standin::StandIn,
-    }
-    impl crate::http::HttpExchange for TwoHeldBooks {
-        async fn exchange(&self, request: &crate::http::HttpRequest) -> Result<crate::http::HttpResponse, crate::http::TransportError> {
-            let body = String::from_utf8_lossy(request.body()).into_owned();
-            if body.contains("<m:FindFolder") && body.contains(r#"Id="msgfolderroot""#) {
-                let reply = self.stand_in.exchange(request).await?;
-                let text = String::from_utf8_lossy(reply.body()).into_owned();
-                let extra = r#"<t:ContactsFolder><t:FolderId Id="ab-2" ChangeKey="k-9"/><t:DisplayName>Second</t:DisplayName><t:FolderClass>IPF.Contact</t:FolderClass></t:ContactsFolder>"#;
-                let text = text.replace("<t:Folders/>", "<t:Folders></t:Folders>");
-                if let Some(at) = text.find("</t:Folders>") {
-                    let text = format!("{}{extra}{}", &text[..at], &text[at..]);
-                    return Ok(crate::http::HttpResponse::new(200, text.into_bytes()));
-                }
-                return Ok(reply);
-            }
-            if body.contains("<m:FindItem") {
-                // (Both books walk two pages, one contact each: the confirmation window needs
-                // a walked multi-page listing.)
-                let second = body.contains(r#"Id="ab-2""#);
-                let offset: u32 = body.split(r#"Offset=""#).nth(1).and_then(|rest| rest.split('"').next()).and_then(|n| n.parse().ok()).unwrap_or(0);
-                let row = |id: &str| format!(r#"<t:Contact><t:ItemId Id="{id}" ChangeKey="k"/></t:Contact>"#);
-                let (items, last) = match (second, offset) {
-                    (false, 0) => (row("c-1"), "false"),
-                    (false, _) => (String::new(), "true"),
-                    (true, 0) => (row("c-b1"), "false"),
-                    (true, _) => (String::new(), "true"),
-                };
-                let items: &str = &items;
-                return Ok(crate::http::HttpResponse::new(200, find_ok_text_total(items, last == "true", "1").into_bytes()));
-            }
-            if body.contains("<m:GetItem") {
-                let notfound = r#"<m:GetItemResponseMessage ResponseClass="Error"><m:ResponseCode>ErrorItemNotFound</m:ResponseCode><m:Items/></m:GetItemResponseMessage>"#;
-                let body_row = |id: &str| {
-                    format!(
-                        r#"<m:GetItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Items><t:Contact><t:ItemId Id="{id}" ChangeKey="k"/><t:DisplayName>{id}</t:DisplayName></t:Contact></m:Items></m:GetItemResponseMessage>"#
-                    )
-                };
-                let mut rows = String::new();
-                for id in ["c-1", "c-b1"] {
-                    if body.contains(&format!(r#"Id="{id}""#)) {
-                        rows.push_str(&body_row(id));
-                    }
-                }
-                for id in ["a-1", "a-2", "a-3", "a-4", "b-1", "b-2"] {
-                    if body.contains(&format!(r#"Id="{id}""#)) {
-                        rows.push_str(notfound);
-                    }
-                }
-                return Ok(crate::http::HttpResponse::new(200, crate::standin::response("GetItem", &rows).into_bytes()));
-            }
-            self.stand_in.exchange(request).await
-        }
-    }
     let client = calendar_client();
     let exchange = TwoHeldBooks { stand_in: crate::standin::StandIn::new() };
     let mut run = directory_run(&client, &exchange);
-    run.confirm_at_a_time = 4;
+    // (Eight lookups: a deleted contact costs two — its batch row and its own ask — so each
+    // book's share of four lookups asks two of them.)
+    run.confirm_at_a_time = 8;
     let request = mailcraft_model::sync::EwsDirectoryRequest {
         account: 1,
         email: "ada@example.org".into(),
@@ -2281,6 +2295,114 @@ fn a_hungry_book_leaves_the_later_books_their_confirmation_share() {
     let b = out.contacts.iter().find(|d| d.folder.as_ref().is_some_and(|f| f.id == "ab-2")).expect("the second book was read");
     assert_eq!(b.gone, ["b-1", "b-2"], "the second book's deletions are confirmed, not starved: {:?}", b.gone);
     assert_eq!(b.confirm_walked, 2, "the second book's window walked its own candidates");
+}
+
+/// The confirmation window's batch reads are by-id lookups the allowance pays for just like the
+/// one-at-a-time ones: what the first book's batch spends no longer stands for the book after
+/// it to ask about. A book that asks its whole window can't starve a later book's deletions —
+/// the later book gets what stands, and candidates beyond that stay unconfirmed, not absent
+/// (CodeRabbit on #3093).
+#[test]
+fn the_confirmation_batch_lookups_spend_the_shared_allowance() {
+    let client = calendar_client();
+    let exchange = TwoHeldBooks { stand_in: crate::standin::StandIn::new() };
+    let mut run = directory_run(&client, &exchange);
+    // (Six lookups for two books: the first book's share of three asks two candidates, which
+    // cost four — the batch's two and the two of their own — and leaves two. The second
+    // book's share of those is one candidate: its second one stays unconfirmed. Without the
+    // batch's own charge the first book would leave four, and the second book would ask both.)
+    run.confirm_at_a_time = 6;
+    let request = mailcraft_model::sync::EwsDirectoryRequest {
+        account: 1,
+        email: "ada@example.org".into(),
+        calendars: false,
+        contacts: true,
+        read_at: 1,
+        contact_held: Some(vec![
+            mailcraft_model::sync::BookHeld { book: String::new(), ids: ["a-1", "a-2"].iter().map(|s| s.to_string()).collect(), cursor: 0 },
+            mailcraft_model::sync::BookHeld { book: "ab-2".into(), ids: ["b-1", "b-2"].iter().map(|s| s.to_string()).collect(), cursor: 0 },
+        ]),
+        ..Default::default()
+    };
+    let mut out = mailcraft_model::sync::EwsDirectoryResult::default();
+    let Some(Ok(())) = crate::standin::block_on(run.read_contacts(&request, None, &mut out)) else { panic!("the books weren't read") };
+    let a = out.contacts.iter().find(|d| d.folder.as_ref().is_some_and(|f| f.id.is_empty())).expect("the main book was read");
+    assert_eq!(a.gone, ["a-1", "a-2"], "the first book's batch spends its share of the allowance: {:?}", a.gone);
+    let b = out.contacts.iter().find(|d| d.folder.as_ref().is_some_and(|f| f.id == "ab-2")).expect("the second book was read");
+    assert_eq!(b.gone, ["b-1"], "the second book's batch asks only what the first book's batch left of the allowance: {:?}", b.gone);
+    assert_eq!(b.confirm_walked, 1, "the window walked the one candidate its batch looked up");
+    assert!(!b.complete, "the candidate the allowance couldn't cover stays unconfirmed, not absent");
+    assert_eq!(run.confirm_at_a_time, 1, "the batch lookups spent what they asked for: {}", run.confirm_at_a_time);
+}
+
+/// A batch whose decoded rows all refuse, and whose one-at-a-time retries all fail too, stops
+/// that book's asking of its own: the batches behind it — candidates beyond one batch — still
+/// read their rows, but no longer spend one-at-a-time lookups on the failed ones. Their
+/// positions stay unconfirmed, the book isn't whole, and the allowance stands for the books
+/// read after it (CodeRabbit on #3093).
+#[test]
+fn a_refusing_batch_stops_the_retries_behind_it() {
+    struct AllDenied {
+        stand_in: crate::standin::StandIn,
+    }
+    impl crate::http::HttpExchange for AllDenied {
+        async fn exchange(&self, request: &crate::http::HttpRequest) -> Result<crate::http::HttpResponse, crate::http::TransportError> {
+            let body = String::from_utf8_lossy(request.body()).into_owned();
+            if body.contains("<m:FindItem") {
+                // (The listing walks two pages, one contact: the confirmation window needs a
+                // walked multi-page listing.)
+                let offset: u32 = body.split(r#"Offset=""#).nth(1).and_then(|rest| rest.split('"').next()).and_then(|n| n.parse().ok()).unwrap_or(0);
+                let items = if offset == 0 { r#"<t:Contact><t:ItemId Id="c-1" ChangeKey="k"/></t:Contact>"#.to_owned() } else { String::new() };
+                return Ok(crate::http::HttpResponse::new(200, find_ok_text_total(&items, offset != 0, "1").into_bytes()));
+            }
+            if body.contains("<m:GetItem") {
+                let denied = r#"<m:GetItemResponseMessage ResponseClass="Error"><m:MessageText>Not now.</m:MessageText><m:ResponseCode>ErrorAccessDenied</m:ResponseCode><m:Items/></m:GetItemResponseMessage>"#;
+                let body_row = r#"<m:GetItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Items><t:Contact><t:ItemId Id="c-1" ChangeKey="k"/><t:DisplayName>Live</t:DisplayName></t:Contact></m:Items></m:GetItemResponseMessage>"#;
+                let mut rows = String::new();
+                if body.contains(r#"Id="c-1""#) {
+                    rows.push_str(body_row);
+                }
+                for n in 0..27 {
+                    if body.contains(&format!(r#"Id="h-{n}""#)) {
+                        rows.push_str(denied);
+                    }
+                }
+                return Ok(crate::http::HttpResponse::new(200, crate::standin::response("GetItem", &rows).into_bytes()));
+            }
+            self.stand_in.exchange(request).await
+        }
+    }
+    let client = calendar_client();
+    let exchange = AllDenied { stand_in: crate::standin::StandIn::new() };
+    let mut run = directory_run(&client, &exchange);
+    // (Twenty-seven candidates: their batch lookups, plus the first batch's one-at-a-time
+    // retries of its twenty-five rows, spend exactly this — and nothing is left for the
+    // second batch's rows to retry, so the guard's silence is what says the refusal stands.)
+    run.confirm_at_a_time = 60;
+    let request = mailcraft_model::sync::EwsDirectoryRequest {
+        account: 1,
+        email: "ada@example.org".into(),
+        calendars: false,
+        contacts: true,
+        read_at: 1,
+        contact_held: Some(vec![mailcraft_model::sync::BookHeld {
+            book: String::new(),
+            ids: (0..27).map(|n| format!("h-{n}")).collect(),
+            cursor: 0,
+        }]),
+        ..Default::default()
+    };
+    let mut out = mailcraft_model::sync::EwsDirectoryResult::default();
+    let Some(Ok(())) = crate::standin::block_on(run.read_contacts(&request, None, &mut out)) else { panic!("the book wasn't read") };
+    let a = out.contacts.iter().find(|d| d.folder.as_ref().is_some_and(|f| f.id.is_empty())).expect("the main book was read");
+    assert!(a.gone.is_empty(), "a refusal says no removal: {:?}", a.gone);
+    assert!(!a.complete, "the refusals leave the book not whole");
+    assert_eq!(
+        run.confirm_at_a_time,
+        60 - 27 - 25,
+        "the batches asked every candidate and only the first batch's rows were read one at a time: {}",
+        run.confirm_at_a_time
+    );
 }
 
 /// The one-id ask a window of one candidate leaves is that candidate's own word: a refusal, and
@@ -2438,7 +2560,10 @@ fn a_refusing_book_does_not_spend_the_later_books_their_share() {
     let client = calendar_client();
     let exchange = RefusingAndHealthy { stand_in: crate::standin::StandIn::new() };
     let mut run = directory_run(&client, &exchange);
-    run.confirm_at_a_time = 4;
+    // (The books' batches spend from the allowance besides their retries: the refusing book
+    // spends its four lookups, and the second book's two deletions stand well inside the
+    // four that are left (#1270 review).)
+    run.confirm_at_a_time = 8;
     let request = mailcraft_model::sync::EwsDirectoryRequest {
         account: 1,
         email: "ada@example.org".into(),

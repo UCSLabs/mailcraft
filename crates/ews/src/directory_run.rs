@@ -667,8 +667,8 @@ impl<E: HttpExchange> Run<'_, E> {
 
     /// One contacts folder: its contacts, whether the folder's whole list of them is here, the
     /// ids a confirmation read vouched for one by one as gone, and how far this book's
-    /// confirmation window walked. `confirm_share` is what this book may ask of the run's
-    /// confirmation allowance; the books read after it get what is left of it.
+    /// confirmation window walked. `confirm_share` is the lookups this book may ask of the
+    /// run's confirmation allowance; the books read after it get what is left of it.
     async fn read_book(
         &mut self,
         folder: &FolderInfo,
@@ -744,8 +744,11 @@ impl<E: HttpExchange> Run<'_, E> {
                         // this book asks at most its share of what is left, so that its own
                         // candidates can't spend every lookup before a later book's deletions
                         // are asked about. What the share leaves out rides in the left-over
-                        // window, and the rotation reaches it on a later refresh.)
-                        asked.truncate(confirm_share);
+                        // window, and the rotation reaches it on a later refresh. The share
+                        // counts lookups: a deleted contact costs two of them — its batch's
+                        // row says only "failed", and its own ask after that says "gone" — so
+                        // the book asks for half as many candidates as it has lookups.)
+                        asked.truncate(confirm_share.div_ceil(2));
                         let left_over = candidates.len() > asked.len();
                         match self
                             .read_contacts_whole_reporting(
@@ -1084,6 +1087,21 @@ impl<E: HttpExchange> Run<'_, E> {
                 whole = false;
                 break;
             }
+            // (A confirmation batch reads these ids by id: those are the lookups the run holds
+            // apart for confirmations. The batch asks at most what stands of the allowance and
+            // spends what it asks for; what the allowance won't cover stays unconfirmed here —
+            // not absent: the book isn't whole, and a later refresh's rotation reaches those
+            // positions. The one-at-a-time retries of these rows keep their own charge, since
+            // each retry sends another lookup (#1270 review).)
+            let batch = if confirm {
+                let fits = batch.len().min(self.confirm_at_a_time as usize);
+                if fits < batch.len() {
+                    whole = false;
+                }
+                batch.get(..fits).unwrap_or(batch)
+            } else {
+                batch
+            };
             let get = directory::GetContactItems::new(batch);
             if get.ids().len() != batch.len() {
                 // (An id the reader won't ask for: nobody's answer can bring it.)
@@ -1092,6 +1110,9 @@ impl<E: HttpExchange> Run<'_, E> {
             }
             if get.ids().is_empty() {
                 continue;
+            }
+            if confirm {
+                self.confirm_at_a_time = self.confirm_at_a_time.saturating_sub(get.ids().len() as u32);
             }
             match self.ask(&get.element(), &|reply| get.answer(reply).map(|items| (items, get.carries_extra(reply)))).await {
                 Ok((items, extra)) => {
@@ -1176,6 +1197,10 @@ impl<E: HttpExchange> Run<'_, E> {
                     }
                     if !unread.is_empty() {
                         log::info!("ews contacts: a batch settled nothing per row; its failed rows read one at a time");
+                        // (Whether any of this batch's one-at-a-time retries answered: an
+                        // answer that isn't a refusal, however the row itself settles.)
+                        let mut tried = false;
+                        let mut any = false;
                         for id in unread {
                             if confirm && confirm_refused {
                                 // (An earlier batch's one-at-a-time reads all failed: this book
@@ -1209,9 +1234,11 @@ impl<E: HttpExchange> Run<'_, E> {
                                 break;
                             };
                             *budget = left;
+                            tried = true;
                             let one = directory::GetContactItems::new(&[(id.clone(), String::new())]);
                             match self.ask(&one.element(), &|reply| one.answer(reply)).await {
                                 Ok(rows) => {
+                                    any |= rows.iter().any(|item| !matches!(item, directory::GotContact::Failed));
                                     for item in rows {
                                         match item {
                                             directory::GotContact::Item(contact) => {
@@ -1260,6 +1287,13 @@ impl<E: HttpExchange> Run<'_, E> {
                             if out_of_room && !confirm {
                                 break;
                             }
+                        }
+                        if confirm && tried && !any {
+                            // (Every one-at-a-time retry of this batch failed too: the same word
+                            // as the unreadable batch's — this book asks no more of its own this
+                            // run, its later candidates would meet the same refusal, and the
+                            // run's allowance stands for the books read after it (#1270 review).)
+                            confirm_refused = true;
                         }
                     }
                 }
@@ -1361,7 +1395,8 @@ impl<E: HttpExchange> Run<'_, E> {
                         // ids on every refresh, so spending the whole allowance here would hold
                         // the later books' deletions back on every refresh forever. What a
                         // refusing server is asked stays bounded by the allowance itself — and
-                        // one answered refusal costs the window one ask, no more (#1270 review).)
+                        // each answered refusal costs the window its own retry, no more
+                        // (#1270 review).)
                         if confirm {
                             confirm_refused = true;
                         } else {
