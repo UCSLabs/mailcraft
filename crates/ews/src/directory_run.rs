@@ -1159,6 +1159,12 @@ impl<E: HttpExchange> Run<'_, E> {
                                 if get.ids().len() > 1 {
                                     unread.push(id.clone());
                                 } else {
+                                    // (Its own answer said no — a refusal is an answer: the walk
+                                    // moves past it while the read stays incomplete and no
+                                    // removal word is said for it. A head that never moved
+                                    // would pin the window on one refused contact and never
+                                    // reach the deletion behind it (#1270 review).)
+                                    answered_at.insert(base.saturating_add(row));
                                     hole = true;
                                     whole = false;
                                 }
@@ -1346,6 +1352,15 @@ impl<E: HttpExchange> Run<'_, E> {
                 }
                 Err(_) => {
                     log::info!("ews contacts: a contact couldn't be read whole");
+                    // (A batch of one had its own request: the position counts as walked,
+                    // whatever the answer was, as it does when the answer decoded — the read
+                    // stays incomplete either way, and a head that never moved would pin the
+                    // window on one unreadable contact (#1270 review).)
+                    if let [only] = get.ids()
+                        && let Some(&at) = position.get(only.as_str())
+                    {
+                        answered_at.insert(at);
+                    }
                     hole = true;
                     whole = false;
                 }

@@ -2282,3 +2282,82 @@ fn a_hungry_book_leaves_the_later_books_their_confirmation_share() {
     assert_eq!(b.gone, ["b-1", "b-2"], "the second book's deletions are confirmed, not starved: {:?}", b.gone);
     assert_eq!(b.confirm_walked, 2, "the second book's window walked its own candidates");
 }
+
+/// The one-id ask a window of one candidate leaves is that candidate's own word: a refusal, and
+/// an answer the reader can't use, move the window's head on alike — the read stays incomplete
+/// and no removal is said for the refused one — so the next refresh reaches behind them. A head
+/// that never moved would pin the window on one refused contact while a deletion waiting behind
+/// it never came up (CodeRabbit on #3093).
+#[test]
+fn the_single_ask_refusal_moves_the_confirmation_head() {
+    struct OneAtATimeServer;
+    impl crate::http::HttpExchange for OneAtATimeServer {
+        async fn exchange(&self, request: &crate::http::HttpRequest) -> Result<crate::http::HttpResponse, crate::http::TransportError> {
+            let body = String::from_utf8_lossy(request.body()).into_owned();
+            if body.contains("<m:GetItem") {
+                let refused = r#"<m:GetItemResponseMessage ResponseClass="Error"><m:MessageText>Not now.</m:MessageText><m:ResponseCode>ErrorAccessDenied</m:ResponseCode><m:Items/></m:GetItemResponseMessage>"#;
+                let notfound = r#"<m:GetItemResponseMessage ResponseClass="Error"><m:ResponseCode>ErrorItemNotFound</m:ResponseCode><m:Items/></m:GetItemResponseMessage>"#;
+                if body.contains(r#"Id="d-refused""#) {
+                    return Ok(crate::http::HttpResponse::new(200, crate::standin::response("GetItem", refused).into_bytes()));
+                }
+                if body.contains(r#"Id="d-junk""#) {
+                    // (An answer the reader can't use at all: the ask itself ran.)
+                    return Ok(crate::http::HttpResponse::new(200, b"not an answer".to_vec()));
+                }
+                let body_row = |id: &str| {
+                    format!(
+                        r#"<m:GetItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Items><t:Contact><t:ItemId Id="{id}" ChangeKey="k"/><t:DisplayName>{id}</t:DisplayName></t:Contact></m:Items></m:GetItemResponseMessage>"#
+                    )
+                };
+                let mut rows = String::new();
+                for id in ["c-1", "c-2"] {
+                    if body.contains(&format!(r#"Id="{id}""#)) {
+                        rows.push_str(&body_row(id));
+                    }
+                }
+                if body.contains(r#"Id="d-gone""#) {
+                    rows.push_str(notfound);
+                }
+                return Ok(crate::http::HttpResponse::new(200, crate::standin::response("GetItem", &rows).into_bytes()));
+            }
+            let offset: u32 = body.split(r#"Offset=""#).nth(1).and_then(|rest| rest.split('"').next()).and_then(|n| n.parse().ok()).unwrap_or(0);
+            let row = |id: &str| format!(r#"<t:Contact><t:ItemId Id="{id}" ChangeKey="k"/></t:Contact>"#);
+            // (The listing walks two pages — the second leads with the entry the first ended
+            // with, the seam working — so the omissions get confirmed.)
+            let xml = if offset == 0 {
+                find_ok_text_total(&row("c-1"), false, "2")
+            } else {
+                find_ok_text_total(&[row("c-1"), row("c-2")].concat(), true, "2")
+            };
+            Ok(crate::http::HttpResponse::new(200, xml.into_bytes()))
+        }
+    }
+    let client = calendar_client();
+    let exchange = OneAtATimeServer;
+    let folder = crate::folder::FolderInfo {
+        id: crate::folder::FolderId::new("people-9").unwrap(),
+        change_key: None,
+        display_name: "Contacts".into(),
+        total_count: None,
+        unread_count: None,
+        child_folder_count: None,
+        class: "IPF.Contact".into(),
+        rights: mailcraft_model::Rights::Edit,
+    };
+    let held: Vec<String> = ["d-refused", "d-junk", "d-gone"].iter().map(|s| s.to_string()).collect();
+    let book = |cursor: u64| {
+        let mut run = directory_run(&client, &exchange);
+        // (One lookup's share: the window asks its head alone, as a crowded run's first books do.)
+        let mut room = ContactsRoom::new();
+        crate::standin::block_on(run.read_book(&folder, None, &mut room, Some(&held), cursor, 1, &mut None))
+    };
+    let Some(Ok((_contacts, whole, gone, walked))) = book(0) else { panic!("the book wasn't read") };
+    assert_eq!(walked, 1, "the refused one-ask is answered: its position walked");
+    assert!(gone.is_empty(), "a refusal says no removal: {gone:?}");
+    assert!(!whole, "the refused candidate keeps the book not whole");
+    let Some(Ok((_contacts, _whole, gone, walked))) = book(1) else { panic!("the book wasn't read") };
+    assert_eq!(walked, 1, "the unreadable one-ask is answered too: its position walked");
+    assert!(gone.is_empty(), "an unusable answer says no removal: {gone:?}");
+    let Some(Ok((_contacts, _whole, gone, _walked))) = book(2) else { panic!("the book wasn't read") };
+    assert!(gone.iter().any(|g| g == "d-gone"), "the third refresh's head stands behind the two answered ones and settles the deletion: {gone:?}");
+}
