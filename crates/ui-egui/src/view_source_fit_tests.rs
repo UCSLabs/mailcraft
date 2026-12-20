@@ -5,7 +5,9 @@
 //! dialog, the whole dialog with its title fits in the window, and Close closes it (#2685: a
 //! message that passed many servers with long names drew the Details window taller than the
 //! screen, its buttons below the bottom edge). What Details can't show at once scrolls, down to
-//! the end of its box of header lines, and opens at the top again.
+//! the end of its box of header lines, and opens at the top again. The box of lines gives up the
+//! room the lines over it take, also in a narrower window where its word of care wraps: View
+//! Source stays as tall, and wheeled down, Details show those lines with the box under them.
 
 use egui_kittest::kittest::Queryable as _;
 use serde_json::json;
@@ -58,7 +60,7 @@ fn lowest(w: &Window, label: &str) -> egui::Rect {
 /// lines rather than over it: the area scrolls to its end, not the box.
 fn wheel_details_down(w: &mut Window) {
     let dialog = dialog_rect(w);
-    let button = lowest(w, "Close");
+    let button = lowest(w, tl!("Close"));
     w.hover_at(egui::pos2(button.max.x - 3.0, (dialog.min.y + button.min.y) / 2.0));
     w.step();
     for _ in 0..40 {
@@ -79,7 +81,7 @@ fn wheel_details_down(w: &mut Window) {
 fn buttons_in_reach_and_close(w: &mut Window, what: &str) {
     let screen = w.ctx.content_rect();
     let dialog = dialog_rect(w);
-    for label in ["Close", "Copy"] {
+    for label in [tl!("Close"), tl!("Copy")] {
         let rect = lowest(w, label);
         assert!(screen.contains_rect(rect), "{what}: {label} is drawn whole inside the window ({rect:?} in {screen:?}, the dialog at {dialog:?})");
         assert!(dialog.contains_rect(rect), "{what}: {label} is drawn whole inside the dialog ({rect:?} in {dialog:?})");
@@ -90,7 +92,7 @@ fn buttons_in_reach_and_close(w: &mut Window, what: &str) {
 
 /// A click on the dialog's Close closes it.
 fn close(w: &mut Window, what: &str) {
-    w.query_all_by_label("Close").max_by(|a, b| a.rect().min.y.total_cmp(&b.rect().min.y)).unwrap().click();
+    w.query_all_by_label(tl!("Close")).max_by(|a, b| a.rect().min.y.total_cmp(&b.rect().min.y)).unwrap().click();
     w.run_steps(3);
     assert!(w.state().dialog.is_none(), "{what}: Close closes it");
 }
@@ -169,6 +171,85 @@ fn view_source_keeps_its_buttons_in_the_smallest_window() {
             let what = if truncated { format!("{theme} View Source, cut short") } else { format!("{theme} View Source") };
             buttons_in_reach_and_close(&mut w, &what);
         }
+    }
+}
+
+/// In a window too short for View Source's box of lines to be at its 420-point cap, the box gives
+/// up the room the lines over it take: the line that says a source was cut short, and a word of
+/// care that wraps, here in German in the smallest window and in one 360 points wide (narrower
+/// than the smallest the desktop app opens, as a browser's can be). The dialog is as tall with
+/// them as with one line over the box, and stays inside the window, title and all. In a taller
+/// window, the desktop app's default for one, the box is at its cap either way, so a source cut
+/// short makes the dialog 22 points taller there.
+#[test]
+fn view_source_in_a_small_window_is_as_tall_however_many_lines_are_over_its_box() {
+    let _language = crate::i18n::RestoreLanguage::hold();
+    let narrow = egui::vec2(360.0, MIN_SIZE.y);
+    // The word of care's height and the dialog's with the word of care on one line.
+    let mut one_line = None;
+    for (size, truncated) in [(MIN_SIZE, false), (MIN_SIZE, true), (narrow, false), (narrow, true)] {
+        let (mut w, id) = window_with_a_long_route("light");
+        w.state_mut().execute("ui.language", json!({"language": "de"})).unwrap();
+        w.set_size(size);
+        w.run_steps(3);
+        w.state_mut().run("mail.viewSource", json!({"id": id})).unwrap();
+        w.run_steps(4);
+        let Some(Dialog::ViewSource(source)) = w.state_mut().dialog.as_mut() else { panic!("View Source isn't open") };
+        source.truncated = truncated;
+        w.run_steps(4);
+        let what = format!("View Source in a window {} points wide{}", size.x, if truncated { ", cut short" } else { "" });
+        let care = lowest(&w, tl!("Shown as text: nothing in it runs, opens or is downloaded.")).height();
+        let tall = dialog_rect(&w).height();
+        let &mut (line, first) = one_line.get_or_insert((care, tall));
+        if size == narrow {
+            assert!(care > 1.5 * line, "{what}: fixture: the word of care wraps ({care} points tall, one line {line})");
+        }
+        assert!((tall - first).abs() < 0.5, "{what}: the dialog is {tall} points tall, with one line over the box {first}");
+        buttons_in_reach_and_close(&mut w, &what);
+    }
+}
+
+/// Details of a source cut short, whose box of header lines gives up the room the two lines over
+/// it take: in English in the smallest window, and in German in a window 420 points wide, where
+/// the word of care wraps (narrower than the smallest the desktop app opens, as a browser's can
+/// be; in German, Details are wider than a window 400 points wide). Wheeled down, both lines are
+/// in view at the area's top with the box under them, down to the area's end above the buttons,
+/// and Close and Copy stay in reach.
+#[test]
+fn details_of_a_source_cut_short_show_both_lines_over_their_box() {
+    let _language = crate::i18n::RestoreLanguage::hold();
+    let narrow = egui::vec2(420.0, MIN_SIZE.y);
+    // The word of care's height on one line.
+    let mut one_line = None;
+    for (language, size) in [("en", MIN_SIZE), ("de", narrow)] {
+        let (mut w, id) = window_with_a_long_route("light");
+        w.state_mut().execute("ui.language", json!({"language": language})).unwrap();
+        w.set_size(size);
+        w.run_steps(3);
+        w.state_mut().run("mail.details", json!({"id": id})).unwrap();
+        w.run_steps(4);
+        let Some(Dialog::ViewSource(source)) = w.state_mut().dialog.as_mut() else { panic!("{language}: Details aren't open") };
+        assert!(source.details, "{language}: fixture: Details, not View Source");
+        // As for header lines past their first megabyte: shown cut short, and said so.
+        source.truncated = true;
+        w.run_steps(4);
+        let what = format!("Details cut short, in {language}, in a window {} points wide", size.x);
+        // The area's top: its first heading has 4 points of room over it.
+        let top = lowest(&w, tl!("Server checks")).min.y - 4.0;
+        let close_at = lowest(&w, tl!("Close")).min.y;
+        wheel_details_down(&mut w);
+        let care = lowest(&w, tl!("Shown as text: nothing in it runs, opens or is downloaded."));
+        let cut = lowest(&w, tl!("The source is long: only its first megabyte is shown."));
+        let line = *one_line.get_or_insert(care.height());
+        if size == narrow {
+            assert!(care.height() > 1.5 * line, "{what}: fixture: the word of care wraps ({care:?}, one line {line} points)");
+        }
+        // At the area's end, the box is under the cut-short line, down to the area's end.
+        assert!(
+            care.min.y >= top - 0.5 && cut.max.y <= close_at,
+            "{what}: wheeled down, both lines over the box are in view (the word of care at {care:?}, the cut-short line at {cut:?}, the area from {top} to Close at {close_at})"
+        );
+        buttons_in_reach_and_close(&mut w, &what);
     }
 }
 

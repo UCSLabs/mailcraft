@@ -148,8 +148,11 @@ fn a_server_that_says_later_or_cant_be_reached_leaves_it_waiting() {
     let smtp = Fake::smtp(SmtpWorld { after_data: "451 4.3.0 try again later".into(), ..world() });
     let all = run(&server, Some(&route(&smtp)), vec![up(message(5), "")]);
     assert!(all.sent.is_empty(), "{:?}", all.sent);
+    // And the run says why, once, with its subject and the server's words, as over IMAP (#2855).
+    let why = all.errors.iter().filter(|e| e.contains("Couldn't send \"Rota\"") && e.contains("451 4.3.0 try again later"));
+    assert_eq!(why.count(), 1, "{:?}", all.errors);
     // Nobody listening.
-    let port = { std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port() };
+    let (port, _held) = crate::fake::refusing_port();
     let gone = SmtpRoute::at(&account(), SMTP_TOKEN, Server { host: "127.0.0.1".into(), port, security: Security::None });
     let all = run(&server, Some(&gone), vec![up(message(5), "")]);
     assert!(all.sent.is_empty(), "{:?}", all.sent);
@@ -330,6 +333,9 @@ fn cut_off_before_the_message_was_handed_over_it_waits() {
     let smtp = Fake::smtp(SmtpWorld { hang_up_on_mail: true, ..world() });
     let all = run(&server, Some(&route(&smtp)), vec![up(message(5), "")]);
     assert!(all.sent.is_empty(), "it waits: {:?}", all.sent);
+    // The connection is gone: the run says so, and the message has no line of its own besides (#2855).
+    assert!(all.errors.iter().any(|e| e.starts_with("Couldn't send through Outlook.com's mail server")), "{:?}", all.errors);
+    assert!(all.errors.iter().all(|e| !e.contains("\"Rota\"")), "{:?}", all.errors);
     assert!(smtp.world().delivered.is_empty());
     assert!(server.state().sent.is_empty());
 }
@@ -352,6 +358,9 @@ fn an_answer_after_the_message_that_makes_no_sense_holds_it_as_may_have_gone() {
     let smtp = Fake::smtp(SmtpWorld { after_data: "451 4.3.0 try again later".into(), ..world() });
     let all = run(&server, Some(&route(&smtp)), vec![up(message(6), "")]);
     assert!(all.sent.is_empty(), "{:?}", all.sent);
+    // Said with its subject and the server's words (#2855).
+    let why = all.errors.iter().filter(|e| e.contains("Couldn't send \"Rota\"") && e.contains("451 4.3.0 try again later"));
+    assert_eq!(why.count(), 1, "{:?}", all.errors);
 }
 
 /// I7: Drafts answering with something that can't be read is no "not there": the message whose

@@ -283,7 +283,7 @@ fn remove_favorite(s: &mut Session, v: &Value) -> CmdResult {
 /// and `cc:` the people a new message's recipients are suggested from, apart from the owner's own
 /// addresses ([`compose::suggest_excluding_own`](super::compose::suggest_excluding_own)): the
 /// contacts and the mail on this computer, nothing asked of a server. The owner's own addresses,
-/// and each account's sender addresses, come after everyone else, once each (`from:` one finds
+/// and each account's aliases (#1313: not its send-as addresses), come after everyone else, once each (`from:` one finds
 /// what was sent from it, `to:` what came to it). The window's list and `view.searchSuggestions`
 /// both ask this. With nothing typed, the searches run lately (`view.recentSearches`).
 pub fn search_suggestions(s: &Session, query: &str, cursor: usize) -> Vec<Suggestion> {
@@ -299,7 +299,7 @@ pub fn search_suggestions(s: &Session, query: &str, cursor: usize) -> Vec<Sugges
             let mut seen: HashSet<String> = people.iter().map(|p| p.email.to_lowercase()).collect();
             for account in &s.mailbox.accounts {
                 push_own(&mut people, &mut seen, &typed, &account.display_name, &account.email);
-                for sender in account.sender_addresses() {
+                for sender in account.aliases() {
                     push_own(&mut people, &mut seen, &typed, &sender.display_name, &sender.email);
                 }
             }

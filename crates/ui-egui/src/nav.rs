@@ -324,6 +324,32 @@ fn unread_by_account(mailbox: &Mailbox, counts: &mailcraft_engine::counts::Folde
     out
 }
 
+/// The unread mail each folded folder hides: the unread counts the rows of every folder under it
+/// would show, added up (#2935).
+fn unread_under_folded(mailbox: &Mailbox, counts: &mailcraft_engine::counts::FolderCounts, folded: &[Id]) -> HashMap<Id, usize> {
+    let mut out: HashMap<Id, usize> = HashMap::new();
+    if folded.is_empty() {
+        return out;
+    }
+    // (Looked up in one pass each: the pane asks at every frame, with thousands of folders, #991.)
+    let folded: HashSet<Id> = folded.iter().copied().collect();
+    let parents: HashMap<Id, Id> = mailbox.folders.iter().filter_map(|f| Some((f.id, f.parent?))).collect();
+    for f in &mailbox.folders {
+        let held = counts.folder(f.id);
+        let Count::Unread(n) = Count::of(f.kind, held.total, held.unread) else { continue };
+        let mut above = f.parent;
+        for _ in 0..MAX_DEPTH {
+            let Some(id) = above else { break };
+            if folded.contains(&id) {
+                let sum = out.entry(id).or_default();
+                *sum = sum.saturating_add(n);
+            }
+            above = parents.get(&id).copied();
+        }
+    }
+    out
+}
+
 /// What a folded heading shows for `unread` messages: nothing at none.
 fn folded_count(unread: usize) -> Count {
     if unread > 0 { Count::Unread(unread) } else { Count::Nothing }
@@ -379,15 +405,19 @@ impl Count {
         }
     }
 
-    /// The number alone, as the pill shows it.
-    fn digits(self) -> String {
+    /// This and `hidden` unread messages of the folders folded away under it, a folder of `kind`
+    /// (#2935). One that shows a total shows no more than that, empty or not: the two can't be
+    /// added up.
+    fn with_hidden(self, kind: FolderKind, hidden: usize) -> Count {
         match self {
-            Count::Nothing => String::new(),
-            Count::Unread(n) | Count::Total(n) => n.to_string(),
+            Count::Unread(n) => Count::Unread(n.saturating_add(hidden)),
+            Count::Nothing if !matches!(kind, FolderKind::Drafts | FolderKind::Outbox | FolderKind::Junk) => folded_count(hidden),
+            _ => self,
         }
     }
 
-    #[cfg(test)]
+    /// What the pill shows: an unread count as the number alone, a total in square brackets, so
+    /// that Junk Email's messages, read or not, aren't taken for unread ones (#2932).
     fn text(self) -> String {
         match self {
             Count::Nothing => String::new(),
@@ -769,7 +799,8 @@ fn folder_row(app: &mut MailApp, ui: &mut Ui, f: &Folder, depth: usize, has_chil
     if resp.clicked() {
         let _ = app.run("folder.select", json!({"id": f.id}));
     }
-    // Messages dragged out of the list are filed in the folder they are let go over.
+    // Messages dragged out of the list are filed in the folder they are let go over; with the copy
+    // key held (Ctrl, Option on a Mac), copied there (#1772).
     if let Some(drag) = resp.dnd_hover_payload::<crate::mail_view::MessageDrag>() {
         let takes = !crate::drag_pointer::movable(&app.session.mailbox, &drag.0, f.id).is_empty();
         crate::drag_pointer::note_folder(ui.ctx(), takes);
@@ -784,7 +815,8 @@ fn folder_row(app: &mut MailApp, ui: &mut Ui, f: &Folder, depth: usize, has_chil
         // Only what isn't here already.
         let ids = crate::drag_pointer::movable(&app.session.mailbox, &drag.0, f.id);
         if !ids.is_empty() {
-            let _ = app.run("mail.move", json!({"ids": ids, "folder": f.id}));
+            let command = if crate::drag_pointer::copying(ui.ctx()) { "mail.copy" } else { "mail.move" };
+            let _ = app.run(command, json!({"ids": ids, "folder": f.id}));
         }
     }
     // A folder dragged over another beside it: a line where it would go, and the move on letting go.
@@ -1247,6 +1279,8 @@ pub fn folder_pane(app: &mut MailApp, ui: &mut Ui) {
             let mut trees = trees(&app.session.mailbox, |a| !folded.contains(&a));
             // And for each folded account, the unread mail its rows would show (#1950).
             let folded_unread = unread_by_account(&app.session.mailbox, &counts, |a| folded.contains(&a));
+            // And for each folded folder, what the rows under it would show (#2935).
+            let hidden_unread = unread_under_folded(&app.session.mailbox, &counts, &folded);
             let lists: Vec<(Id, String, Vec<(Folder, usize, bool)>)> = app
                 .session
                 .mailbox
@@ -1367,7 +1401,8 @@ pub fn folder_pane(app: &mut MailApp, ui: &mut Ui) {
                         app.hit.add("folder", f.id, r);
                         continue;
                     }
-                    folder_row(app, ui, f, *depth, *has_children || gmail, "tree", count(f), row_on(false, favorite_selected, f.id, current));
+                    let count = count(f).with_hidden(f.kind, hidden_unread.get(&f.id).copied().unwrap_or(0));
+                    folder_row(app, ui, f, *depth, *has_children || gmail, "tree", count, row_on(false, favorite_selected, f.id, current));
                     if gmail && !app.ui.collapsed_folders.contains(&f.id) {
                         for category in GmailCategory::ALL {
                             let unread = counts.gmail(f.id, category).unread;
@@ -1563,7 +1598,7 @@ fn count_pill(ui: &Ui, t: &Tokens, r: Rect, count: Count, selected: bool) -> f32
     }
     let (fill, ink) = if matches!(count, Count::Unread(_)) { (t.accent_soft, t.accent_soft_text) } else { (t.pill_quiet, t.text_dim) };
     let fill = if selected && matches!(count, Count::Unread(_)) { t.surface } else { fill };
-    let galley = ui.painter().layout_no_wrap(count.digits(), bold(NAME_SIZE - 1.0), ink);
+    let galley = ui.painter().layout_no_wrap(count.text(), bold(NAME_SIZE - 1.0), ink);
     let w = (galley.size().x + 12.0).max(20.0);
     let pill = Rect::from_center_size(pos2(r.max.x - COUNT_RIGHT + 4.0 - w / 2.0, r.center().y), vec2(w, 18.0));
     ui.painter().rect_filled(pill, 9.0, fill);

@@ -525,6 +525,10 @@ pub struct ContactOutcome {
     /// How many seconds the server asked to be left alone, when it did.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub retry_after: Option<u32>,
+    /// The server took nothing of the op, whatever `status` says (a refusal made to a sign-in the
+    /// account no longer has, #2328): a new contact that failed so was not sent.
+    #[serde(skip_serializing_if = "is_false")]
+    pub taken_nothing: bool,
 }
 
 impl ContactOutcome {
