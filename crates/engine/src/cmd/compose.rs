@@ -2416,8 +2416,9 @@ const PICTURE_CID: &str = "pic-";
 fn attachments_of(c: &Compose, message_id: &str, cids: &[(u32, String)]) -> Vec<Attachment> {
     let mut all = Vec::new();
     if c.format == BodyFormat::Html {
-        // Only the pictures the text shows (one that was deleted stays for undo, not for sending).
-        let held: std::collections::HashSet<u32> = c.body.text().pictures().into_iter().collect();
+        // Only the pictures the text shows (one that was deleted stays for undo, not for sending),
+        // never by the id of the signature's picture, which is the signature's own.
+        let held = super::format::message_shows(c.body.text());
         all.extend(c.pictures.iter().filter(|p| held.contains(&p.id)).filter_map(|p| Some((p, cid_of(cids, p.id)?))).map(|(p, cid)| Attachment {
             name: if p.name.is_empty() { format!("picture.{}", p.mime.rsplit('/').next().unwrap_or("png")) } else { p.name.clone() },
             mime: p.mime.clone(),

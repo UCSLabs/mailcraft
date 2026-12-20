@@ -21680,8 +21680,9 @@ msgstr "画像が大きすぎたため、縮小しました (幅 {w} px)。"
 
 #. interface
 #: crates/ui-egui/src/compose/editor.rs
+#, fuzzy
 msgid "The picture wasn't cut: the clipboard didn't take it"
-msgstr ""
+msgstr "画像は切り取られませんでした。クリップボードが受け付けませんでした"
 
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
@@ -26560,6 +26561,12 @@ msgstr "{provider} によるサインインは、ループバック ポート経
 #. what a command says
 #: crates/engine/src/cmd/format.rs
 #, fuzzy
+msgid "a signature holds at most {n} characters"
+msgstr "署名に含められる文字は最大 {n} 文字です"
+
+#. what a command says
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
 msgid "a signature holds at most {n} pictures"
 msgstr "署名に含められる画像は最大 {n} 個です"
 
@@ -28122,6 +28129,12 @@ msgstr "個人用"
 #, fuzzy
 msgid "pictures from the web are not downloaded: save the picture and add it from the file"
 msgstr "Web 上の画像はダウンロードされません。画像を保存して、ファイルから追加してください"
+
+#. what a command says
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "pictures in what was pasted were left out: save each one and add it with Insert Picture"
+msgstr "貼り付けた内容の画像は省略されました。それぞれを保存し、[画像の挿入] で追加してください"
 
 #. why a mail server couldn't be used
 #: crates/net/src/oauth.rs

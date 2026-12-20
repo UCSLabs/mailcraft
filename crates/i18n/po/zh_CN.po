@@ -21667,8 +21667,9 @@ msgstr "图片过大，已缩小至 {w} 像素宽。"
 
 #. interface
 #: crates/ui-egui/src/compose/editor.rs
+#, fuzzy
 msgid "The picture wasn't cut: the clipboard didn't take it"
-msgstr ""
+msgstr "图片未剪切：剪贴板未接受它"
 
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
@@ -26554,6 +26555,12 @@ msgstr "使用 {provider} 的登录只通过环回端口返回"
 #. what a command says
 #: crates/engine/src/cmd/format.rs
 #, fuzzy
+msgid "a signature holds at most {n} characters"
+msgstr "一个签名最多包含 {n} 个字符"
+
+#. what a command says
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
 msgid "a signature holds at most {n} pictures"
 msgstr "一个签名最多包含 {n} 张图片"
 
@@ -28117,6 +28124,12 @@ msgstr "个人"
 #, fuzzy
 msgid "pictures from the web are not downloaded: save the picture and add it from the file"
 msgstr "无法下载网络图片：请先保存图片，再从文件添加"
+
+#. what a command says
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "pictures in what was pasted were left out: save each one and add it with Insert Picture"
+msgstr "粘贴内容中的图片已被省略：请分别保存，再用“插入图片”添加"
 
 #. why a mail server couldn't be used
 #: crates/net/src/oauth.rs

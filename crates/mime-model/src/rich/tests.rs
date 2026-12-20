@@ -1174,3 +1174,21 @@ fn characters_rich_text_cleans_do_not_make_a_short_original_too_large() {
     let run = Run::new(format!("Keep\rthis\tline\u{0001}\u{0007}{OBJECT}please"), Style::default());
     assert!(paragraphs_fit(&[Paragraph::new(vec![run], ListKind::None)]));
 }
+
+/// Each line of `rich` as its text, a picture as U+FFFC.
+fn quote_lines(rich: &RichText) -> Vec<String> {
+    rich.paragraphs().iter().map(|p| p.runs.iter().map(|r| r.text.as_str()).collect()).collect()
+}
+
+/// A quoted original (Edit Original, #1006) keeps a `<br>` before a picture it takes as the
+/// paragraph break it is, as `main`'s reader kept it; with none, the picture stays in its line.
+#[test]
+fn a_break_before_a_picture_in_a_quoted_original_starts_the_pictures_paragraph() {
+    let chart = &mut |img: &ImgRef| (img.cid == "chart").then_some(1);
+    let broken = from_quote_with_pictures("<p>before<br><img src=\"cid:chart\" alt=\"Chart\">after</p>", chart).expect("whole");
+    assert_eq!(quote_lines(&broken), ["before", "\u{fffc}after"]);
+    let twice = from_quote_with_pictures("<p>before<br><br><img src=\"cid:chart\" alt=\"Chart\">after</p>", chart).expect("whole");
+    assert_eq!(quote_lines(&twice), ["before", "", "\u{fffc}after"]);
+    let inline = from_quote_with_pictures("<p>before <img src=\"cid:chart\" alt=\"Chart\">after</p>", chart).expect("whole");
+    assert_eq!(quote_lines(&inline), ["before \u{fffc}after"]);
+}

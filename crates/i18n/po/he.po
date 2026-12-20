@@ -21714,8 +21714,9 @@ msgstr "התמונה הייתה גדולה מדי ולכן הוקטנה (רוח�
 
 #. interface
 #: crates/ui-egui/src/compose/editor.rs
+#, fuzzy
 msgid "The picture wasn't cut: the clipboard didn't take it"
-msgstr ""
+msgstr "התמונה לא נגזרה: הלוח לא קיבל אותה"
 
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
@@ -26624,6 +26625,12 @@ msgstr "כניסה באמצעות {provider} חוזרת דרך יציאת loopba
 #. what a command says
 #: crates/engine/src/cmd/format.rs
 #, fuzzy
+msgid "a signature holds at most {n} characters"
+msgstr "חתימה יכולה להכיל לכל היותר {n} תווים"
+
+#. what a command says
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
 msgid "a signature holds at most {n} pictures"
 msgstr "חתימה יכולה להכיל לכל היותר {n} תמונות"
 
@@ -28191,6 +28198,12 @@ msgstr "אישי"
 #, fuzzy
 msgid "pictures from the web are not downloaded: save the picture and add it from the file"
 msgstr "תמונות מהרשת אינן מורדות: יש לשמור את התמונה ולהוסיף אותה מהקובץ"
+
+#. what a command says
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "pictures in what was pasted were left out: save each one and add it with Insert Picture"
+msgstr "תמונות ממה שהודבק הושמטו: שמרו כל אחת והוסיפו אותה באמצעות הוספת תמונה"
 
 #. why a mail server couldn't be used
 #: crates/net/src/oauth.rs

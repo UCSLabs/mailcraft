@@ -50,8 +50,8 @@ use std::sync::Arc;
 
 pub use bg::{BgOffset, BgPicture, BgRepeat, BgSize, MAX_BG_OFFSET_PX, MAX_BG_SIZE_PX};
 pub use blocks::{
-    Attached, MAX_HIDDEN_TEXT, Read, parse, parse_in, parse_text, parse_text_own, parse_text_own_with, parse_text_with, parse_text_with_tables,
-    parse_text_with_tables_asking, parse_text_with_tables_asking_capped,
+    Attached, MAX_HIDDEN_TEXT, Read, parse, parse_in, parse_quote_with, parse_text, parse_text_own, parse_text_own_with, parse_text_with,
+    parse_text_with_tables, parse_text_with_tables_asking, parse_text_with_tables_asking_capped,
 };
 pub use data::{MAX_DATA_PICTURE_BYTES, MAX_DATA_PICTURES, MAX_DATA_PICTURES_BYTES, Picture, looks_like_svg};
 pub use entities::{escape, unescape};

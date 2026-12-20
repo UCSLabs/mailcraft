@@ -22076,6 +22076,11 @@ msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/format.rs
+msgid "a signature holds at most {n} characters"
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/format.rs
 msgid "a signature holds at most {n} pictures"
 msgstr ""
 
@@ -23384,6 +23389,11 @@ msgstr ""
 #. what a command says
 #: crates/engine/src/cmd/picture.rs crates/engine/src/cmd/signature.rs
 msgid "pictures from the web are not downloaded: save the picture and add it from the file"
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/format.rs
+msgid "pictures in what was pasted were left out: save each one and add it with Insert Picture"
 msgstr ""
 
 #. why a mail server couldn't be used

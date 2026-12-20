@@ -21105,8 +21105,9 @@ msgstr "L'image était trop grande et a été réduite ({w} px de large)."
 
 #. interface
 #: crates/ui-egui/src/compose/editor.rs
+#, fuzzy
 msgid "The picture wasn't cut: the clipboard didn't take it"
-msgstr ""
+msgstr "L'image n'a pas été coupée : le Presse-papiers ne l'a pas acceptée"
 
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
@@ -25963,6 +25964,12 @@ msgstr "une connexion avec {provider} revient uniquement par un port de bouclage
 #. what a command says
 #: crates/engine/src/cmd/format.rs
 #, fuzzy
+msgid "a signature holds at most {n} characters"
+msgstr "une signature contient au plus {n} caractères"
+
+#. what a command says
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
 msgid "a signature holds at most {n} pictures"
 msgstr "une signature contient au plus {n} images"
 
@@ -27520,6 +27527,12 @@ msgstr "personnel"
 #, fuzzy
 msgid "pictures from the web are not downloaded: save the picture and add it from the file"
 msgstr "les images du web ne sont pas téléchargées : enregistrez l'image et ajoutez-la à partir du fichier"
+
+#. what a command says
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "pictures in what was pasted were left out: save each one and add it with Insert Picture"
+msgstr "des images de ce qui a été collé ont été omises : enregistrez chacune d'elles et ajoutez-la avec Insérer une image"
 
 #. why a mail server couldn't be used
 #: crates/net/src/oauth.rs

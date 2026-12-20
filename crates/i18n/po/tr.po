@@ -21717,8 +21717,9 @@ msgstr "Resim çok büyüktü, bu nedenle küçültüldü ({w} px genişlik)."
 
 #. interface
 #: crates/ui-egui/src/compose/editor.rs
+#, fuzzy
 msgid "The picture wasn't cut: the clipboard didn't take it"
-msgstr ""
+msgstr "Resim kesilmedi: pano onu kabul etmedi"
 
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
@@ -26624,6 +26625,12 @@ msgstr "{provider} ile oturum açma yalnızca bir geri döngü (loopback) bağla
 #. what a command says
 #: crates/engine/src/cmd/format.rs
 #, fuzzy
+msgid "a signature holds at most {n} characters"
+msgstr "bir imza en fazla {n} karakter içerebilir"
+
+#. what a command says
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
 msgid "a signature holds at most {n} pictures"
 msgstr "bir imza en fazla {n} resim içerebilir"
 
@@ -28190,6 +28197,12 @@ msgstr "kişisel"
 #, fuzzy
 msgid "pictures from the web are not downloaded: save the picture and add it from the file"
 msgstr "web'deki resimler indirilmez: resmi kaydedin ve dosyadan ekleyin"
+
+#. what a command says
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "pictures in what was pasted were left out: save each one and add it with Insert Picture"
+msgstr "yapıştırılan içerikteki resimler atlandı: her birini kaydedip Resim Ekle ile ekleyin"
 
 #. why a mail server couldn't be used
 #: crates/net/src/oauth.rs

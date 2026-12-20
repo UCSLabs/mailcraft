@@ -21785,8 +21785,9 @@ msgstr "Slika je bila prevelika, zato je bila pomanjšana (širina {w} px)."
 
 #. interface
 #: crates/ui-egui/src/compose/editor.rs
+#, fuzzy
 msgid "The picture wasn't cut: the clipboard didn't take it"
-msgstr ""
+msgstr "Slika ni bila izrezana: odložišče je ni sprejelo"
 
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
@@ -26740,6 +26741,12 @@ msgstr "prijava s ponudnikom {provider} se vrne samo prek povratnih vrat (loopba
 #. what a command says
 #: crates/engine/src/cmd/format.rs
 #, fuzzy
+msgid "a signature holds at most {n} characters"
+msgstr "podpis ima največ {n} znakov"
+
+#. what a command says
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
 msgid "a signature holds at most {n} pictures"
 msgstr "podpis ima največ {n} slik"
 
@@ -28314,6 +28321,12 @@ msgstr "osebno"
 #, fuzzy
 msgid "pictures from the web are not downloaded: save the picture and add it from the file"
 msgstr "slike s spleta se ne prenesejo: shranite sliko in jo dodajte iz datoteke"
+
+#. what a command says
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "pictures in what was pasted were left out: save each one and add it with Insert Picture"
+msgstr "slike v prilepljeni vsebini so bile izpuščene: shranite vsako in jo dodajte z ukazom Vstavi sliko"
 
 #. why a mail server couldn't be used
 #: crates/net/src/oauth.rs

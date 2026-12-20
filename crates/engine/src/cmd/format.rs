@@ -188,14 +188,21 @@ fn select_range(body: &mut RichBody, v: &Value) -> Result<(), CmdError> {
     body.select(from, to).map_err(model)
 }
 
-/// Run an edit of the text; the message (or signature) is changed when its text is.
+/// Run an edit of the text; the message (or signature) is changed when its text is. An edit that
+/// makes the open signature longer than a signature may be is refused, so that it can always be
+/// saved (`Session::run` puts it back as it was).
 pub(super) fn edit<T>(s: &mut Session, v: &Value, f: impl FnOnce(&mut RichBody) -> Result<T, ModelError>) -> Result<T, CmdError> {
+    let signature = s.signature_edit.is_some();
     let (out, changed) = {
         let d = doc_mut(s)?;
         select_range(d.body, v)?;
         let before = d.body.text().clone();
         let out = f(d.body).map_err(model)?;
-        let changed = *d.body.text() != before;
+        let after = d.body.text();
+        if signature {
+            fits_a_signature(before.len(), after.len())?;
+        }
+        let changed = *after != before;
         if changed {
             *d.dirty = true;
         }
@@ -209,6 +216,17 @@ pub(super) fn edit<T>(s: &mut Session, v: &Value, f: impl FnOnce(&mut RichBody) 
         c.note_body_edit();
     }
     Ok(out)
+}
+
+/// Refused when an edit of the open signature makes its text, `before` characters long, `after`
+/// long, past what a signature may hold, so that it can always be saved; an edit that leaves it no
+/// longer is never refused.
+pub(super) fn fits_a_signature(before: usize, after: usize) -> Result<(), CmdError> {
+    let most = mailcraft_model::signature::MAX_TEXT;
+    if after > most && after > before {
+        return Err(failed!("a signature holds at most {n} characters", n = most));
+    }
+    Ok(())
 }
 
 /// What the answer of an edit says: the selection now.
@@ -574,6 +592,12 @@ fn own(s: &Session, part: &RichText) -> RichText {
     RichText::from_paragraphs(paragraphs.collect())
 }
 
+/// The ids of the message's own pictures its text `t` shows: never those of the signature put in
+/// it, whose ids are the signature's and may be those of other pictures of the message.
+pub(super) fn message_shows(t: &RichText) -> std::collections::HashSet<u32> {
+    t.paragraphs().iter().filter(|p| !p.signature).flat_map(|p| p.runs.iter().filter_map(|r| r.picture)).collect()
+}
+
 /// Whose pictures the text being edited shows, as a copy names them: the open signature's
 /// (`sig-`), else the message's own (`pic-`; never its signature's, which go out only in their
 /// signature); and the most times its text may show them.
@@ -790,7 +814,7 @@ fn paste(s: &mut Session, v: &Value) -> CmdResult {
             let mut named: std::collections::HashSet<u32> = std::collections::HashSet::new();
             let unshown = s.signature_edit.is_none()
                 && s.compose.as_ref().is_some_and(|c| {
-                    let shown: std::collections::HashSet<u32> = c.body.text().pictures().into_iter().collect();
+                    let shown = message_shows(c.body.text());
                     c.pictures.iter().any(|p| !shown.contains(&p.id))
                 });
             if !plain && unshown {
@@ -875,7 +899,7 @@ fn paste(s: &mut Session, v: &Value) -> CmdResult {
         && s.signature_edit.is_some()
         && let Some(o) = out.as_object_mut()
     {
-        o.insert("note".into(), json!("pictures in what was pasted were left out: save each one and add it with Insert Picture"));
+        o.insert("note".into(), json!(said!("pictures in what was pasted were left out: save each one and add it with Insert Picture").to_string()));
     }
     Ok(out)
 }

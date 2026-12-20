@@ -3355,9 +3355,10 @@ impl MailApp {
     }
 
     /// What a dialog or the status bar says of `e`, the refusal of the command just run: in the
-    /// window's language, as the engine gave its words.
+    /// window's language, as the engine gave its words. (Kept until the next command runs, so that
+    /// a page that says it as well, File › Signatures, says it alike.)
     pub(crate) fn refusal_said(&mut self, e: &str) -> String {
-        match self.last_error.take() {
+        match &self.last_error {
             Some(err) if err.to_string() == *e => err.in_lang(i18n::current()),
             _ => tl!(e).to_string(),
         }

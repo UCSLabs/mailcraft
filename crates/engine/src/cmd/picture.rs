@@ -8,8 +8,6 @@
 //! Delete, cut and undo treat it as they do a letter. Its bytes stay in `Compose::pictures`; a
 //! message in HTML sends them as inline parts the HTML refers to by `cid:` (`compose.rs`).
 
-use std::collections::HashSet;
-
 use mailcraft_model::pictures as model;
 use mailcraft_model::pictures::{HEAVY_BYTES, MAX_PICTURE_BYTES, MAX_SHOWN_WIDTH, MIN_SHOWN_WIDTH};
 use mailcraft_model::rich::{Mark, Paragraph, RichText, Run, Style};
@@ -58,10 +56,10 @@ fn replace(s: &mut Session, v: &Value) -> CmdResult {
     let (_, bytes) = super::source(&json!({"data": data}))?;
     let file = p::str(v, "file").unwrap_or("picture");
     let c = s.compose.as_mut().ok_or_else(|| fail("no message is being written"))?;
-    if !c.body.text().pictures().contains(&id) {
+    let held = super::format::message_shows(c.body.text());
+    if !held.contains(&id) {
         return Err(failed!("no picture {id} was put in this message", id));
     }
-    let held: HashSet<u32> = c.body.text().pictures().into_iter().collect();
     model::replace(&mut c.pictures, &held, id, file, bytes).map_err(|e| fail(e.to_string()))?;
     c.dirty = true;
     c.note_body_edit();
@@ -133,7 +131,7 @@ fn insert(s: &mut Session, v: &Value) -> CmdResult {
     let c = s.compose.as_mut().ok_or_else(|| fail("no message is being written"))?;
     let (kept, seq) = (c.pictures.clone(), c.picture_seq);
     // The pictures the selection shows are kept, for undo: at a cap the new one is refused.
-    let held: HashSet<u32> = c.body.text().pictures().into_iter().collect();
+    let held = super::format::message_shows(c.body.text());
     let id = model::add(&mut c.pictures, &mut c.picture_seq, &held, file, bytes, alt, width).map_err(|e| fail(e.to_string()))?;
     let run = RichText::from_paragraphs(vec![Paragraph::new(vec![Run::picture(id, Style::default())], Default::default())]);
     if let Err(e) = c.body.paste(&run) {
@@ -142,7 +140,7 @@ fn insert(s: &mut Session, v: &Value) -> CmdResult {
     }
     c.note_body_edit();
     c.dirty = true;
-    let held: HashSet<u32> = c.body.text().pictures().into_iter().collect();
+    let held = super::format::message_shows(c.body.text());
     let bytes: usize = c.pictures.iter().filter(|p| held.contains(&p.id)).map(|p| p.data.len()).sum();
     Ok(json!({"id": id, "bytes": bytes, "heavy": bytes > HEAVY_BYTES}))
 }
@@ -163,7 +161,7 @@ fn set(s: &mut Session, v: &Value) -> CmdResult {
         None => return Err(bad("`width` is a number of pixels, or null (its own width)")),
     };
     let c = s.compose.as_mut().ok_or_else(|| fail("no message is being written"))?;
-    let shown = c.body.text().pictures().contains(&id);
+    let shown = super::format::message_shows(c.body.text()).contains(&id);
     let Some(picture) = c.pictures.iter_mut().find(|p| p.id == id).filter(|_| shown) else {
         return Err(failed!("no picture {id} was put in this message", id));
     };

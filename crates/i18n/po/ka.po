@@ -21713,8 +21713,9 @@ msgstr "სურათი ზედმეტად დიდი იყო, ა�
 
 #. interface
 #: crates/ui-egui/src/compose/editor.rs
+#, fuzzy
 msgid "The picture wasn't cut: the clipboard didn't take it"
-msgstr ""
+msgstr "სურათი არ ამოიჭრა: გაცვლის ბუფერმა ის არ მიიღო"
 
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
@@ -26622,6 +26623,12 @@ msgstr "{provider}-ით შესვლა ბრუნდება მხო�
 #. what a command says
 #: crates/engine/src/cmd/format.rs
 #, fuzzy
+msgid "a signature holds at most {n} characters"
+msgstr "ხელმოწერა მაქსიმუმ {n} სიმბოლოს შეიცავს"
+
+#. what a command says
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
 msgid "a signature holds at most {n} pictures"
 msgstr "ხელმოწერა მაქსიმუმ {n} სურათს შეიცავს"
 
@@ -28189,6 +28196,12 @@ msgstr "პერსონალური"
 #, fuzzy
 msgid "pictures from the web are not downloaded: save the picture and add it from the file"
 msgstr "ინტერნეტიდან სურათები არ ჩამოიტვირთება: შეინახეთ სურათი და დაამატეთ ფაილიდან"
+
+#. what a command says
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "pictures in what was pasted were left out: save each one and add it with Insert Picture"
+msgstr "ჩასმულ შიგთავსში სურათები გამოტოვდა: შეინახეთ თითოეული და დაამატეთ „სურათის ჩასმით“"
 
 #. why a mail server couldn't be used
 #: crates/net/src/oauth.rs

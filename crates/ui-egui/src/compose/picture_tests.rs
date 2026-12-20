@@ -1225,3 +1225,27 @@ fn a_drag_ended_by_shift_escape_is_let_go_of() {
     h.run_steps(2);
     assert!(!super::editor::has_focus(&h.ctx), "Escape lets the body go");
 }
+
+/// File › Signatures says why a paste there was refused in the interface language, as the status
+/// bar does: the engine's refusal with its values filled in.
+#[test]
+fn the_signature_page_says_a_refused_paste_in_the_interface_language() {
+    use crate::i18n::{Lang, RestoreLanguage, set_current};
+    let _language = RestoreLanguage::hold();
+    set_current(Lang::Spanish);
+    let mut a = super::tests::app();
+    a.execute("signature.open", json!({"name": "Standard"})).unwrap();
+    a.execute("compose.select", json!({"from": 0})).unwrap();
+    a.execute("signature.picture.add", json!({"data": crate::files::base64_lite::encode(&png(40)), "alt": "Logo"})).unwrap();
+    let copied = a.execute("edit.copy", json!({"from": 0, "to": 1})).unwrap();
+    let most = mailcraft_model::signature::MAX_PICTURES;
+    for _ in 1..most {
+        a.execute("compose.select", json!({"from": 0})).unwrap();
+        crate::signatures::paste(&mut a, json!({"html": copied["html"], "text": copied["text"]}));
+        assert!(a.signature_note.is_none(), "{:?}", a.signature_note.as_ref().map(|n| &n.text));
+    }
+    a.execute("compose.select", json!({"from": 0})).unwrap();
+    crate::signatures::paste(&mut a, json!({"html": copied["html"], "text": copied["text"]}));
+    let note = a.signature_note.as_ref().map(|n| (n.text.as_str(), n.error));
+    assert_eq!(note, Some(("una firma contiene como máximo 10 imágenes", true)));
+}

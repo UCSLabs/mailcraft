@@ -486,9 +486,13 @@ impl Signature {
         let fragment = RichText::from_paragraphs(vec![Paragraph::new(vec![Run::picture(id, Style::default())], Default::default())]);
         // Each time the text shows a picture counts (one pasted twice, twice), so that all of them
         // cut can always be pasted back.
+        // (And never past the most characters a signature holds, so that it can still be saved.)
         let shown = match self.body.pictures().len() {
             n if n >= MAX_PICTURES => Err(ModelError::Invalid(format!("a signature holds at most {MAX_PICTURES} pictures"))),
-            _ => text.insert_rich(at, &fragment),
+            _ => text.insert_rich(at, &fragment).and_then(|n| match text.len() > MAX_TEXT {
+                true => Err(ModelError::Invalid(format!("a signature holds at most {MAX_TEXT} characters"))),
+                false => Ok(n),
+            }),
         };
         if let Err(e) = shown {
             self.pictures.truncate(kept);

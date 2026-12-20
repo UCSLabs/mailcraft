@@ -1543,15 +1543,20 @@ fn the_open_signature_says_a_picture_was_left_out_when_the_paste_is_nothing_else
     }
 }
 
+/// A paste into the open signature that reaches the most paragraphs a text holds, its picture
+/// past them, is far longer than a signature may be: refused, and nothing changes, rather than
+/// the text going in without the picture.
 #[test]
-fn the_open_signature_says_a_picture_was_left_out_past_the_most_paragraphs_a_text_holds() {
+fn a_paste_into_the_open_signature_past_the_most_paragraphs_a_text_holds_is_refused_for_its_length() {
     let mut s = session();
     run(&mut s, "signature.open", json!({"name": "Standard"}));
     let end = s.signature_edit.as_ref().unwrap().body.text().len();
     run(&mut s, "compose.select", json!({"from": 0, "to": end}));
+    let text = s.signature_edit.as_ref().unwrap().body.text().clone();
     let html = format!("<pre>{}</pre><img src=\"https://example.org/chart.png\">", "x\n".repeat(50_000));
-    let out = run(&mut s, "edit.paste", json!({"html": html}));
-    assert!(out["note"].as_str().is_some_and(|n| n.contains("left out")), "{out}");
+    let e = s.run("edit.paste", &json!({"html": html})).unwrap_err();
+    assert!(e.to_string().contains("characters"), "{e}");
+    assert_eq!(s.signature_edit.as_ref().unwrap().body.text(), &text);
 }
 
 /// A message whose signature, read from its file, has a picture of the id the message's first
@@ -1853,4 +1858,131 @@ fn an_expanded_draft_prefix_that_would_be_truncated_leaves_the_saved_draft_intac
     assert!(s.compose.is_none());
     assert!(s.run("compose.saveDraft", &json!({})).is_err());
     assert_eq!(s.mailbox.message(draft).unwrap().body, saved);
+}
+
+/// A picture cut from the open signature, then Insert Picture there, then the cut pasted back:
+/// the cut picture is still held, so the paste brings it back, and both are saved.
+#[test]
+fn a_cut_picture_of_the_open_signature_is_pasted_back_after_insert_picture_adds_another() {
+    let mut s = session();
+    let id = open_with_logo(&mut s);
+    let logo = s.signature_edit.as_ref().unwrap().signature.picture(id).map(|p| p.data.to_vec()).unwrap();
+    let cut = run(&mut s, "edit.cut", json!({"from": 0, "to": 1}));
+    run(&mut s, "compose.select", json!({"from": 0}));
+    let added = run(&mut s, "signature.picture.add", json!({"data": png_of(7, 0), "file": "badge.png"}));
+    let badge = u32::try_from(added["id"].as_u64().unwrap()).unwrap();
+    let end = s.signature_edit.as_ref().unwrap().body.text().len();
+    run(&mut s, "compose.select", json!({"from": end}));
+    let out = run(&mut s, "edit.paste", json!({"html": cut["html"], "text": cut["text"]}));
+    assert!(out.get("note").is_none(), "nothing was left out: {out}");
+    assert_eq!(open_pictures(&s), [badge, id]);
+    run(&mut s, "signature.save", json!({}));
+    let sig = s.mailbox.signature("Standard").unwrap();
+    assert_eq!(sig.picture(id).map(|p| p.data.to_vec()), Some(logo), "the cut picture is kept");
+    assert_eq!(sig.pictures().len(), 2);
+}
+
+/// Insert Picture in the open signature reports the weight of the pictures it sends: not those
+/// it keeps beside them, cut from its text.
+#[test]
+fn insert_picture_in_the_open_signature_weighs_only_the_pictures_its_text_shows() {
+    use mailcraft_model::signature::MAX_PICTURE_BYTES;
+    let mut s = session();
+    run(&mut s, "signature.open", json!({"name": "Standard"}));
+    run(&mut s, "signature.picture.add", json!({"data": png_of(1, MAX_PICTURE_BYTES), "file": "photo.png", "at": 0}));
+    run(&mut s, "edit.cut", json!({"from": 0, "to": 1}));
+    let added = run(&mut s, "signature.picture.add", json!({"data": png_of(2, 100), "file": "badge.png", "at": 0}));
+    assert_eq!(added["bytes"], 100, "{added}");
+}
+
+/// The open signature never grows past the most characters a signature holds, so that it can
+/// always be saved: a paste of a picture or of text, or typing, past it is refused and changes
+/// nothing; a picture over one selected character at the most still goes in.
+#[test]
+fn an_edit_that_would_make_the_open_signature_longer_than_a_signature_holds_is_refused() {
+    let most = mailcraft_model::signature::MAX_TEXT;
+    let mut s = session();
+    open_with_logo(&mut s);
+    let copied = run(&mut s, "edit.copy", json!({"from": 0, "to": 1}));
+    let len = s.signature_edit.as_ref().unwrap().body.text().len();
+    run(&mut s, "compose.select", json!({"from": len}));
+    run(&mut s, "edit.paste", json!({"text": "x".repeat(most - len)}));
+    assert_eq!(s.signature_edit.as_ref().unwrap().body.text().len(), most);
+    let (text, held) = (s.signature_edit.as_ref().unwrap().body.text().clone(), s.signature_edit.as_ref().unwrap().signature.pictures().to_vec());
+    for (id, params) in [
+        ("edit.paste", json!({"html": copied["html"], "text": copied["text"]})),
+        ("edit.paste", json!({"text": "y"})),
+        ("compose.type", json!({"text": "y"})),
+    ] {
+        let e = s.run(id, &params).unwrap_err();
+        assert!(e.to_string().contains("characters"), "{id}: {e}");
+        let e = s.signature_edit.as_ref().unwrap();
+        assert_eq!((e.body.text(), e.signature.pictures()), (&text, &held[..]), "{id}");
+    }
+    run(&mut s, "compose.select", json!({"from": most - 1, "to": most}));
+    run(&mut s, "edit.paste", json!({"html": copied["html"], "text": copied["text"]}));
+    assert_eq!(open_pictures(&s).len(), 2);
+    run(&mut s, "signature.save", json!({}));
+    assert_eq!(s.mailbox.signature("Standard").unwrap().body().len(), most);
+}
+
+/// The message's picture cut, its id that of the signature's picture: a new picture, inserted or
+/// pasted, that needs its room lets go of it, as of any picture cut. The signature's picture, whose
+/// id is the signature's own, doesn't hold it.
+#[test]
+fn a_cut_picture_of_the_message_with_the_id_of_the_signatures_picture_makes_room_for_a_new_one() {
+    let most = mailcraft_model::pictures::MAX_PICTURES;
+    for paste in [false, true] {
+        let mut s = session();
+        with_a_signature_picture_of_the_messages_id(&mut s);
+        run(&mut s, "edit.cut", json!({"from": 5, "to": 6}));
+        for n in 1..most {
+            run(&mut s, "insert.picture", json!({"data": png_of(u8::try_from(10 + n).unwrap(), 0), "file": "badge.png", "at": 0}));
+        }
+        let last = png_of(99, 0);
+        if paste {
+            run(&mut s, "compose.select", json!({"from": 0}));
+            run(&mut s, "edit.paste", json!({"html": format!("<img src=\"data:image/png;base64,{last}\" alt=\"Seal\">"), "text": "[Seal]"}));
+        } else {
+            run(&mut s, "insert.picture", json!({"data": last, "file": "seal.png", "at": 0}));
+        }
+        let shown = super::format::message_shows(s.compose.as_ref().unwrap().body.text());
+        assert_eq!(shown.len(), most, "paste {paste}");
+    }
+}
+
+/// The message's picture cut, its id that of the signature's picture: what is sent holds the
+/// signature's picture only, never the cut one's bytes.
+#[test]
+fn a_cut_picture_of_the_message_with_the_id_of_the_signatures_picture_is_not_sent() {
+    let mut s = session();
+    with_a_signature_picture_of_the_messages_id(&mut s);
+    run(&mut s, "edit.cut", json!({"from": 5, "to": 6}));
+    let id = run(&mut s, "compose.send", json!({}))["id"].as_u64().unwrap();
+    let m = s.mailbox.message(id).unwrap().clone();
+    let chart = mailcraft_charset::base64::STANDARD.decode(png_of(2, 0)).unwrap();
+    let sent: Vec<&str> = m.attachments.iter().map(|a| a.content_id.as_str()).collect();
+    assert!(m.attachments.iter().all(|a| *a.data != chart), "the cut chart is not sent: {sent:?}");
+    assert!(sent.iter().any(|cid| cid.starts_with("sig-")), "the logo is: {sent:?}");
+}
+
+/// Insert Picture at the end of the open signature as long as a signature may be is refused, and
+/// changes nothing, as any edit past that is.
+#[test]
+fn insert_picture_at_the_end_of_an_open_signature_as_long_as_it_may_be_is_refused() {
+    let most = mailcraft_model::signature::MAX_TEXT;
+    let mut s = session();
+    run(&mut s, "signature.open", json!({"name": "Standard"}));
+    let len = s.signature_edit.as_ref().unwrap().body.text().len();
+    run(&mut s, "compose.select", json!({"from": len}));
+    run(&mut s, "edit.paste", json!({"text": "x".repeat(most - len)}));
+    let text = s.signature_edit.as_ref().unwrap().body.text().clone();
+    let e = s.run("signature.picture.add", &json!({"data": png_of(1, 0), "file": "badge.png"})).unwrap_err();
+    assert!(e.to_string().contains("characters"), "{e}");
+    let e = s.signature_edit.as_ref().unwrap();
+    assert_eq!((e.body.text(), e.signature.pictures().len()), (&text, 0));
+    // Over the last character, it goes in.
+    run(&mut s, "compose.select", json!({"from": most - 1, "to": most}));
+    run(&mut s, "signature.picture.add", json!({"data": png_of(1, 0), "file": "badge.png"}));
+    run(&mut s, "signature.save", json!({}));
 }

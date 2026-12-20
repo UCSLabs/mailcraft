@@ -530,6 +530,8 @@ fn read(
             };
             match own_link {
                 Some(accept) => (mailcraft_html::parse_text_own_with(html, accept, &mut ask), false),
+                // (A quote's, alone reported, keeps a line break beside a picture.)
+                None if tables && report => mailcraft_html::parse_quote_with(html, &mut ask),
                 None if tables => mailcraft_html::parse_text_with_tables_asking_capped(html, &mut ask),
                 None => (mailcraft_html::parse_text_with(html, &mut ask), false),
             }

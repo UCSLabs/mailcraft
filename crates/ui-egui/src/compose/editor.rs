@@ -1464,7 +1464,7 @@ pub(crate) fn show_doc(app: &mut MailApp, ui: &mut Ui, which: Which, min_height:
                             (true, Err(_)) => {
                                 let why = tl_later!("The picture wasn't cut: the clipboard didn't take it");
                                 match app.session.signature_edit {
-                                    Some(_) => crate::signatures::refuse(app, tl!(why).to_string()),
+                                    Some(_) => crate::signatures::refuse(app, why.to_string()),
                                     None => app.say_refused("edit.cut", why),
                                 }
                                 false

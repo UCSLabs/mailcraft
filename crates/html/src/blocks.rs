@@ -311,38 +311,48 @@ pub struct Attached<'a> {
 /// answers stands in the picture's line as a span of its own ([`Span::picture`]), the line
 /// unbroken; for `None`, nothing does. Every other block is the pane's.
 pub fn parse_text_with(html: &str, attached: &mut dyn FnMut(&Attached<'_>) -> Option<u32>) -> Vec<Block> {
-    with_attached(html, None, ComposeTables::Off, attached).0
+    with_attached(html, None, ComposeTables::Off, false, attached).0
 }
 
 /// [`parse_text_with`] for a paste into a message's body: a table's cells are kept as
 /// [`parse_text_with_tables`] keeps them from the clipboard.
 pub fn parse_text_with_tables_asking(html: &str, attached: &mut dyn FnMut(&Attached<'_>) -> Option<u32>) -> Vec<Block> {
-    with_attached(html, None, ComposeTables::All, attached).0
+    with_attached(html, None, ComposeTables::All, false, attached).0
 }
 
 /// [`parse_text_with_tables_asking`], and whether the read stopped at [`MAX_BLOCKS`], so that
 /// what follows is not in the blocks: counted before the pictures are put in their lines, which
-/// takes blocks away (a quoted original taken whole or not, #1006).
+/// takes blocks away.
 pub fn parse_text_with_tables_asking_capped(html: &str, attached: &mut dyn FnMut(&Attached<'_>) -> Option<u32>) -> (Vec<Block>, bool) {
-    with_attached(html, None, ComposeTables::All, attached)
+    with_attached(html, None, ComposeTables::All, false, attached)
+}
+
+/// [`parse_text_with_tables_asking_capped`] for the original a reply or forward quotes (#1006): a
+/// line break left out beside a picture is put back, each in its place, as the original's own
+/// text has it (`before<br><img>` keeps the picture on the next line), the same as a draft's. The
+/// lines that makes count towards what a quote may hold, which refuses one that would hold more.
+pub fn parse_quote_with(html: &str, attached: &mut dyn FnMut(&Attached<'_>) -> Option<u32>) -> (Vec<Block>, bool) {
+    with_attached(html, None, ComposeTables::All, true, attached)
 }
 
 /// [`parse_text_with`] for HTML the owner wrote (a draft), its links judged by `accept` as
 /// [`parse_text_own`] judges them, and its own tables kept as [`parse_text_with_tables`] keeps
 /// a draft's. Never for received mail.
 pub fn parse_text_own_with(html: &str, accept: fn(&str) -> Option<String>, attached: &mut dyn FnMut(&Attached<'_>) -> Option<u32>) -> Vec<Block> {
-    with_attached(html, Some(accept), ComposeTables::Marked, attached).0
+    with_attached(html, Some(accept), ComposeTables::Marked, true, attached).0
 }
 
+/// `breaks`: a line break left out beside a picture is put back (the owner's own draft, where it
+/// is a manual one, #1278; a quoted original, where it starts a paragraph).
 fn with_attached(
     html: &str,
     own_link: Option<fn(&str) -> Option<String>>,
     tables: ComposeTables,
+    breaks: bool,
     attached: &mut dyn FnMut(&Attached<'_>) -> Option<u32>,
 ) -> (Vec<Block>, bool) {
     let (blocks, capped) = composer_read(html, own_link, tables);
-    // (The owner's own draft keeps a line break beside a picture: a manual one, #1278.)
-    (crate::attached::place(blocks, own_link.is_some(), attached), capped)
+    (crate::attached::place(blocks, breaks, attached), capped)
 }
 
 /// The read [`with_attached`] puts its pictures into: the pane's own, with what it leaves out

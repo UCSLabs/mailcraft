@@ -351,3 +351,25 @@ fn a_forward_s_picture_the_text_can_t_take_goes_as_an_ordinary_file() {
     let sent_big = m.attachments.iter().find(|a| a.name == "big.png");
     assert!(sent_big.is_some_and(|a| !a.inline), "{:?}", names(&m.attachments));
 }
+
+/// A reply whose signature has a picture, its text showing as many of the message's pictures as
+/// it may less one: Edit Original takes the original's picture, the signature's being its own.
+#[test]
+fn the_signatures_picture_takes_none_of_the_room_edit_original_has_for_the_originals_picture() {
+    use mailcraft_model::pictures::MAX_PICTURES;
+
+    let mut s = session();
+    let png = |n: u8| mailcraft_charset::base64::STANDARD.encode([b"\x89PNG\r\n\x1a\nIHDR....".as_slice(), &[n]].concat());
+    let account = s.mailbox.accounts[0].id;
+    run(&mut s, "signature.picture.add", json!({"name": "Standard", "data": png(0), "file": "logo.png"}));
+    run(&mut s, "signature.defaults", json!({"account": account, "new": "Standard", "reply": "Standard"}));
+    let id = thread(&mut s, THREAD, Vec::new());
+    run(&mut s, "mail.reply", json!({"id": id}));
+    let c = compose(&s);
+    assert!(c.body.text().paragraphs().iter().any(|p| p.signature && p.runs.iter().any(|r| r.picture.is_some())), "the logo is in the reply");
+    for n in 1..MAX_PICTURES {
+        run(&mut s, "insert.picture", json!({"data": png(u8::try_from(n).unwrap()), "file": "chart.png", "at": 0}));
+    }
+    let left = run(&mut s, "compose.editQuote", json!({}))["picturesLeftOut"].as_u64().unwrap();
+    assert_eq!(left, 0);
+}

@@ -97,7 +97,7 @@ pub(crate) fn paste(app: &mut MailApp, params: serde_json::Value) {
     match app.run("edit.paste", params) {
         Ok(out) => {
             if let Some(note) = out.get("note").and_then(|n| n.as_str()) {
-                app.signature_note = Some(Note { text: note.to_string(), error: false });
+                app.signature_note = Some(Note { text: tl!(note).to_string(), error: false });
             }
         }
         Err(why) => refuse(app, why),
@@ -119,8 +119,11 @@ pub(crate) fn paste_picture(app: &mut MailApp) {
     }
 }
 
+/// Say on the page why something was refused: `why`, the engine's refusal or English text marked
+/// for translation, in the interface language.
 pub(crate) fn refuse(app: &mut MailApp, why: String) {
-    app.signature_note = Some(Note { text: why, error: true });
+    let text = app.refusal_said(&why);
+    app.signature_note = Some(Note { text, error: true });
 }
 
 /// The picture's name without its extension, and its bytes, from a file or from the data.

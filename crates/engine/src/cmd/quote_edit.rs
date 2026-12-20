@@ -120,7 +120,7 @@ fn edit_quote(s: &mut Session, _: &Value) -> CmdResult {
     let index = PartIndex::new(&parts);
     let (mut pictures, mut seq) = (c.pictures.clone(), c.picture_seq);
     // The pictures the text holds, and those this puts in it: kept whatever a cap needs.
-    let mut held: HashSet<u32> = c.body.text().pictures().into_iter().collect();
+    let mut held: HashSet<u32> = super::format::message_shows(c.body.text());
     let mut bytes = pictures.iter().filter(|p| held.contains(&p.id)).map(|p| p.data.len()).fold(0usize, usize::saturating_add);
     let mut looked: HashMap<String, Option<u32>> = HashMap::new();
     let mut taken: HashSet<usize> = HashSet::new();

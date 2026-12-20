@@ -37,7 +37,7 @@ pub(super) struct Keeper<'a> {
 enum Place<'a> {
     /// The open signature with the pictures it holds now, those its text no longer shows among
     /// them (one cut may be pasted back by the same paste: it lets them go when it is saved, or
-    /// when Insert Picture adds one), and the last picture id given out
+    /// when Insert Picture needs their room), and the last picture id given out
     /// ([`SignatureEdit::picture_seq`]): a new picture's is above it, so that none takes the id
     /// of one undo may show again.
     Signature { e: &'a mut SignatureEdit, sig: Box<Signature>, seq: u32 },
@@ -62,7 +62,7 @@ impl<'a> Keeper<'a> {
         }
         let c = s.compose.as_mut().ok_or_else(|| fail("no message is being written"))?;
         let mut held = named;
-        held.extend(c.body.text().pictures());
+        held.extend(super::format::message_shows(c.body.text()));
         Ok(Keeper { place: Place::Message { c, held }, kept: Vec::new(), fitted: Vec::new() })
     }
 
