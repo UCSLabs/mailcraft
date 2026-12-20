@@ -387,7 +387,7 @@ fn an_online_archive_is_read_through_its_account() {
 }
 
 /// An account's own address is told whatever the letter case and the spaces round it, and an
-/// empty one is nobody's. Its other sender addresses aren't its own, and it sends as them too.
+/// empty one is nobody's. Its aliases aren't its own address, but they are the owner's own.
 #[test]
 fn an_accounts_own_address_is_told_whatever_the_case() {
     let mut ada = account(" Ada@Example.org ", AccountKind::Imap);
@@ -396,12 +396,12 @@ fn an_accounts_own_address_is_told_whatever_the_case() {
     let id = mb.add_account(ada);
     let (row, ada) = (mb.account_row(id).unwrap(), mb.account(id).unwrap());
     for address in ["ada@example.org", "ADA@EXAMPLE.ORG", "  ada@example.org\t"] {
-        assert!(row.is_own_address(address) && mb.is_own_address(address) && ada.sends_as(address), "{address:?}");
+        assert!(row.is_own_address(address) && mb.is_own_address(address) && ada.is_own(address), "{address:?}");
     }
     for address in ["", "  ", "ada", "ada+news@example.org", "ada@example.com"] {
-        assert!(!row.is_own_address(address) && !mb.is_own_address(address) && !ada.sends_as(address), "{address:?}");
+        assert!(!row.is_own_address(address) && !mb.is_own_address(address) && !ada.is_own(address), "{address:?}");
     }
-    assert!(!row.is_own_address("support@example.org") && ada.sends_as("Support@example.org"));
+    assert!(!row.is_own_address("support@example.org") && ada.is_own("Support@example.org"));
     assert!(!of(account("  ", AccountKind::Imap), |row| row.is_own_address("") || row.is_own_address("  ")));
 }
 

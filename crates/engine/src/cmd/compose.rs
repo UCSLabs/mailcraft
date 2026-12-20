@@ -280,28 +280,37 @@ fn start_with(c: &mut Compose, sig: &Signature, at: usize) -> Result<(), CmdErro
     Ok(())
 }
 
-/// Whether `email` is one of the owner's: an account's own address or one of its sender
-/// addresses (#797), whatever its letter case.
+/// Whether `email` is one of the owner's: an account's own address or one of its aliases (#797;
+/// never a send-as address, #1313), whatever its letter case.
 pub(crate) fn is_owners(s: &Session, email: &str) -> bool {
-    s.mailbox.accounts.iter().any(|a| a.sends_as(email))
+    s.mailbox.is_owners(email)
 }
 
 /// Whether `email` is an address of the sign-in that mail in `account` is answered from: the
-/// account's own and its sender addresses, and for a shared mailbox and the account it is opened
+/// account's own and its aliases (not its send-as addresses, #1313), and for a shared mailbox and the account it is opened
 /// through, each other's. Reply All leaves these out and keeps the owner's other accounts as any
 /// other recipient, as Outlook does (#1874). Mail of an account that is gone: any of the owner's.
 fn answers_as(s: &Session, account: Id, email: &str) -> bool {
     let Some(a) = s.mailbox.account(account) else { return is_owners(s, email) };
     let sign_in = a.shared_of.unwrap_or(a.id);
-    s.mailbox.accounts.iter().any(|a| (a.id == sign_in || a.shared_of == Some(sign_in)) && a.sends_as(email))
+    s.mailbox.accounts.iter().any(|a| (a.id == sign_in || a.shared_of == Some(sign_in)) && a.is_own(email))
 }
 
-/// Whether `email` is an address the account `account` sends from: its own, its sender
-/// addresses, and those of the shared mailboxes opened through it (mail sent as one is kept in
+/// Whether `email` is an address of the account `account`'s own that it sends from: its own, its
+/// aliases (not its send-as addresses: others send from those too, #1313), and those of the shared mailboxes opened through it (mail sent as one is kept in
 /// the sender's own Sent Items). Mail in it from another of the owner's accounts is mail it
 /// received (#1727).
 fn sent_from(s: &Session, account: Id, email: &str) -> bool {
-    s.mailbox.accounts.iter().any(|a| (a.id == account || a.shared_of == Some(account)) && a.sends_as(email))
+    s.mailbox.accounts.iter().any(|a| (a.id == account || a.shared_of == Some(account)) && a.is_own(email))
+}
+
+/// The sender address (either kind) a message the owner sent is from: `m` in its account's Sent
+/// Items or Outbox, from one of that account's sender addresses (#1313). Mail a colleague sent as a
+/// list never lands there, so the owner's own copy sent as a send-as address is still the owner's
+/// for a reply and Resend, and only there.
+fn own_sent_copy_from(s: &Session, m: &Message) -> Option<String> {
+    let folder = s.mailbox.folder(m.folder).filter(|f| matches!(f.kind, FolderKind::Sent | FolderKind::Outbox))?;
+    s.mailbox.account(folder.account)?.sender_address(&m.from.email).map(|x| x.email.clone())
 }
 
 /// Whether a Reply All to mail from `from`, answered from `account`, leaves `a` out of its recipients: the
@@ -440,10 +449,10 @@ fn quoted_list(list: &[Address]) -> String {
 
 /// The sender address a reply to, or forward of, `m` is from (#797). The delivery headers it reads
 /// are in the message's header block, which a big mailbox keeps outside memory: brought in here,
-/// and only for an account that has sender addresses.
+/// and only for an account that has aliases.
 fn reply_from(s: &Session, m: &Message) -> String {
     let Some(a) = s.mailbox.account(m.account) else { return String::new() };
-    if a.sender_addresses().next().is_none() {
+    if a.aliases().next().is_none() {
         return String::new();
     }
     match s.mailbox.messages.get(&m.id) {
@@ -755,10 +764,14 @@ fn respond(s: &mut Session, v: &Value, mode: ComposeMode) -> CmdResult {
     }
     // (Answered from the account that sends: the copy here is this command's own.)
     m.account = composing_account(s, m.account);
-    let is_mine = |a: &Address| is_owners(s, &a.email);
-    // From the address the original was sent to (#797).
-    let from = reply_from(s, &m);
+    // From the address the original was sent to (#797), or the one the owner sent it from.
+    let sent_as = own_sent_copy_from(s, &m);
+    let from = sent_as.clone().unwrap_or_else(|| reply_from(s, &m));
     let is_from = |a: &Address| s.mailbox.account(m.account).is_some_and(|acc| acc.from_address(&from).same_mailbox(a));
+    // The owner's own Sent copy as a send-as address: that address is the reply's From, so it is
+    // left out of Reply-To and Reply All too (only there: in the Inbox it is someone else's).
+    let sent_as_from = |a: &Address| sent_as.is_some() && is_from(a);
+    let is_mine = |a: &Address| is_owners(s, &a.email) || sent_as_from(a);
     let (to, cc) = match mode {
         ComposeMode::Forward => (Vec::new(), Vec::new()),
         _ => {
@@ -781,7 +794,7 @@ fn respond(s: &mut Session, v: &Value, mode: ComposeMode) -> CmdResult {
                 // names nobody but the owner, and when it came from another of his accounts
                 // (#1727).
                 let others: Vec<&Address> = m.to.iter().filter(|a| !is_from(a)).collect();
-                if sent_from(s, m.account, &m.from.email) && !others.is_empty() {
+                if (sent_from(s, m.account, &m.from.email) || sent_as.is_some()) && !others.is_empty() {
                     for a in others {
                         add(&mut to, &[], a);
                     }
@@ -791,7 +804,11 @@ fn respond(s: &mut Session, v: &Value, mode: ComposeMode) -> CmdResult {
             }
             let mut cc = Vec::new();
             if mode == ComposeMode::ReplyAll {
-                let skip = |a: &Address| reply_all_skips(s, m.account, &m.from, a);
+                // The owner's own Sent copy as a send-as address is mail the owner sent: every
+                // owner address is left out, as for one sent from the owner's own.
+                let skip = |a: &Address| {
+                    if sent_as.is_some() { is_owners(s, &a.email) || sent_as_from(a) } else { reply_all_skips(s, m.account, &m.from, a) }
+                };
                 for a in m.to.iter().filter(|a| !skip(a)) {
                     add(&mut to, &[], a);
                 }
@@ -1241,7 +1258,7 @@ fn resend(s: &mut Session, v: &Value) -> CmdResult {
     if m.draft {
         return Err(fail("that message is a draft: open it to send it"));
     }
-    if !is_owners(s, &m.from.email) {
+    if !is_owners(s, &m.from.email) && own_sent_copy_from(s, &m).is_none() {
         return Err(fail("only a message you sent can be sent again"));
     }
     // An Encrypted message that was sent is kept as the Encrypted message: its text can't be had
@@ -2877,7 +2894,8 @@ fn own_keys(s: &Session) -> HashSet<String> {
         if !email.is_empty() {
             own.insert(email);
         }
-        for sender in account.sender_addresses() {
+        // (Its aliases; a send-as address is anybody's to write to, #1313.)
+        for sender in account.aliases() {
             let email = sender.email.trim().to_lowercase();
             if !email.is_empty() {
                 own.insert(email);
@@ -3023,7 +3041,8 @@ fn seed_candidates(s: &Session, typed: &Typed) -> (HashMap<String, ContactFact>,
     for account in &s.mailbox.accounts {
         remember_account_name(&mut account_names, &account.email, &account.display_name);
         seed_account(&mut people, &facts, typed, &account.display_name, &account.email);
-        for sender in account.sender_addresses() {
+        // (Its aliases: a send-as address is known by the name its mail gives it, #1313.)
+        for sender in account.aliases() {
             remember_account_name(&mut account_names, &sender.email, &sender.display_name);
             seed_account(&mut people, &facts, typed, &sender.display_name, &sender.email);
         }

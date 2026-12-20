@@ -248,7 +248,9 @@ match, in the same sitting. The Azure federated credential keeps its subject
 
 Desktop Google sign-in (#232) uses IMAP/SMTP XOAUTH2; it does not ship browser Gmail (#233).
 The [account guide](google-accounts.md) is the user-facing reference. Before advertising Google
-sign-in for general use, the maintainer should:
+sign-in for general use, the maintainer should (done for MailCraft's registration in December
+2026: verified by Google after a CASA assessment at AL1; repeat the checks for each
+re-verification and the yearly CASA revalidation):
 
 1. Supply and own the official **Desktop app** registration and its matching ID/registration
    value through the approved build configuration. Development accounts and personal test-client
@@ -624,7 +626,8 @@ the x86 and arm64 Windows builds, the Flatpak bundles and the FreeBSD tarball ar
 Not checked yet: the x86 and arm64 Windows installers, the Flatpak and the FreeBSD tarball
 installed and run on a machine of their own; macOS on a real Mac (and it has no DMG artwork yet:
 `packaging/macos/dmg/README.md`); signing. On
-macOS, `mailto:` links are not handed to the program yet (no `CFBundleURLTypes`). On Linux a
+macOS, `mailto:` links are handed to the program (`CFBundleURLTypes`, #514), not yet tried with
+a release build. On Linux a
 sign-in remembered in the Secret Service across a restart is still to be seen on GNOME and KDE,
 and in the Flatpak (which is granted `org.freedesktop.secrets` for it).
 
