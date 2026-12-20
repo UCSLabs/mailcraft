@@ -154,15 +154,15 @@ pub(crate) fn intercept(app: &mut MailApp, id: &str, params: &Value) -> Option<R
     // Save All Attachments: into a folder the owner picks (the browser downloads each file).
     // (Of the message named, which a window of its own names whatever is selected; one with no
     // files to save says so without a folder being asked for.)
-    let has_files = || {
+    let has_files = |app: &mut MailApp| {
         let named = params.get("id").and_then(Value::as_u64).or(app.session.reading());
         match params.get("index").and_then(Value::as_u64).and_then(|i| usize::try_from(i).ok()) {
-            // The files of the message attached there (#3026).
-            Some(index) => named.and_then(|m| app.session.attached_files(m, index).ok()).is_some_and(|files| !files.is_empty()),
+            // The files of the message attached there (#3026), as its chip's menu listed them.
+            Some(index) => named.is_some_and(|m| crate::attached_files::listing(app, m, index).is_ok_and(|files| !files.is_empty())),
             None => named.and_then(|m| app.session.mailbox.message(m)).is_some_and(|m| m.listed_attachments().next().is_some()),
         }
     };
-    if id == "mail.saveAllAttachments" && params.get("path").is_none() && has_files() {
+    if id == "mail.saveAllAttachments" && params.get("path").is_none() && has_files(app) {
         if app.services.download.is_some() {
             return Some(download_all(app, params.clone()));
         }

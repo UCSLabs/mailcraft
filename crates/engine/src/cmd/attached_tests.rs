@@ -205,3 +205,120 @@ fn an_attached_message_that_isnt_a_message_lists_nothing_and_saves_nothing() {
     assert!(s.run("mail.saveAllAttachments", &json!({"id": id, "index": 0})).is_err());
     assert!(s.run("mail.saveAttachment", &json!({"id": id, "index": 0, "inner": 0})).is_err());
 }
+
+/// An Italian certified mail (PEC), shaped as the provider sends it (#3026): a signed envelope
+/// whose mixed part has the delivery notice, the sender's message as `postacert.eml` (shown in
+/// place, with a name) and the delivery data. Taken in through the parser as any message is.
+fn pec(inner: &[u8]) -> Vec<u8> {
+    let mut raw = b"From: Posta Certificata <posta-certificata@pec.example>\r\n\
+        To: ada@pec.example\r\n\
+        Subject: POSTA CERTIFICATA: The plans\r\n\
+        Date: Tue, 3 Nov 2026 10:05:00 +0000\r\n\
+        Message-ID: <opec-1@pec.example>\r\n\
+        MIME-Version: 1.0\r\n\
+        Content-Type: multipart/signed; protocol=\"application/pkcs7-signature\"; micalg=sha-256; boundary=\"signed\"\r\n\
+        \r\n\
+        --signed\r\n\
+        Content-Type: multipart/mixed; boundary=\"mixed\"\r\n\
+        \r\n\
+        --mixed\r\n\
+        Content-Type: multipart/alternative; boundary=\"alt\"\r\n\
+        \r\n\
+        --alt\r\n\
+        Content-Type: text/plain; charset=utf-8\r\n\
+        \r\n\
+        Messaggio di posta certificata\r\n\
+        --alt\r\n\
+        Content-Type: text/html; charset=utf-8\r\n\
+        \r\n\
+        <p>Messaggio di posta certificata</p>\r\n\
+        --alt--\r\n\
+        --mixed\r\n\
+        Content-Type: message/rfc822; name=\"postacert.eml\"\r\n\
+        Content-Disposition: inline; filename=\"postacert.eml\"\r\n\
+        \r\n"
+        .to_vec();
+    raw.extend_from_slice(inner);
+    raw.extend_from_slice(
+        b"\r\n--mixed\r\n\
+        Content-Type: application/xml; name=\"daticert.xml\"\r\n\
+        Content-Disposition: inline; filename=\"daticert.xml\"\r\n\
+        \r\n\
+        <postacert tipo=\"posta-certificata\"/>\r\n\
+        --mixed--\r\n\
+        --signed\r\n\
+        Content-Type: application/pkcs7-signature; name=\"smime.p7s\"\r\n\
+        Content-Disposition: attachment; filename=\"smime.p7s\"\r\n\
+        Content-Transfer-Encoding: base64\r\n\
+        \r\n\
+        MIAGCSqGSIb3DQEHAqCAMIACAQEx\r\n\
+        --signed--\r\n",
+    );
+    raw
+}
+
+/// Review of #3078: a whole PEC message, read by the parser rather than made by hand, reaches
+/// the PDF inside its `postacert.eml`, as `mail.get` lists it and `mail.saveAttachment` saves it.
+#[test]
+fn a_certified_mails_postacert_eml_reaches_the_pdf_inside_it() {
+    let mut mb = Mailbox::with_local_account("Ada", "ada@pec.example");
+    let inbox = mb.inbox().unwrap();
+    let m = Message { folder: inbox, ..mailcraft_mime_model::parse(&pec(&forwarded(&plans_pdf()))) };
+    let id = mb.add_message(m).unwrap();
+    let mut s = Session::new(mb);
+    let got = s.run("mail.get", &json!({"id": id})).unwrap();
+    let attachments = got["attachments"].as_array().unwrap();
+    let at = attachments.iter().position(|a| a["name"] == "postacert.eml").unwrap_or_else(|| panic!("{got}"));
+    assert_eq!(attachments[at]["attachments"][0]["name"], "plans.pdf", "{got}");
+    let saved = s.run("mail.saveAttachment", &json!({"id": id, "index": at, "inner": 0})).unwrap();
+    assert_eq!((saved["name"].as_str(), data(&saved)), (Some("plans.pdf"), plans_pdf()));
+    let all = s.run("mail.saveAllAttachments", &json!({"id": id, "index": at})).unwrap();
+    let names: Vec<&str> = all["files"].as_array().unwrap().iter().filter_map(|f| f["name"].as_str()).collect();
+    assert_eq!(names, ["plans.pdf", "setup.exe", "notes.txt"]);
+}
+
+/// Review of #3078: a message attached inside the attached message is one of its files, listed
+/// and saved whole; what is inside that one isn't reached from here (one level down).
+#[test]
+fn a_message_attached_inside_the_attached_message_is_saved_as_a_file() {
+    let deeper = forwarded(&plans_pdf());
+    let mut outer = b"From: Cy Cole <cy@example.net>\r\n\
+        Subject: Fw: Fw: The plans\r\n\
+        MIME-Version: 1.0\r\n\
+        Content-Type: multipart/mixed; boundary=\"cy\"\r\n\
+        \r\n\
+        --cy\r\n\
+        Content-Type: text/plain\r\n\
+        \r\n\
+        See below.\r\n\
+        --cy\r\n\
+        Content-Type: message/rfc822; name=\"The plans.eml\"\r\n\
+        Content-Disposition: attachment; filename=\"The plans.eml\"\r\n\
+        \r\n"
+        .to_vec();
+    outer.extend_from_slice(&deeper);
+    outer.extend_from_slice(b"\r\n--cy--\r\n");
+    let (mut s, id) = session();
+    s.mailbox.message_mut(id).unwrap().attachments[0] = Attachment::new("Fw The plans.eml", "message/rfc822", outer);
+    let got = s.run("mail.get", &json!({"id": id})).unwrap();
+    let inner = &got["attachments"][0]["attachments"];
+    assert_eq!((inner[0]["name"].as_str(), inner[0]["mime"].as_str()), (Some("The plans.eml"), Some("message/rfc822")), "{got}");
+    assert!(inner[0].get("attachments").is_none(), "one level down only");
+    let saved = s.run("mail.saveAttachment", &json!({"id": id, "index": 0, "inner": 0})).unwrap();
+    assert_eq!(saved["name"], "The plans.eml");
+    assert!(data(&saved).starts_with(b"From: Bo Brandt"));
+}
+
+/// Review of #3078: an attached message larger than MAX_ATTACHED_MESSAGE is said to be unread,
+/// never listed as having no files, and nothing inside it is saved.
+#[test]
+fn an_attached_message_too_large_to_read_is_said_to_be_unread() {
+    let (mut s, id) = session();
+    let big = vec![b'a'; crate::cmd::mail::attached::MAX_ATTACHED_MESSAGE + 1];
+    s.mailbox.message_mut(id).unwrap().attachments[0] = Attachment::new("big.eml", "message/rfc822", big);
+    let got = s.run("mail.get", &json!({"id": id})).unwrap();
+    assert_eq!(got["attachments"][0]["unread"], true);
+    assert!(got["attachments"][0].get("attachments").is_none());
+    let err = s.run("mail.saveAttachment", &json!({"id": id, "index": 0, "inner": 0})).unwrap_err();
+    assert!(err.to_string().contains("larger than 64 MB"), "{err}");
+}
