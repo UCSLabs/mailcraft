@@ -522,7 +522,7 @@ fn build_with(
 
 /// The text of a picture written into the element (an `<img>`'s, or the `background` of a table,
 /// a cell or the body, #601), which isn't counted against [`MAX_INPUT`].
-fn picture_text<'a>(tag: &'a Tag<'_>) -> Option<&'a str> {
+pub(crate) fn picture_text<'a>(tag: &'a Tag<'_>) -> Option<&'a str> {
     let attribute = match tag.name.as_ref() {
         "img" => "src",
         "table" | "td" | "th" | "body" => "background",
