@@ -33445,6 +33445,11 @@ msgstr "{who} został dodany przez nowszą wersję MailCraft, {then}"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
+msgid "{why} Press List again to ask for it."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
 msgid "{why} The list is read at the next Send/Receive."
 msgstr ""
 

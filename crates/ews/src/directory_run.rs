@@ -202,10 +202,10 @@ pub async fn sync_directory<E: HttpExchange>(
         ..Default::default()
     };
     if let Err(stop) = run.directory(request, &mut out).await {
-        // (A run stopped part way lists only some of the calendars: none is taken for gone.)
-        if let Some(list) = out.calendars.as_mut() {
-            list.complete = false;
-        }
+        // (A run stopped part way through the calendars lists only some of them: none is taken
+        // for gone — `read_calendars` says so itself. One that stopped after them, in the address
+        // books or the public folders' hierarchy, leaves the inventory of calendars as it was
+        // read, CodeRabbit on #1270.)
         match stop {
             Asked::Stop(why) => stop_line(why, &mut out),
             Asked::Code(_) | Asked::Bad | Asked::TooLarge | Asked::Lost | Asked::Unreadable => {
@@ -478,6 +478,7 @@ impl<E: HttpExchange> Run<'_, E> {
                     out.events.push(download);
                 }
                 Err(Asked::Stop(stop)) => {
+                    list.complete = false;
                     out.calendars = Some(list);
                     return Err(Asked::Stop(stop));
                 }

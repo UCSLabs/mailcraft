@@ -3614,11 +3614,23 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
 pub(crate) fn after_show(app: &mut MailApp) {
     let Some(account) = app.public_folders_sync.take() else { return };
     if let Err(e) = app.start_sync(&json!({"account": account})) {
+        // (Whether the ask still waits. One still asked keeps a turn in line, so the round — or
+        // a reload, which puts back only the line's accounts — reaches it rather than a later
+        // Send/Receive alone; a run that couldn't be handed over failed it, and only List asks
+        // again, CodeRabbit on #1270.)
+        let waits = app.session.public_folders.get(&account).is_some_and(|listing| listing.asked);
+        if waits {
+            app.session.driver.round.put_back(account, false);
+        }
         // (The refusal belongs where the press came from: the dialog when it is still open, the
         // status line when the same frame closed it — a List pressed under Work Offline would
         // else leave the owner without a word (#1365 review).)
         if let Some(Dialog::PublicFolders { error, .. }) = &mut app.dialog {
-            *error = crate::i18n::fmt(tl!("{why} The list is read at the next Send/Receive."), &[("why", &e)]);
+            *error = if waits {
+                crate::i18n::fmt(tl!("{why} The list is read at the next Send/Receive."), &[("why", &e)])
+            } else {
+                crate::i18n::fmt(tl!("{why} Press List again to ask for it."), &[("why", &e)])
+            };
         } else {
             app.status(e);
         }

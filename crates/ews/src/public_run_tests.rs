@@ -1196,3 +1196,66 @@ fn a_server_that_says_nothing_of_routing_is_asked_without_the_fields() {
     assert!(result.public_listing.is_some());
     assert!(server.sent.lock().unwrap().iter().all(|(_, _, anchor, mailbox)| anchor.is_empty() && mailbox.is_empty()));
 }
+
+/// The stand-in's own mailbox, but the public folders' hierarchy turns the sign-in down: the walk
+/// stops the run after the account's calendars were read whole.
+struct StopsInTheHierarchy {
+    standin: StandIn,
+}
+
+impl HttpExchange for StopsInTheHierarchy {
+    async fn exchange(&self, request: &HttpRequest) -> Result<HttpResponse, TransportError> {
+        let body = String::from_utf8_lossy(request.body()).into_owned();
+        if body.contains("<m:FindFolder") && body.contains("publicfoldersroot") {
+            return Ok(HttpResponse::new(401, Vec::new()));
+        }
+        self.standin.exchange(request).await
+    }
+}
+
+/// A stop in the public folders' hierarchy comes after the account's own calendars were read: it
+/// leaves their inventory as it was read, so the calendars the server no longer has still go, as
+/// they would without the listing. A stop part way through the calendars still leaves their list
+/// incomplete (CodeRabbit on #1270).
+#[test]
+fn a_stop_in_the_public_hierarchy_leaves_the_calendar_inventory_whole() {
+    let plain = run(&PublicServer::new(), &request());
+    assert!(plain.calendars.as_ref().is_some_and(|list| list.complete), "without the listing the inventory is whole: {:?}", plain.calendars);
+    let server = StopsInTheHierarchy { standin: StandIn::new() };
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
+    let cancel = std::sync::atomic::AtomicBool::new(false);
+    let request = EwsDirectoryRequest { browse_public: true, browse_token: 9, ..request() };
+    let result = crate::standin::block_on(crate::sync_directory(&client, &server, &request, &cancel, &mut |_| true)).unwrap();
+    assert!(result.auth_refused, "the hierarchy stopped the run: {:?}", result.errors);
+    let list = result.calendars.as_ref().expect("the calendars were read before the hierarchy");
+    assert!(list.complete, "the stop after them leaves their inventory whole: {list:?}");
+}
+
+/// The stand-in's own mailbox, but the first read of a calendar's events turns the sign-in down:
+/// the run stops part way through the calendars.
+struct StopsInTheCalendars {
+    standin: StandIn,
+}
+
+impl HttpExchange for StopsInTheCalendars {
+    async fn exchange(&self, request: &HttpRequest) -> Result<HttpResponse, TransportError> {
+        let body = String::from_utf8_lossy(request.body()).into_owned();
+        if body.contains("<m:FindItem") && body.contains("CalendarView") {
+            return Ok(HttpResponse::new(401, Vec::new()));
+        }
+        self.standin.exchange(request).await
+    }
+}
+
+/// Siblings: a stop part way through the calendars lists only some of them, and their list says
+/// so itself — none is taken for gone (CodeRabbit on #1270).
+#[test]
+fn a_stop_part_way_through_the_calendars_leaves_their_list_incomplete() {
+    let server = StopsInTheCalendars { standin: StandIn::new() };
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
+    let cancel = std::sync::atomic::AtomicBool::new(false);
+    let result = crate::standin::block_on(crate::sync_directory(&client, &server, &request(), &cancel, &mut |_| true)).unwrap();
+    assert!(result.auth_refused, "the calendars stopped the run: {:?}", result.errors);
+    let list = result.calendars.as_ref().expect("what was listed of the calendars is carried");
+    assert!(!list.complete, "a list stopped part way is not whole: {list:?}");
+}

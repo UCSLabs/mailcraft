@@ -33017,6 +33017,11 @@ msgstr "{who}は、より新しいバージョンの MailCraft によって追�
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
+msgid "{why} Press List again to ask for it."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
 msgid "{why} The list is read at the next Send/Receive."
 msgstr ""
 

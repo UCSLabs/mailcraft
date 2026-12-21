@@ -665,3 +665,28 @@ fn a_run_that_cant_be_handed_over_fails_its_browse() {
         assert!(listing.failed && !listing.asked, "beside {beside}: the browse it would have carried failed: {listing:?}");
     }
 }
+
+/// A List whose Send/Receive can't start now: an ask that still waits keeps a turn in line (so the
+/// round, or a reload that puts back the line's accounts, reaches it) and the dialog says the
+/// list comes with the next Send/Receive; one the failed start settled as failed tells the owner
+/// to press List again, since no Send/Receive asks it any more (CodeRabbit on #1270).
+#[test]
+fn a_list_that_cant_start_keeps_its_turn_or_says_to_ask_again() {
+    for waits in [true, false] {
+        let (mut a, account) = app_with_asked_browse(4);
+        if !waits {
+            a.session.public_folders.insert(
+                account,
+                mailcraft_engine::cmd::public_folders::Listing { asked: false, failed: true, browse_token: 4, ..Default::default() },
+            );
+        }
+        a.dialog = Some(crate::dialogs::Dialog::PublicFolders { account, error: String::new() });
+        a.public_folders_sync = Some(account);
+        crate::dialogs::after_show(&mut a);
+        let Some(crate::dialogs::Dialog::PublicFolders { error, .. }) = &a.dialog else { panic!("the dialog stays") };
+        assert!(!error.is_empty(), "waits {waits}: the dialog says why");
+        assert_eq!(error.contains("next Send/Receive"), waits, "waits {waits}: {error}");
+        assert_eq!(error.contains("List again"), !waits, "waits {waits}: {error}");
+        assert_eq!(a.session.driver.round.round() == vec![account], waits, "waits {waits}: {:?}", a.session.driver.round.round());
+    }
+}
