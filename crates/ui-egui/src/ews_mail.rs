@@ -293,11 +293,16 @@ impl MailApp {
         // nothing, and one its server's news of new mail started reads the Inbox and the folder on
         // screen ([`mailcraft_engine::sync_driver::RoundDriver::light_next`]): not every folder, the
         // calendar and the contacts again for each message moved or arriving (#2594). (Each mark
-        // is taken, so that it is not left for a run the owner asks for. With both, the news wins:
-        // a run called off to go up first keeps its mark, and news that came meanwhile is read,
-        // #3027 review.)
-        let light_next = self.session.driver.round.light_next.remove(&account) && quiet && !inbox_pass;
-        let push_only = self.session.driver.round.push_only_next.remove(&account) && quiet && !inbox_pass && !look && !light_next;
+        // is taken once the run has started, so that it is not left for a run the owner asks
+        // for, nor lost with a run that doesn't start. With both, the news wins: a run called off
+        // to go up first keeps its mark, and news that came meanwhile is read. And while a change
+        // to the calendar or the contacts waits to go up, which only a run of every folder takes,
+        // neither: the run reads every folder, as before, #3027 review.)
+        let marked = |marks: &std::collections::HashSet<Id>| quiet && !inbox_pass && marks.contains(&account);
+        let (light_marked, push_marked) = (marked(&self.session.driver.round.light_next), marked(&self.session.driver.round.push_only_next));
+        let changes_due = (light_marked || push_marked) && mailcraft_engine::cmd::ews_directory::directory_changes_due(&self.session, account);
+        let light_next = light_marked && !changes_due;
+        let push_only = push_marked && !look && !light_next && !changes_due;
         let light = look || light_next;
         let params = json!({"account": account, "background": quiet, "inboxPass": inbox_pass, "light": light, "pushOnly": push_only});
         let request = match self.session.run("sync.ewsRequest", &params) {
@@ -330,6 +335,9 @@ impl MailApp {
         // What it sends is marked so, on disk, before it leaves (AU3-26).
         let job = EwsJob { request, secret, cancel: self.services.sync_cancel.clone(), on_screen: self.ews_on_screen.clone() };
         let pieces = self.hand_ews(account, job)?;
+        // (The run has started: its marks are taken, #3027 review.)
+        self.session.driver.round.light_next.remove(&account);
+        self.session.driver.round.push_only_next.remove(&account);
         (self.sync_refused, self.sync_password, self.ews_run_trouble, self.ews_run_stopped) = (false, sent, false, false);
         self.ews_run_said = false;
         self.ews_run_follows = follows;

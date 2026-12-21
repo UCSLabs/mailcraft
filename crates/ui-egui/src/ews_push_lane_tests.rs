@@ -532,3 +532,73 @@ fn a_run_to_only_go_up_that_reads_whole_says_which_folders_cant_be_read() {
     assert!(!a.syncing(), "the run is over");
     assert!(!a.ews_unreadable.contains_key(&ews));
 }
+
+/// A run that doesn't start (here: its server's address can't be used, so there is no request)
+/// leaves the account's mark: the next run of it reads as marked, not every folder (#3027 review).
+#[test]
+fn a_mark_stays_when_its_run_doesnt_start() {
+    let (mut a, asked) = app_asked();
+    let ews = account(&mut a, "noor@example.org", "M1");
+    a.session.mailbox.account_mut(ews).unwrap().ews.as_mut().unwrap().url = String::new();
+    for light in [true, false] {
+        let round = &mut a.session.driver.round;
+        if light {
+            round.light_next.insert(ews)
+        } else {
+            round.push_only_next.insert(ews)
+        };
+        round.queue.push_back((ews, true));
+        a.auto_sync();
+        assert!(asked.lock().unwrap().is_empty(), "nothing started");
+        let round = &a.session.driver.round;
+        assert!(if light { round.light_next.contains(&ews) } else { round.push_only_next.contains(&ews) }, "the mark is kept");
+        a.session.driver.round.light_next.clear();
+        a.session.driver.round.push_only_next.clear();
+        a.session.driver.round.queue.clear();
+    }
+    // Started: read as marked, and the mark is taken.
+    a.session.mailbox.account_mut(ews).unwrap().ews.as_mut().unwrap().url = URL.into();
+    a.session.driver.round.light_next.insert(ews);
+    a.session.driver.round.queue.push_back((ews, true));
+    a.auto_sync();
+    assert_eq!(*asked.lock().unwrap(), [(false, true, false)]);
+    assert!(a.session.driver.round.light_next.is_empty());
+}
+
+/// A change to the contacts or the calendar goes up only with a run of every folder: while one
+/// waits, a run that was to only go up, or to read the Inbox and the folder on screen, reads
+/// every folder, as it did before such runs were made lighter (#3027 review).
+#[test]
+fn a_change_to_the_contacts_has_a_marked_run_read_whole() {
+    use mailcraft_model::contact_sync::{ContactChange, ContactChangeKind, ContactFolder};
+    let (mut a, asked) = app_asked();
+    let ews = account(&mut a, "noor@example.org", "M1");
+    let folder = a.session.mailbox.add_contact_folder(ContactFolder::main(ews)).unwrap();
+    a.session.mailbox.contact_changes.push(ContactChange {
+        account: ews,
+        kind: ContactChangeKind::Delete,
+        folder,
+        remote: "contact-1".into(),
+        ..Default::default()
+    });
+    for light in [true, false] {
+        a.sync_rx = None;
+        let round = &mut a.session.driver.round;
+        if light {
+            round.light_next.insert(ews)
+        } else {
+            round.push_only_next.insert(ews)
+        };
+        round.queue.push_back((ews, true));
+        a.auto_sync();
+        assert_eq!(asked.lock().unwrap().last(), Some(&(false, false, true)), "every folder, the calendar and the contacts");
+        assert!(a.session.driver.round.light_next.is_empty() && a.session.driver.round.push_only_next.is_empty());
+    }
+    // Once nothing waits: as marked again.
+    a.session.mailbox.contact_changes.clear();
+    a.sync_rx = None;
+    a.session.driver.round.light_next.insert(ews);
+    a.session.driver.round.queue.push_back((ews, true));
+    a.auto_sync();
+    assert_eq!(asked.lock().unwrap().last(), Some(&(false, true, false)));
+}

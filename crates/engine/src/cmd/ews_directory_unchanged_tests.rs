@@ -199,3 +199,29 @@ fn forgetting_the_downloaded_calendars_has_them_read_again() {
     assert!(s.mailbox.events.is_empty());
     assert!(ews_directory_request(&s, account, Some(1_000), Some(9_000), Part::Whole, false).unwrap().calendar_states.is_empty());
 }
+
+/// A run asked for before the downloaded calendars and contacts were forgotten, and answered
+/// after: what it says is unchanged stood on what was read before, which is gone. It is not taken
+/// in, the days don't count as read, and the next run reads the calendar and the address book
+/// whole (#3027 review).
+#[test]
+fn what_was_found_unchanged_before_a_forget_is_not_taken_in_after_it() {
+    let (mut s, account) = session();
+    apply_ews_directory(&mut s, &result(account, false, "S1", 1_000, 9_000)).unwrap();
+    let asked = ews_directory_request(&s, account, Some(1_000), Some(9_000), Part::Whole, false).unwrap();
+    assert!(!asked.calendar_states.is_empty() && !asked.contact_states.is_empty());
+    s.run("sync.forgetRemote", &json!({"account": account})).unwrap();
+    let applied = apply_ews_directory(&mut s, &result(account, true, "S2", 1_000, 9_000)).unwrap();
+    assert_eq!(applied["calendarsTaken"], false, "the days don't count as read");
+    assert!(s.mailbox.contact_folders.iter().all(|f| f.account != account || f.delta.is_empty()), "no folder keeps where it was at");
+    let next = ews_directory_request(&s, account, Some(1_000), Some(9_000), Part::Whole, false).unwrap();
+    assert!(next.calendar_states.is_empty() && next.contact_states.is_empty());
+    // Read whole by that run: all of it is back.
+    apply_ews_directory(&mut s, &result(account, false, "S3", 1_000, 9_000)).unwrap();
+    assert_eq!((s.mailbox.events.len(), s.mailbox.contacts.len()), (1, 1));
+    // And from then on, found unchanged changes nothing again.
+    let before = (s.mailbox.events.clone(), s.mailbox.contacts.clone());
+    let applied = apply_ews_directory(&mut s, &result(account, true, "S3", 1_000, 9_000)).unwrap();
+    assert_eq!(applied["calendarsTaken"], true);
+    assert_eq!((s.mailbox.events.clone(), s.mailbox.contacts.clone()), before);
+}

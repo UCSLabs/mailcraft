@@ -118,6 +118,16 @@ pub enum Part {
     Calendar,
 }
 
+/// Whether calendar or contact changes made here are due to go up to `account`'s server. They go
+/// with the directory of a run of every folder alone ([`ews_directory_request`]): a run nobody
+/// asked for that would only go up, or read the Inbox and the folder on screen, reads every
+/// folder instead while they wait, so that they go with it, as they did before such runs were
+/// made lighter (#2594, #3027 review).
+pub fn directory_changes_due(s: &Session, account: Id) -> bool {
+    super::remote::event_upload(s, account).is_ok_and(|upload| !upload.ops.is_empty())
+        || super::contacts_remote::contact_upload(s, account).is_ok_and(|upload| !upload.ops.is_empty())
+}
+
 /// What the directory run of `account` should read: its calendars in `from..to` (the days on
 /// screen and [`MARGIN_DAYS`] either side when not given), and for [`Part::Whole`] its address
 /// books and what was changed here since the server last said.
@@ -265,6 +275,17 @@ pub fn apply_ews_directory(s: &mut Session, result: &EwsDirectoryResult) -> CmdR
         return Err(failed!("this directory was read from another server or user than {name}'s", name = a.name));
     }
     let account = result.account;
+    // An answer that nothing changed stands on what was read before. The calendars it was asked
+    // for with are those still kept now: one forgotten since the run was asked for (the downloads
+    // forgotten meanwhile, or another opening of the mailbox) has nothing left to stand on
+    // (#3027 review).
+    let opening = s.openings();
+    let kept_calendars: Vec<String> = s
+        .ews_calendar_states
+        .get(&account)
+        .filter(|(at, email, _)| *at == opening && *email == a.email)
+        .map(|(_, _, states)| states.iter().map(|state| state.calendar.clone()).collect())
+        .unwrap_or_default();
     let mut said: Vec<String> = result.errors.clone();
     let mut counts = json!({"updated": 0, "calendars": 0, "events": 0, "contacts": 0, "contactsUpdated": 0});
     let mut uploaded = false;
@@ -302,6 +323,12 @@ pub fn apply_ews_directory(s: &mut Session, result: &EwsDirectoryResult) -> CmdR
     // The calendars' own are counted apart too: an address book refused is no calendar not taken.)
     let mut refused = 0usize;
     for download in &result.events {
+        // (Found unchanged, with nothing kept of where it was read up to: not taken in, and the
+        // stretch isn't read. The next run reads it whole.)
+        if download.unchanged && !kept_calendars.contains(&download.calendar) {
+            refused = refused.saturating_add(1);
+            continue;
+        }
         events = events.saturating_add(download.events.len());
         match super::remote::take_in_events(s, download) {
             Ok(merged) => {
@@ -321,6 +348,18 @@ pub fn apply_ews_directory(s: &mut Session, result: &EwsDirectoryResult) -> CmdR
     // The contacts merge through the same code a Microsoft account's do, folder by folder.
     let mut contacts = 0usize;
     for download in &result.contacts {
+        // So with a folder found unchanged (a list that isn't whole and keeps a position: a run
+        // keeps one with a whole list only), whose folder is gone since, or keeps no position:
+        // taking it in would make the folder again, empty, at the server's position, and no
+        // later run would read it (#3027 review).
+        let remote = download.folder.as_ref().map_or("", |book| book.id.as_str());
+        let kept = |f: &mailcraft_model::contact_sync::ContactFolder| {
+            f.account == account && f.owner == mailcraft_model::contact_sync::FolderOwner::Own && f.remote == remote && !f.delta.is_empty()
+        };
+        if !download.complete && !download.delta.is_empty() && !s.mailbox.contact_folders.iter().any(kept) {
+            refused = refused.saturating_add(1);
+            continue;
+        }
         contacts = contacts.saturating_add(download.contacts.len());
         if let Err(e) = super::remote::apply_contacts(s, download) {
             refused = refused.saturating_add(1);
