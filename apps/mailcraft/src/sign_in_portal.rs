@@ -22,10 +22,6 @@ use mailcraft_ui_egui::sign_in_start::{Host, SignInStart};
 use crate::sign_in_files::{EntryFile, Form, desktop_entry_off};
 use crate::sign_in_start::RunKeys as _;
 
-/// How long a change waits for the desktop before the window goes on and shows that it is waiting.
-/// (The desktop answers at once, unless the owner has told it to ask them every time.)
-const FIRST_WAIT: Duration = Duration::from_millis(300);
-
 /// Asks the desktop for the entry (`true`) or for its removal, waits for the answer, and says
 /// whether MailCraft is started at sign-in afterwards.
 pub trait Portal {
@@ -39,7 +35,8 @@ struct Asked {
     /// is dropped, one the desktop is being asked for is settled first.
     wish: Option<bool>,
     running: bool,
-    /// What came of the last one.
+    /// What came of the last one: an error stays until a change goes through, and while the list
+    /// is out of sight it is what a reading says.
     done: Option<Result<SignInStart, String>>,
     /// What the portal last answered in this run.
     starts: Option<bool>,
@@ -103,6 +100,9 @@ fn carry_out(portal: &impl Portal, folder: &Path, shared: &Shared, on: bool) -> 
     let starts = starts?;
     match (on, starts) {
         (true, true) => Ok(SignInStart::On),
+        // The desktop answers "not started" when the removal failed too: where the list is in
+        // sight, the entry itself says.
+        (false, false) if listed(folder)? == Some(SignInStart::On) => Err("the entry is still there".into()),
         (false, false) => Ok(SignInStart::Off),
         (true, false) => Err("the desktop doesn't let MailCraft run in the background".into()),
         (false, true) => Err("the entry is still there".into()),
@@ -111,14 +111,22 @@ fn carry_out(portal: &impl Portal, folder: &Path, shared: &Shared, on: bool) -> 
 
 impl<P: Portal + Send + Sync + 'static> Host for PortalStart<P> {
     fn read(&self) -> Result<SignInStart, String> {
-        let starts = {
+        let (starts, failed) = {
             let asked = self.shared.asked();
             if asked.running {
                 return Ok(SignInStart::Asking);
             }
-            asked.starts
+            (asked.starts, asked.done.as_ref().and_then(|done| done.as_ref().err().cloned()))
         };
-        Ok(listed(&self.folder)?.unwrap_or(if starts == Some(true) { SignInStart::On } else { SignInStart::Off }))
+        if let Some(listed) = listed(&self.folder)? {
+            return Ok(listed);
+        }
+        match (starts, failed) {
+            (Some(true), _) => Ok(SignInStart::On),
+            (Some(false), _) | (None, None) => Ok(SignInStart::Off),
+            // The last change failed and nothing says how things stand: neither on nor off.
+            (None, Some(why)) => Err(why),
+        }
     }
 
     fn set(&self, on: bool) -> Result<SignInStart, String> {
@@ -143,11 +151,22 @@ impl<P: Portal + Send + Sync + 'static> Host for PortalStart<P> {
             }
             asked.running = true;
         }
-        let (mut asked, _) = self.shared.settled.wait_timeout_while(asked, FIRST_WAIT, |asked| asked.running).unwrap_or_else(PoisonError::into_inner);
+        // Never waited for here: the window goes on, and a reading says what came of it.
+        Ok(SignInStart::Asking)
+    }
+
+    fn answer(&self, within: Duration) -> Result<SignInStart, String> {
+        let asked = self.shared.asked();
+        let (asked, _) = self.shared.settled.wait_timeout_while(asked, within, |asked| asked.running).unwrap_or_else(PoisonError::into_inner);
         if asked.running {
             return Ok(SignInStart::Asking);
         }
-        asked.done.take().unwrap_or_else(|| Err("the desktop didn't answer".into()))
+        let failed = asked.done.as_ref().and_then(|done| done.as_ref().err().cloned());
+        drop(asked);
+        match failed {
+            Some(why) => Err(why),
+            None => self.read(),
+        }
     }
 
     fn unseen(&self) -> bool {

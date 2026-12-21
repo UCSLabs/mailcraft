@@ -49,7 +49,16 @@ pub trait Host {
     fn unseen(&self) -> bool {
         false
     }
+    /// What came of the last change, waited for `within` at most while the system hasn't answered:
+    /// removing MailCraft's data waits for it. By default, the list as it reads now.
+    fn answer(&self, within: std::time::Duration) -> Result<SignInStart, String> {
+        let _ = within;
+        self.read()
+    }
 }
+
+/// How long removing MailCraft's data waits for the system to say that the entry is gone.
+const REMOVAL_WAIT: std::time::Duration = std::time::Duration::from_secs(3);
 
 /// How long a reading of the system's list is shown before it is read again, while File ›
 /// Options is open: a change made in Task Manager meanwhile shows up by itself.
@@ -79,11 +88,13 @@ impl MailApp {
             Some((state, at)) if now - *at < lasts(state) && now >= *at => Some(state.clone()),
             _ => {
                 let state = host.read();
-                // A change the system took its time over: done now, or not.
-                if state != Ok(SignInStart::Asking)
+                // A change the system took its time over: done now, or not. A reading that failed
+                // says neither, so the change is still waited for.
+                if let Ok(now) = &state
+                    && *now != SignInStart::Asking
                     && let Some(want) = self.sign_in_start_asked.take()
                 {
-                    self.sign_in_start_failed = (want != (state == Ok(SignInStart::On))).then_some(want);
+                    self.sign_in_start_failed = (want != (*now == SignInStart::On)).then_some(want);
                 }
                 self.sign_in_start_seen = Some((state.clone(), now));
                 Some(state)
@@ -168,7 +179,11 @@ impl MailApp {
         if host.read() == Ok(SignInStart::Off) && !host.unseen() {
             return None;
         }
-        let failed = match host.set(false) {
+        let done = match host.set(false) {
+            Ok(SignInStart::Asking) => host.answer(REMOVAL_WAIT),
+            done => done,
+        };
+        let failed = match done {
             Ok(SignInStart::Asking) => Some(waiting().to_string()),
             done => done.err(),
         };

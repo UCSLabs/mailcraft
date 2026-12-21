@@ -506,3 +506,22 @@ fn a_question_brings_up_a_window_minimized_at_sign_in() {
     let mut own = Tray::new(&ctx, false);
     assert!(!pumped(&ctx, &mut own, &mut app, |_| {}).contains(&ViewportCommand::Focus));
 }
+
+/// A request for the keyboard alone brings up a window minimized at sign-in too (#1373): not
+/// every system restores a minimized window for it.
+#[test]
+fn a_window_minimized_at_sign_in_called_forward_is_brought_up() {
+    let ctx = Context::default();
+    let mut tray = Tray::new(&ctx, false);
+    let mut app = MailApp::new(mailcraft_engine::Session::new(mailcraft_model::Mailbox::default()), mailcraft_ui_egui::Services::default());
+    let _ = ctx.run_logic(&egui::RawInput::default(), |ctx| tray.start_in_background(ctx, std::time::Instant::now()));
+    for _ in 0..4 {
+        let _ = pumped(&ctx, &mut tray, &mut app, |_| {});
+    }
+    let commands = pumped(&ctx, &mut tray, &mut app, |ctx| ctx.send_viewport_cmd(ViewportCommand::Focus));
+    assert!(commands.contains(&ViewportCommand::Minimized(false)), "{commands:?}");
+    assert!(!tray.put_away);
+    // Once brought up it is the owner's: a later request for the keyboard leaves it be.
+    let commands = pumped(&ctx, &mut tray, &mut app, |ctx| ctx.send_viewport_cmd(ViewportCommand::Focus));
+    assert!(!commands.contains(&ViewportCommand::Minimized(false)), "{commands:?}");
+}

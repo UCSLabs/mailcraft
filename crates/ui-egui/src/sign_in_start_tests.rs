@@ -360,3 +360,45 @@ fn removing_mailcrafts_data_asks_for_the_entrys_removal_when_the_list_is_out_of_
         assert_eq!(list.borrow().writes, usize::from(unseen), "once, and not at all for a list seen to be empty");
     }
 }
+
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn a_reading_that_fails_meanwhile_leaves_the_change_waited_for() {
+    let list = Rc::new(RefCell::new(List { asks: true, ..List::default() }));
+    let mut app = app_with(&list);
+    app.execute("ui.startAtLogin", json!({"value": true})).unwrap();
+    let now = crate::now_ms();
+    list.borrow_mut().unreadable = true;
+    assert!(app.sign_in_start_state(now + 5_000.0).is_some_and(|state| state.is_err()));
+    assert_eq!(app.sign_in_start_failed, None, "an unreadable list doesn't say it failed");
+    list.borrow_mut().unreadable = false;
+    list.borrow_mut().state = Some(SignInStart::On);
+    assert_eq!(app.sign_in_start_state(now + 10_000.0), Some(Ok(SignInStart::On)));
+    assert_eq!(app.sign_in_start_failed, None);
+}
+
+/// A system that answers a moment after the change is asked.
+struct Late(Rc<RefCell<List>>);
+
+impl Host for Late {
+    fn read(&self) -> Result<SignInStart, String> {
+        Ok(self.0.borrow().state.unwrap_or(SignInStart::Off))
+    }
+    fn set(&self, _: bool) -> Result<SignInStart, String> {
+        self.0.borrow_mut().state = Some(SignInStart::Asking);
+        Ok(SignInStart::Asking)
+    }
+    fn answer(&self, _: std::time::Duration) -> Result<SignInStart, String> {
+        self.0.borrow_mut().state = Some(SignInStart::Off);
+        self.read()
+    }
+}
+
+#[test]
+fn removing_mailcrafts_data_waits_for_the_systems_answer() {
+    let list = Rc::new(RefCell::new(List { state: Some(SignInStart::On), ..List::default() }));
+    let services = Services { sign_in_start: Some(Box::new(Late(list.clone()))), ..Services::default() };
+    let mut app = MailApp::new(mailcraft_engine::Session::new(mailcraft_model::Mailbox::default()), services);
+    assert_eq!(app.forget_sign_in_start(), None);
+    assert!(!app.starts_at_sign_in());
+}

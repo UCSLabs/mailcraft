@@ -71,9 +71,9 @@ fn settled(host: &PortalStart<Fake>) -> Result<SignInStart, String> {
 }
 
 /// A change and what came of it, however busy the computer is.
-fn set(host: &PortalStart<Fake>, on: bool) -> Result<SignInStart, String> {
+fn set<P: Portal + Send + Sync + 'static>(host: &PortalStart<P>, on: bool) -> Result<SignInStart, String> {
     match host.set(on) {
-        Ok(SignInStart::Asking) => settled(host),
+        Ok(SignInStart::Asking) => host.answer(Duration::from_secs(20)),
         done => done,
     }
 }
@@ -158,7 +158,8 @@ fn a_desktop_that_asks_the_owner_first_never_holds_the_window() {
     let thinking = fake.owner_thinks();
     let since = Instant::now();
     assert_eq!(host.set(true), Ok(SignInStart::Asking));
-    assert!(since.elapsed() < Duration::from_secs(5));
+    // (It used to wait a moment for the answer.)
+    assert!(since.elapsed() < Duration::from_millis(250), "{:?}", since.elapsed());
     assert_eq!(host.read(), Ok(SignInStart::Asking), "neither on nor off until the answer is in");
     drop(thinking);
     assert_eq!(settled(&host), Ok(SignInStart::On), "the late answer counts");
@@ -233,4 +234,34 @@ fn no_answer_leaves_a_list_out_of_sight_unknown() {
         std::thread::sleep(Duration::from_millis(5));
     }
     assert!(host.unseen());
+    // Neither on nor off: what went wrong is said.
+    assert_eq!(host.read(), Err("the desktop didn't answer in time".into()));
+}
+
+/// Answers "not started" and leaves the entry where it is, as the desktop does when it fails to
+/// remove it.
+struct Stays;
+
+impl Portal for Stays {
+    fn autostart(&self, on: bool) -> Result<bool, String> {
+        Ok(on)
+    }
+}
+
+#[test]
+fn a_removal_the_list_belies_is_an_error() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(entry(dir.path()), "[Desktop Entry]\nType=Application\n").unwrap();
+    let host = PortalStart::new(Stays, dir.path().to_path_buf());
+    assert_eq!(set(&host, false), Err("the entry is still there".into()));
+    assert_eq!(host.read(), Ok(SignInStart::On));
+}
+
+#[test]
+fn a_change_that_failed_out_of_sight_is_neither_on_nor_off_until_one_goes_through() {
+    let dir = tempfile::tempdir().unwrap();
+    let host = PortalStart::new(Mute, dir.path().join("sandbox"));
+    assert_eq!(host.read(), Ok(SignInStart::Off), "nothing asked yet: what is likely");
+    assert!(set(&host, false).is_err());
+    assert!(host.read().is_err());
 }

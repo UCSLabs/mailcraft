@@ -328,7 +328,13 @@ impl Tray {
     /// notification, another launch, an unsaved-work question) restore a hidden window too.
     pub fn pump(&mut self, ctx: &Context, app: &mut MailApp) {
         let focused = self.minimizing == 0 && ctx.input(|i| i.viewport().focused) == Some(true);
-        if Self::called_forward(ctx) || app.wants_main || focused {
+        let asked = Self::called_forward(ctx) || app.wants_main;
+        if asked || focused {
+            // A window minimized at sign-in is brought up by what calls it: a request for the
+            // keyboard alone doesn't restore a minimized window on every system.
+            if asked && self.put_away && !self.hidden {
+                ctx.send_viewport_cmd(ViewportCommand::Minimized(false));
+            }
             self.minimizing = 0;
             self.put_away = false;
         }
