@@ -551,13 +551,17 @@ pub fn merge_contacts(mailbox: &mut Mailbox, download: &ContactsDownload) -> Res
             continue;
         }
         // Somebody with no name, company or address would be an empty line in the list — yet
-        // the server answered this id with a body, so the id is known to stand: it joins `seen`
-        // here, or a whole list would lose a contact it just saw and drop a Delete queued here
-        // for it without the server ever having been told (#1270 review round 37). It reserves
-        // no merge slot, so a later row that names the id is no duplicate of it (#1270 review
+        // the server answered this id with a body, so the id is known to stand: for a Delete
+        // queued here it joins `seen`, or a whole list would drop the Delete without the server
+        // ever having been told (#1270 review round 37). Nothing else: a card shown here whose
+        // server copy lost every name goes with the whole list's sweep, as before, rather than
+        // keep showing what the server no longer says (CodeRabbit on #3093). It reserves no
+        // merge slot, so a later row that names the id is no duplicate of it (#1270 review
         // round 40).
         if fresh.name().is_empty() {
-            seen.insert(remote.id.clone());
+            if deleting.contains(&remote.id) {
+                seen.insert(remote.id.clone());
+            }
             merged.skipped += 1;
             continue;
         }
@@ -782,10 +786,6 @@ pub fn merge_contacts(mailbox: &mut Mailbox, download: &ContactsDownload) -> Res
     Ok(merged)
 }
 
-/// What `account`'s server is to be told now: the changes that are due, oldest first,
-/// [`MAX_CONTACT_OPS`] at most. Those of a folder the account may only read now are held, and so
-/// is a new contact the server said it made without saying its name. Nothing is changed: a
-/// change counts as sent only once an answer says it was tried ([`apply_contact_outcomes`]).
 /// How long a new contact whose answer was lost waits for a read to say whether it was made (seconds).
 const UNCONFIRMED_FOR: i64 = 86_400;
 
@@ -806,6 +806,10 @@ pub(super) fn release_unconfirmed(s: &mut Session, account: Id) -> bool {
     released
 }
 
+/// What `account`'s server is to be told now: the changes that are due, oldest first,
+/// [`MAX_CONTACT_OPS`] at most. Those of a folder the account may only read now are held, and so
+/// is a new contact the server said it made without saying its name. Nothing is changed: a
+/// change counts as sent only once an answer says it was tried ([`apply_contact_outcomes`]).
 pub fn contact_upload(s: &Session, account: Id) -> Result<ContactsUpload, CmdError> {
     let owner = s.mailbox.account(account).ok_or_else(|| failed!("no account with id {id}", id = account))?;
     let (mailbox, now) = (&s.mailbox, s.now());

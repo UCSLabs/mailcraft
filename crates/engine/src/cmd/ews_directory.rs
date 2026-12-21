@@ -328,8 +328,11 @@ pub fn apply_ews_directory(s: &mut Session, result: &EwsDirectoryResult) -> CmdR
     counts["contacts"] = json!(contacts);
     // (A new contact whose answer was lost and that no whole read of its book has ruled in or out
     // for a day goes up again, as a JMAP account's does: a book whose listing leaves out more
-    // held contacts than a refresh confirms never reads whole (CodeRabbit on #3093).)
-    let released = !result.contacts.is_empty() && super::contacts_remote::release_unconfirmed(s, account);
+    // held contacts than a refresh confirms never reads whole (CodeRabbit on #3093). Only a run
+    // the server answered about contacts counts: a stop before the first answer still leaves an
+    // empty, incomplete entry, and it checked nothing.)
+    let answered = result.contacts.iter().any(|list| list.complete || !list.contacts.is_empty() || !list.gone.is_empty() || list.confirm_walked > 0);
+    let released = answered && super::contacts_remote::release_unconfirmed(s, account);
     // The address books gone from the server: their folders go with them, and a change that
     // waited to go up stays here unfiled rather than being lost (as a Microsoft account's).
     let mut books_gone = false;
@@ -351,8 +354,10 @@ pub fn apply_ews_directory(s: &mut Session, result: &EwsDirectoryResult) -> CmdR
         "contactsUpdated": counts["contactsUpdated"],
         "refused": refused,
         "calendarsRefused": calendars_refused,
-        // The calendars came whole: their list taken in and none of them refused (#2416).
-        "calendarsTaken": list_taken && calendars_refused == 0,
+        // The calendars came whole: their list taken in, none of them refused (#2416), and every
+        // stretch of events read whole — a row the reader couldn't pair leaves a hole and no
+        // error, and those days must be read again (CodeRabbit on #3093).
+        "calendarsTaken": list_taken && calendars_refused == 0 && result.events.iter().all(|download| download.complete),
         "errors": said,
         "busyFor": result.busy_for,
         "authRefused": result.auth_refused,

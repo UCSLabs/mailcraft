@@ -1068,6 +1068,19 @@ fn a_nameless_body_holds_its_queued_delete() {
     assert_eq!((op.kind, op.remote.as_str()), (ContactChangeKind::Delete, "c-bo"), "the Delete still goes up");
 }
 
+/// A card shown here whose server copy, in a whole list, lost every name goes with the list's
+/// sweep as it always did: the body says the id stands, which holds a queued Delete back, but
+/// it is no reason to keep showing details the server no longer says (CodeRabbit on #3093).
+#[test]
+fn a_nameless_body_in_a_whole_list_takes_the_shown_card_away() {
+    let (mut s, account) = session();
+    assert!(s.mailbox.contacts.values().any(|c| c.origin.id == "c-bo"), "Bo is shown");
+    let nameless = RemoteContact { id: "c-bo".into(), change_key: "ck-c-bo-2".into(), ..Default::default() };
+    run(&mut s, "sync.applyContacts", json!({"download": download(account, vec![person("c-cy", "Cy"), nameless])}));
+    assert!(s.mailbox.contacts.values().all(|c| c.origin.id != "c-bo"), "the card whose server copy has nothing to show goes");
+    assert!(s.mailbox.contacts.values().any(|c| c.origin.id == "c-cy"), "the others stay");
+}
+
 #[test]
 fn a_successful_create_awaiting_confirmation_clears_the_previous_error() {
     let (mut s, account) = session();

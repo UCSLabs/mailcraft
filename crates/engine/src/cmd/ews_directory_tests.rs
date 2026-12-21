@@ -593,7 +593,8 @@ fn contact_answers_come_back_through_the_directory() {
 /// A new contact whose answer was lost goes up again after a day without a whole read of its
 /// book, as a JMAP account's does: a book whose listing leaves out more held contacts than one
 /// refresh confirms never reads whole, and the create would else wait for good. Within the day,
-/// and on a run that read no contacts, it keeps waiting (CodeRabbit on #3093).
+/// on a run that read no contacts, and on one that stopped before the server answered about any
+/// contact (its book's entry empty and not whole), it keeps waiting (CodeRabbit on #3093).
 #[test]
 fn an_unconfirmed_create_goes_up_again_after_a_day_without_a_whole_read() {
     let (mut s, account) = session();
@@ -611,11 +612,20 @@ fn an_unconfirmed_create_goes_up_again_after_a_day_without_a_whole_read() {
         &EwsDirectoryResult { account, email: ME.into(), url: URL.into(), contacts_uploaded: Some(uploaded), ..Default::default() },
     )
     .unwrap();
+    // (A read the server answered, though not whole: one contact row came back.)
+    let row = RemoteContact { id: "c-row".into(), display_name: "Grace H.".into(), ..Default::default() };
     let not_whole = |s: &Session| EwsDirectoryResult {
         account,
         email: ME.into(),
         url: URL.into(),
-        contacts: vec![ContactsDownload { account, email: ME.into(), complete: false, read_at: s.now(), ..Default::default() }],
+        contacts: vec![ContactsDownload {
+            account,
+            email: ME.into(),
+            complete: false,
+            contacts: vec![row.clone()],
+            read_at: s.now(),
+            ..Default::default()
+        }],
         ..Default::default()
     };
     let waits = |s: &Session| ews_directory_request(s, account, None, None, Part::Whole, false).unwrap().contact_changes.is_none();
@@ -626,6 +636,15 @@ fn an_unconfirmed_create_goes_up_again_after_a_day_without_a_whole_read() {
     s.clock.now = Some(NOW + DAY + 1);
     apply_ews_directory(&mut s, &EwsDirectoryResult { account, email: ME.into(), url: URL.into(), ..Default::default() }).unwrap();
     assert!(waits(&s), "a run that read no contacts says nothing of it");
+    let stopped = EwsDirectoryResult {
+        account,
+        email: ME.into(),
+        url: URL.into(),
+        contacts: vec![ContactsDownload { account, email: ME.into(), complete: false, read_at: s.now(), ..Default::default() }],
+        ..Default::default()
+    };
+    apply_ews_directory(&mut s, &stopped).unwrap();
+    assert!(waits(&s), "nor does one that stopped before the server answered about any contact");
     let read = not_whole(&s);
     apply_ews_directory(&mut s, &read).unwrap();
     assert!(!waits(&s), "after a day of reads that never stood whole, it goes up again");
@@ -680,6 +699,24 @@ fn calendars_are_taken_only_when_their_list_was() {
     let mut result = a_result(account);
     result.events.push(EventsDownload { account, email: ME.into(), calendar: "no such id".into(), from: 0, to: 10, ..Default::default() });
     assert_eq!(apply_ews_directory(&mut s, &result).unwrap()["calendarsTaken"], false, "a calendar refused");
+}
+
+/// A stretch of events read only in part — a row the reader couldn't pair leaves a hole and no
+/// error — keeps the calendars from counting as taken, so Send/Receive doesn't mark those days
+/// read and the days on screen read them again (CodeRabbit on #3093).
+#[test]
+fn a_stretch_of_events_read_in_part_leaves_the_calendars_untaken() {
+    let (mut s, account) = session();
+    let stretch = |complete: bool| EventsDownload { account, email: ME.into(), from: 0, to: 10, complete, ..Default::default() };
+    let mut result = a_result(account);
+    result.events.push(stretch(true));
+    let said = apply_ews_directory(&mut s, &result).unwrap();
+    assert_eq!((said["calendarsTaken"].as_bool(), said["calendarsRefused"].as_u64()), (Some(true), Some(0)), "a whole stretch: taken");
+    let mut result = a_result(account);
+    result.events.push(stretch(false));
+    let said = apply_ews_directory(&mut s, &result).unwrap();
+    assert_eq!(said["calendarsRefused"], 0, "nothing was refused");
+    assert_eq!(said["calendarsTaken"], false, "but a stretch read in part leaves the calendars untaken");
 }
 
 /// A calendar the list names but the mailbox has no room for is not taken in: the calendars
