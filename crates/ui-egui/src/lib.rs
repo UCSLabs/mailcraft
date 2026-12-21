@@ -5482,9 +5482,12 @@ impl MailApp {
             // it is asked again now — the kept listing is the owner's to be waiting for. The
             // verdict on the sign-in of a run dropped here is never read, and a Stop had cleared
             // the call-off.)
+            // (Nor after a refusal: the run's end would not ask again with the password the server
+            // turned down, and a reload doesn't either, CodeRabbit on #1270.)
             if let Some((account, token)) = self.ews_browse_settled.take()
                 && let Some((whose, _, true, quiet)) = self.sync_run
                 && whose == account
+                && !self.sync_refused
                 && mailcraft_engine::cmd::public_folders::browse_again(&mut self.session, account, token)
             {
                 browse_back.push((account, quiet));
@@ -5492,7 +5495,7 @@ impl MailApp {
             let settled: Vec<(Id, u64, bool)> = self
                 .ews_extra
                 .iter()
-                .filter(|run| run.called_off)
+                .filter(|run| run.called_off && !run.refused)
                 .filter_map(|run| run.settled_browse.map(|token| (run.account, token, run.quiet)))
                 .collect();
             for (account, token, quiet) in settled {
@@ -5505,8 +5508,10 @@ impl MailApp {
             // (A run the owner stopped is dropped with its browse failed, as its end would have
             // settled it: the owner can ask again, and no round by itself carries it.)
             let mut stopped_browses: Vec<(Id, u64)> = Vec::new();
+            // (A run the server turned down is dropped with its browse failed too, as its end would
+            // have settled it: put back, it would sign in again with the refused password.)
             if let Some(MailRun::Ews { account, browse, .. }) = &self.sync_rx {
-                if self.sync_stopped {
+                if self.sync_stopped || self.sync_refused {
                     stopped_browses.extend(browse.map(|token| (*account, token)));
                 } else if self.carried_browse_waits(*account, *browse) {
                     let quiet = self.sync_run.is_none_or(|(whose, _, _, quiet)| whose != *account || quiet);
@@ -5514,7 +5519,7 @@ impl MailApp {
                 }
             }
             for run in &self.ews_extra {
-                if run.stopped {
+                if run.stopped || run.refused {
                     stopped_browses.extend(run.browse.map(|token| (run.account, token)));
                 } else if self.carried_browse_waits(run.account, run.browse) {
                     browse_back.push((run.account, run.quiet));

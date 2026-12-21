@@ -332,7 +332,19 @@ impl MailApp {
         if self.unconfirmed {
             request.trusted.clear();
         }
+        // Whether this request carries the listing of the public folders the owner asked for:
+        // the dialog reads that account's list only while a run that carries it is under way.
+        let browse = request.directory.as_ref().filter(|directory| directory.browse_public).map(|directory| directory.browse_token);
+        // (A run that can't be handed over carries nothing: the browse it would have read fails, so
+        // the owner can ask again, instead of waiting with no run and no turn in line, CodeRabbit
+        // on #1270.)
+        let lose = |s: &mut mailcraft_engine::Session| {
+            if let Some(token) = browse {
+                mailcraft_engine::cmd::public_folders::browse_lost(s, account, token);
+            }
+        };
         if self.services.ews.is_none() {
+            lose(&mut self.session);
             return Err(tl!("This build can't connect to mail servers").to_string());
         }
         self.services.sync_cancel.store(false, Ordering::Relaxed);
@@ -343,12 +355,15 @@ impl MailApp {
         let sent = Some(secret.clone());
         // (Only a run of every folder reads the folder on screen next, `crate::ews_folder_look`.)
         let follows = request.scope == EwsScope::All && !request.inbox_pass && !request.push_only;
-        // Whether this request carries the listing of the public folders the owner asked for:
-        // the dialog reads that account's list only while a run that carries it is under way.
-        let browse = request.directory.as_ref().filter(|directory| directory.browse_public).map(|directory| directory.browse_token);
         // What it sends is marked so, on disk, before it leaves (AU3-26).
         let job = EwsJob { request, secret, cancel: self.services.sync_cancel.clone(), on_screen: self.ews_on_screen.clone() };
-        let pieces = self.hand_ews(account, job)?;
+        let pieces = match self.hand_ews(account, job) {
+            Ok(pieces) => pieces,
+            Err(why) => {
+                lose(&mut self.session);
+                return Err(why);
+            }
+        };
         (self.sync_refused, self.sync_password, self.ews_run_trouble, self.ews_run_stopped) = (false, sent, false, false);
         self.ews_run_said = false;
         self.ews_run_follows = follows;
@@ -467,7 +482,10 @@ impl MailApp {
                 }
                 continue;
             }
-            self.sync_refused |= piece.auth_refused;
+            // (A refusal in the directory's own requests counts as soon as its piece is in: a reload
+            // before the run's last piece must not ask the browse again with that password,
+            // CodeRabbit on #1270.)
+            self.sync_refused |= piece.auth_refused || piece.directory.as_deref().is_some_and(|directory| directory.auth_refused);
             // New mail may be waiting to be fetched whole: the background looks again.
             if !piece.pages.is_empty() {
                 self.session.driver.fetch.wake();

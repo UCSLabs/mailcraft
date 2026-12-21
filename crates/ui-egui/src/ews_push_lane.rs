@@ -74,7 +74,7 @@ pub(crate) struct ExtraRun {
     /// The password it went with, worth remembering once the server takes it (as the first run's is).
     sent: Option<String>,
     /// A piece said the server turned the password down, or a certificate asks the owner.
-    refused: bool,
+    pub(crate) refused: bool,
     untrusted: bool,
 }
 
@@ -290,13 +290,20 @@ impl MailApp {
     }
 
     /// Hand the run to the host and keep it as one beside the first.
-    fn hand_extra(&mut self, account: Id, request: EwsMailRequest, secret: String, push_only: bool, quiet: bool, baseline: usize) -> bool {
+    pub(crate) fn hand_extra(&mut self, account: Id, request: EwsMailRequest, secret: String, push_only: bool, quiet: bool, baseline: usize) -> bool {
         let cancel = Arc::new(AtomicBool::new(false));
         let sent = Some(secret.clone());
         // Whether this request carries the listing of the public folders the owner asked for.
         let browse = request.directory.as_ref().filter(|directory| directory.browse_public).map(|directory| directory.browse_token);
         let job = EwsJob { request, secret, cancel: cancel.clone(), on_screen: self.ews_on_screen.clone() };
-        let Ok(pieces) = self.hand_ews(account, job) else { return false };
+        // (One that can't be handed over carries nothing: the browse it would have read fails, so the
+        // owner can ask again, instead of waiting with no run and no turn in line, CodeRabbit on #1270.)
+        let Ok(pieces) = self.hand_ews(account, job) else {
+            if let Some(token) = browse {
+                mailcraft_engine::cmd::public_folders::browse_lost(&mut self.session, account, token);
+            }
+            return false;
+        };
         self.ews_extra.push(ExtraRun {
             account,
             opening: self.session.openings(),
@@ -452,7 +459,8 @@ impl MailApp {
     fn take_in_extra(&mut self, at: usize, piece: EwsMailResult) {
         let (account, push_only) = (self.ews_extra[at].account, self.ews_extra[at].push_only);
         let (last, whole) = (!piece.partial, piece.whole);
-        self.ews_extra[at].refused |= piece.auth_refused;
+        // (As for the first run: a refusal in the directory's own requests counts at once.)
+        self.ews_extra[at].refused |= piece.auth_refused || piece.directory.as_deref().is_some_and(|directory| directory.auth_refused);
         // The server answered with its folders or its mail: it took the password (#802).
         if piece.server_answered() {
             self.keep_extra_password(at);

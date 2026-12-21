@@ -64,3 +64,23 @@ fn a_single_account_is_still_asked_about_concisely() {
     assert!(question.contains("ada@example.org's"), "the plain form stays: {question}");
     assert!(!question.contains("account"), "nothing is named that no second account makes unclear: {question}");
 }
+
+/// The question names the Exchange sign-in the tree is walked with when it isn't the account's
+/// address: a separately set user name is a principal of its own, and the yes is bound to it —
+/// the owner sees it before saying yes. A user name that is the address says nothing new
+/// (CodeRabbit on #1270).
+#[test]
+fn a_separate_exchange_sign_in_is_named_in_the_question() {
+    let (mut s, ids) = with_accounts(&[ONE]);
+    s.mailbox.account_mut(ids[0]).unwrap().ews.as_mut().unwrap().username = "EXAMPLE\\ada.l".into();
+    let question = asked(&s, Some(ids[0]));
+    assert!(question.contains("signed in as EXAMPLE\\ada.l"), "the sign-in is named: {question}");
+    s.mailbox.account_mut(ids[0]).unwrap().ews.as_mut().unwrap().username = " Ada@Example.org ".into();
+    let question = asked(&s, Some(ids[0]));
+    assert!(!question.contains("signed in as"), "the address itself names nothing new: {question}");
+    // (Beside a twin, the sign-in rides with the label and the host.)
+    let (mut s, ids) = with_accounts(&[ONE, TWO]);
+    s.mailbox.account_mut(ids[0]).unwrap().ews.as_mut().unwrap().username = "EXAMPLE\\ada.l".into();
+    let question = asked(&s, Some(ids[0]));
+    assert!(question.contains("signed in as EXAMPLE\\ada.l") && question.contains("one.example.org"), "{question}");
+}

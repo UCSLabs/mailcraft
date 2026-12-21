@@ -3957,8 +3957,14 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
                     let same = |o: &mailcraft_model::Account| {
                         o.id != a.id && crate::cmd::public_folders::eligible(o) && clip(&o.email, 80).eq_ignore_ascii_case(&clip(&a.email, 80))
                     };
+                    // (The sign-in the tree is walked with, when it isn't the address: a separately
+                    // set Exchange user name is a principal of its own, and the yes is bound to it
+                    // ([`bind::Shown`]) — the owner must see it before saying yes, CodeRabbit on
+                    // #1270.)
+                    let user = a.ews.as_ref().map(|server| server.username.trim()).unwrap_or("");
+                    let signin = (!user.is_empty() && !user.eq_ignore_ascii_case(a.email.trim())).then(|| format!("signed in as {}", clip(user, 80)));
                     if !s.mailbox.accounts.iter().any(same) {
-                        return format!("{}'s", clip(&a.email, 80));
+                        return signin.map_or_else(|| format!("{}'s", clip(&a.email, 80)), |signin| format!("{} ({signin})'s", clip(&a.email, 80)));
                     }
                     let label = a.display_name.trim();
                     let host = a.ews.as_ref().and_then(|server| server.host()).unwrap_or("");
@@ -3969,7 +3975,7 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
                         clip(o.display_name.trim(), 60) == clip(label, 60)
                             && clip(o.ews.as_ref().and_then(|server| server.host()).unwrap_or(""), 120) == clip(host, 120)
                     };
-                    let mut parts: Vec<String> = Vec::new();
+                    let mut parts: Vec<String> = signin.into_iter().collect();
                     if !label.is_empty() {
                         parts.push(format!("\"{}\"", clip(label, 60)));
                     }

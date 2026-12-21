@@ -574,3 +574,94 @@ fn a_quiet_turn_waits_for_the_credential_store() {
         assert_eq!(a.session.driver.round.queue.len(), usize::from(reading), "reading {reading}: {:?}", a.session.driver.round.queue);
     }
 }
+
+/// A run the program called off whose directory the server turned down: its listing piece settles
+/// the browse failed and says the refusal. A reload before the run's last piece doesn't ask the
+/// browse again — the run's end wouldn't either — so no quiet turn signs in again with the
+/// password the server refused (CodeRabbit on #1270).
+#[test]
+fn a_reload_after_a_refusal_doesnt_ask_the_browse_again() {
+    for beside in [false, true] {
+        let (mut a, account) = app_with_asked_browse(4);
+        let (tx, rx) = std::sync::mpsc::channel();
+        if beside {
+            let mut run = crate::ews_push_lane::ExtraRun::for_test(account, a.session.openings(), Some(4), rx);
+            run.called_off = true;
+            a.ews_extra.push(run);
+        } else {
+            a.sync_rx = Some(crate::MailRun::Ews { account, opening: a.session.openings(), browse: Some(4), pieces: rx });
+            a.sync_run = Some((account, None, true, false));
+        }
+        let mut piece = stopped_listing_piece(&a, account, 4);
+        if let Some(directory) = piece.directory.as_mut() {
+            directory.auth_refused = true;
+        }
+        tx.send(piece).unwrap();
+        if beside {
+            a.poll_ews_extras(&mut crate::ews_mail::EwsFrame::new(std::time::Duration::from_secs(3_600)));
+        } else {
+            a.poll_ews(&mut crate::ews_mail::EwsFrame::new(std::time::Duration::from_secs(3_600)));
+        }
+        let (mailbox, path) = (a.session.mailbox.clone(), a.session.path.clone());
+        a.session.replace_mailbox(mailbox, path);
+        a.drop_secrets_if_replaced();
+        let listing = a.session.public_folders.get(&account).expect("the listing is kept");
+        assert!(listing.failed && !listing.asked, "beside {beside}: the refused browse stays failed: {listing:?}");
+        assert!(a.session.driver.round.round().is_empty(), "beside {beside}: nothing goes back in line: {:?}", a.session.driver.round.round());
+        drop(tx);
+    }
+}
+
+/// The same for a run still carrying its browse when a piece says the server turned the sign-in
+/// down: a reload drops it with the browse failed, as its end would have settled it, instead of
+/// putting the account back in line to sign in again with the refused password (CodeRabbit on
+/// #1270).
+#[test]
+fn a_reload_drops_a_refused_run_still_carrying_its_browse() {
+    for beside in [false, true] {
+        let (mut a, account) = app_with_asked_browse(4);
+        let (tx, rx) = std::sync::mpsc::channel();
+        if beside {
+            a.ews_extra.push(crate::ews_push_lane::ExtraRun::for_test(account, a.session.openings(), Some(4), rx));
+        } else {
+            a.sync_rx = Some(crate::MailRun::Ews { account, opening: a.session.openings(), browse: Some(4), pieces: rx });
+            a.sync_run = Some((account, None, false, false));
+        }
+        // (A piece of the mail, not the last: the server turned the sign-in down.)
+        let mut piece = last_piece(&a, account, true);
+        piece.partial = true;
+        tx.send(piece).unwrap();
+        if beside {
+            a.poll_ews_extras(&mut crate::ews_mail::EwsFrame::new(std::time::Duration::from_secs(3_600)));
+        } else {
+            a.poll_ews(&mut crate::ews_mail::EwsFrame::new(std::time::Duration::from_secs(3_600)));
+        }
+        let (mailbox, path) = (a.session.mailbox.clone(), a.session.path.clone());
+        a.session.replace_mailbox(mailbox, path);
+        a.drop_secrets_if_replaced();
+        let listing = a.session.public_folders.get(&account).expect("the listing is kept");
+        assert!(listing.failed && !listing.asked, "beside {beside}: the refused run's browse failed: {listing:?}");
+        assert!(a.session.driver.round.round().is_empty(), "beside {beside}: nothing goes back in line: {:?}", a.session.driver.round.round());
+        drop(tx);
+    }
+}
+
+/// A run that can't be handed over to the host (here: a build that can't connect) carries no
+/// browse: the one its request would have read fails, so the owner can ask again rather than wait
+/// with no run and no turn in line — for the first run and for one beside it (CodeRabbit on #1270).
+#[test]
+fn a_run_that_cant_be_handed_over_fails_its_browse() {
+    for beside in [false, true] {
+        let (mut a, account) = app_with_asked_browse(4);
+        a.passwords.insert(account, "secret".into());
+        if beside {
+            let directory = mailcraft_model::sync::EwsDirectoryRequest { browse_public: true, browse_token: 4, ..Default::default() };
+            let request = mailcraft_model::sync::EwsMailRequest { directory: Some(Box::new(directory)), ..Default::default() };
+            assert!(!a.hand_extra(account, request, "secret".into(), false, true, 0), "the host can't take it");
+        } else {
+            assert!(a.start_ews_mail(account, false, &serde_json::json!({})).is_err(), "the host can't take it");
+        }
+        let listing = a.session.public_folders.get(&account).expect("the listing stands");
+        assert!(listing.failed && !listing.asked, "beside {beside}: the browse it would have carried failed: {listing:?}");
+    }
+}
