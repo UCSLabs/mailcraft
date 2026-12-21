@@ -34,8 +34,9 @@ fn an_img_in_a_comment_is_never_asked_about() {
         (format!("<!-- {} --><p>See{}</p>", img("hidden").to_uppercase(), img("shown")), vec!["shown"]),
         // `<!-->` and `<!--->` are comments ended where they start.
         (format!("<p><!-->{}<!--->{}</p>", img("one"), img("two")), vec!["one", "two"]),
-        // `--!>` and `-- >` don't end one; `-->` does.
-        (format!("<!-- --!>{} -- >{} --><p>{}</p>", img("hidden"), img("also hidden"), img("shown")), vec!["shown"]),
+        // `-- >` and `--!->` don't end one; `-->` does, and so does `--!>` (#2788).
+        (format!("<!-- -- >{} --!->{} --><p>{}</p>", img("hidden"), img("also hidden"), img("shown")), vec!["shown"]),
+        (format!("<!-- {} --!><p>{}</p>", img("hidden"), img("shown")), vec!["shown"]),
         // One never ended runs to the end of the HTML.
         (format!("<p>See{}</p><!-- {}", img("shown"), img("hidden")), vec!["shown"]),
         // A `-->` with no comment open is text.

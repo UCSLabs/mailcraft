@@ -430,8 +430,8 @@ fn pictures_named_only_in_a_comment_leave_room_for_one_the_text_shows() {
 
 /// An `<img>` in a comment ahead of the one the text shows, under the same Content-ID: the
 /// picture is the shown one's, with the description and width that `<img>` gives, whether the
-/// Content-ID is another program's or this program's own. A comment runs to `-->` (`--!>` does
-/// not end it, as the reading of the text has it).
+/// Content-ID is another program's or this program's own. A comment runs to `-->` or `--!>`
+/// (`-- >` does not end it), as the reading of the text has it (#2788).
 #[test]
 fn a_picture_named_in_a_comment_first_is_described_by_the_img_the_text_shows() {
     let ours = format!("pic-{FIRST_ID}.x@mailcraft.invalid");
@@ -439,7 +439,7 @@ fn a_picture_named_in_a_comment_first_is_described_by_the_img_the_text_shows() {
         let visible = format!("<p>See<img src=\"cid:{cid}\" alt=\"Chart\" width=\"120\"></p>");
         for comment in [
             format!("<!-- <img src=\"cid:{cid}\" alt=\"hidden\" width=\"1\"> -->"),
-            format!("<!-- --!><img src=\"cid:{cid}\" alt=\"hidden\" width=\"1\"> -->"),
+            format!("<!-- -- ><img src=\"cid:{cid}\" alt=\"hidden\" width=\"1\"> --!>"),
         ] {
             let (c, before, after) = opened_and_saved(&format!("{comment}{visible}"), vec![inline(cid, "image001.png", png(8, 1))]);
             assert_eq!(c.pictures.len(), 1, "{cid} {comment}: {:?}", c.attachments);

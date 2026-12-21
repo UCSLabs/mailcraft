@@ -763,7 +763,9 @@ pub fn fetch_queue(mb: &Mailbox, account: Id, most: usize, now: Timestamp) -> Ve
 /// [`fetch_queue`] without the messages in `passed_over` (by account and server id): those the
 /// server wouldn't give whole this session.
 pub fn fetch_queue_passing_over(mb: &Mailbox, account: Id, most: usize, now: Timestamp, passed_over: &HashSet<(Id, String)>) -> Vec<String> {
-    let skip = |id: &str| passed_over.contains(&(account, id.to_string()));
+    // (This account's, by server id: asked without making a copy of each message's id, #2594.)
+    let passed: HashSet<&str> = passed_over.iter().filter(|(a, _)| *a == account).map(|(_, id)| id.as_str()).collect();
+    let skip = |id: &str| !passed.is_empty() && passed.contains(id);
     // Messages being moved out of the account first, whatever their size: the move ends only
     // once they are whole here (S19).
     let mut out: Vec<String> = mb
@@ -781,12 +783,20 @@ pub fn fetch_queue_passing_over(mb: &Mailbox, account: Id, most: usize, now: Tim
 fn fetch_queue_of_account(mb: &Mailbox, account: Id, most: usize, now: Timestamp, skip: &dyn Fn(&str) -> bool) -> Vec<String> {
     let limit = keeps_whole(mb, account);
     let window = OfflineWindow::of(mb, now);
+    // This walks every message of the mailbox, again for each batch, on the window's thread
+    // (#2594): only cheap tests per message. The Outboxes are found once ([`still_to_fetch`] finds
+    // a message's folder by a walk over the folders), and the window, which hashes the message's
+    // folder on the server, is asked last.
+    let outboxes: Vec<Id> = mb.folders.iter().filter(|f| f.kind == FolderKind::Outbox).map(|f| f.id).collect();
     let mut waiting: Vec<(i64, &str)> = mb
         .messages
         .values()
-        .filter(|m| m.account == account && still_to_fetch(mb, m) && window.within(m))
+        .filter(|m| m.account == account && waits_to_be_fetched(m, &outboxes))
         .filter_map(|m| {
-            m.server.as_ref().filter(|s| !s.gone && limit.is_none_or(|limit| s.size <= limit) && !skip(&s.id)).map(|s| (m.received, s.id.as_str()))
+            m.server
+                .as_ref()
+                .filter(|s| !s.gone && limit.is_none_or(|limit| s.size <= limit) && !skip(&s.id) && window.within(m))
+                .map(|s| (m.received, s.id.as_str()))
         })
         .collect();
     let most = most.min(waiting.len());
@@ -973,8 +983,8 @@ pub(crate) fn take_mime(mb: &mut Mailbox, here: Id, account: Id, mime: &[u8], al
         m.original = read.original;
     }
     m.parts_removed = false;
-    (m.headers, m.header_block, m.fresh_stamps, m.hops_kept, m.results_ends_kept) =
-        (read.headers, read.header_block, read.fresh_stamps, read.hops_kept, read.results_ends_kept);
+    (m.headers, m.header_block, m.fresh_stamps, m.hops_kept, m.results_ends_kept, m.results_asides_kept) =
+        (read.headers, read.header_block, read.fresh_stamps, read.hops_kept, read.results_ends_kept, read.results_asides_kept);
     (m.read_header, m.read_header_cut) = if keeps_header { (read.read_header, read.read_header_cut) } else { (String::new(), false) };
     // (What a listing left out of its categories stays left out: they are the server's still,
     // [`Message::categories_cut`].)
@@ -1076,6 +1086,12 @@ pub(crate) fn still_to_fetch(mb: &Mailbox, m: &Message) -> bool {
     // (The cheap tests first: the folder is looked up by a walk over the folders, and this is asked
     // of every message of the mailbox, most of them whole: tens of milliseconds for a large one.)
     m.unfetched && !m.server_draft.as_ref().is_some_and(|d| d.pending) && !mb.folder(m.folder).is_some_and(|f| f.kind == FolderKind::Outbox)
+}
+
+/// [`still_to_fetch`] for a walk over many messages, `outboxes` being the mailbox's Outboxes,
+/// found once for all of them.
+fn waits_to_be_fetched(m: &Message, outboxes: &[Id]) -> bool {
+    m.unfetched && !m.server_draft.as_ref().is_some_and(|d| d.pending) && !outboxes.contains(&m.folder)
 }
 
 /// Back to its headers and `preview` (#143): what [`take_fetched`] brought in goes, and the
@@ -1207,6 +1223,14 @@ mod flag_tests;
 #[cfg(test)]
 #[path = "graph_sent_not_draft_tests.rs"]
 mod sent_not_draft_tests;
+
+#[cfg(test)]
+#[path = "graph_down_fetch_bench_tests.rs"]
+mod fetch_bench_tests;
+
+#[cfg(test)]
+#[path = "graph_down_fetch_queue_tests.rs"]
+mod fetch_queue_tests;
 
 #[cfg(test)]
 mod tests {
