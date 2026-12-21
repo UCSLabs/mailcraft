@@ -1314,6 +1314,7 @@ fn a_stop_partway_through_the_confirmations_carries_what_the_run_had() {
     kept.sort_unstable();
     assert_eq!(kept, ["c-1", "c-2", "c-3"], "what the main read brought is carried across the stop: {kept:?}");
     assert_eq!(book.confirm_walked, 1, "the one position answered before the stop stays walked");
+    assert!(!out.contact_listed.is_empty(), "the inventory of books the listing settled is published with the stop");
 }
 
 /// A batch whose rows say "not found" for one contact and refuse the other identifies neither
@@ -2499,6 +2500,7 @@ fn an_idle_book_served_first_leaves_the_lookups_to_the_one_with_something_to_ask
     assert_eq!(a.gone, ["a-1"], "the book with something to ask gets the lookups: {:?}", a.gone);
     let b = out.contacts.iter().find(|d| d.folder.as_ref().is_some_and(|f| f.id == "ab-2")).expect("the second book was read");
     assert!(b.gone.is_empty(), "{:?}", b.gone);
+    assert_eq!(run.confirm_at_a_time, 1, "only the book with something to ask spends a lookup: {}", run.confirm_at_a_time);
 }
 
 /// A shared book's main folder is named by the empty id as the account's own is: a contact the

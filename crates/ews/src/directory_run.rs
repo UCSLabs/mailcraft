@@ -730,6 +730,14 @@ impl<E: HttpExchange> Run<'_, E> {
                 Err(_) => out.errors.push("Couldn't read the contacts of a folder from the server".to_owned()),
             }
         }
+        // (Which books there are is settled by the listing and the reads of the books, whatever
+        // the confirmations come to: a stop in them leaves the inventory published, so a book that
+        // is gone from the server is still reconciled.)
+        if whole_books {
+            // (The whole set of books, kept apart from what was read of them: a book the server
+            // no longer lists is gone, and the merge may say so; a partial listing says nothing.)
+            out.contact_listed = vec![mailcraft_model::sync::JmapContactPlace { owner: FolderOwner::Own, state: String::new(), books: listed_books }];
+        }
         // (The confirmations: the books that have something to ask, in the order the cursors'
         // sum moves on by as many as the last refresh served, so the service goes round the
         // books instead of stopping at the same ones. Each asks its fair share of what the
@@ -750,11 +758,6 @@ impl<E: HttpExchange> Run<'_, E> {
             if let Some(stop) = stopped {
                 return Err(stop);
             }
-        }
-        if whole_books {
-            // (The whole set of books, kept apart from what was read of them: a book the server
-            // no longer lists is gone, and the merge may say so; a partial listing says nothing.)
-            out.contact_listed = vec![mailcraft_model::sync::JmapContactPlace { owner: FolderOwner::Own, state: String::new(), books: listed_books }];
         }
         Ok(())
     }
