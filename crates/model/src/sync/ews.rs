@@ -271,6 +271,12 @@ pub struct EwsDirectoryResult {
     /// Where each calendar it read, or found unchanged, is read up to now (#2594).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub calendar_states: Vec<EwsCalendarState>,
+    /// Where each contacts folder found unchanged was asked from (its
+    /// [`EwsDirectoryRequest::contact_states`], the folder named as its download names it): what
+    /// the server said of it is taken in only while the folder is still at that position
+    /// (#3027 review).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub contacts_unchanged_since: Vec<EwsFolderState>,
 }
 
 impl EwsDirectoryResult {
@@ -310,6 +316,11 @@ impl EwsDirectoryResult {
         }
         if self.calendar_states.len() > crate::remote::MAX_REMOTE_CALENDARS
             || self.calendar_states.iter().any(|c| c.calendar.len() > MAX_EWS_ID || c.state.is_empty() || !state_ok(&c.state))
+        {
+            return Err(TOO_MANY);
+        }
+        if self.contacts_unchanged_since.len() > crate::contact_sync::MAX_CONTACT_FOLDERS
+            || self.contacts_unchanged_since.iter().any(|c| c.folder.len() > MAX_EWS_ID || c.state.is_empty() || !state_ok(&c.state))
         {
             return Err(TOO_MANY);
         }

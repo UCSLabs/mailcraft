@@ -8,7 +8,7 @@
 use mailcraft_model::Rights;
 use mailcraft_model::contact_sync::RemoteContactFolder;
 use mailcraft_model::remote::{CalendarsDownload, ContactsDownload, EventsDownload, RemoteCalendar, RemoteContact, RemoteEvent, RemoteEventKind};
-use mailcraft_model::sync::EwsCalendarState;
+use mailcraft_model::sync::{EwsCalendarState, EwsFolderState};
 use serde_json::json;
 
 use super::*;
@@ -27,7 +27,7 @@ fn state(state: &str, from: i64, to: i64) -> EwsCalendarState {
 }
 
 /// A run's result: the main calendar with one event (or found unchanged), and the main address
-/// book with one contact (or found unchanged), each read up to `at`.
+/// book with one contact (or found unchanged, asked from `at`), each read up to `at`.
 fn result(account: Id, unchanged: bool, at: &str, from: i64, to: i64) -> EwsDirectoryResult {
     let calendars = CalendarsDownload {
         account,
@@ -72,6 +72,7 @@ fn result(account: Id, unchanged: bool, at: &str, from: i64, to: i64) -> EwsDire
         events: vec![events],
         contacts: vec![contacts],
         calendar_states: vec![state(at, from, to)],
+        contacts_unchanged_since: if unchanged { vec![EwsFolderState { folder: String::new(), state: at.into() }] } else { Vec::new() },
         ..Default::default()
     }
 }
@@ -122,7 +123,7 @@ fn a_run_that_didnt_go_through_or_another_opening_keeps_nothing() {
     assert!(ews_directory_request(&s, account, Some(1_000), Some(9_000), Part::Whole, false).unwrap().calendar_states.is_empty());
     apply_ews_directory(&mut s, &result(account, false, "S1", 1_000, 9_000)).unwrap();
     // Another opening of the mailbox: its days may be other days.
-    s.ews_calendar_states.get_mut(&account).unwrap().0 = s.openings().wrapping_add(1);
+    s.ews_calendar_states.get_mut(&account).unwrap().0 = (s.openings().wrapping_add(1), s.restored());
     assert!(ews_directory_request(&s, account, Some(1_000), Some(9_000), Part::Whole, false).unwrap().calendar_states.is_empty());
 }
 
@@ -224,4 +225,94 @@ fn what_was_found_unchanged_before_a_forget_is_not_taken_in_after_it() {
     let applied = apply_ews_directory(&mut s, &result(account, true, "S3", 1_000, 9_000)).unwrap();
     assert_eq!(applied["calendarsTaken"], true);
     assert_eq!((s.mailbox.events.clone(), s.mailbox.contacts.clone()), before);
+}
+
+/// The calendar `id` (not the main one) with one event, `title`, read whole up to `at`; or found
+/// unchanged.
+fn other_calendar(account: Id, id: &str, title: &str, unchanged: bool, at: &str) -> EwsDirectoryResult {
+    let mut r = result(account, unchanged, at, 1_000, 9_000);
+    if let Some(list) = r.calendars.as_mut() {
+        list.calendars.push(RemoteCalendar { id: id.into(), name: "Team".into(), rights: Rights::Edit, ..Default::default() });
+    }
+    let event =
+        RemoteEvent { id: format!("{id}-1"), title: title.into(), start: 1_100, end: 1_700, kind: RemoteEventKind::Single, ..Default::default() };
+    let events = EventsDownload {
+        account,
+        email: ME.into(),
+        calendar: id.into(),
+        from: 1_000,
+        to: 9_000,
+        complete: true,
+        unchanged,
+        events: if unchanged { Vec::new() } else { vec![event] },
+        ..Default::default()
+    };
+    r.events.push(events);
+    r.calendar_states.push(EwsCalendarState { calendar: id.into(), ..state(at, 1_000, 9_000) });
+    r
+}
+
+/// An undo or a redo puts back a mailbox as it was: where its calendars were read up to stands for
+/// nothing in it (it may lack a calendar, and with it the calendar's events). A run asked for
+/// before it and answered after: what it found unchanged in the calendars stood on what was read
+/// into the mailbox it replaced, and is not taken in; the next run reads them whole. The contacts
+/// folders, and the contacts their servers have, stay as they are now through an undo, so what the
+/// run found of those still stands (#3027 review).
+#[test]
+fn what_was_found_unchanged_before_an_undo_or_a_redo_is_not_taken_in_after_it() {
+    let (mut s, account) = session();
+    apply_ews_directory(&mut s, &result(account, false, "S1", 1_000, 9_000)).unwrap();
+    // Something the owner does: the step back is to a mailbox without the Team calendar.
+    s.run("folder.new", &json!({"name": "Projects"})).unwrap();
+    let mut read = other_calendar(account, "AAMkTeam", "Sprint review", false, "S2");
+    read.contacts[0].contacts.push(RemoteContact { id: "contact-2".into(), display_name: "Ivo Hart".into(), ..Default::default() });
+    apply_ews_directory(&mut s, &read).unwrap();
+    assert!(s.mailbox.events.values().any(|e| e.title == "Sprint review"));
+    let asked = ews_directory_request(&s, account, Some(1_000), Some(9_000), Part::Whole, false).unwrap();
+    assert!(asked.calendar_states.iter().any(|c| c.calendar == "AAMkTeam"));
+    assert_eq!(asked.contact_states.iter().map(|c| c.state.as_str()).collect::<Vec<_>>(), ["S2"]);
+
+    s.run("edit.undo", &json!({})).unwrap();
+    assert!(!s.mailbox.events.values().any(|e| e.title == "Sprint review"), "the Team calendar went with the undo");
+    let folder = |s: &Session| s.mailbox.contact_folders.iter().find(|f| f.account == account).map(|f| f.delta.clone());
+    assert_eq!(folder(&s).as_deref(), Some("S2"), "the address book stays as it is now");
+    assert_eq!(s.mailbox.contacts.len(), 2, "and so do its contacts");
+    // The run's answer: nothing changed since.
+    let applied = apply_ews_directory(&mut s, &other_calendar(account, "AAMkTeam", "Sprint review", true, "S2")).unwrap();
+    assert_eq!(applied["calendarsTaken"], false, "the days don't count as read");
+    assert_eq!((folder(&s).as_deref(), s.mailbox.contacts.len()), (Some("S2"), 2), "the address book's answer stands");
+    let next = ews_directory_request(&s, account, Some(1_000), Some(9_000), Part::Whole, false).unwrap();
+    assert!(next.calendar_states.is_empty(), "the calendars are read whole");
+    // Read whole by that run: the Team calendar's event is back.
+    apply_ews_directory(&mut s, &other_calendar(account, "AAMkTeam", "Sprint review", false, "S3")).unwrap();
+    assert!(s.mailbox.events.values().any(|e| e.title == "Sprint review"));
+
+    // A redo the same.
+    let asked = ews_directory_request(&s, account, Some(1_000), Some(9_000), Part::Whole, false).unwrap();
+    assert!(!asked.calendar_states.is_empty());
+    s.run("edit.redo", &json!({})).unwrap();
+    let applied = apply_ews_directory(&mut s, &other_calendar(account, "AAMkTeam", "Sprint review", true, "S3")).unwrap();
+    assert_eq!(applied["calendarsTaken"], false);
+    assert!(ews_directory_request(&s, account, Some(1_000), Some(9_000), Part::Whole, false).unwrap().calendar_states.is_empty());
+}
+
+/// A contacts folder found unchanged since a position it isn't at any more (another read moved it
+/// on, or it was made again since): what the server said stood on another read, and is not taken
+/// in. The folder stays where it is, and is asked from there next time (#3027 review).
+#[test]
+fn a_folder_found_unchanged_since_another_position_than_its_own_is_not_taken_in() {
+    let (mut s, account) = session();
+    apply_ews_directory(&mut s, &result(account, false, "S2", 1_000, 9_000)).unwrap();
+    let mut answer = result(account, true, "S3", 1_000, 9_000);
+    answer.contacts_unchanged_since = vec![EwsFolderState { folder: String::new(), state: "S1".into() }];
+    let applied = apply_ews_directory(&mut s, &answer).unwrap();
+    assert_eq!(applied["refused"], 1);
+    let next = ews_directory_request(&s, account, Some(1_000), Some(9_000), Part::Whole, false).unwrap();
+    assert_eq!(next.contact_states.iter().map(|c| c.state.as_str()).collect::<Vec<_>>(), ["S2"]);
+    // Asked from where it is: taken in.
+    answer.contacts_unchanged_since[0].state = "S2".into();
+    assert_eq!(apply_ews_directory(&mut s, &answer).unwrap()["refused"], 0);
+    let next = ews_directory_request(&s, account, Some(1_000), Some(9_000), Part::Whole, false).unwrap();
+    assert_eq!(next.contact_states.iter().map(|c| c.state.as_str()).collect::<Vec<_>>(), ["S3"]);
+    assert_eq!(s.mailbox.contacts.len(), 1);
 }

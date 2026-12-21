@@ -126,6 +126,7 @@ fn an_unchanged_calendar_and_address_book_are_not_read_again() {
     assert!(second.calendar_states.iter().all(|c| (c.from, c.to) == (FROM, TO)), "still read for the stretch it was read for");
     assert!(second.contacts.iter().all(|d| !d.complete && d.contacts.is_empty() && d.delta == "S1" && d.folder.is_some()));
     assert_eq!(second.contacts.len(), first.contacts.len());
+    assert_eq!(second.contacts_unchanged_since, contacts, "each with the position it was asked from");
 
     // A change there: read whole again.
     server.version.store(2, Ordering::Relaxed);

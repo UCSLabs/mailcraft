@@ -187,15 +187,16 @@ pub fn ews_directory_request(
         read_at: s.now(),
         background,
         // Where its calendars and contacts folders were read up to: one the server says nothing
-        // changed in since isn't read again (#2594). (Of this opening of the mailbox, for this
-        // address: another file of the same account may hold other days.) Not while a change sent
+        // changed in since isn't read again (#2594). (Of this version of the mailbox, for this
+        // address: another file of the same account may hold other days, and an undo or a redo
+        // may have put back one without what was read, #3027 review.) Not while a change sent
         // is still looked for in the calendars' downloads ([`Mailbox::event_checks`]), nor for a
         // folder with a new contact the server may or may not have made: only reads settle those
         // (#3027 review).
         calendar_states: s
             .ews_calendar_states
             .get(&account)
-            .filter(|(opening, email, _)| *opening == s.openings() && *email == a.email)
+            .filter(|(at, email, _)| *at == version(s) && *email == a.email)
             .filter(|_| !s.mailbox.event_checks.iter().any(|check| check.account == account))
             .map(|(_, _, states)| states.clone())
             .unwrap_or_default(),
@@ -216,16 +217,23 @@ pub fn ews_directory_request(
     })
 }
 
+/// Which version of the mailbox where its calendars were read up to is kept for: its opening, and
+/// the undo or redo that put it in place. What was read into another stands for nothing in this
+/// one: another file, or one an undo put back without a calendar's events (#3027 review).
+fn version(s: &Session) -> (u64, u64) {
+    (s.openings(), s.restored())
+}
+
 /// Keep where `result`'s calendars are read up to (#2594), for a result that went through: each
 /// calendar's in place of the one kept, unless it was read for less of the calendar, within the
 /// kept one's stretch (a read of the days on screen) -- the one kept, older, says more has
 /// changed, never less.
 fn keep_calendar_states(s: &mut Session, result: &EwsDirectoryResult) {
     let Some(email) = s.mailbox.account(result.account).map(|a| a.email.clone()) else { return };
-    let opening = s.openings();
-    let entry = s.ews_calendar_states.entry(result.account).or_insert_with(|| (opening, email.clone(), Vec::new()));
-    if entry.0 != opening || entry.1 != email {
-        *entry = (opening, email, Vec::new());
+    let at = version(s);
+    let entry = s.ews_calendar_states.entry(result.account).or_insert_with(|| (at, email.clone(), Vec::new()));
+    if entry.0 != at || entry.1 != email {
+        *entry = (at, email, Vec::new());
     }
     for state in result.calendar_states.iter().take(mailcraft_model::remote::MAX_REMOTE_CALENDARS) {
         let room = entry.2.len() < mailcraft_model::remote::MAX_REMOTE_CALENDARS;
@@ -277,13 +285,13 @@ pub fn apply_ews_directory(s: &mut Session, result: &EwsDirectoryResult) -> CmdR
     let account = result.account;
     // An answer that nothing changed stands on what was read before. The calendars it was asked
     // for with are those still kept now: one forgotten since the run was asked for (the downloads
-    // forgotten meanwhile, or another opening of the mailbox) has nothing left to stand on
-    // (#3027 review).
-    let opening = s.openings();
+    // forgotten meanwhile, another opening of the mailbox, or an undo or a redo that put back
+    // one without the calendar's events) has nothing left to stand on (#3027 review).
+    let now = version(s);
     let kept_calendars: Vec<String> = s
         .ews_calendar_states
         .get(&account)
-        .filter(|(at, email, _)| *at == opening && *email == a.email)
+        .filter(|(at, email, _)| *at == now && *email == a.email)
         .map(|(_, _, states)| states.iter().map(|state| state.calendar.clone()).collect())
         .unwrap_or_default();
     let mut said: Vec<String> = result.errors.clone();
@@ -349,12 +357,18 @@ pub fn apply_ews_directory(s: &mut Session, result: &EwsDirectoryResult) -> CmdR
     let mut contacts = 0usize;
     for download in &result.contacts {
         // So with a folder found unchanged (a list that isn't whole and keeps a position: a run
-        // keeps one with a whole list only), whose folder is gone since, or keeps no position:
-        // taking it in would make the folder again, empty, at the server's position, and no
-        // later run would read it (#3027 review).
+        // keeps one with a whole list only) that isn't at the position the run asked from any
+        // more: gone since, or put back by an undo or a redo as it was at an older one. Taken in,
+        // it would make the folder again, empty, or move an older one on to the server's
+        // position, and no later run would read what it lacks (#3027 review).
         let remote = download.folder.as_ref().map_or("", |book| book.id.as_str());
+        let asked_from = result.contacts_unchanged_since.iter().find(|since| since.folder == remote).map(|since| since.state.as_str());
         let kept = |f: &mailcraft_model::contact_sync::ContactFolder| {
-            f.account == account && f.owner == mailcraft_model::contact_sync::FolderOwner::Own && f.remote == remote && !f.delta.is_empty()
+            f.account == account
+                && f.owner == mailcraft_model::contact_sync::FolderOwner::Own
+                && f.remote == remote
+                && !f.delta.is_empty()
+                && asked_from == Some(f.delta.as_str())
         };
         if !download.complete && !download.delta.is_empty() && !s.mailbox.contact_folders.iter().any(kept) {
             refused = refused.saturating_add(1);

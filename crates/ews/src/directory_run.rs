@@ -585,7 +585,10 @@ impl<E: HttpExchange> Run<'_, E> {
                 Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
                 Err(_) => None,
             };
-            if let (Some(_), Some((state, false))) = (kept, &synced) {
+            if let (Some(kept), Some((state, false))) = (kept, &synced) {
+                // (With the position it was asked from: taken in only while the folder is still
+                // there, #3027 review.)
+                out.contacts_unchanged_since.push(kept.clone());
                 out.contacts.push(ContactsDownload {
                     account: request.account,
                     email: request.email.clone(),

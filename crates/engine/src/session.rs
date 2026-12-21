@@ -1432,10 +1432,12 @@ pub struct Session {
     /// Who the owner sent mail to, as of the revision, opening and message count it was counted
     /// at (`cmd::compose::suggest`, #1803). In memory only.
     pub(crate) send_counts: std::sync::Mutex<Option<((u64, u64, usize), std::sync::Arc<crate::cmd::compose::SendCounts>)>>,
-    /// Where each Exchange server account's calendars were read up to, by the opening of the
-    /// mailbox they were read into and the account's address (`cmd::ews_directory`, #2594): a
-    /// calendar the server says nothing changed in since isn't read again. In memory only.
-    pub(crate) ews_calendar_states: HashMap<Id, (u64, String, Vec<mailcraft_model::sync::EwsCalendarState>)>,
+    /// Where each Exchange server account's calendars were read up to, by the version of the
+    /// mailbox they were read into (its opening, and the undo or redo that put it in place:
+    /// [`Session::openings`], [`Session::restored`]) and the account's address
+    /// (`cmd::ews_directory`, #2594): a calendar the server says nothing changed in since isn't
+    /// read again. In memory only.
+    pub(crate) ews_calendar_states: HashMap<Id, ((u64, u64), String, Vec<mailcraft_model::sync::EwsCalendarState>)>,
     /// The current message being written, if one is open: the one a command acts on when it names
     /// none (#286), shown in the reading pane.
     pub compose: Option<Compose>,

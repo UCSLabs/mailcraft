@@ -565,6 +565,73 @@ fn a_mark_stays_when_its_run_doesnt_start() {
     assert!(a.session.driver.round.light_next.is_empty());
 }
 
+/// A background saver that writes nothing and says each save failed.
+#[derive(Clone, Default)]
+struct FailingSaver(Arc<Mutex<Vec<(std::path::PathBuf, u64)>>>);
+
+impl mailcraft_engine::io::BackgroundSave for FailingSaver {
+    fn follow(&self, _: &std::path::Path) {}
+    fn submit(&self, path: &std::path::Path, _: &mailcraft_model::Mailbox, rev: u64) {
+        self.0.lock().unwrap().push((path.to_path_buf(), rev));
+    }
+    fn reports(&self) -> Vec<mailcraft_engine::io::SaveReport> {
+        std::mem::take(&mut *self.0.lock().unwrap())
+            .into_iter()
+            .map(|(path, rev)| mailcraft_engine::io::SaveReport { path, rev, result: Err("the disk is full".into()) })
+            .collect()
+    }
+    fn flush(&self) {}
+}
+
+/// A run with something to send waits for the mailbox to be saved before it goes: when the save
+/// fails it never goes, and the mark that made it light, or only go up, is kept for the next run
+/// of the account, as for a run that couldn't start (#3027 review).
+#[test]
+fn a_mark_stays_when_its_run_waits_for_a_save_that_fails() {
+    let (mut a, asked) = app_asked();
+    let ews = account(&mut a, "noor@example.org", "M1");
+    a.services.saver = Some(Box::new(FailingSaver::default()));
+    a.session.path = Some(std::path::PathBuf::from("kept.mailcraft"));
+    a.autosave = true;
+    let outbox = a.session.mailbox.folder_of_kind(ews, FolderKind::Outbox).expect("an Outbox");
+    let note = mailcraft_model::Message {
+        account: ews,
+        folder: outbox,
+        subject: "Agenda".into(),
+        to: vec![Address::new("", "kit@example.net")],
+        message_id: "agenda@example.org".into(),
+        ..Default::default()
+    };
+    let message = a.session.mailbox.add_message(note).unwrap();
+    a.session.mailbox_changed();
+    for light in [true, false] {
+        let round = &mut a.session.driver.round;
+        if light {
+            round.light_next.insert(ews)
+        } else {
+            round.push_only_next.insert(ews)
+        };
+        round.queue.push_back((ews, true));
+        a.auto_sync();
+        assert!(asked.lock().unwrap().is_empty(), "nothing goes before the mailbox is saved");
+        assert!(a.send_gate.is_some(), "the run waits for the save");
+        let failed = a.collect_saves();
+        assert!(failed.is_some());
+        a.send_gate_tick(failed.as_deref());
+        for _ in 0..4 {
+            a.poll_ews();
+        }
+        assert!(a.sync_rx.is_none(), "the run ends");
+        assert!(asked.lock().unwrap().is_empty(), "nothing went");
+        assert!(!a.session.mailbox.message(message).unwrap().sending, "not marked as sending: it never went");
+        let round = &a.session.driver.round;
+        assert!(if light { round.light_next.contains(&ews) } else { round.push_only_next.contains(&ews) }, "light: {light}: the mark is kept");
+        a.session.driver.round.light_next.clear();
+        a.session.driver.round.push_only_next.clear();
+        a.session.driver.round.queue.clear();
+    }
+}
+
 /// A change to the contacts or the calendar goes up only with a run of every folder: while one
 /// waits, a run that was to only go up, or to read the Inbox and the folder on screen, reads
 /// every folder, as it did before such runs were made lighter (#3027 review).

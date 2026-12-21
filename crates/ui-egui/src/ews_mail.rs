@@ -335,7 +335,8 @@ impl MailApp {
         // What it sends is marked so, on disk, before it leaves (AU3-26).
         let job = EwsJob { request, secret, cancel: self.services.sync_cancel.clone(), on_screen: self.ews_on_screen.clone() };
         let pieces = self.hand_ews(account, job)?;
-        // (The run has started: its marks are taken, #3027 review.)
+        // (The run has started, or waits for the mailbox to be saved first: its marks are taken,
+        // and go back if that save fails, [`MailApp::ews_marks_back`], #3027 review.)
         self.session.driver.round.light_next.remove(&account);
         self.session.driver.round.push_only_next.remove(&account);
         (self.sync_refused, self.sync_password, self.ews_run_trouble, self.ews_run_stopped) = (false, sent, false, false);
@@ -353,6 +354,28 @@ impl MailApp {
         self.session.sync_progress.phase(account, if inbox_pass { SyncPhase::Inbox } else { SyncPhase::Folders });
         self.session.sync_status = tl!("Sending and receiving…").to_string();
         Ok(json!({"started": true, "account": account, "ews": true}))
+    }
+
+    /// The round's marks that made the run of `whose` light, or only go up, go back for its next
+    /// run: one called off to go up first, or one that waited for the mailbox to be saved and
+    /// never went (#3027 review).
+    fn put_run_marks_back(&mut self, whose: Id) {
+        let (push_only, light) = std::mem::take(&mut self.ews_run_marks);
+        if push_only {
+            self.session.driver.round.push_only_next.insert(whose);
+        }
+        if light {
+            self.session.driver.round.light_next.insert(whose);
+        }
+    }
+
+    /// The run of `account` that waited for the mailbox to be saved ([`crate::sending`]) doesn't
+    /// go: the save failed. When it is the account's Send/Receive (not a run beside it), the
+    /// marks it took go back, as for a run that couldn't start (#3027 review).
+    pub(crate) fn ews_marks_back(&mut self, account: Id) {
+        if matches!(self.sync_rx, Some(MailRun::Ews { account: whose, .. }) if whose == account) {
+            self.put_run_marks_back(account);
+        }
     }
 
     /// What the engine said of a piece of a run of `account` that it took in: at the end of a run
@@ -505,13 +528,7 @@ impl MailApp {
             // Called off for something else (a shared mailbox's first read): it goes on after.
             if let Some((whose, _, true, quiet)) = self.sync_run.take() {
                 self.session.driver.round.queue.push_front((whose, quiet));
-                let (push_only, light) = std::mem::take(&mut self.ews_run_marks);
-                if push_only {
-                    self.session.driver.round.push_only_next.insert(whose);
-                }
-                if light {
-                    self.session.driver.round.light_next.insert(whose);
-                }
+                self.put_run_marks_back(whose);
             }
             if std::mem::take(&mut self.sync_refused) {
                 self.ews_password_refused(account);
