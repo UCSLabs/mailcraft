@@ -323,6 +323,10 @@ pub struct CalendarCame<'a> {
     pub token_refused: bool,
     /// The sign-in itself is no longer taken.
     pub sign_in_refused: bool,
+    /// The answer was let go of (the account's sign-in changed while the job ran, #2328): only
+    /// what the server said to the changes that went up is in it, and it says nothing of the
+    /// owner's permission, which stays as it was.
+    pub let_go: bool,
 }
 
 /// What the owner is to be told of a calendar job's answer, in the order it came to be.
@@ -428,6 +432,9 @@ impl Session {
     /// calendars (the job got a token for them), or it doesn't and the owner is to be asked, or the
     /// owner's own sign-in is no longer taken.
     fn shared_permission_in(&mut self, shared: Id, came: &CalendarCame<'_>, out: &mut CalendarTaken) {
+        if came.let_go {
+            return;
+        }
         let perm = &mut self.driver.calendar.shared_perm;
         if came.consent_needed {
             // (Asked about when the calendar is in front, by the host.)

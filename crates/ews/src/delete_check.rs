@@ -24,7 +24,7 @@ use crate::items::{Shape, SyncFolderItems};
 use crate::run::{Asked, MIN_PAGE, PAGE, Run};
 
 /// Most pages of the folder list, and of all the items, the check reads.
-const MAX_LIST_PAGES: usize = 50;
+pub(crate) const MAX_LIST_PAGES: usize = 50;
 const MAX_ITEM_PAGES: usize = MAX_SHOWN_MESSAGES / PAGE as usize + 1;
 /// Deepest a folder is followed.
 const MAX_DEPTH: usize = 64;
