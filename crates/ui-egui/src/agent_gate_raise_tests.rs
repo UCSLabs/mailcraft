@@ -17,13 +17,14 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::mpsc::{Receiver, Sender};
+use std::sync::{Arc, Mutex};
 
 use egui::{ViewportCommand, ViewportId};
 use mailcraft_engine::Session;
 use mailcraft_model::{FolderKind, Id};
 use serde_json::{Value, json};
 
-use crate::agent_gate::{WAIT_MS, answer, expire};
+use crate::agent_gate::{LAST_MS, LEAST_MS, WAIT_MS, answer, expire};
 use crate::control::ControlRequest;
 use crate::windows::Opens;
 use crate::{MailApp, Services};
@@ -44,6 +45,9 @@ struct Host {
     /// The main window is minimized (its passes then come from a window of the system on screen,
     /// or from `windows::wake`).
     minimized: bool,
+    /// The frames the main window asked for since [`Host::unseen`] last began, each in ms from
+    /// when it was asked for.
+    asked_for: Arc<Mutex<Vec<f64>>>,
 }
 
 /// What one pass of the main window did.
@@ -69,11 +73,18 @@ fn host() -> Host {
         let mut out = ctx.run_ui(input, |ui| (viewport.viewport_ui_cb)(ui));
         out.textures_delta.clear();
     });
+    let asked_for: Arc<Mutex<Vec<f64>>> = Arc::default();
+    let frames = asked_for.clone();
+    ctx.set_repaint_observer(move |asked| {
+        if asked.viewport_id == ViewportId::ROOT {
+            frames.lock().unwrap().push(asked.delay.as_secs_f64() * 1000.0);
+        }
+    });
     let (control, rx) = std::sync::mpsc::channel();
     let mut app = MailApp::new(Session::at(mailcraft_engine::sample::mailbox(NOW, 0), NOW, 0), Services::default()).with_control(rx);
     app.autosave = false;
     app.session.driver.set_auto_sync(false);
-    let mut host = Host { ctx, app, control, answers: Vec::new(), made, minimized: false };
+    let mut host = Host { ctx, app, control, answers: Vec::new(), made, minimized: false, asked_for };
     // (The first frames only put the fonts in.)
     for _ in 0..3 {
         host.pass();
@@ -110,6 +121,26 @@ impl Host {
         Pass { raised, made: self.made.borrow().len() - made }
     }
 
+    /// The main window's `logic` alone, as eframe runs it while nothing of MailCraft's is on
+    /// screen (the main window minimized, in the tray or covered, and no window of its own): the
+    /// frame that draws the question (`agent_gate::show`) doesn't run. The frames it asked for,
+    /// each in ms from then.
+    fn unseen(&mut self) -> Vec<f64> {
+        let mut input = egui::RawInput::default();
+        let info = egui::ViewportInfo {
+            native_pixels_per_point: Some(1.0),
+            focused: Some(false),
+            minimized: Some(self.minimized),
+            occluded: Some(!self.minimized),
+            ..Default::default()
+        };
+        input.viewports.insert(ViewportId::ROOT, info);
+        self.asked_for.lock().unwrap().clear();
+        let app = &mut self.app;
+        let _ = self.ctx.run_logic(&input, |ctx| app.logic(ctx));
+        std::mem::take(&mut *self.asked_for.lock().unwrap())
+    }
+
     /// `passes` passes: what they did in all.
     fn passes(&mut self, passes: usize) -> Pass {
         let all: Vec<Pass> = (0..passes).map(|_| self.pass()).collect();
@@ -119,7 +150,14 @@ impl Host {
     /// The agent asks for `command` with `params` (allowed nothing in advance), as the MCP bridge
     /// sends it; it runs in the next pass.
     fn agent(&mut self, command: &str, params: Value) {
-        let (req, rx) = ControlRequest::new("engine.execute", json!({"command": command, "params": params}));
+        self.agent_before(command, params, 0.0);
+    }
+
+    /// [`Host::agent`], the request made `ago` ms before it is handed over: the window takes it
+    /// in late, as one that was busy would.
+    fn agent_before(&mut self, command: &str, params: Value, ago: f64) {
+        let (mut req, rx) = ControlRequest::new("engine.execute", json!({"command": command, "params": params}));
+        req.made -= ago;
         self.control.send(req.from_agent(Vec::new())).unwrap();
         self.answers.push(rx);
     }
@@ -297,8 +335,9 @@ fn a_reply_the_owner_starts_while_a_question_is_up_brings_the_question_forward()
 /// message for good. The owner starts a Reply in the message's window: it waits, and the main
 /// window, with the question, is asked to come forward in its stead, once. While the Reply waits,
 /// a second question comes up, about deleting a third message. Also a time after the first
-/// question was asked and before the second was (the clock moves on between them): each runs out
-/// 50 s after it was asked.
+/// question was asked and before the second was (the clock moves on between them): the first runs
+/// out 50 s after it was asked, and the second, which comes up then with a moment left, has more
+/// ([`crate::agent_gate::LEAST_MS`]).
 fn a_reply_behind_two_questions() -> (Host, f64) {
     let mut h = host();
     let read = h.received();
@@ -368,6 +407,29 @@ fn a_reply_the_owner_starts_waits_when_the_first_question_runs_out() {
     assert_eq!((after.made, after.raised), (1, 0), "once no question is left, the Reply opens");
 }
 
+/// The first question runs out, and the second, asked a moment after it, comes up with a moment
+/// left: it has more time once it comes up, and the Reply waits through it. It opens once the
+/// second has run out too, ten seconds after it came up at the latest.
+#[test]
+fn a_reply_the_owner_starts_waits_for_a_question_given_more_time() {
+    let (mut h, between) = a_reply_behind_two_questions();
+
+    expire(&mut h.app, between + WAIT_MS);
+    let first = h.answers[0].try_recv().unwrap_or_default();
+    assert!(first["error"].as_str().unwrap_or_default().contains("in time"), "the first ran out: {first}");
+    expire(&mut h.app, between + WAIT_MS + 4_000.0);
+    assert_eq!(h.app.asking.len(), 1, "four seconds after it came up, the second is still up");
+    assert!(h.answered().is_none(), "and still waits for the owner");
+    let next = h.passes(5);
+    assert_eq!((next.made, next.raised), (0, 1), "the Reply still waits; the main window is asked forward for the second question");
+
+    expire(&mut h.app, between + WAIT_MS + LEAST_MS);
+    let second = h.answered().unwrap_or_default();
+    assert!(second["error"].as_str().unwrap_or_default().contains("in time"), "the second ran out: {second}");
+    let after = h.passes(3);
+    assert_eq!((after.made, after.raised), (1, 0), "once no question is left, the Reply opens");
+}
+
 /// A question that comes up while the main window is minimized: the system brings forward no
 /// minimized window, so the main window is asked once it is back on screen, not before (the one
 /// time isn't spent on nothing).
@@ -383,4 +445,47 @@ fn the_main_window_is_asked_forward_once_it_is_back_on_screen() {
     h.minimized = false;
     assert_eq!(h.pass().raised, 1, "once it is back");
     assert_eq!(h.passes(5).raised, 0, "and only once");
+}
+
+/// A request the window takes in 55 seconds or more after it was made (a window busy that long):
+/// its question has run out by then ([`crate::agent_gate::LAST_MS`]), and the agent is told so at
+/// once. The main window isn't asked forward for it: it would take the keyboard with no question
+/// on it, and keys meant for where the owner was would go to its own shortcuts.
+#[test]
+fn a_request_taken_in_too_late_brings_nothing_forward() {
+    let mut h = host();
+    let message = h.received();
+    h.agent_before("mail.deletePermanently", json!({"ids": [message]}), LAST_MS + 1_000.0);
+    let pass = h.pass();
+    let answer = h.answered().unwrap_or_default();
+    assert!(answer["error"].as_str().unwrap_or_default().contains("in time"), "it has run out: {answer}");
+    assert_eq!((pass.raised, h.app.asking.len()), (0, 0), "nothing is asked forward, and no question is up");
+}
+
+/// The main window is minimized, and no window of its own is on screen: eframe runs its `logic`
+/// alone, and not the frame that draws the question ([`crate::agent_gate::show`]), until one is
+/// back. A question still runs out in time, and the agent is told, five seconds before the control
+/// channel stops waiting ([`crate::agent_gate::LAST_MS`]), not a "timeout" when the main window
+/// is back: one the window took in too late is a no at once, and for one asked now a frame is
+/// asked for when it runs out, 50 seconds on (eframe runs `logic` for it with nothing on screen).
+#[test]
+fn a_question_runs_out_while_the_main_window_isnt_drawn() {
+    let mut h = host();
+    h.minimized = true;
+    let message = h.received();
+    h.agent_before("mail.deletePermanently", json!({"ids": [message]}), LAST_MS + 1_000.0);
+    h.unseen();
+    let answer = h.answered().unwrap_or_default();
+    assert!(answer["error"].as_str().unwrap_or_default().contains("in time"), "taken in too late, it has run out: {answer}");
+    assert!(h.app.asking.is_empty());
+
+    h.agent("mail.deletePermanently", json!({"ids": [message]}));
+    let before = crate::now_ms();
+    let asked = h.unseen();
+    let took = crate::now_ms() - before;
+    assert_eq!(h.app.asking.len(), 1, "asked now, it waits for the owner: {:?}", h.answered());
+    assert!(
+        asked.iter().any(|ms| (WAIT_MS - took - 1.0..=WAIT_MS + 1.0).contains(ms)),
+        "a frame is asked for when it runs out, 50 seconds on: {asked:?}"
+    );
 }

@@ -159,20 +159,24 @@ an agent's ([control protocol](control-protocol.md#agents)), and the app asks th
 needs them, over the window: "An agent wants to send "Re: Invoice" to someone@example.org with 1
 attachment (report.pdf)." with Send and Don't Send (or Delete, Allow), Don't being the default
 (Enter and Escape say no). The command runs only on the owner's yes; no answer in 50 seconds is a
-no. While the question is up, no click or key from the control channel reaches the window. The
-main window is asked to come forward when each question comes up (#2233), and a message or
+no, and no question runs out later than 55 seconds after the agent asked, whether the window is on
+screen or not (unless it is busy just then): the control channel waits 60 seconds for the answer.
+A question that waited behind another (two agents asking at once) and comes up with less than 10
+seconds left has 10 seconds from then, up to those 55, so that it isn't gone before the owner can
+answer it. While the question is up, no click or key from the control channel reaches the window.
+The main window is asked to come forward when each question comes up (#2233), and a message or
 appointment window of its own that is to open while one is up (an agent's message, say, which the
 system may put in front even when it opens behind the owner's) waits until no question is left
-(each one is answered, or runs out 50 seconds after it was asked). Coming forward, the main window
-may take the keyboard from where the owner was typing, so the question can't be answered, by key
-or click, for a second once it is on the screen, after it comes forward or the main window gets
-the keyboard (an agent's `ui.focus` gives it the keyboard too), and for a second after each key or
-click meanwhile: its buttons, Don't with the yes (Send, Delete, Allow, Move to Bcc), are dimmed
-and none of them takes the keyboard, and Enter and Escape don't say no. An Enter meant for a new
-line in a message would otherwise say no, and `send_message` then closes the agent's message. This
-stops keys that keep coming, not keys after a pause: after a second with no key or click, Enter
-and Escape say no, and Shift+Tab then Space (or Shift+Enter, Cmd+Return) says yes, as they always
-have when the owner was in the main window.
+(each one is answered, or runs out). Coming forward, the main window may take the keyboard from
+where the owner was typing, so the question can't be answered, by key or click, for a second once
+it is on the screen, after it comes forward or the main window gets the keyboard (an agent's
+`ui.focus` gives it the keyboard too), and for a second after each key or click meanwhile: its
+buttons, Don't with the yes (Send, Delete, Allow, Move to Bcc), are dimmed and none of them takes
+the keyboard, and Enter and Escape don't say no. An Enter meant for a new line in a message would
+otherwise say no, and `send_message` then closes the agent's message. This stops keys that keep
+coming, not keys after a pause: after a second with no key or click, Enter and Escape say no, and
+Shift+Tab then Space (or Shift+Enter, Cmd+Return) says yes, as they always have when the owner was
+in the main window.
 
 **Whom the gate binds.** An agent that reaches MailCraft only through MCP. The control channel
 takes a request without the bridge's `agent` marking for the owner's own script, and runs it

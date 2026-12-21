@@ -5,15 +5,17 @@
 //! in advance), and those go through [`mailcraft_engine::agent`]'s gate here. A command that is
 //! not for agents, or names a file, is refused; one that needs the owner is asked about in a
 //! question over the window ("An agent wants to send …"), whose default answer is no. It runs
-//! only on the owner's yes; nobody's answer within [`WAIT_MS`] is a no. The main window, where the
-//! question is, is asked to come forward for each question, and no message or appointment window
-//! of its own is made while one is up (#2233). The question is held for [`HOLD`] once it is on the
-//! screen, after the main window comes forward or gets the keyboard, and while keys and clicks
-//! keep coming, so that a run of keys meant for where the owner was working answers it neither yes
-//! nor no; after a second with none, the keys that answered it before do again. While a question
-//! is up, no input from the control channel reaches the window. Other agent commands still run,
-//! and the yes reaches only what the question showed ([`agent::bind`], kept in the question's own
-//! record with the windows as they were): what changed meanwhile makes it do nothing.
+//! only on the owner's yes; nobody's answer within [`WAIT_MS`] is a no, and one that waited behind
+//! another question and comes up with less left has [`LEAST_MS`] from then, up to [`LAST_MS`]. The
+//! main window, where the question is, is asked to come forward for each question, and no message
+//! or appointment window of its own is made while one is up (#2233). The question is held for
+//! [`HOLD`] once it is on the screen, after the main window comes forward or gets the keyboard,
+//! and while keys and clicks keep coming, so that a run of keys meant for where the owner was
+//! working answers it neither yes nor no; after a second with none, the keys that answered it
+//! before do again. While a question is up, no input from the control channel reaches the window.
+//! Other agent commands still run, and the yes reaches only what the question showed
+//! ([`agent::bind`], kept in the question's own record with the windows as they were): what
+//! changed meanwhile makes it do nothing.
 
 use std::collections::{HashSet, VecDeque};
 use std::sync::mpsc::Sender;
@@ -27,8 +29,27 @@ use crate::control::{ControlRequest, Outcome};
 use crate::theme::{Tokens, semibold};
 use crate::widgets::primary_button;
 
-/// How long a question waits for the owner (the control channel gives up at 60 s).
+/// How long a question waits for the owner, from when the window took the agent's request in, but
+/// never past [`LAST_MS`] from when the request was made: the window may take it in late (a frame
+/// can come late while the window is busy). One that waited behind another and comes up with less
+/// than [`LEAST_MS`] left gets that long from then, up to the same [`LAST_MS`].
 pub const WAIT_MS: f64 = 50_000.0;
+
+/// How long a question that comes up with less time left has from when it comes up, up to
+/// [`LAST_MS`] (#2233). Questions wait one behind another only when they come from two or more
+/// connections (two agents, say): the control channel reads a connection's next request once the
+/// last one is answered. One that waited could come up with less time left than it is held
+/// ([`HOLD`]), or little more, and run out before the owner could answer it; with the bridge's
+/// `send_message`, the agent's message is then closed and nothing of it is kept.
+pub const LEAST_MS: f64 = 10_000.0;
+
+/// The latest a question runs out, from when its request was made ([`ControlRequest::made`]): five
+/// seconds before the control channel stops waiting for the answer
+/// ([`crate::control::ANSWER_WAIT`]), so that the agent has the owner's answer, or the no, and not
+/// a "timeout" with the question still up. The five seconds are for the frame that sends the no,
+/// which the window asks for when the first question runs out, whether it is drawn ([`show`]) or
+/// not ([`logic`]).
+pub const LAST_MS: f64 = crate::control::ANSWER_WAIT.as_secs_f64() * 1000.0 - 5_000.0;
 
 /// Most questions waiting at once.
 const MOST: usize = 8;
@@ -66,6 +87,12 @@ pub struct Asking {
     allow: Vec<Class>,
     reply: Sender<Value>,
     deadline: f64,
+    /// The latest it runs out ([`LAST_MS`] after its request was made).
+    last: f64,
+    /// It is up, at the front of the line: from the start, or since those before it were answered
+    /// or ran out ([`expire`], which gave it [`LEAST_MS`] from that moment if it had less left, up
+    /// to `last`).
+    up: bool,
     /// The mailbox it is about (`Session::openings`): its ids are that mailbox's (#503).
     opening: u64,
     /// The messages a Delete or Move names, with the folder each was in when the owner was asked
@@ -224,6 +251,7 @@ fn queue(
     let (taken, items) = undo_takes(app, id);
     let steps = app.session.undo_steps_moved();
     let recipients = if id == "compose.send" { crate::send_warnings::snapshot(app, &params) } else { Value::Null };
+    let up = app.asking.is_empty();
     app.asking.push_back(Asking {
         id: id.to_string(),
         recipients,
@@ -237,7 +265,9 @@ fn queue(
         what,
         allow: allow.to_vec(),
         reply: req.reply.clone(),
-        deadline: crate::now_ms() + WAIT_MS,
+        deadline: (crate::now_ms() + WAIT_MS).min(req.made + LAST_MS),
+        last: req.made + LAST_MS,
+        up,
         opening: app.session.openings(),
         warnings,
         shown,
@@ -529,12 +559,56 @@ pub fn forget(app: &mut MailApp) {
     }
 }
 
-/// Questions nobody answered in time are a no.
+/// Questions nobody answered in time are a no. One that comes up here, those before it answered or
+/// run out, with less than [`LEAST_MS`] left, has that long from `now`, up to [`LAST_MS`] after
+/// its request was made: it may have spent most of its own time waiting behind them (#2233).
+/// [`show`] asks this before it draws the question, so a question comes up here in the frame that
+/// first draws it.
 pub fn expire(app: &mut MailApp, now: f64) {
-    while app.asking.front().is_some_and(|a| now >= a.deadline) {
-        if let Some(a) = app.asking.pop_front() {
-            let _ = a.reply.send(json!({"ok": false, "error": format!("the owner didn't answer about `{}` in time: nothing was done", a.id)}));
+    while let Some(a) = app.asking.front_mut() {
+        if !std::mem::replace(&mut a.up, true) {
+            a.deadline = a.deadline.max((now + LEAST_MS).min(a.last));
         }
+        if now < a.deadline {
+            return;
+        }
+        ran_out(app);
+    }
+}
+
+/// [`expire`] without bringing a question up: one that is up runs out at its time, and one that
+/// hasn't come up yet only at the latest ([`LAST_MS`]), since it is given more time once it is
+/// drawn and not before. When the first question left runs out, if there is one.
+pub fn expire_unshown(app: &mut MailApp, now: f64) -> Option<f64> {
+    while let Some(a) = app.asking.front() {
+        let ends = if a.up { a.deadline } else { a.last };
+        if now < ends {
+            return Some(ends);
+        }
+        ran_out(app);
+    }
+    None
+}
+
+/// Nobody answered the first question in time: the agent is told no.
+fn ran_out(app: &mut MailApp) {
+    if let Some(a) = app.asking.pop_front() {
+        let _ = a.reply.send(json!({"ok": false, "error": format!("the owner didn't answer about `{}` in time: nothing was done", a.id)}));
+    }
+}
+
+/// From the main window's `logic`, once the control channel's requests are taken in: questions
+/// that ran out are a no ([`expire_unshown`]), and a frame is asked for when the first left runs
+/// out. eframe runs `logic` alone while nothing of MailCraft's is on screen (the main window
+/// minimized, in the tray or covered, and no window of its own), when [`show`] doesn't run: the
+/// agent is still to have the no before the control channel stops waiting ([`LAST_MS`]), and one
+/// connection's question is to be gone before that connection's next request comes (#2233). In
+/// a frame that draws the question, `logic` runs first, so a question that ran out is gone before
+/// [`keys`] could ask the main window forward for it.
+pub(crate) fn logic(app: &mut MailApp, ctx: &egui::Context) {
+    let now = crate::now_ms();
+    if let Some(ends) = expire_unshown(app, now) {
+        ctx.request_repaint_after(std::time::Duration::try_from_secs_f64((ends - now) / 1000.0).unwrap_or_default());
     }
 }
 
@@ -652,9 +726,13 @@ fn hold(app: &mut MailApp, ctx: &egui::Context) -> bool {
 /// be answered for [`HOLD`] once it is on the screen, after it comes forward or the main window
 /// gets the keyboard, and after each key or click that may have come while it held (#2233).
 pub fn show(app: &mut MailApp, ctx: &egui::Context) {
-    expire(app, crate::now_ms());
+    let now = crate::now_ms();
+    expire(app, now);
     let held = hold(app, ctx);
     let Some(a) = app.asking.front() else { return };
+    // A frame when it runs out: the window draws one only on input or when asked, and the agent is
+    // to have the no before the control channel stops waiting for it ([`LAST_MS`]).
+    ctx.request_repaint_after(std::time::Duration::try_from_secs_f64((a.deadline - now) / 1000.0).unwrap_or_default());
     // Nothing from the control channel reaches the window while the owner is asked.
     app.synthetic.clear();
     let t = Tokens::get(ctx);

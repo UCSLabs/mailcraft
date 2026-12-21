@@ -6780,6 +6780,8 @@ impl MailApp {
         // Before anything can start or end a Send/Receive in this frame ([`alerts`]).
         alerts::tick(self, ctx);
         self.drain_control(ctx);
+        // An agent's question that ran out is a no, the window drawn or not (#2233).
+        agent_gate::logic(self, ctx);
         // What is kept to show things again quickly goes once the window has been out of sight a while.
         out_of_sight::tick(self, ctx);
         // A window given back by the system while the main window is minimized.

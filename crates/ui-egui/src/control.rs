@@ -31,12 +31,19 @@ pub struct ControlRequest {
     /// From an agent (the MCP bridge marks its requests), with what the owner allowed it in
     /// advance; `None`: the owner's own script.
     pub agent: Option<Vec<mailcraft_engine::agent::Class>>,
+    /// When it was made, by [`crate::now_ms`]: the control channel hands it to the window just
+    /// after, and from then waits [`ANSWER_WAIT`] for the answer.
+    pub made: f64,
 }
+
+/// How long the control channel waits for the window's answer to a request it handed over, before
+/// it answers "timeout" and reads the connection's next request.
+pub const ANSWER_WAIT: std::time::Duration = std::time::Duration::from_secs(60);
 
 impl ControlRequest {
     pub fn new(method: impl Into<String>, params: Value) -> (Self, std::sync::mpsc::Receiver<Value>) {
         let (tx, rx) = std::sync::mpsc::channel();
-        (Self { method: method.into(), params, reply: tx, agent: None }, rx)
+        (Self { method: method.into(), params, reply: tx, agent: None, made: crate::now_ms() }, rx)
     }
 
     /// The same request, as an agent's that was allowed `allow`.

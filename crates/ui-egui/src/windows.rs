@@ -1322,9 +1322,11 @@ fn show_native(app: &mut MailApp, ctx: &egui::Context, window: &mut Open, last: 
     // Nor is one made while an agent's question is up in the main window: the system would put it
     // in front of the question, even one an agent opened without the keyboard (#2233). It waits
     // until no question is left, not only the first: it would otherwise cover the next (each runs
-    // out 50 s after it was asked). One that was to come to the front with the keyboard (a Reply
-    // the owner starts in a message's window, say) has the main window, with the question, asked
-    // to come forward in its stead, once: the owner sees why it doesn't open.
+    // out 50 s after it was asked, or, if it comes up with less left, 10 s after it comes up, and
+    // none later than 55 s after the agent asked: `agent_gate::LEAST_MS`, `LAST_MS`). One that
+    // was to come to the front with the keyboard (a Reply the owner starts in a message's window,
+    // say) has the main window, with the question, asked to come forward in its stead, once: the
+    // owner sees why it doesn't open.
     let asking = !app.asking.is_empty();
     if !window.asked && (main_is_hidden(ctx) || app.in_tray || asking) {
         if app.in_tray && !std::mem::replace(&mut window.asked_main, true) {
