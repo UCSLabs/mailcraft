@@ -239,7 +239,7 @@ fn refusals_are_said_in_the_words_a_run_has_and_the_query_is_in_none_of_them() {
     let bad = ask(&server.url(), &request("owner@example.org", false, "a b\"c", "x"));
     assert!(!bad.errors.is_empty() && server.state().requests.len() == before);
     // No network: offline.
-    let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    let (port, _held) = crate::fake::refusing_port();
     let offline = ask(&format!("http://127.0.0.1:{port}"), &request("owner@example.org", false, "", "x"));
     assert!(offline.offline && !offline.errors.is_empty());
 }

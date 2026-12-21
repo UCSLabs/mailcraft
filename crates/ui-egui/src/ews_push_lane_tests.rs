@@ -619,7 +619,7 @@ fn a_mark_stays_when_its_run_waits_for_a_save_that_fails() {
         assert!(failed.is_some());
         a.send_gate_tick(failed.as_deref());
         for _ in 0..4 {
-            a.poll_ews();
+            a.poll_ews(&mut crate::ews_mail::EwsFrame::new(std::time::Duration::from_secs(3_600)));
         }
         assert!(a.sync_rx.is_none(), "the run ends");
         assert!(asked.lock().unwrap().is_empty(), "nothing went");

@@ -396,6 +396,7 @@ pub fn import_opened(s: &mut Session, name: &str, bytes: &[u8]) -> Result<Value,
     // No server of the owner's read it: its hops may all be the file's giver's (#2059).
     m.hops_kept = false;
     m.results_ends_kept = false;
+    m.results_asides_kept = false;
     let hash = file_sha256(bytes);
     // The same Message-ID (none for both, too), and, when the copy there keeps the SHA-256 of the
     // file it came from, the same file; a copy without one (imported before) by its Message-ID
@@ -439,6 +440,7 @@ pub fn parse_unfiled(name: &str, bytes: &[u8]) -> Result<mailcraft_model::Messag
     // No server of the owner's read it: its hops may all be the file's giver's (#2059).
     m.hops_kept = false;
     m.results_ends_kept = false;
+    m.results_asides_kept = false;
     (m.id, m.uid, m.folder, m.draft, m.read) = (0, 0, 0, false, true);
     (m.server, m.synced) = (None, None);
     if m.received == 0 {
@@ -608,6 +610,7 @@ pub fn import(s: &mut Session, name: &str, bytes: &[u8], folder: Option<Id>) -> 
                 // No server of the owner's read it: its hops may all be the file's giver's (#2059).
                 m.hops_kept = false;
                 m.results_ends_kept = false;
+                m.results_asides_kept = false;
                 // Only a message opened from a file keeps that file's SHA-256 (`import_opened`).
                 m.remove_header(OPENED_FROM);
                 if m.received == 0 {
@@ -640,7 +643,9 @@ pub fn import(s: &mut Session, name: &str, bytes: &[u8], folder: Option<Id>) -> 
             }))
         }
         Format::Ics => {
-            let text = String::from_utf8_lossy(bytes);
+            // (A character a fold cut in two is put back together first: RFC 5545 §3.1.)
+            let whole = mailcraft_charset::fold::mended(bytes);
+            let text = String::from_utf8_lossy(&whole);
             // (Times in a zone become the times of the zone the calendar is shown in.)
             let file = mailcraft_ical::parse(&text, &crate::cmd::remote::offset_of(s));
             if file.events.is_empty() && file.tasks.is_empty() {

@@ -234,13 +234,6 @@ private class Outlined(val outline: MailboxOutline?)
 /** How often the clock and the network are looked at again: the "Updated N min ago" line follows it. */
 private const val TICK_MILLIS = 30_000L
 
-/** The folder the Mail tab shows: the one the owner picked if it is still there, else the first Inbox. */
-private fun chosenFolder(outline: MailboxOutline?, picked: ULong): FolderItem? {
-    val all = outline?.accounts?.flatMap { it.folders }.orEmpty()
-    val wanted = picked.takeIf { id -> id != 0uL && all.any { it.id == id } } ?: outline?.inboxId
-    return all.firstOrNull { it.id == wanted }
-}
-
 @Suppress("LongMethod")
 @Composable
 private fun CoreShell(
@@ -269,14 +262,22 @@ private fun CoreShell(
     var swipe by remember { mutableStateOf(prefs.load()) }
     val noticeStore = remember { DeviceNoticeButtons(appContext) }
     var noticeButtons by remember { mutableStateOf(noticeStore.load()) }
-    // (A folder of 0 is the first Inbox.)
+    // A fresh start resolves to All Inboxes when there are multiple accounts.
     var query by rememberSaveable(stateSaver = MailQuery.Saver) { mutableStateOf(MailQuery(0uL)) }
     val ui by list.ui.collectAsState()
     val outline = outlined?.outline
-    val folder = chosenFolder(outline, query.folder)
     val accounts = outline?.accounts.orEmpty()
+    val current = remember(query, outline) { outline?.let { query.resolve(it) } }
+    val folder = current?.takeIf { it.unified == null }?.let { selected ->
+        accounts.firstNotNullOfOrNull { account -> account.folders.firstOrNull { it.id == selected.folder } }
+    }
     val now = rememberTicks(list)
-    LaunchedEffect(folder?.id, query) { folder?.let { list.show(query.copy(folder = it.id)) } }
+    LaunchedEffect(current) {
+        if (current != null) {
+            query = current
+            list.show(current)
+        }
+    }
     val calendar = rememberCalendarTab(core, texts, window, reload, outlined != null, handedOver, onHandled)
     SideEffect { hub.showing(accounts) }
     val accountsUi by hub.controller.ui.collectAsState()
@@ -290,8 +291,7 @@ private fun CoreShell(
     val pictures = pictured.stack
     val writing = rememberComposeHost(core, texts, scope)
     TakeIncoming(texts, asked, writing, appContext)
-    // A pull to refresh brings the account whose folder is on screen (all of them for a search of every account).
-    val pullFor by rememberUpdatedState(pullAccount(accounts, folder?.id, query))
+    val pullFor by rememberUpdatedState(pullAccount(accounts, folder?.id, current ?: query))
     val mailActions = remember(list, scope, hub) {
         mailListActions(list, scope, pictures.senderImages, retryOutline, { hub.syncNow(pullFor) }) { change ->
             query = change(query)
@@ -302,9 +302,10 @@ private fun CoreShell(
         texts = texts,
         data = ShellData(
             accounts = accounts,
-            folderName = folder?.name ?: texts.t("Mail"),
+            folderName = current?.unified?.label(texts) ?: folder?.name ?: texts.t("Mail"),
             folderId = folder?.id,
-            mail = shownMail(outlined != null, folder, ui),
+            unified = current?.unified,
+            mail = shownMail(outlined != null, folder, ui, current),
             version = version,
             chosenLanguage = chosenLanguage,
             accountsUi = accountsUi,
@@ -327,6 +328,7 @@ private fun CoreShell(
         ),
         actions = ShellActions(
             onFolder = { _, selected -> query = MailQuery(selected.id) },
+            onUnified = { query = MailQuery(0uL, unified = it) },
             onLanguage = onLanguage,
             accounts = hub.controller.actions(),
             settings = settingsActions,

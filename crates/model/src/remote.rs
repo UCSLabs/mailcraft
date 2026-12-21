@@ -397,13 +397,20 @@ impl RemoteContact {
         labeled(&mut self.phones, &|number: &str| line(number, MAX_LINE));
         self.addresses = std::mem::take(&mut self.addresses)
             .into_iter()
-            .map(|a| PostalAddress {
-                label: line(&a.label, MAX_LINE),
-                street: text(&a.street, MAX_LINE),
-                city: line(&a.city, MAX_LINE),
-                region: line(&a.region, MAX_LINE),
-                postal_code: line(&a.postal_code, MAX_LINE),
-                country: line(&a.country, MAX_LINE),
+            .map(|a| {
+                // A key that isn't one as it came, or without what its entry said (cut to no
+                // more than the parts it is made of may be), names no entry.
+                let known = !a.key.is_empty() && key(&a.key) == a.key && !a.read_as.is_empty() && a.read_as.len() <= 6 * (MAX_LINE * 4 + 1);
+                PostalAddress {
+                    label: line(&a.label, MAX_LINE),
+                    street: text(&a.street, MAX_LINE),
+                    city: line(&a.city, MAX_LINE),
+                    region: line(&a.region, MAX_LINE),
+                    postal_code: line(&a.postal_code, MAX_LINE),
+                    country: line(&a.country, MAX_LINE),
+                    key: if known { a.key.clone() } else { String::new() },
+                    read_as: if known { a.read_as.clone() } else { String::new() },
+                }
             })
             .filter(|a| !a.is_empty())
             .take(MAX_ENTRIES)

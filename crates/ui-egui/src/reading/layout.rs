@@ -224,6 +224,10 @@ pub struct TextItem {
     /// the text's own, so that no picture can hide it (GHSA-xh67-66vf-wmp6: what the pane shows is
     /// what everyone else reads).
     pub halo: Option<Color32>,
+    /// The text as it was written, when the job's differs: a number or a Latin word in a run
+    /// written from the right is handed to egui turned round, so that it isn't drawn mirrored
+    /// (#2909, [`crate::upright`]). A copy writes this.
+    pub written: Option<crate::upright::Written>,
 }
 
 /// A linked span and the ink used to underline it.
@@ -364,7 +368,7 @@ impl Laid {
         if self.done {
             return;
         }
-        let base = if self.light { Tokens::light() } else { Tokens::get(ctx) };
+        let base = if self.light { Tokens::light_of(ctx) } else { Tokens::get(ctx) };
         let t = Tokens { sender_dark: self.sender_dark && base.dark, ..base };
         let cuts = self.cuts.clone();
         let mut cx = Cx {
@@ -885,8 +889,9 @@ fn text_from(cx: &mut Cx<'_>, block: &Block, x: f32, y: f32, width: f32, paper: 
     // Whether a piece of the block has been pushed: the next one goes on in its paragraph.
     let mut begun = false;
     for (n, (piece, glue)) in cut(&block.spans).iter().enumerate() {
-        let (mut job, links, chars) =
-            text_job(&cx.t, &mut cx.fonts, piece, &block.kind, paper, quoted, width, block.align, block.line_height, cx.zoom);
+        let (job, links, chars) = text_job(&cx.t, &mut cx.fonts, piece, &block.kind, paper, quoted, width, block.align, block.line_height, cx.zoom);
+        // Numbers and Latin words in Arabic or Hebrew keep their order (#2909).
+        let (mut job, written) = cx.ctx.fonts_mut(|f| crate::upright::job(f, job));
         if chars == 0 {
             continue;
         }
@@ -930,6 +935,7 @@ fn text_from(cx: &mut Cx<'_>, block: &Block, x: f32, y: f32, width: f32, paper: 
             lead,
             spans: Arc::from(piece.as_slice()),
             halo,
+            written,
         };
         cx.push_seg(Rect::from_min_size(pos2(x, y), vec2(width, height)), ItemKind::Text(item));
         cx.work += chars;
@@ -1009,6 +1015,7 @@ fn list_marker(cx: &mut Cx<'_>, marker: &Marker, depth: u8, y: f32, side: Hang, 
         lead: String::new(),
         spans: Arc::from(Vec::<Span>::new()),
         halo,
+        written: None,
     };
     cx.push(rect, ItemKind::Text(number));
 }
@@ -1689,6 +1696,13 @@ impl Pad {
 
 /// The room between a cell's edge and what is in it; `ruled`: [`ruled`] of the table.
 fn padding(table: &Table, ruled: bool, cell: &Cell) -> Pad {
+    let mut pad = given_padding(table, ruled, cell);
+    pad.bottom += f32::from(cell.room_below);
+    pad
+}
+
+/// [`padding`] without the room of spacer rows at the cell's foot.
+fn given_padding(table: &Table, ruled: bool, cell: &Cell) -> Pad {
     if let Some(asked) = cell.padding {
         // The message says how much (a cell that is only a colour or a line too).
         return Pad::from_insets(asked);
@@ -1756,7 +1770,10 @@ fn columns(cx: &mut Cx<'_>, table: &Table, grid: &Grid<'_>, depth: usize) -> Col
         }
         match placed.cell.width {
             Some(Length::Px(w)) => {
-                max = f32::from(w).max(min);
+                // A width is the room for what is in the cell: the padding the message gives it
+                // lies outside it, as in a browser.
+                let given = if placed.cell.padding.is_some() { pad } else { 0.0 };
+                max = (f32::from(w) + given).max(min);
                 if let Some(fixed) = out.fixed.get_mut(placed.col) {
                     *fixed = true;
                 }
@@ -1869,6 +1886,12 @@ fn column_widths(cx: &mut Cx<'_>, table: &Table, grid: &Grid<'_>, room: f32, dep
                 *holds = true;
             }
         }
+        // (A column the message gives a width in pixels is not squeezed either: it is the others
+        // that share what it leaves, as the text beside a fixed icon column does.)
+        let unfixed: Vec<bool> = holds.iter().zip(&columns.fixed).map(|(holds, fixed)| *holds && !*fixed).collect();
+        if unfixed.iter().any(|u| *u) {
+            holds = unfixed;
+        }
         let room_kept: f32 = columns.max.iter().zip(&holds).filter(|(_, holds)| !**holds).map(|(max, _)| *max).sum();
         let filled = holds.iter().filter(|h| **h).count();
         let each = if filled == 0 { room / n as f32 } else { (room - room_kept).max(0.0) / filled as f32 };
@@ -1908,13 +1931,26 @@ fn column_widths(cx: &mut Cx<'_>, table: &Table, grid: &Grid<'_>, room: f32, dep
             })
             .collect()
     } else if sum_min <= inner {
-        let stretch = (sum_max - sum_min).max(1e-3);
-        columns.min.iter().zip(&columns.max).map(|(min, max)| min + (inner - sum_min) * (max - min) / stretch).collect()
+        squeeze(&columns, inner, sum_min, sum_max)
     } else {
         columns.min.iter().map(|min| min * inner / sum_min.max(1e-3)).collect()
     };
     let total = widths.iter().sum::<f32>() + between;
     Some((widths, total))
+}
+
+/// The widths of columns whose least widths fit in `inner` and whose wanted ones don't. The
+/// columns the message gave a width keep it while the others can give the room up.
+fn squeeze(columns: &Columns, inner: f32, sum_min: f32, sum_max: f32) -> Vec<f32> {
+    let each = || columns.min.iter().zip(&columns.max).zip(&columns.fixed).map(|((min, max), fixed)| (*min, *max, *fixed));
+    let giving: f32 = each().filter(|(_, _, fixed)| !*fixed).map(|(min, max, _)| max - min).sum();
+    let short = sum_max - inner;
+    if giving > 0.0 && giving >= short {
+        let kept = 1.0 - short / giving;
+        return each().map(|(min, max, fixed)| if fixed { max } else { min + (max - min) * kept }).collect();
+    }
+    let stretch = (sum_max - sum_min).max(1e-3);
+    each().map(|(min, max, _)| min + (inner - sum_min) * (max - min) / stretch).collect()
 }
 
 /// How a line round a box is drawn here: its thickness, its colour on the paper it lies on, its style.
