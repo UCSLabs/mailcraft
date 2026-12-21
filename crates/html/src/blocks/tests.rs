@@ -2014,3 +2014,22 @@ fn implied_table_does_not_interrupt_ordered_list_numbering() {
 fn an_ignored_inline_end_does_not_split_an_implied_row() {
     assert_eq!(dump("<span><td>A</td><div></span></div><td>B</td>"), ["layout[(p|A)(p|B)]"]);
 }
+
+#[test]
+fn an_inline_span_found_after_settling_does_not_close_a_block() {
+    let blocks = parse("<span style='display:block;width:100%'><tr><td>A</td></tr><span><div style='color:blue'><tr></span>Two</div></span>TAIL");
+    let span = blocks.iter().flat_map(|b| &b.spans).find(|span| span.text == "Two").unwrap();
+    assert_eq!(span.color, parse("<span style='color:blue'>Two</span>")[0].spans[0].color);
+}
+
+#[test]
+fn an_implied_table_does_not_hide_the_preceding_list_item() {
+    let blocks = parse("<ol start=7><li>One<td>X</td><li>Two</li>TAIL</ol>");
+    for (text, number) in [("One", 7), ("Two", 8)] {
+        let item = blocks.iter().find(|block| block.text() == text).unwrap();
+        assert_eq!(item.kind, BlockKind::ListItem { marker: Marker::Number(number), depth: 0 });
+    }
+    let tail = blocks.last().unwrap();
+    assert_eq!(tail.text(), "TAIL");
+    assert_eq!(tail.kind, BlockKind::Paragraph);
+}

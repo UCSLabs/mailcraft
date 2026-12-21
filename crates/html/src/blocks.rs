@@ -2033,8 +2033,9 @@ impl Builder {
 
     /// Apply the extra condition to the nearest match before settling a table.
     fn find_end_if(&mut self, wanted: impl Fn(&Node) -> bool, barrier: impl Fn(&Kind) -> bool, accepts: impl Fn(&Node) -> bool) -> Option<usize> {
+        let accepted = |builder: &Self, index| builder.nodes.get(index).is_some_and(&accepts);
         if let Some(index) = self.find(&wanted, &barrier) {
-            return self.nodes.get(index).filter(|node| accepts(node)).map(|_| index);
+            return accepted(self, index).then_some(index);
         }
         let table = self.settle_index()?;
         for (index, node) in self.nodes.iter().enumerate().rev() {
@@ -2043,7 +2044,7 @@ impl Builder {
                     return None;
                 }
                 self.settle();
-                return self.find(wanted, barrier);
+                return self.find(wanted, barrier).filter(|&index| accepted(self, index));
             }
             if index == table || (index > table && matches!(node.kind, Kind::Row(_))) {
                 continue;
@@ -3513,7 +3514,7 @@ impl Builder {
 
     fn open_item(&mut self, tag: &Tag<'_>) {
         if let Some(index) =
-            self.find(|n| matches!(n.kind, Kind::Item(_)), |k| matches!(k, Kind::List { .. } | Kind::Cell(_) | Kind::Row(_) | Kind::Table(_)))
+            self.find_end(|n| matches!(n.kind, Kind::Item(_)), |k| matches!(k, Kind::List { .. } | Kind::Cell(_) | Kind::Row(_) | Kind::Table(_)))
         {
             self.close_at(index, false);
         }
