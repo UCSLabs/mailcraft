@@ -5620,6 +5620,13 @@ impl MailApp {
         if self.session.driver.round.inbox_front_blocked(|account| self.calendar_job_for(account)) || self.start_next_inbox_pass().is_some() {
             return;
         }
+        // (A quiet turn waits while the credential store is being read, as the first round does
+        // (#1468): a password that is only there would else leave the account out of the run. A
+        // reload clears what the window held and goes back to the store, and a browse put back in
+        // line first would be dropped by the first look, #1270 review.)
+        if self.secret_read.is_some() && self.session.driver.round.queue.front().is_some_and(|(_, quiet)| *quiet) {
+            return;
+        }
         use mailcraft_engine::sync_driver::{Next, Waiting};
         let next = {
             // (The line is the engine's; whether an account's calendar job is at work is the window's,

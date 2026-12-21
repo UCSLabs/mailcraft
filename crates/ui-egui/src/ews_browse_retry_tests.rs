@@ -557,3 +557,20 @@ fn a_mail_run_that_starts_clears_an_earlier_stop() {
     assert!(a.sync_run.is_some(), "a run is under way");
     assert!(!a.sync_stopped, "the new run isn't the stopped one");
 }
+
+/// A quiet turn put back in line by a reload waits while the credential store is being read, instead
+/// of being left out because the password isn't in memory yet; once the answer is in, it goes on as
+/// any turn does (#1270 review).
+#[test]
+fn a_quiet_turn_waits_for_the_credential_store() {
+    for reading in [true, false] {
+        let (mut a, account) = app_with_asked_browse(4);
+        a.session.driver.set_auto_sync(false);
+        a.services.sync = Some(Box::new(|_req: mailcraft_model::sync::SyncRequest| std::sync::mpsc::channel().1));
+        let (_tx, rx) = std::sync::mpsc::channel();
+        a.secret_read = reading.then_some((1, rx));
+        a.session.driver.round.queue.push_back((account, true));
+        a.auto_sync();
+        assert_eq!(a.session.driver.round.queue.len(), usize::from(reading), "reading {reading}: {:?}", a.session.driver.round.queue);
+    }
+}
