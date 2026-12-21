@@ -14426,7 +14426,6 @@ msgstr "Vorschauzeilen in der Nachrichtenliste"
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
-#, fuzzy
 msgid "Preview: appointments and contacts can be changed here too where the server allows it."
 msgstr "Vorschau: Termine und Kontakte können auch hier geändert werden, wo der Server es zulässt."
 
@@ -32105,8 +32104,4 @@ msgstr "−Zeilen"
 #, fuzzy
 #~ msgid "details is true or false"
 #~ msgstr "details ist true oder false"
-
-#, fuzzy
-#~ msgid "Preview: appointments can be changed here too where the server allows it, and contacts are read-only for now."
-#~ msgstr "Vorschau: Termine können auch hier geändert werden, wo der Server es zulässt. Kontakte können vorerst nur gelesen werden."
 

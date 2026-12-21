@@ -3466,5 +3466,80 @@ fn a_change_the_server_failed_to_take_waits_longer_after_each_failure() {
     }
 }
 
+/// The answer to an earlier put of an appointment comes after it was undone and moved in again by
+/// hand: it isn't taken for the put that waits now, which still goes, and what the earlier put
+/// made goes from the server once a read shows it as it was sent.
+#[test]
+fn an_answer_to_an_earlier_put_is_not_taken_for_a_later_one() {
+    use mailcraft_model::DavPut;
+    let (mut s, id, cal, _) = made();
+    let _kept = kept(&mut s);
+    let own = s.mailbox.calendars.iter().find(|c| c.origin.account == 0).map(|c| c.id).unwrap();
+    let e = s.run("calendar.new", &json!({"title": "Umzug", "start": "2026-11-24T10:00", "end": "2026-11-24T11:00", "calendar": own})).unwrap()["id"]
+        .as_u64()
+        .unwrap();
+    s.run("calendar.edit", &json!({"id": e, "calendar": cal})).unwrap();
+    let first = creates(&mut s, id).into_iter().find(|c| c.event == e).unwrap();
+    assert!(s.undo());
+    s.run("calendar.edit", &json!({"id": e, "calendar": cal})).unwrap();
+    let said = answered(&mut s, id, vec![answer(e, &first.name, DavPut::Created)]);
+    assert_eq!(said["sent"], 0, "{said}");
+    assert!(s.mailbox.event(e).unwrap().origin.id.is_empty(), "not tied to the earlier put's address");
+    let now = creates(&mut s, id).into_iter().find(|c| c.event == e).expect("the put that waits now still goes");
+    assert_ne!(now.name, first.name);
+    let name = format!("{}.ics", first.name);
+    apply(&mut s, id, None, vec![read(vec![change(&name, "\"e9\"", &first.body)], false, true, "t2")]);
+    let gone = deletes(&mut s, id);
+    assert!(gone.iter().any(|d| d.href == format!("{COLLECTION}{name}") && d.etag == "\"e9\""), "{gone:?}");
+    let here: Vec<_> = s.mailbox.events.values().filter(|x| x.title == "Umzug").collect();
+    assert!(here.len() == 1 && here[0].id == e && here[0].calendar == cal, "kept here once, in the server's calendar");
+}
+
+/// "There is one already" (412) to the put of a new appointment proves nothing alone: another's
+/// document may be at that address, or nothing. Only a read that shows a document with the
+/// appointment's UID settles it; under another's it goes again by another name, and nothing there
+/// removes nothing here. Nobody is told the server kept its own.
+#[test]
+fn a_412_to_a_new_appointment_is_taken_only_with_its_document() {
+    use mailcraft_model::DavPut;
+    use mailcraft_model::remote::EventChangeKind::Create;
+    for there in ["another", "known", "nothing", "unread"] {
+        let (mut s, id, _, ev) = made();
+        let _kept = kept(&mut s);
+        s.clock.now = Some(1_793_000_000);
+        let token = s.mailbox.event_changes.iter().find(|c| c.event == ev).unwrap().token.clone();
+        let name = format!("{token}.ics");
+        let theirs = || vec![change(&name, "\"e2\"", &event("someone-else@example.org", 20, "Fremd"))];
+        if there == "known" {
+            // (Read before the put went: no try of it yet.)
+            apply(&mut s, id, None, vec![read(theirs(), false, true, "t1b")]);
+        }
+        let up = creates(&mut s, id);
+        assert_eq!(up[0].name, token, "{there}");
+        let said = answered(&mut s, id, vec![answer(ev, &up[0].name, DavPut::Exists)]);
+        assert_eq!(said["sent"], 0, "{there}: {said}");
+        // ("unread": listed without its text, too large to fetch: it may be the appointment's own.)
+        let changes = match there {
+            "another" => theirs(),
+            "unread" => vec![DavChange { href: format!("{COLLECTION}{name}"), etag: "\"e2\"".into(), ..Default::default() }],
+            _ => vec![],
+        };
+        let said = apply(&mut s, id, None, vec![read(changes, there == "nothing", true, "t2")]);
+        assert_eq!(said["kept"], json!([]), "{there}: {said}");
+        let mine = s.mailbox.event(ev).unwrap();
+        assert_eq!((mine.title.as_str(), mine.origin.id.as_str()), ("Zahnarzt", ""), "{there}: still ours, still to be made");
+        assert!(s.mailbox.event_changes.iter().any(|c| c.event == ev && c.kind == Create), "{there}");
+        if there == "nothing" || there == "unread" {
+            assert!(creates(&mut s, id).is_empty(), "{there}: the put waits a while");
+            s.clock.now = Some(1_793_000_000 + 86_400);
+            assert_eq!(creates(&mut s, id)[0].name, token, "{there}: then goes again by its name");
+        } else {
+            assert_eq!(titles(&s), ["Fremd", "Zahnarzt"], "{there}");
+            let again = creates(&mut s, id);
+            assert!(again.len() == 1 && again[0].name != token, "{there}: by another name, at once: {again:?}");
+        }
+    }
+}
+
 #[path = "dav_series_tests.rs"]
 mod series;

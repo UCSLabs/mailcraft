@@ -127,13 +127,16 @@ fn available(s: &Session) -> Option<&'static str> {
 }
 
 /// What the server made of the events made here that the request gave it (#209 D6). Taken in only
-/// for an event that still waits to be made there, into a resource inside its own calendar.
-/// Made, or there already from an earlier put whose answer was lost (which of them, the next read
-/// shows: [`settle_update`]): it is the server's from now on, under the resource's address and
-/// ETag, and the read that follows brings its document; one the calendar has under that address
-/// already (a redo) goes. Refused: it is kept in a calendar on this computer, never lost. Not now:
-/// it waits for the next run. Whether anything changed.
-fn take_created(s: &mut Session, account: Id, created: &[DavCreated], offset_at: &dyn Fn(i64) -> i32, took: &mut Took) -> bool {
+/// for an event that still waits to be made there, and only at the address it waits to be put at
+/// now ([`resource_at`] its mark): what an earlier put made under another mark (before an undo and
+/// a redo) is no one's here, and goes there ([`delete_made`]). Made, or there already from an
+/// earlier put whose answer was lost (which of them, the next read shows: [`settle_update`]): it
+/// is the server's from now on, under the resource's address and ETag, and the read that follows
+/// brings its document; one the calendar has under that address already (a redo) goes. "There
+/// already" (412) is taken only `proven`, or when the document is known here with the event's
+/// UID ([`unproven`]). Refused: it is kept in a calendar on this computer, never lost. Not now: it
+/// waits for the next run. Whether anything changed.
+fn take_created(s: &mut Session, account: Id, created: &[DavCreated], proven: bool, offset_at: &dyn Fn(i64) -> i32, took: &mut Took) -> bool {
     let mut changed = false;
     for answer in created.iter().take(MAX_EVENT_OPS) {
         let waits = s.mailbox.event_changes.iter().any(|c| c.account == account && c.kind == EventChangeKind::Create && c.event == answer.event);
@@ -148,7 +151,16 @@ fn take_created(s: &mut Session, account: Id, created: &[DavCreated], offset_at:
         let creating = |c: &EventChange| c.kind == EventChangeKind::Create && c.event == id;
         match answer.outcome {
             DavPut::Created | DavPut::Exists => {
-                if !within(&home, &answer.href) {
+                let token = s.mailbox.event_changes.iter().find(|c| creating(c)).map(|c| c.token.clone()).unwrap_or_default();
+                if answer.href != resource_at(&home, &token) {
+                    // (Something under an earlier mark that this put didn't make may be another's.)
+                    if answer.outcome == DavPut::Created {
+                        changed |= delete_made(s, account, answer, took);
+                    }
+                    continue;
+                }
+                if answer.outcome == DavPut::Exists && !proven && !unproven(s, account, id, &answer.href, took) {
+                    changed = true;
                     continue;
                 }
                 let twin = s.mailbox.events.values().any(|e| e.id != id && e.calendar == calendar && e.origin.id == answer.href);
@@ -181,6 +193,39 @@ fn take_created(s: &mut Session, account: Id, created: &[DavCreated], offset_at:
     changed
 }
 
+/// The server has something under the address the event `id` was put at (412). Known here with
+/// the event's UID: an earlier put of it, whose answer was lost (`true`, taken in as such). Known
+/// here as another's event (another UID): the event goes under a new mark, never over it.
+/// Not known: its calendar is read whole and the put waits, so that the read shows whose it is
+/// ([`found_there`]), whatever a later put is answered.
+fn unproven(s: &mut Session, account: Id, id: Id, href: &str, took: &mut Took) -> bool {
+    let Some(uid) = s.mailbox.event(id).map(sent_uid) else { return false };
+    let known = s.mailbox.events.values().find(|e| e.id != id && e.origin.account == account && e.origin.id == href).map(|e| e.uid.trim() == uid);
+    if known == Some(true) {
+        return true;
+    }
+    let now = s.now();
+    let Some(c) = s.mailbox.event_changes.iter_mut().find(|c| c.account == account && c.kind == EventChangeKind::Create && c.event == id) else {
+        return false;
+    };
+    if known == Some(false) {
+        new_mark(c, now);
+    } else {
+        c.failures = c.failures.saturating_add(1);
+        c.retry_at = now.saturating_add(super::remote::wait_after(c.failures, None));
+        took.reread.push(href.to_string());
+    }
+    false
+}
+
+/// The `UID` a new event goes up with ([`mailcraft_ical::write_in`]).
+fn sent_uid(e: &Event) -> String {
+    match e.uid.trim() {
+        "" => format!("mailcraft-{}@mailcraft.local", e.id),
+        uid => uid.to_string(),
+    }
+}
+
 /// The address a new event put into the collection `home` under the mark `token` has there.
 pub(crate) fn resource_at(home: &str, token: &str) -> String {
     format!("{}/{token}.ics", home.trim_end_matches('/'))
@@ -189,22 +234,49 @@ pub(crate) fn resource_at(home: &str, token: &str) -> String {
 /// The events made here that still wait though the read brings them: an earlier put of each made
 /// it, its answer lost. Taken in as if the server had said so, whatever it says to a later try,
 /// or the read would bring each a second time. Not one the server says it made just now: what the
-/// read brings of that is what it made of it, and no other's change.
-fn found_there(s: &Session, account: Id, download: &DavDownload) -> Vec<DavCreated> {
+/// read brings of that is what it made of it, and no other's change. Only a document with the
+/// event's UID is its: another's under that address is no proof, and the event goes under a new
+/// mark, never over it.
+fn found_there(s: &mut Session, account: Id, download: &DavDownload) -> Vec<DavCreated> {
     let made = |id: Id| download.created.iter().any(|a| a.event == id && a.outcome == DavPut::Created);
     let untold = |c: &&EventChange| c.account == account && c.kind == EventChangeKind::Create && !c.tried.is_empty() && !made(c.event);
-    let waiting = s.mailbox.event_changes.iter().filter(untold);
-    let hrefs: HashMap<String, Id> = waiting
+    let hrefs: HashMap<String, (Id, String)> = s
+        .mailbox
+        .event_changes
+        .iter()
+        .filter(untold)
         .filter_map(|c| {
-            let home = &s.mailbox.calendar(s.mailbox.event(c.event)?.calendar)?.origin.id;
-            Some((resource_at(home, &c.token), c.event))
+            let event = s.mailbox.event(c.event)?;
+            let home = &s.mailbox.calendar(event.calendar)?.origin.id;
+            Some((resource_at(home, &c.token), (c.event, sent_uid(event))))
         })
         .collect();
+    // (A document that came without its text, or too large to read, says nothing either way.)
+    let uid_in =
+        |raw: &str| (raw.len() <= MAX_READ).then(|| mailcraft_ical::parse(raw, &|_| 0).events.first().map(|e| e.uid.trim().to_string())).flatten();
     let read = download.collections.iter().filter(|r| r.state == DavReadState::Read).flat_map(|r| r.changes.iter().take(MAX_CHANGES));
-    read.filter(|change| !change.gone)
-        .filter_map(|change| hrefs.get(&change.href).map(|id| (change, *id)))
-        .map(|(change, event)| DavCreated { event, href: change.href.clone(), outcome: DavPut::Exists, ..Default::default() })
-        .collect()
+    let (mut found, mut others) = (Vec::new(), Vec::new());
+    for change in read.filter(|change| !change.gone) {
+        let Some((event, uid)) = hrefs.get(&change.href) else { continue };
+        match change.raw.as_deref().and_then(uid_in) {
+            Some(theirs) if theirs == *uid => {
+                found.push(DavCreated { event: *event, href: change.href.clone(), outcome: DavPut::Exists, ..Default::default() });
+            }
+            Some(_) => others.push(*event),
+            None => {}
+        }
+    }
+    let now = s.now();
+    for c in s.mailbox.event_changes.iter_mut().filter(|c| c.account == account && c.kind == EventChangeKind::Create && others.contains(&c.event)) {
+        new_mark(c, now);
+        s.dirty = true;
+    }
+    found
+}
+
+/// A new event waits to go under a new mark (another's has its old one): at once, as never tried.
+fn new_mark(c: &mut EventChange, now: i64) {
+    (c.token, c.tried, c.failures, c.retry_at) = (super::remote::new_token(c.event, now.unsigned_abs()), Vec::new(), 0, 0);
 }
 
 /// The server made an event that was taken back here (undone, or deleted again) while it was on its
@@ -1573,10 +1645,10 @@ fn take_in(s: &mut Session, download: &DavDownload) -> Result<Took, CmdError> {
         }
     }
     let found = found_there(s, account, download);
-    changed |= take_created(s, account, &found, &offset_at, &mut took);
-    changed |= take_created(s, account, &download.created, &offset_at, &mut took);
+    changed |= take_created(s, account, &found, true, &offset_at, &mut took);
+    changed |= take_created(s, account, &download.created, false, &offset_at, &mut took);
     let shut = shut_out(s, account, &server);
-    changed |= take_created(s, account, &shut, &offset_at, &mut took);
+    changed |= take_created(s, account, &shut, false, &offset_at, &mut took);
     changed |= take_deleted(s, account, &download.deleted, &mut took);
     changed |= take_updated(s, account, &download.updated, &offset_at, &mut took);
     changed |= held_back(s, account, download);
