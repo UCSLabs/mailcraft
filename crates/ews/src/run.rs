@@ -711,6 +711,7 @@ async fn store_run<E: HttpExchange>(mut run: Run<'_, E>, request: &EwsMailReques
     };
     emit(EwsMailResult {
         archive,
+        archive_asked: request.archive_asked,
         errors: out.errors.clone(),
         busy_for: out.busy_for,
         // (Only a run of every folder is the end of a read that may take away what the server lacks.)

@@ -189,13 +189,16 @@ pub(super) fn forget_account(s: &mut Session, account: Id, collections: &[String
     }
     s.mailbox.calendars.retain(|c| !followed_set.contains(&c.id) || stays.contains(&c.id));
     let books = super::dav_contacts::forget_books(s, account, &hrefs);
+    let gone = s.mailbox.account(account).is_none_or(|a| a.dav.is_none());
+    let at = |id: &str| gone && mailcraft_model::remote::at_address(id);
     let keeps_graph_tasks = s.mailbox.account(account).is_some_and(|a| a.keeps_tasks());
     let task_ids: Vec<Id> = s
         .mailbox
         .tasks
         .values()
         .filter(|t| {
-            t.origin.account == account && (hrefs.contains(t.list.as_str()) || (t.origin.id.is_empty() && t.list.is_empty() && !keeps_graph_tasks))
+            t.origin.account == account
+                && (hrefs.contains(t.list.as_str()) || at(&t.list) || (t.origin.id.is_empty() && t.list.is_empty() && !keeps_graph_tasks))
         })
         .map(|t| t.id)
         .collect();
@@ -214,7 +217,7 @@ pub(super) fn forget_account(s: &mut Session, account: Id, collections: &[String
         }
     }
     let gone_before = s.mailbox.task_gone.len();
-    s.mailbox.task_gone.retain(|g| !(g.account == account && hrefs.contains(g.list.as_str())));
+    s.mailbox.task_gone.retain(|g| !(g.account == account && (hrefs.contains(g.list.as_str()) || at(&g.list) || at(&g.id))));
     if s.mailbox.task_gone.len() != gone_before {
         tasks_changed = true;
     }
@@ -235,6 +238,21 @@ pub(super) fn calendars_here(mailbox: &Mailbox, account: Id) -> Vec<String> {
     here.map(|c| c.origin.id.clone()).collect()
 }
 
+/// The account's CalDAV task lists here, whatever its settings say it has: an undo or stale
+/// state can leave tasks or tombstones whose list is no longer in `dav.collections`.
+pub(super) fn task_lists_here(mailbox: &Mailbox, account: Id) -> Vec<String> {
+    let mut out: Vec<String> = mailbox
+        .tasks
+        .values()
+        .filter(|t| t.origin.account == account && mailcraft_model::remote::at_address(&t.list))
+        .map(|t| t.list.clone())
+        .chain(mailbox.task_gone.iter().filter(|g| g.account == account && mailcraft_model::remote::at_address(&g.list)).map(|g| g.list.clone()))
+        .collect();
+    out.sort();
+    out.dedup();
+    out
+}
+
 /// What the session knows of the account's calendar server goes, whatever becomes of what it gave:
 /// a read asked for before this is not taken in (even when the settings come back as they were),
 /// when it was listed, asked and what it was seen to have are forgotten, and the documents kept
@@ -245,8 +263,8 @@ pub(super) fn forget_server(s: &mut Session, account: Id) {
     s.dav_task_backfill.remove(&account);
     s.dav_contacts.forget(account);
     #[cfg(not(target_arch = "wasm32"))]
-    if let Some(file) = s.path.clone() {
-        crate::dav_raw::drop_all(&file, account);
+    if let Some(place) = s.mailbox_place() {
+        crate::dav_raw::drop_all(&place, account);
     }
 }
 

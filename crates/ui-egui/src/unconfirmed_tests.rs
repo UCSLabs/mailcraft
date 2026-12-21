@@ -417,6 +417,7 @@ fn every_host_an_account_sends_a_secret_to_is_shown_and_fingerprinted() {
         cloud_archive_told: _,
         cloud_recheck: _,
         archive_recheck: _,
+        archive_asked: _,
     } = EwsServer::default();
     // (`token`, `resume`: where the server's changes go on from.)
     let ZimbraServer { url: _, username: _, trusted: _, token: _, resume: _ } = ZimbraServer::default();

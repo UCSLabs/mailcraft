@@ -109,6 +109,8 @@ fn set(s: &mut Session, v: &Value) -> CmdResult {
         old_collections.extend(books.into_iter().filter(|href| was.leaves(&server, href, true)));
         let calendars = super::dav_sync::calendars_here(&s.mailbox, id);
         old_collections.extend(calendars.into_iter().filter(|href| was.leaves(&server, href, false)));
+        let task_lists = super::dav_sync::task_lists_here(&s.mailbox, id);
+        old_collections.extend(task_lists.into_iter().filter(|href| was.leaves(&server, href, false)));
     }
     server.collections.retain(|c| !old_collections.contains(&c.href));
     let origins = server.origins().len();
@@ -116,9 +118,20 @@ fn set(s: &mut Session, v: &Value) -> CmdResult {
     s.mailbox.account_mut(id)?.dav = Some(server);
     if changed {
         super::dav_sync::forget_account(s, id, &old_collections);
-        if (s.view.task_list_account.is_none() || s.view.task_list_account == Some(id))
-            && s.view.task_list.as_deref().is_some_and(|href| old_collections.iter().any(|c| c == href))
-        {
+        if s.view.task_list.as_deref().is_some_and(|href| {
+            let matches_old = old_collections.iter().any(|c| c == href);
+            match s.view.task_list_account {
+                Some(a) if a == id => {
+                    matches_old
+                        || before
+                            .as_ref()
+                            .zip(s.mailbox.account(id).and_then(|a| a.dav.as_ref()))
+                            .is_some_and(|(was, now)| was.leaves(now, href, false))
+                }
+                None => matches_old,
+                Some(_) => false,
+            }
+        }) {
             s.view.task_list = None;
             s.view.task_list_account = None;
         }
@@ -132,22 +145,24 @@ fn off(s: &mut Session, v: &Value) -> CmdResult {
     let id = p::req_id(v, "id")?;
     let books = super::dav_contacts::books_here(&s.mailbox, id);
     let calendars = super::dav_sync::calendars_here(&s.mailbox, id);
+    let task_lists = super::dav_sync::task_lists_here(&s.mailbox, id);
     let account = s.mailbox.account_mut(id).map_err(|_| failed!("no account with id {id}", id))?;
     let old = account.dav.take();
     let had = old.is_some();
     let mut old_collections = Vec::new();
     let mut messages = Vec::new();
     if let Some(old) = old {
-        old_collections = old.collections.iter().map(|c| c.href.clone()).chain(books).chain(calendars).collect();
+        old_collections = old.collections.iter().map(|c| c.href.clone()).chain(books).chain(calendars).chain(task_lists).collect();
         let unsent = super::dav_contacts::unsent(&s.mailbox, id, &old_collections);
         super::dav_sync::forget_account(s, id, &old_collections);
         messages = super::dav_contacts::unsent_lines(&s.mailbox, &unsent);
         s.dirty = true;
     }
     if had
-        && (s.view.task_list_account.is_none() || s.view.task_list_account == Some(id))
-        && (s.view.task_account == mailcraft_model::AccountChoice::Account(id)
-            || s.view.task_list.as_deref().is_some_and(|href| old_collections.iter().any(|c| c == href)))
+        && (s.view.task_list_account == Some(id)
+            || (s.view.task_list_account.is_none()
+                && (s.view.task_account == mailcraft_model::AccountChoice::Account(id)
+                    || s.view.task_list.as_deref().is_some_and(|href| old_collections.iter().any(|c| c == href)))))
     {
         s.view.task_list = None;
         s.view.task_list_account = None;

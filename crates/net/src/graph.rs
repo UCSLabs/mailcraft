@@ -2111,6 +2111,7 @@ fn postal(entry: &Value, name: &str, label: &str) -> PostalAddress {
         region: text(place, "state").to_string(),
         postal_code: text(place, "postalCode").to_string(),
         country: text(place, "countryOrRegion").to_string(),
+        ..Default::default()
     }
 }
 
