@@ -158,8 +158,9 @@ fn an_address_a_contact_cant_be_given_is_refused() {
         mail("Ana Example", "ana\r\nbcc: x@work.example", "Broken"),
         mail("Ana Example", "an\u{0}a@work.example", "Nul"),
         mail("Ana Example", &long, "Long"),
+        mail("Ana Example", "ana@@work.example", "Doubled"),
     ]);
-    for subject in ["Broken", "Nul", "Long"] {
+    for subject in ["Broken", "Nul", "Long", "Doubled"] {
         // Warned of for Ana's name, as a usable address would be.
         assert!(kinds(&mut s, subject).contains(&"nameHidesAddress".to_string()), "{subject}: {:?}", kinds(&mut s, subject));
         let before = s.mailbox.clone();
@@ -168,6 +169,19 @@ fn an_address_a_contact_cant_be_given_is_refused() {
         assert!(s.mailbox == before, "{subject} changed the mailbox");
     }
     assert_eq!(addresses(&s, "Ana Example"), ["ana@example.org"]);
+}
+
+/// A message that is not in the mailbox (a message file opened without being filed) is not
+/// offered "It's them": the command it would run can't be given it (#2959 review).
+#[test]
+fn a_message_not_in_the_mailbox_is_not_offered_its_them() {
+    let mut s = session(vec![mail("Ana Example", "ana.example@work.example", "Monday")]);
+    let stored = s.mailbox.messages.get(&id_of(&s, "Monday")).unwrap().clone();
+    assert!(crate::cmd::sender_address::contact_for(&mut s, &stored, None).is_ok());
+    // As a message file is read: no id, folder or server of the mailbox's.
+    let unfiled = Message { id: 0, uid: 0, folder: 0, server: None, ..Message::clone(&stored) };
+    assert!(s.mailbox.message(0).is_none());
+    assert!(crate::cmd::sender_address::contact_for(&mut s, &unfiled, None).is_err());
 }
 
 /// Whose an address is decides whom MailCraft trusts: an agent may never say so, asked or not.

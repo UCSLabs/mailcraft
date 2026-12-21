@@ -29374,6 +29374,11 @@ msgid "the message isn't Encrypted"
 msgstr "a mensagem não está encriptada"
 
 #. what a command says
+#: crates/engine/src/cmd/sender_address.rs
+msgid "the message isn't in your mailbox: move it to a folder first"
+msgstr ""
+
+#. what a command says
 #: crates/engine/src/cmd/compose.rs
 #, fuzzy
 msgid "the messages to forward are larger than {mb} MB together"

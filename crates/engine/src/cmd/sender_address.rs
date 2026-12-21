@@ -33,16 +33,21 @@ pub fn specs() -> Vec<CommandSpec> {
 
 /// The contact the sender of `m` would be added to: the one whose name `m` carries, or of
 /// several, `contact`. Refused, with the reason, when the owner may not answer `m`'s warnings
-/// with "It's them" ([`known_name_alone`]) or no contact can take the address.
+/// with "It's them" ([`known_name_alone`]), `m` is not in the mailbox (a message file opened
+/// without being filed, which the command can't be given), or no contact can take the address.
 pub fn contact_for(s: &mut Session, m: &Message, contact: Option<Id>) -> Result<Id, CmdError> {
+    if s.mailbox.message(m.id).is_none() {
+        return Err(fail("the message isn't in your mailbox: move it to a folder first"));
+    }
     if !known_name_alone(&s.sender_warnings(m, true)) {
         return Err(fail("this message isn't warned of only for carrying the name of someone you know on another address"));
     }
     // An address a contact can be given, as an edit of the contact takes one: one line, nothing
-    // that could carry it out of a header or a protocol line on its way to the server, and no
-    // longer than an address can be.
+    // that could carry it out of a header or a protocol line on its way to the server, no longer
+    // than an address can be, and written as an address is (`ana@@work.example` is not one).
     let address = m.from.email.trim();
-    if address_key(address).is_none() || !m.from.is_valid() || address.chars().count() > MAX_ADDRESS || address.chars().any(char::is_control) {
+    let written = address_key(address).is_some() && m.from.is_valid() && mailcraft_model::search::is_address(address);
+    if !written || address.chars().count() > MAX_ADDRESS || address.chars().any(char::is_control) {
         return Err(fail("the sender has no usable e-mail address"));
     }
     let key = name_key(&m.from.name).ok_or_else(|| fail("the sender's name is nobody's in your contacts"))?;
