@@ -71,7 +71,9 @@ fn created_contacts(out: &mailcraft_model::sync::EwsDirectoryResult) -> Vec<(Str
     uploaded
         .outcomes
         .iter()
-        .filter(|o| o.op.kind == ContactChangeKind::Create && o.result == ContactResult::Done && !o.remote.trim().is_empty())
+        // (Only the account's own books: a shared book's main folder is named by the empty id too,
+        // and the run reads the own book by that name (#3093 review).)
+        .filter(|o| o.op.kind == ContactChangeKind::Create && o.op.owner.is_own() && o.result == ContactResult::Done && !o.remote.trim().is_empty())
         .map(|o| (o.op.folder.trim().to_owned(), o.remote.trim().to_owned()))
         .collect()
 }

@@ -2335,6 +2335,28 @@ fn the_confirmation_batch_lookups_spend_the_shared_allowance() {
     assert_eq!(run.confirm_at_a_time, 1, "the batch lookups spent what they asked for: {}", run.confirm_at_a_time);
 }
 
+/// A shared book's main folder is named by the empty id as the account's own is: a contact the
+/// run made there is no candidate of the own main book's confirmations, where a matching body
+/// would enter a download tagged as the own book's (CodeRabbit on #3093).
+#[test]
+fn a_contact_made_in_a_shared_book_is_not_an_own_books_candidate() {
+    use mailcraft_model::contact_sync::{ContactChangeKind, ContactOp, ContactOutcome, ContactResult, ContactsUploaded, FolderOwner};
+    let made = |owner: FolderOwner, remote: &str| ContactOutcome {
+        op: ContactOp { kind: ContactChangeKind::Create, owner, ..Default::default() },
+        result: ContactResult::Done,
+        remote: remote.into(),
+        ..Default::default()
+    };
+    let out = mailcraft_model::sync::EwsDirectoryResult {
+        contacts_uploaded: Some(ContactsUploaded {
+            outcomes: vec![made(FolderOwner::Own, "c-own"), made(FolderOwner::Person("friend@example.org".into()), "c-shared")],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    assert_eq!(created_contacts(&out), vec![(String::new(), "c-own".to_owned())]);
+}
+
 /// The confirmation allowance can be smaller than the books are many: the books read first
 /// must not take it every refresh while the last ones are never asked about. The cursors the
 /// engine carries only grow, by what each refresh's confirmations answered, and their sum moves
