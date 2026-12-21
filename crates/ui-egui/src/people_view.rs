@@ -10,7 +10,7 @@ use std::sync::Arc;
 use egui::{Align2, Color32, FontId, Rect, RichText, Sense, Stroke, Ui, pos2, vec2};
 use mailcraft_engine::PeopleSort;
 use mailcraft_engine::cmd::people;
-use mailcraft_model::contact_sync::LocalOnly;
+use mailcraft_model::contact_sync::{ContactField, LocalOnly};
 use mailcraft_model::{AccountChoice, Address, Contact, Id, Mailbox};
 use mailcraft_time::Date;
 use serde_json::json;
@@ -917,6 +917,20 @@ pub(crate) fn folder_name(mailbox: &Mailbox, folder: Id) -> String {
     crate::i18n::fmt(tl!("{folder} ({owner})"), &[("folder", &one_line(&f.name, 80)), ("owner", &whose)])
 }
 
+/// What a contacts folder is called under its account in the Folders view (#2727): as
+/// [`folder_name`] says it, but an account's own folders without the account, which the
+/// heading above them already names.
+pub(crate) fn folder_name_in_account(mailbox: &Mailbox, folder: Id) -> String {
+    use mailcraft_model::contact_sync::FolderOwner;
+    match mailcraft_engine::cmd::contacts_remote::home(mailbox, folder) {
+        Some(f) if matches!(f.owner, FolderOwner::Own) => match one_line(&f.name, 80) {
+            name if name.is_empty() || name == "Contacts" => tl!("Contacts").to_string(),
+            name => name,
+        },
+        _ => folder_name(mailbox, folder),
+    }
+}
+
 /// Who `address` is, for a folder's name: the account (a shared mailbox) or the contact of that
 /// address by name, else the address.
 fn who(mailbox: &Mailbox, address: &str) -> String {
@@ -950,10 +964,25 @@ fn card_kept_in(app: &MailApp, ui: &mut Ui, c: &Contact) {
         field(ui, "account", &line, "", false);
     }
     if let Some(change) = app.session.mailbox.contact_changes.iter().find(|change| change.contact == c.id && change.wanted(&app.session.mailbox)) {
-        field(ui, "sync", tl!("Not sent yet"), "", false)
-            .on_hover_text(tl!("This change is on this computer and goes to the server at the next Send/Receive."));
-        // What the server last said, when it said no for now (it is tried again): a line of its
-        // own, wrapped, so a long one never hides "Not sent yet".
+        if change.unconfirmed != 0 {
+            ui.horizontal_top(|ui| {
+                let t = Tokens::get(ui.ctx());
+                let (icon, _) = ui.allocate_exact_size(vec2(24.0, 20.0), Sense::hover());
+                icons::paint(ui.painter(), Rect::from_center_size(icon.center(), vec2(16.0, 16.0)), "sync", t.text_dim, t.accent);
+                ui.add(egui::Label::new(RichText::new(tl!("Waiting for the server to confirm this contact")).font(regular(13.0))).wrap());
+            });
+            if change.base.as_deref().is_some_and(|sent| ContactField::ALL.into_iter().any(|f| f.differs(c, sent))) {
+                ui.horizontal_top(|ui| {
+                    ui.add_space(30.0);
+                    ui.add(egui::Label::new(RichText::new(tl!("Not sent yet")).font(regular(13.0))).wrap());
+                });
+            }
+        } else {
+            field(ui, "sync", tl!("Not sent yet"), "", false)
+                .on_hover_text(tl!("This change is on this computer and goes to the server at the next Send/Receive."));
+        }
+        // Keep the reason visible beside either status. An unconfirmed create can
+        // still need permission, even though it is held out of the upload queue.
         let why = one_line(&change.error, 300);
         if !why.is_empty() {
             let t = Tokens::get(ui.ctx());

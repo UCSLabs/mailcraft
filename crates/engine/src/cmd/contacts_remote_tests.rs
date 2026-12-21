@@ -1041,3 +1041,237 @@ fn a_new_contact_the_server_took_nothing_of_is_never_a_twin() {
     assert!(s.mailbox.contact_changes.iter().all(|c| c.kind != ContactChangeKind::Delete), "{:?}", notes(&s));
     assert!(s.mailbox.contacts.values().any(|c| c.origin.id == "c-other"), "the server's Dee is taken in");
 }
+
+#[test]
+fn a_successful_create_awaiting_confirmation_clears_the_previous_error() {
+    let (mut s, account) = session();
+    run(&mut s, "people.new", json!({"first": "Dee", "email": "dee@example.org"}));
+    let op = upload(&mut s, account).ops.remove(0);
+    let error = "The server was busy";
+    let outcome = ContactOutcome { op, result: ContactResult::Failed, error: error.into(), taken_nothing: true, ..Default::default() };
+    let uploaded = ContactsUploaded { account, email: EMAIL.into(), outcomes: vec![outcome], ..Default::default() };
+    super::apply_contact_outcomes(&mut s, &uploaded).unwrap();
+    assert_eq!(s.mailbox.contact_changes[0].error, error);
+
+    super::retry_contact_changes(&mut s, account);
+    let op = upload(&mut s, account).ops.remove(0);
+    answer(&mut s, account, &op, ContactResult::Done, "");
+    assert_eq!(s.mailbox.contact_changes[0].unconfirmed, NOW);
+    assert!(s.mailbox.contact_changes[0].error.is_empty(), "a successful retry clears the old error");
+    assert!(upload(&mut s, account).ops.is_empty());
+}
+
+/// #3036: an address edited and sent up says the new text in its server entry now, so the key it
+/// keeps here reads as that text: a second edit before the next download still edits that entry
+/// (its hidden parts stay with it) rather than making a new one and deleting it. One edited again
+/// while the first was on its way reads as what was sent too.
+#[test]
+fn an_address_sent_up_reads_as_what_it_was_sent_as() {
+    let (mut s, account) = session();
+    let old = mailcraft_model::PostalAddress { label: "home".into(), street: "1 Hill Street".into(), key: "k1".into(), ..Default::default() };
+    let old = mailcraft_model::PostalAddress { read_as: old.said(), ..old };
+    let other = mailcraft_model::PostalAddress { street: "2 Dock Road".into(), key: "k2".into(), ..old.clone() };
+    let other = mailcraft_model::PostalAddress { read_as: other.said(), ..other };
+    let bo = RemoteContact { addresses: vec![old, other], ..person("c-bo", "Bo") };
+    run(&mut s, "sync.applyContacts", json!({"download": download(account, vec![bo])}));
+    let bo = called(&s, "Bo");
+    let edit = |s: &mut Session, streets: [&str; 2]| {
+        let mut listed = run(s, "people.get", json!({"id": bo}))["addresses"].clone();
+        listed[0]["street"] = json!(streets[0]);
+        listed[1]["street"] = json!(streets[1]);
+        run(s, "people.edit", json!({"id": bo, "addresses": listed}));
+    };
+    edit(&mut s, ["3 Hill Street", "4 Dock Road"]);
+    let op = upload(&mut s, account).ops.remove(0);
+    // Edited again while on its way: the first address.
+    edit(&mut s, ["6 Hill Street", "4 Dock Road"]);
+    answer(&mut s, account, &op, ContactResult::Done, "");
+    assert_eq!(notes(&s), [(bo, ContactChangeKind::Change, vec![ContactField::Addresses])]);
+    // Before any download, the next upload names both entries as the server has them now.
+    let op = upload(&mut s, account).ops.remove(0);
+    let sent: Vec<(&str, &str, &str)> = op.values.addresses.iter().map(|a| (a.street.as_str(), a.key.as_str(), a.read_as.as_str())).collect();
+    let said = |street: &str| mailcraft_model::PostalAddress { label: "home".into(), street: street.into(), ..Default::default() }.said();
+    assert_eq!(sent, [("6 Hill Street", "k1", said("3 Hill Street").as_str()), ("4 Dock Road", "k2", said("4 Dock Road").as_str())]);
+}
+
+/// #3036: a command that gives an address another address's key (home's text with work's key,
+/// as pairing keys by position can) sends neither key: each address then finds its own entry by
+/// its text, so work's hidden parts (an apartment, coordinates) never land on home's street.
+#[test]
+fn an_address_with_another_addresss_key_keeps_neither() {
+    let (mut s, account) = session();
+    let home = mailcraft_model::PostalAddress { label: "home".into(), street: "1 Hill Street".into(), key: "a1".into(), ..Default::default() };
+    let home = mailcraft_model::PostalAddress { read_as: home.said(), ..home };
+    let work = mailcraft_model::PostalAddress { label: "work".into(), street: "2 Dock Road".into(), key: "a2".into(), ..Default::default() };
+    let work = mailcraft_model::PostalAddress { read_as: work.said(), ..work };
+    let bo = RemoteContact { addresses: vec![home, work], ..person("c-bo", "Bo") };
+    run(&mut s, "sync.applyContacts", json!({"download": download(account, vec![bo])}));
+    let bo = called(&s, "Bo");
+    let mut listed = run(&mut s, "people.get", json!({"id": bo}))["addresses"].clone();
+    listed[0]["key"] = json!("a2");
+    listed[1]["key"] = json!("a1");
+    run(&mut s, "people.edit", json!({"id": bo, "addresses": listed}));
+    let op = upload(&mut s, account).ops.remove(0);
+    let sent: Vec<(&str, &str, &str)> = op.values.addresses.iter().map(|a| (a.street.as_str(), a.key.as_str(), a.read_as.as_str())).collect();
+    assert_eq!(sent, [("1 Hill Street", "", ""), ("2 Dock Road", "", "")]);
+}
+
+/// The sample mailbox with an Exchange server account whose server has Bo and Cy.
+fn ews_session() -> (Session, Id) {
+    let mut s = Session::at(crate::sample::mailbox(NOW, 0), NOW, 0);
+    let ews = json!({"url": "https://exchange.example.org/EWS/Exchange.asmx", "username": "ada"});
+    let account = run(&mut s, "account.add", json!({"email": EMAIL, "kind": "exchange", "ews": ews}))["id"].as_u64().unwrap();
+    assert!(s.mailbox.account(account).unwrap().contacts_in_ews());
+    run(&mut s, "sync.applyContacts", json!({"download": download(account, vec![person("c-bo", "Bo"), person("c-cy", "Cy")])}));
+    (s, account)
+}
+
+/// #2857: a number kept here that takes a place the server let go is a change to send. With no
+/// room in the queue to note it, or in a folder that may only be read, it isn't taken in: the
+/// number stays through every read (the one the server let go stays beside it, after the server's
+/// own, and holds it out of that place), and goes up once the change can be noted. Before, it was
+/// saved unnoted, and the next read took it for one the server deleted.
+#[test]
+fn a_number_whose_new_place_cant_be_noted_is_kept_not_lost() {
+    #[derive(Clone, Copy, Debug)]
+    enum Block {
+        FullQueue,
+        ReadOnly,
+    }
+    let cases: [(bool, &[&str], Block); 4] = [
+        // Graph holds one mobile number: a second one stays here.
+        (false, &["mobile", "mobile"], Block::FullQueue),
+        // An Exchange server holds one mobile number, and two home numbers.
+        (true, &["mobile", "mobile"], Block::FullQueue),
+        (true, &["home", "home", "home"], Block::FullQueue),
+        // One "other" number: a second has no place, and the folder may only be read.
+        (true, &["other", "other"], Block::ReadOnly),
+    ];
+    for (ews, labels, block) in cases {
+        let case = format!("{} {labels:?} {block:?}", if ews { "ews" } else { "graph" });
+        let (mut s, account) = if ews { ews_session() } else { session() };
+        let numbers: Vec<String> = (1..=labels.len()).map(|n| format!("+44 7700 90000{n}")).collect();
+        let shared = matches!(block, Block::ReadOnly);
+        // The server's copy of Bo (or of Di, in a team's folder) with `held` of the numbers.
+        let read = |s: &mut Session, held: &[usize], writable: bool, key: &str| {
+            let phones = held.iter().map(|&at| Labeled::new(labels[at], numbers[at].clone())).collect();
+            let list = if shared {
+                team(writable, vec![RemoteContact { change_key: key.into(), phones, ..person("c-di", "Di") }], account)
+            } else {
+                download(account, vec![RemoteContact { change_key: key.into(), phones, ..person("c-bo", "Bo") }, person("c-cy", "Cy")])
+            };
+            run(s, "sync.applyContacts", json!({"download": list}));
+        };
+        if shared {
+            read(&mut s, &[], true, "k0");
+        }
+        let id = called(&s, if shared { "Di" } else { "Bo" });
+        let phones = |s: &Session| s.mailbox.contact(id).unwrap().phones.iter().map(|p| p.value.clone()).collect::<Vec<_>>();
+        let edited: Vec<_> = labels.iter().zip(&numbers).map(|(label, value)| json!({"label": label, "value": value})).collect();
+        run(&mut s, "people.edit", json!({"id": id, "phones": edited}));
+        let op = upload(&mut s, account).ops.remove(0);
+        answer(&mut s, account, &op, ContactResult::Done, "");
+        // The server holds all but the last, which stays here with nothing to send.
+        let last = labels.len() - 1;
+        read(&mut s, &(0..last).collect::<Vec<_>>(), true, "k1");
+        assert_eq!(phones(&s), numbers, "{case}");
+        assert!(s.mailbox.contact_changes.is_empty(), "{case}");
+        // Nothing more can be noted.
+        match block {
+            Block::FullQueue => {
+                let filler = mailcraft_model::contact_sync::ContactChange { account, contact: 9_999_999, ..Default::default() };
+                s.mailbox.contact_changes = vec![filler; MAX_CONTACT_CHANGES];
+            }
+            Block::ReadOnly => read(&mut s, &(0..last).collect::<Vec<_>>(), false, "k1"),
+        }
+        // The server lets the first go: the last has a place now, but can't go up. Kept, read
+        // after read.
+        let dropped: Vec<usize> = (1..last).collect();
+        let held: Vec<String> = dropped.iter().chain(&[0, last]).map(|&at| numbers[at].clone()).collect();
+        for _ in 0..2 {
+            read(&mut s, &dropped, false, "k2");
+            assert_eq!(phones(&s), held, "{case}");
+        }
+        // Room again (or a folder that may be changed): it takes the place and goes up.
+        if let Block::FullQueue = block {
+            s.mailbox.contact_changes.clear();
+        }
+        read(&mut s, &dropped, true, "k2");
+        assert_eq!(phones(&s), numbers.get(1..).unwrap(), "{case}");
+        assert_eq!(notes(&s), [(id, ContactChangeKind::Change, vec![ContactField::Phones])], "{case}");
+        let op = upload(&mut s, account).ops.remove(0);
+        assert!(op.values.phones.iter().any(|p| p.value == numbers[last]), "{case}: {:?}", op.values.phones);
+    }
+}
+
+/// Review of #3077: while a kept number waits for its place to be noted, the server's other
+/// changes to the same list are taken, and only the number it let go stays beside the kept one.
+/// Before, the whole list stayed as it was here, and an edit made before the next read, once
+/// there was room again, sent the server's old numbers back over its new ones.
+#[test]
+fn a_kept_number_waiting_for_its_place_takes_the_servers_other_changes() {
+    let (mut s, account) = session();
+    let bo = called(&s, "Bo");
+    let read = |s: &mut Session, phones: Vec<Labeled>, key: &str| {
+        let bo = RemoteContact { change_key: key.into(), phones, ..person("c-bo", "Bo") };
+        run(s, "sync.applyContacts", json!({"download": download(account, vec![bo, person("c-cy", "Cy")])}));
+    };
+    let (a, b, home, new_home, work) = ("+44 7700 900001", "+44 7700 900002", "+44 20 7946 0001", "+44 20 7946 0002", "+44 20 7946 0003");
+    let phones = |s: &Session| s.mailbox.contact(bo).unwrap().phones.iter().map(|p| p.value.clone()).collect::<Vec<_>>();
+    let mine = json!([{"label": "mobile", "value": a}, {"label": "mobile", "value": b}, {"label": "home", "value": home}]);
+    run(&mut s, "people.edit", json!({"id": bo, "phones": mine}));
+    let op = upload(&mut s, account).ops.remove(0);
+    answer(&mut s, account, &op, ContactResult::Done, "");
+    read(&mut s, vec![Labeled::new("mobile", a), Labeled::new("home", home)], "k1");
+    assert_eq!(phones(&s), [a, home, b]);
+    // No room to note anything. The server lets A go, changes the home number and adds a work one.
+    let filler = mailcraft_model::contact_sync::ContactChange { account, contact: 9_999_999, ..Default::default() };
+    s.mailbox.contact_changes = vec![filler; MAX_CONTACT_CHANGES];
+    read(&mut s, vec![Labeled::new("home", new_home), Labeled::new("work", work)], "k2");
+    assert_eq!(phones(&s), [new_home, work, a, b]);
+    // Room again, and an edit before the next read: the server's numbers go up, not the old one.
+    s.mailbox.contact_changes.clear();
+    let mut edited: Vec<Value> = s.mailbox.contact(bo).unwrap().phones.iter().map(|p| json!({"label": p.label, "value": p.value})).collect();
+    edited.push(json!({"label": "other", "value": "+44 20 7946 0009"}));
+    run(&mut s, "people.edit", json!({"id": bo, "phones": edited}));
+    let op = upload(&mut s, account).ops.remove(0);
+    let sent: Vec<&str> = op.values.phones.iter().map(|p| p.value.as_str()).collect();
+    assert!(sent.contains(&new_home) && sent.contains(&work) && sent.contains(&b), "{sent:?}");
+    assert!(!sent.contains(&home), "{sent:?}");
+}
+
+/// CodeRabbit on #3077: a read that lets two of Graph's three e-mail places go while nothing can
+/// be noted holds the fourth address out with both, not with neither: it stays kept here through
+/// the next read, and once there is room it takes a place.
+#[test]
+fn a_kept_address_stays_kept_when_the_server_lets_two_places_go_at_once() {
+    let (mut s, account) = session();
+    let bo = called(&s, "Bo");
+    let addresses: Vec<String> = (1..=4).map(|n| format!("bo{n}@example.org")).collect();
+    let read = |s: &mut Session, kept: &[&String], key: &str| {
+        let emails = kept.iter().map(|e| Labeled::new("", e.as_str())).collect();
+        let bo = RemoteContact { change_key: key.into(), emails, ..person("c-bo", "Bo") };
+        run(s, "sync.applyContacts", json!({"download": download(account, vec![bo, person("c-cy", "Cy")])}));
+    };
+    let emails = |s: &Session| s.mailbox.contact(bo).unwrap().emails.iter().map(|e| e.value.clone()).collect::<Vec<_>>();
+    let mine: Vec<Value> = addresses.iter().map(|e| json!({"label": "work", "value": e})).collect();
+    run(&mut s, "people.edit", json!({"id": bo, "emails": mine}));
+    let op = upload(&mut s, account).ops.remove(0);
+    answer(&mut s, account, &op, ContactResult::Done, "");
+    read(&mut s, &[&addresses[0], &addresses[1], &addresses[2]], "k1");
+    assert_eq!(emails(&s), addresses);
+    // No room to note anything, and the server lets the first two go.
+    let filler = mailcraft_model::contact_sync::ContactChange { account, contact: 9_999_999, ..Default::default() };
+    s.mailbox.contact_changes = vec![filler; MAX_CONTACT_CHANGES];
+    read(&mut s, &[&addresses[2]], "k2");
+    assert_eq!(emails(&s), [addresses[2].clone(), addresses[0].clone(), addresses[1].clone(), addresses[3].clone()]);
+    read(&mut s, &[&addresses[2]], "k2");
+    assert!(emails(&s).contains(&addresses[3]), "still kept here: {:?}", emails(&s));
+    // Room again: the fourth takes a place, and the two the server let go are gone.
+    s.mailbox.contact_changes.clear();
+    read(&mut s, &[&addresses[2]], "k2");
+    assert_eq!(emails(&s), [addresses[2].clone(), addresses[3].clone()]);
+    assert_eq!(notes(&s), [(bo, ContactChangeKind::Change, vec![ContactField::Emails])]);
+    let op = upload(&mut s, account).ops.remove(0);
+    assert!(op.values.emails.iter().any(|e| e.value == addresses[3]), "{:?}", op.values.emails);
+}

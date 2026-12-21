@@ -769,8 +769,8 @@ mod tests {
 
     #[test]
     fn a_closed_port_is_reported_not_waited_for() {
-        // A port that was just free: nothing listens there.
-        let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+        // A port nothing listens on.
+        let (port, _held) = crate::fake::refusing_port();
         let Err(NetError::Connect { host, reason }) = open(&server("127.0.0.1", port, Security::None), Service::Smtp, &Patience::default()) else {
             panic!("connected to a closed port")
         };

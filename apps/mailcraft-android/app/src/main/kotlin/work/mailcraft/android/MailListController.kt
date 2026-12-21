@@ -70,7 +70,7 @@ internal class MailListController(
     suspend fun show(query: MailQuery) {
         val mine = generation.incrementAndGet()
         val before = state.value
-        val sameFolder = before.query?.folder == query.folder
+        val sameFolder = query.sameFolder(before.query)
         switching = true
         state.update { it.switchedTo(query, sameFolder) }
         visible = 0..0
@@ -105,7 +105,7 @@ internal class MailListController(
         }
         // The screen may have reported rows further down while the first page was on its way.
         showRange(visible.first, visible.last)
-        if (query.search.isBlank()) loadTabs(mine, query.folder)
+        if (query.unified == null && query.search.isBlank()) loadTabs(mine, query.folder)
     }
 
     private suspend fun loadTabs(mine: Int, folder: ULong) {
@@ -174,7 +174,7 @@ internal class MailListController(
         freshFor = mine
         // The owner may have scrolled while the pages were read: what is on screen now is filled in.
         showRange(visible.first, visible.last)
-        if (query.search.isBlank()) loadTabs(mine, query.folder)
+        if (query.unified == null && query.search.isBlank()) loadTabs(mine, query.folder)
     }
 
     /**
