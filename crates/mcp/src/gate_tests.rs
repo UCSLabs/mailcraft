@@ -370,6 +370,11 @@ fn a_window_that_doesnt_name_the_inner_file_it_gave_gives_the_agent_nothing() {
         assert!(err(&mut b, &pol, "save_attachment", json!({"id": 1, "index": 0, "inner": inner})).is_some(), "{inner}");
     }
     assert_eq!(b.seen.len(), asked, "refused here, never asked of the window");
+    // A whole number written `0.0` is the engine's 0 (CodeRabbit on #3078): it is asked of the
+    // window, as 0, and its answer must still name the file it gave.
+    let why = err(&mut b, &pol, "save_attachment", json!({"id": 1, "index": 0, "inner": 0.0}));
+    assert!(why.as_deref().is_some_and(|e| e.contains("older")), "{why:?}");
+    assert_eq!(b.seen.last().map(|(_, p)| p["params"]["inner"].clone()), Some(json!(0)));
     // The attachment itself, without `inner`, goes as before.
     assert!(err(&mut b, &pol, "save_attachment", json!({"id": 1, "index": 0})).is_none());
     let _ = std::fs::remove_dir_all(&base);

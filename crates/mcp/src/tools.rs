@@ -567,11 +567,11 @@ pub fn exec(b: &mut dyn Backend, pol: &Policy, id: &str, params: Value) -> Resul
     // A file inside an attached message (#3026): a window from before `inner` ignores it and
     // answers the attached message whole, so the answer has to name the file it gave before
     // anything is written or handed over (CodeRabbit on #3078).
-    let asked_inner = if id == "mail.saveAttachment" { params.get("inner").cloned() } else { None };
+    let asked_inner = if id == "mail.saveAttachment" { params.get("inner").map(|_| mailcraft_engine::p::u64(&params, "inner")) } else { None };
     let r = b.call("engine.execute", json!({"command": id, "params": params}))?;
-    if let Some(asked) = &asked_inner {
+    if let Some(asked) = asked_inner {
         let named = r.get("inner");
-        let same = match asked.as_u64() {
+        let same = match asked {
             Some(asked) => named.and_then(Value::as_u64) == Some(asked),
             None => named.is_some(),
         };
@@ -704,16 +704,17 @@ pub fn call_tool(b: &mut dyn Backend, pol: &Policy, name: &str, a: &Value) -> To
         }
         "read_message" => wrap(exec(b, "mail.get", pick_with_id(a, &["id"]))),
         "save_attachment" => {
-            // `inner` is a whole number or left out, checked here: a window from before `inner`
-            // ignores what it can't read (a null among them) and would save the attached message
-            // whole in place of the file asked for (CodeRabbit on #3078).
+            // `inner` is a whole number, as the engine reads one (`0` or `0.0`), or left out,
+            // checked here and sent on as that number: a window from before `inner` ignores what
+            // it can't read (a null among them) and would save the attached message whole in
+            // place of the file asked for (CodeRabbit on #3078).
             let mut p = pick_with_id(a, &["id", "index", "path"]);
-            if let Some(inner) = a.get("inner") {
-                if inner.as_u64().is_none() {
+            if a.get("inner").is_some() {
+                let Some(inner) = mailcraft_engine::p::u64(a, "inner") else {
                     return wrap(Err("`inner` is the number of a file inside the attached message, as read_message lists it".into()));
-                }
+                };
                 if let Some(o) = p.as_object_mut() {
-                    o.insert("inner".to_string(), inner.clone());
+                    o.insert("inner".to_string(), json!(inner));
                 }
             }
             wrap(exec(b, "mail.saveAttachment", p))
