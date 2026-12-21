@@ -17,8 +17,8 @@ use std::sync::mpsc::{Receiver, Sender, TryRecvError};
 
 use mailcraft_engine::agent::Class;
 use mailcraft_engine::sync_driver::fetch::agent_read_needs_whole;
-use mailcraft_model::Id;
 use mailcraft_model::sync::GraphFetchResult;
+use mailcraft_model::{AccountKind, Id};
 use serde_json::{Value, json};
 
 use super::{take_in, way};
@@ -41,7 +41,12 @@ const STOPPED: &str = "the download stopped before it came";
 const UNREACHABLE: &str = "its server couldn't be reached";
 const SIGN_IN_REFUSED: &str = "its server turned the sign-in down";
 const GONE: &str = "its server no longer has it";
-const TOO_LARGE: &str = "it is larger than what is downloaded at a time";
+/// Larger than its host downloads whole: an Exchange server's at most 50 MB, a Microsoft
+/// account's 160 MB (`mailcraft_model::sync::MAX_EWS_MESSAGE` and `MAX_GRAPH_MESSAGE` once #2997 is
+/// in). No other kind of account says a message is too large.
+const TOO_LARGE_EXCHANGE: &str = "it is larger than 50 MB, the most MailCraft downloads from an Exchange server";
+const TOO_LARGE_MICROSOFT: &str = "it is larger than 160 MB, the most MailCraft downloads from a Microsoft account";
+const TOO_LARGE: &str = "it is larger than MailCraft downloads";
 const BUSY: &str = "its server asked for a wait before it sends more";
 const REFUSED: &str = "its server wouldn't send it";
 const NOT_SENT: &str = "its server didn't send it";
@@ -170,7 +175,8 @@ impl MailApp {
         let why = match came {
             Ok(result) => {
                 self.fetch_sign_in_refused(&result);
-                let why = failure(&result);
+                let kind = self.session.mailbox.account(result.account).map(|account| account.kind);
+                let why = failure(&result, kind);
                 match take_in(self, result) {
                     Ok(_) => why,
                     Err(e) => {
@@ -203,8 +209,9 @@ impl MailApp {
     }
 }
 
-/// Why a download for an agent brought nothing, from what the host said of it.
-fn failure(result: &GraphFetchResult) -> Option<&'static str> {
+/// Why a download for an agent brought nothing, from what the host said of it, for an account of
+/// `kind`.
+fn failure(result: &GraphFetchResult, kind: Option<AccountKind>) -> Option<&'static str> {
     if result.auth_refused {
         Some(SIGN_IN_REFUSED)
     } else if result.offline {
@@ -212,7 +219,11 @@ fn failure(result: &GraphFetchResult) -> Option<&'static str> {
     } else if !result.missing.is_empty() {
         Some(GONE)
     } else if !result.too_large.is_empty() {
-        Some(TOO_LARGE)
+        Some(match kind {
+            Some(AccountKind::Exchange) => TOO_LARGE_EXCHANGE,
+            Some(AccountKind::Microsoft) => TOO_LARGE_MICROSOFT,
+            _ => TOO_LARGE,
+        })
     } else if result.busy_for.is_some() {
         Some(BUSY)
     } else if !result.failed.is_empty() || !result.errors.is_empty() {

@@ -365,3 +365,56 @@ fn a_whole_message_is_read_at_once() {
     assert_eq!(v["ok"], true);
     assert!(asked(&jobs).is_empty());
 }
+
+/// A message its server wouldn't give whole for its size: the agent is told how large a message
+/// is downloaded, a Microsoft account's and an Exchange server's.
+#[test]
+fn an_agent_is_told_the_largest_message_downloaded_when_one_is_too_large() {
+    let (mut app, ids, jobs) = window(1);
+    let (out, reply) = agent(&mut app, "mail.get", json!({"id": ids[0]}));
+    assert!(pending(&out));
+    let refused = vec!["AAOLD0".to_owned()];
+    answer(&jobs, "AAOLD0", Some(GraphFetchResult { failed: refused.clone(), too_large: refused, ..Default::default() }));
+    app.poll_agent_reads();
+    let v = reply.try_recv().unwrap();
+    assert_eq!(v["result"]["notDownloaded"], "it is larger than 160 MB, the most MailCraft downloads from a Microsoft account", "{v}");
+    // An Exchange server account's.
+    let mut app = MailApp::new(Session::at(mailcraft_model::Mailbox::default(), NOW, 0), Services::default());
+    app.autosave = false;
+    app.session.driver.set_auto_sync(false);
+    let added = app.execute(
+        "account.add",
+        json!({"email": "ada@example.org", "kind": "exchange", "ews": {"url": "https://exchange.example.org/EWS/Exchange.asmx"}}),
+    );
+    let ada = added.unwrap()["id"].as_u64().unwrap();
+    app.passwords.insert(ada, "invented-password".into());
+    app.session.sync_progress.full_paused = true;
+    let inbox = app.session.mailbox.folder_of_kind(ada, FolderKind::Inbox).unwrap();
+    let old = Message {
+        account: ada,
+        folder: inbox,
+        subject: "Holiday photos".into(),
+        received: OLD,
+        unfetched: true,
+        body: Body { text: "A preview".into(), html: None },
+        server: Some(ServerMessage { id: "M0".into(), folder: "F1".into(), ..Default::default() }),
+        ..Default::default()
+    };
+    let id = app.session.mailbox.add_message(old).unwrap();
+    let jobs: Arc<Mutex<Vec<(crate::ews_mail::EwsFetchJob, mpsc::Sender<GraphFetchResult>)>>> = Default::default();
+    let kept = jobs.clone();
+    app.services.ews_fetch = Some(Box::new(move |job: crate::ews_mail::EwsFetchJob| {
+        let (tx, rx) = mpsc::channel();
+        kept.lock().unwrap().push((job, tx));
+        rx
+    }));
+    let (out, reply) = agent(&mut app, "mail.get", json!({"id": id}));
+    assert!(pending(&out));
+    let (job, tx) = jobs.lock().unwrap().pop().unwrap();
+    let refused = vec!["M0".to_owned()];
+    tx.send(GraphFetchResult { account: ada, email: job.request.email.clone(), failed: refused.clone(), too_large: refused, ..Default::default() })
+        .unwrap();
+    app.poll_agent_reads();
+    let v = reply.try_recv().unwrap();
+    assert_eq!(v["result"]["notDownloaded"], "it is larger than 50 MB, the most MailCraft downloads from an Exchange server", "{v}");
+}
