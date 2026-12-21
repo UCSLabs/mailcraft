@@ -1537,7 +1537,9 @@ pub struct EventsWaiting {
 
 /// How much of `account`'s calendar waits to go to its server ([`EventsWaiting`]).
 pub fn events_waiting(s: &Session, account: Id) -> EventsWaiting {
-    let mut waiting = EventsWaiting::default();
+    // (Reminders dismissed or snoozed here go up with the changes, #2860.)
+    let (total, due, next) = super::calendar_reminders::waiting(s, account);
+    let mut waiting = EventsWaiting { total, due, next };
     if !s.mailbox.event_changes.iter().any(|change| change.account == account) {
         return waiting;
     }
@@ -1657,7 +1659,9 @@ pub fn event_upload(s: &Session, account: Id) -> Result<EventsUpload, CmdError> 
     // A category renamed here, for the events on the server that aren't kept here (#851): the
     // account's own calendars alone, never a shared mailbox's.
     let rename = s.mailbox.events_rename(owner.id);
-    Ok(EventsUpload { ops, zone: s.zone().id(), rename, ..Default::default() }.for_account(owner))
+    // And the reminders the owner dismissed or snoozed here (#2860), after the changes.
+    let reminders = super::calendar_reminders::upload(s, account);
+    Ok(EventsUpload { ops, zone: s.zone().id(), rename, reminders, ..Default::default() }.for_account(owner))
 }
 
 /// The sign-in of `account` changed (the owner gave a permission, say): what was held back
@@ -1714,6 +1718,8 @@ pub struct EventsApplied {
     /// Changes that were given up without the server taking them: one that could not be sent
     /// any more, or one about an event the server no longer has ([`Dropped`]).
     pub dropped: Vec<Dropped>,
+    /// What became of the reminders dismissed or snoozed here that went up (#2860).
+    pub reminders: super::calendar_reminders::RemindersTaken,
 }
 
 impl EventsApplied {
@@ -1733,6 +1739,7 @@ impl EventsApplied {
             "unverified": self.unverified,
             "messages": self.messages,
             "dropped": dropped_json(&self.dropped),
+            "reminders": self.reminders.json(),
         })
     }
 }
@@ -1867,6 +1874,9 @@ pub fn apply_event_outcomes(s: &mut Session, uploaded: &EventsUploaded) -> Resul
         applied.say(dropped.message.clone());
         applied.dropped.push(dropped);
     }
+    // The reminders dismissed or snoozed here (#2860): nothing is put back, nothing is said.
+    let reminders_before = s.mailbox.reminder_actions.clone();
+    applied.reminders = super::calendar_reminders::take_in(s, account, &uploaded.reminders);
     // A renamed category, given to the events that aren't kept here (#851): what is done no
     // longer holds the old name's deletion, and what the server wouldn't change is said.
     let sweeps_before = s.mailbox.category_sweeps.get(&account).cloned();
@@ -1892,6 +1902,7 @@ pub fn apply_event_outcomes(s: &mut Session, uploaded: &EventsUploaded) -> Resul
         || !applied.dropped.is_empty()
         || s.mailbox.event_changes != before
         || s.mailbox.event_checks != checks_before
+        || s.mailbox.reminder_actions != reminders_before
     {
         s.mailbox_changed();
     }
