@@ -52,7 +52,7 @@ pub(crate) struct ExtraRun {
     /// can read it (#1270 review).
     pub(crate) browse: Option<u64>,
     /// Nobody asked for it: it is part of a round that started by itself.
-    quiet: bool,
+    pub(crate) quiet: bool,
     /// How much was waiting to go when it began: more than that is the owner's doing meanwhile.
     baseline: usize,
     /// It was called off to let what the owner did go up first: it goes on after.

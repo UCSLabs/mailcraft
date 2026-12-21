@@ -5445,14 +5445,19 @@ impl MailApp {
                 .filter(|(account, _)| self.session.public_folders.get(account).is_some_and(|listing| listing.asked))
                 .copied()
                 .collect();
+            // (Each goes back as it was asked for: a run the owner started is not made quiet, or a
+            // missing password would be skipped instead of asked for, #1270 review.)
             if let Some(MailRun::Ews { account, browse, .. }) = &self.sync_rx
                 && self.carried_browse_waits(*account, *browse)
             {
-                browse_back.push((*account, true));
+                let quiet = self.sync_run.is_none_or(|(whose, _, _, quiet)| whose != *account || quiet);
+                browse_back.push((*account, quiet));
             }
-            browse_back.extend(self.ews_extra.iter().filter(|run| self.carried_browse_waits(run.account, run.browse)).map(|run| (run.account, true)));
+            browse_back
+                .extend(self.ews_extra.iter().filter(|run| self.carried_browse_waits(run.account, run.browse)).map(|run| (run.account, run.quiet)));
             self.clear_jobs_on_replace();
-            for (account, quiet) in browse_back {
+            // (Each goes to the front, so the last put back is first: in reverse, the line keeps its order.)
+            for (account, quiet) in browse_back.into_iter().rev() {
                 self.session.driver.round.put_back(account, quiet);
             }
             self.fetching.forget();

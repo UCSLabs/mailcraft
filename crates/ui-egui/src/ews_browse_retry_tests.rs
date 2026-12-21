@@ -150,8 +150,11 @@ fn a_same_file_reload_through_the_window_keeps_the_browse_in_line() {
         let (mut a, account) = app_with_asked_browse(4);
         let (tx, rx) = std::sync::mpsc::channel();
         match carried {
-            "queued" => a.session.driver.round.queue.push_back((account, false)),
-            "first run" => a.sync_rx = Some(crate::MailRun::Ews { account, opening: a.session.openings(), browse: Some(4), pieces: rx }),
+            "queued" => a.session.driver.round.queue.push_back((account, true)),
+            "first run" => {
+                a.sync_rx = Some(crate::MailRun::Ews { account, opening: a.session.openings(), browse: Some(4), pieces: rx });
+                a.sync_run = Some((account, None, false, false));
+            }
             _ => a.ews_extra.push(crate::ews_push_lane::ExtraRun::for_test(account, a.session.openings(), Some(4), rx)),
         }
         let (mailbox, path) = (a.session.mailbox.clone(), a.session.path.clone());
@@ -159,6 +162,9 @@ fn a_same_file_reload_through_the_window_keeps_the_browse_in_line() {
         a.drop_secrets_if_replaced();
         assert!(a.sync_rx.is_none() && a.ews_extra.is_empty(), "{carried}: the runs are called off");
         assert_eq!(a.session.driver.round.round(), vec![account], "{carried}: the account with the kept browse is first in line");
+        // (As it was asked for: the first run was started by the owner, the queued turn was a quiet one.)
+        let owner_started = carried != "queued";
+        assert_eq!(a.session.driver.round.queue.front(), Some(&(account, !owner_started)), "{carried}: its quiet flag stands as it was");
         drop(tx);
     }
     let (mut a, account) = app_with_asked_browse(4);
@@ -169,4 +175,23 @@ fn a_same_file_reload_through_the_window_keeps_the_browse_in_line() {
     a.drop_secrets_if_replaced();
     assert!(a.session.driver.round.round().is_empty(), "another file's mailbox has no browse waiting: {:?}", a.session.driver.round.round());
     drop(tx);
+}
+
+/// The line keeps its order through the reload: two accounts with a kept browse, queued A then B,
+/// stay A then B (#1270 review).
+#[test]
+fn a_same_file_reload_keeps_the_line_in_order() {
+    let (mut a, first) = app_with_asked_browse(4);
+    let mut twin = a.session.mailbox.accounts[0].clone();
+    twin.id = 77;
+    twin.email = "twin@example.org".into();
+    twin.ews = Some(mailcraft_model::EwsServer { url: "https://exchange2.example.org/EWS/Exchange.asmx".into(), ..Default::default() });
+    a.session.mailbox.accounts.push(twin);
+    let second = 77;
+    a.session.public_folders.insert(second, mailcraft_engine::cmd::public_folders::Listing { asked: true, browse_token: 5, ..Default::default() });
+    a.session.driver.round.queue.extend([(first, true), (second, true)]);
+    let (mailbox, path) = (a.session.mailbox.clone(), a.session.path.clone());
+    a.session.replace_mailbox(mailbox, path);
+    a.drop_secrets_if_replaced();
+    assert_eq!(a.session.driver.round.round(), vec![first, second], "the line is A, then B");
 }
