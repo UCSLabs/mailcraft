@@ -88,7 +88,7 @@ fn both_halves_of_a_week_split_between_december_and_january_select_the_same_row(
 }
 
 /// #2832: the Month view and the date navigator begin their rows on the same day, whichever of the
-/// seven it is, and number them alike.
+/// seven it is.
 #[test]
 fn the_month_and_the_navigator_agree_on_every_first_day() {
     let mut rig = Rig::sample();

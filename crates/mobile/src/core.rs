@@ -238,6 +238,10 @@ impl Core {
             if default_date {
                 session.view.date = session.today();
             }
+            // The phone has no reading pane beside its list: it shows what the owner opens, and
+            // marks it read by its own setting. Nothing the session selects is shown, so nothing
+            // is marked read for being selected (the message a removal goes to, #2004).
+            session.view.reading_pane = mailcraft_engine::Pane::Off;
             session
         };
         let (jobs, inbox) = mpsc::sync_channel::<Job>(MAX_WAITING_JOBS);

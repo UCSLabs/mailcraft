@@ -288,7 +288,9 @@ fn select(s: &mut Session, v: &Value) -> CmdResult {
 
 /// Reading a message marks it read (File › Options). Not an undo step: it follows the selection.
 /// Marked once the command is done ([`Session::opened`]): selecting changes nothing else of the
-/// mailbox, and is a reading command, which takes no copy of it.
+/// mailbox, and is a reading command, which takes no copy of it. Nor when a command that is a
+/// step selected it (the message a removal goes to, [`super::select_after_removal`], #2004):
+/// [`Session::run`] keeps the mark out of that step, so its Undo leaves the message read.
 /// Only when the reading pane shows it, or `open` says it is opened some other way (in a window
 /// of its own, #1734): with the pane off, selecting reads nothing.
 /// When File › Options waits some seconds first (#1757), a message in the reading pane is not
@@ -306,9 +308,25 @@ pub(crate) fn mark_opened(s: &mut Session, open: bool) {
     if open || s.prefs.read_delay == 0 {
         s.opened = Some(unread);
     } else {
-        s.read_waits = s.read_waits.wrapping_add(1);
-        s.waiting_read = Some((unread, s.read_waits));
+        wait_to_read(s, unread);
     }
+}
+
+/// [`mark_opened`], for a message the reading pane may not show yet: what a removal selects while
+/// a message is being written (#2004), which may have the reading pane (a reply written there,
+/// its message deleted by the trash icon of its row). Whether it does is the window's to say, so
+/// the message is not marked now but waits ([`Session::read_waiting`]), with no seconds to wait
+/// too, for the window to run `mail.markShownRead` once the pane shows it.
+pub(crate) fn mark_when_shown(s: &mut Session) {
+    mark_opened(s, false);
+    if let Some(unread) = s.opened.take() {
+        wait_to_read(s, unread);
+    }
+}
+
+fn wait_to_read(s: &mut Session, unread: Id) {
+    s.read_waits = s.read_waits.wrapping_add(1);
+    s.waiting_read = Some((unread, s.read_waits));
 }
 
 /// The one message selected, when it is unread and the reading pane shows it (or `open` says it
@@ -328,9 +346,13 @@ fn shown_unread(s: &Session, open: bool) -> Option<Id> {
 /// pane still shows it, alone and unread, and File › Options still marks it. Otherwise nothing
 /// changes. Either way it waits no more.
 fn mark_shown_read(s: &mut Session, _: &Value) -> CmdResult {
-    let Some((waiting, _)) = s.waiting_read.take() else { return done() };
+    let Some((waiting, wait)) = s.waiting_read.take() else { return done() };
     let in_mail = s.view.module == crate::session::Module::Mail;
     let marked = shown_unread(s, false).filter(|id| in_mail && *id == waiting);
+    // (The message a removal went to: no part of its step, as when marked at once, #2004.)
+    if let Some(id) = marked {
+        s.read_into_step(id, wait);
+    }
     s.opened = marked;
     Ok(json!({"marked": marked.is_some()}))
 }
