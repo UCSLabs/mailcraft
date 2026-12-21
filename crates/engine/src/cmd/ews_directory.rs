@@ -286,14 +286,17 @@ pub fn apply_ews_directory(s: &mut Session, result: &EwsDirectoryResult) -> CmdR
     // An answer that nothing changed stands on what was read before. The calendars it was asked
     // for with are those still kept now: one forgotten since the run was asked for (the downloads
     // forgotten meanwhile, another opening of the mailbox, or an undo or a redo that put back
-    // one without the calendar's events) has nothing left to stand on (#3027 review).
+    // one without the calendar's events) has nothing left to stand on. Nor has one kept anew since
+    // by another read: the run stood on where the calendar was read up to when it was asked for,
+    // which an undo may have taken the events of before that read (#3027 review).
     let now = version(s);
-    let kept_calendars: Vec<String> = s
-        .ews_calendar_states
-        .get(&account)
-        .filter(|(at, email, _)| *at == now && *email == a.email)
-        .map(|(_, _, states)| states.iter().map(|state| state.calendar.clone()).collect())
-        .unwrap_or_default();
+    let kept_states: &[mailcraft_model::sync::EwsCalendarState] =
+        s.ews_calendar_states.get(&account).filter(|(at, email, _)| *at == now && *email == a.email).map_or(&[], |(_, _, states)| states.as_slice());
+    let kept_calendars: Vec<String> = kept_states
+        .iter()
+        .filter(|kept| result.calendars_unchanged_since.iter().any(|since| since == *kept))
+        .map(|kept| kept.calendar.clone())
+        .collect();
     let mut said: Vec<String> = result.errors.clone();
     let mut counts = json!({"updated": 0, "calendars": 0, "events": 0, "contacts": 0, "contactsUpdated": 0});
     let mut uploaded = false;
@@ -331,8 +334,8 @@ pub fn apply_ews_directory(s: &mut Session, result: &EwsDirectoryResult) -> CmdR
     // The calendars' own are counted apart too: an address book refused is no calendar not taken.)
     let mut refused = 0usize;
     for download in &result.events {
-        // (Found unchanged, with nothing kept of where it was read up to: not taken in, and the
-        // stretch isn't read. The next run reads it whole.)
+        // (Found unchanged, and where it was asked from isn't where it is kept as read up to now:
+        // not taken in, and the stretch isn't read. The next run reads it whole.)
         if download.unchanged && !kept_calendars.contains(&download.calendar) {
             refused = refused.saturating_add(1);
             continue;

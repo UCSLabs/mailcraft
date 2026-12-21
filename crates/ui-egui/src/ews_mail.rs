@@ -395,9 +395,11 @@ impl MailApp {
 
     /// The round's marks that made the run of `whose` light, or only go up, go back for its next
     /// run: one called off to go up first, or one that waited for the mailbox to be saved and
-    /// never went (#3027 review).
+    /// never went (#3027 review). (Read, not taken: the answer that stands in for a run that never
+    /// went is still the marked run's, and read no folder, so what File > Info says of them stays
+    /// as it was. The next run sets its own, [`MailApp::start_ews_mail`].)
     fn put_run_marks_back(&mut self, whose: Id) {
-        let (push_only, light) = std::mem::take(&mut self.ews_run_marks);
+        let (push_only, light) = self.ews_run_marks;
         if push_only {
             self.session.driver.round.push_only_next.insert(whose);
         }

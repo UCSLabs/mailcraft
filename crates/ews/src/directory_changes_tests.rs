@@ -124,6 +124,7 @@ fn an_unchanged_calendar_and_address_book_are_not_read_again() {
     assert!(second.events.iter().all(|d| d.unchanged && d.complete && d.events.is_empty() && (d.from, d.to) == (FROM + 600, TO)));
     assert_eq!(second.events.len(), first.events.len());
     assert!(second.calendar_states.iter().all(|c| (c.from, c.to) == (FROM, TO)), "still read for the stretch it was read for");
+    assert_eq!(second.calendars_unchanged_since, calendars, "each with where it was asked from");
     assert!(second.contacts.iter().all(|d| !d.complete && d.contacts.is_empty() && d.delta == "S1" && d.folder.is_some()));
     assert_eq!(second.contacts.len(), first.contacts.len());
     assert_eq!(second.contacts_unchanged_since, contacts, "each with the position it was asked from");

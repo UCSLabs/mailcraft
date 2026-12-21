@@ -72,6 +72,8 @@ fn result(account: Id, unchanged: bool, at: &str, from: i64, to: i64) -> EwsDire
         events: vec![events],
         contacts: vec![contacts],
         calendar_states: vec![state(at, from, to)],
+        // (Asked from where it is read up to now, unless a test says otherwise.)
+        calendars_unchanged_since: if unchanged { vec![state(at, from, to)] } else { Vec::new() },
         contacts_unchanged_since: if unchanged { vec![EwsFolderState { folder: String::new(), state: at.into() }] } else { Vec::new() },
         ..Default::default()
     }
@@ -89,9 +91,11 @@ fn what_was_found_unchanged_changes_nothing_and_where_it_is_at_goes_with_the_nex
     let next = ews_directory_request(&s, account, Some(1_600), Some(9_600), Part::Whole, false).unwrap();
     assert_eq!(next.calendar_states, vec![state("S1", 1_000, 9_000)]);
     assert_eq!(next.contact_states.iter().map(|c| (c.folder.as_str(), c.state.as_str())).collect::<Vec<_>>(), [("", "S1")]);
-    // Found unchanged: the event and the contact stay, as they are.
+    // Found unchanged: the event and the contact stay, as they are. (Asked from where it is kept.)
     let before = (s.mailbox.events.clone(), s.mailbox.contacts.clone());
-    let applied = apply_ews_directory(&mut s, &result(account, true, "S1", 1_600, 9_600)).unwrap();
+    let mut answer = result(account, true, "S1", 1_600, 9_600);
+    answer.calendars_unchanged_since = vec![state("S1", 1_000, 9_000)];
+    let applied = apply_ews_directory(&mut s, &answer).unwrap();
     assert_eq!(applied["calendarsTaken"], true, "the stretch counts as read");
     assert_eq!((s.mailbox.events.clone(), s.mailbox.contacts.clone()), before);
 }
@@ -249,6 +253,9 @@ fn other_calendar(account: Id, id: &str, title: &str, unchanged: bool, at: &str)
     };
     r.events.push(events);
     r.calendar_states.push(EwsCalendarState { calendar: id.into(), ..state(at, 1_000, 9_000) });
+    if unchanged {
+        r.calendars_unchanged_since.push(EwsCalendarState { calendar: id.into(), ..state(at, 1_000, 9_000) });
+    }
     r
 }
 
@@ -304,15 +311,45 @@ fn a_folder_found_unchanged_since_another_position_than_its_own_is_not_taken_in(
     let (mut s, account) = session();
     apply_ews_directory(&mut s, &result(account, false, "S2", 1_000, 9_000)).unwrap();
     let mut answer = result(account, true, "S3", 1_000, 9_000);
+    // (The calendar asked from where it is kept: it is the address book this is about.)
+    answer.calendars_unchanged_since = vec![state("S2", 1_000, 9_000)];
     answer.contacts_unchanged_since = vec![EwsFolderState { folder: String::new(), state: "S1".into() }];
     let applied = apply_ews_directory(&mut s, &answer).unwrap();
     assert_eq!(applied["refused"], 1);
     let next = ews_directory_request(&s, account, Some(1_000), Some(9_000), Part::Whole, false).unwrap();
     assert_eq!(next.contact_states.iter().map(|c| c.state.as_str()).collect::<Vec<_>>(), ["S2"]);
-    // Asked from where it is: taken in.
+    // Asked from where it is: taken in. (The calendar, taken in above, is asked from where that
+    // left it, as the next run is.)
     answer.contacts_unchanged_since[0].state = "S2".into();
+    answer.calendars_unchanged_since = next.calendar_states.clone();
     assert_eq!(apply_ews_directory(&mut s, &answer).unwrap()["refused"], 0);
     let next = ews_directory_request(&s, account, Some(1_000), Some(9_000), Part::Whole, false).unwrap();
     assert_eq!(next.contact_states.iter().map(|c| c.state.as_str()).collect::<Vec<_>>(), ["S3"]);
     assert_eq!(s.mailbox.contacts.len(), 1);
+}
+
+/// A run asked for before an undo, and answered after a whole read of fewer days made since the
+/// undo: what it found unchanged stood on where the calendar was read up to before the undo, not
+/// on what is kept now. It is not taken in, and where the calendar is read up to stays the later
+/// read's, so the next run reads the days the undo took away (#3027 review).
+#[test]
+fn a_calendar_found_unchanged_since_a_state_that_isnt_kept_now_is_not_taken_in() {
+    let (mut s, account) = session();
+    // Something the owner does: the step back is to a mailbox without what the read brought.
+    s.run("folder.new", &json!({"name": "Projects"})).unwrap();
+    apply_ews_directory(&mut s, &result(account, false, "S1", 1_000, 9_000)).unwrap();
+    assert_eq!(s.mailbox.events.len(), 1);
+    let asked = ews_directory_request(&s, account, Some(1_000), Some(9_000), Part::Whole, false).unwrap();
+    assert_eq!(asked.calendar_states, vec![state("S1", 1_000, 9_000)]);
+    s.run("edit.undo", &json!({})).unwrap();
+    assert!(s.mailbox.events.is_empty(), "the event went with the undo");
+    // A whole read of fewer days, since the undo.
+    apply_ews_directory(&mut s, &result(account, false, "S2", 4_000, 5_000)).unwrap();
+    let kept = ews_directory_request(&s, account, Some(4_000), Some(5_000), Part::Whole, false).unwrap();
+    assert_eq!(kept.calendar_states, vec![state("S2", 4_000, 5_000)]);
+    // The answer to the run asked for before the undo: nothing changed since S1.
+    let applied = apply_ews_directory(&mut s, &result(account, true, "S1", 1_000, 9_000)).unwrap();
+    assert_eq!(applied["calendarsTaken"], false, "the days don't count as read");
+    let next = ews_directory_request(&s, account, Some(1_000), Some(9_000), Part::Whole, false).unwrap();
+    assert_eq!(next.calendar_states, vec![state("S2", 4_000, 5_000)], "the later read's stays: the wider stretch is read whole");
 }

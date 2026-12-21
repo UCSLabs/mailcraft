@@ -271,6 +271,11 @@ pub struct EwsDirectoryResult {
     /// Where each calendar it read, or found unchanged, is read up to now (#2594).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub calendar_states: Vec<EwsCalendarState>,
+    /// Where each calendar found unchanged was asked from (its [`EwsDirectoryRequest::calendar_states`]
+    /// entry, as it was asked with): what the server said of it is taken in only while that is still
+    /// where the calendar is read up to here (#3027 review).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub calendars_unchanged_since: Vec<EwsCalendarState>,
     /// Where each contacts folder found unchanged was asked from (its
     /// [`EwsDirectoryRequest::contact_states`], the folder named as its download names it): what
     /// the server said of it is taken in only while the folder is still at that position
@@ -314,10 +319,12 @@ impl EwsDirectoryResult {
         if folders.values().any(|n| *n > crate::contact_sync::MAX_CONTACT_FOLDERS) {
             return Err(TOO_MANY);
         }
-        if self.calendar_states.len() > crate::remote::MAX_REMOTE_CALENDARS
-            || self.calendar_states.iter().any(|c| c.calendar.len() > MAX_EWS_ID || c.state.is_empty() || !state_ok(&c.state))
-        {
-            return Err(TOO_MANY);
+        for states in [&self.calendar_states, &self.calendars_unchanged_since] {
+            if states.len() > crate::remote::MAX_REMOTE_CALENDARS
+                || states.iter().any(|c| c.calendar.len() > MAX_EWS_ID || c.state.is_empty() || !state_ok(&c.state))
+            {
+                return Err(TOO_MANY);
+            }
         }
         if self.contacts_unchanged_since.len() > crate::contact_sync::MAX_CONTACT_FOLDERS
             || self.contacts_unchanged_since.iter().any(|c| c.folder.len() > MAX_EWS_ID || c.state.is_empty() || !state_ok(&c.state))

@@ -585,7 +585,8 @@ impl mailcraft_engine::io::BackgroundSave for FailingSaver {
 
 /// A run with something to send waits for the mailbox to be saved before it goes: when the save
 /// fails it never goes, and the mark that made it light, or only go up, is kept for the next run
-/// of the account, as for a run that couldn't start (#3027 review).
+/// of the account, as for a run that couldn't start. The answer that stands in for it read no
+/// folder, so what File > Info says of the folders stays as it was (#3027 review).
 #[test]
 fn a_mark_stays_when_its_run_waits_for_a_save_that_fails() {
     let (mut a, asked) = app_asked();
@@ -612,6 +613,8 @@ fn a_mark_stays_when_its_run_waits_for_a_save_that_fails() {
             round.push_only_next.insert(ews)
         };
         round.queue.push_back((ews, true));
+        // (What File > Info says of the folders that can't be read, from the last whole run.)
+        a.ews_unreadable.insert(ews, vec!["Archive".into()]);
         a.auto_sync();
         assert!(asked.lock().unwrap().is_empty(), "nothing goes before the mailbox is saved");
         assert!(a.send_gate.is_some(), "the run waits for the save");
@@ -626,6 +629,8 @@ fn a_mark_stays_when_its_run_waits_for_a_save_that_fails() {
         assert!(!a.session.mailbox.message(message).unwrap().sending, "not marked as sending: it never went");
         let round = &a.session.driver.round;
         assert!(if light { round.light_next.contains(&ews) } else { round.push_only_next.contains(&ews) }, "light: {light}: the mark is kept");
+        // (No folder was read: what File > Info says of them stays as the last whole run left it.)
+        assert_eq!(a.ews_unreadable.get(&ews), Some(&vec!["Archive".to_owned()]), "light: {light}: File > Info is left alone");
         a.session.driver.round.light_next.clear();
         a.session.driver.round.push_only_next.clear();
         a.session.driver.round.queue.clear();

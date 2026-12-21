@@ -501,8 +501,10 @@ impl<E: HttpExchange> Run<'_, E> {
                     unchanged: true,
                     ..Default::default()
                 });
-                // (Read for the stretch it was read for: a day on, it is read again.)
+                // (Read for the stretch it was read for: a day on, it is read again. With where it
+                // was asked from, which it stands on, #3027 review.)
                 out.calendar_states.push(mailcraft_model::sync::EwsCalendarState { state: state.clone(), ..kept.clone() });
+                out.calendars_unchanged_since.push(kept.clone());
                 continue;
             }
             let known: &[String] = request.series.iter().find(|ask| ask.calendar == remote_id).map(|ask| ask.series.as_slice()).unwrap_or_default();
