@@ -140,6 +140,11 @@ struct Confirmed {
 }
 
 impl Confirmed {
+    /// A confirmation that settled nothing: no copies, no removals, and the book isn't whole.
+    fn unsettled(walked: u32) -> Confirmed {
+        Confirmed { contacts: Vec::new(), gone: Vec::new(), walked, settled: false }
+    }
+
     /// Take the confirmation into the book's download: its copies and removals ride in the book
     /// (an id already said gone is said once), its window's head moves on, and the book is whole
     /// when the read was and every candidate was answered.
@@ -879,7 +884,9 @@ impl<E: HttpExchange> Run<'_, E> {
                 // stopped working (#1270 review round 40).)
                 (Confirmed { contacts: stop_contacts, gone: stop_gone, walked, settled: false }, Some(Asked::Stop(stop)))
             }
-            Err(_) => (Confirmed { contacts: Vec::new(), gone: Vec::new(), walked, settled: false }, None),
+            // (The reader folds every answer it can't use into a hole and a book that isn't whole;
+            // an error that still comes out says nothing about the candidates: unsettled.)
+            Err(_) => (Confirmed::unsettled(walked), None),
         }
     }
 

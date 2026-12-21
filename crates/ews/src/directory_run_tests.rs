@@ -1239,6 +1239,167 @@ fn a_listing_that_steps_over_a_living_contact_confirms_it_and_the_gone_one() {
     assert_eq!(walked, 2, "both candidates were answered");
 }
 
+/// The one book of a server (`people-1`, a listing of several pages that steps over `c-5`) as
+/// `read_contacts` reads it: what it says it holds (`held`, `None` when the caller says nothing)
+/// and how many lookups the confirmations may spend.
+fn read_the_book<E: crate::http::HttpExchange>(server: &E, held: Option<&[&str]>, lookups: u32) -> ContactsDownload {
+    let client = calendar_client();
+    let mut run = directory_run(&client, server);
+    run.confirm_at_a_time = lookups;
+    let request = mailcraft_model::sync::EwsDirectoryRequest {
+        account: 1,
+        email: "ada@example.org".into(),
+        calendars: false,
+        contacts: true,
+        read_at: 1,
+        contact_held: held.map(|ids| {
+            vec![mailcraft_model::sync::BookHeld { book: String::new(), ids: ids.iter().map(|id| (*id).to_owned()).collect(), cursor: 0 }]
+        }),
+        ..Default::default()
+    };
+    let mut out = mailcraft_model::sync::EwsDirectoryResult::default();
+    let Some(Ok(())) = crate::standin::block_on(run.read_contacts(&request, None, &mut out)) else { panic!("the book wasn't read") };
+    out.contacts.into_iter().find(|d| d.folder.as_ref().is_some_and(|f| f.id.is_empty())).expect("the book's download")
+}
+
+/// What stops a book from being taken for whole when it isn't: the merge takes a whole listing's
+/// absences for deletions, so a living contact the pages stepped over (`c-5`) must never be named
+/// gone nor leave the book complete while the server hasn't answered for it (#3093 review).
+fn assert_not_taken_for_whole(book: &ContactsDownload, why: &str) {
+    assert!(!book.complete, "{why}: the book isn't complete");
+    assert!(book.gone.is_empty(), "{why}: the living contact isn't named gone: {:?}", book.gone);
+}
+
+/// A candidate the server refuses is no answer: the book isn't complete, and the contact isn't
+/// named gone.
+#[test]
+fn a_candidate_the_server_refuses_leaves_the_book_incomplete() {
+    let book =
+        read_the_book(&SlippedBetweenPages { single: false, gone: "", deny: "c-5" }, Some(&["c-1", "c-2", "c-3", "c-4", "c-5", "c-6", "c-7"]), 200);
+    assert_not_taken_for_whole(&book, "refused");
+    assert!(book.contacts.iter().all(|c| c.id != "c-5"), "nothing came for the refused contact");
+}
+
+/// More candidates than the book's share can ask about leave the rest unasked: the book isn't
+/// complete until they are, and none is named gone. With the lookups to ask about both, it is.
+#[test]
+fn more_candidates_than_the_share_can_ask_leave_the_book_incomplete() {
+    let held = ["c-1", "c-2", "c-3", "c-4", "c-5", "c-6", "c-7", "c-8"];
+    let server = SlippedBetweenPages { single: false, gone: "", deny: "" };
+    // (Two lookups: one candidate. `c-5` and `c-8` both stand on the server.)
+    let book = read_the_book(&server, Some(&held), 2);
+    assert_not_taken_for_whole(&book, "a share of one candidate");
+    assert_eq!(book.confirm_walked, 1, "the one candidate asked was walked");
+    let all = read_the_book(&server, Some(&held), 200);
+    assert!(all.complete, "with the lookups for both, every held id was answered");
+}
+
+/// A server that answers the confirmation with something that can't be read — an error that isn't
+/// a stop: the run goes on, the book isn't complete, and nothing is named gone.
+struct UnreadableConfirm {
+    book: SlippedBetweenPages,
+}
+impl crate::http::HttpExchange for UnreadableConfirm {
+    async fn exchange(&self, request: &crate::http::HttpRequest) -> Result<crate::http::HttpResponse, crate::http::TransportError> {
+        let body = String::from_utf8_lossy(request.body()).into_owned();
+        if body.contains("<m:GetItem") && body.contains(r#"Id="c-5""#) {
+            return Ok(crate::http::HttpResponse::new(200, b"<not-soap".to_vec()));
+        }
+        self.book.exchange(request).await
+    }
+}
+
+#[test]
+fn a_confirmation_that_fails_without_a_stop_leaves_the_book_incomplete() {
+    let server = UnreadableConfirm { book: SlippedBetweenPages { single: false, gone: "", deny: "" } };
+    let book = read_the_book(&server, Some(&["c-1", "c-2", "c-3", "c-4", "c-5", "c-6", "c-7"]), 200);
+    assert_not_taken_for_whole(&book, "an unreadable answer");
+    assert!(book.contacts.iter().all(|c| c.id != "c-5"), "nothing came for the contact whose answer failed");
+}
+
+/// A caller that doesn't say what the mailbox holds (`held == None`) gets no deletion authority
+/// from a listing of several pages: nothing is asked, the book isn't complete.
+#[test]
+fn a_listing_of_several_pages_without_held_ids_is_not_complete() {
+    let book = read_the_book(&SlippedBetweenPages { single: false, gone: "", deny: "" }, None, 200);
+    assert_not_taken_for_whole(&book, "no held ids");
+    // (The control: the same book on one page is whole whatever the caller says.)
+    let whole = read_the_book(&SlippedBetweenPages { single: true, gone: "", deny: "" }, None, 200);
+    assert!(whole.complete, "a listing of one page needs no confirmation");
+}
+
+/// Two books, each a listing of several pages that steps over `c-5`, and held ids the pages leave
+/// out (`c-5` stands, `c-8` too): the confirmation of the first book that asks for them stops.
+struct StopsOnFirstConfirm {
+    stand_in: crate::standin::StandIn,
+}
+impl crate::http::HttpExchange for StopsOnFirstConfirm {
+    async fn exchange(&self, request: &crate::http::HttpRequest) -> Result<crate::http::HttpResponse, crate::http::TransportError> {
+        let body = String::from_utf8_lossy(request.body()).into_owned();
+        if body.contains("<m:GetItem") && body.contains(r#"Id="c-5""#) {
+            return Err(crate::http::TransportError::Unreachable);
+        }
+        if body.contains("<m:FindFolder") && body.contains(r#"Id="msgfolderroot""#) {
+            let reply = self.stand_in.exchange(request).await?;
+            let text = String::from_utf8_lossy(reply.body()).into_owned();
+            let extra = r#"<t:ContactsFolder><t:FolderId Id="ab-2" ChangeKey="k-9"/><t:DisplayName>Second</t:DisplayName><t:FolderClass>IPF.Contact</t:FolderClass></t:ContactsFolder>"#;
+            let text = text.replace("<t:Folders/>", "<t:Folders></t:Folders>");
+            if let Some(at) = text.find("</t:Folders>") {
+                let text = format!("{}{extra}{}", &text[..at], &text[at..]);
+                return Ok(crate::http::HttpResponse::new(200, text.into_bytes()));
+            }
+            return Ok(reply);
+        }
+        SlippedBetweenPages { single: false, gone: "", deny: "" }.exchange(request).await
+    }
+}
+
+/// A stop in one book's confirmation ends the run, and the book still waiting for its own can't
+/// be complete: it is published with the stop, not whole, naming nothing gone — what the merge
+/// would otherwise take for a deletion (#3093 review).
+#[test]
+fn a_stop_in_one_books_confirmation_leaves_every_waiting_book_incomplete() {
+    let client = calendar_client();
+    let server = StopsOnFirstConfirm { stand_in: crate::standin::StandIn::new() };
+    let mut run = directory_run(&client, &server);
+    let held: Vec<String> = (1..=8).map(|n| format!("c-{n}")).collect();
+    let request = mailcraft_model::sync::EwsDirectoryRequest {
+        account: 1,
+        email: "ada@example.org".into(),
+        calendars: false,
+        contacts: true,
+        read_at: 1,
+        contact_held: Some(vec![
+            mailcraft_model::sync::BookHeld { book: String::new(), ids: held.clone(), cursor: 0 },
+            mailcraft_model::sync::BookHeld { book: "ab-2".into(), ids: held, cursor: 0 },
+        ]),
+        ..Default::default()
+    };
+    let mut out = mailcraft_model::sync::EwsDirectoryResult::default();
+    let stopped = crate::standin::block_on(run.read_contacts(&request, None, &mut out));
+    assert!(matches!(stopped, Some(Err(Asked::Stop(_)))), "the run is stopped");
+    // (The books that hold ids: the main one, whose confirmation stopped, and the second, whose
+    // confirmation is still to come.)
+    let waiting: Vec<&ContactsDownload> =
+        out.contacts.iter().filter(|d| d.folder.as_ref().is_some_and(|f| f.id.is_empty() || f.id == "ab-2")).collect();
+    assert_eq!(waiting.len(), 2, "both books are published with the stop");
+    for book in waiting {
+        assert_not_taken_for_whole(book, "a book that has its confirmation to come or stopped in it");
+    }
+}
+
+/// A confirmation that settled nothing says so, whatever else: no copies and no removals, and the
+/// book it belongs to doesn't come out whole.
+#[test]
+fn an_unsettled_confirmation_settles_no_book() {
+    let confirmed = Confirmed::unsettled(3);
+    assert!(!confirmed.settled && confirmed.contacts.is_empty() && confirmed.gone.is_empty());
+    assert_eq!(confirmed.walked, 3, "what it walked stays walked");
+    let mut download = ContactsDownload { complete: true, ..Default::default() };
+    confirmed.apply_to(&mut download, true);
+    assert!(!download.complete, "a read that was whole is not once its confirmation settled nothing");
+}
+
 /// A server that answers for contacts `c-8` ("not found") and then, for `c-9` asked alone, can't
 /// be reached: a stop in the middle of the confirmations.
 struct StopsMidConfirm;
