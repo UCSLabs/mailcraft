@@ -1367,6 +1367,12 @@ msgstr "Nog een account toevoegen"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
+msgid "Add another address"
+msgstr "Nog een adres toevoegen"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "Add another e-mail address"
 msgstr "Nog een e-mailadres toevoegen"
 
@@ -1640,14 +1646,14 @@ msgstr "Tekst uitlijnen"
 msgid "All"
 msgstr "Alle"
 
-#. command label, interface
-#: crates/engine/src/cmd/view.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/nav.rs
+#. android, command label, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AppDrawer.kt crates/engine/src/cmd/view.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "All Accounts"
 msgstr "Alle accounts"
 
-#. interface
-#: crates/ui-egui/src/nav.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/UnifiedFolder.kt crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "All Archives"
 msgstr "Alle archieven"
@@ -1669,20 +1675,20 @@ msgstr "Alle categorieën"
 msgid "All Categories…"
 msgstr "Alle categorieën…"
 
-#. interface
-#: crates/ui-egui/src/nav.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/UnifiedFolder.kt crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "All Deleted Items"
 msgstr "Alle verwijderde items"
 
-#. interface
-#: crates/ui-egui/src/nav.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/UnifiedFolder.kt crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "All Drafts"
 msgstr "Alle concepten"
 
-#. interface
-#: crates/ui-egui/src/nav.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/UnifiedFolder.kt crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "All Inboxes"
 msgstr "Alle Postvakken IN"
@@ -1693,8 +1699,8 @@ msgstr "Alle Postvakken IN"
 msgid "All Mailboxes"
 msgstr "Alle postvakken"
 
-#. interface
-#: crates/ui-egui/src/nav.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/UnifiedFolder.kt crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "All Sent Items"
 msgstr "Alle verzonden items"
@@ -3235,6 +3241,12 @@ msgstr "Agenda- en contactenserver"
 #, fuzzy
 msgid "Calendar and contacts"
 msgstr "Agenda en contactpersonen"
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Calendar and contacts documents"
+msgstr "Agenda- en contactdocumenten"
 
 #. interface
 #: crates/ui-egui/src/calendar_sync.rs crates/ui-egui/src/lib.rs
@@ -20053,6 +20065,12 @@ msgid "The calendar \"{name}\" only shows when its owner is busy: this account c
 msgstr "De agenda „{name}” toont alleen wanneer de eigenaar bezet is: dit account kan die niet wijzigen."
 
 #. what a command says
+#: crates/engine/src/session.rs
+#, fuzzy
+msgid "The calendar and contacts documents in {folder} couldn't all be removed."
+msgstr "De agenda- en contactdocumenten in {folder} konden niet allemaal worden verwijderd."
+
+#. what a command says
 #: crates/engine/src/sync_driver/calendar_plan.rs
 #, fuzzy
 msgid "The calendar changes couldn't be taken in: {error}"
@@ -21546,6 +21564,12 @@ msgstr "De server heeft minstens {total} mappen: één run leest de eerste {max}
 msgid "The server has at least {total} folders: their list was too long to read whole, and the folders after them were left out"
 msgstr "De server heeft minstens {total} mappen: hun lijst was te lang om volledig te lezen, en de mappen daarna zijn weggelaten"
 
+#. interface
+#: crates/ui-egui/src/ews_mail.rs
+#, fuzzy
+msgid "The server has no online archive for this mailbox ({account})"
+msgstr "De server heeft geen onlinearchief voor dit postvak ({account})"
+
 #. why a mail server couldn't be used
 #: crates/net/src/sync.rs
 #, fuzzy
@@ -22083,6 +22107,12 @@ msgstr "De to-do's konden niet worden opgehaald: {error}"
 #, fuzzy
 msgid "The to-dos sent couldn't be noted: {error}"
 msgstr "De verzonden to-do's konden niet worden genoteerd: {error}"
+
+#. interface
+#: crates/ui-egui/src/task_sync.rs
+#, fuzzy
+msgid "The to-dos weren't kept in step: the account's sign-in changed while they were being asked for. They're asked for again once the account is signed in."
+msgstr "De taken zijn niet bijgewerkt: de aanmelding van het account is gewijzigd terwijl ze werden opgevraagd. Ze worden opnieuw opgevraagd zodra het account is aangemeld."
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
@@ -31772,6 +31802,14 @@ msgid "{n} more folder isn't listed."
 msgid_plural "{n} more folders aren't listed."
 msgstr[0] "Nog {n} map wordt niet vermeld."
 msgstr[1] "Nog {n} mappen worden niet vermeld."
+
+#. what a command says
+#: crates/engine/src/session.rs
+#, fuzzy
+msgid "{n} more folder of such documents couldn't be removed."
+msgid_plural "{n} more folders of such documents couldn't be removed."
+msgstr[0] "{n} andere map met zulke documenten kon niet worden verwijderd."
+msgstr[1] "{n} andere mappen met zulke documenten konden niet worden verwijderd."
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs/share.rs

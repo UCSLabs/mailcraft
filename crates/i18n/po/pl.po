@@ -1392,6 +1392,12 @@ msgstr "Dodaj kolejne konto"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
+msgid "Add another address"
+msgstr "Dodaj kolejny adres"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "Add another e-mail address"
 msgstr "Dodaj kolejny adres e-mail"
 
@@ -1674,14 +1680,14 @@ msgstr "Wyrównaj tekst"
 msgid "All"
 msgstr "Wszystkie"
 
-#. command label, interface
-#: crates/engine/src/cmd/view.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/nav.rs
+#. android, command label, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AppDrawer.kt crates/engine/src/cmd/view.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "All Accounts"
 msgstr "Wszystkie konta"
 
-#. interface
-#: crates/ui-egui/src/nav.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/UnifiedFolder.kt crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "All Archives"
 msgstr "Wszystkie archiwa"
@@ -1704,20 +1710,20 @@ msgstr "Wszystkie kategorie"
 msgid "All Categories…"
 msgstr "Wszystkie kategorie…"
 
-#. interface
-#: crates/ui-egui/src/nav.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/UnifiedFolder.kt crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "All Deleted Items"
 msgstr "Wszystkie elementy usunięte"
 
-#. interface
-#: crates/ui-egui/src/nav.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/UnifiedFolder.kt crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "All Drafts"
 msgstr "Wszystkie wersje robocze"
 
-#. interface
-#: crates/ui-egui/src/nav.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/UnifiedFolder.kt crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "All Inboxes"
 msgstr "Wszystkie skrzynki odbiorcze"
@@ -1728,8 +1734,8 @@ msgstr "Wszystkie skrzynki odbiorcze"
 msgid "All Mailboxes"
 msgstr "Wszystkie skrzynki pocztowe"
 
-#. interface
-#: crates/ui-egui/src/nav.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/UnifiedFolder.kt crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "All Sent Items"
 msgstr "Wszystkie elementy wysłane"
@@ -3333,6 +3339,12 @@ msgstr "Serwer kalendarzy i kontaktów"
 #, fuzzy
 msgid "Calendar and contacts"
 msgstr "Kalendarz i kontakty"
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Calendar and contacts documents"
+msgstr "Dokumenty kalendarza i kontaktów"
 
 #. interface
 #: crates/ui-egui/src/calendar_sync.rs crates/ui-egui/src/lib.rs
@@ -20677,6 +20689,12 @@ msgid "The calendar \"{name}\" only shows when its owner is busy: this account c
 msgstr "Kalendarz „{name}” pokazuje tylko, kiedy jego właściciel jest zajęty: to konto nie może go zmieniać."
 
 #. what a command says
+#: crates/engine/src/session.rs
+#, fuzzy
+msgid "The calendar and contacts documents in {folder} couldn't all be removed."
+msgstr "Nie udało się usunąć wszystkich dokumentów kalendarza i kontaktów w {folder}."
+
+#. what a command says
 #: crates/engine/src/sync_driver/calendar_plan.rs
 #, fuzzy
 msgid "The calendar changes couldn't be taken in: {error}"
@@ -22176,6 +22194,12 @@ msgstr "Serwer ma co najmniej {total} folderów: jedno uruchomienie odczytuje pi
 msgid "The server has at least {total} folders: their list was too long to read whole, and the folders after them were left out"
 msgstr "Serwer ma co najmniej {total} folderów: ich lista była zbyt długa, by odczytać ją w całości, a kolejne foldery pominięto"
 
+#. interface
+#: crates/ui-egui/src/ews_mail.rs
+#, fuzzy
+msgid "The server has no online archive for this mailbox ({account})"
+msgstr "Serwer nie ma archiwum online dla tej skrzynki ({account})"
+
 #. why a mail server couldn't be used
 #: crates/net/src/sync.rs
 #, fuzzy
@@ -22721,6 +22745,12 @@ msgstr "Nie można przyjąć zadań do wykonania: {error}"
 #, fuzzy
 msgid "The to-dos sent couldn't be noted: {error}"
 msgstr "Nie można zapisać informacji o wysłanych zadaniach do wykonania: {error}"
+
+#. interface
+#: crates/ui-egui/src/task_sync.rs
+#, fuzzy
+msgid "The to-dos weren't kept in step: the account's sign-in changed while they were being asked for. They're asked for again once the account is signed in."
+msgstr "Zadania nie zostały zsynchronizowane: logowanie konta zmieniło się podczas ich pobierania. Zostaną pobrane ponownie, gdy konto zostanie zalogowane."
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
@@ -32598,6 +32628,15 @@ msgid_plural "{n} more folders aren't listed."
 msgstr[0] "{n} kolejny folder nie jest wymieniony."
 msgstr[1] "{n} kolejne foldery nie są wymienione."
 msgstr[2] "{n} kolejnych folderów nie jest wymienionych."
+
+#. what a command says
+#: crates/engine/src/session.rs
+#, fuzzy
+msgid "{n} more folder of such documents couldn't be removed."
+msgid_plural "{n} more folders of such documents couldn't be removed."
+msgstr[0] "Nie udało się usunąć {n} kolejnego folderu zawierającego takie dokumenty."
+msgstr[1] "Nie udało się usunąć {n} kolejnych folderów zawierających takie dokumenty."
+msgstr[2] "Nie udało się usunąć {n} kolejnych folderów zawierających takie dokumenty."
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs/share.rs

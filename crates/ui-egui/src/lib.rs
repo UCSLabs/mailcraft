@@ -74,6 +74,8 @@ mod attachment_preview_rtl_tests;
 #[cfg(test)]
 mod keep_pictures_tests;
 #[cfg(test)]
+mod refused_documents_tests;
+#[cfg(test)]
 mod rtl_dialogs_tests;
 #[cfg(test)]
 mod rtl_tests;
@@ -2547,6 +2549,8 @@ pub struct MailApp {
     /// the account, its name, when, and the lines, as texts said in the interface's language
     /// when they are shown (#872).
     sync_problems: Vec<(Id, String, String, Vec<mailcraft_i18n::Text>)>,
+    /// What the window has said of documents the computer refused to remove (#2816).
+    refused_docs: RefusedReport,
     /// The problem texts the log has had from each account's last run (`problem_log`).
     logged_problems: problem_log::ProblemLog,
     /// Send/Receive Progress, when it is open ([`sync_panel`]).
@@ -2819,6 +2823,7 @@ impl MailApp {
             hit: Default::default(),
             reminders: Default::default(),
             sync_problems: Vec::new(),
+            refused_docs: RefusedReport::default(),
             logged_problems: Default::default(),
             sync_panel: None,
             by_hand: false,
@@ -3393,6 +3398,7 @@ impl MailApp {
         if matches!(id, "file.open" | "file.new") {
             opening::cancel_ahead(self);
         }
+        let was_open = self.session.mailbox_place();
         if let Some(r) = self.ui_command(id, &params) {
             return r;
         }
@@ -3455,6 +3461,11 @@ impl MailApp {
             let copied = self.swap_copied.take();
             if r.is_ok() {
                 opening::after_swap(self, copied);
+                // What the last mailbox's documents refused is not this one's; the same mailbox
+                // opened again keeps what was said, which nothing else will say again.
+                if id == "file.new" || self.session.mailbox_place() != was_open {
+                    self.forget_refused_documents();
+                }
             }
         }
         self.drop_secrets_if_replaced();
@@ -4172,15 +4183,7 @@ impl MailApp {
     /// its address and endpoints; login, transport security, ownership and OAuth registration
     /// also belong to its credential identity. Names, signatures and download preferences do not.
     fn same_sign_in_identity(before: &mailcraft_model::Account, after: &mailcraft_model::Account) -> bool {
-        before.id == after.id
-            && before.kind == after.kind
-            && before.shared_of == after.shared_of
-            && before.login() == after.login()
-            && Self::secret_key("refresh", before) == Self::secret_key("refresh", after)
-            && before.incoming.as_ref().map(|s| s.security) == after.incoming.as_ref().map(|s| s.security)
-            && before.outgoing.as_ref().map(|s| s.security) == after.outgoing.as_ref().map(|s| s.security)
-            && before.oauth.as_ref().map(|o| (o.provider, o.client_id.as_str(), o.tenant.as_str(), o.binding()))
-                == after.oauth.as_ref().map(|o| (o.provider, o.client_id.as_str(), o.tenant.as_str(), o.binding()))
+        mailcraft_host::job_sign_in::same_sign_in_identity(before, after)
     }
 
     /// Stop only this account's pending sign-in and remove its waiting text.
@@ -6599,6 +6602,54 @@ impl MailApp {
         r
     }
 
+    /// What the computer refused when documents kept beside the mailbox were let go of (#2816),
+    /// found by the engine's documents thread after the command that asked had answered, goes in
+    /// the Send/Receive problems (the status bar's link and Send/Receive Progress) under a name of
+    /// its own: no message box, which is for what the owner has just done by hand, and nothing
+    /// Send/Receive writes over. At most [`MAX_REFUSED_SHOWN`] folders are named, however the
+    /// refusals arrive, and the rest are counted. Whether that thread was still busy when it
+    /// was asked: it may record a refusal after this, so the window is to look again.
+    pub(crate) fn note_refused_documents(&mut self) -> Noted {
+        #[cfg(not(target_arch = "wasm32"))]
+        let busy = mailcraft_engine::dav_raw::busy();
+        #[cfg(target_arch = "wasm32")]
+        let busy = false;
+        let found = self.session.take_refused_documents();
+        let report = &mut self.refused_docs;
+        let before = (report.named.len(), report.more.len());
+        for refused in found.named.into_iter().chain(found.more) {
+            // Already in the engine's one spelling (under the mailbox's place): kept as it is.
+            let folder = refused.folder;
+            if report.named.iter().any(|(named, _)| *named == folder) || report.more.contains(&folder) {
+                continue;
+            }
+            if report.named.len() < MAX_REFUSED_SHOWN {
+                report.named.push((folder, refused.said));
+            } else if report.more.len() < MAX_REFUSED_COUNTED {
+                report.more.insert(folder);
+            }
+        }
+        let added = (report.named.len(), report.more.len()) != before;
+        if added {
+            let mut lines: Vec<String> = report.named.iter().map(|(_, said)| said.clone()).collect();
+            if !report.more.is_empty() {
+                lines.push(self.session.refused_documents_more(report.more.len()));
+            }
+            self.sync_problems.retain(|(a, ..)| *a != REFUSED_DOCUMENTS);
+            self.keep_sync_problems(REFUSED_DOCUMENTS, &lines);
+            if let Some((_, name, ..)) = self.sync_problems.iter_mut().find(|(a, ..)| *a == REFUSED_DOCUMENTS) {
+                *name = tl!("Calendar and contacts documents").to_string();
+            }
+        }
+        Noted { busy, added }
+    }
+
+    /// A mailbox opened afresh starts with none of the last one's refusals.
+    fn forget_refused_documents(&mut self) {
+        self.refused_docs = RefusedReport::default();
+        self.sync_problems.retain(|(a, ..)| *a != REFUSED_DOCUMENTS);
+    }
+
     /// The message box for what the owner did by hand and was refused (#152), once the frame is
     /// laid out: only when nothing else is asking the owner anything (a dialog that ran the
     /// command and stays open says what went wrong itself).
@@ -7418,6 +7469,14 @@ impl MailApp {
         // While messages are dragged: the pointer for what is under it (#430).
         drag_pointer::apply(&ctx);
         self.by_hand = false;
+        let noted = self.note_refused_documents();
+        if noted.added {
+            // (The status bar and the problems list were drawn before this frame found it.)
+            ctx.request_repaint();
+        } else if noted.busy {
+            // The documents' thread doesn't wake the window: it may record a refusal after this.
+            ctx.request_repaint_after(std::time::Duration::from_secs(1));
+        }
         self.refusal();
         self.google_not_revoked_box();
         let title = format!("{} - MailCraft", self.title_stem());
@@ -7709,6 +7768,31 @@ fn problem_line(said: &mailcraft_i18n::Text) -> String {
 /// ([`problem_line`] cuts the whole of it).
 fn bounded_problem(said: mailcraft_i18n::Text) -> mailcraft_i18n::Text {
     said.map_plain(&|value: String| if value.chars().count() > MAX_PROBLEM { value.chars().take(MAX_PROBLEM).collect() } else { value })
+}
+
+/// The "account" of the Send/Receive problems that are not an account's: documents kept beside
+/// the mailbox that the computer refused to remove (#2816). No account has the id 0.
+const REFUSED_DOCUMENTS: Id = 0;
+
+/// The most folders of refused documents the window names; the rest are counted.
+const MAX_REFUSED_SHOWN: usize = 32;
+
+/// The most folders past those it tells apart, so that one refused again is not counted twice.
+const MAX_REFUSED_COUNTED: usize = 4096;
+
+/// What the window has said of documents that were refused (#2816) for the mailbox now open.
+#[derive(Default)]
+pub(crate) struct RefusedReport {
+    /// The folders named, each with what was said of it.
+    named: Vec<(std::path::PathBuf, String)>,
+    more: std::collections::HashSet<std::path::PathBuf>,
+}
+
+/// What [`MailApp::note_refused_documents`] found: whether the documents' thread was still busy,
+/// and whether anything was added to what the window says.
+pub(crate) struct Noted {
+    pub(crate) busy: bool,
+    pub(crate) added: bool,
 }
 
 /// The most characters of a Send/Receive problem that are kept and shown.

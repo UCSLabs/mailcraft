@@ -254,10 +254,17 @@ pub struct FactsBuilder {
 }
 
 impl FactsBuilder {
-    /// The owner's own accounts and shared mailboxes.
-    /// Each counts with every address it takes mail at ([`Account::takes_mail_at`]).
+    /// The owner's own accounts and shared mailboxes, each with its aliases (#797): an alias is the
+    /// owner's own as much as the account's address, under the owner's name on the account. Its
+    /// own display name ("Support") is a role's, not the owner's. A send-as address is not the
+    /// owner's own (#1313): others send from it too. Then every address its server says its
+    /// mailbox takes mail at ([`Account::server_addresses`]), as the account's own.
     pub fn accounts<'a>(self, accounts: impl IntoIterator<Item = &'a Account>) -> Self {
-        self.accounts_by(accounts.into_iter().flat_map(|a| a.takes_mail_at().map(move |address| (address, a.display_name.as_str(), a.is_shared()))))
+        self.accounts_by(accounts.into_iter().flat_map(|a| {
+            let own = std::iter::once((a.email.as_str(), a.display_name.as_str(), a.is_shared()));
+            own.chain(a.aliases().map(move |s| (s.email.as_str(), a.display_name.as_str(), false)))
+                .chain(a.server_addresses().map(move |address| (address, a.display_name.as_str(), a.is_shared())))
+        }))
     }
 
     /// The domains the owner added to their organisation ([`crate::Mailbox::organisation_domains`]):

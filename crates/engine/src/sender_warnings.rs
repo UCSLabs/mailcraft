@@ -50,9 +50,9 @@ struct Known {
     /// Counts the changes to what is known (or to the owner's accounts): what was worked out
     /// against it is worked out again.
     generation: u64,
-    /// The owner's addresses as they were last read: every address of every account
-    /// ([`mailcraft_model::Account::takes_mail_at`]), with the account's name and whether it is a
-    /// shared mailbox.
+    /// The owner's accounts as they were last read (address, name, shared), each followed by
+    /// its aliases under the owner's name on it (not its send-as addresses, #1313), then what its
+    /// server says its mailbox takes mail at ([`FactsBuilder::accounts`]).
     accounts: Vec<(String, String, bool)>,
     /// The domains the owner added to their organisation, as they were last read.
     organisation_domains: Vec<String>,
@@ -76,7 +76,11 @@ impl Known {
         let accounts: Vec<(String, String, bool)> = mailbox
             .accounts
             .iter()
-            .flat_map(|a| a.takes_mail_at().map(move |address| (address.trim().to_lowercase(), a.display_name.clone(), a.is_shared())))
+            .flat_map(|a| {
+                let own = std::iter::once((a.email.trim().to_lowercase(), a.display_name.clone(), a.is_shared()));
+                own.chain(a.aliases().map(|s| (s.email.trim().to_lowercase(), a.display_name.clone(), false)))
+                    .chain(a.server_addresses().map(|address| (address.trim().to_lowercase(), a.display_name.clone(), a.is_shared())))
+            })
             .collect();
         if accounts != self.accounts {
             self.accounts = accounts;

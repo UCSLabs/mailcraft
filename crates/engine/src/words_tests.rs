@@ -617,6 +617,231 @@ mod in_step {
         assert_eq!(finds(&mut s, "zymurgy").len(), 1);
         assert!(finds(&mut s, "nightingale").is_empty());
     }
+
+    #[test]
+    fn let_go_of_words_parks_until_search_account_removal_path_change_or_wake() {
+        let tmp = Temp::new("parked");
+        let (path, _, work) = kept(&tmp);
+        let file = crate::store::words_file(&path);
+        let mut s = session(&path);
+        s.wait_for_word_index();
+        assert_eq!(s.word_index(), crate::WordIndex::Complete);
+        assert!(file.is_file());
+        let len = std::fs::metadata(&file).unwrap().len();
+
+        assert!(s.let_go_of_words());
+        assert_eq!(s.word_index(), crate::WordIndex::Off);
+        assert!(file.is_file(), "the file stays on disk");
+
+        // An empty-search list refresh leaves the index parked.
+        s.view.search.clear();
+        let _ = s.rows();
+        assert_eq!(s.word_index(), crate::WordIndex::Off);
+
+        // A search reloads it from disk and finds the message.
+        let meeting = id_of(&s, "Meeting");
+        assert_eq!(finds(&mut s, "zymurgy"), [meeting]);
+        assert_ne!(s.word_index(), crate::WordIndex::Off, "unparked on search");
+        s.wait_for_word_index();
+        assert_eq!(s.word_index(), crate::WordIndex::Complete);
+        assert_eq!(std::fs::metadata(&file).unwrap().len(), len);
+
+        // While parked, wake_words allows the next refresh to reopen it.
+        assert!(s.let_go_of_words());
+        assert_eq!(s.word_index(), crate::WordIndex::Off);
+        s.wake_words();
+        s.view.search.clear();
+        let _ = s.rows();
+        s.wait_for_word_index();
+        assert_eq!(s.word_index(), crate::WordIndex::Complete);
+        assert_eq!(std::fs::metadata(&file).unwrap().len(), len);
+
+        // While parked, switching to another mailbox path unparks automatically.
+        let other_tmp = Temp::new("parked-other");
+        let (other_path, _, _) = kept(&other_tmp);
+        assert!(s.let_go_of_words());
+        s.path = Some(other_path);
+        s.view.search.clear();
+        let _ = s.rows();
+        s.wait_for_word_index();
+        assert_eq!(s.word_index(), crate::WordIndex::Complete);
+
+        // While parked, removing an account unparks and purges that account's words from disk.
+        s.path = Some(path.clone());
+        s.wait_for_word_index();
+        assert!(s.let_go_of_words());
+        let holds = |f: &std::path::Path| std::fs::read(f).unwrap().windows(11).any(|w| w == b"nightingale");
+        assert!(holds(&file));
+        s.run("account.remove", &json!({"id": work})).unwrap();
+        s.view.search.clear();
+        let _ = s.rows();
+        assert_ne!(s.word_index(), crate::WordIndex::Off, "unparked on account removal");
+        s.wait_for_word_index();
+        assert!(!holds(&file), "account words purged even while parked");
+        assert_eq!(s.word_index(), crate::WordIndex::Complete);
+    }
+
+    #[test]
+    fn let_go_of_words_waits_while_the_index_is_still_building() {
+        let tmp = Temp::new("parked-building");
+        let (path, _, _) = kept(&tmp);
+        let mut s = session(&path);
+        s.view.search.clear();
+        let _ = s.rows();
+        if s.word_index() != crate::WordIndex::Complete {
+            assert!(!s.let_go_of_words());
+            assert_ne!(s.word_index(), crate::WordIndex::Off);
+        }
+        s.wait_for_word_index();
+        assert!(s.let_go_of_words());
+        assert_eq!(s.word_index(), crate::WordIndex::Off);
+    }
+
+    #[test]
+    fn wake_words_invalidates_cached_rows_only_when_unparking() {
+        let tmp = Temp::new("wake-cache");
+        let (path, _, _) = kept(&tmp);
+        let mut s = session(&path);
+        s.wait_for_word_index();
+        assert!(s.let_go_of_words());
+        assert_eq!(s.word_index(), crate::WordIndex::Off);
+
+        // Cache an empty-search list while parked.
+        s.view.search.clear();
+        let _ = s.rows();
+        let builds_while_parked = s.list_builds();
+        assert_eq!(s.word_index(), crate::WordIndex::Off);
+
+        // Waking transitions Some -> None and invalidates list_cache so rows() reopens the index.
+        s.wake_words();
+        let _ = s.rows();
+        assert_ne!(s.word_index(), crate::WordIndex::Off, "rows() reopened the index after wake_words");
+        let builds_after_wake = s.list_builds();
+        assert!(builds_after_wake > builds_while_parked);
+
+        // Calling wake_words() again when not parked does not invalidate list_cache.
+        s.wait_for_word_index();
+        let _ = s.rows();
+        let builds_steady = s.list_builds();
+        s.wake_words();
+        let _ = s.rows();
+        assert_eq!(s.list_builds(), builds_steady);
+    }
+
+    #[test]
+    fn let_go_of_words_advances_maintenance_without_rows_and_preserves_removed_account_evidence() {
+        let tmp = Temp::new("parked-maint");
+        let (path, _, work) = kept(&tmp);
+        let file = crate::store::words_file(&path);
+        let holds = |f: &std::path::Path| std::fs::read(f).unwrap().windows(11).any(|w| w == b"nightingale");
+
+        // Case 1: background finished reading (building=false, complete=false because left==1).
+        // let_go_of_words() advances in_step() directly and releases without requiring rows().
+        let mut s = session(&path);
+        s.view.search.clear();
+        let _ = s.rows();
+        for _ in 0..200 {
+            if s.words().is_some_and(|w| !w.building()) {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert!(s.words().is_some_and(|w| !w.building()));
+        assert!(s.let_go_of_words(), "advances maintenance and releases when background finished");
+        assert_eq!(s.word_index(), crate::WordIndex::Off);
+        assert!(holds(&file));
+
+        // Case 2: account removed while parked, then let_go_of_words() called a second time.
+        // Cleanup evidence must not be lost: either the background reopen is still running
+        // (returning false) or it already finished and purged the account.
+        s.run("account.remove", &json!({"id": work})).unwrap();
+        if !s.let_go_of_words() {
+            assert_ne!(s.word_index(), crate::WordIndex::Off, "kicked off non-blocking reopen");
+            for _ in 0..200 {
+                if s.words().is_some_and(|w| !w.building()) {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            assert!(s.let_go_of_words(), "purged removed account and released");
+        }
+        assert_eq!(s.word_index(), crate::WordIndex::Off);
+        assert!(!holds(&file), "removed account words purged from disk");
+    }
+
+    #[test]
+    fn let_go_of_words_purges_removed_account_while_index_is_loaded() {
+        let tmp = Temp::new("loaded-remove");
+        let (path, _, work) = kept(&tmp);
+        let file = crate::store::words_file(&path);
+        let holds = |f: &std::path::Path| std::fs::read(f).unwrap().windows(11).any(|w| w == b"nightingale");
+
+        let mut s = session(&path);
+        s.wait_for_word_index();
+        assert!(holds(&file));
+        s.run("account.remove", &json!({"id": work})).unwrap();
+        assert!(s.let_go_of_words());
+        assert_eq!(s.word_index(), crate::WordIndex::Off);
+        assert!(!holds(&file), "account purged directly during let_go_of_words");
+    }
+
+    /// Another mailbox opened (a control or MCP `file.open`) while the index of the one before is
+    /// held: letting go of it writes nothing of the new mailbox into the old one's file (#2883
+    /// review).
+    #[test]
+    fn let_go_of_words_never_writes_another_mailbox_into_the_index() {
+        let tmp = Temp::new("other-mailbox");
+        let (path, _, _) = kept(&tmp);
+        let file = crate::store::words_file(&path);
+        let holds = |word: &[u8]| std::fs::read(&file).unwrap().windows(word.len()).any(|w| w == word);
+        let mut s = session(&path);
+        s.wait_for_word_index();
+        assert!(holds(b"nightingale"));
+
+        // The other mailbox lacks the first one's second account.
+        let other = Temp::new("other-mailbox-b");
+        let other_path = other.0.join("mailbox.mailcraft");
+        let mut mb = Mailbox::with_local_account("Avery", "avery@mail.example");
+        let folder = mb.inbox().unwrap();
+        mb.add_message(Message { folder, ..message(0, "Birds", "Kit", "The quetzal came by.") }).unwrap();
+        crate::store::save(&other_path, &mb).unwrap();
+        s.mailbox = crate::store::open(&other_path).unwrap().mailbox;
+        s.path = Some(other_path);
+
+        assert!(s.let_go_of_words());
+        assert_eq!(s.word_index(), crate::WordIndex::Off);
+        assert!(!holds(b"quetzal"), "the other mailbox's words went into this one's index");
+        assert!(holds(b"nightingale"), "this one's index was left as it was");
+    }
+
+    /// A search left in the box when the index was let go of is answered without it: a list
+    /// worked out again (a rule, a command) doesn't bring the index back; a new search does
+    /// (#2883 review).
+    #[test]
+    fn only_a_new_search_brings_a_parked_index_back() {
+        let tmp = Temp::new("old-search");
+        let (path, _, _) = kept(&tmp);
+        let mut s = session(&path);
+        let meeting = id_of(&s, "Meeting");
+        assert_eq!(finds(&mut s, "zymurgy"), [meeting]);
+        assert!(s.let_go_of_words());
+        assert_eq!(s.word_index(), crate::WordIndex::Off);
+
+        // A command (a rule, the control channel) has the list worked out again.
+        let builds = s.list_builds();
+        s.run("mail.flag", &json!({"id": meeting})).unwrap();
+        let rows = s.rows();
+        assert!(s.list_builds() > builds);
+        assert_eq!(rows.iter().map(|r| r.id).collect::<Vec<_>>(), [meeting], "answered without the index");
+        assert_eq!(s.word_index(), crate::WordIndex::Off, "the search left in the box kept it parked");
+        assert!(s.let_go_of_words(), "a search answered without the index doesn't hold it");
+
+        s.view.search = "quokka ".into();
+        let lunch = id_of(&s, "Lunch");
+        let rows = s.rows();
+        assert_eq!(rows.iter().map(|r| r.id).collect::<Vec<_>>(), [lunch]);
+        assert_ne!(s.word_index(), crate::WordIndex::Off, "a new search brought it back");
+    }
 }
 
 // ---- built in the background ----

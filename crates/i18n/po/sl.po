@@ -1394,6 +1394,12 @@ msgstr "Dodaj še en račun"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
+msgid "Add another address"
+msgstr "Dodaj še en naslov"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "Add another e-mail address"
 msgstr "Dodaj še en e-poštni naslov"
 
@@ -1677,14 +1683,14 @@ msgstr "Poravnava besedila"
 msgid "All"
 msgstr "Vse"
 
-#. command label, interface
-#: crates/engine/src/cmd/view.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/nav.rs
+#. android, command label, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AppDrawer.kt crates/engine/src/cmd/view.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "All Accounts"
 msgstr "Vsi računi"
 
-#. interface
-#: crates/ui-egui/src/nav.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/UnifiedFolder.kt crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "All Archives"
 msgstr "Vsi arhivi"
@@ -1707,20 +1713,20 @@ msgstr "Vse kategorije"
 msgid "All Categories…"
 msgstr "Vse kategorije…"
 
-#. interface
-#: crates/ui-egui/src/nav.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/UnifiedFolder.kt crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "All Deleted Items"
 msgstr "Vsi izbrisani predmeti"
 
-#. interface
-#: crates/ui-egui/src/nav.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/UnifiedFolder.kt crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "All Drafts"
 msgstr "Vsi osnutki"
 
-#. interface
-#: crates/ui-egui/src/nav.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/UnifiedFolder.kt crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "All Inboxes"
 msgstr "Vsa prejeta pošta"
@@ -1731,8 +1737,8 @@ msgstr "Vsa prejeta pošta"
 msgid "All Mailboxes"
 msgstr "Vsi nabiralniki"
 
-#. interface
-#: crates/ui-egui/src/nav.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/UnifiedFolder.kt crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "All Sent Items"
 msgstr "Vsi poslani predmeti"
@@ -3339,6 +3345,12 @@ msgstr "Strežnik koledarjev in stikov"
 #, fuzzy
 msgid "Calendar and contacts"
 msgstr "Koledar in stiki"
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Calendar and contacts documents"
+msgstr "Dokumenti koledarja in stikov"
 
 #. interface
 #: crates/ui-egui/src/calendar_sync.rs crates/ui-egui/src/lib.rs
@@ -20711,6 +20723,12 @@ msgid "The calendar \"{name}\" only shows when its owner is busy: this account c
 msgstr "Koledar „{name}“ pokaže samo, kdaj je lastnik zaseden: ta račun ga ne more spreminjati."
 
 #. what a command says
+#: crates/engine/src/session.rs
+#, fuzzy
+msgid "The calendar and contacts documents in {folder} couldn't all be removed."
+msgstr "Vseh dokumentov koledarja in stikov v {folder} ni bilo mogoče odstraniti."
+
+#. what a command says
 #: crates/engine/src/sync_driver/calendar_plan.rs
 #, fuzzy
 msgid "The calendar changes couldn't be taken in: {error}"
@@ -22214,6 +22232,12 @@ msgstr "Strežnik ima vsaj {total} map: en zagon prebere prvih {max} in izpusti 
 msgid "The server has at least {total} folders: their list was too long to read whole, and the folders after them were left out"
 msgstr "Strežnik ima vsaj {total} map: njihov seznam je bil predolg za branje v celoti, mape za njimi pa so bile izpuščene"
 
+#. interface
+#: crates/ui-egui/src/ews_mail.rs
+#, fuzzy
+msgid "The server has no online archive for this mailbox ({account})"
+msgstr "Strežnik nima spletnega arhiva za ta nabiralnik ({account})"
+
 #. why a mail server couldn't be used
 #: crates/net/src/sync.rs
 #, fuzzy
@@ -22765,6 +22789,12 @@ msgstr "Opravil ni bilo mogoče naložiti: {error}"
 #, fuzzy
 msgid "The to-dos sent couldn't be noted: {error}"
 msgstr "Poslanih opravil ni bilo mogoče zabeležiti: {error}"
+
+#. interface
+#: crates/ui-egui/src/task_sync.rs
+#, fuzzy
+msgid "The to-dos weren't kept in step: the account's sign-in changed while they were being asked for. They're asked for again once the account is signed in."
+msgstr "Opravila niso bila sinhronizirana: prijava računa se je spremenila med poizvedbo. Znova bodo zahtevana, ko bo račun prijavljen."
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
@@ -32757,6 +32787,16 @@ msgstr[0] "{n} nadaljnja mapa ni navedena."
 msgstr[1] "{n} nadaljnji mapi nista navedeni."
 msgstr[2] "{n} nadaljnje mape niso navedene."
 msgstr[3] "{n} nadaljnjih map ni navedenih."
+
+#. what a command says
+#: crates/engine/src/session.rs
+#, fuzzy
+msgid "{n} more folder of such documents couldn't be removed."
+msgid_plural "{n} more folders of such documents couldn't be removed."
+msgstr[0] "Še {n} mape s takimi dokumenti ni bilo mogoče odstraniti."
+msgstr[1] "Še {n} mapi s takimi dokumenti ni bilo mogoče odstraniti."
+msgstr[2] "Še {n} map s takimi dokumenti ni bilo mogoče odstraniti."
+msgstr[3] "Še {n} map s takimi dokumenti ni bilo mogoče odstraniti."
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs/share.rs

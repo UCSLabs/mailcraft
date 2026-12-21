@@ -1389,6 +1389,12 @@ msgstr "הוספת חשבון נוסף"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
+msgid "Add another address"
+msgstr "הוספת כתובת נוספת"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "Add another e-mail address"
 msgstr "הוספת כתובת דואר אלקטרוני נוספת"
 
@@ -1670,14 +1676,14 @@ msgstr "יישור טקסט"
 msgid "All"
 msgstr "הכול"
 
-#. command label, interface
-#: crates/engine/src/cmd/view.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/nav.rs
+#. android, command label, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AppDrawer.kt crates/engine/src/cmd/view.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "All Accounts"
 msgstr "כל החשבונות"
 
-#. interface
-#: crates/ui-egui/src/nav.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/UnifiedFolder.kt crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "All Archives"
 msgstr "כל הארכיונים"
@@ -1700,20 +1706,20 @@ msgstr "כל הקטגוריות"
 msgid "All Categories…"
 msgstr "כל הקטגוריות…"
 
-#. interface
-#: crates/ui-egui/src/nav.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/UnifiedFolder.kt crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "All Deleted Items"
 msgstr "כל הפריטים שנמחקו"
 
-#. interface
-#: crates/ui-egui/src/nav.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/UnifiedFolder.kt crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "All Drafts"
 msgstr "כל הטיוטות"
 
-#. interface
-#: crates/ui-egui/src/nav.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/UnifiedFolder.kt crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "All Inboxes"
 msgstr "כל תיבות הדואר הנכנס"
@@ -1724,8 +1730,8 @@ msgstr "כל תיבות הדואר הנכנס"
 msgid "All Mailboxes"
 msgstr "כל תיבות הדואר"
 
-#. interface
-#: crates/ui-egui/src/nav.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/UnifiedFolder.kt crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "All Sent Items"
 msgstr "כל הפריטים שנשלחו"
@@ -3326,6 +3332,12 @@ msgstr "שרת לוחות שנה ואנשי קשר"
 #, fuzzy
 msgid "Calendar and contacts"
 msgstr "לוח שנה ואנשי קשר"
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Calendar and contacts documents"
+msgstr "מסמכי לוח שנה ואנשי קשר"
 
 #. interface
 #: crates/ui-egui/src/calendar_sync.rs crates/ui-egui/src/lib.rs
@@ -20646,6 +20658,12 @@ msgid "The calendar \"{name}\" only shows when its owner is busy: this account c
 msgstr "לוח השנה \"{name}\" מציג רק מתי הבעלים שלו עסוק: חשבון זה אינו יכול לשנות אותו."
 
 #. what a command says
+#: crates/engine/src/session.rs
+#, fuzzy
+msgid "The calendar and contacts documents in {folder} couldn't all be removed."
+msgstr "לא ניתן היה להסיר את כל מסמכי לוח השנה ואנשי הקשר ב-{folder}."
+
+#. what a command says
 #: crates/engine/src/sync_driver/calendar_plan.rs
 #, fuzzy
 msgid "The calendar changes couldn't be taken in: {error}"
@@ -22141,6 +22159,12 @@ msgstr "בשרת יש לפחות {total} תיקיות: הרצה אחת קורא�
 msgid "The server has at least {total} folders: their list was too long to read whole, and the folders after them were left out"
 msgstr "בשרת יש לפחות {total} תיקיות: הרשימה שלהן הייתה ארוכה מדי לקריאה מלאה, והתיקיות שאחריהן הושמטו"
 
+#. interface
+#: crates/ui-egui/src/ews_mail.rs
+#, fuzzy
+msgid "The server has no online archive for this mailbox ({account})"
+msgstr "לשרת אין ארכיון מקוון עבור תיבת דואר זו ({account})"
+
 #. why a mail server couldn't be used
 #: crates/net/src/sync.rs
 #, fuzzy
@@ -22680,6 +22704,12 @@ msgstr "לא ניתן היה לקלוט את המשימות: {error}"
 #, fuzzy
 msgid "The to-dos sent couldn't be noted: {error}"
 msgstr "לא ניתן היה לרשום את המשימות שנשלחו: {error}"
+
+#. interface
+#: crates/ui-egui/src/task_sync.rs
+#, fuzzy
+msgid "The to-dos weren't kept in step: the account's sign-in changed while they were being asked for. They're asked for again once the account is signed in."
+msgstr "המשימות לא סונכרנו: ההתחברות של החשבון השתנתה בזמן שנשאלו. הן יישאלו שוב לאחר שהחשבון יתחבר."
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
@@ -32440,6 +32470,14 @@ msgid "{n} more folder isn't listed."
 msgid_plural "{n} more folders aren't listed."
 msgstr[0] "{n} תיקייה נוספת אינה מופיעה ברשימה."
 msgstr[1] "{n} תיקיות נוספות אינן מופיעות ברשימה."
+
+#. what a command says
+#: crates/engine/src/session.rs
+#, fuzzy
+msgid "{n} more folder of such documents couldn't be removed."
+msgid_plural "{n} more folders of such documents couldn't be removed."
+msgstr[0] "לא ניתן היה להסיר עוד {n} תיקייה שמכילה מסמכים כאלה."
+msgstr[1] "לא ניתן היה להסיר עוד {n} תיקיות שמכילות מסמכים כאלה."
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs/share.rs

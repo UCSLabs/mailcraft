@@ -1517,6 +1517,23 @@ pub(crate) struct Undo {
     mail: bool,
 }
 
+/// What a mailbox's documents refused to be let go of ([`Session::take_refused_documents`]).
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct RefusedDocuments {
+    /// The first folders.
+    pub named: Vec<RefusedDocument>,
+    /// The folders past those.
+    pub more: Vec<RefusedDocument>,
+}
+
+/// A folder of documents that stays: where it is (the same folder refused again is the same, in
+/// whatever language it is said) and what is said of it in the interface language.
+#[derive(Debug, PartialEq, Eq)]
+pub struct RefusedDocument {
+    pub folder: std::path::PathBuf,
+    pub said: String,
+}
+
 pub struct Session {
     /// Trusted host settings only, never loaded from a mailbox or exposed as command parameters.
     /// Called afresh when a message chooses its account's default signature.
@@ -1549,6 +1566,9 @@ pub struct Session {
     pub registry: Arc<Registry>,
     /// The mailbox file, once opened from or saved to one.
     pub path: Option<PathBuf>,
+    /// The path above and its one spelling ([`crate::dav_raw::place`]), worked out once for each
+    /// path ([`Session::mailbox_place`]).
+    place: Option<(PathBuf, PathBuf)>,
     /// The mailbox changed since it was opened or saved.
     pub dirty: bool,
     pub clock: Clock,
@@ -1854,6 +1874,12 @@ pub struct Session {
     /// is kept in a file ([`crate::words`]).
     #[cfg(not(target_arch = "wasm32"))]
     words: Option<crate::words::Words>,
+    /// Set by [`Session::let_go_of_words`] so the index stays unloaded while the window is out of
+    /// sight: holds the mailbox path, the account ids present when it was parked and the search in
+    /// the box then. Cleared on a new search, account removal, path change, or
+    /// [`Session::wake_words`].
+    #[cfg(not(target_arch = "wasm32"))]
+    words_parked: Option<(std::path::PathBuf, Vec<Id>, String)>,
 }
 
 /// Message `id` was `old` and is `new`, the same message with more or less of it in memory.
@@ -2001,6 +2027,7 @@ impl Session {
             prefs: Prefs::default(),
             registry: Arc::new(crate::cmd::registry()),
             path: None,
+            place: None,
             dirty: false,
             clock,
             fallback_offset: None,
@@ -2097,6 +2124,8 @@ impl Session {
             read_count: 0,
             #[cfg(not(target_arch = "wasm32"))]
             words: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            words_parked: None,
         };
         s.view.date = s.today();
         s.normalize();
@@ -2981,8 +3010,19 @@ impl Session {
     fn words_in_step(&mut self, search: bool) {
         let Some(path) = self.path.clone().filter(|_| self.index_words) else {
             self.words = None;
+            self.words_parked = None;
             return;
         };
+        if let Some((parked_path, accounts, searched)) = &self.words_parked {
+            let account_gone = accounts.iter().any(|a| self.mailbox.account(*a).is_none());
+            // The search left in the box when it was parked is answered without it (a rule or a
+            // command working the list out again): only a new one brings it back (#2883 review).
+            let search = search && *searched != self.view.search;
+            if !search && !account_gone && *parked_path == path && self.words.is_none() {
+                return;
+            }
+            self.words_parked = None;
+        }
         let mut words = match self.words.take() {
             Some(words) if words.mailbox() == path => words,
             _ => crate::words::Words::open(
@@ -3099,14 +3139,88 @@ impl Session {
     /// long as that takes: for the bench and tests, never the window.
     pub fn wait_for_word_index(&mut self) {
         #[cfg(not(target_arch = "wasm32"))]
-        for _ in 0..8 {
-            self.words_in_step(false);
-            let Some(words) = &mut self.words else { return };
-            words.wait();
-            self.words_in_step(true);
-            if self.words.as_ref().is_none_or(|w| !w.building()) {
-                return;
+        {
+            self.words_parked = None;
+            for _ in 0..8 {
+                self.words_in_step(false);
+                let Some(words) = &mut self.words else { return };
+                words.wait();
+                self.words_in_step(true);
+                if self.words.as_ref().is_none_or(|w| !w.building()) {
+                    return;
+                }
             }
+        }
+    }
+
+    /// Drop the in-memory word index while keeping its file on disk, and park it so non-search
+    /// list refreshes do not immediately reopen it. Advances non-blocking maintenance if the
+    /// background finished reading or an account was removed, and preserves account-removal
+    /// evidence across repeated calls while parked. Returns `false` if a command or an index build
+    /// is still in progress.
+    pub fn let_go_of_words(&mut self) -> bool {
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            // (Not held back by a search's `search_pass`: that is kept until the list changes,
+            // and the index reads no message into memory; #2883 review.)
+            if self.swaps.is_some() {
+                return false;
+            }
+            // If already parked for this mailbox, preserve account-removal evidence across
+            // repeated calls: if an account from the earlier snapshot was removed, kick off
+            // non-blocking reopen/cleanup instead of overwriting the snapshot.
+            if self.words.is_none()
+                && let Some((parked_path, accounts, _)) = &mut self.words_parked
+                && self.path.as_ref() == Some(parked_path)
+            {
+                if accounts.iter().any(|a| self.mailbox.account(*a).is_none()) {
+                    self.words_parked = None;
+                    self.list_cache = None;
+                    self.words_in_step(false);
+                } else {
+                    for a in &self.mailbox.accounts {
+                        if !accounts.contains(&a.id) {
+                            accounts.push(a.id);
+                        }
+                    }
+                    return true;
+                }
+            }
+            // The index of a mailbox open before (another opened by a command since) is dropped
+            // as it is: nothing of this mailbox goes into its file (#2883 review).
+            if let Some(mut words) = self.words.take().filter(|w| self.path.as_deref() == Some(w.mailbox())) {
+                if words.building() {
+                    self.words = Some(words);
+                    return false;
+                }
+                if !words.complete() || words.account_gone(&self.mailbox) {
+                    words.in_step(&self.mailbox, &|m, budget| self.kept_text_within(m, budget));
+                    if words.building() || !words.complete() || words.account_gone(&self.mailbox) {
+                        self.words = Some(words);
+                        return false;
+                    }
+                }
+            }
+            self.words_parked = self
+                .path
+                .as_ref()
+                .filter(|_| self.index_words)
+                .map(|p| (p.clone(), self.mailbox.accounts.iter().map(|a| a.id).collect(), self.view.search.clone()));
+            true
+        }
+        #[cfg(target_arch = "wasm32")]
+        {
+            true
+        }
+    }
+
+    /// Allow a word index parked by [`Session::let_go_of_words`] to reopen on the next step.
+    /// Invalidates the cached list only when transitioning from parked to awake so visible frames
+    /// do not rebuild the list unnecessarily.
+    pub fn wake_words(&mut self) {
+        #[cfg(not(target_arch = "wasm32"))]
+        if self.words_parked.take().is_some() {
+            self.list_cache = None;
         }
     }
 
@@ -5510,6 +5624,70 @@ impl Session {
             self.rev += 1;
             self.dirty = true;
         }
+    }
+
+    /// What the computer refused when the documents kept beside the mailbox (#209,
+    /// [`crate::dav_raw`]) were let go of, found by the documents' thread after the command had
+    /// answered: a line for each folder that stays, in the interface language, for a host to say
+    /// where Send/Receive doesn't write. The first 32 folders and the
+    /// ones past those are told apart, so that a host can name a few and count the rest.
+    /// (Whether and when it is tried again is told in [`crate::dav_raw`].)
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn take_refused_documents(&mut self) -> RefusedDocuments {
+        // Called every frame: nothing pending is an answer from memory alone.
+        if !crate::dav_raw::any_refused() {
+            return RefusedDocuments::default();
+        }
+        let Some(place) = self.mailbox_place() else { return RefusedDocuments::default() };
+        let refused = crate::dav_raw::take_refused(&place);
+        let lang = self.interface_language;
+        let say = |folder: &std::path::Path| RefusedDocument {
+            folder: folder.to_path_buf(),
+            said: mailcraft_i18n::fmt(
+                lang.t("The calendar and contacts documents in {folder} couldn't all be removed."),
+                &[("folder", &folder.display().to_string())],
+            ),
+        };
+        RefusedDocuments {
+            named: refused.folders.iter().map(|r| say(&r.folder)).collect(),
+            more: refused.more.iter().map(|folder| say(folder)).collect(),
+        }
+    }
+
+    /// Where the mailbox file is, in the one spelling its refusals are kept under
+    /// ([`crate::dav_raw::place`]). Worked out once for each path the mailbox is kept at (when it
+    /// is opened, created or saved elsewhere), then answered from memory: no file system call each
+    /// frame, and a refusal recorded under it is found under it, whatever happens to the folder's
+    /// permissions meanwhile (#3059 review). (The browser has no folders: there, the path as it is.)
+    pub fn mailbox_place(&mut self) -> Option<PathBuf> {
+        let path = self.path.as_ref()?;
+        if let Some((of, place)) = &self.place
+            && of == path
+        {
+            return Some(place.clone());
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        let place = crate::dav_raw::place(path);
+        #[cfg(target_arch = "wasm32")]
+        let place = path.clone();
+        self.place = Some((path.clone(), place.clone()));
+        Some(place)
+    }
+
+    /// "{n} more folders ... couldn't be removed", for a host that names only some
+    /// ([`Session::take_refused_documents`]).
+    pub fn refused_documents_more(&self, n: usize) -> String {
+        let line = self.interface_language.tn(
+            n as u64,
+            "{n} more folder of such documents couldn't be removed.",
+            "{n} more folders of such documents couldn't be removed.",
+        );
+        mailcraft_i18n::fmt(line, &[("n", &n.to_string())])
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    pub fn take_refused_documents(&mut self) -> RefusedDocuments {
+        RefusedDocuments::default()
     }
 
     /// Ask for the original of message `id` (#30) again: from its server
