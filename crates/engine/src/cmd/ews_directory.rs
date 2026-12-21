@@ -160,7 +160,9 @@ pub fn ews_directory_request(
         s.mailbox
             .contact_folders
             .iter()
-            .filter(|f| f.account == account)
+            // (Only the account's own books: another owner's main folder is named by the empty id
+            // too, and the run reads a book by that name (#3093 review).)
+            .filter(|f| f.account == account && f.owner.is_own())
             .map(|f| mailcraft_model::sync::BookHeld {
                 book: f.remote.clone(),
                 cursor: f.confirm_cursor,

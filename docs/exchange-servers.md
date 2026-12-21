@@ -69,6 +69,20 @@ Exchange Server. Notes or people that MailCraft keeps only in part (notes longer
 somebody with no address it can write back) are never written back; that was tried only against
 made-up answers.
 
+### Address books (own books, #1270)
+
+An Exchange server account's own address books are read from the server's contacts folders. A
+listing of several pages can step over a contact that is still there, so a contact the listing
+leaves out is not taken for deleted: it is asked for under its own id first, and only the
+server's own "not found" for that id removes the copy. An answer that speaks of other ids, or in
+another order, settles nothing and the rows are asked again one at a time. A run makes a capped
+number of these lookups, shared by the account's books and going round them from one refresh to
+the next; a book whose lookups are all refused stops asking for the rest of the run.
+
+**Not tried:** all of this ran only against made-up answers of an in-process stand-in server,
+never against an Exchange Server; a run against the owner's Exchange Server 2019 is still to
+come.
+
 ## Exchange Server 2019
 
 **Seen:** Exchange Server 2019 (a current cumulative update), on premises, reached through Exchange Web

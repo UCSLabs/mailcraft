@@ -691,6 +691,35 @@ fn a_request_says_what_the_mailbox_holds_in_each_own_book() {
     assert!(calendar.contact_held.is_none(), "no books read, nothing held sent");
 }
 
+/// Another owner's main contacts folder is named by the empty id too: it is no book of the
+/// account's own, and its contacts must not stand among the own main book's held ids, where the
+/// run reads the book by that name (#3093 review).
+#[test]
+fn a_shared_folder_s_contacts_are_not_held_in_the_own_main_book() {
+    use mailcraft_model::contact_sync::{ContactFolder, FolderOwner};
+    let (mut s, account) = session();
+    let main_contact = RemoteContact { id: "c-1".into(), display_name: "Grace H.".into(), ..Default::default() };
+    let main = ContactsDownload { account, email: ME.into(), complete: true, contacts: vec![main_contact], ..Default::default() };
+    apply_ews_directory(&mut s, &EwsDirectoryResult { account, email: ME.into(), url: URL.into(), contacts: vec![main], ..Default::default() })
+        .unwrap();
+    let own_main = s.mailbox.contact_folders.iter().find(|f| f.account == account && f.owner.is_own()).map(|f| f.id).expect("the own main book");
+    // (A person's shared main folder: the same empty server name, listed first, holding a contact.)
+    let shared =
+        ContactFolder { id: 996, account, remote: String::new(), owner: FolderOwner::Person("friend@example.org".into()), ..Default::default() };
+    s.mailbox.contact_folders.insert(0, shared);
+    let mut theirs = (**s.mailbox.contacts.values().next().expect("a contact")).clone();
+    theirs.id = 99_001;
+    theirs.folder = 996;
+    theirs.origin.id = "c-theirs".into();
+    s.mailbox.contacts.insert(theirs.id, std::sync::Arc::new(theirs));
+    assert!(own_main != 996);
+    let request = ews_directory_request(&s, account, None, None, Part::Whole, false).unwrap();
+    let held = request.contact_held.expect("a contacts read says what the mailbox holds");
+    assert_eq!(held.iter().filter(|b| b.book.is_empty()).count(), 1, "one main book is held, the account's own: {held:?}");
+    let ids = held.iter().find(|b| b.book.is_empty()).map(|b| b.ids.clone()).unwrap_or_default();
+    assert_eq!(ids, vec!["c-1".to_owned()], "the shared folder's contact is not among the own main book's: {ids:?}");
+}
+
 /// A contact deleted here stays held in its own book until the server says it is gone: the
 /// mailbox no longer holds it, but the queue of changes does, and a continuation that steps
 /// over the id could call the book complete around it — the merge would then drop the Delete

@@ -782,21 +782,10 @@ impl<E: HttpExchange> Run<'_, E> {
                                 // candidate's refusal says nothing about another's body, and
                                 // with the same replies the next refresh would else leave the
                                 // held copy stale for good (#1270 review round 40).)
-                                let stood: std::collections::HashSet<&str> = found.iter().map(|c| c.id.as_str()).collect();
-                                let left: Vec<String> = asked
-                                    .iter()
-                                    .filter(|(id, _)| !stood.contains(id.as_str()) && !gone.iter().any(|said| said == id))
-                                    .map(|(id, _)| id.clone())
-                                    .collect();
                                 contacts.extend(found);
-                                if found_whole && !left_over {
-                                    true
-                                } else {
-                                    if found_whole {
-                                        gone.extend(left);
-                                    }
-                                    false
-                                }
+                                // (Whole means every asked id was answered: a body or the server's
+                                // own "not found". Nothing else names an id gone.)
+                                found_whole && !left_over
                             }
                             Err(Asked::Stop(stop)) => {
                                 // (The stop takes nothing of this book with it: what the main
