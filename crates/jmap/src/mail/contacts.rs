@@ -559,6 +559,7 @@ impl<H: HttpExchange> Run<'_, H> {
                     delta: delta.to_string(),
                     read_at,
                     confirm_walked: 0,
+                    confirm_from: 0,
                 }
             })
             .collect()

@@ -2132,8 +2132,13 @@ fn the_own_books_confirmation_window_walks_on_from_its_cursor() {
                     let rows: String = body
                         .split(r#"Id="c-live-"#)
                         .skip(1)
-                        .map(|_| {
-                            r#"<m:GetItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Items><t:Contact><t:ItemId Id="c-live" ChangeKey="k"/><t:DisplayName>Live</t:DisplayName></t:Contact></m:Items></m:GetItemResponseMessage>"#
+                        // (Each row names the id it was asked for: the listed contacts' read
+                        // stands whole, so only the confirmations decide whether the book is.)
+                        .map(|rest| {
+                            let n: String = rest.chars().take_while(|c| c.is_ascii_digit()).collect();
+                            format!(
+                                r#"<m:GetItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Items><t:Contact><t:ItemId Id="c-live-{n}" ChangeKey="k"/><t:DisplayName>Live</t:DisplayName></t:Contact></m:Items></m:GetItemResponseMessage>"#
+                            )
                         })
                         .collect();
                     return Ok(crate::http::HttpResponse::new(200, crate::standin::response("GetItem", &rows).into_bytes()));
@@ -2217,6 +2222,21 @@ fn a_refused_candidate_leaves_the_fetched_body_of_another_in_the_book() {
             if body.contains("<m:GetItem") {
                 let body_row = r#"<m:GetItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Items><t:Contact><t:ItemId Id="c-fit" ChangeKey="k2"/><t:DisplayName>Fits now</t:DisplayName></t:Contact></m:Items></m:GetItemResponseMessage>"#;
                 let denied = r#"<m:GetItemResponseMessage ResponseClass="Error"><m:MessageText>Not now.</m:MessageText><m:ResponseCode>ErrorMailboxStoreUnavailable</m:ResponseCode></m:GetItemResponseMessage>"#;
+                if body.contains("c-live-") {
+                    // (The listed contacts' read: each row names the id it was asked for, so the
+                    // listing stands whole and only the refusal keeps the book from it.)
+                    let rows: String = body
+                        .split(r#"Id="c-live-"#)
+                        .skip(1)
+                        .map(|rest| {
+                            let n: String = rest.chars().take_while(|c| c.is_ascii_digit()).collect();
+                            format!(
+                                r#"<m:GetItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Items><t:Contact><t:ItemId Id="c-live-{n}" ChangeKey="k"/><t:DisplayName>Live</t:DisplayName></t:Contact></m:Items></m:GetItemResponseMessage>"#
+                            )
+                        })
+                        .collect();
+                    return Ok(crate::http::HttpResponse::new(200, crate::standin::response("GetItem", &rows).into_bytes()));
+                }
                 let messages = if body.contains(r#"Id="c-fit""#) && body.contains(r#"Id="c-deny""#) {
                     // (A batch that settles nothing per row: each id needs its own ask.)
                     format!("{denied}{denied}")
@@ -2230,14 +2250,13 @@ fn a_refused_candidate_leaves_the_fetched_body_of_another_in_the_book() {
                 return Ok(crate::http::HttpResponse::new(200, crate::standin::response("GetItem", &messages).into_bytes()));
             }
             let offset: u32 = body.split(r#"Offset=""#).nth(1).and_then(|rest| rest.split('"').next()).and_then(|n| n.parse().ok()).unwrap_or(0);
+            // (Two pages that overlap at an entry both name: the listing checks out whole, so
+            // only the refusal keeps the book from standing whole.)
+            let live = |n: u32| format!(r#"<t:Contact><t:ItemId Id="c-live-{n}" ChangeKey="k"/></t:Contact>"#);
             let xml = if offset == 0 {
-                find_ok_text_total(r#"<t:Contact><t:ItemId Id="c-live-0" ChangeKey="k"/></t:Contact>"#, false, "2")
+                find_ok_text_total(&[live(0), live(1)].concat(), false, "3")
             } else {
-                find_ok_text_total(
-                    r#"<t:Contact><t:ItemId Id="c-live-0" ChangeKey="k"/></t:Contact><t:Contact><t:ItemId Id="c-live-1" ChangeKey="k"/></t:Contact>"#,
-                    true,
-                    "2",
-                )
+                find_ok_text_total(&[live(1), live(2)].concat(), true, "3")
             };
             Ok(crate::http::HttpResponse::new(200, xml.into_bytes()))
         }
@@ -2668,6 +2687,11 @@ fn a_book_without_held_ids_reserves_no_lookups() {
     let Some(Ok(())) = crate::standin::block_on(run.read_contacts(&request, None, &mut out)) else { panic!("the books weren't read") };
     let a = out.contacts.iter().find(|d| d.folder.as_ref().is_some_and(|f| f.id.is_empty())).expect("the main book was read");
     assert_eq!(a.gone, ["a-1"], "the book with something to ask gets the lookups: {:?}", a.gone);
+    // (Each book's download says where its cursor stood when the read began, so the engine
+    // steps it from there alone (CodeRabbit on #3093).)
+    assert_eq!(a.confirm_from, 1, "the main book's read began at the cursor its request carried");
+    let b = out.contacts.iter().find(|d| d.folder.as_ref().is_some_and(|f| f.id == "ab-2")).expect("the second book was read");
+    assert_eq!(b.confirm_from, 0, "and the second book's at its own");
 }
 
 /// The books are all read before any confirmation is asked, so the lookups go to the books that

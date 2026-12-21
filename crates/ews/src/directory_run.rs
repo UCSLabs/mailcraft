@@ -710,6 +710,7 @@ impl<E: HttpExchange> Run<'_, E> {
                         gone: read.gone,
                         folder: Some(book),
                         read_at: request.read_at,
+                        confirm_from: cursor,
                         ..Default::default()
                     });
                 }
@@ -724,6 +725,7 @@ impl<E: HttpExchange> Run<'_, E> {
                             contacts,
                             gone,
                             confirm_walked: walked,
+                            confirm_from: cursor,
                             folder: Some(book),
                             read_at: request.read_at,
                             ..Default::default()

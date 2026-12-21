@@ -769,3 +769,41 @@ fn the_own_books_confirmation_cursor_walks_with_its_own_reads() {
     let cursor = request.contact_held.as_ref().and_then(|held| held.iter().find(|b| b.book.is_empty())).map(|b| b.cursor);
     assert_eq!(cursor, Some(4), "and the next request carries it");
 }
+
+/// A book's confirmation cursor steps from where the read began, once: the same result taken in
+/// a second time — a host that retries an apply already taken — steps it no further, nor does a
+/// read that began before another read of the book moved the head on. A step taken twice would
+/// start the next window past ids nobody asked about (CodeRabbit on #3093).
+#[test]
+fn the_confirmation_cursor_steps_once_from_where_the_read_began() {
+    use mailcraft_model::contact_sync::{ContactFolder, FolderOwner};
+    let (mut s, account) = session();
+    s.mailbox.contact_folders.push(ContactFolder { id: 997, account, remote: String::new(), owner: FolderOwner::Own, ..Default::default() });
+    let read = |from: u64, walked: u32| EwsDirectoryResult {
+        account,
+        email: ME.into(),
+        url: URL.into(),
+        contacts: vec![ContactsDownload {
+            account,
+            email: ME.into(),
+            complete: false,
+            folder: Some(RemoteContactFolder { id: String::new(), name: "Contacts".into(), owner: FolderOwner::Own, ..Default::default() }),
+            confirm_walked: walked,
+            confirm_from: from,
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let cursor_of = |s: &Session| -> u64 {
+        s.mailbox.contact_folders.iter().find(|f| f.remote.is_empty() && f.owner == FolderOwner::Own).map(|f| f.confirm_cursor).unwrap_or(u64::MAX)
+    };
+    let first = read(0, 4);
+    apply_ews_directory(&mut s, &first).unwrap();
+    assert_eq!(cursor_of(&s), 4, "the read steps the head by what it walked");
+    apply_ews_directory(&mut s, &first).unwrap();
+    assert_eq!(cursor_of(&s), 4, "the same result again steps it no further");
+    apply_ews_directory(&mut s, &read(0, 3)).unwrap();
+    assert_eq!(cursor_of(&s), 4, "a read that began before the head moved on leaves it where it is");
+    apply_ews_directory(&mut s, &read(4, 3)).unwrap();
+    assert_eq!(cursor_of(&s), 7, "a read that began where the head stands steps it on");
+}

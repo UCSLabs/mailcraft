@@ -309,12 +309,15 @@ pub fn apply_ews_directory(s: &mut Session, result: &EwsDirectoryResult) -> CmdR
         // put to the server one at a time: the by-id window's head stands where this book's
         // confirmations stopped working, so the days on screen and the other accounts' runs can't
         // pin it, and a read that got little asks the next time where this one stopped (#1270
-        // review rounds 37–40).)
+        // review rounds 37–40). It steps only from where the read began: the same result taken
+        // in again, or a read that began before another moved the head on, steps it no further
+        // — a step taken twice would start the next window past ids nobody asked about.)
         if let Some(f) = download.folder.as_ref()
             && let Some(folder) =
                 s.mailbox.contact_folders.iter_mut().find(|cf| cf.account == download.account && cf.owner == f.owner && cf.remote == f.id.trim())
+            && folder.confirm_cursor == download.confirm_from
         {
-            folder.confirm_cursor = folder.confirm_cursor.saturating_add(u64::from(download.confirm_walked));
+            folder.confirm_cursor = download.confirm_from.saturating_add(u64::from(download.confirm_walked));
         }
         contacts = contacts.saturating_add(download.contacts.len());
         if let Err(e) = super::remote::apply_contacts(s, download) {

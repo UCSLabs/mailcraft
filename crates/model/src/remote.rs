@@ -510,6 +510,13 @@ pub struct ContactsDownload {
     /// no deletion the allowance couldn't reach (#1270 review rounds 38–39).
     #[serde(skip_serializing_if = "is_zero")]
     pub confirm_walked: u32,
+    /// Where this book's confirmation cursor stood when the read began: the cursor its
+    /// request carried ([`crate::sync::BookHeld::cursor`]). The engine steps the cursor only
+    /// while it still stands there, so the same result taken in twice, or a read that began
+    /// before another read of the book moved the cursor on, steps it no further
+    /// ([`ContactsDownload::confirm_walked`]).
+    #[serde(skip_serializing_if = "is_zero_u64")]
+    pub confirm_from: u64,
 }
 
 impl ContactsDownload {
@@ -669,6 +676,10 @@ impl EventChange {
     pub fn of_occurrence(&self) -> bool {
         self.remote.is_empty() && !self.series.is_empty() && self.kind != EventChangeKind::Create
     }
+}
+
+fn is_zero_u64(n: &u64) -> bool {
+    *n == 0
 }
 
 fn is_zero(n: &u32) -> bool {
