@@ -59,22 +59,43 @@ pub struct PortalStart<P> {
     /// The desktop's list, as the sandbox sees it.
     folder: PathBuf,
     shared: Arc<Shared>,
+    /// A file in the settings folder, locked while the portal is asked: every run of MailCraft
+    /// (the sample with preferences, which removes the entry with the owner's data, included)
+    /// waits for another's request, and a reading there says it is still being asked.
+    lock: Option<PathBuf>,
 }
 
 impl<P: Portal + Send + Sync + 'static> PortalStart<P> {
     /// A host of its own, with requests no other shares.
     #[cfg(test)]
     pub fn new(portal: P, folder: PathBuf) -> Self {
-        Self { portal: Arc::new(portal), folder, shared: Arc::default() }
+        Self { portal: Arc::new(portal), folder, shared: Arc::default(), lock: None }
     }
 
     /// The host of every window in this run: they ask through the same requests, so a removal in
     /// one waits for an enable another is still asking the owner about, and is never told it is
     /// done before the owner's Allow writes the entry.
-    pub fn in_this_run(portal: P, folder: PathBuf) -> Self {
+    pub fn in_this_run(portal: P, folder: PathBuf, lock: Option<PathBuf>) -> Self {
         static RUN: OnceLock<Arc<Shared>> = OnceLock::new();
-        Self { portal: Arc::new(portal), folder, shared: RUN.get_or_init(Arc::default).clone() }
+        Self { portal: Arc::new(portal), folder, shared: RUN.get_or_init(Arc::default).clone(), lock }
     }
+}
+
+/// The lock of [`PortalStart::lock`], held until it is dropped: waited for as long as another
+/// run's request takes (on the request's own thread). `None` where it can't be had, as on a file
+/// system without locks: the change goes ahead as it would in a run of its own.
+fn hold(lock: Option<&Path>) -> Option<std::fs::File> {
+    let file = std::fs::OpenOptions::new().read(true).write(true).create(true).truncate(false).open(lock?).ok()?;
+    file.lock().ok()?;
+    Some(file)
+}
+
+/// Another run is asking the portal just now.
+fn asked_elsewhere(lock: Option<&Path>) -> bool {
+    let Some(file) = lock.and_then(|lock| std::fs::OpenOptions::new().read(true).write(true).open(lock).ok()) else {
+        return false;
+    };
+    matches!(file.try_lock(), Err(std::fs::TryLockError::WouldBlock))
 }
 
 /// How things stand in the list, or `None` when the sandbox doesn't see it.
@@ -123,7 +144,7 @@ impl<P: Portal + Send + Sync + 'static> Host for PortalStart<P> {
     fn read(&self) -> Result<SignInStart, String> {
         let (starts, failed) = {
             let asked = self.shared.asked();
-            if asked.running {
+            if asked.running || asked_elsewhere(self.lock.as_deref()) {
                 return Ok(SignInStart::Asking);
             }
             (asked.starts, asked.done.as_ref().and_then(|done| done.as_ref().err().cloned()))
@@ -143,12 +164,14 @@ impl<P: Portal + Send + Sync + 'static> Host for PortalStart<P> {
         let mut asked = self.shared.asked();
         asked.wish = Some(on);
         if !asked.running {
-            let (portal, folder, shared) = (self.portal.clone(), self.folder.clone(), self.shared.clone());
+            let (portal, folder, shared, lock) = (self.portal.clone(), self.folder.clone(), self.shared.clone(), self.lock.clone());
             let started = std::thread::Builder::new().name("sign-in-start".into()).spawn(move || {
                 let mut asked = shared.asked();
                 while let Some(on) = asked.wish.take() {
                     drop(asked);
+                    let held = hold(lock.as_deref());
                     let done = carry_out(&*portal, &folder, &shared, on);
+                    drop(held);
                     asked = shared.asked();
                     asked.done = Some(done);
                 }

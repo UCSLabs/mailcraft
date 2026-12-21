@@ -280,7 +280,7 @@ fn a_removal_in_one_window_waits_for_an_enable_another_is_still_asking_about() {
     let dir = tempfile::tempdir().unwrap();
     let (first, fake) = start(dir.path(), dir.path(), true);
     // Another window of the same run: the same requests.
-    let second = PortalStart { portal: Arc::new(fake.clone()), folder: dir.path().to_path_buf(), shared: first.shared.clone() };
+    let second = PortalStart { portal: Arc::new(fake.clone()), folder: dir.path().to_path_buf(), shared: first.shared.clone(), lock: None };
     let thinking = fake.owner_thinks();
     assert_eq!(first.set(true), Ok(SignInStart::Asking));
     // The owner is being asked about it.
@@ -301,7 +301,34 @@ fn a_removal_in_one_window_waits_for_an_enable_another_is_still_asking_about() {
 #[test]
 fn every_window_of_a_run_shares_the_requests() {
     let dir = tempfile::tempdir().unwrap();
-    let a = PortalStart::in_this_run(Stays, dir.path().to_path_buf());
-    let b = PortalStart::in_this_run(Stays, dir.path().to_path_buf());
+    let a = PortalStart::in_this_run(Stays, dir.path().to_path_buf(), None);
+    let b = PortalStart::in_this_run(Stays, dir.path().to_path_buf(), None);
     assert!(Arc::ptr_eq(&a.shared, &b.shared));
+}
+
+#[test]
+fn a_removal_in_another_run_waits_for_an_enable_still_being_asked_about() {
+    let (dir, settings) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let lock = Some(settings.path().join("sign-in-start.lock"));
+    // Two runs: requests of their own, the settings folder in common.
+    let (mut first, fake) = start(dir.path(), dir.path(), true);
+    first.lock = lock.clone();
+    let mut other = PortalStart::new(fake.clone(), dir.path().to_path_buf());
+    other.lock = lock;
+    let thinking = fake.owner_thinks();
+    assert_eq!(first.set(true), Ok(SignInStart::Asking));
+    let since = Instant::now();
+    while fake.asked().is_empty() {
+        assert!(since.elapsed() < Duration::from_secs(20), "never asked");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    // The entry isn't there yet, but the other run doesn't take that for off.
+    assert!(!entry(dir.path()).exists());
+    assert_eq!(other.read(), Ok(SignInStart::Asking));
+    assert_eq!(other.set(false), Ok(SignInStart::Asking));
+    assert_eq!(other.answer(Duration::from_millis(100)), Ok(SignInStart::Asking), "not done while the owner is asked");
+    drop(thinking);
+    assert_eq!(other.answer(Duration::from_secs(20)), Ok(SignInStart::Off));
+    assert!(!entry(dir.path()).exists(), "the owner's Allow didn't outlast the removal");
+    assert_eq!(fake.asked(), [true, false]);
 }

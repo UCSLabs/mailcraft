@@ -426,7 +426,8 @@ fn in_flatpak() -> bool {
 fn flatpak() -> Option<Box<dyn Host>> {
     use crate::sign_in_portal::{Desktop, PortalStart, folder};
     let named = |name: &str| std::env::var_os(name).map(PathBuf::from);
-    Some(Box::new(PortalStart::in_this_run(Desktop, folder(named("HOST_XDG_CONFIG_HOME"), named("HOME"))?)))
+    let lock = mailcraft_control_key::settings_dir().map(|settings| settings.join("sign-in-start.lock"));
+    Some(Box::new(PortalStart::in_this_run(Desktop, folder(named("HOST_XDG_CONFIG_HOME"), named("HOME"))?, lock)))
 }
 #[cfg(not(target_os = "linux"))]
 fn flatpak() -> Option<Box<dyn Host>> {
