@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! Tasks: to-do items.
 
-use mailcraft_model::{AccountChoice, Id, Importance, Mailbox, Message, Origin, Task};
+use mailcraft_model::{AccountChoice, AccountKind, Id, Importance, Mailbox, Message, Origin, Task};
 use mailcraft_time::Date;
 use serde_json::{Value, json};
 
@@ -165,8 +165,10 @@ pub(super) fn kept_at(mailbox: &Mailbox, origin: &Origin) -> String {
                 email.to_string()
             } else if !a.name.trim().is_empty() {
                 a.name.trim().to_string()
-            } else {
+            } else if a.kind == AccountKind::Dav {
                 "CalDAV / CardDAV".to_string()
+            } else {
+                String::new()
             }
         },
     )

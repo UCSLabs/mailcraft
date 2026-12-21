@@ -325,7 +325,8 @@ fn unread_by_account(mailbox: &Mailbox, counts: &mailcraft_engine::counts::Folde
 }
 
 /// The unread mail each folded folder hides: the unread counts the rows of every folder under it
-/// would show, added up (#2935).
+/// would show, added up (#2935). A folder under one of another account, which only a damaged file
+/// has, is listed nowhere under it, and isn't counted there.
 fn unread_under_folded(mailbox: &Mailbox, counts: &mailcraft_engine::counts::FolderCounts, folded: &[Id]) -> HashMap<Id, usize> {
     let mut out: HashMap<Id, usize> = HashMap::new();
     if folded.is_empty() {
@@ -333,18 +334,22 @@ fn unread_under_folded(mailbox: &Mailbox, counts: &mailcraft_engine::counts::Fol
     }
     // (Looked up in one pass each: the pane asks at every frame, with thousands of folders, #991.)
     let folded: HashSet<Id> = folded.iter().copied().collect();
-    let parents: HashMap<Id, Id> = mailbox.folders.iter().filter_map(|f| Some((f.id, f.parent?))).collect();
+    let places: HashMap<Id, (Id, Option<Id>)> = mailbox.folders.iter().map(|f| (f.id, (f.account, f.parent))).collect();
     for f in &mailbox.folders {
         let held = counts.folder(f.id);
         let Count::Unread(n) = Count::of(f.kind, held.total, held.unread) else { continue };
         let mut above = f.parent;
         for _ in 0..MAX_DEPTH {
             let Some(id) = above else { break };
+            let Some((account, parent)) = places.get(&id) else { break };
+            if *account != f.account {
+                break;
+            }
             if folded.contains(&id) {
                 let sum = out.entry(id).or_default();
                 *sum = sum.saturating_add(n);
             }
-            above = parents.get(&id).copied();
+            above = *parent;
         }
     }
     out

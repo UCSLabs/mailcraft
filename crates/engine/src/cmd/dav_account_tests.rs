@@ -628,6 +628,17 @@ fn kept_at_falls_back_to_dav_name_and_keeps_contacts_uses_contacts_in_dav() {
     let got_anon = s.run("people.get", &json!({"id": contact_id})).unwrap();
     assert_eq!(got_anon["keptAt"].as_str(), Some("CalDAV / CardDAV"));
 
+    // Non-DAV account with empty email and empty name must keep the old "" fallback (not "CalDAV / CardDAV").
+    let anon_non_dav = s.mailbox.add_account(mailcraft_model::Account { kind: AccountKind::Microsoft, ..Default::default() });
+    s.mailbox.account_mut(anon_non_dav).unwrap().name.clear();
+    let anon_contact = s.mailbox.add_contact(mailcraft_model::Contact {
+        display_name: "Bob".into(),
+        origin: mailcraft_model::Origin { account: anon_non_dav, ..Default::default() },
+        ..Default::default()
+    });
+    let got_non_dav = s.run("people.get", &json!({"id": anon_contact})).unwrap();
+    assert_eq!(got_non_dav["keptAt"].as_str(), Some(""));
+
     // An IMAP account with empty contact_homes must not be treated as keeping contacts in DAV
     // even if a stale collection entry has contacts: true.
     let imap_id = s.mailbox.add_account(mailcraft_model::Account {
@@ -644,4 +655,83 @@ fn kept_at_falls_back_to_dav_name_and_keeps_contacts_uses_contacts_in_dav() {
         ..Default::default()
     });
     assert!(!crate::cmd::people::keeps_contacts(&s.mailbox, imap_id));
+}
+
+#[test]
+fn account_remove_and_forget_clear_default_contact_folder_id_and_default_calendar_id() {
+    let mut s = Session::new(mailcraft_model::Mailbox::with_local_account("local@example.org", "Local"));
+    s.dav_enabled = true;
+    let dav_id = s
+        .run(
+            "account.davAdd",
+            &json!({
+                "name": "Nextcloud",
+                "calendarHomes": ["https://dav.example.org/cal/"],
+                "contactHomes": ["https://dav.example.org/card/"],
+                "username": "ada",
+            }),
+        )
+        .unwrap()["id"]
+        .as_u64()
+        .unwrap();
+    let remote_cal = s.mailbox.alloc_id();
+    s.mailbox.calendars.push(mailcraft_model::Calendar {
+        id: remote_cal,
+        name: "Work".into(),
+        origin: mailcraft_model::Origin { account: dav_id, id: "https://dav.example.org/cal/work/".into(), ..Default::default() },
+        rights: mailcraft_model::Rights::Edit,
+        ..Default::default()
+    });
+    let remote_folder = s
+        .mailbox
+        .add_contact_folder(mailcraft_model::contact_sync::ContactFolder {
+            id: 0,
+            account: dav_id,
+            remote: "https://dav.example.org/card/book/".into(),
+            name: "Book".into(),
+            writable: true,
+            ..Default::default()
+        })
+        .unwrap();
+
+    s.run("calendar.setDefault", &json!({"calendar": remote_cal})).unwrap();
+    s.run("contacts.setDefault", &json!({"folder": remote_folder})).unwrap();
+    assert_eq!(s.mailbox.default_calendar_id, Some(remote_cal));
+    assert_eq!(s.mailbox.default_contact_folder_id, Some(remote_folder));
+
+    s.run("account.remove", &json!({"id": dav_id})).unwrap();
+    assert_eq!(s.mailbox.default_contact_folder_id, None);
+    assert_eq!(s.mailbox.default_calendar_id, None);
+
+    // Also verify sync.forgetRemote clears defaults belonging to the forgotten account, while preserving local 0.
+    let ms_id =
+        s.mailbox.add_account(mailcraft_model::Account { kind: AccountKind::Microsoft, email: "ms@example.org".into(), ..Default::default() });
+    let ms_cal = s.mailbox.alloc_id();
+    s.mailbox.calendars.push(mailcraft_model::Calendar {
+        id: ms_cal,
+        name: "MS Cal".into(),
+        origin: mailcraft_model::Origin { account: ms_id, id: "ms-cal".into(), ..Default::default() },
+        rights: mailcraft_model::Rights::Edit,
+        ..Default::default()
+    });
+    let ms_folder = s
+        .mailbox
+        .add_contact_folder(mailcraft_model::contact_sync::ContactFolder {
+            id: 0,
+            account: ms_id,
+            remote: "ms-book".into(),
+            name: "MS Book".into(),
+            writable: true,
+            ..Default::default()
+        })
+        .unwrap();
+    s.run("calendar.setDefault", &json!({"calendar": ms_cal})).unwrap();
+    s.run("contacts.setDefault", &json!({"folder": ms_folder})).unwrap();
+    s.run("sync.forgetRemote", &json!({"account": ms_id})).unwrap();
+    assert_eq!(s.mailbox.default_contact_folder_id, None);
+    assert_eq!(s.mailbox.default_calendar_id, None);
+
+    s.run("contacts.setDefault", &json!({"folder": 0})).unwrap();
+    s.run("account.remove", &json!({"id": ms_id})).unwrap();
+    assert_eq!(s.mailbox.default_contact_folder_id, Some(0));
 }

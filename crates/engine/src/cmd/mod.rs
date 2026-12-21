@@ -10,6 +10,8 @@ mod account_name_tests;
 #[cfg(test)]
 mod account_order_tests;
 #[cfg(test)]
+mod after_removal_read_tests;
+#[cfg(test)]
 mod after_removal_tests;
 #[cfg(test)]
 mod agent_leaves_compose_tests;
@@ -237,6 +239,8 @@ mod rules_edit_tests;
 #[cfg(test)]
 mod rules_holds_tests;
 #[cfg(test)]
+mod rules_idle_tests;
+#[cfg(test)]
 mod rules_parts_tests;
 pub mod rules_remote;
 #[cfg(test)]
@@ -459,21 +463,14 @@ fn named_or_selected(s: &Session, named: Option<Vec<Id>>) -> Result<Vec<Id>, Cmd
 /// marks for a desktop alert are added to the answer's `alerts`.
 pub(crate) fn with_rule_work(s: &mut Session, take_in: impl FnOnce(&mut Session) -> CmdResult) -> CmdResult {
     s.mailbox.rule_work = Some(s.rule_work_now());
-    // (Both walks look over every message for one whose rules wait: when the last look found none
-    // and the mailbox is as it was, they are skipped, [`Session::rules_known_idle`].)
-    let idle_before = s.rules_known_idle();
-    let alerted = if idle_before { Vec::new() } else { rules_due(s) };
+    let alerted = rules_due(s);
     let taken = take_in(s);
     if let Some(left) = s.mailbox.rule_work.take() {
         s.rule_work_left(left);
     }
-    if !(idle_before && s.rules_known_idle()) {
-        s.rules_still_waiting = s.mailbox.messages.values().any(|m| m.rules_waiting.is_some() && !m.partly_here() && !rules_held(s, m));
-        // Idle only when no message's rules wait at all: one held for what is not yet read comes
-        // back to waiting with the mailbox as it was, which the kept look would not see.
-        let any_waiting = s.mailbox.messages.values().any(|m| m.rules_waiting.is_some() && !m.partly_here());
-        s.note_rules_idle(!any_waiting);
-    }
+    s.due_rules.update(&s.mailbox.messages);
+    let waiting = s.due_rules.ids().any(|id| s.mailbox.message(id).is_some_and(|m| !rules_held(s, m)));
+    s.rules_still_waiting = waiting;
     let mut taken = taken?;
     if !alerted.is_empty()
         && let Some(answer) = taken.as_object_mut()
@@ -533,8 +530,9 @@ fn bring_in_for_rules(s: &mut Session, id: Id, words: bool) -> Result<Option<rul
 /// The rules that wait for mail here whole have their say, the oldest first, while there is
 /// work left ([`mailcraft_model::Mailbox::run_rules_due`]): what they read that is kept on disk is
 /// brought in first. With some of it unreadable they wait on, and the disk isn't asked again until
-/// the mailbox is opened again, as for a body, or the rules change. Returns the messages a rule
-/// marked for a desktop alert.
+/// the mailbox is opened again, as for a body, or the rules change. Which messages wait is looked
+/// for only among those of the chunks of the map of messages changed since the last look
+/// ([`crate::rules_due`], #2142). Returns the messages a rule marked for a desktop alert.
 fn rules_due(s: &mut Session) -> Vec<Id> {
     let clock = s.rule_clock();
     let (mut ran, mut alerted, mut moved) = (false, Vec::new(), false);
@@ -544,7 +542,7 @@ fn rules_due(s: &mut Session) -> Vec<Id> {
         s.rules_unread.clear();
         s.rules_unread_by = s.mailbox.rules.clone();
     }
-    for id in s.mailbox.rules_due() {
+    for id in s.due_rules.of(&s.mailbox.messages) {
         if s.mailbox.rule_work.is_some_and(|w| w.left == 0 && !w.fresh) {
             break;
         }
@@ -612,10 +610,32 @@ fn rules_due(s: &mut Session) -> Vec<Id> {
 /// first one, as mail programs do, so Delete, Delete, Delete walks down the list. When the owner
 /// chose to go up (`afterRemoval`, #1604), the nearest row still listed above the first one, or
 /// the first row when none is left above it, so the list is walked up.
+///
+/// What is selected then is read as a message stepped to is (#2004): marked read when the
+/// reading pane shows it alone, or once File › Options' seconds are up
+/// ([`mail::mark_opened`]). Only while Mail is in view, as for the seconds waited
+/// (`mail.markShownRead`): with another module in view (a message deleted in a window of its
+/// own, or by an agent), no reading pane shows it. As a click's, the mark is no part of the
+/// command's step ([`Session::run`]): Undo leaves the message read. While a message is being
+/// written, which may have the reading pane, it waits for the window to say the pane shows it
+/// ([`mail::mark_when_shown`]).
 pub(crate) fn select_after_removal(s: &mut Session, before: &[Row], removed: &[Id]) {
+    if select_after_removal_unopened(s, before, removed) && s.view.module == crate::Module::Mail {
+        if s.compose_id().is_some() {
+            mail::mark_when_shown(s);
+        } else {
+            mail::mark_opened(s, false);
+        }
+    }
+}
+
+/// [`select_after_removal`], what it selects left as it is, not marked read: for Reply and
+/// Delete, whose reply is usually written in the reading pane. Whether the selection changed (a
+/// message of it was removed).
+pub(crate) fn select_after_removal_unopened(s: &mut Session, before: &[Row], removed: &[Id]) -> bool {
     let gone: HashSet<Id> = removed.iter().copied().collect();
     if !s.sel.messages.iter().any(|id| gone.contains(id)) {
-        return;
+        return false;
     }
     // Where each removed message is listed, in one pass for a whole folder selected: its first
     // row, its first row under an open conversation, the first row it is one of (#503).
@@ -647,7 +667,7 @@ pub(crate) fn select_after_removal(s: &mut Session, before: &[Row], removed: &[I
         .min();
     s.sel.messages.retain(|id| !gone.contains(id));
     if !s.sel.messages.is_empty() {
-        return;
+        return true;
     }
     // (Built afresh, the mailbox changed since the session's own were; a search reads only what
     // the window's list read, and the window builds its list again after.)
@@ -692,6 +712,7 @@ pub(crate) fn select_after_removal(s: &mut Session, before: &[Row], removed: &[I
         }
         s.keep_selected(&rows);
     }
+    true
 }
 
 /// A message as agents see it in lists. For a message of a Gmail account's Inbox, its

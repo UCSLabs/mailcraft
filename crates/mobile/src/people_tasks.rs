@@ -11,7 +11,7 @@ use mailcraft_engine::cmd::contacts_remote::{default_contact_folder, home, not_s
 use mailcraft_engine::cmd::people::contact_accounts;
 use mailcraft_engine::cmd::tasks_remote::{local_task_count, task_accounts};
 use mailcraft_model::contact_sync::{ContactFolder, FolderOwner, MAIN_FOLDER_NAME, local_only};
-use mailcraft_model::{Id, Labeled, LocalTasks, Mailbox};
+use mailcraft_model::{AccountKind, Id, Labeled, LocalTasks, Mailbox};
 
 use crate::queries::{account_kind, bad, task_record};
 use crate::records::{AccountRecord, AlreadyThere, ContactFolderRecord, ContactFolders, LabeledRecord, PersonDetail, TaskDetail, TaskSetup};
@@ -48,8 +48,10 @@ fn folder_name(mailbox: &Mailbox, account: Id, name: &str, owner: &FolderOwner) 
                 email.to_string()
             } else if !a.name.trim().is_empty() {
                 a.name.trim().to_string()
-            } else {
+            } else if a.kind == AccountKind::Dav {
                 "CalDAV / CardDAV".to_string()
+            } else {
+                String::new()
             }
         }),
         FolderOwner::Mailbox(address) => address.clone(),
@@ -113,6 +115,7 @@ fn setup(s: &Session) -> TaskSetup {
         name: text::clip(&a.name, MAX_NAME),
         email: text::clip(&a.email, MAX_ADDRESS),
         display_name: text::clip(&a.display_name, MAX_NAME),
+        color: a.color.map(crate::queries::rgb),
         kind: account_kind(a.kind).to_string(),
     });
     let (answered, sent_to) = match s.mailbox.local_tasks {
