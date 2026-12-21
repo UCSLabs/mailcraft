@@ -340,14 +340,25 @@ fn a_later_download_that_fails_keeps_what_the_address_book_said() {
     let request = mailcraft_engine::cmd::ews_mail::ews_address_list_request(&app.session, account).unwrap();
     let result = crate::ews_runner::run_resolve_with(&request, PASSWORD, &std::sync::Arc::default());
     assert!(result.own_looked_up && result.own_addresses.as_ref().is_some_and(|l| l.len() < aliases.len()), "{result:?}");
+    server.standin.state().requests.clear();
     app.run("ui.readOrganisation", json!({})).unwrap();
     let ctx = egui::Context::default();
+    // The read asked for sets out at once, and is waited for until it has come (never taken as
+    // come when it is still out).
+    app.poll_address_book(&ctx);
+    assert!(app.downloading_address_list(), "Read from server sets out");
+    let mut came = false;
     for _ in 0..5_000 {
         app.poll_address_book(&ctx);
         if !app.downloading_address_list() {
+            came = true;
             break;
         }
         std::thread::sleep(Duration::from_millis(2));
     }
+    assert!(came, "the read asked for never came");
+    // It did look the account's own address up (the address book being unpublished), and that
+    // answer, with fewer, was set aside.
+    assert!(server.standin.state().requests.iter().any(|r| r.operation == "ResolveNames" && r.status != 401));
     assert_eq!(app.session.mailbox.account(account).and_then(|a| a.server_addresses.clone()), Some(aliases));
 }
