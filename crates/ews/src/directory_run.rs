@@ -113,6 +113,48 @@ fn rotate_window(candidates: &[(String, String)], step: u64) -> Vec<(String, Str
 const MAX_CONTACTS_RUN: usize = 10_000;
 const MAX_CONTACT_BYTES_RUN: usize = 32 * 1024 * 1024;
 
+/// A book read whole but for the confirmation of the held ids its listing leaves out.
+struct BookRead {
+    contacts: Vec<RemoteContact>,
+    /// Whether the book is whole as far as the read goes; false while a confirmation is to come.
+    whole: bool,
+    gone: Vec<String>,
+    pending: Option<Pending>,
+}
+
+/// What a book's confirmation has still to ask: the held ids its multi-page listing left out, the
+/// head of its window, and whether the read was whole before the confirmation.
+struct Pending {
+    candidates: Vec<(String, String)>,
+    cursor: u64,
+    whole: bool,
+}
+
+/// What a book's confirmation brought.
+struct Confirmed {
+    contacts: Vec<RemoteContact>,
+    gone: Vec<String>,
+    walked: u32,
+    /// Whether every candidate was asked and answered.
+    settled: bool,
+}
+
+impl Confirmed {
+    /// Take the confirmation into the book's download: its copies and removals ride in the book
+    /// (an id already said gone is said once), its window's head moves on, and the book is whole
+    /// when the read was and every candidate was answered.
+    fn apply_to(self, download: &mut ContactsDownload, whole_before: bool) {
+        download.contacts.extend(self.contacts);
+        for id in self.gone {
+            if !download.gone.iter().any(|said| said == &id) {
+                download.gone.push(id);
+            }
+        }
+        download.confirm_walked = self.walked;
+        download.complete = whole_before && self.settled;
+    }
+}
+
 /// What a run still has room for, spent as contacts come in.
 #[derive(Clone, Copy)]
 pub(crate) struct ContactsRoom {
@@ -593,31 +635,10 @@ impl<E: HttpExchange> Run<'_, E> {
             .map_or(0, |first| usize::try_from(first).unwrap_or(0));
         // (A book's place in the service order: the listed one `first` books on is served first.)
         let served_at = |at: usize| at.saturating_add(count).saturating_sub(first).checked_rem(count).unwrap_or(0);
-        // (What the book at each place may ask for at most: two lookups for each id it holds,
-        // none for a book that holds nothing — what such a book would be reserved is left to
-        // the books that have something to ask.)
-        let mut need = vec![0usize; count];
-        for (at, folder) in books.iter().enumerate() {
-            let id = if default.as_ref().is_some_and(|default| default.id == folder.id) { "" } else { folder.id.as_str() };
-            let held = request.contact_held.as_ref().and_then(|held| held.iter().find(|b| b.book == id)).map_or(0, |b| b.ids.len());
-            if let Some(slot) = need.get_mut(served_at(at)) {
-                *slot = held.min(MAX_GONE_CONFIRMED).saturating_mul(2);
-            }
-        }
-        // (What each place gets of the allowance if every book spends its share: the first
-        // place's share of all of it, the next one's of what is left, and so on. A share is
-        // never one lookup: a deleted contact costs two, and a book whose share can't settle one
-        // would never move on — so a place gets two, or what is left when that is less; the
-        // places served first take them, and the rotation brings the rest their turn.)
-        let mut shares: Vec<usize> = Vec::with_capacity(count);
-        let mut unshared = self.confirm_at_a_time as usize;
-        for place in 0..count {
-            let fair = unshared.div_ceil(count.saturating_sub(place).max(1));
-            let fair = if fair < 2 { unshared.min(2) } else { fair };
-            let share = fair.min(need.get(place).copied().unwrap_or(0));
-            shares.push(share);
-            unshared = unshared.saturating_sub(share);
-        }
+        // (The books are read in the order the server lists them, one after another; what each
+        // still has to confirm is asked once they are all read, below: only then is it known
+        // which books have anything to ask, and the allowance goes to those.)
+        let mut pending: Vec<(usize, usize, Pending)> = Vec::new();
         for (at, folder) in books.iter().enumerate() {
             let main = default.as_ref().is_some_and(|default| default.id == folder.id);
             // (The main folder is named by nothing of its own, as a Microsoft account's contacts
@@ -664,39 +685,29 @@ impl<E: HttpExchange> Run<'_, E> {
             // (What a stop mid-book leaves behind: the fetches and removal words of this book,
             // published as an incomplete read before the stop goes on (#1270 review round 34).)
             let mut on_stop = Option::<(Vec<RemoteContact>, Vec<String>, u32)>::None;
-            // (The books still to be read share what is left of the run's confirmation
-            // allowance: one book's candidates can't spend every lookup before a later
-            // book's deletions are asked about; what the share leaves out rides in that
-            // book's left-over window and a later refresh reaches it (#1270 review).)
-            // (A book gets its place's share; what the books read before it left unspent is
-            // spread over the books still to be read.)
-            let books_left = count.saturating_sub(at).max(1);
-            let reserved: usize = (at..count).map(|later| shares.get(served_at(later)).copied().unwrap_or(0)).fold(0, usize::saturating_add);
-            let surplus = (self.confirm_at_a_time as usize).saturating_sub(reserved);
-            // (An earlier book may have spent past its share, a candidate costing two lookups:
-            // nobody asks for more than the allowance has left.)
-            let confirm_share =
-                shares.get(served_at(at)).copied().unwrap_or(0).saturating_add(surplus.div_ceil(books_left)).min(self.confirm_at_a_time as usize);
-            match self.read_book(folder, mailbox, &mut room, held.as_deref(), cursor, confirm_share, &mut on_stop).await {
-                Ok((contacts, complete, gone, walked)) => out.contacts.push(ContactsDownload {
-                    account: request.account,
-                    email: request.email.clone(),
-                    // (A book's own read says whether the book is whole, and the account's
-                    // inventory of books says which books there are: a capped inventory
-                    // withholds the removal of a book (`contact_listed`, below), not the
-                    // deletions of a book that was read to its end (#1270 review).)
-                    complete,
-                    contacts,
-                    // (Removals a confirmation read vouched for one by one: the merge takes
-                    // these even while the book says it isn't whole.)
-                    gone,
-                    // (How far this book's confirmations walked: its window's head stands here
-                    // for the next refresh (#1270 review round 40).)
-                    confirm_walked: walked,
-                    folder: Some(book),
-                    read_at: request.read_at,
-                    ..Default::default()
-                }),
+            match self.read_book_part(folder, mailbox, &mut room, held.as_deref(), cursor, &mut on_stop).await {
+                Ok(read) => {
+                    if let Some(work) = read.pending {
+                        pending.push((out.contacts.len(), at, work));
+                    }
+                    out.contacts.push(ContactsDownload {
+                        account: request.account,
+                        email: request.email.clone(),
+                        // (A book's own read says whether the book is whole, and the account's
+                        // inventory of books says which books there are: a capped inventory
+                        // withholds the removal of a book (`contact_listed`, below), not the
+                        // deletions of a book that was read to its end (#1270 review). A book
+                        // with confirmations to come isn't whole until they are in.)
+                        complete: read.whole,
+                        contacts: read.contacts,
+                        // (Removals a confirmation read vouched for one by one: the merge takes
+                        // these even while the book says it isn't whole.)
+                        gone: read.gone,
+                        folder: Some(book),
+                        read_at: request.read_at,
+                        ..Default::default()
+                    });
+                }
                 Err(Asked::Stop(stop)) => {
                     if let Some((contacts, gone, walked)) = on_stop {
                         out.contacts.push(ContactsDownload {
@@ -719,6 +730,27 @@ impl<E: HttpExchange> Run<'_, E> {
                 Err(_) => out.errors.push("Couldn't read the contacts of a folder from the server".to_owned()),
             }
         }
+        // (The confirmations: the books that have something to ask, in the order the cursors'
+        // sum moves on by as many as the last refresh served, so the service goes round the
+        // books instead of stopping at the same ones. Each asks its fair share of what the
+        // allowance has left, at least two lookups — a deleted contact costs two, and a share
+        // of one could never move a window on — and what a book leaves unspent stays for the
+        // books after it. A book that holds nothing to confirm has no part in this at all.)
+        pending.sort_by_key(|(_, at, _)| served_at(*at));
+        let mut waiting = pending.len();
+        for (download_at, _, work) in pending {
+            let allowance = self.confirm_at_a_time as usize;
+            let fair = allowance.div_ceil(waiting.max(1));
+            let share = if fair < 2 { allowance.min(2) } else { fair };
+            waiting = waiting.saturating_sub(1);
+            let (confirmed, stopped) = self.confirm_part(&work, &mut room, share).await;
+            if let Some(download) = out.contacts.get_mut(download_at) {
+                confirmed.apply_to(download, work.whole);
+            }
+            if let Some(stop) = stopped {
+                return Err(stop);
+            }
+        }
         if whole_books {
             // (The whole set of books, kept apart from what was read of them: a book the server
             // no longer lists is gone, and the merge may say so; a partial listing says nothing.)
@@ -727,33 +759,31 @@ impl<E: HttpExchange> Run<'_, E> {
         Ok(())
     }
 
-    /// One contacts folder: its contacts, whether the folder's whole list of them is here, the
-    /// ids a confirmation read vouched for one by one as gone, and how far this book's
-    /// confirmation window walked. `confirm_share` is the lookups this book may ask of the
-    /// run's confirmation allowance; the books read after it get what is left of it.
-    async fn read_book(
+    /// One contacts folder, read: its contacts, whether the folder's whole list of them is here,
+    /// and the ids a row of the read vouched for as gone. A multi-page listing that leaves out
+    /// held ids comes with the confirmation still to do ([`Pending`]), which asks for them by id
+    /// once every book is read ([`Run::confirm_part`]).
+    async fn read_book_part(
         &mut self,
         folder: &FolderInfo,
         mailbox: Option<&str>,
         room: &mut ContactsRoom,
         held: Option<&[String]>,
         cursor: u64,
-        confirm_share: usize,
         on_stop: &mut Option<(Vec<RemoteContact>, Vec<String>, u32)>,
-    ) -> Result<(Vec<RemoteContact>, bool, Vec<String>, u32), Asked> {
+    ) -> Result<BookRead, Asked> {
         // A list says only which contacts the folder has; each is then read whole.
         let (ids, listed, pages) = self.list_book_paged(folder, mailbox).await?;
         if room.spent() {
             // (The run has read enough: the listed contacts are left, and the list is not whole.)
-            return Ok((Vec::new(), false, Vec::new(), 0));
+            return Ok(BookRead { contacts: Vec::new(), whole: false, gone: Vec::new(), pending: None });
         }
-        // (What the fetches kept and said, ride-along for a stop: the main read's copies, its
-        // gone rows, and the confirmation's alike, move out here if a later request stops the
-        // book (#1270 review round 34).)
+        // (What the fetches kept and said, ride-along for a stop: the main read's copies and its
+        // gone rows move out here if a later request stops the book (#1270 review round 34).)
         let mut stop_contacts: Vec<RemoteContact> = Vec::new();
         let mut stop_gone: Vec<String> = Vec::new();
         let main = self.read_contacts_whole_reporting(&ids, room, false, false, &mut stop_gone, &mut Vec::new(), &mut stop_contacts, &mut 0u32).await;
-        let (mut contacts, whole, _capped, _hole, missing) = match main {
+        let (contacts, whole, _capped, _hole, missing) = match main {
             Ok(read) => read,
             Err(Asked::Stop(stop)) => {
                 // (The confirmation never ran: the window's head doesn't move (#1270 review
@@ -771,111 +801,114 @@ impl<E: HttpExchange> Run<'_, E> {
         // id before the book may speak of what is gone; a caller that doesn't say what the
         // mailbox holds gets no deletion authority from a listing of several pages
         // (#1270 review).)
-        let mut gone: Vec<String> = Vec::new();
         // (Rows this book's own answers said "no such contact" are named gone however whole
         // the rest of the read came out - the server's word about these ids (#1270 review
         // round 21).)
-        gone.extend(missing);
-        // (Confirmation of the held ids the listing leaves out asks each by its own id, and a
-        // one-item answer is that id's own word: the walk may run short - most often on the
-        // raw-id budget, which withholds what the pages could say about their steadiness while
-        // bringing every row they hold, and the next refresh hits the same cutoff - and the
-        // single "not found"s still carry the deletions forward. The confirmations ask however
-        // the walk came out; their word lowers what the walk claimed and never lifts a read the
-        // room cut or a walk with a hole in it up to whole (#1270 review round 33).)
-        // (How far this book's own confirmation read walked - the distance its window's head
-        // moves on the download's record (#1270 review round 40).)
-        let mut walked = 0u32;
+        let gone: Vec<String> = missing;
+        let mut pending = None;
         if pages > 1 {
-            let settled = match held {
-                None => false,
+            match held {
+                None => whole = false,
                 Some(held) => {
                     let named: std::collections::HashSet<&str> = ids.iter().map(|(id, _)| id.as_str()).collect();
                     let candidates: Vec<(String, String)> =
                         held.iter().filter(|id| !named.contains(id.as_str())).map(|id| (id.clone(), String::new())).collect();
-                    if candidates.is_empty() {
-                        true
-                    } else {
-                        // (More candidates than one run confirms: the window asks at most
-                        // `MAX_GONE_CONFIRMED` of them, and it rotates with this book's own
-                        // cursor - the ones the window leaves out stay unverified, so the book
-                        // isn't whole and says nothing else, and the next refresh reaches behind
-                        // this window (#1270 review rounds 20 and 40).)
-                        let mut asked = rotate_window(&candidates, cursor);
-                        // (The run's confirmation allowance belongs to its books together:
-                        // this book asks at most its share of what is left, so that its own
-                        // candidates can't spend every lookup before a later book's deletions
-                        // are asked about. What the share leaves out rides in the left-over
-                        // window, and the rotation reaches it on a later refresh. The share
-                        // counts lookups: a deleted contact costs two of them — its batch's
-                        // row says only "failed", and its own ask after that says "gone" — so
-                        // the book asks for half as many candidates as it has lookups.)
-                        asked.truncate(confirm_share.div_ceil(2));
-                        let left_over = candidates.len() > asked.len();
-                        // (The share is a bound, not a hint: the book's batches and the
-                        // one-at-a-time retries behind them draw on it alone, and what they
-                        // spend of it leaves the run's allowance. A candidate the share can't
-                        // reach stays unconfirmed and the window moves on to it later.)
-                        let outer = self.confirm_at_a_time;
-                        let own = outer.min(u32::try_from(confirm_share).unwrap_or(u32::MAX));
-                        self.confirm_at_a_time = own;
-                        let answered = self
-                            .read_contacts_whole_reporting(
-                                &asked,
-                                room,
-                                true,
-                                false,
-                                &mut stop_gone,
-                                &mut Vec::new(),
-                                &mut stop_contacts,
-                                &mut walked,
-                            )
-                            .await;
-                        self.confirm_at_a_time = outer.saturating_sub(own.saturating_sub(self.confirm_at_a_time));
-                        match answered {
-                            Ok((found, found_whole, _capped, _hole, missing)) => {
-                                gone.extend(missing);
-                                // (A candidate whose own answer came back as a body that fits is
-                                // the server's word about that candidate alone: it rides in the
-                                // book even when a later candidate's refusal, or a candidate the
-                                // window left unasked, keeps the book from being whole. One
-                                // candidate's refusal says nothing about another's body, and
-                                // with the same replies the next refresh would else leave the
-                                // held copy stale for good (#1270 review round 40).)
-                                contacts.extend(found);
-                                // (Whole means every asked id was answered: a body or the server's
-                                // own "not found". Nothing else names an id gone.)
-                                found_whole && !left_over
-                            }
-                            Err(Asked::Stop(stop)) => {
-                                // (The stop takes nothing of this book with it: what the main
-                                // read kept and every removal word its rows and the
-                                // confirmation's decoded rows already said ride along, and the
-                                // caller publishes them as the incomplete read they are - no
-                                // request goes out after the stop (#1270 review round 34). What
-                                // the confirmation walked rides along too: the next window heads
-                                // where this one stopped working (#1270 review round 40).)
-                                for id in std::mem::take(&mut stop_gone) {
-                                    if !gone.iter().any(|said| said == &id) {
-                                        gone.push(id);
-                                    }
-                                }
-                                // (The main read's copies ride with the confirmation's partial
-                                // ones: the listing was walked and its contacts read before the
-                                // by-id question was refused, and the stop must not lose them.)
-                                let mut carried = std::mem::take(&mut contacts);
-                                carried.extend(std::mem::take(&mut stop_contacts));
-                                *on_stop = Some((carried, gone, walked));
-                                return Err(Asked::Stop(stop));
-                            }
-                            Err(_) => false,
-                        }
+                    // (Nothing left out: the listing settles it. Otherwise the book isn't whole
+                    // until its confirmation says so.)
+                    if !candidates.is_empty() {
+                        pending = Some(Pending { candidates, cursor, whole });
+                        whole = false;
                     }
                 }
-            };
-            whole &= settled;
+            }
         }
-        Ok((contacts, whole, gone, walked))
+        Ok(BookRead { contacts, whole, gone, pending })
+    }
+
+    /// The confirmation of a book's left-out held ids, asked by their own ids: what it brought,
+    /// how far its window walked, and whether it settled the book — with the stop that ended it
+    /// early, if one did. `share` is the lookups this book may ask of the run's confirmation
+    /// allowance, whole: its batches and the one-at-a-time retries behind them draw on it alone,
+    /// and what they spend leaves the allowance.
+    async fn confirm_part(&mut self, work: &Pending, room: &mut ContactsRoom, share: usize) -> (Confirmed, Option<Asked>) {
+        let mut stop_gone: Vec<String> = Vec::new();
+        let mut stop_contacts: Vec<RemoteContact> = Vec::new();
+        let mut walked = 0u32;
+        // (More candidates than one run confirms: the window asks at most `MAX_GONE_CONFIRMED`
+        // of them, and it rotates with this book's own cursor - the ones the window leaves out
+        // stay unverified, so the book isn't whole and says nothing else, and the next refresh
+        // reaches behind this window (#1270 review rounds 20 and 40).)
+        let mut asked = rotate_window(&work.candidates, work.cursor);
+        // (The share counts lookups: a deleted contact costs two of them — its batch's row says
+        // only "failed", and its own ask after that says "gone" — so the book asks for half as
+        // many candidates as it has lookups. What the share leaves out rides in the left-over
+        // window, and the rotation reaches it on a later refresh.)
+        asked.truncate(share.div_ceil(2));
+        let left_over = work.candidates.len() > asked.len();
+        // (The share is a bound, not a hint: the book's batches and the one-at-a-time retries
+        // behind them draw on it alone, and what they spend of it leaves the run's allowance. A
+        // candidate the share can't reach stays unconfirmed and the window moves on to it
+        // later.)
+        let outer = self.confirm_at_a_time;
+        let own = outer.min(u32::try_from(share).unwrap_or(u32::MAX));
+        self.confirm_at_a_time = own;
+        let answered =
+            self.read_contacts_whole_reporting(&asked, room, true, false, &mut stop_gone, &mut Vec::new(), &mut stop_contacts, &mut walked).await;
+        self.confirm_at_a_time = outer.saturating_sub(own.saturating_sub(self.confirm_at_a_time));
+        match answered {
+            Ok((found, found_whole, _capped, _hole, missing)) => {
+                // (A candidate whose own answer came back as a body that fits is the server's
+                // word about that candidate alone: it rides in the book even when a later
+                // candidate's refusal, or a candidate the window left unasked, keeps the book
+                // from being whole. One candidate's refusal says nothing about another's body,
+                // and with the same replies the next refresh would else leave the held copy
+                // stale for good (#1270 review round 40). Whole means every asked id was
+                // answered: a body or the server's own "not found". Nothing else names an id
+                // gone.)
+                (Confirmed { contacts: found, gone: missing, walked, settled: found_whole && !left_over }, None)
+            }
+            Err(Asked::Stop(stop)) => {
+                // (The stop takes nothing of this book with it: every removal word the
+                // confirmation's decoded rows already said and every copy they brought ride
+                // along, and the caller publishes them as the incomplete read they are - no
+                // request goes out after the stop (#1270 review round 34). What the
+                // confirmation walked rides along too: the next window heads where this one
+                // stopped working (#1270 review round 40).)
+                (Confirmed { contacts: stop_contacts, gone: stop_gone, walked, settled: false }, Some(Asked::Stop(stop)))
+            }
+            Err(_) => (Confirmed { contacts: Vec::new(), gone: Vec::new(), walked, settled: false }, None),
+        }
+    }
+
+    /// One contacts folder read and confirmed whole in one go, with `confirm_share` lookups for
+    /// the confirmation: its contacts, whether the folder's whole list of them is here, the ids
+    /// a confirmation read vouched for one by one as gone, and how far this book's confirmation
+    /// window walked.
+    #[cfg(test)]
+    async fn read_book(
+        &mut self,
+        folder: &FolderInfo,
+        mailbox: Option<&str>,
+        room: &mut ContactsRoom,
+        held: Option<&[String]>,
+        cursor: u64,
+        confirm_share: usize,
+        on_stop: &mut Option<(Vec<RemoteContact>, Vec<String>, u32)>,
+    ) -> Result<(Vec<RemoteContact>, bool, Vec<String>, u32), Asked> {
+        let mut read = self.read_book_part(folder, mailbox, room, held, cursor, on_stop).await?;
+        let mut walked = 0;
+        if let Some(work) = read.pending.take() {
+            let (confirmed, stopped) = self.confirm_part(&work, room, confirm_share).await;
+            walked = confirmed.walked;
+            let mut download = ContactsDownload { contacts: read.contacts, gone: read.gone, ..Default::default() };
+            confirmed.apply_to(&mut download, work.whole);
+            (read.contacts, read.gone, read.whole) = (download.contacts, download.gone, download.complete);
+            if let Some(stop) = stopped {
+                *on_stop = Some((read.contacts, read.gone, walked));
+                return Err(stop);
+            }
+        }
+        Ok((read.contacts, read.whole, read.gone, walked))
     }
 
     /// Which contacts one folder has, in its listing order, and whether the list is whole.

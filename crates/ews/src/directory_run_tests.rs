@@ -2468,6 +2468,39 @@ fn a_book_without_held_ids_reserves_no_lookups() {
     assert_eq!(a.gone, ["a-1"], "the book with something to ask gets the lookups: {:?}", a.gone);
 }
 
+/// The books are all read before any confirmation is asked, so the lookups go to the books that
+/// have something to ask — not to places held ahead for books that turn out to ask nothing: a
+/// book whose listing names every id it holds takes none, whatever its place in the rotation
+/// (CodeRabbit on #3093).
+#[test]
+fn an_idle_book_served_first_leaves_the_lookups_to_the_one_with_something_to_ask() {
+    let client = calendar_client();
+    let exchange = TwoHeldBooks { stand_in: crate::standin::StandIn::new() };
+    let mut run = directory_run(&client, &exchange);
+    // (Two lookups, and a cursor sum of one: the second book is served first. It holds only the
+    // contact its listing names, so it asks nothing — and the first book's deleted contact is
+    // asked about in this very refresh, not left to a later one.)
+    run.confirm_at_a_time = 2;
+    let request = mailcraft_model::sync::EwsDirectoryRequest {
+        account: 1,
+        email: "ada@example.org".into(),
+        calendars: false,
+        contacts: true,
+        read_at: 1,
+        contact_held: Some(vec![
+            mailcraft_model::sync::BookHeld { book: String::new(), ids: vec!["a-1".into(), "c-1".into()], cursor: 1 },
+            mailcraft_model::sync::BookHeld { book: "ab-2".into(), ids: vec!["c-b1".into()], cursor: 0 },
+        ]),
+        ..Default::default()
+    };
+    let mut out = mailcraft_model::sync::EwsDirectoryResult::default();
+    let Some(Ok(())) = crate::standin::block_on(run.read_contacts(&request, None, &mut out)) else { panic!("the books weren't read") };
+    let a = out.contacts.iter().find(|d| d.folder.as_ref().is_some_and(|f| f.id.is_empty())).expect("the main book was read");
+    assert_eq!(a.gone, ["a-1"], "the book with something to ask gets the lookups: {:?}", a.gone);
+    let b = out.contacts.iter().find(|d| d.folder.as_ref().is_some_and(|f| f.id == "ab-2")).expect("the second book was read");
+    assert!(b.gone.is_empty(), "{:?}", b.gone);
+}
+
 /// A shared book's main folder is named by the empty id as the account's own is: a contact the
 /// run made there is no candidate of the own main book's confirmations, where a matching body
 /// would enter a download tagged as the own book's (CodeRabbit on #3093).
