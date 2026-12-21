@@ -945,6 +945,28 @@ fn exchange_folder_deletion_is_recoverable_after_an_unchanged_draft_is_saved_aga
 }
 
 #[test]
+fn exchange_folder_deletion_warns_when_a_server_draft_has_a_saved_send_delay() {
+    let (mut a, _, folder, message) = exchange_delete_fixture(true);
+    let at = a.session.now() + 600;
+    a.execute("mail.editDraft", json!({"id": message})).unwrap();
+    a.execute("compose.delay", json!({"at": at})).unwrap();
+    a.execute("compose.saveDraft", json!({})).unwrap();
+    a.execute("compose.close", json!({})).unwrap();
+    a.session.mailbox.move_messages(&[message], folder).unwrap();
+
+    let saved = a.session.mailbox.message(message).unwrap();
+    assert_eq!(saved.send_at, Some(at));
+    assert!(saved.server.as_ref().is_some_and(|copy| copy.folder == "projects" && !copy.gone));
+    let draft = saved.server_draft.as_ref().unwrap();
+    assert!(draft.pending);
+    assert_eq!(draft.synced.as_ref(), Some(&mailcraft_model::sync::DraftState::of(saved)));
+
+    let (now, _) = agent(&mut a, "folder.delete", json!({"id": folder}));
+    assert!(now.is_none());
+    assert_eq!(a.asking.front().unwrap().what, "permanently delete the folder “Projects” and the 1 message in it");
+}
+
+#[test]
 fn exchange_folder_deletion_warns_when_a_server_draft_has_unsent_edits() {
     let (mut a, account, folder, message) = exchange_delete_fixture(true);
     let (now, _) = agent(&mut a, "folder.delete", json!({"id": folder}));

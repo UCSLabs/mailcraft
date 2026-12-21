@@ -3186,6 +3186,8 @@ fn folder_delete_effect(s: &Session, id: Id, messages: &[Id]) -> FolderDeleteEff
         mailbox.message(id).is_some_and(|m| {
             m.account == account.id
                 && m.moving_out.is_none()
+                // Exchange draft sync does not store MailCraft's saved send delay.
+                && !(m.draft && m.send_at.is_some())
                 && m.server.as_ref().is_some_and(|copy| !copy.gone && !copy.id.is_empty() && server_folders.contains(copy.folder.as_str()))
                 && !m.server_draft.as_ref().is_some_and(|draft| {
                     // A save can be pending even when nothing needs to go up. Compare the whole
