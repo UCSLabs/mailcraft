@@ -164,14 +164,15 @@ main window is asked to come forward when each question comes up (#2233), and a 
 appointment window of its own that is to open while one is up (an agent's message, say, which the
 system may put in front even when it opens behind the owner's) waits until no question is left
 (each one is answered, or runs out 50 seconds after it was asked). Coming forward, the main window
-may take the keyboard from where the owner was typing, so the question's yes (Send, Delete, Allow,
-Move to Bcc) is dimmed and can't be pressed, by key or click, for a second once the question is on
-the screen, after it comes forward or the main window gets the keyboard (an agent's `ui.focus`
-gives it the keyboard too), and for a second after each key or click meanwhile; none of its
-buttons takes the keyboard then. Don't can be clicked, and Enter and Escape say no, at once. This
-stops keys that keep coming, not keys after a pause: after a second with no key or click,
-Shift+Tab then Space (or Shift+Enter, Cmd+Return) says yes, as it always has when the owner was in
-the main window.
+may take the keyboard from where the owner was typing, so the question can't be answered, by key
+or click, for a second once it is on the screen, after it comes forward or the main window gets
+the keyboard (an agent's `ui.focus` gives it the keyboard too), and for a second after each key or
+click meanwhile: its buttons, Don't with the yes (Send, Delete, Allow, Move to Bcc), are dimmed
+and none of them takes the keyboard, and Enter and Escape don't say no. An Enter meant for a new
+line in a message would otherwise say no, and `send_message` then closes the agent's message. This
+stops keys that keep coming, not keys after a pause: after a second with no key or click, Enter
+and Escape say no, and Shift+Tab then Space (or Shift+Enter, Cmd+Return) says yes, as they always
+have when the owner was in the main window.
 
 **Whom the gate binds.** An agent that reaches MailCraft only through MCP. The control channel
 takes a request without the bridge's `agent` marking for the owner's own script, and runs it

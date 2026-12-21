@@ -3,12 +3,12 @@
 //! Keys and clicks on their way to where the owner was working don't answer an agent's question
 //! while they keep coming (#2233). The question asks for the main window to come forward, and the
 //! system then gives it the keyboard, the owner having done nothing: keys meant for a message
-//! (Shift+Tab back to Subject, a word and a space) would reach the question, whose buttons Tab
-//! reaches and Space presses. So for a second once the question is on the screen, after it comes
-//! forward or its window gets the keyboard, and after each key or click that may have come
-//! meanwhile, its yes can't be pressed and none of its buttons takes the keyboard. Escape and
-//! Enter still say no, and Don't can still be clicked. After a second with no key or click, the
-//! keys that answered it before do again.
+//! (Shift+Tab back to Subject, a word and a space; an Enter for a new line) would reach the
+//! question, whose buttons Tab reaches and Space presses, and on which Enter and Escape say no. So
+//! for a second once the question is on the screen, after it comes forward or its window gets the
+//! keyboard, and after each key or click that may have come meanwhile, none of its buttons, Don't
+//! with the yes, can be pressed or takes the keyboard, and Enter and Escape don't say no. After a
+//! second with no key or click, the keys that answered it before do again.
 //!
 //! Frames are 1/60 s apart on the harness's own clock, which is the clock the hold is kept by:
 //! [`PAST_THE_HOLD`] frames are a little more than its second, and the keys that keep coming come
@@ -23,7 +23,7 @@ use serde_json::{Value, json};
 
 use crate::people_view::testing::{self, Window};
 
-/// A little more than the second the yes is held, in frames.
+/// A little more than the second the question is held, in frames.
 const PAST_THE_HOLD: usize = 66;
 
 /// Five recipients at two organisations other than the owner's (Lumen): a send to them is warned
@@ -66,16 +66,23 @@ const TAB: Act = Act::Key(Key::Tab, Modifiers::NONE);
 const SHIFT_TAB: Act = Act::Key(Key::Tab, Modifiers::SHIFT);
 const SPACE: Act = Act::Key(Key::Space, Modifiers::NONE);
 const LEFT: Act = Act::Key(Key::ArrowLeft, Modifiers::NONE);
+const ENTER: Act = Act::Key(Key::Enter, Modifiers::NONE);
+const ESCAPE: Act = Act::Key(Key::Escape, Modifiers::NONE);
 
 /// A click where the pointer already is: no pause before it, as one on its way would come.
 fn click(h: &mut Window, at: egui::Pos2) {
+    press_and_release(h, at);
+    h.step();
+}
+
+/// [`click`] up to the frame that brings the release, where what it pressed acts.
+fn press_and_release(h: &mut Window, at: egui::Pos2) {
     h.input_mut().events.push(Event::PointerMoved(at));
     h.step();
     for pressed in [true, false] {
         h.input_mut().events.push(Event::PointerButton { pos: at, button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE });
         h.step();
     }
-    h.step();
 }
 
 fn act(h: &mut Window, acts: &[Act]) {
@@ -126,12 +133,12 @@ fn got(h: &Window, rx: &Receiver<Value>) -> Got {
     }
 }
 
-/// The ways keys pressed a button of a send question as soon as it came up (the reviews of #2774):
-/// what each does with the question once the owner has had it in front of them for a second, as
-/// before. The hold stops only keys that come within a second of each other: after a quiet second,
-/// Shift+Tab gives the keyboard to the yes, the last button, and Space, Shift+Enter or Cmd+Return
-/// press it.
-const SEQUENCES: [(&str, &[Act], Got); 8] = [
+/// The ways keys pressed a button of a send question as soon as it came up, or said no to it (the
+/// reviews of #2774): what each does with the question once the owner has had it in front of them
+/// for a second, as before. The hold stops only keys that come within a second of each other:
+/// after a quiet second, Shift+Tab gives the keyboard to the yes, the last button, and Space,
+/// Shift+Enter or Cmd+Return press it; Enter and Escape say no, and so does a click on Don't.
+const SEQUENCES: [(&str, &[Act], Got); 11] = [
     ("Space", &[SPACE], Got::Nothing),
     ("Tab Space", &[TAB, SPACE], Got::No),
     ("Tab Tab Space", &[TAB, TAB, SPACE], Got::Yes),
@@ -140,12 +147,15 @@ const SEQUENCES: [(&str, &[Act], Got); 8] = [
     ("a click on Send", &[Act::Click("agentYes")], Got::Yes),
     ("Shift+Tab Shift+Enter", &[SHIFT_TAB, Act::Key(Key::Enter, Modifiers::SHIFT)], Got::Yes),
     ("Shift+Tab Cmd+Enter", &[SHIFT_TAB, Act::Key(Key::Enter, Modifiers::COMMAND)], Got::Yes),
+    ("Enter", &[ENTER], Got::No),
+    ("Escape", &[ESCAPE], Got::No),
+    ("a click on Don't", &[Act::Click("agentNo")], Got::No),
 ];
 
 /// The owner is writing a message when the agent asks to send another: what they type and click
-/// next was on its way to their message, and answers nothing. Once they have had the question in
-/// front of them for a second, the same keys and clicks do what they did before. Escape and Enter
-/// say no at once.
+/// next was on its way to their message, and answers nothing, neither yes nor no. Once they have
+/// had the question in front of them for a second, the same keys and clicks do what they did
+/// before.
 #[test]
 fn keys_and_clicks_on_their_way_dont_answer_an_agents_question() {
     for (how, acts, then) in SEQUENCES {
@@ -157,17 +167,12 @@ fn keys_and_clicks_on_their_way_dont_answer_an_agents_question() {
         act(&mut h, acts);
         assert_eq!(got(&h, &rx), then, "{how}, a second later");
     }
-    for key in [Key::Escape, Key::Enter] {
-        let mut h = window("someone@example.org");
-        let rx = agent(&mut h, "compose.send", json!({}));
-        act(&mut h, &[Act::Key(key, Modifiers::NONE)]);
-        assert_eq!(got(&h, &rx), Got::No, "{key:?} says no at once");
-    }
 }
 
 /// Every button that says yes, whatever the question is about: Send (Send Anyway when the send is
 /// warned about), Move to Bcc, Delete and Allow. A click on it or a key as the question comes up
-/// answers nothing; a click a second later is the owner's yes. Don't can be clicked at once.
+/// answers nothing; a click a second later is the owner's yes. (Don't is held the same way:
+/// [`dont_is_held_as_the_yes_is`].)
 #[test]
 fn no_button_that_says_yes_can_be_pressed_as_the_question_comes_up() {
     let cases: [(&str, &str, &str, fn(&Window) -> Value); 5] = [
@@ -197,11 +202,6 @@ fn no_button_that_says_yes_can_be_pressed_as_the_question_comes_up() {
             assert_eq!(got(&h, &rx), Got::Yes, "{yes}, clicked a second later");
         }
     }
-    // Don't: at once.
-    let mut h = window("someone@example.org");
-    let rx = agent(&mut h, "compose.send", json!({}));
-    act(&mut h, &[Act::Click("agentNo")]);
-    assert_eq!(got(&h, &rx), Got::No);
 }
 
 /// The owner types on without looking: as long as keys keep coming, the yes stays held, however
@@ -367,15 +367,17 @@ fn the_yes_is_held_again_when_the_main_window_gets_the_keyboard() {
     assert_eq!(got(&h, &rx), Got::Yes);
 }
 
+/// The main window is minimized, or back on screen, as the system tells egui.
+fn minimized(h: &mut Window, minimized: bool) {
+    h.input_mut().viewports.entry(ViewportId::ROOT).or_default().minimized = Some(minimized);
+    h.step();
+}
+
 /// The question came up while the main window was minimized, and was up a while. When the main
 /// window is back on screen and asked to come forward for it, the yes is held again.
 #[test]
 fn the_yes_is_held_again_when_the_question_comes_forward() {
     let mut h = window("someone@example.org");
-    let minimized = |h: &mut Window, minimized: bool| {
-        h.input_mut().viewports.entry(ViewportId::ROOT).or_default().minimized = Some(minimized);
-        h.step();
-    };
     minimized(&mut h, true);
     let rx = agent(&mut h, "compose.send", json!({}));
     h.run_steps(3 * 60);
@@ -385,6 +387,239 @@ fn the_yes_is_held_again_when_the_question_comes_forward() {
     h.run_steps(PAST_THE_HOLD);
     act(&mut h, &[SHIFT_TAB, SPACE]);
     assert_eq!(got(&h, &rx), Got::Yes);
+}
+
+/// The ways the question comes up, or takes the keyboard, as the owner types on where they were
+/// working: what the owner presses next was on its way there. Each brings up a send question and
+/// gives back its answer.
+const ON_THEIR_WAY: [(&str, fn(&mut Window) -> Receiver<Value>); 4] = [
+    ("as the question comes up", |h| agent(h, "compose.send", json!({}))),
+    ("after typing on for three seconds", |h| {
+        let rx = agent(h, "compose.send", json!({}));
+        typing(h, 3);
+        rx
+    }),
+    ("as the main window gets the keyboard", |h| {
+        focused(h, false);
+        let rx = agent(h, "compose.send", json!({}));
+        h.run_steps(3 * 60);
+        focused(h, true);
+        rx
+    }),
+    ("as the main window comes forward", |h| {
+        minimized(h, true);
+        let rx = agent(h, "compose.send", json!({}));
+        h.run_steps(3 * 60);
+        minimized(h, false);
+        rx
+    }),
+];
+
+/// The owner is writing a message, or is in another program, when the agent's question comes up
+/// and takes the keyboard: an Enter for a new line, or an Escape to close a list, was on its way
+/// there. It doesn't say no, and the question stays up, as it does for a key that would say yes.
+/// The same key in the same frame as the keyboard comes to the main window doesn't either. Once
+/// the owner has had the question in front of them for a second with no key or click, Enter and
+/// Escape say no.
+#[test]
+fn an_enter_or_escape_on_its_way_doesnt_say_no() {
+    for key in [Key::Enter, Key::Escape] {
+        let press = Act::Key(key, Modifiers::NONE);
+        for (how, comes_up) in ON_THEIR_WAY {
+            let mut h = window("someone@example.org");
+            let rx = comes_up(&mut h);
+            act(&mut h, &[press]);
+            assert_eq!(got(&h, &rx), Got::Nothing, "{key:?} {how}");
+            h.run_steps(PAST_THE_HOLD);
+            act(&mut h, &[press]);
+            assert_eq!(got(&h, &rx), Got::No, "{key:?} {how}, then a second later");
+        }
+        // The keyboard comes to the main window in the frame that brings the key.
+        let mut h = window("someone@example.org");
+        focused(&mut h, false);
+        let rx = agent(&mut h, "compose.send", json!({}));
+        h.run_steps(3 * 60);
+        h.input_mut().focused = true;
+        h.input_mut().events.push(Event::WindowFocused(true));
+        act(&mut h, &[press]);
+        assert_eq!(got(&h, &rx), Got::Nothing, "{key:?} in the frame the main window gets the keyboard");
+        h.run_steps(PAST_THE_HOLD);
+        act(&mut h, &[press]);
+        assert_eq!(got(&h, &rx), Got::No, "{key:?} a second after the main window got the keyboard");
+        // Pressed half a second after the main window got the keyboard, and brought by a frame that
+        // begins a second late.
+        let mut h = window("someone@example.org");
+        focused(&mut h, false);
+        let rx = agent(&mut h, "compose.send", json!({}));
+        h.run_steps(3 * 60);
+        focused(&mut h, true);
+        h.run_steps(30);
+        late_frame(&mut h, 1.0, &[press]);
+        assert_eq!(got(&h, &rx), Got::Nothing, "{key:?} brought by a frame a second late");
+        h.run_steps(PAST_THE_HOLD);
+        act(&mut h, &[press]);
+        assert_eq!(got(&h, &rx), Got::No, "{key:?} a second after the late frame");
+    }
+}
+
+/// Half-way through the second, the owner presses Enter or Escape, meant for where they were
+/// working. It says nothing, and holds the question a second more, as any key does: just after
+/// the first second, Shift+Tab and a space, a click on Don't, and the same key again, answer
+/// nothing; a second later they answer as before. With nothing pressed half-way through, the same
+/// key just after the first second says no.
+#[test]
+fn a_stray_enter_or_escape_holds_the_question_again() {
+    for key in [Key::Enter, Key::Escape] {
+        let press = Act::Key(key, Modifiers::NONE);
+        let mut h = window("someone@example.org");
+        let rx = agent(&mut h, "compose.send", json!({}));
+        h.run_steps(30 + 2);
+        h.run_steps(33);
+        act(&mut h, &[press]);
+        assert_eq!(got(&h, &rx), Got::No, "{key:?} just after the first second, with nothing pressed before it");
+        let thens: [(&str, &[Act], Got); 3] = [
+            ("Shift+Tab and a space", &[SHIFT_TAB, SPACE], Got::Yes),
+            ("a click on Don't", &[Act::Click("agentNo")], Got::No),
+            ("the same key", &[press], Got::No),
+        ];
+        for (then, acts, later) in thens {
+            let mut h = window("someone@example.org");
+            let rx = agent(&mut h, "compose.send", json!({}));
+            h.run_steps(30);
+            act(&mut h, &[press]);
+            assert_eq!(got(&h, &rx), Got::Nothing, "{key:?} half-way through the second");
+            h.run_steps(33);
+            act(&mut h, acts);
+            assert_eq!(got(&h, &rx), Got::Nothing, "{key:?} half-way through the second, then {then} just after it");
+            h.run_steps(PAST_THE_HOLD);
+            act(&mut h, acts);
+            assert_eq!(got(&h, &rx), later, "{key:?} half-way through the second, then {then} a second later");
+        }
+    }
+}
+
+/// With frames drawn only when the window asks for one, as the system's event loop draws them,
+/// Enter and Escape say no once the question has been on the screen for a second with no key or
+/// click, with nothing else pressed first: the frame drawn as the second is up lets them through.
+/// So they do a second after a stray one half-way through, which held the question again.
+#[test]
+fn enter_and_escape_say_no_after_a_quiet_second() {
+    for key in [Key::Enter, Key::Escape] {
+        let press = Act::Key(key, Modifiers::NONE);
+        for stray in [false, true] {
+            let mut h = window("someone@example.org");
+            let (req, rx) = crate::control::ControlRequest::new("engine.execute", json!({"command": "compose.send", "params": {}}));
+            let _ = crate::control::handle(h.state_mut(), &egui::Context::default(), &req.from_agent(vec![]));
+            let drawn_at = h.ctx.input(|i| i.time) + 1.0 / 60.0;
+            h.input_mut().time = Some(drawn_at);
+            h.step();
+            assert_eq!(h.state().asking.len(), 1, "compose.send waits for the owner");
+            let mut frames: Vec<f64> = frames_until(&mut h, drawn_at + 0.5).iter().map(|at| at - drawn_at).collect();
+            if stray {
+                key_at(&mut h, drawn_at + 0.5, press, drawn_at + 0.5);
+                assert_eq!(got(&h, &rx), Got::Nothing, "{key:?} half-way through the second");
+            }
+            frames.extend(frames_until(&mut h, drawn_at + 2.5).iter().map(|at| at - drawn_at));
+            key_at(&mut h, drawn_at + 2.5, press, drawn_at + 2.8);
+            h.input_mut().time = None;
+            let how = if stray { "after a stray one half-way through the second" } else { "with nothing pressed" };
+            assert_eq!(got(&h, &rx), Got::No, "{key:?} {how}, two and a half seconds after the question came up (frames drawn at {frames:?})");
+            let up = if stray { 0.5 + 1.0 } else { 1.0 / 60.0 + 1.0 };
+            assert!(frames.iter().any(|at| (up - 0.001..up + 0.1).contains(at)), "{key:?} {how}: a frame is drawn as the second is up: {frames:?}");
+        }
+    }
+}
+
+/// Don't, the question's default answer, is held as the yes is: a click on it that was on its way
+/// to where the owner was working (as the question comes up, after typing on, as the main window
+/// gets the keyboard or comes forward), or clicks on it that keep coming, answer nothing. A click
+/// on it a second later is the owner's no.
+#[test]
+fn dont_is_held_as_the_yes_is() {
+    let dont = Act::Click("agentNo");
+    for (how, comes_up) in ON_THEIR_WAY {
+        let mut h = window("someone@example.org");
+        let rx = comes_up(&mut h);
+        act(&mut h, &[dont]);
+        assert_eq!(got(&h, &rx), Got::Nothing, "a click on Don't {how}");
+        h.run_steps(PAST_THE_HOLD);
+        act(&mut h, &[dont]);
+        assert_eq!(got(&h, &rx), Got::No, "a click on Don't {how}, then a second later");
+    }
+    let mut h = window("someone@example.org");
+    let rx = agent(&mut h, "compose.send", json!({}));
+    for _ in 0..6 {
+        act(&mut h, &[dont]);
+        h.run_steps(30 - 4);
+    }
+    assert_eq!(got(&h, &rx), Got::Nothing, "clicked on Don't every half second for three seconds");
+    h.run_steps(PAST_THE_HOLD);
+    act(&mut h, &[dont]);
+    assert_eq!(got(&h, &rx), Got::No);
+}
+
+/// The owner says no to one question with Enter or Escape, and the next comes up at once: the same
+/// key pressed again was for the first, and doesn't say no to the next. A second later it does.
+#[test]
+fn a_no_to_one_question_doesnt_carry_to_the_next() {
+    for key in [Key::Enter, Key::Escape] {
+        let press = Act::Key(key, Modifiers::NONE);
+        let mut h = window("someone@example.org");
+        let first = agent(&mut h, "junk.add", json!({"list": "safe", "entry": "friend@example.org"}));
+        let message = received(&h);
+        let (req, next) =
+            crate::control::ControlRequest::new("engine.execute", json!({"command": "mail.deletePermanently", "params": {"ids": [message]}}));
+        let _ = crate::control::handle(h.state_mut(), &egui::Context::default(), &req.from_agent(vec![]));
+        h.run_steps(PAST_THE_HOLD);
+        act(&mut h, &[press]);
+        assert_eq!(got(&h, &first), Got::No, "{key:?} on the first question");
+        act(&mut h, &[press]);
+        assert_eq!(got(&h, &next), Got::Nothing, "{key:?} again: the next question doesn't take the key meant for the first");
+        h.run_steps(PAST_THE_HOLD);
+        act(&mut h, &[press]);
+        assert_eq!(got(&h, &next), Got::No, "{key:?} a second later");
+    }
+}
+
+/// The owner answers one question with a click, on Don't or on the yes, and the next comes up in
+/// the frame after (it was waiting, or is asked just then). In that frame the question's layer is
+/// still on top from the frame before, so an Enter or Escape pressed in it is the question's,
+/// though the next one isn't on the screen yet. It says nothing: a question is held until it is on
+/// the screen. A second later the same key says no.
+#[test]
+fn an_enter_or_escape_before_the_next_question_is_drawn_says_nothing() {
+    let ask_next = |h: &mut Window| {
+        let message = received(h);
+        let (req, rx) =
+            crate::control::ControlRequest::new("engine.execute", json!({"command": "mail.deletePermanently", "params": {"ids": [message]}}));
+        let _ = crate::control::handle(h.state_mut(), &egui::Context::default(), &req.from_agent(vec![]));
+        rx
+    };
+    for key in [Key::Enter, Key::Escape] {
+        let press = Act::Key(key, Modifiers::NONE);
+        for (button, said) in [("agentNo", Got::No), ("agentYes", Got::Yes)] {
+            for waiting in [true, false] {
+                let how = if waiting { "waiting" } else { "asked just then" };
+                let mut h = window("someone@example.org");
+                let first = agent(&mut h, "junk.add", json!({"list": "safe", "entry": "friend@example.org"}));
+                let next = waiting.then(|| ask_next(&mut h));
+                h.run_steps(PAST_THE_HOLD);
+                let at = h.state().hit.rect(button, 0).unwrap_or_else(|| panic!("the question has no {button}")).center();
+                press_and_release(&mut h, at);
+                assert_eq!(got(&h, &first), said, "a click on {button}");
+                let next = next.unwrap_or_else(|| ask_next(&mut h));
+                assert!(h.ctx.memory(|m| m.top_modal_layer()).is_some(), "the question's layer is still on top from the frame before");
+                for pressed in [true, false] {
+                    h.input_mut().events.push(Event::Key { key, physical_key: None, pressed, repeat: false, modifiers: Modifiers::NONE });
+                }
+                h.step();
+                assert_eq!(got(&h, &next), Got::Nothing, "{key:?} in the frame after a click on {button}, the next question {how}");
+                h.run_steps(PAST_THE_HOLD);
+                act(&mut h, &[press]);
+                assert_eq!(got(&h, &next), Got::No, "{key:?} a second later, after a click on {button}, the next question {how}");
+            }
+        }
+    }
 }
 
 /// The window was busy while the owner pressed Shift+Tab and Space, during the hold, and the frame

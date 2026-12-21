@@ -7,13 +7,13 @@
 //! question over the window ("An agent wants to send …"), whose default answer is no. It runs
 //! only on the owner's yes; nobody's answer within [`WAIT_MS`] is a no. The main window, where the
 //! question is, is asked to come forward for each question, and no message or appointment window
-//! of its own is made while one is up (#2233). Its yes is held for [`HOLD`] once it is on the
-//! screen, after it comes forward or gets the keyboard, and while keys and clicks keep coming, so
-//! that a run of keys meant for where the owner was working doesn't answer it; after a second with
-//! none, the keys that answered it before do again. While a question is up, no input from the
-//! control channel reaches the window. Other agent commands still run, and the yes reaches only
-//! what the question showed ([`agent::bind`], kept in the question's own record with the windows
-//! as they were): what changed meanwhile makes it do nothing.
+//! of its own is made while one is up (#2233). The question is held for [`HOLD`] once it is on the
+//! screen, after the main window comes forward or gets the keyboard, and while keys and clicks
+//! keep coming, so that a run of keys meant for where the owner was working answers it neither yes
+//! nor no; after a second with none, the keys that answered it before do again. While a question
+//! is up, no input from the control channel reaches the window. Other agent commands still run,
+//! and the yes reaches only what the question showed ([`agent::bind`], kept in the question's own
+//! record with the windows as they were): what changed meanwhile makes it do nothing.
 
 use std::collections::{HashSet, VecDeque};
 use std::sync::mpsc::Sender;
@@ -33,16 +33,18 @@ pub const WAIT_MS: f64 = 50_000.0;
 /// Most questions waiting at once.
 const MOST: usize = 8;
 
-/// How long, in seconds, the yes of a question can't be pressed once it is on the screen, after
-/// it comes forward or its window gets the keyboard (from the system, or through an agent's
-/// `ui.focus`), and after each key (copy, cut and paste included) or click that may have come
-/// meanwhile (#2233): the system gives the main window the keyboard when it comes forward, the
-/// owner having done nothing, so keys and clicks meant for where they were working reach the
-/// question. A second is longer than the gap between keys of someone typing on at more than 12
-/// words a minute (five characters a word, worked out), and short beside the time it takes to read
-/// the question. It stops only keys that keep coming: after a second with no key or click,
-/// Shift+Tab then Space (or Shift+Enter, Cmd+Return) still says yes, as it always has when the
-/// owner was in the main window.
+/// How long, in seconds, a question can't be answered once it is on the screen, after it comes
+/// forward or its window gets the keyboard (from the system, or through an agent's `ui.focus`),
+/// and after each key (copy, cut and paste included) or click that may have come meanwhile
+/// (#2233): none of its buttons, Don't with the yes, can be pressed, and Enter and Escape don't
+/// say no. The system gives the main window the keyboard when it comes forward, the owner having
+/// done nothing, so keys and clicks meant for where they were working reach the question: a Space
+/// could say yes, and an Enter for a new line or an Escape for a list could say no, after which
+/// the bridge's `send_message` closes the agent's message. A second is longer than the gap between
+/// keys of someone typing on at more than 12 words a minute (five characters a word, worked out),
+/// and short beside the time it takes to read the question. It stops only keys that keep coming:
+/// after a second with no key or click, Enter and Escape say no, and Shift+Tab then Space (or
+/// Shift+Enter, Cmd+Return) says yes, as they always have when the owner was in the main window.
 pub const HOLD: f64 = 1.0;
 
 /// A question for the owner about what an agent wants.
@@ -81,13 +83,14 @@ pub struct Asking {
     /// And the windows as it saw them (AU3-20).
     windows: crate::windows::Seen,
     /// The main window, where it is drawn, was asked to come forward for it, while not minimized
-    /// ([`show`], #2233).
+    /// ([`hold`], #2233).
     raised: bool,
     /// The frame of the main window it was first drawn in ([`egui::Context::cumulative_frame_nr`]):
     /// it is on the screen from the next one.
     drawn_in: Option<u64>,
-    /// Until when its yes can't be pressed, by egui's clock, in seconds ([`HOLD`]). None until it
-    /// is on the screen, and held until then.
+    /// Until when it can't be answered, by egui's clock, in seconds ([`HOLD`]). None until it is
+    /// on the screen, and held until then: an Enter or Escape can come to it before it is drawn,
+    /// in the frame after a click answered the one before (the question's layer is still on top).
     held_until: Option<f64>,
 }
 
@@ -557,14 +560,18 @@ fn layer() -> egui::LayerId {
 /// Enter or Escape answers no to the agent's question. It is on top of everything, so nothing
 /// under the question gets the same key, its repeats included (#393, #406). Only a new press
 /// answers, once the question was on the screen: not a key that was already held down when it
-/// came up, nor one pressed before it was drawn.
+/// came up, nor one pressed before it was drawn, nor one that may have come while the question is
+/// held ([`HOLD`], #2233). That one is still the question's, so nothing under the question gets it
+/// either, but it says nothing, and holds the question a second more, as any key does.
 pub fn keys(app: &mut MailApp, ctx: &egui::Context) {
     if app.asking.is_empty() {
         return;
     }
+    // (This frame's keys count first: one that came while it held holds it again.)
+    let held = hold(app, ctx);
     // (Not a button of the question either: the next question's would be pressed with it.)
     let (enter, escape) = (crate::keys::take_enter_out(ctx, layer()), crate::keys::take_escape(ctx, layer()));
-    if enter || escape {
+    if (enter || escape) && !held {
         answer(app, false);
         // The frame's other keys were pressed with the question on screen: none reaches what is
         // under it (Delete with the Escape that says no; #503).
@@ -572,16 +579,16 @@ pub fn keys(app: &mut MailApp, ctx: &egui::Context) {
     }
 }
 
-/// The question over the window, when there is one. Enter and Escape say no ([`keys`]). Its yes is
-/// held for [`HOLD`] once it is on the screen, after it comes forward or the main window gets the
-/// keyboard, and after each key or click that may have come while it held (#2233).
-pub fn show(app: &mut MailApp, ctx: &egui::Context) {
-    expire(app, crate::now_ms());
-    // Read from what came in, before anything took it (a shortcut of the window under it). It came
-    // in at any time since the last frame began (`since`), not only as this one began (`now`): a
-    // frame that waited on a busy window brings at once what was pressed meanwhile. Cmd+C, X and V
-    // (and the keys that are the same elsewhere) come as a copy, cut or paste and not as a key
-    // (egui-winit, and `paste_keys` under Wayland), and text from an input method as its own event.
+/// The question on screen asks for the main window to come forward, and is held ([`HOLD`]), as of
+/// this frame: whether it is held now. [`keys`] asks before Enter and Escape are read, and
+/// [`show`] before the buttons are drawn; asked again in the same frame, it changes nothing.
+fn hold(app: &mut MailApp, ctx: &egui::Context) -> bool {
+    // Read from what came in, before anything took it (a shortcut of the window under it, or the
+    // Enter and Escape that [`keys`] takes). It came in at any time since the last frame began
+    // (`since`), not only as this one began (`now`): a frame that waited on a busy window brings
+    // at once what was pressed meanwhile. Cmd+C, X and V (and the keys that are the same
+    // elsewhere) come as a copy, cut or paste and not as a key (egui-winit, and `paste_keys` under
+    // Wayland), and text from an input method as its own event.
     let (now, since, gained, pressed) = ctx.input(|i| {
         let events = &i.raw.events;
         let gained = events.iter().any(|e| matches!(e, egui::Event::WindowFocused(true)));
@@ -601,6 +608,7 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
         (i.time, i.time - f64::from(i.unstable_dt), gained, pressed)
     });
     let frame_nr = ctx.cumulative_frame_nr();
+    let Some(a) = app.asking.front_mut() else { return false };
     // The question is drawn in the main window, which is asked to come forward for it, once: over
     // other programs, and over a window of its own that the system put in front of it, such as an
     // agent's message, which opens without the keyboard (#2233). The system does nothing for a
@@ -609,37 +617,44 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
     // doesn't): an agent's message that opened in front of the main window while the owner was in
     // it can stay in front of the question, a case left open. No message or appointment window of
     // its own is made while a question is up (`windows::show_native`).
-    //
+    let raise = !crate::windows::main_is_minimized(ctx) && !std::mem::replace(&mut a.raised, true);
+    if raise {
+        ctx.send_viewport_cmd_to(egui::ViewportId::ROOT, egui::ViewportCommand::Focus);
+    }
     // The system gives the main window the keyboard as it comes forward, so what the owner types
     // or clicks next was meant for where they were working: a Space would press the button Tab or
-    // Shift+Tab gave the keyboard to. So the question's yes is held for a second once it is on the
-    // screen (from the frame after the one that first drew it, however long that one took), after
-    // it comes forward or the main window gets the keyboard, and after each key or click that may
-    // have come while it held: drawn dimmed, it can't be clicked or pressed, and no button of the
-    // question takes the keyboard (Don't can still be clicked; Enter and Escape still say no). It
-    // only stops keys that keep coming: after a second with none, Shift+Tab and Space say yes, as
-    // they did before whenever the owner was in the main window.
-    if let Some(a) = app.asking.front_mut() {
-        let raise = !crate::windows::main_is_minimized(ctx) && !std::mem::replace(&mut a.raised, true);
-        if raise {
-            ctx.send_viewport_cmd_to(egui::ViewportId::ROOT, egui::ViewportCommand::Focus);
-        }
-        let drawn_in = *a.drawn_in.get_or_insert(frame_nr);
-        let while_held = a.held_until.is_none_or(|until| since < until);
-        if frame_nr == drawn_in {
-            ctx.request_repaint();
-        } else if a.held_until.is_none() || raise || gained || (while_held && pressed) {
-            a.held_until = Some(now + HOLD);
-        }
+    // Shift+Tab gave the keyboard to, and an Enter for a new line or an Escape for a list would say
+    // no. So the question is held for a second once it is on the screen (from the frame after the
+    // one that first drew it, however long that one took), after it comes forward or the main
+    // window gets the keyboard, and after each key or click that may have come while it held: its
+    // buttons, Don't with the yes, are drawn dimmed, can't be clicked or pressed and don't take
+    // the keyboard, and Enter and Escape don't say no ([`keys`]). It only stops keys that keep
+    // coming: after a second with none, Enter and Escape say no, and Shift+Tab and Space say yes,
+    // as they did before whenever the owner was in the main window.
+    let drawn_in = *a.drawn_in.get_or_insert(frame_nr);
+    let while_held = a.held_until.is_none_or(|until| since < until);
+    if frame_nr == drawn_in {
+        ctx.request_repaint();
+    } else if a.held_until.is_none() || raise || gained || (while_held && pressed) {
+        a.held_until = Some(now + HOLD);
     }
-    let Some(a) = app.asking.front() else { return };
     let held = a.held_until.is_none_or(|until| now < until);
     // A frame when the second is up. The system draws one only on input or when asked: without it
-    // the yes would stay dimmed, and each key after a pause would come in a frame that began while
-    // it held, and hold it again.
+    // the question would stay held, and each key after a pause would come in a frame that began
+    // while it held, and hold it again.
     if let Some(until) = a.held_until.filter(|_| held) {
         ctx.request_repaint_after(std::time::Duration::from_secs_f64(until - now));
     }
+    held
+}
+
+/// The question over the window, when there is one. Enter and Escape say no ([`keys`]). It can't
+/// be answered for [`HOLD`] once it is on the screen, after it comes forward or the main window
+/// gets the keyboard, and after each key or click that may have come while it held (#2233).
+pub fn show(app: &mut MailApp, ctx: &egui::Context) {
+    expire(app, crate::now_ms());
+    let held = hold(app, ctx);
+    let Some(a) = app.asking.front() else { return };
     // Nothing from the control channel reaches the window while the owner is asked.
     app.synthetic.clear();
     let t = Tokens::get(ctx);
@@ -676,7 +691,7 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
         }
         ui.add_space(6.0);
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            let no = if held { crate::widgets::primary_button_sensing(ui, no_label, egui::Sense::CLICK) } else { primary_button(ui, no_label, true) };
+            let no = primary_button(ui, no_label, !held);
             let moved = bcc.then(|| ui.add_enabled(!held, egui::Button::new(tl!("Move to Bcc")).min_size(vec2(72.0, 26.0))));
             let yes = ui.add_enabled(!held, egui::Button::new(yes_label).min_size(vec2(72.0, 26.0)));
             app.hit.add("agentNo", 0, no.rect);
