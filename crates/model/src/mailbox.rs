@@ -4455,7 +4455,7 @@ impl Mailbox {
     /// ([`crate::RulesWaiting::binned`]).
     pub fn run_waiting_rules(&mut self, id: Id, clock: &crate::RuleClock) -> Vec<String> {
         let mut ran = Vec::new();
-        if !self.message(id).is_some_and(|m| m.rules_waiting.is_some() && !m.partly_here()) {
+        if !self.message(id).is_some_and(|m| m.rules_due()) {
             return ran;
         }
         // What the pane shows of it, within what is left of [`Mailbox::rule_work`], when a rule
@@ -4610,14 +4610,6 @@ impl Mailbox {
             }
         }
         out
-    }
-
-    /// The messages here whole whose rules wait ([`Message::rules_waiting`]), the oldest first:
-    /// for [`Mailbox::run_rules_due`].
-    pub fn rules_due(&self) -> Vec<Id> {
-        let mut due: Vec<Id> = self.messages.values().filter(|m| m.rules_waiting.is_some() && !m.partly_here()).map(|m| m.id).collect();
-        due.sort_unstable();
-        due
     }
 
     /// The rules that wait for message `id`, here whole, have their say. Those of mail whose body

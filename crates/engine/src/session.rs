@@ -1517,6 +1517,23 @@ pub(crate) struct Undo {
     mail: bool,
 }
 
+/// What a mailbox's documents refused to be let go of ([`Session::take_refused_documents`]).
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct RefusedDocuments {
+    /// The first folders.
+    pub named: Vec<RefusedDocument>,
+    /// The folders past those.
+    pub more: Vec<RefusedDocument>,
+}
+
+/// A folder of documents that stays: where it is (the same folder refused again is the same, in
+/// whatever language it is said) and what is said of it in the interface language.
+#[derive(Debug, PartialEq, Eq)]
+pub struct RefusedDocument {
+    pub folder: std::path::PathBuf,
+    pub said: String,
+}
+
 pub struct Session {
     /// Trusted host settings only, never loaded from a mailbox or exposed as command parameters.
     /// Called afresh when a message chooses its account's default signature.
@@ -1549,6 +1566,9 @@ pub struct Session {
     pub registry: Arc<Registry>,
     /// The mailbox file, once opened from or saved to one.
     pub path: Option<PathBuf>,
+    /// The path above and its one spelling ([`crate::dav_raw::place`]), worked out once for each
+    /// path ([`Session::mailbox_place`]).
+    place: Option<(PathBuf, PathBuf)>,
     /// The mailbox changed since it was opened or saved.
     pub dirty: bool,
     pub clock: Clock,
@@ -1686,6 +1706,9 @@ pub struct Session {
     /// What each folder holds, as of the revision and message count it was counted at
     /// ([`Session::folder_counts`]).
     pub(crate) counts_cache: Option<((u64, usize), Arc<crate::counts::FolderCounts>)>,
+    /// The messages the cached counts were last counted over, while they stand for them
+    /// ([`Session::folder_counts`], #2594).
+    pub(crate) counts_seen: Option<crate::counts::Seen>,
     /// The conversation last asked for ([`Session::conversation`]), as of the revision, message
     /// count and message it was worked out for.
     conversation_cache: Option<((u64, usize, Id), Arc<Vec<Id>>)>,
@@ -1695,9 +1718,6 @@ pub struct Session {
     /// The count of changes waiting to go to each account's server, kept while the mailbox stands
     /// as it was ([`crate::unpushed_cache`]).
     pub(crate) unpushed_cache: crate::unpushed_cache::UnpushedCache,
-    /// When the last look found no message whose rules wait: how the mailbox was and at what time
-    /// ([`Session::rules_known_idle`]).
-    pub(crate) rules_idle_at: Option<(crate::unpushed_cache::Stamp, i64)>,
     /// How many times the list was built ([`Session::list_builds`]).
     list_builds: u64,
     /// The message a selection just opened, to be marked read once the command that selected it
@@ -1711,11 +1731,19 @@ pub struct Session {
     /// what [`Session::read_waiting`] names, so that the same message selected again starts its
     /// wait again.
     pub(crate) read_waits: u64,
+    /// The wait a step's command started (the message a removal went to, #2004), by the second
+    /// half of [`Session::waiting_read`], and the step count right after that step: while that
+    /// wait and that count stand, the mark made once the seconds are up goes into the step, as
+    /// one made at once does ([`Session::read_into_step`]). (An Undo or Redo refused once it ran
+    /// puts that step back, and the count it moved on to with it.)
+    read_wait_step: Option<(u64, u64)>,
     /// The known correspondents, and the sender warnings worked out against them
     /// ([`Session::sender_warnings`]). Never saved.
     pub(crate) sender_checks: crate::sender_warnings::SenderChecks,
     /// The messages opened whose header block was looked at for lines this version reads by
-    /// name ([`Session::lift_working_headers`], #1751): each once a session. Never saved.
+    /// name ([`Session::lift_working_headers`], #1751): each once a session, and once more after
+    /// an Undo or Redo, which may put back a message from before it (as
+    /// [`Session::drawn_checked`]). Never saved.
     lifted: std::collections::HashSet<Id>,
     /// The message a selection showed (in the reading pane, or opened), read or not, whose header
     /// lines are looked at once the command that selected it has done ([`Session::opened`] is
@@ -1770,6 +1798,9 @@ pub struct Session {
     pub(crate) rules_unread: HashSet<Id>,
     /// The rules those waited by.
     pub(crate) rules_unread_by: Vec<mailcraft_model::Rule>,
+    /// The messages here whole whose rules wait, looked for again only in what changed since
+    /// ([`crate::rules_due`], #2142).
+    pub(crate) due_rules: crate::rules_due::RulesDue,
     /// How long one search spends bringing bodies into memory before it goes with what it has.
     pub search_time: std::time::Duration,
     /// How many bytes brought into messages are kept there ([`LOADED_MAX`]).
@@ -1854,6 +1885,12 @@ pub struct Session {
     /// is kept in a file ([`crate::words`]).
     #[cfg(not(target_arch = "wasm32"))]
     words: Option<crate::words::Words>,
+    /// Set by [`Session::let_go_of_words`] so the index stays unloaded while the window is out of
+    /// sight: holds the mailbox path, the account ids present when it was parked and the search in
+    /// the box then. Cleared on a new search, account removal, path change, or
+    /// [`Session::wake_words`].
+    #[cfg(not(target_arch = "wasm32"))]
+    words_parked: Option<(std::path::PathBuf, Vec<Id>, String)>,
 }
 
 /// Message `id` was `old` and is `new`, the same message with more or less of it in memory.
@@ -2001,6 +2038,7 @@ impl Session {
             prefs: Prefs::default(),
             registry: Arc::new(crate::cmd::registry()),
             path: None,
+            place: None,
             dirty: false,
             clock,
             fallback_offset: None,
@@ -2046,14 +2084,15 @@ impl Session {
             calendar_settled: None,
             list_cache: None,
             counts_cache: None,
+            counts_seen: None,
             conversation_cache: None,
             threads_cache: Default::default(),
             unpushed_cache: Default::default(),
-            rules_idle_at: None,
             list_builds: 0,
             opened: None,
             waiting_read: None,
             read_waits: 0,
+            read_wait_step: None,
             sender_checks: Default::default(),
             lifted: Default::default(),
             shown: None,
@@ -2073,6 +2112,7 @@ impl Session {
             rules_still_waiting: false,
             rules_unread: HashSet::new(),
             rules_unread_by: Vec::new(),
+            due_rules: Default::default(),
             search_time: SEARCH_TIME,
             loaded_budget: LOADED_MAX,
             resident: std::collections::VecDeque::new(),
@@ -2097,6 +2137,8 @@ impl Session {
             read_count: 0,
             #[cfg(not(target_arch = "wasm32"))]
             words: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            words_parked: None,
         };
         s.view.date = s.today();
         s.normalize();
@@ -2182,15 +2224,20 @@ impl Session {
 
     /// The offset at `ts` of the zone the calendar is shown in, in minutes east of UTC.
     pub fn offset_at(&self, ts: Timestamp) -> i32 {
-        match self.clock.offset {
+        self.offsets()(ts)
+    }
+
+    /// [`Session::offset_at`] for many instants: the zone is found once (asked of the system and
+    /// the settings), not for each (#2594: a list of 100,000 messages asks it for each).
+    pub(crate) fn offsets(&self) -> impl Fn(Timestamp) -> i32 + '_ {
+        let fixed = self.clock.offset;
+        let zone = if fixed.is_none() { self.zone() } else { Zone::LOCAL };
+        move |ts| match fixed {
             Some(offset) => offset,
-            None => {
-                let zone = self.zone();
-                match (&self.fallback_offset, zone.is_local()) {
-                    (Some(fallback), true) => fallback(ts).clamp(-18 * 60, 18 * 60),
-                    _ => zone.offset_at(ts),
-                }
-            }
+            None => match (&self.fallback_offset, zone.is_local()) {
+                (Some(fallback), true) => fallback(ts).clamp(-18 * 60, 18 * 60),
+                _ => zone.offset_at(ts),
+            },
         }
     }
 
@@ -2374,7 +2421,9 @@ impl Session {
     /// The unread message the reading pane shows while File › Options waits a number of seconds
     /// before marking it read (#1757): the host counts them from when this first names it, and
     /// then runs `mail.markShownRead`. With it, a number that changes each time a message starts
-    /// waiting, the same one selected again too. None when nothing waits.
+    /// waiting, the same one selected again too. None when nothing waits. With no seconds to
+    /// wait too, for a message a removal selected while a message is being written (#2004): the
+    /// pane may show that one instead.
     pub fn read_waiting(&self) -> Option<(Id, u64)> {
         self.waiting_read
     }
@@ -2614,8 +2663,10 @@ impl Session {
     /// this at every frame or wake, and it does nothing until [`Session::rule_period`] has gone by
     /// since the last period began (as the turn that read its first body ended, when one did), so
     /// that a body that takes longer than a period to read still leaves the window a period of
-    /// frames before the next is read (#2139). Returns the messages a rule marked for a desktop
-    /// alert.
+    /// frames before the next is read (#2139). Which messages wait is looked for only among those
+    /// of the chunks of the map of messages changed since the last look
+    /// ([`Session::rules_due_checks`]): none, when nothing changed. Returns the messages a rule
+    /// marked for a desktop alert.
     pub fn rules_tick(&mut self) -> Vec<Id> {
         if !self.rule_period_over() {
             return Vec::new();
@@ -2693,6 +2744,13 @@ impl Session {
     /// How many times the message list was built ([`Session::rows`]): for tests and diagnostics.
     pub fn list_builds(&self) -> u64 {
         self.list_builds
+    }
+
+    /// How many messages were looked at for rules that wait ([`Session::rules_tick`], and each
+    /// server answer taken in): those of a chunk of the map of messages changed since the last
+    /// look, and no others ([`crate::rules_due`]). For tests and diagnostics.
+    pub fn rules_due_checks(&self) -> u64 {
+        self.due_rules.checked()
     }
 
     /// After a command changed the mailbox, before the revision moves on: when nothing the list
@@ -2805,6 +2863,33 @@ impl Session {
             self.keep_through_read_marks(&[id], rev_before, counts_before, true);
         }
         self.keep_thread_index(rev_before);
+    }
+
+    /// Message `id`, waiting since `wait` ([`Session::waiting_read`]), is to be marked read now
+    /// that File › Options' seconds are up (`mail.markShownRead`). When a step's command started
+    /// that wait (the message a removal went to, #2004), and that step is still the last one
+    /// done (nothing done or undone since, as for [`Session::undo_send_latest`]), the step holds
+    /// the message read, as [`Session::run`] has it hold a mark made at once: its Undo leaves
+    /// the message read, one the step moved too included.
+    pub(crate) fn read_into_step(&mut self, id: Id, wait: u64) {
+        if self.read_wait_step != Some((wait, self.steps_moved)) {
+            return;
+        }
+        let Some(was) = self.history.last().and_then(|step| step.mailbox.messages.get(&id)).filter(|m| !m.read) else { return };
+        let mut read = Message::clone(was);
+        read.read = true;
+        let read = Arc::new(read);
+        // What it keeps on disk (its header block, from before its lines were lifted) may be named
+        // by the copy it replaces alone: kept from the sweep before that copy is let go of, as
+        // [`Session::revise_step_messages`] keeps what it puts in a step.
+        self.hold([&read]);
+        let Some(step) = self.history.last_mut() else { return };
+        step.mailbox.messages.insert(id, read);
+        // And read as the step left it, where that is noted (the message of a Microsoft, Exchange
+        // or JMAP account): the mark is then no change of the step's, as one made at once isn't.
+        if let Some(after) = step.touched.message_mut(id) {
+            Arc::make_mut(after).read = true;
+        }
     }
 
     /// Message `id`, just opened: the header lines this version reads by name that an earlier
@@ -2981,8 +3066,19 @@ impl Session {
     fn words_in_step(&mut self, search: bool) {
         let Some(path) = self.path.clone().filter(|_| self.index_words) else {
             self.words = None;
+            self.words_parked = None;
             return;
         };
+        if let Some((parked_path, accounts, searched)) = &self.words_parked {
+            let account_gone = accounts.iter().any(|a| self.mailbox.account(*a).is_none());
+            // The search left in the box when it was parked is answered without it (a rule or a
+            // command working the list out again): only a new one brings it back (#2883 review).
+            let search = search && *searched != self.view.search;
+            if !search && !account_gone && *parked_path == path && self.words.is_none() {
+                return;
+            }
+            self.words_parked = None;
+        }
         let mut words = match self.words.take() {
             Some(words) if words.mailbox() == path => words,
             _ => crate::words::Words::open(
@@ -3099,14 +3195,88 @@ impl Session {
     /// long as that takes: for the bench and tests, never the window.
     pub fn wait_for_word_index(&mut self) {
         #[cfg(not(target_arch = "wasm32"))]
-        for _ in 0..8 {
-            self.words_in_step(false);
-            let Some(words) = &mut self.words else { return };
-            words.wait();
-            self.words_in_step(true);
-            if self.words.as_ref().is_none_or(|w| !w.building()) {
-                return;
+        {
+            self.words_parked = None;
+            for _ in 0..8 {
+                self.words_in_step(false);
+                let Some(words) = &mut self.words else { return };
+                words.wait();
+                self.words_in_step(true);
+                if self.words.as_ref().is_none_or(|w| !w.building()) {
+                    return;
+                }
             }
+        }
+    }
+
+    /// Drop the in-memory word index while keeping its file on disk, and park it so non-search
+    /// list refreshes do not immediately reopen it. Advances non-blocking maintenance if the
+    /// background finished reading or an account was removed, and preserves account-removal
+    /// evidence across repeated calls while parked. Returns `false` if a command or an index build
+    /// is still in progress.
+    pub fn let_go_of_words(&mut self) -> bool {
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            // (Not held back by a search's `search_pass`: that is kept until the list changes,
+            // and the index reads no message into memory; #2883 review.)
+            if self.swaps.is_some() {
+                return false;
+            }
+            // If already parked for this mailbox, preserve account-removal evidence across
+            // repeated calls: if an account from the earlier snapshot was removed, kick off
+            // non-blocking reopen/cleanup instead of overwriting the snapshot.
+            if self.words.is_none()
+                && let Some((parked_path, accounts, _)) = &mut self.words_parked
+                && self.path.as_ref() == Some(parked_path)
+            {
+                if accounts.iter().any(|a| self.mailbox.account(*a).is_none()) {
+                    self.words_parked = None;
+                    self.list_cache = None;
+                    self.words_in_step(false);
+                } else {
+                    for a in &self.mailbox.accounts {
+                        if !accounts.contains(&a.id) {
+                            accounts.push(a.id);
+                        }
+                    }
+                    return true;
+                }
+            }
+            // The index of a mailbox open before (another opened by a command since) is dropped
+            // as it is: nothing of this mailbox goes into its file (#2883 review).
+            if let Some(mut words) = self.words.take().filter(|w| self.path.as_deref() == Some(w.mailbox())) {
+                if words.building() {
+                    self.words = Some(words);
+                    return false;
+                }
+                if !words.complete() || words.account_gone(&self.mailbox) {
+                    words.in_step(&self.mailbox, &|m, budget| self.kept_text_within(m, budget));
+                    if words.building() || !words.complete() || words.account_gone(&self.mailbox) {
+                        self.words = Some(words);
+                        return false;
+                    }
+                }
+            }
+            self.words_parked = self
+                .path
+                .as_ref()
+                .filter(|_| self.index_words)
+                .map(|p| (p.clone(), self.mailbox.accounts.iter().map(|a| a.id).collect(), self.view.search.clone()));
+            true
+        }
+        #[cfg(target_arch = "wasm32")]
+        {
+            true
+        }
+    }
+
+    /// Allow a word index parked by [`Session::let_go_of_words`] to reopen on the next step.
+    /// Invalidates the cached list only when transitioning from parked to awake so visible frames
+    /// do not rebuild the list unnecessarily.
+    pub fn wake_words(&mut self) {
+        #[cfg(not(target_arch = "wasm32"))]
+        if self.words_parked.take().is_some() {
+            self.list_cache = None;
         }
     }
 
@@ -3828,6 +3998,15 @@ impl Session {
         #[cfg(not(target_arch = "wasm32"))]
         {
             let Some(path) = self.path.clone() else { return };
+            if self.resident_bytes <= self.loaded_budget {
+                return;
+            }
+            // The counts' map of messages would hold what goes here in memory (#2594): it goes
+            // now, the counts first brought in step with the mailbox as it is (it can have changed
+            // under the same revision, #3025 review), and the mailbox's is taken again after, as
+            // letting go changes nothing they count.
+            let seen = self.counts_seen.take();
+            let counted = self.counts_caught_up(seen);
             let mut tries = self.resident.len().min(EVICT_TRIES);
             while self.resident_bytes > self.loaded_budget && tries > 0 {
                 tries -= 1;
@@ -3865,6 +4044,9 @@ impl Session {
                     None => self.resident.push_back((id, bytes)),
                 }
             }
+            if counted {
+                self.counts_seen_again();
+            }
         }
         #[cfg(target_arch = "wasm32")]
         let _ = keep;
@@ -3900,8 +4082,12 @@ impl Session {
                 return from;
             }
             let path = self.path.clone()?;
+            // As the budget's eviction does: the counts' map of messages lets go too (#2594).
+            let seen = self.counts_seen.take();
+            let counted = self.counts_caught_up(seen);
             let mut next = from.map_or(std::ops::Bound::Unbounded, std::ops::Bound::Excluded);
             let mut left = most.max(1);
+            let mut stopped = None;
             loop {
                 let found = self
                     .mailbox
@@ -3919,8 +4105,15 @@ impl Session {
                 // Each one looked at counts, let go of or not: a slice is never a walk of all.
                 left -= 1;
                 if left == 0 {
-                    return Some(id);
+                    stopped = Some(id);
+                    break;
                 }
+            }
+            if counted {
+                self.counts_seen_again();
+            }
+            if stopped.is_some() {
+                return stopped;
             }
             // What is counted as brought in is what of it is still in memory and could go.
             let messages = &self.mailbox.messages;
@@ -4845,6 +5038,13 @@ impl Session {
     pub fn forget_history(&mut self) {
         self.history.clear();
         self.redo.clear();
+        // (Nor the counts' messages from before: nothing in memory names what is gone. They are
+        // brought in step with the mailbox as it is first: a sync moves what it sent to Sent
+        // Items before it says the mailbox changed, #3025 review.)
+        let seen = self.counts_seen.take();
+        if self.counts_caught_up(seen) {
+            self.counts_seen_again();
+        }
         self.steps_moved = self.steps_moved.wrapping_add(1);
     }
 
@@ -5038,6 +5238,13 @@ impl Session {
             }
         }
         self.normalize();
+        // Undo and Redo put a selection back and open nothing. A message waiting for File ›
+        // Options' seconds (#1757) waits no more once the selection is another: the window would
+        // go on with the seconds it counted, and a Redo that selects it again would have it marked
+        // read early (#2004).
+        if self.sel.messages != cur.sel.messages {
+            self.waiting_read = None;
+        }
         cur
     }
 
@@ -5487,7 +5694,24 @@ impl Session {
     /// (`cmd::compose::saves_first`, #442) saves it to Drafts first, as a Save Draft step of its
     /// own; when the command then fails, that Save Draft step stays behind, and the draft with it.
     pub fn run(&mut self, id: &str, params: &Value) -> Result<Value, CmdError> {
-        self.run_on_message(id, params)
+        let out = self.run_on_message(id, params);
+        self.counts_seen_now();
+        out
+    }
+
+    /// The messages the cached counts stand for are the mailbox's as it is after a command,
+    /// or none: never a map from before it, which would hold messages the command took away
+    /// in memory (their content kept from a sweep) until the next count (#2594).
+    ///
+    /// Counts the command made of the mailbox it left (carried through its changes, or counted
+    /// as it ran) stand for it as they are; those it left alone are brought in step with it.
+    fn counts_seen_now(&mut self) {
+        let seen = self.counts_seen.take();
+        let key = (self.rev(), self.mailbox.messages.len());
+        let made = self.counts_cache.as_ref().is_some_and(|(at, counts)| *at == key && !seen.as_ref().is_some_and(|seen| seen.of(counts)));
+        if made || self.counts_caught_up(seen) {
+            self.counts_seen_again();
+        }
     }
 
     /// The messages whose original couldn't be read (#30) ask for it again at the next
@@ -5507,6 +5731,70 @@ impl Session {
             self.rev += 1;
             self.dirty = true;
         }
+    }
+
+    /// What the computer refused when the documents kept beside the mailbox (#209,
+    /// [`crate::dav_raw`]) were let go of, found by the documents' thread after the command had
+    /// answered: a line for each folder that stays, in the interface language, for a host to say
+    /// where Send/Receive doesn't write. The first 32 folders and the
+    /// ones past those are told apart, so that a host can name a few and count the rest.
+    /// (Whether and when it is tried again is told in [`crate::dav_raw`].)
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn take_refused_documents(&mut self) -> RefusedDocuments {
+        // Called every frame: nothing pending is an answer from memory alone.
+        if !crate::dav_raw::any_refused() {
+            return RefusedDocuments::default();
+        }
+        let Some(place) = self.mailbox_place() else { return RefusedDocuments::default() };
+        let refused = crate::dav_raw::take_refused(&place);
+        let lang = self.interface_language;
+        let say = |folder: &std::path::Path| RefusedDocument {
+            folder: folder.to_path_buf(),
+            said: mailcraft_i18n::fmt(
+                lang.t("The calendar and contacts documents in {folder} couldn't all be removed."),
+                &[("folder", &folder.display().to_string())],
+            ),
+        };
+        RefusedDocuments {
+            named: refused.folders.iter().map(|r| say(&r.folder)).collect(),
+            more: refused.more.iter().map(|folder| say(folder)).collect(),
+        }
+    }
+
+    /// Where the mailbox file is, in the one spelling its refusals are kept under
+    /// ([`crate::dav_raw::place`]). Worked out once for each path the mailbox is kept at (when it
+    /// is opened, created or saved elsewhere), then answered from memory: no file system call each
+    /// frame, and a refusal recorded under it is found under it, whatever happens to the folder's
+    /// permissions meanwhile (#3059 review). (The browser has no folders: there, the path as it is.)
+    pub fn mailbox_place(&mut self) -> Option<PathBuf> {
+        let path = self.path.as_ref()?;
+        if let Some((of, place)) = &self.place
+            && of == path
+        {
+            return Some(place.clone());
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        let place = crate::dav_raw::place(path);
+        #[cfg(target_arch = "wasm32")]
+        let place = path.clone();
+        self.place = Some((path.clone(), place.clone()));
+        Some(place)
+    }
+
+    /// "{n} more folders ... couldn't be removed", for a host that names only some
+    /// ([`Session::take_refused_documents`]).
+    pub fn refused_documents_more(&self, n: usize) -> String {
+        let line = self.interface_language.tn(
+            n as u64,
+            "{n} more folder of such documents couldn't be removed.",
+            "{n} more folders of such documents couldn't be removed.",
+        );
+        mailcraft_i18n::fmt(line, &[("n", &n.to_string())])
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    pub fn take_refused_documents(&mut self) -> RefusedDocuments {
+        RefusedDocuments::default()
     }
 
     /// Ask for the original of message `id` (#30) again: from its server
@@ -5598,8 +5886,10 @@ impl Session {
         // (Undo and Redo bring the counts in step with what they put back themselves, [`Session::swap`].)
         let steps = matches!(id, "edit.undo" | "edit.redo");
         if steps {
-            // A message put back as it was before its pictures were told is told again.
+            // A message put back as it was before its pictures were told is told again, and one
+            // put back as it was before its header lines were lifted has them lifted again.
             self.drawn_checked.clear();
+            self.lifted.clear();
         }
         let counts_aside = if spec.mutates && !steps { self.counts_cache.take() } else { None };
         // How many messages the command finds, beside the revision the counts are keyed by
@@ -5615,6 +5905,9 @@ impl Session {
         let composing = self.composing.clone();
         let signature_edit = self.signature_edit.clone();
         let view = self.view.clone();
+        let waiting_read = self.waiting_read;
+        // A wait whose mark goes into the last step done ([`Session::read_into_step`]), while it does.
+        let wait_step = self.read_wait_step.filter(|(_, at)| *at == self.steps_moved);
         let list_before = self.list_of();
         // The counts as they stand before the command: only those are carried through read marks
         // alone ([`Session::keep_through_read_marks`]). Counts the command builds as it runs
@@ -5668,10 +5961,23 @@ impl Session {
         };
         // The message a selection opened is marked read now that the command is done; one that
         // failed marks nothing.
-        if let Some(opened) = self.opened.take().filter(|_| result.is_ok()) {
+        let opened = self.opened.take().filter(|_| result.is_ok());
+        let shown = self.shown.take().filter(|_| result.is_ok());
+        // A step that selected it (the message a removal goes to, #2004) holds neither the mark
+        // nor the header lines lifted: as after a click, its Undo leaves them (only the mark, of
+        // a message the step changed too, whose lines are lifted again when next shown). Each
+        // message as the command left it, to be put in the step's `before` as it is after them.
+        let read_after: Vec<(Id, Arc<Message>)> = if history {
+            opened.iter().chain(&shown).filter_map(|id| Some((*id, self.mailbox.messages.get(id)?.clone()))).collect()
+        } else {
+            Vec::new()
+        };
+        if let Some(opened) = opened {
             self.mark_opened_read(opened, light, if light { counts_before.clone() } else { None });
         }
-        if let Some(shown) = self.shown.take().filter(|_| result.is_ok()) {
+        // (One first looked at here is looked at again if a refusal below puts back the mailbox.)
+        let lifting = shown.filter(|id| !self.lifted.contains(id));
+        if let Some(shown) = shown {
             self.lift_working_headers(shown, light);
         }
         // An agent's command that did more than it was allowed (mail into an Outbox, messages
@@ -5780,6 +6086,23 @@ impl Session {
                     } else if history {
                         self.dirty = true;
                         let mut before = before;
+                        // One the command itself left alone goes in as it is now. One it changed too
+                        // (moved along with the message removed, and still listed where the
+                        // selection fell) keeps the step's change, with the read mark as it is now
+                        // unless the command changed that mark itself.
+                        for (id, left) in &read_after {
+                            let (Some(was), Some(now)) = (before.mailbox.messages.get(id), self.mailbox.messages.get(id).cloned()) else { continue };
+                            if Arc::ptr_eq(was, left) {
+                                before.mailbox.messages.insert(*id, now);
+                            } else if was.read == left.read && was.read != now.read {
+                                let mut marked = Message::clone(was);
+                                marked.read = now.read;
+                                let marked = Arc::new(marked);
+                                // (Kept from the sweep, as [`Session::read_into_step`] keeps its copy.)
+                                self.hold([&marked]);
+                                before.mailbox.messages.insert(*id, marked);
+                            }
+                        }
                         before.touched = crate::undo::touched(&before.mailbox, &self.mailbox);
                         before.mail = before.mailbox.messages != self.mailbox.messages || before.mailbox.folders != self.mailbox.folders;
                         self.history.push(before);
@@ -5788,6 +6111,13 @@ impl Session {
                             self.history.remove(0);
                         }
                         self.redo.clear();
+                        // A wait the command started (the message a removal went to, #2004) has
+                        // its mark go into this step while it is the last one done.
+                        if self.waiting_read != waiting_read
+                            && let Some((_, wait)) = self.waiting_read
+                        {
+                            self.read_wait_step = Some((wait, self.steps_moved));
+                        }
                     } else if background {
                         // Not to undo, but to keep: the file is written.
                         self.dirty = true;
@@ -5804,14 +6134,28 @@ impl Session {
                         self.rev += 1;
                     }
                     self.mailbox = before.mailbox;
+                    // The message shown, put back from before its header lines were lifted
+                    // (#1751; the message a removal went to, #2004), has them lifted when next shown.
+                    if let Some(id) = lifting {
+                        self.lifted.remove(&id);
+                    }
                 }
                 // A list built for what the command kept may lack what was kept before it (#428).
                 if self.sel.stays != before.sel.stays {
                     self.list_cache = None;
                 }
                 self.sel = before.sel;
+                // The message selected waits File › Options' seconds as it did: what the command
+                // did to the wait goes with the selection it made (an Undo refused after it ran
+                // had ended it, the message a removal went to had started one, #2004).
+                self.waiting_read = waiting_read;
                 if let Some((history, redo, step)) = stacks {
                     self.put_back_step(id == "edit.redo", history, redo, step);
+                    // That step is the last one done again, though the count moved on with the
+                    // Undo or Redo: the wait put back has its mark go into it still (#2004).
+                    if let Some((wait, _)) = wait_step {
+                        self.read_wait_step = Some((wait, self.steps_moved));
+                    }
                 }
                 self.compose = compose;
                 self.composing = composing;

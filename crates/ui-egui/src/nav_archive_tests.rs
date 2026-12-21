@@ -479,5 +479,12 @@ fn an_account_without_an_archive_offers_to_ask_again() {
         assert_eq!(offers_archive(&app.session.mailbox, owner), offered, "after {answers} answers");
     }
     app.run("account.archive.show", serde_json::json!({"account": owner})).unwrap();
-    assert!(!offers_archive(&app.session.mailbox, owner), "asked already");
+    assert!(offers_archive(&app.session.mailbox, owner), "until there is one");
+    let name = app.session.mailbox.account(owner).unwrap().name.clone();
+    assert!(!name.is_empty());
+    app.note_ews_answer(owner, &serde_json::json!({"noArchive": true}), true);
+    assert!(
+        app.status_msg.as_ref().is_some_and(|(said, _)| said.contains("no online archive") && said.contains(&name)),
+        "the answer is said, and of which mailbox"
+    );
 }
