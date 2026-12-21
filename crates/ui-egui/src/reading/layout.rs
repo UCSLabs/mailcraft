@@ -224,6 +224,10 @@ pub struct TextItem {
     /// the text's own, so that no picture can hide it (GHSA-xh67-66vf-wmp6: what the pane shows is
     /// what everyone else reads).
     pub halo: Option<Color32>,
+    /// The text as it was written, when the job's differs: a number or a Latin word in a run
+    /// written from the right is handed to egui turned round, so that it isn't drawn mirrored
+    /// (#2909, [`crate::upright`]). A copy writes this.
+    pub written: Option<crate::upright::Written>,
 }
 
 /// A linked span and the ink used to underline it.
@@ -885,8 +889,9 @@ fn text_from(cx: &mut Cx<'_>, block: &Block, x: f32, y: f32, width: f32, paper: 
     // Whether a piece of the block has been pushed: the next one goes on in its paragraph.
     let mut begun = false;
     for (n, (piece, glue)) in cut(&block.spans).iter().enumerate() {
-        let (mut job, links, chars) =
-            text_job(&cx.t, &mut cx.fonts, piece, &block.kind, paper, quoted, width, block.align, block.line_height, cx.zoom);
+        let (job, links, chars) = text_job(&cx.t, &mut cx.fonts, piece, &block.kind, paper, quoted, width, block.align, block.line_height, cx.zoom);
+        // Numbers and Latin words in Arabic or Hebrew keep their order (#2909).
+        let (mut job, written) = cx.ctx.fonts_mut(|f| crate::upright::job(f, job));
         if chars == 0 {
             continue;
         }
@@ -930,6 +935,7 @@ fn text_from(cx: &mut Cx<'_>, block: &Block, x: f32, y: f32, width: f32, paper: 
             lead,
             spans: Arc::from(piece.as_slice()),
             halo,
+            written,
         };
         cx.push_seg(Rect::from_min_size(pos2(x, y), vec2(width, height)), ItemKind::Text(item));
         cx.work += chars;
@@ -1009,6 +1015,7 @@ fn list_marker(cx: &mut Cx<'_>, marker: &Marker, depth: u8, y: f32, side: Hang, 
         lead: String::new(),
         spans: Arc::from(Vec::<Span>::new()),
         halo,
+        written: None,
     };
     cx.push(rect, ItemKind::Text(number));
 }

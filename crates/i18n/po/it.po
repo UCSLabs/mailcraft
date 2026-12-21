@@ -1323,6 +1323,18 @@ msgstr "Aggiungi cassetta postale condivisa"
 msgid "Add Shared Mailbox…"
 msgstr "Aggiungi cassetta postale condivisa…"
 
+#. command label
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "Add Table Column"
+msgstr "Aggiungi colonna alla tabella"
+
+#. command label
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "Add Table Row"
+msgstr "Aggiungi riga alla tabella"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
 #, fuzzy
@@ -1330,10 +1342,22 @@ msgid "Add a Microsoft account to read your mail here."
 msgstr "Aggiungi un account Microsoft per leggere qui la tua posta."
 
 #. interface
+#: crates/ui-egui/src/compose/editor.rs
+#, fuzzy
+msgid "Add a column"
+msgstr "Aggiungi una colonna"
+
+#. interface
 #: crates/ui-egui/src/chrome.rs
 #, fuzzy
 msgid "Add a mail server account in File › Add Account to send and receive."
 msgstr "Per inviare e ricevere, aggiungere un account di un server di posta in File › Aggiungi account."
+
+#. interface
+#: crates/ui-egui/src/compose/editor.rs
+#, fuzzy
+msgid "Add a row"
+msgstr "Aggiungi una riga"
 
 #. interface
 #: crates/ui-egui/src/tasks_view.rs
@@ -6435,6 +6459,12 @@ msgstr "Modifica firma"
 #, fuzzy
 msgid "Edit Signature as Text"
 msgstr "Modifica firma come testo"
+
+#. command label
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "Edit Table Cell"
+msgstr "Modifica cella della tabella"
 
 #. command label
 #: crates/engine/src/cmd/tasks.rs
@@ -25237,6 +25267,12 @@ msgid "Waiting for the approval stopped unexpectedly"
 msgstr "L'attesa dell'approvazione si è interrotta in modo imprevisto"
 
 #. interface
+#: crates/ui-egui/src/people_view.rs
+#, fuzzy
+msgid "Waiting for the server to confirm this contact"
+msgstr "In attesa che il server confermi questo contatto"
+
+#. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Waiting for the system's credential store…"
@@ -33307,18 +33343,6 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Righe"
-
-#, fuzzy
-#~ msgid "A series or a meeting on a calendar server can't be changed from here yet: change it on the server."
-#~ msgstr "Una serie o una riunione su un server di calendari non può ancora essere modificata da qui: modificala sul server."
-
-#, fuzzy
-#~ msgid "On a calendar server only an appointment's title, time, location, description, reminder, categories and privacy can be changed from here yet: change the rest on the server."
-#~ msgstr "Su un server di calendari, per ora da qui si possono modificare solo titolo, ora, luogo, descrizione, promemoria, categorie e riservatezza di un appuntamento: modifica il resto sul server."
-
-#, fuzzy
-#~ msgid "One day of a series on a calendar server can't be deleted from here yet: delete the whole series, or that day on the server."
-#~ msgstr "Un giorno di una serie su un server di calendari non può ancora essere eliminato da qui: elimina l'intera serie, o quel giorno sul server."
 
 #, fuzzy
 #~ msgid "Preview: calendars are read-only for now."

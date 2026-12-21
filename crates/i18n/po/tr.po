@@ -1326,6 +1326,18 @@ msgstr "Paylaşılan Posta Kutusu Ekle"
 msgid "Add Shared Mailbox…"
 msgstr "Paylaşılan Posta Kutusu Ekle…"
 
+#. command label
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "Add Table Column"
+msgstr "Tabloya Sütun Ekle"
+
+#. command label
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "Add Table Row"
+msgstr "Tabloya Satır Ekle"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
 #, fuzzy
@@ -1333,10 +1345,22 @@ msgid "Add a Microsoft account to read your mail here."
 msgstr "Postalarınızı burada okumak için bir Microsoft hesabı ekleyin."
 
 #. interface
+#: crates/ui-egui/src/compose/editor.rs
+#, fuzzy
+msgid "Add a column"
+msgstr "Sütun ekle"
+
+#. interface
 #: crates/ui-egui/src/chrome.rs
 #, fuzzy
 msgid "Add a mail server account in File › Add Account to send and receive."
 msgstr "Göndermek ve almak için Dosya › Hesap Ekle bölümünden bir posta sunucusu hesabı ekleyin."
+
+#. interface
+#: crates/ui-egui/src/compose/editor.rs
+#, fuzzy
+msgid "Add a row"
+msgstr "Satır ekle"
 
 #. interface
 #: crates/ui-egui/src/tasks_view.rs
@@ -6447,6 +6471,12 @@ msgstr "İmzayı Düzenle"
 #, fuzzy
 msgid "Edit Signature as Text"
 msgstr "İmzayı Metin Olarak Düzenle"
+
+#. command label
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "Edit Table Cell"
+msgstr "Tablo Hücresini Düzenle"
 
 #. command label
 #: crates/engine/src/cmd/tasks.rs
@@ -25297,6 +25327,12 @@ msgid "Waiting for the approval stopped unexpectedly"
 msgstr "Onay bekleme beklenmedik şekilde durdu"
 
 #. interface
+#: crates/ui-egui/src/people_view.rs
+#, fuzzy
+msgid "Waiting for the server to confirm this contact"
+msgstr "Sunucunun bu kişiyi onaylaması bekleniyor"
+
+#. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Waiting for the system's credential store…"
@@ -33372,18 +33408,6 @@ msgstr "−İkili"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Satır"
-
-#, fuzzy
-#~ msgid "A series or a meeting on a calendar server can't be changed from here yet: change it on the server."
-#~ msgstr "Takvim sunucusundaki bir seri veya toplantı henüz buradan değiştirilemez: sunucuda değiştirin."
-
-#, fuzzy
-#~ msgid "On a calendar server only an appointment's title, time, location, description, reminder, categories and privacy can be changed from here yet: change the rest on the server."
-#~ msgstr "Takvim sunucusunda bir randevunun buradan şimdilik yalnızca başlığı, zamanı, konumu, açıklaması, anımsatıcısı, kategorileri ve gizliliği değiştirilebilir: geri kalanını sunucuda değiştirin."
-
-#, fuzzy
-#~ msgid "One day of a series on a calendar server can't be deleted from here yet: delete the whole series, or that day on the server."
-#~ msgstr "Takvim sunucusundaki bir serinin tek bir günü henüz buradan silinemez: tüm seriyi silin veya o günü sunucuda silin."
 
 #, fuzzy
 #~ msgid "Preview: calendars are read-only for now."

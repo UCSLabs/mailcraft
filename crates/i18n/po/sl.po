@@ -1330,6 +1330,18 @@ msgstr "Dodaj nabiralnik v skupni rabi"
 msgid "Add Shared Mailbox…"
 msgstr "Dodaj nabiralnik v skupni rabi…"
 
+#. command label
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "Add Table Column"
+msgstr "Dodaj stolpec tabele"
+
+#. command label
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "Add Table Row"
+msgstr "Dodaj vrstico tabele"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
 #, fuzzy
@@ -1337,10 +1349,22 @@ msgid "Add a Microsoft account to read your mail here."
 msgstr "Dodajte Microsoftov račun, da tukaj berete svojo pošto."
 
 #. interface
+#: crates/ui-egui/src/compose/editor.rs
+#, fuzzy
+msgid "Add a column"
+msgstr "Dodaj stolpec"
+
+#. interface
 #: crates/ui-egui/src/chrome.rs
 #, fuzzy
 msgid "Add a mail server account in File › Add Account to send and receive."
 msgstr "Dodajte račun poštnega strežnika v Datoteka › Dodaj račun, da pošiljate in prejemate."
+
+#. interface
+#: crates/ui-egui/src/compose/editor.rs
+#, fuzzy
+msgid "Add a row"
+msgstr "Dodaj vrstico"
 
 #. interface
 #: crates/ui-egui/src/tasks_view.rs
@@ -6463,6 +6487,12 @@ msgstr "Uredi podpis"
 #, fuzzy
 msgid "Edit Signature as Text"
 msgstr "Uredi podpis kot besedilo"
+
+#. command label
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "Edit Table Cell"
+msgstr "Uredi celico tabele"
 
 #. command label
 #: crates/engine/src/cmd/tasks.rs
@@ -25419,6 +25449,12 @@ msgid "Waiting for the approval stopped unexpectedly"
 msgstr "Čakanje na odobritev se je nepričakovano ustavilo"
 
 #. interface
+#: crates/ui-egui/src/people_view.rs
+#, fuzzy
+msgid "Waiting for the server to confirm this contact"
+msgstr "Čakanje, da strežnik potrdi ta stik"
+
+#. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Waiting for the system's credential store…"
@@ -33805,18 +33841,6 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Vrstice"
-
-#, fuzzy
-#~ msgid "A series or a meeting on a calendar server can't be changed from here yet: change it on the server."
-#~ msgstr "Serije ali srečanja na koledarskem strežniku od tod še ni mogoče spremeniti: spremenite na strežniku."
-
-#, fuzzy
-#~ msgid "On a calendar server only an appointment's title, time, location, description, reminder, categories and privacy can be changed from here yet: change the rest on the server."
-#~ msgstr "Na koledarskem strežniku je od tod za zdaj mogoče spremeniti samo naslov, čas, kraj, opis, opomnik, kategorije in zasebnost sestanka: ostalo spremenite na strežniku."
-
-#, fuzzy
-#~ msgid "One day of a series on a calendar server can't be deleted from here yet: delete the whole series, or that day on the server."
-#~ msgstr "Enega dne serije na koledarskem strežniku od tod še ni mogoče izbrisati: izbrišite celotno serijo ali ta dan na strežniku."
 
 #, fuzzy
 #~ msgid "Preview: calendars are read-only for now."

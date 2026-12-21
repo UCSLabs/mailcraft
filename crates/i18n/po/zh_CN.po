@@ -1321,6 +1321,18 @@ msgstr "添加共享邮箱"
 msgid "Add Shared Mailbox…"
 msgstr "添加共享邮箱…"
 
+#. command label
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "Add Table Column"
+msgstr "添加表格列"
+
+#. command label
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "Add Table Row"
+msgstr "添加表格行"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
 #, fuzzy
@@ -1328,10 +1340,22 @@ msgid "Add a Microsoft account to read your mail here."
 msgstr "添加 Microsoft 账户即可在此阅读邮件。"
 
 #. interface
+#: crates/ui-egui/src/compose/editor.rs
+#, fuzzy
+msgid "Add a column"
+msgstr "添加一列"
+
+#. interface
 #: crates/ui-egui/src/chrome.rs
 #, fuzzy
 msgid "Add a mail server account in File › Add Account to send and receive."
 msgstr "请在“文件 › 添加账户”中添加邮件服务器账户，以便发送和接收邮件。"
+
+#. interface
+#: crates/ui-egui/src/compose/editor.rs
+#, fuzzy
+msgid "Add a row"
+msgstr "添加一行"
 
 #. interface
 #: crates/ui-egui/src/tasks_view.rs
@@ -6434,6 +6458,12 @@ msgstr "编辑签名"
 #, fuzzy
 msgid "Edit Signature as Text"
 msgstr "将签名编辑为文本"
+
+#. command label
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "Edit Table Cell"
+msgstr "编辑表格单元格"
 
 #. command label
 #: crates/engine/src/cmd/tasks.rs
@@ -25221,6 +25251,12 @@ msgid "Waiting for the approval stopped unexpectedly"
 msgstr "等待审批的过程意外停止"
 
 #. interface
+#: crates/ui-egui/src/people_view.rs
+#, fuzzy
+msgid "Waiting for the server to confirm this contact"
+msgstr "正在等待服务器确认此联系人"
+
+#. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Waiting for the system's credential store…"
@@ -33146,18 +33182,6 @@ msgstr "−二进制"
 #, fuzzy
 msgid "−Lines"
 msgstr "−行"
-
-#, fuzzy
-#~ msgid "A series or a meeting on a calendar server can't be changed from here yet: change it on the server."
-#~ msgstr "暂时无法从这里更改日历服务器上的定期系列或会议：请在服务器上更改。"
-
-#, fuzzy
-#~ msgid "On a calendar server only an appointment's title, time, location, description, reminder, categories and privacy can be changed from here yet: change the rest on the server."
-#~ msgstr "在日历服务器上，目前只能从这里更改约会的标题、时间、地点、说明、提醒、类别和私密设置：其余内容请在服务器上更改。"
-
-#, fuzzy
-#~ msgid "One day of a series on a calendar server can't be deleted from here yet: delete the whole series, or that day on the server."
-#~ msgstr "暂时无法从这里删除日历服务器上定期系列中的某一天：请删除整个系列，或在服务器上删除那一天。"
 
 #, fuzzy
 #~ msgid "Preview: calendars are read-only for now."

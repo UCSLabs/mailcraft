@@ -2628,6 +2628,9 @@ impl Session {
         let out_of_time = self.search_clock();
         let _pass = mailcraft_model::shown::remembered::pass();
         let mut budget = mailcraft_model::shown::ShownBudget { work: self.search_work, out_of_time: &out_of_time };
+        // (Counted once per change to the mailbox: the search finds the messages in view in the
+        // folders' own lists, and the list is built from them.)
+        let _ = self.folder_counts();
         #[cfg(not(target_arch = "wasm32"))]
         self.words_in_step(!mailcraft_model::search::Query::parse(&self.view.search).is_empty());
         #[cfg(not(target_arch = "wasm32"))]
@@ -3150,12 +3153,10 @@ impl Session {
             let Some(index) = guard.as_ref() else { return (decided, 0) };
             let sets: Vec<Option<crate::words::Bits>> =
                 (0..query.len()).map(|i| query.words_of(i).map(|(fields, w)| index.matching(w, fields))).collect();
-            let in_view = crate::list::in_view(self);
-            for m in self.mailbox.messages.values() {
+            // (The messages in view from the folders' own lists, counted before the search; a search
+            // of every mailbox walks the messages in place, building no list at each letter, #2594.)
+            for m in crate::list::messages_in_view(self) {
                 let Some(slot) = index.slot_of(m.id) else { continue };
-                if !in_view(m) {
-                    continue;
-                }
                 let text_on_disk = crate::words::body_on_disk(m);
                 let unread_phrase = Cell::new(false);
                 let hit = query.matches_within(
@@ -4295,16 +4296,11 @@ impl Session {
         if query.is_empty() || !query.reads_bodies() {
             return Default::default();
         }
-        // The messages the list looks at (`list::rows`) that the word index didn't answer for.
-        let in_view = crate::list::in_view(self);
-        let mut wanted: Vec<(Timestamp, Id)> = self
-            .mailbox
-            .messages
-            .values()
-            .filter(|m| in_view(m) && m.body_is_kept() && !decided.contains_key(&m.id))
-            .map(|m| (m.date, m.id))
-            .collect();
-        drop(in_view);
+        // The messages the list looks at (`list::rows`) that the word index didn't answer for:
+        // from the folders' own lists, counted before the search ([`Session::rows`]), or for a
+        // search of every mailbox the messages walked in place (#2594).
+        let mut wanted: Vec<(Timestamp, Id)> =
+            crate::list::messages_in_view(self).filter(|m| m.body_is_kept() && !decided.contains_key(&m.id)).map(|m| (m.date, m.id)).collect();
         if wanted.is_empty() {
             return Default::default();
         }

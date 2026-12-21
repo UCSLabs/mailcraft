@@ -1100,14 +1100,34 @@ msgstr ""
 msgid "Add Shared Mailbox…"
 msgstr ""
 
+#. command label
+#: crates/engine/src/cmd/format.rs
+msgid "Add Table Column"
+msgstr ""
+
+#. command label
+#: crates/engine/src/cmd/format.rs
+msgid "Add Table Row"
+msgstr ""
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
 msgid "Add a Microsoft account to read your mail here."
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/compose/editor.rs
+msgid "Add a column"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/chrome.rs
 msgid "Add a mail server account in File › Add Account to send and receive."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/compose/editor.rs
+msgid "Add a row"
 msgstr ""
 
 #. interface
@@ -5351,6 +5371,11 @@ msgstr ""
 #. command label
 #: crates/engine/src/cmd/compose.rs
 msgid "Edit Signature as Text"
+msgstr ""
+
+#. command label
+#: crates/engine/src/cmd/format.rs
+msgid "Edit Table Cell"
 msgstr ""
 
 #. command label
@@ -20971,6 +20996,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/approval.rs
 msgid "Waiting for the approval stopped unexpectedly"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/people_view.rs
+msgid "Waiting for the server to confirm this contact"
 msgstr ""
 
 #. interface
