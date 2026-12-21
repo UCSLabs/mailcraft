@@ -49,3 +49,35 @@ fn a_reload_without_a_pending_browse_leaves_the_line_alone() {
     a.poll_ews(&mut crate::ews_mail::EwsFrame::new(std::time::Duration::from_secs(3_600)));
     assert!(a.session.driver.round.round().is_empty(), "a run without a browse gives the line nothing");
 }
+
+/// A run that carried the browse and ended without its last piece (its thread ended early) leaves
+/// no result to wait for: the listing failed, and the owner can ask again, instead of the account
+/// reporting `pending` until a later run happens to ask (#1270 review).
+#[test]
+fn a_run_that_ends_early_fails_the_browse_it_carried() {
+    let (mut a, tx) = running_browse(true, true);
+    a.sync_rx = a.sync_rx.take().map(|run| match run {
+        crate::MailRun::Ews { account, browse, pieces, .. } => crate::MailRun::Ews { account, opening: a.session.openings(), browse, pieces },
+        other => other,
+    });
+    drop(tx);
+    a.poll_ews(&mut crate::ews_mail::EwsFrame::new(std::time::Duration::from_secs(3_600)));
+    assert!(a.sync_rx.is_none(), "the run is over");
+    let listing = a.session.public_folders.get(&9).expect("the listing stands");
+    assert!(!listing.asked && listing.failed, "the browse the run carried failed: {listing:?}");
+}
+
+/// Siblings: a run that never carried the browse leaves an asked browse waiting for the run that
+/// will.
+#[test]
+fn a_run_without_the_browse_that_ends_early_leaves_it_asked() {
+    let (mut a, tx) = running_browse(false, true);
+    a.sync_rx = a.sync_rx.take().map(|run| match run {
+        crate::MailRun::Ews { account, browse, pieces, .. } => crate::MailRun::Ews { account, opening: a.session.openings(), browse, pieces },
+        other => other,
+    });
+    drop(tx);
+    a.poll_ews(&mut crate::ews_mail::EwsFrame::new(std::time::Duration::from_secs(3_600)));
+    let listing = a.session.public_folders.get(&9).expect("the listing stands");
+    assert!(listing.asked && !listing.failed, "the browse waits for a run that carries it: {listing:?}");
+}

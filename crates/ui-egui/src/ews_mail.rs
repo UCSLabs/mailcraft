@@ -398,6 +398,9 @@ impl MailApp {
                     // (A light look at the folder on screen is quiet when it fails too: the log has it.)
                     let quiet_look = self.folder_look_running(account);
                     self.session.end_run_unfinished(account);
+                    if browse {
+                        mailcraft_engine::cmd::public_folders::browse_lost(&mut self.session, account);
+                    }
                     self.archive_run_ended(account, false, true);
                     let then = self.folder_look_ended(account);
                     (self.sync_rx, self.sync_refused, self.sync_password) = (None, false, None);

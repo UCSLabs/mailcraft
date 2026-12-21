@@ -363,6 +363,9 @@ impl MailApp {
         let (account, push_only) = (self.ews_extra[at].account, self.ews_extra[at].push_only);
         log::warn!("ews run: a run beside the first stopped without its last piece (its thread ended early)");
         self.session.end_run_unfinished(account);
+        if self.ews_extra[at].browse {
+            mailcraft_engine::cmd::public_folders::browse_lost(&mut self.session, account);
+        }
         if !push_only {
             self.logged_problems.end_run(account, "mail");
         }

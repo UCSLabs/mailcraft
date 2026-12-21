@@ -175,6 +175,19 @@ pub(crate) fn after_run(s: &mut Session, result: &mailcraft_model::sync::EwsDire
     }
 }
 
+/// The run that carried the account's browse ended without its last piece (its thread ended
+/// early): no result is coming for the browse, so the listing it was to bring failed and the
+/// owner can ask again. The listing that came before stays as it was. Without this the account
+/// would report `pending` until some later full Send/Receive happened to ask again (#1270 review).
+pub fn browse_lost(s: &mut Session, account: Id) {
+    if let Some(listing) = s.public_folders.get_mut(&account)
+        && listing.asked
+    {
+        listing.asked = false;
+        listing.failed = true;
+    }
+}
+
 /// The accounts whose Exchange server or sign-in differs between two mailboxes: undoing or
 /// redoing a step across such a change must leave no listing of the other server behind
 /// (#1365 review).
