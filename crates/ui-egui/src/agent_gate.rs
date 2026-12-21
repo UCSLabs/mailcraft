@@ -48,7 +48,8 @@ pub const LEAST_MS: f64 = 10_000.0;
 /// ([`crate::control::ANSWER_WAIT`]), so that the agent has the owner's answer, or the no, and not
 /// a "timeout" with the question still up. The five seconds are for the frame that sends the no,
 /// which the window asks for when the first question runs out, whether it is drawn ([`show`]) or
-/// not ([`logic`]).
+/// not ([`logic`]). Questions run out by the clock the control channel waits by
+/// ([`crate::control::clock_ms`]), which setting the computer's time doesn't move.
 pub const LAST_MS: f64 = crate::control::ANSWER_WAIT.as_secs_f64() * 1000.0 - 5_000.0;
 
 /// Most questions waiting at once.
@@ -86,6 +87,7 @@ pub struct Asking {
     pub what: String,
     allow: Vec<Class>,
     reply: Sender<Value>,
+    /// When it runs out, by [`crate::control::clock_ms`].
     deadline: f64,
     /// The latest it runs out ([`LAST_MS`] after its request was made).
     last: f64,
@@ -265,7 +267,7 @@ fn queue(
         what,
         allow: allow.to_vec(),
         reply: req.reply.clone(),
-        deadline: (crate::now_ms() + WAIT_MS).min(req.made + LAST_MS),
+        deadline: (crate::control::clock_ms() + WAIT_MS).min(req.made + LAST_MS),
         last: req.made + LAST_MS,
         up,
         opening: app.session.openings(),
@@ -559,11 +561,11 @@ pub fn forget(app: &mut MailApp) {
     }
 }
 
-/// Questions nobody answered in time are a no. One that comes up here, those before it answered or
-/// run out, with less than [`LEAST_MS`] left, has that long from `now`, up to [`LAST_MS`] after
-/// its request was made: it may have spent most of its own time waiting behind them (#2233).
-/// [`show`] asks this before it draws the question, so a question comes up here in the frame that
-/// first draws it.
+/// Questions nobody answered by `now` ([`crate::control::clock_ms`]) are a no. One that comes up
+/// here, those before it answered or run out, with less than [`LEAST_MS`] left, has that long from
+/// `now`, up to [`LAST_MS`] after its request was made: it may have spent most of its own time
+/// waiting behind them (#2233). [`show`] asks this before it draws the question, so a question
+/// comes up here in the frame that first draws it.
 pub fn expire(app: &mut MailApp, now: f64) {
     while let Some(a) = app.asking.front_mut() {
         if !std::mem::replace(&mut a.up, true) {
@@ -606,7 +608,7 @@ fn ran_out(app: &mut MailApp) {
 /// a frame that draws the question, `logic` runs first, so a question that ran out is gone before
 /// [`keys`] could ask the main window forward for it.
 pub(crate) fn logic(app: &mut MailApp, ctx: &egui::Context) {
-    let now = crate::now_ms();
+    let now = crate::control::clock_ms();
     if let Some(ends) = expire_unshown(app, now) {
         ctx.request_repaint_after(std::time::Duration::try_from_secs_f64((ends - now) / 1000.0).unwrap_or_default());
     }
@@ -726,7 +728,7 @@ fn hold(app: &mut MailApp, ctx: &egui::Context) -> bool {
 /// be answered for [`HOLD`] once it is on the screen, after it comes forward or the main window
 /// gets the keyboard, and after each key or click that may have come while it held (#2233).
 pub fn show(app: &mut MailApp, ctx: &egui::Context) {
-    let now = crate::now_ms();
+    let now = crate::control::clock_ms();
     expire(app, now);
     let held = hold(app, ctx);
     let Some(a) = app.asking.front() else { return };
@@ -857,7 +859,7 @@ mod tests {
         assert!(a.session.compose.is_some());
         // Nobody answers: no.
         let (_, rx) = ask(&mut a, "compose.send", json!({}), vec![]);
-        expire(&mut a, crate::now_ms() + WAIT_MS + 1.0);
+        expire(&mut a, crate::control::clock_ms() + WAIT_MS + 1.0);
         assert!(rx.try_recv().unwrap()["error"].as_str().unwrap().contains("in time"));
         assert_eq!(sent(&a), 0);
         // Yes.

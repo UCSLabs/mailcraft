@@ -348,8 +348,8 @@ fn a_reply_behind_two_questions() -> (Host, f64) {
     let [first, second] = others[..] else { panic!("the mailbox has two other messages: {others:?}") };
     h.agent("mail.deletePermanently", json!({"ids": [first]}));
     assert_eq!(h.pass().raised, 1, "the first question comes up");
-    let between = crate::now_ms();
-    while crate::now_ms() <= between {
+    let between = crate::control::clock_ms();
+    while crate::control::clock_ms() <= between {
         std::hint::spin_loop();
     }
 
@@ -480,9 +480,9 @@ fn a_question_runs_out_while_the_main_window_isnt_drawn() {
     assert!(h.app.asking.is_empty());
 
     h.agent("mail.deletePermanently", json!({"ids": [message]}));
-    let before = crate::now_ms();
+    let before = crate::control::clock_ms();
     let asked = h.unseen();
-    let took = crate::now_ms() - before;
+    let took = crate::control::clock_ms() - before;
     assert_eq!(h.app.asking.len(), 1, "asked now, it waits for the owner: {:?}", h.answered());
     assert!(
         asked.iter().any(|ms| (WAIT_MS - took - 1.0..=WAIT_MS + 1.0).contains(ms)),

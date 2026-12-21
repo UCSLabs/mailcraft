@@ -77,9 +77,9 @@ sends, with what the owner allowed with `--allow` (`send`, `delete`, `accounts`,
   whether the window is on screen or not, unless it is busy just then: the control channel
   waits 60 s for the window's answer, then answers `{"ok": false, "error": "timeout"}` and
   reads the connection's next request; one that waited behind another and comes up with less
-  than 10 s left has 10 s from then, up to those 55 s); a `mail.delete`,
-  `mail.deletePermanently` or `mail.move` that names a message not in the mailbox is refused,
-  never asked about (#503);
+  than 10 s left has 10 s from then, up to those 55 s; setting the computer's clock doesn't
+  move these times); a `mail.delete`, `mail.deletePermanently` or `mail.move` that names a
+  message not in the mailbox is refused, never asked about (#503);
 - closing, replacing or discarding a message the owner has typed in (until it is closed, saved
   or not), or an appointment, a contact or a task with changes of theirs that aren't saved (in
   the dialog, or an appointment's window of its own), is asked about every time, whatever `allow`

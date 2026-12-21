@@ -7929,7 +7929,11 @@ pub fn now_ms() -> f64 {
     #[cfg(not(target_arch = "wasm32"))]
     {
         use std::time::{SystemTime, UNIX_EPOCH};
-        SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs_f64() * 1000.0).unwrap_or(0.0)
+        let ms = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs_f64() * 1000.0).unwrap_or(0.0);
+        // As a test set it ([`move_clocks`]).
+        #[cfg(test)]
+        let ms = ms + moved_clocks().0;
+        ms
     }
     // The std clock panics on wasm32-unknown-unknown, so ask the browser's.
     #[cfg(target_arch = "wasm32")]
@@ -7937,6 +7941,27 @@ pub fn now_ms() -> f64 {
         let ms = js_sys::Date::now();
         if ms.is_finite() && ms > 0.0 { ms } else { 0.0 }
     }
+}
+
+#[cfg(test)]
+std::thread_local! {
+    /// How far a test moved the clocks on its thread, in milliseconds ([`move_clocks`]).
+    static MOVED_CLOCKS: std::cell::Cell<(f64, f64)> = const { std::cell::Cell::new((0.0, 0.0)) };
+}
+
+/// Moves the clocks for the rest of a test, on its thread (#2233): the wall clock ([`now_ms`]) by
+/// `wall` ms, back if it is less than zero, as the system's can be set; and the clock that only
+/// goes on ([`control::clock_ms`]) by `on` ms.
+#[cfg(test)]
+pub(crate) fn move_clocks(wall: f64, on: f64) {
+    assert!(on >= 0.0, "the clock that only goes on doesn't go back");
+    MOVED_CLOCKS.with(|m| m.set((m.get().0 + wall, m.get().1 + on)));
+}
+
+/// How far [`move_clocks`] moved the wall clock, and the clock that only goes on.
+#[cfg(test)]
+pub(crate) fn moved_clocks() -> (f64, f64) {
+    MOVED_CLOCKS.with(std::cell::Cell::get)
 }
 
 #[cfg(test)]
