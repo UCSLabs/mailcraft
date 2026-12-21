@@ -326,6 +326,10 @@ pub fn apply_ews_directory(s: &mut Session, result: &EwsDirectoryResult) -> CmdR
         }
     }
     counts["contacts"] = json!(contacts);
+    // (A new contact whose answer was lost and that no whole read of its book has ruled in or out
+    // for a day goes up again, as a JMAP account's does: a book whose listing leaves out more
+    // held contacts than a refresh confirms never reads whole (CodeRabbit on #3093).)
+    let released = !result.contacts.is_empty() && super::contacts_remote::release_unconfirmed(s, account);
     // The address books gone from the server: their folders go with them, and a change that
     // waited to go up stays here unfiled rather than being lost (as a Microsoft account's).
     let mut books_gone = false;
@@ -334,7 +338,7 @@ pub fn apply_ews_directory(s: &mut Session, result: &EwsDirectoryResult) -> CmdR
         books_gone = dropped;
         said.extend(kept);
     }
-    if uploaded || contacts_sent || books_gone || result.calendars.is_some() || !result.events.is_empty() || !result.contacts.is_empty() {
+    if uploaded || contacts_sent || books_gone || released || result.calendars.is_some() || !result.events.is_empty() || !result.contacts.is_empty() {
         s.mailbox_changed();
     }
     said.truncate(20);

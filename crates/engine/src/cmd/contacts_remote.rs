@@ -786,6 +786,26 @@ pub fn merge_contacts(mailbox: &mut Mailbox, download: &ContactsDownload) -> Res
 /// [`MAX_CONTACT_OPS`] at most. Those of a folder the account may only read now are held, and so
 /// is a new contact the server said it made without saying its name. Nothing is changed: a
 /// change counts as sent only once an answer says it was tried ([`apply_contact_outcomes`]).
+/// How long a new contact whose answer was lost waits for a read to say whether it was made (seconds).
+const UNCONFIRMED_FOR: i64 = 86_400;
+
+/// A new contact of `account` whose answer was lost waits for a whole read of its book to say
+/// whether it was made; a book too big to be read whole ([`MAX_CONTACTS`]), or one whose
+/// listing leaves out more held contacts than a refresh can ask about one by one, never says.
+/// After a day it goes up again. Answers whether one did.
+/// lean: it may then be made twice; a stable uid per contact, looked up first, is the upgrade.
+pub(super) fn release_unconfirmed(s: &mut Session, account: Id) -> bool {
+    let now = s.now();
+    let mut released = false;
+    for c in s.mailbox.contact_changes.iter_mut() {
+        if c.account == account && c.kind == ContactChangeKind::Create && c.unconfirmed != 0 && now.saturating_sub(c.unconfirmed) > UNCONFIRMED_FOR {
+            c.unconfirmed = 0;
+            released = true;
+        }
+    }
+    released
+}
+
 pub fn contact_upload(s: &Session, account: Id) -> Result<ContactsUpload, CmdError> {
     let owner = s.mailbox.account(account).ok_or_else(|| failed!("no account with id {id}", id = account))?;
     let (mailbox, now) = (&s.mailbox, s.now());

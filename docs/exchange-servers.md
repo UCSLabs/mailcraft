@@ -80,6 +80,10 @@ number of these lookups, shared by the account's books and going round them from
 the next; a book whose lookups are all refused stops asking for the rest of the run.
 A book's window moves on by the number of contacts it asked about: contacts removed from the book
 meanwhile can make the next window pass over as many, which a later turn of the window reaches.
+A new contact whose answer was lost waits for a whole read of its book to say whether the server
+made it; when no read of the book stands whole for a day (a book whose listing leaves out more
+contacts than a refresh can ask about), it is sent again, as for a JMAP account, and may then be
+made twice.
 
 **Not tried:** all of this ran only against made-up answers of an in-process stand-in server,
 never against an Exchange Server; a run against the owner's Exchange Server 2019 is still to

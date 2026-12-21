@@ -590,6 +590,47 @@ fn contact_answers_come_back_through_the_directory() {
     assert!(request.contact_changes.is_some(), "the create goes up again once a whole read rules it out");
 }
 
+/// A new contact whose answer was lost goes up again after a day without a whole read of its
+/// book, as a JMAP account's does: a book whose listing leaves out more held contacts than one
+/// refresh confirms never reads whole, and the create would else wait for good. Within the day,
+/// and on a run that read no contacts, it keeps waiting (CodeRabbit on #3093).
+#[test]
+fn an_unconfirmed_create_goes_up_again_after_a_day_without_a_whole_read() {
+    let (mut s, account) = session();
+    s.clock.now = Some(NOW);
+    let seed = ContactsDownload { account, email: ME.into(), complete: true, ..Default::default() };
+    apply_ews_directory(&mut s, &EwsDirectoryResult { account, email: ME.into(), url: URL.into(), contacts: vec![seed], ..Default::default() })
+        .unwrap();
+    s.run("people.new", &json!({"displayName": "Ada"})).unwrap();
+    let op = ews_directory_request(&s, account, None, None, Part::Whole, false).unwrap().contact_changes.unwrap().ops.swap_remove(0);
+    // (The server said it made it without saying what it calls it.)
+    let outcome = ContactOutcome { op, result: ContactResult::Done, ..Default::default() };
+    let uploaded = ContactsUploaded { account, email: ME.into(), outcomes: vec![outcome], ..Default::default() };
+    apply_ews_directory(
+        &mut s,
+        &EwsDirectoryResult { account, email: ME.into(), url: URL.into(), contacts_uploaded: Some(uploaded), ..Default::default() },
+    )
+    .unwrap();
+    let not_whole = |s: &Session| EwsDirectoryResult {
+        account,
+        email: ME.into(),
+        url: URL.into(),
+        contacts: vec![ContactsDownload { account, email: ME.into(), complete: false, read_at: s.now(), ..Default::default() }],
+        ..Default::default()
+    };
+    let waits = |s: &Session| ews_directory_request(s, account, None, None, Part::Whole, false).unwrap().contact_changes.is_none();
+    s.clock.now = Some(NOW + DAY - 1);
+    let read = not_whole(&s);
+    apply_ews_directory(&mut s, &read).unwrap();
+    assert!(waits(&s), "within the day the create waits for a whole read");
+    s.clock.now = Some(NOW + DAY + 1);
+    apply_ews_directory(&mut s, &EwsDirectoryResult { account, email: ME.into(), url: URL.into(), ..Default::default() }).unwrap();
+    assert!(waits(&s), "a run that read no contacts says nothing of it");
+    let read = not_whole(&s);
+    apply_ews_directory(&mut s, &read).unwrap();
+    assert!(!waits(&s), "after a day of reads that never stood whole, it goes up again");
+}
+
 /// A contacts list for another account is refused whole.
 #[test]
 fn a_contacts_list_for_another_account_is_refused() {
