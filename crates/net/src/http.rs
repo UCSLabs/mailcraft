@@ -762,12 +762,39 @@ struct Reader<'a, R> {
     /// When the request went out, and how long the answer may take from then.
     started: Instant,
     patience: Duration,
-    /// With [`Waits::Quiet`]: how long the answer may go without a byte, in place of `patience`
-    /// for all of it, and when the last bytes came.
-    quiet: Option<Duration>,
-    last: Instant,
+    /// With [`Waits::Quiet`]: how long the answer has been silent, in place of `patience` for all
+    /// of it.
+    silence: Option<Silence>,
     /// What the time is ([`Instant::now`], but in the tests).
     clock: fn() -> Instant,
+}
+
+/// How long a connection has said nothing: the time since the last octets came (or since it
+/// began), against how long it may. The one measure of silence for every reader that waits on it
+/// rather than on a total time: an answer read whole as it comes ([`Waits::Quiet`], a message
+/// downloaded whole) and an event stream's body, which never ends ([`http_listen`], #2405).
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Silence {
+    last: Instant,
+    within: Duration,
+    clock: fn() -> Instant,
+}
+
+impl Silence {
+    /// Silence of `within` at the most, counted from `since`, by `clock`.
+    pub(crate) fn from(since: Instant, within: Duration, clock: fn() -> Instant) -> Self {
+        Silence { last: since, within, clock }
+    }
+
+    /// Octets came: the silence is counted again from now.
+    pub(crate) fn heard(&mut self) {
+        self.last = (self.clock)();
+    }
+
+    /// Whether it has been silent for as long as it may.
+    pub(crate) fn over(&self) -> bool {
+        (self.clock)().saturating_duration_since(self.last) >= self.within
+    }
 }
 
 /// How long an answer may take: `Total`, the request's patience for all of it from when it went
@@ -783,20 +810,18 @@ pub(crate) enum Waits {
 
 impl<'a, R> Reader<'a, R> {
     fn new(stream: &'a mut R, started: Instant, patience: Duration, waits: Waits, clock: fn() -> Instant) -> Self {
-        let quiet = match waits {
+        let silence = match waits {
             Waits::Total => None,
-            Waits::Quiet(quiet) => Some(quiet),
+            Waits::Quiet(quiet) => Some(Silence::from(started, quiet, clock)),
         };
-        Reader { stream, buf: Vec::new(), start: 0, ended: false, started, patience, quiet, last: started, clock }
+        Reader { stream, buf: Vec::new(), start: 0, ended: false, started, patience, silence, clock }
     }
 
-    /// Whether the answer has had its time: all of `patience` since it went out, or `quiet`
-    /// without a byte.
+    /// Whether the answer has had its time: all of `patience` since it went out, or its silence.
     fn out_of_time(&self) -> bool {
-        let now = (self.clock)();
-        match self.quiet {
-            Some(quiet) => now.saturating_duration_since(self.last) >= quiet,
-            None => now.saturating_duration_since(self.started) >= self.patience,
+        match &self.silence {
+            Some(silence) => silence.over(),
+            None => (self.clock)().saturating_duration_since(self.started) >= self.patience,
         }
     }
 }
@@ -825,11 +850,11 @@ impl<R: Read> Reader<'_, R> {
                 Ok(0) => break,
                 Ok(n) => {
                     // (Bytes that came after the answer had been quiet too long came too late.)
-                    if self.quiet.is_some() {
-                        if self.out_of_time() {
+                    if let Some(silence) = self.silence.as_mut() {
+                        if silence.over() {
                             return Err(too_slow());
                         }
-                        self.last = (self.clock)();
+                        silence.heard();
                     }
                     // A stream that claims more than the buffer holds is lying.
                     self.buf.extend_from_slice(chunk.get(..n.min(chunk.len())).unwrap_or(&[]));
@@ -1142,6 +1167,9 @@ fn read_chunks<R: Read>(reader: &mut Reader<'_, R>, max: usize) -> Result<Vec<u8
     }
     Err(too_long(max))
 }
+
+#[path = "http_listen.rs"]
+pub(crate) mod listen;
 
 #[cfg(test)]
 #[path = "http_content_type_tests.rs"]

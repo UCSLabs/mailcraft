@@ -194,9 +194,15 @@ impl RoundDriver {
 /// the server hasn't been told. (A held message waits for the owner, not for a run; and so does
 /// mail in a shared mailbox's Outbox that may not be sent from it yet, #70.)
 pub fn waiting_to_go(s: &crate::Session, account: Id) -> usize {
+    waiting_to_go_at(s, account, s.now())
+}
+
+/// [`waiting_to_go`] at `now`: what is counted twice to see what came of something between the
+/// two is counted at one time, so that a message whose Send time comes between them doesn't count
+/// as a change of the owner's (#2950).
+pub fn waiting_to_go_at(s: &crate::Session, account: Id, now: i64) -> usize {
     let mb = &s.mailbox;
     // (What waits for its Send time doesn't ask for a run; once it is due it does, #950.)
-    let now = s.now();
     let outbox = if s.shared_send_waits(account) {
         0
     } else {
@@ -204,6 +210,30 @@ pub fn waiting_to_go(s: &crate::Session, account: Id) -> usize {
             .map_or(0, |f| mb.messages_in(f).filter(|m| m.held.is_empty() && !m.waits_until(now)).count())
     };
     outbox + crate::cmd::account::unpushed(s, account)
+}
+
+/// [`waiting_to_go`] for the looks a window makes again and again (every second and a half): the
+/// Outbox is read from the folders' own lists of messages when they are up to date, and the
+/// changes made here are counted again only when the mailbox is not as it was at the last count
+/// ([`crate::unpushed_cache`]), instead of by a walk over every message each time. The same number
+/// as [`waiting_to_go`] for a mailbox that was changed through the commands or noted by
+/// `mailbox_changed`. Without either, a change to what was done here is seen within half a
+/// minute; one to what lies in the Outbox only once the folders' lists are made again.
+pub fn waiting_to_go_looked(s: &crate::Session, account: Id) -> usize {
+    let mb = &s.mailbox;
+    let now = s.now();
+    let outbox = if s.shared_send_waits(account) {
+        0
+    } else {
+        mb.folder_of_kind(account, mailcraft_model::FolderKind::Outbox).map_or(0, |f| {
+            let goes = |m: &mailcraft_model::Message| m.held.is_empty() && !m.waits_until(now);
+            match s.fresh_counts() {
+                Some(counts) => counts.ids(f).iter().filter_map(|id| mb.message(*id)).filter(|m| goes(m)).count(),
+                None => mb.messages_in(f).filter(|m| goes(m)).count(),
+            }
+        })
+    };
+    outbox + s.unpushed_kept(account, || crate::cmd::account::unpushed(s, account))
 }
 
 /// The accounts that have a server to be sent and received with, in the mailbox's order.

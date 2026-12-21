@@ -48,6 +48,7 @@ use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
 pub use bg::{BgOffset, BgPicture, BgRepeat, BgSize, MAX_BG_OFFSET_PX, MAX_BG_SIZE_PX};
+pub use bidi::{MAX_LTR_RUNS, has_right_to_left, ltr_runs};
 pub use blocks::{MAX_HIDDEN_TEXT, Read, parse, parse_in, parse_text, parse_text_own, parse_text_with_tables};
 pub use data::{MAX_DATA_PICTURE_BYTES, MAX_DATA_PICTURES, MAX_DATA_PICTURES_BYTES, Picture, looks_like_svg};
 pub use entities::{escape, unescape};
@@ -61,7 +62,7 @@ pub fn media_lists(html: &str) -> Vec<String> {
     sheet::media_lists(html)
 }
 pub use preview::{MAX_PREVIEW_CHARS, preview, text_preview};
-pub use quote::{WrittenPicture, quotable, quotable_in, quotable_with_pictures, signature_html};
+pub use quote::{WrittenPicture, quotable, quotable_in, quotable_with_pictures, signature_html, split_draft_quote};
 pub use shown::{MAX_PICTURES, MAX_STAND_IN_CHARS, Shown, Withheld, is_offered, shown, shown_counted, shown_text, shows_html, stand_in_label};
 pub use style::{MAX_FAMILIES, MAX_FONT_PX};
 pub use text::{autolink, blocks_to_text, from_text, quote_to_text, text_and_hidden, text_blocks, to_text};
@@ -538,6 +539,14 @@ pub struct Cell {
     /// shows nothing, not even its row's colour.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub held: bool,
+    /// Nothing in it, but room of its own by the padding its style gives: a spacer, kept as a row
+    /// or column of its table.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub spacer: bool,
+    /// Room in pixels kept below what it holds by spacer rows at its foot, over its padding (said
+    /// or not), at most [`MAX_BOX_PX`].
+    #[serde(default, skip_serializing_if = "is_zero_u8")]
+    pub room_below: u8,
 }
 
 impl Default for Cell {
@@ -556,6 +565,8 @@ impl Default for Cell {
             valign: None,
             bg_picture: None,
             held: false,
+            spacer: false,
+            room_below: 0,
         }
     }
 }
@@ -606,6 +617,103 @@ pub fn images(blocks: &[Block]) -> Vec<&Block> {
     let mut out = Vec::new();
     walk(blocks, &mut out);
     out
+}
+
+/// The `cid:` address each `<img>` element of `html` asks for its picture by (one of the
+/// message's own parts), in order, read as the reading pane reads it: with its own tokenizer, so
+/// that an `<img>` start tag is one exactly where the pane reads one, never a `<` it reads as text
+/// or passes over (in a comment, a doctype or `<?…>`, another tag's attribute value, or the
+/// content of `script`, `style`, `title`, `iframe`, `noembed`, `noframes`, `textarea` or `xmp`),
+/// and only as far as the pane reads (at most [`MAX_INPUT`] bytes besides the pictures written
+/// into the message); and the address as the pane takes it for the picture (a
+/// [`BlockKind::Image`]'s `src`): the element's first `src` among the attributes the pane keeps,
+/// its character references decoded, tabs and line breaks taken out, as [`is_safe_url`] allows
+/// it. The pane draws no other `<img>` picture by `cid:` (a picture behind a box, #601, is not
+/// one of these). Of these, it may still leave out some by its layout of the whole message: one
+/// in a `<template>`, hidden by an attribute or a style (in one look of the message or in all of
+/// them), of two pixels or less, or past the most blocks it lays out ([`MAX_BLOCKS`]). Reads at
+/// most `most_tokens` tokens ([`CidSources::cut`]), and is linear in `html`.
+pub fn cid_sources(html: &str, most_tokens: usize) -> CidSources<'_> {
+    // (What the pane looks at, at most.)
+    let html = truncate(html, MAX_INPUT_WITH_PICTURES);
+    // (An `<img>` start tag begins with these bytes, in any letter case: with none, nothing is read.)
+    let b = html.as_bytes();
+    let mut at = 0usize;
+    let mut any = false;
+    while let Some(lt) = b.get(at..).and_then(|rest| rest.iter().position(|c| *c == b'<')).map(|i| i.saturating_add(at)) {
+        if b.get(lt.saturating_add(1)..lt.saturating_add(4)).is_some_and(|name| name.eq_ignore_ascii_case(b"img")) {
+            any = true;
+            break;
+        }
+        at = lt.saturating_add(1);
+    }
+    CidSources { tokens: tokenizer::Tokenizer::new(html), read: 0, most: most_tokens, pictures: 0, cut: false, done: !any }
+}
+
+/// The addresses [`cid_sources`] gives.
+pub struct CidSources<'a> {
+    tokens: tokenizer::Tokenizer<'a>,
+    /// Tokens read so far, and the most that may be.
+    read: usize,
+    most: usize,
+    /// The text of the pictures written into the message so far, which the pane doesn't count
+    /// against [`MAX_INPUT`].
+    pictures: usize,
+    /// It stopped at `most`, short of the end.
+    cut: bool,
+    /// Nothing more to give.
+    done: bool,
+}
+
+impl CidSources<'_> {
+    /// Whether it stopped at the most tokens it may read, short of the end of the HTML. (Where
+    /// the pane stops reading, at [`MAX_INPUT`], it stops too, and that is the end.)
+    pub fn cut(&self) -> bool {
+        self.cut
+    }
+}
+
+impl Iterator for CidSources<'_> {
+    type Item = String;
+
+    fn next(&mut self) -> Option<String> {
+        while !self.done {
+            let Some(token) = self.tokens.next() else { break };
+            self.read = self.read.saturating_add(1);
+            if self.read > self.most {
+                self.cut = true;
+                break;
+            }
+            // (The pane stops at the first token that ends past what it reads, as `build_with`
+            // counts it.)
+            if let tokenizer::Token::Open(tag) = &token
+                && let Some(text) = blocks::picture_text(tag)
+            {
+                self.pictures = self.pictures.saturating_add(text.len());
+            }
+            if self.tokens.pos().saturating_sub(self.pictures) > MAX_INPUT {
+                break;
+            }
+            // (As the pane's `Builder::image` takes the picture.)
+            let tokenizer::Token::Open(tag) = token else { continue };
+            if tag.name != "img" {
+                continue;
+            }
+            if let Some(src) = tag.attr("src").filter(|src| is_cid(src)).and_then(|src| blocks::picture_url(Some(src))) {
+                return Some(src);
+            }
+        }
+        self.done = true;
+        None
+    }
+}
+
+/// Whether a picture's address, as the pane takes it ([`blocks::picture_url`]: tabs and line
+/// breaks taken out, white space trimmed), is a `cid:` one: told before that, so that an address on
+/// the web isn't parsed for nothing.
+fn is_cid(src: &str) -> bool {
+    let mut scheme = src.trim_start().chars().filter(|c| !matches!(c, '\t' | '\n' | '\r')).take(4);
+    "cid:".chars().all(|want| scheme.next().is_some_and(|c| c.eq_ignore_ascii_case(&want)))
 }
 
 /// Whether a link may be followed or a picture loaded: `http`, `https`, `mailto`, `tel` and `cid`
@@ -679,6 +787,10 @@ pub(crate) fn is_blank(c: char) -> bool {
 #[cfg(test)]
 mod bg_tests;
 #[cfg(test)]
+mod cid_sources_tests;
+#[cfg(test)]
+mod comment_tests;
+#[cfg(test)]
 mod data_svg_tests;
 #[cfg(test)]
 mod data_tests;
@@ -698,6 +810,8 @@ mod shown_tests;
 mod spacing_tests;
 #[cfg(test)]
 mod text_link_tests;
+#[cfg(test)]
+mod two_column_tests;
 
 #[cfg(test)]
 mod url_tests;

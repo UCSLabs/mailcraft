@@ -19,7 +19,13 @@ internal data class FolderItem(
 )
 
 /** An account and its folders, top folders first and each folder's own just after it. */
-internal data class AccountItem(val id: ULong, val name: String, val email: String, val folders: List<FolderItem>)
+internal data class AccountItem(
+    val id: ULong,
+    val name: String,
+    val email: String,
+    val folders: List<FolderItem>,
+    val color: UInt? = null,
+)
 
 /** The accounts of the mailbox, and the folder the Mail tab opens on. */
 internal data class MailboxOutline(val accounts: List<AccountItem>, val inboxId: ULong?)
@@ -29,7 +35,7 @@ internal data class MailboxOutline(val accounts: List<AccountItem>, val inboxId:
  * account) for a list across accounts (a search of every account) or a folder no account has.
  */
 internal fun pullAccount(accounts: List<AccountItem>, folder: ULong?, query: MailQuery): ULong? {
-    if (query.everywhere && query.search.isNotBlank()) return null
+    if (query.acrossAccounts) return null
     return accounts.firstOrNull { account -> account.folders.any { it.id == folder } }?.id
 }
 
@@ -81,7 +87,7 @@ internal suspend fun loadOutline(
                 FolderItem(it.id, it.parent, it.name, it.kind, it.unread)
             }
             val name = account.displayName.ifBlank { account.name }.ifBlank { account.email }
-            AccountItem(account.id, name, account.email, folderTree(own))
+            AccountItem(account.id, name, account.email, folderTree(own), color = account.color)
         }
         val inbox = accounts.firstNotNullOfOrNull { account -> account.folders.firstOrNull { it.kind == "inbox" } }
         MailboxOutline(accounts, inbox?.id)

@@ -1,0 +1,1 @@
+- In a large mailbox, the status bar no longer walks all the mail every second to say what waits to be sent later ([#2594](https://github.com/UCSLabs/mailcraft/issues/2594)).

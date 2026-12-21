@@ -163,3 +163,38 @@ fn an_answer_with_somebody_elses_sign_in_is_refused_whole() {
     assert_eq!(s.driver.tasks.perm.get(&a), None);
     assert_eq!(s.driver.tasks.to_ask(), None);
 }
+
+fn polled(s: &mut Session, jobs: &mut TasksJobs) -> crate::tasks_job::TasksAnswer {
+    (0..1_000).find_map(|_| jobs.poll(s, Lang::English)).expect("the job answered")
+}
+
+fn with_tokens(account: Id) -> TasksResult {
+    let tokens = Tokens { refresh: "job-refresh".into(), email: "ada@example.org".into(), ..Default::default() };
+    TasksResult { account, tokens: Some(tokens), consent_needed: true, denied: true, ..Default::default() }
+}
+
+#[test]
+fn an_answer_for_an_account_removed_meanwhile_is_let_go_of_with_no_tokens() {
+    let (mut s, a) = session();
+    let mut jobs = TasksJobs::default();
+    start(&mut s, &mut jobs, a, with_tokens(a));
+    s.run("account.remove", &json!({"id": a, "confirmed": true})).unwrap();
+    let answer = polled(&mut s, &mut jobs);
+    assert!(answer.sign_in_changed);
+    assert!(answer.tokens.is_none() && answer.foreign.is_none() && !answer.consent_needed);
+}
+
+#[test]
+fn an_answer_after_the_sign_in_changed_is_let_go_of_and_counts_as_a_failure() {
+    let (mut s, a) = session();
+    let mut jobs = TasksJobs::default();
+    let theirs = Tokens { refresh: "theirs".into(), email: "mallory@example.net".into(), ..Default::default() };
+    start(&mut s, &mut jobs, a, TasksResult { tokens: Some(theirs), consent_needed: true, ..Default::default() });
+    s.run("account.edit", &json!({"id": a, "tenant": "contoso.example"})).unwrap();
+    let answer = polled(&mut s, &mut jobs);
+    assert!(answer.sign_in_changed);
+    assert!(answer.tokens.is_none() && answer.foreign.is_none() && !answer.consent_needed, "nothing handed back, nobody to sign in as");
+    assert_eq!(s.driver.tasks.to_ask(), None, "no call for permission");
+    assert_eq!(s.driver.tasks.perm.get(&a), None);
+    assert_eq!(s.driver.tasks.book.failures(a), 1, "counted a failure");
+}

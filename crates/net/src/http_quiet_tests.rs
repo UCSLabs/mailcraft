@@ -101,3 +101,16 @@ fn a_connection_given_no_cap_still_wants_a_kilobyte_a_second() {
     assert!(transport::allowed_time_uncapped(five_minutes, moved) > Duration::from_secs(400 * 1024));
     assert_eq!(transport::allowed_time_uncapped(five_minutes, 0), five_minutes);
 }
+
+#[test]
+fn silence_is_counted_from_the_last_octets_that_came() {
+    // The one measure the reader and an event stream (#2405) both wait by.
+    let mut silence = Silence::from(clock(), Duration::from_secs(60), clock);
+    pass(Duration::from_secs(59));
+    assert!(!silence.over());
+    silence.heard();
+    pass(Duration::from_secs(59));
+    assert!(!silence.over(), "counted from the start, not from what came");
+    pass(Duration::from_secs(1));
+    assert!(silence.over());
+}
