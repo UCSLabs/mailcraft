@@ -53,7 +53,7 @@ pub(crate) struct ExtraRun {
     pub(crate) browse: Option<u64>,
     /// The browse a piece of this run settled — answered or failed. If it failed because the run was
     /// called off, the run's end asks it again, once no refusal is behind it (#1270 review).
-    settled_browse: Option<u64>,
+    pub(crate) settled_browse: Option<u64>,
     /// Nobody asked for it: it is part of a round that started by itself.
     pub(crate) quiet: bool,
     /// How much was waiting to go when it began: more than that is the owner's doing meanwhile.

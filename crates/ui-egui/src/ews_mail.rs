@@ -322,6 +322,7 @@ impl MailApp {
             return Err(tl!("This build can't connect to mail servers").to_string());
         }
         self.services.sync_cancel.store(false, Ordering::Relaxed);
+        self.sync_stopped = false;
         // A read of the calendar alone may have been asked for before what this run sends: it is
         // called off, and the run reads the calendar itself (#1274).
         self.ews_calendar_stop();

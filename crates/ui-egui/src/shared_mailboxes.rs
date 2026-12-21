@@ -131,6 +131,7 @@ impl MailApp {
             return Err(tl!("This build can't connect to Microsoft").to_string());
         }
         self.services.sync_cancel.store(false, std::sync::atomic::Ordering::Relaxed);
+        self.sync_stopped = false;
         // What it sends is marked so, on disk, before it leaves (AU3-26).
         let opening = self.session.openings();
         let rx = self.hand_graph(account, ask)?;

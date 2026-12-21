@@ -2354,6 +2354,9 @@ pub struct MailApp {
     /// the run's end: if it failed because the program called the run off to start it again, the
     /// end asks it again, once no refusal is behind it ([`mailcraft_engine::cmd::public_folders::browse_again`]).
     ews_browse_settled: Option<(Id, u64)>,
+    /// The owner pressed Stop on the run in flight: the program doesn't call it off to start it again
+    /// after that ([`MailApp::auto_sync`]), whatever waits to go. Cleared when a run starts.
+    sync_stopped: bool,
     /// The runs of Exchange server accounts beside the run in flight ([`ews_push_lane`]), and when
     /// the accounts were last looked at for what waits to go and the runs for what was done meanwhile.
     ews_extra: Vec<ews_push_lane::ExtraRun>,
@@ -2762,6 +2765,7 @@ impl MailApp {
             sync_totals: Default::default(),
             sync_run: None,
             ews_browse_settled: None,
+            sync_stopped: false,
             ews_extra: Vec::new(),
             ews_frame_budget: SYNC_FRAME_BUDGET,
             ews_more: false,
@@ -4109,6 +4113,7 @@ impl MailApp {
                 // The run stops at the next safe place; what it brought stays. The rest of a
                 // round that was under way is called off with it.
                 self.services.sync_cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+                self.sync_stopped = true;
                 self.stop_ews_extras();
                 self.pause_fetch();
                 self.session.driver.round.queue.clear();
@@ -5312,6 +5317,7 @@ impl MailApp {
         };
         self.resume_fetch();
         self.services.sync_cancel.store(false, std::sync::atomic::Ordering::Relaxed);
+        self.sync_stopped = false;
         // What it sends is marked so, on disk, before it leaves (AU3-26).
         let opening = self.session.openings();
         let rx = self.hand_graph(account, ask)?;
@@ -5445,6 +5451,29 @@ impl MailApp {
             // Each goes back as it was asked for: a run the owner started is not made quiet, or a
             // missing password would be skipped instead of asked for, #1270 review.)
             let mut browse_back: Vec<(Id, bool)> = Vec::new();
+            // (A browse that a run the program had called off to start it again already failed:
+            // asking it again waits for the run's end, which a run dropped here never reaches, so
+            // it is asked again now — the kept listing is the owner's to be waiting for. The
+            // verdict on the sign-in of a run dropped here is never read, and a Stop had cleared
+            // the call-off.)
+            if let Some((account, token)) = self.ews_browse_settled.take()
+                && let Some((whose, _, true, quiet)) = self.sync_run
+                && whose == account
+                && mailcraft_engine::cmd::public_folders::browse_again(&mut self.session, account, token)
+            {
+                browse_back.push((account, quiet));
+            }
+            let settled: Vec<(Id, u64, bool)> = self
+                .ews_extra
+                .iter()
+                .filter(|run| run.called_off)
+                .filter_map(|run| run.settled_browse.map(|token| (run.account, token, run.quiet)))
+                .collect();
+            for (account, token, quiet) in settled {
+                if mailcraft_engine::cmd::public_folders::browse_again(&mut self.session, account, token) {
+                    browse_back.push((account, quiet));
+                }
+            }
             if let Some(MailRun::Ews { account, browse, .. }) = &self.sync_rx
                 && self.carried_browse_waits(*account, *browse)
             {
@@ -5539,6 +5568,7 @@ impl MailApp {
         // (Whichever way the account is kept in step: a Graph run too, #274.)
         if self.session.driver.auto_sync()
             && self.syncing()
+            && !self.sync_stopped
             && let Some((whose, Some(baseline), false, quiet)) = self.sync_run
             && self.session.driver.round.run_look_due(true, now_ms())
             && self.waiting_looked(whose) > baseline

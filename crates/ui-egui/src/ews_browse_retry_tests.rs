@@ -421,3 +421,74 @@ fn a_called_off_run_beside_the_first_keeps_the_browse_asked() {
         }
     }
 }
+
+/// Stop on a run the program was about to call off: whatever waits to go, the owner's Stop stands —
+/// the run isn't flagged to start again, and the browse its end finds failed stays failed (#1270
+/// review).
+#[test]
+fn a_stop_stands_though_changes_are_waiting() {
+    for stop in [false, true] {
+        let (mut a, account) = app_with_asked_browse(4);
+        // (One message waiting in the Outbox: more to go than when the run began.)
+        let outbox = a.session.mailbox.folder_of_kind(account, mailcraft_model::FolderKind::Outbox).unwrap();
+        let id = a.session.mailbox.messages.values().find(|m| m.account == account && !m.draft).map(|m| m.id).unwrap();
+        if let Some(message) = a.session.mailbox.messages.get_mut(&id) {
+            let message = std::sync::Arc::make_mut(message);
+            message.folder = outbox;
+            message.held.clear();
+        }
+        let (tx, rx) = std::sync::mpsc::channel();
+        a.sync_rx = Some(crate::MailRun::Ews { account, opening: a.session.openings(), browse: Some(4), pieces: rx });
+        a.sync_run = Some((account, Some(0), false, true));
+        if stop {
+            a.execute("ui.cancelSync", serde_json::json!({})).unwrap();
+        }
+        a.session.driver.round.queue.clear();
+        a.auto_sync();
+        let flagged = matches!(a.sync_run, Some((_, _, true, _)));
+        assert_eq!(flagged, !stop, "stop {stop}: the run is called off to start again only if nobody stopped it");
+        tx.send(stopped_listing_piece(&a, account, 4)).unwrap();
+        tx.send(last_piece(&a, account, false)).unwrap();
+        a.poll_ews(&mut crate::ews_mail::EwsFrame::new(std::time::Duration::from_secs(3_600)));
+        let listing = a.session.public_folders.get(&account).expect("the listing stands");
+        assert_eq!(listing.asked, !stop, "stop {stop}: {listing:?}");
+        assert_eq!(listing.failed, stop, "stop {stop}: {listing:?}");
+    }
+}
+
+/// A same-file reload drops the runs, so the end that would ask a failed browse again never
+/// comes: the browse a run the program had called off had already failed is asked again by the
+/// reload, and its account goes back first in line — for the first run and for a run beside it
+/// (#1270 review).
+#[test]
+fn a_reload_asks_the_failed_browse_of_a_called_off_run_again() {
+    for beside in [false, true] {
+        let (mut a, account) = app_with_asked_browse(4);
+        let (tx, rx) = std::sync::mpsc::channel();
+        if beside {
+            let mut run = crate::ews_push_lane::ExtraRun::for_test(account, a.session.openings(), Some(4), rx);
+            run.called_off = true;
+            a.ews_extra.push(run);
+        } else {
+            a.sync_rx = Some(crate::MailRun::Ews { account, opening: a.session.openings(), browse: Some(4), pieces: rx });
+            a.sync_run = Some((account, None, true, false));
+        }
+        // (The listing's piece says the browse failed; the run's last piece, with the verdict, is still to come.)
+        tx.send(stopped_listing_piece(&a, account, 4)).unwrap();
+        if beside {
+            a.poll_ews_extras(&mut crate::ews_mail::EwsFrame::new(std::time::Duration::from_secs(3_600)));
+        } else {
+            a.poll_ews(&mut crate::ews_mail::EwsFrame::new(std::time::Duration::from_secs(3_600)));
+        }
+        let listing = a.session.public_folders.get(&account).expect("the listing stands");
+        assert!(listing.failed && !listing.asked, "beside {beside}: the piece failed it: {listing:?}");
+        let (mailbox, path) = (a.session.mailbox.clone(), a.session.path.clone());
+        a.session.replace_mailbox(mailbox, path);
+        a.drop_secrets_if_replaced();
+        let listing = a.session.public_folders.get(&account).expect("the listing is kept");
+        assert!(listing.asked && !listing.failed, "beside {beside}: asked again by the reload: {listing:?}");
+        assert_ne!(listing.browse_token, 4, "beside {beside}: under a number of its own");
+        assert_eq!(a.session.driver.round.round(), vec![account], "beside {beside}: the account is first in line");
+        drop(tx);
+    }
+}

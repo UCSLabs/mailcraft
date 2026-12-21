@@ -241,6 +241,7 @@ impl MailApp {
         let graph = self.services.graph.as_ref()?;
         if !check {
             self.services.sync_cancel.store(false, Ordering::Relaxed);
+            self.sync_stopped = false;
         }
         let opening = self.session.openings();
         let job = graph(ask);
