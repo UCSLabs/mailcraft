@@ -1,25 +1,122 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! Layout of the table objects pasted into a message.
+//! Layout of the table objects of a message, and typing in one of their cells.
 
 use std::sync::Arc;
 
 use egui::{
     Color32, Painter, Pos2, Rect, Stroke, StrokeKind, Vec2, pos2,
-    text::{Galley, LayoutJob},
+    text::{CCursorRange, Galley, LayoutJob},
     vec2,
 };
-use mailcraft_model::rich::{CellAlignment, PastedTable, Style};
+use mailcraft_model::rich::{CellAlignment, PastedTable, Style, TableCell};
 
 use crate::theme::Tokens;
 
 const PADDING: f32 = 4.0;
 const MIN_ROW: f32 = 24.0;
+/// A press this close to the table's outline takes the table, not a cell.
+const EDGE: f32 = 3.0;
 
 struct Cell {
+    /// Its row, and its place among the cells of that row.
+    row: usize,
+    index: usize,
     rect: Rect,
     text: Arc<Galley>,
     background: Option<Color32>,
+}
+
+/// The text of `cell` as it is drawn, not yet wrapped, and its background.
+fn cell_job(cell: &TableCell, tokens: &Tokens, fonts: &mut crate::fonts::Chooser) -> (LayoutJob, Option<Color32>) {
+    let mut job = LayoutJob {
+        halign: match cell.alignment {
+            CellAlignment::Left => egui::Align::Min,
+            CellAlignment::Center => egui::Align::Center,
+            CellAlignment::Right => egui::Align::Max,
+        },
+        ..Default::default()
+    };
+    let background = cell.background.as_deref().and_then(mailcraft_model::rich::safe_color).and_then(|color| Color32::from_hex(&color).ok());
+    let mut format = |style: &Style| {
+        let style = style.clone().clean();
+        let mut format = super::text_format(&style, false, tokens, fonts);
+        let paper = if format.background != Color32::TRANSPARENT { format.background } else { background.unwrap_or(tokens.surface) };
+        let ink = if style.link.is_some() {
+            tokens.accent_text
+        } else {
+            style.color.as_deref().and_then(|c| Color32::from_hex(c).ok()).unwrap_or(tokens.text)
+        };
+        format.color =
+            if tokens.high_contrast { crate::reading::colors::readable_strong(ink, paper) } else { crate::reading::colors::readable(ink, paper) };
+        format.underline.color = format.color;
+        format
+    };
+    for (i, line) in cell.lines.iter().enumerate() {
+        if i > 0 {
+            job.append("\n", 0.0, format(&Style::default()));
+        }
+        for run in line {
+            job.append(&run.text, 0.0, format(&run.style));
+        }
+    }
+    (job, background)
+}
+
+/// A frame of typing in the cell `(row, index)` shown at `rect`: a text box over it, looking as
+/// the cell does. `click` puts the caret there. The text when it changed, and the box's answer.
+pub(super) fn edit_cell(
+    ui: &mut egui::Ui,
+    id: egui::Id,
+    table: &PastedTable,
+    (row, index): (usize, usize),
+    rect: Rect,
+    click: Option<Pos2>,
+    tokens: &Tokens,
+) -> Option<(Option<String>, egui::Response)> {
+    let cell = table.rows().get(row)?.get(index)?;
+    let mut text = table.cell_text(row, index)?;
+    let align = match cell.alignment {
+        CellAlignment::Left => egui::Align::Min,
+        CellAlignment::Center => egui::Align::Center,
+        CellAlignment::Right => egui::Align::Max,
+    };
+    let paper = cell.background.as_deref().and_then(|c| Color32::from_hex(c).ok()).unwrap_or(tokens.surface);
+    ui.painter().rect(rect, 0.0, paper, Stroke::new(1.5, tokens.accent), StrokeKind::Inside);
+    let mut layouter = |ui: &egui::Ui, typed: &dyn egui::TextBuffer, wrap: f32| {
+        // The look the new text will have once it is in the table.
+        let shown = table.with_cell_text(row, index, typed.as_str());
+        let mut fonts = crate::fonts::Chooser::new(ui.ctx());
+        let mut job = shown.as_ref().and_then(|t| t.rows().get(row)?.get(index)).map(|c| cell_job(c, tokens, &mut fonts).0).unwrap_or_default();
+        fonts.finish(ui.ctx());
+        if job.text != typed.as_str() {
+            job = LayoutJob::simple(typed.as_str().to_owned(), egui::FontId::proportional(super::BASE_SIZE), tokens.text, wrap);
+        }
+        // Each line keeps the cell's alignment, as it has in the table: the box places the lines
+        // as a whole by the same alignment.
+        job.halign = align;
+        job.wrap.max_width = wrap;
+        ui.fonts_mut(|f| f.layout_job(job))
+    };
+    let inner = rect.shrink(PADDING);
+    let mut child = ui.new_child(egui::UiBuilder::new().max_rect(inner));
+    let mut out = egui::TextEdit::multiline(&mut text)
+        .id(id)
+        .frame(egui::Frame::NONE)
+        .margin(egui::Margin::ZERO)
+        .desired_width(inner.width())
+        .desired_rows(1)
+        .align(egui::Align2([align, egui::Align::Min]))
+        .layouter(&mut layouter)
+        .show(&mut child);
+    if let Some(click) = click {
+        // (A centred or right-aligned galley's rows begin left of its origin: the box drew it so.)
+        let at = out.galley.cursor_from_pos(click - out.galley_pos + vec2(out.galley.rect.left(), 0.0));
+        out.state.cursor.set_char_range(Some(CCursorRange::one(at)));
+        out.state.store(ui.ctx(), id);
+    }
+    let response = out.response.response.clone();
+    Some((response.changed().then_some(text), response))
 }
 
 /// Room kept at a cell's right for the paragraph mark, so a right-aligned line does not end
@@ -55,7 +152,7 @@ impl TableLayout {
         let mut fonts = crate::fonts::Chooser::new(ctx);
         for (row_index, row) in table.rows().iter().enumerate() {
             let mut column = 0;
-            for cell in row {
+            for (index, cell) in row.iter().enumerate() {
                 while occupied.get(column).is_some_and(|end| *end > row_index) {
                     column += 1;
                 }
@@ -67,41 +164,7 @@ impl TableLayout {
                 if end_column <= column || end_row <= row_index {
                     continue;
                 }
-                let mut job = LayoutJob {
-                    halign: match cell.alignment {
-                        CellAlignment::Left => egui::Align::Min,
-                        CellAlignment::Center => egui::Align::Center,
-                        CellAlignment::Right => egui::Align::Max,
-                    },
-                    ..Default::default()
-                };
-                let background =
-                    cell.background.as_deref().and_then(mailcraft_model::rich::safe_color).and_then(|color| Color32::from_hex(&color).ok());
-                let mut format = |style: &Style| {
-                    let style = style.clone().clean();
-                    let mut format = super::text_format(&style, false, tokens, &mut fonts);
-                    let paper = if format.background != Color32::TRANSPARENT { format.background } else { background.unwrap_or(tokens.surface) };
-                    let ink = if style.link.is_some() {
-                        tokens.accent_text
-                    } else {
-                        style.color.as_deref().and_then(|c| Color32::from_hex(c).ok()).unwrap_or(tokens.text)
-                    };
-                    format.color = if tokens.high_contrast {
-                        crate::reading::colors::readable_strong(ink, paper)
-                    } else {
-                        crate::reading::colors::readable(ink, paper)
-                    };
-                    format.underline.color = format.color;
-                    format
-                };
-                for (i, line) in cell.lines.iter().enumerate() {
-                    if i > 0 {
-                        job.append("\n", 0.0, format(&Style::default()));
-                    }
-                    for run in line {
-                        job.append(&run.text, 0.0, format(&run.style));
-                    }
-                }
+                let (job, background) = cell_job(cell, tokens, &mut fonts);
                 // The paragraph mark needs room at the right. Without it, a right-aligned token
                 // is shifted into the clip and its first characters are cut off.
                 let wanted = ctx.fonts_mut(|f| f.layout_job(job.clone()).size().x).min(440.0) + 2.0 * PADDING + mark_room;
@@ -110,7 +173,7 @@ impl TableLayout {
                     *slot = (*slot).max(end_row);
                     *width = width.max(per_column);
                 }
-                cells.push((row_index, end_row, column, end_column, job, background));
+                cells.push(((row_index, index), end_row, column, end_column, job, background));
                 column = end_column;
             }
         }
@@ -128,7 +191,7 @@ impl TableLayout {
         };
         let xs = edges(&widths);
         let mut laid = Vec::new();
-        for (row, end_row, column, end_column, mut job, background) in cells {
+        for ((row, index), end_row, column, end_column, mut job, background) in cells {
             let (Some(&left), Some(&right)) = (xs.get(column), xs.get(end_column)) else { continue };
             job.wrap.max_width = (right - left - 2.0 * PADDING - mark_room).max(1.0);
             let text = ctx.fonts_mut(|f| f.layout_job(job));
@@ -137,17 +200,38 @@ impl TableLayout {
             if let Some(last) = spanned.last_mut() {
                 *last += missing;
             }
-            laid.push((row, end_row, left, right, text, background));
+            laid.push(((row, index), end_row, left, right, text, background));
         }
         let ys = edges(&heights);
         let cells = laid
             .into_iter()
-            .filter_map(|(row, end_row, left, right, text, background)| {
+            .filter_map(|((row, index), end_row, left, right, text, background)| {
                 let rect = Rect::from_min_max(pos2(left, *ys.get(row)?), pos2(right, *ys.get(end_row)?));
-                Some(Cell { rect, text, background })
+                Some(Cell { row, index, rect, text, background })
             })
             .collect();
         Self { size: vec2(total * scale, heights.iter().sum()), cells, plain: None, mark_room }
+    }
+
+    /// The cell (row, place in it) under `local`, from the table's top left corner; none on the
+    /// table's outline, or in a table drawn as plain text.
+    pub fn cell_at(&self, local: Pos2) -> Option<(usize, usize)> {
+        if !Rect::from_min_size(Pos2::ZERO, self.size).shrink(EDGE).contains(local) {
+            return None;
+        }
+        self.cells.iter().find(|c| c.rect.contains(local)).map(|c| (c.row, c.index))
+    }
+
+    /// Where that cell is, from the table's top left corner.
+    pub fn cell_rect(&self, (row, index): (usize, usize)) -> Option<Rect> {
+        self.cells.iter().find(|c| c.row == row && c.index == index).map(|c| c.rect)
+    }
+
+    /// The cell after `at` (or before it), in reading order, around the ends.
+    pub fn next_cell(&self, (row, index): (usize, usize), back: bool) -> Option<(usize, usize)> {
+        let here = self.cells.iter().position(|c| c.row == row && c.index == index)?;
+        let step = if back { self.cells.len().saturating_sub(1) } else { 1 };
+        self.cells.get(here.saturating_add(step).checked_rem(self.cells.len())?).map(|c| (c.row, c.index))
     }
 
     pub fn paint(&self, painter: &Painter, at: Pos2, tokens: &Tokens, marks: Option<Color32>) {

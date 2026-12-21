@@ -258,6 +258,9 @@ const SAFE: &[&str] = &[
     "compose.select",
     "compose.type",
     "compose.replaceText",
+    "compose.setTableCell",
+    "compose.addTableRow",
+    "compose.addTableColumn",
     "compose.replaceSubject",
     "compose.delete",
     "compose.undo",
@@ -319,6 +322,7 @@ const SAFE: &[&str] = &[
     "view.calendar",
     "view.people",
     "view.tasks",
+    "view.folders",
     "view.readingPane",
     "view.gmailCategories",
     // Every account's folder of a kind in one list (#625): only what the window shows.
@@ -690,6 +694,7 @@ const SETTINGS: &[&str] = &[
     "ui.senderImages",
     "ui.desktopAlerts",
     "ui.closeToTray",
+    "ui.dockBadge",
     "ui.repliesInWindow",
     "ui.attachmentPictures",
     "ui.swipeAction",
@@ -3887,20 +3892,43 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
                             // The name recipients see and the signature are part of what is asked.
                             let name = x.get("displayName").and_then(Value::as_str).map(plain).filter(|n| !n.is_empty());
                             let signature = x.get("signature").and_then(Value::as_str).map(plain).filter(|n| !n.is_empty());
+                            // Its kind, as the command reads it (#1313). What an alias counts as is said
+                            // once, after the list, to leave room for a long one (#3056).
+                            let kind = match x.get("kind") {
+                                None | Some(Value::Null) => "an alias",
+                                Some(Value::String(k)) if k == "alias" => "an alias",
+                                Some(Value::String(k)) if k == "sendAs" => "a send-as address, not yours",
+                                Some(_) => "a kind that isn't one, which will be refused",
+                            };
                             Some(match (name, signature) {
-                                (None, None) => email,
-                                (Some(n), None) => format!("{email} (shown as {n})"),
-                                (None, Some(g)) => format!("{email} (signature {g})"),
-                                (Some(n), Some(g)) => format!("{email} (shown as {n}, signature {g})"),
+                                (None, None) => format!("{email} ({kind})"),
+                                (Some(n), None) => format!("{email} ({kind}, shown as {n})"),
+                                (None, Some(g)) => format!("{email} ({kind}, signature {g})"),
+                                (Some(n), Some(g)) => format!("{email} ({kind}, shown as {n}, signature {g})"),
                             })
                         })
                         .collect()
                 })
                 .unwrap_or_default();
+            // An alias is the owner's own; a send-as address never is (#1313), as the command reads them.
+            let any_alias = params.get("addresses").and_then(Value::as_array).is_some_and(|list| {
+                list.iter().any(|x| match x.get("kind") {
+                    None | Some(Value::Null) => true,
+                    Some(k) => k.as_str() == Some("alias"),
+                })
+            });
             if listed.is_empty() {
                 format!("replace the account {a}'s whole list of sender addresses with none, so that it sends from its own address only")
-            } else {
+            } else if any_alias {
                 // Every one, in full: the owner is never asked about what they can't read.
+                // What listing an alias does to the warnings is part of the yes (#3056), as
+                // `auth_results::failed_check` and the organisation's domains have it, said
+                // briefly: the whole list has to fit in `MAX_QUESTION` too.
+                format!(
+                    "replace the account {a}'s whole list of sender addresses with: {}. Each alias then counts as the owner's own address: mail from it isn't warned of as a stranger's or tagged External unless the server says it failed DMARC (or SPF, without DMARC), and others at an alias's domain count as the owner's organisation unless it is a public mail provider's",
+                    listed.join(", ")
+                )
+            } else {
                 format!("replace the account {a}'s whole list of sender addresses with: {}", listed.join(", "))
             }
         }
