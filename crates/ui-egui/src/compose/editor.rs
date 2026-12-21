@@ -1542,7 +1542,8 @@ pub(crate) fn show_doc(app: &mut MailApp, ui: &mut Ui, which: Which, min_height:
                         crate::web_gif::start(app, &ctx, compose, picture, &html);
                     }
                 }
-                st.spelling_typed_until = if command == "compose.type" { spelling_time + spelling::TYPING_PAUSE } else { 0.0 };
+                st.spelling_typed_until =
+                    if matches!(command, "compose.type" | "compose.delete") { spelling_time + spelling::TYPING_PAUSE } else { 0.0 };
                 own(app, which, &mut st, Some(command));
             }
         }
@@ -1584,7 +1585,11 @@ pub(crate) fn show_doc(app: &mut MailApp, ui: &mut Ui, which: Which, min_height:
         }
         // As-you-type off: no squiggles and no background checks. Find next and the menu check on demand.
         if as_you_type && let Some(locale) = spelling_locale.as_deref() {
-            if p.needs_spelling(locale, spelling_time, spelling_rev) {
+            // The paragraph being typed in waits for a pause in the typing: checked whole at
+            // every key, a long one held each key back (#2907). A frame is due when the pause
+            // ends (`spelling_typed_until`), and it is checked then.
+            let typed_in = typing && sel.head >= p.start && sel.head <= p.end();
+            if !typed_in && p.needs_spelling(locale, spelling_time, spelling_rev) {
                 if checks < 8 {
                     p.ensure(app, locale, spelling_time);
                     checks += 1;

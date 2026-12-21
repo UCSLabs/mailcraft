@@ -1151,6 +1151,13 @@ fn grid(table: &Table) -> Vec<Vec<(usize, usize, &Cell)>> {
 }
 
 fn padding(table: &Table, cell: &Cell) -> [f32; 4] {
+    let mut pad = given_padding(table, cell);
+    pad[2] += f32::from(cell.room_below) * PX;
+    pad
+}
+
+/// [`padding`] without the room of spacer rows at the cell's foot.
+fn given_padding(table: &Table, cell: &Cell) -> [f32; 4] {
     match cell.padding {
         Some(p) => [f32::from(p.top) * PX, f32::from(p.right) * PX, f32::from(p.bottom) * PX, f32::from(p.left) * PX],
         None if table.border || cell.border.any() => [2.5, 3.5, 2.5, 3.5],

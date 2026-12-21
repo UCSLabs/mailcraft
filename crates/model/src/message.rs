@@ -464,6 +464,13 @@ pub struct Message {
     /// header below it would seem to carry on the run. Set and carried as [`Message::hops_kept`].
     #[serde(skip_serializing_if = "is_false")]
     pub results_ends_kept: bool,
+    /// Whether [`Message::headers`] were split by a MailCraft that keeps on the message the lines
+    /// a server writes among its `Authentication-Results` ([`crate::headers::RESULTS_ASIDE`]) and
+    /// the line after them (#2706). Only then is a provider's run of results read past those
+    /// lines: in mail split before, a line after them may be in the block, and a sender's header
+    /// below it would seem to carry on the run. Set and carried as [`Message::results_ends_kept`].
+    #[serde(skip_serializing_if = "is_false")]
+    pub results_asides_kept: bool,
     /// The message's UID in the server mailbox of the folder it is in (IMAP); 0 for a message
     /// that isn't on the server there (yet).
     #[serde(skip_serializing_if = "is_zero")]
@@ -1118,6 +1125,12 @@ impl Message {
     /// couldn't be read.
     pub fn partly_here(&self) -> bool {
         self.unfetched || self.incomplete || self.not_downloaded > 0 || self.kept.as_deref().is_some_and(|k| k.failed)
+    }
+
+    /// Whether rules wait for it ([`Message::rules_waiting`]) and it is here whole, so they can
+    /// have their say ([`crate::Mailbox::run_rules_due`]).
+    pub fn rules_due(&self) -> bool {
+        self.rules_waiting.is_some() && !self.partly_here()
     }
 
     /// Whether how big it is can be told: a list of new mail needn't say, and what is here of it
