@@ -1317,6 +1317,46 @@ fn a_stop_partway_through_the_confirmations_carries_what_the_run_had() {
     assert!(!out.contact_listed.is_empty(), "the inventory of books the listing settled is published with the stop");
 }
 
+/// A stand-in server that answers everything as the stand-in does, except that an address book's
+/// contacts can't be listed: the server is gone by then.
+struct GoneForContacts {
+    stand_in: crate::standin::StandIn,
+}
+impl crate::http::HttpExchange for GoneForContacts {
+    async fn exchange(&self, request: &crate::http::HttpRequest) -> Result<crate::http::HttpResponse, crate::http::TransportError> {
+        let body = String::from_utf8_lossy(request.body()).into_owned();
+        // (The stand-in's address book is the folder whose id ends in 101.)
+        if body.contains("<m:FindItem") && body.contains("000101+Tk") {
+            return Err(crate::http::TransportError::Unreachable);
+        }
+        self.stand_in.exchange(request).await
+    }
+}
+
+/// The calendars are read before the address books: a stop in the books leaves the inventory of
+/// calendars as it was read — whole — so Send/Receive can still reconcile it; a stop in the
+/// calendars themselves doesn't (CodeRabbit on #3093).
+#[test]
+fn a_stop_in_the_address_books_leaves_the_calendar_inventory_whole() {
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
+    let exchange = GoneForContacts { stand_in: crate::standin::StandIn::new() };
+    let request = mailcraft_model::sync::EwsDirectoryRequest {
+        account: 1,
+        email: "ada@example.org".into(),
+        url: "http://127.0.0.1/EWS/Exchange.asmx".into(),
+        calendars: true,
+        contacts: true,
+        from: 1,
+        to: 2_000_000_000,
+        ..Default::default()
+    };
+    let cancel = std::sync::atomic::AtomicBool::new(false);
+    let result = crate::standin::block_on(sync_directory(&client, &exchange, &request, &cancel, &mut |_| true)).unwrap();
+    assert!(result.errors.iter().any(|e| e.contains("reach the server")), "the run was stopped in the books: {:?}", result.errors);
+    let list = result.calendars.expect("the calendars were read before the stop");
+    assert!(list.complete, "a stop after the calendars leaves their inventory whole");
+}
+
 /// A batch whose rows say "not found" for one contact and refuse the other identifies neither
 /// row; re-read alone, the first says the server no longer has it — and that word is named to
 /// the caller by id even though the sibling's refusal leaves the read a hole. With all its
