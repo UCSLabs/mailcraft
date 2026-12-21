@@ -123,3 +123,50 @@ fn a_reload_displacing_a_beside_run_sends_its_asked_browse_back() {
         );
     }
 }
+
+/// An Exchange server account in the sample mailbox, as the window has it after a same-file
+/// reload: a listing asked for under browse number `token`, the file's path known.
+fn app_with_asked_browse(token: u64) -> (MailApp, mailcraft_model::Id) {
+    let mut a = MailApp::new(Session::at(mailcraft_engine::sample::mailbox(NOW, 0), NOW, 0), Services::default());
+    a.autosave = false;
+    a.session.mailbox.accounts[0].kind = mailcraft_model::AccountKind::Exchange;
+    a.session.mailbox.accounts[0].ews =
+        Some(mailcraft_model::EwsServer { url: "https://exchange.example.org/EWS/Exchange.asmx".into(), ..Default::default() });
+    let account = a.session.mailbox.accounts[0].id;
+    a.session.path = Some("mailbox.mailcraft".into());
+    a.session
+        .public_folders
+        .insert(account, mailcraft_engine::cmd::public_folders::Listing { asked: true, browse_token: token, ..Default::default() });
+    (a, account)
+}
+
+/// The real reload — the session swaps the mailbox, the window calls every job off — keeps the
+/// account with the kept browse in line, whether the browse waited in the line, was being read
+/// by the first run or by a run beside it; a reload into another file leaves the line empty
+/// (#1270 review).
+#[test]
+fn a_same_file_reload_through_the_window_keeps_the_browse_in_line() {
+    for carried in ["queued", "first run", "beside run"] {
+        let (mut a, account) = app_with_asked_browse(4);
+        let (tx, rx) = std::sync::mpsc::channel();
+        match carried {
+            "queued" => a.session.driver.round.queue.push_back((account, false)),
+            "first run" => a.sync_rx = Some(crate::MailRun::Ews { account, opening: a.session.openings(), browse: Some(4), pieces: rx }),
+            _ => a.ews_extra.push(crate::ews_push_lane::ExtraRun::for_test(account, a.session.openings(), Some(4), rx)),
+        }
+        let (mailbox, path) = (a.session.mailbox.clone(), a.session.path.clone());
+        a.session.replace_mailbox(mailbox, path);
+        a.drop_secrets_if_replaced();
+        assert!(a.sync_rx.is_none() && a.ews_extra.is_empty(), "{carried}: the runs are called off");
+        assert_eq!(a.session.driver.round.round(), vec![account], "{carried}: the account with the kept browse is first in line");
+        drop(tx);
+    }
+    let (mut a, account) = app_with_asked_browse(4);
+    let (tx, rx) = std::sync::mpsc::channel();
+    a.sync_rx = Some(crate::MailRun::Ews { account, opening: a.session.openings(), browse: Some(4), pieces: rx });
+    let other = Session::at(mailcraft_engine::sample::mailbox(NOW, 0), NOW, 0).mailbox;
+    a.session.replace_mailbox(other, None);
+    a.drop_secrets_if_replaced();
+    assert!(a.session.driver.round.round().is_empty(), "another file's mailbox has no browse waiting: {:?}", a.session.driver.round.round());
+    drop(tx);
+}

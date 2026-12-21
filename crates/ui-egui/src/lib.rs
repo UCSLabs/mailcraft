@@ -5431,7 +5431,30 @@ impl MailApp {
             // still comes of one is let go of by its poll), the messages being fetched whole are
             // called off (`graph_fetch`), and a switch to Graph (its copy, its backup) is
             // forgotten.
+            // (A same-file reload puts back in line the accounts whose browse the kept listing still
+            // waits for, and a run under way may be carrying such a browse: calling every job off
+            // clears the line and drops those runs, so the accounts are noted first and put back
+            // first in line after. A listing that isn't kept (another file, a changed account) waits
+            // for nothing here, #1270 review.)
+            let mut browse_back: Vec<(Id, bool)> = self
+                .session
+                .driver
+                .round
+                .queue
+                .iter()
+                .filter(|(account, _)| self.session.public_folders.get(account).is_some_and(|listing| listing.asked))
+                .copied()
+                .collect();
+            if let Some(MailRun::Ews { account, browse, .. }) = &self.sync_rx
+                && self.carried_browse_waits(*account, *browse)
+            {
+                browse_back.push((*account, true));
+            }
+            browse_back.extend(self.ews_extra.iter().filter(|run| self.carried_browse_waits(run.account, run.browse)).map(|run| (run.account, true)));
             self.clear_jobs_on_replace();
+            for (account, quiet) in browse_back {
+                self.session.driver.round.put_back(account, quiet);
+            }
             self.fetching.forget();
             self.session.driver.fetch.forget();
             self.forget_graph_switch();
