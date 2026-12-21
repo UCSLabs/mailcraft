@@ -698,3 +698,24 @@ fn page_down_after_a_click_in_a_stacked_message_scrolls_the_column() {
     w.run_steps(3);
     assert_ne!(top(&w), before, "Page Up didn't scroll the column");
 }
+
+#[test]
+fn the_arrow_that_opens_a_long_to_line_does_not_close_its_stacked_message() {
+    // The arrow (#2734) lies in the header of a stacked message, a click on which closes it.
+    let (mut w, ids) = long_conversation(3, None);
+    let (stacked, newest) = (ids[1], ids[2]);
+    let many = (1..=60).map(|i| mailcraft_model::Address { name: format!("Reader {i}"), email: format!("r{i}@example.org") }).collect();
+    std::sync::Arc::make_mut(w.state_mut().session.mailbox.messages.get_mut(&stacked).unwrap()).to = many;
+    w.state_mut().execute("mail.select", json!({"id": newest})).unwrap();
+    w.run_steps(FRAMES_TO_OPEN);
+    let open = |w: &mut testing::Window| w.state_mut().text_selection.state(Place::Thread(stacked)).is_some_and(|s| s.recipients_open[0]);
+    assert!(!open(&mut w));
+    click(&mut w, "toToggle", stacked);
+    assert!(open(&mut w), "the arrow didn't open the line");
+    assert!(drawn(&w, "conversationCard", stacked), "the arrow closed the message");
+    click(&mut w, "toToggle", stacked);
+    assert!(!open(&mut w), "the arrow didn't fold the line");
+    // The line of who sent it closes it, as before.
+    click(&mut w, "conversationHeader", stacked);
+    assert!(drawn(&w, "conversationRow", stacked));
+}

@@ -711,6 +711,8 @@ fn header_of(
     // say ([`select::header`]).
     let mut fields = select::Fields::default();
     let mut who = Rect::NOTHING;
+    // Where the first To, Cc or Bcc line with a control at its end begins (#2734).
+    let mut controls_from = f32::INFINITY;
     let around = egui::Frame::NONE.inner_margin(egui::Margin { left: 20, right: 12, top: 12, bottom: 10 }).show(ui, |ui| {
         ui.spacing_mut().item_spacing = vec2(6.0, 4.0);
         // What may not be what it seems about it, above everything else (#508).
@@ -882,7 +884,8 @@ fn header_of(
                                     });
                                     let tip = if open { tl!("Show fewer recipients") } else { tl!("Show more recipients") };
                                     let button = recipients_button(ui, &t, open, tip);
-                                    if place == Place::Pane {
+                                    controls_from = controls_from.min(button.rect.min.y);
+                                    if matches!(place, Place::Pane | Place::Thread(_)) {
                                         app.hit.add(hit, m.id, button.rect);
                                     }
                                     button.clicked()
@@ -904,7 +907,9 @@ fn header_of(
         attachments(app, ui, m, place, &t);
     });
     select::header(app, ui, place, fields, around.response.rect);
-    // Over the selectable text, for clicks alone: a drag still selects it.
+    // Over the selectable text, for clicks alone: a drag still selects it. Not over a line of
+    // recipients with a control at its end, whose clicks are its own (#2734).
+    let who = who.with_max_y(who.max.y.min(controls_from));
     let toggled = stacked && who.is_positive() && {
         let line = Rect::from_x_y_ranges(around.response.rect.x_range(), who.y_range());
         let clicked = ui.interact(line, ui.scope_id().with(("stackedHeader", m.id)), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
