@@ -1206,6 +1206,116 @@ fn a_confirmation_asks_about_a_gone_contact_though_the_room_is_spent() {
     assert!(found.is_empty() && out_of_room, "a live contact that doesn't fit is not kept: {found:?}");
 }
 
+/// The headline case of the by-id confirmation: a listing of several pages whose seams line up
+/// steps over a contact that is still there (`c-5`). The listing alone would take it for deleted;
+/// its own `GetItem` says it stands, so it comes back in the book, which is whole, and the held id
+/// the server answers "not found" for (`c-8`) is named gone (#3093 review).
+#[test]
+fn a_listing_that_steps_over_a_living_contact_confirms_it_and_the_gone_one() {
+    let client = calendar_client();
+    let server = SlippedBetweenPages { single: false, gone: "c-8", deny: "" };
+    let folder = crate::folder::FolderInfo {
+        id: crate::folder::FolderId::new("people-1").unwrap(),
+        change_key: None,
+        display_name: "Contacts".into(),
+        total_count: None,
+        unread_count: None,
+        child_folder_count: None,
+        class: "IPF.Contact".into(),
+        rights: mailcraft_model::Rights::Edit,
+    };
+    let held: Vec<String> = (1..=8).map(|n| format!("c-{n}")).collect();
+    let mut run = directory_run(&client, &server);
+    let mut room = ContactsRoom::new();
+    let Some(Ok((contacts, whole, gone, walked))) = crate::standin::block_on(run.read_book(&folder, None, &mut room, Some(&held), 0, 200, &mut None))
+    else {
+        panic!("the book wasn't read")
+    };
+    let mut kept: Vec<&str> = contacts.iter().map(|c| c.id.as_str()).collect();
+    kept.sort_unstable();
+    assert_eq!(kept, ["c-1", "c-2", "c-3", "c-4", "c-5", "c-6", "c-7"], "the living contact the pages stepped over is in the book: {kept:?}");
+    assert!(whole, "every held id was answered: the book is whole");
+    assert_eq!(gone, ["c-8"], "only the id the server said it no longer has is named gone: {gone:?}");
+    assert_eq!(walked, 2, "both candidates were answered");
+}
+
+/// A server that answers for contacts `c-8` ("not found") and then, for `c-9` asked alone, can't
+/// be reached: a stop in the middle of the confirmations.
+struct StopsMidConfirm;
+
+impl crate::http::HttpExchange for StopsMidConfirm {
+    async fn exchange(&self, request: &crate::http::HttpRequest) -> Result<crate::http::HttpResponse, crate::http::TransportError> {
+        let body = String::from_utf8_lossy(request.body()).into_owned();
+        if body.contains("<m:GetFolder") || body.contains("<m:FindFolder") {
+            return SlippedBetweenPages { single: false, gone: "", deny: "" }.exchange(request).await;
+        }
+        if body.contains("<m:FindItem") {
+            // (A book of three in two pages that line up at the seam.)
+            let offset: u32 = body.split(r#"Offset=""#).nth(1).and_then(|rest| rest.split('"').next().and_then(|n| n.parse().ok())).unwrap_or(0);
+            let item = |id: &str| format!(r#"<t:Contact><t:ItemId Id="{id}" ChangeKey="k"/></t:Contact>"#);
+            let xml = if offset == 0 {
+                find_ok_total(&["c-1", "c-2"].map(item).concat(), false, 3)
+            } else {
+                find_ok_total(&["c-2", "c-3"].map(item).concat(), true, 3)
+            };
+            return Ok(crate::http::HttpResponse::new(200, xml.into_bytes()));
+        }
+        let ids: Vec<String> = body.split(r#"Id="c-"#).skip(1).map(|rest| rest.chars().take_while(|c| c.is_ascii_digit()).collect()).collect();
+        if ids == ["9"] {
+            return Err(crate::http::TransportError::Unreachable);
+        }
+        let row = |n: &str| {
+            if ids.len() > 1 && (n == "8" || n == "9") {
+                // (Asked together, the two settle nothing: each is asked again alone.)
+                r#"<m:GetItemResponseMessage ResponseClass="Error"><m:MessageText>Not now.</m:MessageText><m:ResponseCode>ErrorAccessDenied</m:ResponseCode></m:GetItemResponseMessage>"#.to_owned()
+            } else if n == "8" {
+                r#"<m:GetItemResponseMessage ResponseClass="Error"><m:ResponseCode>ErrorItemNotFound</m:ResponseCode></m:GetItemResponseMessage>"#
+                    .to_owned()
+            } else {
+                format!(
+                    r#"<m:GetItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Items><t:Contact><t:ItemId Id="c-{n}" ChangeKey="k"/><t:DisplayName>Person {n}</t:DisplayName></t:Contact></m:Items></m:GetItemResponseMessage>"#
+                )
+            }
+        };
+        let messages: String = ids.iter().map(|n| row(n)).collect();
+        Ok(crate::http::HttpResponse::new(200, crate::standin::response("GetItem", &messages).into_bytes()))
+    }
+}
+
+/// A stop partway through the confirmations ends the run, but what it had is not lost: the
+/// download is the incomplete read it is, with only the id the server already said it no longer
+/// has named gone, the contacts the main read brought carried, and the positions answered so far
+/// kept in the window's step (#3093 review).
+#[test]
+fn a_stop_partway_through_the_confirmations_carries_what_the_run_had() {
+    let client = calendar_client();
+    let mut run = directory_run(&client, &StopsMidConfirm);
+    let request = mailcraft_model::sync::EwsDirectoryRequest {
+        account: 1,
+        email: "ada@example.org".into(),
+        calendars: false,
+        contacts: true,
+        read_at: 1,
+        contact_held: Some(vec![mailcraft_model::sync::BookHeld {
+            book: String::new(),
+            ids: ["c-1", "c-2", "c-3", "c-8", "c-9"].iter().map(|s| s.to_string()).collect(),
+            cursor: 0,
+        }]),
+        ..Default::default()
+    };
+    let mut out = mailcraft_model::sync::EwsDirectoryResult::default();
+    let stopped = crate::standin::block_on(run.read_contacts(&request, None, &mut out));
+    assert!(matches!(stopped, Some(Err(Asked::Stop(_)))), "the run is stopped");
+    let book =
+        out.contacts.iter().find(|d| d.folder.as_ref().is_some_and(|f| f.id.is_empty())).expect("the book's download is published with the stop");
+    assert!(!book.complete, "a stopped read is not whole");
+    assert_eq!(book.gone, ["c-8"], "only the first confirmation's word is named: {:?}", book.gone);
+    let mut kept: Vec<&str> = book.contacts.iter().map(|c| c.id.as_str()).collect();
+    kept.sort_unstable();
+    assert_eq!(kept, ["c-1", "c-2", "c-3"], "what the main read brought is carried across the stop: {kept:?}");
+    assert_eq!(book.confirm_walked, 1, "the one position answered before the stop stays walked");
+}
+
 /// A batch whose rows say "not found" for one contact and refuse the other identifies neither
 /// row; re-read alone, the first says the server no longer has it — and that word is named to
 /// the caller by id even though the sibling's refusal leaves the read a hole. With all its
@@ -1817,11 +1927,6 @@ fn the_own_books_confirmation_window_walks_on_from_its_cursor() {
             let body = String::from_utf8_lossy(request.body()).into_owned();
             if body.contains("<m:GetItem") {
                 if body.contains("c-live-") {
-                    let items: String = (0..6)
-                        .map(|n| {
-                            format!(r#"<t:Contact><t:ItemId Id="c-live-{n}" ChangeKey="k"/><t:DisplayName>Live {n}</t:DisplayName></t:Contact>"#)
-                        })
-                        .collect();
                     let rows: String = body
                         .split(r#"Id="c-live-"#)
                         .skip(1)
@@ -1829,7 +1934,6 @@ fn the_own_books_confirmation_window_walks_on_from_its_cursor() {
                             r#"<m:GetItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Items><t:Contact><t:ItemId Id="c-live" ChangeKey="k"/><t:DisplayName>Live</t:DisplayName></t:Contact></m:Items></m:GetItemResponseMessage>"#
                         })
                         .collect();
-                    let _ = items;
                     return Ok(crate::http::HttpResponse::new(200, crate::standin::response("GetItem", &rows).into_bytes()));
                 }
                 let ids: Vec<String> =
@@ -1909,8 +2013,6 @@ fn a_refused_candidate_leaves_the_fetched_body_of_another_in_the_book() {
         async fn exchange(&self, request: &crate::http::HttpRequest) -> Result<crate::http::HttpResponse, crate::http::TransportError> {
             let body = String::from_utf8_lossy(request.body()).into_owned();
             if body.contains("<m:GetItem") {
-                let gone_row = r#"<m:GetItemResponseMessage ResponseClass="Error"><m:ResponseCode>ErrorItemNotFound</m:ResponseCode><m:Items/></m:GetItemResponseMessage>"#;
-                let _ = gone_row;
                 let body_row = r#"<m:GetItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Items><t:Contact><t:ItemId Id="c-fit" ChangeKey="k2"/><t:DisplayName>Fits now</t:DisplayName></t:Contact></m:Items></m:GetItemResponseMessage>"#;
                 let denied = r#"<m:GetItemResponseMessage ResponseClass="Error"><m:MessageText>Not now.</m:MessageText><m:ResponseCode>ErrorMailboxStoreUnavailable</m:ResponseCode></m:GetItemResponseMessage>"#;
                 let messages = if body.contains(r#"Id="c-fit""#) && body.contains(r#"Id="c-deny""#) {
