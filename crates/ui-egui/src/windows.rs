@@ -588,7 +588,8 @@ pub(crate) fn file_window(app: &MailApp, p: &Value) -> Result<(u64, Arc<Message>
 /// As [`file_window`], with the number of the attachment `p` names (`index`) in its message.
 pub(crate) fn file_attachment(app: &MailApp, p: &Value) -> Result<(u64, Arc<Message>, usize), String> {
     let (window, message) = file_window(app, p)?;
-    let index = p.get("index").and_then(Value::as_u64).ok_or_else(|| "bad parameters: `index` (number) is required".to_string())?;
+    // A whole number as the engine reads one, `2.0` too, as `mail.openAttachment` reads it.
+    let index = mailcraft_engine::p::u64(p, "index").ok_or_else(|| "bad parameters: `index` (number) is required".to_string())?;
     match usize::try_from(index).ok().filter(|i| message.attachments.get(*i).is_some()) {
         Some(index) => Ok((window, message, index)),
         None => Err(tl!("The message has no such attachment").to_string()),

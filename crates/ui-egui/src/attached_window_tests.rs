@@ -204,6 +204,9 @@ fn a_file_of_the_window_is_saved_as_a_mailbox_attachment_is() {
     let r = app.run("ui.saveWindowAttachment", at("Drawings.eml")).unwrap();
     assert_eq!(r["name"], "Drawings.eml");
     assert!(r["data"].as_str().is_some_and(|d| !d.is_empty()), "{r}");
+    // `index` read as the engine reads a whole number (benandez on #3078): `2.0` is 2.
+    let point = json!({"window": window, "index": files["Drawings.eml"] as f64});
+    assert_eq!(app.run("ui.saveWindowAttachment", point).unwrap(), r);
     // Through the Save dialog.
     let answer = answering(&mut app);
     assert_eq!(app.run("ui.saveWindowAttachment", at("notes.txt")).unwrap()["pending"], "fileDialog");
