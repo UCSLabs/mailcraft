@@ -424,9 +424,9 @@ fn in_flatpak() -> bool {
 /// The host in a Flatpak: the desktop keeps the entry ([`crate::sign_in_portal`]).
 #[cfg(target_os = "linux")]
 fn flatpak() -> Option<Box<dyn Host>> {
-    use crate::sign_in_portal::{Desktop, PortalStart, folder};
+    use crate::sign_in_portal::{Desktop, PortalStart, folder, lock_file};
     let named = |name: &str| std::env::var_os(name).map(PathBuf::from);
-    let lock = mailcraft_control_key::settings_dir().map(|settings| settings.join("sign-in-start.lock"));
+    let lock = lock_file(named("XDG_RUNTIME_DIR"), std::env::var_os("FLATPAK_ID"), mailcraft_control_key::settings_dir());
     Some(Box::new(PortalStart::in_this_run(Desktop, folder(named("HOST_XDG_CONFIG_HOME"), named("HOME"))?, lock)))
 }
 #[cfg(not(target_os = "linux"))]

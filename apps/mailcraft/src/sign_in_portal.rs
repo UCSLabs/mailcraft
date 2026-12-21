@@ -81,6 +81,15 @@ impl<P: Portal + Send + Sync + 'static> PortalStart<P> {
     }
 }
 
+/// Where the lock of [`PortalStart::lock`] is kept: the folder Flatpak shares between every run
+/// of the app (`$XDG_RUNTIME_DIR/app/$FLATPAK_ID`), out of the folders a removal of MailCraft's
+/// data wipes, so a request still being asked about stays seen through the wipe. Only where
+/// that folder isn't known, the settings folder.
+pub fn lock_file(runtime: Option<PathBuf>, app: Option<std::ffi::OsString>, settings: Option<PathBuf>) -> Option<PathBuf> {
+    let shared = runtime.zip(app).map(|(runtime, app)| runtime.join("app").join(app)).filter(|shared| shared.is_dir());
+    Some(shared.or(settings)?.join("sign-in-start.lock"))
+}
+
 /// The lock of [`PortalStart::lock`], taken when a change is asked for, before the window goes
 /// on: a run that reads after that is told it is being asked. `held` says it is already had;
 /// otherwise another run holds it, and the request's own thread waits for it. Until the request

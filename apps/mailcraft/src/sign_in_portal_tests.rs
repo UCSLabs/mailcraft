@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use mailcraft_ui_egui::sign_in_start::{Host, SignInStart};
 
-use super::{Portal, PortalStart, folder, waiting};
+use super::{Portal, PortalStart, folder, lock_file, waiting};
 
 /// Writes the entry as the portal does, unless the owner doesn't allow it.
 #[derive(Clone)]
@@ -402,4 +402,41 @@ fn a_request_queued_behind_another_runs_lock_stays_seen_until_it_is_settled() {
     assert_eq!(queued.answer(Duration::from_secs(20)), Ok(SignInStart::On));
     assert_eq!(third.read(), Ok(SignInStart::On));
     assert_eq!(fake.asked(), [true]);
+}
+
+#[test]
+fn the_lock_is_kept_out_of_the_folders_a_removal_wipes() {
+    let (runtime, settings) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let app = runtime.path().join("app").join("org.example.MailCraft");
+    std::fs::create_dir_all(&app).unwrap();
+    let lock = lock_file(Some(runtime.path().to_path_buf()), Some("org.example.MailCraft".into()), Some(settings.path().to_path_buf()));
+    assert_eq!(lock, Some(app.join("sign-in-start.lock")));
+    // Out of a sandbox's shared folder, the settings folder.
+    let lock = lock_file(None, Some("org.example.MailCraft".into()), Some(settings.path().to_path_buf()));
+    assert_eq!(lock, Some(settings.path().join("sign-in-start.lock")));
+    assert_eq!(lock_file(Some(runtime.path().to_path_buf()), Some("org.example.Missing".into()), None), None);
+}
+
+#[test]
+fn an_enable_begun_while_the_data_is_wiped_is_still_seen_afterwards() {
+    let (dir, runtime, settings) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let app = runtime.path().join("app").join("org.example.MailCraft");
+    std::fs::create_dir_all(&app).unwrap();
+    std::fs::write(settings.path().join("settings.json"), "{}").unwrap();
+    let lock = lock_file(Some(runtime.path().to_path_buf()), Some("org.example.MailCraft".into()), Some(settings.path().to_path_buf()));
+    let (mut enabling, fake) = start(dir.path(), dir.path(), true);
+    enabling.lock = lock.clone();
+    let mut removing = PortalStart::new(fake.clone(), dir.path().to_path_buf());
+    removing.lock = lock;
+    // The removal's first look: off.
+    assert_eq!(removing.read(), Ok(SignInStart::Off));
+    // Another run asks for the entry, and the owner hasn't answered when the data is wiped.
+    let thinking = fake.owner_thinks();
+    assert_eq!(enabling.set(true), Ok(SignInStart::Asking));
+    std::fs::remove_dir_all(settings.path()).unwrap();
+    // The removal's last look still sees the request, and doesn't report it done.
+    assert_eq!(removing.read(), Ok(SignInStart::Asking));
+    drop(thinking);
+    assert_eq!(enabling.answer(Duration::from_secs(20)), Ok(SignInStart::On));
+    assert_eq!(removing.read(), Ok(SignInStart::On), "what the owner allowed is said, never taken for removed");
 }
