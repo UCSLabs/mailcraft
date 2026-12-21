@@ -217,6 +217,33 @@ fn save_attachment_keeps_the_files_rule() {
     let _ = std::fs::remove_dir_all(&base);
 }
 
+/// CodeRabbit on #3078: a file inside an attached message written under `--files` is answered
+/// with its `inner`, as one answered as `data` is, so the agent can tell it was that file.
+#[test]
+fn a_file_inside_an_attached_message_written_under_files_names_its_inner() {
+    use mailcraft_engine::model::{Attachment, Mailbox, Message};
+    let base = temp("inner-path");
+    let root = base.join("files");
+    std::fs::create_dir_all(&root).unwrap();
+    let forwarded = b"From: Bo Brandt <bo@example.org>\r\nSubject: The plans\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=\"b\"\r\n\r\n--b\r\nContent-Type: text/plain\r\n\r\nAttached.\r\n--b\r\nContent-Type: text/plain; name=\"plans.txt\"\r\nContent-Disposition: attachment; filename=\"plans.txt\"\r\n\r\nThe plans.\r\n--b--\r\n";
+    let mut mb = Mailbox::with_local_account("Ada", "ada@example.org");
+    let inbox = mb.inbox().unwrap();
+    let attachments = vec![Attachment::new("The plans.eml", "message/rfc822", forwarded.to_vec())];
+    let id = mb.add_message(Message { folder: inbox, attachments, ..Default::default() }).unwrap();
+    let mut h = Headless::new(Session::new(mb), Vec::new());
+    let pol = Policy { files: Some(FilesDir::new(&root).unwrap()), allow: Vec::new() };
+    let r = call_tool(&mut h, &pol, "save_attachment", &json!({"id": id, "index": 0, "inner": 0, "path": "plans.txt"}));
+    assert!(!r.is_error, "{r:?}");
+    let out: Value = serde_json::from_str(r.content[0]["text"].as_str().unwrap()).unwrap();
+    assert_eq!(out, json!({"path": "plans.txt", "bytes": 10, "inner": 0}));
+    assert_eq!(std::fs::read(root.join("plans.txt")).unwrap(), b"The plans.");
+    // The attachment itself, without `inner`, is answered as before.
+    let r = call_tool(&mut h, &pol, "save_attachment", &json!({"id": id, "index": 0, "path": "whole.eml"}));
+    let out: Value = serde_json::from_str(r.content[0]["text"].as_str().unwrap()).unwrap();
+    assert!(out.get("inner").is_none(), "{out}");
+    let _ = std::fs::remove_dir_all(&base);
+}
+
 #[test]
 fn never_and_unknown_commands_are_refused() {
     let mut h = Headless::new(sample(), Class::ALL.to_vec());
