@@ -946,6 +946,7 @@ pub fn apply_contact_outcomes(s: &mut Session, uploaded: &ContactsUploaded) -> R
                 // a download shows it ([`merge_contacts`] takes it for this one) or doesn't.
                 if let Some(change) = at.and_then(|at| mailbox.contact_changes.get_mut(at)) {
                     (change.unconfirmed, change.sent, change.tried) = (now.max(1), true, now);
+                    change.error.clear();
                     change.base = Some(Box::new(contact_from_remote(&outcome.op.values)));
                     applied.done += 1;
                 }

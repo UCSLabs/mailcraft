@@ -1042,6 +1042,25 @@ fn a_new_contact_the_server_took_nothing_of_is_never_a_twin() {
     assert!(s.mailbox.contacts.values().any(|c| c.origin.id == "c-other"), "the server's Dee is taken in");
 }
 
+#[test]
+fn a_successful_create_awaiting_confirmation_clears_the_previous_error() {
+    let (mut s, account) = session();
+    run(&mut s, "people.new", json!({"first": "Dee", "email": "dee@example.org"}));
+    let op = upload(&mut s, account).ops.remove(0);
+    let error = "The server was busy";
+    let outcome = ContactOutcome { op, result: ContactResult::Failed, error: error.into(), taken_nothing: true, ..Default::default() };
+    let uploaded = ContactsUploaded { account, email: EMAIL.into(), outcomes: vec![outcome], ..Default::default() };
+    super::apply_contact_outcomes(&mut s, &uploaded).unwrap();
+    assert_eq!(s.mailbox.contact_changes[0].error, error);
+
+    super::retry_contact_changes(&mut s, account);
+    let op = upload(&mut s, account).ops.remove(0);
+    answer(&mut s, account, &op, ContactResult::Done, "");
+    assert_eq!(s.mailbox.contact_changes[0].unconfirmed, NOW);
+    assert!(s.mailbox.contact_changes[0].error.is_empty(), "a successful retry clears the old error");
+    assert!(upload(&mut s, account).ops.is_empty());
+}
+
 /// #3036: an address edited and sent up says the new text in its server entry now, so the key it
 /// keeps here reads as that text: a second edit before the next download still edits that entry
 /// (its hidden parts stay with it) rather than making a new one and deleting it. One edited again
