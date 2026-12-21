@@ -80,7 +80,7 @@ fn its_them_adds_the_address_to_the_contact_and_later_mail_is_not_warned_of() {
     assert_eq!(kinds(&mut s, "Tuesday"), ["nameHidesAddress", "external"]);
     let ana = contact(&s, "Ana Example").id;
     let got = s.run("people.addSenderAddress", &json!({"id": id_of(&s, "Monday")})).unwrap();
-    assert_eq!(got, json!({"contact": ana, "address": "ana.example@work.example"}));
+    assert_eq!(got, json!({"contact": ana, "address": "ana.example@work.example", "kept": false}));
     assert_eq!(addresses(&s, "Ana Example"), ["ana@example.org", "ana.example@work.example"]);
     assert_eq!(contact(&s, "Ana Example").emails[1].label, "other");
     // The owner's own hand: the contact is theirs, trusted as their contacts are.
@@ -230,4 +230,233 @@ fn an_agents_redo_of_its_them_leaves_the_contact_the_agents() {
     t.agent = None;
     assert!(contact(&t, "Ana Example").by_agent);
     assert_eq!(kinds(&mut s, "Monday"), kinds(&mut t, "Monday"));
+}
+
+// --- Where the address goes on a contact a server keeps (#2959 review: the owner's ruling) ---
+
+use mailcraft_model::contact_sync::{ContactOutcome, ContactResult, ContactsUpload, ContactsUploaded, FolderOwner, RemoteContactFolder};
+use mailcraft_model::remote::{ContactsDownload, RemoteContact};
+use mailcraft_model::{AccountKind, Labeled};
+
+const OWNER: &str = "avery@lumen.example";
+
+/// Avery's account on an Exchange server, whose Inbox has `messages` and whose server keeps Ana
+/// with `emails` (in a folder of Team's that may only be read, unless `writable`).
+fn exchange(messages: Vec<Message>, emails: &[&str], writable: bool) -> (Session, Id) {
+    let mut s = Session::empty();
+    let a = s.run("account.add", &json!({"email": OWNER, "displayName": "Avery Quinn", "incoming": {"host": "imap.lumen.example"}})).unwrap()["id"]
+        .as_u64()
+        .unwrap();
+    let new = messages.into_iter().enumerate().map(|(i, m)| Message { uid: i as u32 + 1, ..m }).collect();
+    let folder = FolderDelta { id: None, remote: "INBOX".into(), kind: FolderKind::Inbox, uid_validity: 7, uid_seen: 50, new, ..Default::default() };
+    s.run("sync.apply", &json!({"result": SyncResult { account: a, folders: vec![folder], ..Default::default() }})).unwrap();
+    s.mailbox.account_mut(a).unwrap().kind = AccountKind::Exchange;
+    assert!(s.mailbox.account(a).unwrap().contacts_in_ews());
+    s.run("sync.applyContacts", &json!({"download": ana_there(a, emails, writable, 1)})).unwrap();
+    (s, a)
+}
+
+/// Ana as the server has her, at version `version`.
+fn ana_there(account: Id, emails: &[&str], writable: bool, version: u32) -> ContactsDownload {
+    let labels = ["work", "home", "other"];
+    let ana = RemoteContact {
+        id: "c-ana".into(),
+        change_key: format!("ck-ana-{version}"),
+        first: "Ana".into(),
+        last: "Example".into(),
+        emails: emails.iter().enumerate().map(|(i, e)| Labeled::new(labels.get(i).copied().unwrap_or("other"), *e)).collect(),
+        notes: format!("version {version}"),
+        ..Default::default()
+    };
+    let folder = (!writable).then(|| RemoteContactFolder {
+        id: "f-team".into(),
+        name: "Team".into(),
+        owner: FolderOwner::Mailbox("team@lumen.example".into()),
+        writable: false,
+        ..Default::default()
+    });
+    ContactsDownload { account, email: OWNER.into(), complete: true, folder, contacts: vec![ana], ..Default::default() }
+}
+
+fn upload(s: &mut Session, account: Id) -> ContactsUpload {
+    serde_json::from_value(s.run("sync.contactChanges", &json!({"account": account})).unwrap()).unwrap()
+}
+
+fn answer(s: &mut Session, account: Id, upload: &ContactsUpload, result: ContactResult) {
+    let outcomes = upload
+        .ops
+        .iter()
+        .map(|op| ContactOutcome { op: op.clone(), result, remote: op.remote.clone(), change_key: "ck-ana-2".into(), ..Default::default() })
+        .collect();
+    let uploaded = ContactsUploaded { account, email: OWNER.into(), outcomes, ..Default::default() };
+    s.run("sync.applyContactChanges", &json!({"result": uploaded})).unwrap();
+}
+
+/// What is kept beside Ana's contact, as (address, on its way to the server).
+fn beside(s: &Session) -> Vec<(String, bool)> {
+    let ana = contact(s, "Ana Example").id;
+    s.mailbox.known_aliases.iter().filter(|a| a.contact == ana).map(|a| (a.address.clone(), a.sent)).collect()
+}
+
+const THREE: [&str; 3] = ["ana@example.org", "ana@home.example", "ana@old.example"];
+
+/// An Exchange contact holds three addresses: a fourth is kept on this computer beside it, never
+/// sent, and the next message from it isn't warned of; a read of the contact from its server
+/// doesn't take it away, and undo does.
+#[test]
+fn a_fourth_address_of_an_exchange_contact_is_kept_here_and_answers_the_warning() {
+    let (mut s, a) = exchange(
+        vec![mail("Ana Example", "ana.example@work.example", "Monday"), mail("Ana Example", "ana.example@work.example", "Tuesday")],
+        &THREE,
+        true,
+    );
+    assert!(kinds(&mut s, "Monday").contains(&"nameHidesAddress".to_string()));
+    let got = s.run("people.addSenderAddress", &json!({"id": id_of(&s, "Monday")})).unwrap();
+    assert_eq!(got["kept"], true);
+    // The contact is as the server has it, and nothing goes up.
+    assert_eq!(addresses(&s, "Ana Example"), THREE);
+    assert!(s.mailbox.contact_changes.is_empty());
+    assert!(upload(&mut s, a).ops.is_empty());
+    assert_eq!(beside(&s), [("ana.example@work.example".to_string(), false)]);
+    assert!(!kinds(&mut s, "Tuesday").contains(&"nameHidesAddress".to_string()), "{:?}", kinds(&mut s, "Tuesday"));
+    // A later read of the contact from its server, changed there, leaves it be.
+    s.run("sync.applyContacts", &json!({"download": ana_there(a, &THREE, true, 2)})).unwrap();
+    assert_eq!(contact(&s, "Ana Example").notes, "version 2");
+    assert_eq!(beside(&s), [("ana.example@work.example".to_string(), false)]);
+    assert!(!kinds(&mut s, "Tuesday").contains(&"nameHidesAddress".to_string()));
+    // Undo takes it away again, and the warning is back; redo keeps it again.
+    assert!(s.undo());
+    assert!(beside(&s).is_empty());
+    assert!(kinds(&mut s, "Tuesday").contains(&"nameHidesAddress".to_string()));
+    assert_eq!(addresses(&s, "Ana Example"), THREE);
+    assert!(s.redo());
+    assert_eq!(beside(&s), [("ana.example@work.example".to_string(), false)]);
+    assert!(!kinds(&mut s, "Tuesday").contains(&"nameHidesAddress".to_string()));
+}
+
+/// A contact of a folder that can only be read can't be changed: the address is kept beside it.
+#[test]
+fn a_contact_of_a_folder_that_can_only_be_read_keeps_it_here() {
+    let (mut s, a) = exchange(vec![mail("Ana Example", "ana.example@work.example", "Monday")], &["ana@example.org"], false);
+    assert!(crate::cmd::contacts_remote::read_only(&s.mailbox, &contact(&s, "Ana Example")));
+    let got = s.run("people.addSenderAddress", &json!({"id": id_of(&s, "Monday")})).unwrap();
+    assert_eq!(got["kept"], true);
+    assert_eq!(addresses(&s, "Ana Example"), ["ana@example.org"]);
+    assert!(upload(&mut s, a).ops.is_empty());
+    assert_eq!(beside(&s), [("ana.example@work.example".to_string(), false)]);
+    assert!(!kinds(&mut s, "Monday").contains(&"nameHidesAddress".to_string()));
+    assert!(s.undo());
+    assert!(beside(&s).is_empty());
+    assert!(kinds(&mut s, "Monday").contains(&"nameHidesAddress".to_string()));
+}
+
+/// With room on the server, the address joins the contact and goes up. Should the server refuse
+/// that change, the address is not lost: it is kept beside the contact, and the warning stays
+/// answered. Undo takes it away from there too.
+#[test]
+fn a_refused_change_keeps_the_address_here_and_the_warning_answered() {
+    let (mut s, a) = exchange(vec![mail("Ana Example", "ana.example@work.example", "Monday")], &THREE[..2], true);
+    let got = s.run("people.addSenderAddress", &json!({"id": id_of(&s, "Monday")})).unwrap();
+    assert_eq!(got["kept"], false);
+    assert_eq!(addresses(&s, "Ana Example"), ["ana@example.org", "ana@home.example", "ana.example@work.example"]);
+    let up = upload(&mut s, a);
+    assert_eq!(up.ops.len(), 1);
+    assert!(up.ops[0].values.emails.iter().any(|e| e.value == "ana.example@work.example"));
+    // On its way: the contact has it, so it isn't counted twice.
+    assert_eq!(beside(&s), [("ana.example@work.example".to_string(), true)]);
+    answer(&mut s, a, &up, ContactResult::Refused);
+    // As the server has it again, with the address kept beside it.
+    assert_eq!(addresses(&s, "Ana Example"), THREE[..2]);
+    assert!(s.mailbox.contact_changes.is_empty());
+    assert_eq!(beside(&s), [("ana.example@work.example".to_string(), false)]);
+    assert!(!kinds(&mut s, "Monday").contains(&"nameHidesAddress".to_string()), "{:?}", kinds(&mut s, "Monday"));
+    // A read of the contact after that doesn't take it away.
+    s.run("sync.applyContacts", &json!({"download": ana_there(a, &THREE[..2], true, 2)})).unwrap();
+    assert_eq!(beside(&s), [("ana.example@work.example".to_string(), false)]);
+    assert!(s.undo());
+    assert!(beside(&s).is_empty());
+    assert_eq!(addresses(&s, "Ana Example"), THREE[..2]);
+    assert!(kinds(&mut s, "Monday").contains(&"nameHidesAddress".to_string()));
+}
+
+/// Taken by the server, the address is the contact's, and no longer marked as on its way.
+#[test]
+fn a_change_the_server_takes_leaves_nothing_kept_here() {
+    let (mut s, a) = exchange(vec![mail("Ana Example", "ana.example@work.example", "Monday")], &THREE[..1], true);
+    s.run("people.addSenderAddress", &json!({"id": id_of(&s, "Monday")})).unwrap();
+    let up = upload(&mut s, a);
+    answer(&mut s, a, &up, ContactResult::Done);
+    assert!(s.mailbox.known_aliases.is_empty());
+    assert_eq!(addresses(&s, "Ana Example"), ["ana@example.org", "ana.example@work.example"]);
+    assert!(!kinds(&mut s, "Monday").contains(&"nameHidesAddress".to_string()));
+    // Undo takes it off the contact, and the server is told so.
+    assert!(s.undo());
+    assert_eq!(addresses(&s, "Ana Example"), ["ana@example.org"]);
+    assert_eq!(s.mailbox.contact_changes.len(), 1);
+    assert!(kinds(&mut s, "Monday").contains(&"nameHidesAddress".to_string()));
+}
+
+/// Deleting the contact takes what is kept beside it with it; undoing that brings both back.
+#[test]
+fn deleting_the_contact_drops_what_is_kept_beside_it() {
+    let (mut s, _) = exchange(vec![mail("Ana Example", "ana.example@work.example", "Monday")], &THREE, true);
+    s.run("people.addSenderAddress", &json!({"id": id_of(&s, "Monday")})).unwrap();
+    let ana = contact(&s, "Ana Example").id;
+    s.run("people.delete", &json!({"id": ana})).unwrap();
+    assert!(s.mailbox.known_aliases.is_empty());
+    assert!(s.undo());
+    assert_eq!(beside(&s), [("ana.example@work.example".to_string(), false)]);
+}
+
+/// Moved onto this computer (under a new id) or merged into another contact, the contact takes
+/// what is kept beside it along.
+#[test]
+fn a_move_or_a_merge_of_the_contact_carries_what_is_kept_beside_it() {
+    let (mut s, _) = exchange(vec![mail("Ana Example", "ana.example@work.example", "Monday")], &THREE, true);
+    s.run("people.addSenderAddress", &json!({"id": id_of(&s, "Monday")})).unwrap();
+    let ana = contact(&s, "Ana Example").id;
+    let moved = s.run("people.moveToFolder", &json!({"ids": [ana], "folder": 0})).unwrap()["moved"][0]["id"].as_u64().unwrap();
+    assert_ne!(moved, ana);
+    assert_eq!(s.mailbox.known_aliases.iter().map(|a| a.contact).collect::<Vec<_>>(), [moved]);
+    assert!(!kinds(&mut s, "Monday").contains(&"nameHidesAddress".to_string()));
+    let other =
+        s.run("people.new", &json!({"first": "Ana", "last": "Example", "email": "ana@home.example", "folder": 0})).unwrap()["id"].as_u64().unwrap();
+    s.run("people.merge", &json!({"keep": other, "others": [moved]})).unwrap();
+    assert_eq!(s.mailbox.known_aliases.iter().map(|a| a.contact).collect::<Vec<_>>(), [other]);
+    assert!(!kinds(&mut s, "Monday").contains(&"nameHidesAddress".to_string()));
+    // Undone, it is beside the contact it was beside before the merge.
+    assert!(s.undo());
+    assert_eq!(s.mailbox.known_aliases.iter().map(|a| a.contact).collect::<Vec<_>>(), [moved]);
+}
+
+/// A mailbox file from before has none, and opens; one kept is kept across a save; what a file
+/// says of them is checked as an address from a message is.
+#[test]
+fn what_is_kept_beside_contacts_is_in_the_mailbox_file() {
+    let (mut s, _) = exchange(vec![mail("Ana Example", "ana.example@work.example", "Monday")], &THREE, true);
+    let mut old = serde_json::to_value(&s.mailbox).unwrap();
+    assert!(old.get("knownAliases").is_none());
+    old.as_object_mut().unwrap().remove("knownAliases");
+    let back: mailcraft_model::Mailbox = serde_json::from_value(old).unwrap();
+    assert!(back.known_aliases.is_empty());
+    s.run("people.addSenderAddress", &json!({"id": id_of(&s, "Monday")})).unwrap();
+    let ana = contact(&s, "Ana Example").id;
+    let mut saved = serde_json::to_value(&s.mailbox).unwrap();
+    let mut back: mailcraft_model::Mailbox = serde_json::from_value(saved.clone()).unwrap();
+    back.repair();
+    assert_eq!(back.known_aliases, s.mailbox.known_aliases);
+    // A hostile file: another contact's that isn't there, an address that is none, one with a line
+    // break, twice the same, and something that isn't one at all.
+    saved["knownAliases"] = json!([
+        {"contact": ana, "address": "ana.example@work.example"},
+        {"contact": 999_999, "address": "x@work.example"},
+        {"contact": ana, "address": "ana@@work.example"},
+        {"contact": ana, "address": "ana\r\nbcc: x@work.example"},
+        {"contact": ana, "address": "ANA.EXAMPLE@work.example"},
+        "junk",
+    ]);
+    let mut back: mailcraft_model::Mailbox = serde_json::from_value(saved).unwrap();
+    back.repair();
+    assert_eq!(back.known_aliases.len(), 1);
+    assert_eq!(back.known_aliases[0].address, "ana.example@work.example");
 }

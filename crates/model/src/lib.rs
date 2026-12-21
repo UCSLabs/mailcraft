@@ -88,7 +88,7 @@ pub use calendar::{
     Attendee, Calendar, CalendarOwner, Event, Freq, ListedTwice, MAX_JOIN_LINK, MAX_OPENED_CALENDARS, Occurrence, OnlineMeeting, OnlineProvider,
     OpenedCalendar, Proposal, Recurrence, Response, ResponseOptions, Rights, ShowAs,
 };
-pub use contact::{Contact, ContactKey, KeyKind, Labeled, PostalAddress};
+pub use contact::{Contact, ContactKey, KeyKind, KnownAlias, Labeled, PostalAddress};
 pub use dav_down::{
     DavAsk, DavAskCollection, DavCalendar, DavChange, DavDownload, DavKnown, DavListing, DavProblem, DavRead, DavReadState, DavWrite, DavWriteKind,
     DavWriteResult, DavWritten,

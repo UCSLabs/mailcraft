@@ -23991,11 +23991,6 @@ msgid "the connection couldn't be set up"
 msgstr ""
 
 #. what a command says
-#: crates/engine/src/cmd/sender_address.rs
-msgid "the contact has as many e-mail addresses as it can hold"
-msgstr ""
-
-#. what a command says
 #: crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/sender_address.rs
 msgid "the contact is gone"
 msgstr ""
@@ -25387,6 +25382,11 @@ msgstr ""
 #. why a mail server couldn't be used
 #: crates/net/src/oauth/discovery.rs
 msgid "token"
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/sender_address.rs
+msgid "too many addresses are kept for your contacts on this computer"
 msgstr ""
 
 #. what a command says

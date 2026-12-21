@@ -28966,11 +28966,6 @@ msgid "the connection couldn't be set up"
 msgstr "conexiunea nu a putut fi stabilită"
 
 #. what a command says
-#: crates/engine/src/cmd/sender_address.rs
-msgid "the contact has as many e-mail addresses as it can hold"
-msgstr ""
-
-#. what a command says
 #: crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/sender_address.rs
 #, fuzzy
 msgid "the contact is gone"
@@ -30639,6 +30634,11 @@ msgstr "către {recipient}"
 #, fuzzy
 msgid "token"
 msgstr "token"
+
+#. what a command says
+#: crates/engine/src/cmd/sender_address.rs
+msgid "too many addresses are kept for your contacts on this computer"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/rules.rs

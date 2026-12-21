@@ -3,8 +3,16 @@
 //! "It's them" (#2959): the owner's answer to a sender warning that a message carries the name
 //! of someone they know on an address that isn't one of theirs
 //! ([`NameReason::KnownName`](mailcraft_model::sender_warnings::NameReason::KnownName)). The
-//! sender's address joins the addresses of the contact the name came from, so that later mail
-//! from it is that person's and is not warned of; an undo takes it away again.
+//! sender's address becomes that contact's, so that later mail from it is that person's and is
+//! not warned of; an undo takes it away again, from wherever it went.
+//!
+//! **Where it goes.** On the contact itself, when the contact can take it: one on this computer,
+//! or one whose server has room for another address (an Exchange or Microsoft 365 contact holds
+//! three) in a folder that may be changed; it then goes up to the server as an edit of the contact
+//! does. Otherwise (no room there, or a folder that can only be read) it is kept beside the contact
+//! in MailCraft's own record of its addresses ([`mailcraft_model::KnownAlias`]), which no server
+//! is sent and no download of the contact writes. Should the server refuse the change that carried
+//! it up, it is kept there from then on ([`super::contacts_remote::give_up`]), not lost.
 //!
 //! It decides whom MailCraft trusts, so it is the owner's own word: never an agent's, asked or
 //! not (`agent::NEVER`), and refused here too while an agent's command runs. It is offered only
@@ -13,8 +21,9 @@
 //! owner's own name, nor for a message whose server says its checks failed, whose domain looks
 //! like a known one, or that has any other warning or caution.
 
+use mailcraft_model::contact_sync::{ews_places, graph_places};
 use mailcraft_model::sender_warnings::{address_key, known_name_alone, name_key};
-use mailcraft_model::{Id, Labeled, MAX_ADDRESS, Message};
+use mailcraft_model::{Contact, Id, KnownAlias, Labeled, MAX_ADDRESS, Mailbox, Message};
 use serde_json::{Value, json};
 
 use super::{bad, contacts_remote, fail, needs_message};
@@ -26,7 +35,7 @@ const MAX_EMAILS: usize = 100;
 pub fn specs() -> Vec<CommandSpec> {
     vec![
         CommandSpec::new("people.addSenderAddress", "Add Sender's Address to Contact", "Reading Pane", add)
-            .params(r#"{"id"?: number (a message; default: the one being read), "contact"?: number (the contact whose name it carries, when more than one goes by that name)} — the owner's answer to a message warned of as carrying the name of someone they know on an address that isn't one of theirs (#2959): that it is them. The sender's address joins the contact's addresses, so that later mail from it is not warned of; undoable. Refused when that warning isn't all the message is warned of (a failed check, a lookalike domain, a link that goes somewhere else…), for the owner's own name, and for a contacts folder that can only be read. Answers {"contact", "address"}. Never for an agent"#)
+            .params(r#"{"id"?: number (a message; default: the one being read), "contact"?: number (the contact whose name it carries, when more than one goes by that name)} — the owner's answer to a message warned of as carrying the name of someone they know on an address that isn't one of theirs (#2959): that it is them. The sender's address becomes that contact's, so that later mail from it is not warned of; undoable. It joins the contact's addresses (and goes to its server) when the contact can take it; when its server has no room for another address (an Exchange contact holds three) or its folder can only be read, it is kept on this computer beside the contact instead, never sent anywhere, and so too when the server refuses the change. Refused when that warning isn't all the message is warned of (a failed check, a lookalike domain, a link that goes somewhere else…) and for the owner's own name. Answers {"contact", "address", "kept"} (kept: true when it is kept on this computer beside the contact). Never for an agent"#)
             .selection(needs_message),
     ]
 }
@@ -34,7 +43,9 @@ pub fn specs() -> Vec<CommandSpec> {
 /// The contact the sender of `m` would be added to: the one whose name `m` carries, or of
 /// several, `contact`. Refused, with the reason, when the owner may not answer `m`'s warnings
 /// with "It's them" ([`known_name_alone`]), `m` is not in the mailbox (a message file opened
-/// without being filed, which the command can't be given), or no contact can take the address.
+/// without being filed, which the command can't be given), the address is no usable one, or no
+/// more can be kept beside contacts. A contact that can't take the address itself (its server
+/// has no room, its folder can only be read) is no refusal: it is kept beside it.
 pub fn contact_for(s: &mut Session, m: &Message, contact: Option<Id>) -> Result<Id, CmdError> {
     if s.mailbox.message(m.id).is_none() {
         return Err(fail("the message isn't in your mailbox: move it to a folder first"));
@@ -67,11 +78,43 @@ pub fn contact_for(s: &mut Session, m: &Message, contact: Option<Id>) -> Result<
         (None, _) => return Err(bad("more than one contact goes by the sender's name: name one with `contact`")),
     };
     let c = s.mailbox.contact(id).ok_or_else(|| fail("the contact is gone"))?;
-    contacts_remote::changeable(&s.mailbox, c)?;
-    if c.emails.len() >= MAX_EMAILS {
-        return Err(fail("the contact has as many e-mail addresses as it can hold"));
+    // Kept beside the contact (or marked while on its way to its server): room for it there.
+    let kept = &s.mailbox.known_aliases;
+    if kept.len() >= KnownAlias::MAX || kept.iter().filter(|a| a.contact == c.id).count() >= KnownAlias::MAX_PER_CONTACT {
+        return Err(fail("too many addresses are kept for your contacts on this computer"));
     }
     Ok(id)
+}
+
+/// Whether contact `c` itself can take `address`: one on this computer, or one in a folder its
+/// server lets be changed whose server keeps another address. Microsoft Graph and an Exchange
+/// server keep three ([`graph_places`], [`ews_places`]): another one has room only while the
+/// contact has fewer, so none of those the server has is pushed out by it. Other servers keep
+/// as many as the contact has; and no contact takes more than [`MAX_EMAILS`].
+fn takes(mailbox: &Mailbox, c: &Contact, address: &str) -> bool {
+    if c.emails.len() >= MAX_EMAILS {
+        return false;
+    }
+    let Some(folder) = contacts_remote::home(mailbox, c.folder) else { return true };
+    if !folder.writable {
+        return false;
+    }
+    let Some(account) = mailbox.account(folder.account) else { return true };
+    let placed = |emails: &[Labeled]| {
+        if account.contacts_in_ews() {
+            Some(ews_places(emails, &[], &[], &[]).emails.len())
+        } else if account.contacts_in_graph() {
+            Some(graph_places(emails, &[], &[], &[]).emails.len())
+        } else {
+            None
+        }
+    };
+    let mut more = c.emails.clone();
+    more.push(Labeled::new("other", address));
+    match (placed(&c.emails), placed(&more)) {
+        (Some(now), Some(then)) => then > now,
+        _ => true,
+    }
 }
 
 fn add(s: &mut Session, v: &Value) -> CmdResult {
@@ -84,10 +127,22 @@ fn add(s: &mut Session, v: &Value) -> CmdResult {
     let m = s.mailbox.message(id).cloned().ok_or_else(|| failed!("no message with id {id}", id))?;
     let contact = contact_for(s, &m, contact)?;
     let address = m.from.email.trim().to_string();
+    let c = s.mailbox.contact(contact).ok_or_else(|| fail("the contact is gone"))?;
+    if !takes(&s.mailbox, c, &address) {
+        // Kept beside it, on this computer alone.
+        s.mailbox.known_aliases.push(KnownAlias { contact, address: address.clone(), sent: false });
+        return Ok(json!({"contact": contact, "address": address, "kept": true}));
+    }
+    let on_server = contacts_remote::home(&s.mailbox, c.folder).is_some();
     let server = contacts_remote::server_copy(&s.mailbox, contact);
     // The contact keeps whether an agent made it or gave it an address (#891): the owner vouched
     // for this one address, not for what an agent put there.
     s.mailbox.contact_mut(contact)?.emails.push(Labeled::new("other", address.clone()));
     contacts_remote::note_contact(&mut s.mailbox, contact, server)?;
-    Ok(json!({"contact": contact, "address": address}))
+    if on_server {
+        // Marked while it is on its way: should the server refuse it, it is kept beside the
+        // contact instead.
+        s.mailbox.known_aliases.push(KnownAlias { contact, address: address.clone(), sent: true });
+    }
+    Ok(json!({"contact": contact, "address": address, "kept": false}))
 }

@@ -5,8 +5,8 @@
 //! they were measured against changes ([`Session::sender_warnings`]). The rules themselves are
 //! `mailcraft_model::sender_warnings`; nothing here is stored in the mailbox file.
 //!
-//! The known correspondents are the contacts' addresses and whoever mail in Sent Items or the
-//! Outbox went to. The same set says whose pictures sender images may ask for
+//! The known correspondents are the contacts' addresses (those kept beside a contact as its own
+//! too, #2959) and whoever mail in Sent Items or the Outbox went to. The same set says whose pictures sender images may ask for
 //! ([`Session::knows`]).
 
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -36,6 +36,9 @@ struct Known {
     /// The contacts read, and their addresses with their names. Holding them makes any change to
     /// one a new one (`Arc::make_mut`), so comparing them with the mailbox's finds what changed.
     contacts: BTreeMap<Id, Arc<Contact>>,
+    /// The addresses kept beside contacts as theirs (#2959, [`mailcraft_model::KnownAlias`]) when
+    /// they were read: each counts as an address on its contact does.
+    aliases: Vec<mailcraft_model::KnownAlias>,
     of_contacts: HashSet<String>,
     contact_names: Vec<(String, String)>,
     /// Whoever mail in Sent Items or the Outbox went to (by address alone: the name the owner
@@ -77,15 +80,23 @@ impl Known {
         }
         let same = self.contacts.len() == mailbox.contacts.len()
             && self.contacts.iter().zip(&mailbox.contacts).all(|((was, kept), (id, now))| was == id && Arc::ptr_eq(kept, now));
-        if fresh || !same {
+        if fresh || !same || self.aliases != mailbox.known_aliases {
             self.contacts = mailbox.contacts.clone();
-            self.contact_names = self
-                .contacts
+            self.aliases.clone_from(&mailbox.known_aliases);
+            let contacts = &self.contacts;
+            self.contact_names = contacts
                 .values()
                 .flat_map(|c| {
                     let name = c.name();
                     c.emails.iter().map(move |e| (e.value.trim().to_lowercase(), name.clone()))
                 })
+                // (Of a contact that is here, and not one still on its way to its server.)
+                .chain(
+                    self.aliases
+                        .iter()
+                        .filter(|a| !a.sent)
+                        .filter_map(|a| contacts.get(&a.contact).map(|c| (a.address.trim().to_lowercase(), c.name()))),
+                )
                 .collect();
             self.of_contacts = self.contact_names.iter().map(|(address, _)| address.clone()).collect();
             self.changed();
