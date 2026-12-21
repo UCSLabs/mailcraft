@@ -593,12 +593,28 @@ impl<E: HttpExchange> Run<'_, E> {
             .map_or(0, |first| usize::try_from(first).unwrap_or(0));
         // (A book's place in the service order: the listed one `first` books on is served first.)
         let served_at = |at: usize| at.saturating_add(count).saturating_sub(first).checked_rem(count).unwrap_or(0);
+        // (What the book at each place may ask for at most: two lookups for each id it holds,
+        // none for a book that holds nothing — what such a book would be reserved is left to
+        // the books that have something to ask.)
+        let mut need = vec![0usize; count];
+        for (at, folder) in books.iter().enumerate() {
+            let id = if default.as_ref().is_some_and(|default| default.id == folder.id) { "" } else { folder.id.as_str() };
+            let held = request.contact_held.as_ref().and_then(|held| held.iter().find(|b| b.book == id)).map_or(0, |b| b.ids.len());
+            if let Some(slot) = need.get_mut(served_at(at)) {
+                *slot = held.min(MAX_GONE_CONFIRMED).saturating_mul(2);
+            }
+        }
         // (What each place gets of the allowance if every book spends its share: the first
-        // place's share of all of it, the next one's of what is left, and so on.)
+        // place's share of all of it, the next one's of what is left, and so on. A share is
+        // never one lookup: a deleted contact costs two, and a book whose share can't settle one
+        // would never move on — so a place gets two, or what is left when that is less; the
+        // places served first take them, and the rotation brings the rest their turn.)
         let mut shares: Vec<usize> = Vec::with_capacity(count);
         let mut unshared = self.confirm_at_a_time as usize;
         for place in 0..count {
-            let share = unshared.div_ceil(count.saturating_sub(place).max(1));
+            let fair = unshared.div_ceil(count.saturating_sub(place).max(1));
+            let fair = if fair < 2 { unshared.min(2) } else { fair };
+            let share = fair.min(need.get(place).copied().unwrap_or(0));
             shares.push(share);
             unshared = unshared.saturating_sub(share);
         }
@@ -796,7 +812,14 @@ impl<E: HttpExchange> Run<'_, E> {
                         // the book asks for half as many candidates as it has lookups.)
                         asked.truncate(confirm_share.div_ceil(2));
                         let left_over = candidates.len() > asked.len();
-                        match self
+                        // (The share is a bound, not a hint: the book's batches and the
+                        // one-at-a-time retries behind them draw on it alone, and what they
+                        // spend of it leaves the run's allowance. A candidate the share can't
+                        // reach stays unconfirmed and the window moves on to it later.)
+                        let outer = self.confirm_at_a_time;
+                        let own = outer.min(u32::try_from(confirm_share).unwrap_or(u32::MAX));
+                        self.confirm_at_a_time = own;
+                        let answered = self
                             .read_contacts_whole_reporting(
                                 &asked,
                                 room,
@@ -807,8 +830,9 @@ impl<E: HttpExchange> Run<'_, E> {
                                 &mut stop_contacts,
                                 &mut walked,
                             )
-                            .await
-                        {
+                            .await;
+                        self.confirm_at_a_time = outer.saturating_sub(own.saturating_sub(self.confirm_at_a_time));
+                        match answered {
                             Ok((found, found_whole, _capped, _hole, missing)) => {
                                 gone.extend(missing);
                                 // (A candidate whose own answer came back as a body that fits is

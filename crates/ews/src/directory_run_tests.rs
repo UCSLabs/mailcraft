@@ -2399,20 +2399,19 @@ fn a_hungry_book_leaves_the_later_books_their_confirmation_share() {
     assert_eq!(b.confirm_walked, 2, "the second book's window walked its own candidates");
 }
 
-/// The confirmation window's batch reads are by-id lookups the allowance pays for just like the
-/// one-at-a-time ones: what the first book's batch spends no longer stands for the book after
-/// it to ask about. A book that asks its whole window can't starve a later book's deletions —
-/// the later book gets what stands, and candidates beyond that stay unconfirmed, not absent
-/// (CodeRabbit on #3093).
+/// The confirmation window's lookups — a batch's by-id reads and the one-at-a-time retries behind
+/// it — are the allowance's, and a book's share bounds them together: a book whose share is
+/// three lookups spends three, not four, so that the books behind it keep what was reserved for
+/// them. The candidate the share can't reach stays unconfirmed, not absent (CodeRabbit on #3093).
 #[test]
-fn the_confirmation_batch_lookups_spend_the_shared_allowance() {
+fn the_confirmation_lookups_of_a_book_stay_within_its_share() {
     let client = calendar_client();
     let exchange = TwoHeldBooks { stand_in: crate::standin::StandIn::new() };
     let mut run = directory_run(&client, &exchange);
-    // (Six lookups for two books: the first book's share of three asks two candidates, which
-    // cost four — the batch's two and the two of their own — and leaves two. The second
-    // book's share of those is one candidate: its second one stays unconfirmed. Without the
-    // batch's own charge the first book would leave four, and the second book would ask both.)
+    // (Six lookups for two books: each book's share is three. Its two candidates' batch costs
+    // two lookups and the first one's own ask the third: the first candidate is confirmed gone,
+    // the second stays unconfirmed. Each book ends on the three it was given, the second one
+    // too — nothing overspent, nothing left.)
     run.confirm_at_a_time = 6;
     let request = mailcraft_model::sync::EwsDirectoryRequest {
         account: 1,
@@ -2429,12 +2428,44 @@ fn the_confirmation_batch_lookups_spend_the_shared_allowance() {
     let mut out = mailcraft_model::sync::EwsDirectoryResult::default();
     let Some(Ok(())) = crate::standin::block_on(run.read_contacts(&request, None, &mut out)) else { panic!("the books weren't read") };
     let a = out.contacts.iter().find(|d| d.folder.as_ref().is_some_and(|f| f.id.is_empty())).expect("the main book was read");
-    assert_eq!(a.gone, ["a-1", "a-2"], "the first book's batch spends its share of the allowance: {:?}", a.gone);
+    assert_eq!(a.gone, ["a-1"], "the first book's lookups stop at its share of three: {:?}", a.gone);
+    assert_eq!(a.confirm_walked, 1, "the window walked the one candidate its share confirmed");
+    assert!(!a.complete, "the candidate the share couldn't reach stays unconfirmed, not absent");
     let b = out.contacts.iter().find(|d| d.folder.as_ref().is_some_and(|f| f.id == "ab-2")).expect("the second book was read");
-    assert_eq!(b.gone, ["b-1"], "the second book's batch asks only what the first book's batch left of the allowance: {:?}", b.gone);
-    assert_eq!(b.confirm_walked, 1, "the window walked the one candidate its batch looked up");
-    assert!(!b.complete, "the candidate the allowance couldn't cover stays unconfirmed, not absent");
-    assert_eq!(run.confirm_at_a_time, 1, "the batch lookups spent what they asked for: {}", run.confirm_at_a_time);
+    assert_eq!(b.gone, ["b-1"], "the second book still has its own share: {:?}", b.gone);
+    assert_eq!(b.confirm_walked, 1);
+    assert!(!b.complete);
+    assert_eq!(run.confirm_at_a_time, 0, "each book spent what it was given, and no more: {}", run.confirm_at_a_time);
+}
+
+/// Books that hold nothing to confirm reserve nothing of the allowance: the one that does is
+/// served whatever its place in the rotation, instead of finding the allowance set aside for
+/// books that will never ask (CodeRabbit on #3093).
+#[test]
+fn a_book_without_held_ids_reserves_no_lookups() {
+    let client = calendar_client();
+    let exchange = TwoHeldBooks { stand_in: crate::standin::StandIn::new() };
+    let mut run = directory_run(&client, &exchange);
+    run.confirm_at_a_time = 2;
+    // (The first book holds a deleted contact; the second holds none. A cursor sum of one puts
+    // the first book last in the service order — it is still read first, and still gets the
+    // lookups the second one doesn't need.)
+    let request = mailcraft_model::sync::EwsDirectoryRequest {
+        account: 1,
+        email: "ada@example.org".into(),
+        calendars: false,
+        contacts: true,
+        read_at: 1,
+        contact_held: Some(vec![
+            mailcraft_model::sync::BookHeld { book: String::new(), ids: vec!["a-1".into()], cursor: 1 },
+            mailcraft_model::sync::BookHeld { book: "ab-2".into(), ids: Vec::new(), cursor: 0 },
+        ]),
+        ..Default::default()
+    };
+    let mut out = mailcraft_model::sync::EwsDirectoryResult::default();
+    let Some(Ok(())) = crate::standin::block_on(run.read_contacts(&request, None, &mut out)) else { panic!("the books weren't read") };
+    let a = out.contacts.iter().find(|d| d.folder.as_ref().is_some_and(|f| f.id.is_empty())).expect("the main book was read");
+    assert_eq!(a.gone, ["a-1"], "the book with something to ask gets the lookups: {:?}", a.gone);
 }
 
 /// A shared book's main folder is named by the empty id as the account's own is: a contact the
