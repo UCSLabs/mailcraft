@@ -340,6 +340,7 @@ impl MailApp {
         // (Something made here while the run is under way calls it off to go up first, as a Microsoft account's does.)
         self.sync_run = Some((account, Some(self.waiting_to_go(account)), false, quiet));
         self.sync_rx = Some(MailRun::Ews { account, opening: self.session.openings(), browse, pieces });
+        self.ews_browse_settled = None;
         // (A light look at the folder on screen is quiet: no row of Progress, no word in the status line.)
         if light && quiet {
             return Ok(json!({"started": true, "account": account, "ews": true, "light": true}));
@@ -495,16 +496,11 @@ impl MailApp {
                     {
                         *browse = None;
                     }
-                    // (The program itself called this run off to start it again: the browse it
-                    // failed was never the owner's to ask twice, and the restarted run carries
-                    // it. A refused sign-in or a run that wasn't called off settles as it was.)
-                    if browsed
-                        && !still_waits
-                        && !self.sync_refused
-                        && matches!(self.sync_run, Some((_, _, true, _)))
-                        && let Some(token) = run_browse
-                    {
-                        mailcraft_engine::cmd::public_folders::browse_again(&mut self.session, account, token);
+                    // (The verdict on the sign-in comes with the run's last piece, after the listing's:
+                    // what the piece settled is remembered until the run's end, which decides
+                    // whether the program called the run off to start it again.)
+                    if browsed && !still_waits {
+                        self.ews_browse_settled = run_browse.map(|token| (account, token));
                     }
                     self.folder_look_taken(saw);
                     self.ews_calendar_run_read(stretch, &said);
@@ -551,11 +547,17 @@ impl MailApp {
             self.sync_rx = None;
             if let Some(token) = carried {
                 mailcraft_engine::cmd::public_folders::browse_lost(&mut self.session, account, token);
-                // (Called off by the program to be started again, with no refusal behind it: the
-                // restarted run asks the browse again.)
-                if !self.sync_refused && matches!(self.sync_run, Some((_, _, true, _))) {
-                    mailcraft_engine::cmd::public_folders::browse_again(&mut self.session, account, token);
-                }
+            }
+            // (Called off by the program to be started again, with no refusal behind it — the
+            // verdict is in only now: the browse the run failed was never the owner's to ask
+            // twice, and the restarted run asks it again. One that was answered stays answered,
+            // and so does a newer one.)
+            let settled = self.ews_browse_settled.take().filter(|(whose, _)| *whose == account).map(|(_, token)| token);
+            if !self.sync_refused
+                && matches!(self.sync_run, Some((_, _, true, _)))
+                && let Some(token) = carried.or(settled)
+            {
+                mailcraft_engine::cmd::public_folders::browse_again(&mut self.session, account, token);
             }
             // What it sent is filed, and what it didn't is known not to have gone (AU3-26).
             self.session.send_run_answered(account);

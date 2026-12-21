@@ -51,12 +51,15 @@ pub(crate) struct ExtraRun {
     /// Its request carries the listing of the public folders the owner asked for: only this run
     /// can read it (#1270 review).
     pub(crate) browse: Option<u64>,
+    /// The browse a piece of this run settled — answered or failed. If it failed because the run was
+    /// called off, the run's end asks it again, once no refusal is behind it (#1270 review).
+    settled_browse: Option<u64>,
     /// Nobody asked for it: it is part of a round that started by itself.
     pub(crate) quiet: bool,
     /// How much was waiting to go when it began: more than that is the owner's doing meanwhile.
     baseline: usize,
     /// It was called off to let what the owner did go up first: it goes on after.
-    called_off: bool,
+    pub(crate) called_off: bool,
     /// The owner pressed Stop: it ends at its next safe place and is not made again.
     stopped: bool,
     /// The password it went with, worth remembering once the server takes it (as the first run's is).
@@ -77,6 +80,7 @@ impl ExtraRun {
             cancel: Arc::new(AtomicBool::new(false)),
             push_only: false,
             browse,
+            settled_browse: None,
             quiet: false,
             baseline: 0,
             called_off: false,
@@ -271,6 +275,7 @@ impl MailApp {
             cancel,
             push_only,
             browse,
+            settled_browse: None,
             quiet,
             baseline,
             called_off: false,
@@ -428,7 +433,7 @@ impl MailApp {
         match apply_ews_mail(&mut self.session, piece) {
             Ok(said) => {
                 if browsed && !self.carried_browse_waits(account, self.ews_extra[at].browse) {
-                    self.ews_extra[at].browse = None;
+                    self.ews_extra[at].settled_browse = self.ews_extra[at].browse.take();
                 }
                 self.folder_look_taken(saw);
                 // (The days of the calendar it read count as read, as for the first run's, #2418.)
@@ -492,6 +497,15 @@ impl MailApp {
         // with the run as a failed one; a settled one is untouched, #1270 review.)
         if let Some(token) = self.ews_extra[at].browse {
             mailcraft_engine::cmd::public_folders::browse_lost(&mut self.session, account, token);
+        }
+        // (Called off by the program to go on after, with no refusal behind it — the verdict is
+        // only in once the run is over: the browse it failed was never the owner's to ask twice,
+        // and the run made again carries it. One that was answered stays answered.)
+        if called_off
+            && !refused
+            && let Some(token) = self.ews_extra[at].browse.or(self.ews_extra[at].settled_browse)
+        {
+            mailcraft_engine::cmd::public_folders::browse_again(&mut self.session, account, token);
         }
         // What it sent is filed, and what it didn't is known not to have gone (AU3-26).
         self.session.send_run_answered(account);

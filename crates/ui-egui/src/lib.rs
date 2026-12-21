@@ -2350,6 +2350,10 @@ pub struct MailApp {
     /// bringing mail down (unknown until then), whether it was called off to let more out, and
     /// whether nobody asked for it (it comes back as it was).
     sync_run: Option<(Id, Option<usize>, bool, bool)>,
+    /// The browse of an account that a piece of the run in flight settled — answered or failed — until
+    /// the run's end: if it failed because the program called the run off to start it again, the
+    /// end asks it again, once no refusal is behind it ([`mailcraft_engine::cmd::public_folders::browse_again`]).
+    ews_browse_settled: Option<(Id, u64)>,
     /// The runs of Exchange server accounts beside the run in flight ([`ews_push_lane`]), and when
     /// the accounts were last looked at for what waits to go and the runs for what was done meanwhile.
     ews_extra: Vec<ews_push_lane::ExtraRun>,
@@ -2757,6 +2761,7 @@ impl MailApp {
             sync_rx: None,
             sync_totals: Default::default(),
             sync_run: None,
+            ews_browse_settled: None,
             ews_extra: Vec::new(),
             ews_frame_budget: SYNC_FRAME_BUDGET,
             ews_more: false,
