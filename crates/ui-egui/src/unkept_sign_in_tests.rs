@@ -274,3 +274,128 @@ fn a_new_contact_refused_in_an_answer_let_go_of_is_not_taken_for_sent() {
         a.session.mailbox.contact_changes
     );
 }
+
+/// A Microsoft account with a sign-in of this session, and a To Do host whose answers the test
+/// queues before the job starts (the host answers at once).
+fn tasks_window() -> (MailApp, u64, Arc<Mutex<std::collections::VecDeque<crate::task_sync::TasksResult>>>) {
+    let mut a = MailApp::new(Session::at(mailcraft_model::Mailbox::with_local_account("", ""), 1_791_993_600, 0), Services::default());
+    a.autosave = false;
+    let id = a.execute("account.add", json!({"email": "me@example.org", "kind": "microsoft"})).unwrap()["id"].as_u64().unwrap();
+    let own = Tokens { access: "own-access".into(), refresh: "own-refresh".into(), expires_at: mailcraft_time::now() + 3_600, ..Default::default() };
+    a.tokens.insert(id, own);
+    a.services.secrets = Some(Arc::new(Refusing::default()));
+    let answers: Arc<Mutex<std::collections::VecDeque<crate::task_sync::TasksResult>>> = Arc::default();
+    let queued = answers.clone();
+    a.services.graph_tasks = Some(Box::new(move |_| {
+        let (tx, rx) = mpsc::channel();
+        tx.send(queued.lock().unwrap().pop_front().unwrap_or_default()).unwrap();
+        rx
+    }));
+    (a, id, answers)
+}
+
+fn tasks_answer(id: u64) -> crate::task_sync::TasksResult {
+    use mailcraft_model::remote_tasks::{RemoteTask, RemoteTaskList, TasksDownload};
+    let download = TasksDownload {
+        account: id,
+        email: "me@example.org".into(),
+        complete: true,
+        lists: vec![RemoteTaskList { id: "L1".into(), complete: true, shared: false }],
+        tasks: vec![RemoteTask { id: "t-1".into(), list: "L1".into(), title: "From before".into(), ..Default::default() }],
+    };
+    let tokens =
+        Tokens { access: "job-access".into(), refresh: "job-refresh".into(), expires_at: mailcraft_time::now() + 3_600, ..Default::default() };
+    crate::task_sync::TasksResult { account: id, tokens: Some(tokens), download: Some(download), ..Default::default() }
+}
+
+/// Part of #2525 (CodeRabbit on #2330): a To Do job that started before the owner changed the
+/// account's sign-in must not hand its token to the session afterwards, where quiet Send/Receive
+/// would renew it for the changed account. Nothing of its answer is taken, and the owner is told.
+#[test]
+fn a_tasks_answer_after_the_sign_in_changed_is_not_taken() {
+    let (mut a, id, answers) = tasks_window();
+    answers.lock().unwrap().push_back(tasks_answer(id));
+    assert!(a.tasks_tick_at(0.0), "a to-do job started");
+    a.execute("account.edit", json!({"id": id, "tenant": "contoso.example"})).unwrap();
+    a.poll_tasks();
+    assert!(!a.tasks.busy());
+    assert!(a.tokens.get(&id).is_none_or(|t| t.refresh != "job-refresh"), "the job's token isn't the session's");
+    assert!(!a.session.mailbox.tasks.values().any(|t| t.title == "From before"), "nothing taken in");
+    assert_eq!(a.session.driver.tasks.perm.get(&id), None, "no permission noted from the old sign-in");
+    let problems = a.sync_problems.iter().find(|(acc, ..)| *acc == id).map(|(.., lines)| lines.len()).unwrap_or(0);
+    assert!(problems >= 1, "the owner is told");
+}
+
+#[test]
+fn a_tasks_answer_for_an_unchanged_sign_in_is_taken() {
+    let (mut a, id, answers) = tasks_window();
+    answers.lock().unwrap().push_back(tasks_answer(id));
+    assert!(a.tasks_tick_at(0.0), "a to-do job started");
+    // A name is no part of the sign-in.
+    a.execute("account.edit", json!({"id": id, "name": "Work"})).unwrap();
+    a.poll_tasks();
+    assert_eq!(a.tokens.get(&id).map(|t| t.refresh.as_str()), Some("job-refresh"));
+    assert!(a.session.mailbox.tasks.values().any(|t| t.title == "From before"));
+}
+
+#[test]
+fn a_tasks_answer_for_a_removed_account_is_not_taken() {
+    let (mut a, id, answers) = tasks_window();
+    answers.lock().unwrap().push_back(tasks_answer(id));
+    assert!(a.tasks_tick_at(0.0), "a to-do job started");
+    a.execute("account.remove", json!({"id": id, "confirmed": true})).unwrap();
+    a.poll_tasks();
+    assert!(!a.tasks.busy());
+    assert!(!a.tokens.contains_key(&id));
+    assert!(!a.has_sync_problems(), "nothing is said for an account that is gone");
+    assert!(!a.session.mailbox.tasks.values().any(|t| t.title == "From before"));
+}
+
+/// Start a job that carries a new to-do, with `result` for its outcome, change the sign-in under
+/// it, and take the answer in. Returns the window, the account and the new to-do's id.
+fn tasks_upload_let_go(result: mailcraft_model::remote_tasks::TaskResult, denied: bool) -> (MailApp, u64, u64) {
+    use mailcraft_model::remote_tasks::{TaskOpKind, TaskOutcome, TasksUploaded};
+    let (mut a, id, answers) = tasks_window();
+    let nothing = || crate::task_sync::TasksResult {
+        account: id,
+        download: Some(mailcraft_model::remote_tasks::TasksDownload { account: id, complete: true, ..Default::default() }),
+        ..Default::default()
+    };
+    answers.lock().unwrap().push_back(nothing());
+    assert!(a.tasks_tick_at(0.0), "a first job started");
+    a.poll_tasks();
+    a.execute("tasks.sendLocal", json!({"account": id})).unwrap();
+    let task = a.execute("tasks.new", json!({"title": "Write the report"})).unwrap()["id"].as_u64().unwrap();
+    let outcome = TaskOutcome { kind: TaskOpKind::Create, task, id: "srv-1".into(), list: "L1".into(), result, ..Default::default() };
+    let uploaded = TasksUploaded { account: id, email: "me@example.org".into(), outcomes: vec![outcome], ..Default::default() };
+    answers.lock().unwrap().push_back(crate::task_sync::TasksResult { account: id, uploaded: Some(uploaded), denied, ..tasks_answer(id) });
+    assert!(!a.tasks_tick_at(1_000.0), "the change waits a quiet moment");
+    assert!(a.tasks_tick_at(10_000.0), "a job with the new to-do started");
+    a.execute("account.edit", json!({"id": id, "tenant": "contoso.example"})).unwrap();
+    a.poll_tasks();
+    (a, id, task)
+}
+
+#[test]
+fn a_tasks_answer_let_go_of_still_settles_the_changes_that_went_up() {
+    let (a, id, task) = tasks_upload_let_go(mailcraft_model::remote_tasks::TaskResult::Done, false);
+    let settled = a.session.mailbox.task(task).map(|t| (t.origin.account, t.origin.id.clone()));
+    assert_eq!(settled, Some((id, "srv-1".to_string())), "the to-do that went up is the server's now, not sent again");
+    assert!(a.tokens.get(&id).is_none_or(|t| t.refresh != "job-refresh"));
+    assert!(!a.session.mailbox.tasks.values().any(|t| t.title == "From before"), "what it read isn't taken in");
+    assert_eq!(a.session.driver.tasks.book.failures(id), 1, "the read was let go of: tried again after the short wait");
+}
+
+/// A refusal in an answer let go of was made to the sign-in the account no longer has: it asks for
+/// no permission and holds nothing.
+#[test]
+fn a_refusal_in_a_tasks_answer_let_go_of_asks_for_no_permission() {
+    let (a, id, task) = tasks_upload_let_go(mailcraft_model::remote_tasks::TaskResult::Denied, true);
+    assert_eq!(
+        a.session.driver.tasks.perm.get(&id),
+        Some(&crate::task_sync::Permission::Given),
+        "no refusal noted: it stays as the first job left it"
+    );
+    assert!(a.session.mailbox.task(task).is_some_and(|t| t.origin.id.is_empty()), "the change waits to be sent again");
+    assert!(!a.account_problem_lines(id).iter().any(|l| l.contains("may not change")), "no word of a refusal made to the old sign-in");
+}

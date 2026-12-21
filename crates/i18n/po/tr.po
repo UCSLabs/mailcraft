@@ -1387,6 +1387,12 @@ msgstr "Başka bir hesap ekle"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
+msgid "Add another address"
+msgstr "Başka bir adres ekle"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "Add another e-mail address"
 msgstr "Başka bir e-posta adresi ekle"
 
@@ -1663,14 +1669,14 @@ msgstr "Metni Hizala"
 msgid "All"
 msgstr "Tümü"
 
-#. command label, interface
-#: crates/engine/src/cmd/view.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/nav.rs
+#. android, command label, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AppDrawer.kt crates/engine/src/cmd/view.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "All Accounts"
 msgstr "Tüm Hesaplar"
 
-#. interface
-#: crates/ui-egui/src/nav.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/UnifiedFolder.kt crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "All Archives"
 msgstr "Tüm Arşivler"
@@ -1693,20 +1699,20 @@ msgstr "Tüm Kategoriler"
 msgid "All Categories…"
 msgstr "Tüm Kategoriler…"
 
-#. interface
-#: crates/ui-egui/src/nav.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/UnifiedFolder.kt crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "All Deleted Items"
 msgstr "Tüm Silinen Öğeler"
 
-#. interface
-#: crates/ui-egui/src/nav.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/UnifiedFolder.kt crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "All Drafts"
 msgstr "Tüm Taslaklar"
 
-#. interface
-#: crates/ui-egui/src/nav.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/UnifiedFolder.kt crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "All Inboxes"
 msgstr "Tüm Gelen Kutuları"
@@ -1717,8 +1723,8 @@ msgstr "Tüm Gelen Kutuları"
 msgid "All Mailboxes"
 msgstr "Tüm Posta Kutuları"
 
-#. interface
-#: crates/ui-egui/src/nav.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/UnifiedFolder.kt crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "All Sent Items"
 msgstr "Tüm Gönderilen Öğeler"
@@ -2782,6 +2788,12 @@ msgid "Attachments can't be opened here: save it with Save As instead."
 msgstr "Ekler burada açılamaz: bunun yerine Farklı Kaydet ile kaydedin."
 
 #. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "Attachments, calendars and contacts"
+msgstr "Ekler, takvimler ve kişiler"
+
+#. interface
 #: crates/ui-egui/src/printing.rs
 #, fuzzy
 msgid "Attachments:"
@@ -3314,6 +3326,12 @@ msgstr "Takvim ve Kişiler Sunucusu"
 #, fuzzy
 msgid "Calendar and contacts"
 msgstr "Takvim ve kişiler"
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Calendar and contacts documents"
+msgstr "Takvim ve kişi belgeleri"
 
 #. interface
 #: crates/ui-egui/src/calendar_sync.rs crates/ui-egui/src/lib.rs
@@ -6116,10 +6134,22 @@ msgid "Downloaded automatically"
 msgstr "Otomatik olarak indirildi"
 
 #. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "Downloaded pictures"
+msgstr "İndirilen resimler"
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Downloaded pictures and opened attachments can't be told apart by account: File › Info › Remove MailCraft's data from this computer clears them."
 msgstr "İndirilen resimler ve açılan ekler hesaba göre ayırt edilemez: Dosya › Bilgi › MailCraft'ın verilerini bu bilgisayardan kaldır seçeneği bunları temizler."
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "Downloaded updates"
+msgstr "İndirilen güncellemeler"
 
 #. interface
 #: crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/files.rs
@@ -7860,7 +7890,7 @@ msgid "Get Task"
 msgstr "Görevi Al"
 
 #. interface
-#: crates/ui-egui/src/opening.rs
+#: crates/ui-egui/src/data_removal.rs crates/ui-egui/src/opening.rs
 #, fuzzy
 msgid "Getting ready…"
 msgstr "Hazırlanıyor…"
@@ -10275,6 +10305,12 @@ msgid "Location"
 msgstr "Konum"
 
 #. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "Logs"
+msgstr "Günlükler"
+
+#. interface
 #: crates/ui-egui/src/reading/invitation.rs
 #, fuzzy
 msgid "Look Again"
@@ -10969,6 +11005,12 @@ msgstr "MailCraft'ın Google Masaüstü kaydı henüz bu derleme için yapıland
 #. interface
 #: crates/ui-egui/src/data_removal.rs
 #, fuzzy
+msgid "MailCraft's data"
+msgstr "MailCraft verileri"
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
 msgid "MailCraft's data has been removed already"
 msgstr "MailCraft verileri zaten kaldırıldı"
 
@@ -10977,6 +11019,12 @@ msgstr "MailCraft verileri zaten kaldırıldı"
 #, fuzzy
 msgid "MailCraft's data has been removed: nothing is sent or received"
 msgstr "MailCraft verileri kaldırıldı: hiçbir şey gönderilmiyor veya alınmıyor"
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "MailCraft's data is being removed"
+msgstr "MailCraft verileri kaldırılıyor"
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -14480,6 +14528,12 @@ msgstr "{service} uygulama şifresi sayfasını aç"
 #, fuzzy
 msgid "OpenPGP key"
 msgstr "OpenPGP anahtarı"
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "Opened attachments"
+msgstr "Açılan ekler"
 
 #. interface
 #: crates/ui-egui/src/open_shared.rs
@@ -18292,6 +18346,12 @@ msgstr "Hesap kurulumu beklenmedik şekilde durdu"
 msgid "Settings"
 msgstr "Ayarlar"
 
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "Settings and other files"
+msgstr "Ayarlar ve diğer dosyalar"
+
 #. name
 #: crates/ui-egui/src/menubar.rs
 #, fuzzy
@@ -19059,6 +19119,12 @@ msgstr "Oturum açma adresi"
 #, fuzzy
 msgid "Sign-in cancelled"
 msgstr "Oturum açma iptal edildi"
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "Sign-ins in the system's credential store"
+msgstr "Sistemin kimlik bilgisi deposundaki oturum açma bilgileri"
 
 #. android, command label, interface, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt crates/engine/src/cmd/compose.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/signature_files.rs
@@ -20651,6 +20717,12 @@ msgid "The calendar \"{name}\" only shows when its owner is busy: this account c
 msgstr "\"{name}\" takvimi yalnızca sahibinin ne zaman meşgul olduğunu gösterir: bu hesap onu değiştiremez."
 
 #. what a command says
+#: crates/engine/src/session.rs
+#, fuzzy
+msgid "The calendar and contacts documents in {folder} couldn't all be removed."
+msgstr "{folder} içindeki takvim ve kişi belgelerinin tümü kaldırılamadı."
+
+#. what a command says
 #: crates/engine/src/sync_driver/calendar_plan.rs
 #, fuzzy
 msgid "The calendar changes couldn't be taken in: {error}"
@@ -21395,6 +21467,12 @@ msgid "The mail, contacts, calendar, tasks and notes of a .pst file, onto this c
 msgstr "Bir .pst dosyasındaki postalar, kişiler, takvim, görevler ve notlar bu bilgisayara"
 
 #. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "The mailbox"
+msgstr "Posta kutusu"
+
+#. interface
 #: crates/ui-egui/src/shared_mailboxes.rs
 #, fuzzy
 msgid "The mailbox at {address} can't be reached through Microsoft Graph."
@@ -21965,6 +22043,12 @@ msgid "The search found {host} in your mail domain. It isn't your mail server, a
 msgstr "Arama, posta etki alanınızda {host} adresini buldu. Bu sizin posta sunucunuz değil ve takvim sunucusu yerine bir web sitesi olabilir. Parolanız oraya gönderilsin mi?"
 
 #. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "The search index"
+msgstr "Arama dizini"
+
+#. interface
 #: crates/ui-egui/src/dav_find.rs
 #, fuzzy
 msgid "The search was sent to {host}, which isn't one of your servers. Send your password there?"
@@ -22155,6 +22239,12 @@ msgstr "sunucuda en az {total} klasör var: bir işlemde ilk {max} klasör okunu
 #, fuzzy
 msgid "The server has at least {total} folders: their list was too long to read whole, and the folders after them were left out"
 msgstr "sunucuda en az {total} klasör var: liste tek seferde okunamayacak kadar uzundu ve sonrasındaki klasörler atlandı"
+
+#. interface
+#: crates/ui-egui/src/ews_mail.rs
+#, fuzzy
+msgid "The server has no online archive for this mailbox ({account})"
+msgstr "Sunucuda bu posta kutusu için çevrimiçi arşiv yok ({account})"
 
 #. why a mail server couldn't be used
 #: crates/net/src/sync.rs
@@ -22695,6 +22785,12 @@ msgstr "Yapılacaklar alınamadı: {error}"
 #, fuzzy
 msgid "The to-dos sent couldn't be noted: {error}"
 msgstr "Gönderilen yapılacaklar kaydedilemedi: {error}"
+
+#. interface
+#: crates/ui-egui/src/task_sync.rs
+#, fuzzy
+msgid "The to-dos weren't kept in step: the account's sign-in changed while they were being asked for. They're asked for again once the account is signed in."
+msgstr "Görevler eşitlenmedi: görevler sorgulanırken hesabın oturum açma bilgisi değişti. Hesapta oturum açıldığında yeniden sorgulanacak."
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
@@ -23249,6 +23345,12 @@ msgstr "Bu takvim web üzerindeki bir takvimin kopyasıdır. Kaldırmak için ab
 #, fuzzy
 msgid "This calendar isn't connected to your account yet. What changes elsewhere doesn't show here, and what you change here stays on this computer."
 msgstr "Bu takvim henüz hesabınıza bağlı değil. Başka yerde değişenler burada görünmez ve burada değiştirdikleriniz bu bilgisayarda kalır."
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "This can't be stopped. When it is done, MailCraft says what couldn't be removed, if anything, and quits."
+msgstr "Bu durdurulamaz. Bittiğinde MailCraft, varsa kaldırılamayanları söyler ve kapanır."
 
 #. what a command says
 #: crates/engine/src/cmd/category.rs
@@ -29517,6 +29619,12 @@ msgid "the reminder time must be in the future"
 msgstr "anımsatıcı zamanı gelecekte olmalıdır"
 
 #. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "the removal stopped before it was done"
+msgstr "kaldırma bitmeden durdu"
+
+#. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
 #, fuzzy
 msgid "the request was lost"
@@ -32019,6 +32127,14 @@ msgstr[0] "{n} dosya veya klasör hariç tutuldu: posta kutusu dosyası değil, 
 msgstr[1] "{n} dosya veya klasör hariç tutuldu: posta kutusu dosyası değil, bağlantı veya sınırı aşıyor"
 
 #. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "{n} file or folder removed"
+msgid_plural "{n} files and folders removed"
+msgstr[0] "{n} dosya veya klasör kaldırıldı"
+msgstr[1] "{n} dosya ve klasör kaldırıldı"
+
+#. interface
 #: crates/ui-egui/src/import_tree.rs
 #, fuzzy
 msgid "{n} folder"
@@ -32430,6 +32546,14 @@ msgid "{n} more folder isn't listed."
 msgid_plural "{n} more folders aren't listed."
 msgstr[0] "{n} klasör daha listelenmedi."
 msgstr[1] "{n} klasör daha listelenmedi."
+
+#. what a command says
+#: crates/engine/src/session.rs
+#, fuzzy
+msgid "{n} more folder of such documents couldn't be removed."
+msgid_plural "{n} more folders of such documents couldn't be removed."
+msgstr[0] "Bu tür belgeler içeren {n} klasör daha kaldırılamadı."
+msgstr[1] "Bu tür belgeler içeren {n} klasör daha kaldırılamadı."
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs/share.rs
