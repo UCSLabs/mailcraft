@@ -81,13 +81,25 @@ impl<P: Portal + Send + Sync + 'static> PortalStart<P> {
     }
 }
 
-/// The lock of [`PortalStart::lock`], held until it is dropped: waited for as long as another
-/// run's request takes (on the request's own thread). `None` where it can't be had, as on a file
-/// system without locks: the change goes ahead as it would in a run of its own.
-fn hold(lock: Option<&Path>) -> Option<std::fs::File> {
-    let file = std::fs::OpenOptions::new().read(true).write(true).create(true).truncate(false).open(lock?).ok()?;
-    file.lock().ok()?;
-    Some(file)
+/// The lock of [`PortalStart::lock`], taken when a change is asked for, before the window goes
+/// on: a run that reads after that is told it is being asked. `held` says it is already had;
+/// otherwise another run holds it, and the request's own thread waits for it. A lock that can't
+/// be had at all is an error, and nothing is asked.
+struct Lock {
+    file: std::fs::File,
+    held: bool,
+}
+
+fn take(lock: Option<&Path>) -> Result<Option<Lock>, String> {
+    let Some(lock) = lock else {
+        return Ok(None);
+    };
+    let file = std::fs::OpenOptions::new().read(true).write(true).create(true).truncate(false).open(lock).map_err(|e| e.to_string())?;
+    match file.try_lock() {
+        Ok(()) => Ok(Some(Lock { file, held: true })),
+        Err(std::fs::TryLockError::WouldBlock) => Ok(Some(Lock { file, held: false })),
+        Err(std::fs::TryLockError::Error(why)) => Err(why.to_string()),
+    }
 }
 
 /// Another run is asking the portal just now.
@@ -164,17 +176,31 @@ impl<P: Portal + Send + Sync + 'static> Host for PortalStart<P> {
         let mut asked = self.shared.asked();
         asked.wish = Some(on);
         if !asked.running {
-            let (portal, folder, shared, lock) = (self.portal.clone(), self.folder.clone(), self.shared.clone(), self.lock.clone());
+            let held = match take(self.lock.as_deref()) {
+                Ok(held) => held,
+                Err(why) => {
+                    asked.wish = None;
+                    return Err(why);
+                }
+            };
+            let (portal, folder, shared) = (self.portal.clone(), self.folder.clone(), self.shared.clone());
             let started = std::thread::Builder::new().name("sign-in-start".into()).spawn(move || {
+                // Held until every change asked for meanwhile is carried out.
+                let waited = match &held {
+                    Some(Lock { file, held: false }) => file.lock().map_err(|e| e.to_string()),
+                    _ => Ok(()),
+                };
                 let mut asked = shared.asked();
                 while let Some(on) = asked.wish.take() {
                     drop(asked);
-                    let held = hold(lock.as_deref());
-                    let done = carry_out(&*portal, &folder, &shared, on);
-                    drop(held);
+                    let done = match &waited {
+                        Ok(()) => carry_out(&*portal, &folder, &shared, on),
+                        Err(why) => Err(why.clone()),
+                    };
                     asked = shared.asked();
                     asked.done = Some(done);
                 }
+                drop(held);
                 asked.running = false;
                 shared.settled.notify_all();
             });

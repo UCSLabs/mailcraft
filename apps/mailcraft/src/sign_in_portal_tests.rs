@@ -332,3 +332,35 @@ fn a_removal_in_another_run_waits_for_an_enable_still_being_asked_about() {
     assert!(!entry(dir.path()).exists(), "the owner's Allow didn't outlast the removal");
     assert_eq!(fake.asked(), [true, false]);
 }
+
+#[test]
+fn a_removal_in_another_run_right_after_an_enable_is_asked_for_waits_for_it() {
+    let (dir, settings) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let lock = Some(settings.path().join("sign-in-start.lock"));
+    let (mut first, fake) = start(dir.path(), dir.path(), true);
+    first.lock = lock.clone();
+    let mut other = PortalStart::new(fake.clone(), dir.path().to_path_buf());
+    other.lock = lock;
+    let thinking = fake.owner_thinks();
+    // Not waited for: the request's own thread may not have begun, and the lock is already had.
+    assert_eq!(first.set(true), Ok(SignInStart::Asking));
+    assert_eq!(other.read(), Ok(SignInStart::Asking));
+    assert_eq!(other.set(false), Ok(SignInStart::Asking));
+    assert_eq!(other.answer(Duration::from_millis(100)), Ok(SignInStart::Asking), "not done before the enable is settled");
+    drop(thinking);
+    assert_eq!(other.answer(Duration::from_secs(20)), Ok(SignInStart::Off));
+    assert_eq!(first.answer(Duration::from_secs(20)), Ok(SignInStart::Off), "the first run reads the list as it now is");
+    assert!(!entry(dir.path()).exists(), "the owner's Allow didn't outlast the removal");
+    assert_eq!(fake.asked(), [true, false]);
+}
+
+#[test]
+fn a_lock_that_cannot_be_had_is_an_error_and_nothing_is_asked() {
+    let (dir, settings) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (mut host, fake) = start(dir.path(), dir.path(), true);
+    // A folder where the lock file would be: it can't be opened.
+    host.lock = Some(settings.path().to_path_buf());
+    assert!(host.set(true).is_err());
+    assert_eq!(host.answer(Duration::from_secs(1)), Ok(SignInStart::Off));
+    assert!(fake.asked().is_empty());
+}
