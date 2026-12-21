@@ -167,15 +167,19 @@ fn many_large_or_many_part_attached_messages_are_marked_and_none_is_read() {
     let m = Message { folder: inbox, subject: "Fw: six batches".into(), attachments, ..Default::default() };
     let id = mb.add_message(m).unwrap();
     let mut s = Session::new(mb);
+    let opened = || crate::cmd::mail::attached::OPENED.with(std::cell::Cell::get);
+    let before = opened();
     let got = s.run("mail.get", &json!({"id": id})).unwrap();
+    assert_eq!(opened(), before, "mail.get asked for none of them to be read");
     let marked = got["attachments"].as_array().unwrap();
     assert_eq!(marked.len(), 7);
     assert!(marked.iter().all(|a| a["attachedMessage"] == true && a.get("attachments").is_none() && a.get("unread").is_none()), "{got}");
     let text = got.to_string();
     assert!(!text.contains("part-0.txt"), "nothing inside any of them is in the answer");
     assert!(text.len() < 16_000, "the answer stays small: {} bytes", text.len());
-    // One of them, asked for: every part it has, by its `inner` number.
+    // One of them, asked for: every part it has, by its `inner` number, read for that alone.
     let got = listed(&mut s, id, json!(3));
+    assert_eq!(opened(), before + 1);
     let files = got["attachments"].as_array().unwrap();
     assert_eq!(files.len(), 990, "{}", files.len());
     assert_eq!((files[989]["inner"].as_u64(), files[989]["name"].as_str()), (Some(989), Some("part-989.txt")));

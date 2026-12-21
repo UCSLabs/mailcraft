@@ -56,11 +56,20 @@ fn listing(m: &Message) -> Vec<AttachedFile> {
     m.listed_attachments().map(|(inner, a)| AttachedFile { inner, name: a.name.clone(), mime: a.mime.clone(), size: a.size() }).collect()
 }
 
+#[cfg(test)]
+thread_local! {
+    /// How many times an attached message was asked to be read on this thread: a read of the
+    /// message it is attached to asks for none (CodeRabbit on #3078).
+    pub(crate) static OPENED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 impl Session {
     /// The message attached at `index` of message `id`, read from its bytes. Refused for an
     /// attachment that isn't an attached message, and for one larger than
     /// [`MAX_ATTACHED_MESSAGE`].
     pub fn attached_message(&self, id: Id, index: usize) -> Result<Message, CmdError> {
+        #[cfg(test)]
+        OPENED.with(|n| n.set(n.get() + 1));
         let m = self.mailbox.message(id).ok_or_else(|| failed!("no message with id {id}", id))?;
         let a = m.attachments.get(index).ok_or_else(|| failed!("the message has no attachment {index}", index))?;
         if !is_attached_message(a) {
