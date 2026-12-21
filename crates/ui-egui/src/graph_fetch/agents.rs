@@ -41,10 +41,10 @@ const STOPPED: &str = "the download stopped before it came";
 const UNREACHABLE: &str = "its server couldn't be reached";
 const SIGN_IN_REFUSED: &str = "its server turned the sign-in down";
 const GONE: &str = "its server no longer has it";
-/// Larger than its host downloads whole: an Exchange server's at most 50 MB, a Microsoft
+/// Larger than its host downloads whole: an Exchange server's at most 150 MB, a Microsoft
 /// account's 160 MB (`mailcraft_model::sync::MAX_EWS_MESSAGE` and `MAX_GRAPH_MESSAGE` once #2997 is
 /// in). No other kind of account says a message is too large.
-const TOO_LARGE_EXCHANGE: &str = "it is larger than 50 MB, the most MailCraft downloads from an Exchange server";
+const TOO_LARGE_EXCHANGE: &str = "it is larger than 150 MB, the most MailCraft downloads from an Exchange server";
 const TOO_LARGE_MICROSOFT: &str = "it is larger than 160 MB, the most MailCraft downloads from a Microsoft account";
 const TOO_LARGE: &str = "it is larger than MailCraft downloads";
 const BUSY: &str = "its server asked for a wait before it sends more";

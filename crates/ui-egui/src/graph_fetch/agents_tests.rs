@@ -416,5 +416,5 @@ fn an_agent_is_told_the_largest_message_downloaded_when_one_is_too_large() {
         .unwrap();
     app.poll_agent_reads();
     let v = reply.try_recv().unwrap();
-    assert_eq!(v["result"]["notDownloaded"], "it is larger than 50 MB, the most MailCraft downloads from an Exchange server", "{v}");
+    assert_eq!(v["result"]["notDownloaded"], "it is larger than 150 MB, the most MailCraft downloads from an Exchange server", "{v}");
 }
