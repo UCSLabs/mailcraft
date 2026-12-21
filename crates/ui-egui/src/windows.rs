@@ -189,6 +189,9 @@ pub struct Windows {
     /// The windows taken out of `open` while they are laid out ([`show`]): their numbers, and the
     /// message being written each shows, so that what runs inside one still finds them.
     out: Vec<(u64, Option<u64>)>,
+    /// What the files of a message-file window asked for while it was laid out (#3112): commands
+    /// that name that window, run once the windows are back in `open`, where they find it.
+    pub(crate) asked: Vec<(&'static str, Value)>,
     /// A window of the system drew the dialog this frame, over itself: the main window doesn't.
     pub(crate) dialog_shown: bool,
     /// The message being written whose window opened the dialog that is open (Insert Link, Word
@@ -568,6 +571,76 @@ fn save_opened(app: &mut MailApp, p: &Value) -> Result<Value, String> {
     }
 }
 
+/// The window numbered by `p` (or the one in front) when it shows a message file, and its message
+/// as the window holds it in memory.
+pub(crate) fn file_window(app: &MailApp, p: &Value) -> Result<(u64, Arc<Message>), String> {
+    let wanted = p.get("window").filter(|v| !v.is_null()).map(|v| v.as_u64().ok_or_else(|| "`window` is a number".to_string())).transpose()?;
+    let found = match wanted {
+        Some(n) => app.windows.open.iter().find(|w| w.id == n),
+        None => app.windows.open.iter().rev().find(|w| matches!(w.what, What::File { .. })),
+    };
+    match found.map(|w| (w.id, &w.what)) {
+        Some((id, What::File { message, .. })) => Ok((id, message.clone())),
+        _ => Err(tl!("No window shows a message file").to_string()),
+    }
+}
+
+/// As [`file_window`], with the number of the attachment `p` names (`index`) in its message.
+pub(crate) fn file_attachment(app: &MailApp, p: &Value) -> Result<(u64, Arc<Message>, usize), String> {
+    let (window, message) = file_window(app, p)?;
+    let index = p.get("index").and_then(Value::as_u64).ok_or_else(|| "bad parameters: `index` (number) is required".to_string())?;
+    match usize::try_from(index).ok().filter(|i| message.attachments.get(*i).is_some()) {
+        Some(index) => Ok((window, message, index)),
+        None => Err(tl!("The message has no such attachment").to_string()),
+    }
+}
+
+/// `ui.openWindowAttachment`: a file of a message-file window's message, opened as an attachment
+/// of the mailbox is (#3112): refused for a program, asked about first where its kind asks, and
+/// handed to the program that opens it. An attached message opens in a window of its own.
+fn open_attachment(app: &mut MailApp, p: &Value) -> Result<Value, String> {
+    let (_, message, index) = file_attachment(app, p)?;
+    let Some(a) = message.attachments.get(index) else { return Err(tl!("The message has no such attachment").to_string()) };
+    if mailcraft_engine::cmd::mail::attached::is_attached_message(a) {
+        let read = mailcraft_engine::cmd::mail::attached::message_file(a.data.clone()).map_err(|e| e.to_string())?;
+        return crate::attachment_open::show_in_window(app, read);
+    }
+    crate::attachment_open::open_held(app, &a.name, p, a.data.as_slice())
+}
+
+/// `ui.saveWindowAttachment`: a file of a message-file window's message written to `path`,
+/// marked as from mail (#3112); without one, its bytes are answered as `data` with the name to
+/// save it under, made safe as an attachment's is.
+fn save_attachment(app: &mut MailApp, p: &Value) -> Result<Value, String> {
+    let (_, message, index) = file_attachment(app, p)?;
+    let Some(a) = message.attachments.get(index) else { return Err(tl!("The message has no such attachment").to_string()) };
+    let name = mailcraft_engine::cmd::mail::attached::saved_name(a);
+    match p.get("path").and_then(Value::as_str) {
+        #[cfg(not(target_arch = "wasm32"))]
+        Some(path) => {
+            mailcraft_engine::mark::write_from_mail(std::path::Path::new(path), a.data.as_slice()).map_err(|e| format!("{path}: {e}"))?;
+            Ok(json!({"path": path, "bytes": a.data.len()}))
+        }
+        _ => Ok(json!({"name": name, "bytes": a.data.len(), "data": mailcraft_engine::cmd::base64_encode(a.data.as_slice())})),
+    }
+}
+
+/// `ui.saveAllWindowAttachments`: the files of a message-file window's message into the folder
+/// `path` names, or as `data` (#3112), as Save All Attachments saves a message's: under their safe
+/// names, numbered where two are the same, never over a file that is there.
+fn save_all_attachments(app: &mut MailApp, p: &Value) -> Result<Value, String> {
+    let (_, message) = file_window(app, p)?;
+    let listed: Vec<(usize, String)> = message.listed_attachments().map(|(i, a)| (i, mailcraft_engine::cmd::mail::attached::saved_name(a))).collect();
+    if listed.is_empty() {
+        return Err(mailcraft_engine::CmdError::Failed("the message has no attachments to save".into()).in_lang(crate::i18n::current()));
+    }
+    let mut read = |index: usize| {
+        message.attachments.get(index).map(|a| a.data.clone()).ok_or_else(|| mailcraft_engine::CmdError::Failed("no such attachment".into()))
+    };
+    let v = json!({"path": p.get("path").cloned().unwrap_or(Value::Null)});
+    mailcraft_engine::cmd::mail::save_all::save(&v, &listed, "index", &mut read).map_err(|e| e.in_lang(crate::i18n::current()))
+}
+
 fn close(app: &mut MailApp, p: &Value) -> Result<Value, String> {
     let closing = closing(&app.windows.open, p)?;
     // A message being written closes with its window, saved to Drafts or not as it was told (#286).
@@ -873,6 +946,9 @@ pub(crate) fn ui_command(app: &mut MailApp, id: &str, p: &Value) -> Option<Resul
         "ui.closeWindow" => close(app, p),
         "ui.moveWindowMessage" => move_opened(app, p),
         "ui.saveWindowMessage" => save_opened(app, p),
+        "ui.openWindowAttachment" => open_attachment(app, p),
+        "ui.saveWindowAttachment" => save_attachment(app, p),
+        "ui.saveAllWindowAttachments" => save_all_attachments(app, p),
         "ui.eventWindow" => event_window(app, p),
         _ => return None,
     })
@@ -1123,6 +1199,11 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
         ctx.request_repaint();
     }
     app.windows.open = kept;
+    // What a message file's chips asked for while its window was laid out (#3112), as the owner
+    // asked it: questions, file dialogs and refusals as for any command the owner runs.
+    for (command, params) in std::mem::take(&mut app.windows.asked) {
+        let _ = app.run(command, params);
+    }
 }
 
 /// What a window is called: the message's subject, or the appointment's title and what it is.

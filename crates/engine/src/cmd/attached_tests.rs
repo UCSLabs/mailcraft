@@ -220,6 +220,34 @@ fn a_file_inside_is_opened_by_what_its_own_name_says() {
     assert!(matches!(pdf, CmdError::Disabled(_)), "{pdf}");
 }
 
+/// #3112, #2167: an attached message is saved as a message's file, `.eml`, whatever its own name
+/// says, so that one a sender named by its subject alone isn't saved as a file of no known kind.
+#[test]
+fn an_attached_message_is_saved_as_a_message_file() {
+    let (mut s, id) = session();
+    let m = s.mailbox.message_mut(id).unwrap();
+    m.attachments[0].name = "Отчет - Проект".into();
+    m.attachments.push(Attachment::new("message.eml", "message/rfc822", forwarded(&plans_pdf())));
+    m.attachments.push(Attachment::new("../../Plans.EML", "message/rfc822", forwarded(&plans_pdf())));
+    m.attachments.push(Attachment::new("  ", "message/rfc822", forwarded(&plans_pdf())));
+    let name = |s: &mut Session, index: usize| s.run("mail.saveAttachment", &json!({"id": id, "index": index})).unwrap()["name"].clone();
+    assert_eq!(name(&mut s, 0), "Отчет - Проект.eml");
+    // One stored before #3112 under `message.eml` goes by its subject, as it is shown.
+    assert_eq!(name(&mut s, 2), "The plans.eml");
+    assert_eq!(name(&mut s, 3), "Plans.eml");
+    assert_eq!(name(&mut s, 4), "message.eml");
+    // Any other file as before.
+    assert_eq!(name(&mut s, 1), "cover.pdf");
+    let all = s.run("mail.saveAllAttachments", &json!({"id": id})).unwrap();
+    assert_eq!(
+        all["files"].as_array().unwrap().iter().filter_map(|f| f["name"].as_str()).collect::<Vec<_>>(),
+        ["Отчет - Проект.eml", "cover.pdf", "The plans.eml", "Plans.eml", "message.eml"]
+    );
+    // With no subject to go by, it keeps `message.eml`.
+    s.mailbox.message_mut(id).unwrap().attachments[2] = Attachment::new("message.eml", "message/rfc822", b"X-Note: none\r\n\r\nNo subject.".to_vec());
+    assert_eq!(name(&mut s, 2), "message.eml");
+}
+
 #[test]
 fn save_all_by_index_saves_the_files_of_the_attached_message() {
     let (mut s, id) = session();
@@ -402,4 +430,39 @@ fn an_attached_message_too_large_to_read_is_refused_never_listed_as_empty() {
     assert!(e.to_string().contains("larger than 64 MB"), "{e}");
     let err = s.run("mail.saveAttachment", &json!({"id": id, "index": 0, "inner": 0})).unwrap_err();
     assert!(err.to_string().contains("larger than 64 MB"), "{err}");
+}
+
+/// #3112: an attached message read as a message file, to be shown in a window of its own; and
+/// one inside it. Anything else, too large, or not here, is refused.
+#[test]
+fn an_attached_message_is_read_as_a_message_file_and_nothing_else_is() {
+    let (mut s, id) = session();
+    let (m, bytes) = s.attached_message_file(id, 0, None).unwrap();
+    assert_eq!((m.subject.as_str(), m.id), ("The plans", 0));
+    // Its files' names as they came; made safe where they are shown or saved.
+    let saved: Vec<String> = m.listed_attachments().map(|(_, a)| crate::cmd::mail::attached::saved_name(a)).collect();
+    assert_eq!(saved, ["plans.pdf", "setup.exe", "notes.txt"]);
+    assert!(bytes.starts_with(b"From: Bo Brandt"));
+    // Not an attached message, no such attachment, no such message.
+    assert!(s.attached_message_file(id, 1, None).is_err());
+    assert!(s.attached_message_file(id, 9, None).is_err());
+    assert!(s.attached_message_file(987_654, 0, None).is_err());
+    // A file inside that isn't a message, or isn't there.
+    let err = s.attached_message_file(id, 0, Some(0)).unwrap_err();
+    assert_eq!(err.to_string(), "file 0 of the attached message isn't a message");
+    assert!(s.attached_message_file(id, 0, Some(9)).is_err());
+    // A message attached inside it: read as one.
+    let mut outer = b"From: Cy Cole <cy@example.net>\r\nSubject: Fw: Fw: The plans\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=\"cy\"\r\n\r\n--cy\r\nContent-Type: message/rfc822\r\n\r\n".to_vec();
+    outer.extend_from_slice(&forwarded(&plans_pdf()));
+    outer.extend_from_slice(b"\r\n--cy--\r\n");
+    s.mailbox.message_mut(id).unwrap().attachments[0] = Attachment::new("Fw The plans", "message/rfc822", outer);
+    assert_eq!(s.attached_message_file(id, 0, Some(0)).unwrap().0.subject, "The plans");
+    // Too large to read.
+    let big = vec![b'a'; crate::cmd::mail::attached::MAX_ATTACHED_MESSAGE + 1];
+    s.mailbox.message_mut(id).unwrap().attachments[0] = Attachment::new("big.eml", "message/rfc822", big);
+    assert!(s.attached_message_file(id, 0, None).unwrap_err().to_string().contains("larger than 64 MB"));
+    // Bytes that aren't here.
+    let a = &mut s.mailbox.message_mut(id).unwrap().attachments[0];
+    (a.data, a.kept) = (Default::default(), Some(mailcraft_model::ContentRef { sha256: [7; 32], len: 10 }));
+    assert!(s.attached_message_file(id, 0, None).is_err());
 }

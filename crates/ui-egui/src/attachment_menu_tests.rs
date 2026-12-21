@@ -340,9 +340,10 @@ fn a_greyed_entry_is_greyed_in_both_menus() {
     assert_eq!(from_arrow, from_right_click);
 }
 
-/// A message file that is not filed: its `▾` is greyed, takes no keyboard and opens nothing.
+/// A message file that is not filed (#515): its `▾` opens the window's own menu (#3112), whose
+/// Open opens the file the window holds, as a double-click on the chip does. Nothing is filed.
 #[test]
-fn an_unfiled_message_has_a_greyed_arrow() {
+fn an_unfiled_messages_arrow_opens_the_windows_own_menu() {
     let dir = std::env::temp_dir().join(format!("mailcraft-attachment-menu-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
@@ -350,22 +351,25 @@ fn an_unfiled_message_has_a_greyed_arrow() {
     let eml = "From: a@example.org\r\nTo: b@example.org\r\nSubject: Handed over\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=\"b\"\r\n\r\n--b\r\nContent-Type: text/plain\r\n\r\nSee the file.\r\n--b\r\nContent-Type: application/pdf; name=\"handed.pdf\"\r\nContent-Disposition: attachment; filename=\"handed.pdf\"\r\nContent-Transfer-Encoding: base64\r\n\r\naGVsbG8=\r\n--b--\r\n";
     std::fs::write(&path, eml).unwrap();
     let (mut h, o) = window();
+    let before = h.state().session.mailbox.messages.len();
     h.state_mut().open_from_system(&path.to_string_lossy());
     h.run_steps(8);
     let w = crate::windows::inspect(h.state()).as_array().unwrap().iter().find(|w| w["kind"] == "file").and_then(|w| w["id"].as_u64());
     let w = w.expect("a window for the file");
     let drop = h.state().hit.rect_in(w, "attachmentMenu", attachment_key(0, 0)).expect("the file's ▾");
     click(&mut h, drop.center(), PointerButton::Primary, 1);
-    assert!(!egui::Popup::is_any_open(&h.ctx), "no menu");
-    assert!(h.query_by_label("Attachment options for handed.pdf").is_none(), "not a button");
-    // Its hover text says why.
-    // (A click hides tooltips until the pointer moves.)
-    h.hover_at(drop.center() + egui::vec2(0.0, 200.0));
-    h.run_steps(5);
-    h.hover_at(drop.center());
-    h.run_steps(60);
-    assert!(h.query_all_by_label_contains("Move the message to a folder to open or save its attachments").next().is_some());
-    assert!(opened(&o).is_empty());
+    for entry in ["Open", "Save As…", "Save All Attachments…"] {
+        assert!(entry_nodes(&h, entry).next().is_some_and(|n| !n.accesskit_node().is_disabled()), "{entry}");
+    }
+    assert!(entry_nodes(&h, "Remove Attachment").next().is_none(), "nothing to remove it from");
+    choose(&mut h, "Open");
+    h.run_steps(2);
+    assert_eq!(opened(&o), vec![("handed.pdf".to_string(), b"hello".to_vec())]);
+    let body = h.state().hit.rect_in(w, "attachment", attachment_key(0, 0)).unwrap();
+    click(&mut h, body.center(), PointerButton::Primary, 2);
+    h.run_steps(2);
+    assert_eq!(opened(&o).len(), 2, "a double-click opens it too");
+    assert_eq!(h.state().session.mailbox.messages.len(), before);
     let _ = std::fs::remove_dir_all(dir);
 }
 
@@ -754,4 +758,21 @@ fn the_latest_preview_retries_busy_and_is_discarded_when_its_attachment_is_remov
     h.state_mut().session.mailbox.message_mut(A).unwrap().attachments.remove(0);
     h.run_steps(4);
     assert!(h.state().hit.rect("attachmentPreviewBack", A).is_none());
+}
+
+/// #3112: an attached message stored as `message.eml` shows its subject, comma and all; a
+/// double-click shows it in a window of MailCraft's own and hands nothing to another program.
+#[test]
+fn an_attached_message_shows_its_subject_and_a_double_click_opens_it_in_a_window() {
+    let (mut h, o) = window();
+    let forwarded = b"From: Bo Brandt <bo@example.org>\r\nSubject: Site visit, 3 March\r\n\r\nGate B.".to_vec();
+    h.state_mut().session.mailbox.message_mut(A).unwrap().attachments = vec![Attachment::new("message.eml", "message/rfc822", forwarded)];
+    h.run_steps(5);
+    assert!(h.query_by_label("Site visit, 3 March.eml").is_some(), "shown by its subject");
+    let at = chip(&h, A, 0).center();
+    click(&mut h, at, PointerButton::Primary, 2);
+    h.run_steps(4);
+    let files = crate::windows::inspect(h.state()).as_array().unwrap().iter().filter(|w| w["kind"] == "file").count();
+    assert_eq!(files, 1, "a window of its own");
+    assert!(opened(&o).is_empty(), "nothing handed to another program");
 }

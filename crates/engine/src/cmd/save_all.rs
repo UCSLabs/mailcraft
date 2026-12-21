@@ -25,7 +25,7 @@ const MAX_DATA: usize = 64 << 20;
 const MAX_TRIES: u32 = 1000;
 
 /// Reads the bytes of the file with a number, as [`Session::read_attachment`] does.
-type Read<'a> = dyn FnMut(usize) -> Result<Arc<Vec<u8>>, CmdError> + 'a;
+pub type Read<'a> = dyn FnMut(usize) -> Result<Arc<Vec<u8>>, CmdError> + 'a;
 
 /// `mail.saveAllAttachments`.
 pub(super) fn save_all(s: &mut Session, v: &Value) -> CmdResult {
@@ -50,7 +50,7 @@ pub(super) fn save_all(s: &mut Session, v: &Value) -> CmdResult {
         };
         return save(v, &listed, "inner", &mut read);
     }
-    let listed: Vec<(usize, String)> = m.listed_attachments().map(|(i, a)| (i, crate::opening::save_name(&a.name))).collect();
+    let listed: Vec<(usize, String)> = m.listed_attachments().map(|(i, a)| (i, s.attachment_save_name(id, i, a))).collect();
     if listed.is_empty() {
         return Err(fail("the message has no attachments to save"));
     }
@@ -58,8 +58,9 @@ pub(super) fn save_all(s: &mut Session, v: &Value) -> CmdResult {
 }
 
 /// The files `listed` names, read by `read`, into the folder `path` names or as `data`; each
-/// answered with its number under `key`.
-fn save(v: &Value, listed: &[(usize, String)], key: &str, read: &mut Read) -> CmdResult {
+/// answered with its number under `key`. Also the window's, for the files of a message it holds
+/// in memory (#3112): the same safe names, numbering and refusal to write over a file.
+pub fn save(v: &Value, listed: &[(usize, String)], key: &str, read: &mut Read) -> CmdResult {
     match v.get("path") {
         None | Some(Value::Null) => as_data(listed, key, read),
         Some(Value::String(folder)) if !folder.trim().is_empty() => into_folder(listed, key, folder, read),

@@ -29,7 +29,7 @@ const MENU_HEIGHT: f32 = 320.0;
 
 /// Which bytes an attachment has: those kept outside memory, by their hash, or the buffer that
 /// holds them.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum Bytes {
     Kept(ContentRef),
     Held { at: usize, len: usize },
@@ -43,6 +43,32 @@ pub(crate) type Read = (u64, Id, usize, Bytes);
 /// be read). One that was read stands while its bytes do; one that couldn't be is tried again
 /// once the mailbox changes (its bytes may have come since).
 pub(crate) type Listing = Option<(Read, u64, Result<Vec<AttachedFile>, CmdError>)>;
+
+/// What attached messages that came with no name of their own before #3112 (`message.eml`) are
+/// shown as, read once for their bytes: their subject, or `None` when it couldn't be read.
+pub(crate) type Names = std::collections::HashMap<Read, Option<String>>;
+
+/// Most attached messages' names kept read at once; past that the list starts again.
+const MAX_NAMES: usize = 256;
+
+/// The name attachment `a` (number `index` of message `id`) is shown under. An attached message
+/// still named `message.eml` goes by its subject, as one is named since #3112: read from its
+/// bytes once for those bytes, and not written back. Any other as it is named.
+pub(crate) fn shown_name(app: &mut MailApp, id: Id, index: usize, a: &mailcraft_model::Attachment) -> String {
+    if a.name != "message.eml" || !is_attached_message(a) {
+        return a.name.clone();
+    }
+    let Some(key) = read_from(app, id, index) else { return a.name.clone() };
+    if let Some(known) = app.attached_names.get(&key) {
+        return known.clone().unwrap_or_else(|| a.name.clone());
+    }
+    if app.attached_names.len() >= MAX_NAMES {
+        app.attached_names.clear();
+    }
+    let read = app.session.attached_message_name(id, index);
+    app.attached_names.insert(key, read.clone());
+    read.unwrap_or_else(|| a.name.clone())
+}
 
 /// Whether attachment `index` of message `id` is an attached message.
 pub(crate) fn is_attached(app: &MailApp, id: Id, index: usize) -> bool {

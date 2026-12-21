@@ -35,7 +35,35 @@ pub struct AttachedFile {
 
 /// Whether `a` is an attached message (`message/rfc822`, whatever its letter case or parameters).
 pub fn is_attached_message(a: &Attachment) -> bool {
-    a.mime.split(';').next().is_some_and(|kind| kind.trim().eq_ignore_ascii_case("message/rfc822"))
+    is_message_type(&a.mime)
+}
+
+/// Whether the media type `mime` is a message's (`message/rfc822`, whatever its letter case or
+/// parameters).
+pub fn is_message_type(mime: &str) -> bool {
+    mime.split(';').next().is_some_and(|kind| kind.trim().eq_ignore_ascii_case("message/rfc822"))
+}
+
+/// The name an attachment is saved under. An attached message is a message's file whatever its
+/// own name says (#3112): its name, made safe, with `.eml` after it, so that one a sender named
+/// by its subject alone (#2167) isn't saved as a file of no known kind. Any other file as
+/// [`crate::opening::save_name`] makes its name.
+pub fn saved_name(a: &Attachment) -> String {
+    if !is_attached_message(a) {
+        return crate::opening::save_name(&a.name);
+    }
+    message_save_name(&a.name)
+}
+
+/// An attached message's name `name`, made safe, with `.eml` after it (once): the name it is saved
+/// under and shown by. (It is never handed to another program, so a comma in its subject stays.)
+pub fn message_save_name(name: &str) -> String {
+    let name = name.trim();
+    let stem = match name.char_indices().rev().nth(3) {
+        Some((at, _)) if name.get(at..).is_some_and(|ext| ext.eq_ignore_ascii_case(".eml")) => name.get(..at).unwrap_or(name),
+        _ => name,
+    };
+    crate::opening::export_name_or(stem, "eml", "message")
 }
 
 /// `inner` in `v`: the number of a file inside the attached message `index` names, when one is
@@ -64,18 +92,41 @@ thread_local! {
 }
 
 impl Session {
-    /// The message attached at `index` of message `id`, read from its bytes. Refused for an
-    /// attachment that isn't an attached message, and for one larger than
-    /// [`MAX_ATTACHED_MESSAGE`].
-    pub fn attached_message(&self, id: Id, index: usize) -> Result<Message, CmdError> {
-        #[cfg(test)]
-        OPENED.with(|n| n.set(n.get() + 1));
+    /// The name attachment `a`, number `index` of message `id`, is saved under: [`saved_name`],
+    /// save that an attached message that came with no name of its own before #3112, still named
+    /// `message.eml`, goes by its subject, as it is shown.
+    pub fn attachment_save_name(&self, id: Id, index: usize, a: &Attachment) -> String {
+        if a.name == "message.eml"
+            && is_attached_message(a)
+            && let Some(name) = self.attached_message_name(id, index)
+        {
+            return message_save_name(&name);
+        }
+        saved_name(a)
+    }
+
+    /// The name the message attached at `index` of message `id` goes by, read from its bytes:
+    /// its subject, as an attached message with no name of its own is named since #3112 (see
+    /// [`mailcraft_mime::message_file_name`]). For one that came before, still named
+    /// `message.eml`. `None` for any other attachment, one larger than [`MAX_ATTACHED_MESSAGE`],
+    /// one whose bytes can't be read, and one with no subject.
+    pub fn attached_message_name(&self, id: Id, index: usize) -> Option<String> {
+        let a = self.mailbox.message(id)?.attachments.get(index)?;
+        if !is_attached_message(a) || a.size() > MAX_ATTACHED_MESSAGE {
+            return None;
+        }
+        let bytes = self.content(id, Part::Attachment(index)).ok()?;
+        mailcraft_mime::message_file_name(&bytes)
+    }
+
+    /// The bytes of the message attached at `index` of message `id`. Refused for an attachment
+    /// that isn't an attached message, and for one larger than [`MAX_ATTACHED_MESSAGE`].
+    fn attached_bytes(&self, id: Id, index: usize) -> Result<Arc<Vec<u8>>, CmdError> {
         let m = self.mailbox.message(id).ok_or_else(|| failed!("no message with id {id}", id))?;
         let a = m.attachments.get(index).ok_or_else(|| failed!("the message has no attachment {index}", index))?;
         if !is_attached_message(a) {
             return Err(failed!("attachment {index} isn't an attached message", index));
         }
-        let too_large = || failed!("the attached message is larger than {mb} MB", mb = MAX_ATTACHED_MESSAGE >> 20);
         if a.size() > MAX_ATTACHED_MESSAGE {
             return Err(too_large());
         }
@@ -84,7 +135,31 @@ impl Session {
         if bytes.len() > MAX_ATTACHED_MESSAGE {
             return Err(too_large());
         }
-        Ok(mailcraft_mime_model::parse(&bytes))
+        Ok(bytes)
+    }
+
+    /// The message attached at `index` of message `id`, read from its bytes. Refused for an
+    /// attachment that isn't an attached message, and for one larger than
+    /// [`MAX_ATTACHED_MESSAGE`].
+    pub fn attached_message(&self, id: Id, index: usize) -> Result<Message, CmdError> {
+        #[cfg(test)]
+        OPENED.with(|n| n.set(n.get() + 1));
+        self.attached_bytes(id, index).map(|bytes| mailcraft_mime_model::parse(&bytes))
+    }
+
+    /// The message attached at `index` of message `id` as a message file is opened (#3112), to be
+    /// shown in a window of its own: read as [`crate::io::parse_unfiled`] reads one, in no folder
+    /// and filed nowhere, with its bytes. With `inner`, the message attached inside it at that
+    /// number, read the same way. Refused for anything that isn't an attached message, and for
+    /// one larger than [`MAX_ATTACHED_MESSAGE`].
+    pub fn attached_message_file(&self, id: Id, index: usize, inner: Option<usize>) -> Result<(Message, Arc<Vec<u8>>), CmdError> {
+        let Some(inner) = inner else { return message_file(self.attached_bytes(id, index)?) };
+        let m = self.attached_message(id, index)?;
+        let a = m.attachments.get(inner).ok_or_else(|| failed!("the attached message has no file {inner}", inner))?;
+        if !is_attached_message(a) {
+            return Err(failed!("file {inner} of the attached message isn't a message", inner));
+        }
+        message_file(a.data.clone())
     }
 
     /// The files the message attached at `index` of message `id` lists.
@@ -99,6 +174,21 @@ impl Session {
         let a = m.attachments.get(inner).ok_or_else(|| failed!("the attached message has no file {inner}", inner))?;
         Ok((a.name.clone(), a.data.clone()))
     }
+}
+
+fn too_large() -> CmdError {
+    failed!("the attached message is larger than {mb} MB", mb = MAX_ATTACHED_MESSAGE >> 20)
+}
+
+/// An attached message's `bytes` as a message file is opened (#3112): the message read as
+/// [`crate::io::parse_unfiled`] reads one, in no folder and filed nowhere, and the bytes. Read as
+/// a message whatever the attachment's own name says. Refused past [`MAX_ATTACHED_MESSAGE`].
+pub fn message_file(bytes: Arc<Vec<u8>>) -> Result<(Message, Arc<Vec<u8>>), CmdError> {
+    if bytes.len() > MAX_ATTACHED_MESSAGE {
+        return Err(too_large());
+    }
+    let m = crate::io::parse_unfiled("message.eml", &bytes)?;
+    Ok((m, bytes))
 }
 
 /// What `mail.get` with `index` answers (#3026): the files inside the message attached at `index`
