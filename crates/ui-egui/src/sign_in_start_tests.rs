@@ -293,9 +293,13 @@ fn an_agents_toggle_is_the_change_it_was_asked_about() {
 #[cfg(not(target_arch = "wasm32"))]
 #[test]
 fn a_change_the_system_takes_its_time_over_is_neither_on_nor_failed_until_it_answers() {
-    for (want, answer, failed) in
-        [(true, SignInStart::On, None), (true, SignInStart::Off, Some(true)), (false, SignInStart::Off, None), (false, SignInStart::On, Some(false))]
-    {
+    for (want, answer, failed) in [
+        (true, SignInStart::On, None),
+        (true, SignInStart::Off, Some(true)),
+        (false, SignInStart::Off, None),
+        (false, SignInStart::On, Some(false)),
+        (false, SignInStart::TurnedOffBySystem, Some(false)),
+    ] {
         let list = Rc::new(RefCell::new(List { asks: true, ..List::default() }));
         let mut app = app_with(&list);
         let said = app.execute("ui.startAtLogin", json!({"value": want})).unwrap();
@@ -422,4 +426,30 @@ fn an_entry_left_in_the_list_after_its_removal_is_reported() {
         let mut app = MailApp::new(mailcraft_engine::Session::new(mailcraft_model::Mailbox::default()), services);
         assert_eq!(app.forget_sign_in_start().as_deref(), Some("it is still on the list"), "{left:?}");
     }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn a_failed_change_is_no_longer_said_once_something_else_makes_the_list_as_asked() {
+    // Adding failed; then another program adds the entry.
+    let list = Rc::new(RefCell::new(List { refuse: true, ..List::default() }));
+    let mut app = app_with(&list);
+    assert!(app.execute("ui.startAtLogin", json!({"value": true})).is_err());
+    assert_eq!(app.sign_in_start_failed, Some(true));
+    let now = crate::now_ms();
+    list.borrow_mut().state = Some(SignInStart::On);
+    assert_eq!(app.sign_in_start_state(now + 60_000.0), Some(Ok(SignInStart::On)));
+    assert_eq!(app.sign_in_start_failed, None);
+
+    // Removing failed; the system turning the entry off leaves it in the list, taking it out doesn't.
+    let list = Rc::new(RefCell::new(List { state: Some(SignInStart::On), refuse: true, ..List::default() }));
+    let mut app = app_with(&list);
+    assert!(app.execute("ui.startAtLogin", json!({"value": false})).is_err());
+    assert_eq!(app.sign_in_start_failed, Some(false));
+    list.borrow_mut().state = Some(SignInStart::TurnedOffBySystem);
+    assert_eq!(app.sign_in_start_state(now + 60_000.0), Some(Ok(SignInStart::TurnedOffBySystem)));
+    assert_eq!(app.sign_in_start_failed, Some(false));
+    list.borrow_mut().state = Some(SignInStart::Off);
+    assert_eq!(app.sign_in_start_state(now + 120_000.0), Some(Ok(SignInStart::Off)));
+    assert_eq!(app.sign_in_start_failed, None);
 }

@@ -274,3 +274,34 @@ fn a_change_that_failed_out_of_sight_is_neither_on_nor_off_until_one_goes_throug
     assert!(set(&host, false).is_err());
     assert!(host.read().is_err());
 }
+
+#[test]
+fn a_removal_in_one_window_waits_for_an_enable_another_is_still_asking_about() {
+    let dir = tempfile::tempdir().unwrap();
+    let (first, fake) = start(dir.path(), dir.path(), true);
+    // Another window of the same run: the same requests.
+    let second = PortalStart { portal: Arc::new(fake.clone()), folder: dir.path().to_path_buf(), shared: first.shared.clone() };
+    let thinking = fake.owner_thinks();
+    assert_eq!(first.set(true), Ok(SignInStart::Asking));
+    // The owner is being asked about it.
+    let since = Instant::now();
+    while fake.asked().is_empty() {
+        assert!(since.elapsed() < Duration::from_secs(20), "never asked");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert_eq!(second.set(false), Ok(SignInStart::Asking));
+    assert_eq!(second.answer(Duration::from_millis(100)), Ok(SignInStart::Asking), "not done while the owner is asked");
+    drop(thinking);
+    assert_eq!(second.answer(Duration::from_secs(20)), Ok(SignInStart::Off));
+    assert!(!entry(dir.path()).exists(), "the owner's Allow didn't outlast the removal");
+    assert_eq!(fake.asked(), [true, false]);
+    assert_eq!(first.read(), Ok(SignInStart::Off));
+}
+
+#[test]
+fn every_window_of_a_run_shares_the_requests() {
+    let dir = tempfile::tempdir().unwrap();
+    let a = PortalStart::in_this_run(Stays, dir.path().to_path_buf());
+    let b = PortalStart::in_this_run(Stays, dir.path().to_path_buf());
+    assert!(Arc::ptr_eq(&a.shared, &b.shared));
+}

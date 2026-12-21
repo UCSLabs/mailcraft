@@ -14,7 +14,7 @@
 //! The entry names the Flatpak, not a file, so there is no moved copy to follow.
 
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::Duration;
 
 use mailcraft_ui_egui::sign_in_start::{Host, SignInStart};
@@ -62,8 +62,18 @@ pub struct PortalStart<P> {
 }
 
 impl<P: Portal + Send + Sync + 'static> PortalStart<P> {
+    /// A host of its own, with requests no other shares.
+    #[cfg(test)]
     pub fn new(portal: P, folder: PathBuf) -> Self {
         Self { portal: Arc::new(portal), folder, shared: Arc::default() }
+    }
+
+    /// The host of every window in this run: they ask through the same requests, so a removal in
+    /// one waits for an enable another is still asking the owner about, and is never told it is
+    /// done before the owner's Allow writes the entry.
+    pub fn in_this_run(portal: P, folder: PathBuf) -> Self {
+        static RUN: OnceLock<Arc<Shared>> = OnceLock::new();
+        Self { portal: Arc::new(portal), folder, shared: RUN.get_or_init(Arc::default).clone() }
     }
 }
 

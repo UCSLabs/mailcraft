@@ -73,6 +73,12 @@ fn lasts(state: &Result<SignInStart, String>) -> f64 {
     if *state == Ok(SignInStart::Asking) { ASKING_MS } else { FRESH_MS }
 }
 
+/// The list is as a change asked: on, or out of it. One the system turned off is still in it.
+#[cfg(not(target_arch = "wasm32"))]
+fn reached(want: bool, now: SignInStart) -> bool {
+    now == if want { SignInStart::On } else { SignInStart::Off }
+}
+
 /// While the system's answer is waited for.
 fn waiting() -> &'static str {
     tl!("Waiting for the system to say whether MailCraft may start when you sign in.")
@@ -89,12 +95,16 @@ impl MailApp {
             _ => {
                 let state = host.read();
                 // A change the system took its time over: done now, or not. A reading that failed
-                // says neither, so the change is still waited for.
+                // says neither, so the change is still waited for. A change that failed is no
+                // longer said once the list is as it asked, whoever made it so.
                 if let Ok(now) = &state
                     && *now != SignInStart::Asking
-                    && let Some(want) = self.sign_in_start_asked.take()
                 {
-                    self.sign_in_start_failed = (want != (*now == SignInStart::On)).then_some(want);
+                    if let Some(want) = self.sign_in_start_asked.take() {
+                        self.sign_in_start_failed = (!reached(want, *now)).then_some(want);
+                    } else if self.sign_in_start_failed.is_some_and(|want| reached(want, *now)) {
+                        self.sign_in_start_failed = None;
+                    }
                 }
                 self.sign_in_start_seen = Some((state.clone(), now));
                 Some(state)

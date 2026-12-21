@@ -426,7 +426,7 @@ fn in_flatpak() -> bool {
 fn flatpak() -> Option<Box<dyn Host>> {
     use crate::sign_in_portal::{Desktop, PortalStart, folder};
     let named = |name: &str| std::env::var_os(name).map(PathBuf::from);
-    Some(Box::new(PortalStart::new(Desktop, folder(named("HOST_XDG_CONFIG_HOME"), named("HOME"))?)))
+    Some(Box::new(PortalStart::in_this_run(Desktop, folder(named("HOST_XDG_CONFIG_HOME"), named("HOME"))?)))
 }
 #[cfg(not(target_os = "linux"))]
 fn flatpak() -> Option<Box<dyn Host>> {
