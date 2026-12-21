@@ -441,7 +441,8 @@ proptest! {
 }
 
 /// A series with a day of its own changed is one series to [`shape`]; a changed day of another
-/// `UID`, or one without its series, is a day of its own MailCraft doesn't show.
+/// `UID`, one without its series, or one with a `RANGE` parameter (`RANGE=THISANDFUTURE`, RFC 5545
+/// section 3.8.4.4) is a day of its own MailCraft doesn't show.
 #[test]
 fn a_series_with_its_changed_day_is_shaped_as_one_series() {
     assert_eq!(shape(SERIES), Some(Shape { events: 2, instances: 1, rules: 1, ..Shape::default() }));
@@ -449,4 +450,8 @@ fn a_series_with_its_changed_day_is_shaped_as_one_series() {
     assert_eq!(shape(&other), Some(Shape { events: 2, own_days: true, rules: 1, ..Shape::default() }));
     let alone = SERIES.replace("RRULE:FREQ=WEEKLY;COUNT=8\r\n", "RECURRENCE-ID;TZID=Europe/Berlin:20261102T090000\r\n");
     assert_eq!(shape(&alone), Some(Shape { events: 2, own_days: true, ..Shape::default() }));
+    let range = SERIES.replace("RECURRENCE-ID;TZID=", "RECURRENCE-ID;RANGE=THISANDFUTURE;TZID=");
+    assert_eq!(shape(&range), Some(Shape { events: 2, own_days: true, rules: 1, ..Shape::default() }));
+    let folded = SERIES.replace("RECURRENCE-ID;TZID=", "RECURRENCE-ID;\r\n range=thisandfuture;TZID=");
+    assert_eq!(shape(&folded), Some(Shape { events: 2, own_days: true, rules: 1, ..Shape::default() }));
 }

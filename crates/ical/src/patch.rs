@@ -206,10 +206,12 @@ pub struct Shape {
     /// Whether people are in it (`ORGANIZER`, `ATTENDEE`), however they are named.
     pub people: bool,
     /// Whether it gives days of its own other than [`Shape::instances`]: `RDATE`, `EXRULE`, or a
-    /// `RECURRENCE-ID` that is no changed day of the one series the document has.
+    /// `RECURRENCE-ID` with a `RANGE` parameter (RFC 5545 section 3.8.4.4) or that is no changed
+    /// day of the one series the document has.
     pub own_days: bool,
     /// How many of its events are days of its series changed on their own: a `VEVENT` with a
-    /// `RECURRENCE-ID` and the series' `UID`, beside exactly one series (one without).
+    /// `RECURRENCE-ID` (without a `RANGE` parameter) and the series' `UID`, beside exactly one
+    /// series (one without).
     pub instances: usize,
     /// How many rules (`RRULE`) it has.
     pub rules: usize,
@@ -242,10 +244,17 @@ pub fn shape(raw: &str) -> Option<Shape> {
             .find(|(g, p)| is_event(p) && g.name == "UID")
             .map(|(g, _)| value(g).trim().to_string())
     };
+    let has_range = |block: &std::ops::Range<usize>| {
+        groups.get(block.clone()).into_iter().flatten().zip(paths.get(block.clone()).into_iter().flatten()).any(|(g, p)| {
+            is_event(p)
+                && g.name == "RECURRENCE-ID"
+                && crate::lines::ContentLine::parse(&unfolded(g)).is_none_or(|line| line.params.iter().any(|p| p.name.eq_ignore_ascii_case("RANGE")))
+        })
+    };
     let series: Vec<Option<String>> = blocks.iter().filter(|(_, rid)| rid.is_none()).map(|(b, _)| uid_of(b)).collect();
     let instances = blocks.iter().filter(|(_, rid)| rid.is_some()).count();
     out.instances = match series.as_slice() {
-        [Some(uid)] => blocks.iter().filter(|(b, rid)| rid.is_some() && uid_of(b).as_ref() == Some(uid)).count(),
+        [Some(uid)] => blocks.iter().filter(|(b, rid)| rid.is_some() && !has_range(b) && uid_of(b).as_ref() == Some(uid)).count(),
         _ => 0,
     };
     out.own_days |= instances > out.instances;
