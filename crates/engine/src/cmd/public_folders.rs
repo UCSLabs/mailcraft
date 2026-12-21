@@ -177,11 +177,14 @@ pub(crate) fn after_run(s: &mut Session, result: &mailcraft_model::sync::EwsDire
 
 /// The run that carried the account's browse ended without its last piece (its thread ended
 /// early): no result is coming for the browse, so the listing it was to bring failed and the
-/// owner can ask again. The listing that came before stays as it was. Without this the account
+/// owner can ask again. The listing that came before stays as it was. Only the browse the run
+/// carried (`token`) fails: the same account number may hold a newer browse by now, after an
+/// undone removal and a new ask, which this run never reached. Without this the account
 /// would report `pending` until some later full Send/Receive happened to ask again (#1270 review).
-pub fn browse_lost(s: &mut Session, account: Id) {
+pub fn browse_lost(s: &mut Session, account: Id, token: u64) {
     if let Some(listing) = s.public_folders.get_mut(&account)
         && listing.asked
+        && listing.browse_token == token
     {
         listing.asked = false;
         listing.failed = true;

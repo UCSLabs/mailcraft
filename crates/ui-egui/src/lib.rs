@@ -2637,7 +2637,7 @@ pub(crate) enum MailRun {
     /// An Exchange server account's run ([`ews_mail`]). `browse`: its request carries the listing
     /// of the public folders the owner asked for — only this run can read it, until its result
     /// is taken in (#1270 review).
-    Ews { account: Id, opening: u64, browse: bool, pieces: Receiver<mailcraft_model::sync::EwsMailResult> },
+    Ews { account: Id, opening: u64, browse: Option<u64>, pieces: Receiver<mailcraft_model::sync::EwsMailResult> },
 }
 
 impl MailApp {

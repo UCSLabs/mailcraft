@@ -330,7 +330,7 @@ impl MailApp {
         let follows = request.scope == EwsScope::All && !request.inbox_pass && !request.push_only;
         // Whether this request carries the listing of the public folders the owner asked for:
         // the dialog reads that account's list only while a run that carries it is under way.
-        let browse = request.directory.as_ref().is_some_and(|directory| directory.browse_public);
+        let browse = request.directory.as_ref().filter(|directory| directory.browse_public).map(|directory| directory.browse_token);
         // What it sends is marked so, on disk, before it leaves (AU3-26).
         let job = EwsJob { request, secret, cancel: self.services.sync_cancel.clone(), on_screen: self.ews_on_screen.clone() };
         let pieces = self.hand_ews(account, job)?;
@@ -398,8 +398,8 @@ impl MailApp {
                     // (A light look at the folder on screen is quiet when it fails too: the log has it.)
                     let quiet_look = self.folder_look_running(account);
                     self.session.end_run_unfinished(account);
-                    if browse {
-                        mailcraft_engine::cmd::public_folders::browse_lost(&mut self.session, account);
+                    if let Some(token) = browse {
+                        mailcraft_engine::cmd::public_folders::browse_lost(&mut self.session, account, token);
                     }
                     self.archive_run_ended(account, false, true);
                     let then = self.folder_look_ended(account);
@@ -429,7 +429,7 @@ impl MailApp {
                     // first in line and a fresh run asks the browse again, instead of the browse
                     // waiting for a whole later round (#1270 review round 28). Results of the
                     // previous opening stay refused here.)
-                    let retry_browse = browse && self.session.public_folders.get(&account).is_some_and(|listing| listing.asked);
+                    let retry_browse = self.carried_browse_waits(account, browse);
                     (self.sync_rx, self.sync_run, self.sync_refused, self.sync_password) = (None, None, false, None);
                     // (Another mailbox: nothing of the folder look is about it any more.)
                     let _ = self.folder_look_ended(account);
@@ -469,7 +469,7 @@ impl MailApp {
             if piece.directory.as_deref().is_some_and(|directory| directory.public_browsed)
                 && let Some(MailRun::Ews { browse, .. }) = &mut self.sync_rx
             {
-                *browse = false;
+                *browse = None;
             }
             // (Whether it read the folder on screen, which may have been left to it.)
             let saw = self.folder_look_saw(account, &piece);

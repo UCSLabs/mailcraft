@@ -50,7 +50,7 @@ pub(crate) struct ExtraRun {
     pub(crate) push_only: bool,
     /// Its request carries the listing of the public folders the owner asked for: only this run
     /// can read it (#1270 review).
-    pub(crate) browse: bool,
+    pub(crate) browse: Option<u64>,
     /// Nobody asked for it: it is part of a round that started by itself.
     quiet: bool,
     /// How much was waiting to go when it began: more than that is the owner's doing meanwhile.
@@ -67,6 +67,26 @@ pub(crate) struct ExtraRun {
 }
 
 impl ExtraRun {
+    /// A run beside the first for the tests, started under `opening`, carrying the browse `browse`.
+    #[cfg(test)]
+    pub(crate) fn for_test(account: Id, opening: u64, browse: Option<u64>, pieces: Receiver<EwsMailResult>) -> Self {
+        Self {
+            account,
+            opening,
+            pieces,
+            cancel: Arc::new(AtomicBool::new(false)),
+            push_only: false,
+            browse,
+            quiet: false,
+            baseline: 0,
+            called_off: false,
+            stopped: false,
+            sent: None,
+            refused: false,
+            untrusted: false,
+        }
+    }
+
     fn cancel(&self) {
         self.cancel.store(true, Ordering::Relaxed);
     }
@@ -100,12 +120,17 @@ impl MailApp {
         self.ews_extra.iter().any(|run| run.account == account)
     }
 
+    /// Whether the browse a run carried (`token`) is the one the account's listing still waits for.
+    pub(crate) fn carried_browse_waits(&self, account: Id, token: Option<u64>) -> bool {
+        token.is_some_and(|token| self.session.public_folders.get(&account).is_some_and(|listing| listing.asked && listing.browse_token == token))
+    }
+
     /// Whether a run under way actually carries `account`'s listing of the public folders: the
     /// browse rides only a whole run of that own account, so another account's run never reads
     /// it — and the dialog waits for this one, not for any run (#1270 review).
     pub(crate) fn public_listing_reading(&self, account: Id) -> bool {
-        let first = matches!(&self.sync_rx, Some(MailRun::Ews { account: whose, browse: true, .. }) if *whose == account);
-        first || self.ews_extra.iter().any(|run| run.account == account && run.browse)
+        let first = matches!(&self.sync_rx, Some(MailRun::Ews { account: whose, browse: Some(_), .. }) if *whose == account);
+        first || self.ews_extra.iter().any(|run| run.account == account && run.browse.is_some())
     }
 
     /// Call off every run beside the first (Stop, a mailbox that takes the place of the open one).
@@ -232,7 +257,7 @@ impl MailApp {
         let cancel = Arc::new(AtomicBool::new(false));
         let sent = Some(secret.clone());
         // Whether this request carries the listing of the public folders the owner asked for.
-        let browse = request.directory.as_ref().is_some_and(|directory| directory.browse_public);
+        let browse = request.directory.as_ref().filter(|directory| directory.browse_public).map(|directory| directory.browse_token);
         let job = EwsJob { request, secret, cancel: cancel.clone(), on_screen: self.ews_on_screen.clone() };
         let Ok(pieces) = self.hand_ews(account, job) else { return false };
         self.ews_extra.push(ExtraRun {
@@ -347,6 +372,11 @@ impl MailApp {
             let last = !piece.partial;
             if self.ews_extra[at].opening != self.session.openings() {
                 // Another mailbox took the place of the one the run was for: what it still brings is nobody's.
+                // (A listing kept through a same-file reload goes back first in line, as the first run's
+                // does: the browse this run carried would else wait for a whole later round (#1270 review).)
+                if last && self.carried_browse_waits(self.ews_extra[at].account, self.ews_extra[at].browse) {
+                    self.session.driver.round.put_back(self.ews_extra[at].account, true);
+                }
                 self.ews_extra[at].cancel();
             } else {
                 self.take_in_extra(at, piece);
@@ -363,8 +393,8 @@ impl MailApp {
         let (account, push_only) = (self.ews_extra[at].account, self.ews_extra[at].push_only);
         log::warn!("ews run: a run beside the first stopped without its last piece (its thread ended early)");
         self.session.end_run_unfinished(account);
-        if self.ews_extra[at].browse {
-            mailcraft_engine::cmd::public_folders::browse_lost(&mut self.session, account);
+        if let Some(token) = self.ews_extra[at].browse {
+            mailcraft_engine::cmd::public_folders::browse_lost(&mut self.session, account, token);
         }
         if !push_only {
             self.logged_problems.end_run(account, "mail");
@@ -389,7 +419,7 @@ impl MailApp {
         let stretch = piece.directory.as_deref().and_then(crate::ews_calendar::read_stretch);
         // (As for the first run: its listing, once it has come, is no longer being read.)
         if piece.directory.as_deref().is_some_and(|directory| directory.public_browsed) {
-            self.ews_extra[at].browse = false;
+            self.ews_extra[at].browse = None;
         }
         match apply_ews_mail(&mut self.session, piece) {
             Ok(said) => {

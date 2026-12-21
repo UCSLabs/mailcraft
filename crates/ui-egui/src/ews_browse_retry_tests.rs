@@ -19,7 +19,7 @@ fn running_browse(browse: bool, asked: bool) -> (MailApp, std::sync::mpsc::Sende
         a.session.public_folders.insert(9, mailcraft_engine::cmd::public_folders::Listing { asked: true, ..Default::default() });
     }
     let (tx, rx) = std::sync::mpsc::channel();
-    a.sync_rx = Some(crate::MailRun::Ews { account: 9, opening: a.session.openings() + 1, browse, pieces: rx });
+    a.sync_rx = Some(crate::MailRun::Ews { account: 9, opening: a.session.openings() + 1, browse: browse.then_some(0), pieces: rx });
     (a, tx)
 }
 
@@ -80,4 +80,46 @@ fn a_run_without_the_browse_that_ends_early_leaves_it_asked() {
     a.poll_ews(&mut crate::ews_mail::EwsFrame::new(std::time::Duration::from_secs(3_600)));
     let listing = a.session.public_folders.get(&9).expect("the listing stands");
     assert!(listing.asked && !listing.failed, "the browse waits for a run that carries it: {listing:?}");
+}
+
+/// The run carried an older browse of the account: the same account number can hold a newer one
+/// by now (a removal undone, then asked again), which the worker never reached. Its end must not
+/// fail the newer browse, and a reload must not send the account back for it (#1270 review).
+#[test]
+fn a_run_that_ends_early_leaves_a_newer_browse_of_the_account_alone() {
+    let (mut a, tx) = running_browse(true, true);
+    a.session.public_folders.insert(9, mailcraft_engine::cmd::public_folders::Listing { asked: true, browse_token: 7, ..Default::default() });
+    a.sync_rx = a.sync_rx.take().map(|run| match run {
+        crate::MailRun::Ews { account, browse, pieces, .. } => crate::MailRun::Ews { account, opening: a.session.openings(), browse, pieces },
+        other => other,
+    });
+    drop(tx);
+    a.poll_ews(&mut crate::ews_mail::EwsFrame::new(std::time::Duration::from_secs(3_600)));
+    let listing = a.session.public_folders.get(&9).expect("the listing stands");
+    assert!(listing.asked && !listing.failed, "the newer browse is no business of the worker that ended: {listing:?}");
+}
+
+/// The same for a run beside the first: a same-file reload that displaces its last piece sends the
+/// account with the kept browse back first in line, as the first run's does, instead of the browse
+/// waiting for a whole later round — and a run that carried another browse than the one the account
+/// waits for gives the line nothing (#1270 review).
+#[test]
+fn a_reload_displacing_a_beside_run_sends_its_asked_browse_back() {
+    for (carried, listing_token, goes_back) in [(Some(0), 0, true), (Some(3), 7, false), (None, 0, false)] {
+        let mut a = MailApp::new(Session::at(mailcraft_engine::sample::mailbox(NOW, 0), NOW, 0), Services::default());
+        a.autosave = false;
+        a.session
+            .public_folders
+            .insert(9, mailcraft_engine::cmd::public_folders::Listing { asked: true, browse_token: listing_token, ..Default::default() });
+        let (tx, rx) = std::sync::mpsc::channel();
+        a.ews_extra.push(crate::ews_push_lane::ExtraRun::for_test(9, a.session.openings() + 1, carried, rx));
+        tx.send(mailcraft_model::sync::EwsMailResult::default()).unwrap();
+        a.poll_ews_extras(&mut crate::ews_mail::EwsFrame::new(std::time::Duration::from_secs(3_600)));
+        assert_eq!(
+            a.session.driver.round.round() == vec![9],
+            goes_back,
+            "carried {carried:?}, listing waits for {listing_token}: the line is {:?}",
+            a.session.driver.round.round()
+        );
+    }
 }
