@@ -195,3 +195,79 @@ fn a_same_file_reload_keeps_the_line_in_order() {
     a.drop_secrets_if_replaced();
     assert_eq!(a.session.driver.round.round(), vec![first, second], "the line is A, then B");
 }
+
+/// What the dialog's "reading" means: the browse the listing waits for now. A run that still
+/// carries the number of an older browse (asked before a removal and a new ask) reads nothing for
+/// it (#1270 review).
+#[test]
+fn only_a_run_carrying_the_current_browse_counts_as_reading_it() {
+    let (mut a, account) = app_with_asked_browse(7);
+    let (_tx, rx) = std::sync::mpsc::channel();
+    a.sync_rx = Some(crate::MailRun::Ews { account, opening: a.session.openings(), browse: Some(3), pieces: rx });
+    assert!(!a.public_listing_reading(account), "an older browse's run is no reading of this one");
+    let (_tx2, rx2) = std::sync::mpsc::channel();
+    a.sync_rx = Some(crate::MailRun::Ews { account, opening: a.session.openings(), browse: Some(7), pieces: rx2 });
+    assert!(a.public_listing_reading(account), "the run of the current browse is");
+    let (_tx3, rx3) = std::sync::mpsc::channel();
+    a.sync_rx = None;
+    a.ews_extra.push(crate::ews_push_lane::ExtraRun::for_test(account, a.session.openings(), Some(3), rx3));
+    assert!(!a.public_listing_reading(account), "nor is a run beside the first that carries the older number");
+}
+
+/// A listing's piece that the engine refuses is not a listing taken in: the run still carries the
+/// browse, so its end settles it and the dialog goes on reading until then; one that was taken in
+/// is no longer being read (#1270 review).
+#[test]
+fn a_browse_is_no_longer_carried_only_once_its_piece_is_taken_in() {
+    for (identity_stands, carried_after) in [(true, None), (false, Some(4))] {
+        let (mut a, account) = app_with_asked_browse(4);
+        let (tx, rx) = std::sync::mpsc::channel();
+        a.sync_rx = Some(crate::MailRun::Ews { account, opening: a.session.openings(), browse: Some(4), pieces: rx });
+        let email = if identity_stands { a.session.mailbox.accounts[0].email.clone() } else { "someone-else@example.org".into() };
+        let url = a.session.mailbox.accounts[0].ews.as_ref().map(|e| e.url.clone()).unwrap_or_default();
+        let directory = mailcraft_model::sync::EwsDirectoryResult {
+            account,
+            email: email.clone(),
+            url: url.clone(),
+            public_browsed: true,
+            public_browse_token: 4,
+            public_listing: Some(Vec::new()),
+            ..Default::default()
+        };
+        tx.send(mailcraft_model::sync::EwsMailResult {
+            account,
+            email,
+            url,
+            partial: true,
+            directory: Some(Box::new(directory)),
+            ..Default::default()
+        })
+        .unwrap();
+        a.poll_ews(&mut crate::ews_mail::EwsFrame::new(std::time::Duration::from_secs(3_600)));
+        let carried = match &a.sync_rx {
+            Some(crate::MailRun::Ews { browse, .. }) => *browse,
+            _ => panic!("the run goes on: its piece was a partial one"),
+        };
+        assert_eq!(carried, carried_after, "identity stands: {identity_stands}");
+    }
+}
+
+/// The runs under way were taken from the line before the queued turns: after a reload they go
+/// back first, queued turns behind them (#1270 review).
+#[test]
+fn a_reload_puts_the_running_browse_ahead_of_the_queued_ones() {
+    let (mut a, first) = app_with_asked_browse(4);
+    let mut twin = a.session.mailbox.accounts[0].clone();
+    twin.id = 77;
+    twin.email = "twin@example.org".into();
+    twin.ews = Some(mailcraft_model::EwsServer { url: "https://exchange2.example.org/EWS/Exchange.asmx".into(), ..Default::default() });
+    a.session.mailbox.accounts.push(twin);
+    a.session.public_folders.insert(77, mailcraft_engine::cmd::public_folders::Listing { asked: true, browse_token: 5, ..Default::default() });
+    let (_tx, rx) = std::sync::mpsc::channel();
+    a.sync_rx = Some(crate::MailRun::Ews { account: 77, opening: a.session.openings(), browse: Some(5), pieces: rx });
+    a.session.driver.round.queue.push_back((first, true));
+    let (mailbox, path) = (a.session.mailbox.clone(), a.session.path.clone());
+    a.session.replace_mailbox(mailbox, path);
+    a.drop_secrets_if_replaced();
+    assert_eq!(a.session.driver.round.round(), vec![77, first], "the running browse is first, the queued one behind it");
+}

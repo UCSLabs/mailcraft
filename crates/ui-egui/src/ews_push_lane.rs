@@ -129,8 +129,12 @@ impl MailApp {
     /// browse rides only a whole run of that own account, so another account's run never reads
     /// it — and the dialog waits for this one, not for any run (#1270 review).
     pub(crate) fn public_listing_reading(&self, account: Id) -> bool {
-        let first = matches!(&self.sync_rx, Some(MailRun::Ews { account: whose, browse: Some(_), .. }) if *whose == account);
-        first || self.ews_extra.iter().any(|run| run.account == account && run.browse.is_some())
+        // (The browse the listing waits for now: an older run that still carries the number of a
+        // browse asked before a removal and a new ask reads nothing for it, #1270 review.)
+        let token = self.session.public_folders.get(&account).map(|listing| listing.browse_token);
+        let first =
+            matches!(&self.sync_rx, Some(MailRun::Ews { account: whose, browse: Some(carried), .. }) if *whose == account && Some(*carried) == token);
+        first || self.ews_extra.iter().any(|run| run.account == account && run.browse.is_some() && run.browse == token)
     }
 
     /// Call off every run beside the first (Stop, a mailbox that takes the place of the open one).
@@ -417,12 +421,14 @@ impl MailApp {
             saw = self.folder_look_saw(account, &piece);
         }
         let stretch = piece.directory.as_deref().and_then(crate::ews_calendar::read_stretch);
-        // (As for the first run: its listing, once it has come, is no longer being read.)
-        if piece.directory.as_deref().is_some_and(|directory| directory.public_browsed) {
-            self.ews_extra[at].browse = None;
-        }
+        // (As for the first run: its listing, once it has come and been taken in, is no longer being
+        // read; one that was refused stays carried, so the run's end still settles it, #1270 review.)
+        let browsed = piece.directory.as_deref().is_some_and(|directory| directory.public_browsed);
         match apply_ews_mail(&mut self.session, piece) {
             Ok(said) => {
+                if browsed {
+                    self.ews_extra[at].browse = None;
+                }
                 self.folder_look_taken(saw);
                 // (The days of the calendar it read count as read, as for the first run's, #2418.)
                 self.ews_calendar_run_read(stretch, &said);

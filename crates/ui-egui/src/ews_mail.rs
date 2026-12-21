@@ -466,11 +466,7 @@ impl MailApp {
             // (The listing it carried arrives with this piece: the run goes on with other
             // requests, but it no longer has a listing to read — the dialog's List Again must not
             // show it as reading (#1270 review).)
-            if piece.directory.as_deref().is_some_and(|directory| directory.public_browsed)
-                && let Some(MailRun::Ews { browse, .. }) = &mut self.sync_rx
-            {
-                *browse = None;
-            }
+            let browsed = piece.directory.as_deref().is_some_and(|directory| directory.public_browsed);
             // (Whether it read the folder on screen, which may have been left to it.)
             let saw = self.folder_look_saw(account, &piece);
             // A light look at the folder on screen leaves Send/Receive Progress and the status as
@@ -483,6 +479,11 @@ impl MailApp {
             }
             match applied {
                 Ok(said) => {
+                    // (Taken in: only now is the listing no longer being read. One that was refused
+                    // stays carried, so the run's end still settles it, #1270 review.)
+                    if browsed && let Some(MailRun::Ews { browse, .. }) = &mut self.sync_rx {
+                        *browse = None;
+                    }
                     self.folder_look_taken(saw);
                     self.ews_calendar_run_read(stretch, &said);
                     crate::alerts::downloaded(self, &said);

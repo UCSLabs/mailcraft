@@ -5436,17 +5436,10 @@ impl MailApp {
             // clears the line and drops those runs, so the accounts are noted first and put back
             // first in line after. A listing that isn't kept (another file, a changed account) waits
             // for nothing here, #1270 review.)
-            let mut browse_back: Vec<(Id, bool)> = self
-                .session
-                .driver
-                .round
-                .queue
-                .iter()
-                .filter(|(account, _)| self.session.public_folders.get(account).is_some_and(|listing| listing.asked))
-                .copied()
-                .collect();
-            // (Each goes back as it was asked for: a run the owner started is not made quiet, or a
+            // (The runs under way were taken from the line before the queued turns, so they go first.
+            // Each goes back as it was asked for: a run the owner started is not made quiet, or a
             // missing password would be skipped instead of asked for, #1270 review.)
+            let mut browse_back: Vec<(Id, bool)> = Vec::new();
             if let Some(MailRun::Ews { account, browse, .. }) = &self.sync_rx
                 && self.carried_browse_waits(*account, *browse)
             {
@@ -5455,6 +5448,15 @@ impl MailApp {
             }
             browse_back
                 .extend(self.ews_extra.iter().filter(|run| self.carried_browse_waits(run.account, run.browse)).map(|run| (run.account, run.quiet)));
+            browse_back.extend(
+                self.session
+                    .driver
+                    .round
+                    .queue
+                    .iter()
+                    .filter(|(account, _)| self.session.public_folders.get(account).is_some_and(|listing| listing.asked))
+                    .copied(),
+            );
             self.clear_jobs_on_replace();
             // (Each goes to the front, so the last put back is first: in reverse, the line keeps its order.)
             for (account, quiet) in browse_back.into_iter().rev() {
