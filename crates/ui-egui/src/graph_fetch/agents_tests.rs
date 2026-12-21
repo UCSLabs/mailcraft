@@ -339,6 +339,24 @@ fn a_read_of_the_selection_stays_with_the_message_it_was_asked_of() {
     assert_eq!(reply.try_recv().unwrap()["ok"], true);
 }
 
+/// So does one asked for by the command's own name with no parameters at all (`null`), as an
+/// agent may send it straight to the control channel (#3099 review).
+#[test]
+fn a_read_of_the_selection_by_its_own_name_with_no_parameters_stays_with_its_message() {
+    let (mut app, ids, jobs) = window(2);
+    app.execute("mail.select", json!({"id": ids[0]})).unwrap();
+    let (request, reply) = ControlRequest::new("mail.get", Value::Null);
+    let request = request.from_agent(Vec::new());
+    assert!(pending(&crate::agent_gate::screen(&mut app, &request, &[]).unwrap()));
+    assert_eq!(asked(&jobs), [["AAOLD0"]]);
+    app.execute("mail.select", json!({"id": ids[1]})).unwrap();
+    answer(&jobs, "AAOLD0", Some(GraphFetchResult { missing: vec!["AAOLD0".into()], ..Default::default() }));
+    app.poll_agent_reads();
+    let v = reply.try_recv().unwrap();
+    assert_eq!(v["result"]["id"], ids[0], "{v}");
+    assert!(v["result"]["notDownloaded"].as_str().unwrap().contains("no longer has it"), "{v}");
+}
+
 #[test]
 fn a_whole_message_is_read_at_once() {
     let (mut app, ids, jobs) = window(1);

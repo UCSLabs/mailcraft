@@ -83,12 +83,14 @@ fn still_running(left: &mut Vec<Receiver<GraphFetchResult>>) {
 
 /// `params` of command `id` with the message it reads named by `id`, when they left it to the
 /// selection: the command runs on that message once it is here, whatever is selected by then
-/// (#3099 review). A message they name is left as they name it.
+/// (#3099 review). A message they name is left as they name it. (No parameters at all, `null`, as
+/// a command asked for by its own name may be sent, leave it to the selection too: they become
+/// ones that name it.)
 fn bound(id: &str, params: &Value, message: Id) -> Value {
     // (These read only `id`; the others `id` or `ids`.)
     let by_id = matches!(id, "mail.viewSource" | "mail.details" | "mail.saveAllAttachments");
     let named = params.get("id").is_some() || (!by_id && params.get("ids").is_some());
-    let mut params = params.clone();
+    let mut params = if params.is_null() { json!({}) } else { params.clone() };
     if !named && let Some(params) = params.as_object_mut() {
         params.insert("id".into(), json!(message));
     }
