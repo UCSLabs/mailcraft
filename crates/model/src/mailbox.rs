@@ -6315,8 +6315,8 @@ impl Mailbox {
         self.event_changes.retain(|c| !(c.account == account && (events.contains(&c.event) || at(&c.remote) || at(&c.series))));
         // CalDAV tasks are read-only; once the account leaves DAV they cannot be edited or
         // deleted as CalDAV tasks, so drop them and their tombstones with the server's lists.
-        self.tasks.retain(|_, t| !(t.origin.account == account && t.origin.is_remote() && collections.contains(t.list.as_str())));
-        self.task_gone.retain(|g| !(g.account == account && collections.contains(g.list.as_str())));
+        self.tasks.retain(|_, t| !(t.origin.account == account && t.origin.is_remote() && (collections.contains(t.list.as_str()) || at(&t.list))));
+        self.task_gone.retain(|g| !(g.account == account && (collections.contains(g.list.as_str()) || at(&g.list) || at(&g.id))));
     }
 
     /// Make a mailbox read from a file consistent, whatever the file held: ids are unique and

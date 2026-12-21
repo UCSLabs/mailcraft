@@ -3244,3 +3244,50 @@ fn caldav_update_and_delete_after_action_not_reverted_by_undo() {
     assert!(!s.mailbox.tasks.values().any(|t| t.uid == "t1"));
     assert_eq!(s.mailbox.tasks.values().find(|t| t.uid == "t2").unwrap().title, "T2 updated");
 }
+
+#[test]
+fn leaving_dav_via_account_edit_clears_active_view_task_list_and_dav_tasks() {
+    let (mut s, acct) = session();
+    let list_href = "https://dav.example.org/cal/ada/tasks/";
+    let h1 = format!("{list_href}t1.ics");
+    apply(
+        &mut s,
+        acct,
+        Some(DavListing {
+            task_lists: vec![mailcraft_model::DavCalendar {
+                href: list_href.into(),
+                name: "Tasks".into(),
+                components: vec!["VTODO".into()],
+                ..Default::default()
+            }],
+            complete: true,
+            ..Default::default()
+        }),
+        vec![DavRead {
+            href: list_href.into(),
+            state: DavReadState::Read,
+            complete: true,
+            sync_token: "tok1".into(),
+            ctag: "c1".into(),
+            changes: vec![DavChange {
+                href: h1.clone(),
+                etag: "\"et1\"".into(),
+                raw: Some("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VTODO\r\nUID:t1\r\nSUMMARY:T1\r\nEND:VTODO\r\nEND:VCALENDAR\r\n".into()),
+                gone: false,
+            }],
+            members: Some(vec![h1]),
+        }],
+    );
+    s.run("view.taskList", &json!({"account": acct, "value": list_href})).unwrap();
+    assert_eq!(s.view.task_list.as_deref(), Some(list_href));
+    assert_eq!(s.view.task_list_account, Some(acct));
+    assert_eq!(s.mailbox.tasks.values().filter(|t| t.origin.account == acct).count(), 1);
+
+    // Switching the account away from DAV via account.edit drops a.dav, purges CalDAV tasks,
+    // and clears the active view.task_list / task_list_account.
+    s.run("account.edit", &json!({"id": acct, "kind": "microsoft", "incoming": {"host": "outlook.office365.com"}, "auth": "oauth2"})).unwrap();
+    assert!(s.mailbox.account(acct).unwrap().dav.is_none());
+    assert_eq!(s.mailbox.tasks.values().filter(|t| t.origin.account == acct).count(), 0);
+    assert!(s.view.task_list.is_none());
+    assert!(s.view.task_list_account.is_none());
+}
