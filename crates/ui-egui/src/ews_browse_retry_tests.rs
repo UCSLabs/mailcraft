@@ -494,11 +494,10 @@ fn a_reload_asks_the_failed_browse_of_a_called_off_run_again() {
 }
 
 /// The owner's Stop stands against a reload too: the carried browse isn't put back in line (an
-/// unasked Send/Receive would go to the server), though the listing stays asked for the owner's
-/// next one; and a Send/Receive that starts afterwards isn't taken for the stopped one (#1270
-/// review).
+/// unasked Send/Receive would go to the server), and the browse fails as its run's end would have
+/// settled it, so no round by itself carries it (#1270 review).
 #[test]
-fn a_reload_after_a_stop_puts_nothing_back_and_a_new_run_clears_the_stop() {
+fn a_reload_after_a_stop_puts_nothing_back_and_fails_the_browse() {
     for stop in [false, true] {
         let (mut a, account) = app_with_asked_browse(4);
         let (_tx, rx) = std::sync::mpsc::channel();
@@ -517,7 +516,27 @@ fn a_reload_after_a_stop_puts_nothing_back_and_a_new_run_clears_the_stop() {
         a.drop_secrets_if_replaced();
         assert_eq!(a.session.driver.round.round().is_empty(), stop, "stop {stop}: {:?}", a.session.driver.round.round());
         let listing = a.session.public_folders.get(&account).expect("the listing is kept");
-        assert!(listing.asked, "stop {stop}: the listing stays asked for the owner's next Send/Receive");
+        assert_eq!((listing.asked, listing.failed), (!stop, stop), "stop {stop}: a stopped browse failed, one that wasn't stays asked: {listing:?}");
+        let beside = a.session.public_folders.get(&77).expect("the other listing is kept");
+        assert_eq!((beside.asked, beside.failed), (!stop, stop), "stop {stop}: the run beside the first: {beside:?}");
+    }
+}
+
+/// A browse waiting for its turn in the line is stopped with the round: it fails, and the owner
+/// can ask again, instead of a round by itself carrying it later (#1270 review).
+#[test]
+fn a_stop_fails_the_browse_waiting_in_line() {
+    for stop in [false, true] {
+        let (mut a, account) = app_with_asked_browse(4);
+        let (_tx, rx) = std::sync::mpsc::channel();
+        // (Another run is under way, so that there is something to stop.)
+        a.sync_rx = Some(crate::MailRun::Ews { account: 77, opening: a.session.openings(), browse: None, pieces: rx });
+        a.session.driver.round.queue.push_back((account, true));
+        if stop {
+            a.execute("ui.cancelSync", serde_json::json!({})).unwrap();
+        }
+        let listing = a.session.public_folders.get(&account).expect("the listing stands");
+        assert_eq!((listing.asked, listing.failed), (!stop, stop), "stop {stop}: {listing:?}");
     }
 }
 

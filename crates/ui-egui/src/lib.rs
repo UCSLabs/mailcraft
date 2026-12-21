@@ -4116,6 +4116,16 @@ impl MailApp {
                 self.sync_stopped = true;
                 self.stop_ews_extras();
                 self.pause_fetch();
+                // (A browse waiting for its turn in the line is stopped with the round: it fails, and
+                // the owner can ask again, instead of a round by itself carrying it later. One a
+                // run carries is settled by that run's end.)
+                let queued: Vec<Id> = self.session.driver.round.queue.iter().map(|(account, _)| *account).collect();
+                for account in queued {
+                    if let Some(token) = self.session.public_folders.get(&account).filter(|listing| listing.asked).map(|listing| listing.browse_token)
+                    {
+                        mailcraft_engine::cmd::public_folders::browse_lost(&mut self.session, account, token);
+                    }
+                }
                 self.session.driver.round.queue.clear();
                 self.session.driver.round.inbox_queue.clear();
                 self.forget_retries_not_under_way();
@@ -5478,19 +5488,27 @@ impl MailApp {
             }
             // (The owner's Stop stands: what it ended isn't started again by a reload — the listing stays
             // asked, and the owner's next Send/Receive carries it.)
-            if let Some(MailRun::Ews { account, browse, .. }) = &self.sync_rx
-                && !self.sync_stopped
-                && self.carried_browse_waits(*account, *browse)
-            {
-                let quiet = self.sync_run.is_none_or(|(whose, _, _, quiet)| whose != *account || quiet);
-                browse_back.push((*account, quiet));
+            // (A run the owner stopped is dropped with its browse failed, as its end would have
+            // settled it: the owner can ask again, and no round by itself carries it.)
+            let mut stopped_browses: Vec<(Id, u64)> = Vec::new();
+            if let Some(MailRun::Ews { account, browse, .. }) = &self.sync_rx {
+                if self.sync_stopped {
+                    stopped_browses.extend(browse.map(|token| (*account, token)));
+                } else if self.carried_browse_waits(*account, *browse) {
+                    let quiet = self.sync_run.is_none_or(|(whose, _, _, quiet)| whose != *account || quiet);
+                    browse_back.push((*account, quiet));
+                }
             }
-            browse_back.extend(
-                self.ews_extra
-                    .iter()
-                    .filter(|run| !run.stopped && self.carried_browse_waits(run.account, run.browse))
-                    .map(|run| (run.account, run.quiet)),
-            );
+            for run in &self.ews_extra {
+                if run.stopped {
+                    stopped_browses.extend(run.browse.map(|token| (run.account, token)));
+                } else if self.carried_browse_waits(run.account, run.browse) {
+                    browse_back.push((run.account, run.quiet));
+                }
+            }
+            for (account, token) in stopped_browses {
+                mailcraft_engine::cmd::public_folders::browse_lost(&mut self.session, account, token);
+            }
             browse_back.extend(
                 self.session
                     .driver

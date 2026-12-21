@@ -387,6 +387,13 @@ impl MailApp {
                     // (As it was asked for: an owner's run goes back as the owner's.)
                     self.session.driver.round.put_back(self.ews_extra[at].account, self.ews_extra[at].quiet);
                 }
+                // (A run the owner stopped fails its browse, as its end would have: nothing asks it again.)
+                if last
+                    && self.ews_extra[at].stopped
+                    && let Some(token) = self.ews_extra[at].browse
+                {
+                    mailcraft_engine::cmd::public_folders::browse_lost(&mut self.session, self.ews_extra[at].account, token);
+                }
                 self.ews_extra[at].cancel();
             } else {
                 self.take_in_extra(at, piece);

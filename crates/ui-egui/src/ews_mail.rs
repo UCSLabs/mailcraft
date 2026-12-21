@@ -433,6 +433,12 @@ impl MailApp {
                     // waiting for a whole later round (#1270 review round 28). Results of the
                     // previous opening stay refused here.)
                     let retry_browse = !self.sync_stopped && self.carried_browse_waits(account, browse);
+                    // (A run the owner stopped fails its browse, as its end would have: nothing asks it again.)
+                    if self.sync_stopped
+                        && let Some(token) = browse
+                    {
+                        mailcraft_engine::cmd::public_folders::browse_lost(&mut self.session, account, token);
+                    }
                     // (As it was asked for: an owner's run asks for the password again, and goes
                     // on as the owner's.)
                     let quiet = self.sync_run.as_ref().is_none_or(|(_, _, _, quiet)| *quiet);
