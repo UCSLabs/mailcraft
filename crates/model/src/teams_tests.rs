@@ -106,14 +106,16 @@ fn a_meetings_link_to_join_by_is_its_servers_else_its_descriptions_teams_link() 
     assert!(!fake.is_online() && !Event::default().is_online());
 }
 
+/// A Safe Links address that stands for each of `targets`.
+fn safe(targets: &[&str]) -> String {
+    let query: Vec<String> = targets.iter().map(|t| format!("url={}", t.replace(':', "%3A").replace('/', "%2F"))).collect();
+    format!("https://eur01.safelinks.protection.outlook.com/?{}&data=05", query.join("&"))
+}
+
 /// A link through Safe Links is a Teams meeting's only when every link it stands for is one and
 /// none is left out; a link through no rewriter is judged as it is written (#3038 review).
 #[test]
 fn a_link_goes_to_a_teams_meeting_only_when_all_of_it_does() {
-    let safe = |targets: &[&str]| {
-        let query: Vec<String> = targets.iter().map(|t| format!("url={}", t.replace(':', "%3A").replace('/', "%2F"))).collect();
-        format!("https://eur01.safelinks.protection.outlook.com/?{}&data=05", query.join("&"))
-    };
     let teams = "https://teams.microsoft.com/meet/1";
     assert!(goes_to_join_link(teams) && goes_to_join_link(&safe(&[teams])));
     assert!(goes_to_join_link(&safe(&[teams, "https://teams.live.com/meet/2"])));
@@ -130,6 +132,63 @@ fn a_link_goes_to_a_teams_meeting_only_when_all_of_it_does() {
     assert_eq!(false_join(&block(&safe(&[teams, "https://evil.example/join"]))).as_deref(), Some("evil.example"));
     assert_eq!(false_join_link(true, [("Join the meeting", safe(&["https://evil.example/join", teams]).as_str())]).as_deref(), Some("evil.example"));
     assert_eq!(false_join(&block(&safe(&[teams]))), None);
+}
+
+/// A meeting's description whose Safe Links address names a Teams meeting and another place, or
+/// one that can't be read, holds no link to join by: the meeting isn't online (#3038 review).
+#[test]
+fn a_descriptions_link_through_safe_links_joins_only_when_all_of_it_does() {
+    let teams = "https://teams.microsoft.com/meet/1";
+    for mixed in
+        [safe(&[teams, "https://evil.example/join"]), safe(&[teams, "not-a-link"]), safe(&[teams, teams, teams, teams, "https://evil.example/join"])]
+    {
+        assert_eq!(join_link_in(&block(&mixed)), None, "{mixed}");
+        let event = Event { description: block(&mixed), ..Default::default() };
+        assert!(!event.is_online() && event.link_to_join().is_none(), "{mixed}");
+    }
+    // One that names only Teams meetings joins by the first.
+    let both = safe(&[teams, "https://teams.live.com/meet/2"]);
+    assert_eq!(join_link_in(&block(&both)).as_deref(), Some(teams));
+    assert!(Event { description: block(&both), ..Default::default() }.is_online());
+}
+
+/// A join line through Safe Links that names Teams but leaves out a link it stands for (one past
+/// those read, or one that can't be read) is warned about, by the Safe Links host; one that
+/// hides where it goes whole is not judged (#3038 review).
+#[test]
+fn a_join_line_that_leaves_part_of_where_it_goes_out_is_warned_about() {
+    let teams = "https://teams.microsoft.com/meet/1";
+    let fifth = safe(&[teams, teams, teams, teams, "https://evil.example/join"]);
+    assert_eq!(false_join(&block(&fifth)).as_deref(), Some("eur01.safelinks.protection.outlook.com"));
+    assert_eq!(
+        false_join_link(true, [("Click here to join the meeting", fifth.as_str())]).as_deref(),
+        Some("eur01.safelinks.protection.outlook.com")
+    );
+    assert_eq!(false_join(&block(&safe(&[teams, "not-a-link"]))).as_deref(), Some("eur01.safelinks.protection.outlook.com"));
+    // A known other place is named before the Safe Links host.
+    assert_eq!(
+        false_join(&block(&safe(&[teams, "https://evil.example/join", teams, teams, "https://more.example/"]))).as_deref(),
+        Some("evil.example")
+    );
+    // Teams, all of it: nothing said.
+    assert_eq!(false_join(&block(&safe(&[teams, "https://teams.live.com/meet/2"]))), None);
+}
+
+/// A meeting's path that dot segments take back out of is no meeting's: `/meet/../` is the root
+/// of Teams (#3038 review).
+#[test]
+fn a_path_that_leaves_the_meeting_is_no_join_link() {
+    for out in [
+        "https://teams.microsoft.com/meet/../",
+        "https://teams.microsoft.com/meet/%2e%2e/",
+        "https://teams.live.com/l/meetup-join/../../meetingOptions/",
+    ] {
+        assert!(!is_join_link(out) && !goes_to_join_link(out), "{out}");
+        assert_eq!(join_link_in(&block(out)), None, "{out}");
+        assert_eq!(join_link_in(&block(&safe(&[out]))), None, "{out}");
+    }
+    // A dot segment that stays inside the meeting's path leaves a link to join by.
+    assert!(is_join_link("https://teams.microsoft.com/meet/./123"));
 }
 
 #[test]

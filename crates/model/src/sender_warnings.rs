@@ -839,7 +839,7 @@ fn real_links(link: mailcraft_link::WebLink) -> Vec<mailcraft_link::WebLink> {
 /// [`real_links`], and whether they are every link `link` stands for: not when Safe Links names
 /// more than [`MAX_INNER_LINKS`], or one that is no web address, or one that goes through a
 /// rewriter that hides it or can't be read whole; nor when `link` itself is such a one.
-fn real_links_whole(link: mailcraft_link::WebLink) -> (Vec<mailcraft_link::WebLink>, bool) {
+pub(crate) fn real_links_whole(link: mailcraft_link::WebLink) -> (Vec<mailcraft_link::WebLink>, bool) {
     if !is_at(&host_key(link.host()).to_ascii_lowercase(), SAFE_LINKS) {
         let links = unwrapped(link);
         let whole = !links.is_empty();
@@ -889,13 +889,12 @@ pub fn link_targets(href: &str) -> Vec<mailcraft_link::WebLink> {
     mailcraft_link::WebLink::parse(href.trim()).map(real_links).unwrap_or_default()
 }
 
-/// [`link_targets`], when they are every link `href` stands for; `None` when it is no web
-/// address, or one of the links it stands for is left out: Safe Links naming more than
-/// [`MAX_INNER_LINKS`], or one that can't be read or goes through a rewriter that hides it.
+/// [`link_targets`], and whether they are every link `href` stands for: not when it is no web
+/// address, or one of the links it stands for is left out (Safe Links naming more than
+/// [`MAX_INNER_LINKS`], or one that can't be read or goes through a rewriter that hides it).
 /// For a judgement that holds only when it holds for every one of them (#3038 review).
-pub fn whole_link_targets(href: &str) -> Option<Vec<mailcraft_link::WebLink>> {
-    let (links, whole) = real_links_whole(mailcraft_link::WebLink::parse(href.trim())?);
-    whole.then_some(links)
+pub fn link_targets_whole(href: &str) -> (Vec<mailcraft_link::WebLink>, bool) {
+    mailcraft_link::WebLink::parse(href.trim()).map(real_links_whole).unwrap_or_default()
 }
 
 /// The links whose text names one place and which go to another, of `links` (each its text and
