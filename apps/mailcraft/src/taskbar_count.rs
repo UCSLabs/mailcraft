@@ -562,9 +562,9 @@ fn coverage(edges: &[[f32; 4]], side: usize) -> Vec<f32> {
 
 /// The figures of `label` in a disc `room` pixels across in the middle of a `side` square, as
 /// coverage: one figure a little over half the disc tall, two a little under, three as wide as
-/// fits; centred on their ink, the top of a flat figure on a whole pixel, and moved sideways by
-/// less than half a pixel to where their upright strokes are sharpest. Empty when a figure isn't
-/// in the face.
+/// fits. One figure and "99+" have their ink box in the middle of the disc (a lone "1" its upright,
+/// hinted to whole pixels); two figures the middle of their ink (within [`CENTRED`]), at whichever
+/// place there keeps their strokes sharpest. Empty when a figure isn't in the face.
 #[cfg(any(test, target_os = "windows"))]
 fn figures(label: &str, side: usize, room: f32) -> Vec<f32> {
     let none = vec![0.0; side.saturating_mul(side)];
@@ -595,33 +595,125 @@ fn figures(label: &str, side: usize, room: f32) -> Vec<f32> {
     let Some(edges) = set(label, size, tracking(size)) else { return none };
     let Some(b) = ink(&edges) else { return none };
     let centre = side as f32 / 2.0;
-    let dx = centre - (b[0] + b[2]) / 2.0;
-    // Lining figures' height, centred, then the top put on a whole pixel.
+    // A first place: the box of the figures in the middle.
     let height = figure * size;
-    let top = (centre - height / 2.0).round();
-    let dy = top + height;
-    let place = |dx: f32| -> Vec<f32> {
-        let placed: Vec<[f32; 4]> = edges.iter().map(|[x0, y0, x1, y1]| [x0 + dx, y0 + dy, x1 + dx, y1 + dy]).collect();
-        coverage(&placed, side)
-    };
-    // The fewest part-covered pixels: upright strokes on whole pixels.
+    let (dx, dy) = (centre - (b[0] + b[2]) / 2.0, centre + height / 2.0);
+    let place = |dx: f32, dy: f32| render(&edges, dx, dy, side);
+    if label.chars().count() != 2 {
+        // One figure, or "99+": the box of their ink (the first inked column to the last, the top
+        // of the figures to the baseline) in the middle of the disc, moved onto whole pixels only
+        // when that is less than a quarter of a pixel; otherwise left between two, smoothed.
+        let snap = |edge: f32| {
+            let by = edge.round() - edge;
+            if by.abs() < 0.25 { by } else { 0.0 }
+        };
+        let dy = dy + snap(dy - height);
+        // A lone "1" is centred on its upright, made a whole number of pixels wide (even when the
+        // disc's middle is between two pixels, odd when it is on one) so that it is sharp too.
+        // When that would change its weight by more than three quarters of a pixel, the upright
+        // keeps its width and is centred all the same, its edges smoothed.
+        if label == "1"
+            && let Some((left, right)) = stem(&edges, height)
+        {
+            let (width, wanted) = (right - left, stem_width(right - left, side));
+            if (wanted - width).abs() > 0.75 {
+                return render(&edges, centre - (left + right) / 2.0, dy, side);
+            }
+            let hinted = warp(&edges, left, right, wanted - width);
+            return render(&hinted, centre - (left + wanted / 2.0), dy, side);
+        }
+        return place(dx + snap(b[0] + dx), dy);
+    }
+    // Two figures: their ink's middle on the disc's, which balances a pair like "42" whose box
+    // has more ink on one side.
+    let Some((cx, cy)) = ink_centre(&place(dx, dy), side) else { return none };
+    let (dx, dy) = (dx + centre - cx, dy + centre - cy);
+    // Then, of the places within a quarter of a pixel of that, the one with the fewest
+    // part-covered pixels (strokes on whole pixels) whose ink is still in the middle.
     let blur = |c: &[f32]| c.iter().map(|v| v * (1.0 - v)).sum::<f32>();
-    let mut best = place(dx);
-    let mut least = blur(&best);
-    for step in [-0.375f32, -0.25, -0.125, 0.125, 0.25, 0.375] {
-        let tried = place(dx + step);
-        let b = blur(&tried);
-        if b < least {
-            (best, least) = (tried, b);
+    let steps = [-0.25f32, -0.125, 0.0, 0.125, 0.25];
+    let mut best: Option<(f32, Vec<f32>)> = None;
+    for sx in steps {
+        for sy in steps {
+            let tried = place(dx + sx, dy + sy);
+            let Some((cx, cy)) = ink_centre(&tried, side) else { continue };
+            if (cx - centre).abs() > CENTRED || (cy - centre).abs() > CENTRED {
+                continue;
+            }
+            let b = blur(&tried);
+            if best.as_ref().is_none_or(|(least, _)| b < *least) {
+                best = Some((b, tried));
+            }
         }
     }
-    // Small figures are thin: their edges are filled out a little, so they hold their own on red.
+    best.map_or_else(|| place(dx, dy), |(_, c)| c)
+}
+
+/// `edges` moved by (`dx`, `dy`), as coverage of a `side` square. Small figures are thin: their
+/// edges are filled out a little, so they hold their own on red.
+#[cfg(any(test, target_os = "windows"))]
+fn render(edges: &[[f32; 4]], dx: f32, dy: f32, side: usize) -> Vec<f32> {
+    let placed: Vec<[f32; 4]> = edges.iter().map(|[x0, y0, x1, y1]| [x0 + dx, y0 + dy, x1 + dx, y1 + dy]).collect();
+    let mut c = coverage(&placed, side);
     if side <= 20 {
-        for c in &mut best {
-            *c = c.powf(0.7);
+        for v in &mut c {
+            *v = v.powf(0.7);
         }
     }
-    best
+    c
+}
+
+/// The upright of a figure: its left and right sides, the two outermost upright edges longer
+/// than half the figure's `height`; none when it has none.
+#[cfg(any(test, target_os = "windows"))]
+fn stem(edges: &[[f32; 4]], height: f32) -> Option<(f32, f32)> {
+    let uprights: Vec<f32> =
+        edges.iter().filter(|[x0, y0, x1, y1]| (x1 - x0).abs() < 0.01 && (y1 - y0).abs() > height * 0.5).map(|[x0, ..]| *x0).collect();
+    let left = uprights.iter().copied().reduce(f32::min)?;
+    let right = uprights.iter().copied().reduce(f32::max)?;
+    (right - left > 0.3).then_some((left, right))
+}
+
+/// The whole number of pixels an upright `width` wide is drawn at in a `side` square: the nearest
+/// even number when the square's middle is between two pixels (an even side), the nearest odd one
+/// when it is on a pixel, so that it can sit exactly on the middle.
+#[cfg(any(test, target_os = "windows"))]
+fn stem_width(width: f32, side: usize) -> f32 {
+    if side.is_multiple_of(2) { (2.0 * (width / 2.0).round()).max(2.0) } else { (2.0 * ((width - 1.0) / 2.0).round() + 1.0).max(1.0) }
+}
+
+/// `edges` with what lies between `left` and `right` stretched by `by` across, and what lies right
+/// of it moved along with it.
+#[cfg(any(test, target_os = "windows"))]
+fn warp(edges: &[[f32; 4]], left: f32, right: f32, by: f32) -> Vec<[f32; 4]> {
+    let span = right - left;
+    let x = |x: f32| {
+        if x <= left {
+            x
+        } else if x >= right || span <= 0.0 {
+            x + by
+        } else {
+            x + by * (x - left) / span
+        }
+    };
+    edges.iter().map(|[x0, y0, x1, y1]| [x(*x0), *y0, x(*x1), *y1]).collect()
+}
+
+/// How far the figures' ink may sit from the disc's middle, in pixels.
+#[cfg(any(test, target_os = "windows"))]
+const CENTRED: f32 = 0.2;
+
+/// The middle of `cover`'s ink (each pixel weighted by how much of it is covered), in pixels from
+/// the square's top left; none when nothing is covered.
+#[cfg(any(test, target_os = "windows"))]
+fn ink_centre(cover: &[f32], side: usize) -> Option<(f32, f32)> {
+    let (mut sum, mut x, mut y) = (0.0f32, 0.0f32, 0.0f32);
+    for (i, c) in cover.iter().enumerate() {
+        sum += c;
+        x += c * ((i % side) as f32 + 0.5);
+        y += c * ((i / side) as f32 + 0.5);
+    }
+    (sum > 0.0).then(|| (x / sum, y / sum))
 }
 
 /// The count's picture: a white ring, a red disc inside it, and the figures of `label` in white,

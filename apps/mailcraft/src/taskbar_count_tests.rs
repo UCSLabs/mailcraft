@@ -103,7 +103,7 @@ fn the_count_is_white_figures_on_a_red_disc_in_a_ring_at_every_size() {
             // The figures are there, and keep inside the red disc.
             let room = side as f32 - 2.0 * side as f32 / 16.0;
             let lit = figures(text, side, room);
-            assert!(lit.iter().filter(|c| **c > 0.9).count() > 3, "{text} at {side}");
+            assert!(lit.iter().filter(|c| **c > 0.5).count() > 3, "{text} at {side}");
             let centre = side as f32 / 2.0;
             for (i, c) in lit.iter().enumerate() {
                 let (dx, dy) = ((i % side) as f32 + 0.5 - centre, (i / side) as f32 + 0.5 - centre);
@@ -119,6 +119,89 @@ fn the_count_is_white_figures_on_a_red_disc_in_a_ring_at_every_size() {
     // A figure that isn't in the face gives the plain disc rather than part of the label.
     assert!(figures("1\u{10fffd}", 16, 14.0).iter().all(|c| *c == 0.0));
     assert!(figures("", 16, 14.0).iter().all(|c| *c == 0.0));
+}
+
+/// The figures' ink box in a `side` square, to a fraction of a pixel: from the first inked column
+/// to the last and the first inked row to the last, an edge column or row counting for as much
+/// of it as is covered. Its middle's distance from the square's middle.
+fn ink_box_offset(lit: &[f32], side: usize) -> (f32, f32) {
+    let (mut cols, mut rows) = (vec![0.0f32; side], vec![0.0f32; side]);
+    for (i, c) in lit.iter().enumerate() {
+        cols[i % side] = cols[i % side].max(*c);
+        rows[i / side] = rows[i / side].max(*c);
+    }
+    let extent = |m: &[f32]| {
+        let first = m.iter().position(|v| *v > 0.05).unwrap();
+        let last = m.iter().rposition(|v| *v > 0.05).unwrap();
+        (first as f32 + 1.0 - m[first], last as f32 + m[last])
+    };
+    let ((l, r), (t, b)) = (extent(&cols), extent(&rows));
+    let centre = side as f32 / 2.0;
+    ((l + r) / 2.0 - centre, (t + b) / 2.0 - centre)
+}
+
+/// How far the middle of the whole picture (by alpha) is from the square's middle.
+fn disc_offset(rgba: &[u8], side: usize) -> (f32, f32) {
+    let centre = side as f32 / 2.0;
+    let (mut all, mut ax, mut ay) = (0.0f32, 0.0f32, 0.0f32);
+    for y in 0..side {
+        for x in 0..side {
+            let a = f32::from(pixel(rgba, side, x, y)[3]);
+            (all, ax, ay) = (all + a, ax + a * (x as f32 + 0.5), ay + a * (y as f32 + 0.5));
+        }
+    }
+    (ax / all - centre, ay / all - centre)
+}
+
+#[test]
+fn the_figures_and_the_disc_sit_in_the_middle() {
+    for side in [16, 20, 24, 32] {
+        let room = side as f32 - 2.0 * side as f32 / 16.0;
+        for text in ["1", "7", "42", "99", "99+"] {
+            let (fx, fy) = ink_box_offset(&figures(text, side, room), side);
+            let (dx, dy) = disc_offset(&count_rgba(text, side), side);
+            eprintln!("{side} px {text:>3}: ink box {fx:+.3}, {fy:+.3}; disc {dx:+.3}, {dy:+.3}");
+            assert!(dx.abs() <= 0.01 && dy.abs() <= 0.01, "{text} at {side}: disc {dx}, {dy} from the middle");
+            // Two figures stay where "42" and "99" were judged right; the others' ink box is in
+            // the middle.
+            let kept = [
+                (16, "42", (-0.126, -0.201)),
+                (16, "99", (0.101, 0.045)),
+                (20, "42", (-0.160, -0.292)),
+                (20, "99", (0.060, 0.171)),
+                (24, "42", (-0.474, -0.134)),
+                (24, "99", (0.038, -0.079)),
+                (32, "42", (-0.538, -0.469)),
+                (32, "99", (0.003, -0.062)),
+            ];
+            match kept.iter().find(|(s, t, _)| *s == side && *t == text) {
+                Some((_, _, (x, y))) => assert!((fx - x).abs() <= 0.01 && (fy - y).abs() <= 0.01, "{text} at {side} moved: {fx}, {fy}"),
+                // A lone "1" is centred on its upright (its flag sticks out to the left).
+                None if text == "1" => assert!(fy.abs() <= 0.5, "1 at {side}: ink box {fx}, {fy} from the middle"),
+                None => assert!(fx.abs() <= 0.5 && fy.abs() <= 0.5, "{text} at {side}: ink box {fx}, {fy} from the middle"),
+            }
+        }
+    }
+}
+
+#[test]
+fn a_lone_one_stands_on_the_middle_and_sharp_where_it_can() {
+    for side in [16, 20, 24, 32] {
+        let room = side as f32 - 2.0 * side as f32 / 16.0;
+        let lit = figures("1", side, room);
+        // The row through the middle of the figure holds the upright alone.
+        let row = &lit[(side / 2) * side..(side / 2 + 1) * side];
+        let ink: f32 = row.iter().sum();
+        let middle = row.iter().enumerate().map(|(x, c)| c * (x as f32 + 0.5)).sum::<f32>() / ink - side as f32 / 2.0;
+        let solid = row.iter().filter(|c| **c > 0.95).count();
+        eprintln!("{side} px 1: upright {ink:.2} px wide ({solid} solid), {middle:+.3} px from the middle");
+        assert!(middle.abs() <= 0.05, "1 at {side}: upright {middle} from the middle");
+        if side <= 24 {
+            // Sharp: whole pixels, an even number of them about the middle, nothing part covered.
+            assert!(row.iter().all(|c| *c > 0.95 || *c < 0.05), "1 at {side}: {row:?}");
+            assert!(solid.is_multiple_of(2), "1 at {side}");
+        }
+    }
 }
 
 #[test]
