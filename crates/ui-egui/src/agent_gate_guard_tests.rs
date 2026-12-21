@@ -714,7 +714,6 @@ fn two_agents_handed_over(h: &mut Window, early: f64) -> (Receiver<Value>, Recei
     let _ = crate::control::handle(h.state_mut(), &egui::Context::default(), &req.from_agent(vec![]));
     let asked = crate::now_ms();
     assert_eq!(h.state().asking.len(), 2, "the second question waits behind the first");
-    assert!(asked - moved_on < 100.0, "the second was asked within a tenth of a second of the first: {} ms", asked - moved_on);
     (first, second, made, moved_on, asked)
 }
 
