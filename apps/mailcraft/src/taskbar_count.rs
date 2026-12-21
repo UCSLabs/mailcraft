@@ -563,7 +563,7 @@ fn coverage(edges: &[[f32; 4]], side: usize) -> Vec<f32> {
 /// The figures of `label` in a disc `room` pixels across in the middle of a `side` square, as
 /// coverage: one figure a little over half the disc tall, two a little under, three as wide as
 /// fits. One figure and "99+" have their ink box in the middle of the disc (a lone "1" its upright,
-/// hinted to whole pixels); two figures the middle of their ink (within [`CENTRED`]), at whichever
+/// half a pixel right of it, hinted to whole pixels); two figures the middle of their ink (within [`CENTRED`]), at whichever
 /// place there keeps their strokes sharpest. Empty when a figure isn't in the face.
 #[cfg(any(test, target_os = "windows"))]
 fn figures(label: &str, side: usize, room: f32) -> Vec<f32> {
@@ -608,19 +608,21 @@ fn figures(label: &str, side: usize, room: f32) -> Vec<f32> {
             if by.abs() < 0.25 { by } else { 0.0 }
         };
         let dy = dy + snap(dy - height);
-        // A lone "1" is centred on its upright, made a whole number of pixels wide (even when the
-        // disc's middle is between two pixels, odd when it is on one) so that it is sharp too.
-        // When that would change its weight by more than three quarters of a pixel, the upright
-        // keeps its width and is centred all the same, its edges smoothed.
+        // A lone "1" has its upright half a pixel right of the disc's middle, where the eye puts
+        // the middle of a "1" (chosen by eye against its flag). The upright is made a whole number
+        // of pixels wide (odd when that place is a pixel's middle, even when it is between two)
+        // so that it is sharp; when that would change its weight by more than three quarters of
+        // a pixel, it keeps its width, its edges smoothed, in the same place.
         if label == "1"
             && let Some((left, right)) = stem(&edges, height)
         {
-            let (width, wanted) = (right - left, stem_width(right - left, side));
+            let at = centre + ONE_RIGHT;
+            let (width, wanted) = (right - left, stem_width(right - left, at));
             if (wanted - width).abs() > 0.75 {
-                return render(&edges, centre - (left + right) / 2.0, dy, side);
+                return render(&edges, at - (left + right) / 2.0, dy, side);
             }
             let hinted = warp(&edges, left, right, wanted - width);
-            return render(&hinted, centre - (left + wanted / 2.0), dy, side);
+            return render(&hinted, at - (left + wanted / 2.0), dy, side);
         }
         return place(dx + snap(b[0] + dx), dy);
     }
@@ -674,12 +676,16 @@ fn stem(edges: &[[f32; 4]], height: f32) -> Option<(f32, f32)> {
     (right - left > 0.3).then_some((left, right))
 }
 
-/// The whole number of pixels an upright `width` wide is drawn at in a `side` square: the nearest
-/// even number when the square's middle is between two pixels (an even side), the nearest odd one
-/// when it is on a pixel, so that it can sit exactly on the middle.
+/// How far right of the disc's middle a lone "1" has its upright, in pixels.
 #[cfg(any(test, target_os = "windows"))]
-fn stem_width(width: f32, side: usize) -> f32 {
-    if side.is_multiple_of(2) { (2.0 * (width / 2.0).round()).max(2.0) } else { (2.0 * ((width - 1.0) / 2.0).round() + 1.0).max(1.0) }
+const ONE_RIGHT: f32 = 0.5;
+
+/// The whole number of pixels an upright `width` wide is drawn at, to have its middle at `at`: the
+/// nearest even number when `at` is between two pixels, the nearest odd one when it is a pixel's
+/// middle, so that both its sides fall between pixels.
+#[cfg(any(test, target_os = "windows"))]
+fn stem_width(width: f32, at: f32) -> f32 {
+    if at.fract() == 0.0 { (2.0 * (width / 2.0).round()).max(2.0) } else { (2.0 * ((width - 1.0) / 2.0).round() + 1.0).max(1.0) }
 }
 
 /// `edges` with what lies between `left` and `right` stretched by `by` across, and what lies right

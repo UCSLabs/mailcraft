@@ -185,7 +185,7 @@ fn the_figures_and_the_disc_sit_in_the_middle() {
 }
 
 #[test]
-fn a_lone_one_stands_on_the_middle_and_sharp_where_it_can() {
+fn a_lone_one_stands_half_a_pixel_right_of_the_middle_and_sharp_where_it_can() {
     for side in [16, 20, 24, 32] {
         let room = side as f32 - 2.0 * side as f32 / 16.0;
         let lit = figures("1", side, room);
@@ -194,14 +194,17 @@ fn a_lone_one_stands_on_the_middle_and_sharp_where_it_can() {
         let ink: f32 = row.iter().sum();
         let middle = row.iter().enumerate().map(|(x, c)| c * (x as f32 + 0.5)).sum::<f32>() / ink - side as f32 / 2.0;
         let solid = row.iter().filter(|c| **c > 0.95).count();
-        eprintln!("{side} px 1: upright {ink:.2} px wide ({solid} solid), {middle:+.3} px from the middle");
-        assert!(middle.abs() <= 0.05, "1 at {side}: upright {middle} from the middle");
-        if side <= 24 {
-            // Sharp: whole pixels, an even number of them about the middle, nothing part covered.
-            assert!(row.iter().all(|c| *c > 0.95 || *c < 0.05), "1 at {side}: {row:?}");
-            assert!(solid.is_multiple_of(2), "1 at {side}");
+        let sharp = row.iter().all(|c| *c > 0.95 || *c < 0.05);
+        eprintln!("{side} px 1: upright {ink:.2} px wide, {middle:+.3} px from the middle, sharp {sharp}");
+        assert!((middle - 0.5).abs() <= 0.05, "1 at {side}: upright {middle} from the middle");
+        // Where it is sharp: whole pixels, an odd number of them about a pixel's middle.
+        if sharp {
+            assert!(!solid.is_multiple_of(2), "1 at {side}: {row:?}");
         }
     }
+    // Sharp at 100 %, where an odd upright is within three quarters of a pixel of its own width.
+    let row = figures("1", 16, 14.0);
+    assert!(row[8 * 16..9 * 16].iter().all(|c| *c > 0.95 || *c < 0.05));
 }
 
 #[test]
