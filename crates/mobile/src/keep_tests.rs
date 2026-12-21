@@ -71,8 +71,21 @@ fn restore_access(p: &Path) {
     let _ = p;
 }
 
+/// [`Core::open`] with automatic Send/Receive off: the first round is due at once, and one that
+/// began during a test would hold what `fill` marked as sending.
 fn open(dir: &Dir) -> Arc<Core> {
-    Core::open(FakePlatform::new(), dir.path().to_string()).unwrap()
+    Core::start_stored(
+        FakePlatform::new(),
+        |keep| {
+            let mut s = Session::new(keep.unwrap().open());
+            s.prefs.sync_minutes = 0;
+            s
+        },
+        SendReceive::new(),
+        Some(dir.path().to_string()),
+        &[],
+    )
+    .unwrap()
 }
 
 fn drain(core: &Core) -> Vec<Event> {

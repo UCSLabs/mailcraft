@@ -684,6 +684,9 @@ pub(crate) fn from_system(app: &mut MailApp, what: &str) {
     if is_mailto_link(what) {
         return dropped_path(app, what);
     }
+    if is_calendar_link(what) {
+        return subscribe_from_link(app, what);
+    }
     let path = local_path(what);
     match Format::from_extension(&path) {
         Some(Format::Eml) => {
@@ -721,6 +724,31 @@ pub(crate) fn save_opened(app: &mut MailApp, window: u64, m: &mailcraft_model::M
 /// Whether `text` is a `mailto:` link, by its scheme.
 fn is_mailto_link(text: &str) -> bool {
     text.trim().get(..7).is_some_and(|scheme| scheme.eq_ignore_ascii_case("mailto:"))
+}
+
+/// Whether `text` is a link to a calendar on the web as a browser hands one over: `webcal://` or
+/// `webcals://`. (An `https://` address is no such link: it could be anything.)
+pub fn is_calendar_link(text: &str) -> bool {
+    text.trim().split_once("://").is_some_and(|(scheme, _)| scheme.eq_ignore_ascii_case("webcal") || scheme.eq_ignore_ascii_case("webcals"))
+}
+
+/// A `webcal://` link the system handed over: Subscribe to Internet Calendar opens with the
+/// address in it, and nothing is read or kept until the owner presses Subscribe (a link is
+/// somebody else's: it never subscribes by itself). The address is checked as text first, and
+/// only its host is said (the rest may be a secret). A dialog that is open stays: the link is
+/// left alone, and the status bar says so.
+fn subscribe_from_link(app: &mut MailApp, link: &str) {
+    let host = match mailcraft_model::subscription::check_address(link) {
+        Ok(checked) => checked.host,
+        Err(problem) => return app.status(problem.message()),
+    };
+    if app.dialog.is_some() {
+        return app.status(tl!("A calendar link was left alone: close the open dialog, then open the link again"));
+    }
+    let Some(dialog) = crate::dialogs::open_dialog(app, "subscribe", &json!({"address": link.trim()})) else { return };
+    app.ui.backstage = false;
+    app.set_dialog(Some(dialog));
+    app.status(crate::i18n::fmt(tl!("A link to the calendar at {host}: nothing is read until you press Subscribe"), &[("host", &host)]));
 }
 
 /// The next calendar or contact file the system asked MailCraft to open, asked about once

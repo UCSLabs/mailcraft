@@ -30,6 +30,18 @@ pub struct PostalAddress {
     pub region: String,
     pub postal_code: String,
     pub country: String,
+    /// Which of its server's addresses this is: the key a JMAP card keeps it under, as read
+    /// (#3036). Empty for one made here or read from any other server. A change sent up edits
+    /// that entry, whatever its text became, so what MailCraft doesn't show of it (an apartment,
+    /// coordinates) stays with it and goes to no other. Not shown, and not written to a vCard.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub key: String,
+    /// What the entry under [`PostalAddress::key`] said when that key was read
+    /// ([`PostalAddress::said`]): a change sent up edits the entry only while it still says
+    /// that, so a key the server has since given another address (another device removed this
+    /// one and added that one) names nothing. Never set by a command.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub read_as: String,
 }
 
 impl PostalAddress {
@@ -45,6 +57,17 @@ impl PostalAddress {
 
     pub fn is_empty(&self) -> bool {
         self.one_line().is_empty()
+    }
+
+    /// What the address says (its label and parts, not which entry it is), as one text: what
+    /// [`PostalAddress::read_as`] keeps.
+    pub fn said(&self) -> String {
+        [&self.label, &self.street, &self.city, &self.region, &self.postal_code, &self.country].map(String::as_str).join("\u{1f}")
+    }
+
+    /// The address with nothing of which entry it is: what it says alone.
+    pub fn text(&self) -> PostalAddress {
+        PostalAddress { key: String::new(), read_as: String::new(), ..self.clone() }
     }
 }
 
