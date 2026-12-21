@@ -33370,6 +33370,18 @@ msgid "−Lines"
 msgstr "−Líneas"
 
 #, fuzzy
+#~ msgid "A series or a meeting on a calendar server can't be changed from here yet: change it on the server."
+#~ msgstr "Una serie o una reunión en un servidor de calendarios todavía no se puede cambiar desde aquí: cámbiela en el servidor."
+
+#, fuzzy
+#~ msgid "On a calendar server only an appointment's title, time, location, description, reminder, categories and privacy can be changed from here yet: change the rest on the server."
+#~ msgstr "En un servidor de calendarios, por ahora solo se pueden cambiar desde aquí el título, la hora, el lugar, la descripción, el aviso, las categorías y la privacidad de una cita: cambie el resto en el servidor."
+
+#, fuzzy
+#~ msgid "One day of a series on a calendar server can't be deleted from here yet: delete the whole series, or that day on the server."
+#~ msgstr "Un día de una serie en un servidor de calendarios todavía no se puede eliminar desde aquí: elimine toda la serie, o ese día en el servidor."
+
+#, fuzzy
 #~ msgid "Preview: calendars are read-only for now."
 #~ msgstr "Versión preliminar: por ahora los calendarios son de solo lectura."
 
