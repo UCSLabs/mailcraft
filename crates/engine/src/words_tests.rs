@@ -1089,9 +1089,9 @@ mod attachment_text {
             a.kept = Some(ContentRef { sha256: [9; 32], len });
             Message { attachments: vec![a], ..Default::default() }
         };
-        assert_eq!(attexts_of(&kept(crate::attext::MAX_INPUT as u64 + 1), &reader, true), (Vec::new(), true));
-        assert_eq!(attexts_of(&kept(100), &reader, true), (Vec::new(), false));
-        assert_eq!(attexts_of(&kept(100), &reader, false), (Vec::new(), true));
+        assert_eq!(attexts_within(&kept(crate::attext::MAX_INPUT as u64 + 1), &reader, true, &|| false).unwrap_or_default(), (Vec::new(), true));
+        assert_eq!(attexts_within(&kept(100), &reader, true, &|| false).unwrap_or_default(), (Vec::new(), false));
+        assert_eq!(attexts_within(&kept(100), &reader, false, &|| false).unwrap_or_default(), (Vec::new(), true));
     }
 
     /// Out of time between two files: `None`, so the search counts the message as unsearched.
@@ -1133,5 +1133,53 @@ mod attachment_text {
         assert_eq!(found(&mut s, "attachment:\"budget review\""), ["Plan"]);
         assert_eq!(s.loads(), loads, "no body loaded for an attachment-only phrase");
         assert!(found(&mut s, "\"meeting notes\"").is_empty());
+    }
+
+    /// #2166 review: a message's attachment text is bounded across all its files, not each
+    /// file alone — one mail can carry a thousand parts. What was read is held and the message
+    /// isn't taken as done; the total stays under the cap either way.
+    #[test]
+    fn a_messages_attachment_text_is_capped_across_its_files() {
+        let tmp = Temp::new("attext-many-files");
+        let reader = crate::store::Reader::new(&tmp.0.join("mailbox.mailcraft"));
+        let mut many = Message { ..Default::default() };
+        for i in 0..crate::words::MAX_FILES + 8 {
+            many.attachments.push(Attachment::new(format!("teil{i}.txt"), "text/plain", format!("Stueck{i} ").repeat(10).into_bytes()));
+        }
+        let (texts, complete) = attexts_within(&many, &reader, true, &|| false).unwrap_or_default();
+        assert!(!complete, "not all of the mail was read");
+        assert!(texts.len() <= crate::words::MAX_FILES, "{} files", texts.len());
+        let chars: usize = texts.iter().map(|t| t.chars().count()).sum();
+        assert!(chars <= crate::words::MAX_MESSAGE_ATTEXT, "{chars} characters");
+
+        // Few files, each at its own cap: the per-message character cap cuts the reading short.
+        let mut big = Message { ..Default::default() };
+        for i in 0..4 {
+            big.attachments.push(Attachment::new(format!("gross{i}.txt"), "text/plain", format!("Wort{i} ").repeat(60_000).into_bytes()));
+        }
+        let (texts, complete) = attexts_within(&big, &reader, true, &|| false).unwrap_or_default();
+        assert!(!complete);
+        let chars: usize = texts.iter().map(|t| t.chars().count()).sum();
+        assert!(chars <= crate::words::MAX_MESSAGE_ATTEXT, "{chars} characters");
+    }
+
+    /// #2166 review: a kept attachment file that can't be read, or the cap cutting the reading
+    /// short, is not a definite non-match: the search counts the message as unsearched.
+    #[test]
+    fn an_unreadable_attachment_counts_as_unsearched() {
+        let tmp = Temp::new("attext-unread-search");
+        let w = words_on(&tmp);
+        let mut gone = Attachment::new("weg.txt", "text/plain", Vec::new());
+        gone.kept = Some(ContentRef { sha256: [7; 32], len: 2_000 });
+        let m = Message { attachments: vec![gone], ..Default::default() };
+        assert!(w.attachment_texts_within(&m, &|| false).is_none());
+        // A message the cap cut short is unsearched too; a whole one is a definite answer.
+        let mut many = Message { ..Default::default() };
+        for i in 0..crate::words::MAX_FILES + 2 {
+            many.attachments.push(Attachment::new(format!("t{i}.txt"), "text/plain", b"x".to_vec()));
+        }
+        assert!(w.attachment_texts_within(&many, &|| false).is_none());
+        let fine = Message { attachments: vec![Attachment::new("da.txt", "text/plain", b"Hier".to_vec())], ..Default::default() };
+        assert_eq!(w.attachment_texts_within(&fine, &|| false).unwrap(), vec!["Hier".to_string()]);
     }
 }

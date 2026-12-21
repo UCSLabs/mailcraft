@@ -1024,24 +1024,27 @@ fn hidden_of(m: &Message, reader: &crate::store::Reader) -> String {
 /// The text of `m`'s attachments' contents, from memory or from the content folder, as
 /// [`crate::attext`] reads it; empty with the option off, and a file that gives no text (a
 /// picture, a kind not read, a damaged one, one over [`crate::attext::MAX_INPUT`], which isn't
-/// read at all) gives none. The extraction's own caps bound each file;
-/// [`crate::attext::MAX_TEXT`] bounds what any one of them hands on. `false` beside the texts:
-/// a file kept on disk couldn't be read, so what came back is not all there is (#2166 review).
-fn attexts_of(m: &Message, reader: &crate::store::Reader, on: bool) -> (Vec<String>, bool) {
-    attexts_within(m, reader, on, &|| false).unwrap_or_default()
-}
-
-/// [`attexts_of`], stopping before the next attachment when `stop` says so: `None`, so a
-/// search that ran out of time counts the message as unsearched, never as a non-match.
+/// read at all) gives none. The extraction's own caps bound each file,
+/// [`crate::attext::MAX_TEXT`] bounds what any one of them hands on, and
+/// [`MAX_MESSAGE_ATTEXT`] / [`MAX_FILES`] bound the whole message. `false` beside the texts:
+/// a file kept on disk couldn't be read, or the per-message cap stopped the reading, so what
+/// came back is not all there is (#2166 review).
 fn attexts_within(m: &Message, reader: &crate::store::Reader, on: bool, stop: &dyn Fn() -> bool) -> Option<(Vec<String>, bool)> {
     if !on {
         return Some((Vec::new(), true));
     }
     let mut complete = true;
     let mut texts = Vec::new();
+    let mut files = 0usize;
+    let mut chars = 0usize;
     for a in &m.attachments {
         if stop() {
             return None;
+        }
+        if files >= MAX_FILES || chars >= MAX_MESSAGE_ATTEXT {
+            // The rest of the mail is left for another session, like a file that couldn't be
+            // read: what was read is held, the message isn't taken as done (#2166 review).
+            return Some((texts, false));
         }
         let text: Result<String, &str> = match a.kept.as_ref() {
             Some(r) if r.len > crate::attext::MAX_INPUT as u64 => continue,
@@ -1055,7 +1058,9 @@ fn attexts_within(m: &Message, reader: &crate::store::Reader, on: bool, stop: &d
             // In memory: borrowed, and `attext` turns away what is over its cap unread.
             None => crate::attext::text(&a.name, &a.mime, &a.data),
         };
+        files += 1;
         if let Some(t) = text.ok().filter(|t| !t.trim().is_empty()) {
+            chars = chars.saturating_add(t.chars().count());
             texts.push(t);
         }
     }
@@ -1065,6 +1070,12 @@ fn attexts_within(m: &Message, reader: &crate::store::Reader, on: bool, stop: &d
 /// Marks the fingerprint of a message whose attachment files couldn't all be read: never the
 /// fingerprint it has, so another session reads it again rather than taking it as done.
 const INCOMPLETE: u64 = 0x9e37_79b9_7f4a_7c15;
+
+/// Most attachment files of one message whose text is read, and most characters of it kept,
+/// all files together (#2166 review): each file is bounded on its own and so is the whole
+/// message — one mail can carry a thousand parts.
+const MAX_FILES: usize = 64;
+const MAX_MESSAGE_ATTEXT: usize = crate::attext::MAX_TEXT;
 
 impl Words {
     /// The word index of the mailbox file at `mailbox`, read from beside it in the background,
@@ -1112,12 +1123,13 @@ impl Words {
     }
 
     /// [`Self::attachment_texts`], stopping between files when `stop` says so: `None` when it
-    /// stopped, so a search out of time counts the message as unsearched, not as a non-match.
+    /// stopped, or when a kept file couldn't be read or the per-message cap cut the reading
+    /// short — so a search counts the message as unsearched, not as a non-match (#2166 review).
     pub fn attachment_texts_within(&self, m: &Message, stop: &dyn Fn() -> bool) -> Option<Vec<String>> {
         if !self.attext() {
             return Some(Vec::new());
         }
-        attexts_within(m, &crate::store::Reader::new(&self.mailbox), true, stop).map(|(texts, _)| texts)
+        attexts_within(m, &crate::store::Reader::new(&self.mailbox), true, stop).and_then(|(texts, complete)| complete.then_some(texts))
     }
 
     /// Read `messages` into the index on the background's thread (its file first, `open`).
@@ -1377,7 +1389,9 @@ fn build(shared: &Shared, mailbox: &Path, mut messages: Vec<Arc<Message>>, open:
                 .into_iter()
                 .filter(|(m, fp)| {
                     let have = index.current(m.id, *fp);
-                    if have {
+                    // A switch flipped since the batch's fingerprints were taken: not marked
+                    // seen under the old setting, as the insert path holds it back too.
+                    if have && shared.attext.load(Ordering::Relaxed) == attext {
                         index.note_seen(m);
                     }
                     !have
@@ -1389,7 +1403,9 @@ fn build(shared: &Shared, mailbox: &Path, mut messages: Vec<Arc<Message>>, open:
             if shared.cancel.load(Ordering::Relaxed) {
                 break;
             }
-            let (attexts, complete) = attexts_of(&m, &reader, attext);
+            // Stopped or cancelled while the attachments were read: not done, read again next
+            // time (#2166 review).
+            let (attexts, complete) = attexts_within(&m, &reader, attext, &|| shared.cancel.load(Ordering::Relaxed)).unwrap_or_default();
             let fp = if complete { fp } else { fp ^ INCOMPLETE };
             docs.push((Doc::with_attexts(&m, &text_of(&m, &reader), &hidden_of(&m, &reader), &attexts, fp), m));
         }
