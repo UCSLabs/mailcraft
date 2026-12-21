@@ -21742,6 +21742,12 @@ msgid "The message wasn't filed"
 msgstr "Het bericht is niet in een map geplaatst"
 
 #. interface
+#: crates/ui-egui/src/windows.rs
+#, fuzzy
+msgid "The message windows open hold too much already: close one first"
+msgstr "De geopende berichtvensters bevatten al te veel: sluit er eerst een"
+
+#. interface
 #: crates/ui-egui/src/compose.rs
 #, fuzzy
 msgid "The message you are answering names people only inside its encryption, in Cc or Reply-To. They were not added to your reply: add them yourself if it should go to them."
@@ -23394,6 +23400,12 @@ msgstr "Het document van deze afspraak van de agendaserver staat niet op deze co
 #, fuzzy
 msgid "This appointment's document on the calendar server holds more than MailCraft shows of it (more days, people, or more than one appointment), so it can't be changed or deleted from here: do that on the server."
 msgstr "Het document van deze afspraak op de agendaserver bevat meer dan MailCraft ervan toont (meer dagen, personen of meer dan één afspraak), dus hij kan hier niet worden gewijzigd of verwijderd: doe dat op de server."
+
+#. interface
+#: crates/ui-egui/src/windows.rs
+#, fuzzy
+msgid "This attached message is inside too many others to open here: save it, then open the file"
+msgstr "Dit bijgevoegde bericht zit in te veel andere om het hier te openen: sla het op en open dan het bestand"
 
 #. interface
 #: crates/ui-egui/src/attachment_preview.rs

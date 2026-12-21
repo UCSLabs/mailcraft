@@ -119,14 +119,20 @@ fn is_message(app: &MailApp, message: Id, index: usize, inner: Option<usize>) ->
 /// window of MailCraft's own. Answers that window's number.
 fn open_in_window(app: &mut MailApp, message: Id, index: usize, inner: Option<usize>) -> Result<Value, String> {
     let read = app.session.attached_message_file(message, index, inner).map_err(|e| e.to_string())?;
-    show_in_window(app, read)
+    // One down from the mailbox, or two for a message attached inside the attached message.
+    show_in_window(app, read, if inner.is_some() { 2 } else { 1 })
 }
 
 /// An attached message, read as a message file (`message`, `bytes`), in a window of its own:
-/// read-only, from memory, filed nowhere (#3112). Answers that window's number.
-pub(crate) fn show_in_window(app: &mut MailApp, (m, bytes): (mailcraft_model::Message, std::sync::Arc<Vec<u8>>)) -> Result<Value, String> {
+/// read-only, from memory, filed nowhere (#3112), `depth` attached messages down. Answers that
+/// window's number.
+pub(crate) fn show_in_window(
+    app: &mut MailApp,
+    (m, bytes): (mailcraft_model::Message, std::sync::Arc<Vec<u8>>),
+    depth: usize,
+) -> Result<Value, String> {
     let subject = m.subject.clone();
-    let window = app.windows.add_file(std::sync::Arc::new(m), bytes)?;
+    let window = app.windows.add_file(std::sync::Arc::new(m), bytes, depth)?;
     app.status(crate::i18n::fmt(tl!("Opening {name}"), &[("name", &subject)]));
     Ok(json!({"window": window, "opened": true}))
 }

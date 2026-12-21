@@ -11,12 +11,13 @@
 //! are the sender's: each is shown as the file is saved, never as written (a right-to-left
 //! override can make `fdp.exe` read as `exe.pdf`), its kind kept when it is cut short.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use egui::Ui;
 use mailcraft_engine::CmdError;
 use mailcraft_engine::cmd::mail::attached::{AttachedFile, is_attached_message};
-use mailcraft_model::{ContentRef, Id};
+use mailcraft_model::{ContentRef, Id, Message};
 use serde_json::json;
 
 use crate::MailApp;
@@ -47,6 +48,18 @@ pub(crate) type Listing = Option<(Read, u64, Result<Vec<AttachedFile>, CmdError>
 /// What attached messages that came with no name of their own before #3112 (`message.eml`) are
 /// shown as, read once for their bytes: their subject, or `None` when it couldn't be read.
 pub(crate) type Names = std::collections::HashMap<Read, Option<String>>;
+
+/// The names the attached messages among `files` of `m` are shown by, by their index: each as it
+/// is saved, and two that read alike numbered, as they are saved (#3112).
+pub(crate) fn message_names(app: &mut MailApp, m: &Message, files: &[(usize, &mailcraft_model::Attachment)]) -> HashMap<usize, String> {
+    let own: Vec<(usize, String)> = files
+        .iter()
+        .filter(|(_, a)| is_attached_message(a))
+        .map(|(i, a)| (*i, mailcraft_engine::cmd::mail::attached::message_save_name(&shown_name(app, m.id, *i, a))))
+        .collect();
+    let names: Vec<String> = own.iter().map(|(_, name)| name.clone()).collect();
+    own.into_iter().map(|(i, _)| i).zip(mailcraft_engine::cmd::mail::attached::numbered(&names)).collect()
+}
 
 /// Most attached messages' names kept read at once; past that the list starts again.
 const MAX_NAMES: usize = 256;

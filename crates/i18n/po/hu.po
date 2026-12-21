@@ -22303,6 +22303,12 @@ msgid "The message wasn't filed"
 msgstr "Az üzenet nem érkezett meg."
 
 #. interface
+#: crates/ui-egui/src/windows.rs
+#, fuzzy
+msgid "The message windows open hold too much already: close one first"
+msgstr "A megnyitott üzenetablakok már túl sokat tartanak: előbb zárjon be egyet"
+
+#. interface
 #: crates/ui-egui/src/compose.rs
 #, fuzzy
 msgid "The message you are answering names people only inside its encryption, in Cc or Reply-To. They were not added to your reply: add them yourself if it should go to them."
@@ -23961,6 +23967,12 @@ msgstr "Ennek a találkozónak a naptárkiszolgálóról származó dokumentuma 
 #, fuzzy
 msgid "This appointment's document on the calendar server holds more than MailCraft shows of it (more days, people, or more than one appointment), so it can't be changed or deleted from here: do that on the server."
 msgstr "Ennek a találkozónak a naptárkiszolgálón lévő dokumentuma többet tartalmaz, mint amennyit a MailCraft megjelenít belőle (további napok, személyek vagy egynél több találkozó), ezért innen nem módosítható és nem törölhető: tegye meg a kiszolgálón."
+
+#. interface
+#: crates/ui-egui/src/windows.rs
+#, fuzzy
+msgid "This attached message is inside too many others to open here: save it, then open the file"
+msgstr "Ez a csatolt üzenet túl sok másikon belül van ahhoz, hogy itt megnyíljon: mentse, majd nyissa meg a fájlt"
 
 #. interface
 #: crates/ui-egui/src/attachment_preview.rs

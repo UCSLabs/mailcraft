@@ -22416,6 +22416,12 @@ msgid "The message wasn't filed"
 msgstr "Sporočilo ni bilo vloženo"
 
 #. interface
+#: crates/ui-egui/src/windows.rs
+#, fuzzy
+msgid "The message windows open hold too much already: close one first"
+msgstr "Odprta okna sporočil že hranijo preveč: najprej zaprite eno"
+
+#. interface
 #: crates/ui-egui/src/compose.rs
 #, fuzzy
 msgid "The message you are answering names people only inside its encryption, in Cc or Reply-To. They were not added to your reply: add them yourself if it should go to them."
@@ -24090,6 +24096,12 @@ msgstr "Dokument tega sestanka s koledarskega strežnika ni shranjen v tem raču
 #, fuzzy
 msgid "This appointment's document on the calendar server holds more than MailCraft shows of it (more days, people, or more than one appointment), so it can't be changed or deleted from here: do that on the server."
 msgstr "Dokument tega sestanka na strežniku koledarja vsebuje več, kot od njega prikazuje MailCraft (druge dni, osebe ali več kot en sestanek), zato ga od tu ni mogoče spremeniti ali izbrisati: to storite na strežniku."
+
+#. interface
+#: crates/ui-egui/src/windows.rs
+#, fuzzy
+msgid "This attached message is inside too many others to open here: save it, then open the file"
+msgstr "To priloženo sporočilo je znotraj preveč drugih, da bi ga odprli tukaj: shranite ga in nato odprite datoteko"
 
 #. interface
 #: crates/ui-egui/src/attachment_preview.rs

@@ -312,3 +312,87 @@ fn the_window_commands_are_the_owners_alone() {
         assert!(crate::UI_COMMANDS.iter().any(|c| c.0 == command && c.3.ends_with("Never for an agent")), "{command}");
     }
 }
+
+/// malard on #3115: two attached messages with one subject read alike, so they are numbered on
+/// their chips, as they are saved: `Site visit.eml`, then `Site visit (2).eml`. One stored as
+/// `message.eml` counts by its subject; the case of a name is no difference.
+#[test]
+fn attached_messages_that_read_alike_are_numbered_where_shown_and_saved() {
+    let (mut app, id, _) = app(Attachment::new("message.eml", "message/rfc822", forwarded("Site visit", &[])));
+    let more = [
+        Attachment::new("cover.pdf", "application/pdf", b"%PDF-1.4 cover".to_vec()),
+        Attachment::new("Site visit.eml", "message/rfc822", forwarded("Site visit", &[])),
+        Attachment::new("site visit.eml", "message/rfc822", forwarded("Site visit", &[])),
+        Attachment::new("Other.eml", "message/rfc822", forwarded("Other", &[])),
+    ];
+    app.session.mailbox.message_mut(id).unwrap().attachments.extend(more);
+    let m = app.session.mailbox.message(id).unwrap().clone();
+    let files: Vec<(usize, &Attachment)> = m.listed_attachments().collect();
+    let names = crate::attached_files::message_names(&mut app, &m, &files);
+    let expected = [(0, "Site visit.eml"), (2, "Site visit (2).eml"), (3, "site visit (3).eml"), (4, "Other.eml")];
+    for (index, name) in expected {
+        assert_eq!(names.get(&index).map(String::as_str), Some(name), "{names:?}");
+        assert_eq!(app.execute("mail.saveAttachment", json!({"id": id, "index": index})).unwrap()["name"], name);
+    }
+    assert!(!names.contains_key(&1), "a file that isn't a message keeps its name");
+    let all = app.execute("mail.saveAllAttachments", json!({"id": id})).unwrap();
+    let saved: Vec<&str> = all["files"].as_array().unwrap().iter().filter_map(|f| f["name"].as_str()).collect();
+    assert_eq!(saved, ["Site visit.eml", "cover.pdf", "Site visit (2).eml", "site visit (3).eml", "Other.eml"]);
+    // In a message-file window too: two attached messages there with no names of their own.
+    let twice = forwarded("Fw: two visits", &[("", "message/rfc822", DRAWINGS), ("", "message/rfc822", DRAWINGS)]);
+    app.session.mailbox.message_mut(id).unwrap().attachments[1] = Attachment::new("Two visits.eml", "message/rfc822", twice);
+    let window = app.run("mail.openAttachment", json!({"id": id, "index": 1})).unwrap()["window"].as_u64().unwrap();
+    let at = |index: usize| json!({"window": window, "index": index});
+    assert_eq!(app.run("ui.saveWindowAttachment", at(0)).unwrap()["name"], "Drawings.eml");
+    assert_eq!(app.run("ui.saveWindowAttachment", at(1)).unwrap()["name"], "Drawings (2).eml");
+    let all = app.run("ui.saveAllWindowAttachments", json!({"window": window})).unwrap();
+    let saved: Vec<&str> = all["files"].as_array().unwrap().iter().filter_map(|f| f["name"].as_str()).collect();
+    assert_eq!(saved, ["Drawings.eml", "Drawings (2).eml"]);
+}
+
+/// A message `levels` attached messages deep: each level carries the next, down to Cleo's
+/// drawings, each with a boundary of its own.
+fn nested(levels: usize) -> Vec<u8> {
+    let mut m = DRAWINGS.to_string();
+    for n in 1..=levels {
+        m = format!(
+            "From: Bo Brandt <bo@example.org>\r\nSubject: Level {n}\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=\"b{n}\"\r\n\r\n--b{n}\r\nContent-Type: text/plain\r\n\r\nInside.\r\n--b{n}\r\nContent-Type: message/rfc822\r\nContent-Disposition: attachment\r\n\r\n{m}\r\n--b{n}--\r\n"
+        );
+    }
+    m.into_bytes()
+}
+
+/// malard on #3115: a window opened from an attached message holds its message in memory, and a
+/// message can carry another, and that one another: they open so many deep, and no more.
+#[test]
+fn attached_messages_open_in_windows_so_many_deep_and_no_more() {
+    let (mut app, id, opened) = app(Attachment::new("Level 12.eml", "message/rfc822", nested(12)));
+    let mut window = app.run("mail.openAttachment", json!({"id": id, "index": 0})).unwrap()["window"].as_u64().unwrap();
+    for depth in 2..=crate::windows::MAX_FILE_DEPTH {
+        window = app.run("ui.openWindowAttachment", json!({"window": window, "index": 0})).unwrap()["window"].as_u64().unwrap();
+        assert_eq!(app.windows.file_depth(window), depth);
+    }
+    let e = app.run("ui.openWindowAttachment", json!({"window": window, "index": 0})).unwrap_err();
+    assert!(e.contains("inside too many others"), "{e}");
+    assert_eq!(file_windows(&app).len(), crate::windows::MAX_FILE_DEPTH);
+    // It can still be saved, and the saved file opened from there.
+    assert_eq!(app.run("ui.saveWindowAttachment", json!({"window": window, "index": 0})).unwrap()["name"], "Level 4.eml");
+    assert!(opened.lock().unwrap().is_empty(), "never handed over instead");
+}
+
+/// malard on #3115: the message windows hold so much in all, 256 MB, and no more; closing one
+/// makes room. (Zeroed bytes: the system gives them without using memory until they are read.)
+#[test]
+fn message_windows_hold_so_much_in_all_and_no_more() {
+    let (mut app, _, _) = app(Attachment::new("The plans.eml", "message/rfc822", plans()));
+    let message = Arc::new(Message::default());
+    let bytes = |n: usize| Arc::new(vec![0u8; n]);
+    let first = app.windows.add_file(message.clone(), bytes(200 << 20), 1).unwrap();
+    let e = app.windows.add_file(message.clone(), bytes(57 << 20), 1).unwrap_err();
+    assert!(e.contains("hold too much"), "{e}");
+    app.windows.add_file(message.clone(), bytes(56 << 20), 1).unwrap();
+    assert_eq!(crate::windows::MAX_FILE_HELD, 256 << 20);
+    assert!(app.windows.add_file(message.clone(), bytes(1), 1).is_err());
+    app.run("ui.closeWindow", json!({"window": first})).unwrap();
+    app.windows.add_file(message, bytes(57 << 20), 1).unwrap();
+}

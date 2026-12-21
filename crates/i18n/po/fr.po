@@ -21729,6 +21729,12 @@ msgid "The message wasn't filed"
 msgstr "Le message n'a pas été classé"
 
 #. interface
+#: crates/ui-egui/src/windows.rs
+#, fuzzy
+msgid "The message windows open hold too much already: close one first"
+msgstr "Les fenêtres de message ouvertes contiennent déjà trop : fermez-en une d'abord"
+
+#. interface
 #: crates/ui-egui/src/compose.rs
 #, fuzzy
 msgid "The message you are answering names people only inside its encryption, in Cc or Reply-To. They were not added to your reply: add them yourself if it should go to them."
@@ -23383,6 +23389,12 @@ msgstr "Le document de ce rendez-vous provenant du serveur de calendrier n'est p
 #, fuzzy
 msgid "This appointment's document on the calendar server holds more than MailCraft shows of it (more days, people, or more than one appointment), so it can't be changed or deleted from here: do that on the server."
 msgstr "Le document de ce rendez-vous sur le serveur de calendrier contient plus que ce que MailCraft en affiche (d'autres jours, des personnes ou plus d'un rendez-vous) ; il ne peut donc être ni modifié ni supprimé d'ici : faites-le sur le serveur."
+
+#. interface
+#: crates/ui-egui/src/windows.rs
+#, fuzzy
+msgid "This attached message is inside too many others to open here: save it, then open the file"
+msgstr "Ce message joint est contenu dans trop d'autres pour l'ouvrir ici : enregistrez-le, puis ouvrez le fichier"
 
 #. interface
 #: crates/ui-egui/src/attachment_preview.rs

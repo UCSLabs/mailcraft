@@ -466,3 +466,20 @@ fn an_attached_message_is_read_as_a_message_file_and_nothing_else_is() {
     (a.data, a.kept) = (Default::default(), Some(mailcraft_model::ContentRef { sha256: [7; 32], len: 10 }));
     assert!(s.attached_message_file(id, 0, None).is_err());
 }
+
+/// malard on #3115: attached messages that read alike are numbered in the order the message lists
+/// them, without regard to case, and never to a name another of them already has.
+#[test]
+fn attached_message_names_that_read_alike_are_numbered() {
+    let names = |list: &[&str]| crate::cmd::mail::attached::numbered(&list.iter().map(|n| n.to_string()).collect::<Vec<_>>());
+    assert_eq!(names(&["Site visit.eml", "Other.eml"]), ["Site visit.eml", "Other.eml"]);
+    assert_eq!(
+        names(&["Site visit.eml", "Site visit.eml", "site visit.eml", "Site visit (2).eml"]),
+        ["Site visit.eml", "Site visit (3).eml", "site visit (4).eml", "Site visit (2).eml"]
+    );
+    assert_eq!(names(&["notes", "notes", ".eml", ".eml"]), ["notes", "notes (2)", ".eml", ".eml (2)"]);
+    assert_eq!(names(&[]), Vec::<String>::new());
+    // However many, each is told apart.
+    let many = names(&vec!["Same.eml"; 500]);
+    assert_eq!(many.iter().map(|n| n.to_lowercase()).collect::<std::collections::HashSet<_>>().len(), 500);
+}

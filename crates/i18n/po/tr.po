@@ -22340,6 +22340,12 @@ msgid "The message wasn't filed"
 msgstr "İleti dosyalanmadı"
 
 #. interface
+#: crates/ui-egui/src/windows.rs
+#, fuzzy
+msgid "The message windows open hold too much already: close one first"
+msgstr "Açık ileti pencereleri zaten çok fazla tutuyor: önce birini kapatın"
+
+#. interface
 #: crates/ui-egui/src/compose.rs
 #, fuzzy
 msgid "The message you are answering names people only inside its encryption, in Cc or Reply-To. They were not added to your reply: add them yourself if it should go to them."
@@ -23998,6 +24004,12 @@ msgstr "Bu randevunun takvim sunucusundaki belgesi bu bilgisayarda saklanmıyor,
 #, fuzzy
 msgid "This appointment's document on the calendar server holds more than MailCraft shows of it (more days, people, or more than one appointment), so it can't be changed or deleted from here: do that on the server."
 msgstr "Bu randevunun takvim sunucusundaki belgesi, MailCraft'ın gösterdiğinden fazlasını içeriyor (başka günler, kişiler veya birden fazla randevu), bu yüzden buradan değiştirilemez veya silinemez: bunu sunucuda yapın."
+
+#. interface
+#: crates/ui-egui/src/windows.rs
+#, fuzzy
+msgid "This attached message is inside too many others to open here: save it, then open the file"
+msgstr "Bu ekli ileti burada açılamayacak kadar çok başka iletinin içinde: kaydedin, sonra dosyayı açın"
 
 #. interface
 #: crates/ui-egui/src/attachment_preview.rs

@@ -22371,6 +22371,12 @@ msgid "The message wasn't filed"
 msgstr "Mesajul nu a fost clasat"
 
 #. interface
+#: crates/ui-egui/src/windows.rs
+#, fuzzy
+msgid "The message windows open hold too much already: close one first"
+msgstr "Ferestrele de mesaj deschise țin deja prea mult: închideți mai întâi una"
+
+#. interface
 #: crates/ui-egui/src/compose.rs
 #, fuzzy
 msgid "The message you are answering names people only inside its encryption, in Cc or Reply-To. They were not added to your reply: add them yourself if it should go to them."
@@ -24037,6 +24043,12 @@ msgstr "Documentul acestei programări de pe serverul de calendar nu este păstr
 #, fuzzy
 msgid "This appointment's document on the calendar server holds more than MailCraft shows of it (more days, people, or more than one appointment), so it can't be changed or deleted from here: do that on the server."
 msgstr "Documentul acestei programări de pe serverul de calendar conține mai mult decât arată MailCraft din el (alte zile, persoane sau mai mult de o programare), deci nu poate fi modificată sau ștearsă de aici: faceți acest lucru pe server."
+
+#. interface
+#: crates/ui-egui/src/windows.rs
+#, fuzzy
+msgid "This attached message is inside too many others to open here: save it, then open the file"
+msgstr "Acest mesaj atașat se află în prea multe altele pentru a-l deschide aici: salvați-l, apoi deschideți fișierul"
 
 #. interface
 #: crates/ui-egui/src/attachment_preview.rs

@@ -31,7 +31,9 @@ pub type Read<'a> = dyn FnMut(usize) -> Result<Arc<Vec<u8>>, CmdError> + 'a;
 pub(super) fn save_all(s: &mut Session, v: &Value) -> CmdResult {
     p::only(v, &["id", "index", "path"])?;
     let id = p::id_strict(v, "id")?.or(s.reading()).ok_or_else(|| fail("select a message first"))?;
-    let m = s.mailbox.message(id).ok_or_else(|| failed!("no message with id {id}", id))?;
+    if s.mailbox.message(id).is_none() {
+        return Err(failed!("no message with id {id}", id));
+    }
     if v.get("index").is_some() {
         let index = p::u64(v, "index")
             .and_then(|n| usize::try_from(n).ok())
@@ -50,7 +52,7 @@ pub(super) fn save_all(s: &mut Session, v: &Value) -> CmdResult {
         };
         return save(v, &listed, "inner", &mut read);
     }
-    let listed: Vec<(usize, String)> = m.listed_attachments().map(|(i, a)| (i, s.attachment_save_name(id, i, a))).collect();
+    let listed = s.save_names(id);
     if listed.is_empty() {
         return Err(fail("the message has no attachments to save"));
     }

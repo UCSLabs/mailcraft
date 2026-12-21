@@ -22286,6 +22286,12 @@ msgid "The message wasn't filed"
 msgstr "邮件未移入文件夹"
 
 #. interface
+#: crates/ui-egui/src/windows.rs
+#, fuzzy
+msgid "The message windows open hold too much already: close one first"
+msgstr "打开的邮件窗口已占用过多内存：请先关闭一个"
+
+#. interface
 #: crates/ui-egui/src/compose.rs
 #, fuzzy
 msgid "The message you are answering names people only inside its encryption, in Cc or Reply-To. They were not added to your reply: add them yourself if it should go to them."
@@ -23936,6 +23942,12 @@ msgstr "此约会来自日历服务器的文档未保存在这台电脑上，因
 #, fuzzy
 msgid "This appointment's document on the calendar server holds more than MailCraft shows of it (more days, people, or more than one appointment), so it can't be changed or deleted from here: do that on the server."
 msgstr "日历服务器上此约会的文档包含的内容多于 MailCraft 所显示的内容（其他日期、人员或多个约会），因此无法在此处更改或删除：请在服务器上操作。"
+
+#. interface
+#: crates/ui-egui/src/windows.rs
+#, fuzzy
+msgid "This attached message is inside too many others to open here: save it, then open the file"
+msgstr "此附加邮件嵌套在太多其他邮件中，无法在此打开：请先保存，然后打开该文件"
 
 #. interface
 #: crates/ui-egui/src/attachment_preview.rs

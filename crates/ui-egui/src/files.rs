@@ -121,7 +121,7 @@ fn export_name(app: &MailApp, id: &str, params: &Value) -> Option<String> {
         // A file of a message-file window's message (#3112).
         "ui.saveWindowAttachment" => {
             let (_, message, index) = crate::windows::file_attachment(app, params).ok()?;
-            mailcraft_engine::cmd::mail::attached::saved_name(message.attachments.get(index)?)
+            crate::windows::held_save_name(&message, index)?
         }
         _ => return None,
     })
@@ -724,7 +724,7 @@ pub(crate) fn from_system(app: &mut MailApp, what: &str) {
             // Read in a window of its own and filed nowhere (#515): the owner keeps it with Move
             // to Folder or Save As, and closing the window leaves nothing in the mailbox.
             app.ui.backstage = false;
-            let opened = crate::opened_message::read(&path).and_then(|o| app.windows.add_file(o.message, o.bytes));
+            let opened = crate::opened_message::read(&path).and_then(|o| app.windows.add_file(o.message, o.bytes, 0));
             if let Err(e) = opened {
                 app.status(e);
             }

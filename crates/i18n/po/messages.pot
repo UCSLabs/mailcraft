@@ -18518,6 +18518,11 @@ msgid "The message wasn't filed"
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/windows.rs
+msgid "The message windows open hold too much already: close one first"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/compose.rs
 msgid "The message you are answering names people only inside its encryption, in Cc or Reply-To. They were not added to your reply: add them yourself if it should go to them."
 msgstr ""
@@ -19901,6 +19906,11 @@ msgstr ""
 #. what a command says
 #: crates/engine/src/cmd/remote.rs
 msgid "This appointment's document on the calendar server holds more than MailCraft shows of it (more days, people, or more than one appointment), so it can't be changed or deleted from here: do that on the server."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/windows.rs
+msgid "This attached message is inside too many others to open here: save it, then open the file"
 msgstr ""
 
 #. interface

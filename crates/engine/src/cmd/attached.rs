@@ -66,6 +66,59 @@ pub fn message_save_name(name: &str) -> String {
     crate::opening::export_name_or(stem, "eml", "message")
 }
 
+/// `names`, the names a message's attached messages go by in the order it lists them, numbered
+/// where two read alike, as Save All numbers the files it writes into one folder: the first keeps
+/// its name, the next is `Site visit (2).eml`, then `(3)` (#3112; malard's version of it numbered
+/// them too). Names that differ only in case read alike, as they do to a Mac's or a Windows PC's
+/// folder. A number is never one another name already has.
+pub fn numbered(names: &[String]) -> Vec<String> {
+    let taken: std::collections::HashSet<String> = names.iter().map(|n| n.to_lowercase()).collect();
+    let mut used: std::collections::HashSet<String> = std::collections::HashSet::new();
+    names
+        .iter()
+        .map(|name| {
+            if used.insert(name.to_lowercase()) {
+                return name.clone();
+            }
+            // (Each name stops at most once per name before it, so this ends.)
+            let mut n: usize = 2;
+            loop {
+                let candidate = with_number(name, n);
+                let key = candidate.to_lowercase();
+                if !taken.contains(&key) && used.insert(key) {
+                    return candidate;
+                }
+                n = n.saturating_add(1);
+                if n > names.len().saturating_add(2) {
+                    return candidate;
+                }
+            }
+        })
+        .collect()
+}
+
+/// `name` with ` (n)` before its extension: `Site visit (2).eml`.
+fn with_number(name: &str, n: usize) -> String {
+    match name.rfind('.').filter(|at| *at > 0) {
+        Some(at) => format!("{} ({n}){}", name.get(..at).unwrap_or(name), name.get(at..).unwrap_or("")),
+        None => format!("{name} ({n})"),
+    }
+}
+
+/// The names the files of `m`, a message held in memory (a message-file window's, #3112), are
+/// saved under, by their index: [`saved_name`], and its attached messages [`numbered`].
+pub fn held_save_names(m: &Message) -> Vec<(usize, String)> {
+    save_names(m.listed_attachments().map(|(i, a)| (i, is_attached_message(a), saved_name(a))).collect())
+}
+
+/// `listed`, each file's index, whether it is an attached message and its own name, with the
+/// attached messages' names [`numbered`] among themselves.
+fn save_names(listed: Vec<(usize, bool, String)>) -> Vec<(usize, String)> {
+    let messages: Vec<String> = listed.iter().filter(|(_, message, _)| *message).map(|(_, _, name)| name.clone()).collect();
+    let mut numbered = numbered(&messages).into_iter();
+    listed.into_iter().map(|(i, message, name)| (i, if message { numbered.next().unwrap_or(name) } else { name })).collect()
+}
+
 /// `inner` in `v`: the number of a file inside the attached message `index` names, when one is
 /// named. Anything under it but a whole number (`null` too, which a look-up that found nothing
 /// gives) is refused, never taken for the attached message itself.
@@ -92,10 +145,27 @@ thread_local! {
 }
 
 impl Session {
-    /// The name attachment `a`, number `index` of message `id`, is saved under: [`saved_name`],
-    /// save that an attached message that came with no name of its own before #3112, still named
-    /// `message.eml`, goes by its subject, as it is shown.
+    /// The name attachment `a`, number `index` of message `id`, is saved under and shown by:
+    /// [`saved_name`], save that an attached message that came with no name of its own before
+    /// #3112, still named `message.eml`, goes by its subject, and that two attached messages that
+    /// read alike are [`numbered`].
     pub fn attachment_save_name(&self, id: Id, index: usize, a: &Attachment) -> String {
+        if !is_attached_message(a) {
+            return saved_name(a);
+        }
+        let listed = self.save_names(id);
+        listed.into_iter().find(|(i, _)| *i == index).map(|(_, name)| name).unwrap_or_else(|| self.own_save_name(id, index, a))
+    }
+
+    /// The names the files message `id` lists are saved under, by their index
+    /// ([`Session::attachment_save_name`]), each read once.
+    pub fn save_names(&self, id: Id) -> Vec<(usize, String)> {
+        let Some(m) = self.mailbox.message(id) else { return Vec::new() };
+        save_names(m.listed_attachments().map(|(i, a)| (i, is_attached_message(a), self.own_save_name(id, i, a))).collect())
+    }
+
+    /// Attachment `a`'s own name, before any number.
+    fn own_save_name(&self, id: Id, index: usize, a: &Attachment) -> String {
         if a.name == "message.eml"
             && is_attached_message(a)
             && let Some(name) = self.attached_message_name(id, index)

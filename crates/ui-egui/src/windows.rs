@@ -50,6 +50,14 @@ use crate::{MailApp, keys};
 /// Most windows open at a time.
 pub const MAX_WINDOWS: usize = 12;
 
+/// How many attached messages down a message window may be: one inside another inside another
+/// (#3112; malard's version of it had the same bound).
+pub const MAX_FILE_DEPTH: usize = 8;
+
+/// The most the windows showing message files hold in all: each holds its message in memory, one
+/// of up to 64 MB ([`mailcraft_engine::cmd::mail::attached::MAX_ATTACHED_MESSAGE`]).
+pub const MAX_FILE_HELD: usize = 256 << 20;
+
 /// The size a message window opens at, and the least it can be made, in points.
 const MESSAGE_SIZE: [f32; 2] = [820.0, 640.0];
 const MIN_SIZE: [f32; 2] = [420.0, 300.0];
@@ -68,7 +76,7 @@ pub(crate) enum What {
     Event { event: Option<(Id, String)>, form: Box<Form> },
     /// A message file that was opened and is not in the mailbox (#515): read-only, in memory
     /// only, with the file's bytes for Save As and for filing it.
-    File { message: Arc<Message>, bytes: Arc<Vec<u8>> },
+    File { message: Arc<Message>, bytes: Arc<Vec<u8>>, depth: usize },
     /// A message being written (#286), by its id in the engine, and the tab of its ribbon in view.
     Compose { compose: u64, tab: &'static str },
 }
@@ -293,11 +301,36 @@ impl Windows {
     }
 
     /// Open a window for a message file ([`crate::opened_message`]); `Err` at the bound.
-    pub(crate) fn add_file(&mut self, message: Arc<Message>, bytes: Arc<Vec<u8>>) -> Result<u64, String> {
+    pub(crate) fn add_file(&mut self, message: Arc<Message>, bytes: Arc<Vec<u8>>, depth: usize) -> Result<u64, String> {
         if self.open.len() >= MAX_WINDOWS {
             return Err(tl!("Too many windows are open: close one first").to_string());
         }
-        Ok(self.add(What::File { message, bytes }, false))
+        // Each holds its message in memory, and a message can carry another, which can carry
+        // another (#3112): so many levels down, and so much in all, and no more.
+        if depth > MAX_FILE_DEPTH {
+            return Err(tl!("This attached message is inside too many others to open here: save it, then open the file").to_string());
+        }
+        if self.held().saturating_add(bytes.len()) > MAX_FILE_HELD {
+            return Err(tl!("The message windows open hold too much already: close one first").to_string());
+        }
+        Ok(self.add(What::File { message, bytes, depth }, false))
+    }
+
+    /// The bytes the windows showing message files hold.
+    fn held(&self) -> usize {
+        self.open.iter().fold(0usize, |sum, w| match &w.what {
+            What::File { bytes, .. } => sum.saturating_add(bytes.len()),
+            _ => sum,
+        })
+    }
+
+    /// How many attached messages down the message window `window` shows is: 0 for a file the
+    /// system opened, 1 for a message attached to one in the mailbox, and so on (#3112).
+    pub(crate) fn file_depth(&self, window: u64) -> usize {
+        self.open.iter().find(|w| w.id == window).map_or(0, |w| match &w.what {
+            What::File { depth, .. } => *depth,
+            _ => 0,
+        })
     }
 
     /// `by_agent`: the control channel opened it ([`Open::by_agent`]).
@@ -558,7 +591,7 @@ fn move_opened(app: &mut MailApp, p: &Value) -> Result<Value, String> {
 /// bytes are answered as `data` (base64), as exports do.
 fn save_opened(app: &mut MailApp, p: &Value) -> Result<Value, String> {
     let window = opened_file(app, p)?;
-    let What::File { message, bytes } = &window.what else { return Err(tl!("No window shows a message file").to_string()) };
+    let What::File { message, bytes, .. } = &window.what else { return Err(tl!("No window shows a message file").to_string()) };
     let name = mailcraft_engine::cmd::file::eml_name(message);
     match p.get("path").and_then(Value::as_str) {
         #[cfg(not(target_arch = "wasm32"))]
@@ -600,13 +633,20 @@ pub(crate) fn file_attachment(app: &MailApp, p: &Value) -> Result<(u64, Arc<Mess
 /// of the mailbox is (#3112): refused for a program, asked about first where its kind asks, and
 /// handed to the program that opens it. An attached message opens in a window of its own.
 fn open_attachment(app: &mut MailApp, p: &Value) -> Result<Value, String> {
-    let (_, message, index) = file_attachment(app, p)?;
+    let (window, message, index) = file_attachment(app, p)?;
     let Some(a) = message.attachments.get(index) else { return Err(tl!("The message has no such attachment").to_string()) };
     if mailcraft_engine::cmd::mail::attached::is_attached_message(a) {
         let read = mailcraft_engine::cmd::mail::attached::message_file(a.data.clone()).map_err(|e| e.to_string())?;
-        return crate::attachment_open::show_in_window(app, read);
+        let depth = app.windows.file_depth(window).saturating_add(1);
+        return crate::attachment_open::show_in_window(app, read, depth);
     }
     crate::attachment_open::open_held(app, &a.name, p, a.data.as_slice())
+}
+
+/// The name attachment `index` of `message`, held by a message-file window, is saved under: two
+/// attached messages that read alike are numbered (#3112).
+pub(crate) fn held_save_name(message: &Message, index: usize) -> Option<String> {
+    mailcraft_engine::cmd::mail::attached::held_save_names(message).into_iter().find(|(i, _)| *i == index).map(|(_, name)| name)
 }
 
 /// `ui.saveWindowAttachment`: a file of a message-file window's message written to `path`,
@@ -615,7 +655,7 @@ fn open_attachment(app: &mut MailApp, p: &Value) -> Result<Value, String> {
 fn save_attachment(app: &mut MailApp, p: &Value) -> Result<Value, String> {
     let (_, message, index) = file_attachment(app, p)?;
     let Some(a) = message.attachments.get(index) else { return Err(tl!("The message has no such attachment").to_string()) };
-    let name = mailcraft_engine::cmd::mail::attached::saved_name(a);
+    let name = held_save_name(&message, index).unwrap_or_else(|| mailcraft_engine::cmd::mail::attached::saved_name(a));
     match p.get("path").and_then(Value::as_str) {
         #[cfg(not(target_arch = "wasm32"))]
         Some(path) => {
@@ -631,7 +671,7 @@ fn save_attachment(app: &mut MailApp, p: &Value) -> Result<Value, String> {
 /// names, numbered where two are the same, never over a file that is there.
 fn save_all_attachments(app: &mut MailApp, p: &Value) -> Result<Value, String> {
     let (_, message) = file_window(app, p)?;
-    let listed: Vec<(usize, String)> = message.listed_attachments().map(|(i, a)| (i, mailcraft_engine::cmd::mail::attached::saved_name(a))).collect();
+    let listed = mailcraft_engine::cmd::mail::attached::held_save_names(&message);
     if listed.is_empty() {
         return Err(mailcraft_engine::CmdError::Failed("the message has no attachments to save".into()).in_lang(crate::i18n::current()));
     }
@@ -1671,7 +1711,7 @@ fn contents(app: &mut MailApp, ui: &mut Ui, id: u64, what: &mut What, own_keys: 
             app.hit.scope(scope);
             if close { Verdict::Close } else { Verdict::Stay }
         }
-        What::File { message, bytes } => {
+        What::File { message, bytes, .. } => {
             let m = message.clone();
             let mut asked = crate::opened_message::Asked::default();
             egui::Panel::top(egui::Id::unique(("mailcraft-window-actions", id)))

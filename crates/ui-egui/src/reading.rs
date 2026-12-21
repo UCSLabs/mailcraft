@@ -957,6 +957,8 @@ pub(crate) fn attachments(app: &mut MailApp, ui: &mut Ui, m: &Message, place: Pl
     ui.add_space(2.0);
     // The files an opened message had beside its encrypted part come first: they were not encrypted.
     let clear = if app.session.is_decrypted_view(m) { app.session.decrypted_outside(m.id).files } else { 0 };
+    // Two attached messages that read alike are numbered, as they are saved (#3112).
+    let names = crate::attached_files::message_names(app, m, &files);
     // A message can bring more files than the header has room for: past a share of the pane they
     // scroll in a part of their own, so that the last of them can be reached and the body keeps
     // the rest of the pane (#2386). A few files take only the room they need, as before.
@@ -970,7 +972,7 @@ pub(crate) fn attachments(app: &mut MailApp, ui: &mut Ui, m: &Message, place: Pl
                 for ((index, a), look) in files.iter().zip(&sizes) {
                     match look {
                         Some(size) => attachment_pictures::tile(app, ui, m, held, *index, a, *size, t),
-                        None => chip(app, ui, m, held, *index, a, t, *index < clear),
+                        None => chip(app, ui, m, held, *index, a, t, *index < clear, names.get(index).map(String::as_str)),
                     }
                 }
             });
@@ -987,16 +989,32 @@ fn attachments_room(pane: f32) -> f32 {
 
 /// An attachment as a chip: its icon, its name and its size, marked when it came beside the
 /// encrypted part of an opened Encrypted message (`clear`: it was not encrypted). `held` is the
-/// window that holds `m` when it is a message file shown there (#3112).
+/// window that holds `m` when it is a message file shown there (#3112). `numbered` is the name an
+/// attached message is shown by among others that read alike ([`crate::attached_files::message_names`]).
 #[allow(clippy::too_many_arguments)]
-fn chip(app: &mut MailApp, ui: &mut Ui, m: &Message, held: Option<u64>, index: usize, a: &mailcraft_model::Attachment, t: &Tokens, clear: bool) {
+fn chip(
+    app: &mut MailApp,
+    ui: &mut Ui,
+    m: &Message,
+    held: Option<u64>,
+    index: usize,
+    a: &mailcraft_model::Attachment,
+    t: &Tokens,
+    clear: bool,
+    numbered: Option<&str>,
+) {
     // The name it is opened and saved under, not the one the sender wrote: a right-to-left
     // override can make `fdp.exe` read as `exe.pdf`. An attached message goes by its subject, with
     // a letter for its icon, as Outlook shows one (#3112), and by the name it is saved under: it
     // is never handed to another program.
     let message = mailcraft_engine::cmd::mail::attached::is_attached_message(a);
-    let named = crate::attached_files::shown_name(app, m.id, index, a);
-    let shown = if message { mailcraft_engine::cmd::mail::attached::message_save_name(&named) } else { mailcraft_engine::opening::file_name(&named) };
+    let shown = match numbered {
+        Some(name) if message => name.to_string(),
+        _ => {
+            let named = crate::attached_files::shown_name(app, m.id, index, a);
+            if message { mailcraft_engine::cmd::mail::attached::message_save_name(&named) } else { mailcraft_engine::opening::file_name(&named) }
+        }
+    };
     // A number or a Latin word in an Arabic or Hebrew name keeps its order (#2909); what is read
     // out and opened is the name as it is.
     let (drawn, _) = ui.ctx().fonts_mut(|f| crate::upright::text(f, &shown, regular(12.0)));
