@@ -34,6 +34,9 @@ mod data;
 mod entities;
 pub mod fonts;
 mod grid;
+pub mod history;
+#[cfg(test)]
+mod history_tests;
 mod look;
 mod media;
 mod preview;
