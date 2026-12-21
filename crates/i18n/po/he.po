@@ -1279,6 +1279,18 @@ msgstr "הוספת תיבת דואר משותפת"
 msgid "Add Shared Mailbox…"
 msgstr "הוספת תיבת דואר משותפת…"
 
+#. command label
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "Add Table Column"
+msgstr "הוספת עמודה לטבלה"
+
+#. command label
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "Add Table Row"
+msgstr "הוספת שורה לטבלה"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
 #, fuzzy
@@ -1286,10 +1298,22 @@ msgid "Add a Microsoft account to read your mail here."
 msgstr "יש להוסיף חשבון Microsoft כדי לקרוא כאן דואר."
 
 #. interface
+#: crates/ui-egui/src/compose/editor.rs
+#, fuzzy
+msgid "Add a column"
+msgstr "הוספת עמודה"
+
+#. interface
 #: crates/ui-egui/src/chrome.rs
 #, fuzzy
 msgid "Add a mail server account in File › Add Account to send and receive."
 msgstr "כדי לשלוח ולקבל דואר, יש להוסיף חשבון באמצעות קובץ › הוספת חשבון."
+
+#. interface
+#: crates/ui-egui/src/compose/editor.rs
+#, fuzzy
+msgid "Add a row"
+msgstr "הוספת שורה"
 
 #. interface
 #: crates/ui-egui/src/tasks_view.rs
@@ -6394,6 +6418,12 @@ msgstr "עריכת חתימה"
 #, fuzzy
 msgid "Edit Signature as Text"
 msgstr "עריכת חתימה כטקסט"
+
+#. command label
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "Edit Table Cell"
+msgstr "עריכת תא בטבלה"
 
 #. command label
 #: crates/engine/src/cmd/tasks.rs

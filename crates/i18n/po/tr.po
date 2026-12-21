@@ -1282,6 +1282,18 @@ msgstr "Paylaşılan Posta Kutusu Ekle"
 msgid "Add Shared Mailbox…"
 msgstr "Paylaşılan Posta Kutusu Ekle…"
 
+#. command label
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "Add Table Column"
+msgstr "Tabloya Sütun Ekle"
+
+#. command label
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "Add Table Row"
+msgstr "Tabloya Satır Ekle"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
 #, fuzzy
@@ -1289,10 +1301,22 @@ msgid "Add a Microsoft account to read your mail here."
 msgstr "Postalarınızı burada okumak için bir Microsoft hesabı ekleyin."
 
 #. interface
+#: crates/ui-egui/src/compose/editor.rs
+#, fuzzy
+msgid "Add a column"
+msgstr "Sütun ekle"
+
+#. interface
 #: crates/ui-egui/src/chrome.rs
 #, fuzzy
 msgid "Add a mail server account in File › Add Account to send and receive."
 msgstr "Göndermek ve almak için Dosya › Hesap Ekle bölümünden bir posta sunucusu hesabı ekleyin."
+
+#. interface
+#: crates/ui-egui/src/compose/editor.rs
+#, fuzzy
+msgid "Add a row"
+msgstr "Satır ekle"
 
 #. interface
 #: crates/ui-egui/src/tasks_view.rs
@@ -6397,6 +6421,12 @@ msgstr "İmzayı Düzenle"
 #, fuzzy
 msgid "Edit Signature as Text"
 msgstr "İmzayı Metin Olarak Düzenle"
+
+#. command label
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "Edit Table Cell"
+msgstr "Tablo Hücresini Düzenle"
 
 #. command label
 #: crates/engine/src/cmd/tasks.rs

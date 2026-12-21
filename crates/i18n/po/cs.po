@@ -1282,6 +1282,18 @@ msgstr "Přidat sdílenou poštovní schránku"
 msgid "Add Shared Mailbox…"
 msgstr "Přidat sdílenou poštovní schránku…"
 
+#. command label
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "Add Table Column"
+msgstr "Přidat sloupec tabulky"
+
+#. command label
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "Add Table Row"
+msgstr "Přidat řádek tabulky"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
 #, fuzzy
@@ -1289,10 +1301,22 @@ msgid "Add a Microsoft account to read your mail here."
 msgstr "Přidejte účet Microsoft, abyste zde mohli číst poštu."
 
 #. interface
+#: crates/ui-egui/src/compose/editor.rs
+#, fuzzy
+msgid "Add a column"
+msgstr "Přidat sloupec"
+
+#. interface
 #: crates/ui-egui/src/chrome.rs
 #, fuzzy
 msgid "Add a mail server account in File › Add Account to send and receive."
 msgstr "Chcete-li odesílat a přijímat, přidejte účet poštovního serveru v Soubor › Přidat účet."
+
+#. interface
+#: crates/ui-egui/src/compose/editor.rs
+#, fuzzy
+msgid "Add a row"
+msgstr "Přidat řádek"
 
 #. interface
 #: crates/ui-egui/src/tasks_view.rs
@@ -6400,6 +6424,12 @@ msgstr "Upravit podpis"
 #, fuzzy
 msgid "Edit Signature as Text"
 msgstr "Upravit podpis jako text"
+
+#. command label
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "Edit Table Cell"
+msgstr "Upravit buňku tabulky"
 
 #. command label
 #: crates/engine/src/cmd/tasks.rs

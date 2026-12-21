@@ -1280,6 +1280,18 @@ msgstr "საერთო საფოსტო ყუთის დამატ
 msgid "Add Shared Mailbox…"
 msgstr "საერთო საფოსტო ყუთის დამატება…"
 
+#. command label
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "Add Table Column"
+msgstr "ცხრილში სვეტის დამატება"
+
+#. command label
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "Add Table Row"
+msgstr "ცხრილში მწკრივის დამატება"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
 #, fuzzy
@@ -1287,10 +1299,22 @@ msgid "Add a Microsoft account to read your mail here."
 msgstr "დაამატეთ Microsoft-ის ანგარიში, რომ ფოსტა აქ წაიკითხოთ."
 
 #. interface
+#: crates/ui-egui/src/compose/editor.rs
+#, fuzzy
+msgid "Add a column"
+msgstr "სვეტის დამატება"
+
+#. interface
 #: crates/ui-egui/src/chrome.rs
 #, fuzzy
 msgid "Add a mail server account in File › Add Account to send and receive."
 msgstr "გასაგზავნად და მისაღებად დაამატეთ საფოსტო სერვერის ანგარიში: ფაილი › ანგარიშის დამატება."
+
+#. interface
+#: crates/ui-egui/src/compose/editor.rs
+#, fuzzy
+msgid "Add a row"
+msgstr "მწკრივის დამატება"
 
 #. interface
 #: crates/ui-egui/src/tasks_view.rs
@@ -6394,6 +6418,12 @@ msgstr "ხელმოწერის რედაქტირება"
 #, fuzzy
 msgid "Edit Signature as Text"
 msgstr "ხელმოწერის რედაქტირება ტექსტად"
+
+#. command label
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "Edit Table Cell"
+msgstr "ცხრილის უჯრის რედაქტირება"
 
 #. command label
 #: crates/engine/src/cmd/tasks.rs

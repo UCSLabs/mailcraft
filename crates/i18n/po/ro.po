@@ -1282,6 +1282,18 @@ msgstr "Adăugare cutie poștală partajată"
 msgid "Add Shared Mailbox…"
 msgstr "Adăugare cutie poștală partajată…"
 
+#. command label
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "Add Table Column"
+msgstr "Adaugă o coloană în tabel"
+
+#. command label
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "Add Table Row"
+msgstr "Adaugă un rând în tabel"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
 #, fuzzy
@@ -1289,10 +1301,22 @@ msgid "Add a Microsoft account to read your mail here."
 msgstr "Adăugați un cont Microsoft pentru a citi aici e-mailurile."
 
 #. interface
+#: crates/ui-egui/src/compose/editor.rs
+#, fuzzy
+msgid "Add a column"
+msgstr "Adaugă o coloană"
+
+#. interface
 #: crates/ui-egui/src/chrome.rs
 #, fuzzy
 msgid "Add a mail server account in File › Add Account to send and receive."
 msgstr "Adăugați un cont de server de e-mail din Fișier › Adăugare cont ca să trimiteți și să primiți."
+
+#. interface
+#: crates/ui-egui/src/compose/editor.rs
+#, fuzzy
+msgid "Add a row"
+msgstr "Adaugă un rând"
 
 #. interface
 #: crates/ui-egui/src/tasks_view.rs
@@ -6400,6 +6424,12 @@ msgstr "Editare semnătură"
 #, fuzzy
 msgid "Edit Signature as Text"
 msgstr "Editare semnătură ca text"
+
+#. command label
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "Edit Table Cell"
+msgstr "Editează celula tabelului"
 
 #. command label
 #: crates/engine/src/cmd/tasks.rs
