@@ -676,8 +676,9 @@ fn append_plain_run(out: &mut String, text: &str, style: &Style) {
     } else {
         out.push_str(text);
     }
-    if let Some(url) = &style.link {
-        append_plain_link(out, text, url);
+    // Only an address the HTML part would write, as it writes it (trimmed).
+    if let Some(url) = style.link.as_deref().and_then(safe_link) {
+        append_plain_link(out, text, &url);
     }
 }
 
@@ -1635,6 +1636,8 @@ mod align_tests;
 mod auto_link_tests;
 #[cfg(test)]
 mod picture_link_tests;
+#[cfg(test)]
+mod plain_link_tests;
 #[cfg(test)]
 mod tests;
 

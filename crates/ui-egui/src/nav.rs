@@ -325,7 +325,8 @@ fn unread_by_account(mailbox: &Mailbox, counts: &mailcraft_engine::counts::Folde
 }
 
 /// The unread mail each folded folder hides: the unread counts the rows of every folder under it
-/// would show, added up (#2935).
+/// would show, added up (#2935). A folder under one of another account, which only a damaged file
+/// has, is listed nowhere under it, and isn't counted there.
 fn unread_under_folded(mailbox: &Mailbox, counts: &mailcraft_engine::counts::FolderCounts, folded: &[Id]) -> HashMap<Id, usize> {
     let mut out: HashMap<Id, usize> = HashMap::new();
     if folded.is_empty() {
@@ -333,18 +334,22 @@ fn unread_under_folded(mailbox: &Mailbox, counts: &mailcraft_engine::counts::Fol
     }
     // (Looked up in one pass each: the pane asks at every frame, with thousands of folders, #991.)
     let folded: HashSet<Id> = folded.iter().copied().collect();
-    let parents: HashMap<Id, Id> = mailbox.folders.iter().filter_map(|f| Some((f.id, f.parent?))).collect();
+    let places: HashMap<Id, (Id, Option<Id>)> = mailbox.folders.iter().map(|f| (f.id, (f.account, f.parent))).collect();
     for f in &mailbox.folders {
         let held = counts.folder(f.id);
         let Count::Unread(n) = Count::of(f.kind, held.total, held.unread) else { continue };
         let mut above = f.parent;
         for _ in 0..MAX_DEPTH {
             let Some(id) = above else { break };
+            let Some((account, parent)) = places.get(&id) else { break };
+            if *account != f.account {
+                break;
+            }
             if folded.contains(&id) {
                 let sum = out.entry(id).or_default();
                 *sum = sum.saturating_add(n);
             }
-            above = parents.get(&id).copied();
+            above = *parent;
         }
     }
     out
@@ -416,15 +421,8 @@ impl Count {
         }
     }
 
-    /// The number alone, as the pill shows it.
-    fn digits(self) -> String {
-        match self {
-            Count::Nothing => String::new(),
-            Count::Unread(n) | Count::Total(n) => n.to_string(),
-        }
-    }
-
-    #[cfg(test)]
+    /// What the pill shows: an unread count as the number alone, a total in square brackets, so
+    /// that Junk Email's messages, read or not, aren't taken for unread ones (#2932).
     fn text(self) -> String {
         match self {
             Count::Nothing => String::new(),
@@ -1605,7 +1603,7 @@ fn count_pill(ui: &Ui, t: &Tokens, r: Rect, count: Count, selected: bool) -> f32
     }
     let (fill, ink) = if matches!(count, Count::Unread(_)) { (t.accent_soft, t.accent_soft_text) } else { (t.pill_quiet, t.text_dim) };
     let fill = if selected && matches!(count, Count::Unread(_)) { t.surface } else { fill };
-    let galley = ui.painter().layout_no_wrap(count.digits(), bold(NAME_SIZE - 1.0), ink);
+    let galley = ui.painter().layout_no_wrap(count.text(), bold(NAME_SIZE - 1.0), ink);
     let w = (galley.size().x + 12.0).max(20.0);
     let pill = Rect::from_center_size(pos2(r.max.x - COUNT_RIGHT + 4.0 - w / 2.0, r.center().y), vec2(w, 18.0));
     ui.painter().rect_filled(pill, 9.0, fill);

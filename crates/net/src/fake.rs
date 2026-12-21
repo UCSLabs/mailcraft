@@ -31,6 +31,17 @@ impl Drop for Stop {
     }
 }
 
+/// A port of 127.0.0.1 that refuses every connection for as long as the returned sockets are
+/// kept. The port is the near end of a connection the test holds: no socket listens on it, and
+/// while it is in use no other program or test is given it. (A port that was free a moment ago
+/// can be taken by anybody in between, and then answers.)
+pub(crate) fn refusing_port() -> (u16, (TcpStream, TcpStream)) {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let near = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+    let (far, _) = listener.accept().unwrap();
+    (near.local_addr().unwrap().port(), (near, far))
+}
+
 /// A fake web server (a token endpoint, a name server that answers over HTTP): each request is
 /// answered with bytes of the test's choosing, and kept for the test to look at.
 pub(crate) struct FakeHttp {

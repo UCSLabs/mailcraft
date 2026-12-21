@@ -188,8 +188,10 @@ to its server, and sends mail through it. The command line has no way to reach a
   Send/Receive that is not whole; one that was read but can't be taken (nothing usable in it, or
   more than 1,000 identities) leaves it as it was too, noted in the log only, so that the
   Send/Receive stays whole and what was deleted or moved on the server is still swept here. They
-  are not typed in: Account Settings › Other addresses you send from shows them, read only, and
-  they have no signature of their own.
+  are not typed in: Account Settings › Your other addresses (aliases) shows them, read only, and
+  they have no signature of their own. Each counts as the owner's own, as an IMAP account's
+  aliases do (#1313): a reply is from the one the original was sent to, and Reply All leaves them
+  out.
 - **Contacts are kept in step both ways** (#1068, #1076), when the server offers JMAP for
   Contacts (RFC 9610): with each Send/Receive, after the mail. Every address book the account may
   read is a contacts folder in People (its default one is the account's main Contacts), and so is

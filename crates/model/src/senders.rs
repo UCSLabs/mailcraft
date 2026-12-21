@@ -1,17 +1,24 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! An account's other sender addresses (#797): the aliases and role addresses delivered to the
-//! same mailbox (`support@`, an address at another domain of the owner's) that its outgoing
-//! server lets it send from over the same sign-in. A message is from one of them when the owner
-//! picks it as From, and a reply or forward is from the one the original was sent to.
+//! An account's other sender addresses (#797): the addresses its outgoing server lets it send
+//! from over the same sign-in. A message is from one of them when the owner picks it as From.
+//! Each is of a kind (#1313), which the owner names:
+//! - an **alias** is another address of the owner's own mailbox (`support@`, an address at another
+//!   domain of the owner's). It counts as the owner's own ([`Account::own_addresses`]), and a
+//!   reply or forward is from the alias the original was sent to.
+//! - a **send-as address** belongs to others (a distribution list, a group, another person's
+//!   mailbox). It is offered in From and nothing more: it is never the owner's own, as anybody,
+//!   a spoofer too, may send mail from it, and a reply to mail sent to it is from the account's
+//!   own address.
 //!
 //! An account kept in step by IMAP and sending through SMTP has them as the owner types them
 //! ([`Account::takes_sender_addresses`]), and a JMAP account as its server lists them, its
-//! identities (RFC 8621 §6, [`Account::sender_addresses_from_server`], #2377). A Microsoft account
+//! identities (RFC 8621 §6, [`Account::sender_addresses_from_server`], #2377), each an alias. A Microsoft account
 //! sends as another address only with a permission its server gives, which this does not ask
 //! for. Another account's list is kept in its file as it is and never used.
 
-use serde::{Deserialize, Serialize};
+use serde::de::IgnoredAny;
+use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::{Account, AccountKind, Address, Message, clean_name, mailbox_address};
 
@@ -33,9 +40,43 @@ pub fn sender_state(state: &str) -> Option<String> {
 /// mailbox's own. Read top down above the first `Received` header, the topmost value of each only.
 const DELIVERED_TO: [&str; 2] = ["x-original-to", "delivered-to"];
 
-/// One of an account's other sender addresses: the address, the name recipients see beside it
-/// (the account's own when empty), and the signature its messages start with (the account's
-/// own when empty).
+/// Whose a sender address is (#1313). An entry from before there were kinds is an alias; any kind
+/// a file names but `"alias"` (one this version doesn't know, a number, `null`) is a send-as
+/// address, never the owner's own ([`kind_or_send_as`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum SenderKind {
+    /// Another address of the owner's own mailbox: counts as the owner's own.
+    #[default]
+    Alias,
+    /// An address of others' the owner may send as: offered in From, never the owner's own.
+    SendAs,
+}
+
+/// A sender address's kind as a file has it: `"alias"` is an alias, anything else a send-as
+/// address (fails closed; the address stays in From). Only a kind left out is an alias.
+fn kind_or_send_as<'de, D: Deserializer<'de>>(d: D) -> Result<SenderKind, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Any {
+        Text(String),
+        Other(IgnoredAny),
+    }
+    Ok(match Any::deserialize(d)? {
+        Any::Text(t) if t == "alias" => SenderKind::Alias,
+        Any::Text(_) | Any::Other(_) => SenderKind::SendAs,
+    })
+}
+
+impl SenderKind {
+    pub fn is_alias(&self) -> bool {
+        *self == SenderKind::Alias
+    }
+}
+
+/// One of an account's other sender addresses: the address, its kind, the name recipients see
+/// beside it (the account's own when empty), and the signature its messages start with (the
+/// account's own when empty).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct SenderAddress {
@@ -45,6 +86,8 @@ pub struct SenderAddress {
     /// A [`crate::Signature`] name, for new messages, replies and forwards alike.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub signature: String,
+    #[serde(deserialize_with = "kind_or_send_as")]
+    pub kind: SenderKind,
 }
 
 /// Why a list of sender addresses can't be kept.
@@ -76,7 +119,7 @@ pub fn clean_sender_addresses(main: &str, list: &[SenderAddress]) -> Result<Vec<
         // have as the names' cleaning wouldn't leave it now, #454: only what no name has goes.)
         let signature: String = entry.signature.trim().chars().filter(|c| !c.is_control()).take(crate::MAX_NAME).collect();
         let signature = signature.trim().to_string();
-        kept.push(SenderAddress { email, display_name, signature });
+        kept.push(SenderAddress { email, display_name, signature, kind: entry.kind });
     }
     Ok(kept)
 }
@@ -119,7 +162,8 @@ impl Account {
 
     /// Take the identities a JMAP server listed as the account's other sender addresses: those that
     /// are addresses, not its own nor one for a whole domain (`*@domain`), each once, at most
-    /// [`MAX_SENDER_ADDRESSES`]. Whether it changed.
+    /// [`MAX_SENDER_ADDRESSES`], each an alias: the server's identities count as the owner's own,
+    /// as IMAP aliases do. Whether it changed.
     pub fn take_server_senders(&mut self, listed: &[SenderAddress]) -> bool {
         if !self.sender_addresses_from_server() {
             return false;
@@ -137,7 +181,7 @@ impl Account {
             let signature =
                 self.sender_addresses.iter().find(|s| s.email.eq_ignore_ascii_case(&email)).map(|s| s.signature.clone()).unwrap_or_default();
             let display_name = clean_name(&entry.display_name).unwrap_or_default();
-            kept.push(SenderAddress { email, display_name, signature });
+            kept.push(SenderAddress { email, display_name, signature, kind: SenderKind::Alias });
         }
         if kept == self.sender_addresses {
             return false;
@@ -162,6 +206,20 @@ impl Account {
             .take(MAX_SENDER_ADDRESSES)
     }
 
+    /// Its aliases ([`SenderKind::Alias`]) that are used: the sender addresses that are the
+    /// owner's own.
+    pub fn aliases(&self) -> impl Iterator<Item = &SenderAddress> {
+        self.sender_addresses().filter(|s| s.kind.is_alias())
+    }
+
+    /// The addresses that are the owner's own: the account's own address (when it has one), then
+    /// its aliases. Never a send-as address; a shared mailbox has its own address only.
+    pub fn own_addresses(&self) -> impl Iterator<Item = &str> {
+        let own = Some(self.email.trim()).filter(|own| !own.is_empty());
+        // (One with spaces round it, as only a file may have it, isn't one.)
+        own.into_iter().chain(self.aliases().filter(|s| s.email.trim() == s.email).map(|s| s.email.as_str()))
+    }
+
     /// The other sender address `email` is (any letter case), if it is one that is used.
     pub fn sender_address(&self, email: &str) -> Option<&SenderAddress> {
         let email = email.trim();
@@ -181,16 +239,21 @@ impl Account {
         }
     }
 
-    /// Whether `email` is the account's own address or one of its sender addresses that is used,
-    /// whatever its letter case.
-    pub fn sends_as(&self, email: &str) -> bool {
+    /// Whether `email` is one of the account's own addresses ([`Account::own_addresses`]: its
+    /// own or an alias that is used), whatever its letter case. A send-as address is not.
+    pub fn is_own(&self, email: &str) -> bool {
         let email = email.trim();
-        !email.is_empty() && (email.eq_ignore_ascii_case(self.email.trim()) || self.sender_address(email).is_some())
+        !email.is_empty() && self.own_addresses().any(|own| own.eq_ignore_ascii_case(email))
     }
 
-    /// Which of its sender addresses a reply to, or forward of, `m` is from (#797): the first of
-    /// the account's addresses found among the original's From (a message the owner sent from
-    /// one), To and Cc; else the first of its sender addresses in the original's `X-Original-To`
+    /// The alias `email` is (any letter case), if it is one that is used.
+    fn alias(&self, email: &str) -> Option<&SenderAddress> {
+        self.sender_address(email).filter(|s| s.kind.is_alias())
+    }
+
+    /// Which of its aliases a reply to, or forward of, `m` is from (#797): the first of
+    /// the account's own addresses found among the original's From (a message the owner sent from
+    /// one), To and Cc; else the first of its aliases in the original's `X-Original-To`
     /// and `Delivered-To` headers (mail to an alias in Bcc). Only the topmost value of each header
     /// is read, top down and only above the first `Received` header (the owner's server writes
     /// them above its own; what is below came with the message and may be planted), and the
@@ -205,7 +268,7 @@ impl Account {
             if a.email.trim().eq_ignore_ascii_case(self.email.trim()) {
                 return String::new();
             }
-            if let Some(s) = self.sender_address(&a.email) {
+            if let Some(s) = self.alias(&a.email) {
                 return s.email.clone();
             }
         }
@@ -231,7 +294,7 @@ impl Account {
             if a.email.trim().eq_ignore_ascii_case(self.email.trim()) {
                 return String::new();
             }
-            if let Some(s) = self.sender_address(&a.email) {
+            if let Some(s) = self.alias(&a.email) {
                 return s.email.clone();
             }
         }

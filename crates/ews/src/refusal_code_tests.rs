@@ -15,7 +15,8 @@ use std::sync::atomic::AtomicBool;
 use mailcraft_model::contact_sync::{ContactChangeKind, ContactField, ContactOp, ContactResult, ContactsUpload};
 use mailcraft_model::remote::{EventChangeKind, EventFields, EventOp, EventResult, EventTime, EventsUpload, RemoteContact};
 use mailcraft_model::sync::{
-    ChangeOutcome, DraftUp, EwsDirectoryRequest, EwsDirectoryResult, EwsMailRequest, EwsMailResult, FolderChange, SendOutcome, SendUp,
+    ChangeOutcome, DraftUp, EwsDirectoryRequest, EwsDirectoryResult, EwsMailRequest, EwsMailResult, FolderChange, MessageChange, MessageOutcome,
+    SendOutcome, SendUp,
 };
 use mailcraft_model::{Address, Message, Response};
 
@@ -295,6 +296,41 @@ fn a_folder_change_refused_with_a_code_that_has_words_here_says_them() {
     let ChangeOutcome::Refused { why } = &result.changes[0].outcome else { panic!("{:?}", result.changes) };
     assert_eq!(why, "a folder of that name is there already");
     assert_not_logged("ErrorFolderExists");
+}
+
+/// A message the server won't move, copy, delete or mark has a status only, as before, and the
+/// refusal is said in the log (its code only when it is one named here).
+#[test]
+fn a_message_change_refused_with_a_code_is_logged() {
+    let changes = [
+        (MessageChange::Move { message: 1, id: "item-1".into(), to: "folder-1".into(), to_folder: None }, "MoveItem"),
+        (MessageChange::Copy { copy: 2, id: "item-1".into(), to: "folder-1".into(), to_folder: None, marker: String::new() }, "CopyItem"),
+        (MessageChange::Delete { id: "item-1".into() }, "DeleteItem"),
+        (MessageChange::Update { message: 1, id: "item-1".into(), read: Some(true), flag: None, categories: None, importance: None }, "UpdateItem"),
+    ];
+    for (change, operation) in changes {
+        // (Two codes none named here, and one that is: it is named in the log, with its own status.)
+        for (code, status, named) in [(NEW_CODE, 400, false), (PASSWORD, 400, false), ("ErrorAccessDenied", 403, true)] {
+            keep_log();
+            let standin = StandIn::new();
+            let refusing = Refusing { inner: &standin, operation, code };
+            let request = EwsMailRequest {
+                email: "ada@example.org".into(),
+                url: URL.into(),
+                inbox_pass: false,
+                messages: vec![change.clone()],
+                ..Default::default()
+            };
+            let result = mail(&refusing, &request);
+            assert_eq!(result.messages.len(), 1, "{operation}: {:?}", result.messages);
+            assert_eq!(result.messages[0].outcome, MessageOutcome::Refused { status }, "{operation}: {:?}", result.messages);
+            if named {
+                assert_warned(code, "message change");
+            } else {
+                assert_warned_unnamed(code, "message change");
+            }
+        }
+    }
 }
 
 /// A draft the server won't make or change has a status only, and the refusal is said in the log
