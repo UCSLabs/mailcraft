@@ -15,6 +15,9 @@ pub struct AccountRecord {
     /// `microsoft`, `imap`, `local`, `jmap`, `exchange` or `other`. The phone app v1 shows
     /// `microsoft` accounts only.
     pub kind: String,
+    /// The account stripe and drawer dot, as on desktop. None means no colour.
+    #[uniffi(default = None)]
+    pub color: Option<u32>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]

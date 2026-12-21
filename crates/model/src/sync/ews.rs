@@ -411,6 +411,10 @@ pub struct EwsMailRequest {
     /// ([`EwsMailResult::archive`]). Only in a run of the mailbox itself.
     #[serde(skip_serializing_if = "is_false")]
     pub probe_archive: bool,
+    /// [`crate::EwsServer::archive_asked`] when the run was asked for: said back with the answer
+    /// ([`EwsMailResult::archive_asked`]).
+    #[serde(skip_serializing_if = "super::is_zero")]
+    pub archive_asked: u32,
 }
 
 /// What asking the server about an online archive found (#1818).
@@ -683,6 +687,10 @@ pub struct EwsMailResult {
     /// ([`EwsMailRequest::probe_archive`]): in the last piece.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub archive: Option<ArchiveSeen>,
+    /// The request's [`EwsMailRequest::archive_asked`], with `archive`: an answer from before the
+    /// owner last asked to show the archive counts for nothing (#2683).
+    #[serde(skip_serializing_if = "super::is_zero")]
+    pub archive_asked: u32,
 }
 
 /// Whether `id` may be a server id of a folder or an item: not empty, at most [`MAX_EWS_ID`] bytes,
@@ -890,7 +898,7 @@ impl EwsMailResult {
             self.directory = piece.directory;
         }
         if piece.archive.is_some() {
-            self.archive = piece.archive;
+            (self.archive, self.archive_asked) = (piece.archive, piece.archive_asked);
         }
     }
 }

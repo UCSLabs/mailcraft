@@ -20,6 +20,13 @@
 //! server deleted that was changed here is made again; one deleted here and still listed there is
 //! left out until the deletion is through.
 //!
+//! **Kept only here.** What a server has no place for (another mobile number, a fourth address)
+//! stays on this computer. When the server lets a place go, an entry kept here takes it and goes
+//! up, but only once that change can be noted (#2857): with no room in the queue, or in a folder
+//! that may only be read, the entry the server let go stays beside it and holds it out of that
+//! place, so that the next read never takes it for one the server deleted. The server's other
+//! changes are taken meanwhile.
+//!
 //! **Refused for good.** The contact goes back to the server's copy (one deleted comes back, one
 //! made is kept On this computer) and the owner is told once. What fails for now waits, longer
 //! after each failure, and is in the mailbox file, so it outlives a restart.
@@ -187,6 +194,18 @@ pub(crate) fn note_contact(mailbox: &mut Mailbox, id: Id, server: Option<Contact
     Ok(())
 }
 
+/// Whether one more note may be kept ([`MAX_CONTACT_CHANGES`]).
+fn has_room(mailbox: &Mailbox) -> bool {
+    mailbox.contact_changes.len() < MAX_CONTACT_CHANGES
+}
+
+/// Whether a change to contact `id`, still in its server's folder and with no note waiting for
+/// it, can be noted now, as [`note_contact`] would: the folder may be changed and there is room
+/// for one more ([`has_room`]).
+fn can_note(mailbox: &Mailbox, id: Id) -> bool {
+    mailbox.contact(id).and_then(|c| home(mailbox, c.folder)).is_some_and(|f| f.writable) && has_room(mailbox)
+}
+
 /// Put `change` where the note at `at` was (or none).
 fn put_note(mailbox: &mut Mailbox, at: Option<usize>, change: Option<ContactChange>) -> Result<(), CmdError> {
     match (at, change) {
@@ -215,7 +234,7 @@ fn put_note(mailbox: &mut Mailbox, at: Option<usize>, change: Option<ContactChan
             mailbox.contact_changes.remove(at);
         }
         (None, Some(change)) => {
-            if mailbox.contact_changes.len() >= MAX_CONTACT_CHANGES {
+            if !has_room(mailbox) {
                 return Err(fail("Too many contact changes are waiting to be sent to the server. Let Send/Receive get them through first."));
             }
             mailbox.contact_changes.push(change);
@@ -546,6 +565,8 @@ pub fn merge_contacts(mailbox: &mut Mailbox, download: &ContactsDownload) -> Res
                 // it had.
                 let had = waiting.and_then(|c| c.base.as_deref()).map_or(&old.categories, |base| &base.categories).clone();
                 keep_local(&mut fresh, &old, false);
+                // (How many of each list the server sent, before those kept here.)
+                let sent = mailcraft_model::contact_sync::Sent::of(&fresh);
                 // What Graph or EWS has no place for (a fourth address, another mobile number)
                 // stays here.
                 // (The server's copy then has those that still have no place there: one that has
@@ -564,8 +585,17 @@ pub fn merge_contacts(mailbox: &mut Mailbox, download: &ContactsDownload) -> Res
                     }
                 }
                 let server = server.unwrap_or_else(|| fresh.clone());
+                // One kept here that has a place on the server now is a change to send (#2857).
+                // It is made only when it can be noted: taken in unnoted, the next read takes it
+                // for one the server deleted, and it is lost. Until then the entry the server let
+                // go stays beside it and holds it out of that place; the server's other changes
+                // are taken.
+                let promoted = mine.is_none() && server != fresh;
+                let deferred = promoted && !can_note(mailbox, old.id);
                 let new = match &mine {
                     Some(fields) => ContactField::merged(&old, &fresh, fields),
+                    None if deferred && graph => mailcraft_model::contact_sync::hold_graph_overflow(&fresh, &old, sent),
+                    None if deferred => mailcraft_model::contact_sync::hold_ews_overflow(&fresh, &old, sent),
                     None => fresh.clone(),
                 };
                 if new == old {
@@ -574,8 +604,8 @@ pub fn merge_contacts(mailbox: &mut Mailbox, download: &ContactsDownload) -> Res
                     *c = new;
                     merged.updated += 1;
                 }
-                if mine.is_none() && server != fresh {
-                    // (No room for it: it stays here, and is sent with the next change.)
+                if promoted && !deferred {
+                    // (There is room for it: [`can_note`].)
                     let _ = note_contact(mailbox, old.id, Some(server));
                 } else if mine.is_some() {
                     let before = mailbox.contact_changes.iter().find(|c| c.contact == old.id).cloned();
@@ -916,6 +946,7 @@ pub fn apply_contact_outcomes(s: &mut Session, uploaded: &ContactsUploaded) -> R
                 // a download shows it ([`merge_contacts`] takes it for this one) or doesn't.
                 if let Some(change) = at.and_then(|at| mailbox.contact_changes.get_mut(at)) {
                     (change.unconfirmed, change.sent, change.tried) = (now.max(1), true, now);
+                    change.error.clear();
                     change.base = Some(Box::new(contact_from_remote(&outcome.op.values)));
                     applied.done += 1;
                 }
@@ -962,6 +993,9 @@ pub fn apply_contact_outcomes(s: &mut Session, uploaded: &ContactsUploaded) -> R
                             if !outcome.change_key.is_empty() {
                                 base.origin.change_key.clone_from(&outcome.change_key);
                             }
+                            if outcome.op.fields.contains(&ContactField::Addresses) {
+                                reads_as_sent(&mut base, mailbox.contact_mut(id).ok(), &sent);
+                            }
                         } else if let Some(here) = mailbox.contact(id) {
                             // A download came first (its key stands). What the server took and is
                             // still so here is through: it isn't sent again. A field changed again
@@ -1003,6 +1037,23 @@ pub fn apply_contact_outcomes(s: &mut Session, uploaded: &ContactsUploaded) -> R
         s.mailbox_changed();
     }
     Ok(applied)
+}
+
+/// The server took `sent`'s addresses (#3036): each entry it keyed says the text it was sent with
+/// now, so the address under that key in the server's copy (`base`), and in the contact here
+/// (`live`) where it is still the one sent, reads as that text. Else the next change sent before
+/// a download would find the entry changed under it, and make a new one in its place, losing what
+/// MailCraft doesn't show of it. A key sent twice edited no entry: it is left as it was.
+fn reads_as_sent(base: &mut Contact, live: Option<&mut Contact>, sent: &Contact) {
+    let once = |key: &str| sent.addresses.iter().filter(|a| a.key == key).count() == 1;
+    let mut live = live;
+    for s in sent.addresses.iter().filter(|s| !s.key.is_empty() && once(&s.key)) {
+        let now = s.said();
+        let lists = std::iter::once(&mut base.addresses).chain(live.as_deref_mut().map(|c| &mut c.addresses));
+        for a in lists.flat_map(|l| l.iter_mut()).filter(|a| a.key == s.key && a.read_as == s.read_as) {
+            a.read_as.clone_from(&now);
+        }
+    }
 }
 
 /// The server refused the change at `at` for good: the contact is as the server has it again
