@@ -21,9 +21,11 @@
 //! whether the window is drawn or not. Questions run out by the clock the control channel waits
 //! by (`crate::control::clock_ms`), not egui's: those tests give [`crate::agent_gate::expire`]
 //! the time (or [`crate::agent_gate::expire_unshown`], as the main window's `logic` does while it
-//! isn't drawn), and move it on with egui's ([`steps_on_both_clocks`]). Nor by the wall clock: the
-//! computer's clock set back or on doesn't move when a question runs out (the clocks moved with
-//! `crate::move_clocks`, read by the frames themselves).
+//! isn't drawn), and move it on with egui's ([`steps_on_both_clocks`]). That clock is stopped in
+//! each test ([`window`]) and goes on only as the test moves it, so when a question was asked is
+//! known exactly, however long the test takes. Nor by the wall clock: the computer's clock set
+//! back or on doesn't move when a question runs out (the clocks moved with `crate::move_clocks`,
+//! read by the frames themselves).
 
 use std::sync::mpsc::Receiver;
 use std::time::Duration;
@@ -41,8 +43,10 @@ const PAST_THE_HOLD: usize = 66;
 const OUTSIDERS: &str =
     "a.one@brightfield.example; b.two@brightfield.example; c.three@brightfield.example; d.four@corvid.example; e.five@corvid.example";
 
-/// The sample mailbox with a message being written to `to`.
+/// The sample mailbox with a message being written to `to`, and the clock questions run out by
+/// stopped where it is (`crate::stop_clock`).
 fn window(to: &str) -> Window {
+    crate::stop_clock();
     let mut h = testing::window("view.mail");
     let app = h.state_mut();
     let _ = app.execute("ui.dismissReminder", json!({"all": true}));
@@ -691,12 +695,12 @@ fn a_yes_to_one_question_doesnt_carry_to_the_next() {
 }
 
 /// Two agents, each on a connection of its own, ask one just after the other: the first question
-/// comes up, and the second waits behind it. With the answers to come, when the clock the
-/// questions run out by (`crate::control::clock_ms`, which [`crate::agent_gate::expire`] is given)
-/// had moved on from the first question, and when the second had been asked.
+/// comes up, and the second waits behind it, asked a millisecond later. With the answers to come,
+/// when each was asked, on the clock the questions run out by (`crate::control::clock_ms`, which
+/// [`crate::agent_gate::expire`] is given, stopped in [`window`]).
 fn two_agents(h: &mut Window) -> (Receiver<Value>, Receiver<Value>, f64, f64) {
-    let (first, second, _, moved_on, asked) = two_agents_handed_over(h, 0.0);
-    (first, second, moved_on, asked)
+    let (first, second, _, first_asked, asked) = two_agents_handed_over(h, 0.0);
+    (first, second, first_asked, asked)
 }
 
 /// [`two_agents`], the control channel having handed the second request over `early` ms before the
@@ -704,19 +708,17 @@ fn two_agents(h: &mut Window) -> (Receiver<Value>, Receiver<Value>, f64, f64) {
 /// ([`crate::control::ControlRequest::made`]).
 fn two_agents_handed_over(h: &mut Window, early: f64) -> (Receiver<Value>, Receiver<Value>, f64, f64, f64) {
     let first = agent(h, "junk.add", json!({"list": "safe", "entry": "friend@example.org"}));
+    let first_asked = crate::control::clock_ms();
     let message = received(h);
+    crate::move_clocks(0.0, 1.0);
     let (mut req, second) =
         crate::control::ControlRequest::new("engine.execute", json!({"command": "mail.deletePermanently", "params": {"ids": [message]}}));
     req.made -= early;
-    let moved_on = crate::control::clock_ms();
-    while crate::control::clock_ms() <= moved_on {
-        std::hint::spin_loop();
-    }
     let made = req.made;
     let _ = crate::control::handle(h.state_mut(), &egui::Context::default(), &req.from_agent(vec![]));
     let asked = crate::control::clock_ms();
     assert_eq!(h.state().asking.len(), 2, "the second question waits behind the first");
-    (first, second, made, moved_on, asked)
+    (first, second, made, first_asked, asked)
 }
 
 /// The owner says no to the first of [`two_agents`]' questions, by a click on Don't once it has
@@ -734,11 +736,11 @@ fn ran_out(rx: &Receiver<Value>) -> Option<bool> {
 }
 
 /// `frames` frames, with the questions' clock going on with egui's: `at` on it was `time` on
-/// egui's.
+/// egui's. The frames read it themselves.
 fn steps_on_both_clocks(h: &mut Window, (at, time): (f64, f64), frames: usize) {
     for _ in 0..frames {
         let now = at + (h.ctx.input(|i| i.time) - time) * 1000.0;
-        crate::agent_gate::expire(h.state_mut(), now);
+        crate::move_clocks(0.0, now - crate::control::clock_ms());
         h.step();
     }
 }
@@ -752,9 +754,9 @@ fn a_question_that_comes_up_with_under_a_second_left_can_still_be_answered() {
     for ran_out in [true, false] {
         let how = if ran_out { "the first ran out" } else { "the owner said no to the first late" };
         let mut h = window("someone@example.org");
-        let (first, second, moved_on, asked) = two_agents(&mut h);
+        let (first, second, first_asked, asked) = two_agents(&mut h);
         let at = if ran_out {
-            moved_on + crate::agent_gate::WAIT_MS
+            first_asked + crate::agent_gate::WAIT_MS
         } else {
             no_to_the_first(&mut h, &first);
             asked + crate::agent_gate::WAIT_MS - 500.0
@@ -805,8 +807,7 @@ fn a_question_that_comes_up_with_a_few_seconds_left_has_ten() {
 
 /// A question that comes up at once, or with most of its time left, runs out 50 seconds after it
 /// was asked ([`crate::agent_gate::WAIT_MS`]): only one that comes up with little time left is
-/// given more. (The questions run out by `crate::control::clock_ms`, which is read as the question
-/// is asked, so only bounds of it are known here.)
+/// given more.
 #[test]
 fn a_question_that_comes_up_with_most_of_its_time_keeps_its_fifty_seconds() {
     use crate::agent_gate::{WAIT_MS, expire};
@@ -814,26 +815,25 @@ fn a_question_that_comes_up_with_most_of_its_time_keeps_its_fifty_seconds() {
         let how = if drawn { "drawn for a second first" } else { "before any frame" };
         let mut h = window("someone@example.org");
         let (req, rx) = crate::control::ControlRequest::new("engine.execute", json!({"command": "compose.send", "params": {}}));
-        let before = crate::control::clock_ms();
         let _ = crate::control::handle(h.state_mut(), &egui::Context::default(), &req.from_agent(vec![]));
-        let after = crate::control::clock_ms();
+        let asked = crate::control::clock_ms();
         assert_eq!(h.state().asking.len(), 1, "compose.send waits for the owner");
         if drawn {
             h.run_steps(PAST_THE_HOLD);
         }
-        expire(h.state_mut(), before + WAIT_MS - 1.0);
+        expire(h.state_mut(), asked + WAIT_MS - 1.0);
         assert_eq!(ran_out(&rx), None, "{how}: up from the start, still up just before 50 seconds after it was asked");
-        expire(h.state_mut(), after + WAIT_MS);
+        expire(h.state_mut(), asked + WAIT_MS);
         assert_eq!(ran_out(&rx), Some(true), "{how}: up from the start, run out 50 seconds after it was asked");
     }
     // The owner answered the first ten seconds after the second was asked: the second comes up
     // with forty left, and keeps them.
     let mut h = window("someone@example.org");
-    let (first, second, moved_on, asked) = two_agents(&mut h);
+    let (first, second, _, asked) = two_agents(&mut h);
     no_to_the_first(&mut h, &first);
     expire(h.state_mut(), asked + 10_000.0);
-    expire(h.state_mut(), moved_on + WAIT_MS);
-    assert_eq!(ran_out(&second), None, "come up with forty seconds left, still up 50 seconds after it was asked, at the soonest");
+    expire(h.state_mut(), asked + WAIT_MS - 1.0);
+    assert_eq!(ran_out(&second), None, "come up with forty seconds left, still up just before 50 seconds after it was asked");
     expire(h.state_mut(), asked + WAIT_MS);
     assert_eq!(ran_out(&second), Some(true), "come up with forty seconds left, run out 50 seconds after it was asked");
 }
@@ -947,7 +947,7 @@ fn the_window_asks_for_a_frame_when_the_question_runs_out() {
     frames_until(&mut h, drawn_at + 3.0);
     let left = next_frame_due(&h).map(|at| at - h.ctx.input(|i| i.time));
     let wait = crate::agent_gate::WAIT_MS / 1000.0;
-    assert!(left.is_some_and(|left| left <= wait && left > wait - 10.0), "a frame is asked for when it runs out, under 50 s on: {left:?}");
+    assert!(left.is_some_and(|left| (left - wait).abs() < 1e-6), "a frame is asked for when it runs out, 50 s on: {left:?}");
 }
 
 /// While nothing of MailCraft's is on screen, eframe runs the main window's `logic` alone, and
@@ -963,8 +963,8 @@ fn questions_run_out_while_the_main_window_isnt_drawn_too() {
     for drawn in [false, true] {
         let how = if drawn { "drawn before its latest" } else { "never drawn" };
         let mut h = window("someone@example.org");
-        let (first, second, made, moved_on, asked) = two_agents_handed_over(&mut h, 0.0);
-        let ends = expire_unshown(h.state_mut(), moved_on + WAIT_MS);
+        let (first, second, made, first_asked, asked) = two_agents_handed_over(&mut h, 0.0);
+        let ends = expire_unshown(h.state_mut(), first_asked + WAIT_MS);
         assert_eq!(ran_out(&first), Some(true), "{how}: the first has run out 50 seconds after it was asked");
         assert_eq!(ends, Some(made + LAST_MS), "{how}: the second hasn't come up, and runs out 55 seconds after its request was made");
         expire_unshown(h.state_mut(), asked + WAIT_MS);

@@ -49,9 +49,9 @@ pub const ANSWER_WAIT: std::time::Duration = std::time::Duration::from_secs(60);
 pub fn clock_ms() -> f64 {
     static STARTED: std::sync::OnceLock<mailcraft_time::Stopwatch> = std::sync::OnceLock::new();
     let ms = STARTED.get_or_init(mailcraft_time::Stopwatch::start).so_far().as_secs_f64() * 1000.0;
-    // As a test moved it on ([`crate::move_clocks`]).
+    // As a test stopped it and moved it on ([`crate::stop_clock`], [`crate::move_clocks`]).
     #[cfg(test)]
-    let ms = ms + crate::moved_clocks().1;
+    let ms = crate::stopped_clock(ms) + crate::moved_clocks().1;
     ms
 }
 

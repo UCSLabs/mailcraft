@@ -58,7 +58,10 @@ struct Pass {
     made: usize,
 }
 
+/// A [`Host`], with the clock questions run out by stopped where it is (`crate::stop_clock`): it
+/// goes on only as the test moves it.
 fn host() -> Host {
+    crate::stop_clock();
     let ctx = egui::Context::default();
     ctx.set_embed_viewports(false);
     let made: Rc<RefCell<Vec<ViewportId>>> = Rc::default();
@@ -334,10 +337,10 @@ fn a_reply_the_owner_starts_while_a_question_is_up_brings_the_question_forward()
 /// The owner has a message in a window of its own, and a question is up, about deleting another
 /// message for good. The owner starts a Reply in the message's window: it waits, and the main
 /// window, with the question, is asked to come forward in its stead, once. While the Reply waits,
-/// a second question comes up, about deleting a third message. Also a time after the first
-/// question was asked and before the second was (the clock moves on between them): the first runs
-/// out 50 s after it was asked, and the second, which comes up then with a moment left, has more
-/// ([`crate::agent_gate::LEAST_MS`]).
+/// a second question comes up, about deleting a third message. Also when the first question was
+/// asked, on the clock questions run out by, stopped in [`host`]: it moves on a millisecond before
+/// the second is asked. The first runs out 50 s after it was asked, and the second, which comes up
+/// then with a moment left, has more ([`crate::agent_gate::LEAST_MS`]).
 fn a_reply_behind_two_questions() -> (Host, f64) {
     let mut h = host();
     let read = h.received();
@@ -348,10 +351,8 @@ fn a_reply_behind_two_questions() -> (Host, f64) {
     let [first, second] = others[..] else { panic!("the mailbox has two other messages: {others:?}") };
     h.agent("mail.deletePermanently", json!({"ids": [first]}));
     assert_eq!(h.pass().raised, 1, "the first question comes up");
-    let between = crate::control::clock_ms();
-    while crate::control::clock_ms() <= between {
-        std::hint::spin_loop();
-    }
+    let first_asked = crate::control::clock_ms();
+    crate::move_clocks(0.0, 1.0);
 
     // As the message's window has its Reply button do.
     h.app.windows.place = Some(Opens::Window { behind: false });
@@ -367,7 +368,7 @@ fn a_reply_behind_two_questions() -> (Host, f64) {
     let more = h.passes(3);
     assert_eq!((more.made, more.raised), (0, 0), "the second waits behind the first, and the Reply still waits");
     assert_eq!(h.app.asking.len(), 2, "both are up: {:?}", h.answered());
-    (h, between)
+    (h, first_asked)
 }
 
 /// A Reply the owner starts while a question is up waits until no question is left, the one that
@@ -392,9 +393,9 @@ fn a_reply_the_owner_starts_waits_for_every_question_left() {
 /// for the second.
 #[test]
 fn a_reply_the_owner_starts_waits_when_the_first_question_runs_out() {
-    let (mut h, between) = a_reply_behind_two_questions();
+    let (mut h, first_asked) = a_reply_behind_two_questions();
 
-    expire(&mut h.app, between + WAIT_MS);
+    expire(&mut h.app, first_asked + WAIT_MS);
     let first = h.answers[0].try_recv().unwrap_or_default();
     assert!(first["error"].as_str().unwrap_or_default().contains("in time"), "the first ran out: {first}");
     assert_eq!(h.app.asking.len(), 1, "the second is still up");
@@ -412,18 +413,18 @@ fn a_reply_the_owner_starts_waits_when_the_first_question_runs_out() {
 /// second has run out too, ten seconds after it came up at the latest.
 #[test]
 fn a_reply_the_owner_starts_waits_for_a_question_given_more_time() {
-    let (mut h, between) = a_reply_behind_two_questions();
+    let (mut h, first_asked) = a_reply_behind_two_questions();
 
-    expire(&mut h.app, between + WAIT_MS);
+    expire(&mut h.app, first_asked + WAIT_MS);
     let first = h.answers[0].try_recv().unwrap_or_default();
     assert!(first["error"].as_str().unwrap_or_default().contains("in time"), "the first ran out: {first}");
-    expire(&mut h.app, between + WAIT_MS + 4_000.0);
+    expire(&mut h.app, first_asked + WAIT_MS + 4_000.0);
     assert_eq!(h.app.asking.len(), 1, "four seconds after it came up, the second is still up");
     assert!(h.answered().is_none(), "and still waits for the owner");
     let next = h.passes(5);
     assert_eq!((next.made, next.raised), (0, 1), "the Reply still waits; the main window is asked forward for the second question");
 
-    expire(&mut h.app, between + WAIT_MS + LEAST_MS);
+    expire(&mut h.app, first_asked + WAIT_MS + LEAST_MS);
     let second = h.answered().unwrap_or_default();
     assert!(second["error"].as_str().unwrap_or_default().contains("in time"), "the second ran out: {second}");
     let after = h.passes(3);
@@ -480,12 +481,7 @@ fn a_question_runs_out_while_the_main_window_isnt_drawn() {
     assert!(h.app.asking.is_empty());
 
     h.agent("mail.deletePermanently", json!({"ids": [message]}));
-    let before = crate::control::clock_ms();
     let asked = h.unseen();
-    let took = crate::control::clock_ms() - before;
     assert_eq!(h.app.asking.len(), 1, "asked now, it waits for the owner: {:?}", h.answered());
-    assert!(
-        asked.iter().any(|ms| (WAIT_MS - took - 1.0..=WAIT_MS + 1.0).contains(ms)),
-        "a frame is asked for when it runs out, 50 seconds on: {asked:?}"
-    );
+    assert!(asked.iter().any(|ms| (ms - WAIT_MS).abs() < 1e-3), "a frame is asked for when it runs out, 50 seconds on: {asked:?}");
 }

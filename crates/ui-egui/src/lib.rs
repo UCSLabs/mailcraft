@@ -7947,6 +7947,8 @@ pub fn now_ms() -> f64 {
 std::thread_local! {
     /// How far a test moved the clocks on its thread, in milliseconds ([`move_clocks`]).
     static MOVED_CLOCKS: std::cell::Cell<(f64, f64)> = const { std::cell::Cell::new((0.0, 0.0)) };
+    /// Where a test stopped the clock that only goes on, on its thread ([`stop_clock`]).
+    static STOPPED_CLOCK: std::cell::Cell<Option<f64>> = const { std::cell::Cell::new(None) };
 }
 
 /// Moves the clocks for the rest of a test, on its thread (#2233): the wall clock ([`now_ms`]) by
@@ -7962,6 +7964,22 @@ pub(crate) fn move_clocks(wall: f64, on: f64) {
 #[cfg(test)]
 pub(crate) fn moved_clocks() -> (f64, f64) {
     MOVED_CLOCKS.with(std::cell::Cell::get)
+}
+
+/// Stops the clock that only goes on ([`control::clock_ms`]) where it is, for the rest of a test,
+/// on its thread (#2233): it reads the same however long the test takes, and goes on only as
+/// [`move_clocks`] moves it, so a test of when a question runs out knows its times exactly.
+#[cfg(test)]
+pub(crate) fn stop_clock() {
+    let at = control::clock_ms() - moved_clocks().1;
+    STOPPED_CLOCK.with(|s| s.set(Some(at)));
+}
+
+/// What the clock that only goes on read before [`move_clocks`] moved it: where [`stop_clock`]
+/// stopped it, or else `ms`, the system's clock.
+#[cfg(test)]
+pub(crate) fn stopped_clock(ms: f64) -> f64 {
+    STOPPED_CLOCK.with(std::cell::Cell::get).unwrap_or(ms)
 }
 
 #[cfg(test)]
