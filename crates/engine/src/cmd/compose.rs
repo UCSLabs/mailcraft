@@ -259,15 +259,26 @@ fn put_signature(c: &mut Compose, sig: Option<&Signature>, at: usize) -> Result<
         c.note_body_edit();
     }
     c.signature = match (sig, c.body.text().signature()) {
-        (Some(sig), Some(text)) => Some(InsertedSignature {
-            name: sig.name.clone(),
-            layout: sig.layout,
-            pictures: sig.pictures().to_vec(),
-            parts: Vec::new(),
-            text,
-            html: sig.html().map(str::to_string),
-            as_text: false,
-        }),
+        (Some(sig), Some(text)) => {
+            let (html, parts) = match (sig.html(), sig.html_pictures().is_empty()) {
+                (Some(html), false) => {
+                    let (rewritten, parts) = mailcraft_mime_model::rich::html_signature_with_pictures(html, sig.html_pictures(), &|n| {
+                        format!("sig-kept-{n}@mailcraft.invalid")
+                    });
+                    (Some(rewritten), parts)
+                }
+                (html, _) => (html.map(str::to_string), Vec::new()),
+            };
+            Some(InsertedSignature {
+                name: sig.name.clone(),
+                layout: sig.layout,
+                pictures: sig.pictures().to_vec(),
+                parts,
+                text,
+                html,
+                as_text: false,
+            })
+        }
         _ => None,
     };
     Ok(())
@@ -2275,32 +2286,7 @@ fn body_and_attachments(c: &Compose, message_id: &str, draft: bool) -> (Body, Ve
 /// Its tags and attribute names are lowercase, values double-quoted and escaped, and
 /// comments and raw-text elements removed. Never use this on uncleaned HTML.
 pub(super) fn remap_signature_sources(html: &str, replacements: &HashMap<String, String>) -> String {
-    let mut out = String::with_capacity(html.len());
-    for segment in html.split_inclusive('>') {
-        let replacement = segment.rsplit_once("<img ").and_then(|(before, attrs)| {
-            let (attrs, value) = attrs.split_once("src=\"")?;
-            // A src-like suffix of another attribute is not the image's src.
-            if !attrs.is_empty() && !attrs.ends_with(' ') {
-                return None;
-            }
-            let (src, after) = value.split_once('"')?;
-            let target = replacements.get(src)?;
-            Some((before, attrs, target, after))
-        });
-        match replacement {
-            Some((before, attrs, target, after)) => {
-                out.push_str(before);
-                out.push_str("<img ");
-                out.push_str(attrs);
-                out.push_str("src=\"");
-                out.push_str(target);
-                out.push('"');
-                out.push_str(after);
-            }
-            None => out.push_str(segment),
-        }
-    }
-    out
+    mailcraft_mime_model::rich::remap_signature_sources(html, replacements)
 }
 
 /// What is sent of the owner's text: HTML with a plain-text part, or plain text only.

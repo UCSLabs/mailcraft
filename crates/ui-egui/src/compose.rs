@@ -803,3 +803,6 @@ fn signature(app: &mut MailApp, ui: &mut Ui) {
 #[cfg(test)]
 #[path = "recipient_suggest_tests.rs"]
 mod recipient_suggest_tests;
+#[cfg(test)]
+#[path = "compose/signature_pictures_tests.rs"]
+mod signature_pictures_tests;

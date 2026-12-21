@@ -62,6 +62,142 @@ pub(crate) struct Note {
     pub error: bool,
 }
 
+/// An in-flight owner-triggered download of web pictures for the open HTML signature.
+pub(crate) struct PictureLoad {
+    name: String,
+    html: String,
+    pending: Vec<(String, std::sync::mpsc::Receiver<Result<Vec<u8>, String>>)>,
+    done: Vec<(String, Vec<u8>)>,
+    failed_urls: Vec<String>,
+    skipped: usize,
+}
+
+/// Start fetching the open HTML signature's web pictures once through `Services::pictures` with
+/// `keep = false` (no cookies, no referrer, public hosts only, never written to the message picture
+/// cache). Refused for agents, offline mode, linked files, or non-HTML signatures.
+pub(crate) fn load_pictures(app: &mut MailApp) -> Result<serde_json::Value, String> {
+    if app.session.agent.is_some() {
+        return Err(tl!("only the owner can load signature pictures").to_string());
+    }
+    if app.session.prefs.offline {
+        return Err(tl!("can't load pictures while working offline").to_string());
+    }
+    let (name, html) = match app.session.signature_edit.as_ref() {
+        Some(e) => (
+            e.signature.name.clone(),
+            e.signature.html().ok_or_else(|| tl!("only an HTML signature loads pictures from the web").to_string())?.to_string(),
+        ),
+        None => return Err(tl!("no signature is open").to_string()),
+    };
+    if crate::signature_files::setting_for_name(app, &name).enabled {
+        return Err(tl!("a linked signature file doesn't load pictures from the web").to_string());
+    }
+    let urls = mailcraft_engine::mime::rich::html_signature_web_urls(&html);
+    if urls.is_empty() {
+        app.signature_note = Some(Note { text: tl!("No web pictures found in this signature.").to_string(), error: false });
+        return Ok(json!({"loading": 0}));
+    }
+    let Some(fetcher) = app.services.pictures.as_ref() else {
+        return Err(tl!("loading pictures from the web isn't available here").to_string());
+    };
+    let pending: Vec<_> = urls.iter().map(|url| (url.clone(), fetcher(url.clone(), false))).collect();
+    let count = pending.len();
+    app.signature_note = None;
+    app.signature_picture_load = Some(PictureLoad { name, html, pending, done: Vec::new(), failed_urls: Vec::new(), skipped: 0 });
+    Ok(json!({"loading": count}))
+}
+
+/// Poll an in-flight signature picture download and store fetched images inside the signature.
+/// Drops results silently if the owner closed, switched, or edited the signature meanwhile.
+pub(crate) fn poll_picture_load(app: &mut MailApp, ctx: &egui::Context) {
+    let Some(mut load) = app.signature_picture_load.take() else { return };
+    let still_same = app
+        .session
+        .signature_edit
+        .as_ref()
+        .is_some_and(|e| e.signature.name.eq_ignore_ascii_case(&load.name) && e.signature.html() == Some(load.html.as_str()))
+        && !crate::signature_files::setting_for_name(app, &load.name).enabled;
+    if !still_same {
+        return;
+    }
+    let mut still_pending = Vec::new();
+    for (url, rx) in load.pending {
+        match rx.try_recv() {
+            Ok(Ok(bytes)) => {
+                if mailcraft_model::signature::html_picture_mime(&bytes).is_some() && bytes.len() <= MAX_PICTURE_BYTES {
+                    load.done.push((url, bytes));
+                } else if let Some((small, _, _)) = shrink(&bytes) {
+                    load.done.push((url, small));
+                } else {
+                    load.skipped = load.skipped.saturating_add(1);
+                }
+            }
+            Ok(Err(_)) | Err(std::sync::mpsc::TryRecvError::Disconnected) => load.failed_urls.push(url),
+            Err(std::sync::mpsc::TryRecvError::Empty) => still_pending.push((url, rx)),
+        }
+    }
+    if !still_pending.is_empty() {
+        load.pending = still_pending;
+        app.signature_picture_load = Some(load);
+        ctx.request_repaint_after(std::time::Duration::from_millis(100));
+        return;
+    }
+    let failed = load.failed_urls.len();
+    let skipped = load.skipped;
+    let mut kept = Vec::new();
+    let mut total = 0usize;
+    let mut dropped = skipped;
+    for (url, bytes) in load.done {
+        if kept.len() >= mailcraft_model::signature::MAX_HTML_PICTURES || total.saturating_add(bytes.len()) > MAX_PICTURES_BYTES {
+            dropped = dropped.saturating_add(1);
+            continue;
+        }
+        total = total.saturating_add(bytes.len());
+        kept.push((url, bytes));
+    }
+    let loaded = kept.len();
+    if loaded == 0 {
+        let text = if failed > 0 && dropped > 0 {
+            crate::i18n::fmt(
+                tl!("Couldn't load {failed} picture(s); skipped {skipped} unsupported or oversized."),
+                &[("failed", &failed.to_string()), ("skipped", &dropped.to_string())],
+            )
+        } else if failed > 0 {
+            tln!(failed, "Couldn't load {n} picture.", "Couldn't load {n} pictures.")
+        } else {
+            tln!(dropped, "Skipped {n} unsupported or oversized picture.", "Skipped {n} unsupported or oversized pictures.")
+        };
+        app.signature_note = Some(Note { text, error: true });
+        return;
+    }
+    if !load.failed_urls.is_empty()
+        && let Some(existing) = app.session.signature_edit.as_ref().map(|e| e.signature.html_pictures().to_vec())
+    {
+        for pic in existing {
+            if !load.failed_urls.iter().any(|u| u == &pic.url) || kept.iter().any(|(u, _)| u == &pic.url) {
+                continue;
+            }
+            if kept.len() < mailcraft_model::signature::MAX_HTML_PICTURES && total.saturating_add(pic.data.len()) <= MAX_PICTURES_BYTES {
+                total = total.saturating_add(pic.data.len());
+                kept.push((pic.url, pic.data.as_ref().clone()));
+            }
+        }
+    }
+    let payload: Vec<_> = kept.into_iter().map(|(url, bytes)| json!({"url": url, "data": crate::files::base64_lite::encode(&bytes)})).collect();
+    if let Err(why) = app.execute("signature.htmlPictures", json!({"name": load.name, "pictures": payload})) {
+        refuse(app, why);
+        return;
+    }
+    let mut parts = vec![tln!(loaded, "Loaded {n} picture into the signature.", "Loaded {n} pictures into the signature.")];
+    if failed > 0 {
+        parts.push(tln!(failed, "{n} failed.", "{n} failed."));
+    }
+    if dropped > 0 {
+        parts.push(tln!(dropped, "{n} skipped (unsupported or too large).", "{n} skipped (unsupported or too large)."));
+    }
+    app.signature_note = Some(Note { text: parts.join(" "), error: false });
+}
+
 /// A picture of this many bytes at most is read to be made smaller; more is refused outright.
 const MAX_SOURCE_BYTES: u64 = 32 * 1024 * 1024;
 
@@ -373,12 +509,42 @@ fn html_source(app: &mut MailApp, ui: &mut Ui, t: &Tokens, mut source: String) {
     {
         refuse(app, why);
     }
+    let web_urls = mailcraft_engine::mime::rich::html_signature_web_urls(&source);
+    if !web_urls.is_empty() {
+        let kept_count = app.session.signature_edit.as_ref().map_or(0, |e| {
+            let kept = e.signature.html_pictures();
+            web_urls.iter().filter(|u| kept.iter().any(|p| p.url == **u)).count()
+        });
+        let loading = app.signature_picture_load.is_some();
+        let can_load = !loading && !app.session.prefs.offline && app.services.pictures.is_some();
+        ui.horizontal(|ui| {
+            let label = if loading { tl!("Loading pictures…") } else { tl!("Load pictures") };
+            let btn = ui.add_enabled(can_load, egui::Button::new(label));
+            app.hit.add("signatureLoadPictures", 0, btn.rect);
+            if btn.clicked()
+                && let Err(why) = app.run("ui.signatureLoadPictures", json!({}))
+            {
+                refuse(app, why);
+            }
+            let status = if kept_count == web_urls.len() {
+                tln!(kept_count, "{n} web picture kept in signature", "{n} web pictures kept in signature")
+            } else if kept_count > 0 {
+                crate::i18n::fmt(
+                    tl!("{kept} of {total} web pictures kept in signature"),
+                    &[("kept", &kept_count.to_string()), ("total", &web_urls.len().to_string())],
+                )
+            } else {
+                tln!(web_urls.len(), "{n} web picture not loaded", "{n} web pictures not loaded")
+            };
+            ui.label(egui::RichText::new(status).font(regular(11.5)).color(t.text_dim));
+        });
+    }
     if let Some(note) = &app.signature_note {
         ui.label(egui::RichText::new(note.text.as_str()).color(if note.error { t.red } else { t.text_dim }));
     }
     ui.label(
         egui::RichText::new(tl!(
-            "Sent as written, without anything that runs or tracks. Up to 32 embedded PNG, JPEG, GIF or WebP pictures are included; additional or unsupported pictures are omitted. Recipients' programs decide whether to load pictures from the web. Editing the signature as text sends a simpler copy instead."
+            "Sent as written, without anything that runs or tracks. Up to 32 embedded PNG, JPEG, GIF or WebP pictures are included; additional or unsupported pictures are omitted. Web pictures load only when you press Load pictures and are then kept inside the signature (up to 512 KB together); composing and sending never fetch them. Editing the signature as text sends a simpler copy instead."
         ))
         .font(regular(11.5))
         .color(t.text_dim),
@@ -564,15 +730,24 @@ fn details_form(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     ui.data_mut(|d| d.insert_temp(key, form));
 }
 
-/// An HTML signature as it is sent, with embedded pictures in its own inline parts.
+#[cfg(test)]
 pub(crate) fn html_message(html: &str) -> mailcraft_model::Message {
     html_message_with_parts(html, &[])
+}
+
+fn html_body_message(html: String, attachments: Vec<mailcraft_model::Attachment>) -> mailcraft_model::Message {
+    mailcraft_model::Message { body: mailcraft_model::Body { text: String::new(), html: Some(html) }, attachments, ..Default::default() }
 }
 
 pub(crate) fn html_message_with_parts(html: &str, parts: &[mailcraft_model::Attachment]) -> mailcraft_model::Message {
     let (html, mut attachments) = mailcraft_engine::mime::rich::html_signature_parts(html, &|n| format!("sig-{n}.html@preview.invalid"));
     attachments.extend_from_slice(parts);
-    mailcraft_model::Message { body: mailcraft_model::Body { text: String::new(), html: Some(html) }, attachments, ..Default::default() }
+    html_body_message(html, attachments)
+}
+
+pub(crate) fn html_message_with_kept(html: &str, kept: &[mailcraft_model::signature::HtmlPicture]) -> mailcraft_model::Message {
+    let (html, attachments) = mailcraft_engine::mime::rich::html_signature_with_pictures(html, kept, &|n| format!("sig-{n}.html@preview.invalid"));
+    html_body_message(html, attachments)
 }
 
 /// A message that is only `html`, with `pictures` as its own pictures, each at the `cid:` that
@@ -620,6 +795,7 @@ fn preview(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
         format!("{:?}", sig.layout),
         sig.pictures().iter().map(|p| (p.id, p.width, p.alt.clone(), p.data.clone())).collect::<Vec<_>>(),
         sig.html().map(str::to_string),
+        sig.html_pictures().iter().map(|p| (p.url.as_str(), p.data.clone())).collect::<Vec<_>>(),
     );
     let kept: Option<(u64, std::sync::Arc<mailcraft_model::Message>)> = ctx.data(|d| d.get_temp(key));
     let hash = {
@@ -632,9 +808,9 @@ fn preview(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
         Some((_, m)) => m,
         None => {
             let cid = |p: &mailcraft_model::signature::Picture| format!("sig-{}@preview.invalid", p.id);
-            // An HTML signature as it is sent: cleaned.
+            // An HTML signature as it is sent: cleaned, with any kept web pictures inlined.
             let mut message = match sig.html() {
-                Some(html) => html_message(html),
+                Some(html) => html_message_with_kept(html, sig.html_pictures()),
                 None => message_of(mailcraft_engine::mime::rich::signature_html(&sig, &cid), sig.pictures(), cid),
             };
             if let Some(html) = &mut message.body.html {

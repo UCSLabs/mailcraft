@@ -4957,6 +4957,17 @@ msgstr "无法确定是否有新版本发布：{why}。"
 msgid "Couldn't keep a copy of \"{subject}\" on the server: {error}"
 msgstr "无法在服务器上保留“{subject}”的副本：{error}"
 
+#. interface
+#: crates/ui-egui/src/signatures.rs
+msgid "Couldn't load {failed} picture(s); skipped {skipped} unsupported or oversized."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/signatures.rs
+msgid "Couldn't load {n} picture."
+msgid_plural "Couldn't load {n} pictures."
+msgstr[0] ""
+
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs
 #, fuzzy
@@ -9700,6 +9711,11 @@ msgid "Keep Downloaded Pictures on This Computer"
 msgstr "在此计算机上保留已下载的图片"
 
 #. command label
+#: crates/engine/src/cmd/signature.rs
+msgid "Keep HTML Signature Pictures"
+msgstr ""
+
+#. command label
 #: crates/engine/src/cmd/device_limits.rs
 #, fuzzy
 msgid "Keep Mail Within This Device's Limits"
@@ -10262,6 +10278,27 @@ msgstr "列出任务"
 #, fuzzy
 msgid "List {n}"
 msgstr "列表 {n}"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+msgid "Load Signature Pictures"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/signatures.rs
+msgid "Load pictures"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/signatures.rs
+msgid "Loaded {n} picture into the signature."
+msgid_plural "Loaded {n} pictures into the signature."
+msgstr[0] ""
+
+#. interface
+#: crates/ui-egui/src/signatures.rs
+msgid "Loading pictures…"
+msgstr ""
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarSpeech.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PeopleScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TasksScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt crates/ui-egui/src/nav.rs
@@ -13121,6 +13158,11 @@ msgstr "没有联系人共用电子邮件地址或电话号码。"
 #, fuzzy
 msgid "No unread messages"
 msgstr "没有未读邮件"
+
+#. interface
+#: crates/ui-egui/src/signatures.rs
+msgid "No web pictures found in this signature."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/windows.rs
@@ -18122,9 +18164,8 @@ msgstr "已发送邮件"
 
 #. interface
 #: crates/ui-egui/src/signatures.rs
-#, fuzzy
-msgid "Sent as written, without anything that runs or tracks. Up to 32 embedded PNG, JPEG, GIF or WebP pictures are included; additional or unsupported pictures are omitted. Recipients' programs decide whether to load pictures from the web. Editing the signature as text sends a simpler copy instead."
-msgstr "按原样发送，不包含可执行或跟踪内容。最多包含 32 张嵌入的 PNG、JPEG、GIF 或 WebP 图片；超出数量或不支持的图片将被省略。是否加载网络图片由收件人的程序决定。将签名作为文本编辑时，会改为发送简化副本。"
+msgid "Sent as written, without anything that runs or tracks. Up to 32 embedded PNG, JPEG, GIF or WebP pictures are included; additional or unsupported pictures are omitted. Web pictures load only when you press Load pictures and are then kept inside the signature (up to 512 KB together); composing and sending never fetch them. Editing the signature as text sends a simpler copy instead."
+msgstr ""
 
 #. name
 #: crates/ui-egui/src/forms.rs
@@ -19261,6 +19302,12 @@ msgstr "不上传已发送邮件的副本"
 #, fuzzy
 msgid "Skipped"
 msgstr "已跳过"
+
+#. interface
+#: crates/ui-egui/src/signatures.rs
+msgid "Skipped {n} unsupported or oversized picture."
+msgid_plural "Skipped {n} unsupported or oversized pictures."
+msgstr[0] ""
 
 #. interface
 #: crates/ui-egui/src/ribbon.rs
@@ -26474,6 +26521,11 @@ msgstr "文件夹必须有名称"
 msgid "a link goes to an address like https://..., mailto:... or ms-settings:..., never javascript:, vbscript:, data: or file:"
 msgstr "链接会转到类似 https://..., mailto:... 或 ms-settings:... 的地址，而不是 javascript:、vbscript:、data: 或 file:"
 
+#. interface
+#: crates/ui-egui/src/signatures.rs
+msgid "a linked signature file doesn't load pictures from the web"
+msgstr ""
+
 #. what a command says
 #: crates/engine/src/cmd/junk.rs
 #, fuzzy
@@ -26763,6 +26815,11 @@ msgid "an HTML signature shows pictures from their web address: switch it to ric
 msgstr "HTML 签名的图片使用网址引用：请切换为富文本以添加图片"
 
 #. what a command says
+#: crates/model/src/signature.rs
+msgid "an HTML signature's kept pictures are PNG, JPEG, GIF or WebP"
+msgstr ""
+
+#. what a command says
 #: crates/engine/src/digital_signature.rs
 #, fuzzy
 msgid "an S/MIME certificate is trusted through its certification authority and isn't marked Verified"
@@ -26892,6 +26949,11 @@ msgstr "无法在浏览器中完成"
 #, fuzzy
 msgid "can't be read"
 msgstr "无法读取"
+
+#. interface
+#: crates/ui-egui/src/signatures.rs
+msgid "can't load pictures while working offline"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/import_tree.rs
@@ -27285,6 +27347,11 @@ msgstr "{time} 后"
 msgid "incomplete"
 msgstr "未完成"
 
+#. what a command says
+#: crates/model/src/signature.rs
+msgid "invalid web picture address"
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/data_removal.rs
 #, fuzzy
@@ -27554,6 +27621,11 @@ msgstr "超过 {mb} MB：请通过文件 › 导入导入"
 #, fuzzy
 msgid "link a GNOME account through Import accounts from GNOME"
 msgstr "通过从 GNOME 导入帐户链接 GNOME 帐户"
+
+#. interface
+#: crates/ui-egui/src/signatures.rs
+msgid "loading pictures from the web isn't available here"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -27945,8 +28017,8 @@ msgstr "没有打开共享邮箱"
 msgid "no shared mailbox {address} is open"
 msgstr "未打开共享邮箱 {address}"
 
-#. what a command says, why a command can't run
-#: crates/engine/src/cmd/signature.rs
+#. interface, what a command says, why a command can't run
+#: crates/engine/src/cmd/signature.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "no signature is open"
 msgstr "没有打开的签名"
@@ -28150,6 +28222,16 @@ msgid "only an Exchange server account has an online archive here"
 msgstr "此处只有 Exchange 服务器账户才有在线存档"
 
 #. what a command says
+#: crates/model/src/signature.rs
+msgid "only an HTML signature keeps fetched web pictures"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/signatures.rs
+msgid "only an HTML signature loads pictures from the web"
+msgstr ""
+
+#. what a command says
 #: crates/engine/src/cmd/senders.rs
 #, fuzzy
 msgid "only an IMAP account sends from other addresses"
@@ -28178,6 +28260,11 @@ msgstr "此处只有“{subject}”的邮件头，因此无法将其作为附件
 #, fuzzy
 msgid "only the headers of “{subject}” are here, so it can't be saved as a message"
 msgstr "“{subject}”在此处只有邮件头，因此无法另存为邮件"
+
+#. interface
+#: crates/ui-egui/src/signatures.rs
+msgid "only the owner can load signature pictures"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/share.rs
@@ -31197,6 +31284,11 @@ msgid "{h} h {m} min"
 msgstr "{h} 小时 {m} 分钟"
 
 #. interface
+#: crates/ui-egui/src/signatures.rs
+msgid "{kept} of {total} web pictures kept in signature"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/compose/editor.rs
 #, fuzzy
 msgid "{key}+click to open the link"
@@ -31958,6 +32050,12 @@ msgid_plural "{n} events keep their categories as they were on their servers: to
 msgstr[0] "有 {n} 个日程在其服务器上的类别保持原样：等待发送的更改过多。"
 
 #. interface
+#: crates/ui-egui/src/signatures.rs
+msgid "{n} failed."
+msgid_plural "{n} failed."
+msgstr[0] ""
+
+#. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "{n} file left out"
@@ -32603,6 +32701,12 @@ msgid_plural "{n} senders are left out: mail your server doesn't vouch for, in J
 msgstr[0] "{n} 个发件人被排除：您的服务器不担保的邮件、垃圾邮件中的邮件、发件人带有警告的邮件，或未说明退订方式的邮件。"
 
 #. interface
+#: crates/ui-egui/src/signatures.rs
+msgid "{n} skipped (unsupported or too large)."
+msgid_plural "{n} skipped (unsupported or too large)."
+msgstr[0] ""
+
+#. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "{n} stays on this computer"
@@ -32692,6 +32796,18 @@ msgstr[0] "此处已有 {n} 项"
 msgid "{n} was there already"
 msgid_plural "{n} were there already"
 msgstr[0] "该处已有 {n} 项"
+
+#. interface
+#: crates/ui-egui/src/signatures.rs
+msgid "{n} web picture kept in signature"
+msgid_plural "{n} web pictures kept in signature"
+msgstr[0] ""
+
+#. interface
+#: crates/ui-egui/src/signatures.rs
+msgid "{n} web picture not loaded"
+msgid_plural "{n} web pictures not loaded"
+msgstr[0] ""
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarMapping.kt
@@ -33058,6 +33174,10 @@ msgstr "−二进制"
 #, fuzzy
 msgid "−Lines"
 msgstr "−行"
+
+#, fuzzy
+#~ msgid "Sent as written, without anything that runs or tracks. Up to 32 embedded PNG, JPEG, GIF or WebP pictures are included; additional or unsupported pictures are omitted. Recipients' programs decide whether to load pictures from the web. Editing the signature as text sends a simpler copy instead."
+#~ msgstr "按原样发送，不包含可执行或跟踪内容。最多包含 32 张嵌入的 PNG、JPEG、GIF 或 WebP 图片；超出数量或不支持的图片将被省略。是否加载网络图片由收件人的程序决定。将签名作为文本编辑时，会改为发送简化副本。"
 
 #, fuzzy
 #~ msgid "Add address"

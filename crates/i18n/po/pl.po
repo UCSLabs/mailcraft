@@ -4971,6 +4971,19 @@ msgstr "Nie udało się ustalić, czy jest nowa wersja: {why}."
 msgid "Couldn't keep a copy of \"{subject}\" on the server: {error}"
 msgstr "Nie udało się zachować kopii „{subject}” na serwerze: {error}"
 
+#. interface
+#: crates/ui-egui/src/signatures.rs
+msgid "Couldn't load {failed} picture(s); skipped {skipped} unsupported or oversized."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/signatures.rs
+msgid "Couldn't load {n} picture."
+msgid_plural "Couldn't load {n} pictures."
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs
 #, fuzzy
@@ -9747,6 +9760,11 @@ msgid "Keep Downloaded Pictures on This Computer"
 msgstr "Zachowuj pobrane obrazy na tym komputerze"
 
 #. command label
+#: crates/engine/src/cmd/signature.rs
+msgid "Keep HTML Signature Pictures"
+msgstr ""
+
+#. command label
 #: crates/engine/src/cmd/device_limits.rs
 #, fuzzy
 msgid "Keep Mail Within This Device's Limits"
@@ -10309,6 +10327,29 @@ msgstr "Wyświetl zadania"
 #, fuzzy
 msgid "List {n}"
 msgstr "Lista {n}"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+msgid "Load Signature Pictures"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/signatures.rs
+msgid "Load pictures"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/signatures.rs
+msgid "Loaded {n} picture into the signature."
+msgid_plural "Loaded {n} pictures into the signature."
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+#. interface
+#: crates/ui-egui/src/signatures.rs
+msgid "Loading pictures…"
+msgstr ""
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarSpeech.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PeopleScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TasksScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt crates/ui-egui/src/nav.rs
@@ -13176,6 +13217,11 @@ msgstr "Żadne dwa kontakty nie mają wspólnego adresu e-mail ani numeru telefo
 #, fuzzy
 msgid "No unread messages"
 msgstr "Brak nieprzeczytanych wiadomości"
+
+#. interface
+#: crates/ui-egui/src/signatures.rs
+msgid "No web pictures found in this signature."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/windows.rs
@@ -18193,9 +18239,8 @@ msgstr "Elementy wysłane"
 
 #. interface
 #: crates/ui-egui/src/signatures.rs
-#, fuzzy
-msgid "Sent as written, without anything that runs or tracks. Up to 32 embedded PNG, JPEG, GIF or WebP pictures are included; additional or unsupported pictures are omitted. Recipients' programs decide whether to load pictures from the web. Editing the signature as text sends a simpler copy instead."
-msgstr "Wysyłany w zapisanej postaci, bez treści wykonywalnych lub śledzących. Dołączanych jest maksymalnie 32 osadzonych obrazów PNG, JPEG, GIF lub WebP; dodatkowe lub nieobsługiwane obrazy są pomijane. Programy odbiorców decydują o pobieraniu obrazów z internetu. Edycja podpisu jako tekstu powoduje wysłanie uproszczonej kopii."
+msgid "Sent as written, without anything that runs or tracks. Up to 32 embedded PNG, JPEG, GIF or WebP pictures are included; additional or unsupported pictures are omitted. Web pictures load only when you press Load pictures and are then kept inside the signature (up to 512 KB together); composing and sending never fetch them. Editing the signature as text sends a simpler copy instead."
+msgstr ""
 
 #. name
 #: crates/ui-egui/src/forms.rs
@@ -19336,6 +19381,14 @@ msgstr "Nie przesyłaj kopii wysłanych wiadomości"
 #, fuzzy
 msgid "Skipped"
 msgstr "Pominięto"
+
+#. interface
+#: crates/ui-egui/src/signatures.rs
+msgid "Skipped {n} unsupported or oversized picture."
+msgid_plural "Skipped {n} unsupported or oversized pictures."
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
 
 #. interface
 #: crates/ui-egui/src/ribbon.rs
@@ -26601,6 +26654,11 @@ msgstr "folder wymaga nazwy"
 msgid "a link goes to an address like https://..., mailto:... or ms-settings:..., never javascript:, vbscript:, data: or file:"
 msgstr "łącze prowadzi do adresu takiego jak https://..., mailto:... lub ms-settings:..., nigdy javascript:, vbscript:, data: ani file:"
 
+#. interface
+#: crates/ui-egui/src/signatures.rs
+msgid "a linked signature file doesn't load pictures from the web"
+msgstr ""
+
 #. what a command says
 #: crates/engine/src/cmd/junk.rs
 #, fuzzy
@@ -26890,6 +26948,11 @@ msgid "an HTML signature shows pictures from their web address: switch it to ric
 msgstr "podpis HTML pokazuje obrazy z ich adresu internetowego: przełącz go na tekst sformatowany, aby dodać obraz"
 
 #. what a command says
+#: crates/model/src/signature.rs
+msgid "an HTML signature's kept pictures are PNG, JPEG, GIF or WebP"
+msgstr ""
+
+#. what a command says
 #: crates/engine/src/digital_signature.rs
 #, fuzzy
 msgid "an S/MIME certificate is trusted through its certification authority and isn't marked Verified"
@@ -27027,6 +27090,11 @@ msgstr "nie można tego zrobić w przeglądarce"
 #, fuzzy
 msgid "can't be read"
 msgstr "nie można odczytać"
+
+#. interface
+#: crates/ui-egui/src/signatures.rs
+msgid "can't load pictures while working offline"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/import_tree.rs
@@ -27420,6 +27488,11 @@ msgstr "za {time}"
 msgid "incomplete"
 msgstr "niekompletne"
 
+#. what a command says
+#: crates/model/src/signature.rs
+msgid "invalid web picture address"
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/data_removal.rs
 #, fuzzy
@@ -27689,6 +27762,11 @@ msgstr "większy niż {mb} MB: zaimportuj go przez Plik › Importuj"
 #, fuzzy
 msgid "link a GNOME account through Import accounts from GNOME"
 msgstr "połącz konto GNOME poprzez Import kont z GNOME"
+
+#. interface
+#: crates/ui-egui/src/signatures.rs
+msgid "loading pictures from the web isn't available here"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -28080,8 +28158,8 @@ msgstr "żadna udostępniona skrzynka pocztowa nie jest otwarta"
 msgid "no shared mailbox {address} is open"
 msgstr "udostępniona skrzynka pocztowa {address} nie jest otwarta"
 
-#. what a command says, why a command can't run
-#: crates/engine/src/cmd/signature.rs
+#. interface, what a command says, why a command can't run
+#: crates/engine/src/cmd/signature.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "no signature is open"
 msgstr "żaden podpis nie jest otwarty"
@@ -28285,6 +28363,16 @@ msgid "only an Exchange server account has an online archive here"
 msgstr "tutaj archiwum online ma tylko konto serwera Exchange"
 
 #. what a command says
+#: crates/model/src/signature.rs
+msgid "only an HTML signature keeps fetched web pictures"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/signatures.rs
+msgid "only an HTML signature loads pictures from the web"
+msgstr ""
+
+#. what a command says
 #: crates/engine/src/cmd/senders.rs
 #, fuzzy
 msgid "only an IMAP account sends from other addresses"
@@ -28313,6 +28401,11 @@ msgstr "dostępne są tylko nagłówki wiadomości „{subject}”, więc nie mo
 #, fuzzy
 msgid "only the headers of “{subject}” are here, so it can't be saved as a message"
 msgstr "dla „{subject}” dostępne są tylko nagłówki, więc nie można jej zapisać jako wiadomości"
+
+#. interface
+#: crates/ui-egui/src/signatures.rs
+msgid "only the owner can load signature pictures"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/share.rs
@@ -31338,6 +31431,11 @@ msgid "{h} h {m} min"
 msgstr "{h} godz. {m} min"
 
 #. interface
+#: crates/ui-egui/src/signatures.rs
+msgid "{kept} of {total} web pictures kept in signature"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/compose/editor.rs
 #, fuzzy
 msgid "{key}+click to open the link"
@@ -32181,6 +32279,14 @@ msgstr[1] "{n} wydarzenia zachowują kategorie z serwera: zbyt wiele zmian czeka
 msgstr[2] "{n} wydarzeń zachowuje kategorie z serwera: zbyt wiele zmian czeka na wysłanie."
 
 #. interface
+#: crates/ui-egui/src/signatures.rs
+msgid "{n} failed."
+msgid_plural "{n} failed."
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+#. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "{n} file left out"
@@ -33000,6 +33106,14 @@ msgstr[1] "{n} nadawców jest pominiętych: poczta, za którą Twój serwer nie 
 msgstr[2] "{n} nadawców jest pominiętych: poczta, za którą Twój serwer nie ręczy, w Wiadomościach-śmieciach, z ostrzeżeniem o nadawcy lub bez informacji, jak się wypisać."
 
 #. interface
+#: crates/ui-egui/src/signatures.rs
+msgid "{n} skipped (unsupported or too large)."
+msgid_plural "{n} skipped (unsupported or too large)."
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+#. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "{n} stays on this computer"
@@ -33115,6 +33229,22 @@ msgid_plural "{n} were there already"
 msgstr[0] "Już tam było: {n}"
 msgstr[1] "Już tam było: {n}"
 msgstr[2] "Już tam było: {n}"
+
+#. interface
+#: crates/ui-egui/src/signatures.rs
+msgid "{n} web picture kept in signature"
+msgid_plural "{n} web pictures kept in signature"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+#. interface
+#: crates/ui-egui/src/signatures.rs
+msgid "{n} web picture not loaded"
+msgid_plural "{n} web pictures not loaded"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarMapping.kt
@@ -33493,6 +33623,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Wiersze"
+
+#, fuzzy
+#~ msgid "Sent as written, without anything that runs or tracks. Up to 32 embedded PNG, JPEG, GIF or WebP pictures are included; additional or unsupported pictures are omitted. Recipients' programs decide whether to load pictures from the web. Editing the signature as text sends a simpler copy instead."
+#~ msgstr "Wysyłany w zapisanej postaci, bez treści wykonywalnych lub śledzących. Dołączanych jest maksymalnie 32 osadzonych obrazów PNG, JPEG, GIF lub WebP; dodatkowe lub nieobsługiwane obrazy są pomijane. Programy odbiorców decydują o pobieraniu obrazów z internetu. Edycja podpisu jako tekstu powoduje wysłanie uproszczonej kopii."
 
 #, fuzzy
 #~ msgid "Add address"

@@ -684,6 +684,7 @@ const SETTINGS: &[&str] = &[
     "signature.layout",
     "signature.details",
     "signature.html",
+    "signature.htmlPictures",
     "signature.open",
     "signature.save",
     "signature.close",
@@ -714,6 +715,7 @@ const NEVER: &[&str] = &[
     "account.setEncryption",
     "ui.signatureFile",
     "ui.chooseSignatureFile",
+    "ui.signatureLoadPictures",
     // The owner's Dismiss and Snooze of a follow-up reminder (#948): an agent never does either
     // for the owner.
     "mail.dismissReminder",

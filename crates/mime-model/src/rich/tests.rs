@@ -827,3 +827,46 @@ fn characters_rich_text_cleans_do_not_make_a_short_original_too_large() {
     let run = Run::new(format!("Keep\rthis\tline\u{0001}\u{0007}{OBJECT}please"), Style::default());
     assert!(paragraphs_fit(&[Paragraph::new(vec![run], ListKind::None)]));
 }
+
+#[test]
+fn html_signature_web_urls_filters_and_html_signature_with_pictures_inlines() {
+    let html = r#"<p>
+        <img src="https://cdn.lumen.example/logo.png?a=1&amp;b=2" width="120" height="40">
+        <img src="https://cdn.lumen.example/logo.png?a=1&amp;b=2" width="120" height="40">
+        <img src="http://cdn.lumen.example/icon.webp" width="16" height="16">
+        <img src="https://tracker.lumen.example/px.png" width="1" height="1">
+        <img src="https://tracker.lumen.example/px2.png" width="2" height="20">
+        <img src="file:///tmp/local.png">
+        <a href="https://cdn.lumen.example/href-only.png">link</a>
+    </p>"#;
+    let urls = html_signature_web_urls(html);
+    assert_eq!(urls, vec!["https://cdn.lumen.example/logo.png?a=1&b=2", "http://cdn.lumen.example/icon.webp"]);
+
+    let kept = vec![
+        mailcraft_model::signature::HtmlPicture {
+            url: "https://cdn.lumen.example/logo.png?a=1&b=2".into(),
+            mime: "image/png".into(),
+            data: std::sync::Arc::new(b"\x89PNG\r\n\x1a\n".to_vec()),
+        },
+        mailcraft_model::signature::HtmlPicture {
+            url: "http://cdn.lumen.example/icon.webp".into(),
+            mime: "image/webp".into(),
+            data: std::sync::Arc::new(b"RIFF\x04\0\0\0WEBPVP8 ".to_vec()),
+        },
+        mailcraft_model::signature::HtmlPicture {
+            url: "https://cdn.lumen.example/href-only.png".into(),
+            mime: "image/png".into(),
+            data: std::sync::Arc::new(b"\x89PNG\r\n\x1a\n".to_vec()),
+        },
+    ];
+    let (out, parts) = html_signature_with_pictures(html, &kept, &|n| format!("sig-{n}@example.invalid"));
+    assert_eq!(parts.len(), 2);
+    assert_eq!(parts[0].content_id, "sig-1@example.invalid");
+    assert_eq!(parts[1].content_id, "sig-2@example.invalid");
+    assert_eq!(parts[1].mime, "image/webp");
+    assert!(parts[1].name.ends_with(".webp"));
+    assert_eq!(out.matches("src=\"cid:sig-1@example.invalid\"").count(), 2);
+    assert_eq!(out.matches("src=\"cid:sig-2@example.invalid\"").count(), 1);
+    assert!(out.contains("href=\"https://cdn.lumen.example/href-only.png\""));
+    assert!(!out.contains("src=\"https://cdn.lumen.example/logo.png"));
+}

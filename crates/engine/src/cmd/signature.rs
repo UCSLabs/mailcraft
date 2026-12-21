@@ -43,7 +43,10 @@ pub fn specs() -> Vec<CommandSpec> {
             r#"{"name": string, "details": {"name"?, "title"?, "organisation"?, "phone"?, "mobile"?, "email"?, "website"?, "address"?: string}, "restart"?: bool (lay it out again after it was edited by hand)} — lays the signature out from the details (the logo is its first picture); after a hand edit only keeps them, unless restart"#,
         ),
         CommandSpec::new("signature.html", "HTML Signature", "File › Signatures", html).params(
-            r#"{"name"?: string (default: the open one), "html": string (the signature's own HTML, at most 64 KB; sent as written once cleaned of what runs or tracks; pictures only from their web address) | null (rich text again, of what the HTML made)} — makes it an HTML signature, or a rich one again"#,
+            r#"{"name"?: string (default: the open one), "html": string (the signature's own HTML, at most 64 KB; sent as written once cleaned of what runs or tracks; web pictures load only when the owner asks and are kept inside the signature) | null (rich text again, of what the HTML made)} — makes it an HTML signature, or a rich one again"#,
+        ),
+        CommandSpec::new("signature.htmlPictures", "Keep HTML Signature Pictures", "File › Signatures", html_pictures).params(
+            r#"{"name"?: string (default: the open one), "pictures": [{"url": string, "data": base64}]} — stores fetched web pictures (PNG, JPEG, GIF or WebP) inside an HTML signature so previewing, composing and sending never fetch them"#,
         ),
         CommandSpec::new("signature.open", "Edit Signature", "File › Signatures", open)
             .pure()
@@ -414,17 +417,47 @@ fn html(s: &mut Session, v: &Value) -> CmdResult {
     let sig = named(s, v)?;
     let mut changed = sig.clone();
     changed.set_html(html.clone()).map_err(|e| fail(e.to_string()))?;
+    let kept_pictures: Vec<(String, Vec<u8>)> = changed.html_pictures().iter().map(|pic| (pic.url.clone(), pic.data.as_ref().clone())).collect();
     let stand_in = html.as_deref().map(html_stand_in);
     if let Some(text) = &stand_in {
         // New words let the HTML go, so it is set again (checked above, while the pictures were there).
         changed.set_body(text.clone()).map_err(|e| fail(e.to_string()))?;
         changed.set_html(html).map_err(|e| fail(e.to_string()))?;
+        if !kept_pictures.is_empty() {
+            let _ = changed.set_html_pictures(kept_pictures);
+        }
     }
     *sig = changed;
     if let (Some(text), Some(e)) = (stand_in, s.signature_edit.as_mut().filter(|_| open)) {
         e.body.replace(text).map_err(|err| fail(err.to_string()))?;
     }
     done()
+}
+
+fn html_pictures(s: &mut Session, v: &Value) -> CmdResult {
+    let Some(Value::Array(items)) = v.get("pictures") else {
+        return Err(bad("`pictures` (a list of {url, data}) is required"));
+    };
+    if items.len() > mailcraft_model::signature::MAX_HTML_PICTURES {
+        return Err(fail(format!("an HTML signature keeps at most {} web pictures", mailcraft_model::signature::MAX_HTML_PICTURES)));
+    }
+    let max_b64 = mailcraft_model::signature::MAX_PICTURE_BYTES.saturating_mul(2);
+    let mut decoded = Vec::with_capacity(items.len());
+    for item in items {
+        let url = item.get("url").and_then(Value::as_str).ok_or_else(|| bad("each picture needs a `url`"))?;
+        let data = item.get("data").and_then(Value::as_str).ok_or_else(|| bad("each picture needs base64 `data`"))?;
+        if data.len() > max_b64 {
+            return Err(fail(format!("a picture in a signature is at most {} KB", mailcraft_model::signature::MAX_PICTURE_BYTES / 1024)));
+        }
+        decoded.push((url.to_string(), super::base64_decode(data)?));
+    }
+    let sig = named(s, v)?;
+    let mut changed = sig.clone();
+    changed.set_html_pictures(decoded).map_err(|e| fail(e.to_string()))?;
+    let count = changed.html_pictures().len();
+    let bytes = changed.html_picture_bytes();
+    *sig = changed;
+    Ok(json!({"count": count, "bytes": bytes, "heavy": bytes > mailcraft_model::signature::HEAVY_BYTES}))
 }
 
 fn layout(s: &mut Session, v: &Value) -> CmdResult {

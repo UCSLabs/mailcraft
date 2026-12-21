@@ -35,6 +35,10 @@ pub const MAX_PICTURE_BYTES: usize = 256 * 1024;
 pub const MAX_PICTURES_BYTES: usize = 512 * 1024;
 /// Most pictures one signature holds.
 pub const MAX_PICTURES: usize = 10;
+/// Most fetched web pictures an HTML signature keeps inside itself.
+pub const MAX_HTML_PICTURES: usize = 32;
+/// Longest web address kept for a fetched HTML signature picture, in bytes.
+pub const MAX_HTML_PICTURE_URL: usize = 2048;
 /// Why a picture can't be added to a signature whose pictures have used up every number.
 const NO_PICTURE_ID: &str = "this signature can't take another picture: make it again to add one";
 /// Pictures above this many bytes together make every message noticeably heavier: the editor
@@ -104,6 +108,40 @@ pub fn picture_mime(bytes: &[u8]) -> Option<&'static str> {
     } else {
         None
     }
+}
+
+/// The kind of picture `bytes` are for an HTML signature: PNG, JPEG, GIF or WebP.
+pub fn html_picture_mime(bytes: &[u8]) -> Option<&'static str> {
+    if let Some(mime) = picture_mime(bytes) {
+        Some(mime)
+    } else if bytes.get(..4) == Some(b"RIFF") && bytes.get(8..12) == Some(b"WEBP") {
+        Some("image/webp")
+    } else {
+        None
+    }
+}
+
+/// A web picture the owner explicitly asked to fetch and keep inside an HTML signature.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct HtmlPicture {
+    pub url: String,
+    pub mime: String,
+    #[serde(with = "crate::b64")]
+    pub data: Arc<Vec<u8>>,
+}
+
+fn clean_html_picture_url(url: &str) -> Option<String> {
+    let u = url.trim();
+    if u.is_empty() || u.len() > MAX_HTML_PICTURE_URL || u.chars().any(char::is_control) {
+        return None;
+    }
+    let is_http = u.get(..7).is_some_and(|p| p.eq_ignore_ascii_case("http://")) || u.get(..8).is_some_and(|p| p.eq_ignore_ascii_case("https://"));
+    is_http.then(|| u.to_string())
+}
+
+fn html_references_url(html: &str, url: &str) -> bool {
+    html.contains(url) || html.contains(&url.replace('&', "&amp;"))
 }
 
 /// The details a signature can be made from (R4.5.4): kept so that changing one lays it out
@@ -254,6 +292,8 @@ pub struct Signature {
     pub details: Option<Details>,
     /// The owner's own HTML, for an HTML signature.
     html: Option<String>,
+    /// Web pictures fetched once on the owner's click and kept inside this HTML signature.
+    html_pictures: Vec<HtmlPicture>,
 }
 
 /// A signature as a file holds it (any version), before it is checked.
@@ -273,6 +313,8 @@ struct Raw {
     details: Option<Details>,
     #[serde(deserialize_with = "crate::sync::lenient")]
     html: Option<String>,
+    #[serde(deserialize_with = "crate::sync::lenient_list")]
+    html_pictures: Vec<HtmlPicture>,
 }
 
 /// A signature as it is written: its plain text as `text` too, for earlier versions.
@@ -290,6 +332,8 @@ struct Out<'a> {
     details: &'a Option<Details>,
     #[serde(skip_serializing_if = "Option::is_none")]
     html: Option<&'a str>,
+    #[serde(skip_serializing_if = "<[HtmlPicture]>::is_empty")]
+    html_pictures: &'a [HtmlPicture],
 }
 
 fn is_inline(l: &Layout) -> bool {
@@ -306,6 +350,7 @@ impl Serialize for Signature {
             layout: self.layout,
             details: &self.details,
             html: self.html.as_deref(),
+            html_pictures: &self.html_pictures,
         }
         .serialize(s)
     }
@@ -315,7 +360,8 @@ impl<'de> Deserialize<'de> for Signature {
     fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Signature, D::Error> {
         let raw = Raw::deserialize(d)?;
         let body = raw.body.unwrap_or_else(|| RichText::from_plain(&raw.text));
-        let mut sig = Signature { name: raw.name, body, pictures: Vec::new(), layout: raw.layout, details: raw.details, html: None };
+        let mut sig =
+            Signature { name: raw.name, body, pictures: Vec::new(), layout: raw.layout, details: raw.details, html: None, html_pictures: Vec::new() };
         // Each picture is checked as if it were added now; one that isn't a picture, or is over
         // the caps, is left out, and so is its place in the text.
         let mut seen = std::collections::HashSet::new();
@@ -329,6 +375,25 @@ impl<'de> Deserialize<'de> for Signature {
         // HTML over the cap is left out, and the signature is its text; one with pictures can't be.
         if sig.pictures.is_empty() {
             sig.html = raw.html.filter(|h| h.len() <= MAX_HTML);
+        }
+        if let Some(html) = sig.html.as_deref() {
+            let mut seen_urls = std::collections::HashSet::new();
+            let mut total = 0usize;
+            for p in raw.html_pictures {
+                if sig.html_pictures.len() >= MAX_HTML_PICTURES {
+                    break;
+                }
+                let Some(url) = clean_html_picture_url(&p.url) else { continue };
+                if !html_references_url(html, &url) || !seen_urls.insert(url.clone()) {
+                    continue;
+                }
+                let Some(mime) = html_picture_mime(&p.data) else { continue };
+                if p.data.len() > MAX_PICTURE_BYTES || total.saturating_add(p.data.len()) > MAX_PICTURES_BYTES {
+                    continue;
+                }
+                total = total.saturating_add(p.data.len());
+                sig.html_pictures.push(HtmlPicture { url, mime: mime.to_string(), data: p.data });
+            }
         }
         Ok(sig)
     }
@@ -349,7 +414,7 @@ impl Signature {
     /// A signature from its parts (the text a message holds of it, say), checked as any other:
     /// pictures the text doesn't hold, or that aren't pictures within the caps, are left out.
     pub fn assemble(name: impl Into<String>, body: RichText, pictures: &[Picture], layout: Layout) -> Signature {
-        let mut sig = Signature { name: name.into(), body, pictures: Vec::new(), layout, details: None, html: None };
+        let mut sig = Signature { name: name.into(), body, pictures: Vec::new(), layout, details: None, html: None, html_pictures: Vec::new() };
         for p in pictures {
             if sig.picture(p.id).is_none()
                 && let Ok(mime) = sig.check(&p.data, None)
@@ -378,6 +443,48 @@ impl Signature {
         self.html.as_deref()
     }
 
+    /// Fetched web pictures kept inside this HTML signature.
+    pub fn html_pictures(&self) -> &[HtmlPicture] {
+        &self.html_pictures
+    }
+
+    /// Total bytes of the fetched web pictures kept inside this HTML signature.
+    pub fn html_picture_bytes(&self) -> usize {
+        self.html_pictures.iter().map(|p| p.data.len()).sum()
+    }
+
+    /// Replace the fetched web pictures kept inside this HTML signature. Refused unless this is an
+    /// HTML signature or when any picture is invalid or exceeds the caps.
+    pub fn set_html_pictures(&mut self, pictures: Vec<(String, Vec<u8>)>) -> Result<(), ModelError> {
+        let Some(html) = self.html.as_deref() else {
+            return Err(ModelError::Invalid("only an HTML signature keeps fetched web pictures".into()));
+        };
+        let mut kept = Vec::new();
+        let mut seen_urls = std::collections::HashSet::new();
+        let mut total = 0usize;
+        for (raw_url, bytes) in pictures {
+            let url = clean_html_picture_url(&raw_url).ok_or_else(|| ModelError::Invalid("invalid web picture address".into()))?;
+            if !html_references_url(html, &url) || !seen_urls.insert(url.clone()) {
+                continue;
+            }
+            let mime = html_picture_mime(&bytes)
+                .ok_or_else(|| ModelError::Invalid("an HTML signature's kept pictures are PNG, JPEG, GIF or WebP".into()))?;
+            if bytes.len() > MAX_PICTURE_BYTES {
+                return Err(ModelError::Invalid(format!("a picture in a signature is at most {} KB", MAX_PICTURE_BYTES / 1024)));
+            }
+            if kept.len() >= MAX_HTML_PICTURES {
+                return Err(ModelError::Invalid(format!("an HTML signature keeps at most {MAX_HTML_PICTURES} web pictures")));
+            }
+            total = total.saturating_add(bytes.len());
+            if total > MAX_PICTURES_BYTES {
+                return Err(ModelError::Invalid(format!("a signature's pictures are at most {} KB together", MAX_PICTURES_BYTES / 1024)));
+            }
+            kept.push(HtmlPicture { url, mime: mime.to_string(), data: Arc::new(bytes) });
+        }
+        self.html_pictures = kept;
+        Ok(())
+    }
+
     /// Make it an HTML signature of `html` (its text is then a stand-in for it, set apart), or
     /// with `None` a rich one again, of its text. Refused over [`MAX_HTML`], and while it has
     /// pictures, which the HTML would lose.
@@ -391,6 +498,9 @@ impl Signature {
                     "an HTML signature shows pictures from their web address only: remove this signature's pictures first".into(),
                 ));
             }
+            self.html_pictures.retain(|p| html_references_url(h, &p.url));
+        } else {
+            self.html_pictures.clear();
         }
         self.html = html;
         Ok(())
@@ -405,6 +515,7 @@ impl Signature {
         // The HTML no longer says what the text does: sent beside it, the two would disagree.
         if body != self.body {
             self.html = None;
+            self.html_pictures.clear();
         }
         self.body = body;
         self.tidy();
@@ -429,6 +540,7 @@ impl Signature {
         let mut details = details.clean();
         // The details make rich text.
         self.html = None;
+        self.html_pictures.clear();
         let logo = self.body.pictures().first().copied().or_else(|| self.pictures.first().map(|p| p.id));
         self.set_body(details.text(logo))?;
         self.layout = match (logo.is_some(), self.layout) {
@@ -443,7 +555,7 @@ impl Signature {
 
     /// Whether there is nothing in it.
     pub fn is_empty(&self) -> bool {
-        self.body.is_empty() && self.pictures.is_empty() && self.html.is_none()
+        self.body.is_empty() && self.pictures.is_empty() && self.html.is_none() && self.html_pictures.is_empty()
     }
 
     /// Bytes of its pictures together.

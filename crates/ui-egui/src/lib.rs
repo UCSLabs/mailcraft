@@ -1519,6 +1519,12 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
         "File › Signatures",
         r#"{"name": string (signature; or "account": number for its default)} — desktop owner only; opens the system file picker"#,
     ),
+    (
+        "ui.signatureLoadPictures",
+        "Load Signature Pictures",
+        "File › Signatures",
+        r#"{} — desktop owner only; fetches web pictures in the open HTML signature once (no cookies, no referrer, public hosts only, not cached to disk) and keeps them inside the signature"#,
+    ),
     ("ui.tab", "Show Ribbon Tab", "Ribbon", r#"{"tab": "Home"|"Send / Receive"|"Folder"|"View"|"Help"}"#),
     ("ui.backstage", "File", "Ribbon", r#"{"value"?: bool, "page"?: "info"|"open"|"options"|"about"}"#),
     ("ui.collapseRibbon", "Collapse the Ribbon", "Ribbon", r#"{"value"?: bool}"#),
@@ -2141,6 +2147,7 @@ pub struct MailApp {
     signatures_shown: bool,
     /// What File › Signatures last said of a picture (a refusal, or that it was made smaller).
     signature_note: Option<signatures::Note>,
+    pub(crate) signature_picture_load: Option<signatures::PictureLoad>,
     pub(crate) signature_file_preview: Option<(String, String, Result<mailcraft_model::Signature, String>)>,
     pub(crate) signature_file_history: signature_files::History,
     /// File › Signatures › Rename: the name being typed for a signature, until it is kept.
@@ -2674,6 +2681,7 @@ impl MailApp {
             signature_focus_wanted: false,
             signatures_shown: false,
             signature_note: None,
+            signature_picture_load: None,
             signature_file_preview: None,
             signature_file_history: Default::default(),
             signature_rename: None,
@@ -3492,6 +3500,7 @@ impl MailApp {
         if matches!(id, "file.open" | "file.new") {
             let copied = self.swap_copied.take();
             if r.is_ok() {
+                self.signature_picture_load = None;
                 opening::after_swap(self, copied);
                 // What the last mailbox's documents refused is not this one's; the same mailbox
                 // opened again keeps what was said, which nothing else will say again.
@@ -3686,6 +3695,7 @@ impl MailApp {
             return Some(r);
         }
         Some(match id {
+            "ui.signatureLoadPictures" => signatures::load_pictures(self),
             "ui.removeAllData" => self.remove_all_data(),
             "ui.openDataFolder" => self.open_data_folder(),
             "ui.replaceStoredMailbox" => opening::replace_stored(self, p),
@@ -7052,6 +7062,7 @@ impl MailApp {
     /// Keep what was changed in the signature open in File › Signatures, and close it.
     fn leave_signature(&mut self) {
         self.signature_note = None;
+        self.signature_picture_load = None;
         self.signature_focus_wanted = false;
         if let Err(e) = self.keep_signature() {
             self.status(e);
@@ -7463,6 +7474,8 @@ impl MailApp {
         self.follow_zone();
         // A smartcard that wanted its PIN for a Digital signature is asked about (#30).
         self.ask_for_signing_pin();
+        // Finish any owner-started signature picture download without blocking the window.
+        signatures::poll_picture_load(self, &ctx);
         // Escape and Enter go to one place, and to nothing under it: worked out here, before
         // anything reads them (#406). The agent's question is on top of everything.
         keys::gate_main(self, &ctx);

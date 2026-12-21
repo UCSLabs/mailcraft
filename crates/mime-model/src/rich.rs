@@ -62,6 +62,117 @@ pub fn html_signature_parts(html: &str, content_id: &dyn Fn(usize) -> String) ->
     (html, pictures)
 }
 
+/// Unique `http:` / `https:` `<img>` addresses in an HTML signature, in document order, skipping
+/// declared tracking pixels (`<= 2` px) and capping at [`mailcraft_model::signature::MAX_HTML_PICTURES`].
+pub fn html_signature_web_urls(html: &str) -> Vec<String> {
+    let cleaned = mailcraft_html::signature_html(html, None);
+    let blocks = mailcraft_html::parse_text(&cleaned);
+    let mut urls = Vec::new();
+    for image in mailcraft_html::images(&blocks) {
+        if urls.len() >= mailcraft_model::signature::MAX_HTML_PICTURES {
+            break;
+        }
+        let mailcraft_html::BlockKind::Image { src, width, height, .. } = &image.kind else { continue };
+        if width.is_some_and(|w| w <= 2) || height.is_some_and(|h| h <= 2) {
+            continue;
+        }
+        let src = src.trim();
+        let is_http =
+            src.get(..7).is_some_and(|p| p.eq_ignore_ascii_case("http://")) || src.get(..8).is_some_and(|p| p.eq_ignore_ascii_case("https://"));
+        if is_http && !urls.iter().any(|existing| existing == src) {
+            urls.push(src.to_string());
+        }
+    }
+    urls
+}
+
+/// Clean an owner's HTML signature, carrying both embedded `data:` pictures and any web pictures
+/// previously fetched into `kept` as inline `cid:` parts. Never touches the network.
+pub fn html_signature_with_pictures(
+    html: &str,
+    kept: &[mailcraft_model::signature::HtmlPicture],
+    content_id: &dyn Fn(usize) -> String,
+) -> (String, Vec<mailcraft_model::Attachment>) {
+    let (mut cleaned, mut pictures) = html_signature_parts(html, content_id);
+    if !kept.is_empty() {
+        let blocks = mailcraft_html::parse_text(&cleaned);
+        let mut by_url: std::collections::HashMap<&str, &mailcraft_model::signature::HtmlPicture> = std::collections::HashMap::new();
+        for p in kept {
+            by_url.insert(p.url.as_str(), p);
+        }
+        let mut assigned: std::collections::HashMap<String, String> = std::collections::HashMap::new();
+        let mut replacements: std::collections::HashMap<String, String> = std::collections::HashMap::new();
+        let mut next = pictures.len().saturating_add(1);
+        for image in mailcraft_html::images(&blocks) {
+            let mailcraft_html::BlockKind::Image { src, .. } = &image.kind else { continue };
+            let Some(pic) = by_url.get(src.trim()) else { continue };
+            let cid = match assigned.get(&pic.url) {
+                Some(existing) => existing.clone(),
+                None => {
+                    let id = content_id(next);
+                    next = next.saturating_add(1);
+                    let extension = match pic.mime.as_str() {
+                        "image/jpeg" => "jpg",
+                        "image/gif" => "gif",
+                        "image/webp" => "webp",
+                        _ => "png",
+                    };
+                    pictures.push(mailcraft_model::Attachment {
+                        content_id: id.clone(),
+                        inline: true,
+                        data: pic.data.clone(),
+                        ..mailcraft_model::Attachment::new(
+                            format!("signature-{}.{extension}", pictures.len().saturating_add(1)),
+                            &pic.mime,
+                            Vec::new(),
+                        )
+                    });
+                    assigned.insert(pic.url.clone(), id.clone());
+                    id
+                }
+            };
+            replacements.insert(mailcraft_html::escape(src), format!("cid:{}", mailcraft_html::escape(&cid)));
+        }
+        if !replacements.is_empty() {
+            cleaned = remap_signature_sources(&cleaned, &replacements);
+        }
+    }
+    pictures.retain(|p| cleaned.contains(&format!("src=\"cid:{}\"", mailcraft_html::escape(&p.content_id))));
+    (cleaned, pictures)
+}
+
+/// Rewrite image sources in a single pass over HTML produced by [`html_signature_parts`].
+/// Its tags and attribute names are lowercase, values double-quoted and escaped, and
+/// comments and raw-text elements removed. Never use this on uncleaned HTML.
+pub fn remap_signature_sources(html: &str, replacements: &std::collections::HashMap<String, String>) -> String {
+    let mut out = String::with_capacity(html.len());
+    for segment in html.split_inclusive('>') {
+        let replacement = segment.rsplit_once("<img ").and_then(|(before, attrs)| {
+            let (attrs, value) = attrs.split_once("src=\"")?;
+            // A src-like suffix of another attribute is not the image's src.
+            if !attrs.is_empty() && !attrs.ends_with(' ') {
+                return None;
+            }
+            let (src, after) = value.split_once('"')?;
+            let target = replacements.get(src)?;
+            Some((before, attrs, target, after))
+        });
+        match replacement {
+            Some((before, attrs, target, after)) => {
+                out.push_str(before);
+                out.push_str("<img ");
+                out.push_str(attrs);
+                out.push_str("src=\"");
+                out.push_str(target);
+                out.push('"');
+                out.push_str(after);
+            }
+            None => out.push_str(segment),
+        }
+    }
+    out
+}
+
 /// How a picture of the text is written: its `cid:` address (without the scheme), the width it
 /// is shown at and its description.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

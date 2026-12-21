@@ -255,3 +255,58 @@ fn no_picture_is_added_past_the_last_id() {
     assert_eq!(sig.add_picture_after(u32::MAX - 1, "a.png", png(0), None, None).unwrap(), u32::MAX);
     assert!(sig.add_picture("b.png", png(0), None, None).is_err());
 }
+
+#[test]
+fn html_signature_web_pictures_are_validated_pruned_and_round_tripped() {
+    let mut sig = Signature::plain_text("HtmlWork", "Avery");
+    let logo_url = "https://cdn.lumen.example/logo.png?v=1&s=2";
+    let badge_url = "http://cdn.lumen.example/badge.webp";
+    let html = format!(r#"<p><img src="https://cdn.lumen.example/logo.png?v=1&amp;s=2"><img src="{badge_url}"></p>"#);
+    assert!(sig.set_html_pictures(vec![(logo_url.into(), png(12))]).is_err());
+    sig.set_html(Some(html.clone())).unwrap();
+    let webp = b"RIFF\x04\0\0\0WEBPVP8 ".to_vec();
+    sig.set_html_pictures(vec![
+        (logo_url.into(), png(12)),
+        (logo_url.into(), png(4)),
+        (badge_url.into(), webp.clone()),
+        ("https://cdn.lumen.example/unused.png".into(), png(4)),
+    ])
+    .unwrap();
+    assert_eq!(sig.html_pictures().len(), 2);
+    assert_eq!(sig.html_pictures()[0].mime, "image/png");
+    assert_eq!(sig.html_pictures()[1].mime, "image/webp");
+    assert_eq!(sig.html_picture_bytes(), 20 + webp.len());
+
+    // Round-trip through JSON keeps valid entries and enforces MIME from bytes.
+    let mut json = serde_json::to_value(&sig).unwrap();
+    json["htmlPictures"][0]["mime"] = serde_json::json!("image/svg+xml");
+    let back: Signature = serde_json::from_value(json).unwrap();
+    assert_eq!(back, sig);
+    assert_eq!(back.html_pictures()[0].mime, "image/png");
+
+    // Non-http schemes, bad bytes, and oversized entries are rejected by set_html_pictures and dropped on load.
+    assert!(sig.set_html_pictures(vec![("file:///tmp/x.png".into(), png(4))]).is_err());
+    assert!(sig.set_html_pictures(vec![(logo_url.into(), b"not-an-image".to_vec())]).is_err());
+    assert!(sig.set_html_pictures(vec![(logo_url.into(), png(MAX_PICTURE_BYTES))]).is_err());
+
+    let bad = serde_json::json!({
+        "name": "Bad",
+        "html": format!(r#"<img src="{logo_url}"><img src="https://x.example/bad.png">"#),
+        "htmlPictures": [
+            {"url": logo_url, "mime": "image/png", "data": "PGh0bWw+"},
+            {"url": "ftp://x.example/a.png", "mime": "image/png", "data": "iVBORw0KGgo="},
+            {"url": "https://x.example/bad.png", "mime": "image/png", "data": "iVBORw0KGgo="},
+            {"url": "https://x.example/gone.png", "mime": "image/png", "data": "iVBORw0KGgo="}
+        ]
+    });
+    let parsed: Signature = serde_json::from_value(bad).unwrap();
+    assert_eq!(parsed.html_pictures().len(), 1);
+    assert_eq!(parsed.html_pictures()[0].url, "https://x.example/bad.png");
+
+    // Updating HTML prunes removed URLs; clearing HTML or replacing body clears all kept pictures.
+    sig.set_html(Some(format!(r#"<p><img src="{badge_url}"></p>"#))).unwrap();
+    assert_eq!(sig.html_pictures().len(), 1);
+    assert_eq!(sig.html_pictures()[0].url, badge_url);
+    sig.set_html(None).unwrap();
+    assert!(sig.html_pictures().is_empty());
+}
