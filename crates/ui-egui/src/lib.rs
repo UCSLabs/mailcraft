@@ -175,7 +175,11 @@ mod ews_info_tests;
 pub mod ews_mail;
 mod ews_push_lane;
 #[cfg(test)]
+mod ews_push_lane_gate_tests;
+#[cfg(test)]
 mod ews_push_lane_tests;
+#[cfg(test)]
+mod ews_send_while_reading_tests;
 pub mod ews_setup;
 #[cfg(test)]
 mod ews_sign_in_again_tests;
@@ -5369,6 +5373,11 @@ impl MailApp {
     /// that the server hasn't been told.
     pub(crate) fn waiting_to_go(&self, account: Id) -> usize {
         mailcraft_engine::sync_driver::waiting_to_go(&self.session, account)
+    }
+
+    /// [`Self::waiting_to_go`] at `now`, for two counts that have to be at one time (#2950).
+    pub(crate) fn waiting_to_go_at(&self, account: Id, now: i64) -> usize {
+        mailcraft_engine::sync_driver::waiting_to_go_at(&self.session, account, now)
     }
 
     /// [`MailApp::waiting_to_go`] for the looks made every second and a half: no walk over every

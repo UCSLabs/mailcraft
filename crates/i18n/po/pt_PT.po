@@ -25267,6 +25267,12 @@ msgid "Waiting for the approval stopped unexpectedly"
 msgstr "A espera pela aprovação parou inesperadamente"
 
 #. interface
+#: crates/ui-egui/src/people_view.rs
+#, fuzzy
+msgid "Waiting for the server to confirm this contact"
+msgstr "A aguardar que o servidor confirme este contacto"
+
+#. interface
 #: crates/ui-egui/src/sign_in_start.rs
 #, fuzzy
 msgid "Waiting for the system to say whether MailCraft may start when you sign in."
