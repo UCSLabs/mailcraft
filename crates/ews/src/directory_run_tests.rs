@@ -2505,6 +2505,46 @@ fn the_confirmation_service_goes_round_the_books() {
     assert_eq!((a, b), (Vec::<String>::new(), vec!["b-1".to_string()]), "the next refresh serves the book the first one left out");
 }
 
+/// The confirmations go round the books, the reads don't: a book the server lists first is read
+/// first whatever the window's cursors say, so a large book served first by the rotation can't
+/// take the run's room from a book that was readable before (CodeRabbit on #3093).
+#[test]
+fn the_service_going_round_leaves_the_order_of_the_reads_alone() {
+    let client = calendar_client();
+    let exchange = TwoHeldBooks { stand_in: crate::standin::StandIn::new() };
+    let read = |a_cursor: u64| {
+        let mut run = directory_run(&client, &exchange);
+        run.confirm_at_a_time = 1;
+        let request = mailcraft_model::sync::EwsDirectoryRequest {
+            account: 1,
+            email: "ada@example.org".into(),
+            calendars: false,
+            contacts: true,
+            read_at: 1,
+            contact_held: Some(vec![
+                mailcraft_model::sync::BookHeld { book: String::new(), ids: vec!["a-1".into()], cursor: a_cursor },
+                mailcraft_model::sync::BookHeld { book: "ab-2".into(), ids: vec!["b-1".into()], cursor: 0 },
+            ]),
+            ..Default::default()
+        };
+        let mut out = mailcraft_model::sync::EwsDirectoryResult::default();
+        // (Room for one contact: whichever book is read first takes it.)
+        let room = ContactsRoom::sized(1, MAX_CONTACT_BYTES_RUN);
+        let Some(Ok(())) = crate::standin::block_on(run.read_contacts_in(&request, None, &mut out, room)) else { panic!("the books weren't read") };
+        let read_ids = |main: bool| -> Vec<String> {
+            out.contacts
+                .iter()
+                .find(|d| d.folder.as_ref().is_some_and(|f| f.id.is_empty() == main))
+                .map(|d| d.contacts.iter().map(|c| c.id.clone()).collect())
+                .expect("the book has an entry")
+        };
+        (read_ids(true), read_ids(false))
+    };
+    let expected = (vec!["c-1".to_string()], Vec::<String>::new());
+    assert_eq!(read(0), expected, "the first book is read first");
+    assert_eq!(read(1), expected, "a cursor that moves the service on doesn't move the reads");
+}
+
 /// A batch whose decoded rows all refuse, and whose one-at-a-time retries all fail too, stops
 /// that book's asking of its own: the batches behind it — candidates beyond one batch — still
 /// read their rows, but no longer spend one-at-a-time lookups on the failed ones. Their

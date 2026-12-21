@@ -558,23 +558,49 @@ impl<E: HttpExchange> Run<'_, E> {
         mailbox: Option<&str>,
         out: &mut mailcraft_model::sync::EwsDirectoryResult,
     ) -> Result<(), Asked> {
+        self.read_contacts_in(request, mailbox, out, ContactsRoom::new()).await
+    }
+
+    /// `read_contacts` with the room the run has for contacts given (tests size it).
+    async fn read_contacts_in(
+        &mut self,
+        request: &mailcraft_model::sync::EwsDirectoryRequest,
+        mailbox: Option<&str>,
+        out: &mut mailcraft_model::sync::EwsDirectoryResult,
+        mut room: ContactsRoom,
+    ) -> Result<(), Asked> {
         let (default, folders, listed) = self.folders_of(DistinguishedFolder::Contacts, directory::CONTACTS_CLASS, mailbox).await?;
         // (More folders than one read keeps: which are missing is not known, so no folder's list
         // may remove contacts here.)
         let whole_books = listed && folders.len() <= mailcraft_model::contact_sync::MAX_CONTACT_FOLDERS;
         let mut listed_books: Vec<String> = Vec::new();
-        let mut room = ContactsRoom::new();
         let created = created_contacts(out);
-        let mut books: Vec<&FolderInfo> = folders.iter().take(mailcraft_model::contact_sync::MAX_CONTACT_FOLDERS).collect();
+        let books: Vec<&FolderInfo> = folders.iter().take(mailcraft_model::contact_sync::MAX_CONTACT_FOLDERS).collect();
         // (The run's confirmation allowance may be smaller than the books are many: the books
-        // read first would take it every refresh, and the last ones would never be asked about.
-        // The books' cursors only ever grow, by what each refresh's confirmations answered, so
-        // their sum moves the starting book on by as many as the last refresh served: the
-        // service goes round the books instead of stopping at the same ones.)
-        if let Some(held) = request.contact_held.as_ref() {
-            let served = held.iter().fold(0u64, |sum, b| sum.saturating_add(b.cursor));
-            let first = served.checked_rem(books.len() as u64).unwrap_or(0);
-            books.rotate_left(usize::try_from(first).unwrap_or(0));
+        // served first would take it every refresh, and the last ones would never be asked
+        // about. The books' cursors only ever grow, by what each refresh's confirmations
+        // answered, so their sum moves the first-served book on by as many as the last refresh
+        // served: the service goes round the books instead of stopping at the same ones. Only
+        // the confirmations go round; the books are still read in the order the server lists
+        // them, so what the run's room holds goes to the same books as without confirmations —
+        // a large book served first can't push a smaller one out of the room.)
+        let count = books.len();
+        let first = request
+            .contact_held
+            .as_ref()
+            .map_or(0, |held| held.iter().fold(0u64, |sum, b| sum.saturating_add(b.cursor)))
+            .checked_rem(count as u64)
+            .map_or(0, |first| usize::try_from(first).unwrap_or(0));
+        // (A book's place in the service order: the listed one `first` books on is served first.)
+        let served_at = |at: usize| at.saturating_add(count).saturating_sub(first).checked_rem(count).unwrap_or(0);
+        // (What each place gets of the allowance if every book spends its share: the first
+        // place's share of all of it, the next one's of what is left, and so on.)
+        let mut shares: Vec<usize> = Vec::with_capacity(count);
+        let mut unshared = self.confirm_at_a_time as usize;
+        for place in 0..count {
+            let share = unshared.div_ceil(count.saturating_sub(place).max(1));
+            shares.push(share);
+            unshared = unshared.saturating_sub(share);
         }
         for (at, folder) in books.iter().enumerate() {
             let main = default.as_ref().is_some_and(|default| default.id == folder.id);
@@ -626,7 +652,15 @@ impl<E: HttpExchange> Run<'_, E> {
             // allowance: one book's candidates can't spend every lookup before a later
             // book's deletions are asked about; what the share leaves out rides in that
             // book's left-over window and a later refresh reaches it (#1270 review).)
-            let confirm_share = (self.confirm_at_a_time as usize).div_ceil(books.len().saturating_sub(at));
+            // (A book gets its place's share; what the books read before it left unspent is
+            // spread over the books still to be read.)
+            let books_left = count.saturating_sub(at).max(1);
+            let reserved: usize = (at..count).map(|later| shares.get(served_at(later)).copied().unwrap_or(0)).fold(0, usize::saturating_add);
+            let surplus = (self.confirm_at_a_time as usize).saturating_sub(reserved);
+            // (An earlier book may have spent past its share, a candidate costing two lookups:
+            // nobody asks for more than the allowance has left.)
+            let confirm_share =
+                shares.get(served_at(at)).copied().unwrap_or(0).saturating_add(surplus.div_ceil(books_left)).min(self.confirm_at_a_time as usize);
             match self.read_book(folder, mailbox, &mut room, held.as_deref(), cursor, confirm_share, &mut on_stop).await {
                 Ok((contacts, complete, gone, walked)) => out.contacts.push(ContactsDownload {
                     account: request.account,
