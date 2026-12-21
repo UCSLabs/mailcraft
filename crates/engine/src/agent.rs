@@ -3186,9 +3186,18 @@ fn folder_delete_effect(s: &Session, id: Id, messages: &[Id]) -> FolderDeleteEff
         mailbox.message(id).is_some_and(|m| {
             m.account == account.id
                 && m.moving_out.is_none()
-                // Deleting the folder removes these local edits before any upload.
-                && !m.server_draft.as_ref().is_some_and(|draft| draft.pending)
                 && m.server.as_ref().is_some_and(|copy| !copy.gone && !copy.id.is_empty() && server_folders.contains(copy.folder.as_str()))
+                && !m.server_draft.as_ref().is_some_and(|draft| {
+                    // A save can be pending even when nothing needs to go up. Compare the whole
+                    // draft as sync does, including parts kept on disk. Without a readable draft
+                    // and a server baseline, we cannot promise that its contents are recoverable.
+                    draft.pending
+                        && (draft.synced.is_none()
+                            || s.loaded_message_where(id, |_| true)
+                                .ok()
+                                .and_then(|m| crate::cmd::graph_drafts::draft_up(&m))
+                                .is_none_or(|up| up.has_fields() || up.attachments.is_some()))
+                })
         })
     }) {
         FolderDeleteEffect::RecoverableOnExchange
