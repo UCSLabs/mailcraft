@@ -2028,12 +2028,20 @@ impl Builder {
     /// Find an open element, settling a cell-less implied table if it is the only
     /// barrier. Leave unmatched lookups and real tables alone.
     fn find_end(&mut self, wanted: impl Fn(&Node) -> bool, barrier: impl Fn(&Kind) -> bool) -> Option<usize> {
+        self.find_end_if(wanted, barrier, |_| true)
+    }
+
+    /// Apply the extra condition to the nearest match before settling a table.
+    fn find_end_if(&mut self, wanted: impl Fn(&Node) -> bool, barrier: impl Fn(&Kind) -> bool, accepts: impl Fn(&Node) -> bool) -> Option<usize> {
         if let Some(index) = self.find(&wanted, &barrier) {
-            return Some(index);
+            return self.nodes.get(index).filter(|node| accepts(node)).map(|_| index);
         }
         let table = self.settle_index()?;
         for (index, node) in self.nodes.iter().enumerate().rev() {
             if index < table && wanted(node) {
+                if !accepts(node) {
+                    return None;
+                }
                 self.settle();
                 return self.find(wanted, barrier);
             }
@@ -3314,13 +3322,16 @@ impl Builder {
         }
         // The nearest open element of that name, whatever it is: an inline `<span>` inside a
         // `<span>` opened as a block ends itself, not the block around it.
-        let named = self.find_end(|n| n.name == name, |k| matches!(k, Kind::Cell(_) | Kind::Row(_) | Kind::Table(_)));
-        match named {
-            Some(index) if self.nodes.get(index).is_some_and(|n| matches!(n.kind, Kind::Block(_))) => {
-                self.close_at(index, false);
-                true
-            }
-            _ => false,
+        let named = self.find_end_if(
+            |n| n.name == name,
+            |k| matches!(k, Kind::Cell(_) | Kind::Row(_) | Kind::Table(_)),
+            |n| matches!(n.kind, Kind::Block(_)),
+        );
+        if let Some(index) = named {
+            self.close_at(index, false);
+            true
+        } else {
+            false
         }
     }
 

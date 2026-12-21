@@ -2009,3 +2009,8 @@ fn implied_table_does_not_interrupt_ordered_list_numbering() {
     assert_eq!(second.text(), "Two");
     assert_eq!(second.kind, BlockKind::ListItem { marker: Marker::Number(8), depth: 0 });
 }
+
+#[test]
+fn an_ignored_inline_end_does_not_split_an_implied_row() {
+    assert_eq!(dump("<span><td>A</td><div></span></div><td>B</td>"), ["layout[(p|A)(p|B)]"]);
+}
