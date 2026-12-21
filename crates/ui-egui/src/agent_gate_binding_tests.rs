@@ -869,3 +869,91 @@ fn a_yes_that_clears_the_user_name_does_not_reach_another_address() {
     assert!(r["ok"] == false && r["error"].as_str().is_some_and(|e| e.contains("changed since the owner was asked")), "{r}");
     assert_eq!(a.session.mailbox.account(account).unwrap().dav.as_ref().unwrap().username, "bo");
 }
+
+/// A synthetic Exchange message whose server copy is inside the folder being deleted.
+fn exchange_delete_fixture(draft: bool) -> (MailApp, Id, Id, Id) {
+    let mut a = app();
+    let account = a
+        .execute(
+            "account.add",
+            json!({
+                "email": "owner@exchange.example.org",
+                "kind": "exchange",
+                "ews": {"url": "https://exchange.example.org/EWS/Exchange.asmx"}
+            }),
+        )
+        .unwrap()["id"]
+        .as_u64()
+        .unwrap();
+    let mb = &mut a.session.mailbox;
+    let deleted = mb.folder_of_kind(account, FolderKind::Deleted).unwrap();
+    let folder = mb.add_folder(account, Some(deleted), "Projects").unwrap();
+    mb.folder_mut(folder).unwrap().server = Some(mailcraft_model::ServerFolder { id: "projects".into(), ..Default::default() });
+    let message = mb
+        .add_message(mailcraft_model::Message {
+            account,
+            folder,
+            draft,
+            server: Some(mailcraft_model::sync::ServerMessage { id: "copy".into(), folder: "projects".into(), ..Default::default() }),
+            subject: "Example".into(),
+            body: mailcraft_model::Body { text: "Server version".into(), html: None },
+            ..Default::default()
+        })
+        .unwrap();
+    (a, account, folder, message)
+}
+
+#[test]
+fn an_exchange_copy_marked_gone_does_not_make_folder_deletion_recoverable() {
+    let (mut a, _, folder, message) = exchange_delete_fixture(false);
+    a.session.mailbox.message_mut(message).unwrap().server.as_mut().unwrap().gone = true;
+    let (now, _) = agent(&mut a, "folder.delete", json!({"id": folder}));
+    assert!(now.is_none());
+    assert_eq!(a.asking.front().unwrap().what, "permanently delete the folder “Projects” and the 1 message in it");
+}
+
+#[test]
+fn a_recoverable_folder_delete_approval_expires_when_an_exchange_copy_goes_missing() {
+    let (mut a, _, folder, message) = exchange_delete_fixture(false);
+    let (now, rx) = agent(&mut a, "folder.delete", json!({"id": folder}));
+    assert!(now.is_none());
+    assert!(a.asking.front().unwrap().what.contains("request a recoverable deletion"));
+    a.session.mailbox.message_mut(message).unwrap().server.as_mut().unwrap().gone = true;
+    answer(&mut a, true);
+    assert_eq!(rx.try_recv().unwrap()["ok"], false, "the old approval cannot authorize permanent loss");
+    assert!(a.session.mailbox.folder(folder).is_some());
+    assert!(a.session.mailbox.message(message).is_some());
+}
+
+#[test]
+fn exchange_folder_deletion_warns_when_a_server_draft_has_unsent_edits() {
+    let (mut a, account, folder, message) = exchange_delete_fixture(true);
+    let (now, _) = agent(&mut a, "folder.delete", json!({"id": folder}));
+    assert!(now.is_none());
+    assert!(a.asking.front().unwrap().what.contains("request a recoverable deletion"));
+    answer(&mut a, false);
+
+    a.execute("mail.editDraft", json!({"id": message})).unwrap();
+    a.execute("compose.set", json!({"body": "Edited version"})).unwrap();
+    a.execute("compose.saveDraft", json!({})).unwrap();
+    a.execute("compose.close", json!({})).unwrap();
+    a.session.mailbox.move_messages(&[message], folder).unwrap();
+    let saved = a.session.mailbox.message(message).unwrap();
+    assert_eq!(saved.folder, folder);
+    assert!(saved.body.text.contains("Edited version"));
+    assert!(saved.server.as_ref().is_some_and(|copy| copy.folder == "projects" && !copy.gone));
+    assert!(saved.server_draft.as_ref().is_some_and(|draft| draft.pending));
+    let (now, rx) = agent(&mut a, "folder.delete", json!({"id": folder}));
+    assert!(now.is_none());
+    assert_eq!(a.asking.front().unwrap().what, "permanently delete the folder “Projects” and the 1 message in it");
+    answer(&mut a, true);
+    assert_eq!(rx.try_recv().unwrap()["ok"], true);
+    assert!(a.session.mailbox.message(message).is_none());
+    assert!(
+        a.session
+            .mailbox
+            .queued
+            .iter()
+            .any(|change| matches!(change, mailcraft_model::Queued::DeleteFolder { account: a, id, .. } if *a == account && id == "projects"))
+    );
+}

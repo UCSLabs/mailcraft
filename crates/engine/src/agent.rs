@@ -3186,7 +3186,9 @@ fn folder_delete_effect(s: &Session, id: Id, messages: &[Id]) -> FolderDeleteEff
         mailbox.message(id).is_some_and(|m| {
             m.account == account.id
                 && m.moving_out.is_none()
-                && m.server.as_ref().is_some_and(|copy| !copy.id.is_empty() && server_folders.contains(copy.folder.as_str()))
+                // Deleting the folder removes these local edits before any upload.
+                && !m.server_draft.as_ref().is_some_and(|draft| draft.pending)
+                && m.server.as_ref().is_some_and(|copy| !copy.gone && !copy.id.is_empty() && server_folders.contains(copy.folder.as_str()))
         })
     }) {
         FolderDeleteEffect::RecoverableOnExchange
