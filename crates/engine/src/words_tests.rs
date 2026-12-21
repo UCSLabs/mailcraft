@@ -1112,9 +1112,12 @@ mod attachment_text {
             a.kept = Some(ContentRef { sha256: [9; 32], len });
             Message { attachments: vec![a], ..Default::default() }
         };
-        assert_eq!(attexts_within(&kept(crate::attext::MAX_INPUT as u64 + 1), &reader, true, &|| false).unwrap_or_default(), (Vec::new(), true));
-        assert_eq!(attexts_within(&kept(100), &reader, true, &|| false).unwrap_or_default(), (Vec::new(), false));
-        assert_eq!(attexts_within(&kept(100), &reader, false, &|| false).unwrap_or_default(), (Vec::new(), true));
+        assert_eq!(
+            attexts_within(&kept(crate::attext::MAX_INPUT as u64 + 1), &reader, true, None, &|| false).unwrap_or_default(),
+            (Vec::new(), true)
+        );
+        assert_eq!(attexts_within(&kept(100), &reader, true, None, &|| false).unwrap_or_default(), (Vec::new(), false));
+        assert_eq!(attexts_within(&kept(100), &reader, false, None, &|| false).unwrap_or_default(), (Vec::new(), true));
     }
 
     /// Out of time between two files: `None`, so the search counts the message as unsearched.
@@ -1171,7 +1174,7 @@ mod attachment_text {
         for i in 0..crate::words::MAX_FILES + 8 {
             many.attachments.push(Attachment::new(format!("teil{i}.txt"), "text/plain", format!("Stueck{i} ").repeat(10).into_bytes()));
         }
-        let (texts, complete) = attexts_within(&many, &reader, true, &|| false).unwrap_or_default();
+        let (texts, complete) = attexts_within(&many, &reader, true, None, &|| false).unwrap_or_default();
         assert!(!complete, "not all of the mail was read");
         assert!(texts.len() <= crate::words::MAX_FILES, "{} files", texts.len());
         let chars: usize = texts.iter().map(|t| t.chars().count()).sum();
@@ -1182,7 +1185,7 @@ mod attachment_text {
         for i in 0..4 {
             big.attachments.push(Attachment::new(format!("gross{i}.txt"), "text/plain", format!("Wort{i} ").repeat(60_000).into_bytes()));
         }
-        let (texts, complete) = attexts_within(&big, &reader, true, &|| false).unwrap_or_default();
+        let (texts, complete) = attexts_within(&big, &reader, true, None, &|| false).unwrap_or_default();
         assert!(!complete);
         let chars: usize = texts.iter().map(|t| t.chars().count()).sum();
         assert!(chars <= crate::words::MAX_MESSAGE_ATTEXT, "{chars} characters");
@@ -1206,5 +1209,51 @@ mod attachment_text {
         assert!(w.attachment_texts_within(&many, &|| false).is_none());
         let fine = Message { attachments: vec![Attachment::new("da.txt", "text/plain", b"Hier".to_vec())], ..Default::default() };
         assert_eq!(w.attachment_texts_within(&fine, &|| false).unwrap(), vec!["Hier".to_string()]);
+    }
+
+    /// A stand-in for the desktop's PdfCraft helper: answers the text of any PDF, or trips the
+    /// caller's deadline flag and gives nothing, as a helper killed at its deadline does.
+    struct FakePdf {
+        deadline_hit: Option<Arc<std::sync::atomic::AtomicBool>>,
+    }
+
+    impl crate::attext::PdfText for FakePdf {
+        fn extract(&self, _data: &[u8], _stop: &dyn Fn() -> bool) -> Option<String> {
+            if let Some(flag) = &self.deadline_hit {
+                flag.store(true, std::sync::atomic::Ordering::Relaxed);
+                return None;
+            }
+            Some("Zeppelinvertrag Mondsee".to_string())
+        }
+    }
+
+    /// Stage 2 (#2166): with the host's reader set on the session, a PDF's text is indexed in
+    /// the background and found by a word and by a phrase — and a PDF helper cut short by the
+    /// deadline counts as unsearched, not as a non-match.
+    #[test]
+    fn pdf_text_is_indexed_through_the_host_reader() {
+        let tmp = Temp::new("attext-pdf");
+        let path = tmp.0.join("mailbox.mailcraft");
+        let mut mb = Mailbox::with_local_account("Avery", "avery@mail.example");
+        let inbox = mb.inbox().unwrap();
+        let mut m = Message { folder: inbox, ..message(0, "Vertrag", "Ada", "Siehe Anhang.") };
+        m.attachments = vec![Attachment::new("vertrag.pdf", "application/pdf", b"%PDF-1.4\n".to_vec())];
+        mb.add_message(m).unwrap();
+        crate::store::save(&path, &mb).unwrap();
+
+        let mut s = session(&path);
+        s.prefs.index_attachment_text = true;
+        s.pdf_reader = Some(Arc::new(FakePdf { deadline_hit: None }));
+        assert_eq!(found(&mut s, "zeppelinvertrag"), ["Vertrag"]);
+        s.wait_for_word_index();
+        let words = s.words().unwrap();
+        let m = s.mailbox.messages.values().next().unwrap();
+        assert_eq!(words.attachment_texts(m), vec!["Zeppelinvertrag Mondsee".to_string()]);
+
+        // The deadline running out during the helper's work leaves the phrase unsearched.
+        let deadline_hit = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let stopped = s.words().unwrap();
+        stopped.set_pdf_reader(Some(Arc::new(FakePdf { deadline_hit: Some(deadline_hit.clone()) })));
+        assert!(stopped.attachment_texts_within(m, &|| deadline_hit.load(std::sync::atomic::Ordering::Relaxed)).is_none());
     }
 }

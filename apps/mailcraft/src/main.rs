@@ -108,6 +108,7 @@ mod opened_files;
 #[cfg(test)]
 mod opened_flow;
 mod own_keys;
+mod pdf_text;
 mod picture_cache;
 mod printers;
 mod quit;
@@ -1948,6 +1949,8 @@ fn main() -> eframe::Result {
                 // Search answers from a word index kept beside the mailbox file, built in the
                 // background (R6.2).
                 session.index_words = true;
+                // With PdfCraft installed, PDF attachments are read into the index too (#2166).
+                session.pdf_reader = pdf_text::service();
                 // A draft that is to be Encrypted is kept Encrypted to the owner's own key (#30).
                 session.sealer = Some(std::sync::Arc::new(encrypting::DraftSealer::new()));
                 // Calendar and contacts servers (#209) ship switched off: `MAILCRAFT_DAV=1` turns

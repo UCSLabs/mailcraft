@@ -312,3 +312,47 @@ fn a_first_part_larger_than_the_file_is_an_error() {
     zip[cd_at + 20..cd_at + 24].copy_from_slice(&too_big);
     assert!(text("a.docx", "", &zip).is_err(), "{:?}", text("a.docx", "", &zip));
 }
+
+/// A host's PDF reader that answers `answer` and counts how often it was asked.
+struct FakePdf {
+    calls: std::sync::atomic::AtomicUsize,
+    answer: Option<String>,
+}
+
+impl PdfText for FakePdf {
+    fn extract(&self, _data: &[u8], _stop: &dyn Fn() -> bool) -> Option<String> {
+        self.calls.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        self.answer.clone()
+    }
+}
+
+/// Stage 2 (#2166): a PDF goes to the host's reader by extension or by media type (parameters
+/// and all), its text is capped like any other's, and without a reader — or when the helper
+/// failed or was killed — it has no text and no error.
+#[test]
+fn pdf_goes_to_the_host_reader_capped_and_without_one_by_name_only() {
+    let bytes = b"%PDF-1.4\n1 0 obj\n";
+    assert_eq!(text("scan.pdf", "application/pdf", bytes), Ok(String::new()));
+    let reader = FakePdf { calls: Default::default(), answer: Some("Vertrag Timelkam".into()) };
+    assert_eq!(text_with("scan.pdf", "application/pdf", bytes, Some(&reader), &|| false), Ok("Vertrag Timelkam".into()));
+    assert_eq!(text_with("scan.bin", "application/pdf; name=scan.bin", bytes, Some(&reader), &|| false), Ok("Vertrag Timelkam".into()));
+    assert_eq!(reader.calls.load(std::sync::atomic::Ordering::Relaxed), 2);
+
+    let long = FakePdf { calls: Default::default(), answer: Some("a ".repeat(MAX_TEXT * 2)) };
+    let capped = text_with("scan.pdf", "", bytes, Some(&long), &|| false).unwrap();
+    assert_eq!(capped.chars().count(), MAX_TEXT);
+
+    let failed = FakePdf { calls: Default::default(), answer: None };
+    assert_eq!(text_with("scan.pdf", "", bytes, Some(&failed), &|| false), Ok(String::new()));
+}
+
+/// Nothing is handed to the helper for an empty PDF, an input over the cap, or a caller that
+/// has already stopped waiting.
+#[test]
+fn pdf_is_not_handed_to_the_helper_when_empty_oversized_or_stopped() {
+    let reader = FakePdf { calls: Default::default(), answer: Some("text".into()) };
+    assert_eq!(text_with("scan.pdf", "", b"", Some(&reader), &|| false), Ok(String::new()));
+    assert_eq!(text_with("scan.pdf", "", b"%PDF", Some(&reader), &|| true), Ok(String::new()));
+    assert_eq!(text_with("scan.pdf", "", &vec![0; MAX_INPUT + 1], Some(&reader), &|| false), Err("larger than the input cap"));
+    assert_eq!(reader.calls.load(std::sync::atomic::Ordering::Relaxed), 0);
+}

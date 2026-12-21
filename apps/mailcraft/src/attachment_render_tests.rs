@@ -138,7 +138,7 @@ fn a_slow_helper_is_terminated() {
         MAX_PNG_BYTES,
         Stdio::null(),
         now + Duration::from_millis(100),
-        &AtomicBool::new(false),
+        &|| false,
     );
     assert_eq!(result, Err(Error::TimedOut));
     assert!(now.elapsed() < Duration::from_secs(5));

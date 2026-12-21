@@ -183,9 +183,9 @@ pub fn fingerprint(m: &Message) -> u64 {
     h.0
 }
 
-/// The version of what [`crate::attext`] reads of an attachment: another number is other text,
-/// and every message with attachments is read again.
-pub const ATTEXT_VERSION: u8 = 1;
+/// The version of what [`crate::attext`] reads of an attachment (2: PDF text through the host's
+/// reader): another number is other text, and every message with attachments is read again.
+pub const ATTEXT_VERSION: u8 = 2;
 
 /// What the index read of a message, attachment text included when `attext` is on (#2166): the
 /// [`fingerprint`], and for a message with attachments the version of the extraction and each
@@ -980,6 +980,8 @@ struct Shared {
     /// message's words are what they always were; switching it changes what [`fingerprint_full`]
     /// says of a message with attachments, so those are read again.
     attext: AtomicBool,
+    /// The host's reader for PDF attachments (#2166, stage 2), if it has one.
+    pdf: std::sync::Mutex<Option<Arc<dyn crate::attext::PdfText>>>,
     /// The background's progress through the messages it was given.
     done: AtomicUsize,
     total: AtomicUsize,
@@ -1029,7 +1031,13 @@ fn hidden_of(m: &Message, reader: &crate::store::Reader) -> String {
 /// [`MAX_MESSAGE_ATTEXT`] / [`MAX_FILES`] bound the whole message. `false` beside the texts:
 /// a file kept on disk couldn't be read, or the per-message cap stopped the reading, so what
 /// came back is not all there is (#2166 review).
-fn attexts_within(m: &Message, reader: &crate::store::Reader, on: bool, stop: &dyn Fn() -> bool) -> Option<(Vec<String>, bool)> {
+fn attexts_within(
+    m: &Message,
+    reader: &crate::store::Reader,
+    on: bool,
+    pdf: Option<&dyn crate::attext::PdfText>,
+    stop: &dyn Fn() -> bool,
+) -> Option<(Vec<String>, bool)> {
     if !on {
         return Some((Vec::new(), true));
     }
@@ -1053,12 +1061,16 @@ fn attexts_within(m: &Message, reader: &crate::store::Reader, on: bool, stop: &d
                     complete = false;
                     continue;
                 };
-                crate::attext::text(&a.name, &a.mime, &bytes)
+                crate::attext::text_with(&a.name, &a.mime, &bytes, pdf, stop)
             }
             // In memory: borrowed, and `attext` turns away what is over its cap unread.
-            None => crate::attext::text(&a.name, &a.mime, &a.data),
+            None => crate::attext::text_with(&a.name, &a.mime, &a.data, pdf, stop),
         };
         files += 1;
+        // A helper stopped by `stop` gave up part-way: what it left out wasn't searched.
+        if stop() {
+            return None;
+        }
         if let Some(t) = text.ok().filter(|t| !t.trim().is_empty()) {
             chars = chars.saturating_add(t.chars().count());
             texts.push(t);
@@ -1085,6 +1097,7 @@ impl Words {
         let shared = Arc::new(Shared {
             index: std::sync::Mutex::new(None),
             attext: AtomicBool::new(false),
+            pdf: std::sync::Mutex::new(None),
             done: AtomicUsize::new(0),
             total: AtomicUsize::new(messages.len()),
             building: AtomicBool::new(true),
@@ -1116,6 +1129,24 @@ impl Words {
         self.shared.attext.load(Ordering::Relaxed)
     }
 
+    /// The host's reader for PDF attachments (#2166, stage 2). Setting another one makes the
+    /// next pass look at the messages again; the same one, set on every step, does nothing.
+    pub fn set_pdf_reader(&self, pdf: Option<Arc<dyn crate::attext::PdfText>>) {
+        let mut guard = lock(&self.shared.pdf);
+        let same = match (guard.as_ref(), pdf.as_ref()) {
+            (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+            (None, None) => true,
+            _ => false,
+        };
+        if same {
+            return;
+        }
+        *guard = pdf;
+        if let Some(index) = lock(&self.shared.index).as_mut() {
+            index.forget_seen();
+        }
+    }
+
     /// The text of `m`'s attachments' contents as the index reads it, from memory or from the
     /// content folder; none with the option off. A phrase is looked for in it (#2166 review).
     pub fn attachment_texts(&self, m: &Message) -> Vec<String> {
@@ -1129,7 +1160,9 @@ impl Words {
         if !self.attext() {
             return Some(Vec::new());
         }
-        attexts_within(m, &crate::store::Reader::new(&self.mailbox), true, stop).and_then(|(texts, complete)| complete.then_some(texts))
+        let pdf = lock(&self.shared.pdf).clone();
+        attexts_within(m, &crate::store::Reader::new(&self.mailbox), true, pdf.as_deref(), stop)
+            .and_then(|(texts, complete)| complete.then_some(texts))
     }
 
     /// Read `messages` into the index on the background's thread (its file first, `open`).
@@ -1374,6 +1407,7 @@ fn build(shared: &Shared, mailbox: &Path, mut messages: Vec<Arc<Message>>, open:
         }
         let n = batch.len();
         let attext = shared.attext.load(Ordering::Relaxed);
+        let pdf = lock(&shared.pdf).clone();
         let marked: Vec<(Arc<Message>, u64)> = batch
             .into_iter()
             .map(|m| {
@@ -1405,7 +1439,8 @@ fn build(shared: &Shared, mailbox: &Path, mut messages: Vec<Arc<Message>>, open:
             }
             // Stopped or cancelled while the attachments were read: not done, read again next
             // time (#2166 review).
-            let (attexts, complete) = attexts_within(&m, &reader, attext, &|| shared.cancel.load(Ordering::Relaxed)).unwrap_or_default();
+            let (attexts, complete) =
+                attexts_within(&m, &reader, attext, pdf.as_deref(), &|| shared.cancel.load(Ordering::Relaxed)).unwrap_or_default();
             let fp = if complete { fp } else { fp ^ INCOMPLETE };
             docs.push((Doc::with_attexts(&m, &text_of(&m, &reader), &hidden_of(&m, &reader), &attexts, fp), m));
         }

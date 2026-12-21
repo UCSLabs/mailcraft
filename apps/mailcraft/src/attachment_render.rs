@@ -64,7 +64,7 @@ impl Drop for Slot {
 }
 
 /// Resolve an explicit override, a platform installation, or an absolute PATH entry.
-fn executable(variable: &str, product: &str, tool: &str) -> Option<PathBuf> {
+pub(crate) fn executable(variable: &str, product: &str, tool: &str) -> Option<PathBuf> {
     if let Some(path) = std::env::var_os(variable) {
         return absolute_file(PathBuf::from(path));
     }
@@ -150,8 +150,9 @@ fn render(program: &Path, request: Request) -> Result<Page, Error> {
     let output = dir.path().join("preview.png");
     mailcraft_engine::mark::write_new_from_mail(&input, &bytes).map_err(|_| Error::Failed)?;
 
-    let run =
-        |args: &[OsString], watched: &Path, limit, stdout| run_helper(program, dir.path(), args, watched, limit, stdout, deadline, &request.cancel);
+    let run = |args: &[OsString], watched: &Path, limit, stdout| {
+        run_helper(program, dir.path(), args, watched, limit, stdout, deadline, &|| request.cancel.load(Ordering::Relaxed))
+    };
     let pages = match request.format {
         Format::Pdf => {
             let pages = if let Some(n) = request.pages {
@@ -229,9 +230,9 @@ fn command(program: &Path, dir: &Path) -> Command {
     command
 }
 
-/// Run one helper command, ending the child on cancellation, timeout or oversized output.
+/// Run one helper command, ending the child on cancellation (`stop`), timeout or oversized output.
 #[allow(clippy::too_many_arguments)]
-fn run_helper(
+pub(crate) fn run_helper(
     program: &Path,
     dir: &Path,
     args: &[OsString],
@@ -239,14 +240,14 @@ fn run_helper(
     limit: u64,
     stdout: Stdio,
     deadline: Instant,
-    cancel: &AtomicBool,
+    stop: &dyn Fn() -> bool,
 ) -> Result<(), Error> {
-    if cancel.load(Ordering::Relaxed) || Instant::now() >= deadline {
+    if stop() || Instant::now() >= deadline {
         return Err(Error::TimedOut);
     }
     let mut child = command(program, dir).args(args).stdout(stdout).spawn().map_err(|_| Error::Unavailable)?;
     let result = loop {
-        if cancel.load(Ordering::Relaxed) || Instant::now() >= deadline {
+        if stop() || Instant::now() >= deadline {
             break Err(Error::TimedOut);
         }
         if fs::symlink_metadata(output).is_ok_and(|meta| !meta.is_file() || meta.len() > limit) {
@@ -265,7 +266,7 @@ fn run_helper(
 }
 
 /// Read a regular output file with an independent cap on bytes read.
-fn read_bounded(path: &Path, cap: u64) -> Result<Vec<u8>, Error> {
+pub(crate) fn read_bounded(path: &Path, cap: u64) -> Result<Vec<u8>, Error> {
     let meta = fs::symlink_metadata(path).map_err(|_| Error::Failed)?;
     if !meta.is_file() || meta.len() > cap {
         return Err(Error::TooLarge);

@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The text of an attachment, for the word index (#2166, stage 1): Office Open XML documents
-//! (`.docx`, `.xlsx`, `.pptx` and their macro-enabled twins) and the plain-text family. PDF is
-//! stage 2 and deliberately not here.
+//! The text of an attachment, for the word index (#2166): Office Open XML documents
+//! (`.docx`, `.xlsx`, `.pptx` and their macro-enabled twins) and the plain-text family here;
+//! PDF (stage 2) through a host-provided [`PdfText`] reader, which runs outside the engine.
 //!
 //! Everything read here is hostile until proven otherwise, so the module holds to these rules:
 //!
@@ -38,18 +38,41 @@ const MAX_TOTAL_OUT: usize = 24 << 20;
 /// Text formats read as they are (decoded by [`mailcraft_charset`]), by file extension.
 const TEXT_EXT: &[&str] = &["txt", "csv", "log", "md", "json", "xml", "ics", "vcf", "ini", "cfg", "yaml", "yml", "sql", "rtf"];
 
+/// Reads the text of a PDF outside the engine (#2166, stage 2): the desktop host runs its PDF
+/// helper in a separate process under a deadline, so a hostile or huge PDF never stalls or
+/// crashes the engine. `stop` says the caller has stopped waiting (a search out of time).
+/// `None` means no text could be read; the PDF is then indexed by its name alone.
+pub trait PdfText: Send + Sync {
+    fn extract(&self, data: &[u8], stop: &dyn Fn() -> bool) -> Option<String>;
+}
+
 /// The text of the attachment `name` of type `mime` whose bytes are `data`, bounded as the
 /// module's documentation says. `Err` says in a few words why there is none; a file whose kind
 /// is not read has an empty text and no error.
 pub fn text(name: &str, mime: &str, data: &[u8]) -> Result<String, &'static str> {
+    text_with(name, mime, data, None, &|| false)
+}
+
+/// [`text`], with `pdf` reading PDFs when the host provides one; without one, or when the reader
+/// gives nothing (damaged, timed out, cancelled), a PDF has an empty text and no error.
+pub fn text_with(name: &str, mime: &str, data: &[u8], pdf: Option<&dyn PdfText>, stop: &dyn Fn() -> bool) -> Result<String, &'static str> {
     let ext = name.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
     if data.len() > MAX_INPUT {
         return Err("larger than the input cap");
     }
+    let media_type = mime.split(';').next().unwrap_or("").trim();
+    if ext == "pdf" || media_type.eq_ignore_ascii_case("application/pdf") {
+        if data.is_empty() || stop() {
+            return Ok(String::new());
+        }
+        return Ok(match pdf {
+            Some(reader) => reader.extract(data, stop).map_or_else(String::new, cap),
+            None => String::new(),
+        });
+    }
     if matches!(ext.as_str(), "docx" | "docm" | "xlsx" | "xlsm" | "pptx" | "pptm") {
         return office_text(&ext, data);
     }
-    let _ = mime;
     if TEXT_EXT.contains(&ext.as_str()) {
         // `guess` decodes: UTF-8 when the bytes are valid UTF-8, else Windows-1252.
         return Ok(cap(mailcraft_charset::guess(data)));

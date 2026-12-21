@@ -1625,6 +1625,11 @@ pub struct Session {
     /// host that wants it (the desktop app), never by a command's params. Off, a search reads
     /// the messages themselves, as it always does in the browser. Never saved.
     pub index_words: bool,
+    /// Reads the text of PDF attachments outside the engine (a helper process under a deadline,
+    /// #2166 stage 2): set by a host that has one (the desktop app). `None` leaves PDFs indexed
+    /// by their names alone. Never saved.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub pdf_reader: Option<std::sync::Arc<dyn crate::attext::PdfText>>,
     /// The language of the window the owner reads this session in, set by the host (the desktop
     /// and the browser follow the owner's choice; the CLI and a headless MCP server leave it
     /// English). What the engine writes for a person is to follow it; commands, their parameters
@@ -1897,6 +1902,8 @@ impl Session {
             search_pass: None,
             searched_for: None,
             index_words: false,
+            #[cfg(not(target_arch = "wasm32"))]
+            pdf_reader: None,
             interface_language: mailcraft_i18n::Lang::English,
             date_region: None,
             gmail_category_moves: crate::gmail::GMAIL_CATEGORY_MOVES,
@@ -2752,6 +2759,7 @@ impl Session {
         // not at the next search.
         let switched = words.attext() != self.prefs.index_attachment_text;
         words.set_attext(self.prefs.index_attachment_text);
+        words.set_pdf_reader(self.pdf_reader.clone());
         // Also once the background is done: what came while it read is looked at then.
         if search || switched || words.account_gone(&self.mailbox) || (!words.building() && !words.complete()) {
             words.in_step(&self.mailbox, &|m| self.kept_text(m));

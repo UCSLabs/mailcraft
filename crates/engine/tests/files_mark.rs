@@ -22,6 +22,8 @@ const SENDER_WRITERS: &[(&str, &str)] = &[
     ("apps/mailcraft/src/opened_files.rs", "mark::mark_from_internet("),
     // A private copy for the optional preview renderer.
     ("apps/mailcraft/src/attachment_render.rs", "mark::write_new_from_mail("),
+    // A private copy for the optional PDF text helper of the word index.
+    ("apps/mailcraft/src/pdf_text.rs", "mark::write_new_from_mail("),
 ];
 
 /// The files that write files that are not a sender's bytes, and what they write.
