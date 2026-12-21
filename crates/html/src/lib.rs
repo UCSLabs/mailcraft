@@ -538,6 +538,14 @@ pub struct Cell {
     /// shows nothing, not even its row's colour.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub held: bool,
+    /// Nothing in it, but room of its own by the padding its style gives: a spacer, kept as a row
+    /// or column of its table.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub spacer: bool,
+    /// Room in pixels kept below what it holds by spacer rows at its foot, over its padding (said
+    /// or not), at most [`MAX_BOX_PX`].
+    #[serde(default, skip_serializing_if = "is_zero_u8")]
+    pub room_below: u8,
 }
 
 impl Default for Cell {
@@ -556,6 +564,8 @@ impl Default for Cell {
             valign: None,
             bg_picture: None,
             held: false,
+            spacer: false,
+            room_below: 0,
         }
     }
 }
@@ -778,6 +788,8 @@ mod bg_tests;
 #[cfg(test)]
 mod cid_sources_tests;
 #[cfg(test)]
+mod comment_tests;
+#[cfg(test)]
 mod data_svg_tests;
 #[cfg(test)]
 mod data_tests;
@@ -797,6 +809,8 @@ mod shown_tests;
 mod spacing_tests;
 #[cfg(test)]
 mod text_link_tests;
+#[cfg(test)]
+mod two_column_tests;
 
 #[cfg(test)]
 mod url_tests;

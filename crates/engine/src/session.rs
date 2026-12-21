@@ -361,6 +361,12 @@ pub struct ViewState {
     pub scope: Scope,
     pub reading_pane: Pane,
     pub folder_pane: bool,
+    /// Mail's folder pane as Outlook's Folders view (`view.folders`, #2727): each folder with an
+    /// icon of its kind, and under each account its calendars, contacts folders and tasks. Only
+    /// with Mail in view: another module leaves it. Not kept between sessions: the window opens
+    /// on Mail.
+    #[serde(skip)]
+    pub folder_list: bool,
     /// The switch between Mail, Calendar, People and Tasks at the foot of the pane on the left,
     /// in place of the bar of icons down the window's edge (#1174; `view.navigationBar`), so the
     /// bar's column is the window's. Where the module in view has no pane for it (Mail or the
@@ -436,6 +442,7 @@ impl Default for ViewState {
             scope: Scope::Folder,
             reading_pane: Pane::Right,
             folder_pane: true,
+            folder_list: false,
             nav_foot: false,
             calendar: CalView::Week,
             date: Date::default(),
@@ -4549,6 +4556,11 @@ impl Session {
 
     /// Keep the view and the selection pointing at things that exist.
     pub fn normalize(&mut self) {
+        // The Folders view is Mail's: whatever command left Mail (View › Day, Go to Date, a
+        // reminder's Open…) leaves it too (#2727).
+        if self.view.module != Module::Mail {
+            self.view.folder_list = false;
+        }
         if self.mailbox.folder(self.view.folder).is_none() {
             self.view.folder = self.mailbox.inbox().unwrap_or(0);
         }
