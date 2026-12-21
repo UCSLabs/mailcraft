@@ -2025,8 +2025,8 @@ impl Builder {
         None
     }
 
-    /// Close a cell-less implied table if it is the only barrier between an end
-    /// tag and its element. Leave unmatched tags and real tables alone.
+    /// Find an open element, settling a cell-less implied table if it is the only
+    /// barrier. Leave unmatched lookups and real tables alone.
     fn find_end(&mut self, wanted: impl Fn(&Node) -> bool, barrier: impl Fn(&Kind) -> bool) -> Option<usize> {
         if let Some(index) = self.find(&wanted, &barrier) {
             return Some(index);
@@ -3314,7 +3314,7 @@ impl Builder {
         }
         // The nearest open element of that name, whatever it is: an inline `<span>` inside a
         // `<span>` opened as a block ends itself, not the block around it.
-        let named = self.find(|n| n.name == name, |k| matches!(k, Kind::Cell(_) | Kind::Row(_) | Kind::Table(_)));
+        let named = self.find_end(|n| n.name == name, |k| matches!(k, Kind::Cell(_) | Kind::Row(_) | Kind::Table(_)));
         match named {
             Some(index) if self.nodes.get(index).is_some_and(|n| matches!(n.kind, Kind::Block(_))) => {
                 self.close_at(index, false);
@@ -3511,7 +3511,7 @@ impl Builder {
         let depth = u8::try_from(self.lists.saturating_sub(1)).unwrap_or(u8::MAX);
         let value = tag.attr("value").and_then(|v| v.trim().parse::<u32>().ok());
         let barrier = |k: &Kind| matches!(k, Kind::Cell(_) | Kind::Row(_) | Kind::Table(_));
-        let list = self.find(|n| matches!(n.kind, Kind::List { .. }), barrier);
+        let list = self.find_end(|n| matches!(n.kind, Kind::List { .. }), barrier);
         let mut marker = Marker::Bullet;
         if let Some(index) = list
             && let Some(Node { kind: Kind::List { next: Some(next), numbering, .. }, .. }) = self.nodes.get_mut(index)
@@ -3557,7 +3557,7 @@ impl Builder {
             }
             "a" => {
                 // A link doesn't nest in a link.
-                if let Some(index) = self.find(|n| n.name == "a", |k| matches!(k, Kind::Cell(_) | Kind::Row(_) | Kind::Table(_))) {
+                if let Some(index) = self.find_end(|n| n.name == "a", |k| matches!(k, Kind::Cell(_) | Kind::Row(_) | Kind::Table(_))) {
                     self.close_format(index);
                 }
                 let link: Option<Arc<str>> = match self.own_link {
@@ -3599,9 +3599,7 @@ impl Builder {
                 let level = tag.name.as_bytes().get(1).map_or(1, |d| d.saturating_sub(b'0')).clamp(1, 6);
                 self.close_paragraph();
                 // A heading does not nest in a heading.
-                if let Some(index) =
-                    self.nodes.len().checked_sub(1).filter(|i| self.nodes.get(*i).is_some_and(|n| matches!(n.kind, Kind::Heading(_))))
-                {
+                if let Some(index) = self.find_end(|n| matches!(n.kind, Kind::Heading(_)), |_| true) {
                     self.close_at(index, false);
                 }
                 self.flush();

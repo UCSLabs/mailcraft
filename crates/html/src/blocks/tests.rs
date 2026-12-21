@@ -1975,3 +1975,37 @@ fn a_block_after_stray_cells_keeps_its_own_top_margin() {
     let blocks = parse("x<td>A</td><div style='padding-top:12px'>Q</div>");
     assert_eq!(blocks.iter().map(|b| b.gap).collect::<Vec<_>>(), [0, 0, 12]);
 }
+
+#[test]
+fn implied_table_does_not_reopen_the_first_link() {
+    let blocks = parse("<td>First</td><a href='https://a.example'>Before<td>Second</td><a href='https://b.example'>Inside</a>TAIL");
+    assert_eq!(blocks.last().unwrap().spans.last().unwrap(), parse("TAIL")[0].spans.last().unwrap());
+}
+
+#[test]
+fn implied_table_does_not_hide_a_block_link_end() {
+    let blocks = parse("<td>First</td><a href='https://a.example' style='display:block;width:100%'>Before<td>Second</td></a>TAIL");
+    assert_eq!(blocks.last().unwrap().spans, parse("TAIL")[0].spans);
+}
+
+#[test]
+fn implied_table_does_not_hide_a_block_span_end() {
+    let blocks = parse("<td>First</td><span style='display:block;width:100%;color:red'>Before<td>Second</td></span>TAIL");
+    assert_eq!(blocks.last().unwrap().spans, parse("TAIL")[0].spans);
+}
+
+#[test]
+fn implied_table_does_not_reopen_the_first_heading() {
+    let blocks = parse("<td>First</td><h1>Before<td>Second</td><h2>Inside</h2>TAIL");
+    let tail = blocks.last().unwrap();
+    assert_eq!(tail.text(), "TAIL");
+    assert_eq!(tail.kind, BlockKind::Paragraph);
+}
+
+#[test]
+fn implied_table_does_not_interrupt_ordered_list_numbering() {
+    let blocks = parse("<ol start=7><li>One</li><td>X</td><li>Two</li></ol>");
+    let second = blocks.last().unwrap();
+    assert_eq!(second.text(), "Two");
+    assert_eq!(second.kind, BlockKind::ListItem { marker: Marker::Number(8), depth: 0 });
+}
