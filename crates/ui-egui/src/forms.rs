@@ -1233,11 +1233,16 @@ mod event {
         /// Whether `link` (one of [`Held::links`]) is the link to join by, `joins_by`, itself or
         /// through a link rewriter: it is not listed twice. Only a Teams meeting's link
         /// ([`mailcraft_model::teams::goes_to_join_link`]) is left out: one that goes anywhere
-        /// else stays under Links, where its tip says where (#3038 review).
+        /// else stays under Links, where its tip says where (#3038 review), and so does a `link`
+        /// that goes anywhere besides where `joins_by` goes, through a rewriter naming several.
         pub(super) fn is_join(link: &str, joins_by: Option<&str>) -> bool {
-            let Some(joins_by) = joins_by.filter(|joins_by| mailcraft_model::teams::goes_to_join_link(joins_by)) else { return false };
+            use mailcraft_model::teams::goes_to_join_link;
+            let Some(joins_by) = joins_by.filter(|joins_by| goes_to_join_link(joins_by)) else { return false };
+            if !goes_to_join_link(link) {
+                return false;
+            }
             let to = mailcraft_model::sender_warnings::link_targets(joins_by);
-            mailcraft_model::sender_warnings::link_targets(link).iter().any(|target| to.iter().any(|to| to.as_str() == target.as_str()))
+            mailcraft_model::sender_warnings::link_targets(link).iter().all(|target| to.iter().any(|to| to.as_str() == target.as_str()))
         }
     }
 

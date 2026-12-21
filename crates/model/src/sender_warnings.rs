@@ -833,22 +833,40 @@ fn proofpoint(link: &mailcraft_link::WebLink, host: &str) -> Option<mailcraft_li
 /// `link` itself. None for a link through one of the [`LINK_REWRITERS`], or a URL Defense link
 /// that can't be read whole: those are not compared.
 fn real_links(link: mailcraft_link::WebLink) -> Vec<mailcraft_link::WebLink> {
+    real_links_whole(link).0
+}
+
+/// [`real_links`], and whether they are every link `link` stands for: not when Safe Links names
+/// more than [`MAX_INNER_LINKS`], or one that is no web address, or one that goes through a
+/// rewriter that hides it or can't be read whole; nor when `link` itself is such a one.
+fn real_links_whole(link: mailcraft_link::WebLink) -> (Vec<mailcraft_link::WebLink>, bool) {
     if !is_at(&host_key(link.host()).to_ascii_lowercase(), SAFE_LINKS) {
-        return unwrapped(link);
+        let links = unwrapped(link);
+        let whole = !links.is_empty();
+        return (links, whole);
     }
     // Safe Links round another rewriter (an organisation behind Proofpoint as well) is
     // unwrapped once more; no deeper.
-    let (mut inner, mut named) = (Vec::<mailcraft_link::WebLink>::new(), false);
-    for value in query_values(link.as_str(), "url").take(MAX_INNER_LINKS) {
-        let Some(target) = mailcraft_link::WebLink::parse(percent_decoded(value).trim()) else { continue };
+    let (mut inner, mut named, mut whole) = (Vec::<mailcraft_link::WebLink>::new(), false, true);
+    for (n, value) in query_values(link.as_str(), "url").enumerate() {
+        if n >= MAX_INNER_LINKS {
+            whole = false;
+            break;
+        }
+        let Some(target) = mailcraft_link::WebLink::parse(percent_decoded(value).trim()) else {
+            whole = false;
+            continue;
+        };
         named = true;
-        for target in unwrapped(target) {
+        let targets = unwrapped(target);
+        whole &= !targets.is_empty();
+        for target in targets {
             if !inner.iter().any(|known| known.as_str() == target.as_str()) {
                 inner.push(target);
             }
         }
     }
-    if named { inner } else { vec![link] }
+    if named { (inner, whole) } else { (vec![link], whole) }
 }
 
 /// Where `link` goes, through a rewriter other than Safe Links: the link URL Defense carries,
@@ -869,6 +887,15 @@ fn unwrapped(link: mailcraft_link::WebLink) -> Vec<mailcraft_link::WebLink> {
 /// Safe Links address that names several.
 pub fn link_targets(href: &str) -> Vec<mailcraft_link::WebLink> {
     mailcraft_link::WebLink::parse(href.trim()).map(real_links).unwrap_or_default()
+}
+
+/// [`link_targets`], when they are every link `href` stands for; `None` when it is no web
+/// address, or one of the links it stands for is left out: Safe Links naming more than
+/// [`MAX_INNER_LINKS`], or one that can't be read or goes through a rewriter that hides it.
+/// For a judgement that holds only when it holds for every one of them (#3038 review).
+pub fn whole_link_targets(href: &str) -> Option<Vec<mailcraft_link::WebLink>> {
+    let (links, whole) = real_links_whole(mailcraft_link::WebLink::parse(href.trim())?);
+    whole.then_some(links)
 }
 
 /// The links whose text names one place and which go to another, of `links` (each its text and

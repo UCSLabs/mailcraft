@@ -1010,6 +1010,9 @@ fn what_a_description_holds_of_a_teams_meeting() {
     // Through Safe Links, the join link is not listed again either.
     let safe = "https://eur01.safelinks.protection.outlook.com/?url=https%3A%2F%2Fteams.microsoft.com%2Fl%2Fmeetup-join%2F19%253ameeting_ZXhhbXBsZQ%2540thread.v2%2F0&data=05";
     assert!(Held::is_join(safe, Some(TEAMS_JOIN)) && !Held::is_join(safe, None));
+    // One that names the meeting and somewhere else as well stays listed (#3038 review).
+    let mixed = "https://eur01.safelinks.protection.outlook.com/?url=https%3A%2F%2Fteams.microsoft.com%2Fl%2Fmeetup-join%2F19%253ameeting_ZXhhbXBsZQ%2540thread.v2%2F0&url=https%3A%2F%2Fevil.example%2Fjoin&data=05";
+    assert!(!Held::is_join(mixed, Some(safe)) && !Held::is_join(mixed, Some(TEAMS_JOIN)));
     let fake = Held::of("", &teams_block("https://login.evil.example/join"));
     assert_eq!((fake.teams, fake.not_teams.as_deref()), (None, Some("login.evil.example")));
     assert_eq!(Held::of("", "Lunch.").not_teams, None);

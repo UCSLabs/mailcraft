@@ -378,6 +378,27 @@ fn a_message_with_other_text_is_checked_again() {
     assert!(s.sender_warnings(&stored, false).is_empty());
 }
 
+/// A message whose HTML is another of the same length (brought down again, or put back by an
+/// undo) is checked again, its links looked at or not: the Teams check reads the text its HTML
+/// shows (#3038 review).
+#[test]
+fn a_message_with_other_html_of_the_same_length_is_checked_again() {
+    let fake = "<p>Microsoft Teams meeting</p><p>Click here to join the meeting https://login.evil.example/join</p>";
+    let plain = format!("<p>{}</p>", "x".repeat(fake.len() - "<p></p>".len()));
+    assert_eq!(plain.len(), fake.len());
+    let m = Message { body: Body { text: "Hello".into(), html: Some(plain) }, ..mail("Rae Ito", "rae@lumen.example", "lunch") };
+    let (mut s, _) = imap(vec![m]);
+    let stored = s.mailbox.messages.get(&id_of(&s, "lunch")).unwrap().clone();
+    assert!(!stored.body_is_kept());
+    assert!(s.sender_warnings(&stored, false).is_empty());
+    let mut other = Message::clone(&stored);
+    other.body.html = Some(fake.to_string());
+    let warned = |w: &Warning| matches!(w, Warning::NotTeams { host } if host == "login.evil.example");
+    assert!(s.sender_warnings(&other, false).iter().any(warned));
+    assert!(s.sender_warnings(&other, true).iter().any(warned));
+    assert!(!s.sender_warnings(&stored, false).iter().any(warned));
+}
+
 /// AU3-14: a message with more looks than are checked is said to be, so that a deceptive link in
 /// a look past the last one checked never passes in silence: here twenty bands of width, the link
 /// only between 800 and 850 pixels.

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! Teams meetings known by their links (#3038). Every body here is invented.
 
-use crate::teams::{false_join, false_join_link, is_join_link, join_link_in, names_teams};
+use crate::teams::{false_join, false_join_link, goes_to_join_link, is_join_link, join_link_in, names_teams};
 use crate::{Event, OnlineMeeting, OnlineProvider};
 
 const JOIN: &str = "https://teams.microsoft.com/l/meetup-join/19%3ameeting_ZXhhbXBsZQ%40thread.v2/0?context=%7b%22Tid%22%3a%220000%22%7d";
@@ -104,6 +104,32 @@ fn a_meetings_link_to_join_by_is_its_servers_else_its_descriptions_teams_link() 
     let fake = Event { description: block("https://evil.example/join"), ..Default::default() };
     assert_eq!(fake.link_to_join(), None);
     assert!(!fake.is_online() && !Event::default().is_online());
+}
+
+/// A link through Safe Links is a Teams meeting's only when every link it stands for is one and
+/// none is left out; a link through no rewriter is judged as it is written (#3038 review).
+#[test]
+fn a_link_goes_to_a_teams_meeting_only_when_all_of_it_does() {
+    let safe = |targets: &[&str]| {
+        let query: Vec<String> = targets.iter().map(|t| format!("url={}", t.replace(':', "%3A").replace('/', "%2F"))).collect();
+        format!("https://eur01.safelinks.protection.outlook.com/?{}&data=05", query.join("&"))
+    };
+    let teams = "https://teams.microsoft.com/meet/1";
+    assert!(goes_to_join_link(teams) && goes_to_join_link(&safe(&[teams])));
+    assert!(goes_to_join_link(&safe(&[teams, "https://teams.live.com/meet/2"])));
+    // A port written into a link stays, whatever reading it as a link makes of it.
+    let port = "https://teams.microsoft.com:443/meet/1";
+    assert!(!goes_to_join_link(port));
+    assert_eq!(join_link_in(&block(port)), None);
+    // Through Safe Links, a link besides the meeting's, one past those read, or one hidden.
+    assert!(!goes_to_join_link(&safe(&[teams, "https://evil.example/join"])));
+    assert!(!goes_to_join_link(&safe(&[teams, teams, teams, teams, "https://evil.example/join"])));
+    assert!(!goes_to_join_link(&safe(&[teams, "https://protect-eu.mimecast.com/s/AbCd"])));
+    assert!(!goes_to_join_link(&safe(&[teams, "not-a-link"])));
+    // A copy of the block whose join line names the meeting and somewhere else is warned about.
+    assert_eq!(false_join(&block(&safe(&[teams, "https://evil.example/join"]))).as_deref(), Some("evil.example"));
+    assert_eq!(false_join_link(true, [("Join the meeting", safe(&["https://evil.example/join", teams]).as_str())]).as_deref(), Some("evil.example"));
+    assert_eq!(false_join(&block(&safe(&[teams]))), None);
 }
 
 #[test]

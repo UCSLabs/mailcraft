@@ -160,8 +160,9 @@ fn forget(written_to: &mut HashMap<String, u32>, addresses: Vec<String>) -> bool
 const MAX_RESULTS_HASHED: usize = 4_096;
 
 /// What a message's warnings were worked out from: who sent it, where it is and the server of
-/// its account, what that server said, and whether its body is here. The body's links are
-/// fingerprinted on their own ([`html_print`]), only when they are looked at.
+/// its account, what that server said, and whether its body is here. The body itself is
+/// fingerprinted on its own ([`html_print`], [`mailcraft_model::text_hash`]), only when it may
+/// have changed.
 fn fingerprint(m: &Message, account: Option<&Account>) -> u64 {
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     (m.id, m.account, m.folder, &m.from.name, &m.from.email, m.uid == 0 && m.server.is_none()).hash(&mut hasher);
@@ -182,7 +183,8 @@ fn not_teams<'a>(m: &Message, links: Option<impl IntoIterator<Item = (&'a str, &
     from_text.or_else(from_html).map(|host| Warning::NotTeams { host })
 }
 
-/// A fingerprint of the HTML of `m`, whose links the warnings read.
+/// A fingerprint of the HTML of `m`, whose links the warnings read, and whose text the Teams
+/// check reads whether or not they are looked at.
 fn html_print(m: &Message) -> u64 {
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     m.body.html.hash(&mut hasher);
@@ -209,8 +211,11 @@ fn text_at(text: &str, rev: u64) -> (u64, usize, usize) {
 struct Kept {
     fingerprint: u64,
     generation: u64,
-    /// The body's links were looked at, in the body of this [`html_print`].
-    links: Option<u64>,
+    /// The body's links were looked at.
+    links: bool,
+    /// Where the HTML they were worked out from was ([`html_at`]) and its [`html_print`]: the
+    /// HTML is hashed again only when it may have changed (#3038 review).
+    html: ((Id, u64, usize, usize), u64),
     /// Where the text part they were worked out from was ([`text_at`]) and its hash
     /// ([`mailcraft_model::text_hash`]): the text is hashed again only when it may have changed.
     text: ((u64, usize, usize), u64),
@@ -354,24 +359,27 @@ impl Session {
             Some(kept) if kept.text.0 == text_at => kept.text.1,
             _ => mailcraft_model::text_hash(text_part),
         };
-        let html = links.then(|| {
-            let at = html_at(m, self.rev());
-            match checks.last_html {
-                Some((seen, print)) if seen == at => print,
-                _ => {
-                    let print = html_print(m);
-                    checks.last_html = Some((at, print));
-                    print
-                }
+        // (Its HTML, hashed as well, its links looked at or not: the Teams check reads the text
+        // it shows.)
+        let html_at = html_at(m, self.rev());
+        let html = match (checks.kept.get(&m.id), checks.last_html) {
+            (Some(kept), _) if kept.html.0 == html_at => kept.html.1,
+            (_, Some((seen, print))) if seen == html_at => print,
+            _ => {
+                let print = html_print(m);
+                checks.last_html = Some((html_at, print));
+                print
             }
-        });
+        };
         if let Some(kept) = checks.kept.get_mut(&m.id)
             && kept.fingerprint == print
             && kept.generation == generation
             && kept.text.1 == text
-            && (html.is_none() || kept.links == html)
+            && kept.html.1 == html
+            && (kept.links || !links)
         {
             kept.text.0 = text_at;
+            kept.html.0 = html_at;
             let warnings = kept.warnings.clone();
             self.sender_checks = checks;
             return warnings;
@@ -404,7 +412,8 @@ impl Session {
         if checks.kept.len() >= MAX_KEPT {
             checks.kept.clear();
         }
-        checks.kept.insert(m.id, Kept { fingerprint: print, generation, links: html, text: (text_at, text), warnings: warnings.clone() });
+        let kept = Kept { fingerprint: print, generation, links, html: (html_at, html), text: (text_at, text), warnings: warnings.clone() };
+        checks.kept.insert(m.id, kept);
         self.sender_checks = checks;
         warnings
     }
