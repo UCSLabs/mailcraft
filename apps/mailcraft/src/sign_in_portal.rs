@@ -83,31 +83,46 @@ impl<P: Portal + Send + Sync + 'static> PortalStart<P> {
 
 /// The lock of [`PortalStart::lock`], taken when a change is asked for, before the window goes
 /// on: a run that reads after that is told it is being asked. `held` says it is already had;
-/// otherwise another run holds it, and the request's own thread waits for it. A lock that can't
-/// be had at all is an error, and nothing is asked.
+/// otherwise another run holds it, and the request's own thread waits for it. Until the request
+/// is settled, waiting included, it is also marked in a second file every run with a request
+/// shares (`waiting`), so no reading elsewhere takes it for done while the lock passes from one
+/// run to the next. A lock that can't be had at all is an error, and nothing is asked.
 struct Lock {
     file: std::fs::File,
     held: bool,
+    _waiting: std::fs::File,
+}
+
+fn open(path: &Path, create: bool) -> std::io::Result<std::fs::File> {
+    std::fs::OpenOptions::new().read(true).write(true).create(create).truncate(false).open(path)
+}
+
+fn waiting(lock: &Path) -> PathBuf {
+    lock.with_extension("waiting")
 }
 
 fn take(lock: Option<&Path>) -> Result<Option<Lock>, String> {
     let Some(lock) = lock else {
         return Ok(None);
     };
-    let file = std::fs::OpenOptions::new().read(true).write(true).create(true).truncate(false).open(lock).map_err(|e| e.to_string())?;
+    // Marked first, so there is no moment when the request is in neither file.
+    let marked = open(&waiting(lock), true).map_err(|e| e.to_string())?;
+    marked.lock_shared().map_err(|e| e.to_string())?;
+    let file = open(lock, true).map_err(|e| e.to_string())?;
     match file.try_lock() {
-        Ok(()) => Ok(Some(Lock { file, held: true })),
-        Err(std::fs::TryLockError::WouldBlock) => Ok(Some(Lock { file, held: false })),
+        Ok(()) => Ok(Some(Lock { file, held: true, _waiting: marked })),
+        Err(std::fs::TryLockError::WouldBlock) => Ok(Some(Lock { file, held: false, _waiting: marked })),
         Err(std::fs::TryLockError::Error(why)) => Err(why.to_string()),
     }
 }
 
-/// Another run is asking the portal just now.
+/// Another run is asking the portal just now, or has a request waiting to.
 fn asked_elsewhere(lock: Option<&Path>) -> bool {
-    let Some(file) = lock.and_then(|lock| std::fs::OpenOptions::new().read(true).write(true).open(lock).ok()) else {
+    let Some(lock) = lock else {
         return false;
     };
-    matches!(file.try_lock(), Err(std::fs::TryLockError::WouldBlock))
+    let busy = |path: &Path| open(path, false).is_ok_and(|file| matches!(file.try_lock(), Err(std::fs::TryLockError::WouldBlock)));
+    busy(&waiting(lock)) || busy(lock)
 }
 
 /// How things stand in the list, or `None` when the sandbox doesn't see it.
@@ -187,7 +202,7 @@ impl<P: Portal + Send + Sync + 'static> Host for PortalStart<P> {
             let started = std::thread::Builder::new().name("sign-in-start".into()).spawn(move || {
                 // Held until every change asked for meanwhile is carried out.
                 let waited = match &held {
-                    Some(Lock { file, held: false }) => file.lock().map_err(|e| e.to_string()),
+                    Some(Lock { file, held: false, .. }) => file.lock().map_err(|e| e.to_string()),
                     _ => Ok(()),
                 };
                 let mut asked = shared.asked();

@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use mailcraft_ui_egui::sign_in_start::{Host, SignInStart};
 
-use super::{Portal, PortalStart, folder};
+use super::{Portal, PortalStart, folder, waiting};
 
 /// Writes the entry as the portal does, unless the owner doesn't allow it.
 #[derive(Clone)]
@@ -359,8 +359,47 @@ fn a_lock_that_cannot_be_had_is_an_error_and_nothing_is_asked() {
     let (dir, settings) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     let (mut host, fake) = start(dir.path(), dir.path(), true);
     // A folder where the lock file would be: it can't be opened.
-    host.lock = Some(settings.path().to_path_buf());
+    let folder = settings.path().join("sign-in-start.lock");
+    std::fs::create_dir(&folder).unwrap();
+    host.lock = Some(folder);
     assert!(host.set(true).is_err());
     assert_eq!(host.answer(Duration::from_secs(1)), Ok(SignInStart::Off));
     assert!(fake.asked().is_empty());
+}
+
+#[test]
+fn a_request_another_run_has_waiting_for_the_lock_is_not_taken_for_done() {
+    let (dir, settings) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let lock = settings.path().join("sign-in-start.lock");
+    let (mut other, _fake) = start(dir.path(), dir.path(), true);
+    other.lock = Some(lock.clone());
+    // A run that has queued an enable but not yet had the lock, which is free: only its mark.
+    let marked = std::fs::OpenOptions::new().read(true).write(true).create(true).truncate(false).open(waiting(&lock)).unwrap();
+    marked.lock_shared().unwrap();
+    assert_eq!(other.read(), Ok(SignInStart::Asking), "a removal here doesn't see off and stop");
+    drop(marked);
+    assert_eq!(other.read(), Ok(SignInStart::Off));
+}
+
+#[test]
+fn a_request_queued_behind_another_runs_lock_stays_seen_until_it_is_settled() {
+    let (dir, settings) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let lock = Some(settings.path().join("sign-in-start.lock"));
+    let (mut queued, fake) = start(dir.path(), dir.path(), true);
+    queued.lock = lock.clone();
+    let mut third = PortalStart::new(fake.clone(), dir.path().to_path_buf());
+    third.lock = lock.clone();
+    // A first run holds the lock: the enable waits behind it.
+    let first = std::fs::OpenOptions::new().read(true).write(true).create(true).truncate(false).open(lock.as_deref().unwrap()).unwrap();
+    first.lock().unwrap();
+    let thinking = fake.owner_thinks();
+    assert_eq!(queued.set(true), Ok(SignInStart::Asking));
+    assert_eq!(third.read(), Ok(SignInStart::Asking));
+    // The lock passes on: however soon the third run reads, the enable is seen.
+    drop(first);
+    assert_eq!(third.read(), Ok(SignInStart::Asking));
+    drop(thinking);
+    assert_eq!(queued.answer(Duration::from_secs(20)), Ok(SignInStart::On));
+    assert_eq!(third.read(), Ok(SignInStart::On));
+    assert_eq!(fake.asked(), [true]);
 }
