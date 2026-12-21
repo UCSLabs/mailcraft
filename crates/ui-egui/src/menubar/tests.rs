@@ -233,6 +233,123 @@ fn native_read_items_follow_the_focused_message_window() {
     assert!(is_read(&app, shown));
 }
 
+/// The windows of its own the menu bar can find the keyboard in, one of each kind.
+struct Pops {
+    message: egui::ViewportId,
+    compose: u64,
+    writing: egui::ViewportId,
+    file: egui::ViewportId,
+    appointment: egui::ViewportId,
+    reminders: egui::ViewportId,
+}
+
+fn pops(app: &mut MailApp, shown: u64) -> Pops {
+    use serde_json::json;
+    let viewport_of = |w: u64| egui::ViewportId::from_hash_of(("mailcraft-window", w));
+    app.execute("ui.openWindow", json!({"message": shown})).unwrap();
+    let compose = app.execute("mail.new", json!({})).unwrap()["compose"].as_u64().unwrap();
+    app.execute("ui.openWindow", json!({"compose": compose})).unwrap();
+    let message = app.session.mailbox.messages.get(&shown).cloned().unwrap();
+    let file = app.windows.add_file(message, std::sync::Arc::new(Vec::new())).unwrap();
+    let appointment = app.execute("ui.openWindow", json!({"new": "appointment"})).unwrap()["window"].as_u64().unwrap();
+    Pops {
+        message: viewport_of(app.windows.of_message(shown).unwrap()),
+        compose,
+        writing: viewport_of(app.windows.of_compose(compose).unwrap()),
+        file: viewport_of(file),
+        appointment: viewport_of(appointment),
+        reminders: crate::reminders::viewport(),
+    }
+}
+
+/// What the menu bar does with `id` in a frame where `focused` (none: the main window) has the
+/// keyboard: whether it is enabled, or `None` when it is greyed for the focus.
+fn chosen(app: &mut MailApp, id: &'static str, focused: Option<egui::ViewportId>, pops: &Pops) -> Option<Action> {
+    let ctx = egui::Context::default();
+    ctx.set_embed_viewports(false);
+    let mut input = raw(focused.is_none());
+    for viewport in [pops.message, pops.writing, pops.file, pops.appointment, pops.reminders] {
+        input.viewports.entry(viewport).or_default().focused = Some(focused == Some(viewport));
+    }
+    let mut found = None;
+    let _ = ctx.run_logic(&input, |ctx| found = for_focus(app, ctx, &cmd(id)).filter(|action| enabled(app, action)));
+    found
+}
+
+/// The native menu receives ⌘D and the rest before any window sees them. While a window of its own
+/// has the keyboard, the items that take the main window's selection, folder or reading pane are
+/// greyed, whatever kind of window it is (#2937); the ones that take none are as in the main window.
+#[test]
+fn selection_commands_are_greyed_in_every_window_of_its_own() {
+    let (mut app, selected) = sample();
+    let shown = app.session.rows().iter().find(|row| row.id != selected).unwrap().id;
+    let pops = pops(&mut app, shown);
+    let selection = ["mail.delete", "mail.reply", "mail.archive", "mail.toggleFlag", "mail.move", "folder.empty", "file.print", "file.saveAsPdf"];
+    let folder = [
+        "file.exportFolder",
+        "file.exportMessage",
+        "file.import",
+        "junk.list",
+        "mail.markAllRead",
+        "rules.run",
+        "folder.favorite",
+        "folder.properties",
+        "folder.new",
+    ];
+    let app_wide = ["mail.new", "view.tasks", "view.calendar"];
+    for (name, focus) in [("compose", pops.writing), ("file", pops.file), ("appointment", pops.appointment), ("reminders", pops.reminders)] {
+        for id in selection.into_iter().chain(folder) {
+            assert!(chosen(&mut app, id, Some(focus), &pops).is_none(), "{id} in the {name} window");
+        }
+        for id in app_wide {
+            assert!(chosen(&mut app, id, Some(focus), &pops).is_some(), "{id} in the {name} window");
+        }
+    }
+    for id in selection.into_iter().chain(folder).filter(|id| !["mail.delete", "mail.reply", "mail.archive", "mail.toggleFlag"].contains(id)) {
+        assert!(chosen(&mut app, id, Some(pops.message), &pops).is_none(), "{id} in the message window");
+    }
+    for id in app_wide {
+        assert!(chosen(&mut app, id, Some(pops.message), &pops).is_some(), "{id} in the message window");
+    }
+    for id in selection.into_iter().chain(folder) {
+        assert!(chosen(&mut app, id, None, &pops).is_some(), "{id} in the main window");
+    }
+}
+
+/// A message being written in a window of its own keeps the commands for it, and they are not
+/// the commands of the other windows.
+#[test]
+fn writing_commands_belong_to_the_window_that_writes() {
+    let (mut app, selected) = sample();
+    let shown = app.session.rows().iter().find(|row| row.id != selected).unwrap().id;
+    let pops = pops(&mut app, shown);
+    app.windows.focus = Some(pops.compose);
+    assert!(chosen(&mut app, "compose.saveDraft", Some(pops.writing), &pops).is_some());
+    for focus in [pops.message, pops.file, pops.appointment, pops.reminders] {
+        assert!(chosen(&mut app, "compose.saveDraft", Some(focus), &pops).is_none());
+    }
+}
+
+/// While the keyboard moves between windows (the main window reports none and no other has it
+/// yet), what could act on the wrong window is greyed and the rest runs as from the main window.
+#[test]
+fn a_frame_where_no_window_reports_the_keyboard_greys_what_could_act_on_the_wrong_one() {
+    let (mut app, selected) = sample();
+    let shown = app.session.rows().iter().find(|row| row.id != selected).unwrap().id;
+    let pops = pops(&mut app, shown);
+    let ctx = egui::Context::default();
+    ctx.set_embed_viewports(false);
+    let mut input = raw(false);
+    input.viewports.entry(pops.message).or_default().focused = Some(false);
+    let mut seen = Vec::new();
+    let _ = ctx.run_logic(&input, |ctx| {
+        for id in ["mail.delete", "mail.markRead", "file.print", "compose.saveDraft", "mail.new"] {
+            seen.push((id, for_focus(&app, ctx, &cmd(id)).is_some()));
+        }
+    });
+    assert_eq!(seen, [("mail.delete", false), ("mail.markRead", false), ("file.print", false), ("compose.saveDraft", false), ("mail.new", true)]);
+}
+
 /// #253 review: Edit › Search (⌘E, which the window no longer sees) focuses the search box, as
 /// the key did, instead of running `view.search` with no query.
 #[test]

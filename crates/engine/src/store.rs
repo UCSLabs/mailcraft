@@ -2998,6 +2998,12 @@ pub fn cached_bytes() -> u64 {
     lock(cache()).bytes
 }
 
+/// How many bytes the cache of fetched content holds of the mailbox file at `path`.
+pub fn cached_bytes_of(path: &Path) -> u64 {
+    let dir = blob_dir(&resolve(path));
+    lock(cache()).items.iter().filter(|((d, _), _)| *d == dir).map(|((_, r), _)| r.len).sum()
+}
+
 /// Let go of everything cached (a mailbox was closed; tests).
 pub fn clear_cache() {
     *lock(cache()) = Cache::default();

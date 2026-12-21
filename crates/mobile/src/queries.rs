@@ -193,6 +193,7 @@ impl Core {
                 name: text::clip(&a.name, MAX_NAME),
                 email: text::clip(&a.email, MAX_ADDRESS),
                 display_name: text::clip(&a.display_name, MAX_NAME),
+                color: a.color.map(rgb),
                 kind: account_kind(a.kind).to_string(),
             });
             let folders = text::first(s.mailbox.folders.iter().filter(|f| wanted(f.account)), MAX_FOLDERS, |f| FolderRecord {
@@ -218,7 +219,7 @@ impl Core {
         let query =
             crate::records::ListQuery { folder, filter, split: String::new(), conversations: false, search: String::new(), everywhere: false };
         let count = text::window(count);
-        self.call(move |s| crate::list::window(s, &query, None, offset, count)).await
+        self.call(move |s| crate::list::window(s, &query, None, None, offset, count)).await
     }
 
     /// What happens on the days `from` to `to` (`YYYY-MM-DD`, at most 100 days) in the calendars

@@ -15,6 +15,9 @@ const MAX_PARAMS: usize = 64;
 const FOLD_AT: usize = 75;
 /// How far into a line the `:` that ends its parameters is looked for.
 const MAX_HEAD: usize = 1024;
+/// Most times [`read_whole`] mends a text and has `parse` read it again; then the last mending is
+/// kept only up to the first line `parse` reads otherwise.
+const MEND_ROUNDS: usize = 2;
 
 /// The longest prefix of `s` of at most `max` bytes that ends on a char boundary.
 pub(crate) fn prefix(s: &str, max: usize) -> &str {
@@ -43,9 +46,10 @@ pub(crate) fn prefix(s: &str, max: usize) -> &str {
 /// (and after the folds that follow, when a line holds less than the rest of it) to the line it
 /// began on, so that no line is read with part of a character ([`cut_end`] says when). The text
 /// unfolded is the same either way. Not in a card [`parse`](crate::parse) reads as vCard 2.1,
-/// which folds where there is white space and keeps it: which cards those are is read by `parse`
-/// itself, from the text with every line read on its own, as before anything moves. Nor after the
-/// cards `parse` reads, which it says no version of.
+/// which folds where there is white space and keeps it, nor after the cards `parse` reads, which it
+/// says no version of: which lines those are is read by `parse` itself, in the text as it is once
+/// mended. Nor, in a text whose reading mending goes on changing, from the first line it would
+/// mend that `parse` then reads otherwise ([`read_whole`]).
 pub(crate) fn text_from_bytes(bytes: &[u8]) -> String {
     if bytes.starts_with(&[0xFF, 0xFE]) || bytes.starts_with(&[0xFE, 0xFF]) {
         return mailcraft_charset::decode(bytes, "utf-16");
@@ -63,7 +67,9 @@ pub(crate) fn text_from_bytes(bytes: &[u8]) -> String {
 /// (and from after the folds that follow, when a line holds less than the rest of it), and the
 /// folds stay, one after the other. Not in a vCard 2.1 card, where a fold's white space is part of
 /// the value, nor in a value read in a set of its own or guessed on a line that isn't UTF-8 anyway,
-/// nor after the cards `parse_bytes` reads (100 000), where it reads nothing. Everything else stays
+/// nor after the cards `parse_bytes` reads (100 000), where it reads nothing: as `parse_bytes`
+/// reads the bytes once mended, which mending can change. Nor, where mending goes on changing that,
+/// from the first line it would mend that `parse_bytes` then reads otherwise. Everything else stays
 /// as it came, so text read from it the lossy way still has U+FFFD for what isn't UTF-8. Borrowed
 /// when nothing moves.
 ///
@@ -98,6 +104,18 @@ pub fn mended(bytes: &[u8]) -> Cow<'_, [u8]> {
 
 /// The text of `bytes` (after a byte order mark) as [`text_from_bytes`] reads it, and where a
 /// character that a fold cut in two was read whole ([`lines_read`]).
+///
+/// A character is read whole only on a line that `parse` reads outside a vCard 2.1 card, among
+/// the cards it reads, in the text as it is once mended. Mending can change what `parse` reads:
+/// white space that `trim` drops (in a version, a `BEGIN`, a name, before a soft line break), a
+/// card left empty, so that one more is read. So the lines are chosen by what `parse` reads with
+/// every line read on its own, then by what it reads in the text so mended, until it reads the
+/// mended text as it was mended ([`MEND_ROUNDS`] times at most). When it still reads it otherwise,
+/// the last mending is kept up to the first line it chose that `parse` reads in a 2.1 card or not
+/// at all (all of it when there is none), and the lines from there on are left as they came. How a
+/// line is read depends only on the lines up to it and on what was mended among them, so up to
+/// there each line is read as it was mended. Such a text isn't mended as far as it could be:
+/// mended again, it can move more.
 fn read_whole(bytes: &[u8]) -> (String, Vec<(usize, usize)>) {
     // No character cut at a fold, as in most files: read once.
     let (text, moved) = lines_read(bytes, |_| true);
@@ -105,9 +123,32 @@ fn read_whole(bytes: &[u8]) -> (String, Vec<(usize, usize)>) {
         return (text, moved);
     }
     // Read again, leaving the lines of vCard 2.1 cards as they were, and those after the cards
-    // `parse` reads (it reads 100 000), whose version it never says.
-    let v21 = crate::read::v21_lines(&lines_read(bytes, |_| false).0);
-    lines_read(bytes, |line| v21.get(line) == Some(&false))
+    // `parse` reads (it reads 100 000), whose version it never says: first as `parse` reads them
+    // with every line read on its own, as before anything moves.
+    let mut by = crate::read::v21_lines(&lines_read(bytes, |_| false).0);
+    let mut round = 1;
+    loop {
+        let (text, moved) = lines_read(bytes, |line| by.get(line) == Some(&false));
+        // (Nothing to move where `parse` reads outside a 2.1 card: the text as it came.)
+        if moved.is_empty() {
+            return (text, moved);
+        }
+        let read = crate::read::v21_lines(&text);
+        if read == by {
+            return (text, moved);
+        }
+        if round >= MEND_ROUNDS {
+            // Up to the first line chosen that `parse` reads in a 2.1 card or not at all, it reads
+            // each line as the one it was mended by: the lines from there on are left as they came.
+            let first = (0..by.len()).find(|&line| by.get(line) == Some(&false) && read.get(line) != Some(&false));
+            return match first {
+                None => (text, moved),
+                Some(first) => lines_read(bytes, |line| line < first && by.get(line) == Some(&false)),
+            };
+        }
+        by = read;
+        round = round.saturating_add(1);
+    }
 }
 
 /// The text of `bytes` line by line, as [`text_from_bytes`] reads it, with a character cut at a
@@ -239,13 +280,13 @@ fn charset_of(head: &[u8]) -> String {
         match c {
             '"' => quoted = !quoted,
             ';' if !quoted => {
-                params.push(&head[start..at]);
-                start = at + 1;
+                params.push(head.get(start..at).unwrap_or(""));
+                start = at.saturating_add(1);
             }
             _ => {}
         }
     }
-    params.push(&head[start..]);
+    params.push(head.get(start..).unwrap_or(""));
     let named = params.into_iter().skip(1).find_map(|param| {
         let (name, value) = param.split_once('=')?;
         name.trim().eq_ignore_ascii_case("CHARSET").then(|| value.trim().trim_matches('"').trim().to_string())

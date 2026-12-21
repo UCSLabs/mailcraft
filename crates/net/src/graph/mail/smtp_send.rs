@@ -160,6 +160,14 @@ pub(super) fn sends(
                 let fatal = e.is_fatal();
                 done.outcome = outcome_of(&smtp, account, &e);
                 log::info!("graph sending over SMTP: a message didn't go ({})", kind_of(&done.outcome));
+                // "Later" (a 4xx, a sign-in wanted in the middle of a session): it waits for the
+                // next run, and the run says why, as an IMAP account's does (#2855). A connection
+                // that is gone is said once, by the run's own line.
+                if done.outcome == SendOutcome::Waits && !fatal {
+                    let subject = crate::sync::subject_said(&message);
+                    let why = mailcraft_i18n::said!("Couldn't send \"{subject}\": {error}", subject, error = mailcraft_i18n::Arg::said(e.said()));
+                    errors.push(why.to_string());
+                }
                 if done.outcome != SendOutcome::Waits || !done.blind_sent.is_empty() {
                     out.push(done);
                 }

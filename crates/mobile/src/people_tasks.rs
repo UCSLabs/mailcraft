@@ -104,6 +104,7 @@ fn setup(s: &Session) -> TaskSetup {
         name: text::clip(&a.name, MAX_NAME),
         email: text::clip(&a.email, MAX_ADDRESS),
         display_name: text::clip(&a.display_name, MAX_NAME),
+        color: a.color.map(crate::queries::rgb),
         kind: account_kind(a.kind).to_string(),
     });
     let (answered, sent_to) = match s.mailbox.local_tasks {

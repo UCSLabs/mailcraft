@@ -361,6 +361,18 @@ fn is_message_file(what: &str) -> bool {
         && !mailcraft_ui_egui::files::is_calendar_link(what)
 }
 
+/// A link macOS hands the running app in a GetURL Apple event (#514), as the window is to open
+/// it: a `mailto:` link alone, the one scheme the bundle declares (`CFBundleURLTypes`), checked
+/// as a later start's are ([`checked`]). Anything else is dropped: no other scheme is taken from
+/// the system this way, and a `file:` address is never read as a path here.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub(crate) fn link_from_system(url: &str) -> Option<String> {
+    if !url.get(..7).is_some_and(|scheme| scheme.eq_ignore_ascii_case("mailto:")) {
+        return None;
+    }
+    checked(url)
+}
+
 /// One thing a later start handed over, as the window is to open it, or `None` when it isn't
 /// something MailCraft opens from outside: a `mailto:` link (the compose command reads it as RFC
 /// 6068 says, and takes nothing but the recipients, the subject and the body from it), a

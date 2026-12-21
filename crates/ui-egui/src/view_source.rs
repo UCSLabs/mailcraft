@@ -238,17 +238,26 @@ fn route(ui: &mut Ui, source: &Source, t: &Tokens) {
     });
 }
 
-/// The word of care over the message's text, and the text in a box of its own, `height` points
-/// tall, that scrolls.
-fn text_box(ui: &mut Ui, source: &Source, t: &Tokens, height: f32) {
+/// The word of care over the message's text, and the text in a box of its own that scrolls: as
+/// tall as `room` leaves under the word of care, its frame and the gaps round them, from 120
+/// points up to `tallest`. The word of care is measured as it is drawn: on however many lines it
+/// wraps to at the width it has, with the line that says a source was cut short (#2685).
+fn text_box(ui: &mut Ui, source: &Source, t: &Tokens, room: f32, tallest: f32) {
+    let top = ui.cursor().min.y;
     crate::rtl::body(ui, |ui| {
         ui.label(egui::RichText::new(tl!("Shown as text: nothing in it runs, opens or is downloaded.")).color(t.text_dim).size(11.5));
         if source.truncated {
             ui.label(egui::RichText::new(tl!("The source is long: only its first megabyte is shown.")).color(t.text_dim).size(11.5));
         }
     });
-    egui::Frame::new().stroke(egui::Stroke::new(1.0, t.border)).fill(t.panel).inner_margin(6.0).show(ui, |ui| {
-        // As tall as asked, whatever room is left: under a long summary, in Details, there is none.
+    let frame = egui::Frame::new().stroke(egui::Stroke::new(1.0, t.border)).fill(t.panel).inner_margin(6.0);
+    // Less what the word of care took as it was drawn, with the gap under it, the box's frame,
+    // and the gap under the box with the room over the buttons.
+    let over = ui.cursor().min.y - top;
+    let height = (room - over - frame.total_margin().sum().y - ui.spacing().item_spacing.y - OVER_BUTTONS).clamp(120.0, tallest);
+    frame.show(ui, |ui| {
+        // As tall as worked out above, whatever room is left: under a long summary, in Details,
+        // there is none.
         egui::ScrollArea::both().max_height(height).min_scrolled_height(height).auto_shrink([false, false]).show(ui, |ui| {
             // Read only, selectable, and never a link.
             let mut text = source.text.as_str();
@@ -261,18 +270,20 @@ fn text_box(ui: &mut Ui, source: &Source, t: &Tokens, height: f32) {
 /// and the room round it.
 const AROUND: f32 = 160.0;
 
+/// The room over the dialog's buttons.
+const OVER_BUTTONS: f32 = 4.0;
+
 /// The dialog's content; whether Close was pressed. No taller than the main window has room for,
 /// so that its title and its buttons stay on screen however many servers the message passed and
 /// however long its addresses are (#2685): Details' summary, its word of care and its box of
 /// header lines scroll together, from the top each time the dialog opens; the box of lines is as
-/// tall as the room left under its word of care, up to 260 points in Details and 420 in View
-/// Source. `opening` tells one opening of the dialog from the next
-/// ([`crate::windows::Windows::dialog_gen`]).
+/// tall as the room left under its word of care (as it is drawn, on one line or more, with the
+/// line that says a source was cut short), its frame and the gaps round them, from 120 points up
+/// to 260 in Details and 420 in View Source. `opening` tells one opening of the dialog from the
+/// next ([`crate::windows::Windows::dialog_gen`]).
 pub(crate) fn show(ui: &mut Ui, source: &Source, t: &Tokens, opening: u64) -> bool {
     let mut close = false;
     let room = (ui.ctx().content_rect().height() - AROUND).max(160.0);
-    // (Less the word of care, the box's frame and the gaps round them.)
-    let lines = room - 48.0;
     if source.details {
         // One scroll state for Details, at the top again for another opening: the server checks
         // first, not where the last message's Details were left. Another opening drops what egui
@@ -293,14 +304,14 @@ pub(crate) fn show(ui: &mut Ui, source: &Source, t: &Tokens, opening: u64) -> bo
                 details_summary(ui, source, t);
                 // No taller than the area, so that the box's top and its own scroll bar can be
                 // in view together.
-                text_box(ui, source, t, lines.clamp(120.0, 260.0));
+                text_box(ui, source, t, room, 260.0);
             });
         });
         ui.ctx().data_mut(|d| d.insert_temp(shown, (opening, drawn.id)));
     } else {
-        text_box(ui, source, t, lines.clamp(120.0, 420.0));
+        text_box(ui, source, t, room, 420.0);
     }
-    ui.add_space(4.0);
+    ui.add_space(OVER_BUTTONS);
     crate::dialogs::button_row(ui, |ui| {
         if ui.add(egui::Button::new(tl!("Close")).min_size(vec2(72.0, 26.0))).clicked() {
             close = true;

@@ -788,10 +788,7 @@ fn pane_views(app: &MailApp) -> Vec<PaneView> {
     let panes = calendar_settings::panes(&app.session);
     // A tab says its calendar's name, and whose calendar it is only where two of those in view
     // are called the same (two accounts' "Calendar").
-    let plain = |calendar: &mailcraft_model::Calendar| {
-        let name = calendar.name.trim();
-        if name.is_empty() { tl!("Calendar").to_string() } else { tl!(clip_text(name, 200)).to_string() }
-    };
+    let plain = calendar_name;
     let names: Vec<String> = panes.iter().flat_map(|pane| &pane.calendars).filter_map(|id| mailbox.calendar(*id)).take(400).map(plain).collect();
     let mut views: Vec<PaneView> = Vec::new();
     for (n, pane) in panes.into_iter().take(MAX_PANES).enumerate() {
@@ -823,6 +820,28 @@ fn tabbed(panes: &[PaneView]) -> bool {
 /// The block that `calendar` is in; the first one for a calendar that is in none.
 fn pane_of(panes: &[PaneView], calendar: Id) -> usize {
     panes.iter().position(|pane| pane.tabs.iter().any(|tab| tab.id == calendar)).unwrap_or(0)
+}
+
+/// What a calendar is called where it is shown: its name on one line and not too long, or
+/// "Calendar" for one with no name.
+pub(crate) fn calendar_name(calendar: &mailcraft_model::Calendar) -> String {
+    let name = calendar.name.trim();
+    if name.is_empty() { tl!("Calendar").to_string() } else { tl!(clip_text(name, 200)).to_string() }
+}
+
+/// A click on a calendar's name, in Calendar or in the Folders view (#2727): it becomes the one
+/// new items go to, and comes in front of the calendars it lies over. One that can only be read
+/// says so instead.
+pub(crate) fn pick(app: &mut MailApp, calendar: Id) {
+    if read_only(app, calendar) {
+        app.status(tl!("This calendar can only be read: new items can't go to it"));
+        return;
+    }
+    let _ = app.run("calendar.setCurrent", json!({"id": calendar}));
+    let visible = app.session.mailbox.calendar(calendar).is_some_and(|c| c.visible);
+    if visible && calendar_settings::overlaid(&app.session) && app.session.view.overlay.contains(&calendar) {
+        let _ = app.execute("view.frontCalendar", json!({"calendar": calendar}));
+    }
 }
 
 /// Whether a calendar is one the account may read and not change.
@@ -2011,15 +2030,7 @@ fn calendar_row(app: &mut MailApp, ui: &mut Ui, t: &Tokens, row: &CalendarRow, c
         let cant = tl!("This calendar can only be read: new items can't go to it");
         let tip = if row.read_only { cant } else { tl!("New items go to the calendar that is picked here") };
         if named.on_hover_text(tip).clicked() {
-            if row.read_only {
-                app.status(cant);
-            } else {
-                let _ = app.run("calendar.setCurrent", json!({"id": id}));
-                // Of the calendars that lie over one another, it comes to the front.
-                if row.overlaid {
-                    let _ = app.execute("view.frontCalendar", json!({"calendar": id}));
-                }
-            }
+            pick(app, id);
         }
     }
 }
