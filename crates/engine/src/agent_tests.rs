@@ -410,13 +410,49 @@ fn the_sender_addresses_question_names_the_names_and_the_replacement() {
         .unwrap();
     let list = json!([{"email": "support@example.org", "displayName": "Example Support"}, {"email": "sales@example.org"}]);
     let d = describe(&s, "account.setSenderAddresses", &json!({"id": id, "addresses": list}));
-    assert!(d.contains("whole list") && d.contains("support@example.org (shown as Example Support)") && d.contains("sales@example.org"), "{d}");
+    assert!(
+        d.contains("whole list") && d.contains("support@example.org (an alias, shown as Example Support)") && d.contains("sales@example.org"),
+        "{d}"
+    );
+    // And what an alias does: it is then the owner's own to the sender warnings (#3056), checked
+    // only as `failed_check` checks (no DKIM of its own), and its domain is the organisation's.
+    assert!(d.contains("Each alias then counts as the owner's own address") && d.contains("External") && d.contains("failed DMARC"), "{d}");
+    assert!(!d.contains("DKIM") && d.contains("an alias's domain count as the owner's organisation") && d.contains("public mail provider"), "{d}");
     // A signature the owner picked is part of the question too.
     let list = json!([{"email": "support@example.org", "displayName": "Example Support", "signature": "Support"}, {"email": "sales@example.org", "signature": "Sales"}]);
     let d = describe(&s, "account.setSenderAddresses", &json!({"id": id, "addresses": list}));
-    assert!(d.contains("(shown as Example Support, signature Support)") && d.contains("sales@example.org (signature Sales)"), "{d}");
+    assert!(d.contains("(an alias, shown as Example Support, signature Support)"), "{d}");
+    assert!(d.contains("sales@example.org (an alias, signature Sales)"), "{d}");
+    // Each address's kind (#1313): a send-as address is said not to be the owner's.
+    let list = json!([{"email": "team@example.org", "kind": "sendAs"}, {"email": "ada@example.net", "kind": "alias"}]);
+    let d = describe(&s, "account.setSenderAddresses", &json!({"id": id, "addresses": list}));
+    assert!(d.contains("team@example.org (a send-as address, not yours)") && d.contains("ada@example.net (an alias)"), "{d}");
+    assert!(d.contains("Each alias then counts as the owner's own address"), "{d}");
+    // Send-as addresses only: none of them is the owner's own, so the warnings stay as they were.
+    let d = describe(&s, "account.setSenderAddresses", &json!({"id": id, "addresses": [{"email": "team@example.org", "kind": "sendAs"}]}));
+    assert!(d.contains("team@example.org (a send-as address, not yours)") && !d.contains("owner's own"), "{d}");
+    let d = describe(&s, "account.setSenderAddresses", &json!({"id": id, "addresses": [{"email": "boss@example.org", "kind": "boss"}]}));
+    assert!(d.contains("boss@example.org (a kind that isn't one, which will be refused)"), "{d}");
     let d = describe(&s, "account.setSenderAddresses", &json!({"id": id, "addresses": []}));
-    assert!(d.contains("whole list") && d.contains("none"), "{d}");
+    assert!(d.contains("whole list") && d.contains("none") && !d.contains("owner's own"), "{d}");
+}
+
+/// CodeRabbit on #3058: the command replaces the whole list, so a question too long to ask can't
+/// be split into smaller ones. What an alias counts as is said once, after the list, so a list of
+/// 16 aliases still fits (before #3056 said what an alias does, 13 did).
+#[test]
+fn a_long_list_of_aliases_still_fits_in_one_question() {
+    let mut s = Session::empty();
+    let id = s
+        .run("account.add", &json!({"email": "ada@example.org", "incoming": {"host": "imap.example.org"}, "outgoing": {"host": "smtp.example.org"}}))
+        .unwrap()["id"]
+        .as_u64()
+        .unwrap();
+    let list: Vec<Value> = (0..16).map(|n| json!({"email": format!("person{n:02}@example.org")})).collect();
+    let d = describe(&s, "account.setSenderAddresses", &json!({"id": id, "addresses": list}));
+    assert!(d.chars().count() <= MAX_QUESTION, "{} characters: {d}", d.chars().count());
+    assert!(d.contains("person00@example.org (an alias)") && d.contains("person15@example.org (an alias)"), "{d}");
+    assert!(d.contains("Each alias then counts as the owner's own address"), "{d}");
 }
 
 /// An agent's ask for keeping an account in step with Outlook (#661) names the account and what

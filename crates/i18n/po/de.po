@@ -1297,8 +1297,8 @@ msgstr "Konto hinzufügen"
 #. interface
 #: crates/ui-egui/src/account_setup/senders.rs
 #, fuzzy
-msgid "Add address"
-msgstr "Adresse hinzufügen"
+msgid "Add alias"
+msgstr "Alias hinzufügen"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -1317,6 +1317,12 @@ msgstr "Fügen Sie zuerst ein Konto hinzu"
 #, fuzzy
 msgid "Add another account"
 msgstr "Weiteres Konto hinzufügen"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Add another address"
+msgstr "Weitere Adresse hinzufügen"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -1344,6 +1350,12 @@ msgstr "Filter hinzufügen"
 #: crates/ui-egui/src/forms.rs
 msgid "Add from file…"
 msgstr "Aus Datei hinzufügen…"
+
+#. interface
+#: crates/ui-egui/src/account_setup/senders.rs
+#, fuzzy
+msgid "Add send-as address"
+msgstr "Senden-als-Adresse hinzufügen"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt
@@ -1471,8 +1483,14 @@ msgstr "Adressen durch ; getrennt (leer lassen, damit Antworten an Sie gesendet 
 #. interface
 #: crates/ui-egui/src/account_setup/senders.rs
 #, fuzzy
-msgid "Addresses your mail server lets this account send from with the same sign-in, such as aliases. Replies are sent from the address a message came to."
-msgstr "Adressen, von denen Ihr Mailserver dieses Konto mit derselben Anmeldung senden lässt, etwa Aliasse. Antworten werden von der Adresse gesendet, an die eine Nachricht ging."
+msgid "Addresses that belong to others, such as a group or a distribution list, that the server lets you send as. They never count as yours: others may send from them too."
+msgstr "Adressen, die anderen gehören, etwa einer Gruppe oder einer Verteilerliste, als die der Server Sie senden lässt. Sie zählen nie als Ihre: Auch andere können von ihnen senden."
+
+#. interface
+#: crates/ui-egui/src/account_setup/senders.rs
+#, fuzzy
+msgid "Addresses you may send as"
+msgstr "Adressen, als die Sie senden dürfen"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt
@@ -1571,14 +1589,14 @@ msgstr "Text ausrichten"
 msgid "All"
 msgstr "Alle"
 
-#. command label, interface
-#: crates/engine/src/cmd/view.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/nav.rs
+#. android, command label, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AppDrawer.kt crates/engine/src/cmd/view.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "All Accounts"
 msgstr "Alle Konten"
 
-#. interface
-#: crates/ui-egui/src/nav.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/UnifiedFolder.kt crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "All Archives"
 msgstr "Alle Archive"
@@ -1601,20 +1619,20 @@ msgstr "Alle Kategorien"
 msgid "All Categories…"
 msgstr "Alle Kategorien…"
 
-#. interface
-#: crates/ui-egui/src/nav.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/UnifiedFolder.kt crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "All Deleted Items"
 msgstr "Alle gelöschten Elemente"
 
-#. interface
-#: crates/ui-egui/src/nav.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/UnifiedFolder.kt crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "All Drafts"
 msgstr "Alle Entwürfe"
 
-#. interface
-#: crates/ui-egui/src/nav.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/UnifiedFolder.kt crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "All Inboxes"
 msgstr "Alle Posteingänge"
@@ -1625,8 +1643,8 @@ msgstr "Alle Posteingänge"
 msgid "All Mailboxes"
 msgstr "Alle Postfächer"
 
-#. interface
-#: crates/ui-egui/src/nav.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/UnifiedFolder.kt crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "All Sent Items"
 msgstr "Alle gesendeten Elemente"
@@ -2651,6 +2669,12 @@ msgid "Attachments can't be opened here: save it with Save As instead."
 msgstr "Anlagen können hier nicht geöffnet werden: Speichern Sie sie stattdessen mit „Speichern unter“."
 
 #. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "Attachments, calendars and contacts"
+msgstr "Anhänge, Kalender und Kontakte"
+
+#. interface
 #: crates/ui-egui/src/printing.rs
 #, fuzzy
 msgid "Attachments:"
@@ -3146,6 +3170,12 @@ msgstr "Kalender- und Kontaktserver"
 #, fuzzy
 msgid "Calendar and contacts"
 msgstr "Kalender und Kontakte"
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Calendar and contacts documents"
+msgstr "Kalender- und Kontaktdokumente"
 
 #. interface
 #: crates/ui-egui/src/calendar_sync.rs crates/ui-egui/src/lib.rs
@@ -4383,7 +4413,7 @@ msgid "Contact Changes to Send"
 msgstr "Zu sendende Kontaktänderungen"
 
 #. interface
-#: crates/ui-egui/src/address_book.rs crates/ui-egui/src/check_names.rs crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/printing.rs
+#: crates/ui-egui/src/address_book.rs crates/ui-egui/src/check_names.rs crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/printing.rs
 #, fuzzy
 msgid "Contacts"
 msgstr "Kontakte"
@@ -4830,7 +4860,7 @@ msgid "Couldn't send \"{subject}\": it isn't downloaded yet"
 msgstr "„{subject}“ konnte nicht gesendet werden. Die Nachricht wurde noch nicht heruntergeladen."
 
 #. why a mail server couldn't be used
-#: crates/net/src/sync.rs
+#: crates/net/src/graph/mail/smtp_send.rs crates/net/src/sync.rs
 #, fuzzy
 msgid "Couldn't send \"{subject}\": {error}"
 msgstr "„{subject}“ konnte nicht gesendet werden: {error}"
@@ -5816,9 +5846,21 @@ msgid "Downloaded automatically"
 msgstr "Automatisch heruntergeladen"
 
 #. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "Downloaded pictures"
+msgstr "Heruntergeladene Bilder"
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 msgid "Downloaded pictures and opened attachments can't be told apart by account: File › Info › Remove MailCraft's data from this computer clears them."
 msgstr "Heruntergeladene Bilder und geöffnete Anlagen lassen sich nicht nach Konto unterscheiden: Datei › Info › MailCraft-Daten von diesem Computer entfernen löscht sie alle."
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "Downloaded updates"
+msgstr "Heruntergeladene Updates"
 
 #. interface
 #: crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/files.rs
@@ -6966,8 +7008,8 @@ msgstr "Ordnername"
 msgid "Folder {folder} ({n} of {of})"
 msgstr "Ordner {folder} ({n} von {of})"
 
-#. name
-#: crates/model/src/sync/progress.rs
+#. command label, interface, name
+#: crates/engine/src/cmd/view.rs crates/model/src/sync/progress.rs crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "Folders"
 msgstr "Ordner"
@@ -7455,7 +7497,7 @@ msgid "Get Task"
 msgstr "Aufgabe abrufen"
 
 #. interface
-#: crates/ui-egui/src/opening.rs
+#: crates/ui-egui/src/data_removal.rs crates/ui-egui/src/opening.rs
 msgid "Getting ready…"
 msgstr "Wird vorbereitet…"
 
@@ -9705,6 +9747,12 @@ msgid "Location"
 msgstr "Ort"
 
 #. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "Logs"
+msgstr "Protokolle"
+
+#. interface
 #: crates/ui-egui/src/reading/invitation.rs
 #, fuzzy
 msgid "Look Again"
@@ -10405,6 +10453,12 @@ msgstr "Die Google-Desktop-Registrierung von MailCraft ist für diesen Build noc
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "MailCraft's data"
+msgstr "Die Daten von MailCraft"
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
 msgid "MailCraft's data has been removed already"
 msgstr "Die Daten von MailCraft wurden bereits entfernt"
 
@@ -10412,6 +10466,12 @@ msgstr "Die Daten von MailCraft wurden bereits entfernt"
 #: crates/ui-egui/src/lib.rs
 msgid "MailCraft's data has been removed: nothing is sent or received"
 msgstr "Die Daten von MailCraft wurden entfernt: Es werden keine E-Mails mehr gesendet oder empfangen"
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "MailCraft's data is being removed"
+msgstr "Die Daten von MailCraft werden gerade entfernt"
 
 #. interface
 #: crates/ui-egui/src/sign_in_start.rs
@@ -11326,6 +11386,12 @@ msgid "Move this rule up: it runs earlier"
 msgstr "Diese Regel nach oben verschieben: Sie läuft früher"
 
 #. interface
+#: crates/ui-egui/src/account_setup/senders.rs
+#, fuzzy
+msgid "Move to Addresses you may send as"
+msgstr "Zu „Adressen, als die Sie senden dürfen“ verschieben"
+
+#. interface
 #: crates/ui-egui/src/agent_gate.rs crates/ui-egui/src/send_warnings.rs
 #, fuzzy
 msgid "Move to Bcc"
@@ -11376,6 +11442,12 @@ msgstr "In den Kalender meines Kontos verschieben"
 #, fuzzy
 msgid "Move to Your Account's Calendar"
 msgstr "In den Kalender Ihres Kontos verschieben"
+
+#. interface
+#: crates/ui-egui/src/account_setup/senders.rs
+#, fuzzy
+msgid "Move to Your other addresses (aliases)"
+msgstr "Zu „Ihre weiteren Adressen (Aliasse)“ verschieben"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MovePerson.kt
@@ -13161,7 +13233,7 @@ msgid "On the server: here it can be switched on or off, moved or deleted"
 msgstr "Auf dem Server: Hier kann sie ein- oder ausgeschaltet, verschoben oder gelöscht werden"
 
 #. interface
-#: crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/move_contacts.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/widgets.rs
+#: crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/move_contacts.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/widgets.rs
 #, fuzzy
 msgid "On this computer"
 msgstr "Auf diesem Computer"
@@ -13739,6 +13811,12 @@ msgid "OpenPGP key"
 msgstr "OpenPGP-Schlüssel"
 
 #. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "Opened attachments"
+msgstr "Geöffnete Anhänge"
+
+#. interface
 #: crates/ui-egui/src/open_shared.rs
 msgid "Opened the calendar of {name}. It is listed under Shared Calendars, on this computer only."
 msgstr "Der Kalender von {name} wurde geöffnet. Er wird nur auf diesem Computer unter „Freigegebene Kalender“ aufgeführt."
@@ -13905,8 +13983,8 @@ msgstr "Andere Konten und Auf diesem Computer"
 #. interface
 #: crates/ui-egui/src/account_setup/senders.rs
 #, fuzzy
-msgid "Other addresses you send from"
-msgstr "Weitere Absenderadressen"
+msgid "Other addresses of this mailbox that its mail server lets it send from. They count as yours: a reply to mail sent to one is sent from it."
+msgstr "Weitere Adressen dieses Postfachs, von denen der Mailserver es senden lässt. Sie zählen als Ihre: Eine Antwort auf Mail an eine davon wird von ihr gesendet."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar_opened.rs
@@ -17334,6 +17412,12 @@ msgstr "Die Einrichtung des Kontos wurde unerwartet abgebrochen"
 msgid "Settings"
 msgstr "Einstellungen"
 
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "Settings and other files"
+msgstr "Einstellungen und andere Dateien"
+
 #. name
 #: crates/ui-egui/src/menubar.rs
 msgid "Settings…"
@@ -18072,6 +18156,12 @@ msgstr "Anmeldeadresse"
 #, fuzzy
 msgid "Sign-in cancelled"
 msgstr "Anmeldung abgebrochen"
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "Sign-ins in the system's credential store"
+msgstr "Anmeldedaten im Anmeldeinformationsspeicher des Systems"
 
 #. android, command label, interface, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt crates/engine/src/cmd/compose.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/signature_files.rs
@@ -18991,7 +19081,7 @@ msgid "Task:"
 msgstr "Aufgabe:"
 
 #. android, command label, interface, name, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/todo.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/calendar_view/daily_tasks.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/tasks_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/todo.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/calendar_view/daily_tasks.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/tasks_view.rs
 msgid "Tasks"
 msgstr "Aufgaben"
 
@@ -19594,6 +19684,12 @@ msgstr "Der Kalender \"{name}\" liegt auf einem Kalenderserver: Diese Version li
 #: crates/engine/src/cmd/remote.rs
 msgid "The calendar \"{name}\" only shows when its owner is busy: this account can't change it."
 msgstr "Der Kalender „{name}“ zeigt nur an, wann sein Besitzer beschäftigt ist: Dieses Konto kann ihn nicht ändern."
+
+#. what a command says
+#: crates/engine/src/session.rs
+#, fuzzy
+msgid "The calendar and contacts documents in {folder} couldn't all be removed."
+msgstr "Die Kalender- und Kontaktdokumente in {folder} konnten nicht alle entfernt werden."
 
 #. what a command says
 #: crates/engine/src/sync_driver/calendar_plan.rs
@@ -20296,6 +20392,12 @@ msgid "The mail, contacts, calendar, tasks and notes of a .pst file, onto this c
 msgstr "E-Mails, Kontakte, Kalender, Aufgaben und Notizen aus einer .pst-Datei auf diesen Computer"
 
 #. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "The mailbox"
+msgstr "Das Postfach"
+
+#. interface
 #: crates/ui-egui/src/shared_mailboxes.rs
 #, fuzzy
 msgid "The mailbox at {address} can't be reached through Microsoft Graph."
@@ -20850,6 +20952,12 @@ msgid "The search found {host} in your mail domain. It isn't your mail server, a
 msgstr "Die Suche hat {host} in Ihrer Mail-Domain gefunden. Das ist nicht Ihr Mailserver und könnte eher eine Website als ein Kalenderserver sein. Kennwort dorthin senden?"
 
 #. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "The search index"
+msgstr "Der Suchindex"
+
+#. interface
 #: crates/ui-egui/src/dav_find.rs
 #, fuzzy
 msgid "The search was sent to {host}, which isn't one of your servers. Send your password there?"
@@ -21034,6 +21142,12 @@ msgstr "Der Server hat mindestens {total} Ordner: Ein Durchlauf liest die ersten
 #: crates/net/src/sync.rs
 msgid "The server has at least {total} folders: their list was too long to read whole, and the folders after them were left out"
 msgstr "Der Server hat mindestens {total} Ordner: Ihre Liste war zu lang, um vollständig gelesen zu werden, und die nachfolgenden Ordner wurden ausgelassen"
+
+#. interface
+#: crates/ui-egui/src/ews_mail.rs
+#, fuzzy
+msgid "The server has no online archive for this mailbox ({account})"
+msgstr "Der Server hat kein Onlinearchiv für dieses Postfach ({account})"
 
 #. why a mail server couldn't be used
 #: crates/net/src/sync.rs
@@ -21532,6 +21646,12 @@ msgstr "Die Aufgaben konnten nicht übernommen werden: {error}"
 #: crates/engine/src/sync_driver/tasks.rs
 msgid "The to-dos sent couldn't be noted: {error}"
 msgstr "Die gesendeten Aufgaben konnten nicht erfasst werden: {error}"
+
+#. interface
+#: crates/ui-egui/src/task_sync.rs
+#, fuzzy
+msgid "The to-dos weren't kept in step: the account's sign-in changed while they were being asked for. They're asked for again once the account is signed in."
+msgstr "Die Aufgaben wurden nicht abgeglichen: Die Anmeldung des Kontos hat sich geändert, während sie abgefragt wurden. Sie werden erneut abgefragt, sobald das Konto angemeldet ist."
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
@@ -22063,6 +22183,12 @@ msgstr "Dieser Kalender ist eine Kopie eines Kalenders im Web. Kündigen Sie das
 #, fuzzy
 msgid "This calendar isn't connected to your account yet. What changes elsewhere doesn't show here, and what you change here stays on this computer."
 msgstr "Dieser Kalender ist noch nicht mit Ihrem Konto verbunden. Änderungen an anderer Stelle erscheinen hier nicht, und was Sie hier ändern, bleibt auf diesem Computer."
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "This can't be stopped. When it is done, MailCraft says what couldn't be removed, if anything, and quits."
+msgstr "Das lässt sich nicht anhalten. Danach sagt MailCraft, was sich nicht entfernen ließ, falls etwas übrig ist, und beendet sich."
 
 #. what a command says
 #: crates/engine/src/cmd/category.rs
@@ -24860,6 +24986,12 @@ msgstr "Die Regeln Ihrer Organisation erlauben dies für Ihr Konto nicht. Dies i
 #: crates/ui-egui/src/account_setup/help.rs
 msgid "Your organization may have blocked MailCraft: ask your Google Workspace administrator to allow it. Your mailbox was not changed."
 msgstr "Möglicherweise hat Ihre Organisation MailCraft blockiert: Bitten Sie Ihren Google-Workspace-Administrator, es zuzulassen. Ihr Postfach wurde nicht verändert."
+
+#. interface
+#: crates/ui-egui/src/account_setup/senders.rs
+#, fuzzy
+msgid "Your other addresses (aliases)"
+msgstr "Ihre weiteren Adressen (Aliasse)"
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -28085,6 +28217,12 @@ msgid "the reminder time must be in the future"
 msgstr "die Erinnerungszeit muss in der Zukunft liegen"
 
 #. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "the removal stopped before it was done"
+msgstr "das Entfernen wurde vor dem Ende abgebrochen"
+
+#. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
 #, fuzzy
 msgid "the request was lost"
@@ -30493,6 +30631,14 @@ msgstr[0] "{n} Datei oder Ordner wird ausgelassen: keine Postfachdatei, ein Link
 msgstr[1] "{n} Dateien oder Ordner werden ausgelassen: keine Postfachdateien, Links oder über einem Grenzwert"
 
 #. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "{n} file or folder removed"
+msgid_plural "{n} files and folders removed"
+msgstr[0] "{n} Datei oder Ordner entfernt"
+msgstr[1] "{n} Dateien und Ordner entfernt"
+
+#. interface
 #: crates/ui-egui/src/import_tree.rs
 msgid "{n} folder"
 msgid_plural "{n} folders"
@@ -30882,6 +31028,14 @@ msgid "{n} more folder isn't listed."
 msgid_plural "{n} more folders aren't listed."
 msgstr[0] "{n} weiterer Ordner ist nicht aufgeführt."
 msgstr[1] "{n} weitere Ordner sind nicht aufgeführt."
+
+#. what a command says
+#: crates/engine/src/session.rs
+#, fuzzy
+msgid "{n} more folder of such documents couldn't be removed."
+msgid_plural "{n} more folders of such documents couldn't be removed."
+msgstr[0] "{n} weiterer Ordner mit solchen Dokumenten konnte nicht entfernt werden."
+msgstr[1] "{n} weitere Ordner mit solchen Dokumenten konnten nicht entfernt werden."
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs/share.rs
@@ -31629,6 +31783,18 @@ msgstr "−Zeilen"
 #~ msgid "Exchange server and JMAP accounts are kept in sync once you have signed in to them after starting: their passwords aren't remembered."
 #~ msgstr "Exchange-Server- und JMAP-Konten werden synchronisiert, sobald Sie sich nach dem Start bei ihnen angemeldet haben: Ihre Kennwörter werden nicht gespeichert."
 
+#~ msgid "Add address"
+#~ msgstr "Adresse hinzufügen"
+
+#, fuzzy
+#~ msgid "Addresses your mail server lets this account send from with the same sign-in, such as aliases. Replies are sent from the address a message came to."
+#~ msgstr "Adressen, von denen Ihr Mailserver dieses Konto mit derselben Anmeldung senden lässt, etwa Aliasse. Antworten werden von der Adresse gesendet, an die eine Nachricht ging."
+
+#, fuzzy
+#~ msgid "Other addresses you send from"
+#~ msgstr "Weitere Absenderadressen"
+
+#, fuzzy
 #~ msgid "{service} didn't accept the password. {service} wants an app password: make one on its security page (the steps are below), then paste it here in place of your usual password."
 #~ msgstr "{service} hat das Passwort nicht akzeptiert. {service} verlangt ein App-Passwort: Erstellen Sie eines auf der Sicherheitsseite (die Schritte stehen unten) und fügen Sie es hier anstelle Ihres üblichen Passworts ein."
 

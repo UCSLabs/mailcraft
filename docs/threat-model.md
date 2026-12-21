@@ -286,9 +286,11 @@ Writes any bytes into a message: crafted MIME, HTML, headers, attachments, pictu
   anybody's, so it never makes a known-name warning; a name of the form "Maya Okafor via Lumen
   Team" is a list's for its member and makes none either (nor, with the list's own `List-Id` or
   `List-Post`, does an address in it); and the External tag alone is never a warning. Mail in
-  Sent Items, Drafts and the Outbox is not checked, and mail from the owner's own addresses (a
-  shared mailbox's too) only for a failed check, since anybody can write them on a message; Junk
-  E-mail is checked. A message's links are gathered in every look its style sheets give it (a
+  Sent Items, Drafts and the Outbox is not checked, and mail from the owner's own addresses (an
+  account's aliases and a shared mailbox's too) only for a failed check, since
+  anybody can write them on a message. An alias's domain is the organisation's too, unless it is
+  a public mail provider's, so a colleague there isn't tagged External. Junk E-mail is checked. A
+  message's links are gathered in every look its style sheets give it (a
   pane of each width and theme its `@media` rules tell apart), so that a
   deceptive link that only a narrow pane or a dark window shows is warned of too
   (`links_in_every_look`, AU3-14); a message with more looks than are checked is said to have
@@ -349,8 +351,9 @@ Writes any bytes into a message: crafted MIME, HTML, headers, attachments, pictu
   backslash, a control character, no `//`, a space or `%` in the host) is no link. The opener is
   a program given that one string as its argument, never a shell (`rundll32.exe url.dll,
   FileProtocolHandler` on Windows, `open` on macOS, `$BROWSER` and the desktops' openers
-  elsewhere); `mailto:` and `tel:` are written without spaces or quotes first. There is no UTS
-  \#46 mapping: a name is shown and launched as written, lower-cased.
+  elsewhere, `$BROWSER` for web pages only); `mailto:` and `tel:` are written without spaces or
+  quotes first. There is no UTS \#46 mapping: a name is shown and launched as written,
+  lower-cased.
 - **Parsers never crash.** No `unwrap`, `expect`, `panic!` or `unsafe` in production code
   (`unsafe_code = "forbid"` in the workspace `Cargo.toml`, the clippy denials at every crate root);
   every format and protocol crate (`mime`, `html`, `ical`, `vcard`, `proto`, `net`, `model`,
@@ -367,7 +370,25 @@ Writes any bytes into a message: crafted MIME, HTML, headers, attachments, pictu
   an address taken off the list isn't sent. A reply's From is picked from the original's To, Cc,
   `X-Original-To` and `Delivered-To`, but only among the owner's own addresses: what a sender
   writes there can't make the owner's mail claim to be from an address the owner didn't list.
-  An agent changes the list only on the owner's yes (class accounts), shown every address.
+  An agent changes the list only on the owner's yes (class accounts), shown every address and
+  its kind. Each alias listed is the owner's own (#3056): mail from it is warned of only when the
+  account's server says it failed DMARC, or SPF where it gives no DMARC verdict
+  (`auth_results::failed_check`; a DKIM failure alone isn't one), is never tagged External and is
+  never reacted to, and the question an agent's ask puts says so, and that other addresses at its
+  domain are the organisation's unless the domain is a public mail provider's
+  (`crates/engine/src/agent.rs`). Mail from a send-as address is checked as anyone else's.
+- **Whose a sender address is (#1313).** Each sender address is an alias (another address of the
+  owner's own mailbox) or a send-as address (a distribution list, a group, another person's
+  mailbox), as the owner names it; older lists read as aliases, and a kind a file names that
+  this version doesn't know reads as send-as. Only an alias counts as the owner's own
+  (`Account::own_addresses`: left out of Reply All and a reply's Reply-To, its mail answered to
+  its recipients, offered last in search suggestions); a send-as address is only offered in
+  From, since colleagues and spoofers send mail from it too, and mail sent to it is answered
+  from the account's own address. The owner's own copy of mail sent as one (in that account's
+  Sent Items or Outbox) is still the owner's for a reply and Resend. A wrong "send-as" costs the
+  owner a Reply All that keeps that address; a wrong "alias" would treat others' mail as the
+  owner's own. `a_send_as_address_is_never_the_owners_own_and_an_alias_is`
+  (`crates/engine/src/cmd/senders_tests.rs`) asks every reader.
 
 ### A malicious picture host
 

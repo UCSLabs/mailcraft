@@ -203,8 +203,8 @@ pub(super) fn forget_server(s: &mut Session, account: Id) {
     s.dav_seen.remove(&account);
     s.dav_contacts.forget(account);
     #[cfg(not(target_arch = "wasm32"))]
-    if let Some(file) = s.path.clone() {
-        crate::dav_raw::drop_all(&file, account);
+    if let Some(place) = s.mailbox_place() {
+        crate::dav_raw::drop_all(&place, account);
     }
 }
 
