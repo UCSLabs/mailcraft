@@ -690,3 +690,25 @@ fn a_list_that_cant_start_keeps_its_turn_or_says_to_ask_again() {
         assert_eq!(a.session.driver.round.round() == vec![account], waits, "waits {waits}: {:?}", a.session.driver.round.round());
     }
 }
+
+/// A List pressed while the mailbox waits for Confirm Servers: the open dialog is in the way of
+/// that question, so the dialog says why nothing starts rather than saying nothing (CodeRabbit on
+/// #1270); with nothing open, the question still comes up and nothing is bypassed.
+#[test]
+fn a_list_in_a_mailbox_awaiting_confirmation_says_so_in_the_dialog() {
+    let (mut a, account) = app_with_asked_browse(4);
+    a.unconfirmed = true;
+    a.dialog = Some(crate::dialogs::Dialog::PublicFolders { account, error: String::new() });
+    a.public_folders_sync = Some(account);
+    crate::dialogs::after_show(&mut a);
+    let Some(crate::dialogs::Dialog::PublicFolders { error, .. }) = &a.dialog else { panic!("the dialog stays") };
+    assert!(error.contains("Confirm servers"), "{error}");
+    assert!(a.unconfirmed, "nothing confirmed the servers");
+    // The question already up answers a second press as before.
+    let (mut b, account) = app_with_asked_browse(4);
+    b.unconfirmed = true;
+    assert_eq!(b.execute("ui.sync", serde_json::json!({"account": account})).unwrap()["pending"], "confirmServers");
+    assert!(matches!(&b.dialog, Some(crate::dialogs::Dialog::Confirm { command, .. }) if command == "ui.confirmServers"));
+    assert_eq!(b.execute("ui.sync", serde_json::json!({"account": account})).unwrap()["pending"], "confirmServers");
+    assert!(b.unconfirmed);
+}
