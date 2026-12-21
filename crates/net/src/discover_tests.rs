@@ -345,3 +345,66 @@ fn a_document_without_encryption_or_with_nothing_in_it_finds_nothing() {
     assert!(PLACES.autoconfig.iter().all(|place| place.starts_with("https://") && place.contains("{domain}")));
     assert!(PLACES.ispdb.is_some_and(|place| place.starts_with("https://autoconfig.thunderbird.net/")));
 }
+
+/// [`document`]'s servers signing in with OAuth 2.0, and an `oAuth2` block naming the domain's
+/// identity provider (#1831).
+fn document_with_issuer(imap: Option<&str>, smtp: Option<&str>, issuer: &str) -> String {
+    document(imap, smtp, "%EMAILADDRESS%")
+        .replace("</username>", "</username><authentication>OAuth2</authentication>")
+        .replace("</emailProvider>", &format!("</emailProvider><oAuth2><issuer>{issuer}</issuer></oAuth2>"))
+}
+
+/// The identity provider a domain's own document names (#1831) is heard whatever names its
+/// servers: the document alone, SRV records for the incoming server, or SRV records for both.
+#[test]
+fn the_identity_provider_a_domains_document_names_is_heard_beside_srv_records() {
+    let issuer = "https://id.example.org/realms/mail";
+    let document = document_with_issuer(Some("imap.example.org 993 SSL"), Some("smtp.example.org 465 SSL"), issuer);
+    let mx: (&str, &[&str]) = ("example.org MX", &["10 mx.example.org."]);
+    let imaps: (&str, &[&str]) = ("_imaps._tcp.example.org SRV", &["0 0 993 imap.example.org."]);
+    let submissions: (&str, &[&str]) = ("_submissions._tcp.example.org SRV", &["0 0 465 smtp.example.org."]);
+    let cases = [("no SRV records", vec![mx]), ("SRV for the incoming server", vec![mx, imaps]), ("SRV for both", vec![mx, imaps, submissions])];
+    let heard: Vec<(&str, String)> = cases
+        .iter()
+        .map(|(what, records)| {
+            let server = world(records, &[("/autoconfig/example.org", &document)]);
+            let (dns, autoconfig, well_known, ispdb) = places_at(&server);
+            let places = Places { resolvers: &[&dns], autoconfig: &[&autoconfig, &well_known], ispdb: Some(&ispdb) };
+            (*what, discover_at(&places, "example.org").unwrap().oauth_issuer)
+        })
+        .collect();
+    assert_eq!(
+        heard,
+        [("no SRV records", issuer.to_string()), ("SRV for the incoming server", issuer.to_string()), ("SRV for both", issuer.to_string())]
+    );
+}
+
+/// With the servers all found by SRV records, the domain's own document is read for its
+/// identity provider and the SRV servers stay; the database, a third party, is never told the
+/// domain for that, and nothing more is fetched once the domain's document has answered (#1831).
+#[test]
+fn servers_found_by_srv_records_stay_and_the_database_is_not_asked_for_an_identity_provider() {
+    let records: [(&str, &[&str]); 3] = [
+        ("example.org MX", &["10 mx.example.org."]),
+        ("_imaps._tcp.example.org SRV", &["0 0 993 imap.example.org."]),
+        ("_submissions._tcp.example.org SRV", &["0 0 465 smtp.example.org."]),
+    ];
+    let named = document_with_issuer(Some("other.example.org 993 SSL"), Some("other.example.org 465 SSL"), "https://id.example.org/");
+    let server = world(&records, &[("/well-known/example.org", &named), ("/ispdb/example.org", &named)]);
+    let (dns, autoconfig, well_known, ispdb) = places_at(&server);
+    let places = Places { resolvers: &[&dns], autoconfig: &[&autoconfig, &well_known], ispdb: Some(&ispdb) };
+    let found = discover_at(&places, "example.org").unwrap();
+    assert_eq!(server_of(&found.incoming), Some(("imap.example.org", 993, Security::Tls, Via::Srv)));
+    assert_eq!(server_of(&found.outgoing), Some(("smtp.example.org", 465, Security::Tls, Via::Srv)));
+    assert_eq!(found.username, "");
+    assert_eq!(found.oauth_issuer, "https://id.example.org/");
+    assert_eq!(&paths(&server)[3..], ["/autoconfig/example.org", "/well-known/example.org"]);
+    // A document that names no identity provider ends the search all the same.
+    let plain = document(Some("imap.example.org 993 SSL"), Some("smtp.example.org 465 SSL"), "%EMAILADDRESS%");
+    let server = world(&records, &[("/autoconfig/example.org", &plain), ("/ispdb/example.org", &named)]);
+    let (dns, autoconfig, well_known, ispdb) = places_at(&server);
+    let places = Places { resolvers: &[&dns], autoconfig: &[&autoconfig, &well_known], ispdb: Some(&ispdb) };
+    let found = discover_at(&places, "example.org").unwrap();
+    assert_eq!(found.oauth_issuer, "");
+    assert_eq!(&paths(&server)[3..], ["/autoconfig/example.org"]);
+}

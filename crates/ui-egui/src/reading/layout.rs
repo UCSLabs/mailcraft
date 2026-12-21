@@ -364,7 +364,7 @@ impl Laid {
         if self.done {
             return;
         }
-        let base = if self.light { Tokens::light() } else { Tokens::get(ctx) };
+        let base = if self.light { Tokens::light_of(ctx) } else { Tokens::get(ctx) };
         let t = Tokens { sender_dark: self.sender_dark && base.dark, ..base };
         let cuts = self.cuts.clone();
         let mut cx = Cx {
@@ -1689,6 +1689,13 @@ impl Pad {
 
 /// The room between a cell's edge and what is in it; `ruled`: [`ruled`] of the table.
 fn padding(table: &Table, ruled: bool, cell: &Cell) -> Pad {
+    let mut pad = given_padding(table, ruled, cell);
+    pad.bottom += f32::from(cell.room_below);
+    pad
+}
+
+/// [`padding`] without the room of spacer rows at the cell's foot.
+fn given_padding(table: &Table, ruled: bool, cell: &Cell) -> Pad {
     if let Some(asked) = cell.padding {
         // The message says how much (a cell that is only a colour or a line too).
         return Pad::from_insets(asked);
@@ -1756,7 +1763,10 @@ fn columns(cx: &mut Cx<'_>, table: &Table, grid: &Grid<'_>, depth: usize) -> Col
         }
         match placed.cell.width {
             Some(Length::Px(w)) => {
-                max = f32::from(w).max(min);
+                // A width is the room for what is in the cell: the padding the message gives it
+                // lies outside it, as in a browser.
+                let given = if placed.cell.padding.is_some() { pad } else { 0.0 };
+                max = (f32::from(w) + given).max(min);
                 if let Some(fixed) = out.fixed.get_mut(placed.col) {
                     *fixed = true;
                 }
@@ -1798,6 +1808,27 @@ fn columns(cx: &mut Cx<'_>, table: &Table, grid: &Grid<'_>, depth: usize) -> Col
     out
 }
 
+/// A fixed-width, one-column wrapper makes room for a wider fixed-width table in its cell.
+fn nested_table_width(table: &Table, grid: &Grid<'_>) -> f32 {
+    if grid.columns != 1 || !matches!(table.width, Some(Length::Px(_))) {
+        return 0.0;
+    }
+    let ruled = ruled(table);
+    grid.cells
+        .iter()
+        .flat_map(|placed| {
+            let pad = padding(table, ruled, placed.cell).across();
+            placed.cell.blocks.iter().filter_map(move |block| match &block.kind {
+                BlockKind::Table(inner) => match inner.width {
+                    Some(Length::Px(width)) => Some(f32::from(width) + pad),
+                    _ => None,
+                },
+                _ => None,
+            })
+        })
+        .fold(0.0, f32::max)
+}
+
 fn table_extent(cx: &mut Cx<'_>, table: &Table, depth: usize) -> Extent {
     if depth >= MAX_NESTING {
         return Extent { min: MIN_WIDTH, max: WIDE };
@@ -1813,7 +1844,7 @@ fn table_extent(cx: &mut Cx<'_>, table: &Table, depth: usize) -> Extent {
     // A percentage sets the drawn width once there is a containing width. It doesn't make
     // the table's contents wider when measuring an auto-sized parent.
     if let Some(Length::Px(w)) = table.width {
-        extent.max = f32::from(w).max(extent.min);
+        extent.max = f32::from(w).max(extent.min).max(nested_table_width(table, &grid));
     }
     Extent { min: extent.min.min(WIDE), max: extent.max.clamp(extent.min.min(WIDE), WIDE) }
 }
@@ -1828,9 +1859,9 @@ fn column_widths(cx: &mut Cx<'_>, table: &Table, grid: &Grid<'_>, room: f32, dep
         Some(Length::Percent(p)) => Some(room * f32::from(p.min(100)) / 100.0),
         None => None,
     };
-    // One column that is told its width needs no measuring.
+    // Other one-column tables with a given width still need no content measurement.
     if let (1, Some(width)) = (n, asked) {
-        let width = width.max(MIN_CELL.min(room));
+        let width = width.max(nested_table_width(table, grid).min(room)).max(MIN_CELL.min(room));
         return Some((vec![width], width));
     }
     let mut columns = columns(cx, table, grid, depth);
@@ -1847,6 +1878,12 @@ fn column_widths(cx: &mut Cx<'_>, table: &Table, grid: &Grid<'_>, room: f32, dep
             if let Some(holds) = holds.get_mut(placed.col) {
                 *holds = true;
             }
+        }
+        // (A column the message gives a width in pixels is not squeezed either: it is the others
+        // that share what it leaves, as the text beside a fixed icon column does.)
+        let unfixed: Vec<bool> = holds.iter().zip(&columns.fixed).map(|(holds, fixed)| *holds && !*fixed).collect();
+        if unfixed.iter().any(|u| *u) {
+            holds = unfixed;
         }
         let room_kept: f32 = columns.max.iter().zip(&holds).filter(|(_, holds)| !**holds).map(|(max, _)| *max).sum();
         let filled = holds.iter().filter(|h| **h).count();
@@ -1887,13 +1924,26 @@ fn column_widths(cx: &mut Cx<'_>, table: &Table, grid: &Grid<'_>, room: f32, dep
             })
             .collect()
     } else if sum_min <= inner {
-        let stretch = (sum_max - sum_min).max(1e-3);
-        columns.min.iter().zip(&columns.max).map(|(min, max)| min + (inner - sum_min) * (max - min) / stretch).collect()
+        squeeze(&columns, inner, sum_min, sum_max)
     } else {
         columns.min.iter().map(|min| min * inner / sum_min.max(1e-3)).collect()
     };
     let total = widths.iter().sum::<f32>() + between;
     Some((widths, total))
+}
+
+/// The widths of columns whose least widths fit in `inner` and whose wanted ones don't. The
+/// columns the message gave a width keep it while the others can give the room up.
+fn squeeze(columns: &Columns, inner: f32, sum_min: f32, sum_max: f32) -> Vec<f32> {
+    let each = || columns.min.iter().zip(&columns.max).zip(&columns.fixed).map(|((min, max), fixed)| (*min, *max, *fixed));
+    let giving: f32 = each().filter(|(_, _, fixed)| !*fixed).map(|(min, max, _)| max - min).sum();
+    let short = sum_max - inner;
+    if giving > 0.0 && giving >= short {
+        let kept = 1.0 - short / giving;
+        return each().map(|(min, max, fixed)| if fixed { max } else { min + (max - min) * kept }).collect();
+    }
+    let stretch = (sum_max - sum_min).max(1e-3);
+    each().map(|(min, max, _)| min + (inner - sum_min) * (max - min) / stretch).collect()
 }
 
 /// How a line round a box is drawn here: its thickness, its colour on the paper it lies on, its style.

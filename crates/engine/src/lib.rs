@@ -33,6 +33,7 @@ pub mod columns;
 pub mod composing;
 mod conversations;
 pub mod counts;
+pub(crate) mod dav_cards;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod dav_raw;
 pub mod decrypt;
@@ -75,6 +76,7 @@ pub mod private_keys;
 mod private_keys_fixtures_tests;
 #[cfg(test)]
 mod private_keys_tests;
+mod rules_due;
 pub mod sample;
 pub mod send_warnings;
 pub mod sender_warnings;
@@ -92,6 +94,9 @@ mod undo;
 pub mod unified;
 #[cfg(test)]
 mod unified_tests;
+mod unpushed_cache;
+#[cfg(test)]
+mod unpushed_cache_tests;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod words;
 
@@ -104,9 +109,9 @@ pub use mailcraft_mime_model as mime;
 pub use mailcraft_model as model;
 pub use mailcraft_time as time;
 pub use session::{
-    BodyFormat, BodyLater, BodyRead, CalView, Clock, Compose, ComposeMode, Doc, Drawn, Filter, InsertedSignature, MAX_SELECTED_EVENTS, Missing,
-    Module, Pane, Part, PeopleSort, Prefs, Quote, ReadIn, Scope, SelectedEvent, Selection, Session, SignatureEdit, SortBy, Stays, TaskFilter,
-    TaskSort, ViewState, WordIndex,
+    AfterRemoval, BodyFormat, BodyLater, BodyRead, CalView, Clock, Compose, ComposeMode, Doc, Drawn, Filter, InsertedSignature, MAX_SELECTED_EVENTS,
+    Missing, Module, Pane, Part, PeopleSort, Prefs, Quote, READ_DELAY_MAX, ReadIn, RefusedDocument, RefusedDocuments, Scope, SelectedEvent,
+    Selection, Session, SignatureEdit, SortBy, Stays, TaskFilter, TaskSort, ViewState, WordIndex,
 };
 
 /// What a message says instead of text that couldn't be read back from where the mailbox keeps
@@ -438,6 +443,8 @@ pub mod p {
 }
 
 #[cfg(test)]
+mod account_oauth_tests;
+#[cfg(test)]
 mod agent_gate_tests;
 #[cfg(test)]
 mod agent_ids_tests;
@@ -451,6 +458,8 @@ mod category_rows_tests;
 mod composing_tests;
 #[cfg(test)]
 mod conversations_tests;
+#[cfg(test)]
+mod counts_chunk_tests;
 #[cfg(test)]
 mod counts_tests;
 #[cfg(test)]
@@ -466,6 +475,8 @@ mod gmail_tests;
 #[cfg(test)]
 mod imap_status_tests;
 #[cfg(test)]
+mod import_fold_tests;
+#[cfg(test)]
 mod import_pst_calendar_tests;
 #[cfg(test)]
 mod import_pst_memory_tests;
@@ -480,6 +491,8 @@ mod import_tree_progress_tests;
 #[cfg(test)]
 mod import_tree_tests;
 #[cfg(test)]
+mod list_headings_tests;
+#[cfg(test)]
 mod list_sort_tests;
 #[cfg(test)]
 mod many_folders_tests;
@@ -488,9 +501,13 @@ mod pop_out_tests;
 #[cfg(test)]
 mod print_tests;
 #[cfg(test)]
+mod read_delay_tests;
+#[cfg(test)]
 mod read_header_kept_tests;
 #[cfg(test)]
 mod read_pane_off_tests;
+#[cfg(test)]
+mod rules_due_tests;
 #[cfg(test)]
 mod search_budget_tests;
 #[cfg(test)]

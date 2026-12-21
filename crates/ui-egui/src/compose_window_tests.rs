@@ -658,7 +658,7 @@ fn what_an_agent_opens_behind_never_takes_what_the_menu_bar_and_keys_act_on() {
     assert!(h.state().windows.of_compose(theirs).is_some());
     // From the next frame on, the owner's is current again: the menu bar's Save acts on it.
     assert_eq!(h.state().session.compose_id(), Some(mine));
-    let save = crate::menubar::Action::Command { id: "compose.saveDraft", params: "{}" };
+    let save = crate::menubar::Action::Compose { id: "compose.saveDraft", compose: mine };
     assert!(crate::menubar::enabled(h.state(), &save));
     crate::menubar::run(h.state_mut(), &save, String::new);
     h.run_steps(3);
@@ -1010,4 +1010,22 @@ fn choosing_a_forwards_body_keeps_the_keyboard_there_while_to_is_empty() {
             assert!(c.body.plain().contains("Writing in the body first"));
         }
     }
+}
+
+/// A message in a window of its own switched to Plain Text while File › Signatures has a
+/// signature open: the signature isn't given the keyboard, and the message keeps its request
+/// while its editor can't take it (a signature is being edited), so that it has the keyboard once
+/// the signature is closed (#580).
+#[test]
+fn a_windows_format_switched_while_a_signature_is_open_gives_the_keyboard_back_to_its_message() {
+    let mut h = window(app());
+    let compose = new_window(&mut h);
+    script(&mut h, "ui.backstage", json!({"value": true, "page": "signatures"}));
+    assert!(h.state().session.signature_edit.is_some(), "a signature is open");
+    assert_eq!(h.state().session.compose_id(), Some(compose));
+    owner(&mut h, "compose.formatPlain", json!({}));
+    assert!(!h.state().signature_focus_wanted, "the signature isn't asked to take the keyboard");
+    assert_eq!(h.state().body_focus_wanted, Some(compose), "kept while its editor can't take it");
+    script(&mut h, "ui.backstage", json!({"value": false}));
+    assert_eq!(h.ctx.memory(|m| m.focused()), Some(crate::compose::editor::id_of(compose)), "the message has the keyboard");
 }

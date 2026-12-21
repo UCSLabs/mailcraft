@@ -314,6 +314,7 @@ impl Build {
         // (A log of records names no more attachments of a message than this.)
         for a in m.attachments.iter_mut().take(MAX_PARTS) {
             if a.data.len() > INLINE_MAX {
+                crate::store::note_kept_meeting(a);
                 let data = std::mem::take(&mut a.data);
                 gone = gone.saturating_add((data.len() as u64).div_ceil(3).saturating_mul(4));
                 let bytes = Arc::try_unwrap(data).unwrap_or_else(|shared| shared.to_vec());

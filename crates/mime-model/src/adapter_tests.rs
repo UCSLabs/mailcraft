@@ -16,6 +16,7 @@ fn the_readers_limits_are_the_models() {
     assert_eq!(mailcraft_mime::AUTH_AS, auth_results::AUTH_AS);
     assert_eq!(mailcraft_mime::DIRECTIONALITY, auth_results::DIRECTIONALITY);
     assert_eq!(mailcraft_mime::MAX_AUTH_AS, auth_results::MAX_AUTH_AS);
+    assert_eq!(mailcraft_mime::RESULTS_ASIDE, mailcraft_model::headers::RESULTS_ASIDE);
     assert_eq!(mailcraft_mime::MAX_ORIGINAL, mailcraft_model::MAX_ORIGINAL);
     assert_eq!(mailcraft_mime::MAX_ARMOUR_SCAN, mailcraft_model::protected::MAX_ARMOUR_SCAN);
     assert_eq!(mailcraft_mime::MAX_READ_HEADER, mailcraft_model::MAX_READ_HEADER);
@@ -68,6 +69,7 @@ fn what_the_format_carries_goes_both_ways() {
         fresh_stamps: true,
         hops_kept: true,
         results_ends_kept: true,
+        results_asides_kept: true,
         original: Original::new(b"Content-Type: multipart/signed\r\n\r\n".to_vec()),
         ..Message::default()
     };

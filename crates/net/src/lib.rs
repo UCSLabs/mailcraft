@@ -92,6 +92,9 @@ mod xml_text;
 // (`cfg(test)` on its own line: that is how clippy knows test code, which may unwrap.)
 #[cfg(test)]
 #[cfg(not(target_arch = "wasm32"))]
+mod custom_oauth_sync_tests;
+#[cfg(test)]
+#[cfg(not(target_arch = "wasm32"))]
 mod fake;
 #[cfg(test)]
 #[cfg(not(target_arch = "wasm32"))]
@@ -257,6 +260,13 @@ mod native {
         /// owner to sign in again the cure.
         pub fn is_refused_sign_in(&self) -> bool {
             matches!(self, NetError::Proto(mailcraft_proto::ProtoError::Auth(_)))
+        }
+
+        /// Whether the mail server refused a token because it doesn't cover mail
+        /// ([`mailcraft_proto::ProtoError::is_scope_missing`]): a renewed token won't either, so
+        /// it isn't renewed for it; the owner signs in again (#1844 review).
+        pub fn is_scope_missing(&self) -> bool {
+            matches!(self, NetError::Proto(e) if e.is_scope_missing())
         }
 
         /// A Google refresh grant was explicitly revoked or expired; a transient failure

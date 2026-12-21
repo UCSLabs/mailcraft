@@ -8,9 +8,11 @@
 use std::sync::Arc;
 
 use egui::{Align2, Color32, Rect, Sense, Stroke, Ui, pos2, vec2};
+use mailcraft_engine::cmd::sync_progress::RunState;
 use mailcraft_engine::list::Row;
 use mailcraft_engine::{Drawn, Filter, Pane, SortBy};
-use mailcraft_model::{FlagStatus, Id, Importance, Message};
+use mailcraft_model::sync::SyncPhase;
+use mailcraft_model::{AccountKind, FlagStatus, FolderKind, Id, Importance, Message};
 use serde_json::json;
 
 use crate::theme::{Tokens, paint_clipped, regular, semibold};
@@ -70,6 +72,12 @@ const TEXT_RIGHT: f32 = 98.0;
 const QUICK_TARGET: egui::Vec2 = egui::vec2(28.0, 22.0);
 /// The clear space between the quick actions, and between them and the marks before them.
 const QUICK_GAP: f32 = 6.0;
+/// How far in from the list's sides a selected row's card is drawn (where it has an outline
+/// rather than a bar).
+const ROW_CARD_INSET: f32 = 4.0;
+/// The clear space between the quick actions and the card's right edge, so that a hovered
+/// action's shade stays inside the card's outline.
+const QUICK_CARD_GAP: f32 = 2.0;
 /// The middle of the sender's capitals, from a row's top: they stand 15 below the line above.
 const SENDER_Y: f32 = 21.0;
 /// The middle of the subject's (and the time's) capitals, from a row's top.
@@ -113,7 +121,8 @@ fn drag_ghost(ui: &Ui) {
 pub fn show(app: &mut MailApp, ui: &mut Ui) {
     let t = Tokens::get(ui.ctx());
     drag_ghost(ui);
-    if app.session.view.folder_pane {
+    // (The Folders view, #2727, is the pane: it shows even where the pane was hidden.)
+    if app.session.view.folder_pane || app.session.view.folder_list {
         crate::nav::folder_pane(app, ui);
     } else {
         // Hidden: a narrow strip stays, with the button that brings the pane back.
@@ -149,13 +158,15 @@ pub fn show(app: &mut MailApp, ui: &mut Ui) {
         }
     } else {
         let max = (ui.available_width() - 260.0).max(260.0);
+        restore_pane_width(ui, "message_list", app.ui.list_width.min(max));
         let shown = egui::Panel::left("message_list")
             .default_size(app.ui.list_width.min(max))
             .size_range(240.0..=max)
             .resizable(true)
             .frame(frame)
             .show(ui, |ui| list(app, ui));
-        app.ui.list_width = shown.response.rect.width();
+        app.hit.add("messageList", 0, shown.response.rect);
+        keep_pane_width(ui, "message_list", &mut app.ui.list_width, shown.response.rect.width());
     }
     egui::CentralPanel::default().frame(egui::Frame::NONE.fill(t.surface)).show(ui, |ui| {
         if composing {
@@ -174,6 +185,30 @@ pub fn show(app: &mut MailApp, ui: &mut Ui) {
             let _ = app.run("mail.editDraft", json!({}));
         }
     }
+}
+
+/// Before a left pane is shown: if the window has squeezed it narrower than the width the owner
+/// chose (`kept`), forget egui's own memory of its width, so the pane starts again from `kept`
+/// (limited for drawing by its range and the room there is) and grows back with the window.
+pub(crate) fn restore_pane_width(ui: &Ui, panel: &'static str, kept: f32) {
+    let id = ui.scope_id().with_salt(egui::IdSalt::new(panel));
+    let dragging = ui.ctx().read_response(id.with("__resize")).is_some_and(|r| r.dragged());
+    let drawn = ui.data(|d| d.get_temp::<f32>(id.with("__drawn")));
+    if !dragging && drawn.is_some_and(|w| (w - kept).abs() > 0.5) {
+        ui.data_mut(|d| d.remove::<egui::containers::panel::PanelState>(id));
+    }
+}
+
+/// After a left pane is shown, `drawn` wide: only the owner's resize (a drag, its last frame
+/// included, or assistive technology) changes the width kept; a window too small for it draws the
+/// pane narrower, and that isn't kept.
+pub(crate) fn keep_pane_width(ui: &Ui, panel: &'static str, kept: &mut f32, drawn: f32) {
+    let id = ui.scope_id().with_salt(egui::IdSalt::new(panel));
+    let resize = id.with("__resize");
+    if ui.ctx().read_response(resize).is_some_and(|r| r.dragged() || r.drag_stopped()) || splitter_asked(ui, resize) {
+        *kept = drawn;
+    }
+    ui.data_mut(|d| d.insert_temp(id.with("__drawn"), drawn));
 }
 
 /// Whether assistive technology asked the splitter `id` this frame to move (AccessKit's Increment,
@@ -309,10 +344,12 @@ fn group_heading(app: &mut MailApp, ui: &mut Ui, row: &Row, group: &str, gr: Rec
     ui.ctx().accesskit_node_builder(resp.id, |node| node.set_expanded(!folded));
     // A heading is the switch for its group and nothing else (#929): a click anywhere on it, by
     // the pointer or from the keyboard and a screen reader, turns it over. A double-click, as
-    // classic Outlook has it, turns it over once: the second press of it is left alone.
+    // classic Outlook has it, turns it over once: the second press of it is left alone. The
+    // heading names its group by its own row, not its words: the program's Pinned group and a
+    // sender called "Pinned" have the same heading (#2289).
     if resp.clicked() && !resp.double_clicked() {
         let id = if folded { "view.expandGroup" } else { "view.collapseGroup" };
-        let _ = app.run(id, json!({"group": group}));
+        let _ = app.run(id, json!({"id": row.id}));
     }
 }
 
@@ -622,7 +659,8 @@ fn list(app: &mut MailApp, ui: &mut Ui) {
 fn list_notices(app: &mut MailApp, ui: &mut Ui) {
     let t = Tokens::get(ui.ctx());
     let rows = app.session.rows();
-    search_bar(app, ui, mailcraft_engine::list::listed(&rows));
+    let listed = app.listed_in(&rows);
+    search_bar(app, ui, listed);
     // A search covers what is here: of a message not fetched yet, its headers and preview (R3.2).
     if !app.session.view.search.trim().is_empty() {
         // (Counted as the list was built, not at every frame.)
@@ -662,6 +700,20 @@ fn list_notices(app: &mut MailApp, ui: &mut Ui) {
     }
 }
 
+/// Whether the selected server folder's IMAP account is receiving mail.
+fn receiving_mail(app: &MailApp) -> bool {
+    let mailbox = &app.session.mailbox;
+    let Some(folder) = mailbox.folder(app.session.view.folder) else { return false };
+    if folder.remote.is_empty() || !mailbox.account(folder.account).is_some_and(|a| a.kind == AccountKind::Imap) {
+        return false;
+    }
+    app.session.sync_progress.accounts.iter().any(|run| {
+        run.account == folder.account
+            && run.state == RunState::Running
+            && (run.phase == Some(SyncPhase::NewMail) || (run.phase == Some(SyncPhase::Inbox) && folder.kind == FolderKind::Inbox))
+    })
+}
+
 fn list_body(app: &mut MailApp, ui: &mut Ui, in_columns: bool) {
     let t = Tokens::get(ui.ctx());
     let rows = app.session.rows();
@@ -688,6 +740,8 @@ fn list_body(app: &mut MailApp, ui: &mut Ui, in_columns: bool) {
             tl!("Nothing matches the search.")
         } else if app.session.view.filter != Filter::All {
             tl!("Nothing matches this filter.")
+        } else if receiving_mail(app) {
+            tl!("Receiving mail…")
         } else {
             tl!("Nothing here yet.")
         };
@@ -948,6 +1002,21 @@ type PreviewOf = (std::sync::Weak<Message>, usize);
 /// Most previews kept: a few screens of rows.
 const MAX_PREVIEWS: usize = 512;
 
+/// What is remembered of the words of messages that are gone, or that `gone` says are, is let go of.
+pub(crate) fn forget_previews(ctx: &egui::Context, gone: impl Fn(&Message) -> bool) {
+    ctx.data_mut(|data| {
+        let kept = data.get_temp_mut_or_default::<Previews>(egui::Id::unique("message_list_previews"));
+        kept.lines.retain(|_, ((of, _), _)| of.upgrade().is_some_and(|m| !gone(&m)));
+    });
+}
+
+/// The line remembered for message `id`.
+#[cfg(test)]
+pub(crate) fn remembered_preview(ctx: &egui::Context, id: Id) -> Option<String> {
+    let kept = ctx.data(|data| data.get_temp::<Previews>(egui::Id::unique("message_list_previews")))?;
+    kept.lines.get(&id).map(|(_, line)| line.to_string())
+}
+
 /// The first words of `m` for its row, as `make` makes them ([`mailcraft_engine::list::row_preview`],
 /// which reads a body kept on disk), remembered.
 fn preview(ui: &Ui, m: &Arc<Message>, max_chars: usize, make: impl FnOnce(&Message, usize) -> String) -> Arc<str> {
@@ -1082,6 +1151,23 @@ fn message_row(app: &mut MailApp, ui: &mut Ui, row: &Row, rect: Rect, look: Look
     });
 }
 
+impl MailApp {
+    /// How many messages (or conversations) `rows` list ([`mailcraft_engine::list::listed`], a walk
+    /// over every row), counted again only when the rows are others than those last counted: the
+    /// status bar and the list's header ask at every frame.
+    pub(crate) fn listed_in(&mut self, rows: &Arc<Vec<Row>>) -> usize {
+        // (The rows are held weakly: a Weak keeps the allocation, so the same address is the same rows.)
+        if let Some((was, n)) = &self.listed_count
+            && std::ptr::eq(was.as_ptr(), Arc::as_ptr(rows))
+        {
+            return *n;
+        }
+        let n = mailcraft_engine::list::listed(rows);
+        self.listed_count = Some((Arc::downgrade(rows), n));
+        n
+    }
+}
+
 fn message_row_content(app: &mut MailApp, ui: &mut Ui, row: &Row, rect: Rect, look: Look<'_>) {
     let Look { drawn, focus, shade, in_columns } = look;
     let t = Tokens::get(ui.ctx());
@@ -1095,11 +1181,10 @@ fn message_row_content(app: &mut MailApp, ui: &mut Ui, row: &Row, rect: Rect, lo
     // The strip down the left edge is a switch between read and unread. It sits on top of the
     // row, so a click there changes the mark and leaves the selection alone.
     let read_switch = |ui: &mut Ui, at: Rect, tag: &'static str| {
-        ui.interact(at, ui.scope_id().with((tag, key)), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(if unread {
-            tl!("Mark as read")
-        } else {
-            tl!("Mark as unread")
-        })
+        crate::widgets::tip(
+            ui.interact(at, ui.scope_id().with((tag, key)), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand),
+            if unread { tl!("Mark as read") } else { tl!("Mark as unread") },
+        )
     };
     let strip = Rect::from_min_max(rect.min, pos2(rect.min.x + READ_STRIP, rect.max.y));
     let read_resp = read_switch(ui, strip, "msg_read");
@@ -1110,7 +1195,13 @@ fn message_row_content(app: &mut MailApp, ui: &mut Ui, row: &Row, rect: Rect, lo
     // With tighter spacing a row's lines move up by half of what it gave up (`view.density`), and
     // in a dense look by half of what that takes too.
     let lines = if one { 0 } else { app.session.prefs.preview_lines.min(3) };
-    let said = (lines > 0).then(|| preview(ui, &m, usize::from(lines) * 200, |m, n| mailcraft_engine::list::row_preview(&app.session, m, n)));
+    let opened = app.session.row_view(&m);
+    if opened.is_some() {
+        // (Its line and its paperclip are of an Encrypted message: see `issue_screenshots`.)
+        app.decrypted_drawn = Some(app.epoch);
+    }
+    let words_of = opened.as_ref().unwrap_or(&m);
+    let said = (lines > 0).then(|| preview(ui, words_of, usize::from(lines) * 200, |m, n| mailcraft_engine::list::row_preview(&app.session, m, n)));
     // A message with nothing to preview (one not downloaded yet) has its two lines in the middle
     // of its row, not at the top with the preview's room left blank under them: that blank looked
     // like the gap between messages and put the next sender with this subject (#1657).
@@ -1138,11 +1229,12 @@ fn message_row_content(app: &mut MailApp, ui: &mut Ui, row: &Row, rect: Rect, lo
     let conversation = row.conversation();
     let arrow_rect = Rect::from_min_max(pos2(rect.min.x + 17.0, line1 - 11.0), pos2(rect.min.x + 29.0, line1 + 11.0));
     let arrow = conversation.then(|| {
-        let tip = if row.open { tl!("Hide the messages of this conversation") } else { tl!("Show the messages of this conversation") };
+        let tip_text = if row.open { tl!("Hide the messages of this conversation") } else { tl!("Show the messages of this conversation") };
         app.hit.add("conversationArrow", row.id, arrow_rect);
-        ui.interact(arrow_rect, ui.scope_id().with(("msg_arrow", key)), Sense::click())
-            .on_hover_cursor(egui::CursorIcon::PointingHand)
-            .on_hover_text(tip)
+        crate::widgets::tip(
+            ui.interact(arrow_rect, ui.scope_id().with(("msg_arrow", key)), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand),
+            tip_text,
+        )
     });
     // Quick actions on the row under the pointer, at the right of the sender's line: flag (where
     // a flagged message wears its flag) and delete. Like the read switch they sit on top of the
@@ -1150,7 +1242,11 @@ fn message_row_content(app: &mut MailApp, ui: &mut Ui, row: &Row, rect: Rect, lo
     let over = ui.rect_contains_pointer(rect) && egui::DragAndDrop::payload::<MessageDrag>(ui.ctx()).is_none();
     // Wide enough to hit without aiming, a gap between them, and short enough to stay off the
     // time on the subject's line.
-    let quick_inset = if app.overlay_scroll_bars { OVERLAY_SCROLL_INSET } else { 0.0 };
+    // In from a floating scroll bar's thumb, and inside a selected row's outlined card so that a
+    // hovered action's shade never crosses the card's edge (the card is drawn in from the list's
+    // edge; a selection drawn as a bar runs to the edge and needs no room).
+    let card_room = if t.row_bar { 0.0 } else { ROW_CARD_INSET + QUICK_CARD_GAP };
+    let quick_inset = (if app.overlay_scroll_bars { OVERLAY_SCROLL_INSET } else { 0.0 }).max(card_room);
     let flag_target = Rect::from_center_size(pos2(rect.max.x - quick_inset - QUICK_TARGET.x / 2.0, line1), QUICK_TARGET);
     let delete_rect = flag_target.translate(vec2(-(QUICK_TARGET.x + QUICK_GAP), 0.0));
     let flagged = m.flag == FlagStatus::Flagged;
@@ -1193,7 +1289,7 @@ fn message_row_content(app: &mut MailApp, ui: &mut Ui, row: &Row, rect: Rect, lo
     // through the selection rather than being replaced by it; the pointer's shade goes over the
     // tint of a row that is not selected.
     // (With a bar in the accent instead of the outline, #1203, the card runs to the list's edge.)
-    let card = if t.row_bar { body.shrink2(vec2(0.0, 1.0)) } else { body.shrink2(vec2(4.0, 1.0)) };
+    let card = if t.row_bar { body.shrink2(vec2(0.0, 1.0)) } else { body.shrink2(vec2(ROW_CARD_INSET, 1.0)) };
     // Where mail of several accounts is listed together, its account's colour (#893): painted below.
     let stripe_color = account_stripe(&app.session, &m);
     let corner = f32::from(t.control_radius);
@@ -1479,7 +1575,7 @@ fn row_lines(app: &mut MailApp, ui: &mut Ui, m: Arc<Message>, row: &Row, rect: R
         marker(seal, t.icon);
     }
     // A meeting that came by mail wears its mark; its calendar part is not one of its files.
-    let (meeting, files) = crate::reading::list_marks(&m);
+    let (meeting, files) = crate::reading::row_marks(&app.session, &m);
     if let Some(meeting) = meeting {
         marker(meeting, t.icon);
     }
@@ -1610,7 +1706,22 @@ fn row_lines(app: &mut MailApp, ui: &mut Ui, m: Arc<Message>, row: &Row, rect: R
         (false, _) => (regular(LIST_TEXT), if overdue { ink(t.overdue) } else { t.text }),
     };
     let subject_x = if one { who_end + 10.0 } else { left };
-    paint_clipped(p, pos2(subject_x, line2), (subject_end - subject_x).max(0.0), subject, sfont, scolor);
+    // The words of the search in view, tinted in the subject and the preview (#2086).
+    // Not "(no subject)": that is the window's own words, not the message's.
+    let found = |field| crate::search_marks::Found::in_view(app, ui.ctx(), field);
+    let subject_marks =
+        found(mailcraft_model::words::SUBJECT).filter(|_| !m.subject.trim().is_empty()).map(|f| f.in_text(subject)).unwrap_or_default();
+    crate::theme::paint_clipped_marked(
+        p,
+        pos2(subject_x, line2),
+        (subject_end - subject_x).max(0.0),
+        subject,
+        sfont,
+        scolor,
+        false,
+        &subject_marks,
+        t.find_highlight,
+    );
 
     // Then the preview: whole words, as many lines as asked for, and no mark where it stops.
     let preview_end = text_end.min(sx - 6.0);
@@ -1621,6 +1732,9 @@ fn row_lines(app: &mut MailApp, ui: &mut Ui, m: Arc<Message>, row: &Row, rect: R
             egui::text::TextFormat { font_id: regular(LIST_TEXT), color: t.text_dim, line_height: Some(PREVIEW_PITCH), ..Default::default() };
         let mut job = egui::text::LayoutJob::default();
         job.append(said, 0.0, format);
+        if let Some(found) = found(mailcraft_model::words::BODY) {
+            crate::search_marks::tint(&mut job, &found.in_text(said), t.find_highlight);
+        }
         job.wrap = egui::text::TextWrapping {
             max_width: preview_end - left,
             max_rows: usize::from(preview_lines),
@@ -1716,6 +1830,14 @@ fn clicks(app: &mut MailApp, ui: &Ui, resp: &egui::Response, row: &Row, m: &Mess
                 });
             });
         });
+        // Copy to Folder beside Move, where it is looked for first (#1772), as Home › Move has it.
+        ui.add_enabled_ui(app.session.enabled("mail.copy"), |ui| {
+            ui.menu_button(tl!("Copy to Folder"), |ui| {
+                crate::ribbon::folder_menu_copy(ui, app, |app, folder| {
+                    let _ = app.run("mail.copy", json!({"folder": folder}));
+                });
+            });
+        });
         // Create Rule… and Always Move for this row's message, as Home › Rules has them (#2257).
         ui.menu_button(tl!("Rules"), |ui| crate::ribbon::rules_menu(ui, app, Some(id)));
         // Gmail's categories, for mail of a Gmail Inbox, where moves between them are on (#911).
@@ -1768,6 +1890,10 @@ mod list_height_tests;
 mod open_conversation_tests;
 #[cfg(test)]
 mod overlay_scroll_tests;
+#[cfg(test)]
+mod pane_width_tests;
+#[cfg(test)]
+mod quick_inside_card_tests;
 #[cfg(test)]
 mod readability_tests;
 #[cfg(test)]

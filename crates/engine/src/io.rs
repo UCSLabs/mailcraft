@@ -286,6 +286,12 @@ pub trait ContentSource: Send + Sync {
     fn fetch_fresh(&self, mailbox: &std::path::Path, r: &ContentRef) -> Result<std::sync::Arc<Vec<u8>>, String> {
         self.fetch(mailbox, r)
     }
+
+    /// Whether `r`, which couldn't be fetched, is surely gone for good, and not only out of reach
+    /// now (a file in use, a drive that isn't there): `false` when that can't be told.
+    fn gone(&self, _mailbox: &std::path::Path, _r: &ContentRef) -> bool {
+        false
+    }
 }
 
 pub use mailcraft_model::ContentRef;
@@ -362,7 +368,7 @@ pub fn read_regular_file(path: &std::path::Path) -> Result<Vec<u8>, ReadError> {
 pub const OPENED_FROM: &str = mailcraft_mime::OPENED_FILE_HEADER;
 
 /// The SHA-256 of a file, in hex (none in the browser, which opens no files from the system).
-fn file_sha256(bytes: &[u8]) -> Option<String> {
+pub(crate) fn file_sha256(bytes: &[u8]) -> Option<String> {
     #[cfg(not(target_arch = "wasm32"))]
     {
         let digest = ring::digest::digest(&ring::digest::SHA256, bytes);
@@ -390,6 +396,7 @@ pub fn import_opened(s: &mut Session, name: &str, bytes: &[u8]) -> Result<Value,
     // No server of the owner's read it: its hops may all be the file's giver's (#2059).
     m.hops_kept = false;
     m.results_ends_kept = false;
+    m.results_asides_kept = false;
     let hash = file_sha256(bytes);
     // The same Message-ID (none for both, too), and, when the copy there keeps the SHA-256 of the
     // file it came from, the same file; a copy without one (imported before) by its Message-ID
@@ -433,6 +440,7 @@ pub fn parse_unfiled(name: &str, bytes: &[u8]) -> Result<mailcraft_model::Messag
     // No server of the owner's read it: its hops may all be the file's giver's (#2059).
     m.hops_kept = false;
     m.results_ends_kept = false;
+    m.results_asides_kept = false;
     (m.id, m.uid, m.folder, m.draft, m.read) = (0, 0, 0, false, true);
     (m.server, m.synced) = (None, None);
     if m.received == 0 {
@@ -602,6 +610,7 @@ pub fn import(s: &mut Session, name: &str, bytes: &[u8], folder: Option<Id>) -> 
                 // No server of the owner's read it: its hops may all be the file's giver's (#2059).
                 m.hops_kept = false;
                 m.results_ends_kept = false;
+                m.results_asides_kept = false;
                 // Only a message opened from a file keeps that file's SHA-256 (`import_opened`).
                 m.remove_header(OPENED_FROM);
                 if m.received == 0 {
@@ -634,7 +643,9 @@ pub fn import(s: &mut Session, name: &str, bytes: &[u8], folder: Option<Id>) -> 
             }))
         }
         Format::Ics => {
-            let text = String::from_utf8_lossy(bytes);
+            // (A character a fold cut in two is put back together first: RFC 5545 §3.1.)
+            let whole = mailcraft_charset::fold::mended(bytes);
+            let text = String::from_utf8_lossy(&whole);
             // (Times in a zone become the times of the zone the calendar is shown in.)
             let file = mailcraft_ical::parse(&text, &crate::cmd::remote::offset_of(s));
             if file.events.is_empty() && file.tasks.is_empty() {
@@ -672,6 +683,9 @@ pub fn import(s: &mut Session, name: &str, bytes: &[u8], folder: Option<Id>) -> 
                 match existing {
                     Some((id, calendar)) => {
                         e.id = id;
+                        // (A changed day saved as an event of its own no longer says what instant its series
+                        // has it at: the one here does.)
+                        e.origin.original = e.origin.original.or(s.mailbox.event(id).and_then(|have| have.origin.original));
                         e.calendar = if crate::cmd::calendar::served(s, calendar) { crate::cmd::calendar::own_calendar_or_new(s)? } else { calendar };
                         if let Some(k) = key
                             && e.calendar != calendar

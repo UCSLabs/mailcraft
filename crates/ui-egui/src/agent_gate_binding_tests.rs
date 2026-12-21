@@ -171,6 +171,7 @@ const ROWS: &[(&str, &str, Setup)] = &[
     ("account.edit", r#"{"id": $account, "name": "X"}"#, Setup::None),
     ("account.remove", r#"{"id": $account}"#, Setup::None),
     ("account.forgetEwsCertificate", r#"{"id": $account}"#, Setup::None),
+    ("account.oauthRestoreDefaults", r#"{"id": $account}"#, Setup::None),
     ("account.davSet", r#"{"id": $account, "calendarHomes": ["https://dav.example.org/cal/"]}"#, Setup::None),
     ("account.davOff", r#"{"id": $account}"#, Setup::None),
     ("account.graphSwitch", r#"{"account": $account}"#, Setup::None),
@@ -269,6 +270,7 @@ const ROWS: &[(&str, &str, Setup)] = &[
     ("ui.senderImages", "{}", Setup::None),
     ("ui.desktopAlerts", r#"{"newMail": true}"#, Setup::None),
     ("ui.closeToTray", r#"{"value": true}"#, Setup::None),
+    ("ui.dockBadge", r#"{"value": false}"#, Setup::None),
     ("ui.repliesInWindow", "{}", Setup::None),
     ("ui.attachmentPictures", "{}", Setup::None),
     ("ui.swipeAction", r#"{"direction": "left", "action": "archive"}"#, Setup::None),
@@ -566,14 +568,21 @@ fn deleting_server_backed_exchange_folders_is_described_as_recoverable() {
             None
         };
         let folder = mb.add_folder(account, parent, "Projects").unwrap();
-        let on_server = if has_deleted_items { folder } else { mb.add_folder(account, Some(folder), "Archive").unwrap() };
-        mb.folder_mut(on_server).unwrap().server = Some(mailcraft_model::ServerFolder { id: "exchange-folder".into(), ..Default::default() });
+        mb.folder_mut(folder).unwrap().server = Some(mailcraft_model::ServerFolder { id: "exchange-folder".into(), ..Default::default() });
+        mb.add_message(mailcraft_model::Message {
+            account,
+            folder,
+            server: Some(mailcraft_model::sync::ServerMessage { id: "copy".into(), folder: "exchange-folder".into(), ..Default::default() }),
+            subject: "Example".into(),
+            ..Default::default()
+        })
+        .unwrap();
 
         let (now, rx) = agent(&mut a, "folder.delete", json!({"id": folder}));
         assert!(now.is_none(), "{now:?}");
         assert_eq!(
             a.asking.front().unwrap().what,
-            "delete the folder “Projects” and the 0 messages in it and request a recoverable deletion on Exchange"
+            "delete the folder “Projects” and the 1 message in it and request a recoverable deletion on Exchange"
         );
         answer(&mut a, true);
         assert_eq!(rx.try_recv().unwrap()["ok"], true);
@@ -581,6 +590,48 @@ fn deleting_server_backed_exchange_folders_is_described_as_recoverable() {
         assert!(a.session.mailbox.queued.iter().any(
             |change| matches!(change, mailcraft_model::Queued::DeleteFolder { account: a, id, .. } if *a == account && id == "exchange-folder")
         ));
+    }
+}
+
+#[test]
+fn exchange_folder_delete_warns_of_a_permanent_deletion_when_any_copy_is_missing() {
+    for case in ["local message", "local subfolder", "server copy outside the subtree"] {
+        let mut a = app();
+        let account = a
+            .execute(
+                "account.add",
+                json!({
+                    "email": "owner@exchange.example.org",
+                    "kind": "exchange",
+                    "ews": {"url": "https://exchange.example.org/EWS/Exchange.asmx"}
+                }),
+            )
+            .unwrap()["id"]
+            .as_u64()
+            .unwrap();
+        let mb = &mut a.session.mailbox;
+        let deleted = mb.folder_of_kind(account, FolderKind::Deleted).unwrap();
+        let folder = mb.add_folder(account, Some(deleted), "Projects").unwrap();
+        let child = mb.add_folder(account, Some(folder), "Archive").unwrap();
+        mb.folder_mut(folder).unwrap().server = Some(mailcraft_model::ServerFolder { id: "projects".into(), ..Default::default() });
+        if case != "local subfolder" {
+            mb.folder_mut(child).unwrap().server = Some(mailcraft_model::ServerFolder { id: "archive".into(), ..Default::default() });
+        }
+        let count = if case == "local subfolder" {
+            "0 messages"
+        } else {
+            let server = (case == "server copy outside the subtree").then(|| mailcraft_model::sync::ServerMessage {
+                id: "copy".into(),
+                folder: "elsewhere".into(),
+                ..Default::default()
+            });
+            mb.add_message(mailcraft_model::Message { account, folder: child, server, subject: "Example".into(), ..Default::default() }).unwrap();
+            "1 message"
+        };
+
+        let (now, _) = agent(&mut a, "folder.delete", json!({"id": folder}));
+        assert!(now.is_none(), "{case}: {now:?}");
+        assert_eq!(a.asking.front().unwrap().what, format!("permanently delete the folder “Projects” and the {count} in it"), "{case}");
     }
 }
 

@@ -116,6 +116,7 @@ pub fn object(id: &str) -> Option<Object> {
         | "account.edit"
         | "account.remove"
         | "account.forgetEwsCertificate"
+        | "account.oauthRestoreDefaults"
         | "account.davSet"
         | "account.davOff"
         | "account.graphSwitch"
@@ -163,6 +164,7 @@ pub fn object(id: &str) -> Option<Object> {
         | "ui.senderImages"
         | "ui.desktopAlerts"
         | "ui.closeToTray"
+        | "ui.dockBadge"
         | "ui.repliesInWindow"
         | "ui.attachmentPictures"
         | "ui.swipeAction"
@@ -483,7 +485,7 @@ fn held(s: &Session, id: &str, params: &Value) -> Option<Held> {
     } else {
         (crate::cmd::folder::deleted_with(s, folder), s.mailbox.subtree(folder))
     };
-    let delete_effect = (id == "folder.delete").then(|| super::folder_delete_effect(s, folder));
+    let delete_effect = (id == "folder.delete").then(|| super::folder_delete_effect(s, folder, &messages));
     Some(Held {
         folder,
         delete_effect,

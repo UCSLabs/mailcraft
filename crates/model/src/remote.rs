@@ -64,7 +64,9 @@ pub struct Origin {
     /// series has it (Unix seconds; for a whole day, midnight UTC of the day), whenever it
     /// happens now. It is what a `RECURRENCE-ID` names the occurrence by. Also, for an invitation
     /// to one occurrence and the copy answering it keeps here: the instant its `RECURRENCE-ID`
-    /// names, when that is in UTC or in a zone that says when it is.
+    /// names, when that is in UTC or in a zone that says when it is (for a day of a whole-day
+    /// series, midnight UTC of the day); and the same for a changed day as a calendar server has
+    /// it (#209).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub original: Option<Timestamp>,
 }
@@ -395,13 +397,20 @@ impl RemoteContact {
         labeled(&mut self.phones, &|number: &str| line(number, MAX_LINE));
         self.addresses = std::mem::take(&mut self.addresses)
             .into_iter()
-            .map(|a| PostalAddress {
-                label: line(&a.label, MAX_LINE),
-                street: text(&a.street, MAX_LINE),
-                city: line(&a.city, MAX_LINE),
-                region: line(&a.region, MAX_LINE),
-                postal_code: line(&a.postal_code, MAX_LINE),
-                country: line(&a.country, MAX_LINE),
+            .map(|a| {
+                // A key that isn't one as it came, or without what its entry said (cut to no
+                // more than the parts it is made of may be), names no entry.
+                let known = !a.key.is_empty() && key(&a.key) == a.key && !a.read_as.is_empty() && a.read_as.len() <= 6 * (MAX_LINE * 4 + 1);
+                PostalAddress {
+                    label: line(&a.label, MAX_LINE),
+                    street: text(&a.street, MAX_LINE),
+                    city: line(&a.city, MAX_LINE),
+                    region: line(&a.region, MAX_LINE),
+                    postal_code: line(&a.postal_code, MAX_LINE),
+                    country: line(&a.country, MAX_LINE),
+                    key: if known { a.key.clone() } else { String::new() },
+                    read_as: if known { a.read_as.clone() } else { String::new() },
+                }
             })
             .filter(|a| !a.is_empty())
             .take(MAX_ENTRIES)
@@ -1172,6 +1181,13 @@ pub fn opened_id(address: &str) -> String {
 /// could name a mailbox to a server ([`crate::mailbox_address`]). `None` for every other id.
 pub fn opened_address(id: &str) -> Option<String> {
     crate::mailbox_address(id.strip_prefix(OPENED_PREFIX)?)
+}
+
+/// Whether `id` is a web address, as a calendar server (#209) names its calendars and what is in them.
+/// No other server's id is one: what has such an id is never named to Microsoft, an Exchange server or
+/// a JMAP server, whatever else is known of it.
+pub fn at_address(id: &str) -> bool {
+    id.contains("://")
 }
 
 /// The id a Microsoft 365 group (a unified group) has in Microsoft Graph, when `id` is one: a GUID
