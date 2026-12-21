@@ -101,8 +101,8 @@ fn carry_out(portal: &impl Portal, folder: &Path, shared: &Shared, on: bool) -> 
     match (on, starts) {
         (true, true) => Ok(SignInStart::On),
         // The desktop answers "not started" when the removal failed too: where the list is in
-        // sight, the entry itself says.
-        (false, false) if listed(folder)? == Some(SignInStart::On) => Err("the entry is still there".into()),
+        // sight, the entry itself says, on or turned off.
+        (false, false) if matches!(listed(folder)?, Some(SignInStart::On | SignInStart::TurnedOffBySystem)) => Err("the entry is still there".into()),
         (false, false) => Ok(SignInStart::Off),
         (true, false) => Err("the desktop doesn't let MailCraft run in the background".into()),
         (false, true) => Err("the entry is still there".into()),

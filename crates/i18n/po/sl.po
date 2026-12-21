@@ -27711,6 +27711,11 @@ msgid "it is damaged, or larger than can be shown"
 msgstr "je poškodovana ali večja, kot jo je mogoče prikazati"
 
 #. interface
+#: crates/ui-egui/src/sign_in_start.rs
+msgid "it is still on the list"
+msgstr "še vedno je na seznamu"
+
+#. interface
 #: crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/reading/images.rs crates/ui-egui/src/reading/remote.rs
 #, fuzzy
 msgid "it is too large to show"

@@ -258,6 +258,15 @@ fn a_removal_the_list_belies_is_an_error() {
 }
 
 #[test]
+fn a_removal_that_leaves_an_entry_turned_off_is_an_error() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(entry(dir.path()), "[Desktop Entry]\nType=Application\nHidden=true\n").unwrap();
+    let host = PortalStart::new(Stays, dir.path().to_path_buf());
+    assert_eq!(set(&host, false), Err("the entry is still there".into()));
+    assert_eq!(host.read(), Ok(SignInStart::TurnedOffBySystem));
+}
+
+#[test]
 fn a_change_that_failed_out_of_sight_is_neither_on_nor_off_until_one_goes_through() {
     let dir = tempfile::tempdir().unwrap();
     let host = PortalStart::new(Mute, dir.path().join("sandbox"));

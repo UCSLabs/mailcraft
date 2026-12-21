@@ -183,9 +183,12 @@ impl MailApp {
             Ok(SignInStart::Asking) => host.answer(REMOVAL_WAIT),
             done => done,
         };
+        // An entry still listed, on or turned off by the system, wasn't removed: it is reported.
         let failed = match done {
+            Ok(SignInStart::Off) => None,
             Ok(SignInStart::Asking) => Some(waiting().to_string()),
-            done => done.err(),
+            Ok(SignInStart::On | SignInStart::TurnedOffBySystem) => Some(tl!("it is still on the list").to_string()),
+            Err(why) => Some(why),
         };
         #[cfg(not(target_arch = "wasm32"))]
         {

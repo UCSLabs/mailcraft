@@ -22882,6 +22882,11 @@ msgid "it is damaged, or larger than can be shown"
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/sign_in_start.rs
+msgid "it is still on the list"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/reading/images.rs crates/ui-egui/src/reading/remote.rs
 msgid "it is too large to show"
 msgstr ""

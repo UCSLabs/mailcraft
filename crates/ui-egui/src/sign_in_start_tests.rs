@@ -402,3 +402,24 @@ fn removing_mailcrafts_data_waits_for_the_systems_answer() {
     assert_eq!(app.forget_sign_in_start(), None);
     assert!(!app.starts_at_sign_in());
 }
+
+/// A host whose removal leaves the entry as it was: on, or turned off by the system.
+struct Stays(SignInStart);
+
+impl Host for Stays {
+    fn read(&self) -> Result<SignInStart, String> {
+        Ok(self.0)
+    }
+    fn set(&self, _: bool) -> Result<SignInStart, String> {
+        Ok(SignInStart::Asking)
+    }
+}
+
+#[test]
+fn an_entry_left_in_the_list_after_its_removal_is_reported() {
+    for left in [SignInStart::On, SignInStart::TurnedOffBySystem] {
+        let services = Services { sign_in_start: Some(Box::new(Stays(left))), ..Services::default() };
+        let mut app = MailApp::new(mailcraft_engine::Session::new(mailcraft_model::Mailbox::default()), services);
+        assert_eq!(app.forget_sign_in_start().as_deref(), Some("it is still on the list"), "{left:?}");
+    }
+}
