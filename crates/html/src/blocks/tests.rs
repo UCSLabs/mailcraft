@@ -2033,3 +2033,10 @@ fn an_implied_table_does_not_hide_the_preceding_list_item() {
     assert_eq!(tail.text(), "TAIL");
     assert_eq!(tail.kind, BlockKind::Paragraph);
 }
+
+#[test]
+fn a_rejected_span_end_keeps_the_next_cell_in_the_implied_table() {
+    let html = "<span style='display:block;width:100%'><tr><td>A</td></tr><span><tr></span><td>B</td>";
+    let control = "<span style='display:block;width:100%'><tr><td>A</td></tr><span><tr><td>B</td>";
+    assert_eq!(spaces(html), spaces(control));
+}

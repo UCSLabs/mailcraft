@@ -2043,6 +2043,19 @@ impl Builder {
                 if !accepts(node) {
                     return None;
                 }
+                // Look through the stack as it will be after settlement. A node
+                // retained above the table can still be the nearest match or a barrier.
+                let after = self
+                    .nodes
+                    .iter()
+                    .enumerate()
+                    .rev()
+                    .filter(|&(index, node)| index < table || (index > table && !node.hidden && Self::kept_when_settling(&node.kind)))
+                    .map(|(_, node)| node)
+                    .find(|node| wanted(node) || barrier(&node.kind));
+                if after.is_none_or(|node| !wanted(node) || !accepts(node)) {
+                    return None;
+                }
                 self.settle();
                 return self.find(wanted, barrier).filter(|&index| accepted(self, index));
             }
@@ -2137,6 +2150,13 @@ impl Builder {
         None
     }
 
+    fn kept_when_settling(kind: &Kind) -> bool {
+        matches!(
+            kind,
+            Kind::Format | Kind::Inline | Kind::Block(_) | Kind::Quote { .. } | Kind::Pre | Kind::Heading(_) | Kind::List { .. } | Kind::Item(_)
+        )
+    }
+
     /// Visible text or a picture outside the cells of an implied table ends it.
     fn settle(&mut self) {
         if let Some(index) = self.settle_index() {
@@ -2158,19 +2178,7 @@ impl Builder {
             self.quote = self.quote.saturating_sub(quote);
             self.pre = self.pre.saturating_sub(pre);
             self.inset = std::array::from_fn(|side| self.inset[side].saturating_sub(inset[side]));
-            self.close_at_retaining(index, |kind| {
-                matches!(
-                    kind,
-                    Kind::Format
-                        | Kind::Inline
-                        | Kind::Block(_)
-                        | Kind::Quote { .. }
-                        | Kind::Pre
-                        | Kind::Heading(_)
-                        | Kind::List { .. }
-                        | Kind::Item(_)
-                )
-            });
+            self.close_at_retaining(index, Self::kept_when_settling);
             self.quote = self.quote.saturating_add(quote);
             self.pre = self.pre.saturating_add(pre);
             self.inset = std::array::from_fn(|side| self.inset[side].saturating_add(inset[side]));
