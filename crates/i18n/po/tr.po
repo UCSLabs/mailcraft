@@ -1282,6 +1282,18 @@ msgstr "Paylaşılan Posta Kutusu Ekle"
 msgid "Add Shared Mailbox…"
 msgstr "Paylaşılan Posta Kutusu Ekle…"
 
+#. command label
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "Add Table Column"
+msgstr "Tabloya Sütun Ekle"
+
+#. command label
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "Add Table Row"
+msgstr "Tabloya Satır Ekle"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
 #, fuzzy
@@ -1289,10 +1301,22 @@ msgid "Add a Microsoft account to read your mail here."
 msgstr "Postalarınızı burada okumak için bir Microsoft hesabı ekleyin."
 
 #. interface
+#: crates/ui-egui/src/compose/editor.rs
+#, fuzzy
+msgid "Add a column"
+msgstr "Sütun ekle"
+
+#. interface
 #: crates/ui-egui/src/chrome.rs
 #, fuzzy
 msgid "Add a mail server account in File › Add Account to send and receive."
 msgstr "Göndermek ve almak için Dosya › Hesap Ekle bölümünden bir posta sunucusu hesabı ekleyin."
+
+#. interface
+#: crates/ui-egui/src/compose/editor.rs
+#, fuzzy
+msgid "Add a row"
+msgstr "Satır ekle"
 
 #. interface
 #: crates/ui-egui/src/tasks_view.rs
@@ -4627,7 +4651,7 @@ msgid "Contact Changes to Send"
 msgstr "Gönderilecek Kişi Değişiklikleri"
 
 #. interface
-#: crates/ui-egui/src/address_book.rs crates/ui-egui/src/check_names.rs crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/printing.rs
+#: crates/ui-egui/src/address_book.rs crates/ui-egui/src/check_names.rs crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/printing.rs
 #, fuzzy
 msgid "Contacts"
 msgstr "Kişiler"
@@ -6414,6 +6438,12 @@ msgid "Edit Signature as Text"
 msgstr "İmzayı Metin Olarak Düzenle"
 
 #. command label
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "Edit Table Cell"
+msgstr "Tablo Hücresini Düzenle"
+
+#. command label
 #: crates/engine/src/cmd/tasks.rs
 #, fuzzy
 msgid "Edit Task"
@@ -7381,8 +7411,8 @@ msgstr "Klasör adı"
 msgid "Folder {folder} ({n} of {of})"
 msgstr "{folder} klasörü ({n} / {of})"
 
-#. name
-#: crates/model/src/sync/progress.rs
+#. command label, interface, name
+#: crates/engine/src/cmd/view.rs crates/model/src/sync/progress.rs crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "Folders"
 msgstr "Klasörler"
@@ -13924,7 +13954,7 @@ msgid "On the server: here it can be switched on or off, moved or deleted"
 msgstr "Sunucuda: burada açılıp kapatılabilir, taşınabilir veya silinebilir"
 
 #. interface
-#: crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/move_contacts.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/widgets.rs
+#: crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/move_contacts.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/widgets.rs
 #, fuzzy
 msgid "On this computer"
 msgstr "Bu bilgisayarda"
@@ -20069,7 +20099,7 @@ msgid "Task:"
 msgstr "Görev:"
 
 #. android, command label, interface, name, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/todo.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/calendar_view/daily_tasks.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/tasks_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/todo.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/calendar_view/daily_tasks.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "Tasks"
 msgstr "Görevler"
@@ -25234,6 +25264,12 @@ msgstr "Önce başka bir iletinin açılması bekleniyor…"
 #, fuzzy
 msgid "Waiting for the approval stopped unexpectedly"
 msgstr "Onay bekleme beklenmedik şekilde durdu"
+
+#. interface
+#: crates/ui-egui/src/people_view.rs
+#, fuzzy
+msgid "Waiting for the server to confirm this contact"
+msgstr "Sunucunun bu kişiyi onaylaması bekleniyor"
 
 #. interface
 #: crates/ui-egui/src/lib.rs

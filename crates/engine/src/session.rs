@@ -361,6 +361,12 @@ pub struct ViewState {
     pub scope: Scope,
     pub reading_pane: Pane,
     pub folder_pane: bool,
+    /// Mail's folder pane as Outlook's Folders view (`view.folders`, #2727): each folder with an
+    /// icon of its kind, and under each account its calendars, contacts folders and tasks. Only
+    /// with Mail in view: another module leaves it. Not kept between sessions: the window opens
+    /// on Mail.
+    #[serde(skip)]
+    pub folder_list: bool,
     /// The switch between Mail, Calendar, People and Tasks at the foot of the pane on the left,
     /// in place of the bar of icons down the window's edge (#1174; `view.navigationBar`), so the
     /// bar's column is the window's. Where the module in view has no pane for it (Mail or the
@@ -436,6 +442,7 @@ impl Default for ViewState {
             scope: Scope::Folder,
             reading_pane: Pane::Right,
             folder_pane: true,
+            folder_list: false,
             nav_foot: false,
             calendar: CalView::Week,
             date: Date::default(),
@@ -1721,6 +1728,9 @@ pub struct Session {
     /// What each folder holds, as of the revision and message count it was counted at
     /// ([`Session::folder_counts`]).
     pub(crate) counts_cache: Option<((u64, usize), Arc<crate::counts::FolderCounts>)>,
+    /// The messages the cached counts were last counted over, while they stand for them
+    /// ([`Session::folder_counts`], #2594).
+    pub(crate) counts_seen: Option<crate::counts::Seen>,
     /// The conversation last asked for ([`Session::conversation`]), as of the revision, message
     /// count and message it was worked out for.
     conversation_cache: Option<((u64, usize, Id), Arc<Vec<Id>>)>,
@@ -2099,6 +2109,7 @@ impl Session {
             calendar_settled: None,
             list_cache: None,
             counts_cache: None,
+            counts_seen: None,
             conversation_cache: None,
             threads_cache: Default::default(),
             unpushed_cache: Default::default(),
@@ -2238,15 +2249,20 @@ impl Session {
 
     /// The offset at `ts` of the zone the calendar is shown in, in minutes east of UTC.
     pub fn offset_at(&self, ts: Timestamp) -> i32 {
-        match self.clock.offset {
+        self.offsets()(ts)
+    }
+
+    /// [`Session::offset_at`] for many instants: the zone is found once (asked of the system and
+    /// the settings), not for each (#2594: a list of 100,000 messages asks it for each).
+    pub(crate) fn offsets(&self) -> impl Fn(Timestamp) -> i32 + '_ {
+        let fixed = self.clock.offset;
+        let zone = if fixed.is_none() { self.zone() } else { Zone::LOCAL };
+        move |ts| match fixed {
             Some(offset) => offset,
-            None => {
-                let zone = self.zone();
-                match (&self.fallback_offset, zone.is_local()) {
-                    (Some(fallback), true) => fallback(ts).clamp(-18 * 60, 18 * 60),
-                    _ => zone.offset_at(ts),
-                }
-            }
+            None => match (&self.fallback_offset, zone.is_local()) {
+                (Some(fallback), true) => fallback(ts).clamp(-18 * 60, 18 * 60),
+                _ => zone.offset_at(ts),
+            },
         }
     }
 
@@ -4007,6 +4023,15 @@ impl Session {
         #[cfg(not(target_arch = "wasm32"))]
         {
             let Some(path) = self.path.clone() else { return };
+            if self.resident_bytes <= self.loaded_budget {
+                return;
+            }
+            // The counts' map of messages would hold what goes here in memory (#2594): it goes
+            // now, the counts first brought in step with the mailbox as it is (it can have changed
+            // under the same revision, #3025 review), and the mailbox's is taken again after, as
+            // letting go changes nothing they count.
+            let seen = self.counts_seen.take();
+            let counted = self.counts_caught_up(seen);
             let mut tries = self.resident.len().min(EVICT_TRIES);
             while self.resident_bytes > self.loaded_budget && tries > 0 {
                 tries -= 1;
@@ -4044,6 +4069,9 @@ impl Session {
                     None => self.resident.push_back((id, bytes)),
                 }
             }
+            if counted {
+                self.counts_seen_again();
+            }
         }
         #[cfg(target_arch = "wasm32")]
         let _ = keep;
@@ -4079,8 +4107,12 @@ impl Session {
                 return from;
             }
             let path = self.path.clone()?;
+            // As the budget's eviction does: the counts' map of messages lets go too (#2594).
+            let seen = self.counts_seen.take();
+            let counted = self.counts_caught_up(seen);
             let mut next = from.map_or(std::ops::Bound::Unbounded, std::ops::Bound::Excluded);
             let mut left = most.max(1);
+            let mut stopped = None;
             loop {
                 let found = self
                     .mailbox
@@ -4098,8 +4130,15 @@ impl Session {
                 // Each one looked at counts, let go of or not: a slice is never a walk of all.
                 left -= 1;
                 if left == 0 {
-                    return Some(id);
+                    stopped = Some(id);
+                    break;
                 }
+            }
+            if counted {
+                self.counts_seen_again();
+            }
+            if stopped.is_some() {
+                return stopped;
             }
             // What is counted as brought in is what of it is still in memory and could go.
             let messages = &self.mailbox.messages;
@@ -4535,6 +4574,11 @@ impl Session {
 
     /// Keep the view and the selection pointing at things that exist.
     pub fn normalize(&mut self) {
+        // The Folders view is Mail's: whatever command left Mail (View › Day, Go to Date, a
+        // reminder's Open…) leaves it too (#2727).
+        if self.view.module != Module::Mail {
+            self.view.folder_list = false;
+        }
         if self.mailbox.folder(self.view.folder).is_none() {
             self.view.folder = self.mailbox.inbox().unwrap_or(0);
         }
@@ -5093,6 +5137,13 @@ impl Session {
     pub fn forget_history(&mut self) {
         self.history.clear();
         self.redo.clear();
+        // (Nor the counts' messages from before: nothing in memory names what is gone. They are
+        // brought in step with the mailbox as it is first: a sync moves what it sent to Sent
+        // Items before it says the mailbox changed, #3025 review.)
+        let seen = self.counts_seen.take();
+        if self.counts_caught_up(seen) {
+            self.counts_seen_again();
+        }
         self.steps_moved = self.steps_moved.wrapping_add(1);
     }
 
@@ -5762,7 +5813,24 @@ impl Session {
     /// (`cmd::compose::saves_first`, #442) saves it to Drafts first, as a Save Draft step of its
     /// own; when the command then fails, that Save Draft step stays behind, and the draft with it.
     pub fn run(&mut self, id: &str, params: &Value) -> Result<Value, CmdError> {
-        self.run_on_message(id, params)
+        let out = self.run_on_message(id, params);
+        self.counts_seen_now();
+        out
+    }
+
+    /// The messages the cached counts stand for are the mailbox's as it is after a command,
+    /// or none: never a map from before it, which would hold messages the command took away
+    /// in memory (their content kept from a sweep) until the next count (#2594).
+    ///
+    /// Counts the command made of the mailbox it left (carried through its changes, or counted
+    /// as it ran) stand for it as they are; those it left alone are brought in step with it.
+    fn counts_seen_now(&mut self) {
+        let seen = self.counts_seen.take();
+        let key = (self.rev(), self.mailbox.messages.len());
+        let made = self.counts_cache.as_ref().is_some_and(|(at, counts)| *at == key && !seen.as_ref().is_some_and(|seen| seen.of(counts)));
+        if made || self.counts_caught_up(seen) {
+            self.counts_seen_again();
+        }
     }
 
     /// The messages whose original couldn't be read (#30) ask for it again at the next

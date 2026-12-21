@@ -459,6 +459,8 @@ mod composing_tests;
 #[cfg(test)]
 mod conversations_tests;
 #[cfg(test)]
+mod counts_chunk_tests;
+#[cfg(test)]
 mod counts_tests;
 #[cfg(test)]
 mod draft_in_thread_tests;
@@ -488,6 +490,8 @@ mod import_tests;
 mod import_tree_progress_tests;
 #[cfg(test)]
 mod import_tree_tests;
+#[cfg(test)]
+mod list_headings_tests;
 #[cfg(test)]
 mod list_sort_tests;
 #[cfg(test)]
