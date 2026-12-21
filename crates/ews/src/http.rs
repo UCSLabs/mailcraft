@@ -17,7 +17,7 @@
 use std::fmt;
 use std::future::Future;
 
-use mailcraft_model::sync::MAX_EWS_MESSAGE;
+use mailcraft_model::sync::MAX_EWS_WHOLE_ANSWER;
 
 /// The most an answer may weigh, in octets: any answer but one that carries a whole message
 /// ([`MAX_RESPONSE_LIMIT`]).
@@ -25,10 +25,9 @@ pub const RESPONSE_LIMIT: usize = 16 * 1024 * 1024;
 /// The most an answer may ever weigh: [`HttpRequest::with_larger_response_limit`] can't go past
 /// it. The answer to an Exchange server's `GetItem` of a whole message is one: the message comes
 /// in base64, a third larger than itself, so this is the base64 of the largest message downloaded
-/// ([`MAX_EWS_MESSAGE`], 50 MiB) with a mebibyte for the envelope around it.
-pub const MAX_RESPONSE_LIMIT: usize = MAX_EWS_MESSAGE.div_ceil(3) * 4 + ENVELOPE_ROOM;
-/// What a whole message's answer may hold besides its base64.
-const ENVELOPE_ROOM: usize = 1024 * 1024;
+/// ([`MAX_EWS_MESSAGE`], 150 MiB) with a mebibyte for the envelope around it
+/// ([`MAX_EWS_WHOLE_ANSWER`], about 211 MiB).
+pub const MAX_RESPONSE_LIMIT: usize = MAX_EWS_WHOLE_ANSWER;
 /// The longest address a request goes to.
 const MAX_ADDRESS: usize = 2_048;
 /// The longest header field value the response keeps; longer ones are dropped.

@@ -31,6 +31,8 @@
 //! with a message while it is where it is. A mark the server changed comes down, but for one
 //! changed here since the server last said. No server id and no sync state is logged.
 
+use std::collections::HashMap;
+
 use mailcraft_model::sync::{
     ArchiveSeen, ChangeOutcome, EwsFetchRequest, EwsFolderState, EwsMailRequest, EwsMailResult, EwsResolveRequest, EwsScope, FolderChange,
     FolderChangeDone, GraphFetchResult, MAX_DRAFTS, MAX_EWS_STATE_BYTES, MAX_EWS_STATES, MAX_FOLDER_CHANGES, MAX_MESSAGE_CHANGES, MAX_RESOLVE_TEXT,
@@ -342,6 +344,16 @@ pub fn ews_fetch_request(s: &Session, account: Id, message: Option<Id>, most: us
             .filter(|id| ews_down::is_id(id))
             .collect(),
     };
+    // The size each was listed at, so that a fetch asks for as many at once as it may hold.
+    let mut listed: HashMap<&str, u64> = ids.iter().map(|id| (id.as_str(), 0)).collect();
+    for m in s.mailbox.messages.values().filter(|m| m.account == account) {
+        if let Some(server) = &m.server
+            && let Some(size) = listed.get_mut(server.id.as_str())
+        {
+            *size = server.size;
+        }
+    }
+    let sizes = ids.iter().map(|id| listed.get(id.as_str()).copied().unwrap_or(0)).collect();
     Ok(EwsFetchRequest {
         account,
         email: a.email.clone(),
@@ -349,6 +361,7 @@ pub fn ews_fetch_request(s: &Session, account: Id, message: Option<Id>, most: us
         username: server.username.clone(),
         trusted: server.trusted.clone(),
         ids,
+        sizes,
         background: message.is_none(),
     })
 }

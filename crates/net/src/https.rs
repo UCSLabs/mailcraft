@@ -127,6 +127,30 @@ pub fn send_with(request: &Request<'_>, patience: Duration) -> Result<Response, 
     }
 }
 
+/// [`send`] for an answer that may be very large (a message downloaded whole): it may take as
+/// long as it takes, so long as no more than `quiet` (at most a minute) goes by without a byte of
+/// it, and its size stays within [`Request::max_response`]. Connecting has `quiet` too.
+pub fn send_quiet(request: &Request<'_>, quiet: Duration) -> Result<Response, NetError> {
+    let url = Url::parse(request.url)?;
+    let pin = pin_of(request.trusted)?;
+    let quiet = quiet.min(MOST_QUIET);
+    let http_request =
+        HttpRequest { method: request.method, headers: request.fields, body: Some(request.body), patience: quiet, max_body: request.max_response };
+    if !url.secure {
+        return http::request_quiet(&url, &http_request, None, quiet).map(response);
+    }
+    let (config, verifier) = crate::tls::pinned_config(pin).map_err(|reason| NetError::Tls { host: url.host.clone(), reason: reason.into() })?;
+    match http::request_quiet(&url, &http_request, Some(config), quiet) {
+        Ok(reply) => Ok(response(reply)),
+        Err(error @ NetError::Tls { .. }) => Err(verifier.take_problem().map_or(error, |problem| NetError::Certificate(Box::new(problem)))),
+        Err(other) => Err(other),
+    }
+}
+
+/// The longest [`send_quiet`] and [`Connection::send_quiet`] wait without a byte: a minute, the
+/// most any one read of a connection waits.
+pub const MOST_QUIET: Duration = Duration::from_secs(60);
+
 /// One connection to an Exchange server that carries several requests, one after another: the
 /// three legs of an NTLM sign-in, and the requests after them, which the server ties to the
 /// connection.
@@ -200,13 +224,6 @@ impl Connection {
     /// request's address must be this connection's server (its path is the request's own);
     /// [`Request::trusted`] is not used (the connection was made with it).
     pub fn send(&mut self, request: &Request<'_>) -> Result<Response, NetError> {
-        self.send_with(request, PATIENCE)
-    }
-
-    /// [`Connection::send`], with `patience` (at most [`MOST_PATIENCE`]) for the whole answer in
-    /// place of the usual 30 seconds: for an answer that may be large, such as a message
-    /// downloaded whole.
-    pub fn send_with(&mut self, request: &Request<'_>, patience: Duration) -> Result<Response, NetError> {
         if !self.open {
             return Err(http::closed());
         }
@@ -218,13 +235,45 @@ impl Connection {
             method: request.method,
             headers: request.fields,
             body: Some(request.body),
-            patience: patience.min(MOST_PATIENCE),
+            patience: PATIENCE,
             max_body: request.max_response,
         };
         // Whatever goes wrong, the connection is not used again.
         self.open = false;
         let (reply, reusable) = http::exchange(&mut self.stream, &url, &http_request, true)?;
         self.open = reusable;
+        Ok(response(reply))
+    }
+
+    /// [`Connection::send`] for an answer that may be very large (a message downloaded whole), as
+    /// [`send_quiet`] waits for one: as long as it takes, so long as no more than `quiet` (at most
+    /// a minute) goes by without a byte of it.
+    pub fn send_quiet(&mut self, request: &Request<'_>, quiet: Duration) -> Result<Response, NetError> {
+        if !self.open {
+            return Err(http::closed());
+        }
+        let url = Url::parse(request.url)?;
+        if !url.same_server(&self.url) {
+            return Err(NetError::Config("a held connection carries requests to its own server alone".into()));
+        }
+        let quiet = quiet.min(MOST_QUIET);
+        let http_request = HttpRequest {
+            method: request.method,
+            headers: request.fields,
+            body: Some(request.body),
+            patience: PATIENCE,
+            max_body: request.max_response,
+        };
+        // Whatever goes wrong, the connection is not used again.
+        self.open = false;
+        self.stream.wait_for(quiet).map_err(|e| NetError::Config(format!("the connection can't wait: {e}").into()))?;
+        self.stream.without_cap(true);
+        let answer = http::exchange_waiting(&mut self.stream, &url, &http_request, true, http::Waits::Quiet(quiet));
+        // (Any request after it waits as usual again.)
+        self.stream.without_cap(false);
+        let waits = self.stream.wait_for(PATIENCE);
+        let (reply, reusable) = answer?;
+        self.open = reusable && waits.is_ok();
         Ok(response(reply))
     }
 

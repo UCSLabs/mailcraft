@@ -18,7 +18,7 @@ use crate::Services;
 /// Wednesday 2026-10-14 16:00 UTC.
 const NOW: i64 = 1_791_993_600;
 
-const TOO_LARGE: &str = "Only the beginning of this message is here: the whole message is larger than 50 MB, the most MailCraft downloads.";
+const TOO_LARGE: &str = "Only the beginning of this message is here: the whole message is larger than 150 MB, the most MailCraft downloads.";
 const NEXT_TIME: &str = "Only the beginning of this message is here. The rest downloads with the next Send/Receive.";
 
 /// A window with an Exchange server account whose server answers every message it is asked for

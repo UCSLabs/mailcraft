@@ -76,12 +76,15 @@ const MAX_HIERARCHY_PAGES: usize = 20;
 /// The most messages one fetch asks for.
 const MAX_FETCH: usize = 100;
 /// The most octets one fetch holds at once: it keeps every message it fetched until it returns, so
-/// it stops asking when the next one, at the largest a message is downloaded
-/// ([`MAX_EWS_MESSAGE`]), could pass this (the same as a JMAP batch, and as the engine keeps of
-/// one). What a message holds is counted by the room its buffer keeps, which the reader trims to
-/// what it decoded to. A message's base64 is decoded as its answer is read, never kept as text, so
-/// with the one answer being read ([`MAX_RESPONSE_LIMIT`](crate::http::MAX_RESPONSE_LIMIT)) and what it decodes to, a fetch holds
-/// about 135 MiB at the very most.
+/// it stops asking when the next one could pass this (the same as a JMAP batch, and as the engine
+/// keeps of one). How large the next one could be is what its server listed it at, as its MIME
+/// ([`listed_room`]), or the largest a message is downloaded ([`MAX_EWS_MESSAGE`]) when no size
+/// was listed. What a message holds is counted by the room its buffer keeps, which the reader
+/// trims to what it decoded to. A message's base64 is decoded as its answer is read, never kept
+/// as text, so with the one answer being read
+/// ([`MAX_RESPONSE_LIMIT`](crate::http::MAX_RESPONSE_LIMIT), about 211 MiB) and what it decodes
+/// to (150 MiB), a fetch holds about 425 MiB at the very most, and about 360 MiB for one message
+/// of the largest size.
 const MAX_BATCH_OCTETS: usize = 64 << 20;
 /// After this many folders in a row that couldn't be read, the run ends.
 const MAX_IN_A_ROW: usize = 3;
@@ -1178,8 +1181,24 @@ pub async fn fetch_messages<E: HttpExchange>(
     fetch_batch(client, exchange, request, cancel, wait, MAX_BATCH_OCTETS, MAX_EWS_MESSAGE).await
 }
 
-/// [`fetch_messages`], stopping before a request when what is held, with `room` more (the most one
-/// message may come to), would pass `limit`. The ids not asked for are left for the next fetch: they
+/// What a message listed at `size` bytes (its `Size`, 0 when not known) could come to as its MIME,
+/// at most `room`: a third more than it was listed at, which is what the base64 of its attachments
+/// adds, and a little for its header; `room` when no size was listed. (Only to judge when to stop
+/// asking: a server may say anything, and what comes is read within its own limits.)
+pub(crate) fn listed_room(size: u64, room: usize) -> usize {
+    if size == 0 {
+        return room;
+    }
+    usize::try_from(size).unwrap_or(usize::MAX).saturating_add(size_third(size)).saturating_add(64 * 1024).min(room)
+}
+
+fn size_third(size: u64) -> usize {
+    usize::try_from(size / 3).unwrap_or(usize::MAX)
+}
+
+/// [`fetch_messages`], stopping before a request when what is held, with what the next message
+/// could come to, would pass `limit`: what its server listed it at ([`listed_room`]), at most
+/// `room`, the most one message may come to, which is also what one whose size wasn't listed may. The ids not asked for are left for the next fetch: they
 /// are in none of the answer's lists.
 pub(crate) async fn fetch_batch<E: HttpExchange>(
     client: &Client,
@@ -1195,8 +1214,9 @@ pub(crate) async fn fetch_batch<E: HttpExchange>(
     let mut outcome = Outcome::default();
     let mut held = 0usize;
     log::info!("ews fetch: {} messages asked, one request each", request.ids.len().min(MAX_FETCH));
-    for id in request.ids.iter().take(MAX_FETCH) {
-        if held > 0 && held.saturating_add(room) > limit {
+    for (n, id) in request.ids.iter().take(MAX_FETCH).enumerate() {
+        let next = request.sizes.get(n).copied().map_or(room, |size| listed_room(size, room));
+        if held > 0 && held.saturating_add(next) > limit {
             log::info!("ews fetch: stopped at {} messages, the batch holds {held} octets", out.fetched.len());
             break;
         }

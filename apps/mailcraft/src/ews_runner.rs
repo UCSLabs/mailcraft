@@ -65,15 +65,16 @@ use mailcraft_ui_egui::ews_mail::{EwsFetchJob, EwsJob};
 /// answer (an expired certificate, one for another server): in words with nothing of the certificate.
 const NO_SECURE_LINE: &str = "Couldn't set up a secure connection with the server";
 
-/// How long the answer that carries a whole message may take to come (a message of 50 MB is some
-/// 70 MB of base64): as long as a Microsoft account's message is given, where any other answer has
-/// 30 seconds. At 2 Mbit/s the largest still comes.
-const WHOLE_MESSAGE_PATIENCE: Duration = Duration::from_secs(300);
+/// How long the answer that carries a whole message ([`HttpRequest::carries_whole_message`]) may go
+/// without a byte before it is given up on. It has no other limit on its time: a message of 150 MB
+/// is some 200 MB of base64, which a slow line takes a long while to bring. (Any other answer has
+/// 30 seconds in all.)
+const WHOLE_MESSAGE_QUIET: Duration = Duration::from_secs(60);
 
-/// How long `request`'s answer may take, when it is longer than the usual 30 seconds: a whole
-/// message's ([`HttpRequest::carries_whole_message`]).
-fn longer_patience(request: &HttpRequest) -> Option<Duration> {
-    request.carries_whole_message().then_some(WHOLE_MESSAGE_PATIENCE)
+/// How long `request`'s answer may go without a byte, when it is waited for that way rather than
+/// for the usual 30 seconds in all: a whole message's.
+fn quiet_for(request: &HttpRequest) -> Option<Duration> {
+    request.carries_whole_message().then_some(WHOLE_MESSAGE_QUIET)
 }
 
 /// Why the sign-in could not be had, in words for the run's last line.
@@ -235,8 +236,8 @@ impl Transport {
             max_response: request.max_response_bytes(),
             trusted: &self.trusted,
         };
-        let answer = match longer_patience(request) {
-            Some(patience) => mailcraft_net::https::send_with(&ask, patience),
+        let answer = match quiet_for(request) {
+            Some(quiet) => mailcraft_net::https::send_quiet(&ask, quiet),
             None => mailcraft_net::https::send(&ask),
         };
         answer.map_err(|error| self.judged_for(error, request))
@@ -430,8 +431,8 @@ impl Transport {
                 max_response: request.max_response_bytes(),
                 trusted: &self.trusted,
             };
-            let answer = match longer_patience(request) {
-                Some(patience) => connection.send_with(&ask, patience),
+            let answer = match quiet_for(request) {
+                Some(quiet) => connection.send_quiet(&ask, quiet),
                 None => connection.send(&ask),
             };
             match answer {

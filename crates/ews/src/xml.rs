@@ -70,8 +70,12 @@ pub const MAX_DICTIONARY_TEXT: usize = 96 * 1024;
 /// allocator's share of the block that holds it in its parent's `children`. (The vectors of a
 /// node are shrunk to fit when it is closed, so that a vector's spare room is no further cost.)
 const NODE_COST: usize = std::mem::size_of::<Node>() + 48;
-/// What the whole tree may cost, whatever the body weighs (bytes).
+/// What the whole tree may cost, whatever the body weighs (bytes), besides what a `MimeContent`
+/// decodes to ([`MAX_CONTENT_BUDGET`]).
 const MAX_BUDGET: usize = 64 * 1024 * 1024;
+/// What the `MimeContent` of a document may decode to in all (bytes): one message of the largest
+/// size, and a little room the allocator may add. A second message in one answer is no answer.
+const MAX_CONTENT_BUDGET: usize = MAX_MIME_BYTES.saturating_add(64 * 1024);
 
 /// What a tree of a document of `body_len` bytes may cost: sixteen times the document and a
 /// little more, never above 64 MiB. Every element costs a fixed amount and what it holds; a
@@ -208,6 +212,11 @@ struct Walk {
     /// What the tree has cost so far, and what it may.
     spent: usize,
     budget: usize,
+    /// What `MimeContent` has decoded to so far: it is charged to [`MAX_CONTENT_BUDGET`], not to
+    /// `budget` (a message is far heavier than the tree of any answer).
+    content_spent: usize,
+    /// The most one `MimeContent` decodes to: [`MAX_MIME_BYTES`] (less in the tests).
+    mime_most: usize,
     /// The namespaces of the document, each once.
     spaces: HashSet<Arc<str>>,
 }
@@ -371,15 +380,16 @@ impl Walk {
         }
         // (Four characters of base64 are three bytes; one more three for what the last piece left.)
         let held = open.content.len();
-        let room = (text.len() / 4).saturating_add(1).saturating_mul(3).min(MAX_MIME_BYTES.saturating_sub(held));
+        let room = (text.len() / 4).saturating_add(1).saturating_mul(3).min(self.mime_most.saturating_sub(held));
         let before = open.content.capacity();
         let wanted = held.saturating_add(room).saturating_sub(before);
+        let most = self.mime_most;
         // (Charged first: what can't be afforded is never asked for.)
-        self.charge(wanted)?;
+        self.charge_content(wanted)?;
         let Some(open) = self.stack.last_mut() else { return Ok(()) };
         open.content.try_reserve_exact(room).map_err(|_| Malformed)?;
         let fed = match open.decoder.as_mut() {
-            Some(decoder) => decoder.feed(text, &mut open.content, MAX_MIME_BYTES),
+            Some(decoder) => decoder.feed(text, &mut open.content, most),
             None => b64::Fed::Taken,
         };
         let grown = open.content.capacity().saturating_sub(before.saturating_add(wanted));
@@ -395,7 +405,12 @@ impl Walk {
             // (What it held so far is let go of now, not when the element ends.)
             open.content = Vec::new();
         }
-        self.charge(grown)
+        self.charge_content(grown)
+    }
+
+    fn charge_content(&mut self, bytes: usize) -> Result<(), Malformed> {
+        self.content_spent = self.content_spent.saturating_add(bytes);
+        if self.content_spent > MAX_CONTENT_BUDGET { Err(Malformed) } else { Ok(()) }
     }
 
     /// A reference in the text: a character by its number, or one of XML's own five. Any other
@@ -431,14 +446,21 @@ pub fn parse(body: &[u8]) -> Result<Node, Malformed> {
     parse_with_cost(body).map(|(tree, _)| tree)
 }
 
-/// Like [`parse`], and what the tree cost against its [`budget`]: `(tree, cost)`.
+/// Like [`parse`], and what it cost: `(tree, cost)`, the tree against its [`budget`] and what a
+/// `MimeContent` decoded to against its own.
 pub fn parse_with_cost(body: &[u8]) -> Result<(Node, usize), Malformed> {
+    parse_within(body, MAX_MIME_BYTES)
+}
+
+/// [`parse_with_cost`] with a `MimeContent` decoded to `mime_most` bytes at the most.
+pub(crate) fn parse_within(body: &[u8], mime_most: usize) -> Result<(Node, usize), Malformed> {
     let body = body.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(body);
     let xml = std::str::from_utf8(body).map_err(|_| Malformed)?;
     let mut reader = Reader::from_str(xml);
     let config = reader.config_mut();
     (config.check_end_names, config.allow_unmatched_ends, config.expand_empty_elements) = (true, false, false);
-    let mut walk = Walk { stack: Vec::new(), root: None, nodes: 0, spent: 0, budget: budget(body.len()), spaces: HashSet::new() };
+    let mut walk =
+        Walk { stack: Vec::new(), root: None, nodes: 0, spent: 0, budget: budget(body.len()), content_spent: 0, mime_most, spaces: HashSet::new() };
     // Every event takes at least a byte of the document, which bounds the loop.
     for _ in 0..=xml.len() {
         match reader.read_event().map_err(|_| Malformed)? {
@@ -461,7 +483,8 @@ pub fn parse_with_cost(body: &[u8]) -> Result<(Node, usize), Malformed> {
     if !walk.stack.is_empty() {
         return Err(Malformed);
     }
-    let spent = walk.spent;
+    // (What it cost in all: the tree, and what a message in it decoded to.)
+    let spent = walk.spent.saturating_add(walk.content_spent);
     walk.root.map(|tree| (tree, spent)).ok_or(Malformed)
 }
 

@@ -80,10 +80,15 @@ pub const MAX_EWS_STATE: usize = 1 << 20;
 /// Most sync-state bytes one piece of an answer carries in all.
 pub const MAX_EWS_STATE_BYTES: usize = 32 << 20;
 
-/// The largest message downloaded whole, in bytes (its MIME as the server holds it): a larger one
-/// is too large to download, and is said to be larger than this. (The server sends it in base64
-/// inside one answer, a third larger again.)
-pub const MAX_EWS_MESSAGE: usize = 50 << 20;
+/// The largest message downloaded whole, in bytes (its MIME as the server holds it): Exchange
+/// Online's own limit, 150 MB. A larger one is too large to download, and is said to be larger
+/// than this. (The server sends it in base64 inside one answer, a third larger again.)
+pub const MAX_EWS_MESSAGE: usize = 150 << 20;
+
+/// The most the answer that carries a whole message may weigh, in bytes: the message's MIME in
+/// base64 (a third larger than the message), for a message of [`MAX_EWS_MESSAGE`], and a mebibyte
+/// for the envelope around it. About 211 MiB.
+pub const MAX_EWS_WHOLE_ANSWER: usize = MAX_EWS_MESSAGE.div_ceil(3) * 4 + (1 << 20);
 
 /// Which folders a run reads.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -499,6 +504,11 @@ pub struct EwsFetchRequest {
     pub trusted: String,
     /// The server ids of the messages to fetch, in the order they are wanted.
     pub ids: Vec<String>,
+    /// The size the server listed for each of `ids` (its `Size`, in bytes), in the same order; 0,
+    /// or none, when it is not known. Only for how many are asked at once, never for what is
+    /// allocated: a server may say anything.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub sizes: Vec<u64>,
     /// Nobody is waiting: it gets the share of requests background work has.
     #[serde(skip_serializing_if = "is_false")]
     pub background: bool,

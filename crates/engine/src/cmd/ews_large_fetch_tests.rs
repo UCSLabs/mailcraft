@@ -1,8 +1,9 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! A large message of an Exchange server account, fetched whole (#2997): one of up to
-//! [`MAX_EWS_MESSAGE`] (50 MiB) is taken in with its attachments; a larger one is refused and
-//! remembered as too large to download, never promised with the next Send/Receive.
+//! [`MAX_EWS_MESSAGE`] (150 MiB, Exchange Online's own limit) is taken in with its attachments; a
+//! larger one is refused and remembered as too large to download, never promised with the next
+//! Send/Receive.
 
 use mailcraft_model::sync::{EwsFolderDeltas, EwsMessagePage, GraphFetched, GraphFolder, GraphMessage, MAX_EWS_MESSAGE, ServerMessage};
 use mailcraft_model::{Address, Message};
@@ -23,7 +24,7 @@ fn session() -> (Session, Id) {
     let deltas = EwsFolderDeltas { changed: vec![inbox], afresh: true, ..Default::default() };
     apply_ews_mail(&mut s, EwsMailResult { folders: Some(deltas), hierarchy: "HIER-1".into(), ..piece() }).unwrap();
     let mail = GraphMessage {
-        server: ServerMessage { id: "A1".into(), size: 45 << 20, change_key: "CK1".into(), ..Default::default() },
+        server: ServerMessage { id: "A1".into(), size: 4 << 20, change_key: "CK1".into(), ..Default::default() },
         message_id: "A1@example.org".into(),
         subject: "Holiday photos".into(),
         from: Address::new("Zoe Park", "zoe@example.org"),
@@ -66,10 +67,10 @@ fn fetched(account: Id, mime: Vec<u8>) -> GraphFetchResult {
 }
 
 #[test]
-fn a_message_of_forty_mebibytes_is_taken_in_whole_with_its_attachment() {
+fn a_message_past_the_old_fifty_mebibytes_is_taken_in_whole_with_its_attachment() {
     let (mut s, account) = session();
-    let (mime, file) = with_photos((40 << 20) / 78);
-    assert!(mime.len() > 32 << 20 && mime.len() <= MAX_EWS_MESSAGE, "{}", mime.len());
+    let (mime, file) = with_photos((60 << 20) / 78);
+    assert!(mime.len() > 50 << 20 && mime.len() <= MAX_EWS_MESSAGE, "{}", mime.len());
     let said = apply_ews_fetch(&mut s, fetched(account, mime)).unwrap();
     assert_eq!((said["fetched"].clone(), said["failed"].clone()), (json!(1), json!(0)), "{said}");
     let m = message(&s, account);
@@ -79,9 +80,9 @@ fn a_message_of_forty_mebibytes_is_taken_in_whole_with_its_attachment() {
 }
 
 #[test]
-fn a_message_past_fifty_mebibytes_is_too_large_to_download_not_waiting_for_the_next_send_receive() {
+fn a_message_past_150_mebibytes_is_too_large_to_download_not_waiting_for_the_next_send_receive() {
     let (mut s, account) = session();
-    let (mut mime, _) = with_photos(MAX_EWS_MESSAGE / 78);
+    let (mut mime, _) = with_photos(1);
     mime.resize(MAX_EWS_MESSAGE + 1, b'A');
     let said = apply_ews_fetch(&mut s, fetched(account, mime)).unwrap();
     assert_eq!((said["fetched"].clone(), said["failed"].clone()), (json!(0), json!(1)), "{said}");
@@ -92,4 +93,14 @@ fn a_message_past_fifty_mebibytes_is_too_large_to_download_not_waiting_for_the_n
     let (mut s, account) = session();
     apply_ews_fetch(&mut s, fetched(account, Vec::new())).unwrap();
     assert!(!s.too_large_to_download(message(&s, account)));
+}
+
+#[test]
+fn a_fetch_is_asked_with_the_size_each_message_was_listed_at() {
+    // (Listed within what the account downloads in full in the background.)
+    let (s, account) = session();
+    let id = message(&s, account).id;
+    for request in [ews_fetch_request(&s, account, None, 10).unwrap(), ews_fetch_request(&s, account, Some(id), 10).unwrap()] {
+        assert_eq!((request.ids, request.sizes), (vec!["A1".to_owned()], vec![4 << 20]));
+    }
 }

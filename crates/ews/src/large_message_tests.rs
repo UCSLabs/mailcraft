@@ -3,8 +3,11 @@
 //! A message with large attachments, fetched whole: `GetItem` carries the whole message in base64
 //! in one answer, so a message of 12 MB or so already makes an answer past the 16 MiB any other
 //! answer is read at. The whole message's answer is read up to [`http::MAX_RESPONSE_LIMIT`], the
-//! base64 of a message of [`MAX_EWS_MESSAGE`] (50 MiB), decoded as it is read rather than kept as
-//! text; a larger message is said to be too large, not merely refused.
+//! base64 of a message of [`MAX_EWS_MESSAGE`] (150 MiB, Exchange Online's own limit), decoded as it
+//! is read rather than kept as text; a larger message is said to be too large, not merely refused.
+//!
+//! The large messages are made here as the test runs, and let go of as soon as they are done
+//! with: the heaviest test holds about 700 MiB at its peak.
 
 use std::sync::Mutex;
 use std::sync::atomic::AtomicBool;
@@ -35,7 +38,7 @@ fn deliver_of(standin: &StandIn, subject: &str, octets: usize) -> String {
 
 /// A message in the Inbox with a file attached whose base64 runs to `lines` lines of 76
 /// characters: its id and its MIME.
-fn deliver_with_file(standin: &StandIn, subject: &str, lines: usize) -> (String, Vec<u8>) {
+fn deliver_with_file(standin: &StandIn, subject: &str, lines: usize) -> (String, usize, u64) {
     let mut s = standin.state();
     let id = s.deliver("inbox", subject, false);
     let item = s.items.iter_mut().find(|item| item.id == id).unwrap();
@@ -53,12 +56,33 @@ fn deliver_with_file(standin: &StandIn, subject: &str, lines: usize) -> (String,
         mime.extend_from_slice(b"\r\n");
     }
     mime.extend_from_slice(b"--b1--\r\n");
-    item.mime = mime.clone();
-    (id, mime)
+    let (len, sum) = (mime.len(), checksum(&mime));
+    item.mime = mime;
+    (id, len, sum)
+}
+
+/// FNV-1a of `bytes`: what a message came down as is compared by it, rather than by a second copy
+/// of it held for the comparison.
+fn checksum(bytes: &[u8]) -> u64 {
+    bytes.iter().fold(0xcbf2_9ce4_8422_2325u64, |hash, b| (hash ^ u64::from(*b)).wrapping_mul(0x0100_0000_01b3))
+}
+
+/// The stand-in lets go of message `id`.
+fn forget(standin: &StandIn, id: &str) {
+    standin.state().items.retain(|item| item.id != id);
 }
 
 fn fetch(ids: &[String]) -> EwsFetchRequest {
     EwsFetchRequest { email: "ada@example.org".into(), url: URL.into(), ids: ids.to_vec(), ..Default::default() }
+}
+
+/// [`fetch`] with the size the server listed each at.
+fn fetch_listed(ids: &[(String, u64)]) -> EwsFetchRequest {
+    EwsFetchRequest { sizes: ids.iter().map(|(_, size)| *size).collect(), ..fetch(&ids.iter().map(|(id, _)| id.clone()).collect::<Vec<_>>()) }
+}
+
+fn fetched<E: HttpExchange>(exchange: &E, request: &EwsFetchRequest) -> mailcraft_model::sync::GraphFetchResult {
+    block_on(fetch_messages(&client(), exchange, request, &AtomicBool::new(false), &mut |_| true)).unwrap()
 }
 
 /// The stand-in, remembering the most of an answer each request allowed, by operation.
@@ -81,26 +105,27 @@ fn a_message_whose_answer_passes_sixteen_mebibytes_is_fetched_whole() {
     // 13 MB of message is over 17 MB of base64: past the 16 MiB of any other answer.
     let photos = deliver_of(&standin, "Holiday photos", 13 * 1024 * 1024);
     let small = deliver_of(&standin, "Kickoff", 1_000);
-    let got =
-        block_on(fetch_messages(&client(), &standin, &fetch(&[photos.clone(), small.clone()]), &AtomicBool::new(false), &mut |_| true)).unwrap();
+    let got = fetched(&standin, &fetch_listed(&[(photos.clone(), 10 << 20), (small.clone(), 1_000)]));
     assert!(got.failed.is_empty() && got.too_large.is_empty() && got.errors.is_empty(), "{:?} {:?}", got.failed, got.errors);
     assert_eq!(got.fetched.iter().map(|f| f.id.clone()).collect::<Vec<_>>(), [photos, small]);
     assert_eq!(got.fetched[0].mime.len(), 13 * 1024 * 1024);
 }
 
 #[test]
-fn a_message_of_forty_mebibytes_comes_down_whole_with_its_attachment() {
+fn a_message_of_about_140_mebibytes_comes_down_whole_with_its_attachment() {
     let standin = StandIn::new();
     standin.state().transport_caps_bodies = true;
-    // Over 53 MiB of base64: past the 32 MiB a whole message's answer was read at before.
-    let (photos, mime) = deliver_with_file(&standin, "Holiday photos", (40 << 20) / 78);
-    assert!(mime.len() > 39 << 20);
-    let got = block_on(fetch_messages(&client(), &standin, &fetch(std::slice::from_ref(&photos)), &AtomicBool::new(false), &mut |_| true)).unwrap();
+    // Some 187 MiB of base64: past the 32 MiB the answer was read at before, and Graph's 160 MiB.
+    let (photos, len, sum) = deliver_with_file(&standin, "Holiday photos", (140 << 20) / 78);
+    assert!(len > 139 << 20);
+    let got = fetched(&standin, &fetch(std::slice::from_ref(&photos)));
+    forget(&standin, &photos);
     assert!(got.failed.is_empty() && got.too_large.is_empty() && got.errors.is_empty(), "{:?} {:?}", got.failed, got.errors);
     assert_eq!(got.fetched.len(), 1);
-    assert!(got.fetched[0].id == photos && got.fetched[0].mime == mime, "not the message, byte for byte");
+    let mime = &got.fetched[0].mime;
+    assert!(got.fetched[0].id == photos && mime.len() == len && checksum(mime) == sum, "not the message, byte for byte");
     // (Held at what it is, not at the room its base64 was given.)
-    assert!(got.fetched[0].mime.capacity() < mime.len() + (1 << 20));
+    assert!(mime.capacity() < len + (1 << 20));
 }
 
 #[test]
@@ -108,46 +133,74 @@ fn a_message_of_the_largest_size_comes_down_and_one_byte_more_is_too_large() {
     let standin = StandIn::new();
     standin.state().transport_caps_bodies = true;
     let largest = deliver_of(&standin, "Every photo of the year", MAX_EWS_MESSAGE);
-    let over = deliver_of(&standin, "Every photo of the year and one", MAX_EWS_MESSAGE + 1);
-    // (Its answer is within what is read: what it decodes to is what is too large.)
-    assert!((MAX_EWS_MESSAGE + 1).div_ceil(3) * 4 < http::MAX_RESPONSE_LIMIT);
-    let got =
-        block_on(fetch_messages(&client(), &standin, &fetch(&[largest.clone(), over.clone()]), &AtomicBool::new(false), &mut |_| true)).unwrap();
+    let got = fetched(&standin, &fetch(std::slice::from_ref(&largest)));
+    forget(&standin, &largest);
     assert_eq!(got.fetched.iter().map(|f| (f.id.clone(), f.mime.len())).collect::<Vec<_>>(), [(largest, MAX_EWS_MESSAGE)]);
-    // (Not asked for: the batch held all it may. The next fetch asks for it on its own.)
-    assert!(got.too_large.is_empty() && got.failed.is_empty(), "{:?}", got.failed);
-    let got = block_on(fetch_messages(&client(), &standin, &fetch(std::slice::from_ref(&over)), &AtomicBool::new(false), &mut |_| true)).unwrap();
+    drop(got);
+    // One byte more: its answer is within what is read, and what it decodes to is too large.
+    assert!((MAX_EWS_MESSAGE + 1).div_ceil(3) * 4 < http::MAX_RESPONSE_LIMIT);
+    let over = deliver_of(&standin, "Every photo of the year and one", MAX_EWS_MESSAGE + 1);
+    let small = deliver_of(&standin, "Kickoff", 1_000);
+    let got = fetched(&standin, &fetch(&[over.clone(), small.clone()]));
     assert_eq!((got.too_large.clone(), got.failed.clone()), (vec![over.clone()], vec![over]));
-    assert!(got.fetched.is_empty() && got.errors.is_empty() && !got.offline, "{:?}", got.errors);
+    // (The one after it is still asked for: nothing of the one too large is held.)
+    assert_eq!(got.fetched.iter().map(|f| f.id.clone()).collect::<Vec<_>>(), [small]);
+    assert!(got.errors.is_empty() && !got.offline, "{:?}", got.errors);
 }
 
-#[test]
-fn a_fetch_stops_asking_once_one_more_message_of_the_largest_size_would_pass_what_it_holds() {
-    let standin = StandIn::new();
-    let first = deliver_of(&standin, "Holiday photos", 20 << 20);
-    let second = deliver_of(&standin, "More photos", 1_000);
-    let got = block_on(fetch_messages(&client(), &standin, &fetch(&[first.clone(), second]), &AtomicBool::new(false), &mut |_| true)).unwrap();
-    // 20 MiB held and 50 MiB more could pass the 64 MiB a fetch holds: the second waits, in no list.
-    assert_eq!(got.fetched.iter().map(|f| f.id.clone()).collect::<Vec<_>>(), [first]);
-    assert!(got.failed.is_empty() && got.missing.is_empty() && got.too_large.is_empty());
+/// The stand-in, but an answer to a whole message's `GetItem` of `huge` passes the limit on the
+/// way, as the transport says of an answer heavier than the request allows.
+struct Heavy<'a>(&'a StandIn, String);
+
+impl HttpExchange for Heavy<'_> {
+    fn exchange(&self, request: &HttpRequest) -> impl std::future::Future<Output = Result<HttpResponse, TransportError>> {
+        let body = String::from_utf8_lossy(request.body());
+        let heavy = body.contains("IncludeMimeContent>true") && body.contains(&self.1);
+        std::future::ready(if heavy { Err(TransportError::BodyTooLarge) } else { block_on(self.0.exchange(request)).unwrap() })
+    }
 }
 
 #[test]
 fn a_message_past_the_largest_answer_is_said_to_be_too_large_and_the_rest_is_fetched() {
-    for caps in [true, false] {
-        let standin = StandIn::new();
-        // Whether the transport stops reading, or the answer comes whole and is judged after.
-        standin.state().transport_caps_bodies = caps;
-        // 60 MiB of message is 80 MiB of base64: past the most any answer may weigh.
-        let huge = deliver_of(&standin, "Every photo of the year", 60 << 20);
-        let small = deliver_of(&standin, "Kickoff", 1_000);
-        let got =
-            block_on(fetch_messages(&client(), &standin, &fetch(&[huge.clone(), small.clone()]), &AtomicBool::new(false), &mut |_| true)).unwrap();
-        assert_eq!(got.too_large, std::slice::from_ref(&huge), "caps {caps}");
-        assert_eq!(got.failed, [huge], "caps {caps}: too large is one of those it wouldn't give");
-        assert_eq!(got.fetched.iter().map(|f| f.id.clone()).collect::<Vec<_>>(), [small]);
-        assert!(!got.offline && got.errors.is_empty(), "{:?}", got.errors);
-    }
+    let standin = StandIn::new();
+    let huge = deliver_of(&standin, "Every photo of the year", 1_000);
+    let small = deliver_of(&standin, "Kickoff", 1_000);
+    let got = fetched(&Heavy(&standin, huge.clone()), &fetch(&[huge.clone(), small.clone()]));
+    assert_eq!(got.too_large, std::slice::from_ref(&huge));
+    assert_eq!(got.failed, [huge], "too large is one of those it wouldn't give");
+    assert_eq!(got.fetched.iter().map(|f| f.id.clone()).collect::<Vec<_>>(), [small]);
+    assert!(!got.offline && got.errors.is_empty(), "{:?}", got.errors);
+    // An answer that came whole and is past the limit is judged too large all the same.
+    let past = HttpResponse::new(200, vec![b' '; 1_001]);
+    assert!(matches!(crate::reply::Reply::judge(&past, 1_000), Err(Error::TooLarge)));
+}
+
+#[test]
+fn a_fetch_asks_for_as_many_as_it_may_hold_by_the_sizes_listed() {
+    let standin = StandIn::new();
+    let first = deliver_of(&standin, "Holiday photos", 20 << 20);
+    let second = deliver_of(&standin, "Kickoff", 1_000);
+    let third = deliver_of(&standin, "More photos", 1_000);
+    // 20 MiB held, a kilobyte more fits; one listed at 40 MiB (as MIME, a third more) would pass the
+    // 64 MiB a fetch holds: it waits for the next, in no list.
+    let request = fetch_listed(&[(first.clone(), 15 << 20), (second.clone(), 1_000), (third.clone(), 40 << 20)]);
+    let got = fetched(&standin, &request);
+    assert_eq!(got.fetched.iter().map(|f| f.id.clone()).collect::<Vec<_>>(), [first.clone(), second.clone()]);
+    assert!(got.failed.is_empty() && got.missing.is_empty() && got.too_large.is_empty());
+    // One whose size wasn't listed could be the largest: nothing more is asked once anything is held.
+    let got = fetched(&standin, &fetch(&[first.clone(), second]));
+    assert_eq!(got.fetched.iter().map(|f| f.id.clone()).collect::<Vec<_>>(), [first]);
+    // The first is always asked for, whatever it was listed at.
+    let got = fetched(&standin, &fetch_listed(&[(third.clone(), 1 << 40)]));
+    assert_eq!(got.fetched.iter().map(|f| f.id.clone()).collect::<Vec<_>>(), [third]);
+}
+
+#[test]
+fn what_a_listed_size_may_come_to_is_a_third_more_and_never_past_the_largest() {
+    let room = MAX_EWS_MESSAGE;
+    assert_eq!(crate::run::listed_room(0, room), room, "not listed: the largest");
+    assert_eq!(crate::run::listed_room(3 << 20, room), (4 << 20) + (64 << 10));
+    assert_eq!(crate::run::listed_room(u64::MAX, room), room);
 }
 
 #[test]
@@ -178,10 +231,12 @@ fn a_mime_content_is_decoded_as_it_is_read_and_its_base64_never_kept() {
     assert!(content.content.chunks(3).all(|abc| abc == b"ABC"));
     // What reading it cost is what it decoded to, with no copy of its text beside it.
     assert!(cost < (15 << 20) + (1 << 20), "{cost} for 15 MiB");
-    // One that decodes to more than a message is downloaded at is cut, and said to be cut for
-    // its length.
-    let over = format!("<a><MimeContent>{}</MimeContent></a>", "QUJD".repeat(MAX_EWS_MESSAGE / 3 + 1));
-    let cut = &xml::parse(over.as_bytes()).unwrap().children[0];
+    // One that decodes to more than a message is downloaded at is cut, and said to be cut for its
+    // length: here at 3 MiB (the largest size is the end-to-end tests').
+    let at = |groups: usize| format!("<a><MimeContent>{}</MimeContent></a>", "QUJD".repeat(groups));
+    let whole = xml::parse_within(at(1 << 20).as_bytes(), 3 << 20).unwrap().0.children[0].clone();
+    assert_eq!(whole.content.len(), 3 << 20);
+    let cut = &xml::parse_within(at((1 << 20) + 1).as_bytes(), 3 << 20).unwrap().0.children[0];
     assert!(cut.content.is_empty() && cut.text_cut && cut.text_too_long);
     assert_eq!(xml::MAX_MIME_BYTES, MAX_EWS_MESSAGE);
 }
