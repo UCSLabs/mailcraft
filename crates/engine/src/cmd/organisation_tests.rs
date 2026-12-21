@@ -216,3 +216,37 @@ fn what_the_server_said_meanwhile_does_not_make_an_undo_a_change_of_the_accounts
     s.run("account.edit", &json!({"id": id, "displayName": "Avery Q"})).unwrap();
     assert_eq!(s.undo_reverts(false), Some(Class::Accounts));
 }
+
+/// What the address list's own entry of the account said is the fuller word: a look-up of the
+/// account's own address (`lookedUp`, which gives a few addresses at most) never replaces it, and
+/// is kept only while nothing has come from the address list; the address list's word replaces
+/// either.
+#[test]
+fn a_look_up_never_replaces_what_the_address_list_said() {
+    let (mut s, id) = exchange();
+    let fuller = ["avery@corvid.example", "aq@brightfield.example", "avery@harbor.example"];
+    s.run("account.setServerAddresses", &json!({"id": id, "addresses": fuller})).unwrap();
+    s.run("account.setServerAddresses", &json!({"id": id, "addresses": ["avery@corvid.example"], "lookedUp": true})).unwrap();
+    assert_eq!(said(&s, id), Some(fuller.iter().map(|a| a.to_string()).collect()));
+    // Nothing from the address list: the look-up's answer is kept, and a later one replaces it.
+    let (mut s, id) = session();
+    s.run("account.setServerAddresses", &json!({"id": id, "addresses": ["avery@corvid.example"], "lookedUp": true})).unwrap();
+    assert_eq!(said(&s, id), Some(vec!["avery@corvid.example".to_string()]));
+    s.run("account.setServerAddresses", &json!({"id": id, "addresses": ["aq@brightfield.example"], "lookedUp": true})).unwrap();
+    assert_eq!(said(&s, id), Some(vec!["aq@brightfield.example".to_string()]));
+    // The address list's word replaces it, and from then on a look-up doesn't.
+    s.run("account.setServerAddresses", &json!({"id": id, "addresses": fuller})).unwrap();
+    s.run("account.setServerAddresses", &json!({"id": id, "addresses": ["avery@corvid.example"], "lookedUp": true})).unwrap();
+    assert_eq!(said(&s, id).map(|l| l.len()), Some(3));
+    assert!(s.run("account.setServerAddresses", &json!({"id": id, "addresses": [], "lookedUp": "yes"})).is_err());
+}
+
+/// Another mailbox for the account forgets where what was said came from too: a look-up for the
+/// new one is kept.
+#[test]
+fn another_mailbox_takes_a_look_up_again() {
+    let (mut s, id) = exchange();
+    s.run("account.edit", &json!({"id": id, "ews": {"url": "https://other.lumen.example/EWS/Exchange.asmx"}})).unwrap();
+    s.run("account.setServerAddresses", &json!({"id": id, "addresses": ["avery@harbor.example"], "lookedUp": true})).unwrap();
+    assert_eq!(said(&s, id), Some(vec!["avery@harbor.example".to_string()]));
+}

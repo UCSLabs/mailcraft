@@ -116,6 +116,13 @@ impl Account {
         self.server_addresses.iter().flatten().map(String::as_str).take(MAX_SERVER_ADDRESSES)
     }
 
+    /// Whether what its server said it takes mail at came from the address list's own entry of
+    /// it (the fuller word): a look-up of its own address never replaces that, whatever made the
+    /// address list fail since.
+    pub fn server_addresses_from_list(&self) -> bool {
+        self.server_addresses.is_some() && !self.server_addresses_looked_up
+    }
+
     /// Whether `other` is the same mailbox as this account, as far as what its server said it
     /// takes mail at ([`Account::server_addresses`]) goes: the same kind, the same address, and
     /// for an Exchange server account the same server and the same name signing in. Under any

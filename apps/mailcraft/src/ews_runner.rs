@@ -944,7 +944,11 @@ fn run_address_list(request: &EwsResolveRequest, password: &str, cancel: &Arc<At
     }
     if look_up_own && !cancel.load(Ordering::Relaxed) {
         match own_addresses_looked_up(request, password, &transport) {
-            Ok(said) => out.own_addresses = said,
+            // (Fewer than the address list's entry gives: it never replaces what that said.)
+            Ok(said) => {
+                out.own_looked_up = said.is_some();
+                out.own_addresses = said;
+            }
             // Said, so that Read from server tells it; what the server said before is kept. (A
             // failure of the address book itself is said first.)
             Err(why) => {

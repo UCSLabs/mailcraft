@@ -30,7 +30,7 @@ pub fn specs() -> Vec<CommandSpec> {
             r#"{"domains": [string]} -- the domains the owner adds to their organisation, in place of those they had: mail from them (and from domains under them) is not tagged External, and people there are not outsiders to the send warnings. At most 100; each a domain of two labels or more, in any letter case, an @ before it allowed; never a public mail provider's or a suffix anybody may have a name under (co.uk). Answers as mail.organisation"#,
         ),
         CommandSpec::new("account.setServerAddresses", "Addresses From the Server", "File › Options", set_server_addresses).pure().params(
-            r#"{"id": number, "addresses": [string]} -- the host's, and no step of Undo: what the account's server says its mailbox takes mail at besides its own address (an Exchange server's proxy addresses), in place of what it said before. Each an address, kept in lower case once, never the account's own, at most 100. They count as the owner's own addresses, and their domains as the organisation's. Answers as mail.organisation"#,
+            r#"{"id": number, "addresses": [string], "lookedUp"?: bool} -- the host's, and no step of Undo: what the account's server says its mailbox takes mail at besides its own address (an Exchange server's proxy addresses), in place of what it said before. `lookedUp`: they come from a look-up of the account's own address, not the address list's entry of it, and are kept only while the address list has said nothing. Each an address, kept in lower case once, never the account's own, at most 100. They count as the owner's own addresses, and their domains as the organisation's. Answers as mail.organisation"#,
         ),
     ]
 }
@@ -81,11 +81,18 @@ fn set_domains(s: &mut Session, v: &Value) -> CmdResult {
 fn set_server_addresses(s: &mut Session, v: &Value) -> CmdResult {
     let id = p::req_id(v, "id")?;
     let said = strings(v, "addresses", MAX_GIVEN)?;
+    let looked_up = p::opt_bool(v, "lookedUp")?.unwrap_or(false);
     let account = s.mailbox.account_mut(id).map_err(|_| failed!("no account with id {id}", id))?;
+    // A look-up of its own address, which gives a few at most, never replaces what the address
+    // list's own entry of it said, whatever made the address list fail (#3005 review).
+    if looked_up && account.server_addresses_from_list() {
+        return Ok(shown(s));
+    }
     let kept = Some(clean_server_addresses(&account.email, said.iter().map(String::as_str)));
     // No step of Undo, but a change to the mailbox all the same: it is to be saved.
-    if account.server_addresses != kept {
+    if account.server_addresses != kept || account.server_addresses_looked_up != looked_up {
         account.server_addresses = kept;
+        account.server_addresses_looked_up = looked_up;
         s.dirty = true;
     }
     Ok(shown(s))

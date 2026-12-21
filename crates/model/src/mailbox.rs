@@ -662,6 +662,11 @@ pub struct Account {
     /// were any); empty when it was and said nothing.
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::sync::lenient")]
     pub server_addresses: Option<Vec<String>>,
+    /// `server_addresses` came from a look-up of the account's own address, which gives a few at
+    /// most, and not from the address list's entry of it: the next look-up may replace them. What
+    /// an address list said a look-up never does ([`Account::server_addresses_from_list`]).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not", deserialize_with = "crate::sync::lenient_or_default")]
+    pub server_addresses_looked_up: bool,
     /// For a [`AccountKind::Jmap`] account: where its server's session resource is and how the
     /// secret is sent ([`JmapServer`]). Plain settings: the secret is never kept here. `None` for
     /// every other account, and in a file from before there were any.

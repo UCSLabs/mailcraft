@@ -382,6 +382,7 @@ fn every_host_an_account_sends_a_secret_to_is_shown_and_fingerprinted() {
         sender_addresses: _,
         // Addresses its server said its mailbox takes mail at: what it said, not where it is.
         server_addresses: _,
+        server_addresses_looked_up: _,
         // Hosts: shown and fingerprinted below, by kind.
         jmap: _,
         // What its server said it stores, not where it is.

@@ -306,7 +306,8 @@ Writes any bytes into a message: crafted MIME, HTML, headers, attachments, pictu
   takes mail at (the SMTP
   proxy addresses of its own entry in the Offline Address Book, below; with no address book, or no
   entry of its own in it, the at most three `EmailAddresses` of a `ResolveNames` of its own
-  address, to its own server alone); and the domains the owner adds in File > Options > Mail
+  address, to its own server alone, which never replace what the address book's entry said, however
+  a later download fails); and the domains the owner adds in File > Options > Mail
   (`mail.setOrganisationDomains`). The server's answer is hostile: only a mailbox's entry (never a
   list's, a public folder's or a contact's) that lists the account's own address is taken, its
   addresses checked as addresses, in lower case, once, at most 100, kept on the account
@@ -499,7 +500,9 @@ Answers IMAP, SMTP or Microsoft Graph with whatever it likes.
   organisation, above), and when the owner presses Read from server in File > Options > Mail (while a
   download is under way, once it has come; Work Offline lets a download under way go, and it is
   asked for again once back online; when the generation held has no entry of the account's own,
-  its own address is looked up again): Autodiscover at the host of the account's own Exchange Web Services address
+  its own address is looked up again; a download by itself whose password the server turns down
+  forgets no password and asks for no sign-in, since the account's mail, signing in the same way,
+  says whether it is wrong, and is tried again a day later): Autodiscover at the host of the account's own Exchange Web Services address
   for `OABUrl`, which is taken only when it names that same host (so the sign-in goes nowhere
   else), `oab.xml` there (at most 2 MB, read by the hostile XML reader, a file name of letters,
   digits, `.`, `-` and `_` alone), and the full file of version 4, at most 16 MB, unpacked to at most 256 MB with at most 128 MB of its values kept while it is read

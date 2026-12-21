@@ -324,3 +324,30 @@ fn a_look_up_of_the_accounts_own_address_that_fails_is_said_and_what_was_said_is
     }
     assert_eq!(app.session.mailbox.account(account).and_then(|a| a.server_addresses.clone()), Some(before));
 }
+
+/// What the account's own entry in the address book said stays when a later download fails: the
+/// look-up of its own address, which gives fewer, doesn't replace it (the host says the answer is
+/// a look-up's).
+#[test]
+fn a_later_download_that_fails_keeps_what_the_address_book_said() {
+    let server = serve();
+    let aliases = vec!["me@corvid.example".to_string(), "me@brightfield.example".to_string(), "me@harbor.example".to_string()];
+    server.standin.state().directory = vec![Person { aliases: aliases.clone(), ..Person::new("Me", ME) }];
+    let (mut app, account) = window(&server.url, "");
+    signed_in(&mut app, account, &server.standin);
+    assert_eq!(organisation_read(&mut app, account), Some(aliases.clone()));
+    server.standin.state().oab.published = false;
+    let request = mailcraft_engine::cmd::ews_mail::ews_address_list_request(&app.session, account).unwrap();
+    let result = crate::ews_runner::run_resolve_with(&request, PASSWORD, &std::sync::Arc::default());
+    assert!(result.own_looked_up && result.own_addresses.as_ref().is_some_and(|l| l.len() < aliases.len()), "{result:?}");
+    app.run("ui.readOrganisation", json!({})).unwrap();
+    let ctx = egui::Context::default();
+    for _ in 0..5_000 {
+        app.poll_address_book(&ctx);
+        if !app.downloading_address_list() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    assert_eq!(app.session.mailbox.account(account).and_then(|a| a.server_addresses.clone()), Some(aliases));
+}

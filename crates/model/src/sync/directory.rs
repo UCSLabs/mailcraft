@@ -240,6 +240,10 @@ pub struct EwsResolveResult {
     /// most two. `None` when neither could say.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub own_addresses: Option<Vec<String>>,
+    /// `own_addresses` came from the look-up of the account's own address, not the address list's
+    /// entry: never put in place of what an address list said ([`crate::Account::server_addresses_looked_up`]).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub own_looked_up: bool,
 }
 
 /// The whole address list of an Exchange server account, as its Offline Address Book has it
@@ -288,6 +292,7 @@ impl std::fmt::Debug for EwsResolveResult {
             .field("address_list_unchanged", &self.address_list_unchanged)
             .field("address_list_lasting", &self.address_list_lasting)
             .field("own_addresses", &self.own_addresses.as_ref().map(Vec::len))
+            .field("own_looked_up", &self.own_looked_up)
             .finish()
     }
 }

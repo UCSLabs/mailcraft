@@ -292,6 +292,97 @@ fn read_from_server_let_go_by_work_offline_is_asked_again_once_online() {
     assert_eq!(asked.lock().unwrap().len(), 3, "once a press");
 }
 
+/// What a download the server turned the password down for comes back with.
+fn refused(account: Id) -> EwsResolveResult {
+    let error = Some("Couldn't download the organisation's address book: the server turned the password down".to_string());
+    EwsResolveResult { account, error, auth_refused: true, ..Default::default() }
+}
+
+/// A read by itself that the server turns the password down for keeps the password and asks for
+/// no sign-in (the account's mail, which signs in the same way, says whether it is wrong); the
+/// refusal is said in File > Options > Mail, and the read is not tried again a minute later.
+#[test]
+fn a_read_by_itself_turned_down_keeps_the_password_and_asks_nothing() {
+    let (mut app, account, asked, _) = window_answering(|_, request| Some(refused(request.account)));
+    poll(&mut app);
+    assert_eq!(asked.lock().unwrap().len(), 1);
+    assert_eq!(app.passwords.get(&account).map(String::as_str), Some("an invented password"));
+    assert!(!app.jmap_refused.contains(&account) && !app.ews_refused.contains(&account), "no sign-in asked for");
+    assert_eq!(super::organisation_errors(&app), ["Couldn't download the organisation's address book: the server turned the password down"]);
+    // (Tried two minutes ago.)
+    for held in &mut app.address_lists {
+        held.at_ms -= crate::address_book::RETRY_MS * 2.0;
+    }
+    poll(&mut app);
+    assert_eq!(asked.lock().unwrap().len(), 1, "not tried again with the same password a minute later");
+}
+
+/// A read the owner asked for (Read from server) that the server turns the password down for
+/// forgets it, as every other refusal of the account's password does.
+#[test]
+fn a_read_asked_for_turned_down_forgets_the_password() {
+    let (mut app, account, asked, _) = window_answering(|n, request| {
+        Some(if n == 0 { list(request.account, Some(vec!["avery@corvid.example"])) } else { refused(request.account) })
+    });
+    poll(&mut app);
+    assert!(app.passwords.contains_key(&account));
+    app.run("ui.readOrganisation", json!({})).unwrap();
+    poll(&mut app);
+    assert_eq!(asked.lock().unwrap().len(), 2);
+    assert!(!app.passwords.contains_key(&account) && app.jmap_refused.contains(&account));
+    assert_eq!(said(&app, account), Some(vec!["avery@corvid.example".to_string()]));
+}
+
+/// A download that failed (each way it can), with the look-up of the account's own address
+/// answering `own`.
+fn failed(account: Id, kind: usize, own: Option<Vec<&str>>) -> EwsResolveResult {
+    let (why, lasting, auth_refused) = match kind {
+        0 => ("the server publishes none for this account", true, false),
+        1 => ("it is larger than MailCraft downloads", true, false),
+        2 => ("the file the server sent can't be read", true, false),
+        3 => ("the server couldn't be reached", false, false),
+        _ => ("the server turned the password down", false, true),
+    };
+    let own_looked_up = own.is_some();
+    EwsResolveResult {
+        account,
+        error: Some(format!("Couldn't download the organisation's address book: {why}")),
+        address_list_lasting: lasting,
+        auth_refused,
+        own_addresses: own.map(|l| l.iter().map(|a| a.to_string()).collect()),
+        own_looked_up,
+        ..Default::default()
+    }
+}
+
+/// What the address list's own entry of the account said stays whatever way a later download
+/// fails: the look-up of its own address, which answers with fewer, doesn't replace it, and why
+/// the download failed is said.
+#[test]
+fn a_failed_read_keeps_what_the_address_list_said() {
+    let fuller = vec!["avery@corvid.example", "aq@brightfield.example", "avery@harbor.example"];
+    for kind in 0..5 {
+        let first = fuller.clone();
+        let (mut app, account, _, _) = window_answering(move |n, request| {
+            Some(if n == 0 { list(request.account, Some(first.clone())) } else { failed(request.account, kind, Some(vec!["avery@corvid.example"])) })
+        });
+        poll(&mut app);
+        app.run("ui.readOrganisation", json!({})).unwrap();
+        poll(&mut app);
+        assert_eq!(said(&app, account), Some(fuller.iter().map(|a| a.to_string()).collect()), "{kind}");
+        assert_eq!(super::organisation_errors(&app).len(), 1, "{kind}: why it failed is said");
+    }
+}
+
+/// With nothing said by the address list, the look-up of the account's own address fills it.
+#[test]
+fn a_look_up_fills_an_account_with_nothing_said() {
+    let (mut app, account, _, _) = window_answering(|_, request| Some(failed(request.account, 0, Some(vec!["avery@corvid.example"]))));
+    poll(&mut app);
+    assert_eq!(said(&app, account), Some(vec!["avery@corvid.example".to_string()]));
+    assert!(super::organisation_errors(&app).is_empty());
+}
+
 /// Read from server for an account whose server has said what else its mailbox takes mail at,
 /// with no password at hand: why it didn't go is said, nothing is asked while there is none, and
 /// the read goes once one has been typed.

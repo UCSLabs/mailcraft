@@ -568,6 +568,7 @@ fn server_addresses_stay(accounts: &mut [Account], now: &Mailbox) {
     for a in accounts {
         if let Some(is) = now.account(a.id).filter(|is| is.same_mailbox(a)) {
             a.server_addresses.clone_from(&is.server_addresses);
+            a.server_addresses_looked_up = is.server_addresses_looked_up;
         }
     }
 }
