@@ -26343,8 +26343,9 @@ msgstr "Zimbra 账户的服务器、地址和用户名在邮件存储后无法�
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
+#, fuzzy
 msgid "a calendar and contacts account doesn't send mail"
-msgstr ""
+msgstr "日历和联系人账户不发送邮件"
 
 #. what a command says
 #: crates/model/src/mailbox.rs
@@ -26354,13 +26355,15 @@ msgstr "日历和联系人账户没有邮件文件夹"
 
 #. what a command says
 #: crates/engine/src/cmd/rules.rs
+#, fuzzy
 msgid "a calendar and contacts account has no mail rules"
-msgstr ""
+msgstr "日历和联系人账户没有邮件规则"
 
 #. what a command says
 #: crates/engine/src/cmd/signature.rs
+#, fuzzy
 msgid "a calendar and contacts account has no mail signatures"
-msgstr ""
+msgstr "日历和联系人账户没有邮件签名"
 
 #. what a command says
 #: crates/model/src/mailbox.rs

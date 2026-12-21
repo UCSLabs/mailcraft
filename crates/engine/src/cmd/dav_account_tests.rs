@@ -592,3 +592,56 @@ fn mail_commands_refuse_dav_account() {
     assert!(s.run("junk.list", &json!({"list": "safe", "account": dav_id})).is_err());
     assert!(s.run("signature.defaults", &json!({"account": dav_id})).is_err());
 }
+
+#[test]
+fn kept_at_falls_back_to_dav_name_and_keeps_contacts_uses_contacts_in_dav() {
+    let mut mb = mailcraft_model::Mailbox::with_local_account("user@example.com", "User");
+    let dav_id = mb.add_account(mailcraft_model::Account {
+        kind: AccountKind::Dav,
+        name: "Nextcloud Work".into(),
+        dav: Some(mailcraft_model::DavServer { contact_homes: vec!["https://dav.example.org/card/".into()], ..Default::default() }),
+        ..Default::default()
+    });
+    let cf_id = mb
+        .add_contact_folder(mailcraft_model::contact_sync::ContactFolder {
+            id: 0,
+            account: dav_id,
+            remote: "https://dav.example.org/card/team/".into(),
+            name: "Team".into(),
+            owner: mailcraft_model::contact_sync::FolderOwner::Own,
+            writable: true,
+            ..Default::default()
+        })
+        .unwrap();
+    let contact_id = mb.add_contact(mailcraft_model::Contact {
+        display_name: "Ada".into(),
+        origin: mailcraft_model::Origin { account: dav_id, ..Default::default() },
+        folder: cf_id,
+        ..Default::default()
+    });
+
+    let mut s = Session::new(mb);
+    let got = s.run("people.get", &json!({"id": contact_id})).unwrap();
+    assert_eq!(got["keptAt"].as_str(), Some("Nextcloud Work"));
+
+    s.mailbox.account_mut(dav_id).unwrap().name.clear();
+    let got_anon = s.run("people.get", &json!({"id": contact_id})).unwrap();
+    assert_eq!(got_anon["keptAt"].as_str(), Some("CalDAV / CardDAV"));
+
+    // An IMAP account with empty contact_homes must not be treated as keeping contacts in DAV
+    // even if a stale collection entry has contacts: true.
+    let imap_id = s.mailbox.add_account(mailcraft_model::Account {
+        kind: AccountKind::Imap,
+        email: "imap@example.org".into(),
+        dav: Some(mailcraft_model::DavServer {
+            collections: vec![mailcraft_model::DavCollectionState {
+                href: "https://dav.example.org/cal/".into(),
+                contacts: true,
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+    assert!(!crate::cmd::people::keeps_contacts(&s.mailbox, imap_id));
+}

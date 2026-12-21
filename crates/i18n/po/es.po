@@ -26377,8 +26377,9 @@ msgstr "el servidor, la dirección y el nombre de usuario de una cuenta de Zimbr
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
+#, fuzzy
 msgid "a calendar and contacts account doesn't send mail"
-msgstr ""
+msgstr "una cuenta de calendario y contactos no envía correo"
 
 #. what a command says
 #: crates/model/src/mailbox.rs
@@ -26388,13 +26389,15 @@ msgstr "una cuenta de calendario y contactos no tiene carpetas de correo"
 
 #. what a command says
 #: crates/engine/src/cmd/rules.rs
+#, fuzzy
 msgid "a calendar and contacts account has no mail rules"
-msgstr ""
+msgstr "una cuenta de calendario y contactos no tiene reglas de correo"
 
 #. what a command says
 #: crates/engine/src/cmd/signature.rs
+#, fuzzy
 msgid "a calendar and contacts account has no mail signatures"
-msgstr ""
+msgstr "una cuenta de calendario y contactos no tiene firmas de correo"
 
 #. what a command says
 #: crates/model/src/mailbox.rs

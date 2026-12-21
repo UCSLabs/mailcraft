@@ -26409,8 +26409,9 @@ msgstr "o servidor, endereço e nome de usuário de uma conta Zimbra não podem 
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
+#, fuzzy
 msgid "a calendar and contacts account doesn't send mail"
-msgstr ""
+msgstr "uma conta de calendário e contatos não envia e-mails"
 
 #. what a command says
 #: crates/model/src/mailbox.rs
@@ -26420,13 +26421,15 @@ msgstr "uma conta de calendário e contatos não tem pastas de e-mail"
 
 #. what a command says
 #: crates/engine/src/cmd/rules.rs
+#, fuzzy
 msgid "a calendar and contacts account has no mail rules"
-msgstr ""
+msgstr "uma conta de calendário e contatos não tem regras de e-mail"
 
 #. what a command says
 #: crates/engine/src/cmd/signature.rs
+#, fuzzy
 msgid "a calendar and contacts account has no mail signatures"
-msgstr ""
+msgstr "uma conta de calendário e contatos não tem assinaturas de e-mail"
 
 #. what a command says
 #: crates/model/src/mailbox.rs

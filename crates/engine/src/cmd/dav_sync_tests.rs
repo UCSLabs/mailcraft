@@ -1068,10 +1068,19 @@ fn calendar_new_prefers_default_calendar_id_over_current_calendar() {
 fn people_keeps_contacts_requires_discovered_carddav_collection() {
     let mut s = Session::new(mailcraft_model::Mailbox::default());
     s.dav_enabled = true;
-    let dav_id =
-        s.run("account.davAdd", &json!({"name": "DAV", "calendarHomes": ["https://dav.example.org/cal/"], "username": "ada"})).unwrap()["id"]
-            .as_u64()
-            .unwrap();
+    let dav_id = s
+        .run(
+            "account.davAdd",
+            &json!({
+                "name": "DAV",
+                "calendarHomes": ["https://dav.example.org/cal/"],
+                "contactHomes": ["https://dav.example.org/card/"],
+                "username": "ada",
+            }),
+        )
+        .unwrap()["id"]
+        .as_u64()
+        .unwrap();
     assert!(!crate::cmd::people::keeps_contacts(&s.mailbox, dav_id));
 
     let cal_listing = DavListing {

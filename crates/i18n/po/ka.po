@@ -26411,8 +26411,9 @@ msgstr "Zimbra-ის ანგარიშის სერვერის, მ�
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
+#, fuzzy
 msgid "a calendar and contacts account doesn't send mail"
-msgstr ""
+msgstr "კალენდრისა და კონტაქტების ანგარიში ფოსტას არ აგზავნის"
 
 #. what a command says
 #: crates/model/src/mailbox.rs
@@ -26422,13 +26423,15 @@ msgstr "კალენდრისა და კონტაქტების 
 
 #. what a command says
 #: crates/engine/src/cmd/rules.rs
+#, fuzzy
 msgid "a calendar and contacts account has no mail rules"
-msgstr ""
+msgstr "კალენდრისა და კონტაქტების ანგარიშს ფოსტის წესები არ აქვს"
 
 #. what a command says
 #: crates/engine/src/cmd/signature.rs
+#, fuzzy
 msgid "a calendar and contacts account has no mail signatures"
-msgstr ""
+msgstr "კალენდრისა და კონტაქტების ანგარიშს ფოსტის ხელმოწერები არ აქვს"
 
 #. what a command says
 #: crates/model/src/mailbox.rs

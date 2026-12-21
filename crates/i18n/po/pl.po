@@ -26470,8 +26470,9 @@ msgstr "serwera, adresu i nazwy użytkownika konta Zimbra nie można zmienić, g
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
+#, fuzzy
 msgid "a calendar and contacts account doesn't send mail"
-msgstr ""
+msgstr "konto kalendarza i kontaktów nie wysyła poczty"
 
 #. what a command says
 #: crates/model/src/mailbox.rs
@@ -26481,13 +26482,15 @@ msgstr "konto kalendarza i kontaktów nie ma folderów poczty"
 
 #. what a command says
 #: crates/engine/src/cmd/rules.rs
+#, fuzzy
 msgid "a calendar and contacts account has no mail rules"
-msgstr ""
+msgstr "konto kalendarza i kontaktów nie ma reguł poczty"
 
 #. what a command says
 #: crates/engine/src/cmd/signature.rs
+#, fuzzy
 msgid "a calendar and contacts account has no mail signatures"
-msgstr ""
+msgstr "konto kalendarza i kontaktów nie ma podpisów poczty"
 
 #. what a command says
 #: crates/model/src/mailbox.rs

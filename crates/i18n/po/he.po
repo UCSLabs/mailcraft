@@ -26413,8 +26413,9 @@ msgstr "לא ניתן לשנות את השרת, הכתובת ושם המשתמש
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
+#, fuzzy
 msgid "a calendar and contacts account doesn't send mail"
-msgstr ""
+msgstr "חשבון לוח שנה ואנשי קשר אינו שולח דואר"
 
 #. what a command says
 #: crates/model/src/mailbox.rs
@@ -26424,13 +26425,15 @@ msgstr "לחשבון לוח שנה ואנשי קשר אין תיקיות דוא�
 
 #. what a command says
 #: crates/engine/src/cmd/rules.rs
+#, fuzzy
 msgid "a calendar and contacts account has no mail rules"
-msgstr ""
+msgstr "לחשבון לוח שנה ואנשי קשר אין כללי דואר"
 
 #. what a command says
 #: crates/engine/src/cmd/signature.rs
+#, fuzzy
 msgid "a calendar and contacts account has no mail signatures"
-msgstr ""
+msgstr "לחשבון לוח שנה ואנשי קשר אין חתימות דואר"
 
 #. what a command says
 #: crates/model/src/mailbox.rs

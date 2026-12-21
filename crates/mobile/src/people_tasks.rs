@@ -42,12 +42,21 @@ fn folder_kind(owner: &FolderOwner) -> &'static str {
 /// (the account's address, or the shared mailbox's); one a person shared goes by its own name.
 fn folder_name(mailbox: &Mailbox, account: Id, name: &str, owner: &FolderOwner) -> String {
     let whose = match owner {
-        FolderOwner::Own => mailbox.account(account).map(|a| a.email.as_str()).unwrap_or_default(),
-        FolderOwner::Mailbox(address) => address,
-        FolderOwner::Person(_) => "",
+        FolderOwner::Own => mailbox.account(account).map_or(String::new(), |a| {
+            let email = a.email.trim();
+            if !email.is_empty() {
+                email.to_string()
+            } else if !a.name.trim().is_empty() {
+                a.name.trim().to_string()
+            } else {
+                "CalDAV / CardDAV".to_string()
+            }
+        }),
+        FolderOwner::Mailbox(address) => address.clone(),
+        FolderOwner::Person(_) => String::new(),
     };
     let name = text::clip(name, MAX_NAME);
-    if whose.is_empty() { name } else { format!("{name} ({})", text::clip(whose, MAX_ADDRESS)) }
+    if whose.is_empty() { name } else { format!("{name} ({})", text::clip(&whose, MAX_ADDRESS)) }
 }
 
 fn folder_record(mailbox: &Mailbox, f: &ContactFolder) -> ContactFolderRecord {

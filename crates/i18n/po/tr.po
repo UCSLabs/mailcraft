@@ -26413,8 +26413,9 @@ msgstr "bir Zimbra hesabının postaları buraya geldikten sonra sunucusu, adres
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
+#, fuzzy
 msgid "a calendar and contacts account doesn't send mail"
-msgstr ""
+msgstr "takvim ve kişiler hesabı e-posta göndermez"
 
 #. what a command says
 #: crates/model/src/mailbox.rs
@@ -26424,13 +26425,15 @@ msgstr "bir takvim ve kişiler hesabının e-posta klasörü yoktur"
 
 #. what a command says
 #: crates/engine/src/cmd/rules.rs
+#, fuzzy
 msgid "a calendar and contacts account has no mail rules"
-msgstr ""
+msgstr "takvim ve kişiler hesabının e-posta kuralları yoktur"
 
 #. what a command says
 #: crates/engine/src/cmd/signature.rs
+#, fuzzy
 msgid "a calendar and contacts account has no mail signatures"
-msgstr ""
+msgstr "takvim ve kişiler hesabının e-posta imzaları yoktur"
 
 #. what a command says
 #: crates/model/src/mailbox.rs
