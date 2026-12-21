@@ -548,6 +548,7 @@ fn message() -> impl Strategy<Value = Message> {
             read_header_cut: false,
             fresh_stamps: false,
             results_end_dropped: false,
+            results_aside_end_dropped: false,
             draft: true,
             headers_cut: false,
             original: None,

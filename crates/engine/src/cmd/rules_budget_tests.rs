@@ -17,7 +17,7 @@ use crate::cmd::account::apply_sync;
 
 /// An IMAP account whose Inbox has been read whole once, with two rules of this computer: one that
 /// reads the text (it files invoices in Archive), one that doesn't (it flags Zoe's mail).
-fn imap() -> (Session, Id) {
+pub(super) fn imap() -> (Session, Id) {
     let mut s = Session::empty();
     let a = s.run("account.add", &json!({"email": "ada@mail.example", "incoming": {"host": "imap.mail.example"}})).unwrap()["id"].as_u64().unwrap();
     let first = FolderDelta { remote: "INBOX".into(), kind: FolderKind::Inbox, uid_validity: 7, uid_seen: 1, complete: true, ..Default::default() };
@@ -53,7 +53,7 @@ fn cost_of(html: String) -> u64 {
     u64::MAX - budget.work
 }
 
-fn arriving(a: Id, tag: &str, uids: std::ops::RangeInclusive<u32>) -> SyncResult {
+pub(super) fn arriving(a: Id, tag: &str, uids: std::ops::RangeInclusive<u32>) -> SyncResult {
     let new = uids
         .clone()
         .map(|uid| Message {
@@ -70,7 +70,7 @@ fn arriving(a: Id, tag: &str, uids: std::ops::RangeInclusive<u32>) -> SyncResult
 }
 
 /// (Filed, waiting) of the messages that came.
-fn filed(s: &Session, a: Id) -> (usize, usize) {
+pub(super) fn filed(s: &Session, a: Id) -> (usize, usize) {
     let archive = s.mailbox.folder_of_kind(a, FolderKind::Archive).unwrap();
     let came = || s.mailbox.messages.values().filter(|m| m.subject.starts_with("Statement "));
     (came().filter(|m| m.folder == archive).count(), came().filter(|m| m.rules_waiting.is_some()).count())

@@ -726,3 +726,127 @@ fn a_number_a_server_written_before_2302_never_had_stays_here() {
     assert_eq!(fresh.phones, [Labeled::new("mobile", a), Labeled::new("business", c), Labeled::new("mobile", b)], "D goes, B stays");
     assert_eq!(base.phones, fresh.phones);
 }
+
+/// #3036: an address saved before it knew which server entry it was loads with none; one that
+/// knows keeps it through the file and a server's tidying, which drops a key that can't be one.
+#[test]
+fn which_server_entry_an_address_is_goes_through_a_file_and_old_files_load() {
+    let old: Contact = serde_json::from_value(serde_json::json!({"addresses": [{"label": "home", "street": "1 Mill Lane"}]})).unwrap();
+    assert_eq!(old.addresses[0].key, "");
+    assert!(!serde_json::to_string(&old).unwrap().contains("key"));
+    let mut c = old.clone();
+    (c.addresses[0].key, c.addresses[0].read_as) = ("a1".into(), c.addresses[0].said());
+    let back: Contact = serde_json::from_str(&serde_json::to_string(&c).unwrap()).unwrap();
+    assert_eq!(back.addresses[0].key, "a1");
+    // Equal only with the same key: a new one from the server is taken in.
+    assert_ne!(back, old);
+    let mut remote = crate::remote::RemoteContact::of(&back);
+    // A key that is none as it came (tidying would change it), or without what its entry said:
+    // none.
+    let at = |key: &str, read_as: &str| crate::PostalAddress {
+        street: "2 Dock Road".into(),
+        key: key.into(),
+        read_as: read_as.into(),
+        ..Default::default()
+    };
+    remote.addresses.extend([at("a 2", "x"), at(" a3", "x"), at("a4", ""), at("a5", "x")]);
+    remote.tidy();
+    let keys: Vec<(&str, &str)> = remote.addresses.iter().map(|a| (a.key.as_str(), a.read_as.as_str())).collect();
+    assert_eq!(keys, [("a1", back.addresses[0].read_as.as_str()), ("", ""), ("", ""), ("", ""), ("a5", "x")]);
+}
+
+/// #2857, review of #3077: while a kept entry's new place can't be noted, an entry the server let
+/// go goes back beside it to hold it out of that place, and no more: the server's own entries,
+/// changed ones too, stay as it sent them. A fourth e-mail address and a third home address, as a
+/// second mobile number.
+#[test]
+fn a_kept_entry_is_held_out_of_a_place_by_one_the_server_let_go_and_no_more() {
+    use crate::PostalAddress;
+    use crate::contact_sync::{Sent, hold_graph_overflow, keep_graph_overflow};
+    let email = |v: &str| Labeled::new("", v);
+    let values = |c: &Contact| c.emails.iter().map(|e| e.value.clone()).collect::<Vec<_>>();
+    // Graph holds three addresses: the fourth is kept here.
+    let old = Contact { emails: ["a", "b", "c", "d"].map(|n| email(&format!("{n}@example.org"))).to_vec(), ..Default::default() };
+    // The server lets a@ go and changes b@ to b2@.
+    let sent_back = || Contact { emails: vec![email("b2@example.org"), email("c@example.org")], ..Default::default() };
+    let mut fresh = sent_back();
+    let sent = Sent::of(&fresh);
+    let server = keep_graph_overflow(&mut fresh, &old);
+    assert_ne!(server, fresh, "d@ has a place now");
+    let held = hold_graph_overflow(&fresh, &old, sent);
+    assert_eq!(values(&held), ["b2@example.org", "c@example.org", "a@example.org", "d@example.org"]);
+    // Read again, it is still kept here, not taken for one the server deleted.
+    let mut again = sent_back();
+    let server = keep_graph_overflow(&mut again, &held);
+    assert_eq!(values(&again), ["b2@example.org", "c@example.org", "d@example.org"]);
+    assert_ne!(server, again, "and it still has a place to take once that can be noted");
+
+    // Graph holds one home address, one work one and one other: a third home one is kept here.
+    let at = |street: &str| PostalAddress { label: "Home".into(), street: street.into(), ..Default::default() };
+    let old = Contact { addresses: vec![at("1 Hill Street"), at("2 Dock Road"), at("3 Mill Lane")], ..Default::default() };
+    let mut fresh = Contact { addresses: vec![at("2 Dock Road")], ..Default::default() };
+    let sent = Sent::of(&fresh);
+    let server = keep_graph_overflow(&mut fresh, &old);
+    assert_ne!(server, fresh, "3 Mill Lane has a place now");
+    let held = hold_graph_overflow(&fresh, &old, sent);
+    let streets: Vec<&str> = held.addresses.iter().map(|a| a.street.as_str()).collect();
+    assert_eq!(streets, ["2 Dock Road", "1 Hill Street", "3 Mill Lane"]);
+    // Nothing kept here has a place in the server's copy: nothing is held.
+    let plain = Contact { emails: vec![email("b2@example.org")], ..Default::default() };
+    assert_eq!(hold_graph_overflow(&plain, &plain, Sent::of(&plain)), plain);
+}
+
+/// CodeRabbit on #3077: a read that lets two places go at once takes two entries to hold a kept
+/// one out, though neither alone does: a fourth e-mail address when the server keeps one of the
+/// three, and a third business number when it keeps only the home one. One of another kind (the
+/// mobile number, for a business one kept here) holds nothing out and doesn't go back.
+#[test]
+fn a_kept_entry_is_held_out_by_two_when_the_server_lets_two_places_go_at_once() {
+    use crate::contact_sync::{Sent, hold_graph_overflow, keep_graph_overflow};
+    let email = |v: &str| Labeled::new("", v);
+    let emails = |c: &Contact| c.emails.iter().map(|e| e.value.clone()).collect::<Vec<_>>();
+    let old = Contact { emails: ["a", "b", "c", "d"].map(|n| email(&format!("{n}@example.org"))).to_vec(), ..Default::default() };
+    let sent_back = || Contact { emails: vec![email("c@example.org")], ..Default::default() };
+    let mut fresh = sent_back();
+    let sent = Sent::of(&fresh);
+    let server = keep_graph_overflow(&mut fresh, &old);
+    assert_ne!(server, fresh, "d@ has a place now");
+    let held = hold_graph_overflow(&fresh, &old, sent);
+    assert_eq!(emails(&held), ["c@example.org", "a@example.org", "b@example.org", "d@example.org"]);
+    // Read again, d@ is still kept here, not taken for one the server deleted.
+    let mut again = sent_back();
+    keep_graph_overflow(&mut again, &held);
+    assert_eq!(emails(&again), ["c@example.org", "d@example.org"]);
+
+    let phone = |label: &str, v: &str| Labeled::new(label, v);
+    let numbers = |c: &Contact| c.phones.iter().map(|p| p.value.clone()).collect::<Vec<_>>();
+    let old = Contact {
+        phones: vec![
+            phone("Home", "+1 555 0100"),
+            phone("Business", "+1 555 0101"),
+            phone("Business", "+1 555 0102"),
+            phone("Business", "+1 555 0103"),
+        ],
+        ..Default::default()
+    };
+    let mut fresh = Contact { phones: vec![phone("Home", "+1 555 0100")], ..Default::default() };
+    let sent = Sent::of(&fresh);
+    keep_graph_overflow(&mut fresh, &old);
+    let held = hold_graph_overflow(&fresh, &old, sent);
+    assert_eq!(numbers(&held), ["+1 555 0100", "+1 555 0101", "+1 555 0102", "+1 555 0103"]);
+
+    let old = Contact {
+        phones: vec![
+            phone("Mobile", "+1 555 0109"),
+            phone("Business", "+1 555 0101"),
+            phone("Business", "+1 555 0102"),
+            phone("Business", "+1 555 0103"),
+        ],
+        ..Default::default()
+    };
+    let mut fresh = Contact { phones: vec![phone("Business", "+1 555 0101")], ..Default::default() };
+    let sent = Sent::of(&fresh);
+    keep_graph_overflow(&mut fresh, &old);
+    let held = hold_graph_overflow(&fresh, &old, sent);
+    assert_eq!(numbers(&held), ["+1 555 0101", "+1 555 0102", "+1 555 0103"], "the mobile number doesn't go back");
+}

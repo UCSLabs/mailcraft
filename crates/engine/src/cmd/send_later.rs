@@ -245,8 +245,22 @@ impl Session {
     pub fn send_later_note(&self) -> Option<SendLaterNote> {
         let now = self.now();
         let mut note = SendLaterNote::default();
+        // Only what is in an Outbox waits ([`waits_in_outbox`]): the Outboxes' own messages, from
+        // the folders' counts while they are of the mailbox as it is, in order of id as a walk over
+        // every message meets them (asked every second while the window shows the status bar, a
+        // walk over a large mailbox each time, #2594).
+        let mb = &self.mailbox;
+        let outboxed: Vec<&std::sync::Arc<Message>> = match self.fresh_counts() {
+            Some(counts) => {
+                let mut ids: Vec<Id> =
+                    mb.folders.iter().filter(|f| f.kind == FolderKind::Outbox).flat_map(|f| counts.ids(f.id).iter().copied()).collect();
+                ids.sort_unstable();
+                mb.messages.get_sorted(&ids).collect()
+            }
+            None => mb.messages.values().collect(),
+        };
         // (What waits for Undo Send isn't delayed mail: the bar says so.)
-        for m in self.mailbox.messages.values().filter(|m| m.send_at.is_some() && Some(m.id) != self.undo_send && waits_in_outbox(self, m)) {
+        for m in outboxed.into_iter().filter(|m| m.send_at.is_some() && Some(m.id) != self.undo_send && waits_in_outbox(self, m)) {
             let Some(at) = m.send_at else { continue };
             if at > now {
                 note.waiting = note.waiting.saturating_add(1);
@@ -263,6 +277,10 @@ impl Session {
 #[cfg(test)]
 #[path = "send_later_tests.rs"]
 mod send_later_tests;
+
+#[cfg(test)]
+#[path = "send_later_note_tests.rs"]
+mod send_later_note_tests;
 
 #[cfg(test)]
 #[path = "send_delay_tests.rs"]
