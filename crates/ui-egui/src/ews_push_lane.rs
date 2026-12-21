@@ -426,7 +426,7 @@ impl MailApp {
         let browsed = piece.directory.as_deref().is_some_and(|directory| directory.public_browsed);
         match apply_ews_mail(&mut self.session, piece) {
             Ok(said) => {
-                if browsed {
+                if browsed && !self.carried_browse_waits(account, self.ews_extra[at].browse) {
                     self.ews_extra[at].browse = None;
                 }
                 self.folder_look_taken(saw);
@@ -486,6 +486,11 @@ impl MailApp {
         };
         if !push_only {
             self.logged_problems.end_run(account, "mail");
+        }
+        // (A browse the run still carries was never settled by a piece the engine took in: it ends
+        // with the run as a failed one; a settled one is untouched, #1270 review.)
+        if let Some(token) = self.ews_extra[at].browse {
+            mailcraft_engine::cmd::public_folders::browse_lost(&mut self.session, account, token);
         }
         // What it sent is filed, and what it didn't is known not to have gone (AU3-26).
         self.session.send_run_answered(account);

@@ -481,7 +481,14 @@ impl MailApp {
                 Ok(said) => {
                     // (Taken in: only now is the listing no longer being read. One that was refused
                     // stays carried, so the run's end still settles it, #1270 review.)
-                    if browsed && let Some(MailRun::Ews { browse, .. }) = &mut self.sync_rx {
+                    let still_waits = match &self.sync_rx {
+                        Some(MailRun::Ews { browse, .. }) => self.carried_browse_waits(account, *browse),
+                        _ => false,
+                    };
+                    if browsed
+                        && !still_waits
+                        && let Some(MailRun::Ews { browse, .. }) = &mut self.sync_rx
+                    {
                         *browse = None;
                     }
                     self.folder_look_taken(saw);
@@ -519,7 +526,17 @@ impl MailApp {
             }
             // The run is over.
             self.logged_problems.end_run(account, "mail");
+            // (A browse it still carries was never settled by a piece the engine took in: it ends
+            // with the run as a failed one, which allows the owner to ask again; one that was
+            // settled is untouched, #1270 review.)
+            let carried = match &self.sync_rx {
+                Some(MailRun::Ews { browse, .. }) => *browse,
+                _ => None,
+            };
             self.sync_rx = None;
+            if let Some(token) = carried {
+                mailcraft_engine::cmd::public_folders::browse_lost(&mut self.session, account, token);
+            }
             // What it sent is filed, and what it didn't is known not to have gone (AU3-26).
             self.session.send_run_answered(account);
             // (Whether it was called off to be started again, before that is taken: below.)

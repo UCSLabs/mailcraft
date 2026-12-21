@@ -271,3 +271,50 @@ fn a_reload_puts_the_running_browse_ahead_of_the_queued_ones() {
     a.drop_secrets_if_replaced();
     assert_eq!(a.session.driver.round.round(), vec![77, first], "the running browse is first, the queued one behind it");
 }
+
+/// A run's end settles the browse it still carries — one whose listing piece the engine never took
+/// in — as a failed one, for the first run and for a run beside it; a browse the listing no longer
+/// waits for is left alone (#1270 review).
+#[test]
+fn a_run_that_ends_still_carrying_its_browse_fails_it() {
+    for beside in [false, true] {
+        for waiting in [true, false] {
+            let (mut a, account) = app_with_asked_browse(4);
+            if !waiting {
+                a.session.public_folders.get_mut(&account).unwrap().asked = false;
+            }
+            let (tx, rx) = std::sync::mpsc::channel();
+            if beside {
+                a.ews_extra.push(crate::ews_push_lane::ExtraRun::for_test(account, a.session.openings(), Some(4), rx));
+            } else {
+                a.sync_rx = Some(crate::MailRun::Ews { account, opening: a.session.openings(), browse: Some(4), pieces: rx });
+            }
+            let email = a.session.mailbox.accounts[0].email.clone();
+            let url = a.session.mailbox.accounts[0].ews.as_ref().map(|e| e.url.clone()).unwrap_or_default();
+            tx.send(mailcraft_model::sync::EwsMailResult { account, email, url, partial: false, ..Default::default() }).unwrap();
+            if beside {
+                a.poll_ews_extras(&mut crate::ews_mail::EwsFrame::new(std::time::Duration::from_secs(3_600)));
+            } else {
+                a.poll_ews(&mut crate::ews_mail::EwsFrame::new(std::time::Duration::from_secs(3_600)));
+            }
+            let listing = a.session.public_folders.get(&account).expect("the listing stands");
+            assert_eq!(listing.failed, waiting, "beside {beside}, waiting {waiting}: {listing:?}");
+            assert!(!listing.asked, "beside {beside}, waiting {waiting}: nothing is left asked once the run is over");
+        }
+    }
+}
+
+/// The same account both running and queued (an older quiet turn): the run's entry stands after a
+/// reload, so an owner-started retry is not made quiet (#1270 review).
+#[test]
+fn a_reload_keeps_the_runs_entry_over_a_queued_duplicate() {
+    let (mut a, account) = app_with_asked_browse(4);
+    let (_tx, rx) = std::sync::mpsc::channel();
+    a.sync_rx = Some(crate::MailRun::Ews { account, opening: a.session.openings(), browse: Some(4), pieces: rx });
+    a.sync_run = Some((account, None, false, false));
+    a.session.driver.round.queue.push_back((account, true));
+    let (mailbox, path) = (a.session.mailbox.clone(), a.session.path.clone());
+    a.session.replace_mailbox(mailbox, path);
+    a.drop_secrets_if_replaced();
+    assert_eq!(a.session.driver.round.queue.iter().copied().collect::<Vec<_>>(), vec![(account, false)], "one turn, as the owner asked for it");
+}

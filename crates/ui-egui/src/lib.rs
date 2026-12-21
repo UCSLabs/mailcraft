@@ -5458,6 +5458,10 @@ impl MailApp {
                     .copied(),
             );
             self.clear_jobs_on_replace();
+            // (An account can be both running and queued, the queued turn an older quiet one: the
+            // first entry, the run's, stands, so an owner-started retry keeps asking, #1270 review.)
+            let mut seen = std::collections::HashSet::new();
+            browse_back.retain(|(account, _)| seen.insert(*account));
             // (Each goes to the front, so the last put back is first: in reverse, the line keeps its order.)
             for (account, quiet) in browse_back.into_iter().rev() {
                 self.session.driver.round.put_back(account, quiet);
