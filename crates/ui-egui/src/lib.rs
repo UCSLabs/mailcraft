@@ -5222,6 +5222,7 @@ impl MailApp {
             return Err(tl!("This build can't connect to mail servers").to_string());
         }
         self.sync_run = Some((account, None, false, quiet));
+        self.sync_stopped = false;
         // The owner asked: a sign-in the server turned down for the downloads is tried again.
         if !quiet {
             self.jmap_refused.remove(&account);
@@ -5325,6 +5326,7 @@ impl MailApp {
         self.graph_problems.clear();
         self.graph_pieces_taken = 0;
         self.sync_run = Some((account, None, false, quiet));
+        self.sync_stopped = false;
         self.graph_rx = Some((account, quiet, false, opening, rx));
         self.session.sync_status = tl!("Sending and receiving…").to_string();
         Ok(json!({"started": true, "account": account, "graph": true}))
@@ -5474,14 +5476,21 @@ impl MailApp {
                     browse_back.push((account, quiet));
                 }
             }
+            // (The owner's Stop stands: what it ended isn't started again by a reload — the listing stays
+            // asked, and the owner's next Send/Receive carries it.)
             if let Some(MailRun::Ews { account, browse, .. }) = &self.sync_rx
+                && !self.sync_stopped
                 && self.carried_browse_waits(*account, *browse)
             {
                 let quiet = self.sync_run.is_none_or(|(whose, _, _, quiet)| whose != *account || quiet);
                 browse_back.push((*account, quiet));
             }
-            browse_back
-                .extend(self.ews_extra.iter().filter(|run| self.carried_browse_waits(run.account, run.browse)).map(|run| (run.account, run.quiet)));
+            browse_back.extend(
+                self.ews_extra
+                    .iter()
+                    .filter(|run| !run.stopped && self.carried_browse_waits(run.account, run.browse))
+                    .map(|run| (run.account, run.quiet)),
+            );
             browse_back.extend(
                 self.session
                     .driver

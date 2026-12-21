@@ -492,3 +492,49 @@ fn a_reload_asks_the_failed_browse_of_a_called_off_run_again() {
         drop(tx);
     }
 }
+
+/// The owner's Stop stands against a reload too: the carried browse isn't put back in line (an
+/// unasked Send/Receive would go to the server), though the listing stays asked for the owner's
+/// next one; and a Send/Receive that starts afterwards isn't taken for the stopped one (#1270
+/// review).
+#[test]
+fn a_reload_after_a_stop_puts_nothing_back_and_a_new_run_clears_the_stop() {
+    for stop in [false, true] {
+        let (mut a, account) = app_with_asked_browse(4);
+        let (_tx, rx) = std::sync::mpsc::channel();
+        a.sync_rx = Some(crate::MailRun::Ews { account, opening: a.session.openings(), browse: Some(4), pieces: rx });
+        a.sync_run = Some((account, None, false, false));
+        let (_tx2, rx2) = std::sync::mpsc::channel();
+        let mut run = crate::ews_push_lane::ExtraRun::for_test(77, a.session.openings(), Some(5), rx2);
+        a.session.public_folders.insert(77, mailcraft_engine::cmd::public_folders::Listing { asked: true, browse_token: 5, ..Default::default() });
+        run.account = 77;
+        a.ews_extra.push(run);
+        if stop {
+            a.execute("ui.cancelSync", serde_json::json!({})).unwrap();
+        }
+        let (mailbox, path) = (a.session.mailbox.clone(), a.session.path.clone());
+        a.session.replace_mailbox(mailbox, path);
+        a.drop_secrets_if_replaced();
+        assert_eq!(a.session.driver.round.round().is_empty(), stop, "stop {stop}: {:?}", a.session.driver.round.round());
+        let listing = a.session.public_folders.get(&account).expect("the listing is kept");
+        assert!(listing.asked, "stop {stop}: the listing stays asked for the owner's next Send/Receive");
+    }
+}
+
+/// A Send/Receive that starts clears the Stop of the one before: with it still standing, a change
+/// made during the new download couldn't call that run off to go up first (#1270 review).
+#[test]
+fn a_mail_run_that_starts_clears_an_earlier_stop() {
+    let mut a = MailApp::new(Session::at(mailcraft_engine::sample::mailbox(NOW, 0), NOW, 0), Services::default());
+    a.autosave = false;
+    a.session.driver.set_auto_sync(false);
+    let account = a.session.mailbox.accounts[0].id;
+    a.session.mailbox.accounts[0].kind = mailcraft_model::AccountKind::Imap;
+    a.passwords.insert(account, "not-a-real-password".into());
+    a.services.sync = Some(Box::new(|_req: mailcraft_model::sync::SyncRequest| std::sync::mpsc::channel().1));
+    a.sync_stopped = true;
+    let started = a.start_sync(&serde_json::json!({"account": account}));
+    assert!(started.is_ok(), "the run started: {started:?}");
+    assert!(a.sync_run.is_some(), "a run is under way");
+    assert!(!a.sync_stopped, "the new run isn't the stopped one");
+}

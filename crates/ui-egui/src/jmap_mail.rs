@@ -184,6 +184,7 @@ impl MailApp {
         self.sync_refused = false;
         // (Something made here while the run is under way calls it off to go up first, as a Microsoft account's does.)
         self.sync_run = Some((account, Some(self.waiting_to_go(account)), false, quiet));
+        self.sync_stopped = false;
         self.jmap_made = 0;
         self.sync_rx = Some(MailRun::Jmap { account, opening: self.session.openings(), pieces });
         // (Send/Receive Progress: under way from now, the server's mailboxes first.)

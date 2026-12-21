@@ -61,7 +61,7 @@ pub(crate) struct ExtraRun {
     /// It was called off to let what the owner did go up first: it goes on after.
     pub(crate) called_off: bool,
     /// The owner pressed Stop: it ends at its next safe place and is not made again.
-    stopped: bool,
+    pub(crate) stopped: bool,
     /// The password it went with, worth remembering once the server takes it (as the first run's is).
     sent: Option<String>,
     /// A piece said the server turned the password down, or a certificate asks the owner.
@@ -383,7 +383,7 @@ impl MailApp {
                 // Another mailbox took the place of the one the run was for: what it still brings is nobody's.
                 // (A listing kept through a same-file reload goes back first in line, as the first run's
                 // does: the browse this run carried would else wait for a whole later round (#1270 review).)
-                if last && self.carried_browse_waits(self.ews_extra[at].account, self.ews_extra[at].browse) {
+                if last && !self.ews_extra[at].stopped && self.carried_browse_waits(self.ews_extra[at].account, self.ews_extra[at].browse) {
                     // (As it was asked for: an owner's run goes back as the owner's.)
                     self.session.driver.round.put_back(self.ews_extra[at].account, self.ews_extra[at].quiet);
                 }

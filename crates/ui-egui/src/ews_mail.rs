@@ -340,6 +340,7 @@ impl MailApp {
         self.ews_run_follows = follows;
         // (Something made here while the run is under way calls it off to go up first, as a Microsoft account's does.)
         self.sync_run = Some((account, Some(self.waiting_to_go(account)), false, quiet));
+        self.sync_stopped = false;
         self.sync_rx = Some(MailRun::Ews { account, opening: self.session.openings(), browse, pieces });
         self.ews_browse_settled = None;
         // (A light look at the folder on screen is quiet: no row of Progress, no word in the status line.)
@@ -431,7 +432,7 @@ impl MailApp {
                     // first in line and a fresh run asks the browse again, instead of the browse
                     // waiting for a whole later round (#1270 review round 28). Results of the
                     // previous opening stay refused here.)
-                    let retry_browse = self.carried_browse_waits(account, browse);
+                    let retry_browse = !self.sync_stopped && self.carried_browse_waits(account, browse);
                     // (As it was asked for: an owner's run asks for the password again, and goes
                     // on as the owner's.)
                     let quiet = self.sync_run.as_ref().is_none_or(|(_, _, _, quiet)| *quiet);
