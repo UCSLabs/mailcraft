@@ -430,12 +430,15 @@ impl MailApp {
                     // waiting for a whole later round (#1270 review round 28). Results of the
                     // previous opening stay refused here.)
                     let retry_browse = self.carried_browse_waits(account, browse);
+                    // (As it was asked for: an owner's run asks for the password again, and goes
+                    // on as the owner's.)
+                    let quiet = self.sync_run.as_ref().is_none_or(|(_, _, _, quiet)| *quiet);
                     (self.sync_rx, self.sync_run, self.sync_refused, self.sync_password) = (None, None, false, None);
                     // (Another mailbox: nothing of the folder look is about it any more.)
                     let _ = self.folder_look_ended(account);
                     self.session.sync_status.clear();
                     if retry_browse {
-                        self.session.driver.round.put_back(account, true);
+                        self.session.driver.round.put_back(account, quiet);
                     }
                     return;
                 }
@@ -481,15 +484,27 @@ impl MailApp {
                 Ok(said) => {
                     // (Taken in: only now is the listing no longer being read. One that was refused
                     // stays carried, so the run's end still settles it, #1270 review.)
-                    let still_waits = match &self.sync_rx {
-                        Some(MailRun::Ews { browse, .. }) => self.carried_browse_waits(account, *browse),
-                        _ => false,
+                    let run_browse = match &self.sync_rx {
+                        Some(MailRun::Ews { browse, .. }) => *browse,
+                        _ => None,
                     };
+                    let still_waits = self.carried_browse_waits(account, run_browse);
                     if browsed
                         && !still_waits
                         && let Some(MailRun::Ews { browse, .. }) = &mut self.sync_rx
                     {
                         *browse = None;
+                    }
+                    // (The program itself called this run off to start it again: the browse it
+                    // failed was never the owner's to ask twice, and the restarted run carries
+                    // it. A refused sign-in or a run that wasn't called off settles as it was.)
+                    if browsed
+                        && !still_waits
+                        && !self.sync_refused
+                        && matches!(self.sync_run, Some((_, _, true, _)))
+                        && let Some(token) = run_browse
+                    {
+                        mailcraft_engine::cmd::public_folders::browse_again(&mut self.session, account, token);
                     }
                     self.folder_look_taken(saw);
                     self.ews_calendar_run_read(stretch, &said);
@@ -536,6 +551,11 @@ impl MailApp {
             self.sync_rx = None;
             if let Some(token) = carried {
                 mailcraft_engine::cmd::public_folders::browse_lost(&mut self.session, account, token);
+                // (Called off by the program to be started again, with no refusal behind it: the
+                // restarted run asks the browse again.)
+                if !self.sync_refused && matches!(self.sync_run, Some((_, _, true, _))) {
+                    mailcraft_engine::cmd::public_folders::browse_again(&mut self.session, account, token);
+                }
             }
             // What it sent is filed, and what it didn't is known not to have gone (AU3-26).
             self.session.send_run_answered(account);

@@ -318,3 +318,81 @@ fn a_reload_keeps_the_runs_entry_over_a_queued_duplicate() {
     a.drop_secrets_if_replaced();
     assert_eq!(a.session.driver.round.queue.iter().copied().collect::<Vec<_>>(), vec![(account, false)], "one turn, as the owner asked for it");
 }
+
+/// A run an owner started goes back in line as the owner's — the password it asks for again opens
+/// its dialog, and a refusal state resets — whether it was the first run or one beside it; a quiet
+/// one goes back quiet (#1270 review).
+#[test]
+fn a_reload_displacing_a_run_puts_it_back_as_it_was_asked_for() {
+    for quiet in [false, true] {
+        let (mut a, tx) = running_browse(true, true);
+        a.sync_run = Some((9, None, false, quiet));
+        tx.send(mailcraft_model::sync::EwsMailResult::default()).unwrap();
+        a.poll_ews(&mut crate::ews_mail::EwsFrame::new(std::time::Duration::from_secs(3_600)));
+        assert_eq!(a.session.driver.round.queue.front(), Some(&(9, quiet)), "first run, quiet {quiet}");
+
+        let mut a = MailApp::new(Session::at(mailcraft_engine::sample::mailbox(NOW, 0), NOW, 0), Services::default());
+        a.autosave = false;
+        a.session.public_folders.insert(9, mailcraft_engine::cmd::public_folders::Listing { asked: true, ..Default::default() });
+        let (tx, rx) = std::sync::mpsc::channel();
+        let mut run = crate::ews_push_lane::ExtraRun::for_test(9, a.session.openings() + 1, Some(0), rx);
+        run.quiet = quiet;
+        a.ews_extra.push(run);
+        tx.send(mailcraft_model::sync::EwsMailResult::default()).unwrap();
+        a.poll_ews_extras(&mut crate::ews_mail::EwsFrame::new(std::time::Duration::from_secs(3_600)));
+        assert_eq!(a.session.driver.round.queue.front(), Some(&(9, quiet)), "beside run, quiet {quiet}");
+    }
+}
+
+/// A run the program itself called off to start it again (a shared mailbox's first read, a change
+/// to send) fails the browse it carried, but that was never the owner's to ask twice: the listing
+/// asks again under a new number, and the restarted run carries it. A refusal, or a run that
+/// wasn't called off to restart, settles as it did (#1270 review).
+#[test]
+fn a_restart_of_the_run_keeps_the_browse_asked() {
+    // (How the run came to its end: its listing piece said it failed, or its thread ended with
+    // nothing. Whether the program called it off to restart it, and whether the server said no.)
+    for piece in [true, false] {
+        for (restart, refused, again) in [(true, false, true), (false, false, false), (true, true, false)] {
+            let (mut a, account) = app_with_asked_browse(4);
+            let (tx, rx) = std::sync::mpsc::channel();
+            a.sync_rx = Some(crate::MailRun::Ews { account, opening: a.session.openings(), browse: Some(4), pieces: rx });
+            a.sync_run = Some((account, None, restart, true));
+            if piece {
+                let email = a.session.mailbox.accounts[0].email.clone();
+                let url = a.session.mailbox.accounts[0].ews.as_ref().map(|e| e.url.clone()).unwrap_or_default();
+                let directory = mailcraft_model::sync::EwsDirectoryResult {
+                    account,
+                    email: email.clone(),
+                    url: url.clone(),
+                    public_browsed: true,
+                    public_browse_token: 4,
+                    errors: vec!["Couldn't list the public folders: the run stopped before the folders were asked".into()],
+                    ..Default::default()
+                };
+                tx.send(mailcraft_model::sync::EwsMailResult {
+                    account,
+                    email,
+                    url,
+                    partial: false,
+                    auth_refused: refused,
+                    directory: Some(Box::new(directory)),
+                    ..Default::default()
+                })
+                .unwrap();
+            } else {
+                let email = a.session.mailbox.accounts[0].email.clone();
+                let url = a.session.mailbox.accounts[0].ews.as_ref().map(|e| e.url.clone()).unwrap_or_default();
+                tx.send(mailcraft_model::sync::EwsMailResult { account, email, url, partial: false, auth_refused: refused, ..Default::default() })
+                    .unwrap();
+            }
+            a.poll_ews(&mut crate::ews_mail::EwsFrame::new(std::time::Duration::from_secs(3_600)));
+            let listing = a.session.public_folders.get(&account).expect("the listing stands");
+            assert_eq!(listing.asked, again, "piece {piece}, restart {restart}, refused {refused}: {listing:?}");
+            assert_eq!(listing.failed, !again, "piece {piece}, restart {restart}, refused {refused}: {listing:?}");
+            if again {
+                assert_ne!(listing.browse_token, 4, "the new ask has a number of its own: {listing:?}");
+            }
+        }
+    }
+}

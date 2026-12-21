@@ -191,6 +191,25 @@ pub fn browse_lost(s: &mut Session, account: Id, token: u64) {
     }
 }
 
+/// The run that carried the account's browse was called off by the program itself, to be started
+/// again (a shared mailbox's first read, a change to send), so the browse it failed was never the
+/// owner's to ask for twice: the listing asks again, under a new number, and the restarted run
+/// carries it. Only the browse `token` names, and only while it is the failed one — a newer ask
+/// or an answer that came is left as it is.
+pub fn browse_again(s: &mut Session, account: Id, token: u64) {
+    let next = s.browse_seq.wrapping_add(1).max(1);
+    if let Some(listing) = s.public_folders.get_mut(&account)
+        && !listing.asked
+        && listing.failed
+        && listing.browse_token == token
+    {
+        s.browse_seq = next;
+        listing.browse_token = next;
+        listing.asked = true;
+        listing.failed = false;
+    }
+}
+
 /// The accounts whose Exchange server or sign-in differs between two mailboxes: undoing or
 /// redoing a step across such a change must leave no listing of the other server behind
 /// (#1365 review).

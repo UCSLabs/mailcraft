@@ -379,7 +379,8 @@ impl MailApp {
                 // (A listing kept through a same-file reload goes back first in line, as the first run's
                 // does: the browse this run carried would else wait for a whole later round (#1270 review).)
                 if last && self.carried_browse_waits(self.ews_extra[at].account, self.ews_extra[at].browse) {
-                    self.session.driver.round.put_back(self.ews_extra[at].account, true);
+                    // (As it was asked for: an owner's run goes back as the owner's.)
+                    self.session.driver.round.put_back(self.ews_extra[at].account, self.ews_extra[at].quiet);
                 }
                 self.ews_extra[at].cancel();
             } else {
