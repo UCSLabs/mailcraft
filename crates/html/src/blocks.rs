@@ -522,7 +522,7 @@ fn build_with(
 
 /// The text of a picture written into the element (an `<img>`'s, or the `background` of a table,
 /// a cell or the body, #601), which isn't counted against [`MAX_INPUT`].
-fn picture_text<'a>(tag: &'a Tag<'_>) -> Option<&'a str> {
+pub(crate) fn picture_text<'a>(tag: &'a Tag<'_>) -> Option<&'a str> {
     let attribute = match tag.name.as_ref() {
         "img" => "src",
         "table" | "td" | "th" | "body" => "background",
@@ -874,6 +874,8 @@ struct BoxBuild {
 
 #[derive(Debug)]
 struct TableBuild {
+    /// Spacing already queued when an implied table opened.
+    before: (u8, u8, u8),
     rows: Vec<Row>,
     compose_grid: bool,
     row_group_start: usize,
@@ -959,6 +961,10 @@ struct CellBuild {
     faint: bool,
     /// [`Builder::unshown`] when it was opened.
     unshown_at: usize,
+    /// Its own style gives it padding on a side (not the table's `cellpadding`).
+    padded: bool,
+    /// The room of spacer rows at its foot ([`Cell::room_below`]).
+    room_below: u8,
 }
 
 /// What an open element is.
@@ -1030,6 +1036,8 @@ struct Frame {
     space: u8,
     /// The pixels of margin waiting for the next block.
     gap: u8,
+    /// The pixels of spacer rows since the last block, kept by the cell when no block follows.
+    spacer: u8,
     /// The last thing added was a box on a line, held by the element with this id.
     after_box: Option<usize>,
     /// White space was written since that box.
@@ -1609,6 +1617,16 @@ impl Builder {
         }
     }
 
+    /// Room that adds to the room already asked for above the next block: a spacer row is as tall
+    /// as its padding, and two of them are as tall as both.
+    fn add_gap(&mut self, px: u8) {
+        if self.hidden == 0 && px > 0 {
+            let frame = self.frame();
+            frame.gap = frame.gap.saturating_add(px).min(MAX_BOX_PX);
+            frame.spacer = frame.spacer.saturating_add(px).min(MAX_BOX_PX);
+        }
+    }
+
     /// One more blank line above the next block.
     fn add_space(&mut self) {
         if self.hidden == 0 {
@@ -1681,6 +1699,7 @@ impl Builder {
         block.gap = if frame.blocks.is_empty() { 0 } else { frame.gap };
         frame.space = 0;
         frame.gap = 0;
+        frame.spacer = 0;
         frame.blocks.push(block);
         let inset = self.inset_now();
         if let Some(block) = self.frame().blocks.last_mut() {
@@ -1723,10 +1742,15 @@ impl Builder {
     ///
     /// The room a cell had inside (`padding`) is kept as far as a flow of blocks can: above the
     /// first block, below the last, and to the left and right of all of them.
-    fn splice(&mut self, blocks: Vec<Block>, padding: Option<Insets>) {
+    fn splice(&mut self, blocks: Vec<Block>, padding: Option<Insets>, room_below: u8) {
         let quote = self.quote_depth();
-        let pad = padding.unwrap_or_default();
+        let mut pad = padding.unwrap_or_default();
+        pad.bottom = pad.bottom.saturating_add(room_below).min(MAX_BOX_PX);
         let inset = self.inset_now();
+        if blocks.is_empty() {
+            self.add_gap(pad.top.saturating_add(pad.bottom));
+            return;
+        }
         let frame = self.frame();
         for (i, mut block) in blocks.into_iter().enumerate() {
             if i == 0 {
@@ -1734,6 +1758,7 @@ impl Builder {
                 block.gap = if frame.blocks.is_empty() { 0 } else { block.gap.max(frame.gap).max(pad.top) };
                 frame.space = 0;
                 frame.gap = 0;
+                frame.spacer = 0;
             }
             block.quote = block.quote.saturating_add(quote);
             block.inset =
@@ -1741,6 +1766,10 @@ impl Builder {
             frame.blocks.push(block);
         }
         self.want_gap(pad.bottom);
+        // (Spacer room is still spacer room a table further out: kept if no block follows.)
+        if self.hidden == 0 {
+            self.frame().spacer = room_below;
+        }
     }
 
     /// The room blocks made now stand in from the sides, from the elements that are open.
@@ -1996,6 +2025,28 @@ impl Builder {
         None
     }
 
+    /// Close a cell-less implied table if it is the only barrier between an end
+    /// tag and its element. Leave unmatched tags and real tables alone.
+    fn find_end(&mut self, wanted: impl Fn(&Node) -> bool, barrier: impl Fn(&Kind) -> bool) -> Option<usize> {
+        if let Some(index) = self.find(&wanted, &barrier) {
+            return Some(index);
+        }
+        let table = self.settle_index()?;
+        for (index, node) in self.nodes.iter().enumerate().rev() {
+            if index < table && wanted(node) {
+                self.settle();
+                return self.find(wanted, barrier);
+            }
+            if index == table || (index > table && matches!(node.kind, Kind::Row(_))) {
+                continue;
+            }
+            if barrier(&node.kind) {
+                break;
+            }
+        }
+        None
+    }
+
     /// The nearest open table.
     fn table_index(&self) -> Option<usize> {
         self.nodes.iter().rposition(|n| matches!(n.kind, Kind::Table(_)))
@@ -2061,40 +2112,37 @@ impl Builder {
         })
     }
 
-    /// Text or a picture outside every cell of a table that only a stray `<tr>` or `<td>` started
-    /// ends that table: it comes after it, not before. Never under hidden content: closing the
-    /// table there would close what hides it too, and show what it hides.
-    fn settle(&mut self) {
+    /// The implied table that the next visible content outside a cell can end.
+    fn settle_index(&self) -> Option<usize> {
         if self.implied == 0 || self.hidden > 0 || self.template > 0 {
-            return;
+            return None;
         }
-        let mut target = None;
         for (i, node) in self.nodes.iter().enumerate().rev() {
             match &node.kind {
-                Kind::Cell(_) => return,
-                Kind::Block(block) if block.boxed.is_some() => return,
-                Kind::Table(table) => {
-                    if table.implied {
-                        target = Some(i);
-                    }
-                    break;
-                }
+                Kind::Cell(_) => return None,
+                Kind::Block(block) if block.boxed.is_some() => return None,
+                Kind::Table(table) => return table.implied.then_some(i),
                 _ => {}
             }
         }
-        if let Some(index) = target {
+        None
+    }
+
+    /// Visible text or a picture outside the cells of an implied table ends it.
+    fn settle(&mut self) {
+        if let Some(index) = self.settle_index() {
             // Keep the inline and unboxed block elements that enclose the content after the
             // table. Their quote, preformatted mode and inset apply once the table has been emitted.
             let (mut quote, mut pre, mut inset) = (0usize, 0usize, [0u16; 2]);
             for node in self.nodes.iter().skip(index + 1) {
                 match &node.kind {
                     Kind::Block(block) => {
-                        quote += usize::from(block.quote);
-                        inset[0] += u16::from(block.inset[0]);
-                        inset[1] += u16::from(block.inset[1]);
+                        quote = quote.saturating_add(usize::from(block.quote));
+                        inset[0] = inset[0].saturating_add(u16::from(block.inset[0]));
+                        inset[1] = inset[1].saturating_add(u16::from(block.inset[1]));
                     }
-                    Kind::Quote { .. } => quote += 1,
-                    Kind::Pre => pre += 1,
+                    Kind::Quote { .. } => quote = quote.saturating_add(1),
+                    Kind::Pre => pre = pre.saturating_add(1),
                     _ => {}
                 }
             }
@@ -2175,13 +2223,18 @@ impl Builder {
             mso_item: std::mem::take(&mut self.mso_item),
             inset: std::mem::take(&mut self.inset),
         };
-        self.frames.push(Frame { blocks: Vec::new(), space: 0, gap: 0, after_box: None, box_space: false, outer });
+        self.frames.push(Frame { blocks: Vec::new(), space: 0, gap: 0, spacer: 0, after_box: None, box_space: false, outer });
     }
 
     /// The blocks collected since [`Builder::enter_frame`].
     fn exit_frame(&mut self) -> Vec<Block> {
+        self.exit_frame_spaced().0
+    }
+
+    /// The blocks collected since [`Builder::enter_frame`], and the room of spacer rows after them.
+    fn exit_frame_spaced(&mut self) -> (Vec<Block>, u8) {
         self.flush();
-        let Some(frame) = self.frames.pop() else { return Vec::new() };
+        let Some(frame) = self.frames.pop() else { return (Vec::new(), 0) };
         self.quote = frame.outer.quote;
         self.lists = frame.outer.lists;
         self.pre = frame.outer.pre;
@@ -2189,7 +2242,7 @@ impl Builder {
         self.item = frame.outer.item;
         self.mso_item = frame.outer.mso_item;
         self.inset = frame.outer.inset;
-        frame.blocks
+        (frame.blocks, frame.spacer)
     }
 
     fn leave(&mut self, node: Node) {
@@ -2278,11 +2331,20 @@ impl Builder {
             }
             Kind::Table(table) => {
                 self.flush();
+                let below = table.gap_below;
                 if table.implied {
                     self.implied = self.implied.saturating_sub(1);
+                    let frame = self.frame();
+                    let after = (frame.space, frame.gap, frame.spacer);
+                    (frame.space, frame.gap, frame.spacer) = table.before;
+                    self.end_table(*table);
+                    let frame = self.frame();
+                    frame.space = frame.space.max(after.0);
+                    frame.gap = frame.gap.max(after.1);
+                    frame.spacer = frame.spacer.max(after.2);
+                } else {
+                    self.end_table(*table);
                 }
-                let below = table.gap_below;
-                self.end_table(*table);
                 self.want_gap(below);
             }
             Kind::Row(row) => {
@@ -2290,8 +2352,19 @@ impl Builder {
                 self.end_row(row);
             }
             Kind::CssTableOverflow => self.flush(),
-            Kind::Cell(cell) => {
-                let blocks = self.exit_frame();
+            Kind::Cell(mut cell) => {
+                let (blocks, spacer) = self.exit_frame_spaced();
+                // (Spacer rows at the foot of a cell keep their room below what it holds; a cell of
+                // nothing but them is a spacer of that room.)
+                if spacer > 0 && blocks.is_empty() {
+                    let mut padding = cell.padding.unwrap_or_default();
+                    padding.bottom = padding.bottom.saturating_add(spacer).min(MAX_BOX_PX);
+                    cell.padding = Some(padding);
+                    cell.padded = true;
+                } else {
+                    let said = cell.padding.map_or(0, |p| p.bottom);
+                    cell.room_below = spacer.min(MAX_BOX_PX.saturating_sub(said));
+                }
                 self.end_cell(cell, blocks);
             }
         }
@@ -2354,6 +2427,7 @@ impl Builder {
             Some(height) if blank(&blocks) => (Vec::new(), bar(cell.padding, height)),
             _ => (blocks, cell.padding),
         };
+        let spacer = cell.padded && blocks.is_empty();
         let cell = Cell {
             blocks,
             header: cell.header,
@@ -2368,6 +2442,8 @@ impl Builder {
             valign: cell.valign,
             bg_picture: cell.bg_picture,
             held: cell.held,
+            spacer,
+            room_below: cell.room_below,
         };
         // Its row is the nearest one, this side of the table.
         for node in self.nodes.iter_mut().rev() {
@@ -2399,7 +2475,7 @@ impl Builder {
                 _ => {}
             }
         }
-        self.splice(cell.blocks, cell.padding);
+        self.splice(cell.blocks, cell.padding, cell.room_below);
     }
 
     fn end_row(&mut self, row: RowBuild) {
@@ -2435,7 +2511,7 @@ impl Builder {
             return;
         }
         for cell in cells {
-            self.splice(cell.blocks, cell.padding);
+            self.splice(cell.blocks, cell.padding, cell.room_below);
         }
     }
 
@@ -2455,12 +2531,14 @@ impl Builder {
             cell.bg_picture = self.bg_decoded(cell.bg_picture.take());
         }
         // (A cell hidden in its place holds its column.)
-        let empty =
-            |cell: &Cell| cell.blocks.is_empty() && cell.background.is_none() && cell.bg_picture.is_none() && !cell.border.any() && !cell.held;
+        // (A cell its own style gives padding, holding nothing, keeps its room: a spacer row or column.)
+        let blank = |cell: &Cell| cell.blocks.is_empty() && cell.background.is_none() && cell.bg_picture.is_none() && !cell.border.any();
+        let empty = |cell: &Cell| blank(cell) && !cell.held && !cell.spacer;
         // Rows and columns that only make room make none here. (A row of cells hidden in their
         // places keeps its place, under a row span too; a table of nothing else shows nothing.)
-        // (A grid kept for the composer too: one that shows nothing is no grid to write in.)
-        if rows.iter().flat_map(|r| &r.cells).all(|c| empty(c) || c.held) {
+        // (A grid kept for the composer too: one that shows nothing is no grid to write in, its
+        // spacers included.)
+        if rows.iter().flat_map(|r| &r.cells).all(|c| c.held || if table.compose_grid { blank(c) } else { empty(c) }) {
             return;
         }
         if !table.compose_grid {
@@ -2557,7 +2635,7 @@ impl Builder {
                     if let Some(align) = outer {
                         cell.blocks.iter_mut().filter(|b| b.align == Align::Left).for_each(|b| b.align = align);
                     }
-                    self.splice(cell.blocks, cell.padding);
+                    self.splice(cell.blocks, cell.padding, cell.room_below);
                 }
             }
             return;
@@ -2601,6 +2679,7 @@ impl Builder {
     fn imply_table(&mut self, css_implied: bool) -> Option<usize> {
         self.flush();
         let build = TableBuild {
+            before: (0, 0, 0),
             rows: Vec::new(),
             compose_grid: false,
             row_group_start: 0,
@@ -2632,6 +2711,11 @@ impl Builder {
         if !self.push_node("table", Kind::Table(Box::new(build)), Delta::default(), false) {
             return None;
         }
+        let frame = self.frame();
+        let before = (std::mem::take(&mut frame.space), std::mem::take(&mut frame.gap), std::mem::take(&mut frame.spacer));
+        if let Some(Kind::Table(table)) = self.nodes.last_mut().map(|n| &mut n.kind) {
+            table.before = before;
+        }
         self.implied = self.implied.saturating_add(1);
         Some(self.nodes.len().saturating_sub(1))
     }
@@ -2651,6 +2735,7 @@ impl Builder {
         // (A table after a stray cell ends the table that cell started, as text there does.)
         self.settle();
         let build = TableBuild {
+            before: (0, 0, 0),
             rows: Vec::new(),
             row_group_start: 0,
             compose_grid: match self.compose_tables {
@@ -2840,6 +2925,8 @@ impl Builder {
             held: self.hidden > 0 || css.hidden,
             faint: false,
             unshown_at: self.unshown,
+            padded: css.padding.iter().flatten().any(|px| *px > 0),
+            room_below: 0,
         };
         // A cell hidden in its place (`visibility: hidden` and the like, its own or round it) keeps
         // its room and shows nothing: no colour, picture, lines or bar.
@@ -3138,7 +3225,7 @@ impl Builder {
             self.inline_overflow -= 1;
             return;
         }
-        let Some(index) = self.find(
+        let Some(index) = self.find_end(
             |n| n.name == name && matches!(n.kind, Kind::Format | Kind::InlineBox(_, true)),
             |k| matches!(k, Kind::Cell(_) | Kind::Row(_) | Kind::Table(_)),
         ) else {
@@ -3166,18 +3253,9 @@ impl Builder {
             return;
         }
         // As in a browser, the end tag is ignored when a block was opened inside the element.
-        let mut target = None;
-        for (i, node) in self.nodes.iter().enumerate().rev() {
-            match &node.kind {
-                Kind::Inline | Kind::Marker | Kind::InlineBox(_, false) if node.name == name => {
-                    target = Some(i);
-                    break;
-                }
-                Kind::Inline | Kind::Marker | Kind::Format | Kind::InlineBox(..) => {}
-                _ => break,
-            }
-        }
-        if let Some(index) = target {
+        let inline = |k: &Kind| matches!(k, Kind::Inline | Kind::Marker | Kind::InlineBox(_, false));
+        let barrier = |k: &Kind| !matches!(k, Kind::Inline | Kind::Marker | Kind::Format | Kind::InlineBox(..));
+        if let Some(index) = self.find_end(|n| n.name == name && inline(&n.kind), barrier) {
             self.close_at(index, false);
         }
     }
@@ -3379,7 +3457,7 @@ impl Builder {
             return;
         }
         let wanted = |n: &Node| n.name == name && matches!(n.kind, Kind::Block(_));
-        match self.find(wanted, |k| matches!(k, Kind::Cell(_) | Kind::Row(_) | Kind::Table(_))) {
+        match self.find_end(wanted, |k| matches!(k, Kind::Cell(_) | Kind::Row(_) | Kind::Table(_))) {
             Some(index) => self.close_at(index, false),
             None => {
                 self.flush();
@@ -3398,7 +3476,7 @@ impl Builder {
             return;
         }
         let barrier = |k: &Kind| matches!(k, Kind::Cell(_) | Kind::Row(_) | Kind::Table(_)) || (stop_at_list && matches!(k, Kind::List { .. }));
-        if let Some(index) = self.find(|n| wanted(&n.kind), barrier) {
+        if let Some(index) = self.find_end(|n| wanted(&n.kind), barrier) {
             self.close_at(index, false);
         }
     }

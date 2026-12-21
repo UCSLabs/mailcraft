@@ -26,7 +26,7 @@ pub fn specs() -> Vec<CommandSpec> {
             r#"{"name": string, "account": number} — a category of a Microsoft account's list that is kept on this computer only ("outlook": false in `category.list`) goes to its server with the next job, in the nearest of the server's colours"#,
         ),
         CommandSpec::new("category.list", "All Categories", "Home › Tags", list).pure().params(
-            r##"{"account"?: number} — answers {"categories": [{"name", "color", "outlook"}], "accounts": the accounts with a list of their own; for a Microsoft account's list also "readOnly": bool (MailCraft may not change its server's list) and "colors": ["#RRGGBB"] (the colours it takes)}"##,
+            r##"{"account"?: number} — answers {"categories": [{"name", "color", "outlook"}], "accounts": the accounts with a list of their own, down the folder pane; for a Microsoft account's list also "readOnly": bool (MailCraft may not change its server's list) and "colors": ["#RRGGBB"] (the colours it takes)}"##,
         ),
     ]
 }
@@ -288,7 +288,8 @@ fn list(s: &mut Session, v: &Value) -> CmdResult {
     let read = outlooks_list(s, account).is_some();
     let listed = |name: &str| if synced { in_outlook(s, account, name) } else { read.then(|| on_outlooks_list(s, account, name)) };
     let categories = s.mailbox.categories_of(account).iter().map(|c| json!({"name": c.name, "color": c.color.hex(), "outlook": listed(&c.name)}));
-    let own = s.mailbox.accounts.iter().filter(|a| s.mailbox.account_categories.contains_key(&a.id));
+    // The accounts with a list of their own, down the folder pane.
+    let own = s.mailbox.account_rows().into_iter().filter(|a| s.mailbox.account_categories.contains_key(&a.id));
     let mut answer =
         json!({"categories": categories.collect::<Vec<_>>(), "accounts": own.map(|a| json!({"id": a.id, "email": a.email})).collect::<Vec<_>>()});
     if synced && let Some(answer) = answer.as_object_mut() {

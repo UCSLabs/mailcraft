@@ -892,3 +892,78 @@ fn a_list_that_cant_tell_what_is_deleted_is_not_whole() {
     assert!(list.calendars.iter().any(|calendar| calendar.name == "TeamDiary"));
     assert!(result.contact_listed.is_empty(), "no whole set of books is said");
 }
+
+/// A change to a contact's postal addresses names each part by the dictionary URI the schema has
+/// for it ([MS-OXWSCDATA] 2.2.5.8 `DictionaryURIType`): the country's is
+/// `contacts:PhysicalAddress:CountryOrRegion`. The shorter `contacts:PhysicalAddress:Country` the
+/// `IndexedFieldURI` reference page lists isn't in the schema, and a server that checks requests
+/// against it would refuse the whole change.
+#[test]
+fn an_address_change_names_the_country_by_the_schemas_uri() {
+    use mailcraft_model::PostalAddress;
+    use mailcraft_model::contact_sync::{ContactChangeKind, ContactField, ContactOp, ContactResult, ContactsUpload};
+
+    use super::rules_tests::{Script, ok};
+
+    /// The schema's URIs for the parts of an address.
+    const SCHEMA: [&str; 5] = [
+        "contacts:PhysicalAddress:Street",
+        "contacts:PhysicalAddress:City",
+        "contacts:PhysicalAddress:State",
+        "contacts:PhysicalAddress:CountryOrRegion",
+        "contacts:PhysicalAddress:PostalCode",
+    ];
+    let address = PostalAddress {
+        label: "business".into(),
+        street: "1 Navy Yard".into(),
+        city: "Washington".into(),
+        region: "DC".into(),
+        postal_code: "20374".into(),
+        country: "USA".into(),
+        ..Default::default()
+    };
+    let op = ContactOp {
+        kind: ContactChangeKind::Change,
+        contact: 8,
+        remote: "c-1".into(),
+        fields: [ContactField::Addresses].into_iter().collect(),
+        values: RemoteContact { change_key: "k-1".into(), display_name: "Grace Hopper".into(), addresses: vec![address], ..Default::default() },
+        ..Default::default()
+    };
+    let server = Script::new(&[ok("UpdateItem", r#"<t:Contact><t:ItemId Id="c-1" ChangeKey="k-2"/></t:Contact>"#)]);
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
+    let request = mailcraft_model::sync::EwsDirectoryRequest {
+        account: 1,
+        email: "ada@example.org".into(),
+        contact_changes: Some(ContactsUpload { account: 1, email: "ada@example.org".into(), ops: vec![op] }),
+        ..Default::default()
+    };
+    let cancel = std::sync::atomic::AtomicBool::new(false);
+    let result = crate::standin::block_on(sync_directory(&client, &server, &request, &cancel, &mut |_| true)).unwrap();
+    let outcomes = result.contacts_uploaded.expect("the change was answered").outcomes;
+    assert_eq!(outcomes[0].result, ContactResult::Done, "{outcomes:?}");
+    let asked = server.asked();
+    let sent = asked.iter().find(|body| body.contains("<m:UpdateItem")).expect("the change was sent");
+    // The country the address has is set under the schema's URI, in its own element...
+    assert!(
+        sent.contains(
+            r#"<t:SetItemField><t:IndexedFieldURI FieldURI="contacts:PhysicalAddress:CountryOrRegion" FieldIndex="Business"/><t:Contact><t:PhysicalAddresses><t:Entry Key="Business"><t:CountryOrRegion>USA</t:CountryOrRegion></t:Entry></t:PhysicalAddresses></t:Contact></t:SetItemField>"#
+        ),
+        "{sent}"
+    );
+    // ...and that of each key the contact leaves unused is deleted under the same URI.
+    for key in ["Home", "Other"] {
+        assert!(
+            sent.contains(&format!(
+                r#"<t:DeleteItemField><t:IndexedFieldURI FieldURI="contacts:PhysicalAddress:CountryOrRegion" FieldIndex="{key}"/></t:DeleteItemField>"#
+            )),
+            "{key}: {sent}"
+        );
+    }
+    // Every URI the change names is one of the schema's five, each once for each of the three keys.
+    let named: Vec<&str> = sent.split(r#" FieldURI=""#).skip(1).filter_map(|rest| rest.split('"').next()).collect();
+    assert_eq!(named.len(), SCHEMA.len() * 3, "{named:?}");
+    for uri in SCHEMA {
+        assert_eq!(named.iter().filter(|named| **named == uri).count(), 3, "{uri}: {named:?}");
+    }
+}

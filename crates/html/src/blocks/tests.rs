@@ -1947,3 +1947,31 @@ proptest::proptest! {
         }
     }
 }
+
+#[test]
+fn a_second_stray_cell_does_not_extend_formatting_past_its_end() {
+    for (open, close) in [
+        ("<b>", "</b>"),
+        ("<span style='color:red'>", "</span>"),
+        ("<div style='border-left:1px solid black'>", "</div>"),
+        ("<h1>", "</h1>"),
+        ("<pre>", "</pre>"),
+        ("<ol><li>", "</li></ol>"),
+    ] {
+        let html = format!("<td>First</td>{open}Before<td>Second</td>{close}TAIL");
+        let blocks = parse(&html);
+        let tail = blocks.last().expect("text after the second table");
+        assert_eq!(tail.text(), "TAIL", "{open}");
+        assert_eq!(tail.kind, BlockKind::Paragraph, "{open}");
+        assert_eq!(tail.quote, 0, "{open}");
+        assert!(!tail.in_item, "{open}");
+        assert_eq!(tail.spans, parse("TAIL")[0].spans, "{open}");
+    }
+}
+
+#[test]
+fn a_block_after_stray_cells_keeps_its_own_top_margin() {
+    assert_eq!(spaces("x<td>A</td><blockquote>Q</blockquote>"), [0, 0, 1]);
+    let blocks = parse("x<td>A</td><div style='padding-top:12px'>Q</div>");
+    assert_eq!(blocks.iter().map(|b| b.gap).collect::<Vec<_>>(), [0, 0, 12]);
+}

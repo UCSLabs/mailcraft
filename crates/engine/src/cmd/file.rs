@@ -168,6 +168,9 @@ impl AfterOpening {
 ///   (#185), and that of IMAP accounts by UID at the next Send/Receive (#650).
 /// - Mail an earlier version put back empty after a refused delete for good is fetched again
 ///   before anything can move it (#793).
+/// - The documents kept beside the mailbox for a calendar or contacts server (#209) that an earlier
+///   run couldn't let go of are let go of again, when they were already on their way out
+///   ([`crate::dav_raw`]).
 /// - IMAP accounts from before their mail kept to a window keep all of it (#653).
 pub fn after_opening(s: &mut Session) -> AfterOpening {
     let favorites_now_graph = s.mailbox.take_retired_favorites_choices();
@@ -175,6 +178,10 @@ pub fn after_opening(s: &mut Session) -> AfterOpening {
     let hollow = super::graph_down::refetch_hollow(&mut s.mailbox);
     // IMAP accounts from before their mail kept to a window keep all of it (#653).
     let windowed = s.mailbox.keep_imap_mail_as_it_was();
+    #[cfg(not(target_arch = "wasm32"))]
+    if let Some(place) = s.mailbox_place() {
+        crate::dav_raw::retry_removals(&place);
+    }
     let after = AfterOpening { favorites_now_graph, unreadable, hollow };
     if after.favorites_now_graph > 0 || after.fetched_again() > 0 || windowed > 0 {
         s.mailbox_changed();
@@ -298,11 +305,26 @@ fn save(s: &mut Session, v: &Value) -> CmdResult {
     #[cfg(target_arch = "wasm32")]
     let r = deliver(&json!({"path": path}), "", single_file(s)?)?;
     if r.get("path").is_some() {
-        s.path = Some(path.into());
+        kept_at(s, path.into());
         s.dirty = false;
         s.note_saved();
     }
     Ok(r)
+}
+
+/// The mailbox is kept at `path` from now on: its place is worked out now, and what its documents
+/// refused, not yet said, moves with it.
+fn kept_at(s: &mut Session, path: std::path::PathBuf) {
+    #[cfg(not(target_arch = "wasm32"))]
+    let was = s.mailbox_place();
+    s.path = Some(path);
+    #[cfg(not(target_arch = "wasm32"))]
+    if let (Some(was), Some(now)) = (was, s.mailbox_place()) {
+        // Clean-ups queued before this run on the documents' thread: let them record (or clear)
+        // their refusals under the old place before it moves.
+        crate::dav_raw::settle();
+        crate::dav_raw::move_refused(&was, &now);
+    }
 }
 
 /// Everything in one self-contained file, to carry somewhere or keep as a copy. A mailbox that
@@ -329,7 +351,7 @@ fn save_as(s: &mut Session, v: &Value) -> CmdResult {
     let r = deliver(v, "", single_file(s)?)?;
     let home = s.path.as_ref().is_none_or(|kept| kept.as_path() == std::path::Path::new(&path));
     if r.get("path").is_some() && home {
-        s.path = Some(path.into());
+        kept_at(s, path.into());
         s.dirty = false;
         s.note_saved();
     }
