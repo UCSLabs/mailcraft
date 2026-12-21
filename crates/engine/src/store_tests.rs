@@ -1725,7 +1725,8 @@ fn what_a_command_reads_of_a_message_is_fetched_from_disk() {
 }
 
 /// The files inside an attached message kept on disk (#3026) are read from its bytes there; one
-/// whose content file has gone is said to be unread, never listed as having no files.
+/// whose content file has gone is still marked (nothing of it is read for that), and its list is
+/// refused, never given as having no files.
 #[test]
 fn the_files_inside_an_attached_message_kept_on_disk_are_read_from_it() {
     use crate::cmd::mail::attached_tests::{forwarded, plans_pdf};
@@ -1748,7 +1749,9 @@ fn the_files_inside_an_attached_message_kept_on_disk_are_read_from_it() {
     s.path = Some(path.clone());
     assert!(!s.mailbox.message(id).unwrap().attachments[0].is_loaded());
     let got = s.run("mail.get", &json!({"id": id})).unwrap();
-    assert_eq!(got["attachments"][0]["attachments"][0]["name"], "plans.pdf");
+    assert_eq!(got["attachments"][0]["attachedMessage"], true);
+    let got = s.run("mail.get", &json!({"id": id, "index": 0})).unwrap();
+    assert_eq!(got["attachments"][0]["name"], "plans.pdf");
     let saved = s.run("mail.saveAttachment", &json!({"id": id, "index": 0, "inner": 0})).unwrap();
     assert_eq!(crate::cmd::base64_decode(saved["data"].as_str().unwrap()).unwrap(), plans_pdf());
     // Nothing of it was kept in memory for it.
@@ -1758,8 +1761,8 @@ fn the_files_inside_an_attached_message_kept_on_disk_are_read_from_it() {
     let mut fresh = Session::new(with_budget(1, || open(&path).unwrap()).mailbox);
     fresh.path = Some(path.clone());
     let got = fresh.run("mail.get", &json!({"id": id})).unwrap();
-    assert_eq!(got["attachments"][0]["unread"], true);
-    assert!(got["attachments"][0].get("attachments").is_none());
+    assert_eq!(got["attachments"][0]["attachedMessage"], true);
+    assert!(fresh.run("mail.get", &json!({"id": id, "index": 0})).is_err());
     assert!(fresh.run("mail.saveAttachment", &json!({"id": id, "index": 0, "inner": 0})).is_err());
 }
 

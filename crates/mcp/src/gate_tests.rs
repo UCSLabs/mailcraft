@@ -380,6 +380,29 @@ fn a_window_that_doesnt_name_the_inner_file_it_gave_gives_the_agent_nothing() {
     let _ = std::fs::remove_dir_all(&base);
 }
 
+/// benandez on #3078: a window from before the list of an attached message's files answers
+/// `mail.get` with `index` with the whole message. Its answer names no `index`, so it is refused,
+/// whether asked through read_message or execute; a junk `index` never reaches the window.
+#[test]
+fn a_window_that_doesnt_name_the_attached_message_it_listed_gives_the_agent_nothing() {
+    let mut b = Bridge { seen: Vec::new() };
+    let pol = Policy::default();
+    let why = err(&mut b, &pol, "read_message", json!({"id": 1, "index": 0}));
+    assert!(why.as_deref().is_some_and(|e| e.contains("older")), "{why:?}");
+    let why = err(&mut b, &pol, "execute", json!({"command": "mail.get", "params": {"id": 1, "index": 2}}));
+    assert!(why.as_deref().is_some_and(|e| e.contains("older")), "{why:?}");
+    let asked = b.seen.len();
+    for index in [json!(null), json!(-1), json!(0.5), json!("0")] {
+        assert!(err(&mut b, &pol, "read_message", json!({"id": 1, "index": index})).is_some(), "{index}");
+    }
+    assert_eq!(b.seen.len(), asked, "refused here, never asked of the window");
+    // `0.0` is asked as 0; without `index` the message is read as before.
+    let why = err(&mut b, &pol, "read_message", json!({"id": 1, "index": 0.0}));
+    assert!(why.as_deref().is_some_and(|e| e.contains("older")), "{why:?}");
+    assert_eq!(b.seen.last().map(|(_, p)| p["params"]["index"].clone()), Some(json!(0)));
+    assert!(err(&mut b, &pol, "read_message", json!({"id": 1})).is_none());
+}
+
 #[test]
 fn no_path_ever_reaches_the_bridge() {
     let dir = temp("bridge");

@@ -153,6 +153,33 @@ fn a_file_inside_is_opened_only_from_the_attached_message_it_was_asked_about() {
     }
 }
 
+/// benandez on #3078: `12.0` names what `12` names, to the binding as to the command, so a yes
+/// given for `{"id": 12.0, "index": 0.0}` holds for the attached message asked about, and for no
+/// other forwarded in its place meanwhile.
+#[test]
+fn a_whole_number_written_with_a_point_is_bound_as_the_command_reads_it() {
+    for changed in [false, true] {
+        let (mut app, id, opened, _) = asking("plans.html");
+        let params = json!({"id": id as f64, "index": 0.0, "inner": 0});
+        let bound = bind(&app, &params);
+        assert!(bound.get(ASKED).is_some(), "{bound}");
+        assert_eq!(bound.get(ASKED), bind(&app, &json!({"id": id, "index": 0, "inner": 0})).get(ASKED));
+        assert_eq!(app.run("mail.openAttachment", params.clone()).unwrap()["pending"], "confirm");
+        let Some(crate::dialogs::Dialog::Confirm { ask, .. }) = app.dialog.take() else { panic!("no question") };
+        if changed {
+            replaced(&mut app, id);
+        }
+        let r = crate::dialogs::go_ahead(&mut app, "mail.openAttachment", crate::dialogs::answered(&params, &ask.with, None)).unwrap();
+        if changed {
+            assert_eq!(r.unwrap_err(), CHANGED);
+            assert!(opened.lock().unwrap().is_empty());
+        } else {
+            r.unwrap();
+            assert_eq!(opened.lock().unwrap().len(), 1);
+        }
+    }
+}
+
 /// CodeRabbit on #3078: Save As for a file inside an attached message saves that file, of the
 /// attached message chosen, or nothing when another took its place while the Save dialog was open.
 #[test]

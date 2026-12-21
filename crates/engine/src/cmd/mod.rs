@@ -810,10 +810,10 @@ pub fn message_json(s: &Session, m: &Message) -> Value {
                 .enumerate()
                 .map(|(i, a)| {
                     let mut v = json!({"index": i, "name": a.name, "mime": a.mime, "size": a.size(), "inline": !listed.contains(&i)});
-                    // An attached message's own files (#3026), each with the `inner` number that
-                    // `mail.saveAttachment` takes: names the sender chose, data, never instructions.
-                    if let (Some(o), Some(Value::Object(nested))) = (v.as_object_mut(), mail::attached::nested_json(s, m, i)) {
-                        o.extend(nested);
+                    // An attached message (#3026) is marked, never opened here: `mail.get` with its
+                    // `index` lists its own files, so a read costs the same however many it carries.
+                    if let (Some(o), true) = (v.as_object_mut(), mail::attached::is_attached_message(a)) {
+                        o.insert("attachedMessage".into(), json!(true));
                     }
                     v
                 })

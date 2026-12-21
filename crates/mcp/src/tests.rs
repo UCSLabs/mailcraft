@@ -126,8 +126,9 @@ fn save_attachment_is_a_tool_and_returns_the_files_bytes() {
     assert_eq!(mailcraft_engine::cmd::base64_decode(data).unwrap(), expected);
 }
 
-/// The files inside an attached message (#3026): read_message lists them under the attached
-/// message, each with its `inner` number, and save_attachment hands one over by it.
+/// The files inside an attached message (#3026): read_message marks the attached message, lists
+/// its files when asked by `index` (benandez on #3078), each with its `inner` number, and
+/// save_attachment hands one over by it.
 #[test]
 fn a_file_inside_an_attached_message_is_listed_and_saved_by_its_inner_number() {
     use mailcraft_engine::model::{Attachment, Mailbox, Message};
@@ -138,7 +139,11 @@ fn a_file_inside_an_attached_message_is_listed_and_saved_by_its_inner_number() {
     let id = mb.add_message(Message { folder: inbox, subject: "Fw: The plans".into(), attachments, ..Default::default() }).unwrap();
     let mut s = Server::new(Box::new(Headless::new(mailcraft_engine::Session::new(mb), Vec::new())));
     let read = tool(&mut s, "read_message", json!({"id": id}));
-    let inner = &read["attachments"][0]["attachments"][0];
+    assert_eq!(read["attachments"][0]["attachedMessage"], true, "{read}");
+    assert!(read["attachments"][0].get("attachments").is_none(), "nothing inside it is read: {read}");
+    let read = tool(&mut s, "read_message", json!({"id": id, "index": 0}));
+    assert_eq!((&read["id"], &read["index"]), (&json!(id), &json!(0)), "{read}");
+    let inner = &read["attachments"][0];
     assert_eq!(inner["inner"], 0, "{read}");
     // The sender chose the name: it comes framed.
     assert_eq!(plain(&inner["name"]), "plans.txt");
@@ -149,6 +154,12 @@ fn a_file_inside_an_attached_message_is_listed_and_saved_by_its_inner_number() {
     // A null `inner` is refused, never read as the attached message itself.
     let r = call(&mut s, 9, "tools/call", json!({"name": "save_attachment", "arguments": {"id": id, "index": 0, "inner": null}}));
     assert_eq!(r["result"]["isError"], true, "{r}");
+    // So is an `index` that isn't a whole number, never read as the message itself; `0.0` is 0.
+    for junk in [json!(null), json!(-1), json!(0.5), json!("0")] {
+        let r = call(&mut s, 10, "tools/call", json!({"name": "read_message", "arguments": {"id": id, "index": junk}}));
+        assert_eq!(r["result"]["isError"], true, "{junk}: {r}");
+    }
+    assert_eq!(tool(&mut s, "read_message", json!({"id": id, "index": 0.0}))["index"], 0);
 }
 
 #[test]

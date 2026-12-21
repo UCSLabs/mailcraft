@@ -17,7 +17,7 @@ use mailcraft_model::{Attachment, Id, Message};
 use serde_json::{Value, json};
 
 use crate::cmd::bad;
-use crate::{CmdError, Part, Session, p};
+use crate::{CmdError, CmdResult, Part, Session, p};
 
 /// Most bytes of an attached message read to reach its files: as many as a message file the
 /// window opens from disk.
@@ -92,27 +92,22 @@ impl Session {
     }
 }
 
-/// What `mail.get` says of the files inside attachment `index` of `m`, when it is an attached
-/// message: each with its `inner` number, name, type, size and whether it is shown in place
-/// rather than listed. One that can't be read (too large, or its bytes aren't there) is said to
-/// be `unread`, never listed as empty. `None` for an attachment of any other kind.
-pub(crate) fn nested_json(s: &Session, m: &Message, index: usize) -> Option<Value> {
-    if !m.attachments.get(index).is_some_and(is_attached_message) {
-        return None;
-    }
-    Some(match s.attached_message(m.id, index) {
-        Ok(inner) => {
-            let listed: std::collections::BTreeSet<usize> = inner.listed_attachments().map(|(i, _)| i).collect();
-            let files: Vec<Value> = inner
-                .attachments
-                .iter()
-                .enumerate()
-                .map(|(i, a)| json!({"inner": i, "name": a.name, "mime": a.mime, "size": a.size(), "inline": !listed.contains(&i)}))
-                .collect();
-            json!({"attachments": files})
-        }
-        Err(_) => json!({"unread": true}),
-    })
+/// What `mail.get` with `index` answers (#3026): the files inside the message attached at `index`
+/// of message `id`, each with its `inner` number, name, type, size and whether it is shown in
+/// place rather than listed. Read only when asked: a read of the message marks an attached
+/// message and never opens it, so a message with many costs no more to read than one with none
+/// (benandez on #3078). Refused for an attachment that isn't an attached message, one larger than
+/// [`MAX_ATTACHED_MESSAGE`] and one whose bytes aren't here, never listed as empty.
+pub(crate) fn listing_json(s: &Session, id: Id, index: usize) -> CmdResult {
+    let inner = s.attached_message(id, index)?;
+    let listed: std::collections::BTreeSet<usize> = inner.listed_attachments().map(|(i, _)| i).collect();
+    let files: Vec<Value> = inner
+        .attachments
+        .iter()
+        .enumerate()
+        .map(|(i, a)| json!({"inner": i, "name": a.name, "mime": a.mime, "size": a.size(), "inline": !listed.contains(&i)}))
+        .collect();
+    Ok(json!({"id": id, "index": index, "attachments": files}))
 }
 
 /// The files Save All saves from the message attached at `index` of message `id`: each with its

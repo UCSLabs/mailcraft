@@ -33,7 +33,8 @@ fn target(app: &MailApp, p: &Value) -> Result<(Id, usize, Option<usize>, String)
         .map_err(|e| e.to_string())?
         .or(app.session.reading())
         .ok_or_else(|| tl!("Select a message first").to_string())?;
-    let index = p.get("index").and_then(Value::as_u64).ok_or_else(|| "bad parameters: `index` (number) is required".to_string())?;
+    // (A whole number as the engine reads one, `12.0` too, as the question's binding reads it.)
+    let index = mailcraft_engine::p::u64(p, "index").ok_or_else(|| "bad parameters: `index` (number) is required".to_string())?;
     let index = usize::try_from(index).map_err(|_| tl!("The message has no such attachment").to_string())?;
     let m = app.session.mailbox.message(id).ok_or_else(|| tl!("The message isn't there any more").to_string())?;
     let a = m.attachments.get(index).ok_or_else(|| tl!("The message has no such attachment").to_string())?;

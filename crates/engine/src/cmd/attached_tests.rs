@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The files inside an attached message (#3026): listed by `mail.get`, saved and opened by
-//! `inner`, saved all at once by `index`, and refused for anything else.
+//! The files inside an attached message (#3026): marked by `mail.get` and listed by it with
+//! `index`, saved and opened by `inner`, saved all at once by `index`, and refused for anything
+//! else.
 //!
 //! The people, hosts and files are invented.
 
@@ -100,17 +101,87 @@ impl Drop for Temp {
     }
 }
 
+/// The files inside a list of their own: `mail.get` only marks an attached message, and lists
+/// what is inside it when asked by `index` (benandez on #3078).
+fn listed(s: &mut Session, id: Id, index: Value) -> Value {
+    s.run("mail.get", &json!({"id": id, "index": index})).unwrap()
+}
+
 #[test]
-fn mail_get_lists_the_files_inside_an_attached_message() {
+fn mail_get_marks_an_attached_message_and_lists_its_files_by_index() {
     let (mut s, id) = session();
     let got = s.run("mail.get", &json!({"id": id})).unwrap();
-    let inner = &got["attachments"][0]["attachments"];
+    assert_eq!(got["attachments"][0]["attachedMessage"], true, "{got}");
+    assert!(got["attachments"][0].get("attachments").is_none(), "nothing inside it is read: {got}");
+    // A file of any other kind is not marked.
+    assert!(got["attachments"][1].get("attachedMessage").is_none() && got["attachments"][1].get("attachments").is_none());
+    let got = listed(&mut s, id, json!(0));
+    assert_eq!((&got["id"], &got["index"]), (&json!(id), &json!(0)), "{got}");
+    let inner = &got["attachments"];
     let names: Vec<&str> = inner.as_array().unwrap().iter().filter_map(|f| f["name"].as_str()).collect();
     assert_eq!(names, ["plans.pdf", "setup.exe", "../../notes.txt"]);
     assert_eq!(inner[0], json!({"inner": 0, "name": "plans.pdf", "mime": "application/pdf", "size": plans_pdf().len(), "inline": false}));
-    // A file of any other kind lists nothing inside it.
-    assert!(got["attachments"][1].get("attachments").is_none() && got["attachments"][1].get("unread").is_none());
+    // `index` read as every command reads a whole number, `0.0` too.
+    assert_eq!(listed(&mut s, id, json!(0.0)), got);
     assert_eq!(s.attached_files(id, 0).unwrap().iter().map(|f| f.inner).collect::<Vec<_>>(), [0, 1, 2]);
+    // The PDF has nothing inside it, and there is no attachment 2.
+    let e = s.run("mail.get", &json!({"id": id, "index": 1})).unwrap_err();
+    assert!(e.to_string().contains("isn't an attached message"), "{e}");
+    assert!(s.run("mail.get", &json!({"id": id, "index": 2})).is_err());
+    // An `index` that isn't a whole number is refused, never taken for the message itself.
+    for junk in [json!(null), json!("0"), json!(-1), json!(0.5), json!([0]), json!(true)] {
+        let e = s.run("mail.get", &json!({"id": id, "index": junk})).unwrap_err();
+        assert!(matches!(e, CmdError::Params(_)), "{junk}: {e}");
+    }
+}
+
+/// A message to attach (`message/rfc822`) of `parts` text files.
+fn of_parts(n: usize, parts: usize) -> Vec<u8> {
+    let mut raw = format!(
+        "From: Bo Brandt <bo@example.org>\r\n\
+         Subject: Batch {n}\r\n\
+         MIME-Version: 1.0\r\n\
+         Content-Type: multipart/mixed; boundary=\"b{n}\"\r\n\
+         \r\n"
+    )
+    .into_bytes();
+    for i in 0..parts {
+        raw.extend_from_slice(
+            format!("--b{n}\r\nContent-Type: text/plain; name=\"part-{i}.txt\"\r\nContent-Disposition: attachment; filename=\"part-{i}.txt\"\r\n\r\nPart {i}.\r\n").as_bytes(),
+        );
+    }
+    raw.extend_from_slice(format!("--b{n}--\r\n").as_bytes());
+    raw
+}
+
+/// benandez on #3078: a message with several attached messages, each of many parts, and one
+/// larger than an attached message is read at. `mail.get` reads none of them: it marks each, and
+/// its answer stays the size of the message's own list. One is listed when asked, by `index`.
+#[test]
+fn many_large_or_many_part_attached_messages_are_marked_and_none_is_read() {
+    let mut mb = Mailbox::with_local_account("Ada", "ada@example.org");
+    let inbox = mb.inbox().unwrap();
+    let mut attachments: Vec<Attachment> = (0..6).map(|n| Attachment::new(format!("Batch {n}.eml"), "message/rfc822", of_parts(n, 990))).collect();
+    let big = vec![b'a'; crate::cmd::mail::attached::MAX_ATTACHED_MESSAGE + 1];
+    attachments.push(Attachment::new("big.eml", "message/rfc822", big));
+    let m = Message { folder: inbox, subject: "Fw: six batches".into(), attachments, ..Default::default() };
+    let id = mb.add_message(m).unwrap();
+    let mut s = Session::new(mb);
+    let got = s.run("mail.get", &json!({"id": id})).unwrap();
+    let marked = got["attachments"].as_array().unwrap();
+    assert_eq!(marked.len(), 7);
+    assert!(marked.iter().all(|a| a["attachedMessage"] == true && a.get("attachments").is_none() && a.get("unread").is_none()), "{got}");
+    let text = got.to_string();
+    assert!(!text.contains("part-0.txt"), "nothing inside any of them is in the answer");
+    assert!(text.len() < 16_000, "the answer stays small: {} bytes", text.len());
+    // One of them, asked for: every part it has, by its `inner` number.
+    let got = listed(&mut s, id, json!(3));
+    let files = got["attachments"].as_array().unwrap();
+    assert_eq!(files.len(), 990, "{}", files.len());
+    assert_eq!((files[989]["inner"].as_u64(), files[989]["name"].as_str()), (Some(989), Some("part-989.txt")));
+    // The large one is refused, never listed as having no files.
+    let e = s.run("mail.get", &json!({"id": id, "index": 6})).unwrap_err();
+    assert!(e.to_string().contains("larger than 64 MB"), "{e}");
 }
 
 #[test]
@@ -204,8 +275,7 @@ fn an_attached_message_that_isnt_a_message_lists_nothing_and_saves_nothing() {
     };
     let id = mb.add_message(m).unwrap();
     let mut s = Session::new(mb);
-    let got = s.run("mail.get", &json!({"id": id})).unwrap();
-    assert_eq!(got["attachments"][0]["attachments"], json!([]));
+    assert_eq!(listed(&mut s, id, json!(0))["attachments"], json!([]));
     assert!(s.run("mail.saveAllAttachments", &json!({"id": id, "index": 0})).is_err());
     assert!(s.run("mail.saveAttachment", &json!({"id": id, "index": 0, "inner": 0})).is_err());
 }
@@ -273,7 +343,9 @@ fn a_certified_mails_postacert_eml_reaches_the_pdf_inside_it() {
     let got = s.run("mail.get", &json!({"id": id})).unwrap();
     let attachments = got["attachments"].as_array().unwrap();
     let at = attachments.iter().position(|a| a["name"] == "postacert.eml").unwrap_or_else(|| panic!("{got}"));
-    assert_eq!(attachments[at]["attachments"][0]["name"], "plans.pdf", "{got}");
+    assert_eq!(attachments[at]["attachedMessage"], true, "{got}");
+    let got = listed(&mut s, id, json!(at));
+    assert_eq!(got["attachments"][0]["name"], "plans.pdf", "{got}");
     let saved = s.run("mail.saveAttachment", &json!({"id": id, "index": at, "inner": 0})).unwrap();
     assert_eq!((saved["name"].as_str(), data(&saved)), (Some("plans.pdf"), plans_pdf()));
     let all = s.run("mail.saveAllAttachments", &json!({"id": id, "index": at})).unwrap();
@@ -304,25 +376,26 @@ fn a_message_attached_inside_the_attached_message_is_saved_as_a_file() {
     outer.extend_from_slice(b"\r\n--cy--\r\n");
     let (mut s, id) = session();
     s.mailbox.message_mut(id).unwrap().attachments[0] = Attachment::new("Fw The plans.eml", "message/rfc822", outer);
-    let got = s.run("mail.get", &json!({"id": id})).unwrap();
-    let inner = &got["attachments"][0]["attachments"];
+    let got = listed(&mut s, id, json!(0));
+    let inner = &got["attachments"];
     assert_eq!((inner[0]["name"].as_str(), inner[0]["mime"].as_str()), (Some("The plans.eml"), Some("message/rfc822")), "{got}");
-    assert!(inner[0].get("attachments").is_none(), "one level down only");
+    assert!(inner[0].get("attachments").is_none() && inner[0].get("attachedMessage").is_none(), "one level down only");
     let saved = s.run("mail.saveAttachment", &json!({"id": id, "index": 0, "inner": 0})).unwrap();
     assert_eq!(saved["name"], "The plans.eml");
     assert!(data(&saved).starts_with(b"From: Bo Brandt"));
 }
 
-/// Review of #3078: an attached message larger than MAX_ATTACHED_MESSAGE is said to be unread,
-/// never listed as having no files, and nothing inside it is saved.
+/// Review of #3078: an attached message larger than MAX_ATTACHED_MESSAGE is marked, its list is
+/// refused, never given as having no files, and nothing inside it is saved.
 #[test]
-fn an_attached_message_too_large_to_read_is_said_to_be_unread() {
+fn an_attached_message_too_large_to_read_is_refused_never_listed_as_empty() {
     let (mut s, id) = session();
     let big = vec![b'a'; crate::cmd::mail::attached::MAX_ATTACHED_MESSAGE + 1];
     s.mailbox.message_mut(id).unwrap().attachments[0] = Attachment::new("big.eml", "message/rfc822", big);
     let got = s.run("mail.get", &json!({"id": id})).unwrap();
-    assert_eq!(got["attachments"][0]["unread"], true);
-    assert!(got["attachments"][0].get("attachments").is_none());
+    assert_eq!(got["attachments"][0]["attachedMessage"], true);
+    let e = s.run("mail.get", &json!({"id": id, "index": 0})).unwrap_err();
+    assert!(e.to_string().contains("larger than 64 MB"), "{e}");
     let err = s.run("mail.saveAttachment", &json!({"id": id, "index": 0, "inner": 0})).unwrap_err();
     assert!(err.to_string().contains("larger than 64 MB"), "{err}");
 }
