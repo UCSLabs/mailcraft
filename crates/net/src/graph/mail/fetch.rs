@@ -27,7 +27,7 @@ use crate::NetError;
 use crate::http;
 
 /// Largest message taken (Microsoft's own limit is 150 MB).
-const MAX_MIME: usize = 160 * 1024 * 1024;
+const MAX_MIME: usize = mailcraft_model::sync::MAX_GRAPH_MESSAGE;
 // What is asked for is what comes: a body is never cut to less than this (#175).
 const _: () = assert!(MAX_MIME <= http::MAX_LARGE_BODY);
 /// How long one message may take to come.

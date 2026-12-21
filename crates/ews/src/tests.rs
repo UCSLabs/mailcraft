@@ -756,7 +756,9 @@ fn a_get_item_answer_with_ten_megabytes_of_mime_fits() {
     let (tree, cost) = xml::parse_with_cost(body.as_bytes()).unwrap();
     assert!(cost * 2 <= xml::budget(body.len()), "{cost} of {}", xml::budget(body.len()));
     let message = tree.find(&["Body", "GetItemResponse", "ResponseMessages", "GetItemResponseMessage", "Items", "Message"]).unwrap();
-    assert_eq!(message.child("MimeContent").unwrap().text.len(), mime.len());
+    // (Decoded as it was read: the base64 itself is not kept.)
+    let content = message.child("MimeContent").unwrap();
+    assert_eq!((content.text.len(), content.content.len()), (0, mime.len() / 4 * 3));
     // Another element's text is still capped.
     let other = format!("<a><b>{}</b></a>", "x".repeat(xml::MAX_TEXT + 1));
     let cut = &xml::parse(other.as_bytes()).unwrap().children[0];
@@ -765,6 +767,7 @@ fn a_get_item_answer_with_ten_megabytes_of_mime_fits() {
     let spoiled = &xml::parse(b"<a><b>x&bogus;y</b></a>").unwrap().children[0];
     assert!(spoiled.text.is_empty() && spoiled.text_cut);
     // ... and the room for a message has an end.
-    let huge = format!("<a><MimeContent>{}</MimeContent></a>", "x".repeat(xml::MAX_MIME_TEXT + 1));
-    assert_eq!(xml::parse(huge.as_bytes()).unwrap().children[0].text, "");
+    let huge = format!("<a><MimeContent>{}</MimeContent></a>", "x".repeat(xml::MAX_MIME_BYTES / 3 * 4 + 8));
+    let huge = &xml::parse(huge.as_bytes()).unwrap().children[0];
+    assert!(huge.content.is_empty() && huge.text_cut && huge.text_too_long);
 }

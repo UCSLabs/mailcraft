@@ -620,6 +620,11 @@ pub struct GraphFetchRequest {
     pub most_total: u64,
 }
 
+/// The largest message of a Microsoft account that is downloaded whole, in bytes: the host's own
+/// cap ([`GraphFetchRequest::most_bytes`] of 0), over Microsoft's own limit of 150 MB. A larger one
+/// is too large to download, and is said to be larger than this.
+pub const MAX_GRAPH_MESSAGE: usize = 160 * 1024 * 1024;
+
 /// What fetching brought: each message's MIME as it came, and what the server no longer has.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]

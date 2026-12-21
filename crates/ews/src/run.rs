@@ -44,14 +44,14 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use mailcraft_model::FolderKind;
 use mailcraft_model::sync::{
     ArchiveSeen, EwsFetchRequest, EwsFolderDeltas, EwsMailRequest, EwsMailResult, EwsMessagePage, EwsScope, EwsSignature, FolderChange,
-    GraphFetchResult, GraphFetched, GraphFolder, GraphMessage, GraphProgress, MAX_THREAD_ASKS, ThreadOf,
+    GraphFetchResult, GraphFetched, GraphFolder, GraphMessage, GraphProgress, MAX_EWS_MESSAGE, MAX_THREAD_ASKS, ThreadOf,
 };
 
 use crate::client::Client;
 use crate::error::{Error, ResponseCode};
 use crate::folder::{DistinguishedFolder, FolderInfo, GetFolder, Store};
 use crate::hierarchy::SyncFolderHierarchy;
-use crate::http::{HttpExchange, MAX_RESPONSE_LIMIT, TransportError};
+use crate::http::{HttpExchange, TransportError};
 use crate::items::{
     GetItemConversations, GetItemListed, GetItemMime, GetItemRecipients, MAX_CONVERSATIONS, MAX_LISTED_ASKED, MAX_RECIPIENTS_ASKED, Shape,
     SyncFolderItems,
@@ -76,11 +76,12 @@ const MAX_HIERARCHY_PAGES: usize = 20;
 /// The most messages one fetch asks for.
 const MAX_FETCH: usize = 100;
 /// The most octets one fetch holds at once: it keeps every message it fetched until it returns, so
-/// it stops asking when the next one, at the most a whole message's answer may weigh
-/// ([`MAX_RESPONSE_LIMIT`]), could pass this (the same as a JMAP batch, and as the engine keeps
-/// of one). What a message holds is counted by the room its buffer keeps, which the decoder
-/// trims to what it decoded to. With the one answer being read, a fetch holds about 128 MiB at
-/// the very most.
+/// it stops asking when the next one, at the largest a message is downloaded
+/// ([`MAX_EWS_MESSAGE`]), could pass this (the same as a JMAP batch, and as the engine keeps of
+/// one). What a message holds is counted by the room its buffer keeps, which the reader trims to
+/// what it decoded to. A message's base64 is decoded as its answer is read, never kept as text, so
+/// with the one answer being read ([`MAX_RESPONSE_LIMIT`](crate::http::MAX_RESPONSE_LIMIT)) and what it decodes to, a fetch holds
+/// about 135 MiB at the very most.
 const MAX_BATCH_OCTETS: usize = 64 << 20;
 /// After this many folders in a row that couldn't be read, the run ends.
 const MAX_IN_A_ROW: usize = 3;
@@ -1174,11 +1175,11 @@ pub async fn fetch_messages<E: HttpExchange>(
     cancel: &AtomicBool,
     wait: &mut dyn FnMut(u32) -> bool,
 ) -> GraphFetchResult {
-    fetch_batch(client, exchange, request, cancel, wait, MAX_BATCH_OCTETS, MAX_RESPONSE_LIMIT).await
+    fetch_batch(client, exchange, request, cancel, wait, MAX_BATCH_OCTETS, MAX_EWS_MESSAGE).await
 }
 
 /// [`fetch_messages`], stopping before a request when what is held, with `room` more (the most one
-/// answer may weigh), would pass `limit`. The ids not asked for are left for the next fetch: they
+/// message may come to), would pass `limit`. The ids not asked for are left for the next fetch: they
 /// are in none of the answer's lists.
 pub(crate) async fn fetch_batch<E: HttpExchange>(
     client: &Client,
@@ -1202,12 +1203,14 @@ pub(crate) async fn fetch_batch<E: HttpExchange>(
         let op = GetItemMime::new(id);
         match run.ask_whole(&op.element(), &|reply| op.answer(reply)).await {
             Ok(mime) => {
+                // (The answer it came in is let go of by now: the bytes are this fetch's alone.)
+                let mime = std::sync::Arc::unwrap_or_clone(mime);
                 // (What it holds, not only what it says: the room a buffer keeps is held too.)
                 held = held.saturating_add(mime.capacity());
                 out.fetched.push(GraphFetched { id: id.clone(), mime });
             }
             Err(Asked::Code(ResponseCode::ItemNotFound)) => out.missing.push(id.clone()),
-            // (Past the most a whole message's answer may weigh: asking again won't bring it.)
+            // (Larger than a message is downloaded: asking again won't bring it.)
             Err(Asked::TooLarge) => {
                 log::info!("ews fetch: a message is too large to download");
                 out.failed.push(id.clone());

@@ -229,3 +229,17 @@ fn a_calendar_read_full_of_problems_stays_within_the_cap() {
     assert_eq!(signed.errors.len(), mailcraft_model::sync::MAX_EWS_ERRORS);
     assert_eq!(signed.check(), Ok(()));
 }
+
+#[test]
+fn the_answer_that_carries_a_whole_message_is_given_the_time_a_slow_connection_needs() {
+    let client = Client::new("https://mail.example.org/EWS/Exchange.asmx", Secret::new("Basic invented")).unwrap();
+    let request = client.request(&mailcraft_ews::GetItemMime::new("AAMk").element()).unwrap();
+    // Any other answer has the usual 30 seconds.
+    assert_eq!(longer_patience(&request), None);
+    let whole = request.with_larger_response_limit(mailcraft_ews::http::MAX_RESPONSE_LIMIT);
+    let patience = longer_patience(&whole).unwrap();
+    // The largest answer still comes at 2 Mbit/s.
+    let at_two_megabits = u64::try_from(mailcraft_ews::http::MAX_RESPONSE_LIMIT).unwrap() * 8 / 2_000_000;
+    assert!(patience.as_secs() >= at_two_megabits, "{patience:?} for {at_two_megabits} s");
+    assert!(patience <= mailcraft_net::https::MOST_PATIENCE);
+}

@@ -860,6 +860,10 @@ pub fn apply_ews_fetch(s: &mut Session, result: GraphFetchResult) -> CmdResult {
 mod tests;
 
 #[cfg(test)]
+#[path = "ews_large_fetch_tests.rs"]
+mod large_fetch_tests;
+
+#[cfg(test)]
 #[path = "ews_up_tests.rs"]
 pub(crate) mod up_tests;
 

@@ -200,6 +200,13 @@ impl Connection {
     /// request's address must be this connection's server (its path is the request's own);
     /// [`Request::trusted`] is not used (the connection was made with it).
     pub fn send(&mut self, request: &Request<'_>) -> Result<Response, NetError> {
+        self.send_with(request, PATIENCE)
+    }
+
+    /// [`Connection::send`], with `patience` (at most [`MOST_PATIENCE`]) for the whole answer in
+    /// place of the usual 30 seconds: for an answer that may be large, such as a message
+    /// downloaded whole.
+    pub fn send_with(&mut self, request: &Request<'_>, patience: Duration) -> Result<Response, NetError> {
         if !self.open {
             return Err(http::closed());
         }
@@ -211,7 +218,7 @@ impl Connection {
             method: request.method,
             headers: request.fields,
             body: Some(request.body),
-            patience: PATIENCE,
+            patience: patience.min(MOST_PATIENCE),
             max_body: request.max_response,
         };
         // Whatever goes wrong, the connection is not used again.

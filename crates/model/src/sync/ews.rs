@@ -80,6 +80,11 @@ pub const MAX_EWS_STATE: usize = 1 << 20;
 /// Most sync-state bytes one piece of an answer carries in all.
 pub const MAX_EWS_STATE_BYTES: usize = 32 << 20;
 
+/// The largest message downloaded whole, in bytes (its MIME as the server holds it): a larger one
+/// is too large to download, and is said to be larger than this. (The server sends it in base64
+/// inside one answer, a third larger again.)
+pub const MAX_EWS_MESSAGE: usize = 50 << 20;
+
 /// Which folders a run reads.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

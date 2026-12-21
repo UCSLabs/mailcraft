@@ -14,12 +14,11 @@
 use mailcraft_model::sync::{GraphMessage, ReadState, ServerMessage, ThreadOf};
 use mailcraft_model::{Address, FlagStatus, Importance};
 
-use crate::b64;
 use crate::error::{Error, ResponseCode};
 use crate::folder::valid_id;
 use crate::reply::Reply;
 use crate::soap::{Element, MESSAGES, TYPES};
-use crate::xml::{MAX_MIME_TEXT, Node};
+use crate::xml::Node;
 
 /// Most changes one page asks for (the schema's own limit is 512).
 pub const MAX_CHANGES: u32 = 512;
@@ -622,10 +621,13 @@ impl GetItemMime {
     }
 
     /// The message as the server holds it (its MIME), or why not: [`Error::Server`] of
-    /// `ItemNotFound` for an item it no longer has. A message the answer holds more of than
-    /// can be read (over [`MAX_MIME_TEXT`] of base64) is [`Error::TooLarge`]; one whose text is
-    /// broken (a reference in it to who knows what), [`Error::Unexpected`].
-    pub fn answer(&self, reply: &Reply) -> Result<Vec<u8>, Error> {
+    /// `ItemNotFound` for an item it no longer has. A message larger than is downloaded (over
+    /// [`MAX_MIME_BYTES`](crate::xml::MAX_MIME_BYTES)) is [`Error::TooLarge`]; one whose text is broken (not base64, or a
+    /// reference in it to who knows what), [`Error::Unexpected`].
+    ///
+    /// The bytes are the reply's own, decoded as it was read (no copy of them is made): once the
+    /// reply is let go of, they are the caller's alone ([`std::sync::Arc::unwrap_or_clone`]).
+    pub fn answer(&self, reply: &Reply) -> Result<std::sync::Arc<Vec<u8>>, Error> {
         let messages = reply.messages("GetItem")?;
         let [message] = messages.as_slice() else { return Err(Error::Unexpected) };
         let node = message.ok()?;
@@ -633,14 +635,10 @@ impl GetItemMime {
         let item = items.children.iter().find(|c| *c.namespace == *TYPES).ok_or(Error::Unexpected)?;
         let content = item.child_in(TYPES, "MimeContent").ok_or(Error::Unexpected)?;
         if content.text_cut {
-            // More than the reader keeps is the message's size; a reference in it (base64 has
-            // none) is a broken answer, which another may not be.
+            // More than the reader keeps is the message's size; a text that isn't base64 is a
+            // broken answer, which another may not be.
             return Err(if content.text_too_long { Error::TooLarge } else { Error::Unexpected });
         }
-        if content.text.is_empty() {
-            return Err(Error::Unexpected);
-        }
-        let bytes = b64::decode(&content.text, MAX_MIME_TEXT).ok_or(Error::Unexpected)?;
-        if bytes.is_empty() { Err(Error::Unexpected) } else { Ok(bytes) }
+        if content.content.is_empty() { Err(Error::Unexpected) } else { Ok(std::sync::Arc::clone(&content.content)) }
     }
 }

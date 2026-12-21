@@ -13971,8 +13971,15 @@ msgstr "このメッセージの冒頭のみ受信済みです。残りは次の
 
 #. interface
 #: crates/ui-egui/src/reading.rs
+#, fuzzy
+msgid "Only the beginning of this message is here: the whole message is larger than {mb} MB, the most MailCraft downloads."
+msgstr "このメッセージの冒頭のみ受信済みです。メッセージ全体が MailCraft のダウンロード上限 {mb} MB を超えています。"
+
+#. interface
+#: crates/ui-egui/src/reading.rs
+#, fuzzy
 msgid "Only the beginning of this message is here: the whole message is too large to download."
-msgstr ""
+msgstr "このメッセージの冒頭のみ受信済みです。メッセージ全体はダウンロードするには大きすぎます。"
 
 #. interface
 #: crates/ui-egui/src/address_book.rs

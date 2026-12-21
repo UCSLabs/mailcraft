@@ -80,7 +80,7 @@ use std::sync::Arc;
 
 use egui::{Align2, Rect, Sense, Stroke, Ui, pos2, vec2};
 use mailcraft_html::Block;
-use mailcraft_model::{FlagStatus, Importance, Message, format_list_capped};
+use mailcraft_model::{AccountKind, FlagStatus, Importance, Message, format_list_capped};
 use serde_json::json;
 
 pub(crate) use invitation::{options as invitation_options, question as invitation_question, row_marks};
@@ -338,12 +338,30 @@ fn keyed_scroll(app: &mut MailApp, ui: &mut Ui, place: Place) {
 }
 
 /// What the reading pane says of a message of which only the headers and a preview are here.
-pub(crate) fn unfetched_said(app: &MailApp, m: &Message) -> &'static str {
+pub(crate) fn unfetched_said(app: &MailApp, m: &Message) -> String {
+    if app.session.too_large_to_download(m) && !app.fetching.fetching(m.id) {
+        // Its server wouldn't give it whole for its size: the next Send/Receive won't either. The
+        // largest message downloaded is said, so that the owner knows it is that, not the server.
+        let most = match app.session.mailbox.account(m.moving_out.as_ref().map_or(m.account, |out| out.account)).map(|a| a.kind) {
+            Some(AccountKind::Exchange) => Some(mailcraft_model::sync::MAX_EWS_MESSAGE),
+            Some(AccountKind::Microsoft) => Some(mailcraft_model::sync::MAX_GRAPH_MESSAGE),
+            _ => None,
+        };
+        return match most {
+            Some(most) => crate::i18n::fmt(
+                tl!("Only the beginning of this message is here: the whole message is larger than {mb} MB, the most MailCraft downloads."),
+                &[("mb", &(most >> 20).to_string())],
+            ),
+            None => tl!("Only the beginning of this message is here: the whole message is too large to download.").to_owned(),
+        };
+    }
+    unfetched_reason(app, m).to_owned()
+}
+
+/// [`unfetched_said`] of a message that isn't too large to download.
+fn unfetched_reason(app: &MailApp, m: &Message) -> &'static str {
     if app.fetching.fetching(m.id) {
         tl!("Downloading the whole message…")
-    } else if app.session.too_large_to_download(m) {
-        // Its server wouldn't give it whole for its size: the next Send/Receive won't either.
-        tl!("Only the beginning of this message is here: the whole message is too large to download.")
     } else if app.jmap_refused.contains(&m.account) {
         // Its server turned the account's sign-in down: nothing downloads until it is given again.
         tl!("The server turned down the sign-in for this account. Use Send/Receive to sign in again.")

@@ -27,12 +27,13 @@
 use std::collections::{HashMap, HashSet};
 
 use mailcraft_model::sync::{
-    EwsFolderDeltas, EwsMailResult, EwsMessagePage, FolderListing, GraphFetchResult, GraphFolder, GraphMessage, MAX_LISTED_FOLDERS, MessagePage,
+    EwsFolderDeltas, EwsMailResult, EwsMessagePage, FolderListing, GraphFetchResult, GraphFolder, GraphMessage, MAX_EWS_MESSAGE, MAX_LISTED_FOLDERS,
+    MessagePage,
 };
 use mailcraft_model::{Action, FolderKind, Id, Mailbox, Pending, Queued};
 
 use super::graph_down::{self, Down, ServerIndex};
-use super::jmap_down::{MAX_BATCH, MAX_BUSY, MAX_FETCHED, MAX_MESSAGE, MAX_PREVIEW, MAX_TEXT, line, lines, people, person};
+use super::jmap_down::{MAX_BATCH, MAX_BUSY, MAX_FETCHED, MAX_PREVIEW, MAX_TEXT, line, lines, people, person};
 
 /// Longest name of a folder kept, in characters.
 const MAX_NAME: usize = 255;
@@ -175,16 +176,23 @@ pub(crate) fn bounded(mut result: EwsMailResult) -> (EwsMailResult, bool) {
 }
 
 /// What a batch of messages fetched whole brought, held to its sizes (as a JMAP batch is,
-/// [`super::jmap_down::bounded_fetch`]), with Exchange's ids.
+/// [`super::jmap_down::bounded_fetch`]), with Exchange's ids: each message at most
+/// [`MAX_EWS_MESSAGE`], the largest the host downloads. A larger one is too large to download as
+/// well as refused, so that the reading pane says so rather than promising it with the next
+/// Send/Receive; an empty one is only refused.
 pub(crate) fn bounded_fetch(mut result: GraphFetchResult) -> GraphFetchResult {
     let mut refused = Vec::new();
+    let mut too_large = Vec::new();
     let (mut brought, mut full) = (0usize, false);
     result.fetched.truncate(MAX_FETCHED);
     result.fetched.retain(|f| {
         if !is_id(&f.id) || full {
             return false;
         }
-        if f.mime.is_empty() || f.mime.len() > MAX_MESSAGE {
+        if f.mime.len() > MAX_EWS_MESSAGE {
+            too_large.push(f.id.clone());
+        }
+        if f.mime.is_empty() || f.mime.len() > MAX_EWS_MESSAGE {
             refused.push(f.id.clone());
             return false;
         }
@@ -197,6 +205,7 @@ pub(crate) fn bounded_fetch(mut result: GraphFetchResult) -> GraphFetchResult {
         ids.truncate(MAX_FETCHED);
     }
     result.failed.extend(refused);
+    result.too_large.extend(too_large);
     result.errors = lines(&result.errors);
     result.busy_for = result.busy_for.map(|seconds| seconds.min(MAX_BUSY));
     result

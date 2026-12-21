@@ -13965,8 +13965,15 @@ msgstr "此处只有邮件的开头，其余内容将在下一次发送/接收�
 
 #. interface
 #: crates/ui-egui/src/reading.rs
+#, fuzzy
+msgid "Only the beginning of this message is here: the whole message is larger than {mb} MB, the most MailCraft downloads."
+msgstr "此处只有邮件的开头：整封邮件大于 {mb} MB，超出了 MailCraft 的下载上限。"
+
+#. interface
+#: crates/ui-egui/src/reading.rs
+#, fuzzy
 msgid "Only the beginning of this message is here: the whole message is too large to download."
-msgstr ""
+msgstr "此处只有邮件的开头：整封邮件太大，无法下载。"
 
 #. interface
 #: crates/ui-egui/src/address_book.rs

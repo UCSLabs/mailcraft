@@ -13998,8 +13998,15 @@ msgstr "Bu iletinin yalnızca başlangıcı burada. Geri kalanı sonraki Gönder
 
 #. interface
 #: crates/ui-egui/src/reading.rs
+#, fuzzy
+msgid "Only the beginning of this message is here: the whole message is larger than {mb} MB, the most MailCraft downloads."
+msgstr "Bu iletinin yalnızca başlangıcı burada: iletinin tamamı {mb} MB'tan büyük; MailCraft en fazla bu kadarını indirir."
+
+#. interface
+#: crates/ui-egui/src/reading.rs
+#, fuzzy
 msgid "Only the beginning of this message is here: the whole message is too large to download."
-msgstr ""
+msgstr "Bu iletinin yalnızca başlangıcı burada: iletinin tamamı indirilemeyecek kadar büyük."
 
 #. interface
 #: crates/ui-egui/src/address_book.rs

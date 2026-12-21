@@ -65,6 +65,17 @@ use mailcraft_ui_egui::ews_mail::{EwsFetchJob, EwsJob};
 /// answer (an expired certificate, one for another server): in words with nothing of the certificate.
 const NO_SECURE_LINE: &str = "Couldn't set up a secure connection with the server";
 
+/// How long the answer that carries a whole message may take to come (a message of 50 MB is some
+/// 70 MB of base64): as long as a Microsoft account's message is given, where any other answer has
+/// 30 seconds. At 2 Mbit/s the largest still comes.
+const WHOLE_MESSAGE_PATIENCE: Duration = Duration::from_secs(300);
+
+/// How long `request`'s answer may take, when it is longer than the usual 30 seconds: a whole
+/// message's ([`HttpRequest::carries_whole_message`]).
+fn longer_patience(request: &HttpRequest) -> Option<Duration> {
+    request.carries_whole_message().then_some(WHOLE_MESSAGE_PATIENCE)
+}
+
 /// Why the sign-in could not be had, in words for the run's last line.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum AuthProblem {
@@ -224,7 +235,11 @@ impl Transport {
             max_response: request.max_response_bytes(),
             trusted: &self.trusted,
         };
-        mailcraft_net::https::send(&ask).map_err(|error| self.judged_for(error, request))
+        let answer = match longer_patience(request) {
+            Some(patience) => mailcraft_net::https::send_with(&ask, patience),
+            None => mailcraft_net::https::send(&ask),
+        };
+        answer.map_err(|error| self.judged_for(error, request))
     }
 
     fn send(&self, request: &HttpRequest) -> Result<HttpResponse, TransportError> {
@@ -415,7 +430,11 @@ impl Transport {
                 max_response: request.max_response_bytes(),
                 trusted: &self.trusted,
             };
-            match connection.send(&ask) {
+            let answer = match longer_patience(request) {
+                Some(patience) => connection.send_with(&ask, patience),
+                None => connection.send(&ask),
+            };
+            match answer {
                 // A server that keeps no sign-in past one request (IIS `Persistent-Auth: false`)
                 // answers a request sent on a signed-in connection without credentials with 401:
                 // the server did nothing with it, so sign in again on a new connection and send
