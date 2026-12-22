@@ -17,6 +17,15 @@
 //! asks the owner the one question of [`crate::server_sync`], then Microsoft's page. Until it is
 //! allowed the account's rules stay on this computer and run here, and the server's are still read
 //! and shown: only the changes wait. File › Info says where it stands, with Ask again.
+//!
+//! **An Exchange server account** (#2110) has the same job through its EWS host
+//! ([`crate::Services::ews_rules`], `mailcraft_ews::rules`), at its own server with its password:
+//! no sign-in page. What it may ask instead is about Outlook's own copy of the rules
+//! (`OutlookRuleBlobExists`): while the mailbox holds one, the server takes no change unless it
+//! is removed, and Outlook then loses what only that copy had. A job with something to send that
+//! finds one sends nothing ([`RulesResult::outlook_copy`]); the window asks the owner
+//! ([`MailApp::ask_outlook_copy`]), and only a yes (`ui.removeOutlookRules`) lets the next change
+//! remove it, once. Until then the rules stay on this computer, and the server's are still read.
 
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
@@ -47,7 +56,19 @@ pub struct RulesJob {
     pub cancel: Arc<AtomicBool>,
 }
 
-/// What a [`RulesJob`] came to. Never an error as a whole: every trouble is a line in the answer.
+/// What the host is asked to do for an Exchange server account's rules
+/// ([`crate::Services::ews_rules`]).
+pub struct EwsRulesJob {
+    /// Where the account's server is, whose mailbox it is, and what it is to be told.
+    pub request: mailcraft_model::remote_rules::EwsRulesRequest,
+    /// The owner said Outlook's own copy of the rules may be removed with the first change.
+    pub remove_outlook_copy: bool,
+    /// The account's password: it goes only to the request's server.
+    pub secret: String,
+    pub cancel: Arc<AtomicBool>,
+}
+
+/// What a [`RulesJob`] (or an [`EwsRulesJob`]) came to. Never an error as a whole: every trouble is a line in the answer.
 #[derive(Default)]
 pub struct RulesResult {
     pub account: Id,
@@ -66,6 +87,11 @@ pub struct RulesResult {
     pub uploaded: Option<RulesUploaded>,
     pub download: Option<RulesDownload>,
     pub errors: Vec<String>,
+    /// An Exchange server account: there were changes to send, the mailbox holds Outlook's own copy
+    /// of the rules, and the owner hasn't said it may go: nothing was sent.
+    pub outlook_copy: bool,
+    /// An Exchange server account's password was turned down by its server.
+    pub auth_refused: bool,
 }
 
 pub(crate) use mailcraft_engine::sync_driver::Permission;
@@ -80,6 +106,9 @@ pub struct RuleSync {
     /// alone, and is let go of when another has been opened since. And what it was to send.
     opening: u64,
     sending: RulesUpload,
+    /// The password an Exchange server account's job went with, and whether it was to remove
+    /// Outlook's own copy of the rules.
+    used: Option<(String, bool)>,
 }
 
 impl RuleSync {
@@ -101,7 +130,11 @@ impl MailApp {
     pub fn rules_tick_at(&mut self, now: f64) -> bool {
         self.session.driver.rules.clock = now;
         self.rules_ask_tick();
-        let facts = RulesFacts { reachable: self.services.graph_rules.is_some(), running: self.rules.rx.is_some(), busy: self.job_busy() };
+        let facts = RulesFacts {
+            reachable: self.services.graph_rules.is_some() || self.services.ews_rules.is_some(),
+            running: self.rules.rx.is_some(),
+            busy: self.job_busy(),
+        };
         let tokens = &self.tokens;
         let due = self.session.rules_due(&facts, |account| tokens.get(&account).map(|t| t.refresh.clone()), now);
         for plan in due {
@@ -116,7 +149,7 @@ impl MailApp {
         self.rules_tick_at(now_ms());
         if self.rules.rx.is_some() {
             ctx.request_repaint_after(std::time::Duration::from_millis(250));
-        } else if self.services.graph_rules.is_some()
+        } else if (self.services.graph_rules.is_some() || self.services.ews_rules.is_some())
             && self.session.driver.auto_sync()
             && !rules_remote::rule_accounts(&self.session.mailbox).is_empty()
         {
@@ -125,6 +158,9 @@ impl MailApp {
     }
 
     fn start_rules_job(&mut self, account: Id, writes: bool, now: f64) -> bool {
+        if self.session.mailbox.keeps_rules_on_exchange(account) {
+            return self.start_ews_rules_job(account, writes, now);
+        }
         let Some(owner) = self.session.mailbox.account(account).cloned() else { return false };
         let Some(oauth) = owner.oauth.clone() else { return false };
         let kept = self.tokens.get(&account).map(|t| t.refresh.clone()).filter(|r| !r.is_empty());
@@ -163,6 +199,35 @@ impl MailApp {
         true
     }
 
+    /// An Exchange server account's job: its server, its password, and what is to be sent.
+    fn start_ews_rules_job(&mut self, account: Id, writes: bool, now: f64) -> bool {
+        if self.offline() || self.services.ews_rules.is_none() {
+            return false;
+        }
+        // (No password at hand: Send/Receive asks for it.)
+        let Some(secret) = self.ews_secret(account).filter(|secret| !secret.is_empty()) else { return false };
+        let email = self.session.mailbox.account(account).map(|a| a.email.trim().to_string()).unwrap_or_default();
+        let upload = if writes {
+            let Ok(upload) = rules_remote::rule_upload(&self.session.mailbox, account) else { return false };
+            upload
+        } else {
+            RulesUpload { account, email, ops: Vec::new() }
+        };
+        let sent = upload.clone();
+        let Ok(request) = rules_remote::ews_rules_request(&self.session, account, upload) else { return false };
+        let remove = !request.upload.ops.is_empty() && self.session.driver.rules.remove_outlook_copy.contains(&account);
+        let job = EwsRulesJob { request, remove_outlook_copy: remove, secret: secret.clone(), cancel: Default::default() };
+        let Some(host) = self.services.ews_rules.as_ref() else { return false };
+        let rx = host(job);
+        rules_remote::mark_sent(&mut self.session, &sent);
+        self.rules.sending = sent;
+        self.rules.used = Some((secret, remove));
+        self.rules.rx = Some((account, now, 0, rx));
+        self.rules.opening = self.session.openings();
+        self.session.rules_started(account, now);
+        true
+    }
+
     /// The job answered: keep the refresh token, take in what the server made of the changes, and
     /// what it has. (Public for a host's tests.)
     pub fn poll_rules(&mut self) {
@@ -179,6 +244,7 @@ impl MailApp {
         };
         self.rules.rx = None;
         let sending = std::mem::take(&mut self.rules.sending);
+        let used = self.rules.used.take();
         // For a mailbox that has been closed since: its ids may name other things in this one.
         if self.rules.opening != self.session.openings() {
             log::info!("rules: the answer is for a mailbox that is no longer open; let go of");
@@ -192,6 +258,18 @@ impl MailApp {
             rules_remote::not_sent(&mut self.session, &sending, told);
         }
         let mut errors = result.errors;
+        if let Some((secret, removing)) = used {
+            if result.auth_refused {
+                // (Only the password the job went with: one typed meanwhile is the owner's newer word.)
+                self.ews_password_refused_with(account, &secret);
+            }
+            // The owner's yes to remove Outlook's copy is spent once a change went with it.
+            let went =
+                result.uploaded.as_ref().is_some_and(|u| u.outcomes.iter().any(|o| o.result == mailcraft_model::remote_rules::RuleResult::Done));
+            if removing && went {
+                self.session.driver.rules.remove_outlook_copy.remove(&account);
+            }
+        }
         if let Some(tokens) = &result.tokens
             && !tokens.refresh.is_empty()
             && !self.signed_in_as_other(account, tokens)
@@ -203,7 +281,7 @@ impl MailApp {
         }
         let came = RulesCame {
             job_errors: !errors.is_empty(),
-            consent_needed: result.consent_needed,
+            consent_needed: result.consent_needed || result.outlook_copy,
             sign_in_refused: result.sign_in_refused,
             new_tokens: result.tokens.is_some(),
             denied: result.denied,
@@ -224,9 +302,71 @@ impl MailApp {
         // (A question that went away unanswered is a no: `sync_ask_tick`.)
         self.sync_ask_tick();
         // (Working offline, Microsoft's page can't be had: the question waits.)
-        if let Some(account) = self.session.rules_question(&self.ask_window()) {
-            self.ask_sync(account);
+        // An Exchange server account's question about Outlook's copy that went away unanswered is a
+        // no, until File › Info's Ask again.
+        let asking_copy = matches!(&self.dialog, Some(crate::dialogs::Dialog::Confirm { command, .. }) if command == "ui.removeOutlookRules");
+        if !asking_copy {
+            let unanswered: Vec<Id> = self
+                .session
+                .driver
+                .rules
+                .perm
+                .iter()
+                .filter(|(account, perm)| **perm == Permission::Asking && self.session.mailbox.keeps_rules_on_exchange(**account))
+                .map(|(account, _)| *account)
+                .collect();
+            for account in unanswered {
+                self.session.driver.rules.declined(account);
+            }
         }
+        if let Some(account) = self.session.rules_question(&self.ask_window()) {
+            if self.session.mailbox.keeps_rules_on_exchange(account) {
+                self.ask_outlook_copy(account);
+            } else {
+                self.ask_sync(account);
+            }
+        }
+    }
+
+    /// Ask the owner whether Outlook's own copy of an Exchange server account's rules may be removed,
+    /// so that the server takes MailCraft's changes (#2110). Nothing is removed without a yes. Not
+    /// over another window.
+    pub(crate) fn ask_outlook_copy(&mut self, account: Id) -> bool {
+        if self.dialog.is_some() || self.signing_in.is_some() {
+            return false;
+        }
+        let Some(address) = self.session.mailbox.account(account).map(|a| a.email.trim().to_string()) else { return false };
+        let text = crate::i18n::fmt(
+            tl!(
+                "The Exchange server holds Outlook's copy of the rules of {address}, and it changes rules only once Outlook's copy of the rules is removed. The rules themselves stay on the server and go on running, and MailCraft shows them; what only Outlook's copy of the rules had, such as rules that run on one computer alone, is lost.\n\nUntil you allow it, new rules and changes stay on this computer and run here, and Outlook's copy of the rules is left as it is."
+            ),
+            &[("address", &address)],
+        );
+        let ask = crate::dialogs::Question::new(
+            tl!("Outlook's Copy of the Rules"),
+            text,
+            tl!("Remove Outlook's Copy of the Rules"),
+            serde_json::Value::Null,
+        );
+        self.session.driver.rules.asking(account);
+        self.set_dialog(Some(crate::dialogs::Dialog::Confirm {
+            command: "ui.removeOutlookRules".to_string(),
+            params: serde_json::json!({"account": account}),
+            ask: Box::new(ask),
+        }));
+        true
+    }
+
+    /// `ui.removeOutlookRules`: the owner said Outlook's copy of `account`'s rules may go. The next
+    /// change that goes to the server removes it, and the rules that waited go then.
+    pub(crate) fn remove_outlook_rules(&mut self, account: Id) -> Result<serde_json::Value, String> {
+        if !self.session.mailbox.keeps_rules_on_exchange(account) {
+            return Err(tl!("That account doesn't keep its rules on an Exchange server").to_string());
+        }
+        self.session.driver.rules.remove_outlook_copy.insert(account);
+        self.session.driver.rules.allowed(account);
+        self.rules_tick_at(now_ms());
+        Ok(serde_json::json!({"allowed": true, "account": account}))
     }
 
     /// For a stand-in host (the screenshot example): every account that keeps rules on its
@@ -289,7 +429,11 @@ impl MailApp {
     /// Why a rule of `account` that is to go to the server is still only on this computer, as the
     /// Rules window says it.
     pub(crate) fn rules_wait_reason(&self, account: Id) -> String {
+        let exchange = self.session.mailbox.keeps_rules_on_exchange(account);
         match self.session.driver.rules.perm.get(&account) {
+            Some(Permission::Needed | Permission::Asking) if exchange => {
+                tl!("the server holds Outlook's copy of the rules: waiting for your answer (File › Info › Ask again)").to_string()
+            }
             Some(Permission::Needed | Permission::Asking) => tl!("waiting for your permission to change the rules on the server").to_string(),
             Some(Permission::Declined | Permission::Denied) => tl!("not allowed on the server yet: File › Info › Ask again").to_string(),
             Some(Permission::Refused(why)) => why.clone(),
@@ -301,7 +445,14 @@ impl MailApp {
     /// What File › Info says under an account's card about its rules, and whether there is a way
     /// to ask again. `None` for an account whose server keeps no rules.
     pub(crate) fn rules_line(&self, account: Id) -> Option<(String, bool)> {
-        self.services.graph_rules.as_ref()?;
+        let hosted = if self.session.mailbox.keeps_rules_on_exchange(account) {
+            self.services.ews_rules.is_some()
+        } else {
+            self.services.graph_rules.is_some()
+        };
+        if !hosted {
+            return None;
+        }
         if !rules_remote::rule_accounts(&self.session.mailbox).contains(&account) {
             return None;
         }

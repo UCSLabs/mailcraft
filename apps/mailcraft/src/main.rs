@@ -1288,6 +1288,7 @@ fn services(
     let (jmap_ctx, jmap_fetch_ctx, jmap_push_ctx, jmap_pictures_ctx) = (ctx.clone(), ctx.clone(), ctx.clone(), ctx.clone());
     let (jmap_pictures_kept, jmap_proxies) = (kept_pictures.clone(), std::sync::Arc::new(mailcraft_jmap::pictures::Proxies::default()));
     let ews_replies_ctx = ctx.clone();
+    let ews_rules_ctx = ctx.clone();
     let search_ctx = ctx.clone();
     let tasks_ctx = ctx.clone();
     let rules_ctx = ctx.clone();
@@ -1456,6 +1457,8 @@ fn services(
         ews_resolve: Some(Box::new(move |job| ews_runner::run_resolve(job, &ews_resolve_ctx))),
         // File › Info › Automatic Replies, read and changed on its own server (#2110).
         ews_auto_replies: Some(Box::new(move |job| ews_runner::run_auto_replies(job, &ews_replies_ctx))),
+        // Its rules, kept on its own server (#2110).
+        ews_rules: Some(Box::new(move |job| ews_runner::run_rules(job, &ews_rules_ctx))),
         // A JMAP account (M6): read over HTTPS, and its messages fetched whole.
         jmap: Some(Box::new(move |job| jmap_runner::run_mail(job, &jmap_ctx))),
         jmap_fetch: Some(Box::new(move |job| jmap_runner::run_fetch(job, &jmap_fetch_ctx))),
