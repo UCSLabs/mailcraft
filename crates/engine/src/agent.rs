@@ -258,6 +258,9 @@ const SAFE: &[&str] = &[
     "compose.select",
     "compose.type",
     "compose.replaceText",
+    "compose.setTableCell",
+    "compose.addTableRow",
+    "compose.addTableColumn",
     "compose.replaceSubject",
     "compose.delete",
     "compose.undo",
@@ -319,6 +322,7 @@ const SAFE: &[&str] = &[
     "view.calendar",
     "view.people",
     "view.tasks",
+    "view.folders",
     "view.readingPane",
     "view.gmailCategories",
     // Every account's folder of a kind in one list (#625): only what the window shows.

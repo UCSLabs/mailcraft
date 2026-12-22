@@ -744,9 +744,12 @@ fn home_calendar(app: &MailApp) -> Tab {
             ];
             // Another time can be proposed for a meeting that an account's server keeps, when
             // its organizer takes proposals (never from a calendar that can only be read here).
-            let kept = mailcraft_engine::cmd::remote::keeper(&app.session.mailbox, &event.origin).is_some()
-                && !mailcraft_engine::cmd::calendar::only_read(&app.session, event.calendar);
-            if kept && event.origin.guest && event.response_options.allow_proposals {
+            let kept = mailcraft_engine::cmd::remote::keeper(&app.session.mailbox, &event.origin).is_some();
+            if kept
+                && event.origin.guest
+                && event.response_options.allow_proposals
+                && mailcraft_engine::cmd::calendar::may_alter(&app.session, event).is_ok()
+            {
                 answers.push(Item::small("proposeTime", "Propose New Time", "Propose New Time", "calendar.propose", no()).at(4, 5));
             }
             answers.push(Item::small("reply", "Reply by Email", "Write to the organizer without answering", "calendar.respondEmail", no()).at(4, 6));
@@ -1400,7 +1403,7 @@ fn view_of_any(app: &MailApp) -> Tab {
     let v = &app.session.view;
     let (tight, shade) = (app.session.prefs.tight_spacing, app.session.prefs.shade_rows);
     let mut layout = vec![
-        Item::big("folderPane", "Folder\nPane", "view.folderPane", no()).checked(v.folder_pane).at(0, 1),
+        Item::big("folderPane", "Folder\nPane", "view.folderPane", no()).checked(v.folder_pane || v.folder_list).at(0, 1),
         Item::big_menu("readingPane", "readingPane", "Reading\nPane", "Reading Pane", Menu::ReadingPane).at(0, 2),
         Item::big_menu("navigationBar", "navigationBar", "Navigation\nBar", "Navigation Bar", Menu::NavigationBar).at(0, 3),
     ];
