@@ -23808,6 +23808,11 @@ msgstr "この会議は開催者によってキャンセルされました。"
 msgid "This meeting's calendar is kept on this computer, which can't tell when other people are busy: only your own calendar is shown."
 msgstr "この会議の予定表はこのコンピューターに保存されており、他のユーザーの空き時間情報を確認できないため、自分の予定表のみが表示されます。"
 
+#. what a command says
+#: crates/engine/src/cmd/calendar/meeting.rs
+msgid "This meeting's description has links to more than one Teams meeting, so there is no single one to join. Each is listed under Links in its window."
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/reading/warnings.rs
 msgid "This meeting's join link goes to {host}, not to Teams."

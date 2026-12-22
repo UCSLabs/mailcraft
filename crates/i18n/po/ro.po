@@ -23910,6 +23910,11 @@ msgstr "Această întâlnire a fost anulată de organizator."
 msgid "This meeting's calendar is kept on this computer, which can't tell when other people are busy: only your own calendar is shown."
 msgstr "Calendarul acestei întâlniri este păstrat pe acest computer, care nu poate ști când sunt ocupate alte persoane: se afișează doar calendarul dvs."
 
+#. what a command says
+#: crates/engine/src/cmd/calendar/meeting.rs
+msgid "This meeting's description has links to more than one Teams meeting, so there is no single one to join. Each is listed under Links in its window."
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/reading/warnings.rs
 msgid "This meeting's join link goes to {host}, not to Teams."

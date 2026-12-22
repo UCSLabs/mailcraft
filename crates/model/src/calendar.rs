@@ -811,6 +811,7 @@ impl Event {
     /// The link to join it by and the service it is held with: the link its server gave, and
     /// for a meeting its server gave none (an Exchange server's, whose link is only in its body),
     /// the Teams meeting's link its description holds ([`crate::teams::join_link_in`], #3038).
+    /// None when its description's links go to different meetings ([`Event::join_is_unclear`]).
     /// Either is an `https` address, as it is written; one from the description only ever goes to
     /// Teams, itself or through Safe Links or URL Defense, which it stays wrapped in.
     pub fn link_to_join(&self) -> Option<(OnlineProvider, String)> {
@@ -822,7 +823,15 @@ impl Event {
         crate::teams::join_link_in(&self.description).map(|link| (OnlineProvider::Teams, link))
     }
 
-    /// It is held online: its server says so, or its description holds a Teams meeting's link.
+    /// Whether it has no link to join by because its description has several, to different Teams
+    /// meetings ([`crate::teams::JoinedBy::Unclear`], #3038 review).
+    pub fn join_is_unclear(&self) -> bool {
+        let server = self.online.as_ref().and_then(|online| OnlineMeeting::clean_link(&online.join_url));
+        server.is_none() && crate::teams::joined_by(&self.description) == crate::teams::JoinedBy::Unclear
+    }
+
+    /// It is held online: its server says so, or its description holds a Teams meeting's link (one
+    /// meeting's: links to several say nothing of this one, #3038 review).
     pub fn is_online(&self) -> bool {
         self.online.is_some() || self.link_to_join().is_some()
     }

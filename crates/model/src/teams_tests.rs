@@ -146,10 +146,13 @@ fn a_descriptions_link_through_safe_links_joins_only_when_all_of_it_does() {
         let event = Event { description: block(&mixed), ..Default::default() };
         assert!(!event.is_online() && event.link_to_join().is_none(), "{mixed}");
     }
-    // One that names only Teams meetings joins, by itself.
+    // One that names only the one meeting joins, by itself; one that names two doesn't say which.
+    let twice = safe(&[teams, "https://teams.microsoft.com/meet/1?p=AbC"]);
+    assert_eq!(join_link_in(&block(&twice)).as_deref(), Some(twice.as_str()));
+    assert!(Event { description: block(&twice), ..Default::default() }.is_online());
     let both = safe(&[teams, "https://teams.live.com/meet/2"]);
-    assert_eq!(join_link_in(&block(&both)).as_deref(), Some(both.as_str()));
-    assert!(Event { description: block(&both), ..Default::default() }.is_online());
+    assert!(goes_to_join_link(&both));
+    assert_eq!(join_link_in(&block(&both)), None);
 }
 
 /// A join line through Safe Links that names Teams but leaves out a link it stands for (one past
@@ -240,10 +243,55 @@ fn a_wrapped_link_is_joined_by_as_it_is_written() {
         let event = Event { description: block(&link), ..Default::default() };
         assert_eq!(event.link_to_join(), Some((OnlineProvider::Teams, link)));
     }
-    // One too long to be kept as a link is passed over, never unwrapped: the next one joins.
+    // One too long to be kept as a link is passed over, never unwrapped: the meeting's next one
+    // joins, and another meeting's makes it unclear which is meant.
     let long = format!("{}&pad={}", safe(&[teams]), "a".repeat(crate::MAX_JOIN_LINK));
     assert_eq!(join_link_in(&block(&long)), None);
-    assert_eq!(join_link_in(&format!("{}{}", block(&long), block(JOIN))).as_deref(), Some(JOIN));
+    assert_eq!(join_link_in(&format!("{}{}", block(&long), block(teams))).as_deref(), Some(teams));
+    assert_eq!(join_link_in(&format!("{}{}", block(&long), block(JOIN))), None);
+}
+
+/// A description whose Teams links go to different meetings (an earlier invitation quoted in it)
+/// says nothing of which one it is: there is no link to join by, and it isn't called online. Links
+/// that go to one meeting, however each is written or wrapped, still join, by the first (#3038
+/// review).
+#[test]
+fn a_description_with_links_to_different_meetings_joins_none_of_them() {
+    let other = "https://teams.microsoft.com/l/meetup-join/19%3ameeting_b3RoZXI%40thread.v2/0?context=%7b%7d";
+    let short = "https://teams.microsoft.com/meet/123?p=AbC";
+    let two = |first: &str, second: &str| format!("{}\r\nFrom: Rae Ito\r\n{}", block(first), block(second));
+    for (first, second) in [
+        (JOIN, other),
+        (JOIN, safe(&[other]).as_str()),
+        // The same thread, another message of it: another meeting of a channel.
+        (JOIN, "https://teams.microsoft.com/l/meetup-join/19%3ameeting_ZXhhbXBsZQ%40thread.v2/1700000000000"),
+        // A long and a short address can't be told to be one meeting, nor can two hosts'.
+        (JOIN, short),
+        (short, "https://teams.live.com/meet/123?p=AbC"),
+        (short, "https://teams.microsoft.com/meet/124?p=AbC"),
+    ] {
+        for text in [two(first, second), two(second, first)] {
+            assert_eq!(join_link_in(&text), None, "{second}");
+            let event = Event { description: text.clone(), ..Default::default() };
+            assert!(event.link_to_join().is_none() && !event.is_online(), "{second}");
+            // The server's own link still joins.
+            let server = Event { online: Some(OnlineMeeting { provider: OnlineProvider::Teams, join_url: other.into() }), ..event };
+            assert_eq!(server.link_to_join(), Some((OnlineProvider::Teams, other.to_string())));
+        }
+    }
+    for (first, second) in [
+        (JOIN.to_string(), JOIN.to_string()),
+        (safe(&["https://teams.microsoft.com/meet/123"]), short.to_string()),
+        (short.to_string(), "HTTPS://Teams.Microsoft.com/meet/123/".to_string()),
+        (JOIN.to_string(), "https://teams.microsoft.com/l/meetup-join/19:meeting_ZXhhbXBsZQ@thread.v2/0".to_string()),
+    ] {
+        assert_eq!(join_link_in(&two(&first, &second)), Some(first), "{second}");
+    }
+    // A copy of the block whose join line goes elsewhere is still found, wherever it stands.
+    let evil = "https://login.evil.example/join";
+    for text in [format!("{}{}", two(JOIN, other), block(evil)), format!("{}{}", block(evil), two(JOIN, other))] {
+        assert_eq!(false_join(&text).as_deref(), Some("login.evil.example"));
+    }
 }
 
 /// An address that the end of what is looked through cuts in two is not read at all: its start

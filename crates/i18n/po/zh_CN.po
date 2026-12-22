@@ -23795,6 +23795,11 @@ msgstr "此会议已被组织者取消。"
 msgid "This meeting's calendar is kept on this computer, which can't tell when other people are busy: only your own calendar is shown."
 msgstr "此会议的日历保存在本机，无法查询其他人的忙闲状态，因此只显示您自己的日历。"
 
+#. what a command says
+#: crates/engine/src/cmd/calendar/meeting.rs
+msgid "This meeting's description has links to more than one Teams meeting, so there is no single one to join. Each is listed under Links in its window."
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/reading/warnings.rs
 msgid "This meeting's join link goes to {host}, not to Teams."

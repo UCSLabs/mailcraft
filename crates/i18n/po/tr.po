@@ -23864,6 +23864,11 @@ msgstr "Bu toplantı düzenleyicisi tarafından iptal edildi."
 msgid "This meeting's calendar is kept on this computer, which can't tell when other people are busy: only your own calendar is shown."
 msgstr "Bu toplantının takvimi diğer kişilerin ne zaman meşgul olduğunu bilemeyen bu bilgisayarda tutulur: yalnızca kendi takviminiz gösterilir."
 
+#. what a command says
+#: crates/engine/src/cmd/calendar/meeting.rs
+msgid "This meeting's description has links to more than one Teams meeting, so there is no single one to join. Each is listed under Links in its window."
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/reading/warnings.rs
 msgid "This meeting's join link goes to {host}, not to Teams."

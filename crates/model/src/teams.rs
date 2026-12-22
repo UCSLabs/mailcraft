@@ -18,7 +18,7 @@
 //! looked through is bounded.
 
 use crate::OnlineMeeting;
-use crate::sender_warnings::{link_targets_whole, real_links_written};
+use crate::sender_warnings::{link_targets_whole, percent_decoded, real_links_written};
 use mailcraft_link::WebLink;
 
 /// The hosts of Teams meetings' links, as they are written: nothing under them or beside them.
@@ -66,13 +66,44 @@ fn written_as_join_link(url: &str) -> bool {
 /// review). A link that goes through no rewriter is judged as it is written too: read as a link, a
 /// port it names may be written away.
 pub fn goes_to_join_link(url: &str) -> bool {
-    let Some(link) = WebLink::parse(url.trim()) else { return false };
+    !meetings_of(url).is_empty()
+}
+
+/// The links to join a Teams meeting by that `url` stands for, when it goes to one
+/// ([`goes_to_join_link`]); none otherwise.
+fn meetings_of(url: &str) -> Vec<WebLink> {
+    let Some(link) = WebLink::parse(url.trim()) else { return Vec::new() };
     let (targets, whole) = real_links_written(link.clone(), url);
     // No rewriter in the way: `url` itself ([`is_join_link`], read once).
     if matches!(targets.as_slice(), [(_, only)] if *only == link) {
-        return written_as_join_link(url) && written_as_join_link(link.as_str());
+        return if written_as_join_link(url) && written_as_join_link(link.as_str()) { vec![link] } else { Vec::new() };
     }
-    whole && !targets.is_empty() && targets.iter().all(|(written, link)| is_join_link(written) && is_join_link(link.as_str()))
+    if whole && targets.iter().all(|(written, link)| is_join_link(written) && is_join_link(link.as_str())) {
+        targets.into_iter().map(|(_, link)| link).collect()
+    } else {
+        Vec::new()
+    }
+}
+
+/// What tells the meeting `link` joins ([`is_join_link`]) from another: its host and its path,
+/// which name the meeting (the thread and the message of a long address, the number of a short
+/// one), their escapes read back. Not its query, which says who made it and the passcode. A long
+/// and a short address of one meeting have nothing in common to know it by, and count as two.
+fn meeting_of(link: &WebLink) -> String {
+    let written = link.as_str();
+    let rest = written.split_once("://").map_or(written, |(_, rest)| rest);
+    let path = rest.split(['?', '#']).next().unwrap_or(rest);
+    let named = percent_decoded(path.trim_end_matches('/'));
+    // (The path's own words are read in any letter case; what names the meeting is not.)
+    let start = PATHS.iter().find_map(|start| {
+        let from = named.find('/')?;
+        let to = from + start.len();
+        named.get(from..to).filter(|p| p.eq_ignore_ascii_case(start)).map(|_| to)
+    });
+    // One that names no meeting is only ever itself.
+    let Some(start) = start.filter(|start| named.len() > *start) else { return written.to_string() };
+    let (head, name) = named.split_at_checked(start).unwrap_or((&named, ""));
+    head.to_ascii_lowercase() + name
 }
 
 /// Whether `host` is one of the [`HOSTS`].
@@ -138,14 +169,47 @@ fn may_join(address: &str) -> bool {
     NAMES.iter().any(|name| bytes.windows(name.len()).any(|part| part.eq_ignore_ascii_case(name.as_bytes())))
 }
 
-/// The link to join a Teams meeting by that `text` (a meeting's description) holds: the first of
-/// its addresses that goes to one ([`goes_to_join_link`]), exactly as it is written there. One
-/// through Safe Links or URL Defense stays wrapped: the link it stands for only says that it is a
-/// Teams meeting's, and what an organisation checks at the click is still checked (#3038 review).
-/// `None` when it holds none.
-pub fn join_link_in(text: &str) -> Option<String> {
+/// What a text (a meeting's description) says of the Teams meeting it is joined by
+/// ([`joined_by`]).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum JoinedBy {
+    /// It holds no link to join a Teams meeting by.
+    #[default]
+    None,
+    /// The link to join by: every such link it holds goes to the one meeting.
+    Link(String),
+    /// Its links go to different meetings (an earlier invitation quoted in it), or can't be told
+    /// to go to the same one: which is meant is the owner's to say, not the first one's.
+    Unclear,
+}
+
+/// The Teams meeting `text` is joined by: that of its addresses that go to one
+/// ([`goes_to_join_link`]), when they all go to the same ([`meeting_of`]; each compared as what it
+/// stands for). Its link is the first of them, exactly as it is written there: one through Safe
+/// Links or URL Defense stays wrapped, so that what an organisation checks at the click is still
+/// checked (#3038 review).
+pub fn joined_by(text: &str) -> JoinedBy {
+    let (mut link, mut meeting) = (None, None::<String>);
     // (Most addresses name no Teams host or link rewriter at all, and are passed over at once.)
-    addresses(scanned(text)).into_iter().filter(|address| may_join(address) && goes_to_join_link(address)).find_map(OnlineMeeting::clean_link)
+    for address in addresses(scanned(text)).into_iter().filter(|address| may_join(address)) {
+        for target in meetings_of(address) {
+            let goes_to = meeting_of(&target);
+            if meeting.get_or_insert_with(|| goes_to.clone()) != &goes_to {
+                return JoinedBy::Unclear;
+            }
+            link = link.or_else(|| OnlineMeeting::clean_link(address));
+        }
+    }
+    link.map_or(JoinedBy::None, JoinedBy::Link)
+}
+
+/// The link to join a Teams meeting by that `text` (a meeting's description) holds, when it holds
+/// one and it is clear which ([`joined_by`]).
+pub fn join_link_in(text: &str) -> Option<String> {
+    match joined_by(text) {
+        JoinedBy::Link(link) => Some(link),
+        JoinedBy::None | JoinedBy::Unclear => None,
+    }
 }
 
 /// The host a copy of a Teams invitation's join line goes to when it is not Teams: `text` names

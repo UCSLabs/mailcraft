@@ -1213,8 +1213,8 @@ mod event {
     pub(super) struct Held {
         /// Their web addresses ([`links_in`]).
         pub(super) links: Vec<String>,
-        /// The Teams meeting's link to join by that the description holds
-        /// ([`mailcraft_model::teams::join_link_in`], #3038).
+        /// The Teams meeting's link to join by that the description holds, when its links go to
+        /// one meeting ([`mailcraft_model::teams::join_link_in`], #3038).
         pub(super) teams: Option<String>,
         /// The host a copy of a Teams invitation's join line in the description goes to, when
         /// that isn't Teams ([`mailcraft_model::teams::false_join`], #3038).

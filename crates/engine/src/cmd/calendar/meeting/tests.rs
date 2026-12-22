@@ -1392,6 +1392,12 @@ fn a_meeting_whose_description_holds_a_teams_link_is_joined_by_it() {
     let safe = "https://eur01.safelinks.protection.outlook.com/?url=https%3A%2F%2Fteams.microsoft.com%2Fmeet%2F1&data=05";
     let (id, joined) = made(block(safe));
     assert_eq!(joined.unwrap(), json!({"id": id, "url": safe, "provider": "teams"}));
+    // Two different meetings' links: which is meant can't be told, and that is said (#3038 review).
+    let (_, unclear) = made(block(teams) + &block(safe));
+    let why = "This meeting's description has links to more than one Teams meeting, so there is no single one to join. Each is listed under Links in its window.";
+    assert_eq!(unclear.unwrap_err(), why);
+    let (id, twice) = made(block(teams) + &block(teams));
+    assert_eq!(twice.unwrap(), json!({"id": id, "url": teams, "provider": "teams"}));
     let (_, fake) = made(block("https://evil.example/join"));
     assert_eq!(fake.unwrap_err(), "This isn't an online meeting.");
 }

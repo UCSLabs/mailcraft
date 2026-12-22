@@ -1106,6 +1106,48 @@ fn every_way_to_join_keeps_a_wrapped_link_as_it_is_written() {
     assert_eq!((opened, copied), (vec![safe.to_string()], vec![safe.to_string()]));
 }
 
+/// A meeting whose description has links to different Teams meetings has no Join anywhere: not in
+/// its window, whose Links lists each, nor by `ui.joinMeeting` or in the reminder's and the
+/// ribbon's reading of it; and it is still warned about a join line that goes elsewhere (#3038
+/// review).
+#[test]
+fn links_to_different_teams_meetings_offer_no_join_and_stay_listed() {
+    use egui_kittest::kittest::Queryable as _;
+    let other = "https://teams.microsoft.com/meet/42";
+    let text = format!("{}{}{}", teams_block(TEAMS_JOIN), teams_block(other), teams_block("https://login.evil.example/join"));
+    let held = Held::of("", &text);
+    assert_eq!((held.teams.as_deref(), held.not_teams.as_deref()), (None, Some("login.evil.example")));
+    let listed: Vec<&str> = held.links.iter().filter(|link| !Held::is_join(link, held.teams.as_deref())).map(String::as_str).collect();
+    assert!(listed.contains(&TEAMS_JOIN) && listed.contains(&other), "{listed:?}");
+    let mut app = crate::MailApp::new(session(), crate::Services::default());
+    app.autosave = false;
+    let id = app.session.mailbox.events.values().next().unwrap().id;
+    let event = app.session.mailbox.event_mut(id).unwrap();
+    (event.online, event.location, event.description) = (None, String::new(), text);
+    let mut harness = egui_kittest::Harness::builder()
+        .with_accessibility_check(false)
+        .allow_missing_glyphs()
+        .with_size(egui::vec2(1280.0, 800.0))
+        .with_step_dt(1.0 / 60.0)
+        .build_ui_state(
+            |ui, app: &mut crate::MailApp| {
+                let ctx = ui.ctx().clone();
+                app.logic(&ctx);
+                app.ui(ui);
+            },
+            app,
+        );
+    harness.run_steps(8);
+    let _ = harness.state_mut().execute("ui.dismissReminder", json!({"all": true}));
+    let why = harness.state_mut().execute("ui.joinMeeting", json!({"event": id})).unwrap_err();
+    assert!(why.contains("more than one Teams meeting"), "{why}");
+    harness.state_mut().execute("ui.openWindow", json!({"event": id})).unwrap();
+    harness.run_steps(5);
+    assert!(harness.query_by_label("Copy Link").is_none() && harness.query_by_label("Teams meeting").is_none());
+    assert!(harness.query_by_label("teams.microsoft.com/meet/42").is_some(), "listed under Links");
+    assert!(harness.query_by_label("Not a Teams link.").is_some());
+}
+
 /// An Exchange server's Teams meeting, whose link is only in its description, has the Teams
 /// meeting row, and Join opens the link; a copy of the block whose join line goes elsewhere is
 /// warned about at the top of the window, and lights nothing up (#3038).

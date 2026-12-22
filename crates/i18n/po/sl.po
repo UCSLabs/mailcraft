@@ -23970,6 +23970,11 @@ msgstr "To srečanje je odpovedal organizator."
 msgid "This meeting's calendar is kept on this computer, which can't tell when other people are busy: only your own calendar is shown."
 msgstr "Koledar tega srečanja je shranjen v tem računalniku, ki ne ve, kdaj so drugi zasedeni: prikazan je samo vaš koledar."
 
+#. what a command says
+#: crates/engine/src/cmd/calendar/meeting.rs
+msgid "This meeting's description has links to more than one Teams meeting, so there is no single one to join. Each is listed under Links in its window."
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/reading/warnings.rs
 msgid "This meeting's join link goes to {host}, not to Teams."
