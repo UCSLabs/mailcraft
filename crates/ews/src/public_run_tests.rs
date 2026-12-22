@@ -306,6 +306,7 @@ fn public_run<'a, E: crate::http::HttpExchange>(client: &'a crate::Client, serve
         needs_change_key: false,
         recipients_unsaid: false,
         one_at_a_time: crate::run::ONE_AT_A_TIME,
+        answered: false,
         sends: 0,
         send_cap: usize::MAX,
         route: None,
@@ -1201,13 +1202,15 @@ fn a_server_that_says_nothing_of_routing_is_asked_without_the_fields() {
 /// stops the run after the account's calendars were read whole.
 struct StopsInTheHierarchy {
     standin: StandIn,
+    /// What the top of the public folders is answered with.
+    status: u16,
 }
 
 impl HttpExchange for StopsInTheHierarchy {
     async fn exchange(&self, request: &HttpRequest) -> Result<HttpResponse, TransportError> {
         let body = String::from_utf8_lossy(request.body()).into_owned();
         if body.contains("<m:FindFolder") && body.contains("publicfoldersroot") {
-            return Ok(HttpResponse::new(401, Vec::new()));
+            return Ok(HttpResponse::new(self.status, Vec::new()));
         }
         self.standin.exchange(request).await
     }
@@ -1221,12 +1224,13 @@ impl HttpExchange for StopsInTheHierarchy {
 fn a_stop_in_the_public_hierarchy_leaves_the_calendar_inventory_whole() {
     let plain = run(&PublicServer::new(), &request());
     assert!(plain.calendars.as_ref().is_some_and(|list| list.complete), "without the listing the inventory is whole: {:?}", plain.calendars);
-    let server = StopsInTheHierarchy { standin: StandIn::new() };
+    // (Turned away as a service, which stops the run: a refused sign-in no longer does, below.)
+    let server = StopsInTheHierarchy { standin: StandIn::new(), status: 403 };
     let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
     let cancel = std::sync::atomic::AtomicBool::new(false);
     let request = EwsDirectoryRequest { browse_public: true, browse_token: 9, ..request() };
     let result = crate::standin::block_on(crate::sync_directory(&client, &server, &request, &cancel, &mut |_| true)).unwrap();
-    assert!(result.auth_refused, "the hierarchy stopped the run: {:?}", result.errors);
+    assert!(result.errors.iter().any(|e| e.contains("doesn't allow Exchange Web Services")), "the hierarchy stopped the run: {:?}", result.errors);
     let list = result.calendars.as_ref().expect("the calendars were read before the hierarchy");
     assert!(list.complete, "the stop after them leaves their inventory whole: {list:?}");
 }
@@ -1258,4 +1262,50 @@ fn a_stop_part_way_through_the_calendars_leaves_their_list_incomplete() {
     assert!(result.auth_refused, "the calendars stopped the run: {:?}", result.errors);
     let list = result.calendars.as_ref().expect("what was listed of the calendars is carried");
     assert!(!list.complete, "a list stopped part way is not whole: {list:?}");
+}
+
+/// The public folders' hierarchy turns down a sign-in that the account's own calendars took: the
+/// listing fails, and the sign-in stands — the password isn't forgotten for it, nor the rest of
+/// the run stopped. Where the hierarchy is the first thing asked, nothing took the sign-in, and
+/// its refusal stays the sign-in's (CodeRabbit on #1270).
+#[test]
+fn a_hierarchy_that_refuses_a_taken_sign_in_fails_only_the_listing() {
+    let server = StopsInTheHierarchy { standin: StandIn::new(), status: 401 };
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
+    let cancel = std::sync::atomic::AtomicBool::new(false);
+    let asked = EwsDirectoryRequest { browse_public: true, browse_token: 9, ..request() };
+    let result = crate::standin::block_on(crate::sync_directory(&client, &server, &asked, &cancel, &mut |_| true)).unwrap();
+    assert!(!result.auth_refused, "the calendars took the sign-in: {:?}", result.errors);
+    assert!(result.errors.iter().any(|e| e.contains("turned the sign-in down for them")), "{:?}", result.errors);
+    assert!(result.public_browsed && result.public_browse_token == 9 && result.public_listing.is_none());
+    assert!(result.calendars.as_ref().is_some_and(|list| list.complete), "{:?}", result.calendars);
+    assert!(result.contacts.iter().all(|list| list.complete), "the address books were read whole");
+    // Nothing asked before the hierarchy: its refusal is the sign-in's.
+    let first = EwsDirectoryRequest { calendars: false, contacts: false, ..asked };
+    let result = crate::standin::block_on(crate::sync_directory(&client, &server, &first, &cancel, &mut |_| true)).unwrap();
+    assert!(result.auth_refused, "nothing took the sign-in: {:?}", result.errors);
+}
+
+/// The same in a run of the mail, whose directory part comes after the mail was read: the mail's
+/// answers took the sign-in, so the listing alone fails (CodeRabbit on #1270).
+#[test]
+fn a_mail_run_keeps_its_sign_in_when_only_the_hierarchy_refuses() {
+    let server = StopsInTheHierarchy { standin: StandIn::new(), status: 401 };
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
+    let cancel = std::sync::atomic::AtomicBool::new(false);
+    let directory = EwsDirectoryRequest { calendars: false, contacts: false, browse_public: true, browse_token: 9, ..request() };
+    let mail = mailcraft_model::sync::EwsMailRequest {
+        email: "ada@example.org".into(),
+        url: "http://127.0.0.1/EWS/Exchange.asmx".into(),
+        list_folders: true,
+        directory: Some(Box::new(directory)),
+        ..Default::default()
+    };
+    let mut pieces = Vec::new();
+    crate::standin::block_on(crate::sync_mail(&client, &server, &mail, &cancel, &mut |_| true, &mut |piece| pieces.push(piece))).unwrap();
+    assert!(!pieces.iter().any(|p| p.auth_refused), "the mail took the sign-in");
+    let directory = pieces.iter().find_map(|p| p.directory.as_deref()).expect("the directory part ran");
+    assert!(!directory.auth_refused);
+    assert!(directory.errors.iter().any(|e| e.contains("turned the sign-in down for them")), "{:?}", directory.errors);
+    assert!(directory.public_browsed && directory.public_browse_token == 9);
 }

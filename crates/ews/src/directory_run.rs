@@ -172,6 +172,20 @@ pub async fn sync_directory<E: HttpExchange>(
     cancel: &AtomicBool,
     wait: &mut dyn FnMut(u32) -> bool,
 ) -> mailcraft_model::sync::EwsDirectoryResult {
+    sync_directory_after(client, exchange, request, cancel, wait, false).await
+}
+
+/// [`sync_directory`] after a part of the same run whose requests the server answered (`answered`,
+/// the mail's): the sign-in was taken already, and a refusal only the public folders' hierarchy
+/// gives is the listing's alone (CodeRabbit on #1270).
+pub(crate) async fn sync_directory_after<E: HttpExchange>(
+    client: &Client,
+    exchange: &E,
+    request: &mailcraft_model::sync::EwsDirectoryRequest,
+    cancel: &AtomicBool,
+    wait: &mut dyn FnMut(u32) -> bool,
+    answered: bool,
+) -> mailcraft_model::sync::EwsDirectoryResult {
     let mut run = Run {
         client,
         exchange,
@@ -186,6 +200,7 @@ pub async fn sync_directory<E: HttpExchange>(
         needs_change_key: false,
         recipients_unsaid: false,
         one_at_a_time: crate::run::ONE_AT_A_TIME,
+        answered,
         sends: 0,
         send_cap: usize::MAX,
         route: None,

@@ -188,6 +188,10 @@ pub(crate) struct Run<'a, E: HttpExchange> {
     pub(crate) send_cap: usize,
     /// The routing fields the next requests carry (public folders, [`crate::routing`]).
     pub(crate) route: Option<crate::routing::Route>,
+    /// Whether the server answered a request of this run: the sign-in was taken, whatever the
+    /// answer said. A refusal later is then the refusal of what was asked, not of the sign-in
+    /// (the public folders' hierarchy, CodeRabbit on #1270).
+    pub(crate) answered: bool,
     /// Which store the run reads and writes the folders of (#1818): where its folder list is read
     /// from and where a folder made at the top goes.
     pub(crate) store: Store,
@@ -226,6 +230,7 @@ impl<'a, E: HttpExchange> Run<'a, E> {
             sends: 0,
             send_cap: usize::MAX,
             route: None,
+            answered: false,
             store: Store::Primary,
             on_screen: &no_folder,
             page: PAGE,
@@ -265,6 +270,9 @@ impl<E: HttpExchange> Run<'_, E> {
             // (Asked once more in an older version: that was a request too.)
             if again {
                 self.sends = self.sends.saturating_add(1);
+            }
+            if called.is_ok() {
+                self.answered = true;
             }
             let outcome = match called {
                 Ok(reply) => read(&reply),
@@ -693,7 +701,8 @@ async fn store_run<E: HttpExchange>(mut run: Run<'_, E>, request: &EwsMailReques
     if let Some(directory) =
         request.directory.as_deref().filter(|_| !request.push_only && !out.auth_refused && !out.stopped && out.busy_for.is_none())
     {
-        let result = crate::directory_run::sync_directory(client, exchange, directory, cancel, &mut *run.wait).await;
+        let answered = run.answered;
+        let result = crate::directory_run::sync_directory_after(client, exchange, directory, cancel, &mut *run.wait, answered).await;
         if result.auth_refused {
             out.auth_refused = true;
         }

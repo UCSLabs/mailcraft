@@ -308,14 +308,28 @@ impl<E: HttpExchange> Run<'_, E> {
         if !request.browse_public {
             return Ok(());
         }
-        // (Where requests about the public folders go, when the server says.)
-        let hierarchy = self.hierarchy_route(request).await?;
+        // (Whether this run's sign-in was taken before the public folders were asked: a refusal
+        // of theirs is then theirs alone — a hierarchy that turns down a sign-in the account's own
+        // folders took fails the listing, and neither forgets the password nor stops the rest of
+        // the run. A run that came to them first has no such word, and a refusal stays the
+        // sign-in's (CodeRabbit on #1270).)
+        let taken = self.answered;
         out.public_browsed = true;
         out.public_browse_token = request.browse_token;
-        self.route.clone_from(&hierarchy);
-        let listed = self.list_public().await;
-        self.route = None;
+        // (Where requests about the public folders go, when the server says.)
+        let listed = match self.hierarchy_route(request).await {
+            Ok(hierarchy) => {
+                self.route.clone_from(&hierarchy);
+                let listed = self.list_public().await;
+                self.route = None;
+                listed
+            }
+            Err(stop) => Err(stop),
+        };
         match listed {
+            Err(Asked::Stop(crate::run::Stop::Auth)) if taken => {
+                out.errors.push("Couldn't list the public folders: the server turned the sign-in down for them".to_owned());
+            }
             Ok((listing, cut)) => {
                 out.public_partial = cut;
                 out.public_listing = Some(listing);

@@ -17,7 +17,9 @@ kept on this computer only. Requests about the public folder tree carry the `X-A
 `X-PublicFolderMailbox` routing headers when the server says where the folder mailboxes are.
 Autodiscover is asked at the host of the account's Exchange Web Services address and nowhere
 else: `GetUserSettings` for the hierarchy's two values. A server that doesn't say is asked
-without the headers. The routing has been tried against the stand-in server only.
+without the headers. The routing has been tried against the stand-in server only. A public folder
+tree that turns down a sign-in the same run's other requests were answered with fails the listing
+only: the password is kept and the rest of the run goes on.
 
 ## Grommunio
 
