@@ -17,7 +17,7 @@
 //! looked through is bounded.
 
 use crate::OnlineMeeting;
-use crate::sender_warnings::{link_targets_whole, real_links_whole};
+use crate::sender_warnings::{link_targets_whole, real_links_written};
 use mailcraft_link::WebLink;
 
 /// The hosts of Teams meetings' links, as they are written: nothing under them or beside them.
@@ -68,16 +68,21 @@ pub fn goes_to_join_link(url: &str) -> bool {
 }
 
 /// The links `address` stands for, when each is the link to join a Teams meeting by: through Safe
-/// Links or URL Defense, all of them, when every one is and none is left out (#3038 review); else
-/// `address`, read as a link, when it is one ([`is_join_link`]). Empty otherwise.
+/// Links or URL Defense, all of them, when every one is, as it is written there as well as read as
+/// a link, and none is left out (#3038 review); else `address`, read as a link, when it is one
+/// ([`is_join_link`]). Empty otherwise.
 fn join_links(address: &str) -> Vec<WebLink> {
     let Some(link) = WebLink::parse(address.trim()) else { return Vec::new() };
-    let (targets, whole) = real_links_whole(link.clone());
+    let (targets, whole) = real_links_written(link.clone());
     // No rewriter in the way: `address` itself ([`is_join_link`], read once).
-    if matches!(targets.as_slice(), [only] if *only == link) {
-        return if written_as_join_link(address) && written_as_join_link(link.as_str()) { targets } else { Vec::new() };
+    if matches!(targets.as_slice(), [(_, only)] if *only == link) {
+        return if written_as_join_link(address) && written_as_join_link(link.as_str()) { vec![link] } else { Vec::new() };
     }
-    if whole && !targets.is_empty() && targets.iter().all(|link| is_join_link(link.as_str())) { targets } else { Vec::new() }
+    if whole && !targets.is_empty() && targets.iter().all(|(written, _)| is_join_link(written)) {
+        targets.into_iter().map(|(_, link)| link).collect()
+    } else {
+        Vec::new()
+    }
 }
 
 /// Whether `host` is one of the [`HOSTS`].
@@ -86,7 +91,9 @@ fn is_teams_host(host: &str) -> bool {
     HOSTS.contains(&host.as_str())
 }
 
-/// The start of `text` that is looked through: at most [`MAX_SCAN`] bytes, cut at a character.
+/// The start of `text` that is looked through: all of it up to [`MAX_SCAN`] bytes, and otherwise
+/// up to the last character before that which ends an address ([`ends_address`]), so that no
+/// address is read cut in two: the start of one is no link to join by (#3038 review).
 fn scanned(text: &str) -> &str {
     if text.len() <= MAX_SCAN {
         return text;
@@ -95,7 +102,13 @@ fn scanned(text: &str) -> &str {
     while !text.is_char_boundary(end) {
         end -= 1;
     }
-    text.get(..end).unwrap_or("")
+    let head = text.get(..end).unwrap_or("");
+    head.rfind(ends_address).and_then(|at| head.get(..at)).unwrap_or("")
+}
+
+/// Whether `c` ends a web address written in a text ([`addresses`]).
+fn ends_address(c: char) -> bool {
+    c.is_whitespace() || c.is_control() || matches!(c, '<' | '>' | '"' | '\'')
 }
 
 /// The web addresses written in `text`, as written: from `http://` or `https://` (in any letter
@@ -116,7 +129,7 @@ fn addresses(text: &str) -> Vec<&str> {
         let Some(start) = named("https").or_else(|| named("http")) else { continue };
         let scheme = at - start + "://".len();
         let written = text.get(start..).unwrap_or("");
-        let end = written.find(|c: char| c.is_whitespace() || c.is_control() || matches!(c, '<' | '>' | '"' | '\'')).unwrap_or(written.len());
+        let end = written.find(ends_address).unwrap_or(written.len());
         let address = written.get(..end).unwrap_or("").trim_end_matches(['.', ',', ';', ':', '!', '?', ')', ']', '}']);
         if address.len() > scheme {
             out.push(address);

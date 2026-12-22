@@ -201,3 +201,45 @@ fn hostile_text_is_looked_through_within_bounds() {
     let lines = "join the meeting https://evil.example/\n".repeat(50_000) + "Microsoft Teams";
     let _ = false_join(&lines);
 }
+
+/// A link through Safe Links or URL Defense stands for a Teams meeting's only when what it names
+/// is one as it is written too, as a link written straight in must be: `/other/../meet/1` is read
+/// as `/meet/1`, but is no meeting's path as it is written (#3038 review).
+#[test]
+fn a_link_a_rewriter_stands_for_is_judged_as_it_is_written_too() {
+    let into = "https://teams.microsoft.com/other/../meet/1";
+    assert!(!is_join_link(into));
+    let proofpoint = "https://urldefense.proofpoint.com/v2/url?u=https-3A__teams.microsoft.com_other_.._meet_1&d=DwMF".to_string();
+    for wrapped in [safe(&[into]), safe(&["https://teams.live.com/meet/2", into]), proofpoint] {
+        assert!(!goes_to_join_link(&wrapped), "{wrapped}");
+        assert_eq!(join_link_in(&block(&wrapped)), None, "{wrapped}");
+        assert!(!Event { description: block(&wrapped), ..Default::default() }.is_online(), "{wrapped}");
+    }
+    // A dot segment that stays inside the meeting's path still joins, through Safe Links too.
+    let inside = safe(&["https://teams.microsoft.com/meet/./123"]);
+    assert!(goes_to_join_link(&inside));
+    assert_eq!(join_link_in(&block(&inside)).as_deref(), Some("https://teams.microsoft.com/meet/123"));
+}
+
+/// An address that the end of what is looked through cuts in two is not read at all: its start
+/// is no link to join by, and names no host to warn about (#3038 review).
+#[test]
+fn an_address_cut_by_the_end_of_what_is_looked_through_is_not_read() {
+    // How much of a text is looked through (`teams::MAX_SCAN`).
+    const SCANNED: usize = 256 * 1024;
+    let cut_at = |before: &str, link: &str, kept: usize| {
+        let mut text = format!("Microsoft Teams\n{}\n{before} ", "filler ".repeat(1000));
+        text.push_str(&" ".repeat(SCANNED - kept - text.len()));
+        text.push_str(link);
+        text.push_str("\nThe end.");
+        text
+    };
+    // The first 60 bytes of the link are a meeting's link as they stand, but not the whole of it.
+    let cut = cut_at("Click here to join the meeting", JOIN, 60);
+    assert_eq!(join_link_in(&cut), None);
+    assert!(!Event { description: cut.clone(), ..Default::default() }.is_online());
+    // Nor is a host cut short named in a warning.
+    assert_eq!(false_join(&cut_at("Click here to join the meeting", "https://teams.microsoft.com.evil.example/join", 17)), None);
+    // Whole before the end, it is read.
+    assert_eq!(join_link_in(&cut_at("Click here to join the meeting", JOIN, JOIN.len() + 1)).as_deref(), Some(JOIN));
+}
