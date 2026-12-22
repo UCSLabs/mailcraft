@@ -317,6 +317,11 @@ fn a_send_as_address_is_never_the_owners_own_and_an_alias_is() {
     // them: the list is offered as its mail knows it, not by the owner's name for sending as it.
     let people = crate::cmd::view::search_suggestions(&s, "from:team", 9);
     assert!(people.iter().any(|p| p.address.as_deref() == Some(TEAM)) && !people.iter().any(|p| p.label == "Team (as)"), "{people:?}");
+    // 10. A Sieve rule's "sent to me" (#2057), as MailCraft writes it and as it reads another
+    // program's script: the account's address and the alias, not the list.
+    for me in [crate::cmd::sieve_rules::me(&s.mailbox, id), crate::cmd::sieve_elsewhere::me(&s.mailbox, id)] {
+        assert!(me.contains(&OWN.to_string()) && me.contains(&SUPPORT.to_string()) && !me.contains(&TEAM.to_string()), "{me:?}");
+    }
 }
 
 /// Every place outside tests that reads an account's sender addresses (both kinds), counted per

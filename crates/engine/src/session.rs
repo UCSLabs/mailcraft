@@ -1702,6 +1702,9 @@ pub struct Session {
     /// The automatic replies of each account that signs in with Microsoft, as its server last
     /// said (`sync.applyAutomaticReplies`). The server's, read again each session: never saved.
     pub auto_replies: std::collections::HashMap<Id, crate::cmd::auto_replies::Known>,
+    /// What each IMAP account's ManageSieve server last said of its Sieve scripts
+    /// (`sync.applySieve`, #2057). The server's: never saved.
+    pub sieve: std::collections::HashMap<Id, crate::cmd::sieve_replies::SieveKnown>,
     pub(crate) history: Vec<Undo>,
     pub(crate) redo: Vec<Undo>,
     /// Counts every change to the steps to undo and redo ([`Session::undo_steps_moved`]).
@@ -2098,6 +2101,7 @@ impl Session {
             pst_tops: HashMap::new(),
             server_search: Default::default(),
             auto_replies: Default::default(),
+            sieve: Default::default(),
             history: Vec::new(),
             redo: Vec::new(),
             steps_moved: 0,
@@ -4905,6 +4909,7 @@ impl Session {
         self.dav_listed.clear();
         self.dav_asked.clear();
         self.dav_seen.clear();
+        self.sieve.clear();
         self.dav_sent.clear();
         self.dav_again.clear();
         self.dav_asked_from.clear();
