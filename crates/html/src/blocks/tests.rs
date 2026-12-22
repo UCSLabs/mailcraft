@@ -2040,3 +2040,33 @@ fn a_rejected_span_end_keeps_the_next_cell_in_the_implied_table() {
     let control = "<span style='display:block;width:100%'><tr><td>A</td></tr><span><tr><td>B</td>";
     assert_eq!(spaces(html), spaces(control));
 }
+
+#[test]
+fn a_link_above_an_implied_table_ends_across_its_next_row() {
+    let blocks = parse("<td>A</td></tr><a href='https://x.example'><tr></a>TAIL");
+    assert_eq!(blocks.last().unwrap().spans, parse("TAIL")[0].spans);
+}
+
+#[test]
+fn a_new_paragraph_ends_a_colored_paragraph_across_an_implied_table() {
+    let blocks = parse("<p style='color:red'><td>A</td><p>B</p>TAIL");
+    assert_eq!(blocks.last().unwrap().spans, parse("TAIL")[0].spans);
+}
+
+#[test]
+fn a_new_paragraph_ends_a_tiny_paragraph_across_an_implied_table() {
+    let blocks = parse("<p style='font-size:1px'><td></td><p style='font-size:16px'>B</p>TAIL");
+    assert_eq!(blocks.last().unwrap().spans, parse("TAIL")[0].spans);
+}
+
+#[test]
+fn a_block_span_end_keeps_text_in_a_zero_size_css_row_hidden() {
+    let html = "<span style='display:block;width:100%'><div><div style='display:table-row;font-size:0'></span>hidden sample</div></div>";
+    assert!(!crate::to_text(html).contains("hidden sample"));
+}
+
+#[test]
+fn a_link_end_keeps_text_in_a_zero_size_css_row_hidden() {
+    let html = "<a href='https://x.example'><div><div style='display:table-row;font-size:0'></a>hidden sample</div></div>";
+    assert!(!crate::to_text(html).contains("hidden sample"));
+}

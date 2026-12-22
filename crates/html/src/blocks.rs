@@ -2013,12 +2013,12 @@ impl Builder {
     }
 
     /// The nearest open node that `wanted` accepts, looking no further out than one `barrier` accepts.
-    fn find(&self, wanted: impl Fn(&Node) -> bool, barrier: impl Fn(&Kind) -> bool) -> Option<usize> {
+    fn find(&self, wanted: impl Fn(&Node) -> bool, barrier: impl Fn(&Node) -> bool) -> Option<usize> {
         for (i, node) in self.nodes.iter().enumerate().rev() {
             if wanted(node) {
                 return Some(i);
             }
-            if barrier(&node.kind) {
+            if barrier(node) {
                 return None;
             }
         }
@@ -2028,45 +2028,40 @@ impl Builder {
     /// Find an open element, settling a cell-less implied table if it is the only
     /// barrier. Leave unmatched lookups and real tables alone.
     fn find_end(&mut self, wanted: impl Fn(&Node) -> bool, barrier: impl Fn(&Kind) -> bool) -> Option<usize> {
-        self.find_end_if(wanted, barrier, |_| true)
+        self.find_end_if(wanted, |node| barrier(&node.kind), |_| true)
     }
 
     /// Apply the extra condition to the nearest match before settling a table.
-    fn find_end_if(&mut self, wanted: impl Fn(&Node) -> bool, barrier: impl Fn(&Kind) -> bool, accepts: impl Fn(&Node) -> bool) -> Option<usize> {
+    fn find_end_if(&mut self, wanted: impl Fn(&Node) -> bool, barrier: impl Fn(&Node) -> bool, accepts: impl Fn(&Node) -> bool) -> Option<usize> {
         let accepted = |builder: &Self, index| builder.nodes.get(index).is_some_and(&accepts);
         if let Some(index) = self.find(&wanted, &barrier) {
             return accepted(self, index).then_some(index);
         }
         let table = self.settle_index()?;
-        for (index, node) in self.nodes.iter().enumerate().rev() {
-            if index < table && wanted(node) {
-                if !accepts(node) {
-                    return None;
-                }
-                // Look through the stack as it will be after settlement. A node
-                // retained above the table can still be the nearest match or a barrier.
-                let after = self
-                    .nodes
-                    .iter()
-                    .enumerate()
-                    .rev()
-                    .filter(|&(index, node)| index < table || (index > table && !node.hidden && Self::kept_when_settling(&node.kind)))
-                    .map(|(_, node)| node)
-                    .find(|node| wanted(node) || barrier(&node.kind));
-                if after.is_none_or(|node| !wanted(node) || !accepts(node)) {
-                    return None;
-                }
-                self.settle();
-                return self.find(wanted, barrier).filter(|&index| accepted(self, index));
-            }
-            if index == table || (index > table && matches!(node.kind, Kind::Row(_))) {
-                continue;
-            }
-            if barrier(&node.kind) {
-                break;
-            }
+        // A CSS-implied grid still holds its row's styles. Closing it here
+        // could reveal content that the row leaves out.
+        if matches!(&self.nodes.get(table)?.kind, Kind::Table(grid) if grid.css_implied) {
+            return None;
         }
-        None
+        // Look at the stack as it will be after settlement, including retained
+        // elements above the table. A nearer match or barrier still takes precedence.
+        let (index, after) = self
+            .nodes
+            .iter()
+            .enumerate()
+            .rev()
+            .filter(|&(index, node)| index < table || (index > table && !node.hidden && Self::kept_when_settling(&node.kind)))
+            .find(|(_, node)| wanted(node) || barrier(node))?;
+        if !wanted(after) || !accepts(after) {
+            return None;
+        }
+        if index > table {
+            // A formatting end tag can remove its own node without closing the
+            // intervening row. Structural and inline ends must respect that row.
+            return matches!(after.kind, Kind::Format).then_some(index);
+        }
+        self.settle();
+        self.find(wanted, barrier).filter(|&index| accepted(self, index))
     }
 
     /// The nearest open table.
@@ -3018,7 +3013,7 @@ impl Builder {
             self.overflow -= 1;
             return;
         }
-        let Some(cell) = self.find(|n| matches!(n.kind, Kind::Cell(_)), |k| matches!(k, Kind::Table(_))) else { return };
+        let Some(cell) = self.find(|n| matches!(n.kind, Kind::Cell(_)), |n| matches!(n.kind, Kind::Table(_))) else { return };
         // A cell that takes what is left of a capped row or table stays open.
         let stays = self.nodes.iter().take(cell).rev().find_map(|n| match &n.kind {
             Kind::Row(row) => Some(row.full),
@@ -3037,7 +3032,7 @@ impl Builder {
             self.overflow -= 1;
             return;
         }
-        let Some(row) = self.find(|n| matches!(n.kind, Kind::Row(_)), |k| matches!(k, Kind::Table(_))) else { return };
+        let Some(row) = self.find(|n| matches!(n.kind, Kind::Row(_)), |n| matches!(n.kind, Kind::Table(_))) else { return };
         if self.table_index().and_then(|t| self.nodes.get(t)).is_some_and(|n| matches!(&n.kind, Kind::Table(t) if t.full)) {
             self.flush();
         } else {
@@ -3284,8 +3279,7 @@ impl Builder {
         // end the `<p>` round them: closed with it, the link and its box would go, where a browser
         // opens the link again inside the block. The block is laid out inside the link's box.)
         let barrier = |n: &Node| matches!(n.kind, Kind::Cell(_) | Kind::Row(_) | Kind::Table(_)) || is_block_box(n);
-        let nearest = self.nodes.iter().rposition(|n| wanted(n) || barrier(n));
-        if let Some(index) = nearest.filter(|i| self.nodes.get(*i).is_some_and(wanted)) {
+        if let Some(index) = self.find_end_if(wanted, barrier, |_| true) {
             self.close_at(index, false);
         }
     }
@@ -3333,7 +3327,7 @@ impl Builder {
         // `<span>` opened as a block ends itself, not the block around it.
         let named = self.find_end_if(
             |n| n.name == name,
-            |k| matches!(k, Kind::Cell(_) | Kind::Row(_) | Kind::Table(_)),
+            |n| matches!(n.kind, Kind::Cell(_) | Kind::Row(_) | Kind::Table(_)),
             |n| matches!(n.kind, Kind::Block(_)),
         );
         if let Some(index) = named {
