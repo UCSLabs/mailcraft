@@ -738,6 +738,18 @@ msgid "A calendar link was left alone: close the open dialog, then open the link
 msgstr "Egy naptárhivatkozás megnyitása elmaradt: zárja be a nyitott párbeszédpanelt, majd nyissa meg újra a hivatkozást"
 
 #. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
+msgid "A calendar server's calendar takes appointments from here, not meetings yet: the server could send invitations by itself. Keep the meeting in a calendar on this computer."
+msgstr "A naptárkiszolgáló naptára innen fogad találkozókat, megbeszéléseket még nem: a kiszolgáló maga is küldhetne meghívókat. Tartsa a megbeszélést egy ezen a számítógépen lévő naptárban."
+
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
+msgid "A calendar server's calendar takes single appointments from here, not series yet. Keep the series in a calendar on this computer."
+msgstr "A naptárkiszolgáló naptára innen csak egyedi találkozókat fogad, sorozatokat még nem. Tartsa a sorozatot egy ezen a számítógépen lévő naptárban."
+
+#. what a command says
 #: crates/engine/src/cmd/calendar/selection.rs crates/engine/src/cmd/calendar_extra.rs
 #, fuzzy
 msgid "A calendar that only shows when people are busy has no appointment to copy: open one of the calendars that can be read."
@@ -754,6 +766,14 @@ msgstr "Egy naptárban, amely csak azt mutatja, mikor foglaltak az emberek, ninc
 #, fuzzy
 msgid "A certificate or key to sign with is chosen"
 msgstr "Ki van választva az aláíráshoz használt tanúsítvány vagy kulcs"
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "A change still waiting to be sent to the previous calendar server is lost: {titles}."
+msgid_plural "Changes to {n} events still waiting to be sent to the previous calendar server are lost: {titles}."
+msgstr[0] "Elveszett egy módosítás, amely még az előző naptárkiszolgálóra való küldésre várt: {titles}."
+msgstr[1] "Elveszett {n} esemény módosítása, amely még az előző naptárkiszolgálóra való küldésre várt: {titles}."
 
 #. what a command says
 #: crates/engine/src/sync_driver/calendar_plan.rs
@@ -995,6 +1015,12 @@ msgstr "Egy találkozót nem lehet más postafiók naptárába átvinni: ez mind
 msgid "A meeting is forwarded to {n} people at most at once."
 msgstr "A {n}-embereknek legfeljebb azonnal küldünk egy találkozót."
 
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
+#, fuzzy
+msgid "A meeting on a calendar server can't be deleted from here yet: the server could send cancellations by itself."
+msgstr "A naptárkiszolgálón lévő megbeszélés innen még nem törölhető: a kiszolgáló maga is küldhetne lemondásokat."
+
 #. interface
 #: crates/ui-egui/src/reading/invitation.rs
 #, fuzzy
@@ -1216,6 +1242,12 @@ msgstr "Itt hiányzik egy pontosvessző."
 #, fuzzy
 msgid "A series and one of its days are both named; nothing was changed."
 msgstr "Egy sorozat és annak egyik napja is meg van adva; semmi sem változott."
+
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
+msgid "A series or a meeting on a calendar server can't be changed from here yet: change it on the server."
+msgstr "A naptárkiszolgálón lévő sorozat vagy megbeszélés innen még nem módosítható: módosítsa a kiszolgálón."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
@@ -2280,6 +2312,12 @@ msgstr "Az alkalmazásazonosító betűk, számjegyek, pontok és műszerfalak"
 #, fuzzy
 msgid "An appointment marked private shows only that you are busy. Nobody invited to anything is named."
 msgstr "Egy privát névvel jelölt találkozó csak azt mutatja, hogy elfoglalt vagy, és senki sem hív meg senkit, akit meghívnak."
+
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
+#, fuzzy
+msgid "An appointment on a calendar server can't be moved to another calendar from here yet."
+msgstr "A naptárkiszolgálón lévő találkozó innen még nem helyezhető át másik naptárba."
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
@@ -14550,6 +14588,12 @@ msgstr "Be"
 msgid "On Wayland, restart MailCraft after enabling this option. A reachable X11/XWayland server and a system tray are required."
 msgstr "Wayland alatt a beállítás bekapcsolása után indítsa újra a MailCraftot. A funkcióhoz elérhető X11/XWayland-kiszolgáló és értesítési terület szükséges."
 
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
+msgid "On a calendar server only an appointment's title, time, location, description, reminder, categories and privacy can be changed from here yet: change the rest on the server."
+msgstr "A naptárkiszolgálón egyelőre csak a találkozó címe, ideje, helye, leírása, emlékeztetője, kategóriái és bizalmassága módosítható innen: a többit a kiszolgálón módosítsa."
+
 #. interface
 #: crates/ui-egui/src/senders.rs
 #, fuzzy
@@ -14687,6 +14731,12 @@ msgstr "Miután a kiszolgáló elfogadta, a MailCraft a rendszer hitelesítőada
 #, fuzzy
 msgid "One block of Sieve (RFC 5228), run by the server in its place among your rules. MailCraft writes the require for it at the top of its script."
 msgstr "Egy Sieve-blokk (RFC 5228), amelyet a kiszolgáló a szabályai között a helyén futtat. A MailCraft a require-t a szkriptje elejére írja."
+
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
+#, fuzzy
+msgid "One day of a series on a calendar server can't be deleted from here yet: delete the whole series, or that day on the server."
+msgstr "A naptárkiszolgálón lévő sorozat egyetlen napja innen még nem törölhető: törölje az egész sorozatot, vagy azt a napot a kiszolgálón."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
@@ -16079,14 +16129,14 @@ msgstr "Előnézeti sorok az üzenetlistában"
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
-msgid "Preview: calendars and contacts are read-only for now."
-msgstr "Előzetes verzió: a naptárak és a névjegyek egyelőre csak olvashatók."
+msgid "Preview: appointments and contacts can be changed here too where the server allows it."
+msgstr "Előnézet: a találkozók és a névjegyek itt is módosíthatók, ahol a kiszolgáló engedi."
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
-msgid "Preview: calendars are read-only for now."
-msgstr "Előzetes verzió: a naptárak egyelőre csak olvashatók."
+msgid "Preview: calendars and contacts are read-only for now."
+msgstr "Előzetes verzió: a naptárak és a névjegyek egyelőre csak olvashatók."
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/security.rs
@@ -21500,8 +21550,20 @@ msgstr "A(z) \"{name}\" naptár egy JMAP-kiszolgálón van: ez a verzió olvassa
 #. what a command says
 #: crates/engine/src/cmd/remote.rs
 #, fuzzy
+msgid "The calendar \"{name}\" is on a calendar server: this version can't send that change to it yet."
+msgstr "A(z) \"{name}\" naptár egy naptárkiszolgálón van: ez a verzió még nem tudja elküldeni neki ezt a módosítást."
+
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
 msgid "The calendar \"{name}\" is on a calendar server: this version reads it but can't send changes to it yet."
 msgstr "A(z) \"{name}\" naptár egy naptárkiszolgálón van: ez a verzió olvassa, de még nem tud módosításokat küldeni rá."
+
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
+msgid "The calendar \"{name}\" on the calendar server can only be read: the server doesn't let this account change it."
+msgstr "A naptárkiszolgálón lévő \"{name}\" naptár csak olvasható: a kiszolgáló nem engedi, hogy ez a fiók módosítsa."
 
 #. what a command says
 #: crates/engine/src/cmd/remote.rs
@@ -21646,6 +21708,22 @@ msgstr ""
 "A {name} naptára most már a naptárlistádban van, mert azt megosztották veled és elfogadták.\n"
 "\n"
 "Címre is megnyitottad, így kétszer is ott van. A másik a címre nyitott másolatot távolítsd el? A másik marad, és a szerveren semmi változás."
+
+#. interface
+#: crates/ui-egui/src/dav_job.rs
+#, fuzzy
+msgid "The calendar server didn't take \"{title}\": it is kept in a calendar on this computer."
+msgid_plural "The calendar server didn't take {n} new events: they are kept in a calendar on this computer."
+msgstr[0] "A naptárkiszolgáló nem fogadta el ezt: \"{title}\". Egy ezen a számítógépen lévő naptárban marad."
+msgstr[1] "A naptárkiszolgáló nem fogadott el {n} új eseményt: egy ezen a számítógépen lévő naptárban maradnak."
+
+#. interface
+#: crates/ui-egui/src/dav_job.rs
+#, fuzzy
+msgid "The calendar server kept \"{title}\": it was changed there, or can't be changed or deleted from here. It is shown again."
+msgid_plural "The calendar server kept {n} events: they were changed there, or can't be changed or deleted from here. They are shown again."
+msgstr[0] "A naptárkiszolgáló megtartotta ezt: \"{title}\". Ott módosították, vagy innen nem módosítható vagy törölhető. Újra megjelenik."
+msgstr[1] "A naptárkiszolgáló megtartott {n} eseményt: ott módosították őket, vagy innen nem módosíthatók vagy törölhetők. Újra megjelennek."
 
 #. interface
 #: crates/ui-egui/src/dav_password_ask.rs
@@ -21938,6 +22016,14 @@ msgstr "Az előző napon"
 #, fuzzy
 msgid "The day of this meeting is not one the account's calendar can be asked about."
 msgstr "A fiók naptárától nem kérhetők le az értekezlet napjának adatai."
+
+#. what a command says
+#: crates/engine/src/session.rs
+#, fuzzy
+msgid "The deletion of {n} event had been sent to its calendar server before it was undone: if the server took it, the event is gone."
+msgid_plural "The deletions of {n} events had been sent to their calendar server before they were undone: those it took are gone."
+msgstr[0] "{n} esemény törlése már el volt küldve a naptárkiszolgálónak, mielőtt visszavonták: ha a kiszolgáló végrehajtotta, az esemény eltűnt."
+msgstr[1] "{n} esemény törlése már el volt küldve a naptárkiszolgálónak, mielőtt visszavonták: amelyeket törölt, eltűntek."
 
 #. interface
 #: crates/ui-egui/src/report_problem.rs
@@ -24134,6 +24220,24 @@ msgstr "A fiók kiszolgálója nem tárol Sieve-szkripteket."
 #, fuzzy
 msgid "This account's sign-in never goes to these servers: they need a password of their own."
 msgstr "A fiók bejelentkezési adatai sosem jutnak el ezekhez a kiszolgálókhoz: saját jelszó kell nekik."
+
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
+#, fuzzy
+msgid "This appointment's document from the calendar server isn't kept on this computer, so it can't be changed from here now. It is read again: try again in a few minutes, or change it on the server."
+msgstr "Ennek a találkozónak a naptárkiszolgálóról származó dokumentuma nincs meg ezen a számítógépen, ezért innen most nem módosítható. Újra beolvassuk: próbálja meg néhány perc múlva, vagy módosítsa a kiszolgálón."
+
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
+#, fuzzy
+msgid "This appointment's document from the calendar server isn't kept on this computer, so it can't be deleted from here now. It is read again: try again in a few minutes, or delete it on the server."
+msgstr "Ennek a találkozónak a naptárkiszolgálóról származó dokumentuma nincs meg ezen a számítógépen, ezért innen most nem törölhető. Újra beolvassuk: próbálja meg néhány perc múlva, vagy törölje a kiszolgálón."
+
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
+msgid "This appointment's document on the calendar server holds more than MailCraft shows of it (more days, people, or more than one appointment), so it can't be changed or deleted from here: do that on the server."
+msgstr "Ennek a találkozónak a naptárkiszolgálón lévő dokumentuma többet tartalmaz, mint amennyit a MailCraft megjelenít belőle (további napok, személyek vagy egynél több találkozó), ezért innen nem módosítható és nem törölhető: tegye meg a kiszolgálón."
 
 #. interface
 #: crates/ui-egui/src/attachment_preview.rs
@@ -35183,6 +35287,10 @@ msgstr "−Sorok"
 #, fuzzy
 #~ msgid "this can't be written into the contact's card on its server without losing something of it"
 #~ msgstr "ez nem írható be a névjegy kiszolgálón lévő kártyájába anélkül, hogy valami elveszne belőle"
+
+#, fuzzy
+#~ msgid "Preview: calendars are read-only for now."
+#~ msgstr "Előzetes verzió: a naptárak egyelőre csak olvashatók."
 
 #, fuzzy
 #~ msgid "Add address"

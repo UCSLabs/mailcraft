@@ -148,7 +148,7 @@ fn a_change_of_one_home_leaves_what_the_others_gave() {
     let ada = d.s.mailbox.contacts.values().next().unwrap().id;
     d.s.run("people.favorite", &json!({"id": ada, "value": true})).unwrap();
     let cards = |d: &Desk| crate::dav_cards::Cards::open(d.s.path.as_deref().unwrap(), d.id).has(&format!("{CARD}one/a"));
-    let raw = |d: &Desk| crate::dav_raw::has(d.s.path.as_deref().unwrap(), d.id, &format!("{CAL}one/a"));
+    let raw = |d: &Desk| crate::dav_raw::has(d.s.path.as_deref().unwrap(), d.id, &format!("{CAL}one/a"), "");
     assert!(cards(&d) && raw(&d));
     // Another calendar home: the contacts stay as they are, and the calendars go.
     let generation = d.s.dav_generation.get(&d.id).copied().unwrap_or(0);

@@ -396,6 +396,20 @@ impl DavSettings {
         self.homes(app).1
     }
 
+    /// Stops using the account's servers. Whether it did.
+    pub(crate) fn stop(&mut self, app: &mut MailApp) -> bool {
+        match app.execute("account.davOff", json!({"id": self.account})) {
+            Ok(said) => {
+                say_lost(app, &said);
+                true
+            }
+            Err(e) => {
+                self.error = e;
+                false
+            }
+        }
+    }
+
     /// Keep the settings, and hold the password typed for its origin. False, with the reason in
     /// [`DavSettings::error`], when the command refused them.
     pub(crate) fn save(&mut self, app: &mut MailApp) -> bool {
@@ -429,9 +443,12 @@ impl DavSettings {
             "username": self.username.trim(),
             "separatePassword": self.own_password(),
         });
-        if let Err(e) = app.execute("account.davSet", params) {
-            self.error = e;
-            return false;
+        match app.execute("account.davSet", params) {
+            Ok(said) => say_lost(app, &said),
+            Err(e) => {
+                self.error = e;
+                return false;
+            }
         }
         // (A change of the rule drops what was held under the old one now, not at the next tick,
         // which would take the password typed with it for an old one.)
@@ -457,12 +474,40 @@ impl DavSettings {
     }
 }
 
-/// What the preview does and doesn't do (#209).
-fn preview(app: &MailApp) -> &'static str {
-    if app.session.dav_writes_on() {
-        return tl!("Preview: calendars are read-only for now.");
+/// The most events named in one line of the status bar.
+const LOST_NAMED: usize = 5;
+
+/// The changes that still waited for the server that was put away are lost: the owner is told of which
+/// events, in one line with what became of contact changes (`messages`): the status bar holds one.
+pub(crate) fn say_lost(app: &mut MailApp, said: &serde_json::Value) {
+    let lost: Vec<&str> =
+        said.get("lost").and_then(serde_json::Value::as_array).map(|l| l.iter().filter_map(serde_json::Value::as_str).collect()).unwrap_or_default();
+    if lost.is_empty() {
+        return;
     }
-    tl!("Preview: calendars and contacts are read-only for now.")
+    let messages: Vec<&str> =
+        said.get("messages").and_then(serde_json::Value::as_array).into_iter().flatten().filter_map(serde_json::Value::as_str).collect();
+    let mut titles = lost.iter().take(LOST_NAMED).map(|t| format!("\"{t}\"")).collect::<Vec<_>>().join(", ");
+    if lost.len() > LOST_NAMED {
+        titles.push_str(", …");
+    }
+    let text = tln!(
+        lost.len(),
+        "A change still waiting to be sent to the previous calendar server is lost: {titles}.",
+        "Changes to {n} events still waiting to be sent to the previous calendar server are lost: {titles}."
+    );
+    let line =
+        std::iter::once(crate::i18n::fmt(&text, &[("titles", &titles)])).chain(messages.iter().map(|m| m.to_string())).collect::<Vec<_>>().join(" ");
+    app.status(line);
+}
+
+/// What the preview does and doesn't do (#209), with changes to appointments going up (`writes`) or not.
+pub(crate) fn preview(writes: bool) -> &'static str {
+    if writes {
+        tl!("Preview: appointments and contacts can be changed here too where the server allows it.")
+    } else {
+        tl!("Preview: calendars and contacts are read-only for now.")
+    }
 }
 
 /// What iCloud wants for a password, when the server at `origin` is iCloud's, or, before there is
@@ -553,7 +598,7 @@ pub fn show(ctx: &egui::Context, d: &mut DavSettings, app: &mut MailApp, t: &Tok
     let (mut submit, mut close, mut stop, mut find, mut answer) = (false, false, false, false, None);
     let open = window(ctx, tl!("Calendars and Contacts"), 480.0, |ui| {
         ui.label(crate::i18n::fmt(tl!("Where the calendars and contacts of {account} are kept"), &[("account", &who)]));
-        hint(ui, t, preview(app));
+        hint(ui, t, preview(app.session.dav_writes_on()));
         let elsewhere = own_calendars_elsewhere(&account);
         if let Some(line) = elsewhere {
             hint(ui, t, line);
@@ -728,13 +773,7 @@ pub fn show(ctx: &egui::Context, d: &mut DavSettings, app: &mut MailApp, t: &Tok
         d.find(app);
     }
     if stop {
-        return match app.execute("account.davOff", json!({"id": d.account})) {
-            Ok(_) => Outcome::Close,
-            Err(e) => {
-                d.error = e;
-                Outcome::Open
-            }
-        };
+        return if d.stop(app) { Outcome::Close } else { Outcome::Open };
     }
     if submit && d.save(app) {
         return Outcome::Close;
@@ -815,7 +854,7 @@ pub(crate) fn info_row(app: &mut MailApp, ui: &mut Ui, t: &Tokens, a: &Account) 
             let _ = app.run("ui.dialog", json!({"name": "davSettings", "id": a.id}));
         }
     });
-    for line in [Some(preview(app).to_string()), status].into_iter().flatten() {
+    for line in [Some(preview(app.session.dav_writes_on()).to_string()), status].into_iter().flatten() {
         ui.horizontal(|ui| {
             ui.add_space(36.0);
             ui.label(egui::RichText::new(line).font(regular(11.5)).color(t.text_dim));
