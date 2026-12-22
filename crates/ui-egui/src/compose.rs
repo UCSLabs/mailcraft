@@ -93,19 +93,46 @@ fn line_edit<'t>(text: &'t mut String, id: egui::Id, hint: &str, width: f32) -> 
 /// The name takes at most this much of a suggestion's row; more is cut with an ellipsis.
 const SUGGESTED_NAME_WIDTH: f32 = 240.0;
 
+/// The mark on a suggested person outside the owner's organisation: the External tag of a message
+/// (`reading::warnings`), which its tip and a screen reader name in full. It has its size whatever
+/// is beside it (#2352), and a click on it is one on the row.
+fn outside_mark(ctx: &egui::Context, email: &str) -> egui::Atom<'static> {
+    let word = |ctx: &egui::Context, color| ctx.fonts_mut(|f| f.layout_no_wrap(tl!("External").to_string(), regular(10.5), color));
+    let size = word(ctx, egui::Color32::PLACEHOLDER).size() + vec2(8.0, 0.0);
+    let email = email.to_owned();
+    egui::Atom::paint(size, move |ui, at| {
+        let t = Tokens::get(ui.ctx());
+        let word = word(ui.ctx(), t.text_dim);
+        // (Not the tag's border colour, which is lost on the chosen row in the dark theme.)
+        ui.painter().rect_stroke(at.rect, 3.0, Stroke::new(1.0, t.text_dim.gamma_multiply(0.6)), egui::StrokeKind::Inside);
+        ui.painter().galley(at.rect.center() - word.size() / 2.0, word, t.text_dim);
+        let mark = ui.interact(at.rect, ui.scope_id().with(("outside", &email)), Sense::hover());
+        mark.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, tl!("Outside the organisation")));
+        mark.on_hover_text(tl!("Outside the organisation"));
+    })
+}
+
 /// A suggestion's row: the name, then the address at the far side. Both stay on one line. egui's
 /// own `content(..).description(..)` lets the name be the part that shrinks, so a long address
 /// squeezed it to a letter per line (#2352). Here the address is the part that shrinks, and it is
 /// cut with an ellipsis; a finite maximum width is what makes egui truncate rather than wrap.
-pub(crate) fn suggestion_row(insert: String, who: mailcraft_engine::cmd::compose::Suggestion) -> egui::Suggestion {
+/// Somebody outside the organisation has the [`outside_mark`] after the name (#3182).
+pub(crate) fn suggestion_row(ctx: &egui::Context, insert: String, who: mailcraft_engine::cmd::compose::Suggestion) -> egui::Suggestion {
     use egui::{Atom, AtomExt as _, RichText};
+    let mark = who.external.then(|| outside_mark(ctx, &who.email));
     let address = Atom::from(RichText::new(who.email).weak()).atom_shrink(true).atom_max_size(vec2(100_000.0, f32::INFINITY));
     let row = egui::Suggestion::new(insert);
     if who.name.is_empty() {
-        return row.content(address);
+        return match mark {
+            Some(mark) => row.content((address, mark)),
+            None => row.content(address),
+        };
     }
     let name = Atom::from(who.name).atom_max_size(vec2(SUGGESTED_NAME_WIDTH, f32::INFINITY));
-    row.content((name, Atom::grow(), address))
+    match mark {
+        Some(mark) => row.content((name, mark, Atom::grow(), address)),
+        None => row.content((name, Atom::grow(), address)),
+    }
 }
 
 pub(crate) fn completed(first: bool, who: &mailcraft_engine::cmd::compose::Suggestion) -> String {
@@ -150,7 +177,7 @@ pub(crate) fn recipient_line(
             ctx.data_mut(|d| d.remove::<(String, bool)>(typist(id)));
             return Vec::new();
         }
-        suggestions(&ctx, s, id, typed).into_iter().map(|who| suggestion_row(completed(q.is_at_start(), &who), who)).collect()
+        suggestions(&ctx, s, id, typed).into_iter().map(|who| suggestion_row(&ctx, completed(q.is_at_start(), &who), who)).collect()
     });
     // The line keeps the keyboard on Escape and Tab while the list is open, for the list, and only
     // then. egui's list asks for it as the list was in the pass before, a pass late both ways: an

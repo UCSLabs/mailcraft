@@ -5828,7 +5828,7 @@ msgid "Export…"
 msgstr ""
 
 #. interface
-#: crates/ui-egui/src/reading/warnings.rs
+#: crates/ui-egui/src/compose.rs crates/ui-egui/src/reading/warnings.rs
 msgid "External"
 msgstr ""
 
@@ -12335,7 +12335,7 @@ msgid "Outside My Organization (On)"
 msgstr ""
 
 #. interface
-#: crates/ui-egui/src/address_book.rs crates/ui-egui/src/check_names.rs
+#: crates/ui-egui/src/address_book.rs crates/ui-egui/src/check_names.rs crates/ui-egui/src/compose.rs
 msgid "Outside the organisation"
 msgstr ""
 

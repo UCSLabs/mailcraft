@@ -100,7 +100,7 @@ fn an_old_address_of_somebody_who_is_there_is_theirs() {
     sent(&mut s, "a.byron@example.org", 3);
     // By the name the list has for it, too, and once: not under the main address as well.
     let all = suggest_beside(&s, "love", 20, &held(staff()));
-    assert_eq!(all, [Suggestion { name: "Ada Lovelace".into(), email: "a.byron@example.org".into(), contact: false }]);
+    assert_eq!(all, [Suggestion { name: "Ada Lovelace".into(), email: "a.byron@example.org".into(), contact: false, external: false }]);
 }
 
 #[test]
@@ -109,7 +109,7 @@ fn a_colleague_never_written_to_comes_after_everybody_who_was() {
     sent(&mut s, "adam@elsewhere.example", 900);
     let all = suggest_beside(&s, "ad", 20, &held(staff()));
     assert_eq!(all[0].email, "adam@elsewhere.example");
-    assert_eq!(all[1], Suggestion { name: "Ada Lovelace".into(), email: "ada@example.org".into(), contact: false });
+    assert_eq!(all[1], Suggestion { name: "Ada Lovelace".into(), email: "ada@example.org".into(), contact: false, external: false });
     assert_eq!(all.len(), 2);
     // A distribution list, and a contact of the organisation's outside it.
     assert_eq!(found(&s, "all st", &held(staff())), ["staff@example.org"]);
@@ -125,7 +125,7 @@ fn a_contacts_name_stands_over_the_lists() {
     let mut s = session();
     s.mailbox.add_contact(Contact { display_name: "Countess".into(), emails: vec![Labeled::new("work", "ada@example.org")], ..Default::default() });
     let all = suggest_beside(&s, "ada", 20, &held(staff()));
-    assert_eq!(all, [Suggestion { name: "Countess".into(), email: "ada@example.org".into(), contact: true }]);
+    assert_eq!(all, [Suggestion { name: "Countess".into(), email: "ada@example.org".into(), contact: true, external: false }]);
 }
 
 #[test]

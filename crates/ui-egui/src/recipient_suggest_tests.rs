@@ -4,6 +4,7 @@
 //! people it offers when what is typed or the mailbox changes, not on every frame it is drawn.
 
 use egui_kittest::Harness;
+use egui_kittest::kittest::Queryable;
 use mailcraft_engine::Session;
 use mailcraft_engine::cmd::compose::suggest;
 use mailcraft_model::{Contact, Labeled};
@@ -134,19 +135,60 @@ fn shift_tab_takes_nobody() {
 fn a_long_address_keeps_its_row_one_line_high() {
     use mailcraft_engine::cmd::compose::Suggestion;
     let long = format!("{}@clients.example", "98de5480".repeat(8));
-    let row_height = |email: &str, name: &str| {
-        let who = Suggestion { name: name.into(), email: email.into(), contact: false };
-        let content = crate::compose::suggestion_row("x".into(), who).content;
+    let row_height = |email: &str, name: &str, external: bool| {
+        let who = Suggestion { name: name.into(), email: email.into(), contact: false, external };
         let mut height = 0.0;
         let mut h = Harness::builder().with_size(egui::vec2(320.0, 200.0)).build_ui(|ui| {
-            height = ui.add(egui::Button::selectable(false, content.clone()).min_size(egui::vec2(ui.available_width(), 0.0))).rect.height();
+            let content = crate::compose::suggestion_row(ui.ctx(), "x".into(), who.clone()).content;
+            height = ui.add(egui::Button::selectable(false, content).min_size(egui::vec2(ui.available_width(), 0.0))).rect.height();
         });
         h.run();
+        // The mark is there whole (#3182), inside the row, or not at all.
+        let marks: Vec<egui::Rect> = h.query_all_by_label("Outside the organisation").map(|n| n.rect()).collect();
+        assert_eq!(marks.len(), usize::from(external));
+        assert!(marks.iter().all(|r| r.width() > 30.0 && r.right() <= 320.0), "{marks:?}");
         drop(h);
         height
     };
-    let short = row_height("a@b.example", "Vasile Vasile");
+    let short = row_height("a@b.example", "Vasile Vasile", false);
     assert!(short > 0.0);
-    assert!((row_height(&long, "Vasile Vasile") - short).abs() < 0.5, "long address with a name");
-    assert!((row_height(&long, "") - short).abs() < 0.5, "long address alone");
+    for external in [false, true] {
+        assert!((row_height(&long, "Vasile Vasile", external) - short).abs() < 0.5, "long address with a name");
+        assert!((row_height(&long, "", external) - short).abs() < 0.5, "long address alone");
+        assert!((row_height(&long, &"Vasile ".repeat(20), external) - short).abs() < 0.5, "long name and address");
+    }
+}
+
+/// #3182: only people outside the organisation are marked, on a message's line and a meeting's;
+/// the mark is named by its tip, and a click on it takes the person.
+#[test]
+fn people_outside_the_organisation_are_marked() {
+    for (command, params) in [("mail.new", json!({})), ("ui.dialog", json!({"name": "meeting"}))] {
+        let mut h = window(command, params);
+        if command == "ui.dialog" {
+            press(&mut h, egui::Key::Tab);
+        }
+        let inside = h.state().session.mailbox.accounts[0].email.rsplit_once('@').map(|(_, d)| format!("zed1@{d}")).unwrap();
+        for (name, email) in [("Zed One", inside.as_str()), ("Zed Two", "zed2@elsewhere.example")] {
+            let contact = Contact { display_name: name.into(), emails: vec![Labeled::new("work", email)], ..Default::default() };
+            h.state_mut().session.mailbox.add_contact(contact);
+        }
+        h.state_mut().session.mailbox_changed();
+        typed(&mut h, "zed");
+        assert_eq!(h.query_all_by_label("Outside the organisation").count(), 1, "{command}");
+        let mark = h.get_by_label("Outside the organisation").rect();
+        h.hover_at(mark.center());
+        h.run_steps(60);
+        assert_eq!(h.query_all_by_label("Outside the organisation").count(), 2, "{command}: the mark and its tip");
+        for pressed in [true, false] {
+            let (pos, button, modifiers) = (mark.center(), egui::PointerButton::Primary, egui::Modifiers::NONE);
+            h.event(egui::Event::PointerButton { pos, button, pressed, modifiers });
+            h.run_steps(2);
+        }
+        let taken = match &h.state().dialog {
+            Some(Dialog::Form(Form::Event(form))) => form.command().1["attendees"].as_str().unwrap_or_default().to_string(),
+            _ => h.state().session.compose.as_ref().map(|c| c.to.clone()).unwrap_or_default(),
+        };
+        assert_eq!(taken, "Zed Two <zed2@elsewhere.example>; ", "{command}");
+    }
 }

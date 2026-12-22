@@ -1710,7 +1710,7 @@ fn recipients_are_suggested_as_they_are_typed() {
     use mailcraft_engine::cmd::compose::{Suggestion, suggest};
 
     // The pieces: what takes the place of the name being typed.
-    let who = |name: &str, email: &str| Suggestion { name: name.into(), email: email.into(), contact: true };
+    let who = |name: &str, email: &str| Suggestion { name: name.into(), email: email.into(), contact: true, external: false };
     assert_eq!(completed(true, &who("Priya Nair", "priya@lumen.example")), "Priya Nair <priya@lumen.example>; ");
     assert_eq!(completed(false, &who("", "x@y.example")), " x@y.example; ");
     assert_eq!(completed(true, &who("Nair, Priya", "priya@lumen.example")), "\"Nair, Priya\" <priya@lumen.example>; ");

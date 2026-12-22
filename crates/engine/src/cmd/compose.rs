@@ -90,7 +90,7 @@ pub fn specs() -> Vec<CommandSpec> {
             .when_writing(needs_compose),
         CommandSpec::new("compose.suggest", "Suggest Recipients", "Message › Names", suggest_command)
             .pure()
-            .params(r#"{"query": string, "limit"?: 1-20} — answers who the start of a name or address could be, those written to most lately first (each message in Sent Items and the Outbox counts 1, halved for every 90 days since it; an incoming From is not a send), then favourites and other contacts before anyone only seen in mail. The owner's own addresses are included. An address a delivery report says doesn't exist (status 5.1.1 or 5.1.10, for a message the owner sent there) is left out until mail comes from it, or it is written to without such a report. Junk E-mail and Drafts are left out, and a date after now counts as now. It goes by the mail and the contacts alone: an organisation's address list the window holds, which the window's own suggestions go by as well, is neither read nor told here"#),
+            .params(r#"{"query": string, "limit"?: 1-20} — answers who the start of a name or address could be, those written to most lately first (each message in Sent Items and the Outbox counts 1, halved for every 90 days since it; an incoming From is not a send), then favourites and other contacts before anyone only seen in mail. The owner's own addresses are included. An address a delivery report says doesn't exist (status 5.1.1 or 5.1.10, for a message the owner sent there) is left out until mail comes from it, or it is written to without such a report. Junk E-mail and Drafts are left out, and a date after now counts as now. It goes by the mail and the contacts alone: an organisation's address list the window holds, which the window's own suggestions go by as well, is neither read nor told here. Answers `suggestions`: [{"name", "email", "contact" (from the contacts), "external" (outside the owner's organisation, as the External tag of a message has it; false for everybody when the owner has none)}]"#),
         CommandSpec::new("compose.replyTo", "Direct Replies To", "Options › More Options", reply_to)
             .pure()
             .params(r#"{"value": string} — the addresses replies to the message being written go to (its `Reply-To` line), separated by `;` or `,`, at most 20; "" sends replies to the sender again. Each must be an e-mail address"#)
@@ -2821,6 +2821,9 @@ pub struct Suggestion {
     pub email: String,
     /// From the contacts, rather than from mail that was exchanged.
     pub contact: bool,
+    /// Outside the owner's organisation, as the External tag of a message has it
+    /// (`sender_warnings::Facts::outside`); never when the owner has none.
+    pub external: bool,
 }
 
 /// What was typed for a person, as [`suggest`] compares a name and an address with it.
@@ -3045,7 +3048,7 @@ fn rank_suggestions(s: &Session, query: &str, limit: usize, recipients: bool, li
             (false, _) => 0,
         };
         ranked.push(Ranked {
-            suggestion: Suggestion { name: person.name.clone(), email: person.email.clone(), contact: person.contact },
+            suggestion: Suggestion { name: person.name.clone(), email: person.email.clone(), contact: person.contact, external: false },
             sent: person.sent,
             last_sent: person.last_sent,
             tier,
@@ -3063,11 +3066,6 @@ fn rank_suggestions(s: &Session, query: &str, limit: usize, recipients: bool, li
             .then_with(|| a.name_key.cmp(&b.name_key))
             .then_with(|| a.email_key.cmp(&b.email_key))
     });
-    if lists.is_empty() {
-        ranked.truncate(limit);
-        return ranked.into_iter().map(|r| r.suggestion).collect();
-    }
-    // (Looked at from the top, so that only those above the last one shown are.)
     let organisation = s.organisation();
     let has_left = |key: &str| {
         lists.iter().any(|l| l.speaks_for(key))
@@ -3076,7 +3074,10 @@ fn rank_suggestions(s: &Session, query: &str, limit: usize, recipients: bool, li
             && !own.contains(key)
             && !writes_still(s, &counts, key)
     };
-    ranked.into_iter().filter(|r| !has_left(&r.email_key)).take(limit).map(|r| r.suggestion).collect()
+    // (Looked at from the top, so that only those above the last one shown are; and who is outside
+    // the organisation is worked out for those shown alone.)
+    let shown = ranked.into_iter().filter(|r| !has_left(&r.email_key)).take(limit).map(|r| r.suggestion);
+    shown.map(|x| Suggestion { external: organisation.outside(&x.email).is_some(), ..x }).collect()
 }
 
 /// How long mail from an address of the organisation that its address list doesn't have says the
@@ -3595,6 +3596,9 @@ fn note_fit(
 fn suggest_command(s: &mut Session, v: &Value) -> CmdResult {
     let query = p::req_str(v, "query")?;
     let limit = p::u64(v, "limit").unwrap_or(6).clamp(1, 20) as usize;
-    let found: Vec<Value> = suggest(s, query, limit).into_iter().map(|x| json!({"name": x.name, "email": x.email, "contact": x.contact})).collect();
+    let found: Vec<Value> = suggest(s, query, limit)
+        .into_iter()
+        .map(|x| json!({"name": x.name, "email": x.email, "contact": x.contact, "external": x.external}))
+        .collect();
     Ok(json!({"suggestions": found}))
 }

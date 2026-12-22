@@ -52,6 +52,8 @@ mod compose_send_counts_tests;
 #[cfg(test)]
 mod compose_subject_tests;
 #[cfg(test)]
+mod compose_suggest_external_tests;
+#[cfg(test)]
 mod compose_suggest_names_tests;
 #[cfg(test)]
 mod compose_suggest_recent_tests;

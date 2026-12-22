@@ -231,6 +231,14 @@ impl Facts {
         self.organisation.iter().any(|ours| domain == *ours || domain.strip_suffix(ours.as_str()).is_some_and(|head| head.ends_with('.')))
     }
 
+    /// The domain ([`sender_domain`]) of `address` when it is outside the owner's organisation:
+    /// what the External tag marks. None when the owner has no organisation, or the address is
+    /// one of their own or has no domain that is one.
+    pub fn outside(&self, address: &str) -> Option<String> {
+        let domain = sender_domain(address)?;
+        (!self.organisation.is_empty() && !self.is_own(address) && !self.is_inside(&domain)).then_some(domain)
+    }
+
     /// Whether `address` (any case, its domain in either form) is a known correspondent's or the
     /// owner's own.
     pub fn knows(&self, address: &str) -> bool {
@@ -944,10 +952,7 @@ pub fn check<'a>(
     if let Some(links) = links {
         out.extend(link_mismatches(links));
     }
-    if let Some(domain) = domain
-        && !facts.organisation.is_empty()
-        && !facts.is_inside(&domain)
-    {
+    if let Some(domain) = facts.outside(&m.from.email) {
         out.push(Warning::External { domain: wire(&domain) });
     }
     out
