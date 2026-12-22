@@ -612,14 +612,11 @@ fn read_actions(mb: &Mailbox, account: Id, block: &[Command], rule: &mut Rule, u
     replies
 }
 
-/// The owner's addresses on `account`, lower-cased.
-fn me(mb: &Mailbox, account: Id) -> Vec<String> {
+/// The owner's own addresses on `account`, lower-cased: its address and its aliases, never a
+/// send-as address (#1313).
+pub(crate) fn me(mb: &Mailbox, account: Id) -> Vec<String> {
     let Some(a) = mb.account(account) else { return Vec::new() };
-    let mut me: Vec<String> = std::iter::once(a.email.as_str())
-        .chain(a.sender_addresses.iter().map(|s| s.email.as_str()))
-        .map(|e| e.trim().to_ascii_lowercase())
-        .filter(|e| !e.is_empty())
-        .collect();
+    let mut me: Vec<String> = a.own_addresses().map(|e| e.trim().to_ascii_lowercase()).filter(|e| !e.is_empty()).collect();
     me.sort();
     me.dedup();
     me
