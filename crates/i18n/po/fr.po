@@ -1816,6 +1816,18 @@ msgstr "Autoriser la lecture des calendriers des autres personnes"
 msgid "Allow Sending from Shared Mailboxes"
 msgstr "Autoriser l'envoi depuis les boîtes aux lettres partagées"
 
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Allow Suggestions from Your Organisation"
+msgstr "Autoriser les suggestions de votre organisation"
+
+#. interface
+#: crates/ui-egui/src/org_people.rs
+#, fuzzy
+msgid "Allow for {account}"
+msgstr "Autoriser pour {account}"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
 msgid "Allowed"
@@ -7700,6 +7712,12 @@ msgstr "Taille de police"
 #, fuzzy
 msgid "For IMAP accounts. Microsoft and Exchange server accounts keep mail by Mail to keep offline, in File › Info."
 msgstr "Pour les comptes IMAP. Les comptes Microsoft et de serveur Exchange conservent le courrier selon Courrier à conserver hors ligne, dans Fichier › Info."
+
+#. interface
+#: crates/ui-egui/src/org_people.rs
+#, fuzzy
+msgid "For a Microsoft 365 work or school account: as you type a name in To, Cc or Bcc, what you have typed is looked up in your organisation's directory through Microsoft Graph, after the suggestions from this computer. Nothing is looked up while this is off."
+msgstr "Pour un compte professionnel ou scolaire Microsoft 365 : lorsque vous tapez un nom dans À, Cc ou Cci, ce que vous avez tapé est recherché dans l’annuaire de votre organisation via Microsoft Graph, après les suggestions de cet ordinateur. Rien n’est recherché tant que cette option est désactivée."
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
@@ -13669,6 +13687,12 @@ msgid "No window shows a message file"
 msgstr "Aucune fenêtre n'affiche un fichier de message"
 
 #. interface
+#: crates/ui-egui/src/org_people.rs
+#, fuzzy
+msgid "No work or school account signs in with Microsoft"
+msgstr "Aucun compte professionnel ou scolaire ne se connecte avec Microsoft"
+
+#. interface
 #: crates/ui-egui/src/server_sync.rs
 #, fuzzy
 msgid "No, Don't Ask Again"
@@ -15287,7 +15311,7 @@ msgid "Orange category"
 msgstr "Catégorie orange"
 
 #. interface
-#: crates/ui-egui/src/signatures.rs
+#: crates/ui-egui/src/compose.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Organisation"
 msgstr "Organisation"
@@ -15701,6 +15725,12 @@ msgstr "En cours de développement"
 #, fuzzy
 msgid "People"
 msgstr "Contacts"
+
+#. interface
+#: crates/ui-egui/src/org_people.rs
+#, fuzzy
+msgid "People from your organisation will be suggested while you address a message."
+msgstr "Des personnes de votre organisation seront suggérées lorsque vous saisissez les destinataires d’un message."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt
@@ -19919,6 +19949,12 @@ msgid "Sign in with Microsoft"
 msgstr "Se connecter avec Microsoft"
 
 #. interface
+#: crates/ui-egui/src/org_people.rs
+#, fuzzy
+msgid "Sign in with Microsoft once more to let MailCraft look up people in your organisation. Nothing else changes."
+msgstr "Connectez-vous encore une fois avec Microsoft pour que MailCraft puisse rechercher des personnes dans votre organisation. Rien d’autre ne change."
+
+#. interface
 #: crates/ui-egui/src/favorites_sync.rs crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "Sign in with Microsoft once more to let MailCraft read the folders you keep under Favorites in Outlook. They are only read, never changed, and everything else stays as it is."
@@ -20809,10 +20845,22 @@ msgid "Suggest Account Settings"
 msgstr "Suggérer les paramètres du compte"
 
 #. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Suggest People from Your Organisation While Addressing"
+msgstr "Suggérer des personnes de votre organisation lors de la saisie des destinataires"
+
+#. command label
 #: crates/engine/src/cmd/compose.rs
 #, fuzzy
 msgid "Suggest Recipients"
 msgstr "Suggérer des destinataires"
+
+#. interface
+#: crates/ui-egui/src/org_people.rs
+#, fuzzy
+msgid "Suggest people from your organisation while addressing"
+msgstr "Suggérer des personnes de votre organisation lors de la saisie des destinataires"
 
 #. interface
 #: crates/ui-egui/src/spelling_dialog.rs
@@ -24609,7 +24657,7 @@ msgid "This account doesn't sign in on a page of its provider."
 msgstr "Ce compte ne se connecte pas sur une page de son fournisseur."
 
 #. interface
-#: crates/ui-egui/src/approval.rs crates/ui-egui/src/calendar_sync.rs crates/ui-egui/src/favorites_sync.rs crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/approval.rs crates/ui-egui/src/calendar_sync.rs crates/ui-egui/src/favorites_sync.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/org_people.rs
 #, fuzzy
 msgid "This account doesn't sign in with Microsoft"
 msgstr "Ce compte ne se connecte pas avec Microsoft"
@@ -26050,6 +26098,12 @@ msgstr ""
 #, fuzzy
 msgid "To sign in with your own identity provider, first change the incoming and outgoing servers to your own: a sign-in from it is never sent to {provider}'s servers."
 msgstr "Pour vous connecter avec votre propre fournisseur d'identité, remplacez d'abord les serveurs entrant et sortant par les vôtres : une connexion venant de lui n'est jamais envoyée aux serveurs de {provider}."
+
+#. interface
+#: crates/ui-egui/src/org_people.rs
+#, fuzzy
+msgid "To suggest people from your organisation, allow it in File › Options › Mail."
+msgstr "Pour suggérer des personnes de votre organisation, autorisez-le dans Fichier › Options › Courrier."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs

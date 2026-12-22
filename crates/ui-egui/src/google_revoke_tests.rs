@@ -272,6 +272,7 @@ fn pending(a: &mut MailApp, account: Id) -> (mpsc::Sender<Result<Tokens, String>
         refresh_refused: Default::default(),
         graph: false,
         favorites: false,
+        people: false,
         quiet: false,
         account,
         snapshot,

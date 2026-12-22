@@ -2055,6 +2055,18 @@ msgstr "Salli muiden kalentereiden lukeminen"
 msgid "Allow Sending from Shared Mailboxes"
 msgstr "Salli lähettäminen jaetuista postilaatikoista"
 
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Allow Suggestions from Your Organisation"
+msgstr "Salli ehdotukset organisaatiostasi"
+
+#. interface
+#: crates/ui-egui/src/org_people.rs
+#, fuzzy
+msgid "Allow for {account}"
+msgstr "Salli tilille {account}"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
 #, fuzzy
@@ -8110,6 +8122,12 @@ msgstr "Fonttikoko"
 #, fuzzy
 msgid "For IMAP accounts. Microsoft and Exchange server accounts keep mail by Mail to keep offline, in File › Info."
 msgstr "IMAP-tileille. Microsoft- ja Exchange-palvelintilit säilyttävät postia asetuksen Offline-tilassa säilytettävä posti mukaan kohdassa Tiedosto › Tiedot."
+
+#. interface
+#: crates/ui-egui/src/org_people.rs
+#, fuzzy
+msgid "For a Microsoft 365 work or school account: as you type a name in To, Cc or Bcc, what you have typed is looked up in your organisation's directory through Microsoft Graph, after the suggestions from this computer. Nothing is looked up while this is off."
+msgstr "Microsoft 365:n työ- tai koulutili: kun kirjoitat nimeä Vastaanottaja-, Kopio- tai Piilokopio-kenttään, kirjoittamaasi haetaan organisaatiosi hakemistosta Microsoft Graphin kautta tämän tietokoneen ehdotusten jälkeen. Mitään ei haeta, kun tämä on pois päältä."
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
@@ -14170,6 +14188,12 @@ msgid "No window shows a message file"
 msgstr "Mikään ikkuna ei näytä viestitiedostoa"
 
 #. interface
+#: crates/ui-egui/src/org_people.rs
+#, fuzzy
+msgid "No work or school account signs in with Microsoft"
+msgstr "Mikään työ- tai koulutili ei kirjaudu Microsoftilla"
+
+#. interface
 #: crates/ui-egui/src/server_sync.rs
 #, fuzzy
 msgid "No, Don't Ask Again"
@@ -15796,7 +15820,7 @@ msgid "Orange category"
 msgstr "Oranssi luokka"
 
 #. interface
-#: crates/ui-egui/src/signatures.rs
+#: crates/ui-egui/src/compose.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Organisation"
 msgstr "Organisaatio"
@@ -16214,6 +16238,12 @@ msgstr "Kehitys kesken"
 #, fuzzy
 msgid "People"
 msgstr "Yhteystiedot"
+
+#. interface
+#: crates/ui-egui/src/org_people.rs
+#, fuzzy
+msgid "People from your organisation will be suggested while you address a message."
+msgstr "Organisaatiosi henkilöitä ehdotetaan, kun lisäät viestin vastaanottajia."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt
@@ -20500,6 +20530,12 @@ msgid "Sign in with Microsoft"
 msgstr "Kirjaudu Microsoftilla"
 
 #. interface
+#: crates/ui-egui/src/org_people.rs
+#, fuzzy
+msgid "Sign in with Microsoft once more to let MailCraft look up people in your organisation. Nothing else changes."
+msgstr "Kirjaudu vielä kerran Microsoftilla, jotta MailCraft voi hakea organisaatiosi henkilöitä. Mikään muu ei muutu."
+
+#. interface
 #: crates/ui-egui/src/favorites_sync.rs crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "Sign in with Microsoft once more to let MailCraft read the folders you keep under Favorites in Outlook. They are only read, never changed, and everything else stays as it is."
@@ -21396,10 +21432,22 @@ msgid "Suggest Account Settings"
 msgstr "Ehdota tilin asetuksia"
 
 #. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Suggest People from Your Organisation While Addressing"
+msgstr "Ehdota organisaatiosi henkilöitä vastaanottajia lisättäessä"
+
+#. command label
 #: crates/engine/src/cmd/compose.rs
 #, fuzzy
 msgid "Suggest Recipients"
 msgstr "Ehdota vastaanottajia"
+
+#. interface
+#: crates/ui-egui/src/org_people.rs
+#, fuzzy
+msgid "Suggest people from your organisation while addressing"
+msgstr "Ehdota organisaatiosi henkilöitä vastaanottajia lisättäessä"
 
 #. interface
 #: crates/ui-egui/src/spelling_dialog.rs
@@ -25212,7 +25260,7 @@ msgid "This account doesn't sign in on a page of its provider."
 msgstr "Tämä tili ei kirjaudu palveluntarjoajansa sivulla."
 
 #. interface
-#: crates/ui-egui/src/approval.rs crates/ui-egui/src/calendar_sync.rs crates/ui-egui/src/favorites_sync.rs crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/approval.rs crates/ui-egui/src/calendar_sync.rs crates/ui-egui/src/favorites_sync.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/org_people.rs
 #, fuzzy
 msgid "This account doesn't sign in with Microsoft"
 msgstr "Tämä tili ei kirjaudu Microsoftilla"
@@ -26656,6 +26704,12 @@ msgstr ""
 #, fuzzy
 msgid "To sign in with your own identity provider, first change the incoming and outgoing servers to your own: a sign-in from it is never sent to {provider}'s servers."
 msgstr "Jos haluat kirjautua omalla identiteetintarjoajallasi, vaihda ensin saapuvan ja lähtevän postin palvelimiksi omasi: sen kirjautumistietoja ei koskaan lähetetä palveluntarjoajan {provider} palvelimille."
+
+#. interface
+#: crates/ui-egui/src/org_people.rs
+#, fuzzy
+msgid "To suggest people from your organisation, allow it in File › Options › Mail."
+msgstr "Jos haluat ehdotuksia organisaatiosi henkilöistä, salli se kohdassa Tiedosto › Asetukset › Sähköposti."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs

@@ -97,6 +97,7 @@ fn sign_in_request(cancel: &Arc<AtomicBool>) -> SignInRequest {
         graph: false,
         mail_only: false,
         favorites: false,
+        people: false,
         mail_write: false,
         sync: false,
     }

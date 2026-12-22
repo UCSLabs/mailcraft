@@ -403,6 +403,7 @@ fn pending(w: &mut Window, account: u64, client: &str) -> std::sync::mpsc::Sende
         refresh_refused: Default::default(),
         graph: false,
         favorites: false,
+        people: false,
         quiet: true,
         account,
         snapshot,
