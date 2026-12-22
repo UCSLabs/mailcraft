@@ -303,3 +303,25 @@ fn a_message_padded_with_white_space_holds_no_more_than_it_decoded_to() {
     assert_eq!(mime.len(), 1_000);
     assert!(mime.capacity() < 2 * mime.len(), "{} kept for {} octets", mime.capacity(), mime.len());
 }
+
+/// #3003 review: a message larger than its server listed it at isn't read beside the messages the
+/// batch already holds: its answer has the room that is left, and it is left for the next fetch,
+/// where it comes first and has the whole room.
+#[test]
+fn a_message_listed_smaller_than_it_is_waits_for_a_fetch_of_its_own() {
+    let standin = StandIn::new();
+    standin.state().transport_caps_bodies = true;
+    let small = deliver_of(&standin, "Kickoff", 40 << 20);
+    let large = deliver_of(&standin, "Holiday photos", 60 << 20);
+    let last = deliver_of(&standin, "Minutes", 1_000);
+    let limits = Limits(&standin, Mutex::default());
+    let got = fetched(&limits, &fetch_listed(&[(small.clone(), 30 << 20), (large.clone(), 1_000), (last.clone(), 1_000)]));
+    assert_eq!(got.fetched.iter().map(|f| f.id.clone()).collect::<Vec<_>>(), [small]);
+    assert!(got.failed.is_empty() && got.too_large.is_empty() && got.missing.is_empty() && got.errors.is_empty(), "{:?}", got.errors);
+    let asked: Vec<usize> = limits.1.lock().unwrap().iter().map(|(_, limit)| *limit).collect();
+    // (24 MiB are left of the batch's 64: base64 makes them 34 or so.)
+    assert!(asked.len() == 2 && asked[0] == http::MAX_RESPONSE_LIMIT && asked[1] < 36 << 20, "{asked:?}");
+    drop(got);
+    let got = fetched(&standin, &fetch_listed(&[(large.clone(), 1_000), (last.clone(), 1_000)]));
+    assert_eq!(got.fetched.iter().map(|f| (f.id.clone(), f.mime.len())).collect::<Vec<_>>(), [(large, 60 << 20), (last, 1_000)]);
+}

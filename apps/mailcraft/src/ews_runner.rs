@@ -71,12 +71,6 @@ const NO_SECURE_LINE: &str = "Couldn't set up a secure connection with the serve
 /// 30 seconds in all.)
 const WHOLE_MESSAGE_QUIET: Duration = Duration::from_secs(60);
 
-/// How long `request`'s answer may go without a byte, when it is waited for that way rather than
-/// for the usual 30 seconds in all: a whole message's.
-fn quiet_for(request: &HttpRequest) -> Option<Duration> {
-    request.carries_whole_message().then_some(WHOLE_MESSAGE_QUIET)
-}
-
 /// Why the sign-in could not be had, in words for the run's last line.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum AuthProblem {
@@ -124,6 +118,8 @@ pub(crate) struct Transport {
     auth_problem: Mutex<Option<AuthProblem>>,
     /// How many EWS requests the run has made, for its timings ([`Transport::requests_asked`]).
     asked: AtomicU32,
+    /// [`WHOLE_MESSAGE_QUIET`] (a test's own is shorter).
+    quiet: Duration,
 }
 
 /// The host of an address (`mail.example.org` of `https://mail.example.org:444/EWS/…`), for the
@@ -146,7 +142,14 @@ impl Transport {
             sign_in: Mutex::new(SignIn::default()),
             auth_problem: Mutex::new(None),
             asked: AtomicU32::new(0),
+            quiet: WHOLE_MESSAGE_QUIET,
         }
+    }
+
+    /// How long `request`'s answer may go without a byte, when it is waited for that way rather
+    /// than for the usual 30 seconds in all: a whole message's.
+    fn quiet_for(&self, request: &HttpRequest) -> Option<Duration> {
+        request.carries_whole_message().then_some(self.quiet)
     }
 
     /// With the key NTLM signs in with, for a server that offers it.
@@ -236,7 +239,7 @@ impl Transport {
             max_response: request.max_response_bytes(),
             trusted: &self.trusted,
         };
-        let answer = match quiet_for(request) {
+        let answer = match self.quiet_for(request) {
             Some(quiet) => mailcraft_net::https::send_quiet(&ask, quiet),
             None => mailcraft_net::https::send(&ask),
         };
@@ -267,11 +270,7 @@ impl Transport {
                     max_response: request.max_response_bytes().min(mailcraft_ews::http::RESPONSE_LIMIT),
                     trusted: &self.trusted,
                 };
-                let answer = probe.send(&ask).map_err(|error| match self.judged_for(error, request) {
-                    // (So one too long says nothing of how large the message asked for is.)
-                    TransportError::BodyTooLarge if request.carries_whole_message() => TransportError::Other,
-                    judged => judged,
-                })?;
+                let answer = probe.send(&ask).map_err(|error| self.judged_signing_in(error, request))?;
                 if answer.status != 401 {
                     state.scheme = Some(Scheme::Basic);
                     return self.alone(request, true).map(Self::response);
@@ -346,7 +345,7 @@ impl Transport {
         match signed {
             Ok(secret) => Ok(Ok((connection, secret))),
             // (The connection failed before the request went: nothing was done.)
-            Err(ntlm::SignInError::Exchange(error)) => Err(self.judged_for(error, request)),
+            Err(ntlm::SignInError::Exchange(error)) => Err(self.judged_signing_in(error, request)),
             // The server answered something else than a challenge: that answer is the run's.
             Err(ntlm::SignInError::Unexpected(status)) => Ok(Err(HttpResponse::new(status, Vec::new()))),
             Err(ntlm::SignInError::Ntlm(_)) => {
@@ -437,7 +436,7 @@ impl Transport {
                 max_response: request.max_response_bytes(),
                 trusted: &self.trusted,
             };
-            let answer = match quiet_for(request) {
+            let answer = match self.quiet_for(request) {
                 Some(quiet) => connection.send_quiet(&ask, quiet),
                 None => connection.send(&ask),
             };
@@ -479,6 +478,15 @@ impl Transport {
             && !matches!(error, NetError::Connect { .. } | NetError::Certificate(_) | NetError::Tls { .. } | NetError::Config(_));
         let judged = self.judged(error);
         if after_write { TransportError::Lost } else { judged }
+    }
+
+    /// [`Transport::judged_for`] an exchange that only signs in, before `request` itself goes: no
+    /// message comes back to it, so an answer too long says nothing of how large the one asked for is.
+    fn judged_signing_in(&self, error: NetError, request: &HttpRequest) -> TransportError {
+        match self.judged_for(error, request) {
+            TransportError::BodyTooLarge if request.carries_whole_message() => TransportError::Other,
+            judged => judged,
+        }
     }
 
     /// What a failed exchange is to the run. A certificate that is not accepted is kept apart (never
@@ -1037,3 +1045,7 @@ pub(crate) fn run_calendar_with(request: &EwsDirectoryRequest, password: &str, c
 #[cfg(test)]
 #[path = "ews_runner_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "ews_sign_in_wait_tests.rs"]
+mod sign_in_wait_tests;

@@ -129,7 +129,9 @@ pub fn send_with(request: &Request<'_>, patience: Duration) -> Result<Response, 
 
 /// [`send`] for an answer that may be very large (a message downloaded whole): it may take as
 /// long as it takes, so long as no more than `quiet` (at most a minute) goes by without a byte of
-/// it, and its size stays within [`Request::max_response`]. Connecting has `quiet` too.
+/// it, and its size stays within [`Request::max_response`]. Connecting has `quiet` too. An error
+/// answer past that size is given by its status alone: it isn't what was asked for, so it says
+/// nothing of how large that is.
 pub fn send_quiet(request: &Request<'_>, quiet: Duration) -> Result<Response, NetError> {
     let url = Url::parse(request.url)?;
     let pin = pin_of(request.trusted)?;
@@ -137,14 +139,19 @@ pub fn send_quiet(request: &Request<'_>, quiet: Duration) -> Result<Response, Ne
     let http_request =
         HttpRequest { method: request.method, headers: request.fields, body: Some(request.body), patience: quiet, max_body: request.max_response };
     if !url.secure {
-        return http::request_quiet(&url, &http_request, None, quiet).map(response);
+        return http::request_quiet(&url, &http_request, None, quiet).map(response).or_else(by_status);
     }
     let (config, verifier) = crate::tls::pinned_config(pin).map_err(|reason| NetError::Tls { host: url.host.clone(), reason: reason.into() })?;
     match http::request_quiet(&url, &http_request, Some(config), quiet) {
         Ok(reply) => Ok(response(reply)),
         Err(error @ NetError::Tls { .. }) => Err(verifier.take_problem().map_or(error, |problem| NetError::Certificate(Box::new(problem)))),
-        Err(other) => Err(other),
+        Err(other) => by_status(other),
     }
+}
+
+/// An error answer too long to be read, as its status alone; any other failure as it is.
+fn by_status(error: NetError) -> Result<Response, NetError> {
+    http::too_long_refusal(&error).map(|status| Response { status, ..Response::default() }).ok_or(error)
 }
 
 /// The longest [`send_quiet`] and [`Connection::send_quiet`] wait without a byte: a minute, the
@@ -247,7 +254,7 @@ impl Connection {
 
     /// [`Connection::send`] for an answer that may be very large (a message downloaded whole), as
     /// [`send_quiet`] waits for one: as long as it takes, so long as no more than `quiet` (at most
-    /// a minute) goes by without a byte of it.
+    /// a minute) goes by without a byte of it, an error too long by its status.
     pub fn send_quiet(&mut self, request: &Request<'_>, quiet: Duration) -> Result<Response, NetError> {
         if !self.open {
             return Err(http::closed());
@@ -272,7 +279,12 @@ impl Connection {
         // (Any request after it waits as usual again.)
         self.stream.without_cap(false);
         let waits = self.stream.wait_for(PATIENCE);
-        let (reply, reusable) = answer?;
+        // (An error too long to be read is given by its status; the rest of it is still on the
+        // connection, which stays closed.)
+        let (reply, reusable) = match answer {
+            Ok(answer) => answer,
+            Err(error) => return by_status(error),
+        };
         self.open = reusable && waits.is_ok();
         Ok(response(reply))
     }

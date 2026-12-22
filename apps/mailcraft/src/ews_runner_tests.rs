@@ -235,10 +235,11 @@ fn the_answer_that_carries_a_whole_message_is_waited_for_while_it_comes_not_for_
     let client = Client::new("https://mail.example.org/EWS/Exchange.asmx", Secret::new("Basic invented")).unwrap();
     let request = client.request(&mailcraft_ews::GetItemMime::new("AAMk").element()).unwrap();
     // Any other answer has the usual 30 seconds in all.
-    assert_eq!(quiet_for(&request), None);
+    let transport = Transport::new("");
+    assert_eq!(transport.quiet_for(&request), None);
     let whole = request.with_larger_response_limit(mailcraft_ews::http::MAX_RESPONSE_LIMIT);
     // A whole message's has a minute without a byte, and no limit on its time besides.
-    assert_eq!(quiet_for(&whole), Some(Duration::from_secs(60)));
+    assert_eq!(transport.quiet_for(&whole), Some(Duration::from_secs(60)));
     assert!(WHOLE_MESSAGE_QUIET <= mailcraft_net::https::MOST_QUIET);
 }
 
