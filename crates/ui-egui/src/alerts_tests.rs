@@ -17,6 +17,8 @@ struct Recorder {
     shown: Arc<Mutex<Vec<DesktopAlert>>>,
     clicks: Arc<Mutex<Vec<u64>>>,
     trouble: Option<AlertTrouble>,
+    refreshed: Arc<Mutex<usize>>,
+    dropped: Arc<Mutex<Vec<u64>>>,
 }
 
 impl AlertHost for Recorder {
@@ -29,6 +31,12 @@ impl AlertHost for Recorder {
     }
     fn clicked(&self) -> Vec<u64> {
         std::mem::take(&mut *self.clicks.lock().unwrap())
+    }
+    fn refresh(&self) {
+        *self.refreshed.lock().unwrap() += 1;
+    }
+    fn dropped(&self) -> Vec<u64> {
+        std::mem::take(&mut *self.dropped.lock().unwrap())
     }
 }
 
@@ -272,6 +280,29 @@ fn a_click_brings_the_message_up_and_nothing_else_opens_anything() {
     assert_eq!(app.session.sel.focus(), Some(message));
 }
 
+/// CodeRabbit on #3050: on macOS an alert waits for leave to show alerts and the host says yes to
+/// it; when the answer is no, it is dropped. Before, `ui.alerts` went on listing it as shown.
+#[test]
+fn an_alert_the_system_dropped_comes_off_what_ui_alerts_says_was_shown() {
+    let (mut app, recorder, account, inbox) = window();
+    let ctx = egui::Context::default();
+    run(&mut app, &ctx, false, account, inbox, &[(2, "Rowan Pike", "Lunch?"), (3, "Noor", "Plans")]);
+    let handed = recorder.shown.lock().unwrap().clone();
+    assert_eq!(inspect(&app, &json!({}))["shown"].as_array().unwrap().len(), 2);
+    // The first is dropped, with a key the window never handed out.
+    recorder.dropped.lock().unwrap().extend([handed[0].key, handed[1].key + 100]);
+    frame(&mut app, &ctx, false);
+    let said = inspect(&app, &json!({}));
+    let shown = said["shown"].as_array().unwrap();
+    assert_eq!(shown.len(), 1);
+    assert_eq!(shown[0]["title"], "Noor");
+    // A click on it, should one come, opens nothing.
+    let Opens::Message { message, .. } = handed[0].opens else { panic!("{:?}", handed[0]) };
+    recorder.clicks.lock().unwrap().push(handed[0].key);
+    frame(&mut app, &ctx, false);
+    assert_ne!(app.session.sel.focus(), Some(message));
+}
+
 #[test]
 fn a_mailbox_opened_during_a_run_is_not_compared_with_the_one_before() {
     let (mut app, recorder, account, inbox) = window();
@@ -331,6 +362,22 @@ fn why_alerts_cant_be_shown_is_said() {
     for t in [AlertTrouble::NotInstalled, AlertTrouble::OutsideApp, AlertTrouble::TurnedOff, AlertTrouble::NoService] {
         assert!(!t.notice().is_empty());
     }
+}
+
+/// CodeRabbit on #3050: `ui.alerts` only reads whether alerts can be shown; File › Options, which
+/// shows it, is what lets the system be asked again whether a refusal still stands.
+#[test]
+fn only_options_lets_the_system_be_asked_again() {
+    let (mut app, ..) = window();
+    let recorder = Recorder { trouble: Some(AlertTrouble::TurnedOff), ..Default::default() };
+    let refreshed = recorder.refreshed.clone();
+    app.services.alert = Some(Box::new(recorder));
+    assert_eq!(inspect(&app, &json!({}))["trouble"], "turnedOff");
+    assert_eq!(*refreshed.lock().unwrap(), 0, "a read never asks");
+    let t = crate::theme::Tokens::light();
+    let ctx = egui::Context::default();
+    ctx.run_ui(egui::RawInput::default(), |ui| options(&mut app, ui, &t)).textures_delta.clear();
+    assert_eq!(*refreshed.lock().unwrap(), 1);
 }
 
 /// "Desktop alerts can't be shown" is translated once and each reason by itself (#912), and the
