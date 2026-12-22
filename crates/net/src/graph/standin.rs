@@ -972,7 +972,7 @@ impl State {
     fn join_link(&mut self, event: &mut Stored) {
         if event.online && event.join_url.is_empty() {
             self.made += 1;
-            event.join_url = format!("https://teams.example.org/l/meetup-join/19%3ameeting_{:05}%40thread.v2/0", self.made);
+            event.join_url = format!("https://teams.microsoft.com/l/meetup-join/19%3ameeting_{:05}%40thread.v2/0", self.made);
         }
     }
 

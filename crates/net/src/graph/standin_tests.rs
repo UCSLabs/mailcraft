@@ -639,7 +639,7 @@ fn a_meeting_is_made_online_answered_with_another_time_and_forwarded_as_the_serv
     };
     let made = done(&server, create(MARK, fields), EASTERN);
     assert_eq!(made.online, Some(true));
-    assert!(made.join_url.starts_with("https://teams.example.org/l/meetup-join/"), "{}", made.join_url);
+    assert!(made.join_url.starts_with("https://teams.microsoft.com/l/meetup-join/"), "{}", made.join_url);
     let have = server.state().event("Planning").cloned().unwrap();
     assert_eq!(
         (have.importance.as_str(), have.no_response_requested, have.no_new_times, have.online, have.online_provider.as_str()),

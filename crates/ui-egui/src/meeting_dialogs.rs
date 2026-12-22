@@ -740,7 +740,12 @@ pub(crate) fn ui_command(app: &mut MailApp, id: &str, p: &Value) -> Option<Resul
     let Some(event) = event else { return Some(Err(tl!("Select a meeting first").to_string())) };
     let told = match app.session.run("calendar.join", &json!({"id": event})) {
         Ok(told) => told,
-        Err(e) => return Some(Err(e.to_string())),
+        // (Kept as well, to be said in the interface language.)
+        Err(e) => {
+            let said = e.to_string();
+            app.last_error = Some(e);
+            return Some(Err(said));
+        }
     };
     let url = told.get("url").and_then(Value::as_str).unwrap_or_default();
     // Twice over: an https address as the model has it, and one a message's link would be followed to.

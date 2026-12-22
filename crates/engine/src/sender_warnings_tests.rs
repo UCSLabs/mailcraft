@@ -375,6 +375,40 @@ fn a_teams_invitation_whose_join_link_goes_elsewhere_is_warned_of() {
     }
 }
 
+/// Today's invitation says "Join:" and the address: a copy whose line goes elsewhere is warned of
+/// in text and in HTML, where the address behind the line counts, not the one it shows. The real
+/// one is not, nor a "Join:" line in a message that only speaks of Teams (#3038 review).
+#[test]
+fn a_copy_of_todays_teams_invitation_whose_join_line_goes_elsewhere_is_warned_of() {
+    let short = "https://teams.microsoft.com/meet/111222333?p=AbC";
+    let long = "https://teams.microsoft.com/l/meetup-join/19%3ameeting_ZXhhbXBsZQ%40thread.v2/0";
+    let evil = "https://login.evil.example/x";
+    let html = |href: &str, shown: &str| {
+        format!(
+            "<div>Microsoft Teams meeting</div><div><span>Join: </span><a href=\"{href}\">{shown}</a></div><div>Meeting ID: 111 222 333</div>\
+             <div><a href=\"https://www.example.org/help\">Need help?</a> | <a href=\"{long}\">System reference</a></div>"
+        )
+    };
+    let text = |link: &str| format!("Microsoft Teams meeting\r\nJoin: {link}\r\nMeeting ID: 111 222 333\r\nSystem reference<{long}>\r\n");
+    let message =
+        |subject: &str, text: String, html: Option<String>| Message { body: Body { text, html }, ..mail("Rae Ito", "rae@lumen.example", subject) };
+    let (mut s, _) = imap(vec![
+        message("real html", String::new(), Some(html(short, short))),
+        message("real text", text(short), None),
+        message("fake html", String::new(), Some(html(evil, evil))),
+        message("behind", String::new(), Some(html(evil, "Teams"))),
+        message("bare", String::new(), Some(html(evil, "login.evil.example/x"))),
+        message("fake text", text(evil), None),
+        message("speaks", "Microsoft Teams is down, so we use the other one.\r\nJoin: https://meet.example.org/j/1\r\n".into(), None),
+    ]);
+    for subject in ["fake html", "behind", "bare", "fake text"] {
+        assert_eq!(kinds(&mut s, subject), ["notTeams"], "{subject}");
+    }
+    for subject in ["real html", "real text", "speaks"] {
+        assert_eq!(kinds(&mut s, subject), Vec::<String>::new(), "{subject}");
+    }
+}
+
 /// A copy of a Teams invitation that names Teams, or shows its join link, only in some panes is
 /// judged in each look by what that look shows: warned about when one shows both, and not when
 /// none does, nor for a Teams name no look shows (#3038 review).

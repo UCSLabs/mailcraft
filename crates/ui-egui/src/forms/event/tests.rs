@@ -176,14 +176,14 @@ fn importance_response_options_and_teams_are_in_the_bar_and_in_what_is_saved() {
     let event = mailcraft_model::Event {
         title: "Made".into(),
         attendees: vec![mailcraft_model::Attendee { address: Address::new("Maya", "maya@lumen.example"), ..Default::default() }],
-        online: Some(mailcraft_model::OnlineMeeting { join_url: "https://teams.example.org/l/meetup-join/1".into(), ..Default::default() }),
+        online: Some(mailcraft_model::OnlineMeeting { join_url: "https://teams.microsoft.com/l/meetup-join/1".into(), ..Default::default() }),
         response_options: ResponseOptions { request_responses: false, allow_proposals: true },
         proposals: vec![mailcraft_model::Proposal::default(); 2],
         ..Default::default()
     };
     let made = s.mailbox.add_event(event).unwrap();
     let f = EventForm::edit(&s, &json!({"id": made})).unwrap();
-    assert_eq!(f.meeting_state(), (Importance::Normal, true, "https://teams.example.org/l/meetup-join/1"));
+    assert_eq!(f.meeting_state(), (Importance::Normal, true, "https://teams.microsoft.com/l/meetup-join/1"));
     assert_eq!((f.options.request_responses, f.options.allow_proposals, f.proposals, f.online_made), (false, true, 2, false));
     // (Kept here, no server made it: it can still be taken back.)
     assert!(key(&f, "teams").is_some_and(|item| item.on && item.checked));
@@ -1048,9 +1048,77 @@ fn links_leave_out_only_the_teams_link_the_teams_row_shows() {
     f.online = false;
     assert!(listed(&f).iter().any(|link| link == TEAMS_JOIN), "the row is hidden");
     let evil = "https://login.evil.example/join";
-    let f = form(evil);
+    let mut f = form(evil);
     assert_eq!(f.join_shown(&Held::of(&f.location, &f.description)).as_deref(), Some(evil));
     assert!(listed(&f).iter().any(|link| link == evil), "a link that goes elsewhere");
+    assert_eq!((f.not_teams().as_deref(), f.false_server_link().as_deref()), (Some("login.evil.example"), Some("login.evil.example")));
+    f.online = false;
+    assert_eq!(f.false_server_link(), None, "the row is hidden");
+    assert_eq!(form(TEAMS_JOIN).not_teams(), None);
+}
+
+/// A link that claims to be Teams and isn't is joined and copied from nowhere: the event's window
+/// says where it goes and has its buttons off, and neither the calendar's menu, the ribbon, the
+/// reminder nor `ui.joinMeeting` joins by it (#3038 review).
+#[test]
+fn a_link_that_claims_to_be_teams_and_is_not_is_joined_and_copied_from_nowhere() {
+    use egui_kittest::kittest::{NodeT as _, Queryable as _};
+    let evil = "https://login.evil.example/join";
+    let today = |link: &str| format!("Microsoft Teams meeting\nJoin: {link}\nSystem reference<{TEAMS_JOIN}>\n");
+    let online = |join_url: &str| Some(mailcraft_model::OnlineMeeting { join_url: join_url.into(), ..Default::default() });
+    // Its server's or its file's link, or the one of its description, a real one beside it.
+    let kinds =
+        [("server", online(evil), String::new()), ("block", None, teams_block(evil)), ("today", None, today(evil) + &teams_block(TEAMS_JOIN))];
+    for (kind, online, description) in kinds {
+        let mut app = crate::MailApp::new(session(), crate::Services::default());
+        app.autosave = false;
+        let id = app.session.mailbox.events.values().next().unwrap().id;
+        let event = app.session.mailbox.event_mut(id).unwrap();
+        (event.online, event.location, event.description) = (online, String::new(), description);
+        // (What the menu, the ribbon and the reminder ask.)
+        assert_eq!(app.session.mailbox.event(id).unwrap().link_to_join(), None, "{kind}");
+        let mut harness = egui_kittest::Harness::builder()
+            .with_accessibility_check(false)
+            .allow_missing_glyphs()
+            .with_size(egui::vec2(1280.0, 800.0))
+            .with_step_dt(1.0 / 60.0)
+            .build_ui_state(
+                |ui, app: &mut crate::MailApp| {
+                    let ctx = ui.ctx().clone();
+                    app.logic(&ctx);
+                    app.ui(ui);
+                },
+                app,
+            );
+        harness.run_steps(8);
+        let _ = harness.state_mut().execute("ui.dismissReminder", json!({"all": true}));
+        harness.state_mut().execute("ui.openWindow", json!({"event": id})).unwrap();
+        harness.run_steps(5);
+        if let Ok(dir) = std::env::var("MAILCRAFT_SHOTS_DIR") {
+            for theme in ["light", "dark"] {
+                harness.state_mut().execute("ui.theme", json!({"value": theme})).unwrap();
+                harness.run_steps(3);
+                harness.render().unwrap().save(std::path::Path::new(&dir).join(format!("event-false-{kind}-{theme}.png"))).unwrap();
+            }
+        }
+        let why = "This meeting's join link goes to login.evil.example, not to Teams.";
+        assert_eq!(harness.state_mut().execute("ui.joinMeeting", json!({"event": id})).unwrap_err(), why, "{kind}");
+        assert!(harness.query_all_by_label(why).next().is_some(), "{kind}: the window says so");
+        for label in ["Join", "Copy Link"] {
+            let on = harness.query_all_by_label(label).filter(|node| !node.accesskit_node().is_disabled()).count();
+            assert_eq!(on, 0, "{kind}: {label}");
+        }
+        assert_eq!(harness.query_all_by_label("Copy Link").count(), usize::from(kind == "server"), "{kind}");
+    }
+}
+
+/// Today's Teams block, with a short and a long address for the one meeting: joined by the short
+/// one, and the window says nothing against it (#3038 review).
+#[test]
+fn todays_teams_block_is_joined_by_its_short_address() {
+    let short = "https://teams.microsoft.com/meet/111222333?p=AbC";
+    let held = Held::of("", &format!("Microsoft Teams meeting\nJoin: {short} <{short}>\nSystem reference<{TEAMS_JOIN}>\n"));
+    assert_eq!((held.teams.as_deref(), held.not_teams), (Some(short), None));
 }
 
 /// Every way to join a meeting whose description holds a Teams link through Safe Links goes by the
@@ -1114,9 +1182,11 @@ fn every_way_to_join_keeps_a_wrapped_link_as_it_is_written() {
 fn links_to_different_teams_meetings_offer_no_join_and_stay_listed() {
     use egui_kittest::kittest::Queryable as _;
     let other = "https://teams.microsoft.com/meet/42";
-    let text = format!("{}{}{}", teams_block(TEAMS_JOIN), teams_block(other), teams_block("https://login.evil.example/join"));
+    let text = format!("{}\n{}", teams_block(TEAMS_JOIN), teams_block(other));
+    let warned = Held::of("", &(text.clone() + &teams_block("https://login.evil.example/join")));
+    assert_eq!((warned.teams, warned.not_teams.as_deref()), (None, Some("login.evil.example")));
     let held = Held::of("", &text);
-    assert_eq!((held.teams.as_deref(), held.not_teams.as_deref()), (None, Some("login.evil.example")));
+    assert_eq!((&held.teams, &held.not_teams), (&None, &None));
     let listed: Vec<&str> = held.links.iter().filter(|link| !Held::is_join(link, held.teams.as_deref())).map(String::as_str).collect();
     assert!(listed.contains(&TEAMS_JOIN) && listed.contains(&other), "{listed:?}");
     let mut app = crate::MailApp::new(session(), crate::Services::default());
@@ -1145,7 +1215,7 @@ fn links_to_different_teams_meetings_offer_no_join_and_stay_listed() {
     harness.run_steps(5);
     assert!(harness.query_by_label("Copy Link").is_none() && harness.query_by_label("Teams meeting").is_none());
     assert!(harness.query_by_label("teams.microsoft.com/meet/42").is_some(), "listed under Links");
-    assert!(harness.query_by_label("Not a Teams link.").is_some());
+    assert!(harness.query_by_label("Not a Teams link.").is_none());
 }
 
 /// An Exchange server's Teams meeting, whose link is only in its description, has the Teams

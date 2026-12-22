@@ -13299,8 +13299,9 @@ msgstr "未着手"
 
 #. interface
 #: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
 msgid "Not a Teams link."
-msgstr ""
+msgstr "Teams のリンクではありません。"
 
 #. interface
 #: crates/ui-egui/src/advanced_search.rs
@@ -14065,7 +14066,7 @@ msgid "Online Archive – {address}"
 msgstr "オンライン アーカイブ – {address}"
 
 #. interface
-#: crates/ui-egui/src/calendar_view.rs
+#: crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Online meeting"
 msgstr "オンライン会議"
@@ -23810,18 +23811,21 @@ msgstr "この会議の予定表はこのコンピューターに保存されて
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
+#, fuzzy
 msgid "This meeting's description has links to more than one Teams meeting, so there is no single one to join. Pick the right one from its description."
-msgstr ""
+msgstr "この会議の説明には複数の Teams 会議へのリンクがあるため、参加する会議を 1 つに決められません。説明から正しいものを選んでください。"
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
+#, fuzzy
 msgid "This meeting's description is too long to be read in full, so no link to join by is taken from it."
-msgstr ""
+msgstr "この会議の説明は長すぎて全体を読み取れないため、参加用のリンクは取り出されません。"
 
-#. interface
-#: crates/ui-egui/src/reading/warnings.rs
+#. interface, what a command says
+#: crates/engine/src/cmd/calendar/meeting.rs crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
 msgid "This meeting's join link goes to {host}, not to Teams."
-msgstr ""
+msgstr "この会議の参加リンクの移動先は {host} で、Teams ではありません。"
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs

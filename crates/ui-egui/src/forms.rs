@@ -1214,7 +1214,8 @@ mod event {
         /// Their web addresses ([`links_in`]).
         pub(super) links: Vec<String>,
         /// The Teams meeting's link to join by that the description holds, when its links go to
-        /// one meeting ([`mailcraft_model::teams::join_link_in`], #3038).
+        /// one meeting, and its join line nowhere else ([`mailcraft_model::teams::join_link_in`],
+        /// #3038).
         pub(super) teams: Option<String>,
         /// The host a copy of a Teams invitation's join line in the description goes to, when
         /// that isn't Teams ([`mailcraft_model::teams::false_join`], #3038).
@@ -2214,6 +2215,8 @@ mod event {
         online_made: bool,
         /// The link to join it by, when its server has given one.
         join_url: String,
+        /// The service that link is said to be of.
+        provider: mailcraft_model::OnlineProvider,
         /// How many of the people invited have proposed another time (a meeting the owner
         /// organizes): the form says so, with a way to look at them.
         proposals: usize,
@@ -2327,6 +2330,7 @@ mod event {
                 // (Made by its server: one that is still on its way there can be taken back.)
                 online_made: e.online.is_some() && !e.origin.id.is_empty() && mailcraft_engine::cmd::remote::keeper(&s.mailbox, &e.origin).is_some(),
                 join_url: e.join_link().unwrap_or_default().to_string(),
+                provider: e.online.as_ref().map(|online| online.provider).unwrap_or_default(),
                 proposals: e.proposals.len(),
                 shown_zone: s.zone().id(),
                 ..Default::default()
@@ -2399,6 +2403,22 @@ mod event {
             match mailcraft_model::OnlineMeeting::clean_link(&self.join_url) {
                 Some(link) => self.online.then_some(link),
                 None => held.teams.clone(),
+            }
+        }
+
+        /// The host its server's link to join by (or a file's) goes to, when that is said to be a
+        /// Teams meeting's and isn't: there is no joining by it (#3038 review).
+        pub(super) fn false_server_link(&self) -> Option<String> {
+            mailcraft_model::OnlineMeeting { provider: self.provider, join_url: self.join_url.clone() }.not_teams().filter(|_| self.online)
+        }
+
+        /// The host the link it would be joined by goes to when it claims to be Teams and isn't:
+        /// its server's, or when that gave none, its description's (as `Event::not_teams` has it
+        /// for the event as it is kept).
+        pub(crate) fn not_teams(&self) -> Option<String> {
+            match mailcraft_model::OnlineMeeting::clean_link(&self.join_url) {
+                Some(_) => self.false_server_link(),
+                None => mailcraft_model::teams::false_join(&self.description),
             }
         }
 
@@ -3160,9 +3180,11 @@ mod event {
                     held
                 }
             };
-            // A join link that claims to be Teams and isn't: said first, in the words the reading
-            // pane has for it. Its buttons are left as they are.
-            if let Some(host) = &held.not_teams {
+            // A join link that claims to be Teams and isn't, its server's or in its description:
+            // said first, in the words the reading pane has for it. There is no joining by it, and
+            // no copying it (#3038 review).
+            let false_link = self.false_server_link();
+            if let Some(host) = false_link.as_ref().or(held.not_teams.as_ref()) {
                 let (lead, rest) = crate::reading::not_teams_said(host);
                 crate::reading::remote::notice(t.red, &t).show(ui, |ui| {
                     ui.set_width(ui.available_width());
@@ -3194,10 +3216,14 @@ mod event {
             // followed only on a click.
             let server_link = mailcraft_model::OnlineMeeting::clean_link(&self.join_url);
             let described = server_link.is_none().then(|| held.teams.clone()).flatten();
+            // (Called Teams only when it is.)
+            let is_teams = self.provider == mailcraft_model::OnlineProvider::Teams && false_link.is_none();
+            let named = if is_teams || server_link.is_none() { tl!("Teams meeting") } else { tl!("Online meeting") };
             if self.online || described.is_some() {
-                row(ui, tl!("Teams meeting"), |ui| match server_link.clone().or_else(|| described.clone()) {
+                row(ui, named, |ui| match server_link.clone().or_else(|| described.clone()) {
                     Some(link) => {
-                        if ui.button(tl!("Join")).on_hover_text(link.as_str()).clicked() {
+                        let on = false_link.is_none();
+                        if ui.add_enabled(on, egui::Button::new(tl!("Join"))).on_hover_text(link.as_str()).clicked() {
                             if server_link.is_some() {
                                 asked = Some("join");
                             } else {
@@ -3206,7 +3232,7 @@ mod event {
                                 ui.ctx().open_url(egui::OpenUrl::new_tab(link.clone()));
                             }
                         }
-                        if ui.button(tl!("Copy Link")).on_hover_text(link.as_str()).clicked() {
+                        if ui.add_enabled(on, egui::Button::new(tl!("Copy Link"))).on_hover_text(link.as_str()).clicked() {
                             ui.ctx().copy_text(link.clone());
                         }
                         ui.add(egui::Label::new(egui::RichText::new(kit::shown(&link, 300)).color(t.text_dim)).truncate())

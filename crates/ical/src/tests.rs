@@ -237,22 +237,22 @@ fn importance_what_is_asked_of_the_people_invited_and_the_link_to_join_by_round_
         (outlook.importance, outlook.response_options, outlook.online.map(|online| online.provider)),
         (Importance::Normal, ResponseOptions::default(), Some(OnlineProvider::Teams))
     );
-    // A file may name any link its Teams link: one that doesn't go to Teams is not called
-    // Teams (#3038).
-    for named in
-        ["https://teams.example.org/l/meetup-join/1", "https://teams.microsoft.com.evil.example/l/meetup-join/1", "https://evil.example/join"]
-    {
-        let online = read(&format!("X-MICROSOFT-SKYPETEAMSMEETINGURL:{named}")).online;
-        assert_eq!(online, Some(OnlineMeeting { provider: OnlineProvider::Other, join_url: named.into() }), "{named}");
+    // A file may name any link its Teams link: one that doesn't go to Teams is known for what it
+    // is, and joins nothing (#3038).
+    for (named, host) in [
+        ("https://teams.example.org/l/meetup-join/1", "teams.example.org"),
+        ("https://teams.microsoft.com.evil.example/l/meetup-join/1", "teams.microsoft.com.evil.example"),
+        ("https://evil.example/join", "evil.example"),
+    ] {
+        let event = read(&format!("X-MICROSOFT-SKYPETEAMSMEETINGURL:{named}"));
+        assert_eq!((event.not_teams().as_deref(), event.link_to_join()), (Some(host), None), "{named}");
     }
     // Through Safe Links, it is judged as the link it stands for (#3038 review).
     let safe = |to: &str| format!("https://eur01.safelinks.protection.outlook.com/?url={to}&data=05");
-    for (to, provider) in [
-        ("https%3A%2F%2Fteams.microsoft.com%2Fl%2Fmeetup-join%2F1", OnlineProvider::Teams),
-        ("https%3A%2F%2Fevil.example%2Fjoin", OnlineProvider::Other),
-    ] {
-        let online = read(&format!("X-MICROSOFT-SKYPETEAMSMEETINGURL:{}", safe(to))).online;
-        assert_eq!(online.map(|online| online.provider), Some(provider), "{to}");
+    for (to, host) in [("https%3A%2F%2Fteams.microsoft.com%2Fl%2Fmeetup-join%2F1", None), ("https%3A%2F%2Fevil.example%2Fjoin", Some("evil.example"))]
+    {
+        let event = read(&format!("X-MICROSOFT-SKYPETEAMSMEETINGURL:{}", safe(to)));
+        assert_eq!((event.not_teams().as_deref(), event.link_to_join().is_some()), (host, host.is_none()), "{to}");
     }
     assert_eq!(read("X-MICROSOFT-CDO-IMPORTANCE:2").importance, Importance::High);
     assert_eq!(read("PRIORITY:9\r\nX-MICROSOFT-CDO-IMPORTANCE:2").importance, Importance::Low, "PRIORITY is the standard's word");

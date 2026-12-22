@@ -13324,8 +13324,9 @@ msgstr "არ დაწყებულა"
 
 #. interface
 #: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
 msgid "Not a Teams link."
-msgstr ""
+msgstr "ეს Teams-ის ბმული არ არის."
 
 #. interface
 #: crates/ui-egui/src/advanced_search.rs
@@ -14090,7 +14091,7 @@ msgid "Online Archive – {address}"
 msgstr "ონლაინ არქივი – {address}"
 
 #. interface
-#: crates/ui-egui/src/calendar_view.rs
+#: crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Online meeting"
 msgstr "ონლაინ შეხვედრა"
@@ -23861,18 +23862,21 @@ msgstr "ამ შეხვედრის კალენდარი ამ �
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
+#, fuzzy
 msgid "This meeting's description has links to more than one Teams meeting, so there is no single one to join. Pick the right one from its description."
-msgstr ""
+msgstr "ამ შეხვედრის აღწერაში ერთზე მეტი Teams-ის შეხვედრის ბმულია, ამიტომ არ ჩანს, რომელს უნდა შეუერთდეთ. აირჩიეთ სწორი აღწერიდან."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
+#, fuzzy
 msgid "This meeting's description is too long to be read in full, so no link to join by is taken from it."
-msgstr ""
+msgstr "ამ შეხვედრის აღწერა ზედმეტად გრძელია სრულად წასაკითხად, ამიტომ მისგან შეერთების ბმული არ აიღება."
 
-#. interface
-#: crates/ui-egui/src/reading/warnings.rs
+#. interface, what a command says
+#: crates/engine/src/cmd/calendar/meeting.rs crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
 msgid "This meeting's join link goes to {host}, not to Teams."
-msgstr ""
+msgstr "ამ შეხვედრაზე შეერთების ბმული მიდის აქ: {host}, და არა Teams-ში."
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs

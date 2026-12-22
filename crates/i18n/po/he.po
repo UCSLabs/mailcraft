@@ -13324,8 +13324,9 @@ msgstr "לא התחילה"
 
 #. interface
 #: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
 msgid "Not a Teams link."
-msgstr ""
+msgstr "זה לא קישור של Teams."
 
 #. interface
 #: crates/ui-egui/src/advanced_search.rs
@@ -14090,7 +14091,7 @@ msgid "Online Archive – {address}"
 msgstr "ארכיון מקוון – {address}"
 
 #. interface
-#: crates/ui-egui/src/calendar_view.rs
+#: crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Online meeting"
 msgstr "פגישה מקוונת"
@@ -23863,18 +23864,21 @@ msgstr "לוח השנה של פגישה זו שמור במחשב זה, שאינ�
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
+#, fuzzy
 msgid "This meeting's description has links to more than one Teams meeting, so there is no single one to join. Pick the right one from its description."
-msgstr ""
+msgstr "בתיאור של פגישה זו יש קישורים ליותר מפגישת Teams אחת, ולכן אין פגישה יחידה להצטרף אליה. יש לבחור את הנכונה מתוך התיאור."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
+#, fuzzy
 msgid "This meeting's description is too long to be read in full, so no link to join by is taken from it."
-msgstr ""
+msgstr "התיאור של פגישה זו ארוך מכדי שייקרא במלואו, ולכן לא נלקח ממנו קישור להצטרפות."
 
-#. interface
-#: crates/ui-egui/src/reading/warnings.rs
+#. interface, what a command says
+#: crates/engine/src/cmd/calendar/meeting.rs crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
 msgid "This meeting's join link goes to {host}, not to Teams."
-msgstr ""
+msgstr "קישור ההצטרפות של פגישה זו מוביל אל {host}, לא אל Teams."
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs

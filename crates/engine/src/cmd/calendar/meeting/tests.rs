@@ -18,7 +18,7 @@ use serde_json::{Value, json};
 use crate::cmd::remote::{apply_calendars, apply_event_outcomes, apply_events, event_upload, events_waiting};
 use crate::{CmdError, Session};
 
-const JOIN: &str = "https://teams.example.org/l/meetup-join/19%3ameeting_abc%40thread.v2/0";
+const JOIN: &str = "https://teams.microsoft.com/l/meetup-join/19%3ameeting_abc%40thread.v2/0";
 
 /// A time of day in October 2026, by a clock in UTC.
 fn clock(day: u8, hour: u8, minute: u8) -> DateTime {
@@ -1401,6 +1401,40 @@ fn a_meeting_whose_description_holds_a_teams_link_is_joined_by_it() {
     assert_eq!(long.unwrap_err(), "This meeting's description is too long to be read in full, so no link to join by is taken from it.");
     let (id, twice) = made(block(teams) + &block(teams));
     assert_eq!(twice.unwrap(), json!({"id": id, "url": teams, "provider": "teams"}));
-    let (_, fake) = made(block("https://evil.example/join"));
-    assert_eq!(fake.unwrap_err(), "This isn't an online meeting.");
+    // Today's block, which has a short and a long address for the one meeting (#3038 review).
+    let short = "https://teams.microsoft.com/meet/111222333?p=AbC";
+    let (id, today) = made(format!("Microsoft Teams meeting\r\nJoin: {short}\r\nMeeting ID: 111 222 333\r\nSystem reference<{teams}>\r\n"));
+    assert_eq!(today.unwrap(), json!({"id": id, "url": short, "provider": "teams"}));
+}
+
+/// A link that claims to be Teams and isn't is refused, and where it goes is why: one in a copy
+/// of an invitation, beside a real one or not, and a server's or a file's own (#3038 review).
+#[test]
+fn a_link_that_claims_to_be_teams_and_is_not_is_refused_with_where_it_goes() {
+    let (mut s, account, _, _) = session();
+    let evil = "https://login.evil.example/join";
+    let why = "This meeting's join link goes to login.evil.example, not to Teams.";
+    let real = format!("Microsoft Teams meeting\r\nClick here to join the meeting<{JOIN}>\r\n");
+    let today = format!("Microsoft Teams meeting\r\nJoin: {evil}\r\n");
+    for description in [real.replace(JOIN, evil), today.clone(), format!("{today}{real}"), format!("{today}{}", "filler ".repeat(40_000))] {
+        let id = run(&mut s, "calendar.new", json!({"title": "Review", "start": "2026-10-20T09:00", "description": description}))["id"].clone();
+        assert_eq!(refused(&mut s, "calendar.join", json!({"id": id})), why);
+        assert_eq!(run(&mut s, "calendar.get", json!({"id": id}))["notTeams"], "login.evil.example");
+    }
+    let online = |provider: OnlineProvider| Some(OnlineMeeting { provider, join_url: evil.into() });
+    serve(
+        &mut s,
+        account,
+        "",
+        vec![
+            RemoteEvent { online: online(OnlineProvider::Teams), ..their_meeting("g-1", "Board", at(15, 13, 0)) },
+            RemoteEvent { online: online(OnlineProvider::Other), ..their_meeting("g-2", "Elsewhere", at(16, 13, 0)) },
+        ],
+    );
+    let (fake, other) = (event_called(&s, "g-1").id, event_called(&s, "g-2").id);
+    assert_eq!(refused(&mut s, "calendar.join", json!({"id": fake})), why);
+    assert_eq!(run(&mut s, "calendar.get", json!({"id": fake}))["notTeams"], "login.evil.example");
+    // Another service's meeting is joined as before.
+    assert_eq!(run(&mut s, "calendar.join", json!({"id": other}))["url"], evil);
+    assert_eq!(run(&mut s, "calendar.get", json!({"id": other}))["notTeams"], json!(null));
 }

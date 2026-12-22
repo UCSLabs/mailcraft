@@ -13301,8 +13301,9 @@ msgstr "Non iniziata"
 
 #. interface
 #: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
 msgid "Not a Teams link."
-msgstr ""
+msgstr "Non è un collegamento di Teams."
 
 #. interface
 #: crates/ui-egui/src/advanced_search.rs
@@ -14067,7 +14068,7 @@ msgid "Online Archive – {address}"
 msgstr "Archivio online – {address}"
 
 #. interface
-#: crates/ui-egui/src/calendar_view.rs
+#: crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Online meeting"
 msgstr "Riunione online"
@@ -23812,18 +23813,21 @@ msgstr "Il calendario di questa riunione è conservato su questo computer, che n
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
+#, fuzzy
 msgid "This meeting's description has links to more than one Teams meeting, so there is no single one to join. Pick the right one from its description."
-msgstr ""
+msgstr "La descrizione di questa riunione contiene collegamenti a più di una riunione Teams, quindi non ce n'è una sola a cui partecipare. Scegli quella giusta nella descrizione."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
+#, fuzzy
 msgid "This meeting's description is too long to be read in full, so no link to join by is taken from it."
-msgstr ""
+msgstr "La descrizione di questa riunione è troppo lunga per essere letta per intero, quindi non ne viene ricavato alcun collegamento per partecipare."
 
-#. interface
-#: crates/ui-egui/src/reading/warnings.rs
+#. interface, what a command says
+#: crates/engine/src/cmd/calendar/meeting.rs crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
 msgid "This meeting's join link goes to {host}, not to Teams."
-msgstr ""
+msgstr "Il collegamento per partecipare a questa riunione porta a {host}, non a Teams."
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs

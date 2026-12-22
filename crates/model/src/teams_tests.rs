@@ -108,7 +108,8 @@ fn a_meetings_link_to_join_by_is_its_servers_else_its_descriptions_teams_link() 
 
 /// A Safe Links address that stands for each of `targets`.
 fn safe(targets: &[&str]) -> String {
-    let query: Vec<String> = targets.iter().map(|t| format!("url={}", t.replace(':', "%3A").replace('/', "%2F"))).collect();
+    let query: Vec<String> =
+        targets.iter().map(|t| format!("url={}", t.replace('%', "%25").replace(':', "%3A").replace('/', "%2F").replace('?', "%3F"))).collect();
     format!("https://eur01.safelinks.protection.outlook.com/?{}&data=05", query.join("&"))
 }
 
@@ -347,4 +348,157 @@ fn a_description_that_is_not_read_whole_joins_no_meeting() {
     let server =
         Event { description: long, online: Some(OnlineMeeting { provider: OnlineProvider::Teams, join_url: two.into() }), ..Default::default() };
     assert_eq!(server.link_to_join(), Some((OnlineProvider::Teams, two.to_string())));
+}
+
+/// The Teams block of an invitation as it is written today, its text made up: a short address to
+/// join by, written twice, and further down a long one for the same meeting, between rules, the
+/// one inside the block shorter than those around it.
+fn todays_block(short: &str, long: &str) -> String {
+    let rule = "_".repeat(80);
+    let inner = "_".repeat(32);
+    format!(
+        "{rule}\r\n\r\nMicrosoft Teams meeting \r\n\r\nJoin: {short} <{short}>  \r\n\r\nMeeting ID: 111 222 333 \r\n\r\nPasscode: aB3 \r\n\r\n\
+         {inner}\r\n\r\nNeed help? <https://aka.example.org/help>  | System reference <{long}>  \r\n\r\n\
+         For organizers: Meeting options <https://teams.microsoft.com/meetingOptions/?organizerId=1>  \r\n\r\n{rule}\r\n"
+    )
+}
+
+/// Today's Teams block names its meeting twice, by a short address and by a long one: that is one
+/// meeting, joined by the first of them as it is written, through Safe Links or not. Only a pair
+/// in one block is: apart, or two of a kind, they may be two meetings (#3038 review).
+#[test]
+fn a_short_and_a_long_address_in_one_teams_block_are_one_meeting() {
+    let short = "https://teams.microsoft.com/meet/111222333?p=AbC";
+    let other = "https://teams.microsoft.com/meet/444555666?p=AbC";
+    let long = "https://teams.microsoft.com/l/meetup-join/19%3ameeting_b3RoZXI%40thread.v2/0?context=%7b%7d";
+    let (safe_short, safe_long) = (safe(&[short]), safe(&[JOIN]));
+    for (first, second) in [(short, JOIN), (safe_short.as_str(), safe_long.as_str()), (safe_short.as_str(), JOIN), (JOIN, short)] {
+        let text = format!("Agenda: the quarterly figures.\r\n{}", todays_block(first, second));
+        assert_eq!(join_link_in(&text).as_deref(), Some(first), "{first}");
+        // The same meeting's link above the block, and the block once more (an update's reply).
+        assert_eq!(join_link_in(&format!("Join the Meeting <{first}>\r\n{text}")).as_deref(), Some(first));
+        assert_eq!(join_link_in(&format!("{text}From: Rae Ito\r\n> {}", text.replace("\r\n", "\r\n> "))).as_deref(), Some(first));
+        assert_eq!(false_join(&text), None);
+        // A second block, for another meeting.
+        for (another, more) in [(other, JOIN), (short, long), (other, long)] {
+            assert_eq!(join_link_in(&format!("{text}From: Rae Ito\r\n{}", todays_block(another, more))), None, "{another} {more}");
+        }
+        assert_eq!(join_link_in(&format!("{text}{}", block(long))), None);
+    }
+    // Named in another language, the block is one too.
+    for named in ["Microsoft Teams-Besprechung", "R\u{e9}union Microsoft Teams", "Microsoft Teams"] {
+        let text = todays_block(short, JOIN).replace("Microsoft Teams meeting", named);
+        assert_eq!(join_link_in(&text).as_deref(), Some(short), "{named}");
+    }
+    let bare = |between: &str| format!("Join: {short}\r\n{between}Reference: {JOIN}\r\n");
+    let rule = "_".repeat(80);
+    for apart in [
+        // In no Teams block at all, or named in running text only.
+        bare(""),
+        format!("On Monday we meet on Microsoft Teams, as we do in every other week.\r\n{}", bare("")),
+        // One after the block's end, in another block, or far below.
+        format!("Microsoft Teams meeting\r\n{}", bare(&format!("{rule}\r\n"))),
+        format!("Microsoft Teams meeting\r\n{}", bare("Microsoft Teams meeting\r\n")),
+        format!("Microsoft Teams meeting\r\n{}", bare(&"A line of the agenda.\r\n".repeat(200))),
+        // Two of a kind in one block, and two hosts'.
+        todays_block(short, other),
+        todays_block(JOIN, long),
+        todays_block("https://teams.live.com/meet/111222333", JOIN),
+        // A short address that names no meeting.
+        todays_block("https://teams.microsoft.com/meet/", JOIN),
+    ] {
+        assert_eq!(join_link_in(&apart), None, "{apart}");
+    }
+}
+
+/// Today's block says "Join:" and an address where the older one said to join the meeting: a copy
+/// whose line goes elsewhere is warned about, and only inside such a block (#3038 review).
+#[test]
+fn a_copy_of_todays_teams_block_whose_join_line_goes_elsewhere_is_found() {
+    let short = "https://teams.microsoft.com/meet/111222333?p=AbC";
+    let evil = "https://evil.example/x";
+    for (link, host) in [
+        (evil.to_string(), "evil.example"),
+        (safe(&[evil]), "evil.example"),
+        (safe(&[short, evil]), "evil.example"),
+        // What is shown is Teams', what is behind it isn't.
+        (format!("{short} <{evil}>"), "evil.example"),
+        ("https://teams.microsoft.com.evil.example/meet/1".to_string(), "teams.microsoft.com.evil.example"),
+    ] {
+        let text = todays_block(&link, JOIN);
+        assert_eq!(false_join(&text).as_deref(), Some(host), "{link}");
+        // Quoted, in capitals, and with a space before the colon.
+        assert_eq!(false_join(&text.replace("\r\n", "\r\n> ").replace("Join:", "JOIN :")).as_deref(), Some(host), "{link}");
+        assert_eq!(join_link_in(&text), None, "{link}");
+    }
+    assert_eq!(false_join(&format!("Microsoft Teams meeting\r\nJoin: {evil}")).as_deref(), Some("evil.example"));
+    assert_eq!(false_join(&format!("Microsoft Teams Need help? <https://aka.example.org/help>\r\nJoin: {evil}")).as_deref(), Some("evil.example"));
+    // An address written without its https://.
+    for (bare, host) in [
+        ("evil.example/x", "evil.example"),
+        ("www.evil.example", "www.evil.example"),
+        ("teams.microsoft.com.evil.example/meet/1", "teams.microsoft.com.evil.example"),
+    ] {
+        assert_eq!(false_join(&format!("Microsoft Teams meeting\r\nJoin: {bare} \r\n")).as_deref(), Some(host), "{bare}");
+    }
+    for said in ["teams.microsoft.com/meet/1", "at 10.30am, a.m./p.m. as you like", "10.30/11.00", "now.Thanks", "and/or listen", "", "/", "."] {
+        assert_eq!(false_join(&format!("Microsoft Teams meeting\r\nJoin: {said}\r\n")), None, "{said}");
+    }
+    // Real ones, through a rewriter that hides where a link goes too.
+    for link in [short.to_string(), safe(&[short]), "https://protect-eu.mimecast.com/s/AbCd".to_string()] {
+        assert_eq!(false_join(&todays_block(&link, JOIN)), None, "{link}");
+    }
+    let rule = "_".repeat(80);
+    for other in [
+        // Another service's invitation, and text that only speaks of Teams.
+        "Join: https://meet.example.org/j/42".to_string(),
+        "Microsoft Teams is down again, so we use the other one today.\r\nJoin: https://meet.example.org/j/42".to_string(),
+        "Not on Microsoft Teams this time\r\nJoin: https://meet.example.org/j/42".to_string(),
+        // After the block's end, and in a line that only holds the word.
+        format!("{}\r\nJoin: https://meet.example.org/j/42", todays_block(short, JOIN)),
+        format!("Microsoft Teams meeting\r\nJoin: {short}\r\n{rule}\r\nJoin: https://meet.example.org/j/42"),
+        format!("Microsoft Teams meeting\r\nJoin: {short}\r\nTo join: see https://www.example.org/how"),
+        format!("Microsoft Teams meeting\r\nJoin: {short}\r\nJoining instructions: https://www.example.org/how"),
+    ] {
+        assert_eq!(false_join(&other), None, "{other}");
+    }
+}
+
+/// A link that claims to be Teams and isn't joins nothing: a server's (or a file's) that is named
+/// a Teams meeting's, and a description's Teams block whose join line goes elsewhere, though a
+/// real link stands beside it (#3038 review).
+#[test]
+fn a_link_that_claims_to_be_teams_and_is_not_joins_nothing() {
+    let evil = "https://login.evil.example/join";
+    let online = |provider: OnlineProvider, join_url: &str| Some(OnlineMeeting { provider, join_url: join_url.into() });
+    for fake in [evil, "https://teams.microsoft.com.evil.example/l/meetup-join/1", &safe(&[evil]), &safe(&[JOIN, evil])] {
+        let event = Event { online: online(OnlineProvider::Teams, fake), description: block(JOIN), ..Default::default() };
+        assert_eq!(event.link_to_join(), None, "{fake}");
+        // Named another service's, it claims nothing.
+        let other = Event { online: online(OnlineProvider::Other, fake), ..event };
+        assert_eq!(other.link_to_join(), Some((OnlineProvider::Other, fake.to_string())), "{fake}");
+    }
+    for described in [block(evil), format!("{}{}", block(JOIN), block(evil)), format!("{}{}", todays_block(evil, JOIN), block(JOIN))] {
+        let event = Event { description: described, ..Default::default() };
+        assert_eq!(event.link_to_join(), None);
+        assert!(!event.is_online());
+        // The server's own link, which is Teams, still joins.
+        let server = Event { online: online(OnlineProvider::Teams, JOIN), ..event };
+        assert_eq!(server.link_to_join(), Some((OnlineProvider::Teams, JOIN.to_string())));
+    }
+    // A server's Teams link of another of Microsoft's clouds, one a rewriter hides, and one that is
+    // no meeting's address: none of them is known to go elsewhere.
+    for real in [
+        "https://gov.teams.microsoft.us/l/meetup-join/1",
+        "https://dod.teams.microsoft.us/l/meetup-join/1",
+        "https://teams.microsoftonline.cn/l/meetup-join/1",
+        "https://teams.cloud.microsoft/meet/1",
+        "https://protect-eu.mimecast.com/s/AbCd",
+        "https://teams.microsoft.com/v2/?meetingjoin=true",
+    ] {
+        let event = Event { online: online(OnlineProvider::Teams, real), ..Default::default() };
+        assert_eq!(event.link_to_join(), Some((OnlineProvider::Teams, real.to_string())), "{real}");
+        assert_eq!(false_join(&block(real)), None, "{real}");
+    }
+    assert_eq!(join_link_in(&block("https://gov.teams.microsoft.us/l/meetup-join/1")), None, "only the two hosts are joined from a description");
 }

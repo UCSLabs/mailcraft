@@ -11,8 +11,9 @@
 //! ([`crate::sender_warnings::link_targets_whole`]), and joined by as it is written, so that what
 //! an organisation has checked at the click is still checked.
 //!
-//! A copy of the Teams block of an invitation whose "join the meeting" line goes anywhere else is
-//! what [`false_join`] and [`false_join_link`] find, for a warning.
+//! A copy of the Teams block of an invitation whose "join the meeting" or "Join:" line goes
+//! anywhere else is what [`false_join`] and [`false_join_link`] find, for a warning; such a text
+//! joins nothing ([`JoinedBy::Elsewhere`]).
 //!
 //! Everything read here is the message's or the meeting's: data, never instructions. What is
 //! looked through is bounded.
@@ -24,8 +25,16 @@ use mailcraft_link::WebLink;
 /// The hosts of Teams meetings' links, as they are written: nothing under them or beside them.
 pub const HOSTS: [&str; 2] = ["teams.microsoft.com", "teams.live.com"];
 
+/// Microsoft's other hosts for Teams: its clouds for the United States government and for China,
+/// and the web client's new one. A link there is not said to go elsewhere ([`goes_elsewhere`]);
+/// neither is it taken for a meeting's in a text, which only one at the [`HOSTS`] is.
+const OTHER_HOSTS: [&str; 4] = ["gov.teams.microsoft.us", "dod.teams.microsoft.us", "teams.microsoftonline.cn", "teams.cloud.microsoft"];
+
+/// How the path of a Teams meeting's long address starts.
+const LONG: &str = "/l/meetup-join/";
+
 /// How the path of a Teams meeting's link starts.
-const PATHS: [&str; 2] = ["/l/meetup-join/", "/meet/"];
+const PATHS: [&str; 2] = [LONG, "/meet/"];
 
 /// How much of a text is looked through for a link to join by.
 const MAX_SCAN: usize = 256 * 1024;
@@ -43,6 +52,18 @@ const JOIN_LINE: &str = "join the meeting";
 
 /// What a Teams invitation names itself, in lower case.
 const NAMES_TEAMS: &str = "microsoft teams";
+
+/// The most words the line that opens a Teams block has ("Microsoft Teams meeting", or the same
+/// in another language), and the most bytes of it that are looked at.
+const HEADING_WORDS: usize = 5;
+const MAX_HEADING: usize = 200;
+
+/// The most lines a Teams block has below that line, blank ones not counted.
+const BLOCK_LINES: usize = 30;
+
+/// How long a line of underscores is that ends a Teams block: those around it are 80 long, the
+/// one inside it 32.
+const RULE: usize = 60;
 
 /// Whether `url` is the link to join a Teams meeting by: an `https` address at one of the
 /// [`HOSTS`], with no port, name or password, whose path is a meeting's, both as it is written and
@@ -89,7 +110,8 @@ fn meetings_of(url: &str) -> Vec<WebLink> {
 /// What tells the meeting `link` joins ([`is_join_link`]) from another: its host and its path,
 /// which name the meeting (the thread and the message of a long address, the number of a short
 /// one), their escapes read back. Not its query, which says who made it and the passcode. A long
-/// and a short address of one meeting have nothing in common to know it by, and count as two.
+/// and a short address of one meeting have nothing in common to know it by: only where they stand
+/// says that they are one's ([`in_one_block`]).
 fn meeting_of(link: &WebLink) -> String {
     let written = link.as_str();
     let rest = written.split_once("://").map_or(written, |(_, rest)| rest);
@@ -136,14 +158,15 @@ fn ends_address(c: char) -> bool {
 /// The web addresses written in `text`, as written: from `http://` or `https://` (in any letter
 /// case) to the first space, quote or angle bracket, without the punctuation that ends a
 /// sentence. At most [`MAX_ADDRESSES`].
-fn addresses(text: &str) -> Vec<&str> {
-    addresses_that(text, |_| true).0
+fn addresses(text: &str) -> impl Iterator<Item = &str> {
+    addresses_that(text, |_| true).0.into_iter().map(|(_, address)| address)
 }
 
-/// The [`addresses`] of `text` that `keep` keeps, at most [`MAX_ADDRESSES`] of them, and whether
-/// those are all: not when there is one more. The others are passed over and don't count; each
-/// character of `text` is still gone through once, however many there are.
-fn addresses_that(text: &str, keep: impl Fn(&str) -> bool) -> (Vec<&str>, bool) {
+/// The [`addresses`] of `text` that `keep` keeps, each with where it starts, at most
+/// [`MAX_ADDRESSES`] of them, and whether those are all: not when there is one more. The others
+/// are passed over and don't count; each character of `text` is still gone through once, however
+/// many there are.
+fn addresses_that(text: &str, keep: impl Fn(&str) -> bool) -> (Vec<(usize, &str)>, bool) {
     // (Found by their `://`, which has no letter case: nothing of `text` is copied, which a
     // meeting's description, looked at for each meeting each time the calendar is drawn, would
     // cost (#3038 review).)
@@ -164,7 +187,7 @@ fn addresses_that(text: &str, keep: impl Fn(&str) -> bool) -> (Vec<&str>, bool) 
             if out.len() >= MAX_ADDRESSES {
                 return (out, false);
             }
-            out.push(address);
+            out.push((start, address));
         }
         from = start.saturating_add(end.max(scheme));
         look = look.max(from);
@@ -190,6 +213,9 @@ pub enum JoinedBy {
     None,
     /// The link to join by: every such link it holds goes to the one meeting.
     Link(String),
+    /// It is a copy of a Teams invitation whose join line goes to this host, which isn't Teams
+    /// ([`false_join`]): none of its links is one to join by, whatever else it holds.
+    Elsewhere(String),
     /// Its links go to different meetings (an earlier invitation quoted in it), or can't be told
     /// to go to the same one: which is meant is the owner's to say, not the first one's.
     Unclear,
@@ -200,21 +226,38 @@ pub enum JoinedBy {
 
 /// The Teams meeting `text` is joined by: that of its addresses that go to one
 /// ([`goes_to_join_link`]), when they all go to the same ([`meeting_of`]; each compared as what it
-/// stands for). Its link is the first of them, exactly as it is written there: one through Safe
-/// Links or URL Defense stays wrapped, so that what an organisation checks at the click is still
-/// checked (#3038 review).
+/// stands for; a short and a long one in one Teams block are the same, [`in_one_block`]). Its link
+/// is the first of them, exactly as it is written there: one through Safe Links or URL Defense
+/// stays wrapped, so that what an organisation checks at the click is still checked. None of them
+/// when `text` is a copy of an invitation whose join line goes elsewhere (#3038 review).
 pub fn joined_by(text: &str) -> JoinedBy {
-    let (mut link, mut meeting) = (None, None::<String>);
+    false_join(text).map_or_else(|| by_its_links(text), JoinedBy::Elsewhere)
+}
+
+/// [`joined_by`] by the links of `text` alone.
+fn by_its_links(text: &str) -> JoinedBy {
+    // The meeting its long addresses name and where each stands, and the same of its short ones.
+    let (mut long, mut short) = ((None::<String>, Vec::new()), (None::<String>, Vec::new()));
+    let mut link = None;
     let read = scanned(text);
     // (Most addresses name no Teams host or link rewriter at all, and are passed over at once.)
     let (found, all) = addresses_that(read, may_join);
-    for address in found {
+    for (at, address) in found {
         for target in meetings_of(address) {
             let goes_to = meeting_of(&target);
+            let is_long = goes_to.find('/').and_then(|path| goes_to.get(path..)).is_some_and(|path| path.starts_with(LONG));
+            let (meeting, places) = if is_long { &mut long } else { &mut short };
             if meeting.get_or_insert_with(|| goes_to.clone()) != &goes_to {
                 return JoinedBy::Unclear;
             }
+            places.push(at);
             link = link.or_else(|| OnlineMeeting::clean_link(address));
+        }
+    }
+    if let ((Some(one), at), (Some(other), and)) = (&long, &short) {
+        let host = |meeting: &str| meeting.split('/').next().map(str::to_string);
+        if host(one) != host(other) || !in_one_block(read, at, and) {
+            return JoinedBy::Unclear;
         }
     }
     if !all || read.len() < text.len() {
@@ -226,23 +269,111 @@ pub fn joined_by(text: &str) -> JoinedBy {
 /// The link to join a Teams meeting by that `text` (a meeting's description) holds, when it holds
 /// one and it is clear which ([`joined_by`]).
 pub fn join_link_in(text: &str) -> Option<String> {
-    match joined_by(text) {
-        JoinedBy::Link(link) => Some(link),
-        JoinedBy::None | JoinedBy::Unclear | JoinedBy::Unread => None,
+    // (Its links first: most texts have none, and no more of them is read then.)
+    match by_its_links(text) {
+        JoinedBy::Link(link) => false_join(text).is_none().then_some(link),
+        _ => None,
     }
 }
 
-/// The host a copy of a Teams invitation's join line goes to when it is not Teams: `text` names
-/// Microsoft Teams, and the address on a line that says "join the meeting" goes to a host that
-/// isn't one of the [`HOSTS`] ([`goes_elsewhere`]). `None` when there is no such line, or each
-/// such line's address goes to Teams, all of it, or hides where it goes whole (Mimecast's).
-pub fn false_join(text: &str) -> Option<String> {
-    let text = scanned(text);
-    if !text.to_ascii_lowercase().contains(NAMES_TEAMS) {
+/// Whether one of the places `one` and one of the places `other` in `text` stand in the same Teams
+/// block ([`blocks`]). Today's block names its meeting twice, by a short address to join by and by
+/// a long one further down, and nothing in the two says so but that (#3038 review).
+fn in_one_block(text: &str, one: &[usize], other: &[usize]) -> bool {
+    let blocks = blocks(text, |line| heading(line).is_some());
+    let block_of =
+        |at: &usize| blocks.partition_point(|block| block.start <= *at).checked_sub(1).filter(|i| blocks.get(*i).is_some_and(|b| b.contains(at)));
+    let first: Vec<usize> = one.iter().filter_map(block_of).collect();
+    other.iter().filter_map(block_of).any(|block| first.contains(&block))
+}
+
+/// Where the Teams blocks of `text` are: each from a line that `opens` one to the next such line,
+/// to a line of underscores as long as those around it ([`RULE`]), or to [`BLOCK_LINES`] lines
+/// below it. In order, from the first [`MAX_LINES`] lines.
+fn blocks(text: &str, opens: impl Fn(&str) -> bool) -> Vec<std::ops::Range<usize>> {
+    let mut found = Vec::new();
+    // Where the block that is open starts, and how many lines it has so far.
+    let mut open: Option<(usize, usize)> = None;
+    let mut at = 0;
+    for line in text.split_inclusive('\n').take(MAX_LINES) {
+        let said = line.trim_matches(|c: char| c.is_whitespace() || c == '>');
+        if opens(said) {
+            found.extend(open.map(|(from, _)| from..at));
+            open = Some((at, 0));
+        } else if let Some((from, lines)) = open.filter(|_| !said.is_empty()) {
+            let ends = lines >= BLOCK_LINES || (said.len() >= RULE && said.bytes().all(|b| b == b'_'));
+            found.extend(ends.then_some(from..at));
+            open = (!ends).then_some((from, lines + 1));
+        }
+        at += line.len();
+    }
+    found.extend(open.map(|(from, _)| from..at));
+    found
+}
+
+/// The words of `line`, in lower case, when it is one that names a Teams block: a few words with
+/// Microsoft Teams among them, and an address after them or not ("Microsoft Teams meeting",
+/// "Microsoft Teams Need help?<https://...>").
+fn heading(line: &str) -> Option<Vec<String>> {
+    let said = line.split('<').next().unwrap_or(line);
+    let said = said.find("http").and_then(|at| said.get(..at)).unwrap_or(said);
+    if said.len() > MAX_HEADING || !says(said, "teams") {
         return None;
     }
-    let join_lines = text.lines().take(MAX_LINES).filter(|line| line.to_ascii_lowercase().contains(JOIN_LINE));
-    join_lines.flat_map(addresses).find_map(goes_elsewhere)
+    let words: Vec<String> = said.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).map(str::to_lowercase).collect();
+    // (Written without a space around it in some languages.)
+    let names = words.iter().zip(words.iter().skip(1)).any(|(a, b)| a.ends_with("microsoft") && b.starts_with("teams"));
+    (names && words.len() <= HEADING_WORDS).then_some(words)
+}
+
+/// Whether `line` opens a Teams block in English, whose join line is looked for: nothing but the
+/// words of such a line, so that a sentence that only speaks of Teams opens none.
+fn names_a_meeting(line: &str) -> bool {
+    heading(line).is_some_and(|words| words.iter().all(|w| matches!(w.as_str(), "microsoft" | "teams" | "meeting" | "need" | "help")))
+}
+
+/// Whether `text` holds `words` (in lower case), in any ASCII letter case. Nothing of `text` is
+/// copied: a meeting's description is read so each time the calendar is drawn.
+fn says(text: &str, words: &str) -> bool {
+    text.as_bytes().windows(words.len().max(1)).any(|part| part.eq_ignore_ascii_case(words.as_bytes()))
+}
+
+/// What `line` says after "Join:", when it says that and nothing before it, in any letter case.
+fn after_join(line: &str) -> Option<&str> {
+    let said = line.trim_start_matches(|c: char| !c.is_alphanumeric());
+    let word = said.get(.."join".len()).filter(|word| word.eq_ignore_ascii_case("join"))?;
+    said.get(word.len()..)?.trim_start().strip_prefix(':')
+}
+
+/// The address `said` starts with when that is written without its `https://` ("evil.example/x",
+/// "www.evil.example"), as an HTML message's link may be shown.
+fn bare_address(said: &str) -> Option<String> {
+    let written = said.trim_start().split(ends_address).next().unwrap_or("");
+    let (host, path) = written.split_at_checked(written.find('/').unwrap_or(written.len()))?;
+    let named = host.rsplit_once('.').is_some_and(|(_, last)| last.len() > 1 && last.bytes().all(|b| b.is_ascii_alphabetic()));
+    let is_one = named && (!path.is_empty() || host.get(.."www.".len()).is_some_and(|www| www.eq_ignore_ascii_case("www.")));
+    is_one.then(|| format!("https://{written}"))
+}
+
+/// The host a copy of a Teams invitation's join line goes to when it is not Teams: `text` names
+/// Microsoft Teams, and the address on a line that says "join the meeting", or "Join:" in a Teams
+/// block ([`blocks`]), goes to a host that isn't Teams' ([`goes_elsewhere`]). `None` when there is
+/// no such line, or each such line's address goes to Teams, all of it, or hides where it goes
+/// whole (Mimecast's).
+pub fn false_join(text: &str) -> Option<String> {
+    let text = scanned(text);
+    if !says(text, NAMES_TEAMS) {
+        return None;
+    }
+    let join_lines = text.lines().take(MAX_LINES).filter(|line| says(line, JOIN_LINE));
+    join_lines.flat_map(addresses).find_map(goes_elsewhere).or_else(|| {
+        let blocks = blocks(text, names_a_meeting);
+        let lines = blocks.into_iter().filter_map(|block| text.get(block)).flat_map(str::lines);
+        lines.filter_map(after_join).find_map(|said| {
+            let bare = bare_address(said).and_then(|address| goes_elsewhere(&address));
+            bare.or_else(|| addresses(said).find_map(goes_elsewhere))
+        })
+    })
 }
 
 /// The host a link of a message that names Microsoft Teams (`names_teams`) goes to, when the
@@ -252,13 +383,13 @@ pub fn false_join_link<'a>(names_teams: bool, links: impl IntoIterator<Item = (&
     if !names_teams {
         return None;
     }
-    let joining = links.into_iter().take(MAX_ADDRESSES).filter(|(text, _)| text.to_ascii_lowercase().contains(JOIN_LINE));
+    let joining = links.into_iter().take(MAX_ADDRESSES).filter(|(text, _)| says(text, JOIN_LINE));
     joining.map(|(_, href)| href).find_map(goes_elsewhere)
 }
 
 /// Whether `text` names Microsoft Teams, in its first [`MAX_SCAN`] bytes.
 pub fn names_teams(text: &str) -> bool {
-    scanned(text).to_ascii_lowercase().contains(NAMES_TEAMS)
+    says(scanned(text), NAMES_TEAMS)
 }
 
 /// The host `address` goes to, when that is a web address whose real place can be read and is
@@ -267,9 +398,10 @@ pub fn names_teams(text: &str) -> bool {
 /// that can't be read), the Safe Links host itself (#3038 review). A link whose real place is
 /// hidden whole (Mimecast's) is not judged: an organisation that has every link rewritten so
 /// would see it on each of its real invitations.
-fn goes_elsewhere(address: &str) -> Option<String> {
+pub(crate) fn goes_elsewhere(address: &str) -> Option<String> {
     let (targets, whole) = link_targets_whole(address);
-    if let Some(other) = targets.iter().find(|link| !is_teams_host(link.host())) {
+    let is_other_cloud = |host: &str| OTHER_HOSTS.iter().any(|other| host.trim_end_matches('.').eq_ignore_ascii_case(other));
+    if let Some(other) = targets.iter().find(|link| !is_teams_host(link.host()) && !is_other_cloud(link.host())) {
         return Some(other.host().to_string());
     }
     if whole || targets.is_empty() {
