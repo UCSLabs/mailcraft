@@ -877,7 +877,7 @@ msgstr "הודעה למי שאין לו מפתח ציבורי יוצאת כמו�
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "A new rule is for one account: choose it in Rules for"
-msgstr "כלל חדש שייך לחשבון אחד: בחרו אותו בכללים עבור"
+msgstr "כלל חדש שייך לחשבון אחד: יש לבחור אותו בכללים עבור"
 
 #. interface
 #: crates/ui-egui/src/updates.rs
@@ -961,7 +961,7 @@ msgstr "דוח יישמר לצד קובץ תיבת הדואר."
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "A rule for every account can't be changed here: make a new rule for one account instead"
-msgstr "אי אפשר לשנות כאן כלל לכל החשבונות: צרו במקומו כלל חדש לחשבון אחד"
+msgstr "אי אפשר לשנות כאן כלל לכל החשבונות: יש ליצור במקומו כלל חדש לחשבון אחד"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -10876,7 +10876,7 @@ msgstr "ל-MailCraft אין עותק של כרטיס איש הקשר כפי שה
 #: crates/engine/src/cmd/rules.rs crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "MailCraft hasn't read this rule from the server yet: change it after the next Send/Receive"
-msgstr "MailCraft עוד לא קרא את הכלל הזה מהשרת: שנו אותו אחרי השליחה/קבלה הבאה"
+msgstr "MailCraft עוד לא קרא את הכלל הזה מהשרת: יש לשנות אותו אחרי השליחה/קבלה הבאה"
 
 #. interface
 #: crates/ui-egui/src/dav_job.rs
@@ -20086,7 +20086,7 @@ msgstr "מעבר"
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Switch the rule on to run it"
-msgstr "הפעילו את הכלל כדי להריץ אותו"
+msgstr "יש להפעיל את הכלל כדי להריץ אותו"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -22464,7 +22464,7 @@ msgstr "בשרת יש {total} תיקיות: הרצה אחת קוראת את {max
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "The server hasn't said yet whether it made this rule: change it after the next Send/Receive"
-msgstr "השרת עוד לא אמר אם יצר את הכלל הזה: שנו אותו אחרי השליחה/קבלה הבאה"
+msgstr "השרת עוד לא אמר אם יצר את הכלל הזה: יש לשנות אותו אחרי השליחה/קבלה הבאה"
 
 #. what a command says
 #: crates/mobile/src/fetch.rs
