@@ -353,3 +353,32 @@ fn a_calendar_found_unchanged_since_a_state_that_isnt_kept_now_is_not_taken_in()
     let next = ews_directory_request(&s, account, Some(1_000), Some(9_000), Part::Whole, false).unwrap();
     assert_eq!(next.calendar_states, vec![state("S2", 4_000, 5_000)], "the later read's stays: the wider stretch is read whole");
 }
+
+/// A calendar a whole list no longer has (moved to Deleted Items on the server, say) goes here
+/// with its events, and where it was read up to goes with it: listed again later under the same
+/// id, it is read whole, and its events come back. Before, the next request still carried where
+/// it was read up to, the server said nothing changed since, and it came back empty (#3027
+/// review).
+#[test]
+fn a_calendar_the_list_no_longer_has_is_read_whole_when_it_comes_back() {
+    let (mut s, account) = session();
+    apply_ews_directory(&mut s, &other_calendar(account, "AAMkTeam", "Sprint review", false, "S2")).unwrap();
+    assert!(s.mailbox.events.values().any(|e| e.title == "Sprint review"));
+    // A whole list without it: the calendar and its event go.
+    apply_ews_directory(&mut s, &result(account, false, "S3", 1_000, 9_000)).unwrap();
+    assert!(!s.mailbox.calendars.iter().any(|c| c.origin.id == "AAMkTeam"));
+    assert!(!s.mailbox.events.values().any(|e| e.title == "Sprint review"), "its event went with it");
+    let next = ews_directory_request(&s, account, Some(1_000), Some(9_000), Part::Whole, false).unwrap();
+    assert_eq!(next.calendar_states.iter().map(|c| c.calendar.as_str()).collect::<Vec<_>>(), [""], "where it was read up to went with it");
+    // Listed again, and found unchanged since where it was read up to before it went: not taken in.
+    let mut answer = other_calendar(account, "AAMkTeam", "Sprint review", true, "S2");
+    answer.calendar_states[0] = state("S3", 1_000, 9_000);
+    answer.calendars_unchanged_since[0] = state("S3", 1_000, 9_000);
+    let applied = apply_ews_directory(&mut s, &answer).unwrap();
+    assert_eq!(applied["calendarsTaken"], false, "its days don't count as read");
+    let next = ews_directory_request(&s, account, Some(1_000), Some(9_000), Part::Whole, false).unwrap();
+    assert!(!next.calendar_states.iter().any(|c| c.calendar == "AAMkTeam"), "it is read whole");
+    // Read whole: its event is back.
+    apply_ews_directory(&mut s, &other_calendar(account, "AAMkTeam", "Sprint review", false, "S4")).unwrap();
+    assert!(s.mailbox.events.values().any(|e| e.title == "Sprint review"));
+}

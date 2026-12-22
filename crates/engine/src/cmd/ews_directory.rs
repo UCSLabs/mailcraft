@@ -198,7 +198,9 @@ pub fn ews_directory_request(
             .get(&account)
             .filter(|(at, email, _)| *at == version(s) && *email == a.email)
             .filter(|_| !s.mailbox.event_checks.iter().any(|check| check.account == account))
-            .map(|(_, _, states)| states.clone())
+            // (Only of a calendar that is here: one a whole list took away went with its events,
+            // and is read whole if it is listed again, #3027 review.)
+            .map(|(_, _, states)| states.iter().filter(|kept| calendar_here(&s.mailbox, account, &kept.calendar)).cloned().collect())
             .unwrap_or_default(),
         contact_states: s
             .mailbox
@@ -245,6 +247,16 @@ fn keep_calendar_states(s: &mut Session, result: &EwsDirectoryResult) {
             None => {}
         }
     }
+    // Where a calendar that isn't here any more was read up to goes: a whole list that no longer
+    // has it took it away with its events, and listed again under the same id, it is read whole,
+    // not found unchanged since then with nothing here (#3027 review).
+    let mailbox = &s.mailbox;
+    entry.2.retain(|kept| calendar_here(mailbox, result.account, &kept.calendar));
+}
+
+/// Whether the calendar of `account` its server names `calendar` (the main one: empty) is here.
+fn calendar_here(mb: &Mailbox, account: Id, calendar: &str) -> bool {
+    mb.calendars.iter().any(|c| c.origin.account == account && c.origin.id.eq_ignore_ascii_case(calendar))
 }
 
 fn request(s: &mut Session, v: &Value) -> CmdResult {
