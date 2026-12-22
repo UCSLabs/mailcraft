@@ -114,3 +114,15 @@ fn silence_is_counted_from_the_last_octets_that_came() {
     pass(Duration::from_secs(1));
     assert!(silence.over());
 }
+
+#[test]
+fn a_body_that_runs_to_the_end_of_the_connection_is_handed_over_not_copied() {
+    // (No length and no chunks: read until the server hangs up.) Once handed out, the reader
+    // holds none of it: the body is held once, not twice over.
+    let body = vec![b'x'; 3 << 20];
+    let mut stream = std::io::Cursor::new(body.clone());
+    let mut reader = Reader::new(&mut stream, clock(), Duration::from_secs(30), Waits::Total, clock);
+    let out = reader.rest(MAX_LARGE_BODY).unwrap();
+    assert_eq!(out, body);
+    assert_eq!(reader.buf.capacity(), 0, "the reader kept {} bytes of room", reader.buf.capacity());
+}

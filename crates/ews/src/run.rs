@@ -82,8 +82,8 @@ const MAX_FETCH: usize = 100;
 /// was listed. What a message holds is counted by the room its buffer keeps, which the reader
 /// trims to what it decoded to. A message's base64 is decoded as its answer is read, never kept
 /// as text, so with the one answer being read
-/// ([`MAX_RESPONSE_LIMIT`](crate::http::MAX_RESPONSE_LIMIT), about 211 MiB) and what it decodes
-/// to (150 MiB), a fetch holds about 425 MiB at the very most, and about 360 MiB for one message
+/// ([`MAX_RESPONSE_LIMIT`](crate::http::MAX_RESPONSE_LIMIT), about 216 MiB) and what it decodes
+/// to (150 MiB), a fetch holds about 430 MiB at the very most, and about 360 MiB for one message
 /// of the largest size.
 const MAX_BATCH_OCTETS: usize = 64 << 20;
 /// After this many folders in a row that couldn't be read, the run ends.

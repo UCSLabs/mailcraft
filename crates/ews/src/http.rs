@@ -26,7 +26,7 @@ pub const RESPONSE_LIMIT: usize = 16 * 1024 * 1024;
 /// it. The answer to an Exchange server's `GetItem` of a whole message is one: the message comes
 /// in base64, a third larger than itself, so this is the base64 of the largest message downloaded
 /// ([`MAX_EWS_MESSAGE`], 150 MiB) with a mebibyte for the envelope around it
-/// ([`MAX_EWS_WHOLE_ANSWER`], about 211 MiB).
+/// ([`MAX_EWS_WHOLE_ANSWER`], about 216 MiB).
 pub const MAX_RESPONSE_LIMIT: usize = MAX_EWS_WHOLE_ANSWER;
 /// The longest address a request goes to.
 const MAX_ADDRESS: usize = 2_048;

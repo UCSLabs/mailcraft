@@ -25,7 +25,7 @@ use crate::transport::{self, Service};
 pub(crate) const MAX_BODY: usize = 64 * 1024;
 /// Largest answer body anyone may ask for: a whole message of a Microsoft account (Microsoft's
 /// own limit is 150 MB), or the answer that carries a whole message of an Exchange server in
-/// base64 ([`MAX_EWS_WHOLE_ANSWER`], about 211 MiB), whichever is larger. Each caller asks for no
+/// base64 ([`MAX_EWS_WHOLE_ANSWER`], about 216 MiB), whichever is larger. Each caller asks for no
 /// more than its own answers need (#175).
 pub(crate) const MAX_LARGE_BODY: usize = if MAX_EWS_WHOLE_ANSWER > 160 * 1024 * 1024 { MAX_EWS_WHOLE_ANSWER } else { 160 * 1024 * 1024 };
 /// The most one read of the stream takes in.
@@ -940,15 +940,16 @@ impl<R: Read> Reader<'_, R> {
         Ok(written)
     }
 
-    /// Everything up to the end of the stream, when that is no more than `max`.
+    /// Everything up to the end of the stream, when that is no more than `max`: handed out as it
+    /// was read, not copied, so a large body is held once, not twice over.
     fn rest(&mut self, max: usize) -> Result<Vec<u8>, NetError> {
         while self.pending().len() <= max && self.fill()? {}
         if self.pending().len() > max {
             return Err(too_long(max));
         }
-        let out = self.pending().to_vec();
-        self.start = self.buf.len();
-        Ok(out)
+        self.buf.drain(..self.start.min(self.buf.len()));
+        self.start = 0;
+        Ok(std::mem::take(&mut self.buf))
     }
 }
 
