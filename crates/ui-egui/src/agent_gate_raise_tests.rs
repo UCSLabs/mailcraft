@@ -21,6 +21,7 @@ use std::sync::{Arc, Mutex};
 
 use egui::{ViewportCommand, ViewportId};
 use mailcraft_engine::Session;
+use mailcraft_engine::agent::Class;
 use mailcraft_model::{FolderKind, Id};
 use serde_json::{Value, json};
 
@@ -168,6 +169,37 @@ impl Host {
     /// The answer to the agent's last request, once it has one.
     fn answered(&self) -> Option<Value> {
         self.answers.last().and_then(|rx| rx.try_recv().ok())
+    }
+
+    /// `command` with `params` from the owner's own script, or from an agent allowed to send in
+    /// advance: the answer it gets at once, if any. While the main window is minimized nothing is
+    /// drawn, only its `logic` runs.
+    fn call(&mut self, agent: bool, command: &str, params: Value) -> Option<Value> {
+        let (req, rx) = ControlRequest::new("engine.execute", json!({"command": command, "params": params}));
+        self.control.send(if agent { req.from_agent(vec![Class::Send]) } else { req }).unwrap();
+        self.answers.push(rx);
+        if self.minimized {
+            self.unseen();
+        } else {
+            self.pass();
+        }
+        self.answered()
+    }
+
+    /// A new meeting, "Planning", in a window of its own that is told to send it and isn't drawn
+    /// yet. Its number.
+    fn meeting_told_to_send(&mut self, agent: bool) -> u64 {
+        let meeting = json!({"new": "meeting", "title": "Planning", "start": "2026-10-16T09:00", "attendees": "maya@lumen.example"});
+        let opened = self.call(agent, "ui.openWindow", meeting).unwrap();
+        let window = opened["result"]["window"].as_u64().unwrap_or_else(|| panic!("no window was opened: {opened}"));
+        let told = self.call(agent, "ui.eventWindow", json!({"window": window, "do": "send"})).unwrap();
+        assert_eq!((&told["ok"], self.meetings()), (&json!(true), 0), "told to send, and not drawn yet: {told}");
+        window
+    }
+
+    /// How many meetings [`Host::meeting_told_to_send`] made.
+    fn meetings(&self) -> usize {
+        self.app.session.mailbox.events.values().filter(|e| e.title == "Planning").count()
     }
 
     /// The agent starts a message, as the bridge's `send_message` does first: it is to open in a
@@ -484,4 +516,92 @@ fn a_question_runs_out_while_the_main_window_isnt_drawn() {
     let asked = h.unseen();
     assert_eq!(h.app.asking.len(), 1, "asked now, it waits for the owner: {:?}", h.answered());
     assert!(asked.iter().any(|ms| (ms - WAIT_MS).abs() < 1e-3), "a frame is asked for when it runs out, 50 seconds on: {asked:?}");
+}
+
+/// A new meeting's window is told to send, and isn't made yet: the main window is minimized, or a
+/// question is up. Until it is drawn, and takes the send up, it takes no other `do`, doesn't open
+/// its recurrence dialog and isn't closed: answered `ok`, each of these would lose the send. What
+/// it shows can still be asked for.
+#[test]
+fn a_meetings_window_told_to_send_keeps_the_send_until_it_is_drawn() {
+    for minimized in [true, false] {
+        let mut h = host();
+        h.minimized = minimized;
+        if !minimized {
+            let message = h.received();
+            h.agent("mail.deletePermanently", json!({"ids": [message]}));
+            assert_eq!(h.passes(3).raised, 1, "the question is up");
+        }
+        let window = h.meeting_told_to_send(false);
+        let refused = [
+            ("ui.eventWindow", json!({"window": window, "do": "save"})),
+            ("ui.eventWindow", json!({"window": window, "do": "close"})),
+            ("ui.eventWindow", json!({"window": window, "recurrence": true})),
+            ("ui.closeWindow", json!({"window": window})),
+            ("ui.closeWindow", json!({"all": true})),
+        ]
+        .map(|(command, params)| h.call(false, command, params).unwrap());
+        let shown = h.call(false, "ui.eventWindow", json!({"window": window})).unwrap();
+
+        h.minimized = false;
+        if !minimized {
+            answer(&mut h.app, false);
+        }
+        h.passes(5);
+        assert_eq!((h.meetings(), h.app.windows.len()), (1, 0), "once drawn, it makes the meeting and closes (minimized {minimized})");
+        for said in refused {
+            assert!(said["error"].as_str().unwrap_or_default().contains("still has a save or a send to do"), "{said}");
+        }
+        assert_eq!(shown["result"]["window"], window, "{shown}");
+    }
+}
+
+/// A window with its recurrence dialog open takes no save and no send, so neither is answered
+/// `ok`: not with the dialog already open, nor opened by the same call. With the dialog closed
+/// by the call, the meeting is sent.
+#[test]
+fn a_meetings_window_isnt_told_to_send_with_its_recurrence_dialog_open() {
+    let mut h = host();
+    h.minimized = true;
+    let meeting = json!({"new": "meeting", "title": "Planning", "start": "2026-10-16T09:00", "attendees": "maya@lumen.example"});
+    let window = h.call(false, "ui.openWindow", meeting).unwrap()["result"]["window"].as_u64().unwrap();
+    let tell = |h: &mut Host, mut params: Value| {
+        params["window"] = json!(window);
+        h.call(false, "ui.eventWindow", params).unwrap()
+    };
+    let same_call = tell(&mut h, json!({"do": "send", "recurrence": true}));
+    let shown = tell(&mut h, json!({}));
+    assert_eq!(shown["result"]["recurrence"], false, "nothing was done: {shown}");
+    assert_eq!(tell(&mut h, json!({"recurrence": true}))["result"]["recurrence"], true);
+    let already_open = tell(&mut h, json!({"do": "saveAndClose"}));
+    for said in [same_call, already_open] {
+        assert!(said["error"].as_str().unwrap_or_default().contains("while its recurrence dialog is open"), "{said}");
+    }
+    assert_eq!(tell(&mut h, json!({"do": "send", "recurrence": false}))["ok"], true);
+
+    h.minimized = false;
+    h.passes(5);
+    assert_eq!((h.meetings(), h.app.windows.len()), (1, 0));
+}
+
+/// One agent, allowed to send in advance, with the main window minimized: it has a meeting's
+/// window send, then asks to close that window, which is the owner's to allow. The question holds
+/// the window back once the main window is on screen again, so the send is still to be done when
+/// the owner says yes: the window isn't closed on it, the agent is told why, and the meeting is
+/// made.
+#[test]
+fn the_owners_yes_to_closing_a_meetings_window_doesnt_lose_its_send() {
+    let mut h = host();
+    h.minimized = true;
+    let window = h.meeting_told_to_send(true);
+    assert_eq!(h.call(true, "ui.closeWindow", json!({"window": window})), None, "closing it waits for the owner");
+    assert_eq!(h.app.asking.len(), 1);
+
+    h.minimized = false;
+    assert_eq!((h.passes(5).made, h.meetings()), (0, 0), "the question holds the window back");
+    answer(&mut h.app, true);
+    let closed = h.answered().unwrap();
+    h.passes(5);
+    assert_eq!((h.meetings(), h.app.windows.len()), (1, 0), "the meeting is made, and its window closes with that: {closed}");
+    assert!(closed["error"].as_str().unwrap_or_default().contains("still has a save or a send to do"), "{closed}");
 }

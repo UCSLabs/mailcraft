@@ -570,12 +570,25 @@ fn save_opened(app: &mut MailApp, p: &Value) -> Result<Value, String> {
 
 fn close(app: &mut MailApp, p: &Value) -> Result<Value, String> {
     let closing = closing(&app.windows.open, p)?;
+    app.windows.open.iter().filter(|w| closing.contains(&w.id)).try_for_each(still_to_do)?;
     // A message being written closes with its window, saved to Drafts or not as it was told (#286).
     compose_window::close_by_command(app, &closing, p)?;
     let open = &mut app.windows.open;
     let before = open.len();
     open.retain(|w| !closing.contains(&w.id));
     Ok(json!({"closed": before.saturating_sub(open.len()), "open": open.len()}))
+}
+
+/// An error while `window` still has a save or a send to do ([`Open::ask`]): another `do`, its
+/// recurrence dialog opened, or `ui.closeWindow` would lose it, though whoever asked for it was
+/// answered `ok` (#2233). The window takes it up when it is next drawn, which can be much later:
+/// one that isn't made yet waits until the main window is on screen and no question is up
+/// ([`show_native`]).
+fn still_to_do(window: &Open) -> Result<(), String> {
+    match window.ask {
+        None => Ok(()),
+        Some(_) => Err(format!("window {} still has a save or a send to do, which it takes up when it is next drawn; nothing was done", window.id)),
+    }
 }
 
 /// The windows that `ui.closeWindow` with `p` closes: every one (`all`), the one named
@@ -809,6 +822,25 @@ fn event_window(app: &mut MailApp, p: &Value) -> Result<Value, String> {
         Some(v) => Some(v.as_bool().ok_or_else(|| "`recurrence` is true or false".to_string())?),
         None => None,
     };
+    if let Some(window) = app.windows.open.get(at) {
+        // Its form takes no save and no send while the recurrence dialog is open, nor while the
+        // owner is asked about the last one: one that waits would be lost to opening the dialog,
+        // and one asked for then would never be done.
+        if action.is_some() || recurrence == Some(true) {
+            still_to_do(window)?;
+        }
+        if let (Some("save" | "saveAndClose" | "send"), Some(form)) = (action, window.what.form()) {
+            if form.waiting() {
+                return Err(format!("window {} isn't done with its last save or send, which the owner was asked about; nothing was done", window.id));
+            }
+            if recurrence.unwrap_or_else(|| form.modal()) {
+                return Err(
+                    "an appointment isn't saved or sent while its recurrence dialog is open (`\"recurrence\": false` closes it); nothing was done"
+                        .to_string(),
+                );
+            }
+        }
+    }
     if let Some(schedule) = p.get("freeBusy").filter(|v| !v.is_null()) {
         let meeting = app.windows.open.get(at).and_then(|w| w.what.form()).and_then(Form::event).map(|form| form.meeting());
         let Some(meeting) = meeting else { return Err(tl!("No appointment is open in a window of its own").to_string()) };
@@ -1321,7 +1353,7 @@ fn show_native(app: &mut MailApp, ctx: &egui::Context, window: &mut Open, last: 
     // main window back, once; one an agent opened (behind, or `by_agent`) does not.
     // Nor is one made while an agent's question is up in the main window: the system would put it
     // in front of the question, even one an agent opened without the keyboard (#2233). It waits
-    // until no question is left, not only the first: it would otherwise cover the next (each runs
+    // until no question is left, not only the first: it could otherwise cover the next (each runs
     // out 50 s after it was asked, or, if it comes up with less left, 10 s after it comes up, and
     // none later than 55 s after the agent asked: `agent_gate::LEAST_MS`, `LAST_MS`). One that
     // was to come to the front with the keyboard (a Reply the owner starts in a message's window,
@@ -2759,6 +2791,11 @@ mod tests {
         assert_eq!(harness.state().dialog.as_ref().map(|d| d.name()), Some("confirm"));
         assert!(says(&harness, "Send This Invitation?"));
         assert!(harness.state().windows.len() == 1 && event_named(&harness, "Retro").is_none());
+        // (A script's save or send isn't answered `ok` then: the window would never do it.)
+        for told in ["save", "saveAndClose", "send"] {
+            let said = harness.state_mut().execute("ui.eventWindow", json!({"window": w, "do": told}));
+            assert!(said.as_ref().is_err_and(|e| e.to_string().contains("which the owner was asked about")), "{told}: {said:?}");
+        }
         // No: the window is still there with what was typed, and nothing went anywhere.
         press(&mut harness, Key::Escape);
         harness.run_steps(8);
