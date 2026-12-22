@@ -185,6 +185,10 @@ fn list_contacts_shows_every_account_whatever_the_window_shows() {
     assert_eq!(names(&here), ["On this computer"]);
     let one = tool(&mut s, "list_contacts", json!({"account": work}));
     assert_eq!(names(&one), ["In work"]);
+    // One of the account's folders (#1275); a folder without an account is no one account's.
+    let folder = one["contacts"][0]["folder"].clone();
+    let narrowed = tool(&mut s, "list_contacts", json!({"account": work, "folder": folder}));
+    assert_eq!((names(&narrowed), narrowed["folder"].clone()), (vec!["In work".to_string()], folder));
 }
 
 /// `list_messages` names a standard folder by its kind, whatever the mailbox's language calls it

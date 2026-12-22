@@ -477,8 +477,11 @@ pub fn tool_definitions() -> Value {
         tool(
             "list_contacts",
             "List contacts",
-            "People of every account, unless `account` names one, optionally filtered by name, company or address.",
-            obj(json!({"query": s("Filter"), "account": {"description": "all, here (this computer) or an account's id"}}), &[]),
+            "People of every account, unless `account` names one, optionally filtered by name, company or address, or by one of that account's contacts folders (`folder`, an id `people.folders` lists).",
+            obj(
+                json!({"query": s("Filter"), "account": {"description": "all, here (this computer) or an account's id"}, "folder": {"description": "a contacts folder's id, of the account named"}}),
+                &[]
+            ),
             true
         ),
         tool(
@@ -724,7 +727,7 @@ pub fn call_tool(b: &mut dyn Backend, pol: &Policy, name: &str, a: &Value) -> To
             // (A missing or null account is left out, as `list_tasks` leaves it, and means every
             // account. Only a query in words filters: anything else is none, never the window's
             // own search.)
-            let mut params = pick(a, &["account"]);
+            let mut params = pick(a, &["account", "folder"]);
             if params.get("account").is_none() {
                 params["account"] = json!("all");
             }
