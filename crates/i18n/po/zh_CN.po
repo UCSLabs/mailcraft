@@ -914,6 +914,12 @@ msgid "A part of this key is RSA (a subkey for encryption, perhaps), which MailC
 msgstr "此密钥的一部分是 RSA（可能是加密子密钥），MailCraft 不单独使用它：请将密钥保留在 GnuPG 中，让 MailCraft 通过其代理签名，不要将其导入此处。"
 
 #. interface
+#: crates/ui-egui/src/reading/original.rs
+#, fuzzy
+msgid "A part of this message was removed here, so it's no longer the message that was signed or encrypted."
+msgstr "此邮件的一部分已在此处移除，因此它不再是当初签名或加密的邮件。"
+
+#. interface
 #: crates/ui-egui/src/reading/remote.rs
 #, fuzzy
 msgid "A picture couldn't be downloaded."
@@ -9522,12 +9528,6 @@ msgstr "任务会保留在此计算机上，直到此账户获准使用 To Do"
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
-msgid "It was downloaded before MailCraft kept the bytes it came as: Check Again downloads them."
-msgstr "它是在 MailCraft 保留送达时的原始字节之前下载的：再次检查会下载这些字节。"
-
-#. interface
-#: crates/ui-egui/src/reading/encrypted.rs
-#, fuzzy
 msgid "It was sent with an older encryption that can't tell whether it was changed on the way, so its pictures are never downloaded."
 msgstr "它是用较旧的加密方式发送的，无法判断途中是否被更改，因此其中的图片绝不会下载。"
 
@@ -10743,6 +10743,18 @@ msgstr "MailCraft 暂不删除 JMAP 账户的文件夹：下次发送/接收时�
 #, fuzzy
 msgid "MailCraft doesn't have the account's mail password yet: Send/Receive asks for it. Or tick the box above and type it here."
 msgstr "MailCraft 还没有该账户的邮件密码：“发送/接收”会要求输入。或者勾选上方的复选框，在此输入。"
+
+#. interface
+#: crates/ui-egui/src/reading/original.rs
+#, fuzzy
+msgid "MailCraft doesn't have the bytes this message came as, and no server has the message to download them from."
+msgstr "MailCraft 没有此邮件送达时的原始字节，也没有任何服务器保存此邮件可供下载。"
+
+#. interface
+#: crates/ui-egui/src/reading/original.rs
+#, fuzzy
+msgid "MailCraft doesn't have the bytes this message came as. Check Again downloads them."
+msgstr "MailCraft 没有此邮件送达时的原始字节。“再次检查”会下载这些字节。"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -20673,6 +20685,12 @@ msgstr "浏览器无法通过路径读取文件"
 msgid "The browser opens no files from the system"
 msgstr "浏览器无法打开系统文件"
 
+#. interface
+#: crates/ui-egui/src/reading/original.rs
+#, fuzzy
+msgid "The bytes this message came as are downloaded at the next Send/Receive."
+msgstr "此邮件送达时的原始字节将在下次发送/接收时下载。"
+
 #. what a command says
 #: crates/engine/src/cmd/remote.rs
 #, fuzzy
@@ -21626,12 +21644,6 @@ msgstr "邮件没有说明它来自哪里。"
 #, fuzzy
 msgid "The message waits in your Outbox, where you can change or cancel it. MailCraft sends it at that time; if MailCraft isn't running then, it goes the next time it runs."
 msgstr "邮件在发件箱中等待，您可以更改或取消。MailCraft 会在该时间发送；若届时 MailCraft 未运行，则在下次运行时发出。"
-
-#. interface
-#: crates/ui-egui/src/reading/signature.rs
-#, fuzzy
-msgid "The message was downloaded before MailCraft kept the bytes it came as. Check Again downloads them."
-msgstr "下载此邮件时，MailCraft 尚未保存邮件的原始字节。使用“再次检查”可重新下载。"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/NoticeActions.kt
@@ -22925,6 +22937,12 @@ msgstr "{address} 没有邮箱，或者无法通过 Microsoft 访问其日历。
 msgid "There's no mailbox at {address}."
 msgstr "{address} 没有邮箱。"
 
+#. interface
+#: crates/ui-egui/src/reading/original.rs
+#, fuzzy
+msgid "There's no room in memory for the bytes this message came as. Removing other signed or encrypted messages makes some."
+msgstr "内存中没有空间存放此邮件送达时的原始字节。移除其他已签名或加密的邮件可腾出空间。"
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -23814,11 +23832,23 @@ msgstr "此会议的链接无法打开。"
 msgid "This message came from outside your organisation."
 msgstr "此邮件来自您组织外部。"
 
+#. interface
+#: crates/ui-egui/src/reading/signature.rs
+#, fuzzy
+msgid "This message came with a Digital signature that can't be checked, so what's shown here may not be what was signed."
+msgstr "此邮件带有无法验证的数字签名，因此此处显示的内容可能不是当初签名的内容。"
+
 #. interface, what a command says
 #: crates/engine/src/cmd/calendar/invitation.rs crates/ui-egui/src/reading/invitation.rs
 #, fuzzy
 msgid "This message carries no invitation."
 msgstr "此邮件不包含邀请。"
+
+#. interface
+#: crates/ui-egui/src/reading/original.rs
+#, fuzzy
+msgid "This message didn't come complete as it was signed or encrypted, so downloading it again wouldn't help."
+msgstr "此邮件送达时并非签名或加密时的完整邮件，因此重新下载也无济于事。"
 
 #. interface
 #: crates/ui-egui/src/reading/invitation.rs
@@ -23882,6 +23912,12 @@ msgid "This message hasn't been sent."
 msgstr "此邮件尚未发送。"
 
 #. interface
+#: crates/ui-egui/src/reading/original.rs
+#, fuzzy
+msgid "This message is being moved to another account. The bytes it came as can be downloaded once it's there."
+msgstr "此邮件正在移动到另一个帐户。移动完成后即可下载其送达时的原始字节。"
+
+#. interface
 #: crates/ui-egui/src/send_later.rs
 #, fuzzy
 msgid "This message is delayed. It goes {when}."
@@ -23910,6 +23946,12 @@ msgstr "此邮件位于垃圾邮件中：请删除它，而不是退订。"
 #, fuzzy
 msgid "This message isn't an invitation that can be answered."
 msgstr "此邮件不是可回复的邀请。"
+
+#. interface
+#: crates/ui-egui/src/reading/original.rs
+#, fuzzy
+msgid "This message isn't downloaded whole yet."
+msgstr "此邮件尚未完整下载。"
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/invitation.rs
@@ -33170,6 +33212,14 @@ msgstr "−二进制"
 #, fuzzy
 msgid "−Lines"
 msgstr "−行"
+
+#, fuzzy
+#~ msgid "It was downloaded before MailCraft kept the bytes it came as: Check Again downloads them."
+#~ msgstr "它是在 MailCraft 保留送达时的原始字节之前下载的：再次检查会下载这些字节。"
+
+#, fuzzy
+#~ msgid "The message was downloaded before MailCraft kept the bytes it came as. Check Again downloads them."
+#~ msgstr "下载此邮件时，MailCraft 尚未保存邮件的原始字节。使用“再次检查”可重新下载。"
 
 #, fuzzy
 #~ msgid "Preview: calendars are read-only for now."

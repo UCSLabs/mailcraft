@@ -3635,7 +3635,7 @@ impl Session {
         if !self.held_for_original(m) {
             return None;
         }
-        let why = if m.original_no_room > 0 {
+        let why = if self.mailbox.no_room_for_original_of(m) {
             Held::NoRoom
         } else if m.original_tries >= mailcraft_model::ORIGINAL_TRIES {
             Held::NotGiven
@@ -3656,7 +3656,7 @@ impl Session {
                 )
             }
             Held::NoRoom => format!(
-                "\"{subject}\" waits to go: there is no room on this computer for the bytes it came as, and the copy where it came from stays; Check again asks once more"
+                "\"{subject}\" waits to go: there is no room in memory for the bytes it came as, and the copy where it came from stays; they are asked for again once there is"
             ),
         }))
     }
@@ -5891,12 +5891,11 @@ impl Session {
     /// ([`crate::cmd::mail::check_again::ask_source`]). Whether it was asked for.
     fn ask_original(&mut self, id: Id) -> bool {
         // No room here for them when they last came: asked again once there is room for them.
-        let kept = self.mailbox.messages.originals_size();
         let Some(m) = self.mailbox.message(id) else { return false };
         let kind = self.mailbox.account(m.account).map(|a| a.kind);
         let source = crate::cmd::mail::check_again::source_copy(&self.mailbox, id);
         let mut copy = Message::clone(m);
-        if copy.original_no_room > 0 && kept.saturating_add(copy.original_no_room) <= mailcraft_model::MAX_ORIGINALS {
+        if !self.mailbox.no_room_for_original_of(&copy) {
             copy.original_no_room = 0;
         }
         let asked = if source.is_some() {
@@ -5910,8 +5909,19 @@ impl Session {
         asked
     }
 
+    /// The most bytes of originals the mailbox holds in all (#30); `None`: no limit. What is
+    /// stored on disk, in the content folder beside a mailbox file, isn't limited: a message kept
+    /// takes its bytes there as its attachments do. Where they stay in memory (the browser, which
+    /// has no folder to keep them in; a session with no mailbox file yet) they are, by
+    /// [`mailcraft_model::MAX_ORIGINALS_IN_MEMORY`]. The one place the total is decided.
+    fn originals_limit(&self) -> Option<u64> {
+        let on_disk = cfg!(not(target_arch = "wasm32")) && self.path.is_some();
+        (!on_disk).then_some(mailcraft_model::MAX_ORIGINALS_IN_MEMORY)
+    }
+
     /// [`Session::run`] on the message being written that is current now.
     pub(crate) fn run_here(&mut self, id: &str, params: &Value) -> Result<Value, CmdError> {
+        self.mailbox.originals_limit.0 = self.originals_limit();
         self.ask_for_lost_originals();
         // (Before the outermost command, as its own change: a command that only reads changes
         // nothing, and one run inside another would put them in its step, or let them go with

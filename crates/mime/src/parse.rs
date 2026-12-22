@@ -21,8 +21,10 @@ const MAX_PARTS: usize = 1000;
 /// signed data is a file, so that nesting can't make a message many times its size (each level
 /// would be kept as a file and opened again).
 const MAX_OPAQUE: usize = 1;
-/// The most bytes opened from opaque signed parts in one message: past it they stay files.
-const MAX_OPAQUE_BYTES: usize = 64 * 1024 * 1024;
+/// The most bytes opened from opaque signed parts in one message: past it they stay files. As
+/// large as the largest message downloaded, so that the text of one that came down whole is
+/// always read. (What a part holds is never larger than the message it came in.)
+const MAX_OPAQUE_BYTES: usize = crate::protected::MAX_FETCHED;
 
 /// How many TNEF streams (`winmail.dat`) of one message are opened: one. One inside another
 /// (an attached message) is never opened, and nor is a second beside the first.

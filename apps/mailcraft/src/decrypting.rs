@@ -216,6 +216,7 @@ fn openpgp(original: &[u8]) -> Result<Plain, Failure> {
             return match message.decrypt(&session) {
                 Ok(plain) => Ok(Plain { data: plain.data, inline: message.inline, signatures: plain.signatures, authenticated: true }),
                 Err(mailcraft_openpgp::DecryptError::Bzip2) => Err(Failure::Bzip2),
+                Err(mailcraft_openpgp::DecryptError::TooLarge) => Err(Failure::TooLarge),
                 Err(_) => Err(Failure::Failed),
             };
         }

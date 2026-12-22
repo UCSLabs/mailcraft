@@ -7,7 +7,8 @@
 //! account is fetched whole again ([`Message::unfetched`], as for #185), keeping meanwhile the
 //! text, attachments and everything else it has here. What comes is taken for the bytes it came
 //! as alone ([`Message::original_wanted`]): nothing else of it changes. A message a part was
-//! removed from here ([`Message::parts_removed`]) is never checked again.
+//! removed from here ([`Message::parts_removed`]) is never checked again, nor is one a download
+//! can't help ([`OriginalMissing`]).
 
 use mailcraft_model::{AccountKind, Id, Mailbox, Message, ORIGINAL_TRIES, Pending};
 use serde_json::{Value, json};
@@ -15,33 +16,112 @@ use serde_json::{Value, json};
 use super::{fail, needs_message};
 use crate::{CmdResult, Session, p};
 
-/// Why message `m` can't be checked again, or `None` when it can: it looks Digitally signed or
-/// Encrypted, hasn't the bytes it came as, and a server still has it whole; or its move waits
-/// for them from the copy it came from, which is asked no more ([`held_move`]).
-pub(crate) fn why_not(mb: &Mailbox, m: &Message) -> Option<&'static str> {
-    if held_move(mb, m) {
-        return None;
+/// How it is with the bytes a Digitally signed or Encrypted message came as when they can't be
+/// read here ([`Message::original`], #30): what the owner is told, and whether Check again helps.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OriginalMissing {
+    /// Check again downloads them.
+    CheckAgain,
+    /// They are asked for already, and come with a Send/Receive.
+    Coming,
+    /// The message was read whole from its server (or file), which has no complete signed or
+    /// encrypted message for it ([`Message::original_asked`]): downloading it again brings none.
+    NotThere,
+    /// No server that messages are downloaded again from has it.
+    NoServer,
+    /// Only part of it is here yet: it is downloaded whole, these bytes and all, when it is opened.
+    NotWhole,
+    /// It is being moved to another account, and can be asked for once it is there.
+    Moving,
+    /// A part was removed from it here: they aren't this message any more.
+    PartRemoved,
+    /// They came, and there is no room for them where originals are only held in memory
+    /// ([`Mailbox::originals_limit`]).
+    NoRoom,
+}
+
+impl OriginalMissing {
+    /// Why Check again is refused, or `None` when it downloads them.
+    fn refusal(self) -> Option<&'static str> {
+        Some(match self {
+            OriginalMissing::CheckAgain => return None,
+            OriginalMissing::Coming => "the bytes it came as are asked for already",
+            OriginalMissing::NotThere => "its server doesn't have it as a complete Digitally signed or Encrypted message",
+            OriginalMissing::NoServer => "no server has this message to download it from",
+            OriginalMissing::NotWhole => "the message isn't downloaded whole yet; opening it downloads it, the bytes it came as included",
+            OriginalMissing::Moving => "the message is being moved to another account",
+            OriginalMissing::PartRemoved => "a part was removed from the message here, so the bytes it came as aren't this message any more",
+            OriginalMissing::NoRoom => {
+                "there is no room in memory for the bytes it came as; removing other Digitally signed or Encrypted messages makes some"
+            }
+        })
     }
-    if m.has_original() {
+}
+
+/// How it is with the bytes `m` came as, which aren't here or can't be read.
+fn missing(mb: &Mailbox, m: &Message) -> OriginalMissing {
+    // (Where it is, and what is known of it: this is asked every frame a menu shows it.)
+    if m.parts_removed {
+        return OriginalMissing::PartRemoved;
+    }
+    if mb.no_room_for_original_of(m) {
+        return OriginalMissing::NoRoom;
+    }
+    if held_move(mb, m) {
+        return OriginalMissing::CheckAgain;
+    }
+    if (m.original_wanted || m.refetch) && !stale(mb, m) {
+        return OriginalMissing::Coming;
+    }
+    if m.original_asked {
+        return OriginalMissing::NotThere;
+    }
+    if on_server(mb.account(m.account).map(|a| a.kind), m) {
+        return OriginalMissing::CheckAgain;
+    }
+    if m.moving_out.is_some() || source_copy(mb, m.id).is_some() {
+        return OriginalMissing::Moving;
+    }
+    if m.unfetched || m.incomplete || m.not_downloaded != 0 {
+        return OriginalMissing::NotWhole;
+    }
+    OriginalMissing::NoServer
+}
+
+/// Why message `m` can't be checked again, or `None` when it can: it looks Digitally signed or
+/// Encrypted, hasn't the bytes it came as, and a server still has it whole and may give them; or
+/// its move waits for them from the copy it came from, which is asked no more ([`held_move`]).
+pub(crate) fn why_not(mb: &Mailbox, m: &Message) -> Option<&'static str> {
+    let held = held_move(mb, m);
+    // (One that names them and was refused them too often: they can't be read here, or they
+    // wouldn't have been asked for.)
+    if m.has_original() && !held && m.original_tries < ORIGINAL_TRIES {
         return Some("the message has the bytes it came as already");
     }
     if m.draft {
         return Some("the message isn't Digitally signed or Encrypted");
     }
-    if m.parts_removed {
-        return Some("a part was removed from the message here, so the bytes it came as aren't this message any more");
+    let refusal = missing(mb, m).refusal();
+    // (What it holds last, which takes longest to tell.)
+    if refusal.is_some() || held || m.has_original() || m.looks_protected() {
+        return refusal;
     }
-    if (m.original_wanted || m.refetch) && !stale(mb, m) {
-        return Some("the bytes it came as are asked for already");
+    Some("the message isn't Digitally signed or Encrypted")
+}
+
+impl Session {
+    /// How it is with the bytes message `id` came as (#30), for a Digitally signed or Encrypted
+    /// message whose bytes can't be read here: why, and whether Check again downloads them.
+    pub fn original_missing(&self, id: Id) -> OriginalMissing {
+        let Some(m) = self.mailbox.message(id) else { return OriginalMissing::NoServer };
+        match missing(&self.mailbox, m) {
+            OriginalMissing::CheckAgain if why_not(&self.mailbox, m).is_none() => OriginalMissing::CheckAgain,
+            // (It names them and they couldn't be read: that asks for them by itself, [`lost`].)
+            OriginalMissing::CheckAgain if m.has_original() => OriginalMissing::Coming,
+            OriginalMissing::CheckAgain => OriginalMissing::NotThere,
+            why => why,
+        }
     }
-    // (Where it is first, and what it holds last: this is asked every frame a menu shows it.)
-    if !on_server(mb.account(m.account).map(|a| a.kind), m) {
-        return Some("no server has this message to download it from");
-    }
-    if !m.looks_protected() {
-        return Some("the message isn't Digitally signed or Encrypted");
-    }
-    None
 }
 
 /// Whether a server still has message `m`, of an account of `kind`, whole, to download again.
@@ -103,7 +183,7 @@ pub(crate) fn given_up(m: &Message) -> bool {
 /// for them no more (#30, [`given_up`]) or not before a while (refused, [`Message::original_retry`]):
 /// Check again asks it once more, now.
 pub(crate) fn held_move(mb: &Mailbox, m: &Message) -> bool {
-    (given_up(m) || m.original_retry != 0) && !m.draft && !m.parts_removed && source_copy(mb, m.id).is_some()
+    (given_up(m) || m.original_retry != 0) && !m.draft && !m.parts_removed && !m.original_asked && source_copy(mb, m.id).is_some()
 }
 
 /// Where the copy message `id` is being moved out of is, on a server that still has it (#451):

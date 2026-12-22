@@ -136,7 +136,7 @@ pub use mbox::{MboxMessages, count_mbox, mbox_messages, parse_mbox, write_mbox};
 pub use media::media_type_for;
 pub use message::{Address, Attachment, Body, FlagStatus, Importance, Message, Timestamp};
 pub use parse::{MAX_CATEGORIES, MAX_READ_HEADER, MAX_RECIPIENTS, parse};
-pub use protected::{MAX_ARMOUR_SCAN, MAX_ORIGINAL, Protection, crlf, has_binary, is_protected, parse_fetched, protection};
+pub use protected::{MAX_ARMOUR_SCAN, MAX_FETCHED, MAX_ORIGINAL, Protection, crlf, has_binary, is_protected, parse_fetched, protection};
 pub use signed::{Sender, SignedKind, SignedParts, sender, signed_parts};
 pub use signing::{LayoutError, NOT_SIGNED, SignatureKind, multipart_signed, signed_kind};
 pub use words::{decode_words, encode_words};

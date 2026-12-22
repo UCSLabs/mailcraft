@@ -472,6 +472,25 @@ fn signed_data_is_not_an_encrypted_message() {
     assert_eq!(open(b"", &ada), Err(DecryptError::NotEnveloped));
 }
 
+/// The largest message any account downloads is opened, whatever it is encoded in: its CMS is
+/// never larger than it.
+#[test]
+fn a_message_as_large_as_any_downloaded_is_opened() {
+    let ada = owner("ada@example.org");
+    let cek = [0x42; 32];
+    let content = vec![b'x'; crate::MAX_CMS - (16 << 10)];
+    let ciphertext = cbc_encrypt(AES256_CBC, &cek, &[9; 16], &content);
+    let message = enveloped_with(
+        &[ktri(rid_issuer_serial(&ada.cert), KeyTransport::OaepSha256, &wrap(ada.key, KeyTransport::OaepSha256, &cek))],
+        AES256_CBC,
+        &[9; 16],
+        &ciphertext,
+    );
+    drop(ciphertext);
+    assert!(message.len() > 150 << 20 && message.len() <= crate::MAX_CMS && is_enveloped(&message));
+    assert!(open(&message, &ada).unwrap() == content);
+}
+
 #[test]
 fn a_message_too_large_is_still_told_for_what_it_is() {
     let mut big = content_info(ENVELOPED, &seq(&[int(0)]));

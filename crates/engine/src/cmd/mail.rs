@@ -118,7 +118,7 @@ pub fn specs() -> Vec<CommandSpec> {
             .selection(needs_message),
         CommandSpec::new("mail.checkAgain", "Check Again", "Reading Pane", check_again::check_again)
             .pure()
-            .params(r#"{"id"?: number} — a Digitally signed or Encrypted message read before the bytes it came as were kept (#30) has them downloaded again from its server at its account's next Send/Receive; nothing else of it changes. Refused for any other message, one that has them, and one no server has"#)
+            .params(r#"{"id"?: number} — a Digitally signed or Encrypted message that hasn't the bytes it came as (#30) has them downloaded again from its server at its account's next Send/Receive; nothing else of it changes. Refused, with why, for any other message, one that has them, and one whose server can't give them"#)
             .selection(check_again::needs_checkable),
         CommandSpec::new("mail.removeAttachment", "Remove Attachment", "Attachments › Actions", remove_attachment)
             .params(r#"{"index": number, "id"?: number} — of a Digitally signed or Encrypted message, the bytes it came as go too (#30)"#)

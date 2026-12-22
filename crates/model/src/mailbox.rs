@@ -1689,6 +1689,11 @@ pub struct Mailbox {
     /// wait ([`crate::RulesWaiting::deferred`]). Not in the file.
     #[serde(skip)]
     pub rule_work: Option<crate::rule::RuleWork>,
+    /// The most bytes of originals ([`Message::original`], #30) the mailbox holds in all. The one
+    /// place a total is set: the session says it before each command, by where originals are kept
+    /// (`Session::originals_limit`). Not in the file.
+    #[serde(skip)]
+    pub originals_limit: crate::messages::OriginalsLimit,
     /// The to-dos whose message was moved into another mailbox of the owner's whose server gave
     /// it no new id (between a mailbox and its online archive, #1834 review), by the account it
     /// went into and the message's Internet Message-ID: the copy a later read of that account
@@ -1848,6 +1853,7 @@ impl Default for Mailbox {
             category_sweeps: BTreeMap::new(),
             category_stamp: 0,
             rule_work: None,
+            originals_limit: Default::default(),
             tasks_awaiting_message: BTreeMap::new(),
             moved_across: BTreeMap::new(),
             gone_with_folders: BTreeMap::new(),
@@ -2938,14 +2944,17 @@ impl Mailbox {
         if (!m.read_header.is_empty() || m.read_header_cut) && !self.keeps_header_as_it_came(m.account) {
             (m.read_header, m.read_header_cut) = (String::new(), false);
         }
-        // Within what the mailbox keeps of originals in all (#30). Not of a message kept
-        // Encrypted, whose bytes are all it holds: refused, never kept as only its note (CodeRabbit
-        // on #1116).
-        if m.original.as_ref().is_some_and(|o| !self.room_for_original(o.size())) {
+        // Within what the mailbox holds of originals in all, where that is limited (#30). Not of
+        // a message kept Encrypted, whose bytes are all it holds: refused, never kept as only its
+        // note (CodeRabbit on #1116).
+        let size = m.original.as_ref().map_or(0, crate::Original::size);
+        if m.original.is_some() && !self.room_for_original(size) {
             if m.sealed_draft {
                 return Err(ModelError::Invalid("this mailbox has no room left for another Encrypted message".into()));
             }
+            // (Said of it, so that it is known why it hasn't them, and asked for once there is room.)
             m.original = None;
+            m.original_no_room = size.max(1);
         }
         if m.id == 0 || self.messages.contains_key(&m.id) {
             m.id = self.alloc_id();
@@ -2968,10 +2977,19 @@ impl Mailbox {
         Ok(id)
     }
 
-    /// Whether an original of `size` more bytes fits within [`crate::MAX_ORIGINALS`] (#30), by the
-    /// running total the messages keep ([`Messages::originals_size`]).
+    /// Whether an original of `size` more bytes fits within what the mailbox holds of them
+    /// ([`Mailbox::originals_limit`], #30), by the running total the messages keep
+    /// ([`Messages::originals_size`]). Always, where there is no limit.
     pub fn room_for_original(&mut self, size: u64) -> bool {
-        self.messages.originals_size().saturating_add(size) <= crate::MAX_ORIGINALS
+        let Some(limit) = self.originals_limit.0 else { return true };
+        self.messages.originals_size().saturating_add(size) <= limit
+    }
+
+    /// Whether message `m` was left without the bytes it came as for want of room
+    /// ([`Message::original_no_room`], #30), and there still isn't any.
+    pub fn no_room_for_original_of(&self, m: &Message) -> bool {
+        m.original_no_room > 0
+            && self.originals_limit.0.is_some_and(|limit| self.messages.originals_size_now().saturating_add(m.original_no_room) > limit)
     }
 
     pub fn message(&self, id: Id) -> Option<&Message> {

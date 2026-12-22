@@ -919,6 +919,12 @@ msgid "A part of this key is RSA (a subkey for encryption, perhaps), which MailC
 msgstr "Bu anahtarın bir bölümü RSA'dır (belki şifreleme için bir alt anahtar) ve MailCraft bunu tek başına kullanmaz: anahtarı, MailCraft'ın aracısıyla imzalama yaptığı GnuPG içinde tutun ve buraya eklemeyin."
 
 #. interface
+#: crates/ui-egui/src/reading/original.rs
+#, fuzzy
+msgid "A part of this message was removed here, so it's no longer the message that was signed or encrypted."
+msgstr "Bu iletinin bir bölümü burada kaldırıldı, bu nedenle artık imzalanan veya şifrelenen ileti değil."
+
+#. interface
 #: crates/ui-egui/src/reading/remote.rs
 #, fuzzy
 msgid "A picture couldn't be downloaded."
@@ -9550,12 +9556,6 @@ msgstr "Bu hesap için To Do'ya izin verilene kadar bu bilgisayarda bekler"
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
-msgid "It was downloaded before MailCraft kept the bytes it came as: Check Again downloads them."
-msgstr "MailCraft geldiği baytları saklamadan önce indirilmişti: Yeniden Denetle onları indirir."
-
-#. interface
-#: crates/ui-egui/src/reading/encrypted.rs
-#, fuzzy
 msgid "It was sent with an older encryption that can't tell whether it was changed on the way, so its pictures are never downloaded."
 msgstr "Yolda değiştirilip değiştirilmediğini söyleyemeyen eski bir şifrelemeyle gönderildi; bu yüzden resimleri hiçbir zaman indirilmez."
 
@@ -10772,6 +10772,18 @@ msgstr "MailCraft henüz bir JMAP hesabının klasörlerini silmiyor: bir sonrak
 #, fuzzy
 msgid "MailCraft doesn't have the account's mail password yet: Send/Receive asks for it. Or tick the box above and type it here."
 msgstr "MailCraft'ta hesabın posta parolası henüz yok: Gönder/Al onu sorar. Ya da yukarıdaki kutuyu işaretleyip parolayı buraya yazın."
+
+#. interface
+#: crates/ui-egui/src/reading/original.rs
+#, fuzzy
+msgid "MailCraft doesn't have the bytes this message came as, and no server has the message to download them from."
+msgstr "MailCraft'ta bu iletinin geldiği baytlar yok ve onları indirebileceği hiçbir sunucuda da ileti bulunmuyor."
+
+#. interface
+#: crates/ui-egui/src/reading/original.rs
+#, fuzzy
+msgid "MailCraft doesn't have the bytes this message came as. Check Again downloads them."
+msgstr "MailCraft'ta bu iletinin geldiği baytlar yok. Yeniden Denetle onları indirir."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -20721,6 +20733,12 @@ msgstr "Tarayıcı dosyaları yol üzerinden okuyamıyor"
 msgid "The browser opens no files from the system"
 msgstr "Tarayıcı sistemden dosya açamıyor"
 
+#. interface
+#: crates/ui-egui/src/reading/original.rs
+#, fuzzy
+msgid "The bytes this message came as are downloaded at the next Send/Receive."
+msgstr "Bu iletinin geldiği baytlar bir sonraki Gönder/Al işleminde indirilir."
+
 #. what a command says
 #: crates/engine/src/cmd/remote.rs
 #, fuzzy
@@ -21680,12 +21698,6 @@ msgstr "İleti nereden geldiği hakkında hiçbir şey söylemiyor."
 #, fuzzy
 msgid "The message waits in your Outbox, where you can change or cancel it. MailCraft sends it at that time; if MailCraft isn't running then, it goes the next time it runs."
 msgstr "İleti Giden Kutusu'nda bekler; burada onu değiştirebilir veya iptal edebilirsiniz. MailCraft iletiyi o saatte gönderir; MailCraft o sırada çalışmıyorsa bir sonraki açılışında gönderilir."
-
-#. interface
-#: crates/ui-egui/src/reading/signature.rs
-#, fuzzy
-msgid "The message was downloaded before MailCraft kept the bytes it came as. Check Again downloads them."
-msgstr "İleti, MailCraft'ın gelen ham baytları saklamaya başlamasından önce indirilmiş. Yeniden Denetle bunları indirir."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/NoticeActions.kt
@@ -22987,6 +22999,12 @@ msgstr "{address} adresinde posta kutusu yok veya takvimine Microsoft üzerinden
 msgid "There's no mailbox at {address}."
 msgstr "{address} adresinde posta kutusu yok."
 
+#. interface
+#: crates/ui-egui/src/reading/original.rs
+#, fuzzy
+msgid "There's no room in memory for the bytes this message came as. Removing other signed or encrypted messages makes some."
+msgstr "Bellekte bu iletinin geldiği baytlar için yer yok. Diğer imzalı veya şifreli iletileri kaldırmak yer açar."
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -23883,11 +23901,23 @@ msgstr "Bu toplantının bağlantısı açılabilecek türden değil."
 msgid "This message came from outside your organisation."
 msgstr "Bu ileti kuruluşunuzun dışından geldi."
 
+#. interface
+#: crates/ui-egui/src/reading/signature.rs
+#, fuzzy
+msgid "This message came with a Digital signature that can't be checked, so what's shown here may not be what was signed."
+msgstr "Bu ileti, denetlenemeyen bir dijital imzayla geldi; bu nedenle burada gösterilen, imzalanan içerik olmayabilir."
+
 #. interface, what a command says
 #: crates/engine/src/cmd/calendar/invitation.rs crates/ui-egui/src/reading/invitation.rs
 #, fuzzy
 msgid "This message carries no invitation."
 msgstr "Bu ileti davet içermiyor."
+
+#. interface
+#: crates/ui-egui/src/reading/original.rs
+#, fuzzy
+msgid "This message didn't come complete as it was signed or encrypted, so downloading it again wouldn't help."
+msgstr "Bu ileti imzalandığı veya şifrelendiği haliyle eksiksiz gelmedi, bu nedenle yeniden indirmek işe yaramaz."
 
 #. interface
 #: crates/ui-egui/src/reading/invitation.rs
@@ -23952,6 +23982,12 @@ msgid "This message hasn't been sent."
 msgstr "Bu ileti gönderilmedi."
 
 #. interface
+#: crates/ui-egui/src/reading/original.rs
+#, fuzzy
+msgid "This message is being moved to another account. The bytes it came as can be downloaded once it's there."
+msgstr "Bu ileti başka bir hesaba taşınıyor. Geldiği baytlar, ileti oraya ulaştığında indirilebilir."
+
+#. interface
 #: crates/ui-egui/src/send_later.rs
 #, fuzzy
 msgid "This message is delayed. It goes {when}."
@@ -23980,6 +24016,12 @@ msgstr "Bu ileti Gereksiz E-posta'da: Abonelikten çıkmak yerine silin."
 #, fuzzy
 msgid "This message isn't an invitation that can be answered."
 msgstr "Bu ileti yanıtlanabilecek bir davet değil."
+
+#. interface
+#: crates/ui-egui/src/reading/original.rs
+#, fuzzy
+msgid "This message isn't downloaded whole yet."
+msgstr "Bu ileti henüz tamamen indirilmedi."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/invitation.rs
@@ -33396,6 +33438,14 @@ msgstr "−İkili"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Satır"
+
+#, fuzzy
+#~ msgid "It was downloaded before MailCraft kept the bytes it came as: Check Again downloads them."
+#~ msgstr "MailCraft geldiği baytları saklamadan önce indirilmişti: Yeniden Denetle onları indirir."
+
+#, fuzzy
+#~ msgid "The message was downloaded before MailCraft kept the bytes it came as. Check Again downloads them."
+#~ msgstr "İleti, MailCraft'ın gelen ham baytları saklamaya başlamasından önce indirilmiş. Yeniden Denetle bunları indirir."
 
 #, fuzzy
 #~ msgid "Preview: calendars are read-only for now."

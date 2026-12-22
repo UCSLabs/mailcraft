@@ -917,6 +917,12 @@ msgid "A part of this key is RSA (a subkey for encryption, perhaps), which MailC
 msgstr "ამ გასაღების ნაწილი RSA-ა (შესაძლოა, დაშიფვრის ქვეგასაღები), რომელსაც MailCraft თავად არ იყენებს: შეინახეთ გასაღები GnuPG-ში, რომლის აგენტითაც MailCraft ხელს აწერს, და აქ ნუ დაამატებთ."
 
 #. interface
+#: crates/ui-egui/src/reading/original.rs
+#, fuzzy
+msgid "A part of this message was removed here, so it's no longer the message that was signed or encrypted."
+msgstr "ამ წერილის ნაწილი აქ წაიშალა, ამიტომ ის აღარ არის ის წერილი, რომელსაც ხელი მოეწერა ან დაიშიფრა."
+
+#. interface
 #: crates/ui-egui/src/reading/remote.rs
 #, fuzzy
 msgid "A picture couldn't be downloaded."
@@ -9547,12 +9553,6 @@ msgstr "ის ამ კომპიუტერზე ელოდება, �
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
-msgid "It was downloaded before MailCraft kept the bytes it came as: Check Again downloads them."
-msgstr "ის ჩამოიტვირთა მანამ, სანამ MailCraft მოსვლისას მიღებულ ბაიტებს შეინახავდა: ხელახლა შემოწმება მათ ჩამოტვირთავს."
-
-#. interface
-#: crates/ui-egui/src/reading/encrypted.rs
-#, fuzzy
 msgid "It was sent with an older encryption that can't tell whether it was changed on the way, so its pictures are never downloaded."
 msgstr "ის გაიგზავნა უფრო ძველი დაშიფვრით, რომელსაც არ შეუძლია გაარკვიოს, შეიცვალა თუ არა გზაში, ამიტომ მისი სურათები არასოდეს ჩამოიტვირთება."
 
@@ -10769,6 +10769,18 @@ msgstr "MailCraft JMAP ანგარიშის საქაღალდე�
 #, fuzzy
 msgid "MailCraft doesn't have the account's mail password yet: Send/Receive asks for it. Or tick the box above and type it here."
 msgstr "MailCraft-ს ანგარიშის ფოსტის პაროლი ჯერ არ აქვს: მას „გაგზავნა/მიღება“ ითხოვს. ან მონიშნეთ ზემოთ არსებული ველი და აქ აკრიფეთ."
+
+#. interface
+#: crates/ui-egui/src/reading/original.rs
+#, fuzzy
+msgid "MailCraft doesn't have the bytes this message came as, and no server has the message to download them from."
+msgstr "MailCraft-ს არ აქვს ბაიტები, რომლებითაც ეს წერილი მოვიდა, და არცერთ სერვერს არ აქვს წერილი მათ ჩამოსატვირთად."
+
+#. interface
+#: crates/ui-egui/src/reading/original.rs
+#, fuzzy
+msgid "MailCraft doesn't have the bytes this message came as. Check Again downloads them."
+msgstr "MailCraft-ს არ აქვს ბაიტები, რომლებითაც ეს წერილი მოვიდა. „ხელახლა შემოწმება“ მათ ჩამოტვირთავს."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -20717,6 +20729,12 @@ msgstr "ბრაუზერს ფაილების მისამარ�
 msgid "The browser opens no files from the system"
 msgstr "ბრაუზერი სისტემიდან ფაილებს არ ხსნის"
 
+#. interface
+#: crates/ui-egui/src/reading/original.rs
+#, fuzzy
+msgid "The bytes this message came as are downloaded at the next Send/Receive."
+msgstr "ბაიტები, რომლებითაც ეს წერილი მოვიდა, ჩამოიტვირთება შემდეგი გაგზავნა/მიღების დროს."
+
 #. what a command says
 #: crates/engine/src/cmd/remote.rs
 #, fuzzy
@@ -21676,12 +21694,6 @@ msgstr "შეტყობინება არ აჩვენებს, ს�
 #, fuzzy
 msgid "The message waits in your Outbox, where you can change or cancel it. MailCraft sends it at that time; if MailCraft isn't running then, it goes the next time it runs."
 msgstr "წერილი ელოდება „გასაგზავნებში“, სადაც შეგიძლიათ შეცვალოთ ან გააუქმოთ. MailCraft მას იმ დროს გაგზავნის; თუ მაშინ MailCraft გაშვებული არ იქნება, წერილი მომდევნო გაშვებისას გაიგზავნება."
-
-#. interface
-#: crates/ui-egui/src/reading/signature.rs
-#, fuzzy
-msgid "The message was downloaded before MailCraft kept the bytes it came as. Check Again downloads them."
-msgstr "წერილი ჩამოიტვირთა მანამ, სანამ MailCraft მის ორიგინალ ბაიტებს შეინახავდა. „ხელახლა შემოწმება“ მათ ჩამოტვირთავს."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/NoticeActions.kt
@@ -22982,6 +22994,12 @@ msgstr "მისამართზე {address} საფოსტო ყუთ
 msgid "There's no mailbox at {address}."
 msgstr "მისამართზე {address} საფოსტო ყუთი არ არის."
 
+#. interface
+#: crates/ui-egui/src/reading/original.rs
+#, fuzzy
+msgid "There's no room in memory for the bytes this message came as. Removing other signed or encrypted messages makes some."
+msgstr "მეხსიერებაში არ არის ადგილი იმ ბაიტებისთვის, რომლებითაც ეს წერილი მოვიდა. სხვა ხელმოწერილი ან დაშიფრული წერილების წაშლა ადგილს გაათავისუფლებს."
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -23878,11 +23896,23 @@ msgstr "ამ შეხვედრის ბმული ისეთი ა�
 msgid "This message came from outside your organisation."
 msgstr "ეს წერილი თქვენი ორგანიზაციის გარედან მოვიდა."
 
+#. interface
+#: crates/ui-egui/src/reading/signature.rs
+#, fuzzy
+msgid "This message came with a Digital signature that can't be checked, so what's shown here may not be what was signed."
+msgstr "ეს წერილი მოვიდა ციფრული ხელმოწერით, რომლის შემოწმება შეუძლებელია, ამიტომ აქ ნაჩვენები შეიძლება არ იყოს ის, რასაც ხელი მოეწერა."
+
 #. interface, what a command says
 #: crates/engine/src/cmd/calendar/invitation.rs crates/ui-egui/src/reading/invitation.rs
 #, fuzzy
 msgid "This message carries no invitation."
 msgstr "ეს წერილი მოწვევას არ შეიცავს."
+
+#. interface
+#: crates/ui-egui/src/reading/original.rs
+#, fuzzy
+msgid "This message didn't come complete as it was signed or encrypted, so downloading it again wouldn't help."
+msgstr "ეს წერილი არ მოსულა სრულად ისე, როგორც ხელი მოეწერა ან დაიშიფრა, ამიტომ მისი ხელახლა ჩამოტვირთვა არ დაეხმარება."
 
 #. interface
 #: crates/ui-egui/src/reading/invitation.rs
@@ -23947,6 +23977,12 @@ msgid "This message hasn't been sent."
 msgstr "ეს წერილი არ გაგზავნილა."
 
 #. interface
+#: crates/ui-egui/src/reading/original.rs
+#, fuzzy
+msgid "This message is being moved to another account. The bytes it came as can be downloaded once it's there."
+msgstr "ეს წერილი სხვა ანგარიშში გადადის. ბაიტები, რომლებითაც ის მოვიდა, ჩამოიტვირთება, როცა ის იქ იქნება."
+
+#. interface
 #: crates/ui-egui/src/send_later.rs
 #, fuzzy
 msgid "This message is delayed. It goes {when}."
@@ -23975,6 +24011,12 @@ msgstr "ეს წერილი „არასასურველ ფოს
 #, fuzzy
 msgid "This message isn't an invitation that can be answered."
 msgstr "ეს წერილი ისეთი მოწვევა არ არის, რომელზეც პასუხის გაცემა შეიძლება."
+
+#. interface
+#: crates/ui-egui/src/reading/original.rs
+#, fuzzy
+msgid "This message isn't downloaded whole yet."
+msgstr "ეს წერილი ჯერ სრულად არ არის ჩამოტვირთული."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/invitation.rs
@@ -33396,6 +33438,14 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−სტრ."
+
+#, fuzzy
+#~ msgid "It was downloaded before MailCraft kept the bytes it came as: Check Again downloads them."
+#~ msgstr "ის ჩამოიტვირთა მანამ, სანამ MailCraft მოსვლისას მიღებულ ბაიტებს შეინახავდა: ხელახლა შემოწმება მათ ჩამოტვირთავს."
+
+#, fuzzy
+#~ msgid "The message was downloaded before MailCraft kept the bytes it came as. Check Again downloads them."
+#~ msgstr "წერილი ჩამოიტვირთა მანამ, სანამ MailCraft მის ორიგინალ ბაიტებს შეინახავდა. „ხელახლა შემოწმება“ მათ ჩამოტვირთავს."
 
 #, fuzzy
 #~ msgid "Preview: calendars are read-only for now."

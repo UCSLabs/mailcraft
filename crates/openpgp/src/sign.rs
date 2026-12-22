@@ -21,9 +21,11 @@ use pgp::ser::Serialize;
 use pgp::types::{KeyDetails, KeyVersion};
 use sha2::Digest;
 
-use crate::MAX_MESSAGE;
 use crate::keys::{self, Budget, Fingerprint, KeyId, PublicKey};
 
+/// The most bytes signed at once: the largest message a server takes, 150 MB, as for S/MIME
+/// (`mailcraft_smime::MAX_SIGNED_BYTES`).
+pub(crate) const MAX_SIGNED: usize = 150 << 20;
 /// The most bytes [`signing_keys`] reads: a large keyring's export.
 pub(crate) const MAX_INPUT: usize = 32 << 20;
 /// How many certificates (transferable public keys) one call looks at.
@@ -542,7 +544,7 @@ pub fn sign_detached<E>(
     hash: HashAlgorithm,
     sign_digest: impl FnOnce(&[u8]) -> Result<SignatureValue, E>,
 ) -> Result<String, SignError<E>> {
-    if data.len() > MAX_MESSAGE {
+    if data.len() > MAX_SIGNED {
         return Err(SignError::TooLarge);
     }
     // The verifier's boundary (`keys::Signing::expired_at`): at the expiry time it has expired.

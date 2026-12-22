@@ -916,6 +916,12 @@ msgid "A part of this key is RSA (a subkey for encryption, perhaps), which MailC
 msgstr "この鍵の一部は RSA (暗号化用のサブキーなど) で、MailCraft 単体では使用しません。鍵は GnuPG に保管してください。MailCraft は GnuPG のエージェントで署名します。ここには追加しないでください。"
 
 #. interface
+#: crates/ui-egui/src/reading/original.rs
+#, fuzzy
+msgid "A part of this message was removed here, so it's no longer the message that was signed or encrypted."
+msgstr "このメッセージの一部がここで削除されたため、署名または暗号化されたメッセージそのものではなくなっています。"
+
+#. interface
 #: crates/ui-egui/src/reading/remote.rs
 #, fuzzy
 msgid "A picture couldn't be downloaded."
@@ -9526,12 +9532,6 @@ msgstr "このアカウントで To Do が許可されるまで、このコン�
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
-msgid "It was downloaded before MailCraft kept the bytes it came as: Check Again downloads them."
-msgstr "MailCraft が届いたときのバイトを保持するようになる前にダウンロードされました。再確認でダウンロードします。"
-
-#. interface
-#: crates/ui-egui/src/reading/encrypted.rs
-#, fuzzy
 msgid "It was sent with an older encryption that can't tell whether it was changed on the way, so its pictures are never downloaded."
 msgstr "古い暗号化方式で送信されたため、途中で変更されたかどうかを判別できず、画像は一切ダウンロードされません。"
 
@@ -10747,6 +10747,18 @@ msgstr "MailCraft は、JMAP アカウントのフォルダーの削除にまだ
 #, fuzzy
 msgid "MailCraft doesn't have the account's mail password yet: Send/Receive asks for it. Or tick the box above and type it here."
 msgstr "MailCraft はまだアカウントのメール用パスワードを持っていません。送受信で入力を求められます。または、上のチェックボックスをオンにして、ここに入力してください。"
+
+#. interface
+#: crates/ui-egui/src/reading/original.rs
+#, fuzzy
+msgid "MailCraft doesn't have the bytes this message came as, and no server has the message to download them from."
+msgstr "MailCraft にはこのメッセージが届いたときのバイトがなく、ダウンロード元となるサーバーにもメッセージがありません。"
+
+#. interface
+#: crates/ui-egui/src/reading/original.rs
+#, fuzzy
+msgid "MailCraft doesn't have the bytes this message came as. Check Again downloads them."
+msgstr "MailCraft にはこのメッセージが届いたときのバイトがありません。再確認でダウンロードします。"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -20686,6 +20698,12 @@ msgstr "ブラウザーはパスでファイルを読み取れません"
 msgid "The browser opens no files from the system"
 msgstr "ブラウザーはシステムからファイルを開きません"
 
+#. interface
+#: crates/ui-egui/src/reading/original.rs
+#, fuzzy
+msgid "The bytes this message came as are downloaded at the next Send/Receive."
+msgstr "このメッセージが届いたときのバイトは、次回の送受信でダウンロードされます。"
+
 #. what a command says
 #: crates/engine/src/cmd/remote.rs
 #, fuzzy
@@ -21639,12 +21657,6 @@ msgstr "このメッセージには送信元に関する記載がありません
 #, fuzzy
 msgid "The message waits in your Outbox, where you can change or cancel it. MailCraft sends it at that time; if MailCraft isn't running then, it goes the next time it runs."
 msgstr "メッセージは送信トレイで待機しており、変更または取り消しができます。MailCraft はその時刻に送信します。その時刻に MailCraft が起動していない場合は、次に起動したときに送信されます。"
-
-#. interface
-#: crates/ui-egui/src/reading/signature.rs
-#, fuzzy
-msgid "The message was downloaded before MailCraft kept the bytes it came as. Check Again downloads them."
-msgstr "メッセージは、MailCraft が受信時のバイト列を保存する前にダウンロードされました。「再確認」を押すとダウンロードし直します。"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/NoticeActions.kt
@@ -22938,6 +22950,12 @@ msgstr "{address}のメールボックスが存在しないか、Microsoft 経�
 msgid "There's no mailbox at {address}."
 msgstr "{address}のメールボックスは存在しません。"
 
+#. interface
+#: crates/ui-egui/src/reading/original.rs
+#, fuzzy
+msgid "There's no room in memory for the bytes this message came as. Removing other signed or encrypted messages makes some."
+msgstr "このメッセージが届いたときのバイトを置く空きがメモリにありません。ほかの署名付きまたは暗号化されたメッセージを削除すると空きができます。"
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -23827,11 +23845,23 @@ msgstr "この会議のリンクは開けないものです。"
 msgid "This message came from outside your organisation."
 msgstr "このメッセージは組織外から届きました。"
 
+#. interface
+#: crates/ui-egui/src/reading/signature.rs
+#, fuzzy
+msgid "This message came with a Digital signature that can't be checked, so what's shown here may not be what was signed."
+msgstr "このメッセージには確認できない電子署名が付いているため、ここに表示されている内容は署名された内容と異なる可能性があります。"
+
 #. interface, what a command says
 #: crates/engine/src/cmd/calendar/invitation.rs crates/ui-egui/src/reading/invitation.rs
 #, fuzzy
 msgid "This message carries no invitation."
 msgstr "このメッセージには招待が含まれていません。"
+
+#. interface
+#: crates/ui-egui/src/reading/original.rs
+#, fuzzy
+msgid "This message didn't come complete as it was signed or encrypted, so downloading it again wouldn't help."
+msgstr "このメッセージは署名または暗号化されたときの完全な形で届いていないため、もう一度ダウンロードしても解決しません。"
 
 #. interface
 #: crates/ui-egui/src/reading/invitation.rs
@@ -23895,6 +23925,12 @@ msgid "This message hasn't been sent."
 msgstr "このメッセージは送信されていません。"
 
 #. interface
+#: crates/ui-egui/src/reading/original.rs
+#, fuzzy
+msgid "This message is being moved to another account. The bytes it came as can be downloaded once it's there."
+msgstr "このメッセージは別のアカウントに移動中です。届いたときのバイトは、移動が終わるとダウンロードできます。"
+
+#. interface
 #: crates/ui-egui/src/send_later.rs
 #, fuzzy
 msgid "This message is delayed. It goes {when}."
@@ -23923,6 +23959,12 @@ msgstr "このメッセージは迷惑メールにあります。配信停止せ
 #, fuzzy
 msgid "This message isn't an invitation that can be answered."
 msgstr "このメッセージは返答できる招待ではありません。"
+
+#. interface
+#: crates/ui-egui/src/reading/original.rs
+#, fuzzy
+msgid "This message isn't downloaded whole yet."
+msgstr "このメッセージはまだ全体がダウンロードされていません。"
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/invitation.rs
@@ -33175,6 +33217,14 @@ msgstr "−バイナリ"
 #, fuzzy
 msgid "−Lines"
 msgstr "−行"
+
+#, fuzzy
+#~ msgid "It was downloaded before MailCraft kept the bytes it came as: Check Again downloads them."
+#~ msgstr "MailCraft が届いたときのバイトを保持するようになる前にダウンロードされました。再確認でダウンロードします。"
+
+#, fuzzy
+#~ msgid "The message was downloaded before MailCraft kept the bytes it came as. Check Again downloads them."
+#~ msgstr "メッセージは、MailCraft が受信時のバイト列を保存する前にダウンロードされました。「再確認」を押すとダウンロードし直します。"
 
 #, fuzzy
 #~ msgid "Preview: calendars are read-only for now."

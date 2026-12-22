@@ -359,12 +359,13 @@ fn a_copy_too_large_to_take_holds_the_move() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// No room here for the bytes when they came: not asked for again until there is room for as
-/// much as they need, and said; asked again then.
+/// No room for the bytes when they came, where originals are only in memory: not asked for again
+/// until there is room for as much as they need, and said; asked again then, by itself.
 #[test]
 fn no_room_for_the_original_holds_the_move_until_there_is() {
     let (mut s, from, id, dir) = moved_here_asking("no-room");
-    let free = mailcraft_model::MAX_ORIGINALS.saturating_sub(s.mailbox.messages.originals_size());
+    s.mailbox.originals_limit.0 = Some(mailcraft_model::MAX_ORIGINALS_IN_MEMORY);
+    let free = mailcraft_model::MAX_ORIGINALS_IN_MEMORY.saturating_sub(s.mailbox.messages.originals_size());
     // As if they had come with no room: a byte more than there is room for now.
     let m = s.mailbox.message_mut(id).unwrap();
     (m.refetch, m.original_wanted, m.original_no_room) = (false, false, free + 1);
@@ -372,8 +373,9 @@ fn no_room_for_the_original_holds_the_move_until_there_is() {
     s.ask_for_lost_originals();
     assert!(!s.mailbox.message(id).unwrap().refetch);
     let m = s.mailbox.message(id).cloned().unwrap();
-    assert!(s.held_notice(&m).flatten().is_some_and(|said| said.contains("no room") && said.contains("Check again")));
+    assert!(s.held_notice(&m).flatten().is_some_and(|said| said.contains("no room in memory") && said.contains("asked for again")));
     assert!(!deletes(&s, from));
+    assert!(crate::cmd::mail::check_again::why_not(&s.mailbox, &m).is_some(), "Check again couldn't keep them either");
     // Room for them now.
     s.mailbox.message_mut(id).unwrap().original_no_room = free;
     s.want_original(id);

@@ -133,6 +133,8 @@ pub(crate) struct Found {
 #[derive(Clone, PartialEq, Eq)]
 pub(crate) struct Basis {
     original: Option<(u64, Option<[u8; 32]>)>,
+    /// Whether it is known to have none anywhere ([`Message::original_asked`]).
+    none: bool,
     from: String,
     known: u64,
     gnupg: u64,
@@ -143,6 +145,7 @@ pub(crate) fn basis(session: &Session, m: &Message) -> Basis {
     let from = m.from.email.trim().to_lowercase();
     Basis {
         original: m.original.as_ref().filter(|o| o.is_there()).map(|o| (o.size(), o.kept.map(|k| k.sha256))),
+        none: m.original_asked,
         known: keys_hash(session, &from),
         from,
         gnupg: session.signatures.gnupg_revision,
@@ -213,14 +216,13 @@ fn contact_keys<'a>(session: &'a Session, address: &'a str) -> impl Iterator<Ite
 }
 
 /// Whether what is here of `m` (its parts, without the bytes it came as) carries an OpenPGP
-/// signature: a `signature.asc` / `application/pgp-signature` part, when the pane shows all of
-/// the message's words (`whole`), or a cleartext-signed
-/// text that the reading pane shows (`Message::shown_text`): a signed text part beside HTML the
-/// pane shows instead is no signature of what the owner reads.
-fn looks_pgp_signed(m: &Message, whole: bool) -> bool {
+/// signature: a `signature.asc` / `application/pgp-signature` part, or a cleartext-signed text
+/// that the reading pane shows (`Message::shown_text`): a signed text part beside HTML the pane
+/// shows instead is no signature of what the owner reads.
+fn looks_pgp_signed(m: &Message) -> bool {
     let attached =
         m.attachments.iter().any(|a| a.mime.to_ascii_lowercase().contains("pgp-signature") || a.name.eq_ignore_ascii_case("signature.asc"));
-    (attached && whole) || m.shown_text().contains("-----BEGIN PGP SIGNED MESSAGE-----")
+    attached || mailcraft_model::protected::has_signed_armour(&m.shown_text())
 }
 
 /// The value of the message's one From field (unfolded), when its header has exactly one: a
@@ -479,8 +481,9 @@ impl Session {
 
     /// What checking message `id`'s Digital signature finds, when it is Digitally signed in a
     /// format checked here (S/MIME): worked out from the bytes it came as the first time it is
-    /// asked, then kept for the session. A message that looks signed but was read before those
-    /// bytes were kept can't be checked ([`Why::NoOriginal`]: Check again downloads them).
+    /// asked, then kept for the session. A message that looks signed but hasn't those bytes here
+    /// can't be checked ([`Why::NoOriginal`]; [`Session::original_missing`] says why, and whether
+    /// Check again downloads them).
     /// `None` for any other message.
     pub fn digital_signature(&mut self, id: Id) -> Option<Arc<DigitalSignature>> {
         // An Encrypted message that was opened: the Digital signature inside it, when it has one
@@ -603,16 +606,20 @@ impl Session {
             return Found::default();
         }
         let Some(bytes) = m.has_original().then(|| self.content(m.id, Part::Original).ok()).flatten() else {
-            // Without its bytes, what a signature part signed can't be told: it is said to be the
-            // message's own only of a message whose words the pane shows all of (no HTML, here or
-            // kept on disk; no text listed as a file), never of one that may show other words than were signed
-            // (GHSA-xh67-66vf-wmp6: a signed part tucked behind HTML).
+            // Without its bytes, what a signature part signed can't be told: only that it can't be
+            // checked is said, for part of the message at most ([`Coverage::Part`]), and never
+            // that the words shown are what was signed (GHSA-xh67-66vf-wmp6: a signed part tucked
+            // behind HTML). A message that was read whole and isn't one signed message
+            // ([`Message::original_asked`]: a signature sent along as a file, say) has nothing
+            // said of it beside HTML or a text listed as a file, as when its bytes are here.
             let whole = m.body.html.is_none()
                 && !m.kept.as_deref().is_some_and(|k| k.html.is_some())
                 && m.attachments.iter().all(|a| is_signature_file(a) || !a.mime.trim().to_ascii_lowercase().starts_with("text/"));
-            return if looks_smime_signed(m) && whole {
+            return if m.original_asked && !whole {
+                Found::default()
+            } else if looks_smime_signed(m) {
                 bare(SignatureFormat::Smime, Why::NoOriginal)
-            } else if looks_pgp_signed(m, whole) {
+            } else if looks_pgp_signed(m) {
                 bare(SignatureFormat::OpenPgp, Why::NoOriginal)
             } else {
                 Found::default()

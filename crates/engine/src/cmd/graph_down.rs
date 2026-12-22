@@ -884,7 +884,8 @@ pub(crate) fn take_mime(mb: &mut Mailbox, here: Id, account: Id, mime: &[u8], al
     let mut read = crate::mime::parse_fetched_unmarked(mime);
     // What came brought no original (#30): the server's copy isn't protected either.
     let brought = read.original.is_some();
-    // Within what the mailbox keeps of originals in all (#30), counting the one it replaces.
+    // Within what the mailbox holds of originals in all, where that is limited (#30), counting
+    // the one it replaces.
     let replaced = mb.message(here).and_then(|m| m.original.as_ref()).map_or(0, mailcraft_model::Original::size);
     // (No room for it: how much room it needs, which there must be before it is asked again.)
     let mut no_room = 0;
@@ -908,7 +909,7 @@ pub(crate) fn take_mime(mb: &mut Mailbox, here: Id, account: Id, mime: &[u8], al
     // since ([`Message::stale`], #566): what came is then taken whole, as any fetch's answer is,
     // and not left the old version with no fetch to come.
     if alone && std::mem::take(&mut m.original_wanted) {
-        m.original_asked |= !brought;
+        m.original_asked = !brought;
         if no_room > 0 {
             m.original_no_room = no_room;
         }
@@ -981,6 +982,11 @@ pub(crate) fn take_mime(mb: &mut Mailbox, here: Id, account: Id, mime: &[u8], al
     // move to another server write.
     if read.original.is_some() {
         m.original = read.original;
+    }
+    // (Whether its server has them at all, and what room they need when there was none here.)
+    m.original_asked = !brought && (m.original_asked || m.original.is_none() && read.original_asked);
+    if m.original.is_none() || brought {
+        m.original_no_room = no_room;
     }
     m.parts_removed = false;
     (m.headers, m.header_block, m.fresh_stamps, m.hops_kept, m.results_ends_kept, m.results_asides_kept) =

@@ -14,6 +14,14 @@ use std::collections::BTreeSet;
 use mailcraft_model::shown::{PartIndex, is_picture_part};
 use mailcraft_model::{Address, Attachment, Body, FlagStatus, Importance, Message, Original};
 
+/// What `mailcraft-mime` keeps of a Digitally signed or Encrypted message is what the model keeps
+/// and what an account downloads (#30): that crate can't name the model's limits, so it doesn't
+/// build here when one moves without the other.
+const _: () = {
+    assert!(mime::MAX_FETCHED == mailcraft_model::sync::MAX_DOWNLOADED_MESSAGE);
+    assert!(mime::MAX_ORIGINAL == mailcraft_model::MAX_ORIGINAL);
+};
+
 pub use mailcraft_mime::{NOT_ENCRYPTED, NOT_SIGNED, WriteOptions, is_encrypted, multipart_encrypted, smime_enveloped};
 
 /// Read an Internet message (an `.eml` file, or what a server hands over) as a message of the
@@ -25,13 +33,22 @@ pub fn parse(bytes: &[u8]) -> Message {
 /// [`parse`] for a message as its server or a file gave it: a Digitally signed or Encrypted one
 /// keeps the bytes it came as ([`mailcraft_mime::parse_fetched`]).
 pub fn parse_fetched(bytes: &[u8]) -> Message {
-    to_model(mime::parse_fetched(bytes))
+    known_unprotected(to_model(mime::parse_fetched(bytes)), bytes)
+}
+
+/// `m`, just read from `bytes`: when it has a part like a Digitally signed or Encrypted
+/// message's and the bytes it came as aren't one (a signature sent along as a file, or one a
+/// gateway took the message apart around), they were here and bring none
+/// ([`Message::original_asked`]), so that Check again never downloads them for nothing.
+fn known_unprotected(mut m: Message, bytes: &[u8]) -> Message {
+    m.original_asked = m.original.is_none() && bytes.len() <= mime::MAX_FETCHED && m.looks_protected();
+    m
 }
 
 /// [`parse_fetched`] with no part marked as drawn: for a message whose server says afterwards
 /// whether it is a draft, which marks it with [`mark_drawn`] once that is known.
 pub fn parse_fetched_unmarked(bytes: &[u8]) -> Message {
-    unmarked(mime::parse_fetched(bytes))
+    known_unprotected(unmarked(mime::parse_fetched(bytes)), bytes)
 }
 
 /// The messages of an mbox file ([`mailcraft_mime::mbox_messages`]).

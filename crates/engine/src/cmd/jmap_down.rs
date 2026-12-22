@@ -54,6 +54,8 @@ pub(crate) const MAX_BUSY: u32 = 86_400;
 /// 50 MB), and the most a batch brings in all, the one message past it taken still.
 pub(crate) const MAX_FETCHED: usize = 100;
 pub(crate) const MAX_MESSAGE: usize = 50 << 20;
+/// (What a signed or encrypted message came as is kept up to the largest any account downloads, #30.)
+const _: () = assert!(MAX_MESSAGE <= mailcraft_model::sync::MAX_DOWNLOADED_MESSAGE);
 pub(crate) const MAX_BATCH: usize = 64 << 20;
 /// How many of the Inbox's newest messages the background fetches whole; any other is fetched when
 /// it is opened, so that what a browser tab holds stays small.

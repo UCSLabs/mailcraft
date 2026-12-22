@@ -174,13 +174,16 @@ impl Attachment {
 }
 
 /// The most bytes of a Digitally signed or Encrypted message's original that are kept
-/// ([`Message::original`], #30): a larger one is read as any other message, without them.
-pub const MAX_ORIGINAL: usize = 64 << 20;
+/// ([`Message::original`], #30): those of the largest message any account downloads
+/// ([`crate::sync::MAX_DOWNLOADED_MESSAGE`]), in CRLF lines, which are at most twice as many (a
+/// message of nothing but bare LF). One that came down whole always fits.
+pub const MAX_ORIGINAL: usize = 2 * crate::sync::MAX_DOWNLOADED_MESSAGE;
 
-/// The most bytes of originals a mailbox keeps in all (#30): past it, a message that comes in is
-/// kept without its original, as one read before they were kept, and Check again
-/// (`mail.checkAgain`) can fetch it once there is room.
-pub const MAX_ORIGINALS: u64 = 1 << 30;
+/// The most bytes of originals a mailbox holds in all where they are only in memory (#30): in the
+/// browser, and in a session with no mailbox file yet ([`crate::Mailbox::originals_limit`]). Past
+/// it, a message that comes in is kept without its original, and Check again (`mail.checkAgain`)
+/// can fetch it once there is room.
+pub const MAX_ORIGINALS_IN_MEMORY: u64 = 1 << 30;
 
 /// The bytes a Digitally signed or Encrypted message came as (#30): its MIME as its server or
 /// file gave it, in CRLF lines, which a Digital signature is checked against and whose body a
@@ -751,10 +754,13 @@ pub struct Message {
     /// and nothing else; its text, files, headers and marks stay as they are here.
     #[serde(skip_serializing_if = "is_false")]
     pub original_wanted: bool,
-    /// The bytes it came as were asked for again (#30), and what came didn't bring them: the
-    /// server's copy isn't protected either (one put there from its parts). Not asked again, and
-    /// a copy made of its parts may stand for it where it goes.
-    #[serde(skip_serializing_if = "is_false")]
+    /// The bytes it came as were asked for again (#30), or came with it the first time, and what
+    /// came didn't bring them: the server's copy isn't protected either (one put there from its
+    /// parts). Not asked again, and a copy made of its parts may stand for it where it goes.
+    /// (Written under a name of its own: builds that kept no original over 64 MB wrote
+    /// `originalAsked` of one whose bytes had come and were too many, which says nothing of the
+    /// server's copy, so theirs isn't read and such a message is asked for once more.)
+    #[serde(rename = "originalNone", skip_serializing_if = "is_false")]
     pub original_asked: bool,
     /// How many times the server refused the bytes it came as when they were asked for again
     /// (#30), or [`ORIGINAL_TRIES`] once it is given up on (refused that often over at least
@@ -1103,11 +1109,11 @@ impl Message {
     /// Whether it looks Digitally signed or Encrypted by what was read of it (#30), for a message
     /// without the bytes it came as: a part that carries a signature or encrypted content
     /// (`smime.p7s`, `smime.p7m`, `signature.asc`, PGP/MIME's control part), or OpenPGP armour
-    /// at the start of a line in the first 64 KB of its text in memory
-    /// ([`crate::protected::has_armour_within`]): cheap enough to ask as a menu is drawn.
+    /// at the start of a line of its text in memory ([`crate::protected::has_armour`]), as far in
+    /// as the reader of a message looks for it: cheap enough to ask as a menu is drawn.
     pub fn looks_protected(&self) -> bool {
         self.attachments.iter().any(|a| crate::protected::is_protection_part(&a.mime, &a.name))
-            || crate::protected::has_armour_within(self.body.text.as_bytes(), 64 * 1024)
+            || crate::protected::has_armour(self.body.text.as_bytes())
     }
 
     /// Whether the message carries the category `name`, compared as category names are

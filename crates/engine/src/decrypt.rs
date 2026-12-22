@@ -40,8 +40,16 @@ use crate::{Part, Session};
 
 /// How many opened messages are kept at once.
 pub const MAX_KEPT: usize = 16;
-/// How many bytes of plaintext are kept in all (a message larger than this is not opened).
+/// How many bytes of plaintext are kept in all, and the largest one message may open to (one that
+/// takes all of it is kept alone). Never less than what the readers open: a message they give
+/// back whole is never refused here for its size.
 pub const MAX_KEPT_BYTES: usize = 256 << 20;
+const _: () = {
+    assert!(MAX_KEPT_BYTES >= mailcraft_openpgp::MAX_PLAINTEXT);
+    assert!(MAX_KEPT_BYTES >= mailcraft_smime::MAX_CMS);
+    // The OpenPGP reader can't name the mailbox's limits: it reads every original kept (#30).
+    assert!(mailcraft_openpgp::MAX_MESSAGE >= mailcraft_model::MAX_ORIGINAL);
+};
 /// The most messages whose kind is remembered.
 pub(crate) const MAX_KINDS: usize = 8_192;
 
@@ -116,7 +124,8 @@ impl std::fmt::Debug for DecryptJob {
 pub enum Decryption {
     /// Not an Encrypted message (or one this program doesn't read).
     NotEncrypted,
-    /// An Encrypted message read before the bytes it came as were kept: Check Again downloads them.
+    /// An Encrypted message without the bytes it came as, or whose bytes can't be read:
+    /// [`Session::original_missing`] says why, and whether Check Again downloads them.
     NoOriginal,
     /// The host is opening it.
     Opening(SignatureFormat),
@@ -493,7 +502,9 @@ impl Session {
         let entry = match result {
             Err(why) => Entry::Failed(format, why, basis),
             Ok(plain) => match self.open_plain(&stored, format, &plain) {
-                Some(decrypted) if decrypted.bytes <= MAX_KEPT_BYTES => {
+                // (By its plaintext, which bounds what is kept of it: the text is counted twice
+                // there, and one with more text than half the budget would never be opened.)
+                Some(decrypted) if plain.data.len() <= MAX_KEPT_BYTES => {
                     self.decryptions.keep(id, decrypted);
                     self.list_due();
                     return;

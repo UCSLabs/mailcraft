@@ -221,8 +221,8 @@ fn open(s: &mut Session, v: &Value) -> CmdResult {
 const SINGLE_FILE_MAX: u64 = if cfg!(test) { 1 << 20 } else { 1 << 30 };
 
 /// What a self-contained copy of the mailbox would hold in memory, counted without reading any
-/// content kept outside it: the text, HTML and attachments in memory, and the lengths of the
-/// parts kept in the content folder.
+/// content kept outside it: the text, HTML, attachments and originals in memory, and the lengths
+/// of the parts kept in the content folder.
 fn single_file_bytes(mb: &mailcraft_model::Mailbox) -> u64 {
     let mut total = 0u64;
     let mut add = |n: u64| total = total.saturating_add(n);
@@ -238,6 +238,8 @@ fn single_file_bytes(mb: &mailcraft_model::Mailbox) -> u64 {
         for a in &m.attachments {
             add(a.size() as u64);
         }
+        // (The bytes a signed or encrypted message came as, #30: read in and written with it.)
+        add(m.original.as_ref().map_or(0, mailcraft_model::Original::size));
     }
     total
 }

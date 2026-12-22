@@ -867,6 +867,12 @@ msgid "A part of this key is RSA (a subkey for encryption, perhaps), which MailC
 msgstr "Ein Teil dieses Schlüssels ist RSA (möglicherweise ein Unterschlüssel zur Verschlüsselung), den MailCraft nicht eigenständig verwendet: Bewahren Sie den Schlüssel in GnuPG auf, dessen Agent MailCraft zum Signieren verwendet, und lassen Sie ihn hier weg."
 
 #. interface
+#: crates/ui-egui/src/reading/original.rs
+#, fuzzy
+msgid "A part of this message was removed here, so it's no longer the message that was signed or encrypted."
+msgstr "Ein Teil dieser Nachricht wurde hier entfernt, daher ist sie nicht mehr die Nachricht, die signiert oder verschlüsselt wurde."
+
+#. interface
 #: crates/ui-egui/src/reading/remote.rs
 #, fuzzy
 msgid "A picture couldn't be downloaded."
@@ -9049,12 +9055,6 @@ msgstr "Sie wartet auf diesem Computer, bis To Do für dieses Konto erlaubt ist"
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
-msgid "It was downloaded before MailCraft kept the bytes it came as: Check Again downloads them."
-msgstr "Sie wurde heruntergeladen, bevor MailCraft die ursprünglichen Daten aufbewahrt hat: Erneut prüfen lädt sie herunter."
-
-#. interface
-#: crates/ui-egui/src/reading/encrypted.rs
-#, fuzzy
 msgid "It was sent with an older encryption that can't tell whether it was changed on the way, so its pictures are never downloaded."
 msgstr "Sie wurde mit einer älteren Verschlüsselung gesendet, die nicht erkennen kann, ob sie unterwegs verändert wurde; deshalb werden ihre Bilder nie heruntergeladen."
 
@@ -10218,6 +10218,18 @@ msgstr "MailCraft löscht die Ordner eines JMAP-Kontos noch nicht: Beim nächste
 #, fuzzy
 msgid "MailCraft doesn't have the account's mail password yet: Send/Receive asks for it. Or tick the box above and type it here."
 msgstr "MailCraft hat das Mail-Kennwort des Kontos noch nicht: Senden/Empfangen fragt danach. Oder aktivieren Sie das Kästchen oben und geben Sie es hier ein."
+
+#. interface
+#: crates/ui-egui/src/reading/original.rs
+#, fuzzy
+msgid "MailCraft doesn't have the bytes this message came as, and no server has the message to download them from."
+msgstr "MailCraft hat die ursprünglichen Daten dieser Nachricht nicht, und auf keinem Server liegt die Nachricht, um sie von dort herunterzuladen."
+
+#. interface
+#: crates/ui-egui/src/reading/original.rs
+#, fuzzy
+msgid "MailCraft doesn't have the bytes this message came as. Check Again downloads them."
+msgstr "MailCraft hat die ursprünglichen Daten dieser Nachricht nicht. „Erneut prüfen“ lädt sie herunter."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -19674,6 +19686,12 @@ msgstr "Der Browser kann keine Dateien anhand ihres Pfads lesen"
 msgid "The browser opens no files from the system"
 msgstr "Der Browser öffnet keine Dateien vom System"
 
+#. interface
+#: crates/ui-egui/src/reading/original.rs
+#, fuzzy
+msgid "The bytes this message came as are downloaded at the next Send/Receive."
+msgstr "Die ursprünglichen Daten dieser Nachricht werden beim nächsten Senden/Empfangen heruntergeladen."
+
 #. what a command says
 #: crates/engine/src/cmd/remote.rs
 #, fuzzy
@@ -20582,12 +20600,6 @@ msgstr "Die Nachricht sagt nichts darüber, woher sie kam."
 #, fuzzy
 msgid "The message waits in your Outbox, where you can change or cancel it. MailCraft sends it at that time; if MailCraft isn't running then, it goes the next time it runs."
 msgstr "Die Nachricht wartet in Ihrem Postausgang, wo Sie sie ändern oder abbrechen können. MailCraft sendet sie zu dieser Zeit; läuft MailCraft dann nicht, geht sie beim nächsten Start."
-
-#. interface
-#: crates/ui-egui/src/reading/signature.rs
-#, fuzzy
-msgid "The message was downloaded before MailCraft kept the bytes it came as. Check Again downloads them."
-msgstr "Die Nachricht wurde heruntergeladen, bevor MailCraft ihre ursprünglichen Datenbytes gespeichert hat. Mit „Erneut prüfen“ werden diese heruntergeladen."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/NoticeActions.kt
@@ -21822,6 +21834,12 @@ msgstr "Unter {address} gibt es kein Postfach, oder sein Kalender ist über Micr
 msgid "There's no mailbox at {address}."
 msgstr "Unter {address} gibt es kein Postfach."
 
+#. interface
+#: crates/ui-egui/src/reading/original.rs
+#, fuzzy
+msgid "There's no room in memory for the bytes this message came as. Removing other signed or encrypted messages makes some."
+msgstr "Im Arbeitsspeicher ist kein Platz für die ursprünglichen Daten dieser Nachricht. Wenn Sie andere signierte oder verschlüsselte Nachrichten entfernen, wird Platz frei."
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -22679,11 +22697,23 @@ msgstr "Der Link dieser Besprechung kann nicht geöffnet werden."
 msgid "This message came from outside your organisation."
 msgstr "Diese Nachricht stammt von außerhalb Ihrer Organisation."
 
+#. interface
+#: crates/ui-egui/src/reading/signature.rs
+#, fuzzy
+msgid "This message came with a Digital signature that can't be checked, so what's shown here may not be what was signed."
+msgstr "Diese Nachricht kam mit einer digitalen Signatur, die nicht überprüft werden kann. Was hier angezeigt wird, ist daher möglicherweise nicht das, was signiert wurde."
+
 #. interface, what a command says
 #: crates/engine/src/cmd/calendar/invitation.rs crates/ui-egui/src/reading/invitation.rs
 #, fuzzy
 msgid "This message carries no invitation."
 msgstr "Diese Nachricht enthält keine Einladung."
+
+#. interface
+#: crates/ui-egui/src/reading/original.rs
+#, fuzzy
+msgid "This message didn't come complete as it was signed or encrypted, so downloading it again wouldn't help."
+msgstr "Diese Nachricht kam nicht vollständig so an, wie sie signiert oder verschlüsselt wurde; ein erneutes Herunterladen würde daher nicht helfen."
 
 #. interface
 #: crates/ui-egui/src/reading/invitation.rs
@@ -22747,6 +22777,12 @@ msgid "This message hasn't been sent."
 msgstr "Diese Nachricht wurde nicht gesendet."
 
 #. interface
+#: crates/ui-egui/src/reading/original.rs
+#, fuzzy
+msgid "This message is being moved to another account. The bytes it came as can be downloaded once it's there."
+msgstr "Diese Nachricht wird gerade in ein anderes Konto verschoben. Ihre ursprünglichen Daten können heruntergeladen werden, sobald sie dort ist."
+
+#. interface
 #: crates/ui-egui/src/send_later.rs
 #, fuzzy
 msgid "This message is delayed. It goes {when}."
@@ -22775,6 +22811,12 @@ msgstr "Diese Nachricht ist im Ordner Junk-E-Mail: löschen Sie sie, statt sich 
 #, fuzzy
 msgid "This message isn't an invitation that can be answered."
 msgstr "Diese Nachricht ist keine Einladung, die beantwortet werden kann."
+
+#. interface
+#: crates/ui-egui/src/reading/original.rs
+#, fuzzy
+msgid "This message isn't downloaded whole yet."
+msgstr "Diese Nachricht ist noch nicht vollständig heruntergeladen."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/invitation.rs
@@ -31804,6 +31846,14 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Zeilen"
+
+#, fuzzy
+#~ msgid "It was downloaded before MailCraft kept the bytes it came as: Check Again downloads them."
+#~ msgstr "Sie wurde heruntergeladen, bevor MailCraft die ursprünglichen Daten aufbewahrt hat: Erneut prüfen lädt sie herunter."
+
+#, fuzzy
+#~ msgid "The message was downloaded before MailCraft kept the bytes it came as. Check Again downloads them."
+#~ msgstr "Die Nachricht wurde heruntergeladen, bevor MailCraft ihre ursprünglichen Datenbytes gespeichert hat. Mit „Erneut prüfen“ werden diese heruntergeladen."
 
 #, fuzzy
 #~ msgid "Preview: calendars are read-only for now."
