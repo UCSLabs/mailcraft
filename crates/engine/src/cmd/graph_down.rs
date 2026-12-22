@@ -890,7 +890,7 @@ pub(crate) fn take_mime(mb: &mut Mailbox, here: Id, account: Id, mime: &[u8], al
     // (No room for it: how much room it needs, which there must be before it is asked again.)
     let mut no_room = 0;
     let needs = read.original.as_ref().map_or(0, |o| o.size().saturating_sub(replaced));
-    if read.original.is_some() && !mb.room_for_original(needs) {
+    if read.original.is_some() && !mb.room_for_original(needs, replaced > 0) {
         read.original = None;
         no_room = needs.max(1);
     }

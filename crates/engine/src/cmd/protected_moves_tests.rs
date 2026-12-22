@@ -364,7 +364,7 @@ fn a_copy_too_large_to_take_holds_the_move() {
 #[test]
 fn no_room_for_the_original_holds_the_move_until_there_is() {
     let (mut s, from, id, dir) = moved_here_asking("no-room");
-    s.mailbox.originals_limit.0 = Some(mailcraft_model::MAX_ORIGINALS_IN_MEMORY);
+    s.mailbox.originals_limit.most = Some(mailcraft_model::MAX_ORIGINALS_IN_MEMORY);
     let free = mailcraft_model::MAX_ORIGINALS_IN_MEMORY.saturating_sub(s.mailbox.messages.originals_size());
     // As if they had come with no room: a byte more than there is room for now.
     let m = s.mailbox.message_mut(id).unwrap();

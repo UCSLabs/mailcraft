@@ -301,8 +301,8 @@ fn an_original_taken_again_counts_only_what_it_adds() {
     let rest = mailcraft_model::ContentRef { sha256: [7; 32], len: mailcraft_model::MAX_ORIGINALS_IN_MEMORY - SIGNED.len() as u64 };
     let original = Some(mailcraft_model::Original { data: std::sync::Arc::default(), kept: Some(rest) });
     s.mailbox.add_message(mailcraft_model::Message { folder, original, ..Default::default() }).unwrap();
-    s.mailbox.originals_limit.0 = Some(mailcraft_model::MAX_ORIGINALS_IN_MEMORY);
-    assert!(!s.mailbox.room_for_original(1));
+    s.mailbox.originals_limit.most = Some(mailcraft_model::MAX_ORIGINALS_IN_MEMORY);
+    assert!(!s.mailbox.room_for_original(1, false));
     // Downloaded again (#650), the same bytes come: the mailbox holds no more than before.
     s.mailbox.message_mut(id).unwrap().refetch = true;
     imap_again::take_again(&mut s.mailbox, id, mailcraft_mime_model::parse_fetched(SIGNED));

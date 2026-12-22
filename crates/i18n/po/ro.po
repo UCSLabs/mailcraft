@@ -13003,6 +13003,12 @@ msgid "No key imported here has that fingerprint"
 msgstr "Nicio cheie importată aici nu are această amprentă"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "No limit"
+msgstr "Fără limită"
+
+#. interface
 #: crates/ui-egui/src/gnome_accounts.rs
 #, fuzzy
 msgid "No mail accounts enabled in GNOME were found."
@@ -18882,6 +18888,12 @@ msgstr "Afișați mesajele acestei conversații"
 msgid "Show the picture at its own size"
 msgstr "Afișează imaginea la propria ei dimensiune"
 
+#. interface
+#: crates/ui-egui/src/reading/original.rs
+#, fuzzy
+msgid "Show the storage limit in File › Options"
+msgstr "Afișează limita de stocare în Fișier › Opțiuni"
+
 #. command label, interface
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -19263,6 +19275,12 @@ msgstr "Autentificat ca"
 #, fuzzy
 msgid "Signed in, but Microsoft still won't let MailCraft read the mail of {account}. Try Send/Receive again later."
 msgstr "Conectat, dar Microsoft tot nu permite ca MailCraft să citească e-mailurile lui {account}. Încercați Trimitere/primire mai târziu."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Signed/encrypted mail storage"
+msgstr "Stocare pentru mesajele semnate și criptate"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -19821,6 +19839,12 @@ msgstr "Se oprește…"
 #, fuzzy
 msgid "Stopping… what has come in stays."
 msgstr "Se oprește… ce a sosit rămâne."
+
+#. interface
+#: crates/ui-egui/src/reading/original.rs
+#, fuzzy
+msgid "Storage Limit"
+msgstr "Limită de stocare"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt
@@ -26469,6 +26493,12 @@ msgid "Your smartcard needs its PIN to open this message."
 msgstr "Smartcardul dvs. are nevoie de PIN pentru a deschide acest mesaj."
 
 #. interface
+#: crates/ui-egui/src/reading/original.rs
+#, fuzzy
+msgid "Your storage limit for signed and encrypted messages is reached, so the bytes this message came as weren't kept."
+msgstr "Limita de stocare pentru mesajele semnate și criptate a fost atinsă, așa că octeții cu care a sosit acest mesaj nu au fost păstrați."
+
+#. interface
 #: crates/ui-egui/src/mail_view.rs
 #, fuzzy
 msgid "Z on top"
@@ -31950,8 +31980,8 @@ msgstr "{name}: nu este un fișier de mesaj"
 msgid "{name}: not a message, calendar or contact file MailCraft reads"
 msgstr "{name}: nu este un fișier de mesaj, calendar sau contact pe care îl citește MailCraft"
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "{n} GB"
 msgstr "{n} GB"
@@ -33449,6 +33479,12 @@ msgstr "{server} (Acest server cere autentificare: debifați „Serverul meu de 
 #, fuzzy
 msgid "{service} account"
 msgstr "cont {service}"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "{size} used"
+msgstr "{size} utilizați"
 
 #. interface
 #: crates/ui-egui/src/reading.rs

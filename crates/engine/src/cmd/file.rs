@@ -42,7 +42,7 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("file.exportContacts", "Export Contacts", "File › Open & Export", export_contacts).pure().params(r#"{"ids"?: [number], "path"?: string} — .vcf"#),
         CommandSpec::new("file.info", "Info", "File › Info", info).pure(),
         CommandSpec::new("file.options", "Options", "File", options).pure().params(
-            r#"{"clock"?: "auto" (the interface language's) | "12" | "24" (independent of the language), "twelveHour"?: bool, "weekStart"?: "sun"|"mon"|…, "workDays"?: ["mon",…], "workStart"?: 0-23, "workEnd"?: 1-24, "markReadOnOpen"?: bool, "afterRemoval"?: "below" | "above" (which message is selected after the selected one is archived, deleted or moved), "readDelay"?: 0-999 (seconds a message stays in the reading pane before it is marked read; 0: at once), "defaultReminder"?: minutes | null, "quoteOnReply"?: bool, "autoLists"?: bool, "autoCapitalize"?: bool, "previewLines"?: 0-3, "syncLimit"?: number, "syncMinutes"?: 0-1440 (0: only when asked)}"#,
+            r#"{"clock"?: "auto" (the interface language's) | "12" | "24" (independent of the language), "twelveHour"?: bool, "weekStart"?: "sun"|"mon"|…, "workDays"?: ["mon",…], "workStart"?: 0-23, "workEnd"?: 1-24, "markReadOnOpen"?: bool, "afterRemoval"?: "below" | "above" (which message is selected after the selected one is archived, deleted or moved), "readDelay"?: 0-999 (seconds a message stays in the reading pane before it is marked read; 0: at once), "defaultReminder"?: minutes | null, "quoteOnReply"?: bool, "autoLists"?: bool, "autoCapitalize"?: bool, "previewLines"?: 0-3, "syncLimit"?: number, "syncMinutes"?: 0-1440 (0: only when asked), "originalsLimit"?: MB (the most the bytes that signed and encrypted messages came as may take in all, by which they are checked and opened; what is kept already stays) | null or 0 (no limit)} → the options, and "originalsUsed": bytes they take now"#,
         ),
     ]
 }
@@ -703,6 +703,20 @@ fn options(s: &mut Session, v: &Value) -> CmdResult {
     if let Some(n) = p::u64(v, "syncMinutes") {
         prefs.sync_minutes = n.min(1440) as u32;
     }
+    match v.get("originalsLimit") {
+        None => {}
+        Some(Value::Null) => prefs.originals_limit = 0,
+        Some(n) => {
+            let mb = n.as_u64().ok_or_else(|| bad("`originalsLimit` is a whole number of MB, or null for no limit"))?;
+            prefs.originals_limit = u32::try_from(mb).unwrap_or(u32::MAX);
+        }
+    }
     s.prefs = prefs;
-    serde_json::to_value(&s.prefs).map_err(|e| fail(e.to_string()))
+    // (What is said of a message that has no room follows at once, before any other command.)
+    s.limit_originals();
+    let mut said = serde_json::to_value(&s.prefs).map_err(|e| fail(e.to_string()))?;
+    if let Some(said) = said.as_object_mut() {
+        said.insert("originalsUsed".into(), json!(s.mailbox.messages.originals_size_now()));
+    }
+    Ok(said)
 }

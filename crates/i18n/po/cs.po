@@ -13005,6 +13005,12 @@ msgid "No key imported here has that fingerprint"
 msgstr "Žádný sem importovaný klíč nemá tento otisk"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "No limit"
+msgstr "Bez limitu"
+
+#. interface
 #: crates/ui-egui/src/gnome_accounts.rs
 #, fuzzy
 msgid "No mail accounts enabled in GNOME were found."
@@ -18884,6 +18890,12 @@ msgstr "Zobrazit zprávy této konverzace"
 msgid "Show the picture at its own size"
 msgstr "Zobrazit obrázek v jeho vlastní velikosti"
 
+#. interface
+#: crates/ui-egui/src/reading/original.rs
+#, fuzzy
+msgid "Show the storage limit in File › Options"
+msgstr "Zobrazit limit úložiště v nabídce Soubor › Možnosti"
+
 #. command label, interface
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -19265,6 +19277,12 @@ msgstr "Přihlášen jako"
 #, fuzzy
 msgid "Signed in, but Microsoft still won't let MailCraft read the mail of {account}. Try Send/Receive again later."
 msgstr "Přihlášeno, ale Microsoft MailCraftu stále nedovoluje číst poštu účtu {account}. Zkuste Odeslat/přijmout později znovu."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Signed/encrypted mail storage"
+msgstr "Úložiště pro podepsané a zašifrované zprávy"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -19823,6 +19841,12 @@ msgstr "Zastavuji…"
 #, fuzzy
 msgid "Stopping… what has come in stays."
 msgstr "Zastavuji… co přišlo, zůstane."
+
+#. interface
+#: crates/ui-egui/src/reading/original.rs
+#, fuzzy
+msgid "Storage Limit"
+msgstr "Limit úložiště"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt
@@ -26473,6 +26497,12 @@ msgid "Your smartcard needs its PIN to open this message."
 msgstr "Vaše čipová karta potřebuje svůj PIN, aby otevřela tuto zprávu."
 
 #. interface
+#: crates/ui-egui/src/reading/original.rs
+#, fuzzy
+msgid "Your storage limit for signed and encrypted messages is reached, so the bytes this message came as weren't kept."
+msgstr "Váš limit úložiště pro podepsané a zašifrované zprávy je vyčerpán, takže bajty, ve kterých tato zpráva přišla, nebyly uchovány."
+
+#. interface
 #: crates/ui-egui/src/mail_view.rs
 #, fuzzy
 msgid "Z on top"
@@ -31956,8 +31986,8 @@ msgstr "{name}: není soubor zprávy"
 msgid "{name}: not a message, calendar or contact file MailCraft reads"
 msgstr "{name}: není soubor zprávy, kalendáře ani kontaktu, který MailCraft čte"
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "{n} GB"
 msgstr "{n} GB"
@@ -33455,6 +33485,12 @@ msgstr "{server} (Tento server vyžaduje přihlášení: v nastavení účtu zru
 #, fuzzy
 msgid "{service} account"
 msgstr "Účet {service}"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "{size} used"
+msgstr "Využito: {size}"
 
 #. interface
 #: crates/ui-egui/src/reading.rs

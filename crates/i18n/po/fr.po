@@ -12477,6 +12477,12 @@ msgid "No key imported here has that fingerprint"
 msgstr "Aucune clé importée ici ne porte cette empreinte"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "No limit"
+msgstr "Aucune limite"
+
+#. interface
 #: crates/ui-egui/src/gnome_accounts.rs
 #, fuzzy
 msgid "No mail accounts enabled in GNOME were found."
@@ -18267,6 +18273,12 @@ msgstr "Afficher les messages de cette conversation"
 msgid "Show the picture at its own size"
 msgstr "Afficher l'image à sa propre taille"
 
+#. interface
+#: crates/ui-egui/src/reading/original.rs
+#, fuzzy
+msgid "Show the storage limit in File › Options"
+msgstr "Afficher la limite de stockage dans Fichier › Options"
+
 #. command label, interface
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -18643,6 +18655,12 @@ msgstr "Connecté en tant que"
 #, fuzzy
 msgid "Signed in, but Microsoft still won't let MailCraft read the mail of {account}. Try Send/Receive again later."
 msgstr "Connecté, mais Microsoft ne permet toujours pas à MailCraft de lire le courrier de {account}. Réessayez Envoyer/Recevoir plus tard."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Signed/encrypted mail storage"
+msgstr "Stockage des messages signés et chiffrés"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -19198,6 +19216,12 @@ msgstr "Arrêt…"
 #, fuzzy
 msgid "Stopping… what has come in stays."
 msgstr "Arrêt en cours… ce qui est déjà arrivé est conservé."
+
+#. interface
+#: crates/ui-egui/src/reading/original.rs
+#, fuzzy
+msgid "Storage Limit"
+msgstr "Limite de stockage"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt
@@ -25760,6 +25784,12 @@ msgid "Your smartcard needs its PIN to open this message."
 msgstr "Votre carte à puce a besoin de son code PIN pour ouvrir ce message."
 
 #. interface
+#: crates/ui-egui/src/reading/original.rs
+#, fuzzy
+msgid "Your storage limit for signed and encrypted messages is reached, so the bytes this message came as weren't kept."
+msgstr "Votre limite de stockage pour les messages signés et chiffrés est atteinte : les octets de ce message tels qu'il est arrivé n'ont pas été conservés."
+
+#. interface
 #: crates/ui-egui/src/mail_view.rs
 #, fuzzy
 msgid "Z on top"
@@ -31209,8 +31239,8 @@ msgstr "{name} : ce n'est pas un fichier de message"
 msgid "{name}: not a message, calendar or contact file MailCraft reads"
 msgstr "{name} : ce n'est pas un fichier de message, de calendrier ou de contact que MailCraft sait lire"
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "{n} GB"
 msgstr "{n} Go"
@@ -32561,6 +32591,12 @@ msgstr "{server} (Ce serveur demande une connexion : décochez « Mon serveur so
 #, fuzzy
 msgid "{service} account"
 msgstr "Compte {service}"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "{size} used"
+msgstr "{size} utilisés"
 
 #. interface
 #: crates/ui-egui/src/reading.rs

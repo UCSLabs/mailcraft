@@ -110,6 +110,7 @@ pub(super) fn bar(app: &mut MailApp, ui: &mut Ui, m: &Message, place: Place, t: 
     let open = ui.data(|data| data.get_temp::<bool>(open_key(m.id))).unwrap_or(false);
     let mut toggle = false;
     let mut check_again = false;
+    let mut limit = false;
     let mut verify = false;
     let missing = app.session.original_missing(m.id);
     let can_check_again = d.why == Some(Why::NoOriginal) && missing == OriginalMissing::CheckAgain;
@@ -133,6 +134,9 @@ pub(super) fn bar(app: &mut MailApp, ui: &mut Ui, m: &Message, place: Place, t: 
                 if can_check_again {
                     let resp = ui.add(egui::Button::new(egui::RichText::new(tl!("Check Again")).font(regular(11.0)).color(t.text)).small());
                     check_again = resp.on_hover_text(tl!("Download the bytes this message came as again, to check its Digital signature")).clicked();
+                }
+                if d.why == Some(Why::NoOriginal) {
+                    limit = super::original::limit_button(ui, missing);
                 }
                 if to_verify.is_some() {
                     let resp = ui.add(egui::Button::new(egui::RichText::new(tl!("Verify…")).font(regular(11.0)).color(t.text)).small());
@@ -167,6 +171,9 @@ pub(super) fn bar(app: &mut MailApp, ui: &mut Ui, m: &Message, place: Place, t: 
     }
     if check_again {
         let _ = app.run("mail.checkAgain", json!({"id": m.id}));
+    }
+    if limit {
+        super::original::show_limit(app, ui.ctx());
     }
     if let (true, Some((address, fingerprint))) = (verify, to_verify) {
         let _ = app.run("ui.verifyKey", json!({"address": address, "fingerprint": fingerprint}));

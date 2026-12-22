@@ -162,10 +162,10 @@ fn the_running_total_of_originals_follows_every_change() {
 fn a_mailbox_with_no_limit_keeps_every_original() {
     let mut mb = crate::Mailbox::with_local_account("Avery", "avery@example.org");
     let inbox = mb.inbox().unwrap();
-    assert_eq!(mb.originals_limit.0, None, "none unless one is set");
+    assert_eq!(mb.originals_limit.most, None, "none unless one is set");
     let big = ContentRef { sha256: [1; 32], len: 8 << 40 };
     mb.add_message(Message { folder: inbox, original: Some(Original { data: Arc::default(), kept: Some(big) }), ..Default::default() }).unwrap();
-    assert!(mb.room_for_original(crate::MAX_ORIGINAL as u64));
+    assert!(mb.room_for_original(crate::MAX_ORIGINAL as u64, false));
     let next = mb.add_message(Message { folder: inbox, original: Original::new(vec![b'x'; 11]), ..Default::default() }).unwrap();
     assert!(mb.message(next).unwrap().has_original());
 }
@@ -176,9 +176,9 @@ fn a_mailbox_keeps_originals_within_its_limit() {
     let mut mb = crate::Mailbox::with_local_account("Avery", "avery@example.org");
     let inbox = mb.inbox().unwrap();
     let limit = crate::MAX_ORIGINALS_IN_MEMORY;
-    mb.originals_limit.0 = Some(limit);
-    assert!(mb.room_for_original(limit));
-    assert!(!mb.room_for_original(limit + 1));
+    mb.originals_limit.most = Some(limit);
+    assert!(mb.room_for_original(limit, false));
+    assert!(!mb.room_for_original(limit + 1, false));
     // Originals named on disk count with their length, without their bytes in memory.
     let big = ContentRef { sha256: [1; 32], len: limit - 10 };
     let first = Message { folder: inbox, original: Some(Original { data: Arc::default(), kept: Some(big) }), ..Default::default() };

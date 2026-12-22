@@ -12981,6 +12981,12 @@ msgid "No key imported here has that fingerprint"
 msgstr "აქ იმპორტირებულ არცერთ გასაღებს არ აქვს ეს ანაბეჭდი"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "No limit"
+msgstr "ზღვრის გარეშე"
+
+#. interface
 #: crates/ui-egui/src/gnome_accounts.rs
 #, fuzzy
 msgid "No mail accounts enabled in GNOME were found."
@@ -18853,6 +18859,12 @@ msgstr "ამ მიმოწერის წერილების ჩვე
 msgid "Show the picture at its own size"
 msgstr "სურათის ჩვენება რეალური ზომით"
 
+#. interface
+#: crates/ui-egui/src/reading/original.rs
+#, fuzzy
+msgid "Show the storage limit in File › Options"
+msgstr "შენახვის ზღვრის ჩვენება: ფაილი › პარამეტრები"
+
 #. command label, interface
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -19234,6 +19246,12 @@ msgstr "შესულია როგორც"
 #, fuzzy
 msgid "Signed in, but Microsoft still won't let MailCraft read the mail of {account}. Try Send/Receive again later."
 msgstr "შესვლა შესრულდა, მაგრამ Microsoft ჯერაც არ აძლევს MailCraft-ს ანგარიშის {account} ფოსტის წაკითხვის უფლებას. „გაგზავნა/მიღება“ მოგვიანებით ისევ სცადეთ."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Signed/encrypted mail storage"
+msgstr "ხელმოწერილი და დაშიფრული წერილების საცავი"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -19792,6 +19810,12 @@ msgstr "ჩერდება…"
 #, fuzzy
 msgid "Stopping… what has come in stays."
 msgstr "ჩერდება… რაც მოვიდა, რჩება."
+
+#. interface
+#: crates/ui-egui/src/reading/original.rs
+#, fuzzy
+msgid "Storage Limit"
+msgstr "შენახვის ზღვარი"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt
@@ -26412,6 +26436,12 @@ msgid "Your smartcard needs its PIN to open this message."
 msgstr "თქვენს სმარტ-ბარათს ამ წერილის გასახსნელად თავისი PIN სჭირდება."
 
 #. interface
+#: crates/ui-egui/src/reading/original.rs
+#, fuzzy
+msgid "Your storage limit for signed and encrypted messages is reached, so the bytes this message came as weren't kept."
+msgstr "ხელმოწერილი და დაშიფრული წერილების შენახვის ზღვარი მიღწეულია, ამიტომ ბაიტები, რომლებითაც ეს წერილი მოვიდა, არ შენახულა."
+
+#. interface
 #: crates/ui-egui/src/mail_view.rs
 #, fuzzy
 msgid "Z on top"
@@ -31887,8 +31917,8 @@ msgstr "{name}: წერილის ფაილი არ არის"
 msgid "{name}: not a message, calendar or contact file MailCraft reads"
 msgstr "{name}: არ არის წერილის, კალენდრის ან კონტაქტის ფაილი, რომელსაც MailCraft კითხულობს"
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "{n} GB"
 msgstr "{n} გბ"
@@ -33242,6 +33272,12 @@ msgstr "{server} (ამ სერვერს შესვლა სჭირ�
 #, fuzzy
 msgid "{service} account"
 msgstr "{service} ანგარიში"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "{size} used"
+msgstr "გამოყენებულია {size}"
 
 #. interface
 #: crates/ui-egui/src/reading.rs

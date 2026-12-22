@@ -12981,6 +12981,12 @@ msgid "No key imported here has that fingerprint"
 msgstr "אין כאן מפתח מיובא עם טביעת אצבע זו"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "No limit"
+msgstr "ללא הגבלה"
+
+#. interface
 #: crates/ui-egui/src/gnome_accounts.rs
 #, fuzzy
 msgid "No mail accounts enabled in GNOME were found."
@@ -18854,6 +18860,12 @@ msgstr "הצגת ההודעות בשיחה זו"
 msgid "Show the picture at its own size"
 msgstr "הצגת התמונה בגודלה המקורי"
 
+#. interface
+#: crates/ui-egui/src/reading/original.rs
+#, fuzzy
+msgid "Show the storage limit in File › Options"
+msgstr "הצגת מגבלת האחסון תחת קובץ › אפשרויות"
+
 #. command label, interface
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -19235,6 +19247,12 @@ msgstr "מחובר בשם"
 #, fuzzy
 msgid "Signed in, but Microsoft still won't let MailCraft read the mail of {account}. Try Send/Receive again later."
 msgstr "ההתחברות הצליחה, אך Microsoft עדיין אינה מאפשרת ל־MailCraft לקרוא את הדואר של {account}. יש לנסות שוב מאוחר יותר באמצעות ״שליחה/קבלה״."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Signed/encrypted mail storage"
+msgstr "אחסון להודעות חתומות ומוצפנות"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -19793,6 +19811,12 @@ msgstr "עצירה…"
 #, fuzzy
 msgid "Stopping… what has come in stays."
 msgstr "הייבוא נעצר… מה שכבר יובא יישמר."
+
+#. interface
+#: crates/ui-egui/src/reading/original.rs
+#, fuzzy
+msgid "Storage Limit"
+msgstr "מגבלת אחסון"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt
@@ -26414,6 +26438,12 @@ msgid "Your smartcard needs its PIN to open this message."
 msgstr "הכרטיס החכם דורש את קוד ה־PIN שלו כדי לפתוח הודעה זו."
 
 #. interface
+#: crates/ui-egui/src/reading/original.rs
+#, fuzzy
+msgid "Your storage limit for signed and encrypted messages is reached, so the bytes this message came as weren't kept."
+msgstr "הגעת למגבלת האחסון שלך להודעות חתומות ומוצפנות, ולכן הבתים שבהם הגיעה הודעה זו לא נשמרו."
+
+#. interface
 #: crates/ui-egui/src/mail_view.rs
 #, fuzzy
 msgid "Z on top"
@@ -31889,8 +31919,8 @@ msgstr "{name}: אינו קובץ הודעה"
 msgid "{name}: not a message, calendar or contact file MailCraft reads"
 msgstr "{name}: אינו קובץ הודעה, לוח שנה או איש קשר ש־MailCraft קורא"
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "{n} GB"
 msgstr "{n} GB"
@@ -33244,6 +33274,12 @@ msgstr "{server} (שרת זה דורש התחברות: יש לבטל את הסי
 #, fuzzy
 msgid "{service} account"
 msgstr "חשבון {service}"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "{size} used"
+msgstr "{size} בשימוש"
 
 #. interface
 #: crates/ui-egui/src/reading.rs

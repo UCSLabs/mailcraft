@@ -737,6 +737,10 @@ fn get(s: &mut Session, v: &Value) -> CmdResult {
         if let Some(format) = encrypted {
             o.insert("encryptedFormat".into(), Value::String(format.as_str().into()));
         }
+        // Why it can't be checked or opened, when that is for want of the bytes it came as.
+        if let Some(why) = s.original_missing_said(id) {
+            o.insert("bytesMissing".into(), Value::String(why.into()));
+        }
         // What the account's own server says of SPF, DKIM and DMARC (#1472), from its topmost
         // `Authentication-Results` alone; left out when it says nothing, never guessed.
         if let Some(a) = mailcraft_model::auth_results::summary(s.mailbox.account(m.account), &m) {
@@ -1263,6 +1267,9 @@ pub mod check_again;
 mod check_again_tests;
 #[path = "mail_source.rs"]
 pub mod mail_source;
+#[cfg(test)]
+#[path = "originals_limit_tests.rs"]
+mod originals_limit_tests;
 #[path = "save_all.rs"]
 pub mod save_all;
 #[path = "save_picture.rs"]

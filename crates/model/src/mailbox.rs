@@ -2938,7 +2938,17 @@ impl Mailbox {
     // ---- messages ----
 
     /// Add a message to its folder (`folder` must exist); gives it an id when it has none.
-    pub fn add_message(&mut self, mut m: Message) -> Result<Id, ModelError> {
+    pub fn add_message(&mut self, m: Message) -> Result<Id, ModelError> {
+        self.add(m, false)
+    }
+
+    /// [`Mailbox::add_message`] for a message the mailbox has or had: a copy of one, or one put
+    /// back. The owner's own limit on originals (#30), which is on what comes anew, isn't on it.
+    pub fn add_message_again(&mut self, m: Message) -> Result<Id, ModelError> {
+        self.add(m, true)
+    }
+
+    fn add(&mut self, mut m: Message, again: bool) -> Result<Id, ModelError> {
         let folder = self.folder(m.folder).ok_or(not_found("folder", m.folder))?;
         m.account = folder.account;
         if (!m.read_header.is_empty() || m.read_header_cut) && !self.keeps_header_as_it_came(m.account) {
@@ -2948,7 +2958,10 @@ impl Mailbox {
         // a message kept Encrypted, whose bytes are all it holds: refused, never kept as only its
         // note (CodeRabbit on #1116).
         let size = m.original.as_ref().map_or(0, crate::Original::size);
-        if m.original.is_some() && !self.room_for_original(size) {
+        // (The owner's own limit is on what comes anew: not on bytes that are on disk already, nor
+        // on a message those bytes are all there is of.)
+        let ours = self.originals_limit.owners && (again || m.sealed_draft || m.original.as_ref().is_some_and(|o| o.kept.is_some()));
+        if m.original.is_some() && !ours && !self.room_for_original(size, false) {
             if m.sealed_draft {
                 return Err(ModelError::Invalid("this mailbox has no room left for another Encrypted message".into()));
             }
@@ -2977,11 +2990,17 @@ impl Mailbox {
         Ok(id)
     }
 
-    /// Whether an original of `size` more bytes fits within what the mailbox holds of them
+    /// Whether an original that takes `size` more bytes than the one of the message it is for
+    /// (0: there was none, or it is no larger) fits within what the mailbox holds of them
     /// ([`Mailbox::originals_limit`], #30), by the running total the messages keep
-    /// ([`Messages::originals_size`]). Always, where there is no limit.
-    pub fn room_for_original(&mut self, size: u64) -> bool {
-        let Some(limit) = self.originals_limit.0 else { return true };
+    /// ([`Messages::originals_size`]). Always, where there is no limit; and past the owner's own
+    /// for a message that `has` one already: nothing kept is let go of for it, nor left behind
+    /// what the message now says.
+    pub fn room_for_original(&mut self, size: u64, has: bool) -> bool {
+        if has && (size == 0 || self.originals_limit.owners) {
+            return true;
+        }
+        let Some(limit) = self.originals_limit.most else { return true };
         self.messages.originals_size().saturating_add(size) <= limit
     }
 
@@ -2989,7 +3008,7 @@ impl Mailbox {
     /// ([`Message::original_no_room`], #30), and there still isn't any.
     pub fn no_room_for_original_of(&self, m: &Message) -> bool {
         m.original_no_room > 0
-            && self.originals_limit.0.is_some_and(|limit| self.messages.originals_size_now().saturating_add(m.original_no_room) > limit)
+            && self.originals_limit.most.is_some_and(|limit| self.messages.originals_size_now().saturating_add(m.original_no_room) > limit)
     }
 
     pub fn message(&self, id: Id) -> Option<&Message> {
@@ -3852,7 +3871,7 @@ impl Mailbox {
             // (A copy is not the message sent, whose server's copy is to come.)
             copy.sent_clear = false;
             hold_if_put_in_outbox(&mut copy, self.is_imap_outbox(folder));
-            let new = self.add_message(copy)?;
+            let new = self.add_message_again(copy)?;
             let marker = self.place_marker(new, &source);
             let marker = self.sent_copy_marker(new, to_account, marker);
             let stored = sent_copy_back_marker(&marker);
@@ -3897,7 +3916,7 @@ impl Mailbox {
         // (A copy is not the message sent, whose server's copy is to come.)
         copy.sent_clear = false;
         hold_if_put_in_outbox(&mut copy, self.is_imap_outbox(folder));
-        let new = self.add_message(copy)?;
+        let new = self.add_message_again(copy)?;
         if let Some(server) = server {
             let to = self.folder(folder).and_then(|f| f.server.as_ref()).map(|s| s.id.clone()).unwrap_or_default();
             // Of the source's id: copies of different messages never share a marker.

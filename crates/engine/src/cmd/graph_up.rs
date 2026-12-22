@@ -542,7 +542,7 @@ pub(super) fn put_back(mb: &mut Mailbox, account: Id, id: &str, kept: Option<Box
             let size = if server.size > 0 { server.size } else { m.server.as_ref().map_or(0, |s| s.size) };
             let read = server.read.or_else(|| m.server.as_ref().and_then(|s| s.read));
             m.server = Some(ServerMessage { id: id.to_string(), gone: false, size, read, ..server });
-            let _ = mb.add_message(m);
+            let _ = mb.add_message_again(m);
         }
         (None, Some(server), Some(folder)) => {
             if let Some(there) = there {
@@ -550,7 +550,7 @@ pub(super) fn put_back(mb: &mut Mailbox, account: Id, id: &str, kept: Option<Box
             }
         }
         (Some(kept), None, _) if mb.folder(kept.folder).is_some() => {
-            let _ = mb.add_message(*kept);
+            let _ = mb.add_message_again(*kept);
         }
         _ => {}
     }

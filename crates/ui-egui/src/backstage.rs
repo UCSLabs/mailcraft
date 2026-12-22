@@ -912,6 +912,14 @@ fn accent_swatches(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     }
 }
 
+/// The limits File › Options offers on what signed and encrypted messages keep, in GB; 0: none.
+const ORIGINALS_LIMITS: [u32; 7] = [0, 1, 2, 5, 10, 20, 50];
+
+/// Set in the window's memory by what leads to the storage limit: File › Options then opens there.
+pub(crate) fn show_originals_limit() -> egui::Id {
+    egui::Id::unique("backstage-show-originals-limit")
+}
+
 /// File › Options › Spelling: as-you-type, the default language, the two ignore switches, and the
 /// custom dictionary. Every change is a command.
 fn spelling_options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
@@ -1249,6 +1257,30 @@ fn options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
             })
             .response
             .on_hover_text(tl!("For IMAP accounts. Microsoft and Exchange server accounts keep mail by Mail to keep offline, in File › Info."));
+    });
+    // The bytes that signed and encrypted messages came as (#30): how much they may take in all, beside
+    // what they take now.
+    let shown = show_originals_limit();
+    if ui.ctx().data(|d| d.get_temp::<bool>(shown).unwrap_or(false)) {
+        ui.scroll_to_rect(egui::Rect::from_min_size(ui.cursor().min, egui::vec2(1.0, 24.0)), Some(egui::Align::Center));
+        ui.ctx().data_mut(|d| d.remove::<bool>(shown));
+    }
+    row(ui, tl!("Signed/encrypted mail storage"), |ui| {
+        let said = |mb: u32| match mb {
+            0 => tl!("No limit").to_string(),
+            mb if mb % 1024 == 0 => crate::i18n::fmt(tl!("{n} GB"), &[("n", &(mb / 1024).to_string())]),
+            mb => mailcraft_model::size_label_in(crate::i18n::current(), u64::from(mb) << 20),
+        };
+        let combo = egui::ComboBox::from_id_salt("opt_originals_limit").selected_text(said(prefs.originals_limit)).show_ui(ui, |ui| {
+            for gb in ORIGINALS_LIMITS {
+                if ui.selectable_label(gb * 1024 == prefs.originals_limit, said(gb * 1024)).clicked() {
+                    set(app, json!({"originalsLimit": gb * 1024}));
+                }
+            }
+        });
+        app.hit.add("optionOriginalsLimit", 0, combo.response.rect);
+        let used = mailcraft_model::size_label_in(crate::i18n::current(), app.session.mailbox.messages.originals_size_now());
+        ui.label(egui::RichText::new(crate::i18n::fmt(tl!("{size} used"), &[("size", &used)])).color(t.text_dim));
     });
     // Undo Send (#950): how long a message waits in the Outbox after Send, so that it can still be taken back.
     row(ui, tl!("Wait before sending"), |ui| {

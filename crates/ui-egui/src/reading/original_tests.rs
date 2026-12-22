@@ -12,7 +12,7 @@ use serde_json::json;
 
 use crate::{MailApp, Services};
 
-type Window = egui_kittest::Harness<'static, MailApp>;
+pub(super) type Window = egui_kittest::Harness<'static, MailApp>;
 
 const CHECK_AGAIN: &str = "MailCraft doesn't have the bytes this message came as. Check Again downloads them.";
 const COMING: &str = "The bytes this message came as are downloaded at the next Send/Receive.";
@@ -23,16 +23,16 @@ const NO_ROOM: &str = "There's no room in memory for the bytes this message came
 const REASONS: [&str; 6] = [CHECK_AGAIN, COMING, NOT_THERE, NO_SERVER, PART_REMOVED, NO_ROOM];
 
 /// A signed message whose text is HTML.
-const SIGNED: &[u8] = b"From: Ada <ada@example.org>\r\nTo: avery@example.org\r\nSubject: Signed\r\nMIME-Version: 1.0\r\n\
+pub(super) const SIGNED: &[u8] = b"From: Ada <ada@example.org>\r\nTo: avery@example.org\r\nSubject: Signed\r\nMIME-Version: 1.0\r\n\
 Content-Type: multipart/signed; protocol=\"application/pkcs7-signature\"; micalg=sha-256; boundary=\"b\"\r\n\r\n\
 --b\r\nContent-Type: text/html\r\n\r\n<p>The survey is done.</p>\r\n--b\r\nContent-Type: application/pkcs7-signature; name=\"smime.p7s\"\r\n\
 Content-Transfer-Encoding: base64\r\nContent-Disposition: attachment; filename=\"smime.p7s\"\r\n\r\nZHVtbXk=\r\n--b--\r\n";
-const ENCRYPTED: &[u8] = b"From: Ada <ada@example.org>\r\nTo: avery@example.org\r\nSubject: Vault\r\nMIME-Version: 1.0\r\n\
+pub(super) const ENCRYPTED: &[u8] = b"From: Ada <ada@example.org>\r\nTo: avery@example.org\r\nSubject: Vault\r\nMIME-Version: 1.0\r\n\
 Content-Type: application/pkcs7-mime; smime-type=enveloped-data; name=smime.p7m\r\nContent-Transfer-Encoding: base64\r\n\r\nMA8GCSqGSIb3DQEHA6ACMAA=\r\n";
 
 /// The window with `bytes` open, read without the bytes it came as from an account of `kind`,
 /// `change`d first.
-fn window(kind: AccountKind, bytes: &[u8], change: impl FnOnce(&mut Message)) -> (Window, u64) {
+pub(super) fn window(kind: AccountKind, bytes: &[u8], change: impl FnOnce(&mut Message)) -> (Window, u64) {
     let mut mb = Mailbox::with_local_account("Avery", "avery@example.org");
     mb.accounts[0].kind = kind;
     let inbox = mb.inbox().unwrap();
@@ -63,7 +63,7 @@ fn window(kind: AccountKind, bytes: &[u8], change: impl FnOnce(&mut Message)) ->
     (harness, id)
 }
 
-fn says(harness: &Window, text: &str) -> bool {
+pub(super) fn says(harness: &Window, text: &str) -> bool {
     harness.query_all_by_label_contains(text).next().is_some()
 }
 

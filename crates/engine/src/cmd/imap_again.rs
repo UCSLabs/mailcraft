@@ -94,7 +94,7 @@ pub fn take_again(mb: &mut Mailbox, id: Id, mut read: Message) {
     // (No room for it: how much room it needs, which there must be before it is asked again.)
     let mut no_room = 0;
     let needs = read.original.as_ref().map_or(0, |o| o.size().saturating_sub(replaced));
-    if read.original.is_some() && !mb.room_for_original(needs) {
+    if read.original.is_some() && !mb.room_for_original(needs, replaced > 0) {
         read.original = None;
         no_room = needs.max(1);
     }

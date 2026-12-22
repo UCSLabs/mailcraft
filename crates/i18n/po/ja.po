@@ -12956,6 +12956,12 @@ msgid "No key imported here has that fingerprint"
 msgstr "その指紋を持つ鍵はインポートされていません"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "No limit"
+msgstr "上限なし"
+
+#. interface
 #: crates/ui-egui/src/gnome_accounts.rs
 #, fuzzy
 msgid "No mail accounts enabled in GNOME were found."
@@ -18822,6 +18828,12 @@ msgstr "このスレッドのメッセージを表示"
 msgid "Show the picture at its own size"
 msgstr "画像を実際のサイズで表示"
 
+#. interface
+#: crates/ui-egui/src/reading/original.rs
+#, fuzzy
+msgid "Show the storage limit in File › Options"
+msgstr "［ファイル］›［オプション］で保存容量の上限を表示"
+
 #. command label, interface
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -19203,6 +19215,12 @@ msgstr "サインイン名"
 #, fuzzy
 msgid "Signed in, but Microsoft still won't let MailCraft read the mail of {account}. Try Send/Receive again later."
 msgstr "サインインしましたが、Microsoft は MailCraft による{account}のメールの読み取りを引き続き許可していません。後でもう一度送受信を試してください。"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Signed/encrypted mail storage"
+msgstr "署名付きおよび暗号化されたメッセージの保存容量"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -19761,6 +19779,12 @@ msgstr "停止しています…"
 #, fuzzy
 msgid "Stopping… what has come in stays."
 msgstr "停止しています… 受信済みのものはそのまま残ります。"
+
+#. interface
+#: crates/ui-egui/src/reading/original.rs
+#, fuzzy
+msgid "Storage Limit"
+msgstr "保存容量の上限"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt
@@ -26346,6 +26370,12 @@ msgid "Your smartcard needs its PIN to open this message."
 msgstr "このメッセージを開くには、スマートカードの PIN が必要です。"
 
 #. interface
+#: crates/ui-egui/src/reading/original.rs
+#, fuzzy
+msgid "Your storage limit for signed and encrypted messages is reached, so the bytes this message came as weren't kept."
+msgstr "署名付きおよび暗号化されたメッセージの保存容量の上限に達しているため、このメッセージが届いたときのバイトは保存されませんでした。"
+
+#. interface
 #: crates/ui-egui/src/mail_view.rs
 #, fuzzy
 msgid "Z on top"
@@ -31812,8 +31842,8 @@ msgstr "{name}: メッセージ ファイルではありません"
 msgid "{name}: not a message, calendar or contact file MailCraft reads"
 msgstr "{name}: メッセージ、予定表、連絡先のうち MailCraft が読み取れるファイルではありません"
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "{n} GB"
 msgstr "{n} GB"
@@ -33023,6 +33053,12 @@ msgstr "{server} (このサーバーにはサインインが必要です。ア�
 #, fuzzy
 msgid "{service} account"
 msgstr "{service} アカウント"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "{size} used"
+msgstr "{size} 使用中"
 
 #. interface
 #: crates/ui-egui/src/reading.rs

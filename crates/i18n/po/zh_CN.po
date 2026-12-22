@@ -12950,6 +12950,12 @@ msgid "No key imported here has that fingerprint"
 msgstr "此处导入的密钥中没有与该指纹匹配的密钥"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "No limit"
+msgstr "无限制"
+
+#. interface
 #: crates/ui-egui/src/gnome_accounts.rs
 #, fuzzy
 msgid "No mail accounts enabled in GNOME were found."
@@ -18811,6 +18817,12 @@ msgstr "显示此会话中的邮件"
 msgid "Show the picture at its own size"
 msgstr "以图片自身大小显示"
 
+#. interface
+#: crates/ui-egui/src/reading/original.rs
+#, fuzzy
+msgid "Show the storage limit in File › Options"
+msgstr "在“文件”›“选项”中显示存储上限"
+
 #. command label, interface
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -19190,6 +19202,12 @@ msgstr "登录身份"
 #, fuzzy
 msgid "Signed in, but Microsoft still won't let MailCraft read the mail of {account}. Try Send/Receive again later."
 msgstr "已登录，但 Microsoft 仍不允许 MailCraft 读取 {account} 的邮件。请稍后重试“发送/接收”。"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Signed/encrypted mail storage"
+msgstr "已签名和加密邮件的存储空间"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -19748,6 +19766,12 @@ msgstr "正在停止…"
 #, fuzzy
 msgid "Stopping… what has come in stays."
 msgstr "正在停止…已导入的内容会保留。"
+
+#. interface
+#: crates/ui-egui/src/reading/original.rs
+#, fuzzy
+msgid "Storage Limit"
+msgstr "存储上限"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt
@@ -26340,6 +26364,12 @@ msgid "Your smartcard needs its PIN to open this message."
 msgstr "您的智能卡需要其 PIN 才能打开此邮件。"
 
 #. interface
+#: crates/ui-egui/src/reading/original.rs
+#, fuzzy
+msgid "Your storage limit for signed and encrypted messages is reached, so the bytes this message came as weren't kept."
+msgstr "已达到您为已签名和加密邮件设置的存储上限，因此未保留此邮件送达时的原始字节。"
+
+#. interface
 #: crates/ui-egui/src/mail_view.rs
 #, fuzzy
 msgid "Z on top"
@@ -31807,8 +31837,8 @@ msgstr "{name}：不是邮件文件"
 msgid "{name}: not a message, calendar or contact file MailCraft reads"
 msgstr "{name}：不是 MailCraft 可读取的邮件、日历或联系人文件"
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "{n} GB"
 msgstr "{n} GB"
@@ -33018,6 +33048,12 @@ msgstr "{server}（此服务器需要登录：请在账户设置中取消勾选�
 #, fuzzy
 msgid "{service} account"
 msgstr "{service} 账户"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "{size} used"
+msgstr "已用 {size}"
 
 #. interface
 #: crates/ui-egui/src/reading.rs

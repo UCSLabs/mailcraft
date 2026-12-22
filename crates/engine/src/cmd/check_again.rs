@@ -38,6 +38,9 @@ pub enum OriginalMissing {
     /// They came, and there is no room for them where originals are only held in memory
     /// ([`Mailbox::originals_limit`]).
     NoRoom,
+    /// They came once the owner's own limit on what they take in all was reached
+    /// ([`crate::Prefs::originals_limit`]), and it still is.
+    StorageLimit,
 }
 
 impl OriginalMissing {
@@ -54,6 +57,9 @@ impl OriginalMissing {
             OriginalMissing::NoRoom => {
                 "there is no room in memory for the bytes it came as; removing other Digitally signed or Encrypted messages makes some"
             }
+            OriginalMissing::StorageLimit => {
+                "the owner's storage limit for signed and encrypted messages is reached, so the bytes it came as weren't kept; the owner can raise it in File > Options"
+            }
         })
     }
 }
@@ -65,7 +71,7 @@ fn missing(mb: &Mailbox, m: &Message) -> OriginalMissing {
         return OriginalMissing::PartRemoved;
     }
     if mb.no_room_for_original_of(m) {
-        return OriginalMissing::NoRoom;
+        return if mb.originals_limit.owners { OriginalMissing::StorageLimit } else { OriginalMissing::NoRoom };
     }
     if held_move(mb, m) {
         return OriginalMissing::CheckAgain;
@@ -110,6 +116,13 @@ pub(crate) fn why_not(mb: &Mailbox, m: &Message) -> Option<&'static str> {
 }
 
 impl Session {
+    /// Why the bytes message `id`, a Digitally signed or Encrypted one, came as aren't here, for
+    /// an agent or a script; `None` when they are, or it is no such message.
+    pub(crate) fn original_missing_said(&self, id: Id) -> Option<&'static str> {
+        let m = self.mailbox.message(id).filter(|m| !m.draft && !m.has_original() && m.looks_protected())?;
+        Some(self.original_missing(m.id).refusal().unwrap_or("the bytes it came as aren't here; mail.checkAgain has them downloaded again"))
+    }
+
     /// How it is with the bytes message `id` came as (#30), for a Digitally signed or Encrypted
     /// message whose bytes can't be read here: why, and whether Check again downloads them.
     pub fn original_missing(&self, id: Id) -> OriginalMissing {

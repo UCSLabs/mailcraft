@@ -10761,6 +10761,11 @@ msgid "No key imported here has that fingerprint"
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "No limit"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/gnome_accounts.rs
 msgid "No mail accounts enabled in GNOME were found."
 msgstr ""
@@ -15620,6 +15625,11 @@ msgstr ""
 msgid "Show the picture at its own size"
 msgstr ""
 
+#. interface
+#: crates/ui-egui/src/reading/original.rs
+msgid "Show the storage limit in File › Options"
+msgstr ""
+
 #. command label, interface
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
 msgid "Show the unread count on the Dock icon"
@@ -15935,6 +15945,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/lib.rs
 msgid "Signed in, but Microsoft still won't let MailCraft read the mail of {account}. Try Send/Receive again later."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Signed/encrypted mail storage"
 msgstr ""
 
 #. interface
@@ -16400,6 +16415,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/import_pst.rs
 msgid "Stopping… what has come in stays."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/reading/original.rs
+msgid "Storage Limit"
 msgstr ""
 
 #. android
@@ -21902,6 +21922,11 @@ msgid "Your smartcard needs its PIN to open this message."
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/reading/original.rs
+msgid "Your storage limit for signed and encrypted messages is reached, so the bytes this message came as weren't kept."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/mail_view.rs
 msgid "Z on top"
 msgstr ""
@@ -26471,8 +26496,8 @@ msgstr ""
 msgid "{name}: not a message, calendar or contact file MailCraft reads"
 msgstr ""
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt crates/ui-egui/src/backstage.rs
 msgid "{n} GB"
 msgstr ""
 
@@ -27647,6 +27672,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 msgid "{service} account"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "{size} used"
 msgstr ""
 
 #. interface

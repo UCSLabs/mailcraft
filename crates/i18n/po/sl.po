@@ -13034,6 +13034,12 @@ msgid "No key imported here has that fingerprint"
 msgstr "Noben tukaj uvožen ključ nima tega prstnega odtisa"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "No limit"
+msgstr "Brez omejitve"
+
+#. interface
 #: crates/ui-egui/src/gnome_accounts.rs
 #, fuzzy
 msgid "No mail accounts enabled in GNOME were found."
@@ -18921,6 +18927,12 @@ msgstr "Pokaži sporočila tega pogovora"
 msgid "Show the picture at its own size"
 msgstr "Pokaži sliko v njeni velikosti"
 
+#. interface
+#: crates/ui-egui/src/reading/original.rs
+#, fuzzy
+msgid "Show the storage limit in File › Options"
+msgstr "Pokaži omejitev prostora v Datoteka › Možnosti"
+
 #. command label, interface
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -19302,6 +19314,12 @@ msgstr "Prijavljen kot"
 #, fuzzy
 msgid "Signed in, but Microsoft still won't let MailCraft read the mail of {account}. Try Send/Receive again later."
 msgstr "Prijava je uspela, vendar Microsoft še vedno ne dovoli, da MailCraft bere pošto računa {account}. Pozneje znova poskusite Pošlji/prejmi."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Signed/encrypted mail storage"
+msgstr "Prostor za podpisana in šifrirana sporočila"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -19860,6 +19878,12 @@ msgstr "Ustavljanje…"
 #, fuzzy
 msgid "Stopping… what has come in stays."
 msgstr "Ustavljanje… kar je že prispelo, ostane."
+
+#. interface
+#: crates/ui-egui/src/reading/original.rs
+#, fuzzy
+msgid "Storage Limit"
+msgstr "Omejitev prostora"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt
@@ -26538,6 +26562,12 @@ msgid "Your smartcard needs its PIN to open this message."
 msgstr "Vaša pametna kartica potrebuje svoj PIN, da odpre to sporočilo."
 
 #. interface
+#: crates/ui-egui/src/reading/original.rs
+#, fuzzy
+msgid "Your storage limit for signed and encrypted messages is reached, so the bytes this message came as weren't kept."
+msgstr "Dosežena je vaša omejitev prostora za podpisana in šifrirana sporočila, zato bajti, v katerih je prispelo to sporočilo, niso bili ohranjeni."
+
+#. interface
 #: crates/ui-egui/src/mail_view.rs
 #, fuzzy
 msgid "Z on top"
@@ -32028,8 +32058,8 @@ msgstr "{name}: ni datoteka sporočila"
 msgid "{name}: not a message, calendar or contact file MailCraft reads"
 msgstr "{name}: ni datoteka sporočila, koledarja ali stikov, ki jo MailCraft bere"
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "{n} GB"
 msgstr "{n} GB"
@@ -33671,6 +33701,12 @@ msgstr "{server} (Ta strežnik zahteva prijavo: v nastavitvah računa odznačite
 #, fuzzy
 msgid "{service} account"
 msgstr "Račun {service}"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "{size} used"
+msgstr "Uporabljeno: {size}"
 
 #. interface
 #: crates/ui-egui/src/reading.rs

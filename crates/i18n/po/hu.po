@@ -12958,6 +12958,12 @@ msgid "No key imported here has that fingerprint"
 msgstr "Itt nincs kulcs, amiből az ujjlenyomatot behoznák."
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "No limit"
+msgstr "Nincs korlát"
+
+#. interface
 #: crates/ui-egui/src/gnome_accounts.rs
 #, fuzzy
 msgid "No mail accounts enabled in GNOME were found."
@@ -18820,6 +18826,12 @@ msgstr "A beszélgetés üzeneteinek megjelenítése"
 msgid "Show the picture at its own size"
 msgstr "A kép megjelenítése a saját méretében"
 
+#. interface
+#: crates/ui-egui/src/reading/original.rs
+#, fuzzy
+msgid "Show the storage limit in File › Options"
+msgstr "A tárhelykorlát megjelenítése itt: Fájl › Beállítások"
+
 #. command label, interface
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -19201,6 +19213,12 @@ msgstr "Bejelentkezve mint"
 #, fuzzy
 msgid "Signed in, but Microsoft still won't let MailCraft read the mail of {account}. Try Send/Receive again later."
 msgstr "Bejelentkezve, de a Microsoft még mindig nem engedi, hogy MailCraft elolvassa a {account} levelét. Próbálja meg később újra küldeni/elfogadni."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Signed/encrypted mail storage"
+msgstr "Tárhely az aláírt és titkosított üzeneteknek"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -19759,6 +19777,12 @@ msgstr "Megállok…"
 #, fuzzy
 msgid "Stopping… what has come in stays."
 msgstr "Megállok… ami bejött, az marad."
+
+#. interface
+#: crates/ui-egui/src/reading/original.rs
+#, fuzzy
+msgid "Storage Limit"
+msgstr "Tárhelykorlát"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt
@@ -26372,6 +26396,12 @@ msgid "Your smartcard needs its PIN to open this message."
 msgstr "Az intelligens kártyának szüksége van a PIN-kódjára a levél megnyitásához."
 
 #. interface
+#: crates/ui-egui/src/reading/original.rs
+#, fuzzy
+msgid "Your storage limit for signed and encrypted messages is reached, so the bytes this message came as weren't kept."
+msgstr "Elérte az aláírt és titkosított üzenetekre beállított tárhelykorlátot, ezért nem maradtak meg azok a bájtok, amelyekkel ez az üzenet érkezett."
+
+#. interface
 #: crates/ui-egui/src/mail_view.rs
 #, fuzzy
 msgid "Z on top"
@@ -31847,8 +31877,8 @@ msgstr "{name}: nem üzenetfájl"
 msgid "{name}: not a message, calendar or contact file MailCraft reads"
 msgstr "{name}: nem üzenet, naptár vagy kapcsolat fájl MailCraft olvassa"
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "{n} GB"
 msgstr "{n} GB"
@@ -33202,6 +33232,12 @@ msgstr "{server} (Ez a szerver bejelentkezést kér: a fiók beállításaiban t
 #, fuzzy
 msgid "{service} account"
 msgstr "{service}-fiók"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "{size} used"
+msgstr "{size} használatban"
 
 #. interface
 #: crates/ui-egui/src/reading.rs

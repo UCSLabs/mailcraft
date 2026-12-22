@@ -101,6 +101,8 @@ pub(super) fn bar(app: &mut MailApp, ui: &mut Ui, m: &Message, place: Place) {
     let mut again = false;
     let mut check_again = false;
     let mut owner_opens = false;
+    let mut limit = false;
+    let missing = if state == Decryption::NoOriginal { app.session.original_missing(m.id) } else { OriginalMissing::Coming };
     let shown = notice(hue, &t).show(ui, |ui| {
         ui.set_width(ui.available_width());
         ui.spacing_mut().item_spacing = egui::vec2(6.0, 3.0);
@@ -119,6 +121,7 @@ pub(super) fn bar(app: &mut MailApp, ui: &mut Ui, m: &Message, place: Place) {
                 check_again =
                     ui.small_button(tl!("Check Again")).on_hover_text(tl!("Download the bytes this message came as again")).clicked() && !app.driven;
             }
+            limit = super::original::limit_button(ui, missing);
             if open {
                 let resp = ui.small_button(tl!("Open")).on_hover_text(tl!("Open this message with your keys"));
                 if place == Place::Pane {
@@ -137,6 +140,9 @@ pub(super) fn bar(app: &mut MailApp, ui: &mut Ui, m: &Message, place: Place) {
     }
     if owner_opens {
         app.owner_opens(m.id);
+    }
+    if limit {
+        super::original::show_limit(app, ui.ctx());
     }
     if again {
         let _ = app.run("mail.decryptAgain", json!({"id": m.id}));

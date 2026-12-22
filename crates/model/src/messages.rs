@@ -61,11 +61,17 @@ impl PartialEq for Originals {
 
 impl Eq for Originals {}
 
-/// The most bytes of originals (#30) a mailbox holds in all; `None`: as many as its messages
-/// have. Set by the program that holds the mailbox, by where it keeps them. Not part of what the
-/// mailbox is: two with the same messages are equal whatever each may hold.
+/// The most bytes of originals (#30) a mailbox holds in all. Set by the program that holds the
+/// mailbox, by where it keeps them and what its owner chose. It is looked at when one more comes:
+/// nothing the mailbox holds already is let go of for it. Not part of what the mailbox is: two
+/// with the same messages are equal whatever each may hold.
 #[derive(Clone, Copy, Debug, Default)]
-pub struct OriginalsLimit(pub Option<u64>);
+pub struct OriginalsLimit {
+    /// How many; `None`: as many as its messages have.
+    pub most: Option<u64>,
+    /// It is the owner's own choice, not what fits in memory.
+    pub owners: bool,
+}
 
 impl PartialEq for OriginalsLimit {
     fn eq(&self, _: &Self) -> bool {

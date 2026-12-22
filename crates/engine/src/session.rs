@@ -8,6 +8,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use mailcraft_model::messages::OriginalsLimit;
 use mailcraft_model::shown::{ShownIds, shown_ids};
 use mailcraft_model::{AccountChoice, Attachment, Category, ContentRef, Id, Importance, Mailbox, Message, RichBody};
 use mailcraft_time::{Date, DateTime, Timestamp, Weekday, Zone};
@@ -1080,6 +1081,11 @@ pub struct Doc<'a> {
     pub plain: bool,
 }
 
+#[allow(clippy::trivially_copy_pass_by_ref)] // (serde's signature)
+fn is_zero(n: &u32) -> bool {
+    *n == 0
+}
+
 /// Preferences the engine acts on (File › Options); the front end saves them between runs.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -1127,6 +1133,10 @@ pub struct Prefs {
     pub one_line: bool,
     /// Most messages one synchronisation downloads per folder (0: all).
     pub sync_limit: u32,
+    /// The most the bytes that signed and encrypted messages came as (#30) may take in all, in
+    /// MB; 0: no limit. One that comes once it is reached is kept without them.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub originals_limit: u32,
     /// Minutes between automatic Send/Receive runs (0: only when asked).
     pub sync_minutes: u32,
     /// The calendar's time scale: the minutes one row of its hours stands for (60, 30, 15, 10,
@@ -1243,6 +1253,7 @@ impl Default for Prefs {
             show_groups: true,
             one_line: false,
             sync_limit: 500,
+            originals_limit: 0,
             sync_minutes: 5,
             time_scale: 30,
             week_numbers: false,
@@ -3655,6 +3666,9 @@ impl Session {
                     "\"{subject}\" waits to go: the server it came from didn't give the bytes it came as, and the copy there stays; Check again asks once more"
                 )
             }
+            Held::NoRoom if self.mailbox.originals_limit.owners => format!(
+                "\"{subject}\" waits to go: the storage limit for signed and encrypted messages is reached, so the bytes it came as aren't kept, and the copy where it came from stays; they are asked for again once there is room"
+            ),
             Held::NoRoom => format!(
                 "\"{subject}\" waits to go: there is no room in memory for the bytes it came as, and the copy where it came from stays; they are asked for again once there is"
             ),
@@ -5909,19 +5923,30 @@ impl Session {
         asked
     }
 
-    /// The most bytes of originals the mailbox holds in all (#30); `None`: no limit. What is
-    /// stored on disk, in the content folder beside a mailbox file, isn't limited: a message kept
-    /// takes its bytes there as its attachments do. Where they stay in memory (the browser, which
-    /// has no folder to keep them in; a session with no mailbox file yet) they are, by
+    /// The most bytes of originals the mailbox holds in all (#30): the owner's own limit, none
+    /// unless one is set ([`Prefs::originals_limit`]). What is stored on disk, in the content
+    /// folder beside a mailbox file, has no other: a message kept takes its bytes there as its
+    /// attachments do. Where they stay in memory (the browser, which has no folder to keep them
+    /// in; a session with no mailbox file yet) they have, by
     /// [`mailcraft_model::MAX_ORIGINALS_IN_MEMORY`]. The one place the total is decided.
-    fn originals_limit(&self) -> Option<u64> {
+    fn originals_limit(&self) -> OriginalsLimit {
         let on_disk = cfg!(not(target_arch = "wasm32")) && self.path.is_some();
-        (!on_disk).then_some(mailcraft_model::MAX_ORIGINALS_IN_MEMORY)
+        let fits = (!on_disk).then_some(mailcraft_model::MAX_ORIGINALS_IN_MEMORY);
+        let owners = (self.prefs.originals_limit > 0).then(|| u64::from(self.prefs.originals_limit) << 20);
+        match (owners, fits) {
+            (Some(owners), fits) if fits.is_none_or(|fits| owners < fits) => OriginalsLimit { most: Some(owners), owners: true },
+            (_, fits) => OriginalsLimit { most: fits, owners: false },
+        }
+    }
+
+    /// The mailbox is told how much it may hold of originals ([`Session::originals_limit`]).
+    pub(crate) fn limit_originals(&mut self) {
+        self.mailbox.originals_limit = self.originals_limit();
     }
 
     /// [`Session::run`] on the message being written that is current now.
     pub(crate) fn run_here(&mut self, id: &str, params: &Value) -> Result<Value, CmdError> {
-        self.mailbox.originals_limit.0 = self.originals_limit();
+        self.limit_originals();
         self.ask_for_lost_originals();
         // (Before the outermost command, as its own change: a command that only reads changes
         // nothing, and one run inside another would put them in its step, or let them go with
