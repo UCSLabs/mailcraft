@@ -88,7 +88,7 @@ pub const MAX_EWS_MESSAGE: usize = 150 << 20;
 /// The most the answer that carries a whole message may weigh, in bytes: the message's MIME in
 /// base64 (a third larger than the message), for a message of [`MAX_EWS_MESSAGE`], as if folded
 /// into lines of 76 with CRLF after each (RFC 2045; the reader skips them), and a mebibyte for the
-/// envelope around it. About 216 MiB.
+/// envelope around it. About 206 MiB.
 pub const MAX_EWS_WHOLE_ANSWER: usize = ews_whole_answer(MAX_EWS_MESSAGE);
 
 /// The most the answer that carries a whole message of `message` bytes may weigh

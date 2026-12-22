@@ -26,7 +26,7 @@ pub const RESPONSE_LIMIT: usize = 16 * 1024 * 1024;
 /// it. The answer to an Exchange server's `GetItem` of a whole message is one: the message comes
 /// in base64, a third larger than itself, so this is the base64 of the largest message downloaded
 /// ([`MAX_EWS_MESSAGE`], 150 MiB) with a mebibyte for the envelope around it
-/// ([`MAX_EWS_WHOLE_ANSWER`], about 216 MiB).
+/// ([`MAX_EWS_WHOLE_ANSWER`], about 206 MiB).
 pub const MAX_RESPONSE_LIMIT: usize = MAX_EWS_WHOLE_ANSWER;
 /// The longest address a request goes to.
 const MAX_ADDRESS: usize = 2_048;
@@ -377,6 +377,9 @@ pub enum TransportError {
     Tls,
     /// The body was longer than [`HttpRequest::max_response_bytes`].
     BodyTooLarge,
+    /// There wasn't the memory to hold the body, whose length is no trouble in itself: it may be
+    /// had another time.
+    OutOfMemory,
     /// The server redirected the request and the program, as asked, did not follow.
     RedirectRefused,
     /// The exchange was cancelled.
@@ -395,6 +398,7 @@ impl fmt::Display for TransportError {
             Self::Unreachable => "the server could not be reached; check its address and the network connection",
             Self::Tls => "no secure connection could be set up, for example because the server's certificate is not trusted",
             Self::BodyTooLarge => "the answer passed the size limit set for this request and was not read further",
+            Self::OutOfMemory => "there was not enough memory to hold the answer",
             Self::RedirectRefused => "the server redirected the request elsewhere and the redirect was not followed",
             Self::Aborted => "the request was cancelled before it completed",
             Self::Lost => "the connection failed after the request went out, so it may have been done",

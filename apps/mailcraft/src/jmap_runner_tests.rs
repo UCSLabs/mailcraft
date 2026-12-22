@@ -697,3 +697,12 @@ fn an_exchange_that_hangs_is_given_up_in_time() {
     drop(release);
     assert_eq!(within(Duration::from_secs(60), |_| Ok(7)), Ok(7));
 }
+
+/// An answer there wasn't the memory for is that message's own trouble, as one too long is: it is
+/// passed over, and doesn't stop the batch as a server out of reach does.
+#[test]
+fn an_answer_there_is_no_memory_for_does_not_stop_the_batch() {
+    let said = |why: &str| NetError::Proto(mailcraft_proto::ProtoError::Protocol(why.into()));
+    assert_eq!(judged(&said("there isn't enough memory for the server's answer")), TransportError::BodyTooLarge);
+    assert_eq!(judged(&said("the server's answer is garbled")), TransportError::Other);
+}
