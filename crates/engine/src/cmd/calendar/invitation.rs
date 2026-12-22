@@ -728,7 +728,7 @@ fn blocked(s: &Session, invitation: &Invitation, about: About, event: &Event) ->
         return Some("past");
     }
     match kept {
-        Some(kept) if kept.origin.id.is_empty() || remote::writable(&s.mailbox, kept.calendar).is_err() => Some("readOnly"),
+        Some(kept) if kept.origin.id.is_empty() || remote::writable_of(&s.mailbox, kept.calendar, kept.origin.account).is_err() => Some("readOnly"),
         Some(_) => None,
         // An account whose server keeps its calendar gets its meetings from there.
         None if served(s, invitation.account) => Some("calendar"),
@@ -860,7 +860,8 @@ fn invitation(s: &mut Session, v: &Value) -> CmdResult {
     });
     let removable = kind == "cancellation"
         && on_calendar.is_some_and(|on_calendar| {
-            let writable = remote::keeper(&s.mailbox, &on_calendar.origin).is_none() || remote::writable(&s.mailbox, on_calendar.calendar).is_ok();
+            let writable = remote::keeper(&s.mailbox, &on_calendar.origin).is_none()
+                || remote::writable_of(&s.mailbox, on_calendar.calendar, on_calendar.origin.account).is_ok();
             may_call_off(s, &invitation, on_calendar) && writable
         });
     // Whether another time may be proposed with an answer: the organizer takes proposals (what
@@ -1343,7 +1344,7 @@ fn remove_cancelled(s: &mut Session, v: &Value) -> CmdResult {
     }
     let kept = remote::keeper(&s.mailbox, &before.origin).is_some();
     if kept {
-        remote::writable(&s.mailbox, before.calendar)?;
+        remote::writable_of(&s.mailbox, before.calendar, before.origin.account)?;
     }
     match about {
         // One day of a series: the series no longer has it.

@@ -5193,7 +5193,7 @@ impl Session {
             if was.categories != *left
                 || is.categories == was.categories
                 || !touched.told_event(*id)
-                || crate::cmd::remote::writable(now, was.calendar).is_err()
+                || crate::cmd::remote::writable_of(now, was.calendar, was.origin.account).is_err()
             {
                 continue;
             }
@@ -5283,8 +5283,8 @@ impl Session {
             self.undo_said.push(mailcraft_i18n::fmt(line, &[("n", &read_only.to_string())]));
         }
         // (A public folder's id belongs to the Exchange server that listed it: a step taken back
-        // or redone over an account whose server or sign-in changed leaves no listing of the
-        // other server behind (#1365 review).)
+        // or redone over an account whose server or sign-in changed leaves no listing or data of
+        // the other server behind (#1365 review).)
         let server_changes = crate::cmd::public_folders::server_changed(&now, &self.mailbox);
         // (An account the step took away takes its listing with it: the step back brings the same
         // number and the same server, and the old browse request standing in the session would
@@ -5302,9 +5302,16 @@ impl Session {
                 self.public_folders.remove(&account);
             }
         }
+        // (An undone open left the run's calendar of the folder standing outside the undo step:
+        // it goes with it, as closing the folder takes it (#1270 review).)
+        for account in crate::cmd::public_folders::open_changed(&now, &self.mailbox) {
+            crate::cmd::public_folders::after_open_swap(&mut self.mailbox, account);
+        }
         // Undone, the step is to be done again from here: what that does is the way back (with
         // the events it told their servers of again), but for the subscribed calendars' events,
-        // put back as now has them (#1709).
+        // put back as now has them (#1709) — recorded after the public folders' own cleanup
+        // above, so what that took with a closed folder is part of the step and comes back with
+        // the next undo (#1270 review).
         let touched = crate::undo::touched(&now, &self.mailbox).without_subscribed(&now);
         // Where each message is, is looked at afresh.
         self.graph_index = Default::default();
@@ -5371,17 +5378,58 @@ impl Session {
     /// task `item` as it is now (#494: what the owner is changing in a window or the dialog goes
     /// with it). Worked out of the mailbox the undo runs on (`Session::as_run_finds`).
     pub fn undo_removes(&self, redo: bool, item: Id) -> bool {
-        let Some(step) = (if redo { self.redo.last() } else { self.history.last() }) else { return false };
+        self.undo_removes_among(redo, &[item]).contains(&item)
+    }
+
+    /// Which of `items` the undo (or redo) would take away, as [`Session::undo_removes`] says of
+    /// each. The merge that tells what its last trim takes is made once however many items are
+    /// asked about, and only when an item the per-item rules leave standing needs it: the desktop
+    /// asks for every open appointment window at once (#1270 review).
+    pub fn undo_removes_among(&self, redo: bool, items: &[Id]) -> std::collections::HashSet<Id> {
+        let Some(step) = (if redo { self.redo.last() } else { self.history.last() }) else { return std::collections::HashSet::new() };
         let ahead = self.as_run_finds();
         let now: &Mailbox = &ahead;
-        let uid = |m: &Mailbox| m.event(item).map(|e| e.uid.clone());
-        // (An event or a contact the step didn't touch stays, as undo leaves it (#1674): the
-        // step's snapshot may hold fewer, or other, than there are now, since a download.)
-        let event = uid(now).is_some() && uid(&step.mailbox) != uid(now) && crate::undo::event_as_then(&step.mailbox, &step.touched, now, item);
-        let there = |m: &Mailbox| m.event(item).is_some() || m.task(item).is_some();
-        let other = now.task(item).is_some() && !there(&step.mailbox);
-        let contact = now.contact(item).is_some() && step.mailbox.contact(item).is_none() && step.touched.changed_contact(item);
-        event || other || contact
+        let uid = |m: &Mailbox, item: Id| m.event(item).map(|e| e.uid.clone());
+        let mut back: Option<Mailbox> = None;
+        items
+            .iter()
+            .copied()
+            .filter(|&item| {
+                // (An event or a contact the step didn't touch stays, as undo leaves it (#1674): the
+                // step's snapshot may hold fewer, or other, than there are now, since a download.)
+                let event = uid(now, item).is_some()
+                    && uid(&step.mailbox, item) != uid(now, item)
+                    && crate::undo::event_as_then(&step.mailbox, &step.touched, now, item);
+                // (An event the step's mailbox never had is one a run brought since — or one the step
+                // made. Which, the per-event rule can only guess from the calendars it knows to stay;
+                // the merge itself, below, says it — a run's ordinary calendar made of a picked
+                // folder stays, with what it downloaded. One the snapshot holds under another uid is
+                // replaced for certain (#1270 review).)
+                let event = event && step.mailbox.event(item).is_some();
+                let there = |m: &Mailbox| m.event(item).is_some() || m.task(item).is_some();
+                let other = now.task(item).is_some() && !there(&step.mailbox);
+                let contact = now.contact(item).is_some() && step.mailbox.contact(item).is_none() && step.touched.changed_contact(item);
+                if event || other || contact {
+                    return true;
+                }
+                // (The last trim of `keep_in_step`: when the merge fills the calendar table, a public pick
+                // left without room waits for a later read with its cached appointments — an appointment
+                // unchanged since the snapshot goes with it, whatever its uid says. The per-event rule
+                // above doesn't see the trim; this reads it off the same merge `undo_takes` runs (#1270
+                // review).)
+                if now.event(item).is_none() {
+                    return false;
+                }
+                let back = back.get_or_insert_with(|| {
+                    let (mut back, _) = crate::undo::keep_in_step(step.mailbox.clone(), &step.touched, now, self.interface_language);
+                    for account in crate::cmd::public_folders::open_changed(&back, now) {
+                        crate::cmd::public_folders::after_open_swap(&mut back, account);
+                    }
+                    back
+                });
+                back.event(item).is_none()
+            })
+            .collect()
     }
 
     /// Whether undoing the last step (or redoing, `redo`) would put back another version of the
@@ -5444,7 +5492,12 @@ impl Session {
         let Some(step) = (if redo { self.redo.last() } else { self.history.last() }) else { return (Vec::new(), Vec::new()) };
         let ahead = self.as_run_finds();
         let now: &Mailbox = &ahead;
-        let (back, _) = crate::undo::keep_in_step(step.mailbox.clone(), &step.touched, now, self.interface_language);
+        let (mut back, _) = crate::undo::keep_in_step(step.mailbox.clone(), &step.touched, now, self.interface_language);
+        // (An undone open takes its folder's data with it, as closing does: the preview runs the
+        // same cleanup the undo itself will (#1270 review).)
+        for account in crate::cmd::public_folders::open_changed(&back, now) {
+            crate::cmd::public_folders::after_open_swap(&mut back, account);
+        }
         let taken = now.messages.keys().filter(|k| !back.messages.contains_key(k)).copied().collect();
         let categories_gone = |now: &[Category], to: &[Category]| -> Vec<String> {
             now.iter().filter(|c| !to.iter().any(|t| t.name.to_lowercase() == c.name.to_lowercase())).map(|c| c.name.to_lowercase()).collect()

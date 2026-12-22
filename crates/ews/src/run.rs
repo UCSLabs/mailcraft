@@ -192,6 +192,8 @@ pub(crate) struct Run<'a, E: HttpExchange> {
     /// answer said. A refusal later is then the refusal of what was asked, not of the sign-in
     /// (the public folders' hierarchy, CodeRabbit on #1270).
     pub(crate) answered: bool,
+    /// Where each picked public folder's items are, by folder id.
+    pub(crate) routes: std::collections::HashMap<String, crate::routing::Route>,
     /// Which store the run reads and writes the folders of (#1818): where its folder list is read
     /// from and where a folder made at the top goes.
     pub(crate) store: Store,
@@ -231,6 +233,7 @@ impl<'a, E: HttpExchange> Run<'a, E> {
             send_cap: usize::MAX,
             route: None,
             answered: false,
+            routes: Default::default(),
             store: Store::Primary,
             on_screen: &no_folder,
             page: PAGE,

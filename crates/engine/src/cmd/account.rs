@@ -1311,8 +1311,9 @@ fn edit(s: &mut Session, v: &Value) -> CmdResult {
         super::dav_sync::forget_server(s, id);
         s.mailbox.keep_dav_as_own(id, &collections);
     }
-    // (A changed Exchange server or user name leaves no public-folder listing standing — the
-    // new server would be asked with ids that were never its (#1365 review).)
+    // (A changed Exchange server or user name leaves no public-folder listing standing and
+    // nothing shown from the old one — the new server would be asked with ids that were
+    // never its (#1365 review).)
     let ews_now = s.mailbox.account(id).and_then(super::public_folders::server_of);
     if ews_now != ews_before {
         // (Put aside before it goes, as a removal does: this run can still be refused after the
@@ -1324,6 +1325,15 @@ fn edit(s: &mut Session, v: &Value) -> CmdResult {
             s.public_aside = Some(s.public_folders.clone());
         }
         s.public_folders.remove(&id);
+        let shown: Vec<String> = s.mailbox.account(id).map(|a| a.opened_public.iter().map(|o| o.id.clone()).collect()).unwrap_or_default();
+        let mut removed = 0usize;
+        for folder in shown {
+            let (events, _) = super::public_folders::forget(&mut s.mailbox, id, &folder)?;
+            removed = removed.saturating_add(events);
+        }
+        if removed > 0 {
+            s.mailbox_changed();
+        }
     }
     let messages = super::dav_contacts::unsent_lines(&s.mailbox, &unsent);
     // Its online archive goes by its address, name and colour (#1834 review).

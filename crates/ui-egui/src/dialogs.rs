@@ -97,7 +97,8 @@ pub enum Dialog {
         offer: Option<String>,
     },
     /// The calendars and address books of an Exchange server account's public folders (#1263):
-    /// asks for their listing (`publicFolders.*`, [`crate::public_folders`]).
+    /// asks for their listing, and ticks the ones to show (`publicFolders.*`,
+    /// [`crate::public_folders`]).
     PublicFolders {
         account: Id,
         error: String,
@@ -2314,7 +2315,7 @@ pub fn input_dialog(id: &str, params: &Value) -> Option<&'static str> {
         "account.add" if !has("email") => Some("account"),
         "calendar.openShared" if !has("address") => Some("openCalendar"),
         "calendar.subscribe" if !has("address") => Some("subscribe"),
-        // (The listing is asked for in the dialog.)
+        // (The listing is asked for, and the folders picked, in the dialog.)
         "publicFolders.list" | "publicFolders.listed" => Some("publicFolders"),
         "rules.list" => Some("rules"),
         "junk.list" => Some("junkOptions"),

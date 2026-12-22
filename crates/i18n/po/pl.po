@@ -923,6 +923,11 @@ msgid "A preview may omit some content from the original file."
 msgstr "Podgląd może nie pokazywać całej zawartości oryginalnego pliku."
 
 #. interface
+#: crates/ui-egui/src/calendar_view.rs
+msgid "A public folder's calendar is read here, and can't be forwarded."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/import_pst.rs
 #, fuzzy
 msgid "A report is written beside your mailbox."
@@ -2688,6 +2693,11 @@ msgstr "Według adresu można otworzyć najwyżej {n} kalendarzy: najpierw usuń
 msgid "At most {n} calendars can be subscribed to: unsubscribe from one first."
 msgstr "Można subskrybować co najwyżej {n} kalendarzy: najpierw zrezygnuj z subskrypcji jednego z nich."
 
+#. what a command says
+#: crates/engine/src/cmd/public_folders.rs
+msgid "At most {n} public folders can be shown: remove one first."
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
 #, fuzzy
@@ -3381,7 +3391,7 @@ msgstr "Kalendarze i kontakty"
 
 #. interface
 #: crates/ui-egui/src/public_folders.rs
-msgid "Calendars and address books in your organisation's public folders, read with {owner}'s sign-in. The list of them is kept on this computer only."
+msgid "Calendars and address books in your organisation's public folders, read with {owner}'s sign-in. The ones you tick are read at each Send/Receive, read-only, and the list of them is kept on this computer only."
 msgstr ""
 
 #. interface
@@ -9492,6 +9502,11 @@ msgstr "Jest teraz zaplanowany na {when}."
 #, fuzzy
 msgid "It is on this device only: nothing is sent to or fetched from a server."
 msgstr "Jest tylko na tym urządzeniu: nic nie jest wysyłane na serwer ani z niego pobierane."
+
+#. interface
+#: crates/ui-egui/src/public_folders.rs
+msgid "It is read at the next Send/Receive."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -15647,6 +15662,16 @@ msgstr ""
 msgid "Public Keys"
 msgstr "Klucze publiczne"
 
+#. what a command says
+#: crates/engine/src/cmd/public_folders.rs
+msgid "Public address books can't be shown yet: they come with a later version. Public calendars can be shown now."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/public_folders.rs
+msgid "Public address books come with a later version."
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/address_book.rs crates/ui-egui/src/check_names.rs
 #, fuzzy
@@ -16216,6 +16241,11 @@ msgstr "Usuń oryginał"
 #, fuzzy
 msgid "Remove Picture"
 msgstr "Usuń obraz"
+
+#. command label
+#: crates/engine/src/cmd/public_folders.rs
+msgid "Remove Public Folder"
+msgstr ""
 
 #. command label
 #: crates/engine/src/cmd/keys.rs
@@ -18660,6 +18690,11 @@ msgid "Show Progress"
 msgstr "Pokaż postęp"
 
 #. command label
+#: crates/engine/src/cmd/public_folders.rs
+msgid "Show Public Folder"
+msgstr ""
+
+#. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Show Ribbon Tab"
@@ -20467,6 +20502,11 @@ msgstr "To za długie na raport: skróć to"
 msgid "That isn't a GitHub username: letters, digits and single hyphens, 39 at most. Leave the box empty if you have none."
 msgstr "To nie jest nazwa użytkownika GitHub: litery, cyfry i pojedyncze łączniki, najwyżej 39 znaków. Jeśli nie masz konta, zostaw pole puste."
 
+#. what a command says
+#: crates/engine/src/cmd/public_folders.rs
+msgid "That isn't a calendar or an address book of the last listing of the public folders: list them first."
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/import_pst.rs
 #, fuzzy
@@ -20496,6 +20536,16 @@ msgstr "To wklejenie zostało właśnie wykonane, więc nic nie wklejono ponowni
 #, fuzzy
 msgid "That printer can't be printed to."
 msgstr "Na tej drukarce nie można drukować."
+
+#. what a command says
+#: crates/engine/src/cmd/public_folders.rs
+msgid "That public folder is shown already."
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/public_folders.rs
+msgid "That public folder isn't shown."
+msgstr ""
 
 #. what a command says
 #: crates/mobile/src/jobs.rs crates/mobile/src/sync.rs crates/mobile/src/sync_api.rs
@@ -21951,6 +22001,11 @@ msgstr "Klucz prywatny w tym pliku nie jest zaszyfrowany, więc MailCraft go nie
 #, fuzzy
 msgid "The proposed end has to be after the proposed start."
 msgstr "Proponowany koniec musi być po proponowanym początku."
+
+#. what a command says
+#: crates/engine/src/undo.rs
+msgid "The public calendar '{name}' is waiting: the calendar list is full, so it came back without its appointments. Remove a calendar to free a slot; the next send and receive then reads it again."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/public_folders.rs
@@ -23725,6 +23780,11 @@ msgstr "Ten element nie dotarł jeszcze na serwer {who}. Przekaż go dalej, gdy 
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
+msgid "This item is in a public folder, which is only read: it can't be forwarded from there."
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/calendar/meeting.rs
 #, fuzzy
 msgid "This item is still on its way to the account's server. Move it once it is there (in a moment)."
 msgstr "Ten element jest jeszcze w drodze na serwer konta. Przenieś go, gdy już tam będzie (za chwilę)."
@@ -24133,6 +24193,11 @@ msgstr "Ten obraz jest w sieci. Ta wersja programu nie może pobierać obrazów.
 #, fuzzy
 msgid "This picture was downloaded, but can't be shown."
 msgstr "Ten obraz został pobrany, ale nie można go wyświetlić."
+
+#. what a command says
+#: crates/engine/src/cmd/public_folders.rs
+msgid "This public folder holds appointments this mailbox made itself, and there is no room for a calendar of the mailbox's own to keep them: remove a calendar first."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
@@ -28128,6 +28193,11 @@ msgstr "brak obrazu {id} w tym podpisie"
 msgid "no picture {id} was put in this message"
 msgstr "w tej wiadomości nie umieszczono obrazu {id}"
 
+#. why a command can't run
+#: crates/engine/src/cmd/public_folders.rs
+msgid "no public folder is shown"
+msgstr ""
+
 #. what a command says
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
@@ -28954,7 +29024,7 @@ msgid "the account has no user name or e-mail address to sign in with"
 msgstr "konto nie ma nazwy użytkownika ani adresu e-mail do logowania"
 
 #. what a command says
-#: crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/unsubscribe.rs
+#: crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/public_folders.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/unsubscribe.rs
 #, fuzzy
 msgid "the account is gone"
 msgstr "konto już nie istnieje"
@@ -32988,6 +33058,14 @@ msgid_plural "{n} problems"
 msgstr[0] "{n} problem"
 msgstr[1] "{n} problemy"
 msgstr[2] "{n} problemów"
+
+#. what a command says
+#: crates/engine/src/undo.rs
+msgid "{n} public calendar is waiting: the calendar list is full, so it came back without its appointments. Remove a calendar to free a slot; the next send and receive then reads it again."
+msgid_plural "{n} public calendars are waiting: the calendar list is full, so they came back without their appointments. Remove calendars to free slots; the next send and receive then reads them again."
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
 
 #. interface
 #: crates/ui-egui/src/lib.rs

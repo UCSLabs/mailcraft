@@ -355,6 +355,10 @@ impl MailApp {
         let sent = Some(secret.clone());
         // (Only a run of every folder reads the folder on screen next, `crate::ews_folder_look`.)
         let follows = request.scope == EwsScope::All && !request.inbox_pass && !request.push_only;
+        // (The public calendars picked now: what this run's calendar read covers, whatever is
+        // opened while it runs.)
+        let picks = self.ews_calendar_picks(account);
+        let caches = self.ews_calendar_caches(account);
         // What it sends is marked so, on disk, before it leaves (AU3-26).
         let job = EwsJob { request, secret, cancel: self.services.sync_cancel.clone(), on_screen: self.ews_on_screen.clone() };
         let pieces = match self.hand_ews(account, job) {
@@ -370,7 +374,7 @@ impl MailApp {
         // (Something made here while the run is under way calls it off to go up first, as a Microsoft account's does.)
         self.sync_run = Some((account, Some(self.waiting_to_go(account)), false, quiet));
         self.sync_stopped = false;
-        self.sync_rx = Some(MailRun::Ews { account, opening: self.session.openings(), browse, pieces });
+        self.sync_rx = Some(MailRun::Ews { account, opening: self.session.openings(), browse, picks, caches, pieces });
         self.ews_browse_settled = None;
         // (A light look at the folder on screen is quiet: no row of Progress, no word in the status line.)
         if light && quiet {
@@ -417,8 +421,8 @@ impl MailApp {
                 self.ews_more = true;
                 return;
             }
-            let Some(MailRun::Ews { account, opening, pieces, browse }) = &self.sync_rx else { return };
-            let (account, opening, browse) = (*account, *opening, *browse);
+            let Some(MailRun::Ews { account, opening, pieces, picks, caches, browse }) = &self.sync_rx else { return };
+            let (account, opening, picks, caches, browse) = (*account, *opening, picks.clone(), caches.clone(), *browse);
             let piece = match pieces.try_recv() {
                 Ok(piece) => {
                     frame.took();
@@ -544,7 +548,7 @@ impl MailApp {
                         self.ews_browse_settled = run_browse.map(|token| (account, token));
                     }
                     self.folder_look_taken(saw);
-                    self.ews_calendar_run_read(stretch, &said);
+                    self.ews_calendar_run_read(stretch, &picks, &caches, &said);
                     crate::alerts::downloaded(self, &said);
                     self.note_ews_answer(account, &said, last);
                     // (A read is judged as the engine judges it: a change the server refused is

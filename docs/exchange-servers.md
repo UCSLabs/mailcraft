@@ -13,13 +13,21 @@ the owner asks for the list (Public Folders, on the Calendar's and People's Home
 Send/Receive walks the public folder tree from its top one level at a time (`FindFolder`,
 `Shallow`, within caps on the folders, the depth and the requests) and keeps the folders whose
 class is a calendar or an address book, with the names of the folders they lie in; the listing is
-kept on this computer only. Requests about the public folder tree carry the `X-AnchorMailbox` and
-`X-PublicFolderMailbox` routing headers when the server says where the folder mailboxes are.
-Autodiscover is asked at the host of the account's Exchange Web Services address and nowhere
-else: `GetUserSettings` for the hierarchy's two values. A server that doesn't say is asked
-without the headers. The routing has been tried against the stand-in server only. A public folder
-tree that turns down a sign-in the same run's other requests were answered with fails the listing
-only: the password is kept and the rest of the run goes on.
+kept on this computer only. The calendars the owner ticks (at most 20) are read at each
+Send/Receive beside the account's own, read-only, listed under Public Folders; nothing in them is
+written. A public calendar is read from three months back to a year ahead at a Send/Receive, with
+the stretch on screen added when both together stay under two years (a month further away is read
+alone); when the calendar is read by itself as the owner moves (#1274), a public calendar is read
+for the same days as the account's own. Public address books are listed but can't be ticked yet:
+they come in a later step. Requests about the public folder tree carry the `X-AnchorMailbox` and
+`X-PublicFolderMailbox` routing headers, and requests about a ticked calendar's items those of the
+mailbox that holds them, when the server says where they are. Autodiscover is asked at the host of
+the account's Exchange Web Services address and nowhere else: `GetUserSettings` for the
+hierarchy's two values, then the folder's replica list and a second Autodiscover request for its
+items. A server that doesn't say is asked without the headers. The routing has been tried against
+the stand-in server only. A public folder tree that turns down a sign-in the same run's other
+requests were answered with fails the listing only: the password is kept and the rest of the run
+goes on.
 
 ## Grommunio
 

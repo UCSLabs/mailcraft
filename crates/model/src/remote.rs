@@ -439,6 +439,10 @@ pub struct EventsDownload {
     /// What the server calls the calendar; empty for the account's main one.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub calendar: String,
+    /// The group the server lists the calendar under — a public folder download says so, so a
+    /// calendar made from one is known as public from its first moment (#1270 review).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub group: String,
     /// The stretch that was asked for (Unix seconds, UTC): from `from` up to, not including, `to`.
     pub from: Timestamp,
     pub to: Timestamp,
@@ -1161,6 +1165,11 @@ pub struct CalendarAsk {
     /// What the server calls the calendar; empty for the account's main one.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub calendar: String,
+    /// The group the asking row is filed under: an ordinary calendar and a public mirror can
+    /// answer to one server id, and the read of one must not take the other's series (#1270
+    /// review).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub group: String,
     /// The series the mailbox has in that calendar that should happen in the stretch, by what
     /// the server calls them: one the stretch brings nothing of is asked about by name.
     pub series: Vec<String>,
@@ -1799,7 +1808,7 @@ fn mark(text: &str) -> String {
 }
 
 /// An id or a change key from outside: as it came, or nothing when it couldn't be one.
-pub(crate) fn key(text: &str) -> String {
+pub fn key(text: &str) -> String {
     let text = text.trim();
     if text.len() > MAX_KEY || text.chars().any(|c| c.is_control() || c.is_whitespace()) { String::new() } else { text.to_string() }
 }

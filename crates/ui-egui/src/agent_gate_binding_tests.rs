@@ -121,6 +121,9 @@ enum Setup {
     Folder,
     /// A change to the Safe Senders to undo, or (`true`) to redo.
     Step(bool),
+    /// [`Setup::Public`], but the listed folder is not shown yet: opening it is a question for
+    /// the owner, while one already shown is refused before one is asked (#1270 review).
+    PublicListed,
     /// The account signs in with Microsoft, and the selected to-do is in its To Do list shared
     /// with other people, with a category.
     Shared,
@@ -131,7 +134,8 @@ enum Setup {
     /// Outlook's, and MailCraft may change it there; the first contact is the account's (#661).
     Synced,
     /// The account became an Exchange server account with a listing of the public folders that
-    /// came in, holding pf-1: the listing question needs the account to be eligible (#1270).
+    /// came in, holding pf-1, which the owner also shows: the questions about a public folder
+    /// need the folder named, and the listing question needs the account to be eligible (#1270).
     Public,
 }
 
@@ -212,6 +216,8 @@ const ROWS: &[(&str, &str, Setup)] = &[
     ("calendar.unsubscribe", r#"{"id": $calendar}"#, Setup::None),
     ("calendar.subscriptionSettings", r#"{"id": $calendar, "intervalMinutes": 30}"#, Setup::None),
     ("publicFolders.list", r#"{"account": $account}"#, Setup::Public),
+    ("publicFolders.open", r#"{"id": "pf-1"}"#, Setup::PublicListed),
+    ("publicFolders.close", r#"{"id": "pf-1"}"#, Setup::Public),
     ("calendar.hideListedCopy", r#"{"address": "x@example.org"}"#, Setup::None),
     ("calendar.moveToAccount", "{}", Setup::None),
     ("ui.checkCalendar", "{}", Setup::None),
@@ -412,8 +418,8 @@ fn set_up(a: &mut MailApp, setup: Setup, i: &Ids) {
             a.session.run("sync.applyCategories", &json!({"download": download})).unwrap();
             a.session.run("sync.categoryWrites", &json!({"account": i.account, "allowed": true})).unwrap();
         }
-        Setup::Public => {
-            // (Public folders list under an Exchange server account: the sample's becomes one.)
+        Setup::Public | Setup::PublicListed => {
+            // (Public folders open under an Exchange server account: the sample's becomes one.)
             let mb = &mut a.session.mailbox;
             mb.accounts[0].kind = mailcraft_model::AccountKind::Exchange;
             mb.accounts[0].ews =
@@ -425,7 +431,10 @@ fn set_up(a: &mut MailApp, setup: Setup, i: &Ids) {
             };
             a.session
                 .public_folders
-                .insert(i.account, mailcraft_engine::cmd::public_folders::Listing { folders: Some(vec![folder]), ..Default::default() });
+                .insert(i.account, mailcraft_engine::cmd::public_folders::Listing { folders: Some(vec![folder.clone()]), ..Default::default() });
+            if matches!(setup, Setup::Public) {
+                a.session.mailbox.accounts[0].opened_public.push(folder);
+            }
         }
         Setup::Step(redo) => {
             a.execute("junk.add", json!({"list": "safe", "entry": "z@example.org"})).unwrap();

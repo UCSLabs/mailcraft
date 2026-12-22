@@ -1,22 +1,26 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! Routing of public folder requests (#1263), after Microsoft's "Route public folder hierarchy
-//! requests".
+//! requests" and "Route public folder content requests".
 //!
-//! A request about the public folder tree names the hierarchy mailbox in two header fields. Where
-//! they are comes from Autodiscover, asked at the host of the account's Exchange Web Services
-//! address and nowhere else, as for the address book ([`crate::oab`]): the sign-in goes to the
-//! account's server alone. `GetUserSettings` says the hierarchy's two values. Nothing of it is
-//! kept after the run. A server that doesn't say any of this is asked without the fields.
+//! A request about the public folder tree names the hierarchy mailbox in two header fields, a
+//! request about a folder's items the mailbox that holds them. Where they are comes from
+//! Autodiscover, asked at the host of the account's Exchange Web Services address and nowhere
+//! else, as for the address book ([`crate::oab`]): the sign-in goes to the account's server alone.
+//! `GetUserSettings` says the hierarchy's two values; the folder's `PR_REPLICA_LIST` names the
+//! content mailbox, whose address a second Autodiscover request gives. Nothing of it is kept
+//! after the run. A server that doesn't say any of this is asked without the fields.
 
 use std::sync::atomic::Ordering;
 
 use mailcraft_model::sync::EwsDirectoryRequest;
 
 use crate::error::Error;
+use crate::folder::FolderId;
 use crate::http::{HttpExchange, HttpRequest, Method, Secret};
+use crate::reply::Reply;
 use crate::run::{Asked, Run, Stop};
-use crate::soap::SOAP;
+use crate::soap::{Element, MESSAGES, SOAP, TYPES};
 use crate::xml::{self, Node};
 
 /// The namespace of the SOAP Autodiscover service.
@@ -27,7 +31,7 @@ const MAX_ANSWER: usize = 256 * 1024;
 /// The longest header value taken from a server.
 const MAX_VALUE: usize = 320;
 
-/// The two values that name the public folder mailbox a hierarchy request is for.
+/// The two values that name the public folder mailbox a request is for.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Route {
     anchor: String,
@@ -86,6 +90,55 @@ pub(crate) fn hierarchy_of(body: &[u8]) -> Option<Route> {
     Some(Route { anchor, mailbox })
 }
 
+/// `GetFolder` of `folders`, asking for the list of mailboxes that hold their items.
+fn replicas_of(folders: &[FolderId]) -> Element {
+    let property = Element::new("t:ExtendedFieldURI").attr("PropertyTag", "0x6698").attr("PropertyType", "Binary");
+    let shape =
+        Element::new("m:FolderShape").child(Element::new("t:BaseShape").text("IdOnly")).child(Element::new("t:AdditionalProperties").child(property));
+    let ids = folders.iter().fold(Element::new("m:FolderIds"), |ids, folder| ids.child(Element::new("t:FolderId").attr("Id", folder.as_str())));
+    Element::new("m:GetFolder").child(shape).child(ids)
+}
+
+/// For each folder asked about, in order, the GUID of the mailbox that holds its items.
+pub(crate) fn read_replicas(reply: &Reply, asked: &[FolderId]) -> Result<Vec<Option<String>>, Error> {
+    let messages = reply.messages("GetFolder")?;
+    // (More or fewer answers than questions: which is whose can't be told.)
+    if messages.len() != asked.len() {
+        return Err(Error::Unexpected);
+    }
+    Ok(messages.iter().zip(asked).map(|(message, folder)| message.ok().ok().and_then(|m| replica_of(m, folder.as_str()))).collect())
+}
+
+/// The replica mailbox of an answer that names `folder`: the folder id the answer carries is
+/// checked, not the answer's place alone — a server that answers the asked folders out of order
+/// would otherwise pair every mailbox with the wrong folder, and each content read after it
+/// would go by a swapped route. One that names another folder, or none, is left unrouted.
+/// EWS ids are case-sensitive, so the answer's id must match exactly (#1270 review).
+fn replica_of(message: &Node, folder: &str) -> Option<String> {
+    let node = message.child_in(MESSAGES, "Folders")?.children.first()?;
+    let named = node.child_in(TYPES, "FolderId")?.attribute("Id")?;
+    (named == folder).then(|| replica_guid(message)).flatten()
+}
+
+fn replica_guid(message: &Node) -> Option<String> {
+    let folder = message.child_in(MESSAGES, "Folders")?.children.first()?;
+    let value = folder.child_in(TYPES, "ExtendedProperty")?.child_in(TYPES, "Value")?;
+    guid(&crate::b64::decode(value.text.trim(), 4096)?)
+}
+
+/// The first GUID of a replica list: its first 36 characters, `8-4-4-4-12` of hex digits.
+pub(crate) fn guid(replicas: &[u8]) -> Option<String> {
+    let first = replicas.get(..36)?;
+    let hex = |(i, b): (usize, &u8)| if matches!(i, 8 | 13 | 18 | 23) { *b == b'-' } else { b.is_ascii_hexdigit() };
+    first.iter().enumerate().all(hex).then(|| String::from_utf8_lossy(first).to_ascii_lowercase())
+}
+
+/// A content mailbox's address from a plain Autodiscover answer.
+fn content_address(body: &[u8]) -> Option<String> {
+    let root = xml::parse(body).ok()?;
+    header_value(root.find(&["Response", "User"])?.text_of("AutoDiscoverSMTPAddress"))
+}
+
 impl<E: HttpExchange> Run<'_, E> {
     /// One Autodiscover request: the body of a plain success, and nothing for anything else. A
     /// server without the service is no failure of the run.
@@ -110,6 +163,70 @@ impl<E: HttpExchange> Run<'_, E> {
         // (Whether, never where: the values are the organisation's.)
         log::info!("ews public folders: the folder tree is {}", if route.is_some() { "routed" } else { "asked without routing fields" });
         Ok(route)
+    }
+
+    /// Where requests about each picked folder's items go, kept in [`Run::routes`] by folder id.
+    /// A folder whose mailbox can't be told is asked without the fields.
+    pub(crate) async fn content_routes(&mut self, request: &EwsDirectoryRequest, hierarchy: Option<Route>) -> Result<(), Asked> {
+        self.routes.clear();
+        let Some(hierarchy) = hierarchy else { return Ok(()) };
+        let Some((_, domain)) = request.email.trim().rsplit_once('@') else { return Ok(()) };
+        // (Only the picks a content read reaches: the calendars. A picked address book is kept
+        // in the selection but not read yet, and a replica lookup that ends busy must not stop
+        // the run for a folder nobody will read.)
+        let folders: Vec<FolderId> = request
+            .public
+            .iter()
+            .take(mailcraft_model::MAX_PUBLIC_FOLDERS)
+            .filter(|picked| picked.kind == mailcraft_model::PublicFolderKind::Calendar)
+            .filter_map(|picked| FolderId::new(&picked.id))
+            .collect();
+        if folders.is_empty() {
+            return Ok(());
+        }
+        self.route = Some(hierarchy);
+        // (Optional like the Autodiscover lookups: this lookup only ever supplies routing
+        // fields, and a sign-in that fails on its way is its own trouble - the folders are read
+        // without the fields when it does, and the run's own sign-in stays unjudged (#1270
+        // review).)
+        let get = replicas_of(&folders).optional();
+        let replicas = self.ask(&get, &|reply| read_replicas(reply, &folders)).await;
+        self.route = None;
+        let replicas = match replicas {
+            Ok(replicas) => replicas,
+            // (The replica lookup only ever supplies routing metadata: a lookup sent to the
+            // hierarchy anchor that won't take this sign-in, turns the request down outright,
+            // or finds a certificate it won't sign says nothing about the run's own EWS reads,
+            // which may be going through fine. The route is discarded and the picked folders
+            // are read without the routing fields — the selected folders still get their
+            // content request, and that request carries its own sign-in and certificate
+            // checks. Only a cancellation and a busy server, which speak about the run itself,
+            // stop here (#1270 review, round 19).)
+            Err(Asked::Stop(stop @ (Stop::Cancelled | Stop::Busy(_)))) => return Err(Asked::Stop(stop)),
+            Err(Asked::Stop(_)) => {
+                log::info!("ews public folders: the replica lookup was turned down; asking without routing fields");
+                return Ok(());
+            }
+            Err(_) => return Ok(()),
+        };
+        let mut asked: std::collections::HashMap<String, Option<Route>> = Default::default();
+        for (folder, replica) in folders.iter().zip(replicas) {
+            let Some(guid) = replica else { continue };
+            if !asked.contains_key(&guid) {
+                // (Optional, as the settings request is: a replica mailbox's Autodiscover that
+                // won't sign this request in or whose certificate is turned down is no verdict on
+                // the run's own EWS sign-in; the route is simply not used (#1270 review).)
+                let ask = crate::oab::autodiscover_request(self.client.endpoint(), &format!("{guid}@{domain}"), self.client.authorization())
+                    .map(HttpRequest::optional);
+                let route = self.autodiscover(ask).await?.as_deref().and_then(content_address).map(|a| Route { anchor: a.clone(), mailbox: a });
+                asked.insert(guid.clone(), route);
+            }
+            if let Some(Some(route)) = asked.get(&guid) {
+                self.routes.insert(folder.as_str().to_owned(), route.clone());
+            }
+        }
+        log::info!("ews public folders: {} of {} shown folders routed to their mailbox", self.routes.len(), folders.len());
+        Ok(())
     }
 }
 

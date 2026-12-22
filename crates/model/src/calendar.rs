@@ -127,8 +127,9 @@ pub enum PublicFolderKind {
 }
 
 /// A calendar or an address book in the public folders of an Exchange server account's
-/// organisation (#1263): one a listing of the public folders found. Read with the owner's own
-/// sign-in, as the server lets them, and never written. Kept on this computer only.
+/// organisation (#1263): one the owner picked to be shown, or one a listing of the public folders
+/// found. Read with the owner's own sign-in, as the server lets them, and never written. Kept on
+/// this computer only.
 #[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct PublicFolder {
@@ -146,10 +147,35 @@ impl std::fmt::Debug for PublicFolder {
     }
 }
 
+/// Most public folders one account may show.
+pub const MAX_PUBLIC_FOLDERS: usize = 20;
 /// Most calendars and address books a listing of the public folders holds.
 pub const MAX_PUBLIC_LISTING: usize = 300;
 /// The longest name of a public folder kept, with the folders it lies in.
 pub const MAX_PUBLIC_NAME: usize = 240;
+/// How far back from today a public calendar is read at each Send/Receive, in days: a team's
+/// holidays are looked back at, and the stretch on screen alone would leave them out until the
+/// owner pressed Send/Receive with that month in view.
+pub const PUBLIC_DAYS_BEHIND: i64 = 92;
+/// How far ahead of today a public calendar is read at each Send/Receive, in days.
+pub const PUBLIC_DAYS_AHEAD: i64 = 366;
+/// The longest stretch a public calendar is read for at once, in days: the stretch on screen is
+/// added to the one around today only when both together are no longer than this (Exchange
+/// refuses a calendar view of more than two years).
+pub const MAX_PUBLIC_STRETCH_DAYS: i64 = 700;
+/// The group public calendars are listed in. A directory result says its public calendars by it:
+/// the engine and the server read it, nothing of a mailbox stores it.
+pub const PUBLIC_GROUP: &str = "Public Folders";
+
+/// Whether a server's group words name the public folders: the group as [`clean_name`](crate::clean_name)
+/// keeps it is the label. A directory list is filed under that reading, so the same classifier
+/// asks everywhere a download or a descriptor says its group — a padded `" Public Folders "` is
+/// the label everywhere it stands, and an explicitly ordinary group stays ordinary
+/// (#1270 review round 28).
+#[must_use]
+pub fn is_public_group(group: &str) -> bool {
+    crate::clean_name(group).unwrap_or_default() == PUBLIC_GROUP
+}
 
 /// A shared mailbox open under an account whose calendar the account's server lists among the
 /// account's own calendars too (#70: a sharing invitation accepted in Outlook puts it there, under

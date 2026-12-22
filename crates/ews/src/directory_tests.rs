@@ -330,6 +330,40 @@ fn a_contact_page_lists_ids_and_counts_what_came() {
     assert!(written.contains(r#"<t:FolderId Id="folder-9"/>"#) && !written.contains("DistinguishedFolderId"), "{written}");
 }
 
+/// A `GetItem` answer with rows as many as were asked and one tidy container each can still
+/// answer one row's place with an id the request never named: the row-shape checks pass it, and
+/// only a check against the whole ask notices — the reader rejects that row, and the one-id
+/// retry that settles the asked id loses the stranger's word entirely. A pure reorder of the
+/// asked ids pairs with nothing either, but every id is asked and each one's retry answers for
+/// it: that answer stays recoverable and carries nobody extra (#1270 review round 34).
+#[test]
+fn an_answer_naming_an_unasked_id_carries_extra() {
+    let item = |id: &str, day: &str| {
+        format!(
+            r#"<t:CalendarItem><t:ItemId Id="{id}" ChangeKey="k"/><t:Subject>On {day}</t:Subject><t:Start>{day}T09:00:00Z</t:Start><t:End>{day}T10:00:00Z</t:End><t:CalendarItemType>Single</t:CalendarItemType></t:CalendarItem>"#
+        )
+    };
+    let row = |body: &str| {
+        format!(
+            r#"<m:GetItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Items>{body}</m:Items></m:GetItemResponseMessage>"#
+        )
+    };
+    let rows = |rows: &str| {
+        format!(
+            "<?xml version=\"1.0\"?><s:Envelope xmlns:s=\"{SOAP}\" xmlns:m=\"{MESSAGES}\" xmlns:t=\"{TYPES}\"><s:Body><m:GetItemResponse><m:ResponseMessages>\
+             {rows}</m:ResponseMessages></m:GetItemResponse></s:Body></s:Envelope>"
+        )
+    };
+    // (Rows e-1 and e-9: e-9 stands in the asked e-2's place - the row count matches and the
+    // layout is tidy, yet the answer speaks of an item nobody asked about. Rows e-2 and e-1:
+    // only the order is wrong, and each id's own retry answers for it.)
+    let get = GetCalendarItems::new(&["e-1".to_string(), "e-2".to_string()]);
+    let reply = Reply::parse(&rows(&format!("{}{}", row(&item("e-1", "2026-10-14")), row(&item("e-9", "2026-10-16")))).into_bytes()).unwrap();
+    assert!(get.carries_extra(&reply), "a calendar row naming an unasked item carries a stranger");
+    let reply = Reply::parse(&rows(&format!("{}{}", row(&item("e-2", "2026-10-15")), row(&item("e-1", "2026-10-14")))).into_bytes()).unwrap();
+    assert!(!get.carries_extra(&reply), "a reorder of the calendar answer stays recoverable");
+}
+
 /// A contact read whole: its dictionaries keep the labels their server keys stand for, and the
 /// rest of what the model keeps comes with it.
 #[test]
@@ -586,6 +620,49 @@ fn an_empty_dictionary_member_is_deleted_not_written_empty() {
         EMAIL_KEYS.len() + PHONE_KEYS.len() + ADDRESS_KEYS.len() * ADDRESS_PARTS.len(),
         "{written}"
     );
+}
+
+/// A `GetItem` answered with more rows than it was asked for can't pair its rows with the ids
+/// by place, and a success row carrying two items can't say which one stands for the ask: the
+/// answer fails as a whole rather than trusting an order the server never promised. An answer
+/// for fewer than were asked keeps working — the rows it does bring are still the server's own
+/// word for those ids (#1270 review round 28).
+#[test]
+fn an_answer_with_more_rows_than_asks_settles_nothing() {
+    // (With their times: read_calendar only takes an item that carries its start, so without
+    // these the rows would fail on the reader's own rules and prove nothing about the
+    // guards (#1270 review round 32).)
+    let two_rows = format!(
+        "<?xml version=\"1.0\"?><s:Envelope xmlns:s=\"{SOAP}\" xmlns:m=\"{MESSAGES}\" xmlns:t=\"{TYPES}\"><s:Body><m:GetItemResponse><m:ResponseMessages>\
+         <m:GetItemResponseMessage ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode><m:Items><t:CalendarItem><t:ItemId Id=\"e-1\" ChangeKey=\"k\"/><t:Subject>First</t:Subject><t:Start>2026-10-14T09:00:00Z</t:Start><t:End>2026-10-14T10:00:00Z</t:End><t:CalendarItemType>Single</t:CalendarItemType></t:CalendarItem></m:Items></m:GetItemResponseMessage>\
+         <m:GetItemResponseMessage ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode><m:Items><t:CalendarItem><t:ItemId Id=\"e-2\" ChangeKey=\"k\"/><t:Subject>Second</t:Subject><t:Start>2026-10-15T09:00:00Z</t:Start><t:End>2026-10-15T10:00:00Z</t:End><t:CalendarItemType>Single</t:CalendarItemType></t:CalendarItem></m:Items></m:GetItemResponseMessage>\
+         </m:ResponseMessages></m:GetItemResponse></s:Body></s:Envelope>"
+    );
+    let reply = Reply::parse(two_rows.as_bytes()).unwrap();
+    let got = GetCalendarItems::new(&["e-1".to_string()]).answer(&reply).unwrap();
+    assert!(matches!(got[0], Got::Failed), "the calendar read fails a longer answer the same way: {got:?}");
+    let reply = answer(
+        "GetItem",
+        "<m:Items><t:CalendarItem><t:ItemId Id=\"e-1\" ChangeKey=\"k\"/><t:Subject>First</t:Subject><t:Start>2026-10-14T09:00:00Z</t:Start><t:End>2026-10-14T10:00:00Z</t:End><t:CalendarItemType>Single</t:CalendarItemType></t:CalendarItem>\
+         <t:CalendarItem><t:ItemId Id=\"e-2\" ChangeKey=\"k\"/><t:Subject>Second</t:Subject><t:Start>2026-10-15T09:00:00Z</t:Start><t:End>2026-10-15T10:00:00Z</t:End><t:CalendarItemType>Single</t:CalendarItemType></t:CalendarItem></m:Items>",
+    );
+    let got = GetCalendarItems::new(&["e-1".to_string()]).answer(&reply).unwrap();
+    assert!(matches!(got[0], Got::Failed), "and a calendar row of two items says nothing: {got:?}");
+}
+
+/// A success row with two `m:Items` containers carries an item nobody asked for beside the one
+/// in the first: reading the first alone answers the ask while the stranger rides along unread
+/// — possibly the very item the listing left out and the merge would take away. One container,
+/// one item, or the row says nothing (#1270 review round 32).
+#[test]
+fn a_row_with_two_item_containers_settles_nothing() {
+    let reply = answer(
+        "GetItem",
+        "<m:Items><t:CalendarItem><t:ItemId Id=\"e-1\" ChangeKey=\"k\"/><t:Subject>First</t:Subject><t:Start>2026-10-14T09:00:00Z</t:Start><t:End>2026-10-14T10:00:00Z</t:End><t:CalendarItemType>Single</t:CalendarItemType></t:CalendarItem></m:Items>\
+         <m:Items><t:CalendarItem><t:ItemId Id=\"e-2\" ChangeKey=\"k\"/><t:Subject>Second</t:Subject><t:Start>2026-10-15T09:00:00Z</t:Start><t:End>2026-10-15T10:00:00Z</t:End><t:CalendarItemType>Single</t:CalendarItemType></t:CalendarItem></m:Items>",
+    );
+    let got = GetCalendarItems::new(&["e-1".to_string()]).answer(&reply).unwrap();
+    assert!(matches!(got[0], Got::Failed), "the calendar read fails the doubled row: {got:?}");
 }
 
 /// #2302: a second mobile or pager isn't sent as a business number — the server would give it back

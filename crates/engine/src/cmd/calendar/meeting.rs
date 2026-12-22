@@ -135,7 +135,7 @@ pub(super) fn movable(s: &Session, before: &Event, e: &Event, who: &str) -> Resu
         ));
     }
     remote::writable(&s.mailbox, target.id)?;
-    remote::writable(&s.mailbox, before.calendar)?;
+    remote::writable_of(&s.mailbox, before.calendar, before.origin.account)?;
     let across = s.mailbox.calendar(before.calendar).is_none_or(|from| mailbox_of(from) != mailbox_of(target));
     if across && (before.origin.guest || !before.attendees.is_empty() || !e.attendees.is_empty()) {
         return Err(fail(
@@ -309,6 +309,14 @@ fn recipients(v: &Value) -> Result<Vec<Address>, CmdError> {
 fn forward(s: &mut Session, v: &Value) -> CmdResult {
     let id = super::target(s, v)?;
     let event = s.mailbox.event(id).cloned().ok_or_else(|| fail("the event is gone"))?;
+    // (A public folder's calendar is only read: no people make this possible, so it is said
+    // before anything is asked — the form's button reaches here with none yet (#1270 review).
+    // The mirror's own row says it, whatever the appointment's origin names: a loaded item whose
+    // account went missing sits on the mirror all the same, and the dialog refuses it — the
+    // command must not let through what the dialog keeps out (#1270 review).)
+    if crate::cmd::public_folders::holds_on_mirror(&s.mailbox, &event) {
+        return Err(fail("This item is in a public folder, which is only read: it can't be forwarded from there."));
+    }
     let to = recipients(v)?;
     if p::bool(v, "send") != Some(true) {
         let who = if to.len() == 1 { "1 person".to_string() } else { format!("{} people", to.len()) };

@@ -541,7 +541,7 @@ fn checked(s: &Session, v: &Value) -> Result<Checked, CmdError> {
             ));
         }
         if cut {
-            super::writable(s, r.event.calendar)?;
+            super::writable_of(s, r.event.calendar, r.event.origin.account)?;
             if r.event.recurrence.is_some() && *destination != r.event.calendar {
                 return Err(fail(
                     "One occurrence of a series can't be moved to another calendar than the rest of the series. Cut the whole series, or copy this day instead.",

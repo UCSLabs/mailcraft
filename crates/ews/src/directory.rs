@@ -269,19 +269,69 @@ impl GetCalendarItems {
         Element::new("m:GetItem").child(shape).child(ids)
     }
 
+    /// Whether the answer's successes name items other than the ones asked at their places: a
+    /// server that answers out of order pairs every message with the wrong id, and then neither
+    /// a success naming another item nor a "not found" is the word of the item standing at its
+    /// place. Such an answer is worth nothing per item; the read asks the items one at a time,
+    /// where the pairing can't be mixed up (#1270 review).
+    pub fn misaligned(&self, reply: &Reply) -> bool {
+        match reply.messages("GetItem") {
+            Ok(messages) => misordered(&messages, &self.ids),
+            Err(_) => false,
+        }
+    }
+
+    /// Whether the answer carried more than the items asked: an extra row, or a success row
+    /// with a second container, a second item, or a lone item whose id the request never named
+    /// — an item nobody asked for, possibly one the listing left out while it still stands on
+    /// the server. The rows fail and the asked items are read again one at a time, where the
+    /// stranger's word is lost, so a read that retries must not take its inventory as settled
+    /// on these answers' strength (#1270 review rounds 33 and 34).
+    pub fn carries_extra(&self, reply: &Reply) -> bool {
+        let Ok(messages) = reply.messages("GetItem") else { return false };
+        messages.len() > self.ids.len() || messages.iter().any(|message| message.ok().is_ok_and(|node| carries_unasked(node, &self.ids)))
+    }
+
     /// Each item asked for, in order: one the server answered with an error for fails alone.
     pub fn answer(&self, reply: &Reply) -> Result<Vec<Got>, Error> {
         let messages = reply.messages("GetItem")?;
+        // (Out of order, no row of the answer is any one item's word — least of all a "not
+        // found", which could take a living item away on another id's account. Those rows fail;
+        // only a one-item answer, which can't be mispaired, settles them (#1270 review).)
+        let ordered = !misordered(&messages, &self.ids);
+        let too_many = messages.len() > self.ids.len();
         let mut out: Vec<Got> = messages
             .iter()
-            .take(self.ids.len())
-            .map(|message| match message.ok() {
-                Ok(node) => node
-                    .child_in(MESSAGES, "Items")
-                    .and_then(|items| items.children.iter().find(|c| *c.namespace == *TYPES))
-                    .and_then(read_calendar)
+            .zip(self.ids.iter())
+            .map(|(message, asked)| match message.ok() {
+                // (An answer with more rows than were asked carried items nobody asked for:
+                // place by place it can't be paired, and a stranger it dropped may be an item
+                // the listing left out that still stands on the server — answering as if the
+                // fetch settled only what was asked would let the merge take it away. The rows
+                // fail and are asked again one at a time, where an answer can't carry a
+                // stranger along (#1270 review round 28).)
+                Ok(_) if too_many => Got::Failed,
+                Ok(node) => sole_items(node)
+                    // (A success row holds one container with one item: a second of either is a
+                    // stranger the read didn't ask for, with the same gap (#1270 review round
+                    // 28, containers round 32).)
+                    .and_then(|items| {
+                        let mut typed = items.children.iter().filter(|c| *c.namespace == *TYPES);
+                        let (Some(only), None) = (typed.next(), typed.next()) else { return None };
+                        read_calendar(only)
+                    })
+                    // (An item under another id than was asked for is not this one's answer: it
+                    // may not stand in for the asked item, and the read of the asked one isn't
+                    // whole (#1365 review).)
+                    .filter(|event| event.id == *asked)
                     .map_or(Got::Failed, |event| Got::Item(Box::new(event))),
-                Err(Error::Server(crate::error::ResponseCode::ItemNotFound)) => Got::Gone,
+                // (A "not found" only settles the item it stands alone for: in an answer of
+                // several rows the successes prove their own places, never an error row's —
+                // the server may answer errors out of step with the request, and one row's
+                // "not found" would take a living item away on another id's account. The row
+                // fails, and the read asks it again on its own, where an answer can't be
+                // mispaired (#1270 review round 21).)
+                Err(Error::Server(crate::error::ResponseCode::ItemNotFound)) if ordered && self.ids.len() == 1 => Got::Gone,
                 Err(_) => Got::Failed,
             })
             .collect();
@@ -289,6 +339,76 @@ impl GetCalendarItems {
         out.resize(self.ids.len(), Got::Failed);
         Ok(out)
     }
+}
+
+/// The one `m:Items` container of a success row: a row with a second container carries an
+/// item nobody asked for besides the one in the first — taking the first alone would answer
+/// the ask while a stranger rides along unread, which is what the single-container rule for
+/// typed items guards against one level in (#1270 review round 32).
+fn sole_items(node: &Node) -> Option<&Node> {
+    let mut containers = node.children.iter().filter(|child| child.is(MESSAGES, "Items"));
+    let (Some(only), None) = (containers.next(), containers.next()) else { return None };
+    Some(only)
+}
+
+/// Whether a success row carries more than the one item asked: a second `m:Items` container,
+/// or a second typed item standing in the first one. The row fails the sole-item check and the
+/// asked items are read again one at a time, where the stranger's word is lost — a read that
+/// retries must not take its inventory as settled on such answers' strength (#1270 review
+/// round 33).
+fn carries_stranger(node: &Node) -> bool {
+    let mut containers = node.children.iter().filter(|child| child.is(MESSAGES, "Items"));
+    let Some(first) = containers.next() else { return false };
+    containers.next().is_some() || first.children.iter().filter(|child| *child.namespace == *TYPES).take(2).count() > 1
+}
+
+/// Whether a success row carries an item the request never named: the shapes
+/// [`carries_stranger`] knows, or a lone item whose id stands outside the whole ask. An
+/// answer that swaps C into B's place keeps the row count and every row's layout intact, so
+/// only a check against the whole request notices it — and a pure reorder of the asked ids
+/// stays recoverable on this check, because each named id was asked for (#1270 review
+/// round 34).
+fn carries_unasked(node: &Node, asked: &[String]) -> bool {
+    if carries_stranger(node) {
+        return true;
+    }
+    let Some(items) = sole_items(node) else { return false };
+    let mut typed = items.children.iter().filter(|child| *child.namespace == *TYPES);
+    let (Some(only), None) = (typed.next(), typed.next()) else { return false };
+    item_id(only).is_some_and(|(named, _)| !asked.contains(&named))
+}
+
+/// Whether a `GetItem` answer can't be paired with the ids asked, place by place: a success
+/// naming an item other than the one asked at its place, or an answer for another number of
+/// items than were asked. The id a success names is read on its own — a body the calendar
+/// reader won't take still says whose it is, and an unreadable event may not stand in for the
+/// order. An error carries no id to misplace, but the places it stands in count as nobody's when
+/// the answer is shorter or longer than the request (#1270 review).
+fn misordered(messages: &[crate::reply::Message<'_>], ids: &[String]) -> bool {
+    messages.len() != ids.len()
+        // (An answer of nothing but errors identifies nothing: no row says which id its "not
+        // found" stands for, and the places are no proof of order. Only a one-row answer, which
+        // can't be mispaired, settles an error by itself; a longer one leaves the rows unread,
+        // and the by-name look asks about them one at a time (#1270 review round 20).)
+        || (messages.len() > 1 && messages.iter().all(|message| message.ok().is_err()))
+        || messages.iter().enumerate().any(|(place, message)| {
+            let Ok(node) = message.ok() else { return false };
+            // (A success row holds exactly one item in one container: one with none, with
+            // several, or with a second container, can't say which of the asked ids it stands
+            // for, and no "not found" elsewhere in the answer may be paired with a place on its
+            // strength - the row may be the very item another row says is gone (#1270 review,
+            // containers round 33).)
+            let Some(items) = sole_items(node) else { return true };
+            let mut typed = items.children.iter().filter(|c| *c.namespace == *TYPES);
+            let (Some(only), None) = (typed.next(), typed.next()) else { return true };
+            // (An item whose id can't be read names nobody: the row is no proof of its place
+            // either — a "not found" elsewhere in the answer may be this very item's (#1270
+            // review).)
+            match item_id(only) {
+                None => true,
+                Some((named, _)) => ids.get(place).is_some_and(|asked| *asked != named),
+            }
+        })
 }
 
 /// A page of a contacts folder: the ids the list gave, the contacts themselves coming with

@@ -127,7 +127,7 @@ fn changing(s: &Session, v: &Value) -> Result<Event, CmdError> {
 pub fn may_alter(s: &Session, e: &Event) -> Result<(), CmdError> {
     // (A copy of a calendar on the web is read here, as one the account may only read is.)
     if kept_by(s, e).is_some() || s.mailbox.calendar(e.calendar).is_some_and(|c| c.is_subscribed()) {
-        writable(s, e.calendar)?;
+        writable_of(s, e.calendar, e.origin.account)?;
     }
     Ok(())
 }
@@ -315,12 +315,18 @@ fn fits_server(s: &Session, e: &Event) -> Result<(), CmdError> {
             "A meeting that repeats and skips some days can't be put on the server's calendar from here: everyone invited would get a cancellation for each skipped day. Keep it in a calendar on this computer, or make it again without the skipped days.",
         ));
     }
-    writable(s, e.calendar)
+    writable_of(s, e.calendar, e.origin.account)
 }
 
 /// Refuse to change what is in a calendar the account may only read.
 fn writable(s: &Session, calendar: Id) -> Result<(), CmdError> {
     remote::writable(&s.mailbox, calendar)
+}
+
+/// The same refusal for the calendar row of the account the event of the call belongs to, so a
+/// shared calendar number never checks the wrong account's rights (#1270 review).
+fn writable_of(s: &Session, calendar: Id, account: Id) -> Result<(), CmdError> {
+    remote::writable_of(&s.mailbox, calendar, account)
 }
 
 /// Our own palette for calendars, cycled.
@@ -515,7 +521,7 @@ fn create(s: &mut Session, v: &Value, meeting: bool) -> CmdResult {
     let people = if served(s, e.calendar) { e.attendees.len() } else { 0 };
     let kept_here = people > 0 && p::bool(v, "send") == Some(false);
     if !kept_here {
-        writable(s, e.calendar)?;
+        writable_of(s, e.calendar, e.origin.account)?;
     }
     if kept_here {
         e.calendar = own_calendar_or_new(s)?;
@@ -568,7 +574,7 @@ fn new_meeting(s: &mut Session, v: &Value) -> CmdResult {
 /// Whether the owner said yes to that mail.
 fn may_change(s: &Session, v: &Value, before: &Event, e: &Event) -> Result<bool, CmdError> {
     let Some(who) = kept_by(s, before) else { return Ok(false) };
-    writable(s, before.calendar)?;
+    writable_of(s, before.calendar, before.origin.account)?;
     let fields = remote::changed_fields(before, e, &remote::offset_of(s));
     if before.origin.guest {
         let why = if fields.attendees.is_some() {
@@ -819,7 +825,7 @@ fn edit(s: &mut Session, v: &Value) -> CmdResult {
     } else if moved && served(s, e.calendar) {
         // One of the mailbox's own that goes into a server's calendar: a meeting is then one
         // the server sends invitations for.
-        writable(s, e.calendar)?;
+        writable_of(s, e.calendar, e.origin.account)?;
         fits_server(s, &e)?;
         send = may_send(v, e.attendees.len(), TELLS_INVITE)?;
         if send {
@@ -920,7 +926,7 @@ fn delete(s: &mut Session, v: &Value) -> CmdResult {
     }
     let kept = kept_by(s, &before).is_some();
     if kept {
-        writable(s, before.calendar)?;
+        writable_of(s, before.calendar, before.origin.account)?;
     }
     // Somebody else's meeting can be declined rather than only taken out of the calendar.
     let decline = p::bool(v, "decline") == Some(true) && kept && before.origin.guest && !before.origin.id.is_empty();
@@ -1084,7 +1090,7 @@ fn respond(s: &mut Session, v: &Value) -> CmdResult {
         if before.origin.id.is_empty() {
             return Err(failed!("This meeting hasn't reached the server of {who} yet.", who));
         }
-        writable(s, before.calendar)?;
+        writable_of(s, before.calendar, before.origin.account)?;
         let (send, note) = (p::bool(v, "send") == Some(true), comment(v));
         // Another time proposed with the answer (`calendar.propose`): mail to the organizer.
         let proposal = meeting::proposed(s, v, before.response_options.allow_proposals, send, response)?;
@@ -1185,7 +1191,7 @@ pub(crate) fn categorizing(s: &Session, v: &Value) -> Result<(Event, String, Id,
     let before = changing(s, v)?;
     let name = mailcraft_model::remote::category_name(p::req_str(v, "category")?).ok_or_else(|| bad("`category` is empty"))?;
     if kept_by(s, &before).is_some() {
-        writable(s, before.calendar)?;
+        writable_of(s, before.calendar, before.origin.account)?;
     }
     let has = before.categories.iter().any(|c| mailcraft_model::sync::same_category(c, &name));
     let on = p::bool(v, "value").unwrap_or(!has);

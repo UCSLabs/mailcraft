@@ -110,18 +110,70 @@ const MAX_EVENT_BYTES_RUN: usize = 64 * 1024 * 1024;
 pub(crate) struct EventsRoom {
     events: usize,
     bytes: usize,
+    /// What the account's own calendars leave for the picked public ones.
+    reserve_events: usize,
+    reserve_bytes: usize,
+    /// An event didn't fit: nothing more is taken until room is handed back. (What is left is
+    /// still counted, for the reads that come after.)
+    full: bool,
 }
 
 impl EventsRoom {
     pub(crate) fn new() -> EventsRoom {
-        EventsRoom { events: MAX_EVENTS_RUN, bytes: MAX_EVENT_BYTES_RUN }
+        EventsRoom { events: MAX_EVENTS_RUN, bytes: MAX_EVENT_BYTES_RUN, reserve_events: 0, reserve_bytes: 0, full: false }
+    }
+
+    /// The tests' room: exactly `events` events and `bytes` bytes, nothing kept back.
+    #[cfg(test)]
+    pub(crate) fn for_tests(events: usize, bytes: usize) -> EventsRoom {
+        EventsRoom { events, bytes, ..EventsRoom::new() }
+    }
+
+    /// The run's room with a quarter kept back for the picked public calendars: own calendars
+    /// are read first on every run, and full ones would otherwise leave the picks unread for
+    /// good (#1365 review). [`EventsRoom::release`] hands it over.
+    pub(crate) fn keeping_back(public_calendars: usize) -> EventsRoom {
+        let (reserve_events, reserve_bytes) = if public_calendars == 0 { (0, 0) } else { (MAX_EVENTS_RUN / 4, MAX_EVENT_BYTES_RUN / 4) };
+        EventsRoom { reserve_events, reserve_bytes, ..EventsRoom::new() }
+    }
+
+    /// Give back the room of events that aren't kept any more — read again, or dropped. The
+    /// room comes back for what comes after; a run cut short by the budget says so by staying
+    /// full, which the caller restores when the cut was the reason (#1365 review).
+    pub(crate) fn give_back(&mut self, events: &[RemoteEvent]) {
+        self.events = self.events.saturating_add(events.len());
+        self.bytes = events.iter().map(event_bytes).fold(self.bytes, usize::saturating_add);
+        self.full = false;
+    }
+
+    /// What one of `calendars` reads may take of what is left.
+    pub(crate) fn share(&self, calendars: usize) -> EventsRoom {
+        let calendars = calendars.max(1);
+        EventsRoom {
+            events: self.events.checked_div(calendars).unwrap_or(0),
+            bytes: self.bytes.checked_div(calendars).unwrap_or(0),
+            ..EventsRoom::new()
+        }
+    }
+
+    /// Take the room of events read with a share of this one.
+    pub(crate) fn take(&mut self, events: &[RemoteEvent]) {
+        self.events = self.events.saturating_sub(events.len());
+        self.bytes = events.iter().map(event_bytes).fold(self.bytes, usize::saturating_sub);
+    }
+
+    /// The own calendars are read: what was kept back is the public calendars' now.
+    pub(crate) fn release(&mut self) {
+        self.reserve_events = 0;
+        self.reserve_bytes = 0;
+        self.full = false;
     }
 
     /// Take one event's room: false when the run has read enough, and then the room is spent
     /// whole, so that nothing more is read in this run.
     fn spend(&mut self, event: &RemoteEvent) -> bool {
-        if self.events == 0 || !self.spend_bytes(event_bytes(event)) {
-            self.events = 0;
+        if self.full || self.events <= self.reserve_events || !self.spend_bytes(event_bytes(event)) {
+            self.full = true;
             return false;
         }
         self.events = self.events.saturating_sub(1);
@@ -131,10 +183,25 @@ impl EventsRoom {
     /// Take `bytes` more of what is kept of events already taken: false when they don't fit,
     /// and then the room is spent whole.
     fn spend_bytes(&mut self, bytes: usize) -> bool {
-        if bytes > self.bytes {
-            self.events = 0;
+        if bytes > self.bytes.saturating_sub(self.reserve_bytes) {
+            self.full = true;
             return false;
         }
+        self.bytes = self.bytes.saturating_sub(bytes);
+        true
+    }
+
+    /// Take the room of an event back that stepped aside for its copy: the capacity decides
+    /// here, not the stop flag - the room the step aside freed is real room, and a copy that
+    /// failed for the byte budget must not cost the master its place. The stop flag stays for
+    /// what comes after; the caller keeps saying the read isn't whole when the copy failed
+    /// (#1270 review).
+    fn restore(&mut self, event: &RemoteEvent) -> bool {
+        let bytes = event_bytes(event);
+        if self.events <= self.reserve_events || bytes > self.bytes.saturating_sub(self.reserve_bytes) {
+            return false;
+        }
+        self.events = self.events.saturating_sub(1);
         self.bytes = self.bytes.saturating_sub(bytes);
         true
     }
@@ -142,8 +209,28 @@ impl EventsRoom {
     /// Whether no event at all fits any more: none may be taken, or no room is left for the
     /// smallest one.
     pub(crate) fn spent(&self) -> bool {
-        self.events == 0 || self.bytes < event_bytes(&RemoteEvent::default())
+        self.full || self.events <= self.reserve_events || self.bytes.saturating_sub(self.reserve_bytes) < event_bytes(&RemoteEvent::default())
     }
+}
+
+/// A calendar a share of the run's room cut short or left unread: what it takes to read it again.
+pub(crate) struct CutCalendar {
+    pub(crate) folder: FolderInfo,
+    /// The id its events go by.
+    pub(crate) calendar: String,
+    /// The group of its download (empty: the account's own).
+    pub(crate) group: String,
+    pub(crate) from: i64,
+    pub(crate) to: i64,
+    pub(crate) plain: bool,
+}
+
+/// Whether one cut calendar's read came whole: the download of the cut's own group answers for
+/// it. Ordinary retries carry the group their ask came in under, and a check on the empty group
+/// would leave a finished retry unseen — the list incomplete, and the calendars the server no
+/// longer lists beyond removal (#1270 review round 22).
+pub(crate) fn cut_read_whole(out: &mailcraft_model::sync::EwsDirectoryResult, cut: &CutCalendar) -> bool {
+    out.events.iter().any(|d| d.group == cut.group && d.calendar == cut.calendar && d.complete)
 }
 
 /// The bytes an event holds: the event itself, and every string and list kept of it.
@@ -204,6 +291,7 @@ pub(crate) async fn sync_directory_after<E: HttpExchange>(
         sends: 0,
         send_cap: usize::MAX,
         route: None,
+        routes: Default::default(),
         page: crate::run::PAGE,
         page_said: false,
         store: crate::folder::Store::Primary,
@@ -310,14 +398,25 @@ impl<E: HttpExchange> Run<'_, E> {
                 return Err(Asked::Stop(stop));
             }
         }
+        // (What one run may hold of events, shared by the account's own calendars and the picked
+        // public ones: two budgets would let one run hold twice what one run may (#1270 review).)
+        let public_calendars = picked_calendars(request);
+        let mut events_room = EventsRoom::keeping_back(public_calendars);
+        let mut cut_calendars: Vec<CutCalendar> = Vec::new();
+        // (The account's own calendars the capped list couldn't hold, by their ids: a picked
+        // public folder may not stand for one of them either, listed here or not (#1270 review).)
+        let mut own_unlisted: Vec<String> = Vec::new();
+        // (Whether nothing but the room left the calendar list short of whole.)
+        let mut only_room = false;
         // The account's calendars: a refused or changed item is then read as the server has it.
         if request.calendars {
-            match self.read_calendars(request, mailbox, out).await {
-                Ok(()) => {}
+            match self.read_calendars(request, mailbox, out, &mut events_room, &mut cut_calendars, &mut own_unlisted).await {
+                Ok(room_alone) => only_room = room_alone,
                 Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
                 Err(_) => out.errors.push("Couldn't read the calendars from the server".to_owned()),
             }
         }
+        events_room.release();
         // The account's address books, the same way.
         if request.contacts {
             match self.read_contacts(request, mailbox, out).await {
@@ -326,12 +425,27 @@ impl<E: HttpExchange> Run<'_, E> {
                 Err(_) => out.errors.push("Couldn't read the contacts from the server".to_owned()),
             }
         }
-        // The public folders' listing, when the owner asked for it: the public folders belong to
-        // the account's own mailbox, never to one opened by address.
-        if mailbox.is_none()
-            && let Err(Asked::Stop(stop)) = self.public_folders(request, out).await
-        {
-            return Err(Asked::Stop(stop));
+        // The public folders' calendars the owner picked, and their listing when asked: the
+        // public folders belong to the account's own mailbox, never to one opened by address.
+        if mailbox.is_none() {
+            let cal_short = self.public_folders(request, out, &mut events_room, &own_unlisted).await?;
+            only_room &= !cal_short;
+        }
+        // (The share of events kept for the public calendars is no longer needed: what they left
+        // goes to the own calendars it cut short. A room the public phase filled is no reason to
+        // skip the retries: each one first credits the download its read would replace and only
+        // then asks for room - a smaller copy on the server can fit in the old charge's place
+        // (#1365 review).)
+        if public_calendars > 0 && !cut_calendars.is_empty() {
+            if let Err(Asked::Stop(stop)) = self.read_calendars_again(request, out, &mut events_room, &cut_calendars).await {
+                return Err(Asked::Stop(stop));
+            }
+            if only_room
+                && cut_calendars.iter().all(|cut| cut_read_whole(out, cut))
+                && let Some(list) = &mut out.calendars
+            {
+                list.complete = true;
+            }
         }
         Ok(())
     }
@@ -455,18 +569,41 @@ impl<E: HttpExchange> Run<'_, E> {
         request: &mailcraft_model::sync::EwsDirectoryRequest,
         mailbox: Option<&str>,
         out: &mut mailcraft_model::sync::EwsDirectoryResult,
-    ) -> Result<(), Asked> {
+        room: &mut EventsRoom,
+        // The calendars the room cut short or left unread.
+        cut: &mut Vec<CutCalendar>,
+        // The calendars the capped list leaves out, by their ids: a public pick may not stand
+        // for one of them either (#1270 review).
+        unlisted: &mut Vec<String>,
+        // Answers whether nothing but the room left the list short of whole.
+    ) -> Result<bool, Asked> {
         let (default, folders, complete) = self.folders_of(DistinguishedFolder::Calendar, directory::CALENDAR_CLASS, mailbox).await?;
+        // (The picked public calendars go into the same list after these: their places are kept,
+        // or an account with as many calendars of its own would never show them.)
+        let places = mailcraft_model::remote::MAX_REMOTE_CALENDARS.saturating_sub(picked_calendars(request));
+        unlisted.extend(folders.iter().skip(places).map(|folder| folder.id.as_str().to_owned()));
         let mut list = CalendarsDownload {
             account: request.account,
             email: request.email.clone(),
-            complete: complete && folders.len() <= mailcraft_model::remote::MAX_REMOTE_CALENDARS,
+            complete: complete && folders.len() <= places,
             ..Default::default()
         };
+        let mut room_alone = list.complete;
         // (The stretch as asked for: a request's own check keeps it ordered and bounded.)
         let (from, to) = (request.from, request.to.max(request.from.saturating_add(1)));
-        let mut room = EventsRoom::new();
-        for folder in folders.iter().take(mailcraft_model::remote::MAX_REMOTE_CALENDARS) {
+        let plain = mailbox.is_some();
+        // (The ordinary group, the same label the list above gives these calendars' rows: the
+        // engine answers an ordinary ask under it, and a cut read that asks again has to name
+        // the group its ask came in under (#1270 review round 21).)
+        let short = |folder: &FolderInfo, calendar: String| CutCalendar {
+            folder: folder.clone(),
+            calendar,
+            group: "My Calendars".to_owned(),
+            from,
+            to,
+            plain,
+        };
+        for folder in folders.iter().take(places) {
             let main = default.as_ref().is_some_and(|default| default.id == folder.id);
             // (The main calendar's events come with no calendar id, as a Microsoft account's do;
             // the list names it by its real id, and `apply_calendars` makes its origin empty.)
@@ -483,13 +620,40 @@ impl<E: HttpExchange> Run<'_, E> {
                 // (The run holds as many events as one run may: this calendar is left unread, and
                 // no list is taken as whole, so nothing here is removed for not being read.)
                 list.complete = false;
+                cut.push(short(folder, remote_id));
                 continue;
             }
-            let known: &[String] = request.series.iter().find(|ask| ask.calendar == remote_id).map(|ask| ask.series.as_slice()).unwrap_or_default();
-            match self.read_events(folder, &remote_id, from, to, mailbox.is_some(), known, &mut room).await {
+            // (Only an ordinary row's ask: a public mirror answering to the same server id
+            // keeps its own series, and this read must not ask them against its days (#1270
+            // review). The mirror is recognized as the merge recognizes one - a padded label
+            // names the same group (#1270 review round 33).)
+            let known: &[String] = request
+                .series
+                .iter()
+                .find(|ask| ask.calendar == remote_id && !mailcraft_model::is_public_group(&ask.group))
+                .map(|ask| ask.series.as_slice())
+                .unwrap_or_default();
+            // (Read against a copy of the room, committed only when the download is kept: what a
+            // read asked for and then lost — a series read, a view refused — must not leave the
+            // later calendars of this run short (#1365 review).)
+            let mut trial = *room;
+            match self.read_events(folder, &remote_id, from, to, mailbox.is_some(), known, &mut trial).await {
                 Ok(mut download) => {
+                    *room = trial;
                     download.account = request.account;
                     download.email = request.email.clone();
+                    // (The list above files these calendars' rows under the ordinary group, and
+                    // the engine resolves a download by the group it names: an unlabelled one
+                    // whose server id also stands under a picked public folder would join the
+                    // read-only mirror (#1270 review round 21).)
+                    download.group = "My Calendars".to_owned();
+                    if !download.complete && room.spent() {
+                        // (Cut short: the list is not whole until this calendar's read is.)
+                        cut.push(short(folder, remote_id));
+                        list.complete = false;
+                    } else {
+                        room_alone &= download.complete;
+                    }
                     out.events.push(download);
                 }
                 Err(Asked::Stop(stop)) => {
@@ -500,15 +664,16 @@ impl<E: HttpExchange> Run<'_, E> {
                 // (One calendar that can't be read keeps what is here of it; the others are read.)
                 Err(_) => {
                     list.complete = false;
+                    room_alone = false;
                     out.errors.push("Couldn't read a calendar from the server".to_owned());
                 }
             }
         }
-        if room.spent() {
-            list.complete = false;
-        }
+        // (The list of calendars is short of whole when one was left unread or its download cut
+        // short, both said above: a last read that spent the room whole changes nothing — every
+        // calendar is listed, and its events keep their own flag (#1365 review).)
         out.calendars = Some(list);
-        Ok(())
+        Ok(room_alone)
     }
 
     /// The account's contacts, folder by folder, into `out`. A folder whose contacts can't be
@@ -573,6 +738,203 @@ impl<E: HttpExchange> Run<'_, E> {
             // (The whole set of books, kept apart from what was read of them: a book the server
             // no longer lists is gone, and the merge may say so; a partial listing says nothing.)
             out.contact_listed = vec![mailcraft_model::sync::JmapContactPlace { owner: FolderOwner::Own, state: String::new(), books: listed_books }];
+        }
+        Ok(())
+    }
+
+    /// Read again the calendars a share of the room cut short, with what is left of it: one that
+    /// now brings more takes the cut read's place.
+    pub(crate) async fn read_calendars_again(
+        &mut self,
+        request: &mailcraft_model::sync::EwsDirectoryRequest,
+        out: &mut mailcraft_model::sync::EwsDirectoryResult,
+        room: &mut EventsRoom,
+        cut: &[CutCalendar],
+    ) -> Result<(), Asked> {
+        for short in cut {
+            let at = out.events.iter().position(|d| d.group == short.group && d.calendar == short.calendar);
+            let had = at.and_then(|at| out.events.get(at)).map_or(&[][..], |d| d.events.as_slice());
+            let mut again = *room;
+            again.give_back(had);
+            if again.spent() {
+                continue;
+            }
+            // (The ask that belongs to this row: a cut public calendar's known series stand in
+            // the public group's ask, an ordinary row's in its own — the group is what the
+            // engine sends with each (#1270 review round 19). An ordinary ask may come in with
+            // no group at all and was taken by the first read on that; the retry holds to the
+            // same kinds the first read did, or a groupless ask leaves the retry without the
+            // series the first read was asked about and their by-name checks go missing
+            // (#1270 review round 25). The kinds are told apart by the same classifier the
+            // first reads use, so a padded label reaches the retry it reached the first
+            // read (#1270 review round 33).)
+            let known: &[String] = request
+                .series
+                .iter()
+                .find(|ask| {
+                    ask.calendar == short.calendar && mailcraft_model::is_public_group(&ask.group) == mailcraft_model::is_public_group(&short.group)
+                })
+                .map(|ask| ask.series.as_slice())
+                .unwrap_or_default();
+            self.route = self.routes.get(&short.calendar).cloned();
+            // (What the retry's answers said exists, the copy kept or not: a newer word than the
+            // first read's removal of the same series.)
+            let mut newer: Vec<String> = Vec::new();
+            // (By-name series the server's own rows said it no longer has, recorded as the
+            // answers come: a later request stopping the retry takes the trial with it and
+            // these with it unless they stand apart (#1270 review round 30).)
+            let mut confirmed_gone: Vec<String> = Vec::new();
+            let read = self
+                .read_events_answered(
+                    &short.folder,
+                    &short.calendar,
+                    short.from,
+                    short.to,
+                    short.plain,
+                    known,
+                    &mut again,
+                    &mut newer,
+                    &mut confirmed_gone,
+                )
+                .await;
+            self.route = None;
+            let mut download = match read {
+                Ok(download) => download,
+                Err(Asked::Stop(stop)) => {
+                    // (The stop ends the run and the cut read stands — the trial room isn't
+                    // committed. But the by-name probe answers the retry already brought are the
+                    // server's newer word just as they are after a failed retry: returning the
+                    // first read with an older removal of a series the retry found would delete
+                    // it while the server has it (#1270 review round 19).)
+                    let stands: Vec<String> = confirmed_gone.iter().filter(|said| !newer.iter().any(|found| found == *said)).cloned().collect();
+                    match at.and_then(|at| out.events.get_mut(at)) {
+                        Some(old) => {
+                            old.gone.retain(|kept| !newer.iter().any(|found| found == kept));
+                            // (A removal the server's own row already confirmed about a by-name
+                            // series stands on its own just as it does after a failed retry: the
+                            // held copy leaves with its room and the download carries the word —
+                            // the trial room is still thrown away with the retry, and the stop
+                            // still goes up (#1270 review round 30) — only while nothing this
+                            // retry answered for existence contradicts it. A series its listing
+                            // named is recorded as standing, so the words stay apart on their own
+                            // today (only an unlisted series is ever row-confirmed); the filter
+                            // keeps a widened recording from ever resuming a removal against a
+                            // series the retry itself saw (#1270 review round 32).)
+                            apply_gone(old, &stands, room);
+                        }
+                        // (A calendar cut short before its first download was ever pushed has no
+                        // row to carry the word on — yet the retry's own rows did confirm these
+                        // series gone. They go out as their own incomplete download: no copies,
+                        // nothing committed from the trial room, and the stop still goes up
+                        // (#1270 review round 39).)
+                        None => {
+                            if !stands.is_empty() {
+                                out.events.push(EventsDownload {
+                                    account: request.account,
+                                    email: request.email.clone(),
+                                    calendar: short.calendar.clone(),
+                                    group: short.group.clone(),
+                                    from: short.from,
+                                    to: short.to,
+                                    complete: false,
+                                    gone: stands,
+                                    ..Default::default()
+                                });
+                            }
+                        }
+                    }
+                    return Err(Asked::Stop(stop));
+                }
+                Err(_) => {
+                    // (The cut read stands — the trial room isn't committed and nothing here
+                    // says the retry finished. But what its answers already said exists is the
+                    // server's newer word: a series its by-name probe found is not gone, and
+                    // the older removal must not delete it while the server has it (#1270
+                    // review).)
+                    let stands: Vec<String> = confirmed_gone.iter().filter(|said| !newer.iter().any(|found| found == *said)).cloned().collect();
+                    match at.and_then(|at| out.events.get_mut(at)) {
+                        Some(old) => {
+                            old.gone.retain(|kept| !newer.iter().any(|found| found == kept));
+                            // (The same confirmed removals cross a plain failure boundary (#1270
+                            // review round 30) — only while a later view answer hasn't brought
+                            // the series back (#1270 review round 32).)
+                            apply_gone(old, &stands, room);
+                        }
+                        // (The same word without a first-pass download as over the stop: the
+                        // server's rows said it, and the retry's end must not swallow it
+                        // (#1270 review round 39).)
+                        None => {
+                            if !stands.is_empty() {
+                                out.events.push(EventsDownload {
+                                    account: request.account,
+                                    email: request.email.clone(),
+                                    calendar: short.calendar.clone(),
+                                    group: short.group.clone(),
+                                    from: short.from,
+                                    to: short.to,
+                                    complete: false,
+                                    gone: stands,
+                                    ..Default::default()
+                                });
+                            }
+                        }
+                    }
+                    continue;
+                }
+            };
+            download.account = request.account;
+            download.email = request.email.clone();
+            download.group.clone_from(&short.group);
+            match at.and_then(|at| out.events.get_mut(at)) {
+                // (A complete retry stands for the whole stretch and replaces. An incomplete one
+                // may hold more events than the cut read yet have lost one of them - its answer
+                // says nothing about where that one went, so it replaces only when every held
+                // event is in it too (#1365 review), looked up in one set made of the retry's
+                // ids (#1270 review).)
+                Some(old) => {
+                    let fresh: std::collections::HashSet<&str> = download.events.iter().map(|made| made.id.as_str()).collect();
+                    if !(download.complete
+                        || (download.events.len() > old.events.len() && old.events.iter().all(|held| fresh.contains(held.id.as_str()))))
+                    {
+                        // (The retry's list may not stand for the stretch, but a series its
+                        // by-name probe confirmed gone stands on its own: that is the server
+                        // saying the series is gone, whatever else the retry couldn't read
+                        // (#1270 review). The leaving copy's place comes back to the run's
+                        // room itself — the trial room's refund of the held events is thrown
+                        // away with the rejected retry, and the shared room still carries the
+                        // cut read's charges (#1270 review).)
+                        // (Older removals a newer word supersedes go first, so that what the retry
+                        // itself confirms gone below — also a series it first read as a master
+                        // and then found to be none — is added after, and kept (#1270 review).)
+                        old.gone.retain(|kept| !fresh.contains(kept.as_str()) && !newer.iter().any(|found| found == kept));
+                        // (The refund is only for the copies actually taken out; the
+                        // confirmation stands either way — a series the by-name probe found
+                        // gone is gone whether or not the first pass kept a copy of it here,
+                        // and the engine removes it by the `gone` entry alone (#1270 review).)
+                        apply_gone(old, &download.gone, room);
+                        continue;
+                    }
+                    // (A confirmed removal the retry says nothing about stands: the retry ran
+                    // out of room before that series, and its silence is no newer answer than
+                    // the first read's gone. A series the retry read as an item — back as a
+                    // series, or as a kind the merge hears of through its own removal — or
+                    // confirmed gone again supersedes it (#1270 review).)
+                    for confirmed in &old.gone {
+                        // (The retry's answers count even where its room kept no copy: the
+                        // series it read as an item and could not retain is no longer gone.)
+                        if !fresh.contains(confirmed.as_str())
+                            && !newer.iter().any(|found| found == confirmed)
+                            && !download.gone.iter().any(|said| said == confirmed)
+                        {
+                            download.gone.push(confirmed.clone());
+                        }
+                    }
+                    *old = download;
+                }
+                None => out.events.push(download),
+            }
+            // (What is left goes on; that this read stopped is its own.)
+            *room = EventsRoom { full: false, ..again };
         }
         Ok(())
     }
@@ -730,6 +1092,26 @@ impl<E: HttpExchange> Run<'_, E> {
         known: &[String],
         room: &mut EventsRoom,
     ) -> Result<EventsDownload, Asked> {
+        self.read_events_answered(folder, remote_id, from, to, plain, known, room, &mut Vec::new(), &mut Vec::new()).await
+    }
+
+    /// As [`Run::read_events`], and `answered` gets the id of every series or appointment the
+    /// server returned for the read, whether or not the room had a place for its copy: the
+    /// server's word that the item exists, which a retry sets against an older read's removal of
+    /// it. Those ids reach `answered` even when the read then fails — a later request's error
+    /// buries no answer that came before it (#1270 review).
+    pub(crate) async fn read_events_answered(
+        &mut self,
+        folder: &FolderInfo,
+        remote_id: &str,
+        from: i64,
+        to: i64,
+        plain: bool,
+        known: &[String],
+        room: &mut EventsRoom,
+        answered_out: &mut Vec<String>,
+        said_gone: &mut Vec<String>,
+    ) -> Result<EventsDownload, Asked> {
         // The series themselves: `FindItem` without a view lists them (and the single items),
         // and their occurrences are the `CalendarView` below. A list says only which they are;
         // each is then read whole ([`Run::read_whole`]).
@@ -748,6 +1130,14 @@ impl<E: HttpExchange> Run<'_, E> {
                 let maybe = item.kind == RemoteEventKind::SeriesMaster || (plain && item.start == 0);
                 if !maybe {
                     continue;
+                }
+                // (A series the batch itself listed is the server's word that it stands, recorded
+                // before the reads that follow can stop the retry: a stopped read leaves this with
+                // the caller, and its by-name confirmations never get sent. An older read's
+                // removal of the same series must not delete what the server just listed
+                // (#1270 review round 20).)
+                if known.contains(&item.id) {
+                    answered_out.push(item.id.clone());
                 }
                 if series_ids.len() < MAX_SERIES {
                     series_ids.push(item.id);
@@ -768,12 +1158,30 @@ impl<E: HttpExchange> Run<'_, E> {
         let unlisted: Vec<String> = known.iter().filter(|id| !series_ids.contains(id)).take(MAX_SERIES).cloned().collect();
         let asked_by_name = unlisted.len();
         series_ids.extend(unlisted);
-        let (read, all_read, gone) = self.read_whole(&series_ids, room).await?;
+        // (A plain list names every item: one that turns out to be neither a series nor in the
+        // stretch is dropped as it comes, or years of old appointments would fill the run's
+        // room before the stretch is listed (#1365 review).)
+        let wanted = |event: &RemoteEvent| event.kind == RemoteEventKind::SeriesMaster || (event.start < to && event.end >= from);
+        // (Only the ones asked about by name: what those answers say — gone, or a kind the
+        // stretch doesn't want — is accounted for; the listed ids keep the older reading.)
+        let by_name = series_ids.get(series_ids.len().saturating_sub(asked_by_name)..).unwrap_or_default();
+        let mut changed_kind = Vec::new();
+        // (What those answers said exists leaves with the caller even if a later request fails:
+        // a view that goes wrong must not bury the server's word about a series an older read
+        // said was gone (#1270 review). The read records into `answered_out` as it goes, and a
+        // retirement it records takes that id back out again: the newest answer for an id is
+        // its word, and a stop behind it must not leave the older one in force (#1270 review
+        // round 38).)
+        let series_read = self.read_whole(&series_ids, room, by_name, known, &mut changed_kind, &wanted, answered_out, said_gone).await;
+        let (read, all_read, gone) = series_read?;
         // (What else was read whole to know what it is: not read again below, at that version.)
         let (masters, mut read_already): (Vec<RemoteEvent>, Vec<RemoteEvent>) =
             read.into_iter().partition(|event| event.kind == RemoteEventKind::SeriesMaster);
-        let by_uid: std::collections::HashMap<String, String> =
+        let mut by_uid: std::collections::HashMap<String, String> =
             masters.iter().filter(|event| !event.uid.is_empty()).map(|event| (event.uid.clone(), event.id.clone())).collect();
+        // (The series this read already holds whole: a master the view names besides these came
+        // in after the listing, and is not the one already kept.)
+        let read_masters: std::collections::HashSet<String> = masters.iter().map(|event| event.id.clone()).collect();
         let mut download = EventsDownload {
             account: 0,
             email: String::new(),
@@ -788,27 +1196,30 @@ impl<E: HttpExchange> Run<'_, E> {
         };
         // (Only those asked about by name: an item that was listed and is gone a moment later is
         // left for the next read.)
-        let by_name = series_ids.get(series_ids.len().saturating_sub(asked_by_name)..).unwrap_or_default();
-        download.gone = gone.into_iter().filter(|id| by_name.contains(id)).collect();
+        // (Only those asked about by name: an item that was listed and is gone a moment later is
+        // left for the next read. Series that answered as another kind go too — the kind change
+        // is their answer, however the listing brought their id (#1270 review).)
+        download.gone = gone.into_iter().filter(|id| by_name.contains(id)).chain(changed_kind).collect();
         // (Every series, one whose rule can't be kept here too: the merge drops the rule it had
         // here, and its occurrences are events of their own. Left out, a series known here would
         // keep its old rule, and its old days, CodeRabbit on #2471.)
         download.events.extend(masters);
-        if room.spent() {
-            // (The run holds as many events as one run may: the stretch is not listed, and what
-            // is here is not whole.)
-            download.complete = false;
-            return Ok(download);
-        }
+        // (The run holds as many events as one run may: the stretch is not listed, and what is
+        // here is not whole. What of the stretch was read already is kept: it has had its room.)
+        let spent = room.spent();
+        download.complete &= !spent;
         // What the stretch may hold besides the series, so that all of it is within what a
         // download is taken with.
         let left = mailcraft_model::remote::MAX_EVENTS.saturating_sub(download.events.len());
         // CalendarView has no offset. A long appointment can overlap both halves of a
         // truncated view, so cover both time ranges and keep each returned item only once.
-        let mut windows = vec![(from, to)];
+        let mut windows = if spent { Vec::new() } else { vec![(from, to)] };
         let mut seen = std::collections::HashSet::new();
         let mut listed: Vec<String> = Vec::new();
-        let mut reused: Vec<RemoteEvent> = Vec::new();
+        let mut reused: Vec<RemoteEvent> = if spent { std::mem::take(&mut read_already) } else { Vec::new() };
+        // (The reused copies by id: a repeat naming the same version scans the whole list on
+        // every overlapping page otherwise (#1270 review).)
+        let mut reused_at: std::collections::HashMap<String, usize> = reused.iter().enumerate().map(|(at, event)| (event.id.clone(), at)).collect();
         'pages: for _ in 0..MAX_PAGES {
             let Some((start, end)) = windows.pop() else { break };
             let find = directory::FindItems::new(folder.id.as_str(), 0, directory::MAX_PAGE).view(start, end);
@@ -827,7 +1238,27 @@ impl<E: HttpExchange> Run<'_, E> {
                 }
             }
             for item in page.items {
+                // (A window later in the walk that names an item already walked: only a matching,
+                // nonempty version says the copy read a moment ago still stands. A newer key or a
+                // missing one says it may be stale — the reused copy gives its room back and the
+                // item is read again; one still on the unread list is read fresh anyway (#1365
+                // review).)
                 if !seen.insert(item.id.clone()) {
+                    let stale = reused_at
+                        .get(&item.id)
+                        .copied()
+                        .filter(|&at| item.change_key.is_empty() || reused.get(at).is_some_and(|held| held.change_key != item.change_key));
+                    if let Some(at) = stale {
+                        let held = reused.swap_remove(at);
+                        if let Some(moved) = reused.get(at) {
+                            reused_at.insert(moved.id.clone(), at);
+                        }
+                        reused_at.remove(&held.id);
+                        room.give_back(std::slice::from_ref(&held));
+                        if !listed.contains(&item.id) {
+                            listed.push(item.id.clone());
+                        }
+                    }
                     continue;
                 }
                 if listed.len().saturating_add(reused.len()) >= left {
@@ -835,26 +1266,103 @@ impl<E: HttpExchange> Run<'_, E> {
                     download.complete = false;
                     break 'pages;
                 }
-                match read_already.iter().position(|event| event.id == item.id && event.change_key == item.change_key && !item.change_key.is_empty())
+                // (Only by a version: without one, there is no telling that it is still as it
+                // was a moment ago, so it is read again.)
+                match read_already.iter().position(|event| event.id == item.id && !item.change_key.is_empty() && event.change_key == item.change_key)
                 {
-                    Some(at) => reused.push(read_already.swap_remove(at)),
+                    Some(at) => {
+                        let taken = read_already.swap_remove(at);
+                        reused_at.insert(taken.id.clone(), reused.len());
+                        reused.push(taken);
+                    }
                     None => listed.push(item.id),
                 }
             }
         }
         download.complete &= windows.is_empty();
-        let (mut events, all_read, _) = self.read_whole(&listed, room).await?;
-        events.append(&mut reused);
+        // (A copy read to know what it is that isn't taken over, because the stretch doesn't list
+        // it or it is read again, gives its room back first: nothing counts twice, and nothing
+        // that isn't kept takes the place of what is.)
+        if !read_already.is_empty() {
+            room.give_back(&read_already);
+        }
+        // (An id the view has this read bring that the listing's read holds as a master: the
+        // copy read now stands in the master's place, so the master's charge steps aside first
+        // and the copy is tested against the room the master pays for. A copy that isn't kept
+        // brings its master back below; one that is kept takes the place for good (#1365
+        // review).)
+        let (stepped, rest): (Vec<RemoteEvent>, Vec<RemoteEvent>) =
+            download.events.drain(..).partition(|event| matches!(event.kind, RemoteEventKind::SeriesMaster) && listed.contains(&event.id));
+        if !stepped.is_empty() {
+            room.give_back(&stepped);
+        }
+        download.events = rest;
+        // (The masters this read holds are expected here: one that answers as another kind is a
+        // kind change the way the series read records one — the server has said the series is no
+        // more, and the obsolete master may not stand again below while the download says it is
+        // whole. A single the view merely listed is no master's answer and goes unrecorded. The
+        // window test again, not a plain "keep everything": the view named the id at its own
+        // moment, but an answer standing outside the stretch — a series that moved back out
+        // between the listing and this read — says nothing that should clear a removal, and
+        // keeping its copy would spend room on what the stretch doesn't want (#1270 review).
+        // A known series whose read of its own was refused is expected here too: the view
+        // listed it, and the answer coming back now is the newest word on its kind just as a
+        // held master's would be (#1270 review round 38).)
+        let mut view_expected: Vec<String> = known.to_vec();
+        let extra: Vec<String> = read_masters.iter().filter(|id| !view_expected.iter().any(|held| held == *id)).cloned().collect();
+        view_expected.extend(extra);
+        let mut turned_kind: Vec<String> = Vec::new();
+        // (The same recording into `answered_out`, the same retirement taking the id back out:
+        // this read's answers are later than everything before them, and a stop inside it must
+        // carry that order to the caller unbroken (#1270 review round 37 follow-up).)
+        let view_read = self.read_whole(&listed, room, &[], &view_expected, &mut turned_kind, &wanted, answered_out, said_gone).await;
+        let (mut events, all_read, _) = view_read?;
         // (An item that couldn't be read whole is not here: the list isn't whole, so nothing
         // missing from it is taken for gone.)
         download.complete &= all_read;
-        for mut event in events {
+        // (The id's own answer, as the series read's kind changes are: the tail below keeps it
+        // only where no copy or answer of this read stands for it.)
+        download.gone.extend(turned_kind.iter().cloned());
+        // (An id this read's answers bring back as a master is the newest word on that series:
+        // an earlier by-name "not there" or kind change is superseded — the series stands, its
+        // gone entry goes with it (a download that carried both would let the removal kill the
+        // restored master), and the occurrences the same view sent link to it again instead of
+        // riding as appointments of their own. A series the view didn't bring stands retired:
+        // the last answer about it still says it is no more, and its occurrences stay unlinked
+        // (#1270 review round 40).)
+        let restored: Vec<String> = {
+            let masters: std::collections::HashSet<&str> =
+                events.iter().filter(|event| event.kind == RemoteEventKind::SeriesMaster).map(|event| event.id.as_str()).collect();
+            download.gone.iter().filter(|id| masters.contains(id.as_str())).cloned().collect()
+        };
+        if !restored.is_empty() {
+            download.gone.retain(|id| !restored.iter().any(|said| said == id));
+            for event in events.iter().filter(|event| event.kind == RemoteEventKind::SeriesMaster && !event.uid.is_empty()) {
+                if restored.iter().any(|said| said == &event.id) {
+                    by_uid.entry(event.uid.clone()).or_insert_with(|| event.id.clone());
+                }
+            }
+        }
+        // (Masters this read has just said are gone — a kind change, or the listing's own by-name
+        // deletions. An occurrence may not stay linked to one of those: the download says the
+        // series is no more, and a day pointing at its id would ask the engine to keep an event
+        // of a series it was told to remove. Such an occurrence stands as an event of its own,
+        // like one whose master was never read (#1270 review).)
+        let retired: std::collections::HashSet<&str> = download.gone.iter().map(String::as_str).collect();
+        // (Charged by the room is every event of this list: the items read now, and the reused
+        // ones, which kept their charge — the give back above let go of the copies not taken
+        // over, and a reused event was taken out of that set before it.)
+        events.append(&mut reused);
+        // (Where the series id of an occurrence stops fitting: from there on nothing is kept.)
+        let mut cut = events.len();
+        for (at, event) in events.iter_mut().enumerate() {
             if matches!(event.kind, RemoteEventKind::Occurrence | RemoteEventKind::Exception) {
-                if let Some(master) = by_uid.get(&event.uid) {
+                if let Some(master) = by_uid.get(&event.uid).filter(|master| !retired.contains(master.as_str())) {
                     // (The series id it is given is kept too: spent from the run's room. When it
                     // doesn't fit, neither this nor the rest is kept, and the read is not whole.)
                     if !room.spend_bytes(master.len().saturating_sub(event.series.len())) {
                         download.complete = false;
+                        cut = at;
                         break;
                     }
                     event.series.clone_from(master);
@@ -865,9 +1373,112 @@ impl<E: HttpExchange> Run<'_, E> {
                     event.kind = RemoteEventKind::Single;
                 }
             }
-            if event.kind != RemoteEventKind::SeriesMaster {
-                download.events.push(event);
+        }
+        // (Whether the room said stop at any point of this read — a view item that didn't fit
+        // its GetItem, an occurrence whose series id didn't fit: either way the run is through
+        // with its room, and stays so across the refund: the bytes come back for the retry,
+        // the signal stays (#1365 review).)
+        let budget_stop = room.full;
+        // (What was charged for an event that isn't kept goes back to the room: a discarded
+        // occurrence must not cost the next calendar its read, and what a cut download keeps is
+        // exactly what its room pays for — the reused events included, which are charged just
+        // the same (#1365 review). The budget cut itself is not refunded: the bytes come back
+        // for the retry, the signal that this run is through with its room stays.)
+        let mut kept: Vec<RemoteEvent> = Vec::new();
+        let mut dropped: Vec<RemoteEvent> = Vec::new();
+        // (Ids whose stepped-aside master this read brought back from the view as a master:
+        // the newer version of the series the server has now, standing in the old copy's
+        // place (#1270 review).)
+        let mut replaced: std::collections::HashSet<String> = std::collections::HashSet::new();
+        for (at, event) in events.into_iter().enumerate() {
+            if at < cut && event.kind != RemoteEventKind::SeriesMaster {
+                kept.push(event);
+            } else if at < cut && read_masters.contains(&event.id) {
+                // (The view's fetch of a master this read holds, still a master: the listing
+                // agreed the series stands and this is its newer version — dropping it would
+                // hand the merge the old rule the server just replaced. It stands in the
+                // stepped copy's place; that copy does not come back.)
+                replaced.insert(event.id.clone());
+                kept.push(event);
+            } else {
+                if event.kind == RemoteEventKind::SeriesMaster && !read_masters.contains(&event.id) {
+                    // (An appointment that turned recurring after the listing above: its master
+                    // stands in no list this download is checked against, and dropping it whole
+                    // would leave a complete download that misses the appointment — the merge
+                    // would take the copy kept here for gone. The master is the listing's to
+                    // bring; this read stays incomplete until it does (#1365 review).)
+                    download.complete = false;
+                }
+                dropped.push(event);
             }
+        }
+        if !dropped.is_empty() {
+            room.give_back(&dropped);
+            if budget_stop {
+                room.full = true;
+            }
+        }
+        // (An appointment that turned from recurring to single between the listing's read and
+        // the view: the copy the view brought has the id of a master this read holds, and a
+        // download may not hold two events of one id while it says it is whole. The copy keeps
+        // the place - the master stepped aside for it and does not come back - and the read
+        // says it isn't whole until a listing settles which it is; the next read brings the
+        // settled version (#1365 review).)
+        let turned: std::collections::HashSet<String> = kept
+            .iter()
+            .filter(|event| event.kind != RemoteEventKind::SeriesMaster)
+            .map(|event| event.id.clone())
+            .filter(|id| read_masters.contains(id))
+            .collect();
+        if !turned.is_empty() {
+            download.complete = false;
+        }
+        // (A master whose copy didn't come stands again where the room still pays for it;
+        // where the read's other copies took the room it stepped aside for, it waits for the
+        // next read and the download says it isn't whole (#1365 review). One whose own answer
+        // said it is no longer a series stays down for good, and one the view brought back as
+        // a newer master stands at that newer version (#1270 review).)
+        for master in
+            stepped.into_iter().filter(|master| !turned.contains(&master.id) && !turned_kind.contains(&master.id) && !replaced.contains(&master.id))
+        {
+            if room.restore(&master) {
+                download.events.push(master);
+            } else {
+                download.complete = false;
+            }
+        }
+        download.events.extend(kept);
+        // (A master whose newest answer retired it leaves this download with its room, even
+        // where an earlier batch of the same read kept its copy: the retirement is the newer
+        // word, and the older copy may not vouch over it — the stopped path already carried the
+        // word, and a whole read must not be the one path that loses it to a retained body.
+        // A later answer naming the series alive stands it again: those ids are not retired
+        // here and their copies keep their places (#1270 review round 39).)
+        let retired: Vec<String> = said_gone.iter().filter(|said| !answered_out.iter().any(|found| found == *said)).cloned().collect();
+        if !retired.is_empty() {
+            let mut leaving: Vec<RemoteEvent> = Vec::new();
+            download.events.retain(|event| {
+                let goes = retired.iter().any(|said| said == &event.id);
+                if goes {
+                    leaving.push(event.clone());
+                }
+                !goes
+            });
+            if !leaving.is_empty() {
+                room.give_back(&leaving);
+            }
+        }
+        // (A kind change told from the listing's read is the id's answer only while the stretch
+        // didn't bring it: a single that moved into the stretch between the two reads stands
+        // here as this download's own newer copy, and the earlier removal must not take that
+        // copy back — the merge would apply it and delete it again. The view's answer counts
+        // even where the room couldn't pay for the copy: the server has the appointment and a
+        // later read brings it, while the removal would delete it meanwhile. One that stayed
+        // outside keeps its removal (#1270 review).)
+        if !download.gone.is_empty() {
+            let held: std::collections::HashSet<&str> =
+                download.events.iter().map(|event| event.id.as_str()).chain(answered_out.iter().map(|id| id.as_str())).collect();
+            download.gone.retain(|id| !held.contains(id.as_str()));
         }
         cap_download(&mut download);
         Ok(download)
@@ -879,7 +1490,23 @@ impl<E: HttpExchange> Run<'_, E> {
     /// leaves those items out and the read not whole: never the end of the read (only what ends
     /// the run does). Each item kept spends `room`; once it is spent the rest is not read, and
     /// the read is not whole.
-    async fn read_whole(&mut self, ids: &[String], room: &mut EventsRoom) -> Result<(Vec<RemoteEvent>, bool, Vec<String>), Asked> {
+    /// `by_name` are the ids asked about although the listing didn't bring them, `expected`
+    /// every series id the engine holds for this read: an answer naming an expected id as
+    /// another kind goes into `changed_kind` — the listing may well have named it (#1270 review).
+    /// `answered` collects the ids of every wanted item the server returned, before the room
+    /// decides whether the copy fits: an answer is the server saying it has the appointment,
+    /// whoever gets to keep a copy of it.
+    async fn read_whole(
+        &mut self,
+        ids: &[String],
+        room: &mut EventsRoom,
+        by_name: &[String],
+        expected: &[String],
+        changed_kind: &mut Vec<String>,
+        wanted: &dyn Fn(&RemoteEvent) -> bool,
+        answered: &mut Vec<String>,
+        said_gone: &mut Vec<String>,
+    ) -> Result<(Vec<RemoteEvent>, bool, Vec<String>), Asked> {
         let mut out = Vec::new();
         let mut gone = Vec::new();
         let mut whole = true;
@@ -894,8 +1521,122 @@ impl<E: HttpExchange> Run<'_, E> {
             if get.ids().is_empty() {
                 continue;
             }
-            match self.ask(&get.element(), &|reply| get.answer(reply)).await {
-                Ok(items) => whole &= took(get.ids(), items, &mut out, &mut gone, room),
+            match self.ask(&get.element(), &|reply| get.answer(reply).map(|items| (items, get.carries_extra(reply)))).await {
+                Ok((mut items, extra)) => {
+                    if extra {
+                        // (The answer carried an item nobody asked for: the by-name retries
+                        // below can settle every asked id on their own, and the stranger's
+                        // word — maybe the very appointment the view left out while it stands
+                        // in the stretch — is lost in them. The window stays not whole, so
+                        // absence takes nothing away until a read settles the inventory
+                        // (#1270 review round 33).)
+                        whole = false;
+                    }
+                    // (A row that already came back as an item is the server's word the
+                    // series stands, recorded before the one-at-a-time confirmations below
+                    // can stop the retry: a 401 behind it must not leave the caller's older
+                    // removal of this id in force just because `took` never ran
+                    // (#1270 review round 20 follow-up).)
+                    for (id, item) in get.ids().iter().zip(items.iter()) {
+                        if expected.iter().any(|k| k == id)
+                            && !answered.contains(id)
+                            && let directory::Got::Item(event) = item
+                            && wanted(event)
+                        {
+                            answered.push(id.clone());
+                        }
+                        // (And the kind word `took` takes from a matched row, recorded at the
+                        // same moment: a series the batch already answers as something the
+                        // stretch doesn't want has lost its series word, and a stop behind it —
+                        // a 401 on the next row's lookup of its own — must not leave the cached
+                        // recurrence standing because `took` never ran (#1270 review round 37).
+                        // The retirement takes the id out of what earlier answers said stood —
+                        // the listing's own word included: it is the older answer now, and only
+                        // a wanted answer behind this one puts the id back (#1270 review
+                        // round 38).)
+                        if expected.iter().any(|k| k == id)
+                            && let directory::Got::Item(event) = item
+                            && !wanted(event)
+                            && event.kind != RemoteEventKind::SeriesMaster
+                        {
+                            answered.retain(|found| found != id);
+                            if !said_gone.iter().any(|said| said == id) {
+                                said_gone.push(id.clone());
+                            }
+                        }
+                    }
+                    // (An answer settles nothing it can't pair: no row it failed, and no
+                    // "not found" among several rows — the successes prove their own places,
+                    // never an error's, and the server may answer errors out of step with the
+                    // request. The rows the read depends on most, the ones asked about by
+                    // name, are read again one at a time, where an answer can't be mispaired:
+                    // the confirmation's own "not found" says the removal, as an out-of-order
+                    // answer once did through its whole batch; the rest stay unread and keep
+                    // the read from claiming to be whole (#1270 review, round 21).)
+                    let mut asked_one = false;
+                    if get.ids().len() > 1 {
+                        for (id, item) in get.ids().iter().zip(items.iter_mut()) {
+                            if !matches!(item, directory::Got::Failed) || !by_name.contains(id) {
+                                continue;
+                            }
+                            if !asked_one {
+                                log::info!("ews calendar: a batch settled nothing per row; its by-name items read one at a time");
+                                asked_one = true;
+                            }
+                            // (Past what is asked so in a run: the row stays unread.)
+                            let Some(left) = self.one_at_a_time.checked_sub(1) else { break };
+                            self.one_at_a_time = left;
+                            let one = directory::GetCalendarItems::new(std::slice::from_ref(id));
+                            match self.ask(&one.element(), &|reply| one.answer(reply)).await {
+                                Ok(single) => {
+                                    if let Some(got) = single.into_iter().next() {
+                                        // (The same recording the batch answer's rows get above:
+                                        // an id whose row becomes a wanted item only through its
+                                        // own confirmation is just as settled to stand — a later
+                                        // confirmation stopping the run must not leave this id's
+                                        // older removal in force, and the stop still goes up
+                                        // whole (#1270 review round 29).)
+                                        if expected.iter().any(|k| k == id)
+                                            && !answered.contains(id)
+                                            && let directory::Got::Item(event) = &got
+                                            && wanted(event)
+                                        {
+                                            answered.push(id.clone());
+                                        }
+                                        // (And the same recording `took` does for a "not found"
+                                        // row — here the moment the confirmation answers, as a
+                                        // later confirmation's stop returns from inside this loop,
+                                        // before `took` ever sees this row (#1270 review
+                                        // round 30). A row that answers an expected series as a
+                                        // kind the stretch doesn't want says the same thing for
+                                        // it: `took` turns those into `changed_kind`, which a
+                                        // stop would lose with the batch — so this sink carries
+                                        // them too (#1270 review round 36).)
+                                        let mut kind_flip = false;
+                                        if let directory::Got::Item(event) = &got {
+                                            kind_flip =
+                                                expected.iter().any(|k| k == id) && !wanted(event) && event.kind != RemoteEventKind::SeriesMaster;
+                                        }
+                                        if matches!(got, directory::Got::Gone) || kind_flip {
+                                            // (The retirement supersedes every earlier answer
+                                            // for this id — a wanted answer behind it here or in
+                                            // a later batch puts it back (#1270 review
+                                            // round 38).)
+                                            answered.retain(|found| found != id);
+                                            if !said_gone.iter().any(|said| said == id) {
+                                                said_gone.push(id.clone());
+                                            }
+                                        }
+                                        *item = got;
+                                    }
+                                }
+                                Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
+                                Err(_) => {}
+                            }
+                        }
+                    }
+                    whole &= took(get.ids(), items, &mut out, &mut gone, answered, said_gone, changed_kind, room, by_name, expected, wanted)
+                }
                 Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
                 // An answer that can't be used (too big, too many parts, one item the reader
                 // won't take): read again an item at a time, so only what can't be read fails.
@@ -919,7 +1660,8 @@ impl<E: HttpExchange> Run<'_, E> {
                         match self.ask(&one.element(), &|reply| one.answer(reply)).await {
                             Ok(items) => {
                                 any |= items.iter().any(|item| !matches!(item, directory::Got::Failed));
-                                whole &= took(one.ids(), items, &mut out, &mut gone, room);
+                                whole &=
+                                    took(one.ids(), items, &mut out, &mut gone, answered, said_gone, changed_kind, room, by_name, expected, wanted);
                             }
                             Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
                             Err(_) => whole = false,
@@ -1175,7 +1917,7 @@ impl<E: HttpExchange> Run<'_, E> {
         // (One day of one series, from one page, within a room of its own. A lookup the room cut
         // short may have missed the very occurrence: nothing is picked from it, it is tried later.)
         let mut room = EventsRoom::new();
-        let (items, read_whole, _) = self.read_whole(&ids, &mut room).await?;
+        let (items, read_whole, _) = self.read_whole(&ids, &mut room, &[], &[], &mut Vec::new(), &|_| true, &mut Vec::new(), &mut Vec::new()).await?;
         if room.spent() {
             return Err(Asked::Bad);
         }
@@ -1258,21 +2000,125 @@ struct Pushing<'a> {
     after: std::collections::HashMap<String, String>,
 }
 
+/// How many of the picked public folders are calendars, as far as a run reads them.
+fn picked_calendars(request: &mailcraft_model::sync::EwsDirectoryRequest) -> usize {
+    request.public.iter().take(mailcraft_model::MAX_PUBLIC_FOLDERS).filter(|p| p.kind == mailcraft_model::PublicFolderKind::Calendar).count()
+}
+
+/// Carry confirmed removals into a held download: the copy standing here of the series leaves
+/// with the room it held, and `gone` carries the word. The occurrences linked to the series go
+/// with it: left linked, the merge would recover the series from one of them and skip the
+/// removal (#1270 review, round 30).
+fn apply_gone(old: &mut EventsDownload, said: &[String], room: &mut EventsRoom) {
+    for id in said {
+        let leaving: Vec<RemoteEvent> = old.events.iter().filter(|held| held.id == *id || held.series == *id).cloned().collect();
+        if !leaving.is_empty() {
+            old.events.retain(|held| held.id != *id && held.series != *id);
+            room.give_back(&leaving);
+        }
+        if !old.gone.iter().any(|kept| kept == id) {
+            old.gone.push(id.clone());
+        }
+    }
+}
+
 /// Take in what one `GetItem` answer brought for `ids`, as far as `room` lets: whether every one
 /// of them was read and kept.
-fn took(ids: &[String], items: Vec<directory::Got>, out: &mut Vec<RemoteEvent>, gone: &mut Vec<String>, room: &mut EventsRoom) -> bool {
+fn took(
+    ids: &[String],
+    items: Vec<directory::Got>,
+    out: &mut Vec<RemoteEvent>,
+    gone: &mut Vec<String>,
+    answered: &mut Vec<String>,
+    said_gone: &mut Vec<String>,
+    changed_kind: &mut Vec<String>,
+    room: &mut EventsRoom,
+    by_name: &[String],
+    expected: &[String],
+    wanted: &dyn Fn(&RemoteEvent) -> bool,
+) -> bool {
     let mut whole = true;
+    // (Once the room refused one copy, this batch is through for copying: what comes after it
+    // is still read for what it says — an item the server no longer has, or one the caller
+    // clears its own removal with — but no further copy is taken (#1270 review).)
+    let mut refused = false;
     for (id, item) in ids.iter().zip(items) {
         match item {
             directory::Got::Item(event) => {
+                if !wanted(&event) {
+                    // (A series the read expected — asked by name or named by the listing —
+                    // that came back as something it isn't any more, an out-of-window single,
+                    // is a kind the merge cannot see: a recurring series is never removed for
+                    // standing outside the stretch, so the read says the server no longer has
+                    // it as a series and the cached occurrences go with it (#1270 review).)
+                    if event.kind != RemoteEventKind::SeriesMaster && expected.iter().any(|k| k == id) {
+                        changed_kind.push(id.clone());
+                        // (The same word the caller's `gone` gets from this vector — carried into
+                        // the sink that crosses a stop too: a later request can end the read
+                        // before the caller ever merges this batch, and the kind the server
+                        // reported then must not be lost with it (#1270 review round 36). The
+                        // retirement supersedes every earlier answer for the id; a wanted answer
+                        // behind this one — here or in a later batch — puts it back
+                        // (#1270 review round 38).)
+                        answered.retain(|found| found != id);
+                        if !said_gone.iter().any(|said| said == id) {
+                            said_gone.push(id.clone());
+                        }
+                    }
+                    continue;
+                }
+                // (The server has this appointment, whether or not this run still has room for
+                // the copy: a caller that asked because it holds the id clears its own removal
+                // from this answer even where the copy doesn't fit (#1270 review).)
+                answered.push(id.clone());
+                if refused {
+                    continue;
+                }
+                // (One item per id: a listing that shifted between its pages can name the same
+                // series on two pages, and the ask answers it twice - the later row is the
+                // newer word. It replaces the copy this read kept of the id, whose room comes
+                // back first so only the copy that stands is charged; where the newer one
+                // doesn't fit, the older body stands and the read says it isn't whole. Leaving
+                // both would hand the engine the older version first, and it skips the later
+                // duplicate (#1270 review round 40).)
+                let older = match out.iter().position(|kept| kept.id == *id) {
+                    Some(at) => {
+                        let older = out.swap_remove(at);
+                        room.give_back(std::slice::from_ref(&older));
+                        Some(older)
+                    }
+                    None => None,
+                };
                 if !room.spend(&event) {
-                    // (The run has read enough: this and the rest are not kept.)
-                    return false;
+                    // (The run has read enough: this and the rest are not kept. The copy this
+                    // one was to replace comes back to its place, charged again: the older
+                    // body stands (#1270 review round 40).)
+                    whole = false;
+                    refused = true;
+                    if let Some(older) = older {
+                        room.take(std::slice::from_ref(&older));
+                        out.push(older);
+                    }
+                    continue;
                 }
                 out.push(*event);
             }
             directory::Got::Gone => {
-                whole = false;
+                // (A listed item that isn't there anymore means the listing shifted: the read
+                // isn't whole. One asked about by name — a series the engine still holds — is
+                // accounted for by the `gone` entry itself: saying it goes is a whole answer
+                // (#1270 review).)
+                if !by_name.iter().any(|k| k == id) {
+                    whole = false;
+                } else {
+                    // (A by-name "not found" is the server's own word about an id the caller
+                    // holds, recorded right here: a later request that stops the read takes the
+                    // trial answers with it, and a caller that carries a held download across
+                    // that boundary keeps this one (#1270 review round 30). It supersedes any
+                    // earlier word that the id stands (#1270 review round 38).)
+                    answered.retain(|found| found != id);
+                    said_gone.push(id.clone());
+                }
                 gone.push(id.clone());
             }
             directory::Got::Failed => whole = false,

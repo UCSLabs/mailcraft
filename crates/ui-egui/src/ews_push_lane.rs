@@ -63,6 +63,11 @@ pub(crate) struct ExtraRun {
     /// The browse a piece of this run settled — answered or failed. If it failed because the run was
     /// called off, the run's end asks it again, once no refusal is behind it (#1270 review).
     pub(crate) settled_browse: Option<u64>,
+    /// The public calendars picked when its request was made: what a calendar read it makes
+    /// covers (#1270 review).
+    picks: Vec<String>,
+    /// Their caches then, by pick and mirror calendar (#1270 review).
+    caches: Vec<(String, Id)>,
     /// Nobody asked for it: it is part of a round that started by itself.
     pub(crate) quiet: bool,
     /// How much was waiting to go when it began: more than that is the owner's doing meanwhile.
@@ -90,6 +95,8 @@ impl ExtraRun {
             push_only: false,
             browse,
             settled_browse: None,
+            picks: Vec::new(),
+            caches: Vec::new(),
             quiet: false,
             baseline: 0,
             called_off: false,
@@ -295,6 +302,8 @@ impl MailApp {
         let sent = Some(secret.clone());
         // Whether this request carries the listing of the public folders the owner asked for.
         let browse = request.directory.as_ref().filter(|directory| directory.browse_public).map(|directory| directory.browse_token);
+        let picks = self.ews_calendar_picks(account);
+        let caches = self.ews_calendar_caches(account);
         let job = EwsJob { request, secret, cancel: cancel.clone(), on_screen: self.ews_on_screen.clone() };
         // (One that can't be handed over carries nothing: the browse it would have read fails, so the
         // owner can ask again, instead of waiting with no run and no turn in line, CodeRabbit on #1270.)
@@ -312,6 +321,8 @@ impl MailApp {
             push_only,
             browse,
             settled_browse: None,
+            picks,
+            caches,
             quiet,
             baseline,
             called_off: false,
@@ -476,6 +487,7 @@ impl MailApp {
         let browsed = piece.directory.as_deref().is_some_and(|directory| directory.public_browsed);
         // (What the server took lowers its line at once, as the first run's does: a change the
         // owner makes before the next look still counts, [`MailApp::call_off_extra_for_changes`].)
+        let (picks, caches) = self.ews_extra.get(at).map(|run| (run.picks.clone(), run.caches.clone())).unwrap_or_default();
         let (applied, took) = self.take_counted(account, piece, apply_ews_mail);
         if let Some(run) = self.ews_extra.get_mut(at) {
             run.baseline = run.baseline.saturating_sub(took);
@@ -487,7 +499,7 @@ impl MailApp {
                 }
                 self.folder_look_taken(saw);
                 // (The days of the calendar it read count as read, as for the first run's, #2418.)
-                self.ews_calendar_run_read(stretch, &said);
+                self.ews_calendar_run_read(stretch, &picks, &caches, &said);
                 // (A rule's desktop alert for mail this run took in, as for the first run's.)
                 crate::alerts::downloaded(self, &said);
                 self.note_ews_answer(account, &said, last && !push_only);

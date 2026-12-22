@@ -64,8 +64,42 @@ struct Job {
     /// The mailbox opening it started under: an answer for another mailbox is nobody's.
     opening: u64,
     stretch: (Timestamp, Timestamp),
+    /// The ids of the public calendars this read covers: a partial read of it only holds the
+    /// days back while those are still picked.
+    picks: Vec<String>,
+    /// The caches of those picks as they stood when the read started, by pick and mirror calendar:
+    /// an answer for one that was removed since — the folder closed while the read was on its way —
+    /// is about nothing that is shown, and leaves no retry or freshness behind (#1270 review).
+    caches: Vec<(String, Id)>,
     cancel: Arc<AtomicBool>,
     rx: Receiver<EwsDirectoryResult>,
+}
+
+/// A read that came in part: its stretch, how often in a row, when, the stretches that overlap
+/// it and were read whole since, and the public calendars the read covered.
+#[derive(Debug, Default)]
+struct PartialRead {
+    stretch: (Timestamp, Timestamp),
+    times: u32,
+    at: f64,
+    whole_since: Vec<(Timestamp, Timestamp)>,
+    /// The picked public calendars of the read that came in part: closing one of them changes
+    /// what a retry is for, and the old wait must not hold the account's own calendars back.
+    picks: Vec<String>,
+}
+
+impl PartialRead {
+    /// Whether `window` still waits for this read's retry at `now`.
+    fn holds(&self, window: (Timestamp, Timestamp), now: f64) -> bool {
+        // (Together: two reads that overlap may have the window whole between them.)
+        let mut since = self.whole_since.clone();
+        since.sort_unstable();
+        let read_to = since.into_iter().fold(window.0, |to, read| if read.0 <= to { to.max(read.1) } else { to });
+        self.stretch.0 <= window.0
+            && window.1 <= self.stretch.1
+            && read_to < window.1
+            && now - self.at < (FIRST_RETRY_MS * f64::from(1u32 << self.times.saturating_sub(1).min(8))).min(LONGEST_RETRY_MS)
+    }
 }
 
 /// The job in flight, the stretches each account's calendar was read for and when, and the reads
@@ -73,8 +107,28 @@ struct Job {
 #[derive(Default)]
 pub(crate) struct EwsCalendar {
     job: Option<Job>,
-    read: HashMap<Id, Vec<(Timestamp, Timestamp, f64)>>,
-    failures: HashMap<Id, (u32, f64)>,
+    /// (From, to, when, and the public calendars the read covered: a read of the own calendars
+    /// alone says nothing of a folder picked since — opening it must not wait out the minutes an
+    /// earlier read of other days' picks holds the days (#1270 review). And the local numbers of
+    /// the mirror calendars of those picks the read left: closing a pick takes its cache away
+    /// and opening it again restores the selection without the cache, so a read whose mirrors
+    /// are gone is no read of what is shown now.)
+    read: HashMap<Id, Vec<(Timestamp, Timestamp, f64, Vec<String>, Vec<Id>)>>,
+    /// The failed reads, keyed by the public calendars the read covered: an error about one
+    /// pick's calendars waits for that selection alone, so closing the calendar that couldn't
+    /// be read leaves the rest to start again at once (#1270 review).
+    failures: HashMap<(Id, Vec<String>), (u32, f64)>,
+    /// The reads of each account that came in part (at most [`MAX_READ`]): only their days wait
+    /// before they are read again.
+    partial: HashMap<Id, Vec<PartialRead>>,
+    /// The caches (pick, mirror calendar) each account's picks had when last looked at: one that
+    /// is gone takes the reads, waits and failures of its pick with it.
+    caches: HashMap<Id, Vec<(String, Id)>>,
+    /// The picked calendars each account had when last looked at: a pick that is gone takes its
+    /// waits with it even when it never had a cache to lose — closing an undownloaded folder and
+    /// opening it again restores the very selection a failure was keyed by, and that failure must
+    /// not hold the reopened folder back (#1270 review round 21).
+    picks: HashMap<Id, Vec<String>>,
 }
 
 impl MailApp {
@@ -107,6 +161,118 @@ impl MailApp {
             .filter(|id| !self.jmap_refused.contains(id) && !self.ews_certificate.contains_key(id))
     }
 
+    /// The ids of the public calendars a calendar read of `account` would cover: the ones the
+    /// owner picked, as the request builder takes them ([`ews_directory_request`]).
+    pub(crate) fn ews_calendar_picks(&self, account: Id) -> Vec<String> {
+        self.session.mailbox.accounts.iter().find(|a| a.id == account).map_or(Vec::new(), |a| {
+            a.opened_public
+                .iter()
+                .filter(|picked| picked.kind == mailcraft_model::PublicFolderKind::Calendar)
+                .take(mailcraft_model::MAX_PUBLIC_FOLDERS)
+                .map(|picked| picked.id.clone())
+                .collect()
+        })
+    }
+
+    /// The caches of the public calendars `account` has picked, by pick and the mirror calendar
+    /// that holds it here (a pick not downloaded yet has none).
+    pub(crate) fn ews_calendar_caches(&self, account: Id) -> Vec<(String, Id)> {
+        let picks = self.ews_calendar_picks(account);
+        self.session
+            .mailbox
+            .calendars
+            .iter()
+            .filter(|c| c.origin.account == account && c.group == mailcraft_model::PUBLIC_GROUP && picks.contains(&c.origin.id))
+            .map(|c| (c.origin.id.clone(), c.id))
+            .collect()
+    }
+
+    /// Whether an answer of the read that covered `picks` under `caches` (both taken when the
+    /// read was asked for) is about nothing that is shown: a cache of it removed since, or a pick
+    /// the owner closed since. A pick that was never downloaded has no cache to lose — closing it
+    /// leaves no cache behind to be missed, so the picks themselves are checked too; the answer,
+    /// retry or failure of a folder the owner called off is nobody's, and the folder opened again
+    /// must be read at once. A selection that stands as it was keeps its waits (#1270 review
+    /// round 20).
+    pub(crate) fn ews_calendar_caches_lost(&self, account: Id, picks: &[String], caches: &[(String, Id)]) -> bool {
+        let now = self.ews_calendar_caches(account);
+        caches.iter().any(|cache| !now.contains(cache)) || {
+            let open = self.ews_calendar_picks(account);
+            picks.iter().any(|pick| !open.contains(pick))
+        }
+    }
+
+    /// A pick whose cache was removed since it was last looked at — closing the folder takes its
+    /// calendar and events away, and opening it again restores the selection without them — takes
+    /// the reads, the waits and the failures that name it with it: they were about a cache that
+    /// isn't there, and holding the reopened folder back for them would delay rebuilding it
+    /// (#1270 review). A pick that left the selection does the same whether or not it ever had a
+    /// cache: an undownloaded folder the owner closed and reopened restores the very selection a
+    /// failure was keyed by, and that failure is about the closed selection, not the reopened
+    /// one (#1270 review round 21). The caches that stand keep theirs.
+    fn ews_calendar_sweep(&mut self, account: Id) {
+        let now = self.ews_calendar_caches(account);
+        let before = self.ews_calendar.caches.insert(account, now.clone()).unwrap_or_default();
+        let mut gone: Vec<String> = before.iter().filter(|cache| !now.contains(cache)).map(|(pick, _)| pick.clone()).collect();
+        let now_picks = self.ews_calendar_picks(account);
+        let before_picks = self.ews_calendar.picks.insert(account, now_picks.clone()).unwrap_or_default();
+        for pick in before_picks.iter().filter(|pick| !now_picks.contains(pick)) {
+            if !gone.contains(pick) {
+                gone.push(pick.clone());
+            }
+        }
+        self.ews_calendar_dropped(account, &gone);
+    }
+
+    /// What the sweep found gone: the reads, waits and failures naming one of `gone` for this
+    /// account leave; the ones of the picks that stand keep theirs.
+    fn ews_calendar_dropped(&mut self, account: Id, gone: &[String]) {
+        if gone.is_empty() {
+            return;
+        }
+        let names_one = |picks: &[String]| picks.iter().any(|pick| gone.contains(pick));
+        if let Some(read) = self.ews_calendar.read.get_mut(&account) {
+            read.retain(|(_, _, _, picks, _)| !names_one(picks));
+        }
+        if let Some(parts) = self.ews_calendar.partial.get_mut(&account) {
+            parts.retain(|part| !names_one(&part.picks));
+        }
+        self.ews_calendar.failures.retain(|(owner, picks), _| *owner != account || !names_one(picks));
+    }
+
+    /// The close itself calls a public folder off — not a later sweep: the sweep can only see a
+    /// selection that left, and a folder closed and reopened between two sweeps leaves the
+    /// selection as it was, so the old retry would still name the reopened folder's selection
+    /// and delay its first read. What names the pick goes with the close; the reads of the
+    /// standing picks keep theirs (#1270 review round 22). Without an account in the params the
+    /// engine took the window's own — every account's waits naming the pick go with it.
+    pub(crate) fn ews_calendar_pick_closed(&mut self, account: Option<Id>, pick: &str) {
+        let gone = [pick.to_owned()];
+        // (A read in flight that covers the pick goes with the close too: its answer or failure
+        // arrives against the stored records this call just cleared, and the caches-lost test
+        // can't see a close the owner undid before the answer came - the failure of a read made
+        // while the folder was still open would else restore the retry hold the reopened folder
+        // now waits on. A read of another selection keeps its way (#1270 review round 40).)
+        if self.ews_calendar.job.as_ref().is_some_and(|job| job.picks.iter().any(|p| p == pick) && account.is_none_or(|a| job.account == a)) {
+            self.ews_calendar_stop();
+        }
+        if let Some(account) = account {
+            self.ews_calendar_dropped(account, &gone);
+            return;
+        }
+        let accounts: Vec<Id> = self
+            .ews_calendar
+            .failures
+            .keys()
+            .map(|(a, _)| *a)
+            .chain(self.ews_calendar.read.keys().copied())
+            .chain(self.ews_calendar.partial.keys().copied())
+            .collect();
+        for account in accounts {
+            self.ews_calendar_dropped(account, &gone);
+        }
+    }
+
     /// [`ews_calendar_tick`](Self::ews_calendar_tick) at `now` (milliseconds). Whether a job was started.
     pub(crate) fn ews_calendar_tick_at(&mut self, now: f64) -> bool {
         if !self.session.driver.auto_sync() || self.services.ews_calendar.is_none() || self.ews_calendar.job.is_some() || self.offline() {
@@ -128,12 +294,26 @@ impl MailApp {
             if self.session.driver.round.is_queued(account) || self.ews_extra_for(account) {
                 continue;
             }
-            if self.ews_calendar_read_lately(account, window, now) {
+            // (The public calendars a read of this account would cover: a partial read only
+            // holds the days back while the same ones are picked — closing the calendar that
+            // came in part must not leave the account's own calendars waiting for its retry
+            // (#1365 review) — and a whole read holds them back only for the same selection too.
+            // Taken from the mailbox, before the request is built: while a read holds, nothing
+            // is built at all (#1365 review).)
+            self.ews_calendar_sweep(account);
+            let picks = self.ews_calendar_picks(account);
+            if self.ews_calendar_read_lately(account, window, now, &picks) {
                 continue;
             }
-            let (failures, at) = self.ews_calendar.failures.get(&account).copied().unwrap_or((0, 0.0));
+            // (The failure waits by the same selection: the error was about those calendars,
+            // and closing one takes its wait with it, while the unchanged selection keeps
+            // growing its backoff as before (#1270 review).)
+            let (failures, at) = self.ews_calendar.failures.get(&(account, picks.clone())).copied().unwrap_or((0, 0.0));
             let patience = (FIRST_RETRY_MS * f64::from(1u32 << failures.saturating_sub(1).min(8))).min(LONGEST_RETRY_MS);
             if failures > 0 && now - at < patience {
+                continue;
+            }
+            if self.ews_calendar.partial.get(&account).is_some_and(|parts| parts.iter().any(|part| part.picks == picks && part.holds(window, now))) {
                 continue;
             }
             // Nothing is asked for: without a password at hand, a Send/Receive asks for it first.
@@ -145,25 +325,64 @@ impl MailApp {
             let cancel = Arc::new(AtomicBool::new(false));
             let stretch = (request.from, request.to);
             let rx = run(EwsCalendarJob { request, secret, cancel: cancel.clone() });
-            self.ews_calendar.job = Some(Job { account, opening: self.session.openings(), stretch, cancel, rx });
+            let caches = self.ews_calendar_caches(account);
+            self.ews_calendar.job = Some(Job { account, opening: self.session.openings(), stretch, picks, caches, cancel, rx });
             return true;
         }
         false
     }
 
     /// Whether `window` of `account`'s calendar was read in the last few minutes.
-    fn ews_calendar_read_lately(&self, account: Id, window: (Timestamp, Timestamp), now: f64) -> bool {
-        self.ews_calendar
-            .read
-            .get(&account)
-            .is_some_and(|read| read.iter().any(|(from, to, at)| *from <= window.0 && window.1 <= *to && now - at < FRESH_MS))
+    fn ews_calendar_read_lately(&self, account: Id, window: (Timestamp, Timestamp), now: f64, picks: &[String]) -> bool {
+        self.ews_calendar.read.get(&account).is_some_and(|read| {
+            read.iter().any(|(from, to, at, read_picks, mirrors)| {
+                *from <= window.0
+                    && window.1 <= *to
+                    && now - at < FRESH_MS
+                    && read_picks == picks
+                    && mirrors.iter().all(|id| self.session.mailbox.calendars.iter().any(|c| c.id == *id && c.origin.account == account))
+            })
+        })
     }
 
     /// `account`'s calendar was read for `from..to` at `now` (a Send/Receive's stretch, or a job's).
+    #[cfg(test)]
     pub(crate) fn ews_calendar_was_read(&mut self, account: Id, from: Timestamp, to: Timestamp, now: f64) {
+        let picks = self.ews_calendar_picks(account);
+        self.ews_calendar_was_read_with(account, from, to, now, picks);
+    }
+
+    /// As [`ews_calendar_was_read`](Self::ews_calendar_was_read), for a read that covered the
+    /// public calendars `picks` (a job's own, which the owner may have changed since).
+    fn ews_calendar_was_read_with(&mut self, account: Id, from: Timestamp, to: Timestamp, now: f64, picks: Vec<String>) {
+        // (Whoever read them: days now read whole wait for nothing any more — for the selection
+        // that read them: a read of the own calendars alone doesn't make a public calendar's
+        // days whole (#1270 review).)
+        if let Some(parts) = self.ews_calendar.partial.get_mut(&account) {
+            parts.retain(|part| !(part.picks == picks && from <= part.stretch.0 && part.stretch.1 <= to));
+            for part in parts.iter_mut().filter(|part| part.picks == picks && from < part.stretch.1 && part.stretch.0 < to) {
+                part.whole_since.push((from, to));
+                if part.whole_since.len() > MAX_READ {
+                    part.whole_since.remove(0);
+                }
+            }
+        }
+        // (The mirrors of the picks this read covered, as they stand once it was taken in.)
+        let mirrors: Vec<Id> = self
+            .session
+            .mailbox
+            .calendars
+            .iter()
+            .filter(|c| c.origin.account == account && c.group == mailcraft_model::PUBLIC_GROUP && picks.contains(&c.origin.id))
+            .map(|c| c.id)
+            .collect();
+        // (A read that went well ends the wait of its selection's failures, as a calendar-only
+        // job's success does: the ten minutes of an old failure can't hold back what was just read
+        // (#1270 review).)
+        self.ews_calendar.failures.remove(&(account, picks.clone()));
         let read = self.ews_calendar.read.entry(account).or_default();
-        read.retain(|(_, _, at)| now - at < FRESH_MS);
-        read.push((from, to, now));
+        read.retain(|(_, _, at, _, _)| now - at < FRESH_MS);
+        read.push((from, to, now, picks, mirrors));
         if read.len() > MAX_READ {
             read.remove(0);
         }
@@ -171,11 +390,24 @@ impl MailApp {
 
     /// A Send/Receive's piece was taken in: the stretch of the calendar it read counts as read
     /// (#1274), when its calendar part came whole and was taken in.
-    pub(crate) fn ews_calendar_run_read(&mut self, stretch: Option<(Id, Timestamp, Timestamp)>, said: &serde_json::Value) {
+    ///
+    /// `picks`: the public calendars picked when the run's request was made — what it read, not
+    /// what is picked by the time it ends: a folder opened while it ran was not part of it, and
+    /// its first read must not wait out the minutes a read it was no part of holds (#1270 review).
+    pub(crate) fn ews_calendar_run_read(
+        &mut self,
+        stretch: Option<(Id, Timestamp, Timestamp)>,
+        picks: &[String],
+        caches: &[(String, Id)],
+        said: &serde_json::Value,
+    ) {
         if let Some((account, from, to)) = stretch
             && said["calendarTaken"].as_bool() == Some(true)
+            // (A cache removed, or a pick closed, while the run was on its way — the folder
+            // closed — makes it a read of nothing that is shown.)
+            && !self.ews_calendar_caches_lost(account, picks, caches)
         {
-            self.ews_calendar_was_read(account, from, to, crate::now_ms());
+            self.ews_calendar_was_read_with(account, from, to, crate::now_ms(), picks.to_vec());
         }
     }
 
@@ -210,8 +442,10 @@ impl MailApp {
             Err(TryRecvError::Empty) => return,
             Err(TryRecvError::Disconnected) => {
                 log::warn!("ews calendar: the read stopped without an answer (its thread ended early)");
-                if let Some(job) = self.ews_calendar.job.take() {
-                    self.ews_calendar_failed(job.account, now);
+                if let Some(job) = self.ews_calendar.job.take()
+                    && !self.ews_calendar_caches_lost(job.account, &job.picks, &job.caches)
+                {
+                    self.ews_calendar_failed(job.account, job.picks, now);
                 }
                 return;
             }
@@ -221,11 +455,17 @@ impl MailApp {
         if job.opening != self.session.openings() || result.account != job.account {
             return;
         }
+        // (A cache removed, or a pick closed, while the read was on its way — the folder closed —
+        // leaves the answer about nothing that is shown: no read, no retry and no failure is
+        // recorded for it, and the folder, opened again, is read at once (#1270 review).)
+        let lost = self.ews_calendar_caches_lost(job.account, &job.picks, &job.caches);
         // Nor what the server or user name the account had before it was changed brings: not
         // even a sign-in it turned down (#962 review). It counts as a read that failed, so that
         // it isn't asked again on every tick.
         if !mailcraft_engine::cmd::ews_directory::read_as_now(&self.session.mailbox, job.account, &result) {
-            self.ews_calendar_failed(job.account, now);
+            if !lost {
+                self.ews_calendar_failed(job.account, job.picks, now);
+            }
             return;
         }
         let account = job.account;
@@ -243,11 +483,15 @@ impl MailApp {
         if !result.signed_in_with.is_empty() {
             self.ews_signed_in.insert(account, result.signed_in_with.clone());
         }
+        // (A list or a calendar that came in part leaves the days to be read again.)
+        let mut part = result.calendars.as_ref().is_some_and(|list| !list.complete) || result.events.iter().any(|download| !download.complete);
         let mut came_whole = result.errors.is_empty() && result.busy_for.is_none();
         match apply_ews_directory(&mut self.session, &result) {
             Ok(said) => {
                 // (A calendar the merge refused is not read.)
                 came_whole &= said["refused"].as_u64() == Some(0);
+                // (Calendars the merge didn't take whole are read again, as after a part.)
+                part |= said["calendarsTaken"].as_bool() != Some(true);
                 let first = said["errors"].as_array().and_then(|all| all.iter().find_map(serde_json::Value::as_str)).map(str::to_string);
                 if let Some(first) = first {
                     log::warn!("ews calendar: the read of the days on screen said {} problem(s)", result.errors.len().max(1));
@@ -256,21 +500,44 @@ impl MailApp {
             }
             Err(e) => {
                 self.status(e.to_string());
-                self.ews_calendar_failed(account, now);
+                if !lost {
+                    self.ews_calendar_failed(account, job.picks.clone(), now);
+                }
                 return;
             }
         }
-        if came_whole {
-            self.ews_calendar.failures.remove(&account);
-            self.ews_calendar_was_read(account, job.stretch.0, job.stretch.1, now);
+        if lost {
+            return;
+        }
+        if came_whole && part {
+            self.ews_calendar.failures.remove(&(account, job.picks.clone()));
+            let parts = self.ews_calendar.partial.entry(account).or_default();
+            // (The wait of the same read: the same stretch with other public calendars picked
+            // is a different read and starts its own wait (#1365 review).)
+            let times = parts.iter().find(|part| part.stretch == job.stretch && part.picks == job.picks).map_or(0, |part| part.times);
+            parts.retain(|part| !(part.stretch == job.stretch && part.picks == job.picks));
+            parts.push(PartialRead { stretch: job.stretch, times: times.saturating_add(1), at: now, whole_since: Vec::new(), picks: job.picks });
+            if parts.len() > MAX_READ {
+                parts.remove(0);
+            }
+        } else if came_whole {
+            self.ews_calendar.failures.remove(&(account, job.picks.clone()));
+            self.ews_calendar_was_read_with(account, job.stretch.0, job.stretch.1, now, job.picks.clone());
         } else {
-            self.ews_calendar_failed(account, now);
+            self.ews_calendar_failed(account, job.picks.clone(), now);
         }
     }
 
-    fn ews_calendar_failed(&mut self, account: Id, now: f64) {
-        let failures = self.ews_calendar.failures.get(&account).map_or(0, |(n, _)| *n);
-        self.ews_calendar.failures.insert(account, (failures.saturating_add(1), now));
+    fn ews_calendar_failed(&mut self, account: Id, picks: Vec<String>, now: f64) {
+        // (The counter of the selection that is failing is read first, and kept: pruning it for
+        // being older than the longest patience would start its backoff over at one minute each
+        // time the ten-minute wait is up.)
+        let key = (account, picks);
+        let failures = self.ews_calendar.failures.get(&key).map_or(0, |(n, _)| *n);
+        // (A wait older than the longest patience blocks nothing: let those go, so opening and
+        // closing selections can't pile up failure keys without end.)
+        self.ews_calendar.failures.retain(|k, (_, at)| *k == key || now - *at <= LONGEST_RETRY_MS);
+        self.ews_calendar.failures.insert(key, (failures.saturating_add(1), now));
     }
 }
 
@@ -287,9 +554,11 @@ pub(crate) fn read_stretch(result: &EwsDirectoryResult) -> Option<(Id, i64, i64)
     {
         return None;
     }
-    let from = result.events.iter().map(|download| download.from).min()?;
-    let to = result.events.iter().map(|download| download.to).max()?;
-    Some((result.account, from, to))
+    // (What every calendar was read for: a public folder's stretch is wider than the account's
+    // own (#1365 review).)
+    let from = result.events.iter().map(|download| download.from).max()?;
+    let to = result.events.iter().map(|download| download.to).min()?;
+    (to > from).then_some((result.account, from, to))
 }
 
 #[cfg(test)]

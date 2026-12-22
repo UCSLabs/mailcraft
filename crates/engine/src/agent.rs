@@ -617,6 +617,10 @@ const ACCOUNTS: &[&str] = &[
     // Asking the server for the list of public folders starts a browse at the next send and
     // receive — with the owner's sign-in, so the owner says when (#1263, #1270 review).
     "publicFolders.list",
+    // A calendar of the organisation's public folders (#1263): read with the
+    // owner's sign-in, and removing one removes what is kept of it here.
+    "publicFolders.open",
+    "publicFolders.close",
     // A shared mailbox's calendar listed twice (#70): hiding the copy removes it and its events
     // from this computer.
     "calendar.hideListedCopy",
@@ -3992,6 +3996,16 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
                 "ask for {a} list of the organisation's public folders at the next send and receive (the folder tree is walked with that sign-in; only names and kinds are read)"
             )
         }
+        "publicFolders.open" => format!(
+            "show {} among the public folders (read with that account's sign-in at each Send/Receive, read-only)",
+            crate::cmd::public_folders::described(s, "publicFolders.open", params)
+        ),
+        "publicFolders.close" => {
+            format!(
+                "stop showing {} among the public folders, and remove it from this computer",
+                crate::cmd::public_folders::described(s, "publicFolders.close", params)
+            )
+        }
         "calendar.openShared" => {
             format!("open the calendar of {} (its events are read from that person's mailbox with the account's sign-in)", clip(st("address"), 80))
         }
@@ -4081,6 +4095,16 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
                     Some((was, now)) => format!("change the account {a}; its servers change from {was} to {now}"),
                     None => format!("change the account {a}"),
                 };
+                // (A changed Exchange server leaves no public-folder pick standing and removes
+                // what it cached (account.rs): the approval says what goes with the server
+                // (#1365 review).)
+                if let Some(new) = new.as_ref()
+                    && crate::cmd::public_folders::server_of(account) != crate::cmd::public_folders::server_of(new)
+                    && !account.opened_public.is_empty()
+                {
+                    let n = account.opened_public.len();
+                    text.push_str(&format!("; the {n} public folder(s) it shows and what they hold on this computer go with the old server"));
+                }
                 // The tick of a relay that takes mail without a sign-in (#836) is named: it decides
                 // whether the password is shown to the outgoing server.
                 match new.as_ref().map(|new| new.outgoing_without_sign_in) {
