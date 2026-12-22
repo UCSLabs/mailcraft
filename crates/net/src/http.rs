@@ -25,7 +25,7 @@ use crate::transport::{self, Service};
 pub(crate) const MAX_BODY: usize = 64 * 1024;
 /// Largest answer body anyone may ask for: a whole message of a Microsoft account (Microsoft's
 /// own limit is 150 MB), or the answer that carries a whole message of an Exchange server in
-/// base64 ([`MAX_EWS_WHOLE_ANSWER`], about 216 MiB), whichever is larger. Each caller asks for no
+/// base64 ([`MAX_EWS_WHOLE_ANSWER`], about 206 MiB), whichever is larger. Each caller asks for no
 /// more than its own answers need (#175).
 pub(crate) const MAX_LARGE_BODY: usize = if MAX_EWS_WHOLE_ANSWER > 160 * 1024 * 1024 { MAX_EWS_WHOLE_ANSWER } else { 160 * 1024 * 1024 };
 /// The most one read of the stream takes in.
@@ -309,6 +309,66 @@ fn too_slow() -> NetError {
 /// Whether an error of [`read_reply`] says that the answer didn't come in the time it had.
 pub(crate) fn is_too_slow(error: &NetError) -> bool {
     matches!(error, NetError::Proto(ProtoError::Io(why)) if why.to_string() == TOO_SLOW)
+}
+
+/// What is said when there isn't the memory to hold an answer, whatever its length.
+const NO_MEMORY: &str = "there isn't enough memory for the server's answer";
+
+fn no_memory() -> NetError {
+    nonsense(NO_MEMORY)
+}
+
+/// Whether an error of [`read_reply`] says that there wasn't the memory to hold the answer.
+pub(crate) fn is_out_of_memory(error: &NetError) -> bool {
+    matches!(error, NetError::Proto(ProtoError::Protocol(why)) if why.to_string() == NO_MEMORY)
+}
+
+/// Room in `buf` for `more` bytes. It doubles as it grows (never on the word of the server alone),
+/// up to `most` in all; what the memory hasn't got is an error, not the end of the program.
+fn make_room(buf: &mut Vec<u8>, more: usize, most: usize) -> Result<(), NetError> {
+    let needed = buf.len().saturating_add(more);
+    if needed <= buf.capacity() {
+        return Ok(());
+    }
+    let to = buf.capacity().saturating_mul(2).max(64 * 1024).min(most).max(needed);
+    #[cfg(test)]
+    if MEMORY.get() < to {
+        return Err(no_memory());
+    }
+    buf.try_reserve_exact(to.saturating_sub(buf.len())).map_err(|_| no_memory())
+}
+
+#[cfg(test)]
+thread_local! {
+    /// The most one buffer may be given in a test, for want of a computer without memory.
+    static MEMORY: std::cell::Cell<usize> = const { std::cell::Cell::new(usize::MAX) };
+}
+
+/// What `run` comes to with memory for `most` bytes in one buffer.
+#[cfg(test)]
+fn with_memory_for<T>(most: usize, run: impl FnOnce() -> T) -> T {
+    MEMORY.set(most);
+    let out = run();
+    MEMORY.set(usize::MAX);
+    out
+}
+
+/// A body that is read into memory a piece at a time: at most `most` bytes, given room by [`make_room`].
+struct Held<'a> {
+    body: &'a mut Vec<u8>,
+    most: usize,
+}
+
+impl Write for Held<'_> {
+    fn write(&mut self, piece: &[u8]) -> std::io::Result<usize> {
+        make_room(self.body, piece.len(), self.most).map_err(|_| std::io::Error::from(ErrorKind::OutOfMemory))?;
+        self.body.extend_from_slice(piece);
+        Ok(piece.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
 }
 
 /// Whether an error of [`read_reply`] says that the answer is longer than was asked for.
@@ -958,11 +1018,7 @@ impl<R: Read> Reader<'_, R> {
         // (One read past the end may come with the last of it.)
         let most = n.saturating_add(READ_CHUNK);
         while self.buf.len() < n {
-            let room = self.buf.capacity().saturating_sub(self.buf.len());
-            if room < READ_CHUNK {
-                let to = self.buf.capacity().saturating_mul(2).max(64 * 1024).min(most);
-                self.buf.try_reserve_exact(to.saturating_sub(self.buf.len())).map_err(|_| too_long(n))?;
-            }
+            make_room(&mut self.buf, READ_CHUNK, most)?;
             if !self.fill()? {
                 return Err(closed());
             }
@@ -983,7 +1039,10 @@ impl<R: Read> Reader<'_, R> {
             let pending = self.pending();
             let piece = pending.get(..left.min(pending.len())).unwrap_or(&[]);
             let taken = piece.len();
-            sink.write_all(piece).map_err(|e| NetError::Config(format!("the download couldn't be written: {}", tidy(&e.to_string())).into()))?;
+            sink.write_all(piece).map_err(|e| match e.kind() {
+                ErrorKind::OutOfMemory => no_memory(),
+                _ => NetError::Config(format!("the download couldn't be written: {}", tidy(&e.to_string())).into()),
+            })?;
             self.start = self.start.saturating_add(taken);
             written = written.saturating_add(u64::try_from(taken).unwrap_or(u64::MAX));
         }
@@ -993,7 +1052,12 @@ impl<R: Read> Reader<'_, R> {
     /// Everything up to the end of the stream, when that is no more than `max`: handed out as it
     /// was read, not copied, so a large body is held once, not twice over.
     fn rest(&mut self, max: usize) -> Result<Vec<u8>, NetError> {
-        while self.pending().len() <= max && self.fill()? {}
+        while self.pending().len() <= max {
+            make_room(&mut self.buf, READ_CHUNK, max.saturating_add(READ_CHUNK))?;
+            if !self.fill()? {
+                break;
+            }
+        }
         if self.pending().len() > max {
             return Err(too_long(max));
         }
@@ -1212,7 +1276,7 @@ fn read_chunks<R: Read>(reader: &mut Reader<'_, R>, max: usize) -> Result<Vec<u8
             return Err(too_long(max));
         }
         // (Straight into the body: no copy of each piece on the way.)
-        if reader.pour(u64::try_from(size).unwrap_or(u64::MAX), &mut body)? < u64::try_from(size).unwrap_or(u64::MAX) {
+        if reader.pour(u64::try_from(size).unwrap_or(u64::MAX), &mut Held { body: &mut body, most: max })? < u64::try_from(size).unwrap_or(u64::MAX) {
             return Err(closed());
         }
         match reader.line(2)? {

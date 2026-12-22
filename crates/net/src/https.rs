@@ -416,6 +416,12 @@ pub fn is_closed(error: &NetError) -> bool {
     http::is_closed(error)
 }
 
+/// Whether an error of an exchange says that there wasn't the memory to hold the answer: no matter
+/// of how long it is.
+pub fn is_out_of_memory(error: &NetError) -> bool {
+    http::is_out_of_memory(error)
+}
+
 /// Whether an error of an exchange says that the answer is longer than was asked for.
 pub fn is_too_long(error: &NetError) -> bool {
     http::is_too_long(error)

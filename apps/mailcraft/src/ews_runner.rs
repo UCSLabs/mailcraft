@@ -512,7 +512,7 @@ impl Transport {
     fn judged_signing_in(&self, error: NetError, request: &HttpRequest) -> TransportError {
         match self.judged_for(error, request) {
             _ if request.carries_whole_message() && self.stopped() => TransportError::Aborted,
-            TransportError::BodyTooLarge if request.carries_whole_message() => TransportError::Other,
+            TransportError::BodyTooLarge | TransportError::OutOfMemory if request.carries_whole_message() => TransportError::Other,
             judged => judged,
         }
     }
@@ -532,6 +532,7 @@ impl Transport {
             stopped if mailcraft_net::https::is_stopped(&stopped) => TransportError::Aborted,
             // (One answer past the limit is that message's own fault, not the server being out of reach.)
             too_long if mailcraft_net::https::is_too_long(&too_long) => TransportError::BodyTooLarge,
+            unheld if mailcraft_net::https::is_out_of_memory(&unheld) => TransportError::OutOfMemory,
             other => {
                 log::warn!("ews transport: a failure of no known kind: {other}");
                 TransportError::Other
