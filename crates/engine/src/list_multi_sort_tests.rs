@@ -57,25 +57,30 @@ fn session() -> Session {
     s
 }
 
+/// The Inbox in the order comparing its messages by these keys gives.
+fn expected(s: &Session, first: (SortBy, bool), then: Option<(SortBy, bool)>) -> Vec<mailcraft_model::Id> {
+    let inbox = s.mailbox.inbox().unwrap();
+    let mut shown: Vec<&Message> = s.mailbox.messages_in(inbox).map(|m| m.as_ref()).collect();
+    shown.sort_by(|x, y| {
+        let by_key = |(k, d): (SortBy, bool)| {
+            let o = cmp(&s.mailbox, k, x, y);
+            if d { o.reverse() } else { o }
+        };
+        let second = then.map_or(std::cmp::Ordering::Equal, by_key);
+        y.pinned.cmp(&x.pinned).then(by_key(first)).then(second).then(when(y).cmp(&when(x))).then(y.id.cmp(&x.id))
+    });
+    shown.iter().map(|m| m.id).collect()
+}
+
 #[test]
 fn every_pair_of_keys_lists_in_the_order_comparing_messages_gives() {
     let mut s = session();
-    let inbox = s.mailbox.inbox().unwrap();
     for a in KEYS {
         for b in KEYS.into_iter().filter(|b| *b != a) {
             for (da, db) in [(false, false), (false, true), (true, false), (true, true)] {
                 s.run("view.sort", &json!({"by": a, "descending": da, "then": [{"by": b, "descending": db}]})).unwrap();
                 let listed: Vec<_> = s.rows().iter().map(|r| r.id).collect();
-                let mut shown: Vec<&Message> = s.mailbox.messages_in(inbox).map(|m| m.as_ref()).collect();
-                shown.sort_by(|x, y| {
-                    let by_key = |k, d: bool| {
-                        let o = cmp(&s.mailbox, k, x, y);
-                        if d { o.reverse() } else { o }
-                    };
-                    y.pinned.cmp(&x.pinned).then(by_key(a, da)).then(by_key(b, db)).then(when(y).cmp(&when(x))).then(y.id.cmp(&x.id))
-                });
-                let expected: Vec<_> = shown.iter().map(|m| m.id).collect();
-                assert_eq!(listed, expected, "{a:?} {da}, then {b:?} {db}");
+                assert_eq!(listed, expected(&s, (a, da), Some((b, db))), "{a:?} {da}, then {b:?} {db}");
             }
         }
     }
@@ -148,34 +153,26 @@ fn ui_json_from_before_the_keys_loads() {
 
 #[test]
 fn a_read_mark_or_flag_moves_rows_of_a_list_arranged_by_them() {
-    let inbox_ids = |s: &mut Session| {
-        let inbox = s.mailbox.inbox().unwrap();
-        s.rows().iter().map(|r| r.id).filter(|id| s.mailbox.message(*id).is_some_and(|m| !m.pinned && m.folder == inbox)).collect::<Vec<_>>()
-    };
-    for (sort, then) in [("read", json!([])), ("date", json!([{"by": "read"}]))] {
+    let listed = |s: &mut Session| s.rows().iter().map(|r| r.id).collect::<Vec<_>>();
+    // Read as the only key, and as the second one among messages of one date.
+    for (sort, then) in [("read", None), ("date", Some((SortBy::Read, true)))] {
         let mut s = session();
-        s.run("view.sort", &json!({"by": sort, "then": then})).unwrap();
-        let _ = s.rows(); // built, so the cache is there to be wrongly kept
-        let unread = inbox_ids(&mut s).into_iter().find(|id| s.mailbox.message(*id).is_some_and(|m| !m.read)).unwrap();
-        s.run("mail.markRead", &json!({"id": unread})).unwrap();
-        let reads: Vec<bool> = inbox_ids(&mut s).iter().filter_map(|id| s.mailbox.message(*id)).map(|m| m.read).collect();
-        if sort == "read" {
-            assert!(reads.windows(2).all(|w| w[0] <= w[1]), "unread stay first after a read mark");
-        } else {
-            assert!(inbox_ids(&mut s).contains(&unread));
+        let keys: Vec<_> = then.iter().map(|_| json!({"by": "read"})).collect();
+        s.run("view.sort", &json!({"by": sort, "then": keys})).unwrap();
+        let first = (s.view.sort, s.view.sort_descending);
+        assert_eq!(listed(&mut s), expected(&s, first, then)); // built, so the cache is there to be wrongly kept
+        let unread: Vec<_> = listed(&mut s).into_iter().filter(|id| s.mailbox.message(*id).is_some_and(|m| !m.read)).collect();
+        for id in unread {
+            s.run("mail.markRead", &json!({"id": id})).unwrap();
+            assert_eq!(listed(&mut s), expected(&s, first, then), "{sort} after a read mark");
         }
     }
     let mut s = session();
     s.run("view.sort", &json!({"by": "flag"})).unwrap();
-    let _ = s.rows();
-    let plain = inbox_ids(&mut s).into_iter().find(|id| s.mailbox.message(*id).is_some_and(|m| m.flag == FlagStatus::None)).unwrap();
+    let before = listed(&mut s);
+    let plain = *before.iter().rfind(|id| s.mailbox.message(**id).is_some_and(|m| !m.pinned && m.flag == FlagStatus::None)).unwrap();
     s.run("mail.flag", &json!({"id": plain})).unwrap();
-    let after = inbox_ids(&mut s);
-    let rank = |f: FlagStatus| match f {
-        FlagStatus::None => 0,
-        FlagStatus::Complete => 1,
-        FlagStatus::Flagged => 2,
-    };
-    let flags: Vec<_> = after.iter().filter_map(|id| s.mailbox.message(*id)).map(|m| rank(m.flag)).collect();
-    assert!(flags.windows(2).all(|w| w[0] >= w[1]) || flags.windows(2).all(|w| w[0] <= w[1]), "the flagged row moved to its place: {flags:?}");
+    let after = listed(&mut s);
+    assert_ne!(after, before, "the flagged row moved");
+    assert_eq!(after, expected(&s, (SortBy::Flag, true), None));
 }
