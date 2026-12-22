@@ -375,6 +375,32 @@ fn a_teams_invitation_whose_join_link_goes_elsewhere_is_warned_of() {
     }
 }
 
+/// A copy of a Teams invitation that names Teams, or shows its join link, only in some panes is
+/// judged in each look by what that look shows: warned about when one shows both, and not when
+/// none does, nor for a Teams name no look shows (#3038 review).
+#[test]
+fn a_teams_name_and_its_join_link_are_judged_in_the_same_look() {
+    let html = |css: &str| {
+        format!(
+            "<style>{css}</style><p class=\"brand\">Microsoft Teams meeting</p>\
+             <p class=\"join\"><a href=\"https://login.evil.example/join\">Join the meeting now</a></p><p>See you there.</p>"
+        )
+    };
+    let message = |subject: &str, css: &str| Message {
+        body: Body { text: "See you there.".into(), html: Some(html(css)) },
+        ..mail("Rae Ito", "rae@lumen.example", subject)
+    };
+    let (mut s, _) = imap(vec![
+        message("wide name", "@media (max-width:600px){.brand{display:none}}"),
+        message("wide both", "@media (max-width:600px){.brand,.join{display:none}}"),
+        message("apart", ".join{display:none} @media (max-width:600px){.brand{display:none} .join{display:block}}"),
+        message("never named", ".brand{display:none} @media (max-width:600px){p{color:#333}}"),
+    ]);
+    for (subject, warned) in [("wide name", true), ("wide both", true), ("apart", false), ("never named", false)] {
+        assert_eq!(kinds(&mut s, subject).contains(&"notTeams".to_string()), warned, "{subject}");
+    }
+}
+
 /// A message seen again with other text (the stored copy of an encrypted invitation, then what it
 /// opened to) is checked again, not given the warnings of the first: the Teams check reads the
 /// text (#3038 review).

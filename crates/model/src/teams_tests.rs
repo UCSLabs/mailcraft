@@ -50,9 +50,9 @@ fn a_teams_link_is_an_https_address_at_teams_on_a_meeting_path() {
 #[test]
 fn an_exchange_meetings_body_holds_its_link_to_join_by() {
     assert_eq!(join_link_in(&block(JOIN)).as_deref(), Some(JOIN));
-    // Through Safe Links, the link it stands for.
+    // Through Safe Links, by that link as it is written.
     let safe = "https://eur01.safelinks.protection.outlook.com/?url=https%3A%2F%2Fteams.microsoft.com%2Fl%2Fmeetup-join%2F19%253ameeting_ZXhhbXBsZQ%2540thread.v2%2F0&data=05";
-    assert_eq!(join_link_in(&block(safe)).as_deref(), Some("https://teams.microsoft.com/l/meetup-join/19%3ameeting_ZXhhbXBsZQ%40thread.v2/0"));
+    assert_eq!(join_link_in(&block(safe)).as_deref(), Some(safe));
     // A bare address in running text, and one at the end of a sentence.
     let said = "Join here: https://teams.live.com/meet/9876543210?p=AbCdEf.";
     assert_eq!(join_link_in(said).as_deref(), Some("https://teams.live.com/meet/9876543210?p=AbCdEf"));
@@ -146,9 +146,9 @@ fn a_descriptions_link_through_safe_links_joins_only_when_all_of_it_does() {
         let event = Event { description: block(&mixed), ..Default::default() };
         assert!(!event.is_online() && event.link_to_join().is_none(), "{mixed}");
     }
-    // One that names only Teams meetings joins by the first.
+    // One that names only Teams meetings joins, by itself.
     let both = safe(&[teams, "https://teams.live.com/meet/2"]);
-    assert_eq!(join_link_in(&block(&both)).as_deref(), Some(teams));
+    assert_eq!(join_link_in(&block(&both)).as_deref(), Some(both.as_str()));
     assert!(Event { description: block(&both), ..Default::default() }.is_online());
 }
 
@@ -210,7 +210,10 @@ fn a_link_a_rewriter_stands_for_is_judged_as_it_is_written_too() {
     let into = "https://teams.microsoft.com/other/../meet/1";
     assert!(!is_join_link(into));
     let proofpoint = "https://urldefense.proofpoint.com/v2/url?u=https-3A__teams.microsoft.com_other_.._meet_1&d=DwMF".to_string();
-    for wrapped in [safe(&[into]), safe(&["https://teams.live.com/meet/2", into]), proofpoint] {
+    // (URL Defense's newer links carry it in their own path, whose dot segments go with it.)
+    let newer = format!("https://urldefense.com/v3/__{into}__;!!AbCd$");
+    let both = safe(&[&newer]);
+    for wrapped in [safe(&[into]), safe(&["https://teams.live.com/meet/2", into]), proofpoint, newer, both] {
         assert!(!goes_to_join_link(&wrapped), "{wrapped}");
         assert_eq!(join_link_in(&block(&wrapped)), None, "{wrapped}");
         assert!(!Event { description: block(&wrapped), ..Default::default() }.is_online(), "{wrapped}");
@@ -218,7 +221,29 @@ fn a_link_a_rewriter_stands_for_is_judged_as_it_is_written_too() {
     // A dot segment that stays inside the meeting's path still joins, through Safe Links too.
     let inside = safe(&["https://teams.microsoft.com/meet/./123"]);
     assert!(goes_to_join_link(&inside));
-    assert_eq!(join_link_in(&block(&inside)).as_deref(), Some("https://teams.microsoft.com/meet/123"));
+    assert_eq!(join_link_in(&block(&inside)).as_deref(), Some(inside.as_str()));
+}
+
+/// A meeting is joined by its description's link exactly as it is written there: one through Safe
+/// Links or URL Defense stays wrapped, so that what an organisation checks at the click is still
+/// checked, and the link it stands for only says that it is a Teams meeting's (#3038 review).
+#[test]
+fn a_wrapped_link_is_joined_by_as_it_is_written() {
+    let teams = "https://teams.microsoft.com/meet/1?p=AbC";
+    let wrapped = [
+        safe(&[teams]),
+        "https://urldefense.proofpoint.com/v2/url?u=https-3A__teams.microsoft.com_meet_1&d=DwMF".to_string(),
+        "https://urldefense.com/v3/__https://teams.microsoft.com/meet/1__;!!AbCd$".to_string(),
+    ];
+    for link in wrapped {
+        assert_eq!(join_link_in(&block(&link)).as_deref(), Some(link.as_str()));
+        let event = Event { description: block(&link), ..Default::default() };
+        assert_eq!(event.link_to_join(), Some((OnlineProvider::Teams, link)));
+    }
+    // One too long to be kept as a link is passed over, never unwrapped: the next one joins.
+    let long = format!("{}&pad={}", safe(&[teams]), "a".repeat(crate::MAX_JOIN_LINK));
+    assert_eq!(join_link_in(&block(&long)), None);
+    assert_eq!(join_link_in(&format!("{}{}", block(&long), block(JOIN))).as_deref(), Some(JOIN));
 }
 
 /// An address that the end of what is looked through cuts in two is not read at all: its start

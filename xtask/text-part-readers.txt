@@ -22,7 +22,7 @@ crates/engine/src/store.rs 13  # mailbox file: what is kept on disk, placeholder
 crates/engine/src/store_stream.rs 3  # long texts kept on disk
 crates/engine/src/words.rs 4  # fingerprint by the text's SHA-256; the text given to shown_text_of
 crates/model/src/message.rs 10  # sizes, looks_hollow, body_is_kept, bytes still to load from disk, PGP armour test; the type and bodies made; the field's type
-crates/model/src/shown.rs 3  # shown itself: the text part given to shown_of / shown_html (and shown_within) when the pane shows it
+crates/model/src/shown.rs 4  # shown itself: the text part given to shown_of / shown_html (and shown_within, html_shown_in) when the pane shows it
 crates/model/src/sync/drafts.rs 1  # a draft's own body, fingerprinted to send it up
 crates/mime/src/mbox.rs 5  # writing a message out whole
 crates/mime/src/write.rs 8  # writing a message out whole (send, save, export)

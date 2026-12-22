@@ -8,7 +8,8 @@
 //! ([`OnlineMeeting::clean_link`]) at exactly `teams.microsoft.com` or `teams.live.com`, whose
 //! path is a meeting's (`/l/meetup-join/` or `/meet/`). A link through Microsoft's Safe Links or
 //! Proofpoint's URL Defense is judged as the links it stands for, all of them
-//! ([`crate::sender_warnings::link_targets_whole`]).
+//! ([`crate::sender_warnings::link_targets_whole`]), and joined by as it is written, so that what
+//! an organisation has checked at the click is still checked.
 //!
 //! A copy of the Teams block of an invitation whose "join the meeting" line goes anywhere else is
 //! what [`false_join`] and [`false_join_link`] find, for a warning.
@@ -60,29 +61,18 @@ fn written_as_join_link(url: &str) -> bool {
 }
 
 /// Whether `url` is the link to join a Teams meeting by ([`is_join_link`]), or a link through Safe
-/// Links or URL Defense that stands for one: every link it stands for is one, and none of them is
-/// left out ([`link_targets_whole`]) (#3038 review). A link that goes through no rewriter is
-/// judged as it is written too: read as a link, a port it names may be written away.
+/// Links or URL Defense that stands for one: every link it stands for is one, as it is written
+/// there as well as read as a link, and none of them is left out ([`real_links_written`]) (#3038
+/// review). A link that goes through no rewriter is judged as it is written too: read as a link, a
+/// port it names may be written away.
 pub fn goes_to_join_link(url: &str) -> bool {
-    !join_links(url).is_empty()
-}
-
-/// The links `address` stands for, when each is the link to join a Teams meeting by: through Safe
-/// Links or URL Defense, all of them, when every one is, as it is written there as well as read as
-/// a link, and none is left out (#3038 review); else `address`, read as a link, when it is one
-/// ([`is_join_link`]). Empty otherwise.
-fn join_links(address: &str) -> Vec<WebLink> {
-    let Some(link) = WebLink::parse(address.trim()) else { return Vec::new() };
-    let (targets, whole) = real_links_written(link.clone());
-    // No rewriter in the way: `address` itself ([`is_join_link`], read once).
+    let Some(link) = WebLink::parse(url.trim()) else { return false };
+    let (targets, whole) = real_links_written(link.clone(), url);
+    // No rewriter in the way: `url` itself ([`is_join_link`], read once).
     if matches!(targets.as_slice(), [(_, only)] if *only == link) {
-        return if written_as_join_link(address) && written_as_join_link(link.as_str()) { vec![link] } else { Vec::new() };
+        return written_as_join_link(url) && written_as_join_link(link.as_str());
     }
-    if whole && !targets.is_empty() && targets.iter().all(|(written, _)| is_join_link(written)) {
-        targets.into_iter().map(|(_, link)| link).collect()
-    } else {
-        Vec::new()
-    }
+    whole && !targets.is_empty() && targets.iter().all(|(written, link)| is_join_link(written) && is_join_link(link.as_str()))
 }
 
 /// Whether `host` is one of the [`HOSTS`].
@@ -141,7 +131,7 @@ fn addresses(text: &str) -> Vec<&str> {
 }
 
 /// Whether `address` may stand for a link to join a Teams meeting by: it names a Teams host or a
-/// link rewriter that is read ([`join_links`]), in any letter case. A test that copies nothing.
+/// link rewriter that is read ([`goes_to_join_link`]), in any letter case. A test that copies nothing.
 fn may_join(address: &str) -> bool {
     const NAMES: [&str; 3] = ["teams.", "safelinks", "urldefense"];
     let bytes = address.as_bytes();
@@ -149,16 +139,13 @@ fn may_join(address: &str) -> bool {
 }
 
 /// The link to join a Teams meeting by that `text` (a meeting's description) holds: the first of
-/// its addresses that is one ([`is_join_link`]), as the link it stands for when it goes through
-/// Safe Links or URL Defense. `None` when it holds none.
+/// its addresses that goes to one ([`goes_to_join_link`]), exactly as it is written there. One
+/// through Safe Links or URL Defense stays wrapped: the link it stands for only says that it is a
+/// Teams meeting's, and what an organisation checks at the click is still checked (#3038 review).
+/// `None` when it holds none.
 pub fn join_link_in(text: &str) -> Option<String> {
     // (Most addresses name no Teams host or link rewriter at all, and are passed over at once.)
-    addresses(scanned(text))
-        .into_iter()
-        .filter(|address| may_join(address))
-        .flat_map(join_links)
-        .next()
-        .and_then(|link| OnlineMeeting::clean_link(link.as_str()))
+    addresses(scanned(text)).into_iter().filter(|address| may_join(address) && goes_to_join_link(address)).find_map(OnlineMeeting::clean_link)
 }
 
 /// The host a copy of a Teams invitation's join line goes to when it is not Teams: `text` names

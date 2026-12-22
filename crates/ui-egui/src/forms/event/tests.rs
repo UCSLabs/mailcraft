@@ -1007,9 +1007,13 @@ fn what_a_description_holds_of_a_teams_meeting() {
     assert_eq!((real.teams.as_deref(), real.not_teams.as_deref()), (Some(TEAMS_JOIN), None));
     let listed: Vec<&String> = real.links.iter().filter(|link| !Held::is_join(link, real.teams.as_deref())).collect();
     assert_eq!(listed, ["https://www.example.org/learn", "https://teams.microsoft.com/meetingOptions/?organizerId=1"]);
-    // Through Safe Links, the join link is not listed again either.
+    // Through Safe Links, it is joined by as it is written, and left out of Links as that very
+    // address only: beside the plain link it stands for, each stays (#3038 review).
     let safe = "https://eur01.safelinks.protection.outlook.com/?url=https%3A%2F%2Fteams.microsoft.com%2Fl%2Fmeetup-join%2F19%253ameeting_ZXhhbXBsZQ%2540thread.v2%2F0&data=05";
-    assert!(Held::is_join(safe, Some(TEAMS_JOIN)) && !Held::is_join(safe, None));
+    let wrapped = Held::of("", &teams_block(safe));
+    assert_eq!(wrapped.teams.as_deref(), Some(safe));
+    assert!(wrapped.links.iter().any(|link| link == safe) && Held::is_join(safe, Some(safe)) && !Held::is_join(safe, None));
+    assert!(!Held::is_join(safe, Some(TEAMS_JOIN)) && !Held::is_join(TEAMS_JOIN, Some(safe)));
     // One that names the meeting and somewhere else as well stays listed (#3038 review).
     let mixed = "https://eur01.safelinks.protection.outlook.com/?url=https%3A%2F%2Fteams.microsoft.com%2Fl%2Fmeetup-join%2F19%253ameeting_ZXhhbXBsZQ%2540thread.v2%2F0&url=https%3A%2F%2Fevil.example%2Fjoin&data=05";
     assert!(!Held::is_join(mixed, Some(safe)) && !Held::is_join(mixed, Some(TEAMS_JOIN)));
@@ -1047,6 +1051,59 @@ fn links_leave_out_only_the_teams_link_the_teams_row_shows() {
     let f = form(evil);
     assert_eq!(f.join_shown(&Held::of(&f.location, &f.description)).as_deref(), Some(evil));
     assert!(listed(&f).iter().any(|link| link == evil), "a link that goes elsewhere");
+}
+
+/// Every way to join a meeting whose description holds a Teams link through Safe Links goes by the
+/// link as it is written there: Join and Copy Link in the event's window, and `ui.joinMeeting`,
+/// which the calendar's menu, the ribbon and the reminder run (#3038 review).
+#[test]
+fn every_way_to_join_keeps_a_wrapped_link_as_it_is_written() {
+    use egui_kittest::kittest::Queryable as _;
+    let safe = "https://eur01.safelinks.protection.outlook.com/?url=https%3A%2F%2Fteams.microsoft.com%2Fmeet%2F1&data=05";
+    let mut app = crate::MailApp::new(session(), crate::Services::default());
+    app.autosave = false;
+    let id = app.session.mailbox.events.values().next().unwrap().id;
+    let event = app.session.mailbox.event_mut(id).unwrap();
+    (event.online, event.location, event.description) = (None, String::new(), teams_block(safe));
+    let mut harness = egui_kittest::Harness::builder()
+        .with_accessibility_check(false)
+        .allow_missing_glyphs()
+        .with_size(egui::vec2(1280.0, 800.0))
+        .with_step_dt(1.0 / 60.0)
+        .build_ui_state(
+            |ui, app: &mut crate::MailApp| {
+                let ctx = ui.ctx().clone();
+                app.logic(&ctx);
+                app.ui(ui);
+            },
+            app,
+        );
+    harness.run_steps(8);
+    let _ = harness.state_mut().execute("ui.dismissReminder", json!({"all": true}));
+    let told = harness.state_mut().execute("ui.joinMeeting", json!({"event": id})).unwrap();
+    assert_eq!(told["url"], safe);
+    harness.state_mut().execute("ui.openWindow", json!({"event": id})).unwrap();
+    harness.run_steps(5);
+    let copy = harness.query_by_label("Copy Link").expect("Copy Link").rect().center();
+    let joins = harness.query_all_by_label("Join").map(|node| node.rect().center());
+    let join = joins.min_by(|a, b| (a.y - copy.y).abs().total_cmp(&(b.y - copy.y).abs())).expect("Join beside Copy Link");
+    let (mut opened, mut copied) = (Vec::new(), Vec::new());
+    for at in [join, copy] {
+        harness.event(egui::Event::PointerMoved(at));
+        harness.step();
+        for pressed in [true, false] {
+            harness.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE });
+            harness.step();
+            for command in &harness.output().platform_output.commands {
+                match command {
+                    egui::OutputCommand::OpenUrl(open) => opened.push(open.url.clone()),
+                    egui::OutputCommand::CopyText(text) => copied.push(text.clone()),
+                    _ => {}
+                }
+            }
+        }
+    }
+    assert_eq!((opened, copied), (vec![safe.to_string()], vec![safe.to_string()]));
 }
 
 /// An Exchange server's Teams meeting, whose link is only in its description, has the Teams

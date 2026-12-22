@@ -807,9 +807,10 @@ fn query_values<'a>(link: &'a str, key: &'a str) -> impl Iterator<Item = &'a str
     query.split('&').filter_map(move |pair| pair.split_once('=').filter(|(k, _)| k.eq_ignore_ascii_case(key)).map(|(_, v)| v))
 }
 
-/// The link a URL Defense link stands for, with the text it is read from (its escapes read
-/// back); `None` when it can't be read whole.
-fn proofpoint(link: &mailcraft_link::WebLink, host: &str) -> Option<(String, mailcraft_link::WebLink)> {
+/// The link a URL Defense link (`link`, read from `written`) stands for, with the text it is
+/// written as there (its escapes read back; empty when that isn't found); `None` when it can't be
+/// read whole.
+fn proofpoint(link: &mailcraft_link::WebLink, written: &str, host: &str) -> Option<(String, mailcraft_link::WebLink)> {
     let path = path_of(link.as_str());
     if is_at(host, PROOFPOINT_V2) {
         if !path.get(..7).is_some_and(|p| p.eq_ignore_ascii_case("/v2/url")) {
@@ -833,8 +834,10 @@ fn proofpoint(link: &mailcraft_link::WebLink, host: &str) -> Option<(String, mai
     if inner.contains('*') {
         return None;
     }
-    let written = inner.trim();
-    mailcraft_link::WebLink::parse(written).map(|inner| (written.to_string(), inner))
+    // (Read as a link, the address has the dot segments of the link it carries resolved already:
+    // how that one is written is only in `written`, #3038 review.)
+    let as_written = path_of(written).strip_prefix("/v3/__").and_then(|rest| rest.split_once("__;")).map_or("", |(inner, _)| inner.trim());
+    mailcraft_link::WebLink::parse(inner.trim()).map(|inner| (as_written.to_string(), inner))
 }
 
 /// Where `link` really goes: through Safe Links, each link its `url` stands for (the Safe Links
@@ -849,7 +852,8 @@ fn real_links(link: mailcraft_link::WebLink) -> Vec<mailcraft_link::WebLink> {
 /// more than [`MAX_INNER_LINKS`], or one that is no web address, or one that goes through a
 /// rewriter that hides it or can't be read whole; nor when `link` itself is such a one.
 pub(crate) fn real_links_whole(link: mailcraft_link::WebLink) -> (Vec<mailcraft_link::WebLink>, bool) {
-    let (written, whole) = real_links_written(link);
+    let as_read = link.as_str().to_string();
+    let (written, whole) = real_links_written(link, &as_read);
     let mut links = Vec::<mailcraft_link::WebLink>::with_capacity(written.len());
     for (_, target) in written {
         if !links.iter().any(|known| known.as_str() == target.as_str()) {
@@ -862,10 +866,10 @@ pub(crate) fn real_links_whole(link: mailcraft_link::WebLink) -> (Vec<mailcraft_
 /// [`real_links_whole`], each link with the text it is read from, as it is written there (its
 /// escapes read back): a link a rewriter names is read as a link, which resolves the dot segments
 /// of its path, and a judgement that holds a link to how it is written needs both (#3038 review).
-/// `link` itself is written as it reads when no rewriter stands in the way.
-pub(crate) fn real_links_written(link: mailcraft_link::WebLink) -> (Vec<(String, mailcraft_link::WebLink)>, bool) {
+/// `link` is the address `address` read as a link.
+pub(crate) fn real_links_written(link: mailcraft_link::WebLink, address: &str) -> (Vec<(String, mailcraft_link::WebLink)>, bool) {
     if !is_at(&host_key(link.host()).to_ascii_lowercase(), SAFE_LINKS) {
-        let links = unwrapped(link);
+        let links = unwrapped(link, address.trim().to_string());
         let whole = !links.is_empty();
         return (links, whole);
     }
@@ -883,7 +887,7 @@ pub(crate) fn real_links_written(link: mailcraft_link::WebLink) -> (Vec<(String,
             continue;
         };
         named = true;
-        let targets = unwrapped_as(target, written.trim().to_string());
+        let targets = unwrapped(target, written.trim().to_string());
         whole &= !targets.is_empty();
         for target in targets {
             if !inner.contains(&target) {
@@ -894,22 +898,16 @@ pub(crate) fn real_links_written(link: mailcraft_link::WebLink) -> (Vec<(String,
     if named { (inner, whole) } else { (vec![(link.as_str().to_string(), link)], whole) }
 }
 
-/// Where `link` goes, through a rewriter other than Safe Links: the link URL Defense carries,
-/// nothing for one that hides it or can't be read, else `link` itself; each with the text it is
-/// read from ([`real_links_written`]).
-fn unwrapped(link: mailcraft_link::WebLink) -> Vec<(String, mailcraft_link::WebLink)> {
-    let written = link.as_str().to_string();
-    unwrapped_as(link, written)
-}
-
-/// [`unwrapped`] for `link` read from `written`.
-fn unwrapped_as(link: mailcraft_link::WebLink, written: String) -> Vec<(String, mailcraft_link::WebLink)> {
+/// Where `link`, read from `written`, goes, through a rewriter other than Safe Links: the link URL
+/// Defense carries, nothing for one that hides it or can't be read, else `link` itself; each with
+/// the text it is read from ([`real_links_written`]).
+fn unwrapped(link: mailcraft_link::WebLink, written: String) -> Vec<(String, mailcraft_link::WebLink)> {
     let host = host_key(link.host()).to_ascii_lowercase();
     if LINK_REWRITERS.iter().any(|rewriter| is_at(&host, rewriter)) {
         return Vec::new();
     }
     if is_at(&host, PROOFPOINT_V2) || is_at(&host, PROOFPOINT_V3) {
-        return proofpoint(&link, &host).into_iter().collect();
+        return proofpoint(&link, &written, &host).into_iter().collect();
     }
     vec![(written, link)]
 }

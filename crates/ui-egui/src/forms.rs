@@ -1230,19 +1230,14 @@ mod event {
             }
         }
 
-        /// Whether `link` (one of [`Held::links`]) is the link to join by, `joins_by`, itself or
-        /// through a link rewriter: it is not listed twice. Only a Teams meeting's link
-        /// ([`mailcraft_model::teams::goes_to_join_link`]) is left out: one that goes anywhere
-        /// else stays under Links, where its tip says where (#3038 review), and so does a `link`
-        /// that goes anywhere besides where `joins_by` goes, through a rewriter naming several.
+        /// Whether `link` (one of [`Held::links`], read as a link) is the link to join by,
+        /// `joins_by`, the very same address: it is not listed twice. One that stands for it
+        /// through a link rewriter, or that it stands for, is another address and stays under
+        /// Links. Only a Teams meeting's link ([`mailcraft_model::teams::goes_to_join_link`]) is
+        /// left out: one that goes anywhere else stays too, where its tip says where (#3038 review).
         pub(super) fn is_join(link: &str, joins_by: Option<&str>) -> bool {
-            use mailcraft_model::teams::goes_to_join_link;
-            let Some(joins_by) = joins_by.filter(|joins_by| goes_to_join_link(joins_by)) else { return false };
-            if !goes_to_join_link(link) {
-                return false;
-            }
-            let to = mailcraft_model::sender_warnings::link_targets(joins_by);
-            mailcraft_model::sender_warnings::link_targets(link).iter().all(|target| to.iter().any(|to| to.as_str() == target.as_str()))
+            let joins_by = joins_by.filter(|joins_by| mailcraft_model::teams::goes_to_join_link(joins_by));
+            joins_by.and_then(mailcraft_link::WebLink::parse).is_some_and(|joins_by| joins_by.as_str() == link)
         }
     }
 
@@ -3206,7 +3201,8 @@ mod event {
                             if server_link.is_some() {
                                 asked = Some("join");
                             } else {
-                                // (Only ever an https address at Teams: opened as a link is.)
+                                // (Only ever an https address that goes to Teams, as the
+                                // description writes it: opened as a link is.)
                                 ui.ctx().open_url(egui::OpenUrl::new_tab(link.clone()));
                             }
                         }

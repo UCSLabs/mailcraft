@@ -811,7 +811,8 @@ impl Event {
     /// The link to join it by and the service it is held with: the link its server gave, and
     /// for a meeting its server gave none (an Exchange server's, whose link is only in its body),
     /// the Teams meeting's link its description holds ([`crate::teams::join_link_in`], #3038).
-    /// Either is an `https` address; one from the description only ever goes to Teams.
+    /// Either is an `https` address, as it is written; one from the description only ever goes to
+    /// Teams, itself or through Safe Links or URL Defense, which it stays wrapped in.
     pub fn link_to_join(&self) -> Option<(OnlineProvider, String)> {
         if let Some(online) = &self.online
             && let Some(link) = OnlineMeeting::clean_link(&online.join_url)

@@ -1388,6 +1388,10 @@ fn a_meeting_whose_description_holds_a_teams_link_is_joined_by_it() {
     let block = |link: &str| format!("Microsoft Teams meeting\r\nClick here to join the meeting<{link}>\r\nMeeting ID: 123 456\r\n");
     let (id, joined) = made(block(teams));
     assert_eq!(joined.unwrap(), json!({"id": id, "url": teams, "provider": "teams"}));
+    // Through Safe Links, by the link as it is written, not the one it stands for (#3038 review).
+    let safe = "https://eur01.safelinks.protection.outlook.com/?url=https%3A%2F%2Fteams.microsoft.com%2Fmeet%2F1&data=05";
+    let (id, joined) = made(block(safe));
+    assert_eq!(joined.unwrap(), json!({"id": id, "url": safe, "provider": "teams"}));
     let (_, fake) = made(block("https://evil.example/join"));
     assert_eq!(fake.unwrap_err(), "This isn't an online meeting.");
 }

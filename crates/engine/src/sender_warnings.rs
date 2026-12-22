@@ -190,6 +190,21 @@ fn not_teams<'a>(m: &Message, links: Option<impl IntoIterator<Item = (&'a str, &
     from_text.or_else(from_html).map(|host| Warning::NotTeams { host })
 }
 
+/// [`not_teams`] for one look of the HTML of `m` (`env`), which reads to `blocks` and has `links`:
+/// both what names Teams and the link that joins are what that look shows, so that an invitation
+/// that names Teams only in a wide pane is judged there, though not every look says so (#3038
+/// review).
+fn not_teams_in(m: &Message, env: &mailcraft_html::Env, blocks: &[Block], links: &[(String, String)]) -> Option<String> {
+    use mailcraft_model::teams::{false_join, false_join_link, names_teams};
+    // (Most messages name no Teams at all: what the pane shows is worked out only for one that may.)
+    if !names_teams(&mailcraft_html::blocks_to_text(blocks)) {
+        return None;
+    }
+    let shown = m.html_shown_in(env)?;
+    let pairs = links.iter().map(|(text, href)| (text.as_str(), href.as_str()));
+    false_join(&shown).or_else(|| false_join_link(names_teams(&shown), pairs))
+}
+
 /// A fingerprint of the HTML of `m`, whose links the warnings read, and whose text the Teams
 /// check reads whether or not they are looked at.
 fn html_print(m: &Message) -> u64 {
@@ -279,12 +294,21 @@ pub fn links(blocks: &[Block]) -> Vec<(String, String)> {
 /// is judged as one the default look shows. With them comes whether every look was looked at:
 /// not when the message has more than are tried.
 pub fn links_in_every_look(html: &str) -> (Vec<(String, String)>, bool) {
+    every_look(html, |_, _, _| {})
+}
+
+/// [`links_in_every_look`], with `see` told of each look as it is read: its pane, what it reads to
+/// and its links.
+fn every_look(html: &str, mut see: impl FnMut(&mailcraft_html::Env, &[Block], &[(String, String)])) -> (Vec<(String, String)>, bool) {
     let lists = mailcraft_html::media_lists(html);
     let mut out: Vec<(String, String)> = Vec::new();
     let mut seen: HashSet<(String, String)> = HashSet::new();
     let (envs, every) = mailcraft_html::media_envs(&lists);
     for env in envs {
-        for link in links(&mailcraft_html::parse_in(html, &env).blocks) {
+        let blocks = mailcraft_html::parse_in(html, &env).blocks;
+        let of_look = links(&blocks);
+        see(&env, &blocks, &of_look);
+        for link in of_look {
             if out.len() >= sender_warnings::MAX_LINKS {
                 return (out, every);
             }
@@ -393,7 +417,13 @@ impl Session {
         }
         let facts = checks.facts();
         let kind = self.mailbox.folder(m.folder).map(|f| f.kind);
-        let body = links.then(|| m.body.html.as_deref().map(links_in_every_look)).flatten();
+        let mut in_a_look: Option<String> = None;
+        let mut see = |env: &mailcraft_html::Env, blocks: &[Block], links: &[(String, String)]| {
+            if in_a_look.is_none() {
+                in_a_look = not_teams_in(m, env, blocks, links);
+            }
+        };
+        let body = links.then(|| m.body.html.as_deref().map(|html| every_look(html, &mut see))).flatten();
         let pairs = body.as_ref().map(|(pairs, _)| pairs.iter().map(|(text, href)| (text.as_str(), href.as_str())));
         let mut warnings = sender_warnings::check(m, account, kind, &facts, pairs);
         // A copy of a Teams invitation whose join link goes elsewhere (#3038): a warning, said
@@ -401,7 +431,7 @@ impl Session {
         let pairs = body.as_ref().map(|(pairs, _)| pairs.iter().map(|(text, href)| (text.as_str(), href.as_str())));
         if !matches!(kind, Some(FolderKind::Sent | FolderKind::Drafts | FolderKind::Outbox))
             && !facts.is_own(&m.from.email)
-            && let Some(warning) = not_teams(m, pairs)
+            && let Some(warning) = not_teams(m, pairs).or(in_a_look.map(|host| Warning::NotTeams { host }))
         {
             let at = warnings.iter().position(|w| w.level() < sender_warnings::Level::Warning).unwrap_or(warnings.len());
             warnings.insert(at, warning);
