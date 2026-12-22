@@ -418,3 +418,71 @@ fn an_agent_is_told_the_largest_message_downloaded_when_one_is_too_large() {
     let v = reply.try_recv().unwrap();
     assert_eq!(v["result"]["notDownloaded"], "it is larger than 150 MB, the most MailCraft downloads from an Exchange server", "{v}");
 }
+
+/// Work Offline turned on while an agent's message is being downloaded: the download is called
+/// off, what it brings all the same isn't taken in, and the agent is told why it has the preview
+/// (#3099 review).
+#[test]
+fn work_offline_calls_off_the_downloads_under_way_for_agents() {
+    let (mut app, ids, jobs) = window(2);
+    let (out, reply) = agent(&mut app, "mail.get", json!({"id": ids[0]}));
+    assert!(pending(&out));
+    let (out, saving) = agent(&mut app, "mail.saveAttachment", json!({"id": ids[1], "index": 0}));
+    assert!(pending(&out));
+    app.execute("sync.offline", json!({"value": true})).unwrap();
+    assert!(jobs.lock().unwrap().iter().all(|(job, _)| job.cancel.load(Ordering::Relaxed)), "called off at once");
+    // (The first came all the same, before the next frame.)
+    answer(&jobs, "AAOLD0", None);
+    app.poll_agent_reads();
+    let v = reply.try_recv().unwrap();
+    assert_eq!(v["result"]["body"], "A preview", "{v}");
+    assert!(v["result"]["notDownloaded"].as_str().unwrap().contains("offline"), "{v}");
+    let v = saving.try_recv().unwrap();
+    assert!(v["ok"] == false && v["error"].as_str().unwrap().contains("offline"), "{v}");
+    assert!(ids.iter().all(|id| app.session.mailbox.message(*id).unwrap().unfetched), "nothing of it was taken in");
+    assert!(!app.fetching.busy());
+}
+
+/// Nor is it taken in when the owner is back online before the window looked at it.
+#[test]
+fn a_download_called_off_by_work_offline_stays_called_off_once_back_online() {
+    let (mut app, ids, jobs) = window(1);
+    let (out, reply) = agent(&mut app, "mail.get", json!({"id": ids[0]}));
+    assert!(pending(&out));
+    app.execute("sync.offline", json!({"value": true})).unwrap();
+    app.execute("sync.offline", json!({"value": false})).unwrap();
+    answer(&jobs, "AAOLD0", None);
+    app.poll_agent_reads();
+    let v = reply.try_recv().unwrap();
+    assert!(v["result"]["notDownloaded"].as_str().unwrap().contains("offline"), "{v}");
+    assert!(app.session.mailbox.message(ids[0]).unwrap().unfetched);
+}
+
+/// `mail.details` reads the header alone, which is here: when the message can't be downloaded it
+/// answers from that, as it did before an agent's read waited for the download, and says why there
+/// is no more (#3099 review).
+#[test]
+fn details_answer_from_the_header_that_is_here_when_the_message_cannot_be_downloaded() {
+    let (mut app, ids, jobs) = window(1);
+    app.session.mailbox.message_mut(ids[0]).unwrap().headers = vec![("Return-Path".into(), "<bounce@example.org>".into())];
+    let header = |v: &Value| {
+        assert_eq!(v["ok"], true, "{v}");
+        assert!(v["result"]["source"].as_str().unwrap().contains("bounce@example.org"), "{v}");
+        assert!(v["result"]["summary"].as_array().unwrap().iter().any(|line| line["key"] == "returnPath"), "{v}");
+        v["result"]["notDownloaded"].as_str().unwrap().to_owned()
+    };
+    // The server can't be reached.
+    let (out, reply) = agent(&mut app, "mail.details", json!({"id": ids[0]}));
+    assert!(pending(&out));
+    answer(&jobs, "AAOLD0", Some(GraphFetchResult { offline: true, ..Default::default() }));
+    app.poll_agent_reads();
+    assert!(header(&reply.try_recv().unwrap()).contains("couldn't be reached"));
+    // Not signed in, and working offline.
+    app.graph_tokens.clear();
+    assert!(header(&done(agent(&mut app, "mail.details", json!({"id": ids[0]})).0)).contains("signed in"));
+    app.session.prefs.offline = true;
+    assert!(header(&done(agent(&mut app, "mail.details", json!({"id": ids[0]})).0)).contains("offline"));
+    // The source, body and all, stays out of reach.
+    let v = done(agent(&mut app, "mail.viewSource", json!({"id": ids[0]})).0);
+    assert_eq!(v["ok"], false, "{v}");
+}

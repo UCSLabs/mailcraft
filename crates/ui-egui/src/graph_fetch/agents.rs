@@ -9,7 +9,9 @@
 //!
 //! When it can't be downloaded (not signed in this session, working offline, the server unreachable
 //! or without it), `mail.get` answers with what is here, its `bodyWithheld` saying it is only the
-//! preview and `notDownloaded` why; the other commands do nothing and say why.
+//! preview and `notDownloaded` why; `mail.details`, which reads the header alone, answers from the
+//! header that is here, with the same `notDownloaded`; the other commands do nothing and say why.
+//! Work Offline calls off the downloads under way, and what they bring is let go of.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -67,6 +69,12 @@ pub(crate) struct AgentRead {
 }
 
 impl AgentRead {
+    /// Work Offline was turned on: the download is called off now, and the next frame answers the
+    /// agent ([`MailApp::poll_agent_reads`]), whatever has come by then.
+    pub(crate) fn call_off(&self) {
+        self.cancel.store(true, Ordering::Relaxed);
+    }
+
     /// Another mailbox took the place of the one it was asked of: called off, and said to be. What
     /// its download's answer comes on, for it to be counted until it ends (`Fetching::agents_left`).
     pub(crate) fn forget(self) -> Receiver<GraphFetchResult> {
@@ -149,7 +157,11 @@ impl MailApp {
         still_running(&mut self.fetching.agents_left);
         let mut i = 0;
         while let Some(a) = self.fetching.agents.get(i) {
+            // (A download is called off while its agent still waits by Work Offline alone: what came
+            // of it is let go of, though the owner may be back online by now.)
+            let called_off = self.offline() || a.cancel.load(Ordering::Relaxed);
             let came = match a.answer.try_recv() {
+                _ if called_off => Err(WORKING_OFFLINE),
                 Ok(result) => Ok(result),
                 Err(TryRecvError::Disconnected) => Err(STOPPED),
                 Err(TryRecvError::Empty) if now >= a.deadline => Err(TOO_LONG),
@@ -165,7 +177,7 @@ impl MailApp {
 
     fn agent_read_came(&mut self, a: AgentRead, came: Result<GraphFetchResult, &'static str>) {
         if a.opening != self.session.openings() {
-            let gave_up = matches!(came, Err(why) if why == TOO_LONG);
+            let gave_up = matches!(came, Err(why) if why == TOO_LONG || why == WORKING_OFFLINE);
             let answer = a.forget();
             if gave_up {
                 self.fetching.agents_left.push(answer);
@@ -188,7 +200,7 @@ impl MailApp {
             Err(why) => {
                 a.cancel.store(true, Ordering::Relaxed);
                 // (Called off, it may still be under way: counted until it ends.)
-                if why == TOO_LONG {
+                if why == TOO_LONG || why == WORKING_OFFLINE {
                     self.fetching.agents_left.push(a.answer);
                 }
                 Some(why)
@@ -234,9 +246,10 @@ fn failure(result: &GraphFetchResult, kind: Option<AccountKind>) -> Option<&'sta
 }
 
 /// What command `id` says when its message couldn't be downloaded (`why`): `mail.get` answers with
-/// the headers and preview that are here, and says why there is no more; the others do nothing.
+/// the headers and preview that are here, `mail.details` with what the headers that are here say,
+/// and both say why there is no more; the others do nothing.
 fn without(app: &mut MailApp, id: &str, params: Value, allow: &[Class], message: Id, why: &str) -> Outcome {
-    if id != "mail.get" {
+    if !matches!(id, "mail.get" | "mail.details") {
         return Outcome::Done(json!({
             "ok": false,
             "error": format!("only the server's preview of message {message} is here, and the rest couldn't be downloaded: {why}. Nothing was done")
