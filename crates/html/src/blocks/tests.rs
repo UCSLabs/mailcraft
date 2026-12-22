@@ -2070,3 +2070,43 @@ fn a_link_end_keeps_text_in_a_zero_size_css_row_hidden() {
     let html = "<a href='https://x.example'><div><div style='display:table-row;font-size:0'></a>hidden sample</div></div>";
     assert!(!crate::to_text(html).contains("hidden sample"));
 }
+
+#[test]
+fn a_css_row_inside_a_native_implied_table_keeps_text_hidden() {
+    let cases = [("<b>", "</b>", ""), ("<p>", "<p>", "</p>")];
+    let visible: Vec<_> = cases
+        .into_iter()
+        .filter(|(open, end, tail)| {
+            let html = format!("{open}<td>A</td><div style='display:table-row;font-size:0'>{end}hidden sample{tail}</div>");
+            crate::to_text(&html).contains("hidden sample")
+        })
+        .map(|(open, _, _)| open)
+        .collect();
+    assert!(visible.is_empty(), "CSS row text appeared after {visible:?}");
+}
+
+#[test]
+fn retained_elements_end_across_a_later_native_row() {
+    let cases = [
+        ("format", "<b>", "</b>", ""),
+        ("inline", "<span style='color:red'>", "</span>", ""),
+        ("block", "<div style='color:red'>", "</div>", ""),
+        ("block span", "<span style='display:block;width:100%;color:red'>", "</span>", ""),
+        ("block link", "<a href='https://x.example' style='display:block;width:100%'>", "</a>", ""),
+        ("quote", "<blockquote>", "</blockquote>", ""),
+        ("pre", "<pre>", "</pre>", ""),
+        ("heading", "<h1>", "</h1>", ""),
+        ("list", "<ol style='color:red'>", "</ol>", ""),
+        ("item", "<ol><li style='color:red'>", "</li>", "</ol>"),
+    ];
+    let plain = parse("TAIL");
+    let mut failures = Vec::new();
+    for (kind, open, end, finish) in cases {
+        let blocks = parse(&format!("<td>A</td></tr>{open}<tr>{end}TAIL{finish}"));
+        let tail = blocks.last().unwrap();
+        if tail.kind != BlockKind::Paragraph || tail.quote != 0 || tail.in_item || tail.spans != plain[0].spans {
+            failures.push((kind, tail.clone()));
+        }
+    }
+    assert!(failures.is_empty(), "retained elements affected trailing text: {failures:?}");
+}

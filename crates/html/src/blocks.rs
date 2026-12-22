@@ -2040,7 +2040,9 @@ impl Builder {
         let table = self.settle_index()?;
         // A CSS-implied grid still holds its row's styles. Closing it here
         // could reveal content that the row leaves out.
-        if matches!(&self.nodes.get(table)?.kind, Kind::Table(grid) if grid.css_implied) {
+        if matches!(&self.nodes.get(table)?.kind, Kind::Table(grid) if grid.css_implied)
+            || self.nodes.iter().skip(table + 1).any(|node| matches!(node.kind, Kind::Row(_)) && !matches!(node.name, "" | "tr"))
+        {
             return None;
         }
         // Look at the stack as it will be after settlement, including retained
@@ -2056,9 +2058,8 @@ impl Builder {
             return None;
         }
         if index > table {
-            // A formatting end tag can remove its own node without closing the
-            // intervening row. Structural and inline ends must respect that row.
-            return matches!(after.kind, Kind::Format).then_some(index);
+            // The caller can close this element without ending the native row.
+            return Some(index);
         }
         self.settle();
         self.find(wanted, barrier).filter(|&index| accepted(self, index))
@@ -3251,12 +3252,26 @@ impl Builder {
     fn close_format(&mut self, index: usize) {
         // (A box, or a link opened as a block, ends as a block does.)
         if self.nodes.get(index).is_some_and(|n| matches!(n.kind, Kind::InlineBox(..) | Kind::Block(_))) {
-            self.close_at(index, false);
+            self.close_end_at(index);
             return;
         }
+        self.drop_open_element(index);
+    }
+
+    fn drop_open_element(&mut self, index: usize) {
         let node = self.nodes.remove(index);
         self.leave(node);
         self.restyle(index);
+    }
+
+    /// An end tag can close an element between an implied table and its
+    /// current native row without closing the row itself.
+    fn close_end_at(&mut self, index: usize) {
+        if self.settle_index().is_some_and(|table| index > table) && self.above(index, |kind| matches!(kind, Kind::Row(_))).is_some() {
+            self.drop_open_element(index);
+        } else {
+            self.close_at(index, false);
+        }
     }
 
     fn end_inline(&mut self, name: &str) {
@@ -3268,7 +3283,7 @@ impl Builder {
         let inline = |k: &Kind| matches!(k, Kind::Inline | Kind::Marker | Kind::InlineBox(_, false));
         let barrier = |k: &Kind| !matches!(k, Kind::Inline | Kind::Marker | Kind::Format | Kind::InlineBox(..));
         if let Some(index) = self.find_end(|n| n.name == name && inline(&n.kind), barrier) {
-            self.close_at(index, false);
+            self.close_end_at(index);
         }
     }
 
@@ -3280,7 +3295,7 @@ impl Builder {
         // opens the link again inside the block. The block is laid out inside the link's box.)
         let barrier = |n: &Node| matches!(n.kind, Kind::Cell(_) | Kind::Row(_) | Kind::Table(_)) || is_block_box(n);
         if let Some(index) = self.find_end_if(wanted, barrier, |_| true) {
-            self.close_at(index, false);
+            self.close_end_at(index);
         }
     }
 
@@ -3331,7 +3346,7 @@ impl Builder {
             |n| matches!(n.kind, Kind::Block(_)),
         );
         if let Some(index) = named {
-            self.close_at(index, false);
+            self.close_end_at(index);
             true
         } else {
             false
@@ -3472,7 +3487,7 @@ impl Builder {
         }
         let wanted = |n: &Node| n.name == name && matches!(n.kind, Kind::Block(_));
         match self.find_end(wanted, |k| matches!(k, Kind::Cell(_) | Kind::Row(_) | Kind::Table(_))) {
-            Some(index) => self.close_at(index, false),
+            Some(index) => self.close_end_at(index),
             None => {
                 self.flush();
                 // A stray `</p>` is an empty paragraph in a browser.
@@ -3491,7 +3506,7 @@ impl Builder {
         }
         let barrier = |k: &Kind| matches!(k, Kind::Cell(_) | Kind::Row(_) | Kind::Table(_)) || (stop_at_list && matches!(k, Kind::List { .. }));
         if let Some(index) = self.find_end(|n| wanted(&n.kind), barrier) {
-            self.close_at(index, false);
+            self.close_end_at(index);
         }
     }
 
@@ -3518,7 +3533,7 @@ impl Builder {
         if let Some(index) =
             self.find_end(|n| matches!(n.kind, Kind::Item(_)), |k| matches!(k, Kind::List { .. } | Kind::Cell(_) | Kind::Row(_) | Kind::Table(_)))
         {
-            self.close_at(index, false);
+            self.close_end_at(index);
         }
         self.close_paragraph();
         self.flush();
@@ -3614,7 +3629,7 @@ impl Builder {
                 self.close_paragraph();
                 // A heading does not nest in a heading.
                 if let Some(index) = self.find_end(|n| matches!(n.kind, Kind::Heading(_)), |_| true) {
-                    self.close_at(index, false);
+                    self.close_end_at(index);
                 }
                 self.flush();
                 self.want_space(1);
