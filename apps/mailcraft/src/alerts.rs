@@ -18,8 +18,11 @@
 //!   that call is `unsafe` in the bindings, which this program forbids; started from the shortcut,
 //!   it is the shortcut's.)
 //! - **macOS**: the UserNotifications framework, only for a copy that runs from the MailCraft app
-//!   (outside one, the framework would end the program). Permission is asked for when the first
-//!   alert is due, not at start; refused, Options says it is turned off in System Settings. A click
+//!   (outside one, the framework would end the program). Permission is asked for at the start
+//!   while the Dock shows the unread count (#2859), else when the first alert is due; refused,
+//!   Options says it is turned off in System Settings, and the system is asked again, at most
+//!   every 30 seconds, when an alert is due or Options shows that, since the owner may turn alerts
+//!   on there in the meantime (`alerts_leave.rs`). A click
 //!   brings MailCraft in front, which the system does by itself; which alert was clicked isn't
 //!   known here (that needs a delegate object, which can't be made without `unsafe`).
 //!
@@ -30,6 +33,10 @@
 use std::sync::mpsc::{Receiver, Sender};
 
 use mailcraft_ui_egui::alerts::AlertHost;
+
+#[cfg(any(target_os = "macos", test))]
+#[path = "alerts_leave.rs"]
+mod leave;
 
 /// The system's notifications for this window, where it has some. Clicks wake `ctx`.
 pub fn host(ctx: egui::Context) -> Option<Box<dyn AlertHost>> {
@@ -43,8 +50,7 @@ pub fn host(ctx: egui::Context) -> Option<Box<dyn AlertHost>> {
     }
     #[cfg(target_os = "macos")]
     {
-        let _ = ctx;
-        Some(Box::new(apple::Notifications::new()))
+        Some(Box::new(apple::Notifications::new(ctx)))
     }
     #[cfg(not(any(
         target_os = "linux",
@@ -390,6 +396,7 @@ mod toasts {
 #[cfg(target_os = "macos")]
 mod apple {
     use std::sync::{Arc, Mutex};
+    use std::time::Instant;
 
     use block2::RcBlock;
     use mailcraft_ui_egui::alerts::{AlertHost, AlertTrouble, DesktopAlert};
@@ -399,32 +406,61 @@ mod apple {
         UNAuthorizationOptions, UNMutableNotificationContent, UNNotificationRequest, UNNotificationSound, UNUserNotificationCenter,
     };
 
-    /// How many alerts wait for the owner's answer about permission; more are dropped.
-    const WAITING: usize = 20;
+    use super::leave::{Leave, Step, WAITING};
 
-    #[derive(Default)]
-    enum Permission {
-        /// Not asked yet.
-        #[default]
-        Unknown,
-        /// Asked: these wait for the answer.
-        Asking(Vec<DesktopAlert>),
-        Granted,
-        Refused,
-    }
+    /// How many dropped alerts are kept for the window to take in: a few answers' worth (it takes
+    /// them in at its next frame).
+    const DROPPED: usize = WAITING * 4;
 
     pub struct Notifications {
         in_app: bool,
-        permission: Arc<Mutex<Permission>>,
+        permission: Arc<Mutex<Leave>>,
+        /// The keys of alerts that waited for leave and were dropped on a no, for
+        /// [`AlertHost::dropped`]; at most [`DROPPED`].
+        dropped: Arc<Mutex<Vec<u64>>>,
+        /// Woken when the system answers, so that File › Options shows the answer at once.
+        ctx: egui::Context,
     }
 
     impl Notifications {
-        pub fn new() -> Notifications {
+        pub fn new(ctx: egui::Context) -> Notifications {
             // Outside an app bundle there is no notification centre for the program, and asking
             // for it ends the program.
             let bundle = NSBundle::mainBundle();
             let in_app = bundle.bundleIdentifier().is_some() && bundle.bundlePath().to_string().ends_with(".app");
-            Notifications { in_app, permission: Default::default() }
+            Notifications { in_app, permission: Default::default(), dropped: Default::default(), ctx }
+        }
+
+        /// Ask the notification centre for leave to show alerts, play their sound and put the
+        /// unread count on the Dock icon ([`Leave`] says when); what waits is posted when it is
+        /// given. The owner is asked once; afterwards the system answers at once with what the
+        /// owner chose, in System Settings too. Never called with the lock held.
+        fn request(&self) {
+            let shared = self.permission.clone();
+            let dropped = self.dropped.clone();
+            let ctx = self.ctx.clone();
+            let answered = RcBlock::new(move |granted: Bool, _: *mut NSError| {
+                let Ok(mut leave) = shared.lock() else { return };
+                let answered = leave.answered(granted.as_bool(), Instant::now());
+                drop(leave);
+                answered.post.iter().for_each(post);
+                // The window counted these as shown while they waited; it takes them off
+                // (CodeRabbit on #3050).
+                if !answered.dropped.is_empty()
+                    && let Ok(mut keys) = dropped.lock()
+                {
+                    keys.extend(answered.dropped);
+                    let over = keys.len().saturating_sub(DROPPED);
+                    keys.drain(..over);
+                }
+                // File › Options may be showing the refusal this answer ends (CodeRabbit on #3050),
+                // and the window takes in what was dropped.
+                ctx.request_repaint();
+            });
+            // Badge too: the Dock icon shows the unread count (`dock_badge`, #2859), and the Dock
+            // draws it only for an app the notification centre knows and lets badge it.
+            let options = UNAuthorizationOptions::Alert | UNAuthorizationOptions::Sound | UNAuthorizationOptions::Badge;
+            UNUserNotificationCenter::currentNotificationCenter().requestAuthorizationWithOptions_completionHandler(options, &answered);
         }
     }
 
@@ -444,49 +480,54 @@ mod apple {
             if !self.in_app {
                 return Err("not running from the app".into());
             }
-            let Ok(mut permission) = self.permission.lock() else { return Err("the permission's state is lost".into()) };
-            match &mut *permission {
-                Permission::Granted => {
+            let Ok(mut leave) = self.permission.lock() else { return Err("the permission's state is lost".into()) };
+            let step = leave.show(alert, Instant::now());
+            drop(leave);
+            match step {
+                Step::Post => {
                     post(alert);
                     Ok(())
                 }
-                Permission::Refused => Err("turned off in System Settings".into()),
-                Permission::Asking(waiting) => {
-                    if waiting.len() < WAITING {
-                        waiting.push(alert.clone());
-                    }
+                Step::Refused => Err("turned off in System Settings".into()),
+                Step::Full => Err("too many alerts wait for leave to show them".into()),
+                Step::Wait => Ok(()),
+                Step::Ask => {
+                    self.request();
                     Ok(())
                 }
-                Permission::Unknown => {
-                    *permission = Permission::Asking(vec![alert.clone()]);
-                    drop(permission);
-                    // Asked once; afterwards the system answers at once with what the owner chose.
-                    let shared = self.permission.clone();
-                    let answered = RcBlock::new(move |granted: Bool, _: *mut NSError| {
-                        let Ok(mut permission) = shared.lock() else { return };
-                        let waiting = match std::mem::take(&mut *permission) {
-                            Permission::Asking(waiting) => waiting,
-                            _ => Vec::new(),
-                        };
-                        *permission = if granted.as_bool() { Permission::Granted } else { Permission::Refused };
-                        if granted.as_bool() {
-                            waiting.iter().for_each(post);
-                        }
-                    });
-                    // Badge too: the Dock icon shows the unread count (`dock_badge`, #2859), and
-                    // for an app the notification centre knows, its Badge switch decides whether
-                    // the Dock draws it.
-                    let options = UNAuthorizationOptions::Alert | UNAuthorizationOptions::Sound | UNAuthorizationOptions::Badge;
-                    UNUserNotificationCenter::currentNotificationCenter().requestAuthorizationWithOptions_completionHandler(options, &answered);
-                    Ok(())
-                }
+            }
+        }
+        fn ask(&self) {
+            if !self.in_app {
+                return;
+            }
+            let Ok(mut leave) = self.permission.lock() else { return };
+            let ask = leave.ask();
+            drop(leave);
+            if ask {
+                self.request();
             }
         }
         fn trouble(&self) -> Option<AlertTrouble> {
             if !self.in_app {
                 return Some(AlertTrouble::OutsideApp);
             }
-            matches!(self.permission.lock().as_deref(), Ok(Permission::Refused)).then_some(AlertTrouble::TurnedOff)
+            let refused = self.permission.lock().is_ok_and(|leave| leave.refused());
+            refused.then_some(AlertTrouble::TurnedOff)
+        }
+        fn refresh(&self) {
+            if !self.in_app {
+                return;
+            }
+            let Ok(mut leave) = self.permission.lock() else { return };
+            let again = leave.refresh(Instant::now());
+            drop(leave);
+            if again {
+                self.request();
+            }
+        }
+        fn dropped(&self) -> Vec<u64> {
+            self.dropped.lock().map(|mut keys| std::mem::take(&mut *keys)).unwrap_or_default()
         }
     }
 }
