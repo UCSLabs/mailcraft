@@ -523,3 +523,59 @@ fn a_day_deleted_undone_and_deleted_again_goes_up_once() {
     assert!(up.len() == 1 && up[0].body.contains("EXDATE;TZID=Europe/Berlin:20261123T090000"));
     let _ = std::fs::remove_dir_all(dir);
 }
+
+/// Occurrences far apart: the one skipped is found by its number, not in a stretch of days.
+#[test]
+fn a_series_of_rare_days_moved_skips_the_same_occurrence() {
+    let (mut s, _) = session();
+    let own = s.mailbox.calendars.iter().find(|c| c.origin.account == 0).unwrap().id;
+    let rule = json!({"freq": "monthly", "interval": 2, "byDay": ["fri"], "nth": 5});
+    let v = json!({"title": "Selten", "calendar": own, "start": "2026-01-30T09:00", "recurrence": rule});
+    let e = s.run("calendar.new", &v).unwrap()["id"].as_u64().unwrap();
+    s.run("calendar.delete", &json!({"id": e, "occurrence": "2026-05-29"})).unwrap();
+    s.run("calendar.move", &json!({"id": e, "start": "2025-10-31T09:00"})).unwrap();
+    assert_eq!(s.mailbox.event(e).unwrap().exceptions, [day("2026-10-30")]);
+}
+
+/// A series the server has on a day it doesn't repeat on keeps that day, or goes to one it does.
+#[test]
+fn a_series_off_its_days_is_not_moved_to_another_such_day() {
+    let (mut s, id, series, dir) = kept("off-moved", &weekly().replace(RULE, "RRULE:FREQ=WEEKLY;BYDAY=TU"));
+    let start = s.mailbox.event(series).unwrap().start;
+    s.run("calendar.edit", &json!({"id": series, "start": start.add_minutes(30).iso()})).unwrap();
+    let said = s.run("calendar.move", &json!({"id": series, "start": start.add_days(2).iso()})).unwrap_err().to_string();
+    assert!(said.contains("doesn't repeat on"), "{said}");
+    s.run("calendar.move", &json!({"id": series, "start": start.add_days(1).iso()})).unwrap();
+    assert_eq!(updates(&mut s, id).len(), 1);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// Its day is the one by its own clock: Monday evening in New York is Tuesday here.
+#[test]
+fn a_series_off_its_days_keeps_its_day_by_its_own_clock() {
+    let doc = weekly().replace(RULE, "RRULE:FREQ=WEEKLY;BYDAY=WE");
+    let doc = doc.replace("Europe/Berlin:20261102T090000", "America/New_York:20261102T200000");
+    let (mut s, id, series, dir) = kept("off-by-its-clock", &doc.replace("Europe/Berlin:20261102T093000", "America/New_York:20261102T203000"));
+    let start = s.mailbox.event(series).unwrap().start;
+    assert_eq!(start.date, day("2026-11-03"));
+    let mut to = |hours: i64| s.run("calendar.move", &json!({"id": series, "start": start.add_minutes(hours * 60).iso()}));
+    assert!(to(5).unwrap_err().to_string().contains("doesn't repeat on"), "Tuesday there");
+    to(-4).unwrap();
+    assert_eq!(updates(&mut s, id).len(), 1);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// More skipped days than are read: writing them anew would bring the rest back on the server.
+#[test]
+fn a_series_that_skips_more_days_than_are_read_keeps_them() {
+    let days: Vec<String> = (1..=5001).map(|n| format!("{}T090000", day("2026-11-02").add_days(n * 7).iso().replace('-', ""))).collect();
+    let skips = format!("RRULE:FREQ=WEEKLY\r\nEXDATE;TZID=Europe/Berlin:{}", days.join(","));
+    let (mut s, id, series, dir) = kept("many-skipped", &weekly().replace(RULE, &skips));
+    let start = s.mailbox.event(series).unwrap().start;
+    let said = s.run("calendar.edit", &json!({"id": series, "start": start.add_minutes(30).iso()})).unwrap_err().to_string();
+    assert!(said.contains("only in part"), "{said}");
+    s.run("calendar.edit", &json!({"id": series, "title": "Anders"})).unwrap();
+    let up = updates(&mut s, id);
+    assert!(up[0].body.contains(days.last().unwrap()) && up[0].body.contains("SUMMARY:Anders"));
+    let _ = std::fs::remove_dir_all(dir);
+}

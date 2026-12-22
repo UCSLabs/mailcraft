@@ -565,6 +565,13 @@ fn rules_come_back_as_they_were_and_follow_the_start() {
     weekly.days = vec![Weekday::Mon, Weekday::Thu];
     weekly.follow(Some(day(2026, 10, 15)), tue, false);
     assert_eq!(weekly.days, [Weekday::Mon, Weekday::Thu]);
+    // Another time on the same day leaves the end alone; another day takes it along.
+    let ends = Recurrence { until: Some(day(2026, 12, 31)), ..Recurrence::every(Freq::Monthly) };
+    let mut monthly = Repeat::of(Some(&ends), tue);
+    monthly.follow(Some(tue), tue, true);
+    assert_eq!(monthly.until, "2026-12-31");
+    monthly.follow(Some(tue), day(2026, 10, 14), true);
+    assert_eq!(monthly.until, "2026-12-14");
     // The second Tuesday moved to the last one.
     let mut monthly = Repeat::of(Some(&r), tue);
     monthly.follow(Some(tue), day(2026, 10, 27), false);

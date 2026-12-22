@@ -555,9 +555,22 @@ impl Recurrence {
             return Some(moved);
         }
         // (A month can lack the day: the same number of occurrences.)
-        let many = self.dates(from, from, until, &[]).len();
-        let counted = Recurrence { count: u32::try_from(many).ok().filter(|n| *n > 0), until: None, ..now.clone() };
-        Some(counted.dates(to, to, moved.max(until).add_days(62), &[]).last().copied().unwrap_or(moved))
+        // (An end no occurrence comes after, the year 9999, moves by the days.)
+        let last = self.days(from).position(|day| day > until).and_then(|many| many.checked_sub(1));
+        Some(last.and_then(|n| now.days(to).nth(n)).unwrap_or(moved))
+    }
+
+    /// Every day a series that starts on `start` falls on, in order, whatever ends it.
+    pub fn days(&self, start: Date) -> impl Iterator<Item = Date> + '_ {
+        let mut previous: Option<Date> = None;
+        let periods = (0..MAX_STEPS).map(move |p| self.period(start, p));
+        // (The calendar ends at year 9999: stop rather than repeat the clamped last day.)
+        let ahead = periods.take_while(move |period| {
+            let on = period.first().zip(previous).is_none_or(|(first, prev)| *first > prev);
+            previous = period.last().copied().or(previous);
+            on
+        });
+        ahead.flatten().filter(move |day| *day >= start)
     }
 
     fn step(&self) -> i64 {

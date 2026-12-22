@@ -315,6 +315,12 @@ fn a_day_skipped_no_longer_is_taken_out_and_the_rest_named_anew() {
     let less = skip_days(&more, d(1), &[d(2), d(3), d(5)], &[d(5)]).unwrap();
     assert!(less.matches("EXDATE").count() == 1 && less.contains("EXDATE;TZID=Europe/Berlin:20261205T"), "{less}");
     assert_eq!(skip_days("BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n", d(1), &[], &[d(2)]), None);
+    // More than are read: one more is added, but they aren't all named anew.
+    let held = |many: usize| raw.replace("EXDATE:", &format!("EXDATE:{}", "20261202T090000Z,".repeat(many - 2)));
+    let many = held(crate::read::MAX_EXDATES + 1);
+    assert!(rule_held(&held(crate::read::MAX_EXDATES)) && !rule_held(&many));
+    assert!(skip_days(&many, d(1), &[d(2), d(3)], &[d(2), d(3), d(5)]).is_some());
+    assert_eq!(skip_days(&many, d(1), &[d(2), d(3)], &[d(3)]), None);
 }
 
 proptest! {

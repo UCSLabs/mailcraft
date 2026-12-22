@@ -193,6 +193,11 @@ fn changed(s: &mut Session, before: &Event) -> Result<(), CmdError> {
     super::dav_sync::takes(s, before.id)
 }
 
+/// The day `e` starts on by its own clock, which the rule of a series goes by.
+pub(super) fn start_there(e: &Event, here: mailcraft_model::zoned::OffsetAt) -> Date {
+    e.zone().filter(|_| !e.all_day).map_or(e.start.date, |zone| zone.wall(e.instants(here).0).date)
+}
+
 /// The series `before` was moved as `e`: the days it skips go along, so that the same occurrences
 /// are skipped, and so does the day it ends on unless it was given (`ends`). A series that names
 /// other weekdays than its start's stays on those. (Not for Microsoft's servers, which do that
@@ -204,19 +209,21 @@ fn days_follow(s: &Session, before: &Event, e: &mut Event, ends: bool) {
     }
     let here = remote::offset_of(s);
     // (Skipped days are named by the day here, the rule goes by the series' own clock.)
-    let there = |e: &Event| e.zone().filter(|_| !e.all_day).map_or(e.start.date, |zone| zone.wall(e.instants(&here).0).date);
-    let (from, to) = (there(before), there(e));
+    let (from, to) = (start_there(before, &here), start_there(e, &here));
     let (shown, by) = (before.start.date.days_until(e.start.date), from.days_until(to));
     let goes = (old.freq, old.interval.max(1)) == (new.freq, new.interval.max(1)) && old.goes_by(from) && new.goes_by(to);
     let until = old.until_moved(from, new, to).filter(|_| goes && ends && by != 0);
     if let Some(last) = before.exceptions.iter().max().filter(|_| shown != 0 || by != 0) {
-        let days = |e: &Event, rule: &Recurrence, to: Date| {
-            Event { recurrence: Some(Recurrence { until: None, count: None, ..rule.clone() }), ..e.clone() }.series_days(e.start.date, to, &here)
-        };
-        let (was, is) =
-            if goes { (days(before, old, *last), days(e, new, last.add_days(shown.max(0).saturating_add(62)))) } else { Default::default() };
+        // The same occurrence by its number: a month can lack the day.
+        let (off_was, off_is) = (from.days_until(before.start.date), to.days_until(e.start.date));
+        let last = last.add_days(-off_was);
+        let was: Vec<Date> = if goes { old.days(from).take_while(|day| *day <= last).collect() } else { Vec::new() };
+        let is: Vec<Date> = new.days(to).take(was.len()).collect();
         let apart = if goes { shown } else { shown.saturating_sub(by) };
-        let follows = |day: &Date| was.binary_search(day).ok().and_then(|n| is.get(n)).copied().unwrap_or_else(|| day.add_days(apart));
+        let follows = |day: &Date| {
+            let same = was.binary_search(&day.add_days(-off_was)).ok().and_then(|n| is.get(n));
+            same.map_or_else(|| day.add_days(apart), |day| day.add_days(off_is))
+        };
         let moved = before.exceptions.iter().map(follows).collect();
         e.exceptions = moved;
     }

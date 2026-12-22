@@ -64,3 +64,31 @@ fn many_excluded_days_are_cheap() {
     }
     assert!(started.elapsed() < Duration::from_secs(5), "{:?}", started.elapsed());
 }
+
+/// The last occurrence stays the last, by its number: however many there are, and however far apart.
+#[test]
+fn the_end_of_a_moved_series_is_found_by_counting() {
+    let ends = |rule: &Recurrence, from, until, to| Recurrence { until: Some(until), ..rule.clone() }.until_moved(from, rule, to);
+    let monthly = Recurrence::every(Freq::Monthly);
+    // More than one answer of `dates` holds.
+    assert_eq!(ends(&monthly, d(2026, 1, 1), d(2200, 1, 1), d(2026, 1, 2)), Some(d(2200, 1, 2)));
+    // Every other month that has a fifth Friday.
+    let fifth = Recurrence { interval: 2, by_day: vec![Weekday::Fri], nth: Some(5), ..monthly.clone() };
+    assert_eq!(ends(&fifth, d(2026, 1, 30), d(2026, 7, 29), d(2025, 10, 31)), Some(d(2026, 10, 30)));
+    // No end, as some programs write it.
+    assert_eq!(ends(&monthly, d(2026, 1, 2), d(9999, 12, 31), d(2026, 1, 1)), Some(d(9999, 12, 30)));
+    // Before its own start there is nothing to count.
+    assert_eq!(ends(&monthly, d(2026, 1, 2), d(2025, 12, 1), d(2026, 1, 3)), Some(d(2025, 12, 2)));
+}
+
+/// Every day of a series is what `dates` answers, as far as that goes.
+#[test]
+fn every_day_of_a_series_is_a_day_dates_answers() {
+    for rule in rules() {
+        let endless = Recurrence { count: None, ..rule };
+        let start = d(2026, 1, 31);
+        let known = endless.dates(start, start, d(2060, 1, 1), &[]);
+        assert_eq!(endless.days(start).take(known.len()).collect::<Vec<_>>(), known, "{endless:?}");
+        assert!(endless.days(d(9998, 5, 1)).all(|day| day >= d(9998, 5, 1)), "{endless:?}");
+    }
+}

@@ -14055,7 +14055,7 @@ msgstr "Sunucu kabul ettikten sonra MailCraft onu, Dosya › Seçenekler'in izin
 #: crates/engine/src/cmd/calendar.rs
 #, fuzzy
 msgid "One day of a series on a calendar server can't be changed on its own from here yet: change the whole series, or that day on the server."
-msgstr "Takvim sunucusundaki bir serinin tek bir günü buradan henüz ayrı olarak değiştirilemez: serinin tamamını veya o günü sunucuda değiştirin."
+msgstr "Takvim sunucusundaki bir serinin tek bir günü buradan henüz ayrı olarak değiştirilemez: serinin tamamını buradan veya yalnızca o günü sunucuda değiştirin."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs

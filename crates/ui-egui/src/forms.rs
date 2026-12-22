@@ -1396,7 +1396,8 @@ mod event {
                 self.days = vec![now.weekday()];
             }
             self.nth = self.nth.map(|n| fit_nth(now, n));
-            if let (true, Some((b, was)), Some(is)) = (ends, was, self.rule(now))
+            // (Another time on the same day ends it no sooner.)
+            if let (true, Some((b, was)), Some(is)) = (ends && before != Some(now), was, self.rule(now))
                 && was.goes_by(b)
                 && is.goes_by(now)
                 && let Some(until) = was.until_moved(b, &is, now)

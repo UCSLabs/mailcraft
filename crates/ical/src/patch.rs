@@ -337,9 +337,15 @@ pub fn patch_event(raw: &str, fresh: &str, changed: &[&str], later: i64, offset_
 /// Whether MailCraft holds the whole rule of the series in `raw` (the server's document of one
 /// event): written back, it says what it says there. Not when a part of it is ignored on reading
 /// (`BYSETPOS` beside several days, several `BYMONTHDAY`, …); a part that only restates the start, or
-/// the default, is nothing lost.
+/// the default, is nothing lost. Nor when it skips more days than are read: those beyond would be back.
 pub fn rule_held(raw: &str) -> bool {
-    held(raw).unwrap_or(true)
+    held(raw).unwrap_or(true) && groups(raw).is_none_or(|groups| paths(&groups).is_none_or(|paths| days_held(&groups, &paths)))
+}
+
+/// Whether the reader takes in all the days a document's event skips.
+fn days_held(groups: &[Group<'_>], paths: &[Vec<String>]) -> bool {
+    let skips = groups.iter().zip(paths).filter(|(g, p)| is_event(p) && g.name == "EXDATE");
+    skips.map(|(g, _)| unfolded(g).split(',').count()).sum::<usize>() <= crate::read::MAX_EXDATES
 }
 
 /// [`rule_held`]; `None` without a rule.
@@ -387,7 +393,8 @@ fn held(raw: &str) -> Option<bool> {
 /// [`mailcraft_model::Event::exceptions`] names them for a series that starts on `start` here. Each
 /// is named by the document's own `DTSTART`: its zone, its form and its time, or other programs
 /// would not find the occurrence. What it skips already stays as it is written, unless one of
-/// `was` is skipped no longer. `None` when it has no start that says how.
+/// `was` is skipped no longer. `None` when it has no start that says how, or when they would all be
+/// named anew and MailCraft doesn't hold them all.
 pub fn skip_days(doc: &str, start: mailcraft_time::Date, was: &[mailcraft_time::Date], now: &[mailcraft_time::Date]) -> Option<String> {
     let groups = groups(doc)?;
     let paths = paths(&groups)?;
@@ -398,6 +405,9 @@ pub fn skip_days(doc: &str, start: mailcraft_time::Date, was: &[mailcraft_time::
     let at = When::parse(first.get(value..)?)?;
     let named: std::collections::HashSet<_> = now.iter().collect();
     let anew = was.iter().any(|day| !named.contains(day));
+    if anew && !days_held(&groups, &paths) {
+        return None;
+    }
     let mut seen: std::collections::HashSet<_> = if anew { Default::default() } else { was.iter().collect() };
     let mut out = String::with_capacity(doc.len().saturating_add(now.len().saturating_mul(48)));
     for (g, path) in groups.iter().zip(&paths) {

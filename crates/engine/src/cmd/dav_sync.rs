@@ -442,8 +442,8 @@ pub(super) fn takes(s: &Session, id: Id) -> Result<(), CmdError> {
     }
     let here = super::remote::offset_of(s);
     let off_its_days = |e: &Event| e.recurrence.is_some() && e.series_days(e.start.date, e.start.date, &here).is_empty();
-    // (One the server has that way already may stay so.)
-    if off_its_days(now) && !off_its_days(base) {
+    // (One the server has that way already may stay so, on its day.)
+    if off_its_days(now) && (!off_its_days(base) || super::calendar::start_there(now, &here) != super::calendar::start_there(base, &here)) {
         return Err(fail("The series would start on a day it doesn't repeat on: choose another day, or change its repetition too."));
     }
     let raw = s.path.as_deref().and_then(|file| raw::read(file, change.account, &change.remote, &base.origin.change_key));
