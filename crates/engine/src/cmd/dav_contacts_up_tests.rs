@@ -161,9 +161,12 @@ fn card(uid: &str, name: &str) -> String {
     )
 }
 
-/// A mailbox in a file with one address book read in, holding Ada.
+/// A mailbox in a file with one address book read in, holding Ada. Its folder is its own, also
+/// where two tests give the same `name`.
 fn desk(name: &str) -> Desk {
-    let dir = std::env::temp_dir().join(format!("mailcraft-dav-up-{name}-{}", std::process::id()));
+    static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let dir = std::env::temp_dir().join(format!("mailcraft-dav-up-{name}-{}-{n}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let mut s = Session::empty();
