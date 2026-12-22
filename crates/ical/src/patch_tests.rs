@@ -306,6 +306,31 @@ fn a_rule_that_ends_before_the_time_of_day_ends_a_day_earlier() {
     }
 }
 
+/// A time without a zone is read by the clock here, as its occurrences are: of a time the clocks
+/// show twice the first counts, and one they skip that day is not too late.
+#[test]
+fn a_rule_that_ends_as_the_clocks_change_ends_that_day() {
+    let until = |zone: &str, start: &str, end: &str| {
+        let zone = mailcraft_time::Zone::named(zone).unwrap();
+        let raw = format!(
+            "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:u\r\nDTSTART:{start}\r\nRRULE:FREQ=WEEKLY;UNTIL={end}\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+        );
+        crate::parse(&raw, &|at| zone.offset_at(at)).events[0].recurrence.as_ref().and_then(|r| r.until).unwrap().iso()
+    };
+    for (end, last) in [
+        // 02:30 on 25 October is 00:30Z, and 01:30Z again.
+        ("20261025T002959Z", "2026-10-24"),
+        ("20261025T003000Z", "2026-10-25"),
+        ("20261025T005900Z", "2026-10-25"),
+        ("20261025T010000Z", "2026-10-25"),
+        ("20261025T013000Z", "2026-10-25"),
+    ] {
+        assert_eq!(until("Europe/Berlin", "20261018T023000", end), last, "{end}");
+    }
+    // The clocks in Nuuk go from 23:00 to midnight on 27 March.
+    assert_eq!(until("America/Nuuk", "20270320T233000", "20270328T005959Z"), "2027-03-27");
+}
+
 #[test]
 fn a_day_skipped_no_longer_is_taken_out_and_the_rest_named_anew() {
     let d = |day| mailcraft_time::Date::new(2026, 12, day).unwrap();

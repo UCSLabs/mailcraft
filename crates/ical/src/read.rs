@@ -735,9 +735,9 @@ impl EventBuilder {
                     When::Local(at) => wall > at,
                     When::Utc(at) => {
                         let at = at.to_timestamp(0);
-                        let begins = there.map_or_else(|| wall.to_timestamp(offset_at(at)), |zone| zone.instant(wall));
+                        let begins = there.map_or_else(|| instant_at(wall, offset_at), |zone| zone.instant(wall));
                         // (A time the clocks skip that day is not one that comes too late.)
-                        begins > at && there.is_none_or(|zone| zone.wall(begins) == wall)
+                        begins > at && there.map_or_else(|| wall_at(begins, offset_at), |zone| zone.wall(begins)) == wall
                     }
                 };
                 if late {
