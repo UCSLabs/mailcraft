@@ -102,6 +102,69 @@ fn escape(harness: &mut Harness<'static, MailApp>) {
     harness.run_steps(2);
 }
 
+fn says(h: &Harness<'static, MailApp>, text: &str) -> bool {
+    h.output().shapes.iter().any(|shape| matches!(&shape.shape, egui::Shape::Text(t) if t.galley.text() == text))
+}
+
+#[test]
+fn an_empty_imap_folder_shows_when_its_account_is_receiving_mail() {
+    let (mut app, ids, pipe) = app();
+    let inbox = |app: &MailApp, account| app.session.mailbox.folder_of_kind(account, FolderKind::Inbox).unwrap();
+    let active = inbox(&app, ids[0]);
+    let waiting = inbox(&app, ids[1]);
+    for folder in [active, waiting] {
+        app.session.mailbox.folder_mut(folder).unwrap().remote = "INBOX".into();
+    }
+    app.execute("folder.select", json!({"id": active})).unwrap();
+    let mut h = window(app, 800.0);
+    let empty = "Nothing here yet.";
+    let receiving = "Receiving mail…";
+    assert!(says(&h, empty));
+
+    h.state_mut().execute("ui.sync", json!({})).unwrap();
+    let step = Some(SyncStep::new(SyncStage::Reading, "Inbox", 0, 1));
+    send(&pipe, SyncResult { account: ids[0], partial: true, step, ..Default::default() });
+    h.run_steps(3);
+    assert!(says(&h, receiving));
+    assert!(!says(&h, empty));
+
+    h.state_mut().execute("folder.select", json!({"id": waiting})).unwrap();
+    h.run_steps(2);
+    assert!(says(&h, empty));
+    assert!(!says(&h, receiving));
+
+    send(&pipe, SyncResult { account: ids[0], ..Default::default() });
+    h.state_mut().execute("folder.select", json!({"id": active})).unwrap();
+    h.run_steps(3);
+    assert!(says(&h, empty));
+    assert!(!says(&h, receiving));
+}
+
+#[test]
+fn an_empty_imap_folder_stops_showing_receiving_when_its_worker_disconnects() {
+    let (mut app, ids, pipe) = app();
+    let folder = app.session.mailbox.folder_of_kind(ids[0], FolderKind::Inbox).unwrap();
+    app.session.mailbox.folder_mut(folder).unwrap().remote = "INBOX".into();
+    app.execute("folder.select", json!({"id": folder})).unwrap();
+    let mut h = window(app, 800.0);
+
+    h.state_mut().execute("ui.sync", json!({})).unwrap();
+    let step = Some(SyncStep::new(SyncStage::Reading, "Inbox", 0, 1));
+    send(&pipe, SyncResult { account: ids[0], partial: true, step: step.clone(), ..Default::default() });
+    h.run_steps(3);
+    assert!(says(&h, "Receiving mail…"));
+
+    drop(pipe.lock().unwrap().take());
+    h.run_steps(3);
+    send(&pipe, SyncResult { account: ids[1], partial: true, step, ..Default::default() });
+    h.run_steps(3);
+
+    assert!(h.state().syncing(), "the next account is still syncing");
+    assert_eq!(rows(h.state())[0].line(), "Stopped");
+    assert!(says(&h, "Nothing here yet."));
+    assert!(!says(&h, "Receiving mail…"));
+}
+
 /// A round over three accounts is one run: the ones still to go wait, the one running says
 /// its phase and counts, each one done says what it came to, and Stop stops the rest.
 #[test]

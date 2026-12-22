@@ -76,6 +76,15 @@ Issues labelled `post-beta` are parked: they aren't open to claims until beta is
 - **Security fixes: a fix for a security finding comes with a test that covers every site of its
   root cause**, not only the one that was reported: a table over every command, reader or writer
   of that kind, built so that one added later without the fix fails it.
+- **Every change meets CASA at least, and checking that is the job of whoever raises the pull
+  request**, before a reviewer sees it. Check the change against the requirements it touches in
+  [`docs/casa-requirements.md`](docs/casa-requirements.md) (sign-in, secrets, connections,
+  anything read from outside, the control port or MCP, dependencies, logs and the rest of its
+  table), update their rows when how they are met changes, and say in the pull request which
+  controls it touches, or why none. A change may not erode the floor: no row's status lowered, no
+  evidence removed, no "Not applicable" widened, no new way to turn a control off
+  ([Before you raise a pull request](docs/casa-requirements.md#before-you-raise-a-pull-request)).
+  Leaving one unmet blocks the change.
 - **Tests go in files of their own**: `tests.rs`, `<name>_tests.rs` or a `tests/` directory,
   brought in with `#[cfg(test)] mod <name>_tests;`, not an inline `mod tests { … }` in a source
   file. Code scanning ([`.github/codeql/codeql-config.yml`](.github/codeql/codeql-config.yml))

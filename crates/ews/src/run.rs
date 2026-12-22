@@ -72,7 +72,7 @@ pub(crate) const BUSY_TRIES: u32 = 3;
 const MAX_FOLDERS: usize = 2_000;
 const MAX_PAGES: usize = 5_000;
 /// The most pages of the folder list one read follows.
-const MAX_HIERARCHY_PAGES: usize = 20;
+pub(crate) const MAX_HIERARCHY_PAGES: usize = 20;
 /// The most messages one fetch asks for.
 const MAX_FETCH: usize = 100;
 /// The most octets one fetch holds at once: it keeps every message it fetched until it returns, so
@@ -170,8 +170,9 @@ pub(crate) struct Run<'a, E: HttpExchange> {
     /// The ids of the server's other own folders ([`OWN`]) it has, as far as it said (#779): a
     /// change of one is never sent.
     pub(crate) own: HashSet<String>,
-    /// A folder deleted here is still on the server (it refused, or it is one of its own): the
-    /// folder list is read afresh, as a delta wouldn't bring it back.
+    /// A folder deleted here is still on the server (it refused, or it is one of its own), or one
+    /// to be made is there already (#2797): the folder list is read afresh, as a delta wouldn't
+    /// bring it.
     pub(crate) reread_folders: bool,
     /// The server changes an item only when it is named with its change key (Exchange 2010,
     /// #1349): every change of a message asks for the key first, for the rest of the run.
@@ -710,6 +711,7 @@ async fn store_run<E: HttpExchange>(mut run: Run<'_, E>, request: &EwsMailReques
     };
     emit(EwsMailResult {
         archive,
+        archive_asked: request.archive_asked,
         errors: out.errors.clone(),
         busy_for: out.busy_for,
         // (Only a run of every folder is the end of a read that may take away what the server lacks.)

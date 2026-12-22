@@ -370,6 +370,7 @@ const NOT_A_MESSAGE: &[(&str, &str)] = &[
     ("ews/src/autodiscover.rs", "response.header("),
     // A calendar server's answer (#209): HTTP's `Location` and `ETag`.
     ("net/src/dav.rs", "response.header("),
+    ("net/src/dav_cards.rs", "response.header("),
     ("apps/mailcraft/src/graph_folders_flow.rs", "asked.header("),
 ];
 
@@ -479,4 +480,23 @@ fn only_lines_a_split_would_not_leave_are_split_again() {
     assert!(!stay_as_split(&[l("Authentication-Results", "a; spf=pass"), l("X-A", "1"), l("X-B", "2")]));
     assert!(!stay_as_split(&[l("X-A", "1")]));
     assert!(stay_as_split(&[]));
+}
+
+/// #2706: the lines a server writes among its results stay on the message, and so does the line
+/// after them, which ends the run; a line of that name anywhere else goes to the block.
+#[test]
+fn the_servers_lines_among_its_results_and_the_line_after_them_stay() {
+    let all = pairs(&[
+        ("Authentication-Results", "dmarc.icloud.com; dmarc=pass header.from=bank.example"),
+        ("X-DMARC-Policy", "v=DMARC1; p=reject"),
+        ("X-DMARC-Info", "pass=pass"),
+        ("X-After", "ends the run"),
+        ("X-Other", "goes"),
+        ("Received-SPF", "not among results"),
+    ]);
+    let (working, block) = split(all.clone());
+    let names: Vec<&str> = working.iter().map(|(name, _)| name.as_str()).collect();
+    assert_eq!(names, ["Authentication-Results", "X-DMARC-Policy", "X-DMARC-Info", "X-After"]);
+    assert!(stay_as_split(&working));
+    assert_eq!(merge(&working, &block.lines()), all);
 }

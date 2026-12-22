@@ -39,10 +39,33 @@ impl Stopwatch {
         }
         #[cfg(target_arch = "wasm32")]
         {
-            let ms = browser_ms() - self.started;
-            if ms.is_finite() && ms > 0.0 { Duration::try_from_secs_f64(ms / 1000.0).unwrap_or(Duration::MAX) } else { Duration::ZERO }
+            browser_elapsed(self.started, browser_ms())
         }
     }
+
+    /// Whether periodic work is due. If the browser's clock went back, the old start time
+    /// can no longer be used to schedule the next period.
+    pub fn period_elapsed(&self, period: Duration) -> bool {
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            self.so_far() >= period
+        }
+        #[cfg(target_arch = "wasm32")]
+        {
+            browser_period_elapsed(self.started, browser_ms(), period)
+        }
+    }
+}
+
+#[cfg(any(test, target_arch = "wasm32"))]
+fn browser_elapsed(started: f64, now: f64) -> Duration {
+    let ms = now - started;
+    if ms.is_finite() && ms > 0.0 { Duration::try_from_secs_f64(ms / 1000.0).unwrap_or(Duration::MAX) } else { Duration::ZERO }
+}
+
+#[cfg(any(test, target_arch = "wasm32"))]
+pub(super) fn browser_period_elapsed(started: f64, now: f64, period: Duration) -> bool {
+    now < started || browser_elapsed(started, now) >= period
 }
 
 /// The browser's clock, in milliseconds since the epoch; 0 when it says something unusable.

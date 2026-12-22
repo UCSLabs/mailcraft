@@ -23,6 +23,9 @@ const MESSAGES: usize = 24;
 /// The sample mailbox, with `MESSAGES` more messages in the Inbox, each a body of its own of `KB`
 /// KB of HTML in four looks, saying "invoice" (one a minute older than the last); newest first.
 /// The Inbox's other messages are text alone, so that the search's counts are these messages'.
+/// The bodies are these tests' alone: what a body shows is remembered for the whole process
+/// (`remembered`), and one that another file's test made too would be found without being read
+/// whenever that test ran first (`rules_budget_tests` made "budget-e", "budget-h" and "budget-i").
 fn mailbox(tag: &str) -> (Session, Vec<Id>) {
     let mut s = Session::at(sample::mailbox(now(), 0), now(), 0);
     let inbox = s.view.folder;
@@ -38,7 +41,10 @@ fn mailbox(tag: &str) -> (Session, Vec<Id>) {
         m.id = 0;
         m.subject = format!("Statement {i}");
         (m.date, m.received) = (now() - 60 * (i as i64 + 1), 0);
-        m.body = Body { text: String::new(), html: Some(format!("{sheet}<p>Your invoice {tag} {i}</p>{}", para.repeat(KB * 1024 / para.len()))) };
+        m.body = Body {
+            text: String::new(),
+            html: Some(format!("{sheet}<p>Your invoice {tag} {i} (a search's)</p>{}", para.repeat(KB * 1024 / para.len()))),
+        };
         (m.attachments, m.hidden_text, m.kept) = (Vec::new(), String::new(), None);
         ids.push(s.mailbox.add_message(m).unwrap());
     }
@@ -124,7 +130,7 @@ fn a_list_built_again_during_a_search_keeps_to_the_budget() {
 /// what it left. With no budget, none reads a body (eighth review: a Delete read every body).
 #[test]
 fn every_list_a_search_builds_keeps_to_its_budget() {
-    let (mut s, ids) = mailbox("budget-e");
+    let (mut s, ids) = mailbox("budget-only-e");
     s.search_work = 0;
     let worked = |f: &mut dyn FnMut()| {
         let before = remembered::worked();

@@ -202,10 +202,11 @@ impl AccountSetup {
         if self.oauth.as_ref().is_some_and(|oauth| oauth.provider == OAuthProvider::Google) {
             return Err(tl!("Google sign-in does not use Microsoft's administrator consent flow").to_string());
         }
-        if !self.microsoft() {
+        if self.oauth.as_ref().is_some_and(|oauth| oauth.provider == OAuthProvider::Custom) {
             return Err(tl!("Signing in with your own identity provider does not use Microsoft's administrator consent flow").to_string());
         }
-        if !self.at_sign_in() {
+        // A wizard asking for a password, or one at no sign-in at all: nothing of Microsoft's is under way.
+        if !self.microsoft() || !self.at_sign_in() {
             return Err(tl!("No sign-in with Microsoft is under way").to_string());
         }
         match what {
@@ -315,14 +316,7 @@ impl AccountSetup {
                 note(
                     ui,
                     tl!(
-                        "During development, Google may restrict sign-in to approved test users. In testing mode, Google refresh tokens may expire after seven days."
-                    ),
-                    t.text_dim,
-                );
-                note(
-                    ui,
-                    tl!(
-                        "If Google says the app is in testing, ask the developer to add your email as a test user. If your organization blocks MailCraft, ask its Workspace administrator. Those pages may not return here: cancel, then retry when access is granted or use an app password if allowed."
+                        "If your organization blocks MailCraft, ask its Workspace administrator. That page may not return here: cancel, then retry when access is granted or use an app password if allowed."
                     ),
                     t.text_dim,
                 );
@@ -382,7 +376,7 @@ impl AccountSetup {
                 Some(SignInEnd::Approval) => (
                     tl!("Google blocked access to MailCraft"),
                     tl!(
-                        "If MailCraft is still in Google's testing mode, ask its developer to add this address to the Test users list. If your organization blocked access, ask your Google Workspace administrator. Your mailbox was not changed."
+                        "Your organization may have blocked MailCraft: ask your Google Workspace administrator to allow it. Your mailbox was not changed."
                     ),
                 ),
                 Some(SignInEnd::Declined) => (

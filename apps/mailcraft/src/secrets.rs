@@ -84,6 +84,30 @@ mod os {
         }
     }
 
+    /// What a lookup that found more than one entry holds, when they all hold the same.
+    ///
+    /// KDE's Secret Service (ksecretd) can answer a search with one item twice, under the same
+    /// path; the store then calls it ambiguous, and a sign-in that is kept would read as none: the
+    /// account left out of every Send/Receive without a word. Entries that agree are one secret;
+    /// ones that don't are none, as before, and the log says so (never what they hold). One the
+    /// store couldn't read for its own sake (locked, or not reached) is that store's trouble, and
+    /// is handed back, to be told as any other (#2622 review).
+    pub(super) fn agreed(found: &[Entry]) -> Result<Option<String>, StoreTrouble> {
+        let held: Vec<_> = found.iter().map(Entry::get_password).collect();
+        if let Some(t) = held.iter().find_map(|got| got.as_ref().err().and_then(trouble)) {
+            return Err(t);
+        }
+        let mut held = held.into_iter();
+        let Some(Ok(first)) = held.next() else { return Ok(None) };
+        if held.all(|other| other.is_ok_and(|other| other == first)) {
+            log::debug!("credential store: one entry found {} times; they agree", found.len());
+            Ok(Some(first))
+        } else {
+            log::warn!("credential store: one entry found {} times, and they don't agree: not used", found.len());
+            Ok(None)
+        }
+    }
+
     pub struct OsStore {
         /// Why the store couldn't be used the last time, until the window takes it.
         trouble: Mutex<Option<StoreTrouble>>,
@@ -107,7 +131,13 @@ mod os {
 
         /// Remember why the store couldn't be used, when that is what `e` says.
         pub(super) fn note(&self, e: &Error) {
-            let Some(t) = trouble(e) else { return };
+            if let Some(t) = trouble(e) {
+                self.note_trouble(t);
+            }
+        }
+
+        /// Remember that the store couldn't be used, and why.
+        fn note_trouble(&self, t: StoreTrouble) {
             if let Ok(mut kept) = self.trouble.lock() {
                 *kept = Some(t);
             }
@@ -138,7 +168,36 @@ mod os {
         }
 
         fn read(&self, key: &str, part: &str) -> Option<String> {
-            self.entry(key, part)?.get_password().map_err(|e| self.note(&e)).ok()
+            let entry = self.entry(key, part)?;
+            match entry.get_password() {
+                Err(Error::Ambiguous(found)) => agreed(&found).map_err(|t| self.note_trouble(t)).ok().flatten(),
+                got => got.map_err(|e| self.note(&e)).ok(),
+            }
+        }
+
+        /// Whether anything is kept under `<key>#<part>` at all, readable or not: entries found
+        /// more than once that don't agree, or one that can't be decoded, are still there to be
+        /// swept away (#2622 review). One the store can't be asked about is noted, and isn't.
+        fn present(&self, key: &str, part: &str) -> bool {
+            let Some(entry) = self.entry(key, part) else { return false };
+            match entry.get_password() {
+                Ok(_) | Err(Error::Ambiguous(_)) => true,
+                Err(Error::NoEntry) => false,
+                Err(e) if trouble(&e).is_some() => {
+                    self.note(&e);
+                    false
+                }
+                Err(_) => true,
+            }
+        }
+
+        /// Keep `secret` under `<key>#<part>`; where the store finds the entry more than once,
+        /// in each of them.
+        fn write(&self, key: &str, part: &str, secret: &str) -> keyring_core::Result<()> {
+            match self.build(key, part)?.set_password(secret) {
+                Err(Error::Ambiguous(found)) => found.iter().try_for_each(|e| e.set_password(secret)),
+                done => done,
+            }
         }
 
         fn count(&self, key: &str) -> Option<usize> {
@@ -168,14 +227,14 @@ mod os {
             let pieces = pieces(secret).ok_or(SecretError::TooLong)?;
             self.delete(key);
             for (i, piece) in pieces.iter().enumerate() {
-                if let Err(e) = self.build(key, &i.to_string()).and_then(|entry| entry.set_password(piece)) {
+                if let Err(e) = self.write(key, &i.to_string(), piece) {
                     // The count marker is deliberately written last. Clean up even an
                     // incomplete write so an account removal cannot leave token fragments.
                     self.delete(key);
                     return Err(refused(e));
                 }
             }
-            if let Err(e) = self.build(key, "n").and_then(|entry| entry.set_password(&pieces.len().to_string())) {
+            if let Err(e) = self.write(key, "n", &pieces.len().to_string()) {
                 self.delete(key);
                 return Err(refused(e));
             }
@@ -188,16 +247,31 @@ mod os {
             // first uncounted piece, then sweep the bounded number of parts only if needed.
             // An ordinary missing entry costs one extra lookup, not sixteen round-trips.
             let pieces = match self.count(key) {
-                Some(n) if n < MAX_PIECES && self.read(key, &n.to_string()).is_some() => MAX_PIECES,
+                Some(n) if n < MAX_PIECES && self.present(key, &n.to_string()) => MAX_PIECES,
                 Some(n) => n,
-                None if self.read(key, "0").is_some() => MAX_PIECES,
+                None if self.present(key, "0") || self.present(key, "n") => MAX_PIECES,
                 None => 0,
             };
             for part in (0..pieces).map(|i| i.to_string()).chain(["n".to_string()]) {
                 if let Some(e) = self.entry(key, &part) {
-                    // Nothing kept under the key is what deleting wants anyway.
-                    if let Err(err) = e.delete_credential() {
-                        self.note(&err);
+                    // Nothing kept under the key is what deleting wants anyway; an entry the
+                    // store finds more than once goes in each place it is found.
+                    match e.delete_credential() {
+                        Err(Error::Ambiguous(found)) => {
+                            // (One item listed twice is gone after the first: the second's
+                            // complaint says nothing about the store. So a complaint counts only
+                            // while something is still kept under the name: then a sign-in the
+                            // owner let go of is still readable, and they are told, #2622 review.)
+                            let done: Vec<_> = found.iter().map(Entry::delete_credential).collect();
+                            if done.iter().any(Result::is_err) && self.present(key, &part) {
+                                match done.iter().find_map(|d| d.as_ref().err().and_then(trouble)) {
+                                    Some(t) => self.note_trouble(t),
+                                    None => log::warn!("credential store: an entry found {} times couldn't all be deleted", found.len()),
+                                }
+                            }
+                        }
+                        Err(err) => self.note(&err),
+                        Ok(()) => {}
                     }
                 }
             }
@@ -212,6 +286,11 @@ mod os {
 #[cfg(test)]
 #[path = "secrets_security_tests.rs"]
 mod security_tests;
+
+#[cfg(test)]
+#[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux", target_os = "freebsd"))]
+#[path = "secrets_ambiguous_tests.rs"]
+mod ambiguous_tests;
 
 #[cfg(test)]
 mod tests {

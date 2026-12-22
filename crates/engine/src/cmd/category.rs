@@ -26,7 +26,7 @@ pub fn specs() -> Vec<CommandSpec> {
             r#"{"name": string, "account": number} — a category of a Microsoft account's list that is kept on this computer only ("outlook": false in `category.list`) goes to its server with the next job, in the nearest of the server's colours"#,
         ),
         CommandSpec::new("category.list", "All Categories", "Home › Tags", list).pure().params(
-            r##"{"account"?: number} — answers {"categories": [{"name", "color", "outlook"}], "accounts": the accounts with a list of their own; for a Microsoft account's list also "readOnly": bool (MailCraft may not change its server's list) and "colors": ["#RRGGBB"] (the colours it takes)}"##,
+            r##"{"account"?: number} — answers {"categories": [{"name", "color", "outlook"}], "accounts": the accounts with a list of their own, down the folder pane; for a Microsoft account's list also "readOnly": bool (MailCraft may not change its server's list) and "colors": ["#RRGGBB"] (the colours it takes)}"##,
         ),
     ]
 }
@@ -224,7 +224,7 @@ fn remove(s: &mut Session, v: &Value) -> CmdResult {
 /// many are kept on this computer alone.
 fn categorized_events(s: &Session) -> Vec<mailcraft_model::Event> {
     let mb = &s.mailbox;
-    let on_server = |e: &mailcraft_model::Event| !e.categories.is_empty() && e.origin.is_remote() && !e.origin.id.is_empty() && told(mb, e);
+    let on_server = |e: &mailcraft_model::Event| !e.categories.is_empty() && e.origin.is_remote() && !e.origin.id.is_empty() && told(s, e);
     mb.events.values().filter(|e| on_server(e)).map(|e| (**e).clone()).collect()
 }
 
@@ -237,7 +237,7 @@ fn categorized_events(s: &Session) -> Vec<mailcraft_model::Event> {
 fn tell_events(s: &mut Session, before: &[mailcraft_model::Event]) -> Result<(), CmdError> {
     let offset_at = super::remote::offset_of(s);
     for e in before {
-        if !told(&s.mailbox, e) {
+        if !told(s, e) {
             continue;
         }
         if s.mailbox.event(e.id).is_some_and(|now| now.categories != e.categories)
@@ -250,10 +250,17 @@ fn tell_events(s: &mut Session, before: &[mailcraft_model::Event]) -> Result<(),
 }
 
 /// Whether a change of `e`'s categories goes to its server ([`tell_events`]): its calendar may be
-/// changed there, and isn't a shared mailbox's.
-pub(crate) fn told(mb: &mailcraft_model::Mailbox, e: &mailcraft_model::Event) -> bool {
+/// changed there, and isn't a shared mailbox's. A calendar server's (#209 D6) only while
+/// changes go up ([`Session::dav_writes_on`]) and for what may change there from here: a series or a meeting keeps the old
+/// name on the server, as on a calendar this account may only read.
+pub(crate) fn told(s: &Session, e: &mailcraft_model::Event) -> bool {
+    let mb = &s.mailbox;
     let shared = mb.calendar(e.calendar).and_then(|c| mb.account(c.origin.account)).is_some_and(|a| a.is_shared());
-    !shared && super::remote::writable(mb, e.calendar).is_ok()
+    let dav = s.dav_writes_on()
+        && super::remote::dav_addable(mb, e.calendar)
+        && super::remote::dav_changeable(e, e).is_ok()
+        && super::remote::dav_shown(s, e).is_ok();
+    !shared && (super::remote::writable(mb, e.calendar).is_ok() || dav)
 }
 
 /// The refusal of a rename or a deletion that changes more events of calendars kept on a server
@@ -261,7 +268,7 @@ pub(crate) fn told(mb: &mailcraft_model::Mailbox, e: &mailcraft_model::Event) ->
 /// would never make room for them all. `None` when it would.
 fn more_than_can_wait(s: &Session, before: &[mailcraft_model::Event]) -> Option<CmdError> {
     let mb = &s.mailbox;
-    let on_server = |e: &&mailcraft_model::Event| e.origin.is_remote() && !e.origin.id.is_empty() && told(mb, e);
+    let on_server = |e: &&mailcraft_model::Event| e.origin.is_remote() && !e.origin.id.is_empty() && told(s, e);
     let changed = before.iter().filter(on_server).filter(|e| mb.event(e.id).is_some_and(|now| now.categories != e.categories)).count();
     (changed > mailcraft_model::remote::MAX_EVENT_CHANGES)
         .then(|| failed!("This category is on more events of calendars kept on a server than can wait to be sent at once: nothing was changed."))
@@ -288,7 +295,8 @@ fn list(s: &mut Session, v: &Value) -> CmdResult {
     let read = outlooks_list(s, account).is_some();
     let listed = |name: &str| if synced { in_outlook(s, account, name) } else { read.then(|| on_outlooks_list(s, account, name)) };
     let categories = s.mailbox.categories_of(account).iter().map(|c| json!({"name": c.name, "color": c.color.hex(), "outlook": listed(&c.name)}));
-    let own = s.mailbox.accounts.iter().filter(|a| s.mailbox.account_categories.contains_key(&a.id));
+    // The accounts with a list of their own, down the folder pane.
+    let own = s.mailbox.account_rows().into_iter().filter(|a| s.mailbox.account_categories.contains_key(&a.id));
     let mut answer =
         json!({"categories": categories.collect::<Vec<_>>(), "accounts": own.map(|a| json!({"id": a.id, "email": a.email})).collect::<Vec<_>>()});
     if synced && let Some(answer) = answer.as_object_mut() {
