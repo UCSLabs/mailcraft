@@ -1,8 +1,10 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! Account Settings › Other addresses you send from (#797): shown for an IMAP account only,
-//! saved through `account.setSenderAddresses`, and an address that isn't one keeps the page open.
+//! Account Settings › sender addresses (#797), aliases and send-as addresses (#1313): shown for
+//! an IMAP account only, saved through `account.setSenderAddresses`, and an address that isn't
+//! one keeps the page open.
 use mailcraft_engine::Session;
+use mailcraft_model::SenderKind;
 
 use super::senders::Row;
 use super::*;
@@ -26,7 +28,7 @@ fn app() -> (MailApp, Id, Id) {
 }
 
 fn row(email: &str, name: &str) -> Row {
-    Row { email: email.into(), name: name.into(), signature: String::new() }
+    Row { email: email.into(), name: name.into(), ..Default::default() }
 }
 
 #[test]
@@ -69,7 +71,7 @@ fn a_row_with_a_name_or_signature_but_no_address_is_refused_in_words() {
     assert!(!w.act(&mut a, Action::Go));
     assert_eq!(w.error, "a sender address has no e-mail address");
     // A row where only a signature was chosen is not dropped without a word.
-    w.senders.as_mut().unwrap().rows = vec![Row { email: String::new(), name: String::new(), signature: "Work".into() }];
+    w.senders.as_mut().unwrap().rows = vec![Row { signature: "Work".into(), ..Default::default() }];
     assert!(!w.act(&mut a, Action::Go));
     assert_eq!(w.error, "a sender address has no e-mail address");
     assert!(a.session.mailbox.account(imap).unwrap().sender_addresses.is_empty());
@@ -87,7 +89,7 @@ fn a_refused_sender_address_leaves_the_server_settings_unsaved() {
     assert!(w.error.contains("support at product"), "{}", w.error);
     assert_eq!(host(&a), "imap.company.example");
     // A signature that isn't there (any more) is refused the same way.
-    w.senders.as_mut().unwrap().rows = vec![Row { email: "support@product.example".into(), name: String::new(), signature: "Gone".into() }];
+    w.senders.as_mut().unwrap().rows = vec![Row { signature: "Gone".into(), ..row("support@product.example", "") }];
     assert!(!w.act(&mut a, Action::Go));
     assert!(w.error.contains("Gone"), "{}", w.error);
     assert_eq!(host(&a), "imap.company.example");
@@ -97,4 +99,19 @@ fn a_refused_sender_address_leaves_the_server_settings_unsaved() {
     assert!(w.act(&mut a, Action::Go));
     assert_eq!(host(&a), "imap.other.example");
     assert_eq!(a.session.mailbox.account(imap).unwrap().sender_addresses.len(), 1);
+}
+
+#[test]
+fn each_address_is_saved_with_its_kind_and_opens_in_its_list_again() {
+    let (mut a, imap, _) = app();
+    let mut w = AccountSetup::open(&a, &json!({"id": imap})).unwrap();
+    w.senders.as_mut().unwrap().rows =
+        vec![row("support@product.example", ""), Row { kind: SenderKind::SendAs, ..row("team@company.example", "Team") }];
+    assert!(w.act(&mut a, Action::Go));
+    let account = a.session.mailbox.account(imap).unwrap();
+    let kinds: Vec<(&str, SenderKind)> = account.sender_addresses.iter().map(|x| (x.email.as_str(), x.kind)).collect();
+    assert_eq!(kinds, [("support@product.example", SenderKind::Alias), ("team@company.example", SenderKind::SendAs)]);
+    assert!(account.is_own("support@product.example") && !account.is_own("team@company.example"));
+    let w = AccountSetup::open(&a, &json!({"id": imap})).unwrap();
+    assert_eq!(w.senders.as_ref().unwrap().rows.iter().map(|r| r.kind).collect::<Vec<_>>(), [SenderKind::Alias, SenderKind::SendAs]);
 }

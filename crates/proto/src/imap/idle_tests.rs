@@ -17,11 +17,24 @@ fn idle_goes_ahead_hears_news_and_ends() {
     assert_eq!(imap2.idle_poll().unwrap(), Some(IdleEvent::Expunge(3)));
     assert_eq!(s2.sent(), "A0001 IDLE\r\n");
 
-    let mut s3 = Script::new("+ idling\r\n* 5 EXISTS\r\nA0001 OK IDLE terminated\r\n");
+    let mut s3 = Script::new("+ idling\r\n* 2 EXPUNGE\r\n* 5 EXISTS\r\nA0001 OK IDLE terminated\r\n");
     let mut imap3 = Imap::resume(&mut s3);
-    imap3.idle_begin().unwrap();
-    assert_eq!(imap3.idle_end().unwrap(), vec![IdleEvent::Exists(5)]);
+    assert_eq!(imap3.idle_begin().unwrap(), vec![]);
+    assert_eq!(imap3.idle_end().unwrap(), vec![IdleEvent::Expunge(2), IdleEvent::Exists(5)]);
     assert_eq!(s3.sent(), "A0001 IDLE\r\nDONE\r\n");
+}
+
+#[test]
+fn what_is_said_before_the_go_ahead_is_given_back() {
+    // News of the mailbox may come before the `+` as well as after DONE: it is given back with
+    // the rest, and the session still keeps the count it says.
+    let mut s = Script::new("* 1 EXPUNGE\r\n* 4 EXISTS\r\n* 2 RECENT\r\n* OK still here\r\n* 3 FETCH (FLAGS (\\Seen))\r\n+ idling\r\n");
+    let mut imap = Imap::resume(&mut s);
+    let said = imap.idle_begin().unwrap();
+    assert_eq!(said, vec![IdleEvent::Expunge(1), IdleEvent::Exists(4), IdleEvent::Recent(2), IdleEvent::Other, IdleEvent::Other]);
+    assert_eq!(imap.selected.exists, 4);
+    // Idling all the same.
+    assert!(imap.idle_tag.is_some());
 }
 
 #[test]

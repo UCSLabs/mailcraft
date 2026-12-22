@@ -464,6 +464,13 @@ pub struct Message {
     /// header below it would seem to carry on the run. Set and carried as [`Message::hops_kept`].
     #[serde(skip_serializing_if = "is_false")]
     pub results_ends_kept: bool,
+    /// Whether [`Message::headers`] were split by a MailCraft that keeps on the message the lines
+    /// a server writes among its `Authentication-Results` ([`crate::headers::RESULTS_ASIDE`]) and
+    /// the line after them (#2706). Only then is a provider's run of results read past those
+    /// lines: in mail split before, a line after them may be in the block, and a sender's header
+    /// below it would seem to carry on the run. Set and carried as [`Message::results_ends_kept`].
+    #[serde(skip_serializing_if = "is_false")]
+    pub results_asides_kept: bool,
     /// The message's UID in the server mailbox of the folder it is in (IMAP); 0 for a message
     /// that isn't on the server there (yet).
     #[serde(skip_serializing_if = "is_zero")]
@@ -641,7 +648,9 @@ pub struct Message {
     #[serde(skip_serializing_if = "is_false")]
     pub sending: bool,
     /// Sign (#30 R16a), as the owner set it for this message: `None` while they haven't, and
-    /// the account's Always add a Digital signature holds. Kept with a draft.
+    /// the account's Always add a Digital signature holds (for a message Send queued, as that
+    /// setting was at Send: [`Message::sign_with`], [`Message::unsigned_at_send`]). Kept with a
+    /// draft, and given back as it was when a queued message is taken back to be written again.
     #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "crate::sync::lenient")]
     pub sign: Option<bool>,
     /// For a message queued to be sent: the key it is to be Digitally signed with (#30 R19),
@@ -649,6 +658,15 @@ pub struct Message {
     /// goes), and nothing sends it unsigned. `None` for every other message.
     #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "crate::sync::lenient")]
     pub sign_with: Option<crate::signing::SigningKey>,
+    /// For a message Send queued unsigned with Sign left to its account's setting (#2168): it
+    /// goes unsigned, as was decided then, though Always add a Digital signature is turned on
+    /// before it goes. Kept apart from [`Message::sign`], which stays the owner's own choice.
+    /// Dropped when the message is moved, copied or put back after a move another account refused
+    /// (Undo Send and Cancel Send move it to Drafts): a message put in an Outbox otherwise, and
+    /// one queued by a build before this, follow the account's setting as it is when they go.
+    /// False for mail Send didn't queue.
+    #[serde(skip_serializing_if = "is_false", deserialize_with = "crate::sync::lenient_or_default")]
+    pub unsigned_at_send: bool,
     /// Encrypt (#30 R16a), as the owner set it for this message: `None` while they haven't, and
     /// the account's Encrypt when every recipient has a key holds. A reply to an Encrypted message
     /// is begun with it on. Kept with a draft.
@@ -1107,6 +1125,12 @@ impl Message {
     /// couldn't be read.
     pub fn partly_here(&self) -> bool {
         self.unfetched || self.incomplete || self.not_downloaded > 0 || self.kept.as_deref().is_some_and(|k| k.failed)
+    }
+
+    /// Whether rules wait for it ([`Message::rules_waiting`]) and it is here whole, so they can
+    /// have their say ([`crate::Mailbox::run_rules_due`]).
+    pub fn rules_due(&self) -> bool {
+        self.rules_waiting.is_some() && !self.partly_here()
     }
 
     /// Whether how big it is can be told: a list of new mail needn't say, and what is here of it

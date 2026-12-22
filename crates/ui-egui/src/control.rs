@@ -338,7 +338,11 @@ pub fn handle(app: &mut MailApp, ctx: &egui::Context, req: &ControlRequest) -> O
     let was = std::mem::replace(&mut app.driven, true);
     app.touch_control();
     let driven = Driven { app, was };
-    dispatch(driven.app, ctx, req)
+    let since = driven.app.windows.newest();
+    let outcome = dispatch(driven.app, ctx, req);
+    // Whatever window a request opened is the control channel's, not the owner's (#2767).
+    driven.app.windows.opened_by_agent_after(since);
+    outcome
 }
 
 /// The window marked as driven while a request is handled; as it was again however the handling

@@ -45,12 +45,37 @@ impl Cards {
         self.store.drop_one(href);
         fits(etag)
             && self.store.bytes().saturating_add(doc.len() as u64) <= crate::dav_raw::MAX_ACCOUNT_RAW
-            && self.store.keep(href, &doc, 0, &std::collections::HashMap::new)
+            && doc.len() <= crate::dav_raw::MAX_RAW
+            && self.store.put(href, doc.into_bytes(), 0, &std::collections::HashMap::new)
     }
 
     pub fn drop_one(&mut self, href: &str) {
         self.store.drop_one(href);
     }
+}
+
+/// The card kept for `href` as the server had it under `etag`, if that version is kept.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn read(mailbox_file: &Path, account: Id, href: &str, etag: &str) -> Option<String> {
+    let (kept, raw) = read_any(mailbox_file, account, href)?;
+    (kept == etag).then_some(raw)
+}
+
+/// The card kept for `href`, with the ETag it came with.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn read_any(mailbox_file: &Path, account: Id, href: &str) -> Option<(String, String)> {
+    let doc = crate::dav_raw::read_in(&crate::dav_raw::cards_folder(mailbox_file, account), href)?;
+    doc.split_once('\n').map(|(etag, raw)| (etag.to_string(), raw.to_string()))
+}
+
+#[cfg(target_arch = "wasm32")]
+pub(crate) fn read(_: &Path, _: Id, _: &str, _: &str) -> Option<String> {
+    None
+}
+
+#[cfg(target_arch = "wasm32")]
+pub(crate) fn read_any(_: &Path, _: Id, _: &str) -> Option<(String, String)> {
+    None
 }
 
 /// Lets go of every card of the account that `hrefs` doesn't name.

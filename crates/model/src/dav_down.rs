@@ -68,6 +68,99 @@ pub struct DavKnown {
     pub etag: String,
 }
 
+/// Whether `tag` is one entity-tag (RFC 9110 §8.8.3) and no more: never a wildcard or a list.
+pub fn valid_entity_tag(tag: &str) -> bool {
+    if tag.len() > 1_024 {
+        return false;
+    }
+    let quoted = tag.strip_prefix("W/").unwrap_or(tag);
+    let bytes = quoted.as_bytes();
+    if bytes.len() < 2 || bytes.first() != Some(&b'"') || bytes.last() != Some(&b'"') {
+        return false;
+    }
+    let Some(opaque) = bytes.get(1..bytes.len() - 1) else {
+        return false;
+    };
+    opaque.iter().all(|b| matches!(*b, 0x21 | 0x23..=0x7e) || *b >= 0x80)
+}
+
+/// Whether a change can be made on the version `tag` names (`If-Match`): a strong entity-tag, as a
+/// weak one never matches (RFC 9110 §13.1.1). An empty one (`""`) is one too, but a server that
+/// gives it gives it to every version: a change made on it could undo somebody else's.
+pub fn strong_entity_tag(tag: &str) -> bool {
+    valid_entity_tag(tag) && tag.starts_with('"') && tag.len() > 2
+}
+
+/// Most contacts one job sends something of.
+pub const MAX_WRITES: usize = 50;
+
+/// What a [`DavWrite`] does.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum DavWriteKind {
+    /// Nothing is sent: the card is read, as something was sent of it before whose answer never
+    /// came.
+    #[default]
+    Look,
+    /// Makes it where nothing is (`If-None-Match: *`).
+    Create,
+    /// Puts it in place of the version `etag` (`If-Match`).
+    Change,
+    /// Deletes the version `etag` (`If-Match`).
+    Delete,
+}
+
+/// One contact's card to send to a contacts server.
+#[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct DavWrite {
+    /// The contact here, for the answer to find it.
+    pub contact: Id,
+    pub kind: DavWriteKind,
+    /// The address book it is in, and its own address.
+    pub collection: String,
+    pub href: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub etag: String,
+    /// The whole card.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub raw: String,
+}
+
+/// What became of a [`DavWrite`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum DavWriteResult {
+    /// It was sent, and no answer says whether it was done.
+    #[default]
+    Unsure,
+    /// Done. `card` is what the server has now.
+    Written,
+    /// Nothing was asked of it but what it is: `card`.
+    Looked,
+    /// Not done: the server's card is another by now (412). `card` is that one.
+    Conflict,
+    /// Not done, and never will be as it is.
+    Refused,
+    /// It didn't go out, or the server said it did nothing with it for now.
+    NotSent,
+}
+
+/// The answer to a [`DavWrite`].
+#[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct DavWritten {
+    pub contact: Id,
+    pub kind: DavWriteKind,
+    pub href: String,
+    pub result: DavWriteResult,
+    /// The card as the server has it after that, or that it is gone.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub card: Option<DavChange>,
+    /// The server's status, when it refused.
+    pub status: u16,
+}
+
 /// What a host is to ask an account's calendar server (`sync.davRequest`).
 #[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -98,6 +191,161 @@ pub struct DavAsk {
     /// The account's settings were put away or changed this many times this session: handed
     /// back in the download, so that one read before an off and on again is not taken in.
     pub generation: u64,
+    /// Events made here that the server is to be given, before anything is read (D6): each is
+    /// put with `If-None-Match: *`, so that one the server has already is never overwritten.
+    pub creates: Vec<DavCreate>,
+    /// Events deleted here that the server is to delete too, after the creates and before the
+    /// read: each only while it is as it was last read (`If-Match`).
+    pub deletes: Vec<DavDelete>,
+    /// Events changed here: each document put over the resource only while it still has the
+    /// ETag it was read with (`If-Match`), after the creates and before the read.
+    pub updates: Vec<DavUpdate>,
+    /// The owner's changes to send (contacts). A job that has some sends them, and reads nothing
+    /// else.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub writes: Vec<DavWrite>,
+}
+
+/// A resource to put `body` over, only while it still has the ETag `etag`. Its `Debug` shows
+/// neither address nor document.
+#[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct DavUpdate {
+    pub collection: String,
+    pub href: String,
+    pub etag: String,
+    pub body: String,
+}
+
+impl std::fmt::Debug for DavUpdate {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("DavUpdate")
+    }
+}
+
+/// What a server made of a [`DavUpdate`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum DavPutOver {
+    /// It took the document.
+    Done,
+    /// It changed there since it was read (412), or is gone: the server's stays, and is read again.
+    Conflict,
+    /// It won't take it (403 and the like): the server's stays, and is read again.
+    Refused,
+    /// Not now: asked again at the next run, or after a wait when the server failed
+    /// ([`DavProblem::ServerErrors`]).
+    #[default]
+    NotNow,
+}
+
+/// The answer to one [`DavUpdate`], by its address. Its `Debug` shows no address.
+#[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct DavUpdated {
+    pub href: String,
+    pub outcome: DavPutOver,
+}
+
+impl std::fmt::Debug for DavUpdated {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("DavUpdated").field("outcome", &self.outcome).finish()
+    }
+}
+
+/// A resource to delete from `collection`, only while it still has the ETag `etag`. Its `Debug`
+/// shows no address.
+#[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct DavDelete {
+    pub collection: String,
+    pub href: String,
+    pub etag: String,
+}
+
+impl std::fmt::Debug for DavDelete {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("DavDelete")
+    }
+}
+
+/// What a server made of a [`DavDelete`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum DavGone {
+    /// Deleted (or it was gone already: 404, 410).
+    Deleted,
+    /// It changed there since it was read (412): it stays, and is read again.
+    Changed,
+    /// It won't delete it (403 and the like): it stays, and is read again.
+    Refused,
+    /// Not now: asked again at the next run, or after a wait when the server failed
+    /// ([`DavProblem::ServerErrors`]).
+    #[default]
+    NotNow,
+}
+
+/// The answer to one [`DavDelete`], by its address. Its `Debug` shows no address.
+#[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct DavDeleted {
+    pub href: String,
+    pub outcome: DavGone,
+}
+
+impl std::fmt::Debug for DavDeleted {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("DavDeleted").field("outcome", &self.outcome).finish()
+    }
+}
+
+/// One event made here, for its calendar server: the document to put as `name` (`<name>.ics`)
+/// in `collection`. Its `Debug` shows neither address nor document.
+#[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct DavCreate {
+    pub event: Id,
+    pub collection: String,
+    pub name: String,
+    pub body: String,
+}
+
+impl std::fmt::Debug for DavCreate {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("DavCreate").field("event", &self.event).finish()
+    }
+}
+
+/// What a server made of a [`DavCreate`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum DavPut {
+    /// It took the document (201, 204).
+    Created,
+    /// It has one under that name already (412): a put of this event that went before.
+    Exists,
+    /// It won't take it (403, 409, 413, 507 and the like): asking again won't help.
+    Refused,
+    /// Not now (no answer, a server error, the run's limits): it is asked again, after a wait
+    /// when the server failed ([`DavProblem::ServerErrors`]).
+    #[default]
+    NotNow,
+}
+
+/// The answer to one [`DavCreate`]: where the resource is and its ETag (empty: none given).
+#[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct DavCreated {
+    pub event: Id,
+    pub href: String,
+    pub etag: String,
+    pub outcome: DavPut,
+}
+
+impl std::fmt::Debug for DavCreated {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("DavCreated").field("event", &self.event).field("outcome", &self.outcome).finish()
+    }
 }
 
 impl std::fmt::Debug for DavAsk {
@@ -106,6 +354,7 @@ impl std::fmt::Debug for DavAsk {
             .field("homes", &self.homes.len())
             .field("list_homes", &self.list_homes)
             .field("collections", &self.collections.len())
+            .field("writes", &self.writes.len())
             .finish()
     }
 }
@@ -244,6 +493,9 @@ pub struct DavDownload {
     /// The homes' collections, when they were listed.
     pub listing: Option<DavListing>,
     pub collections: Vec<DavRead>,
+    /// What became of each of [`DavAsk::writes`].
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub written: Vec<DavWritten>,
     pub problem: DavProblem,
     /// Seconds the server asked to be left alone for (`Retry-After`), at most ten minutes.
     pub wait: u64,
@@ -255,6 +507,12 @@ pub struct DavDownload {
     /// Addresses of the server's that were left unread: off its origin, or not inside the
     /// collection they were named under.
     pub skipped: u32,
+    /// What became of the events the request gave to be made there ([`DavAsk::creates`]).
+    pub created: Vec<DavCreated>,
+    /// What became of the resources the request gave to be deleted ([`DavAsk::deletes`]).
+    pub deleted: Vec<DavDeleted>,
+    /// What became of the documents the request gave to be put over ([`DavAsk::updates`]).
+    pub updated: Vec<DavUpdated>,
 }
 
 impl std::fmt::Debug for DavDownload {
@@ -275,7 +533,7 @@ macro_rules! counts_only {
         }
     })*};
 }
-counts_only!(DavAskCollection, DavKnown, DavCalendar, DavListing, DavChange, DavRead);
+counts_only!(DavAskCollection, DavKnown, DavCalendar, DavListing, DavChange, DavRead, DavWrite, DavWritten);
 
 #[cfg(test)]
 #[path = "dav_down_tests.rs"]

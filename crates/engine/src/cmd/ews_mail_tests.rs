@@ -755,8 +755,15 @@ fn a_folder_that_could_not_be_read_in_a_place_not_here_keeps_what_is_at_the_top(
 
 // ---- the online archive (#1818) ----
 
-fn probed(account: Id, seen: ArchiveSeen) -> EwsMailResult {
-    EwsMailResult { archive: Some(seen), partial: false, ..piece(account) }
+/// The end of a run that asked about the archive, started as things stand now.
+fn probed(s: &Session, account: Id, seen: ArchiveSeen) -> EwsMailResult {
+    let archive_asked = ews_mail_request(s, account, true).unwrap().archive_asked;
+    EwsMailResult { archive: Some(seen), archive_asked, partial: false, ..piece(account) }
+}
+
+fn probe(s: &mut Session, account: Id, seen: ArchiveSeen) -> CmdResult {
+    let answer = probed(s, account, seen);
+    apply_ews_mail(s, answer)
 }
 
 #[test]
@@ -771,9 +778,9 @@ fn a_run_that_lists_the_folders_asks_about_the_archive_and_a_light_one_doesnt() 
 #[test]
 fn an_archive_the_server_says_is_there_is_added_once_and_read_with_the_owners_server() {
     let (mut s, account) = session();
-    apply_ews_mail(&mut s, probed(account, ArchiveSeen::Present)).unwrap();
+    probe(&mut s, account, ArchiveSeen::Present).unwrap();
     let archive = s.mailbox.archive_of(account).map(|a| a.id).expect("added");
-    apply_ews_mail(&mut s, probed(account, ArchiveSeen::Present)).unwrap();
+    probe(&mut s, account, ArchiveSeen::Present).unwrap();
     assert_eq!(s.mailbox.accounts.iter().filter(|a| a.is_archive()).count(), 1);
     let request = ews_mail_request(&s, archive, false).unwrap();
     assert!(request.archive && !request.probe_archive, "an archive has no archive to ask about");
@@ -789,7 +796,7 @@ fn an_archive_the_server_says_is_there_is_added_once_and_read_with_the_owners_se
 #[test]
 fn an_online_archives_run_asks_for_no_signature() {
     let (mut s, account) = session();
-    apply_ews_mail(&mut s, probed(account, ArchiveSeen::Present)).unwrap();
+    probe(&mut s, account, ArchiveSeen::Present).unwrap();
     let archive = s.mailbox.archive_of(account).map(|a| a.id).expect("added");
     assert!(ews_mail_request(&s, account, false).unwrap().signature, "the mailbox's own run asks (#484)");
     assert!(!ews_mail_request(&s, archive, false).unwrap().signature, "an archive has no options of its own");
@@ -798,16 +805,109 @@ fn an_online_archives_run_asks_for_no_signature() {
 #[test]
 fn one_absent_answer_keeps_the_archive_and_two_take_it_away() {
     let (mut s, account) = session();
-    apply_ews_mail(&mut s, probed(account, ArchiveSeen::Present)).unwrap();
-    apply_ews_mail(&mut s, probed(account, ArchiveSeen::Absent)).unwrap();
+    probe(&mut s, account, ArchiveSeen::Present).unwrap();
+    probe(&mut s, account, ArchiveSeen::Absent).unwrap();
     assert!(s.mailbox.archive_of(account).is_some(), "one odd answer");
-    apply_ews_mail(&mut s, probed(account, ArchiveSeen::Unknown)).unwrap();
+    probe(&mut s, account, ArchiveSeen::Unknown).unwrap();
     assert!(s.mailbox.archive_of(account).is_some(), "an answer that says nothing changes nothing");
-    apply_ews_mail(&mut s, probed(account, ArchiveSeen::Present)).unwrap();
-    apply_ews_mail(&mut s, probed(account, ArchiveSeen::Absent)).unwrap();
+    probe(&mut s, account, ArchiveSeen::Present).unwrap();
+    probe(&mut s, account, ArchiveSeen::Absent).unwrap();
     assert!(s.mailbox.archive_of(account).is_some(), "a Present in between starts the count again");
-    apply_ews_mail(&mut s, probed(account, ArchiveSeen::Absent)).unwrap();
+    probe(&mut s, account, ArchiveSeen::Absent).unwrap();
     assert!(s.mailbox.archive_of(account).is_none());
+    // Show Online Archive for one still shown: an odd answer before it doesn't count.
+    probe(&mut s, account, ArchiveSeen::Present).unwrap();
+    probe(&mut s, account, ArchiveSeen::Absent).unwrap();
+    s.run("account.archive.show", &json!({"account": account})).unwrap();
+    let said = probe(&mut s, account, ArchiveSeen::Absent).unwrap();
+    assert!(s.mailbox.archive_of(account).is_some(), "one answer since");
+    assert_eq!(said["noArchive"], false);
+}
+
+/// The answer to a run that was under way when the owner asked to show the archive counts for
+/// nothing: an archive that is held goes only after two "none" since (#2683).
+#[test]
+fn an_answer_from_before_show_does_not_count() {
+    let (mut s, account) = session();
+    list(&mut s, account);
+    probe(&mut s, account, ArchiveSeen::Present).unwrap();
+    let before = probed(&s, account, ArchiveSeen::Absent);
+    s.run("account.archive.show", &json!({"account": account})).unwrap();
+    assert_eq!(apply_ews_mail(&mut s, before).unwrap()["noArchive"], false);
+    assert!(ews_mail_request(&s, account, true).unwrap().probe_archive, "still to be asked");
+    probe(&mut s, account, ArchiveSeen::Absent).unwrap();
+    assert!(s.mailbox.archive_of(account).is_some(), "one answer since");
+    probe(&mut s, account, ArchiveSeen::Absent).unwrap();
+    assert!(s.mailbox.archive_of(account).is_none(), "two since");
+}
+
+/// Nor is the owner told there is none on the word of such an answer.
+#[test]
+fn an_answer_from_before_show_tells_the_owner_nothing() {
+    let (mut s, account) = session();
+    let before = probed(&s, account, ArchiveSeen::Absent);
+    s.run("account.archive.show", &json!({"account": account})).unwrap();
+    assert_eq!(apply_ews_mail(&mut s, before).unwrap()["noArchive"], false);
+    assert_eq!(probe(&mut s, account, ArchiveSeen::Absent).unwrap()["noArchive"], true);
+}
+
+/// A mailbox the server said twice has no online archive isn't asked about in every run (#2683):
+/// again a week later, when the owner asks, or when the account is another mailbox's. An answer
+/// that says nothing doesn't count as one.
+#[test]
+fn a_mailbox_without_an_archive_is_asked_about_once_a_week() {
+    const NOW: i64 = 1_790_000_000;
+    const WEEK: i64 = 7 * 86_400;
+    let asks = |s: &Session, account: Id| ews_mail_request(s, account, false).unwrap().probe_archive;
+    let (mut s, account) = session();
+    s.clock.now = Some(NOW);
+    probe(&mut s, account, ArchiveSeen::Unknown).unwrap();
+    probe(&mut s, account, ArchiveSeen::Absent).unwrap();
+    probe(&mut s, account, ArchiveSeen::Unknown).unwrap();
+    assert!(asks(&s, account), "one answer may be an odd one");
+    probe(&mut s, account, ArchiveSeen::Absent).unwrap();
+    assert!(!asks(&s, account));
+    // Kept with the mailbox, so a restart doesn't ask again.
+    let kept = serde_json::to_string(&s.mailbox.account(account).unwrap().ews).unwrap();
+    assert!(kept.contains(&format!(r#""archiveAbsentAt":{NOW}"#)), "{kept}");
+    s.clock.now = Some(NOW + WEEK - 1);
+    assert!(!asks(&s, account));
+    s.clock.now = Some(NOW - 1);
+    assert!(asks(&s, account), "a clock put back doesn't hold it off");
+    s.clock.now = Some(NOW + WEEK);
+    assert!(asks(&s, account));
+    // Still none: another week.
+    probe(&mut s, account, ArchiveSeen::Absent).unwrap();
+    assert!(!asks(&s, account));
+    // The owner's Show Online Archive asks at once.
+    s.run("account.archive.show", &json!({"account": account})).unwrap();
+    assert!(asks(&s, account));
+    // One answer settles it, and is said; one nobody asked for isn't.
+    assert_eq!(probe(&mut s, account, ArchiveSeen::Absent).unwrap()["noArchive"], true);
+    assert!(!asks(&s, account));
+    assert_eq!(probe(&mut s, account, ArchiveSeen::Absent).unwrap()["noArchive"], false);
+    // Another user name is another mailbox.
+    s.run("account.edit", &json!({"id": account, "ews": {"username": "EXAMPLE\\grace"}})).unwrap();
+    assert!(asks(&s, account));
+    // One that has an archive is asked about in every run, so that it goes when the server's does.
+    probe(&mut s, account, ArchiveSeen::Present).unwrap();
+    assert!(asks(&s, account));
+}
+
+/// A mailbox saved before the time of the answer was kept (#2683) has the count alone: the server is
+/// asked once more, and then rests.
+#[test]
+fn an_absent_archive_saved_without_a_time_is_asked_about_once_more() {
+    let (mut s, account) = session();
+    s.clock.now = Some(1_790_000_000);
+    let server = s.mailbox.account_mut(account).unwrap().ews.as_mut().unwrap();
+    let mut saved = serde_json::to_value(&*server).unwrap();
+    saved["archiveAbsent"] = json!(2);
+    assert!(saved.get("archiveAbsentAt").is_none(), "{saved}");
+    *server = serde_json::from_value(saved).unwrap();
+    assert!(ews_mail_request(&s, account, false).unwrap().probe_archive);
+    probe(&mut s, account, ArchiveSeen::Absent).unwrap();
+    assert!(!ews_mail_request(&s, account, false).unwrap().probe_archive);
 }
 
 #[test]
@@ -816,7 +916,7 @@ fn a_hidden_or_cloud_archive_is_not_added() {
         let (mut s, account) = session();
         let server = s.mailbox.account_mut(account).unwrap().ews.as_mut().unwrap();
         (server.archive_hidden, server.cloud_archive) = (hidden, cloud);
-        apply_ews_mail(&mut s, probed(account, ArchiveSeen::Present)).unwrap();
+        probe(&mut s, account, ArchiveSeen::Present).unwrap();
         assert!(s.mailbox.archive_of(account).is_none(), "{hidden} {cloud}");
     }
 }
@@ -835,7 +935,7 @@ fn a_cloud_archive_is_not_asked_about() {
 #[test]
 fn an_archive_whose_owner_is_gone_has_no_request() {
     let (mut s, account) = session();
-    apply_ews_mail(&mut s, probed(account, ArchiveSeen::Present)).unwrap();
+    probe(&mut s, account, ArchiveSeen::Present).unwrap();
     let archive = s.mailbox.archive_of(account).unwrap().id;
     s.mailbox.account_mut(archive).unwrap().archive_of = Some(9_999);
     assert!(ews_mail_request(&s, archive, false).is_err());
@@ -844,7 +944,7 @@ fn an_archive_whose_owner_is_gone_has_no_request() {
 #[test]
 fn a_saved_file_holds_nothing_of_the_archive() {
     let (mut s, account) = session();
-    apply_ews_mail(&mut s, probed(account, ArchiveSeen::Present)).unwrap();
+    probe(&mut s, account, ArchiveSeen::Present).unwrap();
     let archive = s.mailbox.archive_of(account).unwrap().id;
     let deltas = EwsFolderDeltas { changed: vec![folder("A1", "", "Taxes 2019", FolderKind::Custom)], afresh: true, ..Default::default() };
     apply_ews_mail(&mut s, EwsMailResult { folders: Some(deltas), hierarchy: "AH-1".into(), ..piece(archive) }).unwrap();
@@ -867,19 +967,19 @@ fn a_saved_file_holds_nothing_of_the_archive() {
 #[test]
 fn a_hidden_archive_goes_and_stays_away_until_shown() {
     let (mut s, account) = session();
-    apply_ews_mail(&mut s, probed(account, ArchiveSeen::Present)).unwrap();
+    probe(&mut s, account, ArchiveSeen::Present).unwrap();
     let archive = s.mailbox.archive_of(account).unwrap().id;
     // Named by the archive or by its owner, alike.
     assert_eq!(s.run("account.archive.hide", &json!({"account": archive})).unwrap()["hidden"], account);
     assert!(s.mailbox.archive_of(account).is_none());
     assert!(s.mailbox.account(account).unwrap().ews.as_ref().unwrap().archive_hidden);
-    apply_ews_mail(&mut s, probed(account, ArchiveSeen::Present)).unwrap();
+    probe(&mut s, account, ArchiveSeen::Present).unwrap();
     assert!(s.mailbox.archive_of(account).is_none(), "the server's yes doesn't bring a hidden one back");
     // Nor is the server asked about it while it is hidden (#1818 review).
     assert!(!ews_mail_request(&s, account, false).unwrap().probe_archive);
     assert_eq!(s.run("account.archive.show", &json!({"account": account})).unwrap()["shown"], account);
     assert!(ews_mail_request(&s, account, false).unwrap().probe_archive, "asked again once shown");
-    apply_ews_mail(&mut s, probed(account, ArchiveSeen::Present)).unwrap();
+    probe(&mut s, account, ArchiveSeen::Present).unwrap();
     assert!(s.mailbox.archive_of(account).is_some());
 }
 
@@ -889,7 +989,7 @@ fn a_hidden_archive_goes_and_stays_away_until_shown() {
 #[test]
 fn an_archive_said_to_be_in_exchange_online_goes() {
     let (mut s, account) = session();
-    apply_ews_mail(&mut s, probed(account, ArchiveSeen::Present)).unwrap();
+    probe(&mut s, account, ArchiveSeen::Present).unwrap();
     let archive = s.mailbox.archive_of(account).unwrap().id;
     let deltas = EwsFolderDeltas { changed: vec![folder("A1", "", "2019", FolderKind::Custom)], afresh: true, ..Default::default() };
     apply_ews_mail(&mut s, EwsMailResult { folders: Some(deltas), hierarchy: "AH-1".into(), ..piece(archive) }).unwrap();
@@ -929,7 +1029,7 @@ fn an_archive_said_to_be_in_exchange_online_goes() {
 #[test]
 fn a_refused_change_is_said_but_is_no_failed_read() {
     let (mut s, account) = session();
-    apply_ews_mail(&mut s, probed(account, ArchiveSeen::Present)).unwrap();
+    probe(&mut s, account, ArchiveSeen::Present).unwrap();
     let archive = s.mailbox.archive_of(account).unwrap().id;
     let deltas = EwsFolderDeltas { changed: vec![folder("A1", "", "2019", FolderKind::Custom)], afresh: true, ..Default::default() };
     apply_ews_mail(&mut s, EwsMailResult { folders: Some(deltas), hierarchy: "AH-1".into(), ..piece(archive) }).unwrap();
@@ -969,9 +1069,9 @@ fn showing_a_cloud_archive_asks_the_own_server_once() {
     let shown = s.run("account.archive.show", &json!({"account": account})).unwrap();
     assert_eq!(shown["askingAgain"], true);
     assert!(ews_mail_request(&s, account, false).unwrap().probe_archive, "the own server is asked");
-    apply_ews_mail(&mut s, probed(account, ArchiveSeen::Unknown)).unwrap();
+    probe(&mut s, account, ArchiveSeen::Unknown).unwrap();
     assert!(ews(&s, account).cloud_recheck, "an answer that says nothing settles nothing");
-    apply_ews_mail(&mut s, probed(account, ArchiveSeen::Present)).unwrap();
+    probe(&mut s, account, ArchiveSeen::Present).unwrap();
     assert!(s.mailbox.archive_of(account).is_some());
     let server = ews(&s, account);
     assert!(!server.cloud_archive && !server.cloud_recheck);
@@ -980,7 +1080,7 @@ fn showing_a_cloud_archive_asks_the_own_server_once() {
     let server = s.mailbox.account_mut(account).unwrap().ews.as_mut().unwrap();
     (server.cloud_archive, server.cloud_archive_told) = (true, true);
     s.run("account.archive.show", &json!({"account": account})).unwrap();
-    apply_ews_mail(&mut s, probed(account, ArchiveSeen::Absent)).unwrap();
+    probe(&mut s, account, ArchiveSeen::Absent).unwrap();
     assert!(s.mailbox.archive_of(account).is_none());
     let server = ews(&s, account);
     assert!(server.cloud_archive && !server.cloud_archive_told && !server.cloud_recheck);
@@ -997,7 +1097,7 @@ fn showing_a_cloud_archive_asks_the_own_server_once() {
 fn the_archive_follows_its_owners_edits() {
     let (mut s, account) = session();
     list(&mut s, account);
-    apply_ews_mail(&mut s, probed(account, ArchiveSeen::Present)).unwrap();
+    probe(&mut s, account, ArchiveSeen::Present).unwrap();
     let archive = s.mailbox.archive_of(account).unwrap().id;
     s.run("account.edit", &json!({"id": account, "color": "#336699", "displayName": "Ada L."})).unwrap();
     let (owner, kept) = (s.mailbox.account(account).unwrap().clone(), s.mailbox.account(archive).unwrap().clone());
@@ -1019,15 +1119,15 @@ fn after_show_a_light_run_asks_about_the_archive_once_answered_it_doesnt() {
     s.run("account.archive.show", &json!({"account": account})).unwrap();
     assert!(ews_mail_request(&s, account, true).unwrap().probe_archive, "asked after Show");
     // An answer that says nothing settles nothing.
-    apply_ews_mail(&mut s, probed(account, ArchiveSeen::Unknown)).unwrap();
+    probe(&mut s, account, ArchiveSeen::Unknown).unwrap();
     assert!(ews_mail_request(&s, account, true).unwrap().probe_archive);
-    apply_ews_mail(&mut s, probed(account, ArchiveSeen::Present)).unwrap();
+    probe(&mut s, account, ArchiveSeen::Present).unwrap();
     assert!(s.mailbox.archive_of(account).is_some(), "it is back");
     assert!(!ews_mail_request(&s, account, true).unwrap().probe_archive, "answered: light runs don't ask again");
     // Answered no: settled the same way.
     s.run("account.archive.hide", &json!({"account": account})).unwrap();
     s.run("account.archive.show", &json!({"account": account})).unwrap();
-    apply_ews_mail(&mut s, probed(account, ArchiveSeen::Absent)).unwrap();
+    probe(&mut s, account, ArchiveSeen::Absent).unwrap();
     assert!(!ews_mail_request(&s, account, true).unwrap().probe_archive);
     assert!(ews_mail_request(&s, account, false).unwrap().probe_archive, "a full run asks as ever");
 }
@@ -1038,7 +1138,7 @@ fn after_show_a_light_run_asks_about_the_archive_once_answered_it_doesnt() {
 #[test]
 fn a_listing_that_names_no_special_folder_takes_no_kind_away() {
     let (mut s, account) = session();
-    apply_ews_mail(&mut s, probed(account, ArchiveSeen::Present)).unwrap();
+    probe(&mut s, account, ArchiveSeen::Present).unwrap();
     let archive = s.mailbox.archive_of(account).unwrap().id;
     let deleted = |kind| folder("AD", "", "Deleted Items", kind);
     let kind = |s: &Session| s.mailbox.folders.iter().find(|f| f.account == archive && f.name == "Deleted Items").unwrap().kind;
@@ -1062,7 +1162,7 @@ fn a_listing_that_names_no_special_folder_takes_no_kind_away() {
 #[test]
 fn hiding_waits_for_the_archives_changes_to_go_up() {
     let (mut s, account) = session();
-    apply_ews_mail(&mut s, probed(account, ArchiveSeen::Present)).unwrap();
+    probe(&mut s, account, ArchiveSeen::Present).unwrap();
     let archive = s.mailbox.archive_of(account).unwrap().id;
     let deltas = EwsFolderDeltas { changed: vec![folder("A1", "", "2019", FolderKind::Custom)], afresh: true, ..Default::default() };
     apply_ews_mail(&mut s, EwsMailResult { folders: Some(deltas), hierarchy: "AH-1".into(), ..piece(archive) }).unwrap();
@@ -1099,7 +1199,7 @@ fn a_todo_keeps_its_message_moved_into_the_archive() {
     read(&mut s, account, page(&inbox_id, vec![mail("M1", "Kickoff", 1_700_000_000)], true, true), "S1");
     let m = here(&s, account, "M1").unwrap().id;
     let task = s.mailbox.add_task(mailcraft_model::Task { title: "Kickoff".into(), message: Some(m), ..Default::default() });
-    apply_ews_mail(&mut s, probed(account, ArchiveSeen::Present)).unwrap();
+    probe(&mut s, account, ArchiveSeen::Present).unwrap();
     let archive = s.mailbox.archive_of(account).unwrap().id;
     let deltas = EwsFolderDeltas { changed: vec![folder("A1", "", "2019", FolderKind::Custom)], afresh: true, ..Default::default() };
     apply_ews_mail(&mut s, EwsMailResult { folders: Some(deltas), hierarchy: "AH-1".into(), ..piece(archive) }).unwrap();
@@ -1160,7 +1260,7 @@ fn a_todo_waiting_for_its_archived_message_isnt_taken_by_another_accounts_copy()
     read(&mut s, account, page(&inbox_id, vec![mail("M1", "Kickoff", 1_700_000_000)], true, true), "S1");
     let m = here(&s, account, "M1").unwrap().id;
     let task = s.mailbox.add_task(mailcraft_model::Task { title: "Kickoff".into(), message: Some(m), ..Default::default() });
-    apply_ews_mail(&mut s, probed(account, ArchiveSeen::Present)).unwrap();
+    probe(&mut s, account, ArchiveSeen::Present).unwrap();
     let archive = s.mailbox.archive_of(account).unwrap().id;
     let deltas = EwsFolderDeltas { changed: vec![folder("A1", "", "2019", FolderKind::Custom)], afresh: true, ..Default::default() };
     apply_ews_mail(&mut s, EwsMailResult { folders: Some(deltas), hierarchy: "AH-1".into(), ..piece(archive) }).unwrap();
@@ -1197,7 +1297,7 @@ fn a_todo_waiting_for_its_archived_message_isnt_taken_by_another_accounts_copy()
 #[test]
 fn an_archive_the_server_no_longer_has_goes_saying_what_is_lost() {
     let (mut s, account) = session();
-    apply_ews_mail(&mut s, probed(account, ArchiveSeen::Present)).unwrap();
+    probe(&mut s, account, ArchiveSeen::Present).unwrap();
     let archive = s.mailbox.archive_of(account).unwrap().id;
     let deltas = EwsFolderDeltas { changed: vec![folder("A1", "", "2019", FolderKind::Custom)], afresh: true, ..Default::default() };
     apply_ews_mail(&mut s, EwsMailResult { folders: Some(deltas), hierarchy: "AH-1".into(), ..piece(archive) }).unwrap();
@@ -1211,7 +1311,7 @@ fn an_archive_the_server_no_longer_has_goes_saying_what_is_lost() {
     assert!(s.mailbox.archive_of(account).is_none(), "it goes");
     assert!(said["errors"].to_string().contains("no longer has the online archive"), "{said}");
     // An archive with nothing waiting goes without a word.
-    apply_ews_mail(&mut s, probed(account, ArchiveSeen::Present)).unwrap();
+    probe(&mut s, account, ArchiveSeen::Present).unwrap();
     gone(&mut s);
     let said = gone(&mut s);
     assert!(s.mailbox.archive_of(account).is_none());
@@ -1233,7 +1333,7 @@ fn the_archive_commands_take_only_an_exchange_server_account() {
 #[test]
 fn mail_deleted_from_an_archive_folder_goes_after_a_clean_partial_run() {
     let (mut s, account) = session();
-    apply_ews_mail(&mut s, probed(account, ArchiveSeen::Present)).unwrap();
+    probe(&mut s, account, ArchiveSeen::Present).unwrap();
     let archive = s.mailbox.archive_of(account).unwrap().id;
     let deltas = EwsFolderDeltas {
         changed: vec![folder("A1", "", "2019", FolderKind::Custom), folder("A2", "", "2020", FolderKind::Custom)],
@@ -1256,7 +1356,7 @@ fn mail_deleted_from_an_archive_folder_goes_after_a_clean_partial_run() {
 #[test]
 fn an_archive_run_sweeps_only_the_folders_it_read() {
     let (mut s, account) = session();
-    apply_ews_mail(&mut s, probed(account, ArchiveSeen::Present)).unwrap();
+    probe(&mut s, account, ArchiveSeen::Present).unwrap();
     let archive = s.mailbox.archive_of(account).unwrap().id;
     let deltas = EwsFolderDeltas {
         changed: vec![folder("A1", "", "2019", FolderKind::Custom), folder("A2", "", "2020", FolderKind::Custom)],
@@ -1285,7 +1385,7 @@ fn an_archive_run_sweeps_only_the_folders_it_read() {
 #[test]
 fn an_archive_folder_listed_part_way_keeps_what_the_listing_didnt_reach() {
     let (mut s, account) = session();
-    apply_ews_mail(&mut s, probed(account, ArchiveSeen::Present)).unwrap();
+    probe(&mut s, account, ArchiveSeen::Present).unwrap();
     let archive = s.mailbox.archive_of(account).unwrap().id;
     let deltas = EwsFolderDeltas { changed: vec![folder("A1", "", "2019", FolderKind::Custom)], afresh: true, ..Default::default() };
     apply_ews_mail(&mut s, EwsMailResult { folders: Some(deltas), hierarchy: "AH-1".into(), ..piece(archive) }).unwrap();
@@ -1310,7 +1410,7 @@ fn a_change_to_mail_moved_into_the_archive_goes_up_with_its_owner_once_hidden() 
     let inbox_id = s.mailbox.folder(inbox).unwrap().server.as_ref().unwrap().id.clone();
     read(&mut s, account, page(&inbox_id, vec![mail("M1", "Kickoff", 1_700_000_000)], true, true), "S1");
     let m = here(&s, account, "M1").unwrap().id;
-    apply_ews_mail(&mut s, probed(account, ArchiveSeen::Present)).unwrap();
+    probe(&mut s, account, ArchiveSeen::Present).unwrap();
     let archive = s.mailbox.archive_of(account).unwrap().id;
     let deltas = EwsFolderDeltas { changed: vec![folder("A1", "", "2019", FolderKind::Custom)], afresh: true, ..Default::default() };
     apply_ews_mail(&mut s, EwsMailResult { folders: Some(deltas), hierarchy: "AH-1".into(), ..piece(archive) }).unwrap();
@@ -1335,7 +1435,7 @@ fn a_change_to_mail_moved_into_the_archive_goes_up_with_its_owner_once_hidden() 
 #[test]
 fn mail_in_the_archive_is_answered_from_its_owner() {
     let (mut s, account) = session();
-    apply_ews_mail(&mut s, probed(account, ArchiveSeen::Present)).unwrap();
+    probe(&mut s, account, ArchiveSeen::Present).unwrap();
     let archive = s.mailbox.archive_of(account).unwrap().id;
     let deltas = EwsFolderDeltas { changed: vec![folder("A1", "", "2019", FolderKind::Custom)], afresh: true, ..Default::default() };
     apply_ews_mail(&mut s, EwsMailResult { folders: Some(deltas), hierarchy: "AH-1".into(), ..piece(archive) }).unwrap();
@@ -1365,7 +1465,7 @@ fn mail_moved_back_from_the_archive_is_no_new_mail() {
     // A rule that would flag what arrives in the Inbox from that sender, kept here.
     let rule = json!({"name": "Flag", "conditions": [{"type": "fromContains", "value": "zoe"}], "actions": [{"type": "flag"}], "account": account, "server": false});
     s.run("rules.add", &rule).unwrap();
-    apply_ews_mail(&mut s, probed(account, ArchiveSeen::Present)).unwrap();
+    probe(&mut s, account, ArchiveSeen::Present).unwrap();
     let archive = s.mailbox.archive_of(account).unwrap().id;
     let deltas = EwsFolderDeltas { changed: vec![folder("A1", "", "2019", FolderKind::Custom)], afresh: true, ..Default::default() };
     apply_ews_mail(&mut s, EwsMailResult { folders: Some(deltas), hierarchy: "AH-1".into(), ..piece(archive) }).unwrap();
@@ -1403,7 +1503,7 @@ fn only_the_mailbox_s_own_full_run_reads_its_calendars() {
     let (mut s, account) = session();
     assert!(ews_mail_request(&s, account, false).unwrap().directory.is_some());
     assert!(ews_mail_request(&s, account, true).unwrap().directory.is_none());
-    apply_ews_mail(&mut s, probed(account, ArchiveSeen::Present)).unwrap();
+    probe(&mut s, account, ArchiveSeen::Present).unwrap();
     let archive = s.mailbox.archive_of(account).map(|a| a.id).unwrap();
     assert!(ews_mail_request(&s, archive, false).unwrap().directory.is_none());
 }
