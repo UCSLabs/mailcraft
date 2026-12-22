@@ -30,6 +30,10 @@ pub struct Row {
     pub unread: usize,
     /// The group heading above this row, when it starts a group (`Today`, `Last Week`).
     pub group: Option<String>,
+    /// How that group is kept when it is collapsed ([`crate::Prefs::group_key`]): its kind and
+    /// its heading, so that two groups of the same heading are two groups (#2289).
+    #[serde(skip)]
+    pub group_key: Option<String>,
     /// Whether the heading is one of the owner's categories (to be drawn as spelt, never
     /// translated) and not a date, importance or one of the program's own (`Pinned`, no category).
     pub category: bool,
@@ -66,6 +70,7 @@ impl Row {
             others: Vec::new(),
             unread: usize::from(!m.read),
             group: None,
+            group_key: None,
             category: false,
             copy,
             under: None,
@@ -189,16 +194,27 @@ impl Heading {
             Heading::Words(w) => w.clone(),
         }
     }
+
+    /// How the group is kept when it is collapsed (#2289): the program's own Pinned group and
+    /// the date groups by their kind, the others by the arrangement that made them.
+    fn key(&self, sort: SortBy) -> String {
+        let kind = match self {
+            Heading::Date(_) => "date",
+            Heading::Pinned => "pinned",
+            Heading::Words(_) => sort.group_kind(),
+        };
+        crate::Prefs::group_key(kind, &self.label())
+    }
 }
 
-/// The heading of the group message `id` is under, as the list in view writes it, or nothing
-/// where that message is in no group (#929): arranged by subject or by size the rows after
-/// Pinned have no heading of their own, and the heading above them is another group's. This is
-/// the message's own heading; a row listed under an open conversation is shown under that
-/// conversation's instead, which is the caller's to resolve.
-pub(crate) fn heading_of(s: &Session, id: Id) -> Option<String> {
+/// The group message `id` is under, as the list in view keeps it when it is collapsed
+/// ([`crate::Prefs::group_key`]), or nothing where that message is in no group (#929): arranged
+/// by subject or by size the rows after Pinned have no heading of their own, and the heading
+/// above them is another group's. This is the message's own group; a row listed under an open
+/// conversation is shown under that conversation's instead, which is the caller's to resolve.
+pub(crate) fn group_of(s: &Session, id: Id) -> Option<String> {
     let m = s.mailbox.message(id)?;
-    heading(s, m, s.today()).as_ref().map(Heading::label)
+    heading(s, m, s.today()).map(|h| h.key(s.view.sort))
 }
 
 fn heading(s: &Session, m: &Message, today: Date) -> Option<Heading> {
@@ -209,10 +225,46 @@ fn heading(s: &Session, m: &Message, today: Date) -> Option<Heading> {
     }
 }
 
+/// [`heading`] for each row of a list in turn: the zone found once, and the date group of the
+/// day before kept, which the next message of a list sorted by date mostly falls on too (#2594:
+/// the headings of a large folder's list took most of the time it took to build).
+struct Headings<'a, F: Fn(Timestamp) -> i32> {
+    s: &'a Session,
+    today: Date,
+    offsets: F,
+    last: Option<(Date, DateGroup)>,
+}
+
+impl<F: Fn(Timestamp) -> i32> Headings<'_, F> {
+    fn of(&mut self, m: &Message) -> Option<Heading> {
+        let s = self.s;
+        match s.view.sort {
+            _ if m.pinned => Some(Heading::Pinned),
+            SortBy::Date => {
+                let at = when(m);
+                let day = mailcraft_time::DateTime::from_timestamp(at, (self.offsets)(at)).date;
+                if let Some((was, group)) = self.last
+                    && was == day
+                {
+                    return Some(Heading::Date(group));
+                }
+                let group = date_group_of(s, day, self.today);
+                self.last = Some((day, group));
+                Some(Heading::Date(group))
+            }
+            _ => group_label(s, m).map(Heading::Words),
+        }
+    }
+}
+
 /// The date group of `m` seen from `today`: with older mail by month and year when the owner
 /// chose that (#929).
 fn date_group(s: &Session, m: &Message, today: Date) -> DateGroup {
-    let day = s.local(when(m)).date;
+    date_group_of(s, s.local(when(m)).date, today)
+}
+
+/// The date group of `day` seen from `today` ([`date_group`]).
+fn date_group_of(s: &Session, day: Date, today: Date) -> DateGroup {
     if s.prefs.older_by_month { DateGroup::of_by_month(day, today, s.prefs.week_start) } else { DateGroup::of(day, today, s.prefs.week_start) }
 }
 
@@ -297,6 +349,21 @@ pub fn rows(s: &Session) -> Vec<Row> {
 pub fn in_view(s: &Session) -> impl Fn(&Message) -> bool + '_ {
     let (everywhere, folders) = view_folders(s);
     move |m: &Message| folders.contains(&m.folder) != everywhere
+}
+
+/// The messages the list looks at ([`in_view`]), in order of id as a walk over every message
+/// meets them, from the folders' own lists when the session has them counted ([`looked_at`]).
+/// A search of every mailbox looks at nearly every message: that is the walk itself, which
+/// meets them in order of id already, with no list of them built and sorted at each letter
+/// typed.
+pub(crate) fn messages_in_view(s: &Session) -> Box<dyn Iterator<Item = &Message> + '_> {
+    let (everywhere, folders) = view_folders(s);
+    if everywhere {
+        return Box::new(s.mailbox.messages.values().map(|m| m.as_ref()).filter(move |m| !folders.contains(&m.folder)));
+    }
+    let mut out = looked_at(s, everywhere, &folders);
+    out.sort_unstable_by_key(|m| m.id);
+    Box::new(out.into_iter())
 }
 
 /// The folders the list looks in ([`in_view`]), or, for a search of every mailbox (`true`),
@@ -430,7 +497,8 @@ pub(crate) fn listing(
     let looked = looked_at(s, everywhere, &folders);
     // A Gmail category of the Inbox shows the Inbox's mail Gmail put in it (#911).
     let gmail = crate::gmail::Shown::of(s, looked.iter().copied());
-    let offset = |at| s.offset_at(at);
+    let offsets = s.offsets();
+    let offset = |at| offsets(at);
     // Whether each matches, as far as can be said without reading a body's HTML (`None`: that is
     // still to do).
     let mut judged: Vec<(&Message, Option<bool>)> = looked
@@ -553,15 +621,16 @@ pub(crate) fn listing(
     if s.prefs.show_groups {
         let direct = out.len() == shown.len() && out.iter().zip(&shown).all(|(r, m)| r.id == m.id);
         let mut last: Option<Heading> = None;
-        let today = s.today();
+        let mut headings = Headings { s, today: s.today(), offsets: s.offsets(), last: None };
         // Where the rows go on without a heading after a group (arranged by subject or size, the
         // rows after Pinned): no group goes on there (#929).
         let mut no_heading = HashSet::new();
         for (i, row) in out.iter_mut().enumerate().filter(|(_, r)| r.under.is_none()) {
             let m = if direct { shown.get(i).copied() } else { mb.message(row.id) };
-            let heading = m.and_then(|m| heading(s, m, today));
+            let heading = m.and_then(|m| headings.of(m));
             if heading != last {
                 row.group = heading.as_ref().map(Heading::label);
+                row.group_key = heading.as_ref().map(|h| h.key(s.view.sort));
                 if heading.is_none() {
                     no_heading.insert(i);
                 }
@@ -592,7 +661,7 @@ fn folded(s: &Session, rows: Vec<Row>, no_heading: &HashSet<usize>) -> Vec<Row> 
         if no_heading.contains(&i) {
             folding = false;
         }
-        if let Some(group) = &row.group {
+        if let Some(group) = &row.group_key {
             folding = s.prefs.is_collapsed(s.view.folder, group);
             if folding {
                 // A conversation's messages under it come with it (they are its members). The
@@ -793,6 +862,8 @@ fn by_category(s: &Session, shown: &[&Message], desc: bool) -> Vec<Row> {
         };
         let key = (fold(&label), category);
         if last.as_ref() != Some(&key) {
+            let kind = if m.pinned { "pinned" } else { SortBy::Categories.group_kind() };
+            row.group_key = Some(crate::Prefs::group_key(kind, &label));
             row.group = Some(label);
             row.category = category;
             last = Some(key);

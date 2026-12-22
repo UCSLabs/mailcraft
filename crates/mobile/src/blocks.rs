@@ -711,7 +711,7 @@ fn cell(c: &Cell, place: Place, pictures: &Pictures<'_>, budget: &mut Budget, de
         width: c.width.map(length),
         border: sides(c.border),
         lines: c.lines.iter().map(line).collect(),
-        padding: c.padding.map(insets),
+        padding: c.padding.map(|p| insets(Insets { bottom: p.bottom.saturating_add(c.room_below), ..p })),
         radius: c.radius,
         valign: c.valign.map(|v| match v {
             VAlign::Top => VAlignView::Top,

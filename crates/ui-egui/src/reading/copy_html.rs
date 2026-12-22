@@ -100,7 +100,17 @@ pub fn copied_html(laid: &Laid, lo: Point, hi: Point) -> Option<String> {
         if range.start == 0 {
             push_text(&mut piece, &text.lead, &mut after);
         }
-        let (any, look) = spans_html(&mut piece, &text.spans, range, &mut after);
+        // The spans are the text as written: a part of a number turned round to be drawn is the
+        // written characters it shows, in their order (#2909).
+        let stretches = match &text.written {
+            Some(written) => written.stretches(range),
+            None => vec![range],
+        };
+        let (mut any, mut look) = (false, false);
+        for stretch in stretches {
+            let (some, styled) = spans_html(&mut piece, &text.spans, stretch, &mut after);
+            (any, look) = (any || some, look || styled);
+        }
         if !any {
             continue;
         }

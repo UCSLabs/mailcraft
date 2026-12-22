@@ -19,7 +19,7 @@ fn qat_button(ui: &mut Ui, app: &mut MailApp, icon: &str, tip: &str, id: &str) -
     let c = if enabled { t.icon } else { t.text_disabled };
     icons::paint(ui.painter(), Rect::from_center_size(r.center(), vec2(16.0, 16.0)), icon, c, if enabled { t.accent } else { c });
     let sc = crate::widgets::shortcut_text(app, if id == "ui.sync" { "sync.request" } else { id });
-    let resp = resp.on_hover_text(if sc.is_empty() { tip.to_string() } else { format!("{tip} ({sc})") });
+    let resp = crate::widgets::tip(resp, if sc.is_empty() { tip.to_string() } else { format!("{tip} ({sc})") });
     if resp.clicked() && enabled {
         let _ = app.run(id, json!({}));
     }
@@ -63,7 +63,7 @@ fn pill(ui: &mut Ui, app: &mut MailApp, h: f32, icon: &str, label: &str, tip: &s
     icons::paint(ui.painter(), Rect::from_center_size(pos2(icon_x, r.center().y), vec2(16.0, 16.0)), icon, t.icon, t.accent);
     ui.painter().text(pos2(text_x, r.center().y), align, label, font, t.text);
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
-    if resp.on_hover_text(tip).clicked() {
+    if crate::widgets::tip(resp, tip).clicked() {
         let _ = app.run(id, json!({}));
     }
 }
@@ -496,7 +496,8 @@ pub fn status_bar(app: &mut MailApp, ui: &mut Ui) {
                     let st = |ui: &mut Ui, s: &str, color: egui::Color32| st_most(ui, s, color, f32::INFINITY);
                     match app.session.view.module {
                         Module::Mail => {
-                            let shown = mailcraft_engine::list::listed(&app.session.rows());
+                            let rows = app.session.rows();
+                            let shown = app.listed_in(&rows);
                             let folder = app.session.view.folder;
                             st(ui, &tln!(shown, "{n} item", "{n} items"), t.text_dim);
                             // (Counted once per change, not at every frame: `Session::folder_counts`.)
