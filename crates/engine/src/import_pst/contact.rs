@@ -219,7 +219,7 @@ impl Reader<'_> {
 /// A postal address from its parts (street, city, state, postal code, country), when it has any.
 fn postal(label: &str, parts: [Option<String>; 5]) -> Option<PostalAddress> {
     let [street, city, region, postal_code, country] = parts.map(Option::unwrap_or_default);
-    let a = PostalAddress { label: label.to_string(), street, city, region, postal_code, country };
+    let a = PostalAddress { label: label.to_string(), street, city, region, postal_code, country, ..Default::default() };
     (!a.is_empty()).then_some(a)
 }
 

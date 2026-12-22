@@ -461,9 +461,6 @@ pub struct AccountSetup {
     google_app_password_selected: bool,
     /// The steps for making a Google app password are open under the password field.
     app_password_steps: bool,
-    /// Google sign-in is open only to the project's testers ([`Services::google_testers_only`]):
-    /// a new Gmail account starts on an app password.
-    google_testers_only: bool,
     email: String,
     /// The owner's name, as recipients see it.
     name: String,
@@ -683,7 +680,6 @@ impl AccountSetup {
             app_passwords: false,
             google_app_password_selected: false,
             app_password_steps: false,
-            google_testers_only: false,
             service: String::new(),
             note: String::new(),
             oauth: None,
@@ -782,8 +778,6 @@ impl AccountSetup {
 
     fn with_identity(app: &MailApp, email: &str, display_name: &str) -> AccountSetup {
         let mut w = AccountSetup::blank(Page::Address);
-        w.google_testers_only = app.services.google_testers_only;
-        w.google_app_password_selected = w.google_testers_only;
         w.email = line(email, LINE);
         w.name = line(display_name, LINE);
         if w.name.is_empty() {
@@ -1109,7 +1103,7 @@ impl AccountSetup {
 
     /// Take over what `account.preset` answered.
     fn take(&mut self, preset: Preset) {
-        self.google_app_password_selected = self.google_testers_only;
+        self.google_app_password_selected = false;
         self.service = preset.service;
         self.note = preset.note;
         self.oauth = preset.oauth.map(|provider| OAuth { provider, ..Default::default() });
@@ -2124,9 +2118,37 @@ impl AccountSetup {
                 if google && e.starts_with("sign-in failed") && e != NO_PASSWORD_HERE {
                     self.error = tl!("Google didn't accept the password. An account with 2-Step Verification needs an app password: make one on Google's App passwords page, then paste it here in place of your usual password.").to_string();
                     self.app_passwords = true;
+                } else if let Some(page) =
+                    self.app_password_here(true).filter(|_| !google && e.starts_with("sign-in failed") && e != NO_PASSWORD_HERE)
+                {
+                    // The refusal is kept as the server said it: a wrong app password is refused the
+                    // same way, so the app password is offered as the likely remedy, not the cause.
+                    let advice = fmt(
+                        tl!(
+                            "If this is your usual {service} password, {service} wants an app password instead: make one on its security page (the steps are below), then paste it here."
+                        ),
+                        &[("service", page.service)],
+                    );
+                    // The error label shows 400 characters: a long refusal is cut, never the advice.
+                    let room = 400usize.saturating_sub(advice.chars().count() + 2);
+                    self.error = format!("{}\n{advice}", shown(&self.error, room));
+                    self.app_password_steps = true;
                 }
             }
         }
+    }
+
+    /// The provider's app-password page, when its password goes to that provider alone: not to an
+    /// outgoing server of anyone else's. After a refusal (`refused`), also only when the provider's
+    /// servers are the only ones that could have said no: an outgoing server with a sign-in of its
+    /// own may be the one that refused.
+    fn app_password_here(&self, refused: bool) -> Option<&'static AppPasswordPage> {
+        let page = app_password_page(&self.incoming.host)?;
+        let outgoing = self.outgoing.host.trim().trim_end_matches('.');
+        let own = self.outgoing_own_sign_in;
+        let alone =
+            outgoing.is_empty() || (self.outgoing_without_sign_in && !own) || (own && !refused) || (outgoing.eq_ignore_ascii_case(page.smtp) && !own);
+        alone.then_some(page)
     }
 
     /// Whether the host owes an answer: frames keep coming until it is in.
@@ -2468,11 +2490,7 @@ impl AccountSetup {
             }
             if oauth_first {
                 note(ui, tl!("Sign in securely with Google in your browser. Your Google password is never entered in MailCraft."), t.text);
-                if self.google_testers_only {
-                    note(ui, google_testers_note(), t.orange);
-                } else {
-                    note(ui, tl!("Recommended"), t.accent);
-                }
+                note(ui, tl!("Recommended"), t.accent);
                 ui.add_space(4.0);
                 if button(ui, tl!("Use an app password instead"), false, true).clicked() {
                     change_method = Some(Action::GooglePassword);
@@ -2485,9 +2503,6 @@ impl AccountSetup {
                         if button(ui, tl!("Use Google sign-in instead"), false, true).clicked() {
                             change_method = Some(Action::GooglePreferSignIn);
                         }
-                        if self.google_testers_only {
-                            note(ui, google_testers_note(), t.text_dim);
-                        }
                     }
                 }
                 if google_password {
@@ -2495,6 +2510,12 @@ impl AccountSetup {
                     disclosure(ui, tl!("How do I make an app password?"), &mut self.app_password_steps, &t);
                     if self.app_password_steps {
                         indented(ui, |ui| google_app_password_steps(ui, &t));
+                    }
+                }
+                if let Some(page) = self.app_password_here(false).filter(|_| self.edit.is_none() && self.oauth.is_none()) {
+                    disclosure(ui, tl!("How do I make an app password?"), &mut self.app_password_steps, &t);
+                    if self.app_password_steps {
+                        indented(ui, |ui| app_password_steps(ui, &t, page));
                     }
                 }
                 if own {
@@ -3180,8 +3201,78 @@ fn google_app_password_steps(ui: &mut Ui, t: &Tokens) {
     );
 }
 
-fn google_testers_note() -> &'static str {
-    tl!("Google sign-in is open only to invited testers while Google reviews MailCraft.")
+/// Where an app password is made for one provider: keyed by its IMAP host, the address the
+/// provider's own page is opened at (https, the provider's domain), and the steps in our words.
+pub(crate) struct AppPasswordPage {
+    pub(crate) host: &'static str,
+    /// The provider's own outgoing server, the one other host its password goes to.
+    pub(crate) smtp: &'static str,
+    pub(crate) service: &'static str,
+    pub(crate) url: &'static str,
+    steps: &'static [&'static str],
+}
+
+/// Yahoo's and AOL's account pages are one platform's, so they share their steps.
+const YAHOO_STEPS: &[&str] = &[
+    tl_later!("1. Open {service}'s account security page and sign in to the account you are adding."),
+    tl_later!("2. Under External connections, choose Create app password (or Generate app password), type a name such as MailCraft and create it."),
+    tl_later!("3. Copy the password {service} shows, which it shows only once, and paste it here."),
+    tl_later!("If the option isn't there, {service} doesn't offer app passwords for that account."),
+];
+
+/// One row per provider whose preset says "app password". Google's steps are its own
+/// ([`google_app_password_steps`]), so its row has none. AOL's is its account-security page:
+/// AOL's help page could not be read to confirm a deeper link.
+pub(crate) const APP_PASSWORD_PAGES: &[AppPasswordPage] = &[
+    AppPasswordPage { host: "imap.gmail.com", smtp: "smtp.gmail.com", service: "Google", url: GOOGLE_APP_PASSWORDS, steps: &[] },
+    AppPasswordPage {
+        host: "imap.mail.yahoo.com",
+        smtp: "smtp.mail.yahoo.com",
+        service: "Yahoo",
+        url: "https://login.yahoo.com/account/security",
+        steps: YAHOO_STEPS,
+    },
+    AppPasswordPage { host: "imap.aol.com", smtp: "smtp.aol.com", service: "AOL", url: "https://login.aol.com/account/security", steps: YAHOO_STEPS },
+    AppPasswordPage {
+        host: "imap.mail.me.com",
+        smtp: "smtp.mail.me.com",
+        service: "iCloud",
+        url: "https://account.apple.com",
+        steps: &[
+            tl_later!("1. Turn on two-factor authentication for your Apple Account, if it isn't on yet: app-specific passwords need it."),
+            tl_later!("2. Open the Apple Account page, sign in, choose Sign-In and Security, then App-Specific Passwords."),
+            tl_later!("3. Choose Generate an app-specific password, type a name such as MailCraft, then copy the password and paste it here."),
+        ],
+    },
+    AppPasswordPage {
+        host: "imap.fastmail.com",
+        smtp: "smtp.fastmail.com",
+        service: "Fastmail",
+        url: "https://app.fastmail.com/settings/security",
+        steps: &[
+            tl_later!("1. Open Fastmail's Privacy & Security settings and sign in."),
+            tl_later!("2. Under Connected apps & API tokens, choose Manage app passwords and access, then New app password."),
+            tl_later!(
+                "3. Pick a name such as MailCraft, keep access to Mail, Contacts & Calendars, press Generate password, then copy it and paste it here."
+            ),
+            tl_later!("Fastmail's Basic plan has no app passwords."),
+        ],
+    },
+];
+
+/// The row for a mail server's host when that provider wants an app password and isn't Google.
+fn app_password_page(host: &str) -> Option<&'static AppPasswordPage> {
+    let host = host.trim().trim_end_matches('.');
+    APP_PASSWORD_PAGES.iter().find(|p| !p.steps.is_empty() && p.host.eq_ignore_ascii_case(host))
+}
+
+/// The steps for a provider other than Google, with a link to its own page (opened in the
+/// system browser like Google's).
+fn app_password_steps(ui: &mut Ui, t: &Tokens, page: &AppPasswordPage) {
+    for step in page.steps {
+        note(ui, &fmt(tl!(*step), &[("service", page.service)]), t.text_dim);
+    }
+    ui.hyperlink_to(fmt(tl!("Open {service}'s app password page"), &[("service", page.service)]), page.url);
 }
 
 /// Whether `host` is Google's mail server (Gmail, Google Workspace).
@@ -3295,6 +3386,8 @@ mod tests {
 
     /// The account's name in the folder pane (#1017).
     mod account_name;
+    /// The per-provider app-password table, steps and refusal.
+    mod app_password_pages_tests;
     /// An Exchange server found from the domain's Autodiscover records.
     mod autodiscover;
     /// Digital Signatures… waits for every unsaved change (#30).

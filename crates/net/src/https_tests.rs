@@ -403,3 +403,92 @@ fn a_comma_inside_a_coded_url_does_not_split_a_dav_class() {
     let response = get(&server.url("/x"), "").unwrap();
     assert_eq!(response.dav, ["1", "<http://example.org/a,b>", "addressbook"]);
 }
+
+/// A TLS server on this machine that answers the first request with the head of an event stream and
+/// then sends one TLS record of `size` octets a byte every `pace`: its port.
+fn dribbling(config: Arc<ServerConfig>, size: usize, pace: Duration) -> u16 {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    std::thread::spawn(move || {
+        let Some(Ok(stream)) = listener.incoming().next() else { return };
+        let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
+        let mut tls = rustls::StreamOwned::new(rustls::ServerConnection::new(config).unwrap(), stream);
+        let mut request = Vec::new();
+        let mut buf = [0u8; 4096];
+        while !request.windows(4).any(|w| w == b"\r\n\r\n") {
+            match tls.read(&mut buf) {
+                Ok(0) | Err(_) => return,
+                Ok(n) => request.extend_from_slice(&buf[..n]),
+            }
+        }
+        let head = b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n";
+        if tls.write_all(head).and_then(|()| tls.flush()).is_err() {
+            return;
+        }
+        // One record, sealed whole, and sent a byte at a time.
+        tls.conn.writer().write_all(&vec![b':'; size]).unwrap();
+        let mut record = Vec::new();
+        while tls.conn.wants_write() {
+            tls.conn.write_tls(&mut record).unwrap();
+        }
+        for byte in record {
+            if tls.sock.write_all(&[byte]).is_err() {
+                return;
+            }
+            std::thread::sleep(pace);
+        }
+        std::thread::sleep(Duration::from_secs(5));
+    });
+    port
+}
+
+#[test]
+fn a_tls_record_sent_a_byte_at_a_time_holds_off_neither_a_stop_nor_the_silence() {
+    let (config, der) = self_signed(&["localhost"], year() - 1, year() + 1);
+    let trusted = cert::fingerprint(&der);
+    // A record of 400 octets at a byte every 50 ms: over 20 seconds before anything is whole.
+    let port = dribbling(config.clone(), 400, Duration::from_millis(50));
+    let url = format!("https://localhost:{port}/events");
+    let request = Request { method: "GET", url: &url, fields: &[], body: &[], max_response: 0, trusted: &trusted };
+    let (head, mut body) = listen(&request, Duration::from_secs(5), &|| false).unwrap();
+    assert_eq!(head.status, 200);
+    let flag = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let setter = flag.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(500));
+        setter.store(true, Ordering::Relaxed);
+    });
+    let began = std::time::Instant::now();
+    let error = body.next(Duration::from_secs(60), &|| flag.load(Ordering::Relaxed)).unwrap_err();
+    assert!(is_stopped(&error), "{error}");
+    assert!(began.elapsed() < Duration::from_secs(3), "{:?}", began.elapsed());
+
+    // Bytes that never make a whole record are silence.
+    let port = dribbling(config, 400, Duration::from_millis(50));
+    let url = format!("https://localhost:{port}/events");
+    let request = Request { method: "GET", url: &url, fields: &[], body: &[], max_response: 0, trusted: &trusted };
+    let (_, mut body) = listen(&request, Duration::from_secs(5), &|| false).unwrap();
+    let began = std::time::Instant::now();
+    let error = body.next(Duration::from_secs(1), &|| false).unwrap_err();
+    assert!(is_silent(&error), "{error}");
+    assert!(began.elapsed() < Duration::from_secs(3), "{:?}", began.elapsed());
+}
+
+#[test]
+fn a_tls_stream_in_fragments_comes_whole() {
+    let (config, der) = self_signed(&["localhost"], year() - 1, year() + 1);
+    let trusted = cert::fingerprint(&der);
+    // The same record at a byte every millisecond: whole in well under the time given.
+    let port = dribbling(config, 300, Duration::from_millis(1));
+    let url = format!("https://localhost:{port}/events");
+    let request = Request { method: "GET", url: &url, fields: &[], body: &[], max_response: 0, trusted: &trusted };
+    let (_, mut body) = listen(&request, Duration::from_secs(5), &|| false).unwrap();
+    let mut all = Vec::new();
+    while all.len() < 300 {
+        match body.next(Duration::from_secs(5), &|| false).unwrap() {
+            Some(piece) => all.extend_from_slice(&piece),
+            None => break,
+        }
+    }
+    assert_eq!(all, vec![b':'; 300]);
+}

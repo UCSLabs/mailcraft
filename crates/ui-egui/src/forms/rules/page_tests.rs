@@ -388,6 +388,191 @@ fn the_rules_dialog_opens_at_the_size_it_was_left_at() {
     h.run_steps(4);
     let kept = (h.state().ui.rules_width, h.state().ui.rules_height);
     assert!((kept.0 - 1000.0).abs() <= 2.0 && (kept.1 - 750.0).abs() <= 2.0, "{kept:?}");
+    // Dragged 40 points further and let go at once, in the next frame: the last step is kept too.
+    let rect = h.ctx.memory(|m| m.area_rect(crate::dialogs::sized_layer("rules").id)).unwrap();
+    let corner = rect.max - egui::vec2(3.0, 3.0);
+    h.input_mut().events.push(egui::Event::PointerMoved(corner));
+    h.run_steps(2);
+    let press = |pos, pressed| egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE };
+    h.input_mut().events.push(press(corner, true));
+    h.run_steps(2);
+    h.input_mut().events.push(egui::Event::PointerMoved(corner + egui::vec2(20.0, 0.0)));
+    h.run_steps(2);
+    h.input_mut().events.push(egui::Event::PointerMoved(corner + egui::vec2(40.0, 0.0)));
+    h.run_steps(1);
+    h.input_mut().events.push(press(corner + egui::vec2(40.0, 0.0), false));
+    h.run_steps(4);
+    let kept = (h.state().ui.rules_width, h.state().ui.rules_height);
+    assert!((kept.0 - 1040.0).abs() <= 2.0 && (kept.1 - 750.0).abs() <= 2.0, "{kept:?}");
+    // Pressed, held still, one nudge of 20 points and let go: that one step is kept.
+    let rect = h.ctx.memory(|m| m.area_rect(crate::dialogs::sized_layer("rules").id)).unwrap();
+    let corner = rect.max - egui::vec2(3.0, 3.0);
+    h.input_mut().events.push(egui::Event::PointerMoved(corner));
+    h.run_steps(2);
+    h.input_mut().events.push(press(corner, true));
+    h.run_steps(2);
+    h.input_mut().events.push(egui::Event::PointerMoved(corner + egui::vec2(20.0, 0.0)));
+    h.run_steps(1);
+    h.input_mut().events.push(press(corner + egui::vec2(20.0, 0.0), false));
+    h.run_steps(4);
+    let kept = (h.state().ui.rules_width, h.state().ui.rules_height);
+    assert!((kept.0 - 1060.0).abs() <= 2.0 && (kept.1 - 750.0).abs() <= 2.0, "{kept:?}");
+    // Pressed and moved 6 points in one frame, let go in the next: those 6 points are kept too.
+    let rect = h.ctx.memory(|m| m.area_rect(crate::dialogs::sized_layer("rules").id)).unwrap();
+    let corner = rect.max - egui::vec2(3.0, 3.0);
+    h.input_mut().events.push(egui::Event::PointerMoved(corner));
+    h.run_steps(2);
+    h.input_mut().events.push(press(corner, true));
+    h.input_mut().events.push(egui::Event::PointerMoved(corner + egui::vec2(6.0, 0.0)));
+    h.run_steps(1);
+    h.input_mut().events.push(press(corner + egui::vec2(6.0, 0.0), false));
+    h.run_steps(4);
+    let shown = h.ctx.memory(|m| m.area_rect(crate::dialogs::sized_layer("rules").id)).unwrap().size();
+    let kept = (h.state().ui.rules_width, h.state().ui.rules_height);
+    assert!((kept.0 - shown.x).abs() <= 1.0 && (kept.1 - shown.y).abs() <= 1.0, "kept {kept:?}, shown {shown:?}");
+    assert!(shown.x > 1062.0, "{shown:?}");
+    // MailCraft's window made smaller while an edge is held, or in the frame it is let go: the size
+    // that forces on the dialog is not kept.
+    let before = kept;
+    for (shrink_after_release, small) in [(false, egui::vec2(800.0, 600.0)), (true, egui::vec2(700.0, 500.0))] {
+        h.set_size(egui::vec2(1280.0, 800.0));
+        h.run_steps(4);
+        let rect = h.ctx.memory(|m| m.area_rect(crate::dialogs::sized_layer("rules").id)).unwrap();
+        assert!(rect.width() > small.x && rect.height() > small.y, "{rect:?}");
+        let corner = rect.max - egui::vec2(3.0, 3.0);
+        h.input_mut().events.push(egui::Event::PointerMoved(corner));
+        h.run_steps(2);
+        h.input_mut().events.push(press(corner, true));
+        h.input_mut().events.push(egui::Event::PointerMoved(corner + egui::vec2(6.0, 0.0)));
+        h.run_steps(1);
+        if shrink_after_release {
+            h.input_mut().events.push(press(corner + egui::vec2(6.0, 0.0), false));
+        }
+        h.set_size(small);
+        h.run_steps(2);
+        if !shrink_after_release {
+            h.input_mut().events.push(press(corner + egui::vec2(6.0, 0.0), false));
+        }
+        h.run_steps(4);
+        let shown = h.ctx.memory(|m| m.area_rect(crate::dialogs::sized_layer("rules").id)).unwrap().size();
+        assert!(shown.x <= small.x && shown.y <= small.y, "{shown:?}");
+        let kept = (h.state().ui.rules_width, h.state().ui.rules_height);
+        assert!((kept.0 - before.0).abs() <= 1.0 && (kept.1 - before.1).abs() <= 1.0, "a size the window forced was kept: {kept:?}");
+    }
+}
+
+#[test]
+fn a_slow_drag_of_the_rules_dialogs_edge_is_kept() {
+    let mut app = MailApp::new(Session::at(Mailbox::with_local_account("", ""), NOW, 0), Services::default());
+    app.autosave = false;
+    (app.ui.rules_width, app.ui.rules_height) = (900.0, 700.0);
+    app.execute("ui.dialog", json!({"name": "rules"})).unwrap();
+    let mut h = Harness::builder().with_accessibility_check(false).allow_missing_glyphs().with_size(egui::vec2(1280.0, 800.0)).build_ui_state(
+        |ui, app: &mut MailApp| {
+            let ctx = ui.ctx().clone();
+            app.logic(&ctx);
+            app.ui(ui);
+        },
+        app,
+    );
+    h.run_steps(8);
+    // Its corner dragged right half a point a frame for 40 frames: the 20 points are kept.
+    let rect = h.ctx.memory(|m| m.area_rect(crate::dialogs::sized_layer("rules").id)).unwrap();
+    let corner = rect.max - egui::vec2(3.0, 3.0);
+    let press = |pos, pressed| egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE };
+    h.input_mut().events.push(egui::Event::PointerMoved(corner));
+    h.run_steps(2);
+    h.input_mut().events.push(press(corner, true));
+    h.run_steps(2);
+    for step in 1..=40 {
+        h.input_mut().events.push(egui::Event::PointerMoved(corner + egui::vec2(0.5 * step as f32, 0.0)));
+        h.run_steps(1);
+    }
+    h.input_mut().events.push(press(corner + egui::vec2(20.0, 0.0), false));
+    h.run_steps(4);
+    let shown = h.ctx.memory(|m| m.area_rect(crate::dialogs::sized_layer("rules").id)).unwrap().size();
+    let kept = (h.state().ui.rules_width, h.state().ui.rules_height);
+    assert!(shown.x > 915.0, "{shown:?}");
+    assert!((kept.0 - shown.x).abs() <= 1.0 && (kept.1 - shown.y).abs() <= 1.0, "kept {kept:?}, shown {shown:?}");
+}
+
+#[test]
+fn a_drag_of_one_side_of_the_rules_dialog_keeps_the_others_size() {
+    let mut app = MailApp::new(Session::at(Mailbox::with_local_account("", ""), NOW, 0), Services::default());
+    app.autosave = false;
+    (app.ui.rules_width, app.ui.rules_height) = (900.0, 700.0);
+    app.execute("ui.dialog", json!({"name": "rules"})).unwrap();
+    let mut h = Harness::builder().with_accessibility_check(false).allow_missing_glyphs().with_size(egui::vec2(800.0, 1000.0)).build_ui_state(
+        |ui, app: &mut MailApp| {
+            let ctx = ui.ctx().clone();
+            app.logic(&ctx);
+            app.ui(ui);
+        },
+        app,
+    );
+    h.run_steps(8);
+    // Made narrower to fit the window, its bottom edge dragged 40 points down: the height is kept,
+    // and the width stays the owner's, not the one the window forced.
+    let rect = h.ctx.memory(|m| m.area_rect(crate::dialogs::sized_layer("rules").id)).unwrap();
+    assert!(rect.width() < 800.0, "{rect:?}");
+    let edge = egui::pos2(rect.center().x, rect.max.y - 1.0);
+    let press = |pos, pressed| egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE };
+    h.input_mut().events.push(egui::Event::PointerMoved(edge));
+    h.run_steps(2);
+    h.input_mut().events.push(press(edge, true));
+    h.run_steps(2);
+    for step in 1..=4 {
+        h.input_mut().events.push(egui::Event::PointerMoved(edge + egui::vec2(0.0, 10.0 * step as f32)));
+        h.run_steps(2);
+    }
+    h.input_mut().events.push(press(edge + egui::vec2(0.0, 40.0), false));
+    h.run_steps(4);
+    let kept = (h.state().ui.rules_width, h.state().ui.rules_height);
+    assert!(kept.0 == 900.0 && (kept.1 - 740.0).abs() <= 2.0, "{kept:?}");
+    // Its corner dragged 40 points down, wandering 3 points sideways on the way and back: the
+    // width is still the owner's.
+    let rect = h.ctx.memory(|m| m.area_rect(crate::dialogs::sized_layer("rules").id)).unwrap();
+    let corner = rect.max - egui::vec2(3.0, 3.0);
+    h.input_mut().events.push(egui::Event::PointerMoved(corner));
+    h.run_steps(2);
+    h.input_mut().events.push(press(corner, true));
+    h.run_steps(2);
+    for offset in [egui::vec2(3.0, 10.0), egui::vec2(3.0, 20.0), egui::vec2(0.0, 30.0), egui::vec2(0.0, 40.0)] {
+        h.input_mut().events.push(egui::Event::PointerMoved(corner + offset));
+        h.run_steps(2);
+    }
+    h.input_mut().events.push(press(corner + egui::vec2(0.0, 40.0), false));
+    h.run_steps(4);
+    let kept = (h.state().ui.rules_width, h.state().ui.rules_height);
+    assert!(kept.0 == 900.0 && (kept.1 - 780.0).abs() <= 2.0, "{kept:?}");
+}
+
+/// Opened in a window too small for the size it was left at, the dialog is made smaller to fit;
+/// that size isn't the owner's, and isn't kept, neither then nor once the window grows.
+#[test]
+fn a_size_the_window_forces_on_the_rules_dialog_is_not_kept() {
+    let mut app = MailApp::new(Session::at(Mailbox::with_local_account("", ""), NOW, 0), Services::default());
+    app.autosave = false;
+    (app.ui.rules_width, app.ui.rules_height) = (900.0, 700.0);
+    app.execute("ui.dialog", json!({"name": "rules"})).unwrap();
+    let mut h = Harness::builder().with_accessibility_check(false).allow_missing_glyphs().with_size(egui::vec2(800.0, 600.0)).build_ui_state(
+        |ui, app: &mut MailApp| {
+            let ctx = ui.ctx().clone();
+            app.logic(&ctx);
+            app.ui(ui);
+        },
+        app,
+    );
+    h.run_steps(8);
+    let shown = h.ctx.memory(|m| m.area_rect(crate::dialogs::sized_layer("rules").id)).unwrap().size();
+    assert!(shown.x < 800.0 && shown.y < 600.0, "made smaller to fit: {shown:?}");
+    assert_eq!((h.state().ui.rules_width, h.state().ui.rules_height), (900.0, 700.0));
+    h.set_size(egui::vec2(1280.0, 800.0));
+    h.run_steps(8);
+    assert_eq!((h.state().ui.rules_width, h.state().ui.rules_height), (900.0, 700.0), "the window grew, the owner made no size");
+    h.set_size(egui::vec2(700.0, 500.0));
+    h.run_steps(8);
+    assert_eq!((h.state().ui.rules_width, h.state().ui.rules_height), (900.0, 700.0), "the window shrank, the owner made no size");
 }
 
 /// A click in the search box gives it the keyboard, and what is typed lands there: the dialog's
@@ -570,6 +755,27 @@ fn a_rule_edit_rule_is_greyed_for_opens_no_page() {
     s.mailbox.rules.push(every);
     let f = RulesForm::new(&s, &json!({"edit": id}));
     assert!(!f.is_editing() && !f.open);
+}
+
+/// A rule that went to be made on its server, with no answer yet, can't be changed before the
+/// server says whether it made it (`rules.edit` refuses it): Edit Rule is greyed for it, and the
+/// window named open on it opens no page. Once the answer is in, it is edited as any other.
+#[test]
+fn edit_rule_waits_for_the_servers_answer_to_a_new_rule() {
+    let mut h = window(&["Alpha"]);
+    let alpha = h.state().session.mailbox.rules.first().unwrap().id;
+    h.state_mut().session.mailbox.rules.first_mut().unwrap().unanswered = true;
+    h.run_steps(3);
+    h.get_by_label("More for the rule Alpha").click();
+    h.run_steps(3);
+    let edit_greyed = |h: &Harness<'_, MailApp>| h.get_by_label("Edit Rule").accesskit_node().is_disabled();
+    assert!(edit_greyed(&h));
+    assert!(!RulesForm::new(&h.state().session, &json!({"edit": alpha})).is_editing());
+    // The answer comes while the menu is open.
+    h.state_mut().session.mailbox.rules.first_mut().unwrap().unanswered = false;
+    h.run_steps(3);
+    assert!(!edit_greyed(&h));
+    assert!(RulesForm::new(&h.state().session, &json!({"edit": alpha})).is_editing());
 }
 
 /// With no account at all (a file MailCraft didn't make), a rule is listed with no All accounts,
