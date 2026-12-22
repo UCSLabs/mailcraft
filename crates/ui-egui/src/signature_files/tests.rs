@@ -141,6 +141,170 @@ fn empty_file_means_no_signature_instead_of_an_empty_snapshot_or_fallback() {
 }
 
 #[test]
+fn embedded_image_in_an_html_file_keeps_its_styles_and_survives_draft_reopening() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut image = std::io::Cursor::new(Vec::new());
+    image::RgbaImage::from_pixel(16, 8, image::Rgba([53, 85, 154, 255])).write_to(&mut image, image::ImageFormat::Png).unwrap();
+    let bytes = image.into_inner();
+    let source = format!(
+        "<p style=\"line-height:1.2\"><span style=\"font-family:Verdana;color:#35559A;font-weight:700\">Avery Quinn</span></p>\
+         <img src=\"data:image/png;base64,{}\" width=\"179\" height=\"38\">",
+        base64_lite::encode(&bytes)
+    );
+    let path = write(&dir, "signature.html", source.as_bytes());
+    let (mut app, account) = app();
+    configure(&mut app, account, &path, true);
+    compose_text(&mut app, account);
+    app.execute("compose.formatHtml", json!({})).unwrap();
+    let preview = crate::signatures::html_message(app.session.compose.as_ref().unwrap().signature_html().unwrap());
+    assert_eq!(preview.attachments.len(), 1);
+    let part = &preview.attachments[0];
+    assert_eq!(part.data.as_slice(), bytes);
+    assert!(crate::reading::images::decode(&part.data, 600, 600).is_some());
+    assert!(preview.body.html.as_ref().unwrap().contains(&format!("src=\"cid:{}\"", part.content_id)));
+    app.execute("compose.saveDraft", json!({})).unwrap();
+    let draft = app.session.compose.as_ref().unwrap().draft.unwrap();
+    let message = app.session.mailbox.message(draft).unwrap();
+    let html = message.body.html.as_ref().unwrap();
+    assert!(html.contains("color:#35559A") && html.contains("font-family:Verdana") && html.contains("font-weight:700"));
+    assert_eq!(message.attachments.len(), 1);
+    assert_eq!(message.attachments[0].data.as_slice(), bytes);
+    app.execute("compose.close", json!({})).unwrap();
+    // The draft owns the image now, independently of any subsequent file edit.
+    std::fs::write(&path, "<p>A different signature</p>").unwrap();
+    app.execute("mail.editDraft", json!({"id": draft})).unwrap();
+    app.execute("compose.saveDraft", json!({})).unwrap();
+    let message = app.session.mailbox.message(draft).unwrap();
+    assert_eq!(message.attachments.len(), 1);
+    assert_eq!(message.attachments[0].data.as_slice(), bytes);
+    assert!(message.body.html.as_ref().unwrap().contains(&format!("src=\"cid:{}\"", message.attachments[0].content_id)));
+    let restored = message.body.html.as_ref().unwrap();
+    assert!(restored.contains("width=\"179\"") && restored.contains("height=\"38\""), "{restored}");
+    assert!(restored.contains("font-family:Verdana") && restored.contains("font-weight:700"), "{restored}");
+}
+
+fn embedded_signature(dir: &tempfile::TempDir, count: usize) -> (std::path::PathBuf, Vec<u8>) {
+    let mut image = std::io::Cursor::new(Vec::new());
+    image::RgbaImage::from_pixel(16, 8, image::Rgba([36, 104, 172, 255])).write_to(&mut image, image::ImageFormat::Png).unwrap();
+    let bytes = image.into_inner();
+    let picture = format!("<img src=\"data:image/png;base64,{}\" width=\"160\" height=\"40\">", base64_lite::encode(&bytes));
+    let source = format!("<p style=\"color:#2468AC\">Synthetic signature</p>{}", picture.repeat(count));
+    (write(dir, "signature.html", source.as_bytes()), bytes)
+}
+
+#[test]
+fn embedded_signature_keeps_32_images_after_reopening_and_resaving() {
+    let dir = tempfile::tempdir().unwrap();
+    let (path, bytes) = embedded_signature(&dir, 32);
+    let (mut app, account) = app();
+    configure(&mut app, account, &path, true);
+    compose_text(&mut app, account);
+    app.execute("compose.formatHtml", json!({})).unwrap();
+    app.execute("insert.picture", json!({"data": base64_lite::encode(&bytes), "file": "body.png", "at": 0})).unwrap();
+    app.execute("compose.saveDraft", json!({})).unwrap();
+    let draft = app.session.compose.as_ref().unwrap().draft.unwrap();
+    for _ in 0..2 {
+        app.execute("compose.close", json!({})).unwrap();
+        app.execute("mail.editDraft", json!({"id": draft})).unwrap();
+        app.execute("compose.saveDraft", json!({})).unwrap();
+        let m = app.session.mailbox.message(draft).unwrap();
+        let html = m.body.html.as_ref().unwrap();
+        assert_eq!(html.matches("src=\"cid:").count(), 33);
+        assert_eq!(html.matches("height=\"40\"").count(), 32);
+        assert_eq!(m.attachments.len(), 33);
+        assert!(m.attachments.iter().all(|p| p.data.as_slice() == bytes));
+    }
+}
+
+#[test]
+fn embedded_signature_survives_a_plain_draft_but_is_not_attached_to_a_plain_send() {
+    let dir = tempfile::tempdir().unwrap();
+    let (path, bytes) = embedded_signature(&dir, 1);
+    let (mut app, account) = app();
+    configure(&mut app, account, &path, true);
+    compose_text(&mut app, account);
+    app.execute("compose.set", json!({"to": "recipient@example.org"})).unwrap();
+    app.execute("compose.formatPlain", json!({})).unwrap();
+    app.execute("compose.saveDraft", json!({})).unwrap();
+    let draft = app.session.compose.as_ref().unwrap().draft.unwrap();
+    assert!(app.session.mailbox.message(draft).unwrap().draft_plain);
+    app.execute("compose.close", json!({})).unwrap();
+    app.execute("mail.editDraft", json!({"id": draft})).unwrap();
+    assert_eq!(app.session.compose.as_ref().unwrap().format, mailcraft_engine::BodyFormat::Plain);
+    app.execute("compose.formatHtml", json!({})).unwrap();
+    app.execute("compose.saveDraft", json!({})).unwrap();
+    let m = app.session.mailbox.message(draft).unwrap();
+    assert_eq!(m.attachments.len(), 1);
+    assert_eq!(m.attachments[0].data.as_slice(), bytes);
+    assert!(m.body.html.as_ref().unwrap().contains("height=\"40\""));
+    app.execute("compose.formatPlain", json!({})).unwrap();
+    let id = app.execute("compose.send", json!({})).unwrap()["id"].as_u64().unwrap();
+    let sent = app.session.mailbox.message(id).unwrap();
+    assert!(sent.body.html.is_none() && sent.attachments.is_empty());
+}
+
+#[test]
+fn embedded_signature_ids_do_not_collide_with_carried_attachments() {
+    let dir = tempfile::tempdir().unwrap();
+    let (path, bytes) = embedded_signature(&dir, 1);
+    let (mut app, account) = app();
+    configure(&mut app, account, &path, true);
+    compose_text(&mut app, account);
+    app.execute("compose.formatHtml", json!({})).unwrap();
+    app.execute("compose.saveDraft", json!({})).unwrap();
+    let draft = app.session.compose.as_ref().unwrap().draft.unwrap();
+    let local = app.session.mailbox.message(draft).unwrap().message_id.split('@').next().unwrap().to_string();
+    let carried = mailcraft_model::Attachment {
+        content_id: format!("sig-1.html.{local}@mailcraft.invalid"),
+        inline: true,
+        ..mailcraft_model::Attachment::new("carried.txt", "text/plain", b"An existing file".to_vec())
+    };
+    app.session.compose.as_mut().unwrap().attachments.push(carried.clone());
+    app.execute("compose.saveDraft", json!({})).unwrap();
+    for _ in 0..2 {
+        let m = app.session.mailbox.message(draft).unwrap();
+        assert_eq!(m.attachments.len(), 2);
+        assert_ne!(m.attachments[0].content_id.to_ascii_lowercase(), m.attachments[1].content_id.to_ascii_lowercase());
+        assert!(m.attachments.contains(&carried));
+        let picture = m.attachments.iter().find(|p| p.mime == "image/png").unwrap();
+        assert_eq!(picture.data.as_slice(), bytes);
+        assert!(m.body.html.as_ref().unwrap().contains(&format!("src=\"cid:{}\"", picture.content_id)));
+        app.execute("compose.close", json!({})).unwrap();
+        app.execute("mail.editDraft", json!({"id": draft})).unwrap();
+        app.execute("compose.saveDraft", json!({})).unwrap();
+    }
+}
+
+#[test]
+fn embedded_signature_ids_remain_distinct_when_a_file_is_added_after_reopening() {
+    let dir = tempfile::tempdir().unwrap();
+    let (path, bytes) = embedded_signature(&dir, 1);
+    let (mut app, account) = app();
+    configure(&mut app, account, &path, true);
+    compose_text(&mut app, account);
+    app.execute("compose.formatHtml", json!({})).unwrap();
+    app.execute("compose.saveDraft", json!({})).unwrap();
+    let draft = app.session.compose.as_ref().unwrap().draft.unwrap();
+    let cid = app.session.mailbox.message(draft).unwrap().attachments[0].content_id.clone();
+    app.execute("compose.close", json!({})).unwrap();
+    app.execute("mail.editDraft", json!({"id": draft})).unwrap();
+    let carried = mailcraft_model::Attachment {
+        content_id: cid.to_ascii_uppercase(),
+        inline: true,
+        ..mailcraft_model::Attachment::new("carried.txt", "text/plain", b"A different file".to_vec())
+    };
+    app.session.compose.as_mut().unwrap().attachments.push(carried.clone());
+    app.execute("compose.saveDraft", json!({})).unwrap();
+    let m = app.session.mailbox.message(draft).unwrap();
+    assert_eq!(m.attachments.len(), 2);
+    assert!(m.attachments.contains(&carried));
+    let picture = m.attachments.iter().find(|p| p.mime == "image/png").unwrap();
+    assert_ne!(picture.content_id.to_ascii_lowercase(), carried.content_id.to_ascii_lowercase());
+    assert_eq!(picture.data.as_slice(), bytes);
+    assert!(m.body.html.as_ref().unwrap().contains(&format!("src=\"cid:{}\"", picture.content_id)));
+}
+
+#[test]
 fn reopened_signature_and_body_images_keep_distinct_ids_and_survive_another_save() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("signature.png");

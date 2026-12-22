@@ -9,6 +9,7 @@ use std::sync::atomic::AtomicBool;
 
 use mailcraft_model::sync::{ChangeOutcome, EwsMailRequest, EwsMailResult, FolderChange, Shown};
 
+use crate::hierarchy::hierarchy_tests::Flagged;
 use crate::standin::{AUTHORIZATION, StandIn, block_on};
 use crate::*;
 
@@ -191,4 +192,68 @@ fn a_folder_whose_pages_are_too_heavy_is_checked_in_smaller_ones() {
     let result = run_with(&Heavy(&standin), vec![delete(&top, &[&top, &sub], &messages[..3])]);
     assert!(!matches!(result.changes[0].outcome, ChangeOutcome::Done { .. }), "{:?}", result.changes);
     assert!(still_there(&standin, &top));
+}
+
+/// The check reads the folder list on past a page that says `0`, or text that is neither true nor
+/// false (#3001), so a folder made elsewhere under the one to delete, which only the next page
+/// has, keeps it. Before, the list ended at that page, the folder went unseen, and the deletion
+/// took it on the server.
+#[test]
+fn a_folder_under_it_that_only_the_lists_next_page_has_keeps_it() {
+    for first in ["0", "yes"] {
+        let (standin, top, sub, messages) = standin();
+        let flags = [first, "1"];
+        let server = Flagged::new(&standin, &flags).later("Made on the phone", Some(&sub));
+        let result = run_with(&server, vec![delete(&top, &[&top, &sub], &messages)]);
+        assert_eq!(result.changes[0].outcome, ChangeOutcome::NotShown { items: 1 }, "{first:?}: {:?}", result.changes);
+        assert!(standin.state().deletes.is_empty(), "{first:?}: nothing was deleted");
+        let made = standin.state().folders.iter().find(|f| f.name == "Made on the phone").map(|f| f.id.clone()).unwrap();
+        assert!(still_there(&standin, &top) && still_there(&standin, &made), "{first:?}");
+        // The folder list is read afresh, and has it.
+        assert!(result.folders.as_ref().is_some_and(|f| f.afresh && f.changed.iter().any(|f| f.id == made)), "{first:?}: {:?}", result.folders);
+    }
+}
+
+/// A server whose folder list says `0` on every page is asked for at most `MAX_HIERARCHY_PAGES` of
+/// them by the check: then the check is no check, and the folder stays on the server (#3001). The
+/// folder list read afresh after it stops there too, and no list is taken in.
+#[test]
+fn a_folder_list_that_always_says_0_keeps_the_folder() {
+    let (standin, top, sub, messages) = standin();
+    let server = Flagged::new(&standin, &["0"]);
+    let result = run_with(&server, vec![delete(&top, &[&top, &sub], &messages)]);
+    assert!(matches!(&result.changes[0].outcome, ChangeOutcome::Refused { why } if why.contains("check")), "{:?}", result.changes);
+    assert!(standin.state().deletes.is_empty());
+    assert!(still_there(&standin, &top) && still_there(&standin, &sub));
+    assert_eq!(server.answers(), 2 * crate::run::MAX_HIERARCHY_PAGES);
+    assert!(result.folders.is_none());
+    assert!(result.errors.iter().any(|line| line == "Couldn't read the folders from the server"), "{:?}", result.errors);
+}
+
+/// A folder the check keeps on the server comes back in the folder list the same run reads afresh,
+/// however many pages that list takes, as long as the check could read them all (#3087): both
+/// follow it up to `MAX_HIERARCHY_PAGES`. Before, the check read up to 50 pages and the run up to
+/// 20, so on a list of 26 whose second page had a folder under the one to delete, the folder was
+/// kept and said to come back, and the run couldn't read the list: it didn't come back, and with
+/// the list's state let go, no later full run read any folder's mail. (A run that only goes up
+/// takes no list in: the folder comes back in the next run that reads the folder list.)
+#[test]
+fn a_folder_kept_on_a_long_folder_list_comes_back_in_the_same_run() {
+    for more in ["false", "0"] {
+        for pages in [26, crate::run::MAX_HIERARCHY_PAGES] {
+            let case = format!("{more:?}, {pages} pages");
+            let (standin, top, sub, messages) = standin();
+            let flags: Vec<&str> = std::iter::repeat_n(more, pages - 1).chain(["1"]).collect();
+            let server = Flagged::new(&standin, &flags).later("Made on the phone", Some(&sub));
+            let result = run_with(&server, vec![delete(&top, &[&top, &sub], &messages)]);
+            assert_eq!(result.changes[0].outcome, ChangeOutcome::NotShown { items: 1 }, "{case}: {:?}", result.changes);
+            assert!(standin.state().deletes.is_empty(), "{case}: nothing was deleted");
+            let made = standin.state().folders.iter().find(|f| f.name == "Made on the phone").map(|f| f.id.clone()).unwrap();
+            let listed = |id: &String| result.folders.as_ref().is_some_and(|f| f.afresh && f.changed.iter().any(|f| f.id == *id));
+            assert!(listed(&top) && listed(&sub) && listed(&made), "{case}: {:?}, {:?}", result.errors, result.folders);
+            assert!(!result.errors.iter().any(|line| line == "Couldn't read the folders from the server"), "{case}: {:?}", result.errors);
+            // The check read the list to its end, and so did the run.
+            assert_eq!(server.answers(), 2 * pages, "{case}");
+        }
+    }
 }

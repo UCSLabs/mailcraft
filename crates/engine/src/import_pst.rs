@@ -377,6 +377,7 @@ impl Spiller {
                 let digest = crate::store::Digest::of(&a.data);
                 match crate::store::stash(path, &digest, &a.data) {
                     Ok(r) => {
+                        crate::store::note_kept_meeting(a);
                         a.kept = Some(r);
                         a.data = std::sync::Arc::default();
                     }

@@ -436,10 +436,115 @@ fn own_results<'a>(account: Option<&Account>, m: &'a Message, for_failure: bool)
     own.then_some(results)
 }
 
-/// The clauses of the topmost `Authentication-Results` header of `m`, as [`own_results`] has it.
+/// The clauses of every `Authentication-Results` header of `m` the server wrote ([`own_block`]).
 fn own_clauses(account: Option<&Account>, m: &Message) -> Option<Vec<Vec<String>>> {
-    let results = own_results(account, m, true)?;
-    Some(clauses(results.first()?).0)
+    let block = own_block(account, m, true)?;
+    Some(block.iter().flat_map(|value| clauses(value).0).collect())
+}
+
+/// The `Authentication-Results` headers of `m` the account's server wrote, the topmost first:
+/// the topmost ([`own_results`]) and those directly below it that carry another id of the same
+/// provider ([`provider::authserv_ids`]), each id once, and only when the block holds **every**
+/// id of that provider.
+///
+/// A provider may write one header per check instead of one for all: iCloud writes `bimi`,
+/// `arc`, `dmarc`, `dkim-verifier` and `spf` each under an id of its own, so the verdict that
+/// matters (its `dmarc`) is never in the topmost one, and only the block says what one header
+/// says elsewhere. The server's headers stand together, but for the lines it writes among them
+/// ([`crate::headers::RESULTS_ASIDE`]: iCloud's `X-DMARC-Policy` after its `dmarc`, its
+/// `Received-SPF` before its `spf`, #2706), which the block is read past until its last check, in
+/// mail split so that the line after them stays on the message ([`Message::results_asides_kept`]).
+/// The block ends at the first other header that is not one of them.
+///
+/// A sender can write headers of its own, and one of them below the server's would extend the
+/// block if membership of an id were enough. So the block is read only when it is whole and in
+/// the order the provider writes its checks in ([`provider::authserv_ids`]): the first header
+/// carries the first id, the second the second, and a block that stops short or leaves an id out
+/// says nothing at all (`None`): not even its topmost header is read, as one header under one of
+/// the provider's ids at the top of mail the server stamped nothing on would otherwise vouch for
+/// the sender (fail-closed). A provider of one id writes one header, which is the block. A
+/// sender's header is placed after the server's
+/// own, so it stands where an id already given or none at all is expected, and the block ends
+/// before it: the check a sender would have added is not read, and what it would complete is not
+/// a word of the server's.
+fn own_block<'a>(account: Option<&Account>, m: &'a Message, for_failure: bool) -> Option<Vec<&'a str>> {
+    let results = own_results(account, m, for_failure)?;
+    let top = results.first().copied()?;
+    let ids = account.and_then(incoming_host).map(|host| provider::authserv_ids(&host)).unwrap_or_default();
+    if ids.is_empty() {
+        return Some(vec![top]);
+    }
+    // (Mail split by a version that may have put the line ending the server's run in the block:
+    // the run can't be told from one a sender carried on, #2393.)
+    if ids.len() > 1 && !m.results_ends_kept {
+        return None;
+    }
+    let mut block: Vec<&str> = Vec::new();
+    let mut next = 0usize;
+    let mut last: Option<String> = None;
+    for (name, value) in m.headers.iter().take(MAX_HEADERS_READ) {
+        if !name.eq_ignore_ascii_case(RESULTS) {
+            // A line the server writes among its results stands inside the run while a check is
+            // still to come, in mail split so that the line after it is on the message too
+            // (#2706); any other line ends the run.
+            let aside = m.results_asides_kept && next < ids.len() && crate::headers::is_results_aside(name);
+            if !block.is_empty() && !aside {
+                break;
+            }
+            continue;
+        }
+        if block.is_empty() && value.as_str() != top {
+            break;
+        }
+        let Some(id) = authserv_id(value) else { break };
+        if !verdicts_its_id_names(&id, value) {
+            break;
+        }
+        // One check may write more than one header (a DKIM verifier writes one for each
+        // signature it checked); every other header must be the next id the provider writes,
+        // so a sender's header cannot fill in a check the provider left out.
+        if !last.as_ref().is_some_and(|last| last.eq_ignore_ascii_case(&id)) {
+            let Some(expected) = ids.get(next) else { break };
+            if !id.eq_ignore_ascii_case(expected) {
+                break;
+            }
+            next = next.saturating_add(1);
+        }
+        last = Some(id);
+        block.push(value.as_str());
+    }
+    if next == ids.len() {
+        Some(block)
+    } else if ids.len() == 1 {
+        // A provider of one id writes one header for all its checks: the topmost is its word.
+        Some(vec![top])
+    } else {
+        // A provider of several ids speaks only through its whole block: the topmost alone may be
+        // a header a sender wrote under one of its ids on mail the server stamped nothing on.
+        None
+    }
+}
+
+/// Whether every clause of the header `value` is a check the authserv-id `id` names, so that a
+/// header a sender wrote under a provider's id cannot pass for it: `dmarc.icloud.com` carries
+/// `dmarc=…` and `dkim-verifier.icloud.com` carries `dkim=…`, and `comp-auth=pass` under
+/// `spf.icloud.com` is nobody's verdict. A value too long to read whole names nothing.
+pub(crate) fn verdicts_its_id_names(id: &str, value: &str) -> bool {
+    let (parsed, whole) = clauses(value);
+    // (The first clause is the id itself: a header that is only an id gives no verdict, #2393.
+    // An empty clause, as a trailing `;` leaves, says nothing and is passed over.)
+    let verdicts: Vec<&Vec<String>> = parsed.get(1..).unwrap_or_default().iter().filter(|words| !words.is_empty()).collect();
+    whole
+        && !verdicts.is_empty()
+        && verdicts.iter().all(|words| {
+            words.first().is_some_and(|result| {
+                // (A method with no result after `=` gives no verdict.)
+                let Some((method, _)) = result.split_once('=').filter(|(_, verdict)| !verdict.is_empty()) else { return false };
+                let method = method.split('/').next().unwrap_or_default();
+                id.get(..method.len()).is_some_and(|head| head.eq_ignore_ascii_case(method))
+                    && id.as_bytes().get(method.len()).is_none_or(|next| matches!(next, b'-' | b'.'))
+            })
+        })
 }
 
 /// The value of the property `key` (`header.from`, `smtp.mailfrom`) in a clause's words, with any
@@ -476,38 +581,53 @@ pub fn vouched(account: Option<&Account>, m: &Message) -> bool {
         return failed_check(account, m).is_none()
             && own_results(account, m, true).is_none_or(|results| results.first().is_none_or(|v| clauses(v).1));
     }
-    let Some(results) = own_results(account, m, false) else { return false };
-    let Some((value, below)) = results.split_first() else { return false };
+    let Some(block) = own_block(account, m, false) else { return false };
+    let Some(top) = block.first().copied() else { return false };
     let Some(sender_domain) = sender(&m.from.email).and_then(|address| domain(&address)) else { return false };
-    let id = authserv_id(value);
-    // A header below with the server's id may be forged, but it can only take the signature away.
-    let verdict_given = dmarc_verdict(value) || below.iter().any(|other| authserv_id(other) == id && dmarc_verdict(other));
-    let (parsed, _) = clauses(value);
-    parsed.iter().any(|words| {
-        let Some(result) = words.first() else { return false };
-        let names = |wanted: &str| words.iter().any(|word| word.split_once('=').is_some_and(|(key, _)| key.eq_ignore_ascii_case(wanted)));
-        let property = if result.eq_ignore_ascii_case("dmarc=pass") || result.eq_ignore_ascii_case("compauth=pass") {
-            "header.from"
-        } else if !verdict_given && result.eq_ignore_ascii_case("dkim=pass") {
-            if names("header.d") { "header.d" } else { "header.i" }
-        } else {
-            return false;
-        };
-        words.iter().skip(1).any(|word| {
-            word.split_once('=').is_some_and(|(key, name)| {
-                key.eq_ignore_ascii_case(property) && domain(name.trim_matches('"')).is_some_and(|judged| judged_for(&judged, &sender_domain))
+    // A header below with an id of the provider's may be forged, but it can only take the
+    // signature away — so a DMARC verdict of the server's own id is looked for below the block
+    // too, even where the block does not reach (a provider of one id has a block of one header,
+    // and a DMARC failure below it must still keep a DKIM pass from counting).
+    let id = authserv_id(top);
+    let verdict_given = block.iter().any(|value| dmarc_verdict(value))
+        || own_results(account, m, false).is_some_and(|results| results.iter().any(|value| authserv_id(value) == id && dmarc_verdict(value)));
+    block.iter().any(|value| {
+        let (parsed, _) = clauses(value);
+        parsed.iter().any(|words| {
+            let Some(result) = words.first() else { return false };
+            let names = |wanted: &str| words.iter().any(|word| word.split_once('=').is_some_and(|(key, _)| key.eq_ignore_ascii_case(wanted)));
+            let property = if result.eq_ignore_ascii_case("dmarc=pass") || result.eq_ignore_ascii_case("compauth=pass") {
+                "header.from"
+            } else if !verdict_given && result.eq_ignore_ascii_case("dkim=pass") {
+                if names("header.d") { "header.d" } else { "header.i" }
+            } else {
+                return false;
+            };
+            words.iter().skip(1).any(|word| {
+                word.split_once('=').is_some_and(|(key, name)| {
+                    key.eq_ignore_ascii_case(property) && domain(name.trim_matches('"')).is_some_and(|judged| judged_for(&judged, &sender_domain))
+                })
             })
         })
     })
 }
 
-/// The DKIM signatures the account's own server says passed: each `dkim=pass` clause of its
-/// topmost own `Authentication-Results`, as its domain (`header.d`, or the domain of its
-/// `header.i`) and the start of the signature it is about (`header.b`, RFC 6008), when the
+/// The `Authentication-Results` headers the server of `account` gave its verdicts in: its topmost
+/// own one ([`own_results`]), or, at a provider that writes one header per check (iCloud), its
+/// whole block ([`own_block`], #2706). Elsewhere a header below the topmost is not read, as before.
+fn verdict_headers<'a>(account: Option<&Account>, m: &'a Message) -> Option<Vec<&'a str>> {
+    let block = own_block(account, m, false)?;
+    let several = account.and_then(incoming_host).is_some_and(|host| provider::authserv_ids(&host).len() > 1);
+    if several { Some(block) } else { block.first().map(|top| vec![*top]) }
+}
+
+/// The DKIM signatures the account's own server says passed: each `dkim=pass` clause of the
+/// headers it gave its verdicts in ([`verdict_headers`]), as its domain (`header.d`, or the domain
+/// of its `header.i`) and the start of the signature it is about (`header.b`, RFC 6008), when the
 /// server wrote it. Empty when the server said nothing, or wrote no such clause.
 pub(crate) fn dkim_passed(account: Option<&Account>, m: &Message) -> Vec<(String, Option<String>)> {
-    let Some(value) = own_results(account, m, false).and_then(|results| results.first().copied()) else { return Vec::new() };
-    let (parsed, _) = clauses(value);
+    let Some(headers) = verdict_headers(account, m) else { return Vec::new() };
+    let parsed: Vec<Vec<String>> = headers.iter().flat_map(|value| clauses(value).0).collect();
     parsed
         .iter()
         .filter(|words| words.first().is_some_and(|result| result.eq_ignore_ascii_case("dkim=pass")))
@@ -547,13 +667,14 @@ fn result_word(word: &str) -> Option<String> {
     ok.then(|| word.to_ascii_lowercase())
 }
 
-/// What the server of `account` says of `m`'s SPF, DKIM and DMARC checks: read from the one
-/// `Authentication-Results` header it wrote ([`own_results`]: the topmost, and only when it is the
-/// server's), never from a lower one, which the sender could have written. `None` when there is
-/// no such header or it says nothing of the three: nothing is guessed.
+/// What the server of `account` says of `m`'s SPF, DKIM and DMARC checks: read from the
+/// `Authentication-Results` it wrote ([`verdict_headers`]: the topmost, and only when it is the
+/// server's, with the rest of the block of a provider that writes one header per check, as iCloud
+/// does, #2706), never from a lower one, which the sender could have written. `None` when there
+/// is no such header or it says nothing of the three: nothing is guessed.
 pub fn summary(account: Option<&Account>, m: &Message) -> Option<Summary> {
-    let value = own_results(account, m, false)?.first().copied()?;
-    let (parsed, _) = clauses(value);
+    // iCloud gives each verdict in a header of its own (#2706).
+    let parsed: Vec<Vec<String>> = verdict_headers(account, m)?.iter().flat_map(|value| clauses(value).0).collect();
     let first_of =
         |wanted: &str| parsed.iter().filter_map(|words| result(words)).find(|(method, _)| method == wanted).and_then(|(_, word)| result_word(&word));
     // Whether a signature passed does not depend on how long its domain is: only the domain shown

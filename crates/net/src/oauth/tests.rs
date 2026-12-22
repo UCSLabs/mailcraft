@@ -18,7 +18,7 @@ const PATIENCE: Duration = Duration::from_secs(30);
 const TOKENS: &str = r#"{"token_type":"Bearer","scope":"mail.read mail.send","expires_in":3599,"ext_expires_in":3599,"access_token":"acc-ess.tok_en","refresh_token":"re-fresh.tok_en"}"#;
 
 /// Who the tests' identity tokens are checked against: Microsoft, for [`oauth`]'s client.
-const MS: Expected<'static> = Expected { provider: OAuthProvider::Microsoft, client_id: "client-1" };
+const MS: Expected<'static> = Expected { provider: OAuthProvider::Microsoft, client_id: "client-1", issuer: "" };
 
 fn oauth() -> OAuth {
     OAuth { provider: OAuthProvider::Microsoft, client_id: "client-1".into(), tenant: String::new(), ..Default::default() }
@@ -594,7 +594,11 @@ fn a_sign_in_can_be_called_off() {
 fn a_sign_in_nobody_finishes_times_out() {
     let server = FakeHttp::answering(ok(TOKENS));
     let opened = Mutex::new(String::new());
-    let open = |url: &str| *opened.lock().unwrap() = url.to_string();
+    let held = std::cell::Cell::new(0);
+    let open = |url: &str| {
+        *opened.lock().unwrap() = url.to_string();
+        held.set(redirects_held());
+    };
     let started = Instant::now();
     let result = sign_in_within(&endpoints_of(&server), &oauth(), "", &open, &AtomicBool::new(false), Duration::from_millis(300));
     assert_eq!(result, Err(NetError::SignInTimedOut));
@@ -602,9 +606,10 @@ fn a_sign_in_nobody_finishes_times_out() {
     // Told apart from a sign-in that was called off, in words too.
     assert_ne!(NetError::SignInTimedOut.to_string(), NetError::SignInCancelled.to_string());
     assert!(NetError::SignInTimedOut.to_string().contains("in time") && NetError::SignInCancelled.to_string().contains("cancelled"));
-    // The port is closed again: a browser that comes back late finds nobody.
-    let port = port_of(&fields(opened.lock().unwrap().split_once('?').unwrap().1)["redirect_uri"]);
-    assert!(TcpStream::connect(("127.0.0.1", port)).is_err());
+    // The port is let go of again: a browser that comes back late finds nobody. Counted rather
+    // than knocked on, because by now the port may be another test's server.
+    assert!(!opened.lock().unwrap().is_empty());
+    assert_eq!((held.get(), redirects_held()), (1, 0));
     assert_eq!(server.asked(), 0);
 }
 
@@ -1193,8 +1198,8 @@ fn answers_in_chunks_too_long_or_not_http() {
 
 #[test]
 fn a_server_that_is_not_there_is_a_connection_error() {
-    // A port that was just free: nothing listens there.
-    let port = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    // A port nothing listens on.
+    let (port, _held) = crate::fake::refusing_port();
     let endpoints = Endpoints {
         authorize: format!("http://127.0.0.1:{port}/a"),
         token: format!("http://127.0.0.1:{port}/t"),
@@ -1329,7 +1334,7 @@ fn how_long_a_token_lasts() {
     };
     assert_eq!(
         lasting(r#","expires_in":3599"#),
-        Tokens { access: "acc-ess".into(), refresh: "kept".into(), expires_at: 4_599, ..Default::default() }
+        Tokens { access: "acc-ess".into(), refresh: "kept".into(), expires_at: 4_599, issued_at: 1_000, ..Default::default() }
     );
     assert_eq!(lasting(r#","expires_in":" 3600 ""#).expires_at, 4_600);
     assert_eq!(lasting(r#","expires_in":90.9"#).expires_at, 1_090);
@@ -1337,13 +1342,23 @@ fn how_long_a_token_lasts() {
     for unsaid in ["", r#","expires_in":null"#, r#","expires_in":"soon""#, r#","expires_in":[3600]"#] {
         assert_eq!(lasting(unsaid).expires_at, 1_000 + DEFAULT_LIFETIME, "{unsaid}");
     }
-    // Already over, and longer than any token lasts.
+    // Said to have no life at all: a minute, so that it is used as it comes rather than renewed
+    // again and again before anything is done with it. A short life it does have is the life it
+    // has, never more (#1844 review).
     for over in [r#","expires_in":0"#, r#","expires_in":-5"#, r#","expires_in":"-99999999999999""#, r#","expires_in":-1e300"#] {
-        assert_eq!(lasting(over).expires_at, 1_000, "{over}");
+        assert_eq!(lasting(over).expires_at, 1_000 + MIN_LIFETIME, "{over}");
+        assert!(lasting(over).fresh(1_000), "used as it comes: {over}");
     }
+    let short = lasting(r#","expires_in":30"#);
+    assert_eq!(short.expires_at, 1_030);
+    assert!(short.fresh(1_000) && !short.fresh(1_030), "fresh as it comes, never past its end");
     for forever in [r#","expires_in":99999999999"#, r#","expires_in":1e300"#, r#","expires_in":18446744073709551615"#] {
         assert_eq!(lasting(forever).expires_at, 1_000 + MAX_LIFETIME, "{forever}");
     }
+    // Never believed for more than a day after it was issued, whatever the server says (#2633).
+    assert_eq!(MAX_LIFETIME, 86_400);
+    assert_eq!(lasting(r#","expires_in":100000"#).expires_at, 1_000 + 86_400);
+    assert_eq!(lasting(r#","expires_in":86400"#).expires_at, 1_000 + 86_400);
     // A clock at the end of time doesn't wrap around.
     let answer = Answer { status: 200, body: br#"{"access_token":"acc-ess","expires_in":3600}"#.to_vec() };
     assert_eq!(tokens_from(&answer, "", MS, i64::MAX, &[]).unwrap().expires_at, i64::MAX);
@@ -1911,7 +1926,11 @@ fn an_approval_nobody_gives_times_out_or_is_called_off() {
     let settings = OAuth { client_id: APPLICATION.into(), ..oauth() };
     // Called off before it starts: nobody is sent anywhere.
     let opened = Mutex::new(Vec::<String>::new());
-    let open = |url: &str| opened.lock().unwrap().push(url.to_string());
+    let held = std::cell::Cell::new(0);
+    let open = |url: &str| {
+        opened.lock().unwrap().push(url.to_string());
+        held.set(redirects_held());
+    };
     assert_eq!(admin_consent(&settings, "", &open, &AtomicBool::new(true)), Err(AdminRefusal::Cancelled));
     assert!(opened.lock().unwrap().is_empty());
     // Nobody comes back: said as that, and the port is closed again.
@@ -1919,8 +1938,8 @@ fn an_approval_nobody_gives_times_out_or_is_called_off() {
     let late = admin_consent_within(&settings, "", &open, &AtomicBool::new(false), Duration::from_millis(300));
     assert_eq!(late, Err(AdminRefusal::TimedOut));
     assert!((Duration::from_millis(300)..Duration::from_secs(10)).contains(&started.elapsed()), "{:?}", started.elapsed());
-    let port = port_of(&fields(opened.lock().unwrap()[0].split_once('?').unwrap().1)["redirect_uri"]);
-    assert!(TcpStream::connect(("127.0.0.1", port)).is_err());
+    assert_eq!(opened.lock().unwrap().len(), 1);
+    assert_eq!((held.get(), redirects_held()), (1, 0));
     // Called off while the page is open.
     let cancel = Arc::new(AtomicBool::new(false));
     let flag = cancel.clone();

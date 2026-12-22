@@ -1180,6 +1180,48 @@ mod event {
     use crate::MailApp;
     use crate::theme::{Tokens, c32, semibold};
 
+    /// The most links the form lists of an event's location and description.
+    const MAX_LINKS: usize = 20;
+    /// The most of an event's location, and of its description, that is read for links: an
+    /// invitation's links are at its start, and a long description is not read again in full.
+    const LINK_TEXT: usize = 16 * 1024;
+
+    /// The web addresses written in an event's location and description (a meeting's link to
+    /// join it by, most often), each once and in the order they come, at most [`MAX_LINKS`] of
+    /// them from the first [`LINK_TEXT`] bytes of each, as they are opened: only an `http` or
+    /// `https` address that a link in a message would be followed to, written the way
+    /// [`mailcraft_link::WebLink`] reads it, so that the host shown is the host reached (#2232).
+    pub(super) fn links_in(location: &str, description: &str) -> Vec<String> {
+        let mut links: Vec<String> = Vec::new();
+        for text in [location, description] {
+            for span in mailcraft_html::autolink(link_text(text)) {
+                let Some(url) = span.link.filter(|url| mailcraft_html::is_safe_url(url) && !mailcraft_html::is_embedded(url)) else { continue };
+                let Some(link) = mailcraft_link::WebLink::parse(&url).map(|link| link.as_str().to_string()) else { continue };
+                if !links.contains(&link) {
+                    links.push(link);
+                    if links.len() == MAX_LINKS {
+                        return links;
+                    }
+                }
+            }
+        }
+        links
+    }
+
+    /// The start of `text` that is read for links: all of it up to [`LINK_TEXT`] bytes, and
+    /// otherwise up to the last white space before that, so that no address is cut in two.
+    fn link_text(text: &str) -> &str {
+        if text.len() <= LINK_TEXT {
+            return text;
+        }
+        let mut end = LINK_TEXT;
+        while !text.is_char_boundary(end) {
+            end -= 1;
+        }
+        let head = text.get(..end).unwrap_or_default();
+        head.rfind(char::is_whitespace).and_then(|at| head.get(..at)).unwrap_or_default()
+    }
+
     /// The reminders offered, in minutes before the start (`None`: no reminder).
     const REMINDERS: [Option<u32>; 9] = [None, Some(0), Some(5), Some(10), Some(15), Some(30), Some(60), Some(120), Some(1440)];
 
@@ -3096,6 +3138,36 @@ mod event {
                     }
                 });
             }
+            // The web addresses in the location and the description, which are text to edit: each
+            // once, opened in the system's browser with a click, as a link in a message is, and
+            // with the same tip of where it really goes (#2232).
+            // (Read again only when the location or the description has changed.)
+            let key = kit::field_id("links");
+            let read = {
+                let mut hasher = std::hash::DefaultHasher::new();
+                std::hash::Hash::hash(&(&self.location, &self.description), &mut hasher);
+                std::hash::Hasher::finish(&hasher)
+            };
+            let links = match ui.data(|d| d.get_temp::<(u64, std::sync::Arc<Vec<String>>)>(key)) {
+                Some((was, links)) if was == read => links,
+                _ => {
+                    let links = std::sync::Arc::new(links_in(&self.location, &self.description));
+                    ui.data_mut(|d| d.insert_temp(key, (read, std::sync::Arc::clone(&links))));
+                    links
+                }
+            };
+            if !links.is_empty() {
+                row(ui, tl!("Links"), |ui| {
+                    ui.vertical(|ui| {
+                        for link in links.iter() {
+                            let shown = link.strip_prefix("https://").or_else(|| link.strip_prefix("http://")).unwrap_or(link);
+                            if ui.add(egui::Link::new(kit::shown(shown, 80))).on_hover_text(crate::reading::link_tip(link)).clicked() {
+                                ui.ctx().open_url(egui::OpenUrl::new_tab(link.clone()));
+                            }
+                        }
+                    });
+                });
+            }
             // Other times that people invited proposed (a meeting the owner organizes).
             if self.proposals > 0 && !self.guest {
                 row(ui, tl!("Proposals"), |ui| {
@@ -3527,14 +3599,16 @@ mod contact {
     const EMAIL_LABELS: [&str; 3] = ["work", "home", "other"];
     const PHONE_LABELS: [&str; 5] = ["mobile", "work", "home", "fax", "other"];
     const ADDRESS_LABELS: [&str; 3] = ["work", "home", "other"];
-    /// How many e-mail rows, and phone rows, the form offers. A contact that has more keeps them.
+    /// How many e-mail rows, phone rows and postal addresses the form offers. A contact that has
+    /// more keeps them.
     const MAX_ROWS: usize = 3;
 
     /// A label (`work`, `mobile`) as its menu shows it.
     fn label_text(label: &str) -> String {
         match label.trim().to_ascii_lowercase().as_str() {
             "work" => tl!("Work").to_string(),
-            "home" => tl!("Home").to_string(),
+            // (Not the ribbon tab of the same English name.)
+            "home" => tlc!("a contact's address or number", "Home").to_string(),
             "other" => tl!("Other").to_string(),
             "mobile" => tl!("Mobile").to_string(),
             "fax" => tl!("Fax").to_string(),
@@ -3624,9 +3698,53 @@ mod contact {
             });
         }
         if add {
-            // The next label nobody has yet.
-            let label = labels.iter().find(|l| !rows.iter().any(|r| r.label.eq_ignore_ascii_case(l))).or(labels.last()).copied().unwrap_or_default();
+            let label = free_label(labels, rows.iter().map(|r| r.label.as_str()));
             rows.push(Labeled::new(label, ""));
+        }
+    }
+
+    /// The next label nobody has yet.
+    fn free_label<'a>(labels: &[&'a str], used: impl Iterator<Item = &'a str> + Clone) -> &'a str {
+        labels.iter().find(|l| !used.clone().any(|u| u.eq_ignore_ascii_case(l))).or(labels.last()).copied().unwrap_or_default()
+    }
+
+    /// A postal address with nothing in it yet.
+    fn no_address(label: &str) -> PostalAddress {
+        PostalAddress { label: label.into(), ..Default::default() }
+    }
+
+    /// The postal addresses, each with its label and its fields, with a button that adds one more.
+    fn address_rows(ui: &mut Ui, pass: &mut Pass, list: &mut Vec<PostalAddress>) {
+        let count = list.len();
+        let mut add = false;
+        for (i, a) in list.iter_mut().enumerate() {
+            row(ui, tl!("Address"), |ui| {
+                label_combo(ui, ("address", "label", i), &mut a.label, &ADDRESS_LABELS);
+                if i + 1 == count && count < MAX_ROWS {
+                    // Under the buttons of the rows above.
+                    ui.add_space(ui.available_width() - 30.0 + ui.spacing().item_spacing.x);
+                    add = icon_button(ui, "plus", tl!("Add another address"), 12.0, true).clicked();
+                }
+            });
+            tall_row(ui, tl!("Street"), |ui| {
+                multiline(ui, ("street", i), &mut a.street, 2);
+            });
+            row(ui, tl!("City"), |ui| {
+                pass.text(ui, ("city", i), &mut a.city, f32::INFINITY, "");
+            });
+            row(ui, tl!("State or region"), |ui| {
+                pass.text(ui, ("region", i), &mut a.region, f32::INFINITY, "");
+            });
+            row(ui, tl!("Postal code"), |ui| {
+                pass.text(ui, ("postal", i), &mut a.postal_code, 140.0, "");
+            });
+            row(ui, tl!("Country"), |ui| {
+                pass.text(ui, ("country", i), &mut a.country, f32::INFINITY, "");
+            });
+        }
+        if add {
+            let label = free_label(&ADDRESS_LABELS, list.iter().map(|a| a.label.as_str()));
+            list.push(no_address(label));
         }
     }
 
@@ -3663,8 +3781,7 @@ mod contact {
         department: String,
         emails: Vec<Labeled>,
         phones: Vec<Labeled>,
-        /// The first postal address.
-        address: PostalAddress,
+        addresses: Vec<PostalAddress>,
         /// The first website.
         website: String,
         birthday: String,
@@ -3711,7 +3828,7 @@ mod contact {
             let mut f = ContactForm {
                 emails: vec![Labeled::new("work", "")],
                 phones: vec![Labeled::new("mobile", "")],
-                address: PostalAddress { label: "work".into(), ..Default::default() },
+                addresses: vec![no_address("work")],
                 focus: true,
                 ..Default::default()
             };
@@ -3745,7 +3862,7 @@ mod contact {
                 department: c.department.clone(),
                 emails: rows(&c.emails, "work"),
                 phones: rows(&c.phones, "mobile"),
-                address: c.addresses.first().cloned().unwrap_or_else(|| PostalAddress { label: "work".into(), ..Default::default() }),
+                addresses: if c.addresses.is_empty() { vec![no_address("work")] } else { c.addresses.clone() },
                 website: c.websites.first().cloned().unwrap_or_default(),
                 birthday: c.birthday.map(Date::iso).unwrap_or_default(),
                 notes: c.notes.clone(),
@@ -3793,7 +3910,6 @@ mod contact {
             let list = |rows: &[Labeled]| {
                 rows.iter().filter(|r| !r.value.trim().is_empty()).map(|r| json!({"label": r.label, "value": r.value})).collect::<Vec<_>>()
             };
-            let a = &self.address;
             object(json!({
                 "first": self.first,
                 "last": self.last,
@@ -3803,7 +3919,7 @@ mod contact {
                 "department": self.department,
                 "emails": list(&self.emails),
                 "phones": list(&self.phones),
-                "address": {"label": a.label, "street": a.street, "city": a.city, "region": a.region, "postalCode": a.postal_code, "country": a.country},
+                "addresses": self.addresses.iter().filter(|a| !a.is_empty()).collect::<Vec<_>>(),
                 "website": self.website,
                 "birthday": date_value(&self.birthday),
                 "notes": self.notes,
@@ -3814,6 +3930,83 @@ mod contact {
                     CardKey::Added { data, .. } => json!({"data": data}),
                 }).collect::<Vec<_>>(),
             }))
+        }
+
+        /// Before changed addresses are saved, which sends all of them: one that came to the
+        /// contact since the form opened (a synchronisation brought it) joins them, and one that
+        /// went from it goes, unless it was changed here.
+        fn follow_addresses(&mut self, s: &Session) {
+            let Some(contact) = self.id.and_then(|id| s.mailbox.contact(id)) else { return };
+            let before = self.baseline.get("addresses").cloned().unwrap_or_default();
+            if self.fields().get("addresses") == Some(&before) {
+                return;
+            }
+            let opened: Vec<PostalAddress> = serde_json::from_value(before).unwrap_or_default();
+            let theirs: Vec<&PostalAddress> = contact.addresses.iter().filter(|a| !a.is_empty()).collect();
+            // Counted by what they say: a download that only told which entry each is (#3036)
+            // changed none of them, and each copy of one address is one.
+            let mut texts: Vec<PostalAddress> = Vec::new();
+            for t in opened.iter().chain(theirs.iter().copied()).map(PostalAddress::text) {
+                if !texts.contains(&t) {
+                    texts.push(t);
+                }
+            }
+            let counts = |rows: &[PostalAddress], t: &PostalAddress| {
+                let n = |list: &mut dyn Iterator<Item = &PostalAddress>| list.filter(|a| a.text() == *t).count();
+                (n(&mut opened.iter()), n(&mut theirs.iter().copied()), n(&mut rows.iter()))
+            };
+            // Went there: as many go here as weren't taken away here too, those whose entry went
+            // first.
+            for t in &texts {
+                let (o, c, f) = counts(&self.addresses, t);
+                let gone = |a: &PostalAddress| !a.key.is_empty() && !theirs.iter().any(|b| b.key == a.key && b.text() == *t);
+                for _ in 0..o.saturating_sub(c).min(f.saturating_sub(c)) {
+                    let rows = &self.addresses;
+                    let at = rows
+                        .iter()
+                        .rposition(|a| a.text() == *t && gone(a))
+                        .or_else(|| rows.iter().rposition(|a| a.text() == *t && a.key.is_empty()))
+                        .or_else(|| rows.iter().rposition(|a| a.text() == *t));
+                    if let Some(at) = at {
+                        self.addresses.remove(at);
+                    }
+                }
+            }
+            // A row says which of its server's entries it is only while that entry says what it
+            // said when the form opened (read anew as the same, it is the same); else which is
+            // which is no longer known, and the row goes as text alone.
+            let entry = |list: &[PostalAddress], key: &str| list.iter().find(|a| a.key == key).map(PostalAddress::text);
+            for a in self.addresses.iter_mut().filter(|a| !a.key.is_empty()) {
+                if entry(&opened, &a.key).is_none() || entry(&opened, &a.key) != entry(&contact.addresses, &a.key) {
+                    *a = a.text();
+                }
+            }
+            // Came there: as many join as weren't put here too, those whose entry no row is.
+            let mut came = Vec::new();
+            for t in &texts {
+                let (o, c, f) = counts(&self.addresses, t);
+                let held = |a: &PostalAddress| !a.key.is_empty() && self.addresses.iter().any(|r| r.key == a.key);
+                let new = theirs.iter().filter(|a| a.text() == *t && !held(a)).take(c.saturating_sub(o).min(c.saturating_sub(f)));
+                came.extend(new.map(|a| (*a).clone()));
+            }
+            self.addresses.extend(came);
+            // One that says just what one of the contact's does, the only one of its kind on both
+            // sides, is that one: it takes which entry it is.
+            let rows: Vec<PostalAddress> = self.addresses.iter().map(PostalAddress::text).collect();
+            let held: Vec<String> = self.addresses.iter().map(|a| a.key.clone()).filter(|k| !k.is_empty()).collect();
+            for a in self.addresses.iter_mut().filter(|a| a.key.is_empty()) {
+                let same: Vec<&PostalAddress> = contact.addresses.iter().filter(|c| c.text() == a.text()).collect();
+                if let [one] = same.as_slice()
+                    && !one.key.is_empty()
+                    && !held.contains(&one.key)
+                    && rows.iter().filter(|r| **r == a.text()).count() == 1
+                {
+                    *a = (*one).clone();
+                }
+            }
+            // (Followed once: should the save fail, one deleted here before the next stays deleted.)
+            let now: Vec<_> = contact.addresses.iter().filter(|a| !a.is_empty()).collect();
+            self.baseline.insert("addresses".into(), json!(now));
         }
 
         /// The command OK runs, with its params: the fields that were filled in for a new
@@ -3880,22 +4073,7 @@ mod contact {
                 });
                 labeled_rows(ui, &mut pass, tl!("E-mail"), "email", &mut self.emails, &EMAIL_LABELS, tl!("Add another e-mail address"));
                 labeled_rows(ui, &mut pass, tl!("Phone"), "phone", &mut self.phones, &PHONE_LABELS, tl!("Add another phone number"));
-                row(ui, tl!("Address"), |ui| label_combo(ui, "address_label", &mut self.address.label, &ADDRESS_LABELS));
-                tall_row(ui, tl!("Street"), |ui| {
-                    multiline(ui, "street", &mut self.address.street, 2);
-                });
-                row(ui, tl!("City"), |ui| {
-                    pass.text(ui, "city", &mut self.address.city, f32::INFINITY, "");
-                });
-                row(ui, tl!("State or region"), |ui| {
-                    pass.text(ui, "region", &mut self.address.region, f32::INFINITY, "");
-                });
-                row(ui, tl!("Postal code"), |ui| {
-                    pass.text(ui, "postal", &mut self.address.postal_code, 140.0, "");
-                });
-                row(ui, tl!("Country"), |ui| {
-                    pass.text(ui, "country", &mut self.address.country, f32::INFINITY, "");
-                });
+                address_rows(ui, &mut pass, &mut self.addresses);
                 row(ui, tl!("Website"), |ui| {
                     pass.text(ui, "website", &mut self.website, f32::INFINITY, "");
                 });
@@ -3951,6 +4129,7 @@ mod contact {
                     }
                 };
             } else if clicked.ok || (pass.submit && ready) {
+                self.follow_addresses(&app.session);
                 Some(self.command())
             } else {
                 None
@@ -4332,11 +4511,11 @@ mod categories {
         crate::widgets::color_swatch_in(ui, ROW_H, Some(color), None, palette).flatten()
     }
 
-    /// The lists the Categories dialog can show (#633): each account's own, then the one the rest
-    /// share, whose account is 0.
-    fn lists(mailbox: &Mailbox) -> Vec<(Id, String)> {
-        let own = mailbox.accounts.iter().filter(|a| mailbox.account_categories.contains_key(&a.id));
-        let mut lists: Vec<(Id, String)> = own.map(|a| (a.id, shown(if a.email.is_empty() { &a.name } else { &a.email }, 60))).collect();
+    /// The lists the Categories dialog can show (#633): each account's own, down the folder pane,
+    /// then the one the rest share, whose account is 0.
+    pub(super) fn lists(mailbox: &Mailbox) -> Vec<(Id, String)> {
+        let own = mailbox.account_rows().into_iter().filter(|a| mailbox.account_categories.contains_key(&a.id));
+        let mut lists: Vec<(Id, String)> = own.map(|a| (a.id, shown(a.address_or_name(), 60))).collect();
         let others = mailbox.accounts.iter().any(|a| a.kind != AccountKind::Local && mailbox.category_list_owner(a.id).is_none());
         lists.push((0, if others { tl!("Other accounts and On this computer") } else { tl!("On this computer") }.to_string()));
         lists
@@ -4770,10 +4949,13 @@ pub(crate) mod rules {
         from: String,
         to: String,
         category: String,
-        /// A sender's text Always Move filled in that isn't a whole address: looked for as one
-        /// text, a semicolon in it too, as `rules.fromMessage` looks for it, while the field still
-        /// holds it as filled in.
+        /// A sender's text Always Move filled in that isn't a whole address, or an address Create
+        /// Rule… offers: looked for as one text, a semicolon in it too, as `rules.fromMessage`
+        /// looks for it, while the field still holds it as filled in.
         whole: Option<String>,
+        /// The field's text is one text, a semicolon in it too, however it is edited: the subject
+        /// Create Rule… offers, in a field of its own (#2257).
+        phrase: bool,
     }
 
     impl Default for Cond {
@@ -4789,14 +4971,19 @@ pub(crate) mod rules {
                 to: String::new(),
                 category: String::new(),
                 whole: None,
+                phrase: false,
             }
         }
     }
 
     impl Cond {
         /// The words it looks for: the field's, set apart by its semicolons, or the sender's text
-        /// as Always Move filled it in, whole.
+        /// as Always Move filled it in, whole, or the field's text whole when it is a phrase.
         fn words(&self) -> Vec<String> {
+            if self.phrase {
+                let text = self.text.trim();
+                return if text.is_empty() { Vec::new() } else { vec![text.to_string()] };
+            }
             match &self.whole {
                 Some(whole) if *whole == self.text => vec![whole.trim().to_string()],
                 _ => split_words(&self.text),
@@ -5172,7 +5359,8 @@ pub(crate) mod rules {
     /// folder" starts on the mailbox in view.
     fn account_in_view(s: &Session) -> Id {
         let shown = rule_accounts(&s.mailbox);
-        let in_view = s.mailbox.folder(s.view.folder).map(|f| f.account).or(s.mailbox.default_account().map(|a| a.id));
+        // (An online archive's folder: its owner's rules, #2276.)
+        let in_view = s.mailbox.folder(s.view.folder).map(|f| s.mailbox.rules_owner(f.account)).or(s.mailbox.default_account().map(|a| a.id));
         in_view.filter(|a| shown.iter().any(|(id, _)| id == a)).or_else(|| first_with_rules(&s.mailbox)).unwrap_or(0)
     }
 
@@ -5477,6 +5665,18 @@ pub(crate) mod rules {
         if theirs || !choices.iter().any(|f| f.0 == folder) { first } else { folder }
     }
 
+    /// A value of the message Create Rule… was opened from, offered as a condition with a box to
+    /// tick (#2257): its sender, its subject, the address it was sent to. None starts ticked.
+    #[derive(Clone, Debug, PartialEq, Eq)]
+    pub struct Offer {
+        ticked: bool,
+        cond: Cond,
+        /// The box's words: the sender or the address in full (the subject has a field of its own).
+        shown: String,
+        /// What it gives the rule's name while the owner hasn't written one.
+        named: String,
+    }
+
     /// The Rules dialog.
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
     pub struct RulesForm {
@@ -5504,6 +5704,11 @@ pub(crate) mod rules {
         /// Opened so: the sender the name was made of, and that name, so that the name follows
         /// the move's folder while the owner hasn't changed it.
         named_for: Option<(String, String)>,
+        /// Opened by Create Rule… on a message (#2257): its values offered as conditions, ticked
+        /// ones before the conditions of `conds`.
+        offers: Vec<Offer>,
+        /// The ticked offers name the rule, until the owner writes in its name field.
+        offers_name: bool,
         /// The folders a move can go to: id and path.
         folders: Vec<(Id, String)>,
         /// The folder and category a fresh action starts with.
@@ -5532,6 +5737,8 @@ pub(crate) mod rules {
             f.open = s.mailbox.rules.is_empty();
             if let Some(folder) = params.get("folder").and_then(Value::as_u64) {
                 f.fill_from_message(s, folder, params.get("id").and_then(Value::as_u64).or(s.reading()));
+            } else if let Some(message) = params.get("message").and_then(Value::as_u64) {
+                f.offer_from_message(s, message);
             }
             // Edit an existing rule if requested
             #[allow(clippy::collapsible_if)]
@@ -5625,6 +5832,83 @@ pub(crate) mod rules {
             self.then_run = true;
         }
 
+        /// Create Rule… on message `id` (#2257): the New rule for the account the message came
+        /// to, offering its sender, its subject (without `Re:` and the like) and the address it
+        /// was sent to (the account's own when it is among the recipients, else the first in To)
+        /// as conditions to tick, none ticked, as Outlook's Create Rule offers them. Nothing for a
+        /// message that isn't there or a shared mailbox's (its rules are its own).
+        fn offer_from_message(&mut self, s: &Session, id: Id) {
+            let mb = &s.mailbox;
+            let Some(m) = mb.message(id) else { return };
+            // (An online archive's message: its owner's rule, #2276.)
+            let account = mb.rules_owner(m.account);
+            if !rule_accounts(mb).iter().any(|(a, _)| *a == account) {
+                return;
+            }
+            self.choose(mb, account);
+            let mut offers = Vec::new();
+            let sender = m.from.email.trim();
+            if !sender.is_empty() {
+                // By the whole address, as Always Move takes it, a semicolon in a quoted one too;
+                // a sender's that isn't one is looked for as one text.
+                let kind = if by_address(sender) { When::Person } else { When::From };
+                let cond = Cond { kind, text: sender.to_string(), whole: Some(sender.to_string()), ..Default::default() };
+                let who = if m.from.name.trim().is_empty() { sender.to_string() } else { format!("{} <{sender}>", m.from.display()) };
+                let shown = crate::i18n::fmt(tl!("From {sender}"), &[("sender", &who)]);
+                offers.push(Offer { ticked: false, cond, shown, named: m.from.display().to_string() });
+            }
+            // A longer subject is looked for by its start: the rule still finds it, where
+            // `rules.add` would refuse it whole.
+            let topic: String = m.topic().trim().chars().take(MAX_WORD).collect();
+            let topic = topic.trim().to_string();
+            if !topic.is_empty() {
+                // Looked for whole, a semicolon in it too, as offered or as edited.
+                let cond = Cond { kind: When::Subject, text: topic.clone(), phrase: true, ..Default::default() };
+                offers.push(Offer { ticked: false, cond, shown: String::new(), named: topic });
+            }
+            let me = mb.account(account).map(|a| a.email.trim().to_string()).unwrap_or_default();
+            let mine = m.to.iter().chain(&m.cc).map(|a| a.email.trim()).find(|e| !me.is_empty() && e.eq_ignore_ascii_case(&me));
+            if let Some(to) = mine.or_else(|| m.to.first().map(|a| a.email.trim())).filter(|e| by_address(e)) {
+                let shown = crate::i18n::fmt(tl!("Sent to {address}"), &[("address", to)]);
+                // (Whole, a semicolon in a quoted one too.)
+                let cond = Cond { kind: When::SentTo, text: to.to_string(), whole: Some(to.to_string()), ..Default::default() };
+                offers.push(Offer { ticked: false, cond, shown, named: to.to_string() });
+            }
+            self.offers = offers;
+            // What else to look for is the owner's to add.
+            self.conds.clear();
+            self.name.clear();
+            self.offers_name = true;
+            self.open = true;
+            self.focus = true;
+            // Offered, not ticked: Outlook's Create Rule asks too.
+            self.run_in = Some((m.folder, crate::nav::folder_path(mb, m.folder)));
+            self.then_run = false;
+        }
+
+        /// The name the ticked offers give the rule: their values, in order.
+        fn offered_name(&self) -> String {
+            // The subject as its field holds it now.
+            fn part(o: &Offer) -> &str {
+                if o.cond.kind == When::Subject { o.cond.text.trim() } else { o.named.as_str() }
+            }
+            let parts: Vec<&str> = self.offers.iter().filter(|o| o.ticked).map(part).filter(|p| !p.is_empty()).collect();
+            parts.join(", ").chars().take(mailcraft_model::MAX_NAME).collect()
+        }
+
+        /// A tick or the subject changed: the rule is named after the ticked offers again, unless
+        /// the owner has written in its name field since Create Rule… opened it.
+        fn name_from_offers(&mut self) {
+            if self.offers_name {
+                self.name = self.offered_name();
+            }
+        }
+
+        /// The rule's conditions: the ticked offers, then those of the builder's rows.
+        fn conditions(&self) -> impl Iterator<Item = &Cond> {
+            self.offers.iter().filter(|o| o.ticked).map(|o| &o.cond).chain(&self.conds)
+        }
+
         /// Show the rules of `account`: a new rule is for its mail, and moves it to its folders.
         fn choose(&mut self, mb: &Mailbox, account: Id) {
             // The rule being edited is the other account's: the edit ends (saved, it would change
@@ -5666,6 +5950,8 @@ pub(crate) mod rules {
             self.run_in = None;
             self.then_run = false;
             self.named_for = None;
+            self.offers.clear();
+            self.offers_name = false;
             self.conds = vec![Cond::default()];
             self.acts = vec![self.fresh_action()];
             self.editing = 0;
@@ -5679,7 +5965,7 @@ pub(crate) mod rules {
 
         /// The command Add runs, with its params.
         pub fn command(&self) -> (&'static str, Value) {
-            let conditions: Vec<Value> = self.conds.iter().map(Cond::param).collect();
+            let conditions: Vec<Value> = self.conditions().map(Cond::param).collect();
             let actions: Vec<Value> = self.acts.iter().map(Act::param).collect();
             let mut params = json!({"name": self.name, "conditions": conditions, "actions": actions, "stop": self.stop});
             // An edit says them whatever they are: no exceptions, no alert, is a change too.
@@ -5744,7 +6030,7 @@ pub(crate) mod rules {
         /// condition and exception needs, something to do (an action or the alert), a folder for
         /// every move and copy and a category for every Categorize. `None` when it can.
         fn lacks(&self) -> Option<&'static str> {
-            if let Some(why) = self.conds.iter().chain(&self.unless).find_map(Cond::lacks) {
+            if let Some(why) = self.conditions().chain(&self.unless).find_map(Cond::lacks) {
                 return Some(why);
             }
             // Exceptions of one kind are one, as `rules.add` keeps them (`fold_exceptions`): their
@@ -5778,7 +6064,7 @@ pub(crate) mod rules {
                 Do::Categorize => !a.category.trim().is_empty(),
                 _ => true,
             });
-            if self.name.trim().is_empty() || self.conds.is_empty() {
+            if self.name.trim().is_empty() || self.conditions().next().is_none() {
                 return Some(tl!("A rule needs a name, and something to look for."));
             }
             (!acts).then_some(tl!("Move to folder and Copy to folder need a folder; Categorize needs a category."))
@@ -5951,16 +6237,40 @@ pub(crate) mod rules {
             // A rule kept on the server looks at addresses alone, as the server does; one kept here
             // at names too.
             let on_server = self.server && place.is_some_and(|(_, cannot)| cannot.is_none());
+            let mut named_by_hand = false;
             row(ui, tl!("Name"), |ui| {
                 let resp = pass.text(ui, "rule_name", &mut self.name, f32::INFINITY, "");
+                named_by_hand = resp.changed();
                 if std::mem::take(&mut self.focus) {
                     resp.request_focus();
                 }
             });
+            // A name the owner wrote is theirs: the ticks no longer name the rule.
+            if named_by_hand {
+                self.offers_name = false;
+            }
+            // Create Rule…: the message's values, each with a box to tick (#2257).
+            let mut offers_changed = false;
+            for (i, o) in self.offers.iter_mut().enumerate() {
+                row(ui, if i == 0 { tl!("When") } else { "" }, |ui| {
+                    if o.cond.kind == When::Subject {
+                        offers_changed |= ui.checkbox(&mut o.ticked, tl!("Subject contains")).changed();
+                        let width = ui.available_width().max(60.0);
+                        // The subject edited names the rule as edited, when it is ticked.
+                        offers_changed |= pass.text(ui, ("offer_subject", i), &mut o.cond.text, width, "").changed() && o.ticked;
+                    } else {
+                        offers_changed |= ui.checkbox(&mut o.ticked, shown(&o.shown, 200)).changed();
+                    }
+                });
+            }
+            if offers_changed {
+                self.name_from_offers();
+            }
+            let offered = !self.offers.is_empty();
             let mut drop_cond = None;
-            let many = self.conds.len() > 1;
+            let many = self.conds.len() > 1 || offered;
             for (i, c) in self.conds.iter_mut().enumerate() {
-                row(ui, if i == 0 { tl!("When") } else { tl!("and") }, |ui| {
+                row(ui, if i == 0 && !offered { tl!("When") } else { tl!("and") }, |ui| {
                     if cond_row(ui, pass, c, ("when", i), on_server, categories, many) {
                         drop_cond = Some(i);
                     }
@@ -6143,6 +6453,9 @@ pub(crate) mod rules {
 
     #[cfg(test)]
     mod keep_tests;
+
+    #[cfg(test)]
+    mod create_rule_tests;
 
     #[cfg(test)]
     mod tests;

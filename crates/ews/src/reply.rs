@@ -92,6 +92,12 @@ impl Reply {
         all.children.iter().find_map(|child| Message::read(child).ok()?.ok().err().filter(|error| matches!(error, Error::Busy { .. })))
     }
 
+    /// The answer element of `operation` (`GetUserOofSettingsResponse` for `GetUserOofSettings`),
+    /// for an operation whose answer is not a list of response messages.
+    pub fn response(&self, operation: &str) -> Option<&Node> {
+        self.body.child_in(MESSAGES, &format!("{operation}Response"))
+    }
+
     /// [`Reply::busy`] for a batch of changes (moves, deletes), which a server answers item by
     /// item: a busy message beside one that says an item was done is that item's alone, and
     /// the operation's own reader says so ([`crate::changes`]), so that what was done is not asked
@@ -124,7 +130,9 @@ impl Reply {
 }
 
 impl<'n> Message<'n> {
-    fn read(node: &'n Node) -> Result<Self, Error> {
+    /// Reads one response message (an element of `ResponseMessageType`), wherever it lies: most
+    /// operations list theirs under `ResponseMessages`, a few ([MS-OXWOOF]) carry one by itself.
+    pub(crate) fn read(node: &'n Node) -> Result<Self, Error> {
         let class = node.attribute("ResponseClass").and_then(ResponseClass::from_name).ok_or(Error::Unexpected)?;
         let code = node.child_in(MESSAGES, "ResponseCode").map(|code| ResponseCode::from_name(&code.text)).ok_or(Error::Unexpected)?;
         // (`MessageXml` and its values are told by their local names: a server puts them in the
@@ -168,7 +176,8 @@ fn value_of<'a>(message_xml: &'a Node, name: &str) -> Option<&'a str> {
 /// `BackOffMilliseconds` of its own or a `Value` of that name.
 fn busy_of(code: &ResponseCode, message_xml: Option<&Node>, direct: Option<&str>) -> (bool, Option<u32>) {
     let inner = message_xml.and_then(|xml| value_of(xml, "InnerErrorResponseCode")).map(ResponseCode::from_name);
-    let busy = *code == ResponseCode::ServerBusy || (*code == ResponseCode::InternalServerError && inner == Some(ResponseCode::ServerBusy));
+    let busy =
+        *code == ResponseCode::ServerBusy || (matches!(code, ResponseCode::InternalServerError { .. }) && inner == Some(ResponseCode::ServerBusy));
     let wait = direct.or_else(|| message_xml.and_then(|xml| value_of(xml, "BackOffMilliseconds"))).map(back_off_ms);
     (busy, wait)
 }

@@ -19,11 +19,11 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Receiver;
 
-use mailcraft_engine::cmd::{ews_mail, graph_mail, jmap_mail};
+use mailcraft_engine::cmd::{ews_mail, graph_mail, imap_fetch, jmap_mail};
 use mailcraft_engine::sync_driver::fetch::apply_fetch as take_in_fetch;
 use mailcraft_engine::sync_driver::fetch_flow::{FirstNote, NowNext, NowNote, Waiting};
 use mailcraft_engine::sync_driver::{FETCH_BATCH, FetchProgress};
-use mailcraft_model::sync::GraphFetchResult;
+use mailcraft_model::sync::{GraphFetchResult, ImapFetchRequest};
 use mailcraft_model::{AccountKind, Id};
 use serde_json::{Value, json};
 
@@ -33,6 +33,9 @@ use crate::{MailApp, now_ms};
 
 /// Messages asked for at a time: in the background, and for a forward of several (#360).
 const BATCH: usize = FETCH_BATCH;
+/// Most messages of an IMAP account one background request asks for (the server is signed in to
+/// once for them, and a request brings at most 64 MB).
+const IMAP_BATCH: usize = 100;
 /// Messages an Exchange server's background asks for at a time: one request each, and every round
 /// first signs in again (about 15 s with an old server), so a round of ten is mostly that wait.
 const EWS_BATCH: usize = 100;
@@ -46,6 +49,17 @@ use mailcraft_engine::sync_driver::FETCH_IDLE_MS as IDLE_MS;
 /// What the host is asked to fetch ([`crate::Services::graph_fetch`]).
 pub use mailcraft_host::fetch::GraphFetchJob;
 
+/// What the host is asked to fetch of an IMAP account ([`crate::Services::imap_fetch`], #653):
+/// messages its mail to keep offline left as their headers and preview.
+pub struct ImapFetchJob {
+    pub request: ImapFetchRequest,
+    pub language: mailcraft_i18n::Lang,
+    /// The password, or the access token of an account that signs in with OAuth: what its
+    /// Send/Receive goes with. Never logged.
+    pub secret: String,
+    pub cancel: Arc<AtomicBool>,
+}
+
 /// The state of fetching, in the window.
 #[derive(Default)]
 pub struct Fetching {
@@ -58,12 +72,15 @@ pub struct Fetching {
     pub(crate) cancel: Arc<AtomicBool>,
     /// For the status bar: how many are fetched of how many, while some aren't.
     pub(crate) progress: String,
+    /// What the background brought that isn't taken in yet, under which opening: taken in a few
+    /// messages at a time over the next frames ([`MailApp::take_in_leftover`]).
+    leftover: Option<(u64, GraphFetchResult)>,
 }
 
 impl Fetching {
     /// Whether anything is being fetched, or a command whose messages came waits to go on.
     pub fn busy(&self) -> bool {
-        self.background.is_some() || self.now.is_some()
+        self.background.is_some() || self.now.is_some() || self.leftover.is_some()
     }
 
     /// Whether `message` is being fetched for the owner now.
@@ -80,8 +97,23 @@ impl Fetching {
             cancel.store(true, Ordering::Relaxed);
         }
         self.background = None;
+        self.leftover = None;
         self.progress.clear();
     }
+}
+
+/// Messages of what the background brought that are taken in together.
+const FETCH_PART: usize = 10;
+
+/// The next `most` fetched messages of `rest`, taken out of it, with what else it holds (the ones
+/// the server didn't have or wouldn't give, its errors): that goes with the first part.
+fn next_part(rest: &mut GraphFetchResult, most: usize) -> GraphFetchResult {
+    let later = rest.fetched.split_off(most.min(rest.fetched.len()));
+    let (account, email, session) = (rest.account, rest.email.clone(), rest.session.clone());
+    // (Everything but the fetched messages moves to the part; what stays is who it is for, and the later ones.)
+    let part = std::mem::take(rest);
+    *rest = GraphFetchResult { account, email, session, fetched: later, ..Default::default() };
+    part
 }
 
 /// A Graph token of this session for `account` that is still good.
@@ -95,10 +127,24 @@ enum Way {
     Graph(String),
     Jmap(String),
     Ews(String),
+    Imap(String),
+}
+
+/// The secret an IMAP account's fetch goes with (#653): a token of this session that is still
+/// good for a while, for an account that signs in with OAuth (none is asked for here: the next
+/// Send/Receive signs in), else the password typed this session or remembered.
+fn imap_secret(app: &MailApp, account: Id) -> Option<String> {
+    let a = app.session.mailbox.account(account)?;
+    if a.oauth.is_some() {
+        return app.tokens.get(&account).filter(|t| t.fresh(mailcraft_time::now() + 60)).map(|t| t.access.clone());
+    }
+    app.passwords.get(&account).cloned().or_else(|| app.remembered("password", account))
 }
 
 fn way(app: &MailApp, account: Id) -> Option<Way> {
     match app.session.mailbox.account(account)?.kind {
+        // (Not with a sign-in its server turned down: the next Send/Receive the owner asks for first.)
+        AccountKind::Imap if app.services.imap_fetch.is_some() && !app.jmap_refused.contains(&account) => imap_secret(app, account).map(Way::Imap),
         AccountKind::Microsoft if app.services.graph_fetch.is_some() => access(app, account).map(Way::Graph),
         // (Not with a credential its server turned down: the next Send/Receive the owner asks for first.)
         AccountKind::Jmap if app.services.jmap_fetch.is_some() && !app.jmap_refused.contains(&account) => app.jmap_secret(account).map(Way::Jmap),
@@ -113,6 +159,7 @@ fn fetched(app: &MailApp, kind: AccountKind) -> bool {
         AccountKind::Microsoft => app.services.graph_fetch.is_some(),
         AccountKind::Jmap => app.services.jmap_fetch.is_some(),
         AccountKind::Exchange => app.services.ews_fetch.is_some(),
+        AccountKind::Imap => app.services.imap_fetch.is_some(),
         _ => false,
     }
 }
@@ -150,6 +197,7 @@ impl MailApp {
         }
         let first = plan.first;
         let note = self.session.fetch_waiting(plan);
+        self.fetch_driven = self.driven;
         self.status(match note {
             FirstNote::ForwardCalledOff => {
                 tl!("The forward of several messages that was waiting was called off: another download took its place.")
@@ -172,7 +220,9 @@ impl MailApp {
         }
         let Waiting { command, params, tried, .. } = waiting;
         self.session.fetch_running(tried);
+        let was = std::mem::replace(&mut self.driven, self.fetch_driven);
         let _ = self.run(&command, params);
+        self.driven = was;
         self.session.fetch_ran();
     }
 
@@ -240,12 +290,18 @@ impl MailApp {
                 let request = asked(messages, |m| ews_mail::ews_fetch_request(&self.session, account, m, most).ok(), |r| &mut r.ids)?;
                 Some(fetch(EwsFetchJob { request, secret, cancel }))
             }
+            Way::Imap(secret) => {
+                let fetch = self.services.imap_fetch.as_ref()?;
+                let request = asked(messages, |m| imap_fetch::imap_fetch_request(&self.session, account, m, most).ok(), |r| &mut r.ids)?;
+                Some(fetch(ImapFetchJob { request, language: self.session.interface_language, secret, cancel }))
+            }
         }
     }
 
     /// Each frame: take in what came, fetch what the owner opened, and keep the background going.
     /// (Public for a host's tests, which have no window.)
     pub fn drive_fetch(&mut self) {
+        let started = mailcraft_time::Stopwatch::start();
         self.run_held();
         self.poll_fetch_now();
         self.poll_fetch_background();
@@ -259,13 +315,29 @@ impl MailApp {
         }
         // The background, a few at a time.
         let now = now_ms();
-        if self.fetching.background.is_some() || !self.session.fetch_background_due(now) {
+        if self.fetching.background.is_some() || self.fetching.leftover.is_some() || !self.session.fetch_background_due(now) {
+            return;
+        }
+        // A frame that has spent its time on what came starts the next batch in the next one (the
+        // request is made by a walk over every message of the mailbox).
+        if started.so_far() >= crate::SYNC_FRAME_BUDGET {
+            if let Some(ctx) = &self.ctx {
+                ctx.request_repaint();
+            }
             return;
         }
         for account in self.session.fetch_background_accounts(|kind| self.fetched_kind(kind), now) {
             let Some(way) = way(self, account) else { continue };
             let cancel = Arc::new(AtomicBool::new(false));
-            let most = if matches!(way, Way::Ews(_)) { EWS_BATCH } else { BATCH };
+            // An IMAP request signs in once for all it brings: more at a time, so that a long
+            // window isn't thousands of sign-ins (#653). What it brings is capped by size too.
+            let most = if matches!(way, Way::Imap(_)) {
+                IMAP_BATCH
+            } else if matches!(way, Way::Ews(_)) {
+                EWS_BATCH
+            } else {
+                BATCH
+            };
             let Some(answer) = self.hand_over(account, way, &[], most, cancel.clone()) else { continue };
             self.fetching.cancel = cancel;
             self.fetching.background = Some((account, self.session.openings(), answer));
@@ -289,6 +361,7 @@ impl MailApp {
             Err(std::sync::mpsc::TryRecvError::Disconnected) => GraphFetchResult { offline: true, ..Default::default() },
         };
         let messages = self.fetching.now.take().map(|(messages, ..)| messages).unwrap_or_default();
+        self.fetch_sign_in_refused(&result);
         // What came is taken in, and what the command that waits does next is the engine's to say.
         let answered = self.session.fetch_now_answered(&messages, opening, result);
         if let Some(said) = answered.refused {
@@ -312,6 +385,10 @@ impl MailApp {
     }
 
     fn poll_fetch_background(&mut self) {
+        // What came in an earlier frame and wasn't all taken in goes first.
+        if self.fetching.leftover.is_some() {
+            return self.take_in_leftover();
+        }
         let Some((account, opening, rx)) = &self.fetching.background else { return };
         let (account, opening) = (*account, *opening);
         let result = match rx.try_recv() {
@@ -324,6 +401,7 @@ impl MailApp {
         if opening != self.session.openings() {
             return;
         }
+        self.fetch_sign_in_refused(&result);
         // (Stopped by the owner, it is no server's doing: nothing to wait out.)
         let paused = self.session.sync_progress.full_paused;
         if let Some(stopped) = self.session.driver.fetch.background_came(account, paused, &result, now_ms()) {
@@ -336,22 +414,87 @@ impl MailApp {
                 );
             }
         }
-        match take_in(self, result) {
-            Ok(said) => {
-                let progress = FetchProgress::of(&said);
-                let (done, all, large) = (progress.done, progress.all, progress.large);
-                self.fetching.progress = match (progress.background(), large) {
-                    (0, 0) => String::new(),
-                    (0, large) => crate::i18n::fmt(tl!("{large} large messages download when opened"), &[("large", &large.to_string())]),
-                    (_, 0) => crate::i18n::fmt(tl!("Downloading {done} of {all}"), &[("done", &done.to_string()), ("all", &all.to_string())]),
-                    (_, large) => crate::i18n::fmt(
-                        tl!("Downloading {done} of {all} · {large} large messages download when opened"),
-                        &[("done", &done.to_string()), ("all", &all.to_string()), ("large", &large.to_string())],
-                    ),
-                };
+        self.fetching.leftover = Some((opening, result));
+        self.take_in_leftover();
+    }
+
+    /// Take in what the background brought, a few messages at a time for as long as a frame can
+    /// spare ([`crate::SYNC_FRAME_BUDGET`], at least one part), the rest in the next frames: a
+    /// batch of a hundred Exchange messages read in one frame is a window that stops for most of
+    /// a second.
+    fn take_in_leftover(&mut self) {
+        let started = mailcraft_time::Stopwatch::start();
+        loop {
+            let Some((opening, rest)) = &mut self.fetching.leftover else { return };
+            // The mailbox of another opening: what is left is nobody's here.
+            if *opening != self.session.openings() {
+                self.fetching.leftover = None;
+                return;
             }
-            Err(e) => self.status(e.to_string()),
+            let part = next_part(rest, FETCH_PART);
+            let done = rest.fetched.is_empty();
+            if done {
+                self.fetching.leftover = None;
+            }
+            match take_in(self, part) {
+                Ok(said) => self.show_fetch_progress(&said),
+                Err(e) => {
+                    self.fetching.leftover = None;
+                    self.status(e.to_string());
+                    return;
+                }
+            }
+            if done {
+                return;
+            }
+            if started.so_far() >= crate::SYNC_FRAME_BUDGET {
+                if let Some(ctx) = &self.ctx {
+                    ctx.request_repaint();
+                }
+                return;
+            }
         }
+    }
+
+    /// The status bar's words on how far the background has got, from what a part taken in said.
+    fn show_fetch_progress(&mut self, said: &Value) {
+        let progress = FetchProgress::of(said);
+        let (done, all, large) = (progress.done, progress.all, progress.large);
+        self.fetching.progress = match (progress.background(), large) {
+            (0, 0) => String::new(),
+            (0, large) => crate::i18n::fmt(tl!("{large} large messages download when opened"), &[("large", &large.to_string())]),
+            (_, 0) => crate::i18n::fmt(tl!("Downloading {done} of {all}"), &[("done", &done.to_string()), ("all", &all.to_string())]),
+            (_, large) => crate::i18n::fmt(
+                tl!("Downloading {done} of {all} · {large} large messages download when opened"),
+                &[("done", &done.to_string()), ("all", &all.to_string()), ("large", &large.to_string())],
+            ),
+        };
+    }
+
+    /// An IMAP server turned the sign-in of a download down: no round by itself asks it again
+    /// this session (as for a JMAP or Exchange server), the secret that was refused is let go
+    /// and what the system remembered of it too, and the next Send/Receive the owner asks for
+    /// signs in anew. An account that signs in with OAuth is only left without its access token,
+    /// which the next round renews through its refresh token.
+    fn fetch_sign_in_refused(&mut self, result: &GraphFetchResult) {
+        let account = result.account;
+        let Some(a) = self.session.mailbox.account(account).filter(|a| a.kind == AccountKind::Imap) else { return };
+        if !result.auth_refused {
+            return;
+        }
+        if a.oauth.is_some() {
+            if let Some(tokens) = self.tokens.get_mut(&account) {
+                tokens.access.clear();
+            }
+            return;
+        }
+        let key = Self::secret_key("password", a);
+        self.jmap_refused.insert(account);
+        self.passwords.remove(&account);
+        if let Some(store) = &self.services.secrets {
+            store.delete(&key);
+        }
+        self.secret_cache.remove(&key);
     }
 
     /// Cancel: the background stops after the message in hand (at once where the host calls the
@@ -386,6 +529,9 @@ mod ews_round_tests;
 
 #[cfg(test)]
 mod forward_several_tests;
+
+#[cfg(test)]
+mod imap_tests;
 
 #[cfg(test)]
 mod let_go_tests;

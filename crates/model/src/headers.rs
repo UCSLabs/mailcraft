@@ -69,6 +69,26 @@ pub const WORKING: &[&str] = &[
 /// download, the copy put on a server): all read by name, all on the message.
 pub const OWN_PREFIX: &str = "X-MailCraft-";
 
+/// Lines a receiving server writes among its own `Authentication-Results`, beside the check one
+/// of them reports: iCloud writes `X-ARC-Info` before its `arc` result, `X-DMARC-Policy` and
+/// `X-DMARC-Info` after its `dmarc`, `Received-SPF` before its `spf` and the BIMI lines with its
+/// `bimi` (seen on testers' mail, #2706). A run of results is read past them
+/// (`auth_results::own_block`), so [`split`] keeps them on the message, and the line after them
+/// too, which ends the run as any other does. `mailcraft-mime` holds the same list.
+pub const RESULTS_ASIDE: &[&str] = &["X-ARC-Info", "X-DMARC-Policy", "X-DMARC-Info", "Received-SPF", "BIMI-Location", "X-BIMI-Indicator-Hash"];
+
+/// Whether a line with this name is one of [`RESULTS_ASIDE`].
+pub fn is_results_aside(name: &str) -> bool {
+    RESULTS_ASIDE.iter().any(|aside| aside.eq_ignore_ascii_case(name))
+}
+
+/// Whether the line after these two still stands in a run of `Authentication-Results`: after
+/// one of them (`results`), or after a line of [`RESULTS_ASIDE`] that itself stood in one
+/// (`follows`). The first line that does neither ends the run.
+pub(crate) fn in_results_run(follows: bool, results: bool, name: &str) -> bool {
+    results || (follows && is_results_aside(name))
+}
+
 /// Most lines of a header block (as many as `mailcraft-mime` keeps of a message's header). Lines
 /// past it stay on the message ([`split`]): none is ever left out.
 pub const MAX_BLOCK_LINES: usize = 2000;
@@ -94,6 +114,18 @@ pub fn is_working(name: &str, value: &str) -> bool {
 /// which the receiving server took the mail in.
 pub fn may_stay(name: &str, value: &str) -> bool {
     is_working(name, value) || name.eq_ignore_ascii_case("Received")
+}
+
+/// Whether `headers` stand as [`split`] leaves them: each line may stay ([`may_stay`]) or ends a
+/// run of `Authentication-Results` (#2393). A message loaded whose lines do is not split again.
+pub fn stay_as_split(headers: &[(String, String)]) -> bool {
+    let mut after_results = false;
+    headers.iter().all(|(name, value)| {
+        let results = name.eq_ignore_ascii_case("Authentication-Results");
+        let follows = std::mem::replace(&mut after_results, false);
+        after_results = in_results_run(follows, results, name);
+        (follows && !results) || may_stay(name, value)
+    })
 }
 
 /// Whether every header line with this name stays on the message ([`is_working`]).
@@ -276,13 +308,23 @@ pub fn split(all: Vec<(String, String)>) -> (Vec<(String, String)>, HeaderBlock)
     // only one at a server of its own reads them; keep them only for such an account's mail if a
     // large mailbox's memory (mailbox_bench) says it matters.
     let mut intake = false;
+    // The line that ends a run of `Authentication-Results` stays too, whatever it is: a provider
+    // that writes one per check is read by its run of them (`auth_results`), and with the line
+    // gone a sender's header below it would join the run (#2393). So do the lines the server
+    // writes among its results ([`RESULTS_ASIDE`]), which the run is read past, and the line after
+    // them (#2706).
+    let mut after_results = false;
     for (at, (name, value)) in all.into_iter().enumerate() {
         let one = serde_json::to_vec(&(at, &name, &value)).map_or(usize::MAX, |b| b.len()).saturating_add(1);
         let hop = !intake && name.eq_ignore_ascii_case("Received");
         if hop {
             intake = !crate::auth_results::is_delivery_hop(&value);
         }
-        if hop || is_working(&name, &value) || block.len() >= MAX_BLOCK_LINES || size.saturating_add(one) > MAX_HEADER_BLOCK {
+        let results = name.eq_ignore_ascii_case("Authentication-Results");
+        let follows = std::mem::replace(&mut after_results, false);
+        after_results = in_results_run(follows, results, &name);
+        let ends_results = follows && !results;
+        if hop || ends_results || is_working(&name, &value) || block.len() >= MAX_BLOCK_LINES || size.saturating_add(one) > MAX_HEADER_BLOCK {
             working.push((name, value));
         } else {
             size = size.saturating_add(one);
@@ -371,7 +413,7 @@ impl Message {
     /// message's block ([`split`]): for a message read before the two were kept apart, or one a
     /// line was added to. A block kept outside memory stays as it is, and so does the rest.
     pub fn split_headers(&mut self) {
-        if !self.header_block.is_loaded() || self.headers.iter().all(|(name, value)| may_stay(name, value)) {
+        if !self.header_block.is_loaded() || stay_as_split(&self.headers) {
             return;
         }
         let all = self.all_headers();

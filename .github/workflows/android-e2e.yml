@@ -8,7 +8,7 @@
 #
 # Slow (an emulator boots and the app is built), so never on a pull request: every week, by hand
 # (Actions › Android end to end › Run workflow, on any branch), and from release.yml for every
-# release tag and dry run.
+# test build (not on a release run).
 name: Android end to end
 
 on:
@@ -38,7 +38,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master (no releases; pinned by hash) # zizmor: ignore[ref-version-mismatch]
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master (no releases; pinned by hash) # zizmor: ignore[ref-version-mismatch]
         with:
           toolchain: 1.98.1
           targets: x86_64-linux-android
@@ -102,3 +102,7 @@ jobs:
             ${{ runner.temp }}/standin.log
             ${{ runner.temp }}/logcat.txt
           if-no-files-found: ignore
+          # A day: release.yml calls this workflow, and what it calls keeps its artifacts a day on a
+          # release run (`cargo xtask workflows`). This workflow has no `kind` input to tell a test
+          # build from the weekly run, so a failure's reports are read within the day.
+          retention-days: 1
