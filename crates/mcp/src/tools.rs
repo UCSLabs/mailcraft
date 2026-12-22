@@ -299,6 +299,8 @@ pub(crate) const NAMING_PARAMS: &[&str] = &[
     "url",
     "mailto",
     "fingerprint",
+    // The digest of a script as `sieve.ownScript` read it (#2057).
+    "digest",
     // An own identity provider's addresses, as Discover or an autoconfig document found them.
     "issuer",
     "oauthIssuer",

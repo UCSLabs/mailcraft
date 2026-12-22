@@ -63,6 +63,12 @@ msgstr "\"{line}\" אינה תגובת IMAP"
 msgid "\"{line}\" is not an SMTP reply"
 msgstr "\"{line}\" אינה תשובת SMTP"
 
+#. why a mail server couldn't be used
+#: crates/proto/src/managesieve/mod.rs
+#, fuzzy
+msgid "\"{name}\" can't be used as a script name"
+msgstr "לא ניתן להשתמש ב-\"{name}\" כשם סקריפט"
+
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
@@ -142,6 +148,12 @@ msgid "\"{title}\" is cancelled, so it can't be added to the selection."
 msgstr "״{title}״ בוטל, ולכן לא ניתן להוסיף אותו לבחירה."
 
 #. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "\"{value}\" isn't a relation (gt, ge, lt, le, eq or ne)."
+msgstr "\"{value}\" אינו יחס (gt, ge, lt, le, eq או ne)."
+
+#. what a command says
 #: crates/engine/src/cmd/signing.rs
 #, fuzzy
 msgid "'{subject}' couldn't be Digitally signed, so it wasn't sent: {why}. It is held in the Outbox."
@@ -200,6 +212,12 @@ msgstr "ההודעה '{subject}' נשארת במקום שאליו הועברה: 
 #, fuzzy
 msgid "(No title)"
 msgstr "(ללא כותרת)"
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "(Of the text as it was: it has changed since.)"
+msgstr "(של הטקסט כפי שהיה: הוא השתנה מאז.)"
 
 #. what a command says
 #: crates/engine/src/cmd/graph_drafts.rs
@@ -565,6 +583,42 @@ msgstr "6 חודשים"
 msgid "60 Minutes"
 msgstr "60 דקות"
 
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid ":{tag} can't go with :{other}."
+msgstr "לא ניתן לשלב את :{tag} עם :{other}."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid ":{tag} is given twice."
+msgstr ":{tag} מופיע פעמיים."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid ":{tag} must come before the other arguments."
+msgstr ":{tag} חייב לבוא לפני שאר הארגומנטים."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid ":{tag} needs a number after it."
+msgstr "אחרי :{tag} נדרש מספר."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid ":{tag} needs a string after it."
+msgstr "אחרי :{tag} נדרשת מחרוזת."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid ":{tag} needs a string or a list after it."
+msgstr "אחרי :{tag} נדרשת מחרוזת או רשימה."
+
 #. interface
 #: crates/ui-egui/src/credits.rs
 #, fuzzy
@@ -600,6 +654,66 @@ msgstr "חתימה דיגיטלית מראה שהודעה מ-{account} נשלח�
 #, fuzzy
 msgid "A JMAP account's mail can't be snoozed yet."
 msgstr "עדיין לא ניתן להשהות דואר של חשבון JMAP."
+
+#. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+#, fuzzy
+msgid "A ManageSieve server greets as soon as it is connected to. This port may expect an encrypted connection from the start (on Dovecot, ssl = yes on the sieve listener), which ManageSieve doesn't use: it starts unencrypted and switches to encryption with STARTTLS. Or a proxy in front of the server waits for something MailCraft doesn't send. Check the Sieve server (Automatic Replies) in Account Settings, or ask the server's administrator."
+msgstr "שרת ManageSieve שולח ברכה מיד עם ההתחברות אליו. ייתכן שהיציאה הזו מצפה לחיבור מוצפן מההתחלה (ב-Dovecot, ssl = yes במאזין sieve), ש-ManageSieve אינו משתמש בו: הוא מתחיל ללא הצפנה ועובר להצפנה באמצעות STARTTLS. או שמתווך (proxy) שלפני השרת ממתין למשהו ש-MailCraft אינו שולח. יש לבדוק את שרת Sieve (תשובות אוטומטיות) בהגדרות חשבון, או לפנות למנהל השרת."
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "A Sieve rule is at most 64 KB."
+msgstr "כלל Sieve הוא לכל היותר 64 KB."
+
+#. what a command says
+#: crates/engine/src/cmd/rules_sieve.rs
+#, fuzzy
+msgid "A Sieve rule is at most {kb} KB."
+msgstr "כלל Sieve הוא לכל היותר {kb} KB."
+
+#. what a command says
+#: crates/engine/src/cmd/rules_sieve.rs
+#, fuzzy
+msgid "A Sieve rule is kept in the Sieve script on an IMAP account's server; this account has none."
+msgstr "כלל Sieve נשמר בסקריפט ה-Sieve שבשרת של חשבון IMAP; לחשבון זה אין כזה."
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "A Sieve rule needs a name."
+msgstr "לכלל Sieve נדרש שם."
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "A Sieve rule needs some Sieve."
+msgstr "כלל Sieve צריך להכיל קוד Sieve."
+
+#. what a command says
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "A Sieve rule runs on the server alone, on mail as it arrives there."
+msgstr "כלל Sieve פועל בשרת בלבד, על דואר בעת הגעתו לשם."
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "A Sieve script is at most 1 MB."
+msgstr "סקריפט Sieve הוא לכל היותר 1 MB."
+
+#. what a command says
+#: crates/engine/src/cmd/sieve_blocks.rs crates/engine/src/cmd/sieve_own.rs
+#, fuzzy
+msgid "A Sieve script is at most {mb} MB."
+msgstr "סקריפט Sieve הוא לכל היותר {mb} MB."
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "A Sieve script needs some Sieve."
+msgstr "סקריפט Sieve צריך להכיל קוד Sieve."
 
 #. interface
 #: crates/ui-egui/src/reading/warnings.rs
@@ -675,6 +789,24 @@ msgstr "נקודת קוד בכתיב U+2192 או 2192, או מספר עשרונ�
 msgid "A colleague's calendar, by their address, with your work or school account. Kept on this computer only"
 msgstr "לוח שנה של עמית, לפי כתובתו, באמצעות חשבון העבודה או בית הספר. נשמר במחשב זה בלבד"
 
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "A comma or ) was expected here."
+msgstr "כאן היה צפוי פסיק או )."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "A comma or ] was expected here."
+msgstr "כאן היה צפוי פסיק או ]."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "A command was expected here."
+msgstr "כאן הייתה צפויה פקודה."
+
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -686,6 +818,12 @@ msgstr "תנאי, או כל החריגות מסוג אחד יחד, יכולים 
 #, fuzzy
 msgid "A contact's card keeps at most 32 certificates and keys"
 msgstr "כרטיס איש קשר שומר לכל היותר 32 תעודות ומפתחות"
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "A control character can't be in a Sieve rule."
+msgstr "תו בקרה אינו יכול להופיע בכלל Sieve."
 
 #. what a command says
 #: crates/model/src/mailbox.rs
@@ -748,6 +886,42 @@ msgid "A file dialog is already open."
 msgstr "חלון בחירת קבצים כבר פתוח."
 
 #. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "A filter of your webmail moves mail to a folder of its own account."
+msgstr "מסנן של דואר האינטרנט שלך מעביר דואר לתיקייה של החשבון שלו עצמו."
+
+#. name
+#: crates/engine/src/cmd/rules_webmail.rs
+#, fuzzy
+msgid "A filter of your webmail's has one condition here, on a recipient or a message header, and no exception."
+msgstr "למסנן של דואר האינטרנט שלך יש כאן תנאי אחד, על נמען או על כותרת הודעה, וללא חריגה."
+
+#. what a command says
+#: crates/engine/src/cmd/rules_webmail.rs
+#, fuzzy
+msgid "A filter of your webmail's has too much text to look for."
+msgstr "במסנן של דואר האינטרנט שלך יש יותר מדי טקסט לחיפוש."
+
+#. what a command says
+#: crates/engine/src/cmd/rules_webmail.rs
+#, fuzzy
+msgid "A filter of your webmail's is kept in your Sieve script on the server."
+msgstr "מסנן של דואר האינטרנט שלך נשמר בסקריפט ה-Sieve שלך בשרת."
+
+#. what a command says
+#: crates/engine/src/cmd/rules_webmail.rs
+#, fuzzy
+msgid "A filter of your webmail's looks for at most {n} things."
+msgstr "מסנן של דואר האינטרנט שלך מחפש לכל היותר {n} דברים."
+
+#. name
+#: crates/engine/src/cmd/rules_webmail.rs
+#, fuzzy
+msgid "A filter of your webmail's moves mail to one folder of its account and stops the filters after it, with no desktop alert."
+msgstr "מסנן של דואר האינטרנט שלך מעביר דואר לתיקייה אחת של החשבון שלו ועוצר את המסננים שאחריו, ללא התראת שולחן עבודה."
+
+#. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "A key is marked Verified only in the dialog that shows its fingerprint, by you"
@@ -788,6 +962,12 @@ msgstr "קישור ליומן ב-{host}: דבר לא נקרא עד שתלחץ ע
 #, fuzzy
 msgid "A link whose text is mostly characters that aren't shown goes to {host}."
 msgstr "קישור שהטקסט שלו מורכב בעיקר מתווים מוסתרים מוביל אל {host}."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "A list holds only strings."
+msgstr "רשימה מכילה מחרוזות בלבד."
 
 #. interface
 #: crates/ui-egui/src/reading/warnings.rs
@@ -867,11 +1047,35 @@ msgstr "לא ניתן להעלות מכאן ללוח השנה של השרת פג
 msgid "A message asking to unsubscribe goes from {from} to {to}, through your Outbox."
 msgstr "הודעה המבקשת לבטל את ההרשמה תישלח מ־{from} אל {to}, דרך תיבת הדואר היוצא."
 
+#. what a command says
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "A message header condition is only for a filter of your webmail's Sieve script."
+msgstr "תנאי כותרת הודעה מיועד רק למסנן של סקריפט ה-Sieve של דואר האינטרנט שלך."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "A message header condition needs the names of its header lines, such as X-Spam-Flag."
+msgstr "לתנאי כותרת הודעה נדרשים שמות שורות הכותרת שלו, כגון X-Spam-Flag."
+
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs
 #, fuzzy
 msgid "A message to somebody who has no Public key goes as it is, and the window says so before Send."
 msgstr "הודעה למי שאין לו מפתח ציבורי יוצאת כמות שהיא, והחלון מציין זאת לפני השליחה."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "A name must follow the colon."
+msgstr "אחרי הנקודתיים חייב לבוא שם."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "A new filter in your webmail's Sieve script, in the format your webmail uses"
+msgstr "מסנן חדש בסקריפט ה-Sieve של דואר האינטרנט שלך, בתבנית שבה דואר האינטרנט שלך משתמש"
 
 #. interface
 #: crates/ui-egui/src/updates.rs
@@ -951,6 +1155,12 @@ msgstr "תצוגה מקדימה עשויה להשמיט חלק מהתוכן של
 msgid "A report is written beside your mailbox."
 msgstr "דוח יישמר לצד קובץ תיבת הדואר."
 
+#. what a command says
+#: crates/engine/src/cmd/sieve_blocks.rs
+#, fuzzy
+msgid "A rule kept on the server can't show a desktop alert."
+msgstr "כלל השמור בשרת אינו יכול להציג התראת שולחן עבודה."
+
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -958,16 +1168,40 @@ msgid "A rule needs a name, and something to look for."
 msgstr "יש לציין שם לכלל ולהגדיר מה לחפש."
 
 #. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "A rule needs some Sieve."
+msgstr "כלל צריך להכיל קוד Sieve."
+
+#. what a command says
+#: crates/engine/src/cmd/sieve_blocks.rs
+#, fuzzy
+msgid "A rule needs some Sieve: a command, not only comments."
+msgstr "כלל צריך להכיל קוד Sieve: פקודה, ולא רק הערות."
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "A rule needs something to do: an action, or a desktop alert."
 msgstr "כלל צריך לעשות משהו: פעולה, או התראת שולחן עבודה."
+
+#. what a command says
+#: crates/engine/src/cmd/sieve_blocks.rs
+#, fuzzy
+msgid "A rule of your own Sieve script is kept in that script on the server."
+msgstr "כלל של סקריפט ה-Sieve שלך נשמר בסקריפט זה בשרת."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt
 #, fuzzy
 msgid "A rule this editor doesn't show; it is kept as it is."
 msgstr "כלל שעורך זה אינו מציג; הוא נשמר כפי שהוא."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "A rule written in Sieve, run by the server"
+msgstr "כלל הכתוב ב-Sieve, שהשרת מפעיל"
 
 #. interface
 #: crates/ui-egui/src/opening.rs
@@ -992,6 +1226,12 @@ msgstr "לא ניתן היה ליצור חיבור מאובטח לשרת. יש �
 #, fuzzy
 msgid "A secure connection to the server couldn't be set up. Type the server's address in Server settings."
 msgstr "לא ניתן היה ליצור חיבור מאובטח לשרת. יש להקליד את כתובת השרת בהגדרות השרת."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "A semicolon is missing here."
+msgstr "חסרה כאן נקודה-פסיק."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/selection.rs
@@ -1052,6 +1292,12 @@ msgstr "הודעה קצרה עם הקישור לדף זה, להדבקה בדוא
 #, fuzzy
 msgid "A sign-in with your own identity provider is never sent to Microsoft's or Google's mail servers: change the servers above to your own."
 msgstr "כניסה באמצעות ספק זהויות עצמאי לעולם אינה נשלחת לשרתי הדואר של Microsoft או של Google: יש לשנות את השרתים שלמעלה לשרתי הדואר המיועדים לכך."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "A test was expected here."
+msgstr "כאן הייתה צפויה בדיקה."
 
 #. interface
 #: crates/ui-egui/src/signature_files.rs
@@ -1282,7 +1528,7 @@ msgid "Add Reminder…"
 msgstr "הוספת תזכורת…"
 
 #. interface
-#: crates/ui-egui/src/forms.rs
+#: crates/ui-egui/src/forms/rules_editors.rs
 #, fuzzy
 msgid "Add Rule"
 msgstr "הוספת כלל"
@@ -1636,6 +1882,12 @@ msgstr "חיפוש מתקדם"
 #, fuzzy
 msgid "Advanced options"
 msgstr "אפשרויות מתקדמות"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Advanced…"
+msgstr "מתקדם…"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -2298,6 +2550,12 @@ msgid "Apply Downloaded Rules"
 msgstr "החלת כללים שהורדו"
 
 #. command label
+#: crates/engine/src/cmd/sieve_replies.rs
+#, fuzzy
+msgid "Apply Downloaded Sieve Scripts"
+msgstr "החלת סקריפטי Sieve שהורדו"
+
+#. command label
 #: crates/engine/src/cmd/tasks_remote.rs
 #, fuzzy
 msgid "Apply Downloaded To-dos"
@@ -2613,6 +2871,24 @@ msgstr "בקשה כעת מהשרת של החשבון לקבל את לוח השנ
 msgid "Ask the list to stop sending you its mail. MailCraft asks first and says how."
 msgstr "בקשה מרשימת התפוצה להפסיק לשלוח דואר. MailCraft ישאל תחילה ויסביר כיצד."
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Ask the server for your automatic replies again."
+msgstr "בקשת התשובות האוטומטיות שלך מהשרת שוב."
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "Ask the server whether it takes this rule; nothing is changed there"
+msgstr "שאילת השרת אם הוא מקבל כלל זה; דבר אינו משתנה שם"
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "Ask the server whether it takes this script; nothing is changed there"
+msgstr "שאילת השרת אם הוא מקבל סקריפט זה; דבר אינו משתנה שם"
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -2662,7 +2938,7 @@ msgid "Asking the server when everybody is free…"
 msgstr "בדיקה מול השרת מתי כולם פנויים…"
 
 #. interface
-#: crates/ui-egui/src/scheduling.rs
+#: crates/ui-egui/src/scheduling.rs crates/ui-egui/src/sieve_editor.rs
 #, fuzzy
 msgid "Asking the server…"
 msgstr "פנייה לשרת…"
@@ -2933,24 +3209,23 @@ msgstr "תשובות אוטומטיות נשלחות עבור {address}"
 
 #. what a command says
 #: crates/engine/src/cmd/auto_replies.rs
-#, fuzzy
-msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft and for Exchange server accounts so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"
-msgstr "תשובות אוטומטיות נשמרות בשרת הדואר, ונכון לעכשיו MailCraft יכול להגדיר אותן רק לחשבונות שמתחברים באמצעות Microsoft ולחשבונות של שרת Exchange: ל-IMAP אין דרך תקנית להגדיר אותן (תמיכה בתשובות היעדרות של Sieve עשויה להתווסף בהמשך)"
+msgid "Automatic replies are kept on the mail server: MailCraft sets them for accounts that sign in with Microsoft, for Exchange server accounts, and for IMAP accounts whose server keeps Sieve scripts (ManageSieve)"
+msgstr ""
 
 #. interface
-#: crates/ui-egui/src/auto_replies.rs
+#: crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/sieve_replies.rs
 #, fuzzy
 msgid "Automatic replies are off"
 msgstr "תשובות אוטומטיות כבויות"
 
 #. interface
-#: crates/ui-egui/src/auto_replies.rs
+#: crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/sieve_replies.rs
 #, fuzzy
 msgid "Automatic replies are on"
 msgstr "תשובות אוטומטיות מופעלות"
 
 #. interface
-#: crates/ui-egui/src/auto_replies.rs
+#: crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/sieve_replies.rs
 #, fuzzy
 msgid "Automatic replies are set for the time range you chose"
 msgstr "התשובות האוטומטיות מוגדרות לטווח הזמנים שנבחר"
@@ -2966,6 +3241,12 @@ msgstr "תשובות אוטומטיות: ל-MailCraft מותר לשנות אות
 #, fuzzy
 msgid "Automatic replies: MailCraft needs you to sign in again to read them"
 msgstr "תשובות אוטומטיות: יש להתחבר מחדש כדי ש־MailCraft יוכל לקרוא אותן"
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "Automatic replies: MailCraft's Sieve script was changed elsewhere, and is left as it is"
+msgstr "תשובות אוטומטיות: סקריפט ה-Sieve של MailCraft שונה במקום אחר, והוא נשאר כפי שהוא"
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
@@ -2992,7 +3273,7 @@ msgid "Automatic replies: changing them waits for your permission"
 msgstr "תשובות אוטומטיות: השינוי ממתין להרשאה"
 
 #. interface
-#: crates/ui-egui/src/auto_replies.rs
+#: crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/sieve_replies.rs
 #, fuzzy
 msgid "Automatic replies: couldn't be read ({why})"
 msgstr "תשובות אוטומטיות: הקריאה נכשלה ({why})"
@@ -3010,7 +3291,25 @@ msgid "Automatic replies: from {start} to {end}"
 msgstr "תשובות אוטומטיות: מ־{start} עד {end}"
 
 #. interface
-#: crates/ui-egui/src/auto_replies.rs
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "Automatic replies: not available ({why})"
+msgstr "תשובות אוטומטיות: לא זמינות ({why})"
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "Automatic replies: not available, this server doesn't offer Sieve scripts (ManageSieve)"
+msgstr "תשובות אוטומטיות: לא זמינות, שרת זה אינו מציע סקריפטים של Sieve (ManageSieve)"
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "Automatic replies: not available, this server's Sieve scripts can't send them"
+msgstr "תשובות אוטומטיות: לא זמינות, סקריפטי ה-Sieve של שרת זה אינם יכולים לשלוח אותן"
+
+#. interface
+#: crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/sieve_replies.rs
 #, fuzzy
 msgid "Automatic replies: not read yet"
 msgstr "תשובות אוטומטיות: טרם נקראו"
@@ -3028,10 +3327,22 @@ msgid "Automatic replies: on, until you turn them off"
 msgstr "תשובות אוטומטיות: מופעלות עד לכיבוי"
 
 #. interface
-#: crates/ui-egui/src/auto_replies.rs
+#: crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/sieve_replies.rs
 #, fuzzy
 msgid "Automatic replies: reading…"
 msgstr "תשובות אוטומטיות: קריאה…"
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "Automatic replies: set by your Sieve script \"{name}\", which runs on the server"
+msgstr "תשובות אוטומטיות: מוגדרות על ידי סקריפט ה-Sieve שלך \"{name}\", הפועל בשרת"
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "Automatic replies: the server didn't take your sign-in"
+msgstr "תשובות אוטומטיות: השרת לא קיבל את הכניסה שלך"
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
@@ -3538,7 +3849,7 @@ msgid "Can't sign"
 msgstr "לא ניתן לחתום"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MovePerson.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/help.rs crates/ui-egui/src/chrome.rs crates/ui-egui/src/close_to_tray.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/encryption.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/gnome_accounts.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/import_tree.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/report_problem.rs crates/ui-egui/src/security.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MovePerson.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/help.rs crates/ui-egui/src/chrome.rs crates/ui-egui/src/close_to_tray.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/encryption.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/gnome_accounts.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/import_tree.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/report_problem.rs crates/ui-egui/src/security.rs crates/ui-egui/src/sieve_editor.rs
 #, fuzzy
 msgid "Cancel"
 msgstr "ביטול"
@@ -3827,6 +4138,18 @@ msgstr "שינוי פריט חוזר"
 msgid "Change Send Time"
 msgstr "שינוי מועד השליחה"
 
+#. command label
+#: crates/engine/src/cmd/rules_sieve.rs
+#, fuzzy
+msgid "Change Sieve Rule"
+msgstr "שינוי כלל Sieve"
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "Change Sieve rule"
+msgstr "שינוי כלל Sieve"
+
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
@@ -3858,6 +4181,12 @@ msgid "Change email address"
 msgstr "שינוי כתובת הדוא״ל"
 
 #. interface
+#: crates/ui-egui/src/forms/rules_editors.rs
+#, fuzzy
+msgid "Change rule"
+msgstr "שינוי כלל"
+
+#. interface
 #: crates/ui-egui/src/widgets.rs
 #, fuzzy
 msgid "Change the colour"
@@ -3870,6 +4199,12 @@ msgid "Change the name the folder pane shows for this shared mailbox, and its co
 msgstr "שינוי השם שחלונית התיקיות מציגה עבור תיבת דואר משותפת זו, ואת צבעה"
 
 #. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Change the whole script as Sieve text; it is written back exactly as you leave it"
+msgstr "שינוי הסקריפט כולו כטקסט Sieve; הוא נכתב בחזרה בדיוק כפי שתשאירו אותו"
+
+#. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Change this account's name, servers and sign-in"
@@ -3880,6 +4215,24 @@ msgstr "שינוי שם החשבון, השרתים ופרטי ההתחברות"
 #, fuzzy
 msgid "Change this account's name, sign-in and mail to keep offline"
 msgstr "שינוי שם החשבון, פרטי ההתחברות והדואר לשמירה במצב לא מקוון"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Change this rule"
+msgstr "שינוי כלל זה"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Change this rule as Sieve text"
+msgstr "שינוי כלל זה כטקסט Sieve"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Change this rule as Sieve text: {why}"
+msgstr "שינוי כלל זה כטקסט Sieve: {why}"
 
 #. interface
 #: crates/ui-egui/src/spelling_dialog.rs
@@ -3930,7 +4283,7 @@ msgid "Changing your automatic replies wasn't allowed ({why}). Press OK to ask a
 msgstr "לא הוענקה הרשאה לשינוי התשובות האוטומטיות ({why}). יש ללחוץ על 'אישור' כדי לבקש שוב: הדף של Microsoft ייפתח בדפדפן."
 
 #. interface
-#: crates/ui-egui/src/auto_replies.rs
+#: crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/sieve_replies.rs
 #, fuzzy
 msgid "Changing your automatic replies…"
 msgstr "שינוי התשובות האוטומטיות…"
@@ -3958,6 +4311,12 @@ msgstr "תווים (כולל רווחים)"
 #, fuzzy
 msgid "Chart"
 msgstr "תרשים"
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "Check"
+msgstr "בדיקה"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -4059,6 +4418,18 @@ msgstr "בדיקת איות תוך כדי הקלדה"
 msgid "Check spelling with a local dictionary"
 msgstr "בדיקת איות באמצעות מילון מקומי"
 
+#. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+#, fuzzy
+msgid "Check the Sieve server (Automatic Replies) in Account Settings, and that your mail server has ManageSieve switched on."
+msgstr "יש לבדוק את שרת Sieve (תשובות אוטומטיות) בהגדרות חשבון, וכן ש-ManageSieve מופעל בשרת הדואר שלכם."
+
+#. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+#, fuzzy
+msgid "Check the Sieve server (Automatic Replies) in Account Settings: ManageSieve is usually on port 4190 of the incoming mail server."
+msgstr "יש לבדוק את שרת Sieve (תשובות אוטומטיות) בהגדרות חשבון: ManageSieve נמצא בדרך כלל ביציאה 4190 של שרת הדואר הנכנס."
+
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
@@ -4126,7 +4497,7 @@ msgid "Checking: the report comes in a moment…"
 msgstr "מתבצעת בדיקה: הדוח יופיע בעוד רגע…"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt crates/ui-egui/src/updates.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt crates/ui-egui/src/sieve_editor.rs crates/ui-egui/src/updates.rs
 #, fuzzy
 msgid "Checking…"
 msgstr "מתבצעת בדיקה…"
@@ -4888,6 +5259,12 @@ msgstr "העתקה לתיקייה"
 #, fuzzy
 msgid "Copy to folder"
 msgstr "העתקה לתיקייה"
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "Correct the mistakes first."
+msgstr "יש לתקן קודם את השגיאות."
 
 #. interface
 #: crates/ui-egui/src/gnome_accounts.rs
@@ -6446,6 +6823,12 @@ msgid "Edit Rule"
 msgstr "עריכת כלל"
 
 #. command label
+#: crates/engine/src/cmd/sieve_blocks.rs
+#, fuzzy
+msgid "Edit Rule as Sieve"
+msgstr "עריכת כלל כ-Sieve"
+
+#. command label
 #: crates/engine/src/cmd/signature.rs
 #, fuzzy
 msgid "Edit Signature"
@@ -6469,6 +6852,18 @@ msgstr "עריכת תא בטבלה"
 msgid "Edit Task"
 msgstr "עריכת משימה"
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Edit Your Sieve Script…"
+msgstr "עריכת סקריפט ה-Sieve שלך…"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Edit as Sieve…"
+msgstr "עריכה כ-Sieve…"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Reply.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/RowActionsSheet.kt
 #, fuzzy
@@ -6488,6 +6883,12 @@ msgid "Edit original"
 msgstr "עריכת המקור"
 
 #. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "Edit rule as Sieve"
+msgstr "עריכת כלל כ-Sieve"
+
+#. interface
 #: crates/ui-egui/src/compose.rs
 #, fuzzy
 msgid "Edit signature as text"
@@ -6502,8 +6903,14 @@ msgstr "עריכת משימה"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "Edit this rule"
-msgstr "עריכת כלל זה"
+msgid "Edit your Sieve script \"{name}\"…"
+msgstr "עריכת סקריפט ה-Sieve שלך \"{name}\"…"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Edited here in the format your webmail uses"
+msgstr "נערך כאן בתבנית שבה דואר האינטרנט שלך משתמש"
 
 #. ribbon, ribbon location
 #: crates/engine/src/cmd/edit.rs crates/ui-egui/src/ribbon.rs
@@ -8146,6 +8553,12 @@ msgid "Go to the message below"
 msgstr "מעבר להודעה שמתחת"
 
 #. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "Go to this place in the text"
+msgstr "מעבר למקום זה בטקסט"
+
+#. interface
 #: crates/ui-egui/src/reading/view.rs
 #, fuzzy
 msgid "Goes to {host}"
@@ -8386,6 +8799,12 @@ msgid "Header contains"
 msgstr "הכותרת מכילה"
 
 #. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Header name"
+msgstr "שם כותרת"
+
+#. interface
 #: crates/ui-egui/src/compose/picture_size.rs
 #, fuzzy
 msgid "Height"
@@ -8584,7 +9003,7 @@ msgid "Hold Unsent Mail"
 msgstr "השארת דואר שלא נשלח בהמתנה"
 
 #. ribbon location
-#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/category.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_move.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/gmail_move.rs crates/engine/src/cmd/junk.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/snooze.rs crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/view.rs
+#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/category.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_move.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/gmail_move.rs crates/engine/src/cmd/junk.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/rules_sieve.rs crates/engine/src/cmd/sieve_blocks.rs crates/engine/src/cmd/sieve_own.rs crates/engine/src/cmd/snooze.rs crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/view.rs
 #, fuzzy
 msgid "Home"
 msgstr "בית"
@@ -9076,6 +9495,12 @@ msgstr "מתבצע ייבוא… {messages} מתוך {total}"
 msgid "In Junk E-mail, preview an attachment from its menu."
 msgstr "בתיקיית דואר זבל, יש לפתוח תצוגה מקדימה של קובץ מצורף דרך התפריט שלו."
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "In MailCraft's Sieve script, as it was changed elsewhere"
+msgstr "בסקריפט ה-Sieve של MailCraft, כפי ששונה במקום אחר"
+
 #. what a command says
 #: crates/engine/src/cmd/tasks/status.rs
 #, fuzzy
@@ -9159,6 +9584,12 @@ msgstr "בטקסט שנבחר"
 #, fuzzy
 msgid "In this calendar:"
 msgstr "בלוח השנה הזה:"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "In your Sieve script \"{name}\""
+msgstr "בסקריפט ה-Sieve שלך \"{name}\""
 
 #. interface
 #: crates/ui-egui/src/address_book.rs
@@ -9387,6 +9818,18 @@ msgstr "הונפק על ידי:"
 #, fuzzy
 msgid "Issued to"
 msgstr "הונפק עבור"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "It also sends automatic replies of its own."
+msgstr "הוא גם שולח תשובות אוטומטיות משלו."
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "It changed on the server since you opened it: reload it first."
+msgstr "הוא השתנה בשרת מאז שפתחת אותו: יש לטעון אותו מחדש קודם."
 
 #. what a command says
 #: crates/engine/src/cmd/signing.rs
@@ -9871,6 +10314,12 @@ msgid "Keep this rule on the server of {address}: it then runs there whether Mai
 msgstr "שמירת כלל זה בשרת של {address}: הוא יפעל שם בין ש־MailCraft פתוח ובין שלא, עבור הדואר של אותו חשבון"
 
 #. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "Keep this rule; it goes to the server with your other rules"
+msgstr "שמירת כלל זה; הוא נשלח לשרת יחד עם שאר הכללים שלך"
+
+#. interface
 #: crates/ui-egui/src/updates.rs
 #, fuzzy
 msgid "Keep this version"
@@ -10225,6 +10674,60 @@ msgid "Line delta"
 msgstr "הפרש שורות"
 
 #. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "Line {line} of the rule: {said}"
+msgstr "שורה {line} של הכלל: {said}"
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "Line {line} of your script, outside this rule: {what}"
+msgstr "שורה {line} של הסקריפט שלך, מחוץ לכלל זה: {what}"
+
+#. what a command says
+#: crates/engine/src/cmd/rules_sieve.rs
+#, fuzzy
+msgid "Line {line}, column {column} of the Sieve rule: a control character can't be in it."
+msgstr "שורה {line}, עמודה {column} של כלל ה-Sieve: תו בקרה אינו יכול להופיע בו."
+
+#. what a command says
+#: crates/engine/src/cmd/rules_sieve.rs
+#, fuzzy
+msgid "Line {line}, column {column} of the Sieve rule: {what}"
+msgstr "שורה {line}, עמודה {column} של כלל ה-Sieve: {what}"
+
+#. what a command says
+#: crates/engine/src/cmd/sieve_blocks.rs
+#, fuzzy
+msgid "Line {line}, column {column} of the rule: {what}"
+msgstr "שורה {line}, עמודה {column} של הכלל: {what}"
+
+#. what a command says
+#: crates/engine/src/cmd/sieve_own.rs
+#, fuzzy
+msgid "Line {line}, column {column} of your Sieve script: a control character can't be in it."
+msgstr "שורה {line}, עמודה {column} של סקריפט ה-Sieve שלך: תו בקרה אינו יכול להופיע בו."
+
+#. what a command says
+#: crates/engine/src/cmd/sieve_own.rs
+#, fuzzy
+msgid "Line {line}, column {column} of your Sieve script: {what}"
+msgstr "שורה {line}, עמודה {column} של סקריפט ה-Sieve שלך: {what}"
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "Line {line}, column {column}: {what}"
+msgstr "שורה {line}, עמודה {column}: {what}"
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "Line {line}: {said}"
+msgstr "שורה {line}: {said}"
+
+#. interface
 #: crates/ui-egui/src/credits.rs
 #, fuzzy
 msgid "Lines added"
@@ -10494,6 +10997,24 @@ msgstr "נוצר על ידי התורמים שלו:"
 msgid "Made in another program or on the web, with parts MailCraft can't show"
 msgstr "נוצר בתוכנה אחרת או באינטרנט, וכולל חלקים ש־MailCraft אינו יכול להציג"
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Made in another program: MailCraft changes a rule of it only as you edit it, in the rule builder when that loses nothing, else as Sieve text"
+msgstr "נוצר בתוכנה אחרת: MailCraft משנה כלל שבו רק כשעורכים אותו, בבונה הכללים כשלא הולך דבר לאיבוד, ואחרת כטקסט Sieve"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Made in another program: MailCraft never changes this rule"
+msgstr "נוצר בתוכנה אחרת: MailCraft לעולם אינו משנה כלל זה"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Made in another program: MailCraft shows these rules and never changes them"
+msgstr "נוצר בתוכנה אחרת: MailCraft מציג כללים אלה ולעולם אינו משנה אותם"
+
 #. android, command label, interface, name, ribbon location
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MainActivity.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/start_view.rs
 #, fuzzy
@@ -10704,6 +11225,12 @@ msgstr "דואר, או המודול שהיה פתוח כש-MailCraft נסגר: �
 msgid "MailCraft can now keep {account} in step with Microsoft through Microsoft Graph, the way Outlook on the web does, instead of IMAP. Your folders, flags, categories and drafts then match what you see in Outlook, and your mail keeps coming even where your organisation has turned IMAP off."
 msgstr "כעת MailCraft יכול לסנכרן את {account} מול Microsoft באמצעות Microsoft Graph, בדומה ל־Outlook באינטרנט, במקום IMAP. התיקיות, הדגלים, הקטגוריות והטיוטות יתאימו למה שמוצג ב־Outlook, והדואר ימשיך להגיע גם אם הארגון כיבה את IMAP."
 
+#. interface
+#: crates/ui-egui/src/auto_replies.rs
+#, fuzzy
+msgid "MailCraft can't keep automatic replies on this account's server: {why}. {advice}"
+msgstr "MailCraft אינו יכול לשמור תשובות אוטומטיות בשרת של חשבון זה: {why}. {advice}"
+
 #. name
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
@@ -10711,10 +11238,22 @@ msgid "MailCraft can't keep this account's rules on its server"
 msgstr "MailCraft אינו יכול לשמור את כללי החשבון הזה בשרת שלו"
 
 #. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "MailCraft can't keep this account's rules on its server, so they run on this computer: {why}. {advice}"
+msgstr "MailCraft אינו יכול לשמור את הכללים של חשבון זה בשרת שלו, ולכן הם פועלים במחשב זה: {why}. {advice}"
+
+#. interface
 #: crates/ui-egui/src/attachment_open.rs
 #, fuzzy
 msgid "MailCraft can't open {name} because of its file type."
 msgstr "MailCraft אינו יכול לפתוח את {name} בגלל סוג הקובץ."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "MailCraft can't read the rules of this script."
+msgstr "MailCraft אינו יכול לקרוא את הכללים של סקריפט זה."
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
@@ -10727,6 +11266,12 @@ msgstr "MailCraft עדיין אינו יכול להיכנס לשרת זה בשי
 #, fuzzy
 msgid "MailCraft carries the software below. The Rust libraries of its core are listed with their versions in the source repository."
 msgstr "MailCraft כולל את רכיבי התוכנה שלהלן. ספריות ה־Rust שבליבתו מפורטות עם גרסאותיהן במאגר קוד המקור."
+
+#. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+#, fuzzy
+msgid "MailCraft connected to {at}, but the server said nothing"
+msgstr "MailCraft התחבר אל {at}, אך השרת לא אמר דבר"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
@@ -10770,6 +11315,12 @@ msgstr "MailCraft עדיין אינו מוחק תיקיות של חשבון JMAP
 msgid "MailCraft doesn't have the account's mail password yet: Send/Receive asks for it. Or tick the box above and type it here."
 msgstr "ל-MailCraft עדיין אין את סיסמת הדואר של החשבון: שליחה/קבלה תבקש אותה. אפשר גם לסמן את התיבה שלמעלה ולהקליד אותה כאן."
 
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "MailCraft doesn't know the extension {ext}; what it adds isn't checked."
+msgstr "MailCraft אינו מכיר את ההרחבה {ext}; מה שהיא מוסיפה אינו נבדק."
+
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
@@ -10789,6 +11340,12 @@ msgid "MailCraft doesn't support POP yet. Use your provider's IMAP server instea
 msgstr "MailCraft עדיין אינו תומך ב־POP. יש להשתמש במקום זאת בשרת ה־IMAP של הספק (לרוב imap.<דומיין>, יציאה 993)."
 
 #. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "MailCraft finds no mistakes in it."
+msgstr "MailCraft לא מצא בו שגיאות."
+
+#. interface
 #: crates/ui-egui/src/microsoft_removed.rs
 #, fuzzy
 msgid "MailCraft has forgotten the sign-in of {address} on this computer. Microsoft keeps it until it expires; to end it now, remove MailCraft's access on Microsoft's page."
@@ -10800,7 +11357,7 @@ msgstr "MailCraft שכח את ההתחברות של {address} במחשב הזה.
 msgid "MailCraft has no copy of this contact's card as its server sent it, so a change could lose something of it"
 msgstr "ל-MailCraft אין עותק של כרטיס איש הקשר כפי שהשרת שלו שלח אותו, ולכן שינוי עלול לאבד משהו ממנו"
 
-#. what a command says
+#. name
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
 msgid "MailCraft hasn't read this rule from the server yet: change it after the next Send/Receive"
@@ -10938,6 +11495,12 @@ msgstr "MailCraft קורא את המפתח ללא ביטוי הסיסמה שלו
 msgid "MailCraft sends {host} the address this list gave for unsubscribing, which may identify you to it, and nothing else: no cookies, no sign-in. Like any connection, it also shows your internet address."
 msgstr "MailCraft שולח אל {host} את הכתובת שרשימת תפוצה זו מסרה להסרה מהרשימה, העשויה לזהות את החשבון מולה, ודבר מלבד זאת: ללא קובצי Cookie וללא כניסה לחשבון. כמו כל חיבור, הבקשה חושפת גם את כתובת האינטרנט."
 
+#. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+#, fuzzy
+msgid "MailCraft signs in only over an encrypted connection, so it didn't sign in there: your password would cross the network unencrypted. Ask the server's administrator to turn on TLS for ManageSieve."
+msgstr "MailCraft מתחבר רק דרך חיבור מוצפן, ולכן לא התחבר שם: הסיסמה שלכם הייתה עוברת ברשת ללא הצפנה. יש לבקש ממנהל השרת להפעיל TLS עבור ManageSieve."
+
 #. interface
 #: crates/ui-egui/src/opening.rs
 #, fuzzy
@@ -10961,6 +11524,12 @@ msgstr "MailCraft הפסיק את קריאת קובץ ה־.pst לפני הסיו
 #, fuzzy
 msgid "MailCraft tries the usual places for your address."
 msgstr "MailCraft בודק את המיקומים המקובלים עבור הכתובת."
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "MailCraft waits for you to confirm this mailbox's servers (File › Info)."
+msgstr "MailCraft ממתין לאישור השרתים של תיבת דואר זו (קובץ › מידע)."
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -11041,6 +11610,48 @@ msgstr "MailCraft {version} לא הותקן: גרסה זו עדיין מותקנ
 #, fuzzy
 msgid "MailCraft's Google Desktop registration is not yet configured for this build."
 msgstr "רישום ה־Google Desktop של MailCraft עדיין אינו מוגדר בגרסה זו."
+
+#. what a command says
+#: crates/engine/src/cmd/sieve_replies.rs
+#, fuzzy
+msgid "MailCraft's Sieve script on the server changed again since you chose to replace it: look at it again before replacing it."
+msgstr "סקריפט ה-Sieve של MailCraft בשרת השתנה שוב מאז שבחרת להחליף אותו: יש לעיין בו שוב לפני החלפתו."
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "MailCraft's Sieve script on the server was changed elsewhere"
+msgstr "סקריפט ה-Sieve של MailCraft בשרת שונה במקום אחר"
+
+#. interface
+#: crates/ui-egui/src/auto_replies.rs
+#, fuzzy
+msgid "MailCraft's Sieve script on the server was changed elsewhere since MailCraft wrote it, so MailCraft leaves it as it is. To set your automatic replies here, replace it with MailCraft's: what was changed in it elsewhere is lost."
+msgstr "סקריפט ה-Sieve של MailCraft בשרת שונה במקום אחר מאז ש-MailCraft כתב אותו, ולכן MailCraft משאיר אותו כפי שהוא. כדי להגדיר כאן את התשובות האוטומטיות שלך, יש להחליף אותו בזה של MailCraft: מה ששונה בו במקום אחר יאבד."
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "MailCraft's Sieve script on the server was changed elsewhere, so MailCraft leaves it as it is, and these rules run on this computer. Replace it with MailCraft's to keep them on the server: what was changed in it elsewhere is lost, and your automatic replies are turned off, as MailCraft can't tell them apart from what was changed."
+msgstr "סקריפט ה-Sieve של MailCraft בשרת שונה במקום אחר, ולכן MailCraft משאיר אותו כפי שהוא, וכללים אלה פועלים במחשב זה. יש להחליף אותו בזה של MailCraft כדי לשמור אותם בשרת: מה ששונה בו במקום אחר יאבד, והתשובות האוטומטיות שלך יכובו, כי MailCraft אינו יכול להבחין בינן לבין מה שהשתנה."
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "MailCraft's Sieve script on the server was changed elsewhere, so MailCraft leaves it as it is, and these rules run on this computer. Replace it with MailCraft's to keep them on the server: what was changed in it elsewhere is lost."
+msgstr "סקריפט ה-Sieve של MailCraft בשרת שונה במקום אחר, ולכן MailCraft משאיר אותו כפי שהוא, וכללים אלה פועלים במחשב זה. יש להחליף אותו בזה של MailCraft כדי לשמור אותם בשרת: מה ששונה בו במקום אחר יאבד."
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "MailCraft's Sieve script on the server was changed elsewhere."
+msgstr "סקריפט ה-Sieve של MailCraft בשרת שונה במקום אחר."
+
+#. what a command says
+#: crates/engine/src/cmd/sieve_replies.rs
+#, fuzzy
+msgid "MailCraft's Sieve script on the server was changed or removed elsewhere since MailCraft wrote it, and is left as it is"
+msgstr "סקריפט ה-Sieve של MailCraft בשרת שונה או הוסר במקום אחר מאז ש-MailCraft כתב אותו, והוא נשאר כפי שהוא"
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
@@ -11137,6 +11748,18 @@ msgstr "ניהול כללים…"
 #, fuzzy
 msgid "Manage Task"
 msgstr "ניהול משימה"
+
+#. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+#, fuzzy
+msgid "ManageSieve is made secure with STARTTLS, not encrypted from the first byte"
+msgstr "ManageSieve מאובטח באמצעות STARTTLS, ולא מוצפן מהבית הראשון"
+
+#. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+#, fuzzy
+msgid "ManageSieve starts unencrypted and switches to encryption with STARTTLS, so MailCraft doesn't sign in there. On Dovecot, set ssl = no on the sieve listener (the connection is still encrypted, by STARTTLS), or name another port in Account Settings › Sieve server (Automatic Replies)."
+msgstr "ManageSieve מתחיל ללא הצפנה ועובר להצפנה באמצעות STARTTLS, ולכן MailCraft אינו מתחבר שם. ב-Dovecot, יש להגדיר ssl = no במאזין sieve (החיבור עדיין מוצפן, באמצעות STARTTLS), או לציין יציאה אחרת בהגדרות חשבון › שרת Sieve (תשובות אוטומטיות)."
 
 #. interface
 #: crates/ui-egui/src/gnome_accounts.rs
@@ -11389,6 +12012,18 @@ msgstr "פרטי ההודעה"
 #, fuzzy
 msgid "Message Preview"
 msgstr "תצוגה מקדימה של הודעה"
+
+#. name
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Message header contains"
+msgstr "כותרת ההודעה מכילה"
+
+#. name
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Message header is"
+msgstr "כותרת ההודעה היא"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingToolbar.kt
@@ -11846,6 +12481,18 @@ msgstr "לא ניתן לבקש כעת תוצאות נוספות מהשרת"
 msgid "More than one person matches \"{name}\". Choose one:"
 msgstr "יותר מאדם אחד תואם ל־\"{name}\". יש לבחור אחד:"
 
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "More than {n} arguments or tests."
+msgstr "יותר מ-{n} ארגומנטים או בדיקות."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "More than {n} commands."
+msgstr "יותר מ-{n} פקודות."
+
 #. interface
 #: crates/ui-egui/src/reading/warnings.rs
 #, fuzzy
@@ -11853,7 +12500,7 @@ msgid "Most of the sender's name is characters that aren't shown, and the messag
 msgstr "רוב התווים בשם השולח מוסתרים, וההודעה נשלחה מ־{real}."
 
 #. interface, ribbon, ribbon location
-#: crates/engine/src/cmd/gmail_move.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/rules.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/move_contacts.rs crates/ui-egui/src/ribbon.rs
+#: crates/engine/src/cmd/gmail_move.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/rules_sieve.rs crates/engine/src/cmd/sieve_blocks.rs crates/engine/src/cmd/sieve_own.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/move_contacts.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Move"
 msgstr "העברה"
@@ -12195,7 +12842,7 @@ msgid "NBSP"
 msgstr "NBSP"
 
 #. interface, name
-#: crates/engine/src/session.rs crates/ui-egui/src/credits.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/signatures.rs
+#: crates/engine/src/session.rs crates/ui-egui/src/credits.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/sieve_editor.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Name"
 msgstr "שם"
@@ -12293,6 +12940,12 @@ msgstr "מחייב הפעלה של \"בדיקת גרסאות חדשות\"."
 #, fuzzy
 msgid "Needs Google sign-in"
 msgstr "נדרשת כניסה באמצעות Google"
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "Nested more than {n} levels deep."
+msgstr "קינון של יותר מ-{n} רמות."
 
 #. name
 #: crates/ui-egui/src/theme/blue.rs
@@ -12442,6 +13095,12 @@ msgstr "איש קשר חדש"
 msgid "New Email"
 msgstr "הודעת דוא״ל חדשה"
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "New Filter…"
+msgstr "מסנן חדש…"
+
 #. command label, interface
 #: crates/engine/src/cmd/folder.rs crates/ui-egui/src/dialogs.rs
 #, fuzzy
@@ -12475,8 +13134,26 @@ msgstr "פגישה חדשה"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "New Rule"
-msgstr "כלל חדש"
+msgid "New Rule…"
+msgstr "כלל חדש…"
+
+#. command label
+#: crates/engine/src/cmd/rules_sieve.rs
+#, fuzzy
+msgid "New Sieve Rule"
+msgstr "כלל Sieve חדש"
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "New Sieve rule"
+msgstr "כלל Sieve חדש"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "New Sieve rule…"
+msgstr "כלל Sieve חדש…"
 
 #. command label, interface
 #: crates/engine/src/cmd/tasks.rs crates/ui-egui/src/forms.rs
@@ -12549,6 +13226,11 @@ msgstr "הודעות חדשות"
 #, fuzzy
 msgid "New person"
 msgstr "איש קשר חדש"
+
+#. interface
+#: crates/ui-egui/src/forms/rules_editors.rs
+msgid "New rule"
+msgstr "כלל חדש"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TasksScreen.kt
@@ -12691,6 +13373,12 @@ msgstr "ללא תזכורת"
 #, fuzzy
 msgid "No Send/Receive is running"
 msgstr "אין פעולת ״שליחה/קבלה״ פעילה כעת"
+
+#. what a command says
+#: crates/engine/src/cmd/sieve_blocks.rs crates/engine/src/cmd/sieve_own.rs
+#, fuzzy
+msgid "No Sieve script of your own runs on this account's server, as MailCraft last read it."
+msgstr "אף סקריפט Sieve משלך אינו פועל בשרת של חשבון זה, לפי הקריאה האחרונה של MailCraft."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/invitation.rs
@@ -13076,6 +13764,12 @@ msgstr "אין תזכורות שמועדן הגיע."
 msgid "No reply yet"
 msgstr "עדיין אין תשובה"
 
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "No require here: MailCraft writes it at the top of its script."
+msgstr "אין לכתוב כאן require: MailCraft כותב אותו בראש הסקריפט שלו."
+
 #. interface, name
 #: crates/model/src/calendar.rs crates/ui-egui/src/meeting_dialogs/share.rs
 #, fuzzy
@@ -13291,6 +13985,12 @@ msgstr "אף אחד מהמפתחות במחשב זה אינו מפתח שהוד�
 #, fuzzy
 msgid "None yet."
 msgstr "עדיין אין."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "None."
+msgstr "אין."
 
 #. interface, what a command says
 #: crates/engine/src/cmd/tasks/status.rs crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/printing.rs
@@ -13593,6 +14293,12 @@ msgid "Nothing has been sent or received yet."
 msgstr "עדיין לא נשלחו או התקבלו הודעות."
 
 #. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "Nothing has changed yet."
+msgstr "דבר לא השתנה עדיין."
+
+#. interface
 #: crates/ui-egui/src/mail_view.rs
 #, fuzzy
 msgid "Nothing here yet."
@@ -13759,6 +14465,12 @@ msgstr "דבר לא הוחלף: יש להוריד תחילה את תיבת הד�
 #, fuzzy
 msgid "Nothing was sent to Microsoft, and your password isn't kept."
 msgstr "דבר לא נשלח אל Microsoft, והסיסמה אינה נשמרת."
+
+#. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+#, fuzzy
+msgid "Nothing was sent to it. Check the Sieve server (Automatic Replies) in Account Settings, or ask the server's administrator about its certificate."
+msgstr "דבר לא נשלח אליו. יש לבדוק את שרת Sieve (תשובות אוטומטיות) בהגדרות חשבון, או לשאול את מנהל השרת על האישור שלו."
 
 #. interface
 #: crates/ui-egui/src/sending.rs
@@ -13943,6 +14655,18 @@ msgstr "בשרת · חיפוש…"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
+msgid "On the server, changed elsewhere: Replace with MailCraft's would remove it"
+msgstr "בשרת, שונה במקום אחר: \"החלפה בזה של MailCraft\" תסיר אותו"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "On the server, made in another program: changed only as you edit it here"
+msgstr "בשרת, נוצר בתוכנה אחרת: משתנה רק כשעורכים אותו כאן"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "On the server, still as it was: your change waits for permission (File › Info)"
 msgstr "בשרת עדיין ללא שינוי: השינוי ממתין להרשאה (קובץ › מידע)"
 
@@ -14036,6 +14760,12 @@ msgstr "לאחר שההתחברות תצליח, מאגר פרטי ההתחברו
 msgid "Once the server has taken it, MailCraft keeps it in your system's credential store, as File › Options lets it."
 msgstr "לאחר שהשרת קיבל את הסיסמה, MailCraft שומר אותה במאגר פרטי ההתחברות של המערכת, בהתאם להגדרה תחת קובץ › אפשרויות."
 
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "One block of Sieve (RFC 5228), run by the server in its place among your rules. MailCraft writes the require for it at the top of its script."
+msgstr "בלוק אחד של Sieve (RFC 5228), שהשרת מפעיל במקומו בין הכללים שלך. MailCraft כותב עבורו את ה-require בראש הסקריפט שלו."
+
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs
 #, fuzzy
@@ -14096,11 +14826,29 @@ msgstr "פגישה מקוונת"
 msgid "Only a Microsoft account signs in on the phone for now."
 msgstr "לעת עתה ניתן להיכנס בטלפון באמצעות חשבון Microsoft בלבד."
 
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "Only a comment may follow text: on its line."
+msgstr "אחרי text: יכולה לבוא באותה שורה רק הערה."
+
 #. interface
 #: crates/ui-egui/src/windows.rs
 #, fuzzy
 msgid "Only a meeting you organize has Find a Time"
 msgstr "\"חיפוש מועד\" זמין רק בפגישות שמאורגנות מהחשבון הנוכחי"
+
+#. what a command says
+#: crates/engine/src/cmd/sieve_blocks.rs
+#, fuzzy
+msgid "Only a rule kept in the Sieve script on an IMAP account's server can become a Sieve rule; this one has no Sieve."
+msgstr "רק כלל השמור בסקריפט ה-Sieve שבשרת של חשבון IMAP יכול להפוך לכלל Sieve; לחשבון זה אין Sieve."
+
+#. what a command says
+#: crates/engine/src/cmd/sieve_blocks.rs
+#, fuzzy
+msgid "Only a rule kept on the server can become a Sieve rule; this one is kept on this computer."
+msgstr "רק כלל השמור בשרת יכול להפוך לכלל Sieve; כלל זה שמור במחשב זה."
 
 #. interface
 #: crates/ui-egui/src/gnome_accounts.rs
@@ -15756,6 +16504,12 @@ msgstr "קריאה מחדש של המועדפים מ־Outlook כעת"
 msgid "Read with {owner}'s sign-in, for as long as you keep it: the person has to have shared their calendar with you. It is kept on this computer only: it won't appear in Outlook or on your other devices. Microsoft asks you once to let MailCraft read other people's calendars."
 msgstr "נקרא באמצעות ההתחברות של {owner}, כל עוד הלוח פתוח: על האדם האחר לשתף את לוח השנה שלו. הלוח נשמר במחשב זה בלבד: הוא לא יופיע ב־Outlook או במכשירים אחרים. Microsoft תבקש פעם אחת לאפשר ל־MailCraft לקרוא לוחות שנה של אנשים אחרים."
 
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "Read your script from the server again, in place of the text here"
+msgstr "קריאת הסקריפט שלך מהשרת שוב, במקום הטקסט שכאן"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt
 #, fuzzy
@@ -15809,7 +16563,7 @@ msgid "Reading shared mailboxes needs your permission: use Send/Receive"
 msgstr "קריאת תיבות דואר משותפות מחייבת הרשאה. יש להשתמש ב״שליחה/קבלה״"
 
 #. interface
-#: crates/ui-egui/src/auto_replies.rs
+#: crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/sieve_replies.rs
 #, fuzzy
 msgid "Reading the automatic replies stopped unexpectedly"
 msgstr "קריאת התשובות האוטומטיות הופסקה באופן בלתי צפוי"
@@ -16009,6 +16763,12 @@ msgstr "יש לרשום את http://127.0.0.1 עם יציאה כלשהי (או �
 #, fuzzy
 msgid "Related"
 msgstr "קשורים"
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "Reload"
+msgstr "טעינה מחדש"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -16511,6 +17271,12 @@ msgid "Replace with"
 msgstr "החלפה ב־"
 
 #. interface
+#: crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Replace with MailCraft's"
+msgstr "החלפה בזה של MailCraft"
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Replies and forwards"
@@ -16848,6 +17614,12 @@ msgstr "ימין"
 msgid "Right before or after: {items}"
 msgstr "מייד לפני או אחרי: {items}"
 
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "Rule \"{rule}\" of your Sieve script \"{name}\""
+msgstr "הכלל \"{rule}\" של סקריפט ה-Sieve שלך \"{name}\""
+
 #. command label
 #: crates/engine/src/cmd/rules_remote.rs
 #, fuzzy
@@ -17015,7 +17787,7 @@ msgid "Saturday"
 msgstr "יום שבת"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/signatures.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/forms/rules_editors.rs crates/ui-egui/src/sieve_editor.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Save"
 msgstr "שמירה"
@@ -17152,6 +17924,18 @@ msgstr "שמירת פריט שנשלח ב"
 msgid "Save Signature"
 msgstr "שמירת חתימה"
 
+#. command label
+#: crates/engine/src/cmd/sieve_blocks.rs
+#, fuzzy
+msgid "Save Your Sieve Rule"
+msgstr "שמירת כלל ה-Sieve שלך"
+
+#. command label
+#: crates/engine/src/cmd/sieve_own.rs
+#, fuzzy
+msgid "Save Your Sieve Script"
+msgstr "שמירת סקריפט ה-Sieve שלך"
+
 #. command label, interface
 #: crates/engine/src/cmd/file.rs crates/ui-egui/src/backstage.rs
 #, fuzzy
@@ -17243,6 +18027,12 @@ msgid "Saved Text"
 msgstr "טקסט שמור"
 
 #. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Saved in your own Sieve script, in its place: the comment lines above it and the rest of the script stay as they are."
+msgstr "נשמר בסקריפט ה-Sieve שלך, במקומו: שורות ההערה שמעליו ושאר הסקריפט נשארים כפי שהם."
+
+#. interface
 #: crates/ui-egui/src/calendar_sync.rs
 #, fuzzy
 msgid "Saved on this computer only: this item is not in your Outlook calendar"
@@ -17331,6 +18121,18 @@ msgstr "שמירת תיבת הדואר… כתיבת {done} מתוך {total} ג�
 #, fuzzy
 msgid "Saving the mailbox… {done} of {total} messages"
 msgstr "שמירת תיבת הדואר… {done} מתוך {total} הודעות"
+
+#. interface
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "Saving your Sieve script…"
+msgstr "שומר את סקריפט ה-Sieve שלך…"
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "Saving…"
+msgstr "שומר…"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -17695,7 +18497,7 @@ msgid "Send & Receive"
 msgstr "שליחה וקבלה"
 
 #. ribbon location
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/categories_remote.rs crates/engine/src/cmd/contacts_remote.rs crates/engine/src/cmd/dav_sync.rs crates/engine/src/cmd/ews_directory.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/imap_fetch.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/remote.rs crates/engine/src/cmd/rules_remote.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/send_receive.rs crates/engine/src/cmd/snooze.rs crates/engine/src/cmd/sync_progress.rs crates/engine/src/cmd/tasks_remote.rs crates/engine/src/cmd/zimbra_mail.rs crates/ui-egui/src/lib.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/categories_remote.rs crates/engine/src/cmd/contacts_remote.rs crates/engine/src/cmd/dav_sync.rs crates/engine/src/cmd/ews_directory.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/imap_fetch.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/remote.rs crates/engine/src/cmd/rules_remote.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/send_receive.rs crates/engine/src/cmd/sieve_replies.rs crates/engine/src/cmd/snooze.rs crates/engine/src/cmd/sync_progress.rs crates/engine/src/cmd/tasks_remote.rs crates/engine/src/cmd/zimbra_mail.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Send / Receive"
 msgstr "שליחה / קבלה"
@@ -18393,6 +19195,12 @@ msgstr "עם הדואר של הנמענים האלה הגיעו כמה מפתח�
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
+msgid "Several header lines: set their names apart with a semicolon (;). Any one of them is enough."
+msgstr "כמה שורות כותרת: יש להפריד בין שמותיהן בנקודה-פסיק (;). די באחת מהן."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "Several texts: set them apart with a semicolon (;). Any one of them is enough."
 msgstr "כמה טקסטים: יש להפריד ביניהם בנקודה־פסיק (;). די באחד מהם."
 
@@ -18948,6 +19756,30 @@ msgstr ""
 msgid "Side-by-Side"
 msgstr "זה לצד זה"
 
+#. command label
+#: crates/engine/src/cmd/sieve_replies.rs
+#, fuzzy
+msgid "Sieve Script to Send"
+msgstr "סקריפט Sieve לשליחה"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Sieve rule, run on the server"
+msgstr "כלל Sieve, פועל בשרת"
+
+#. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+#, fuzzy
+msgid "Sieve scripts are only read from and written to the account's own mail server"
+msgstr "סקריפטים של Sieve נקראים ונכתבים רק בשרת הדואר של החשבון עצמו"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Sieve server (Automatic Replies)"
+msgstr "שרת Sieve (תשובות אוטומטיות)"
+
 #. command label, ribbon
 #: crates/engine/src/cmd/signing.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -19105,10 +19937,16 @@ msgid "Sign in with Microsoft once more to let MailCraft read the folders you ke
 msgstr "יש להתחבר פעם נוספת אל Microsoft כדי לאפשר ל־MailCraft לקרוא את התיקיות השמורות תחת מועדפים ב־Outlook. הן נקראות בלבד, לעולם אינן משתנות, וכל השאר נשאר כפי שהוא."
 
 #. interface
-#: crates/ui-egui/src/auto_replies.rs
+#: crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/sieve_replies.rs
 #, fuzzy
 msgid "Sign in with Send/Receive first, then change your automatic replies."
 msgstr "תחילה יש להתחבר באמצעות שליחה/קבלה, ולאחר מכן לשנות את התשובות האוטומטיות."
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "Sign in with Send/Receive first."
+msgstr "יש להיכנס קודם באמצעות שליחה/קבלה."
 
 #. interface
 #: crates/ui-egui/src/scheduling.rs
@@ -20532,6 +21370,30 @@ msgstr "החיבור לחשבון GNOME השתנה. יש להסיר אותו מ-
 msgid "The GNOME account is unavailable."
 msgstr "חשבון GNOME אינו זמין."
 
+#. what a command says
+#: crates/engine/src/cmd/sieve_blocks.rs
+#, fuzzy
+msgid "The Sieve of a filter of your webmail's can't have the webmail's own marks in it (BEGIN:FILTER, END:FILTER)."
+msgstr "קוד ה-Sieve של מסנן של דואר האינטרנט שלך אינו יכול להכיל את הסימונים של דואר האינטרנט עצמו (BEGIN:FILTER, END:FILTER)."
+
+#. what a command says
+#: crates/engine/src/cmd/rules_sieve.rs
+#, fuzzy
+msgid "The Sieve rule has a mistake."
+msgstr "יש שגיאה בכלל ה-Sieve."
+
+#. what a command says
+#: crates/engine/src/cmd/sieve_blocks.rs
+#, fuzzy
+msgid "The Sieve script can't be read."
+msgstr "לא ניתן לקרוא את סקריפט ה-Sieve."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "The Sieve server is a host name, with a port after a colon if it isn't 4190"
+msgstr "שרת ה-Sieve הוא שם מארח, ואחריו יציאה לאחר נקודתיים אם היא אינה 4190"
+
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
@@ -20585,6 +21447,12 @@ msgstr "החשבון אינו קיים עוד"
 #, fuzzy
 msgid "The account is removed, but its sign-in could not be revoked at Google. In your Google Account, remove MailCraft under Third-party connections."
 msgstr "החשבון הוסר, אך לא ניתן היה לבטל את ההתחברות שלו ב־Google. בחשבון Google, יש להסיר את MailCraft תחת חיבורים של צד שלישי."
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "The account isn't there any more."
+msgstr "החשבון כבר אינו קיים."
 
 #. why a mail server couldn't be used
 #: apps/mailcraft/src/gnome_accounts.rs
@@ -21033,6 +21901,12 @@ msgid "The certificates and keys couldn't be looked for."
 msgstr "לא ניתן היה לחפש את התעודות והמפתחות."
 
 #. interface
+#: crates/ui-egui/src/sieve_editor.rs crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "The check stopped unexpectedly"
+msgstr "הבדיקה נעצרה באופן בלתי צפוי"
+
+#. interface
 #: crates/ui-egui/src/digital_signatures.rs
 #, fuzzy
 msgid "The chosen key is for {addresses}, not {account}: recipients will see the signer as not verified."
@@ -21395,6 +22269,12 @@ msgstr "הייבוא נעצר ללא תשובה. יש לנסות שוב."
 #, fuzzy
 msgid "The incoming mail server isn't a host name (letters, digits, dots and dashes)"
 msgstr "שרת הדואר הנכנס אינו שם מארח תקין (אותיות, ספרות, נקודות ומקפים)"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "The incoming server, port 4190"
+msgstr "השרת הנכנס, יציאה 4190"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -22028,6 +22908,18 @@ msgid_plural "The rule \"{rule}\" couldn't move {n} messages. First reason: {why
 msgstr[0] "הכלל \"{rule}\" לא הצליח להעביר {n} הודעה: {why}"
 msgstr[1] "הכלל \"{rule}\" לא הצליח להעביר {n} הודעות. הסיבה הראשונה: {why}"
 
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "The rule builder can't change it: {why}."
+msgstr "בונה הכללים אינו יכול לשנות אותו: {why}."
+
+#. what a command says
+#: crates/engine/src/cmd/sieve_blocks.rs
+#, fuzzy
+msgid "The rule builder can't change this rule of your Sieve script: {why}. Change it as Sieve."
+msgstr "בונה הכללים אינו יכול לשנות כלל זה של סקריפט ה-Sieve שלך: {why}. יש לשנות אותו כ-Sieve."
+
 #. what a command says
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
@@ -22069,6 +22961,18 @@ msgstr "אותו הדף מבקש הרשאה לקרוא ולשלוח מתיבות
 #, fuzzy
 msgid "The same page asks to send your mail through Outlook.com's mail server, which is the way Microsoft delivers it."
 msgstr "אותו דף מבקש הרשאה לשליחת הדואר דרך שרת הדואר של Outlook.com, שבאמצעותו Microsoft מוסרת אותו."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "The script has too many parts to check."
+msgstr "בסקריפט יש יותר מדי חלקים לבדיקה."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "The script is larger than {mb} MB."
+msgstr "הסקריפט גדול מ-{mb} MB."
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
@@ -22203,6 +23107,18 @@ msgid "The server can't keep this change: {why}. Untick the box to take the rule
 msgstr "השרת לא יכול לשמור את השינוי הזה: {why}. יש לבטל את הסימון בתיבה כדי להסיר את הכלל מהשרת ולהפעיל אותו במחשב הזה, כל עוד MailCraft פתוח."
 
 #. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "The server checked the rule inside MailCraft's whole script: its line numbers count from the top of that script."
+msgstr "השרת בדק את הכלל בתוך הסקריפט המלא של MailCraft: מספרי השורות שלו נספרים מראש אותו סקריפט."
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "The server checked the rule inside your whole script: its line numbers count from the top of that script."
+msgstr "השרת בדק את הכלל בתוך הסקריפט המלא שלך: מספרי השורות שלו נספרים מראש אותו סקריפט."
+
+#. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "The server couldn't be reached. MailCraft tries again later."
@@ -22213,6 +23129,18 @@ msgstr "לא ניתן היה להגיע אל השרת. MailCraft ינסה שוב
 #, fuzzy
 msgid "The server couldn't be searched. Try again in a few minutes."
 msgstr "לא ניתן היה לחפש בשרת. יש לנסות שוב בעוד מספר דקות."
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "The server couldn't check this rule"
+msgstr "השרת לא הצליח לבדוק כלל זה"
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "The server couldn't check this script"
+msgstr "השרת לא הצליח לבדוק סקריפט זה"
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
@@ -22269,10 +23197,40 @@ msgid "The server didn't take the change to {name}{why}: it is as the server has
 msgstr "השרת לא קיבל את השינוי עבור {name}{why}: המצב חזר כפי שהוא בשרת."
 
 #. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "The server didn't take your sign-in."
+msgstr "השרת לא קיבל את הכניסה שלך."
+
+#. interface
+#: crates/ui-egui/src/auto_replies.rs
+#, fuzzy
+msgid "The server didn't take your sign-in. Check the account's password in Account Settings."
+msgstr "השרת לא קיבל את הכניסה שלך. יש לבדוק את סיסמת החשבון בהגדרות חשבון."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "The server doesn't have the extension {ext}."
+msgstr "בשרת אין את ההרחבה {ext}."
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "The server doesn't let this rule be changed"
 msgstr "השרת אינו מאפשר לשנות כלל זה"
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "The server doesn't take this rule:"
+msgstr "השרת אינו מקבל כלל זה:"
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "The server doesn't take this script:"
+msgstr "השרת אינו מקבל סקריפט זה:"
 
 #. why a mail server couldn't be used
 #: crates/net/src/sync.rs
@@ -22363,6 +23321,30 @@ msgstr "השרת הפנה את ההגדרה ליעד שאינו מוצפן, שא
 #, fuzzy
 msgid "The server shows a certificate that needs your say."
 msgstr "השרת מציג תעודת אבטחה הממתינה להחלטה."
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "The server takes this rule, with warnings:"
+msgstr "השרת מקבל כלל זה, עם אזהרות:"
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "The server takes this rule."
+msgstr "השרת מקבל כלל זה."
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "The server takes this script, with warnings:"
+msgstr "השרת מקבל סקריפט זה, עם אזהרות:"
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "The server takes this script."
+msgstr "השרת מקבל סקריפט זה."
 
 #. interface
 #: crates/ui-egui/src/graph_fetch.rs crates/ui-egui/src/reading.rs
@@ -22845,6 +23827,18 @@ msgid "The user name is too long or has a character in it that a name can't have
 msgstr "שם המשתמש ארוך מדי או מכיל תו שאינו מותר בשם"
 
 #. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "The whole script your server runs, made in another program, as Sieve text"
+msgstr "הסקריפט המלא שהשרת שלך מפעיל, שנוצר בתוכנה אחרת, כטקסט Sieve"
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "The whole script your server runs, made in another program, as it was read. Save writes back exactly this text, only while the script on the server is still the one you opened."
+msgstr "הסקריפט המלא שהשרת שלך מפעיל, שנוצר בתוכנה אחרת, כפי שנקרא. \"שמירה\" כותבת בחזרה בדיוק טקסט זה, רק כל עוד הסקריפט בשרת הוא עדיין זה שפתחת."
+
+#. interface
 #: crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/reading/invitation.rs crates/ui-egui/src/reading/unsubscribe.rs crates/ui-egui/src/report_problem.rs
 #, fuzzy
 msgid "The window isn't up yet."
@@ -23225,10 +24219,46 @@ msgid "This account's Favorites come from Outlook and are changed there (File �
 msgstr "המועדפים של חשבון זה מגיעים מ־Outlook ומשתנים שם (תחת קובץ › אפשרויות ניתן להציג במקום זאת את אלה השמורים ב־MailCraft)"
 
 #. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "This account's Sieve server was changed in Account Settings meanwhile: open your script again."
+msgstr "שרת ה-Sieve של חשבון זה שונה בינתיים בהגדרות חשבון: יש לפתוח את הסקריפט שלך שוב."
+
+#. interface
 #: crates/ui-egui/src/calendar_sync.rs
 #, fuzzy
 msgid "This account's calendar can't be asked yet: Send/Receive signs it in first."
 msgstr "עדיין אי אפשר לקבל נתונים מלוח השנה של חשבון זה: יש להתחבר תחילה באמצעות ״שליחה/קבלה״."
+
+#. interface
+#: crates/ui-egui/src/auto_replies.rs
+#, fuzzy
+msgid "This account's server doesn't offer Sieve scripts (ManageSieve), so MailCraft can't keep automatic replies there."
+msgstr "השרת של חשבון זה אינו מציע סקריפטים של Sieve (ManageSieve), ולכן MailCraft אינו יכול לשמור שם תשובות אוטומטיות."
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "This account's server doesn't offer Sieve scripts (ManageSieve), so its rules run on this computer."
+msgstr "השרת של חשבון זה אינו מציע סקריפטים של Sieve (ManageSieve), ולכן הכללים שלו פועלים במחשב זה."
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "This account's server doesn't offer Sieve scripts (ManageSieve)."
+msgstr "השרת של חשבון זה אינו מציע סקריפטים של Sieve (ManageSieve)."
+
+#. what a command says
+#: crates/engine/src/cmd/sieve_replies.rs
+#, fuzzy
+msgid "This account's server doesn't take automatic replies from MailCraft: it offers no Sieve scripts with vacation replies (ManageSieve)"
+msgstr "השרת של חשבון זה אינו מקבל תשובות אוטומטיות מ-MailCraft: הוא אינו מציע סקריפטים של Sieve עם תשובות היעדרות (ManageSieve)"
+
+#. interface, what a command says
+#: crates/engine/src/cmd/sieve_own.rs crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "This account's server keeps no Sieve scripts."
+msgstr "השרת של חשבון זה אינו שומר סקריפטים של Sieve."
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -23363,10 +24393,16 @@ msgid "This build can't reach the account's server."
 msgstr "גרסה זו אינה יכולה להגיע לשרת של החשבון."
 
 #. interface
-#: crates/ui-egui/src/auto_replies.rs
+#: crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/sieve_replies.rs
 #, fuzzy
 msgid "This build can't reach the server to change automatic replies. Use the desktop app."
 msgstr "גרסה זו אינה יכולה להתחבר לשרת כדי לשנות תשובות אוטומטיות. יש להשתמש ביישום למחשב."
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "This build can't reach the server. Use the desktop app."
+msgstr "גרסה זו אינה יכולה להגיע לשרת. יש להשתמש ביישום לשולחן העבודה."
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -23433,6 +24469,18 @@ msgstr "המפתח של תעודה דיגיטלית זו הוא מסוג ש־Mai
 #, fuzzy
 msgid "This change is on this computer and goes to the server at the next Send/Receive."
 msgstr "שינוי זה שמור במחשב זה ויישלח לשרת בפעולת השליחה/קבלה הבאה."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "This character has no meaning here."
+msgstr "לתו הזה אין משמעות כאן."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "This comment has no */ to end it."
+msgstr "להערה הזו אין */ שמסיים אותה."
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
@@ -23573,6 +24621,12 @@ msgstr "לא ניתן לייבא את הקובץ: {why}"
 #, fuzzy
 msgid "This file has a password. Nothing is imported without it."
 msgstr "הקובץ מוגן בסיסמה. לא ניתן לייבא ממנו דבר בלי הסיסמה."
+
+#. what a command says
+#: crates/engine/src/cmd/rules_webmail.rs
+#, fuzzy
+msgid "This filter of your webmail's can't be changed here: {why}."
+msgstr "לא ניתן לשנות כאן מסנן זה של דואר האינטרנט שלך: {why}."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListBar.kt
@@ -24054,6 +25108,12 @@ msgid_plural "This moves {n} appointments, the earliest with a time of day to {w
 msgstr[0] "פעולה זו מעבירה {n} פעילות, את המוקדמת שיש לה שעה ביום אל {when} ואת האחרות באותו מרווח, ב־{to}."
 msgstr[1] "פעולה זו מעבירה {n} פעילויות, את המוקדמת שיש לה שעה ביום אל {when} ואת האחרות באותו מרווח, ב־{to}."
 
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "This number is too large."
+msgstr "המספר הזה גדול מדי."
+
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
 #, fuzzy
@@ -24135,14 +25195,122 @@ msgstr "דוח זה ארוך מדי לשליחה: יש לקצר את הטקסט,
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
+msgid "This rule can't be changed here."
+msgstr "לא ניתן לשנות כאן כלל זה."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "This rule can't be kept on the server: {why}. It runs on this computer, while MailCraft is open."
 msgstr "אי אפשר לשמור כלל זה בשרת: {why}. הוא פועל במחשב זה בזמן ש־MailCraft פתוח."
+
+#. what a command says
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "This rule can't be kept on the server: {why}. It runs on this computer."
+msgstr "לא ניתן לשמור כלל זה בשרת: {why}. הוא פועל במחשב זה."
+
+#. what a command says
+#: crates/engine/src/cmd/sieve_blocks.rs
+#, fuzzy
+msgid "This rule can't be said in Sieve: {why}."
+msgstr "לא ניתן לבטא כלל זה ב-Sieve: {why}."
+
+#. what a command says
+#: crates/engine/src/cmd/sieve_blocks.rs
+#, fuzzy
+msgid "This rule can't be written in your Sieve script: {why}."
+msgstr "לא ניתן לכתוב כלל זה בסקריפט ה-Sieve שלך: {why}."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "This rule has a part the rule builder can't show"
+msgstr "בכלל זה יש חלק שבונה הכללים אינו יכול להציג"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "This rule has a part the rule builder can't show: delete it and create it again to change it"
+msgstr "בכלל זה יש חלק שבונה הכללים אינו יכול להציג: כדי לשנות אותו יש למחוק אותו וליצור אותו מחדש"
+
+#. what a command says
+#: crates/engine/src/cmd/sieve_blocks.rs
+#, fuzzy
+msgid "This rule is a Sieve rule already: change its Sieve as it is."
+msgstr "כלל זה הוא כבר כלל Sieve: יש לשנות את קוד ה-Sieve שלו כפי שהוא."
+
+#. what a command says
+#: crates/engine/src/cmd/rules_sieve.rs
+#, fuzzy
+msgid "This rule isn't a Sieve rule: change it in the rule builder."
+msgstr "כלל זה אינו כלל Sieve: יש לשנות אותו בבונה הכללים."
+
+#. what a command says
+#: crates/engine/src/cmd/sieve_blocks.rs
+#, fuzzy
+msgid "This rule isn't one of your own Sieve script's."
+msgstr "כלל זה אינו שייך לסקריפט ה-Sieve שלך."
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "This rule will be kept as Sieve text from now on: the rule builder no longer changes it. This is the Sieve MailCraft writes for it now."
+msgstr "מעתה כלל זה יישמר כטקסט Sieve: בונה הכללים כבר לא ישנה אותו. זהו קוד ה-Sieve ש-MailCraft כותב עבורו כעת."
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "This rule's Sieve alone, as it is in your script. Save puts your text in its place and leaves the rest of the script as it is, only while the script on the server is still the one you opened."
+msgstr "קוד ה-Sieve של כלל זה בלבד, כפי שהוא בסקריפט שלך. \"שמירה\" מציבה את הטקסט שלך במקומו ומשאירה את שאר הסקריפט כפי שהוא, רק כל עוד הסקריפט בשרת הוא עדיין זה שפתחת."
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "This script was written by a webmail ({webmail}). It may overwrite or drop the changes you make here the next time its filters are saved there."
+msgstr "סקריפט זה נכתב על ידי דואר אינטרנט ({webmail}). הוא עלול לדרוס או להשמיט את השינויים שתבצעו כאן בפעם הבאה שהמסננים שלו יישמרו שם."
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "This script was written by a webmail. It may overwrite or drop the changes you make here the next time its filters are saved there."
+msgstr "סקריפט זה נכתב על ידי דואר אינטרנט. הוא עלול לדרוס או להשמיט את השינויים שתבצעו כאן בפעם הבאה שהמסננים שלו יישמרו שם."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs
 #, fuzzy
 msgid "This series is still on its way to the account's server. Change one of its days once it is there (in a moment)."
 msgstr "סדרה זו עדיין בדרכה לשרת של החשבון. ניתן לשנות את אחד הימים שלה ברגע שתגיע לשם (בעוד רגע)."
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "This server can't check a rule without keeping it: it checks it when the rule is saved."
+msgstr "שרת זה אינו יכול לבדוק כלל בלי לשמור אותו: הוא בודק אותו כשהכלל נשמר."
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "This server can't check a script without keeping it: it checks it when it is saved."
+msgstr "שרת זה אינו יכול לבדוק סקריפט בלי לשמור אותו: הוא בודק אותו כשהוא נשמר."
+
+#. interface
+#: crates/ui-egui/src/auto_replies.rs
+#, fuzzy
+msgid "This server can't send them only during a time range."
+msgstr "שרת זה אינו יכול לשלוח אותן רק בטווח זמן מסוים."
+
+#. interface
+#: crates/ui-egui/src/auto_replies.rs
+#, fuzzy
+msgid "This server keeps Sieve scripts, but they can't send automatic replies (it has no vacation extension)."
+msgstr "שרת זה שומר סקריפטים של Sieve, אך הם אינם יכולים לשלוח תשובות אוטומטיות (אין לו את הרחבת vacation)."
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "This server's Sieve scripts can't file mail into folders, so its rules run on this computer."
+msgstr "סקריפטי ה-Sieve של שרת זה אינם יכולים לתייק דואר בתיקיות, ולכן הכללים שלו פועלים במחשב זה."
 
 #. interface
 #: crates/ui-egui/src/shared_mailboxes.rs
@@ -24162,6 +25330,12 @@ msgstr "החשבון המשויך לתיבת הדואר המשותפת אינו 
 msgid "This signature has a picture or its own layout. Change it on the computer."
 msgstr "בחתימה זו יש תמונה או פריסה משלה. יש לשנות אותה במחשב."
 
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "This string has no closing quote."
+msgstr "למחרוזת הזו אין מירכאות סוגרות."
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
 #, fuzzy
@@ -24180,6 +25354,12 @@ msgstr "במערכת זו אין מיקום המוכר ל־MailCraft עבור ת
 msgid "This task could not be read."
 msgstr "לא ניתן היה לקרוא משימה זו."
 
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "This text: has no line with a lone dot to end it."
+msgstr "ל-text: הזה אין שורה עם נקודה בודדת שמסיימת אותו."
+
 #. interface
 #: crates/ui-egui/src/address_book.rs
 #, fuzzy
@@ -24193,10 +25373,22 @@ msgid "This was copied from another mailbox than the one open now"
 msgstr "זה הועתק מתיבת דואר אחרת מזו הפתוחה עכשיו"
 
 #. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "This { has no } to close it."
+msgstr "ל-{ הזה אין } שסוגר אותו."
+
+#. what a command says
 #: crates/engine/src/cmd/remote.rs
 #, fuzzy
 msgid "This {what} is kept by the server of {who}. Changes made here are not sent back yet, so it can't be changed or deleted here."
 msgstr "פריט זה ({what}) שמור בשרת של {who}. שינויים שנעשים כאן עדיין אינם נשלחים חזרה, ולכן אי אפשר לשנות או למחוק אותו כאן."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "This } has no { before it."
+msgstr "ל-} הזה אין { לפניו."
 
 #. name
 #: crates/time/src/lib.rs
@@ -24621,7 +25813,7 @@ msgid "Try Signing In Again"
 msgstr "ניסיון כניסה מחדש"
 
 #. interface
-#: crates/ui-egui/src/account_setup/help.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/reading/unsubscribe.rs crates/ui-egui/src/report_problem.rs
+#: crates/ui-egui/src/account_setup/help.rs crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/reading/unsubscribe.rs crates/ui-egui/src/report_problem.rs
 #, fuzzy
 msgid "Try again"
 msgstr "ניסיון חוזר"
@@ -24781,6 +25973,24 @@ msgstr "ביטול: {what}"
 #, fuzzy
 msgid "Unfolded"
 msgstr "פרוש"
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "Unknown command {name}."
+msgstr "פקודה לא ידועה {name}."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "Unknown comparator \"{name}\"."
+msgstr "משווה לא ידוע \"{name}\"."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "Unknown test {name}."
+msgstr "בדיקה לא ידועה {name}."
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
@@ -25325,6 +26535,12 @@ msgid "Want to be one? Sign up in #11"
 msgstr "להצטרפות ניתן להירשם ב־#11"
 
 #. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "Warning: {what}"
+msgstr "אזהרה: {what}"
+
+#. interface
 #: crates/ui-egui/src/forms.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Website"
@@ -25569,6 +26785,12 @@ msgid "When this account's sign-in lacks the permission, MailCraft asks for it. 
 msgstr "אם בעת הכניסה לחשבון זה לא ניתנה ההרשאה, MailCraft מבקש אותה. ניתן לבטל אפשרות זו כדי להפסיק את הבקשות; עדיין ניתן לבקש הרשאה דרך קובץ › מידע › בקשה מחדש."
 
 #. interface
+#: crates/ui-egui/src/auto_replies.rs
+#, fuzzy
+msgid "When you press OK, MailCraft's Sieve script on the server is replaced with these automatic replies."
+msgstr "בלחיצה על אישור, סקריפט ה-Sieve של MailCraft בשרת יוחלף בתשובות אוטומטיות אלה."
+
+#. interface
 #: crates/ui-egui/src/graph_switch.rs
 #, fuzzy
 msgid "When you switch:"
@@ -25621,6 +26843,18 @@ msgstr "כאשר הפרטים שונים, איש הקשר שיישמר מכיל:
 #, fuzzy
 msgid "Where this account's calendars and contacts are kept"
 msgstr "היכן נשמרים לוחות השנה ואנשי הקשר של החשבון הזה"
+
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs crates/engine/src/cmd/sieve_blocks.rs
+#, fuzzy
+msgid "Where this rule ends in your Sieve script isn't clear (a filter of your webmail's without its END:FILTER, or a rule that runs across a filter's marks), so MailCraft doesn't change it: change it in your webmail or in the whole script."
+msgstr "לא ברור היכן כלל זה מסתיים בסקריפט ה-Sieve שלך (מסנן של דואר האינטרנט שלך ללא END:FILTER שלו, או כלל החוצה את הסימונים של מסנן), ולכן MailCraft אינו משנה אותו: יש לשנות אותו בדואר האינטרנט שלך או בסקריפט המלא."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Where your server keeps Sieve scripts (ManageSieve), if not on the incoming server at port 4190. Your sign-in is sent there."
+msgstr "היכן השרת שלך שומר סקריפטים של Sieve (ManageSieve), אם לא בשרת הנכנס ביציאה 4190. פרטי הכניסה שלך נשלחים לשם."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs
@@ -25803,6 +27037,12 @@ msgid "Working offline: mail you send waits in the Outbox"
 msgstr "עבודה במצב לא מקוון: דואר הנשלח כעת ממתין בתיבת הדואר היוצא"
 
 #. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "Working with the server…"
+msgstr "עובד מול השרת…"
+
+#. interface
 #: crates/ui-egui/src/address_book.rs
 #, fuzzy
 msgid "Workplace"
@@ -25837,6 +27077,18 @@ msgstr "כתוב הודעות חדשות מחשבון זה כאשר אין חש�
 #, fuzzy
 msgid "Write on a Light Background"
 msgstr "כתיבה על רקע בהיר"
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "Write this text to the server in place of this rule; the rest of your script stays as it is"
+msgstr "כתיבת טקסט זה לשרת במקום כלל זה; שאר הסקריפט שלך נשאר כפי שהוא"
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "Write this text to the server in place of your script; it stays the one that runs"
+msgstr "כתיבת טקסט זה לשרת במקום הסקריפט שלך; הוא נשאר הסקריפט הפעיל"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -26054,11 +27306,83 @@ msgstr "ההתחברות בוצעה בתור {signedIn}, לא בתור {typed}."
 msgid "You tentatively accepted this meeting."
 msgstr "פגישה זו אושרה בהסתייגות."
 
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "You're working offline."
+msgstr "היישום במצב לא מקוון."
+
 #. interface, what a command says
 #: crates/engine/src/sync_driver/free_busy.rs crates/ui-egui/src/send_receive.rs
 #, fuzzy
 msgid "You're working offline. Turn off Work Offline (Send / Receive) to connect."
 msgstr "היישום במצב לא מקוון. יש לכבות את ״עבודה במצב לא מקוון״ (שליחה / קבלה) כדי להתחבר."
+
+#. command label
+#: crates/engine/src/cmd/sieve_blocks.rs
+#, fuzzy
+msgid "Your Sieve Rule"
+msgstr "כלל ה-Sieve שלך"
+
+#. command label
+#: crates/engine/src/cmd/sieve_own.rs
+#, fuzzy
+msgid "Your Sieve Script"
+msgstr "סקריפט ה-Sieve שלך"
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "Your Sieve script \"{name}\""
+msgstr "סקריפט ה-Sieve שלך \"{name}\""
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "Your Sieve script \"{name}\" runs on the server instead of MailCraft's, so these rules run on this computer. MailCraft never switches your script off."
+msgstr "סקריפט ה-Sieve שלך \"{name}\" פועל בשרת במקום זה של MailCraft, ולכן כללים אלה פועלים במחשב זה. MailCraft לעולם אינו מכבה את הסקריפט שלך."
+
+#. interface
+#: crates/ui-egui/src/auto_replies.rs
+#, fuzzy
+msgid "Your Sieve script \"{name}\" runs on the server instead of MailCraft's: these replies are kept there, but aren't sent while it runs. MailCraft never switches your script off."
+msgstr "סקריפט ה-Sieve שלך \"{name}\" פועל בשרת במקום זה של MailCraft: תשובות אלה נשמרות שם, אך אינן נשלחות כל עוד הוא פועל. MailCraft לעולם אינו מכבה את הסקריפט שלך."
+
+#. what a command says
+#: crates/engine/src/cmd/rules_webmail.rs crates/engine/src/cmd/sieve_blocks.rs crates/engine/src/cmd/sieve_own.rs
+#, fuzzy
+msgid "Your Sieve script changed on the server since you opened it, so nothing was written. Reload it to see what it has now."
+msgstr "סקריפט ה-Sieve שלך השתנה בשרת מאז שפתחת אותו, ולכן דבר לא נכתב. יש לטעון אותו מחדש כדי לראות מה יש בו כעת."
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "Your Sieve script changed on the server since you opened it, so nothing was written. Reload it to see what it has now: the changes made here are lost then."
+msgstr "סקריפט ה-Sieve שלך השתנה בשרת מאז שפתחת אותו, ולכן דבר לא נכתב. יש לטעון אותו מחדש כדי לראות מה יש בו כעת: השינויים שנעשו כאן יאבדו אז."
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "Your Sieve script couldn't be read again: the server doesn't run it now, or can't be reached."
+msgstr "לא ניתן היה לקרוא את סקריפט ה-Sieve שלך שוב: השרת אינו מפעיל אותו כעת, או שלא ניתן להגיע אליו."
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "Your Sieve script is saved on the server"
+msgstr "סקריפט ה-Sieve שלך נשמר בשרת"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Your Sieve script isn't known just now: MailCraft reads it again."
+msgstr "סקריפט ה-Sieve שלך אינו ידוע כרגע: MailCraft קורא אותו שוב."
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "Your Sieve script wasn't saved"
+msgstr "סקריפט ה-Sieve שלך לא נשמר"
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
@@ -26067,7 +27391,13 @@ msgid "Your automatic replies couldn't be read: {error}"
 msgstr "לא ניתן לקרוא את התשובות האוטומטיות: {error}"
 
 #. interface
-#: crates/ui-egui/src/auto_replies.rs
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "Your automatic replies were saved on the server, but another Sieve script of yours runs there, so they aren't sent"
+msgstr "התשובות האוטומטיות שלך נשמרו בשרת, אך סקריפט Sieve אחר שלך פועל שם, ולכן הן אינן נשלחות"
+
+#. interface
+#: crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/sieve_replies.rs
 #, fuzzy
 msgid "Your automatic replies weren't changed"
 msgstr "התשובות האוטומטיות לא שונו"
@@ -26354,10 +27684,46 @@ msgid "Your own name."
 msgstr "השם האישי."
 
 #. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "Your rules are kept on the server"
+msgstr "הכללים שלך שמורים בשרת"
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "Your rules were saved on the server, but another Sieve script of yours runs there, so they run on this computer"
+msgstr "הכללים שלך נשמרו בשרת, אך סקריפט Sieve אחר שלך פועל שם, ולכן הם פועלים במחשב זה"
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "Your rules weren't changed on the server"
+msgstr "הכללים שלך לא שונו בשרת"
+
+#. interface
 #: crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
 msgid "Your smartcard needs its PIN to open this message."
 msgstr "הכרטיס החכם דורש את קוד ה־PIN שלו כדי לפתוח הודעה זו."
+
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "Your webmail (RainLoop or SnappyMail) keeps its own copy of this filter's settings, which stay as they are. It may put its version back the next time filters are saved there, and MailCraft changes the filter only as Sieve from now on."
+msgstr "דואר האינטרנט שלך (RainLoop או SnappyMail) שומר עותק משלו של הגדרות מסנן זה, והן נשארות כפי שהן. הוא עלול להחזיר את הגרסה שלו בפעם הבאה שהמסננים יישמרו שם, ומעתה MailCraft משנה את המסנן רק כ-Sieve."
+
+#. what a command says
+#: crates/engine/src/cmd/rules_webmail.rs
+#, fuzzy
+msgid "Your webmail's Sieve script has commands of its own and no filter to put a new one after: add the filter in your webmail, or change the whole script."
+msgstr "בסקריפט ה-Sieve של דואר האינטרנט שלך יש פקודות משלו ואין מסנן שאחריו אפשר להוסיף מסנן חדש: יש להוסיף את המסנן בדואר האינטרנט שלך, או לשנות את הסקריפט המלא."
+
+#. what a command says
+#: crates/engine/src/cmd/rules_webmail.rs
+#, fuzzy
+msgid "Your webmail's Sieve script isn't the one this account's server runs, as MailCraft last read it."
+msgstr "סקריפט ה-Sieve של דואר האינטרנט שלך אינו זה שהשרת של חשבון זה מפעיל, לפי הקריאה האחרונה של MailCraft."
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
@@ -26527,6 +27893,12 @@ msgstr "חשבון Microsoft או Exchange שולח מכתובות אחרות ר
 msgid "a Microsoft sign-in is only used with Microsoft's own mail servers: this account names another server"
 msgstr "כניסה באמצעות Microsoft משמשת רק עם שרתי הדואר של Microsoft עצמה: חשבון זה מציין שרת אחר"
 
+#. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+#, fuzzy
+msgid "a POP3 server"
+msgstr "שרת POP3"
+
 #. what a command says
 #: crates/engine/src/cmd/account.rs
 #, fuzzy
@@ -26641,6 +28013,12 @@ msgstr "שם תיקייה אינו יכול להכיל /"
 #, fuzzy
 msgid "a folder needs a name"
 msgstr "תיקייה צריכה שם"
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "a later change of the script took its place before it was written."
+msgstr "שינוי מאוחר יותר של הסקריפט תפס את מקומו לפני שנכתב."
 
 #. what a command says
 #: crates/model/src/rich.rs crates/model/src/rich/body.rs
@@ -26757,6 +28135,12 @@ msgid "a rule stays for the mail of its own account: make a new one for another 
 msgstr "כלל נשאר לדואר של החשבון שלו: יש ליצור כלל חדש לחשבון אחר"
 
 #. what a command says
+#: crates/engine/src/cmd/rules_webmail.rs crates/engine/src/cmd/sieve_blocks.rs
+#, fuzzy
+msgid "a rule stays with its account: delete it and create one for the other account"
+msgstr "כלל נשאר עם החשבון שלו: יש למחוק אותו וליצור כלל לחשבון האחר"
+
+#. what a command says
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
 msgid "a rule waiting to go to the server goes after those there; it can be moved once it is there"
@@ -26767,6 +28151,12 @@ msgstr "כלל הממתין לעבור לשרת ממוקם אחרי הכללים
 #, fuzzy
 msgid "a sender address has no e-mail address"
 msgstr "לכתובת שולח חסרה כתובת דוא״ל"
+
+#. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+#, fuzzy
+msgid "a server that encrypts from the first byte"
+msgstr "שרת שמצפין מהבית הראשון"
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
@@ -26883,6 +28273,12 @@ msgid "a task needs a title"
 msgstr "משימה זקוקה לכותרת"
 
 #. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+#, fuzzy
+msgid "a web server"
+msgstr "שרת אינטרנט"
+
+#. why a mail server couldn't be used
 #: crates/net/src/oauth/custom.rs
 #, fuzzy
 msgid "access was refused on the sign-in page"
@@ -26936,11 +28332,29 @@ msgstr "חתימת HTML מציגה תמונות מכתובת האינטרנט ש
 msgid "an HTML signature shows pictures from their web address: switch it to rich text to add one"
 msgstr "חתימת HTML מציגה תמונות מכתובת האינטרנט שלהן: יש להעביר אותה לטקסט עשיר כדי להוסיף תמונה"
 
+#. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+#, fuzzy
+msgid "an IMAP server"
+msgstr "שרת IMAP"
+
 #. what a command says
 #: crates/engine/src/digital_signature.rs
 #, fuzzy
 msgid "an S/MIME certificate is trusted through its certification authority and isn't marked Verified"
 msgstr "תעודת S/MIME מהימנה דרך רשות התעודות שלה ואינה מסומנת כמאומתת"
+
+#. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+#, fuzzy
+msgid "an SMTP server"
+msgstr "שרת SMTP"
+
+#. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+#, fuzzy
+msgid "an SSH server"
+msgstr "שרת SSH"
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
@@ -26997,7 +28411,7 @@ msgid "and"
 msgstr "וגם"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt crates/ui-egui/src/reading.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt crates/ui-egui/src/reading.rs crates/ui-egui/src/sieve_editor.rs
 #, fuzzy
 msgid "and {n} more"
 msgid_plural "and {n} more"
@@ -27027,6 +28441,18 @@ msgid "and {n} more, not merged now"
 msgid_plural "and {n} more, not merged now"
 msgstr[0] "ועוד {n}, לא מוזג כעת"
 msgstr[1] "ועוד {n}, לא מוזגו כעת"
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "another Sieve script of yours runs on the server"
+msgstr "סקריפט Sieve אחר שלך פועל בשרת"
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "another mailbox was opened before it was written."
+msgstr "תיבת דואר אחרת נפתחה לפני שנכתב."
 
 #. interface
 #: crates/ui-egui/src/encryption.rs
@@ -27180,6 +28606,12 @@ msgid "copy it to {folder} - {who}"
 msgstr "העתקה אל {folder} - {who}"
 
 #. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+#, fuzzy
+msgid "couldn't make a secure connection to {at}: {reason}"
+msgstr "לא ניתן היה ליצור חיבור מאובטח אל {at}: {reason}"
+
+#. why a mail server couldn't be used
 #: crates/net/src/lib.rs
 #, fuzzy
 msgid "couldn't make a secure connection to {host}: {reason}"
@@ -27222,13 +28654,13 @@ msgid "each Bcc recipient gets a message of their own"
 msgstr "כל נמען בעותק מוסתר מקבל הודעה משלו"
 
 #. why a mail server couldn't be used
-#: crates/net/src/lib.rs crates/net/src/sync.rs crates/proto/src/imap/password.rs
+#: crates/net/src/lib.rs crates/net/src/sieve.rs crates/net/src/sync.rs crates/proto/src/imap/password.rs crates/proto/src/managesieve/mod.rs
 #, fuzzy
 msgid "enter a password to sign in"
 msgstr "יש להזין סיסמה כדי להיכנס"
 
 #. why a mail server couldn't be used
-#: crates/proto/src/imap/password.rs
+#: crates/proto/src/imap/password.rs crates/proto/src/managesieve/mod.rs
 #, fuzzy
 msgid "enter a user name to sign in"
 msgstr "יש להזין שם משתמש כדי להיכנס"
@@ -27535,11 +28967,35 @@ msgstr "עדיין אינו מופעל"
 msgid "issued by {issuer}"
 msgstr "הונפק על ידי {issuer}"
 
+#. name
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "it and another rule kept on the server can move one message to different folders"
+msgstr "הוא וכלל אחר השמור בשרת עלולים להעביר הודעה אחת לתיקיות שונות"
+
+#. what a command says
+#: crates/engine/src/cmd/sieve_rules.rs
+#, fuzzy
+msgid "it and the rule \"{other}\" can both match one message and move it to different folders (\"{folder}\" and \"{other_folder}\"): the server would file it into both, and MailCraft into one"
+msgstr "הוא והכלל \"{other}\" עשויים שניהם להתאים להודעה אחת ולהעביר אותה לתיקיות שונות (\"{folder}\" ו-\"{other_folder}\"): השרת יתייק אותה בשתיהן, ו-MailCraft באחת"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "it answers the sender itself, which the server can't do beside your automatic replies: it goes to the server once they are off"
+msgstr "הכלל עונה לשולח בעצמו, דבר שהשרת אינו יכול לעשות לצד התשובות האוטומטיות שלך: הוא יעבור לשרת ברגע שהן יכובו"
+
 #. what a command says
 #: crates/engine/src/cmd/graph_drafts.rs
 #, fuzzy
 msgid "it can't take it"
 msgstr "לא ניתן לקבל זאת"
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "it changed on the server since you opened it."
+msgstr "הוא השתנה בשרת מאז שפתחת אותו."
 
 #. name
 #: crates/engine/src/agent.rs
@@ -27578,10 +29034,46 @@ msgid "it deletes for good"
 msgstr "הפעולה מוחקת לצמיתות"
 
 #. interface
-#: crates/ui-egui/src/rule_sync.rs
+#: crates/ui-egui/src/rule_sync.rs crates/ui-egui/src/sieve_replies.rs
 #, fuzzy
 msgid "it goes to the server at the next connection"
 msgstr "הוא יעבור לשרת בחיבור הבא"
+
+#. name
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "it has a part MailCraft can't write as Sieve"
+msgstr "יש בו חלק ש-MailCraft אינו יכול לכתוב כ-Sieve"
+
+#. name
+#: crates/engine/src/cmd/sieve_elsewhere.rs
+#, fuzzy
+msgid "it has comments inside it, which the rule builder would leave out"
+msgstr "יש בו הערות, שבונה הכללים היה משמיט"
+
+#. name
+#: crates/engine/src/cmd/sieve_elsewhere.rs
+#, fuzzy
+msgid "it has elsif or else branches, which the rule builder can't show"
+msgstr "יש בו ענפי elsif או else, שבונה הכללים אינו יכול להציג"
+
+#. name
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "it has no conditions, and on the server it would act on every message"
+msgstr "אין בו תנאים, ובשרת הוא היה פועל על כל הודעה"
+
+#. name
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "it has parts MailCraft can't show, which changing it here would lose"
+msgstr "יש בו חלקים ש-MailCraft אינו יכול להציג, ששינוי כאן היה מאבד"
+
+#. name
+#: crates/engine/src/cmd/sieve_elsewhere.rs
+#, fuzzy
+msgid "it has parts the rule builder can't show"
+msgstr "יש בו חלקים שבונה הכללים אינו יכול להציג"
 
 #. name
 #: crates/engine/src/cmd/rules.rs
@@ -27595,11 +29087,23 @@ msgstr "יש לו שני תנאים מאותו סוג, והשרת יקבל אח�
 msgid "it has two exceptions of one kind that look for different things, and the server takes one"
 msgstr "יש לו שתי חריגות מסוג אחד שמחפשות דברים שונים, והשרת מקבל רק אחת"
 
+#. name
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "it is a Sieve rule: its Sieve is changed as Sieve, not in the rule builder"
+msgstr "זהו כלל Sieve: קוד ה-Sieve שלו משתנה כ-Sieve, לא בבונה הכללים"
+
 #. interface
 #: crates/ui-egui/src/reading/images.rs
 #, fuzzy
 msgid "it is a drawing (SVG) that is damaged or can't be shown"
 msgstr "זהו איור (SVG) פגום או שלא ניתן להציג אותו"
+
+#. name
+#: crates/engine/src/cmd/sieve_elsewhere.rs
+#, fuzzy
+msgid "it is a filter of your webmail's"
+msgstr "זהו מסנן של דואר האינטרנט שלך"
 
 #. interface
 #: crates/ui-egui/src/reading/images.rs
@@ -27614,10 +29118,28 @@ msgid "it is a kind of picture that can't be shown here (AVIF or HEIC)"
 msgstr "מדובר בסוג תמונה שלא ניתן להציג כאן (AVIF או HEIC)"
 
 #. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "it is being written to the server"
+msgstr "הוא נכתב כעת לשרת"
+
+#. interface
 #: crates/ui-egui/src/reading/images.rs
 #, fuzzy
 msgid "it is damaged, or larger than can be shown"
 msgstr "פגום או גדול מדי להצגה"
+
+#. name
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "it is in your own Sieve script on the server, made in another program: MailCraft never changes it"
+msgstr "הוא נמצא בסקריפט ה-Sieve שלך בשרת, שנוצר בתוכנה אחרת: MailCraft לעולם אינו משנה אותו"
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "it is larger than MailCraft sends (1 MB)."
+msgstr "הוא גדול ממה ש-MailCraft שולח (1 MB)."
 
 #. interface
 #: crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/reading/images.rs crates/ui-egui/src/reading/remote.rs
@@ -27632,10 +29154,22 @@ msgid "it is too long for the platform"
 msgstr "הערך ארוך מדי עבור הפלטפורמה"
 
 #. name
+#: crates/engine/src/cmd/sieve_elsewhere.rs
+#, fuzzy
+msgid "it isn't an if test, which is what the rule builder writes"
+msgstr "הוא אינו בדיקת if, שזה מה שבונה הכללים כותב"
+
+#. name
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
 msgid "it looks for a name, and the server looks at addresses only"
 msgstr "הוא מחפש שם, והשרת בודק כתובות בלבד"
+
+#. name
+#: crates/engine/src/sieve_rainloop.rs
+#, fuzzy
+msgid "it moves mail to a folder MailCraft doesn't have"
+msgstr "הוא מעביר דואר לתיקייה שאין ב-MailCraft"
 
 #. name
 #: crates/engine/src/cmd/rules.rs
@@ -27673,6 +29207,12 @@ msgstr "הפעולה מעבירה את החלון מההודעה שהבעלים 
 msgid "it took too long"
 msgstr "הפעולה נמשכה זמן רב מדי"
 
+#. name
+#: crates/engine/src/sieve_rainloop.rs
+#, fuzzy
+msgid "it uses settings of your webmail that MailCraft doesn't know yet"
+msgstr "הוא משתמש בהגדרות של דואר האינטרנט שלך ש-MailCraft עדיין אינו מכיר"
+
 #. why a mail server couldn't be used
 #: crates/net/src/send.rs
 #, fuzzy
@@ -27690,6 +29230,18 @@ msgstr "היא הייתה אמורה להיות מוצפנת ולא הוצפנה
 #, fuzzy
 msgid "it writes to other people or reaches out to the web"
 msgstr "הפעולה כותבת לאנשים אחרים או פונה לאינטרנט"
+
+#. name
+#: crates/engine/src/sieve_rainloop.rs
+#, fuzzy
+msgid "its Sieve doesn't match its settings: it was changed by hand"
+msgstr "קוד ה-Sieve שלו אינו תואם להגדרות שלו: הוא שונה ידנית"
+
+#. name
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "its Sieve has a mistake"
+msgstr "יש שגיאה בקוד ה-Sieve שלו"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -27709,11 +29261,29 @@ msgstr "הכתובת שלו נמצאת במחשב זה או ברשת פרטית"
 msgid "its card has a photo, or something else that can't be moved to another kind of server and would be lost"
 msgstr "בכרטיס שלו יש תמונה, או משהו אחר שאי אפשר להעביר לסוג אחר של שרת ושהיה הולך לאיבוד"
 
+#. name
+#: crates/engine/src/sieve_rainloop.rs
+#, fuzzy
+msgid "its conditions can't be shown in the rule builder"
+msgstr "לא ניתן להציג את התנאים שלו בבונה הכללים"
+
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
 #, fuzzy
 msgid "its name isn't one a certificate can be checked against"
 msgstr "שמו אינו שם שניתן לבדוק מול תעודת אבטחה"
+
+#. name
+#: crates/engine/src/sieve_rainloop.rs
+#, fuzzy
+msgid "its settings in the script can't be read"
+msgstr "לא ניתן לקרוא את ההגדרות שלו בסקריפט"
+
+#. name
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "its sizes are larger than the server takes"
+msgstr "הגדלים שלו גדולים ממה שהשרת מקבל"
 
 #. interface
 #: crates/ui-egui/src/encryption.rs
@@ -27744,6 +29314,18 @@ msgstr "נמוכה"
 #, fuzzy
 msgid "mark it as read"
 msgstr "סימון כנקראה"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "message header {names} contains {words}"
+msgstr "כותרת ההודעה {names} מכילה {words}"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "message header {names} is exactly {words}"
+msgstr "כותרת ההודעה {names} היא בדיוק {words}"
 
 #. what a command says
 #: crates/engine/src/session.rs
@@ -27950,13 +29532,13 @@ msgid "no account keeps a window of mail on this computer"
 msgstr "אף חשבון אינו שומר חלון של דואר במחשב זה"
 
 #. what a command says
-#: crates/engine/src/cmd/auto_replies.rs
+#: crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/rules_webmail.rs crates/engine/src/cmd/sieve_own.rs crates/engine/src/cmd/sieve_replies.rs
 #, fuzzy
 msgid "no account with id {account}"
 msgstr "אין חשבון עם המזהה {account}"
 
 #. what a command says
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_remote.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/ews_directory.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/imap_fetch.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/remote.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/search_server.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/zimbra_mail.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_remote.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/ews_directory.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/imap_fetch.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/remote.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/rules_sieve.rs crates/engine/src/cmd/search_server.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/zimbra_mail.rs
 #, fuzzy
 msgid "no account with id {id}"
 msgstr "אין חשבון עם המזהה {id}"
@@ -28100,7 +29682,7 @@ msgid "no picture {id} was put in this message"
 msgstr "לא הוכנסה להודעה זו תמונה {id}"
 
 #. what a command says
-#: crates/engine/src/cmd/rules.rs
+#: crates/engine/src/cmd/rules.rs crates/engine/src/cmd/rules_sieve.rs crates/engine/src/cmd/rules_webmail.rs crates/engine/src/cmd/sieve_blocks.rs
 #, fuzzy
 msgid "no rule with id {id}"
 msgstr "אין כלל עם המזהה {id}"
@@ -28236,6 +29818,12 @@ msgstr "לא נשלח: {why}. יש לשלוח עם \"confirmed\": true כדי ל
 #, fuzzy
 msgid "not stated"
 msgstr "לא צוין"
+
+#. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+#, fuzzy
+msgid "nothing answers at {at} ({reason})"
+msgstr "שום דבר לא עונה ב-{at} ({reason})"
 
 #. what a command says
 #: crates/engine/src/cmd/format.rs
@@ -28495,6 +30083,12 @@ msgstr "כתובת הנמען מכילה {words}"
 msgid "replies can go to at most {n} addresses"
 msgstr "תשובות יכולות להישלח לכל היותר אל {n} כתובות"
 
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "require goes before every other command."
+msgstr "require בא לפני כל פקודה אחרת."
+
 #. why a mail server couldn't be used
 #: crates/net/src/oauth/discovery.rs
 #, fuzzy
@@ -28703,6 +30297,18 @@ msgstr "חלק מנמעני העותק המוסתר כבר קיבלו את הע�
 msgid "someone@example.org or @example.org"
 msgstr "someone@example.org או @example.org"
 
+#. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+#, fuzzy
+msgid "something answers at {at}, but it isn't a ManageSieve server"
+msgstr "משהו עונה ב-{at}, אך זה אינו שרת ManageSieve"
+
+#. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+#, fuzzy
+msgid "something answers at {at}, but it isn't a ManageSieve server: it looks like {what}"
+msgstr "משהו עונה ב-{at}, אך זה אינו שרת ManageSieve: נראה שזהו {what}"
+
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -28883,6 +30489,12 @@ msgstr "קריאת קובץ .pst הופסקה לפני שהסתיימה"
 msgid "the Inbox of this account hasn't been read yet"
 msgstr "תיבת הדואר הנכנס של חשבון זה עדיין לא נקראה"
 
+#. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+#, fuzzy
+msgid "the ManageSieve server at {at} doesn't offer STARTTLS"
+msgstr "שרת ManageSieve ב-{at} אינו מציע STARTTLS"
+
 #. what a command says
 #: crates/engine/src/cmd/keys.rs
 #, fuzzy
@@ -28890,7 +30502,25 @@ msgid "the OpenPGP key is larger than a Public key is kept"
 msgstr "מפתח ה־OpenPGP גדול מהמגבלה לשמירת מפתח ציבורי"
 
 #. why a mail server couldn't be used
-#: crates/net/src/sync.rs
+#: crates/proto/src/managesieve/mod.rs
+#, fuzzy
+msgid "the Sieve script isn't UTF-8 text, which MailCraft can't change without altering it"
+msgstr "סקריפט ה-Sieve אינו טקסט UTF-8, ו-MailCraft אינו יכול לשנות אותו בלי לפגוע בו"
+
+#. why a mail server couldn't be used
+#: crates/proto/src/managesieve/mod.rs
+#, fuzzy
+msgid "the Sieve server's last answer wasn't read to its end, so nothing more is sent on this connection"
+msgstr "התשובה האחרונה של שרת Sieve לא נקראה עד סופה, ולכן לא נשלח דבר נוסף בחיבור הזה"
+
+#. name
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "the account has no address to look for"
+msgstr "לחשבון אין כתובת לחפש"
+
+#. why a mail server couldn't be used
+#: crates/net/src/sieve.rs crates/net/src/sync.rs
 #, fuzzy
 msgid "the account has no incoming server"
 msgstr "לחשבון אין שרת דואר נכנס"
@@ -28914,7 +30544,7 @@ msgid "the account has no usable e-mail address to send from"
 msgstr "לחשבון אין כתובת דוא״ל תקינה לשליחה ממנה"
 
 #. why a mail server couldn't be used
-#: crates/net/src/send.rs crates/net/src/sync.rs
+#: crates/net/src/send.rs crates/net/src/sieve.rs crates/net/src/sync.rs
 #, fuzzy
 msgid "the account has no user name or e-mail address to sign in with"
 msgstr "לחשבון אין שם משתמש או כתובת דוא״ל להתחברות"
@@ -28936,6 +30566,12 @@ msgstr "החשבון אינו מחובר: יש ללחוץ על ״שליחה/קב
 #, fuzzy
 msgid "the account {name} is the online archive of is gone"
 msgstr "החשבון ש-{name} הוא הארכיון המקוון שלו נעלם"
+
+#. name
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "the account's Deleted Items isn't on the server"
+msgstr "'פריטים שנמחקו' של החשבון אינה בשרת"
 
 #. interface
 #: crates/ui-egui/src/jmap_mail.rs
@@ -29010,7 +30646,7 @@ msgid "the attachments are larger than {mb} MB together: save them in a folder"
 msgstr "הקבצים המצורפים גדולים יחד מ־{mb} מ״ב: יש לשמור אותם בתיקייה"
 
 #. what a command says
-#: crates/engine/src/cmd/auto_replies.rs
+#: crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/sieve_replies.rs
 #, fuzzy
 msgid "the automatic replies haven't been read from the server yet: read them first, so that nothing of them is written over unseen"
 msgstr "התשובות האוטומטיות טרם נקראו מהשרת: יש לקרוא אותן תחילה, כדי ששום דבר מהן לא יידרס מבלי שנקרא"
@@ -29112,7 +30748,7 @@ msgid "the client secret can only be letters, digits and punctuation"
 msgstr "סוד הלקוח יכול להכיל רק אותיות, ספרות וסימני פיסוק"
 
 #. why a mail server couldn't be used
-#: crates/proto/src/imap/mod.rs
+#: crates/proto/src/imap/mod.rs crates/proto/src/managesieve/mod.rs
 #, fuzzy
 msgid "the command was refused"
 msgstr "הפקודה נדחתה"
@@ -29184,7 +30820,7 @@ msgid "the end is before the start"
 msgstr "הסיום מוקדם מההתחלה"
 
 #. what a command says
-#: crates/engine/src/cmd/auto_replies.rs
+#: crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/sieve_replies.rs
 #, fuzzy
 msgid "the end of the time range must be after its start"
 msgstr "סוף טווח הזמנים חייב להיות לאחר תחילתו"
@@ -29224,6 +30860,12 @@ msgstr "הקובץ ריק"
 #, fuzzy
 msgid "the file is larger than a file of Public keys can be (1 MB)"
 msgstr "הקובץ גדול מהמותר עבור קובץ מפתחות ציבוריים (1 מ״ב)"
+
+#. what a command says
+#: crates/engine/src/cmd/rules_webmail.rs
+#, fuzzy
+msgid "the filter next to it in your webmail's script has no end, so it can't be moved"
+msgstr "למסנן שלידו בסקריפט של דואר האינטרנט שלך אין סוף, ולכן לא ניתן להזיז אותו"
 
 #. why a command can't run
 #: crates/engine/src/cmd/folder.rs
@@ -29476,6 +31118,12 @@ msgstr "הרשימה אינה מוצגת בקבוצות"
 #, fuzzy
 msgid "the list shows every account's folder: open one account's folder, or name the folder"
 msgstr "הרשימה מציגה את התיקייה של כל חשבון: יש לפתוח את התיקייה של חשבון אחד, או לציין את שם התיקייה"
+
+#. what a command says
+#: crates/engine/src/cmd/sieve_replies.rs
+#, fuzzy
+msgid "the mail server doesn't know your contacts: replies outside the organisation go to nobody or to everybody"
+msgstr "שרת הדואר אינו מכיר את אנשי הקשר שלך: תשובות מחוץ לארגון יישלחו לאף אחד או לכולם"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/oauthbearer.rs
@@ -29735,11 +31383,29 @@ msgstr "התוצאה: {why}"
 msgid "the revocation address {why}"
 msgstr "כתובת הביטול {why}"
 
+#. name
+#: crates/engine/src/cmd/sieve_elsewhere.rs
+#, fuzzy
+msgid "the rule builder can't write it back as Sieve"
+msgstr "בונה הכללים אינו יכול לכתוב אותו בחזרה כ-Sieve"
+
+#. name
+#: crates/engine/src/cmd/sieve_elsewhere.rs
+#, fuzzy
+msgid "the rule builder would write it as other Sieve (for example an address test where it has a header test), which could change what it does"
+msgstr "בונה הכללים היה כותב אותו כקוד Sieve אחר (למשל בדיקת address במקום שבו יש בדיקת header), מה שעלול לשנות את פעולתו"
+
 #. what a command says
 #: crates/engine/src/cmd/calendar/selection.rs
 #, fuzzy
 msgid "the same calendar item is named twice; nothing was changed"
 msgstr "אותו פריט לוח שנה צוין פעמיים; דבר לא שונה"
+
+#. why a mail server couldn't be used
+#: crates/proto/src/managesieve/mod.rs
+#, fuzzy
+msgid "the script is larger than the {kb} KB MailCraft sends"
+msgstr "הסקריפט גדול מ-{kb} KB ש-MailCraft שולח"
 
 #. what a command says
 #: crates/engine/src/cmd/mail.rs
@@ -29814,19 +31480,19 @@ msgid "the server answered {status}"
 msgstr "השרת השיב {status}"
 
 #. why a mail server couldn't be used
-#: crates/proto/src/imap/mod.rs
+#: crates/proto/src/imap/mod.rs crates/proto/src/managesieve/mod.rs
 #, fuzzy
 msgid "the server asked for more than a sign-in has"
 msgstr "השרת ביקש יותר ממה שכלול בהתחברות"
 
 #. why a mail server couldn't be used
-#: crates/proto/src/imap/mod.rs crates/proto/src/smtp.rs
+#: crates/proto/src/imap/mod.rs crates/proto/src/managesieve/mod.rs crates/proto/src/smtp.rs
 #, fuzzy
 msgid "the server asked for more than a user name and access token"
 msgstr "השרת ביקש יותר משם משתמש ואסימון גישה"
 
 #. why a mail server couldn't be used
-#: crates/proto/src/smtp.rs
+#: crates/proto/src/managesieve/mod.rs crates/proto/src/smtp.rs
 #, fuzzy
 msgid "the server asked for more than a user name and password"
 msgstr "השרת ביקש יותר משם משתמש וסיסמה"
@@ -29909,6 +31575,12 @@ msgstr "השרת המשיך אימות סיסמה שבוטל"
 msgid "the server couldn't be reached"
 msgstr "לא ניתן היה להגיע אל השרת"
 
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "the server couldn't be reached."
+msgstr "לא ניתן היה להגיע לשרת."
+
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
 #, fuzzy
@@ -29922,10 +31594,22 @@ msgid "the server didn't end IDLE properly"
 msgstr "השרת לא סיים את מצב IDLE כראוי"
 
 #. why a mail server couldn't be used
+#: crates/proto/src/managesieve/mod.rs
+#, fuzzy
+msgid "the server didn't greet like a ManageSieve server"
+msgstr "השרת לא שלח ברכה כמו שרת ManageSieve"
+
+#. why a mail server couldn't be used
 #: crates/proto/src/imap/mod.rs
 #, fuzzy
 msgid "the server didn't greet like an IMAP server"
 msgstr "השרת לא בירך כשרת IMAP"
+
+#. why a mail server couldn't be used
+#: crates/proto/src/managesieve/mod.rs
+#, fuzzy
+msgid "the server didn't send the script"
+msgstr "השרת לא שלח את הסקריפט"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -29933,13 +31617,19 @@ msgstr "השרת לא בירך כשרת IMAP"
 msgid "the server didn't take it ({why})"
 msgstr "השרת לא קיבל זאת ({why})"
 
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "the server didn't take your sign-in."
+msgstr "השרת לא קיבל את הכניסה שלך."
+
 #. what a command says
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
 msgid "the server doesn't let the rule next to it be moved"
 msgstr "השרת אינו מאפשר להזיז את הכלל שלצדו"
 
-#. what a command says
+#. name, what a command says
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
 msgid "the server doesn't let this rule be changed"
@@ -29950,6 +31640,12 @@ msgstr "השרת אינו מאפשר לשנות כלל זה"
 #, fuzzy
 msgid "the server doesn't offer STARTTLS"
 msgstr "השרת אינו מציע STARTTLS"
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "the server doesn't offer Sieve scripts (ManageSieve)."
+msgstr "השרת אינו מציע סקריפטים של Sieve (ManageSieve)."
 
 #. why a mail server couldn't be used
 #: crates/proto/src/imap/mod.rs
@@ -29976,24 +31672,36 @@ msgid "the server ended the command early"
 msgstr "השרת סיים את הפקודה מוקדם מהצפוי"
 
 #. why a mail server couldn't be used
-#: crates/proto/src/imap/status.rs
+#: crates/proto/src/imap/status.rs crates/proto/src/managesieve/mod.rs
 #, fuzzy
 msgid "the server ended the session"
 msgstr "השרת סיים את ההפעלה"
 
 #. why a mail server couldn't be used
-#: crates/proto/src/imap/idle.rs crates/proto/src/imap/mod.rs
+#: crates/proto/src/imap/idle.rs crates/proto/src/imap/mod.rs crates/proto/src/managesieve/mod.rs
 #, fuzzy
 msgid "the server ended the session: {reason}"
 msgstr "השרת סיים את ההפעלה: {reason}"
 
 #. why a mail server couldn't be used
-#: crates/proto/src/imap/mod.rs
+#: crates/proto/src/imap/mod.rs crates/proto/src/managesieve/mod.rs
 #, fuzzy
 msgid "the server greeted with a refusal: {reason}"
 msgstr "השרת פתח בסירוב: {reason}"
 
-#. what a command says
+#. why a mail server couldn't be used
+#: crates/proto/src/managesieve/mod.rs
+#, fuzzy
+msgid "the server has more Sieve scripts than MailCraft reads ({n})"
+msgstr "בשרת יש יותר סקריפטים של Sieve ממה ש-MailCraft קורא ({n})"
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "the server has no room for it (your quota, or its largest script)."
+msgstr "אין לו מקום בשרת (המכסה שלך, או הסקריפט הגדול ביותר שהשרת מקבל)."
+
+#. name
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
 msgid "the server hasn't said yet whether it made this rule: change it after the next Send/Receive"
@@ -30012,13 +31720,19 @@ msgid "the server keeps this folder: it can't be renamed, moved or deleted"
 msgstr "השרת שומר תיקייה זו: לא ניתן לשנות את שמה, להעביר אותה או למחוק אותה"
 
 #. why a mail server couldn't be used
-#: crates/proto/src/smtp.rs
+#: crates/proto/src/managesieve/mod.rs
+#, fuzzy
+msgid "the server listed a Sieve script whose name MailCraft can't use"
+msgstr "השרת ציין סקריפט Sieve ש-MailCraft אינו יכול להשתמש בשמו"
+
+#. why a mail server couldn't be used
+#: crates/proto/src/managesieve/mod.rs crates/proto/src/smtp.rs
 #, fuzzy
 msgid "the server offers no way to sign in with a password"
 msgstr "השרת אינו מציע דרך להתחבר עם סיסמה"
 
 #. why a mail server couldn't be used
-#: crates/proto/src/smtp.rs
+#: crates/proto/src/managesieve/mod.rs crates/proto/src/smtp.rs
 #, fuzzy
 msgid "the server offers no way to sign in with an access token"
 msgstr "השרת אינו מציע דרך להתחבר עם אסימון גישה"
@@ -30066,6 +31780,12 @@ msgid "the server said: {reason}"
 msgstr "השרת השיב: {reason}"
 
 #. why a mail server couldn't be used
+#: crates/proto/src/managesieve/mod.rs
+#, fuzzy
+msgid "the server sent MailCraft to another server for the Sieve scripts, which it doesn't follow"
+msgstr "השרת הפנה את MailCraft לשרת אחר עבור סקריפטי ה-Sieve, ו-MailCraft אינו עוקב אחר הפניה זו"
+
+#. why a mail server couldn't be used
 #: crates/proto/src/line.rs
 #, fuzzy
 msgid "the server sent a line longer than {kb} KB"
@@ -30078,7 +31798,7 @@ msgid "the server sent a web page instead of a picture"
 msgstr "השרת שלח דף אינטרנט במקום תמונה"
 
 #. why a mail server couldn't be used
-#: crates/proto/src/imap/mod.rs crates/proto/src/smtp.rs
+#: crates/proto/src/imap/mod.rs crates/proto/src/managesieve/mod.rs crates/proto/src/smtp.rs
 #, fuzzy
 msgid "the server sent data before the secure connection started"
 msgstr "השרת שלח נתונים לפני תחילת החיבור המאובטח"
@@ -30096,7 +31816,13 @@ msgid "the server sent nothing"
 msgstr "השרת לא שלח דבר"
 
 #. why a mail server couldn't be used
-#: crates/proto/src/imap/idle.rs crates/proto/src/imap/mod.rs crates/proto/src/imap/status.rs
+#: crates/proto/src/managesieve/mod.rs crates/proto/src/managesieve/parse.rs
+#, fuzzy
+msgid "the server sent something that isn't a ManageSieve response"
+msgstr "השרת שלח משהו שאינו תגובת ManageSieve"
+
+#. why a mail server couldn't be used
+#: crates/proto/src/imap/idle.rs crates/proto/src/imap/mod.rs crates/proto/src/imap/status.rs crates/proto/src/managesieve/mod.rs
 #, fuzzy
 msgid "the server sent too many responses to one command"
 msgstr "השרת שלח יותר מדי תגובות לפקודה אחת"
@@ -30114,7 +31840,7 @@ msgid "the server sent {claimed} bytes in one piece, more than the {mb} MB MailC
 msgstr "השרת שלח {claimed} בתים במקטע אחד, יותר מ־{mb} מ״ב ש־MailCraft מקבל"
 
 #. why a mail server couldn't be used
-#: crates/proto/src/line.rs
+#: crates/proto/src/line.rs crates/proto/src/managesieve/parse.rs
 #, fuzzy
 msgid "the server sent {n} bytes in one piece, more than MailCraft accepts"
 msgstr "השרת שלח {n} בתים במקטע אחד, יותר מכפי ש־MailCraft מקבל"
@@ -30143,6 +31869,90 @@ msgstr "השרת סירב לשלוח את \"{subject}\" במלואה, ולכן �
 msgid "the server wouldn't send “{subject}” whole, so it can't be printed"
 msgstr "השרת לא שלח את “{subject}” במלואו, ולכן אי אפשר להדפיס אותו"
 
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "the server's Sieve scripts can't be reached"
+msgstr "לא ניתן להגיע לסקריפטי ה-Sieve של השרת"
+
+#. name
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "the server's Sieve scripts can't do one of its actions or conditions"
+msgstr "סקריפטי ה-Sieve של השרת אינם יכולים לבצע אחת מהפעולות או מהתנאים שלו"
+
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "the server's Sieve scripts can't file mail into folders"
+msgstr "סקריפטי ה-Sieve של השרת אינם יכולים לתייק דואר בתיקיות"
+
+#. name
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "the server's Sieve scripts can't flag mail for a day"
+msgstr "סקריפטי ה-Sieve של השרת אינם יכולים לסמן דואר לטיפול ביום מסוים"
+
+#. name
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "the server's Sieve scripts can't look at attachments"
+msgstr "סקריפטי ה-Sieve של השרת אינם יכולים לבדוק קבצים מצורפים"
+
+#. name
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "the server's Sieve scripts can't look at categories"
+msgstr "סקריפטי ה-Sieve של השרת אינם יכולים לבדוק קטגוריות"
+
+#. name
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "the server's Sieve scripts can't look at importance"
+msgstr "סקריפטי ה-Sieve של השרת אינם יכולים לבדוק חשיבות"
+
+#. name
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "the server's Sieve scripts can't look at sensitivity"
+msgstr "סקריפטי ה-Sieve של השרת אינם יכולים לבדוק רגישות"
+
+#. name
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "the server's Sieve scripts can't set categories"
+msgstr "סקריפטי ה-Sieve של השרת אינם יכולים להגדיר קטגוריות"
+
+#. name
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "the server's Sieve scripts can't set importance"
+msgstr "סקריפטי ה-Sieve של השרת אינם יכולים להגדיר חשיבות"
+
+#. name
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "the server's Sieve scripts can't tell automatic replies"
+msgstr "סקריפטי ה-Sieve של השרת אינם יכולים לזהות תשובות אוטומטיות"
+
+#. name
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "the server's Sieve scripts can't tell mail sent to you alone"
+msgstr "סקריפטי ה-Sieve של השרת אינם יכולים לזהות דואר שנשלח אליך בלבד"
+
+#. name
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "the server's Sieve scripts can't tell meeting invitations"
+msgstr "סקריפטי ה-Sieve של השרת אינם יכולים לזהות הזמנות לפגישות"
+
+#. why a mail server couldn't be used
+#: crates/proto/src/managesieve/mod.rs
+#, fuzzy
+msgid "the server's answer to one command is too long"
+msgstr "התשובה של השרת לפקודה אחת ארוכה מדי"
+
 #. why a mail server couldn't be used
 #: crates/proto/src/imap/mod.rs
 #, fuzzy
@@ -30156,7 +31966,7 @@ msgid "the server's reply has too many lines"
 msgstr "תשובת השרת מכילה יותר מדי שורות"
 
 #. why a mail server couldn't be used
-#: crates/proto/src/imap/mod.rs
+#: crates/proto/src/imap/mod.rs crates/proto/src/managesieve/parse.rs
 #, fuzzy
 msgid "the server's response has too many parts"
 msgstr "תגובת השרת מכילה יותר מדי חלקים"
@@ -30168,7 +31978,7 @@ msgid "the server's response is nested too deeply"
 msgstr "תגובת השרת מקוננת עמוק מדי"
 
 #. why a mail server couldn't be used
-#: crates/proto/src/imap/mod.rs
+#: crates/proto/src/imap/mod.rs crates/proto/src/managesieve/parse.rs
 #, fuzzy
 msgid "the server's response is too long"
 msgstr "תגובת השרת ארוכה מדי"
@@ -30264,13 +32074,13 @@ msgid "the user name or access token is too long to be sent"
 msgstr "שם המשתמש או אסימון הגישה ארוך מדי לשליחה"
 
 #. why a mail server couldn't be used
-#: crates/proto/src/imap/mod.rs crates/proto/src/smtp.rs
+#: crates/proto/src/imap/mod.rs crates/proto/src/managesieve/mod.rs crates/proto/src/smtp.rs
 #, fuzzy
 msgid "the user name or password has a character that can't be sent"
 msgstr "שם המשתמש או הסיסמה מכילים תו שלא ניתן לשלוח"
 
 #. why a mail server couldn't be used
-#: crates/proto/src/imap/password.rs
+#: crates/proto/src/imap/password.rs crates/proto/src/managesieve/mod.rs
 #, fuzzy
 msgid "the user name or password is too long"
 msgstr "שם המשתמש או הסיסמה ארוכים מדי"
@@ -30336,7 +32146,7 @@ msgid "there are too many categories"
 msgstr "יש יותר מדי קטגוריות"
 
 #. what a command says
-#: crates/engine/src/cmd/rules.rs
+#: crates/engine/src/cmd/rules.rs crates/engine/src/cmd/rules_sieve.rs crates/engine/src/cmd/rules_webmail.rs
 #, fuzzy
 msgid "there are too many rules"
 msgstr "יש יותר מדי כללים"
@@ -30558,12 +32368,6 @@ msgid "this build can't unsubscribe in one click"
 msgstr "גרסה זו אינה יכולה לבטל הרשמה בלחיצה אחת"
 
 #. what a command says
-#: crates/engine/src/cmd/dav_contacts_up.rs
-#, fuzzy
-msgid "this can't be written into the contact's card on its server without losing something of it"
-msgstr "לא ניתן לכתוב זאת לכרטיס איש הקשר בשרת שלו בלי לאבד משהו ממנו"
-
-#. what a command says
 #: crates/engine/src/cmd/people.rs
 #, fuzzy
 msgid "this contact has no e-mail address"
@@ -30628,6 +32432,12 @@ msgstr "קובץ זה מכיל מפתח פרטי, שאינו מיובא כמפת
 #, fuzzy
 msgid "this isn't a .pst file"
 msgstr "זה אינו קובץ .pst"
+
+#. what a command says
+#: crates/engine/src/cmd/sieve_replies.rs
+#, fuzzy
+msgid "this mail server can't send automatic replies only during a time range (its Sieve scripts have no date tests)"
+msgstr "שרת דואר זה אינו יכול לשלוח תשובות אוטומטיות רק בטווח זמן מסוים (לסקריפטי ה-Sieve שלו אין בדיקות תאריך)"
 
 #. name
 #: crates/model/src/sync.rs
@@ -30725,11 +32535,17 @@ msgstr "ההודעה הזו הייתה מוצפנת כשנשלחה, ולא ני�
 msgid "this read was made under the calendar server's earlier settings"
 msgstr "קריאה זו בוצעה תחת ההגדרות הקודמות של שרת לוח השנה"
 
-#. what a command says
+#. name
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
 msgid "this rule has parts the server knows but MailCraft doesn't: it can be switched on or off, moved or deleted only"
 msgstr "לכלל זה יש חלקים שהשרת מכיר ו-MailCraft לא: ניתן רק להפעיל או לכבות אותו, להעביר או למחוק"
+
+#. what a command says
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "this rule is in your Sieve script \"{script}\" on the server, made in another program: MailCraft shows it and never changes it"
+msgstr "כלל זה נמצא בסקריפט ה-Sieve שלך \"{script}\" בשרת, שנוצר בתוכנה אחרת: MailCraft מציג אותו ולעולם אינו משנה אותו"
 
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar/selection.rs
@@ -31203,6 +33019,18 @@ msgstr "{address}: {error}. למידע נוסף: קובץ › מידע."
 msgid "{answer}: more ways to answer"
 msgstr "{answer}: אפשרויות מענה נוספות"
 
+#. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+#, fuzzy
+msgid "{at} closed the connection without a word"
+msgstr "{at} סגר את החיבור בלי לומר דבר"
+
+#. why a mail server couldn't be used
+#: crates/net/src/sieve.rs
+#, fuzzy
+msgid "{at} expects an encrypted connection from the start, which ManageSieve doesn't use"
+msgstr "{at} מצפה לחיבור מוצפן מההתחלה, ש-ManageSieve אינו משתמש בו"
+
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
 #, fuzzy
@@ -31413,6 +33241,12 @@ msgstr "{line} · לא ניתן היה לקרוא בהרצה האחרונה: {fo
 msgid "{line} · the server's certificate needs your say"
 msgstr "{line} · תעודת השרת ממתינה להחלטה"
 
+#. interface
+#: crates/ui-egui/src/sieve_replies.rs
+#, fuzzy
+msgid "{line} · your Sieve script \"{name}\" runs instead"
+msgstr "{line} · סקריפט ה-Sieve שלך \"{name}\" פועל במקום זאת"
+
 #. date and time
 #: crates/i18n/src/date.rs
 #, fuzzy
@@ -31536,6 +33370,12 @@ msgid "{name} has declined this meeting."
 msgstr "{name} דחה פגישה זו."
 
 #. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "{name} has no :{tag}."
+msgstr "ל-{name} אין :{tag}."
+
+#. what a command says
 #: crates/engine/src/cmd/ews_directory.rs
 #, fuzzy
 msgid "{name} has no Exchange server account it is opened through"
@@ -31584,16 +33424,34 @@ msgid "{name} has tentatively accepted this meeting."
 msgstr "{name} אישר פגישה זו באופן זמני."
 
 #. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "{name} has too many arguments."
+msgstr "ל-{name} יש יותר מדי ארגומנטים."
+
+#. what a command says
 #: crates/engine/src/cmd/account.rs
 #, fuzzy
 msgid "{name} is a JMAP account, and this version doesn't send and receive with one yet"
 msgstr "{name} הוא חשבון JMAP, וגרסה זו עדיין אינה שולחת ומקבלת דואר עם חשבון כזה"
 
 #. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "{name} is a command; a test belongs here."
+msgstr "{name} היא פקודה; כאן צריכה לבוא בדיקה."
+
+#. what a command says
 #: crates/engine/src/cmd/graph_mail.rs
 #, fuzzy
 msgid "{name} is a shared mailbox whose account is gone: remove it and add it again"
 msgstr "{name} היא תיבת דואר משותפת שהחשבון שלה אינו קיים עוד: יש להסיר אותה ולהוסיף אותה מחדש"
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "{name} is a test; a command belongs here."
+msgstr "{name} היא בדיקה; כאן צריכה לבוא פקודה."
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MovePerson.kt crates/ui-egui/src/move_contacts.rs
@@ -31630,6 +33488,12 @@ msgstr "{name} גדול מ־{mb} MB"
 #, fuzzy
 msgid "{name} is made again on its server from what is shown here: a photo, or anything else its card had, isn't in it."
 msgstr "{name} נוצר מחדש בשרת שלו ממה שמוצג כאן: תמונה, או כל דבר אחר שהיה בכרטיס, אינם כלולים בו."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "{name} is missing an argument."
+msgstr "ל-{name} חסר ארגומנט."
 
 #. what a command says
 #: crates/engine/src/cmd/contacts_move.rs
@@ -31733,6 +33597,54 @@ msgstr "{name} אינו ממתין לתורו בפעולת ״שליחה/קבלה
 msgid "{name} keeps all its mail on this computer: only a Microsoft, an Exchange server or an IMAP account keeps a window of it"
 msgstr "{name} שומר את כל הדואר שלו במחשב זה: רק חשבון Microsoft, חשבון שרת Exchange או חשבון IMAP שומרים חלון ממנו"
 
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "{name} needs a block in braces."
+msgstr "{name} צריכה בלוק בסוגריים מסולסלים."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "{name} needs a list of tests in brackets."
+msgstr "{name} צריכה רשימת בדיקות בסוגריים מרובעים."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "{name} needs a number here."
+msgstr "{name} צריכה כאן מספר."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "{name} needs a string here."
+msgstr "{name} צריכה כאן מחרוזת."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "{name} needs a string or a list here."
+msgstr "{name} צריכה כאן מחרוזת או רשימה."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "{name} needs a test."
+msgstr "{name} צריכה בדיקה."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "{name} needs one of {tags}."
+msgstr "{name} צריכה אחד מתוך {tags}."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "{name} needs require \"{ext}\"."
+msgstr "{name} צריכה require \"{ext}\"."
+
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
 #, fuzzy
@@ -31775,6 +33687,24 @@ msgstr "{name} שיתף לוח שנה. הוא מופיע ברשימת לוחות
 msgid "{name} stays at the top of its account's folders"
 msgstr "{name} נשארת בראש תיקיות החשבון שלה"
 
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "{name} takes no block; end it with a semicolon."
+msgstr "{name} אינה מקבלת בלוק; יש לסיים אותה בנקודה-פסיק."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "{name} takes no test."
+msgstr "{name} אינה מקבלת בדיקה."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "{name} takes one test, not a list."
+msgstr "{name} מקבלת בדיקה אחת, לא רשימה."
+
 #. interface
 #: crates/ui-egui/src/reading/invitation.rs
 #, fuzzy
@@ -31816,6 +33746,12 @@ msgstr "{name} לא צורף: זה אינו קובץ שאפליקציה זו ר�
 #, fuzzy
 msgid "{name} was not attached: the files on a message can be 50 MB together."
 msgstr "{name} לא צורף: סך הקבצים בהודעה יכול להגיע עד 50 MB."
+
+#. what a command says
+#: crates/engine/src/sieve_check.rs
+#, fuzzy
+msgid "{name} without an if before it."
+msgstr "{name} ללא if לפניה."
 
 #. interface
 #: crates/ui-egui/src/ribbon.rs
@@ -33223,6 +35159,12 @@ msgid_plural "{used} of {cap} used by {n} messages"
 msgstr[0] "{used} מתוך {cap} בשימוש על ידי {n} הודעה"
 msgstr[1] "{used} מתוך {cap} בשימוש על ידי {n} הודעות"
 
+#. interface
+#: crates/ui-egui/src/sieve_editor.rs
+#, fuzzy
+msgid "{used} of {most} KB"
+msgstr "{used} מתוך {most} KB"
+
 #. date and time
 #: crates/i18n/src/date.rs
 #, fuzzy
@@ -33386,6 +35328,22 @@ msgstr "−בינארי"
 #, fuzzy
 msgid "−Lines"
 msgstr "−שורות"
+
+#, fuzzy
+#~ msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft and for Exchange server accounts so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"
+#~ msgstr "תשובות אוטומטיות נשמרות בשרת הדואר, ונכון לעכשיו MailCraft יכול להגדיר אותן רק לחשבונות שמתחברים באמצעות Microsoft ולחשבונות של שרת Exchange: ל-IMAP אין דרך תקנית להגדיר אותן (תמיכה בתשובות היעדרות של Sieve עשויה להתווסף בהמשך)"
+
+#, fuzzy
+#~ msgid "Edit this rule"
+#~ msgstr "עריכת כלל זה"
+
+#, fuzzy
+#~ msgid "New Rule"
+#~ msgstr "כלל חדש"
+
+#, fuzzy
+#~ msgid "this can't be written into the contact's card on its server without losing something of it"
+#~ msgstr "לא ניתן לכתוב זאת לכרטיס איש הקשר בשרת שלו בלי לאבד משהו ממנו"
 
 #, fuzzy
 #~ msgid "Preview: calendars are read-only for now."
@@ -33569,9 +35527,6 @@ msgstr "−שורות"
 #, fuzzy
 #~ msgid "Signatures are kept on this computer. They can't be kept in step with Outlook: on another device set them up there, or paste one from Outlook on the web (Settings › Signatures)."
 #~ msgstr "החתימות נשמרות במחשב זה ואינן מסתנכרנות עם Outlook. במכשיר אחר יש להגדיר אותן בנפרד, או להדביק חתימה מ־Outlook באינטרנט (הגדרות › חתימות)."
-
-#~ msgid "New rule"
-#~ msgstr "כלל חדש"
 
 #, fuzzy
 #~ msgid "this account doesn't send mail from here, so its messages can't be Digitally signed: turn Sign off"
