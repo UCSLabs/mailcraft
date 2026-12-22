@@ -424,6 +424,33 @@ fn opening_edit_quote_is_refused_when_body_has_redo_history() {
     assert!(compose(&s).quote.is_some());
 }
 
+/// Opening has no undo, so a web picture that folding would drop leaves the original as it is.
+/// With the original kept, a forward still sends that picture in the quoted HTML.
+#[test]
+fn opening_leaves_the_original_when_a_web_picture_would_be_lost() {
+    let mut s = session();
+    let html = "<html><body><p>The chart</p><img src=\"https://pics.example/chart.png\" alt=\"chart\"></body></html>";
+    let id = thread(&mut s, html, Vec::new());
+    run(&mut s, "mail.forward", json!({"id": id}));
+    assert!(compose(&s).quote.as_ref().is_some_and(|q| q.html.contains("https://pics.example/chart.png")));
+    let err = s.run("compose.editQuote", &json!({"opening": true}));
+    assert!(err.is_err(), "{err:?}");
+    assert_eq!(err.unwrap_err().to_string(), "a picture of the original would be left out");
+    assert!(compose(&s).quote.is_some());
+    assert!(!compose(&s).dirty);
+    assert_eq!(compose(&s).body.undo_len(), 0);
+
+    run(&mut s, "compose.set", json!({"to": "maya@lumen.example"}));
+    let sent = run(&mut s, "compose.send", json!({}))["id"].as_u64().unwrap();
+    let html = s.mailbox.message(sent).unwrap().body.html.clone().unwrap_or_default();
+    assert!(html.contains("https://pics.example/chart.png"), "{html}");
+    assert!(html.contains(QUOTE_MARK), "{html}");
+
+    run(&mut s, "mail.reply", json!({"id": id}));
+    assert!(s.run("compose.editQuote", &json!({"opening": true})).is_err());
+    assert!(compose(&s).quote.is_some());
+}
+
 /// File › Options › Mail: edit the original in a reply or forward. Off unless the owner turns it on.
 #[test]
 fn edit_original_option_defaults_off_and_can_be_toggled() {

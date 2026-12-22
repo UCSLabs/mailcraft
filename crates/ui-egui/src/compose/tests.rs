@@ -1367,3 +1367,79 @@ fn plain_text_forward_draft_is_not_auto_converted_and_keeps_its_picture() {
     assert!(c.attachments.iter().any(|a| a.name == "notes.pdf"));
     assert!(!c.attachments.iter().any(|a| a.name == "logo.png"));
 }
+
+/// An agent or a script starts a forward, the window draws, then `compose.set` of the body:
+/// the original stays, so Send still carries it. Only a message the owner opened is folded.
+#[test]
+fn an_agent_forward_keeps_the_original_when_edit_original_is_on() {
+    let mut a = app();
+    a.execute("file.options", json!({"editOriginal": true})).unwrap();
+    let id = a.session.mailbox.messages.values().find(|m| m.body.html.as_deref().is_some_and(|h| h.contains("84.00"))).map(|m| m.id).unwrap();
+    let mut h = window(a);
+    let agent = |h: &mut Window, command: &str, params: serde_json::Value| {
+        let (req, _rx) = crate::control::ControlRequest::new("engine.execute", json!({"command": command, "params": params}));
+        let ctx = h.ctx.clone();
+        match crate::control::handle(h.state_mut(), &ctx, &req.from_agent(vec![mailcraft_engine::agent::Class::Send])) {
+            crate::control::Outcome::Done(v) => {
+                assert_eq!(v["ok"], json!(true), "{command}: {v}");
+                v["result"].clone()
+            }
+            _ => panic!("{command} did not finish"),
+        }
+    };
+    agent(&mut h, "mail.forward", json!({"id": id}));
+    h.run_steps(2);
+    {
+        let c = h.state().session.compose.as_ref().unwrap();
+        assert!(c.quote.is_some(), "an agent's forward is not folded on open");
+        assert!(!c.body.plain().contains("84.00"), "{:?}", c.body.plain());
+    }
+    agent(&mut h, "compose.set", json!({"to": "maya@lumen.example", "body": "Please see below."}));
+    h.run_steps(2);
+    assert!(h.state().session.compose.as_ref().unwrap().quote.is_some());
+    let sent = agent(&mut h, "compose.send", json!({}))["id"].as_u64().unwrap();
+    let m = h.state().session.mailbox.message(sent).unwrap();
+    let html = m.body.html.clone().unwrap_or_default();
+    assert!(m.body.text.contains("Please see below."), "{}", m.body.text);
+    assert!(html.contains("84.00") && html.contains("mailcraft-quote"), "{html}");
+}
+
+/// With Edit the original on, a forward whose original has a web picture opens with the
+/// original still carried: folding would drop the picture, and Undo would not bring it back.
+#[test]
+fn edit_original_leaves_a_forward_whose_web_picture_would_be_lost() {
+    let mut a = app();
+    let inbox = a.session.mailbox.inbox().unwrap();
+    let account = a.session.mailbox.accounts[0].id;
+    let id = a
+        .session
+        .mailbox
+        .add_message(Message {
+            account,
+            folder: inbox,
+            message_id: "webpic.1@thread.example".into(),
+            from: Address::new("Rowan Vale", "rowan@thread.example"),
+            to: vec![Address::new("Avery Quinn", "avery@lumen.example")],
+            subject: "Chart".into(),
+            date: NOW,
+            body: Body {
+                text: "The chart".into(),
+                html: Some("<html><body><p>The chart</p><img src=\"https://pics.example/chart.png\" alt=\"chart\"></body></html>".into()),
+            },
+            ..Default::default()
+        })
+        .unwrap();
+    a.execute("file.options", json!({"editOriginal": true})).unwrap();
+    a.execute("mail.forward", json!({"id": id})).unwrap();
+    let mut h = window(a);
+    h.run_steps(2);
+    {
+        let c = h.state().session.compose.as_ref().unwrap();
+        assert!(c.quote.as_ref().is_some_and(|q| q.html.contains("https://pics.example/chart.png")));
+        assert!(h.state().hit.rect("composeEditQuote", 0).is_some());
+    }
+    h.state_mut().execute("compose.set", json!({"to": "maya@lumen.example"})).unwrap();
+    let sent = h.state_mut().execute("compose.send", json!({})).unwrap()["id"].as_u64().unwrap();
+    let html = h.state().session.mailbox.message(sent).unwrap().body.html.clone().unwrap_or_default();
+    assert!(html.contains("https://pics.example/chart.png"), "{html}");
+}

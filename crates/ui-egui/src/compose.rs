@@ -448,11 +448,13 @@ fn encryption_line(app: &mut MailApp, ui: &mut Ui) {
     ui.painter().line_segment([pos2(r.min.x + 16.0, r.max.y), pos2(r.max.x - 12.0, r.max.y)], Stroke::new(1.0, t.border));
 }
 
-/// With Edit the original on, a reply or forward that has not been touched yet has its HTML
-/// original made into body text as it opens. A refusal (the original is too large to take in
-/// whole, or over the editor's size) is remembered for this compose id and left silent: the
-/// read-only original and its links stay.
+/// With Edit the original on, a reply or forward the owner opened, that has not been touched
+/// yet, has its HTML original made into body text as it opens. A refusal (the original is too
+/// large to take in whole, over the editor's size, or a picture would be lost) is remembered
+/// for this compose id and left silent: the read-only original and its links stay.
 /// An open signature is not remembered, so the original converts once File › Signatures closes.
+/// A message an agent or a script started is left as it is, so `compose.set` of the body cannot
+/// wipe the original.
 fn maybe_edit_quote_on_open(app: &mut MailApp) {
     if !app.session.prefs.edit_original || app.session.signature_edit.is_some() {
         return;
@@ -466,6 +468,9 @@ fn maybe_edit_quote_on_open(app: &mut MailApp) {
     else {
         return;
     };
+    if !app.quote_owner_opened.contains(&id) {
+        return;
+    }
     if app.quote_auto_edited.contains(&id) {
         return;
     }

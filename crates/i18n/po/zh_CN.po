@@ -26635,6 +26635,12 @@ msgid "a picture is at most {mb} MB"
 msgstr "图片最大为 {mb} MB"
 
 #. what a command says
+#: crates/engine/src/cmd/quote_edit.rs
+#, fuzzy
+msgid "a picture of the original would be left out"
+msgstr "原始邮件中的一张图片会被略去"
+
+#. what a command says
 #: crates/engine/src/cmd/react.rs
 #, fuzzy
 msgid "a reaction can't be sent to a draft or to mail you wrote"

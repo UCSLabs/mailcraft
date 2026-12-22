@@ -26707,6 +26707,12 @@ msgid "a picture is at most {mb} MB"
 msgstr "სურათი მაქსიმუმ {mb} მბ შეიძლება იყოს"
 
 #. what a command says
+#: crates/engine/src/cmd/quote_edit.rs
+#, fuzzy
+msgid "a picture of the original would be left out"
+msgstr "თავდაპირველი შეტყობინების სურათი გამოტოვებული იქნებოდა"
+
+#. what a command says
 #: crates/engine/src/cmd/react.rs
 #, fuzzy
 msgid "a reaction can't be sent to a draft or to mail you wrote"

@@ -2130,6 +2130,9 @@ pub struct MailApp {
     pub(crate) search_box_shown: bool,
     /// Compose ids already offered to Edit original on open, so a refusal is not tried every frame.
     pub(crate) quote_auto_edited: std::collections::HashSet<u64>,
+    /// Compose ids the owner opened (Reply, Forward, a draft): only those fold the original in
+    /// when Edit the original is on. An agent or a script leaves the original as it is.
+    pub(crate) quote_owner_opened: std::collections::HashSet<u64>,
     /// The message being written whose body takes the keyboard back at its next frame (after a
     /// ribbon button or a dialog changed its text), by its id (#286).
     pub(crate) body_focus_wanted: Option<u64>,
@@ -2672,6 +2675,7 @@ impl MailApp {
             advanced_search_held: None,
             search_box_shown: false,
             quote_auto_edited: Default::default(),
+            quote_owner_opened: Default::default(),
             body_focus_wanted: None,
             recipient_focus_wanted: None,
             signature_focus_wanted: false,
@@ -3659,6 +3663,17 @@ impl MailApp {
         if r.is_ok() && composing != windows::compose_window::pane_compose(self).is_some() {
             self.ui.tab = if composing { "Home".into() } else { "Message".into() };
             self.ui.backstage = false;
+        }
+        // Only a reply or forward the owner opened folds the original in on open (#1584).
+        if r.is_ok()
+            && !self.driven
+            && self.session.agent.is_none()
+            && matches!(id, "mail.reply" | "mail.replyAll" | "mail.replyAndDelete" | "mail.forward" | "mail.editDraft")
+            && let Ok(answer) = &r
+            && let Some(compose) = answer.get("compose").and_then(Value::as_u64)
+        {
+            self.quote_owner_opened.retain(|&kept| self.session.composing_by_id(kept).is_some());
+            self.quote_owner_opened.insert(compose);
         }
         r
     }
