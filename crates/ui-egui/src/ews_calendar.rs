@@ -244,33 +244,18 @@ impl MailApp {
     /// selection that left, and a folder closed and reopened between two sweeps leaves the
     /// selection as it was, so the old retry would still name the reopened folder's selection
     /// and delay its first read. What names the pick goes with the close; the reads of the
-    /// standing picks keep theirs (#1270 review round 22). Without an account in the params the
-    /// engine took the window's own — every account's waits naming the pick go with it.
-    pub(crate) fn ews_calendar_pick_closed(&mut self, account: Option<Id>, pick: &str) {
+    /// standing picks keep theirs, and so do another account's (#1270 review round 22).
+    pub(crate) fn ews_calendar_pick_closed(&mut self, account: Id, pick: &str) {
         let gone = [pick.to_owned()];
         // (A read in flight that covers the pick goes with the close too: its answer or failure
         // arrives against the stored records this call just cleared, and the caches-lost test
         // can't see a close the owner undid before the answer came - the failure of a read made
         // while the folder was still open would else restore the retry hold the reopened folder
         // now waits on. A read of another selection keeps its way (#1270 review round 40).)
-        if self.ews_calendar.job.as_ref().is_some_and(|job| job.picks.iter().any(|p| p == pick) && account.is_none_or(|a| job.account == a)) {
+        if self.ews_calendar.job.as_ref().is_some_and(|job| job.account == account && job.picks.iter().any(|p| p == pick)) {
             self.ews_calendar_stop();
         }
-        if let Some(account) = account {
-            self.ews_calendar_dropped(account, &gone);
-            return;
-        }
-        let accounts: Vec<Id> = self
-            .ews_calendar
-            .failures
-            .keys()
-            .map(|(a, _)| *a)
-            .chain(self.ews_calendar.read.keys().copied())
-            .chain(self.ews_calendar.partial.keys().copied())
-            .collect();
-        for account in accounts {
-            self.ews_calendar_dropped(account, &gone);
-        }
+        self.ews_calendar_dropped(account, &gone);
     }
 
     /// [`ews_calendar_tick`](Self::ews_calendar_tick) at `now` (milliseconds). Whether a job was started.

@@ -150,7 +150,7 @@ pub(super) fn document_kept(s: &Session, e: &Event, deleting: bool) -> Result<()
 /// one event and a batch asks of each of its items (`selection`), so that the two can't differ.
 pub fn may_alter(s: &Session, e: &Event) -> Result<(), CmdError> {
     // (A copy of a calendar on the web is read here, as one the account may only read is.)
-    if kept_by(s, e).is_some() || s.mailbox.calendar(e.calendar).is_some_and(|c| c.is_subscribed()) {
+    if kept_by(s, e).is_some() || remote::row_of(&s.mailbox, e.calendar, e.origin.account).is_some_and(|c| c.is_subscribed()) {
         // (A calendar server's event is checked for what may change when it is noted.)
         remote::writable_for_new_of(s, e.calendar, e.origin.account)?;
         if remote::dav_addable_of(&s.mailbox, e.calendar, e.origin.account) && !e.origin.id.is_empty() {
@@ -1401,7 +1401,8 @@ fn move_to_account(s: &mut Session, v: &Value) -> CmdResult {
                 && (other.start, other.end, other.all_day) == (e.start, e.end, e.all_day)
                 && other.recurrence == e.recurrence
         };
-        let elsewhere = |other: &Event| s.mailbox.calendar(other.calendar).is_some_and(|c| remote::from_dav(&s.mailbox, c));
+        let elsewhere =
+            |other: &Event| remote::row_of(&s.mailbox, other.calendar, other.origin.account).is_some_and(|c| remote::from_dav(&s.mailbox, c));
         s.mailbox.events.values().any(|other| same(other) && !elsewhere(other))
     };
     for id in ids {

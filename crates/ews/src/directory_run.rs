@@ -302,6 +302,7 @@ pub(crate) async fn sync_directory_after<E: HttpExchange>(
         email: request.email.clone(),
         url: request.url.clone(),
         username: request.username.clone(),
+        public_selection: request.public_selection,
         ..Default::default()
     };
     if let Err(stop) = run.directory(request, &mut out).await {
@@ -1119,6 +1120,8 @@ impl<E: HttpExchange> Run<'_, E> {
         let mut offset = 0u32;
         let mut masters_complete = false;
         let mut capped = false;
+        let known_ids: std::collections::HashSet<&str> = known.iter().map(String::as_str).collect();
+        let mut named: std::collections::HashSet<&str> = Default::default();
         for _ in 0..MAX_PAGES {
             let find = directory::FindItems::new(folder.id.as_str(), offset, directory::MAX_PAGE);
             let find = if plain { find.plain() } else { find };
@@ -1136,8 +1139,12 @@ impl<E: HttpExchange> Run<'_, E> {
                 // the caller, and its by-name confirmations never get sent. An older read's
                 // removal of the same series must not delete what the server just listed
                 // (#1270 review round 20).)
-                if known.contains(&item.id) {
-                    answered_out.push(item.id.clone());
+                // (Once each: a server may name one series on every row of every page.)
+                if let Some(id) = known_ids.get(item.id.as_str())
+                    && named.insert(*id)
+                    && !answered_out.iter().any(|told| told == id)
+                {
+                    answered_out.push((*id).to_owned());
                 }
                 if series_ids.len() < MAX_SERIES {
                     series_ids.push(item.id);

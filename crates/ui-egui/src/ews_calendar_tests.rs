@@ -796,7 +796,7 @@ fn closing_a_pick_while_a_read_covers_it_calls_that_read_off() {
         cancel: Arc::clone(&cancel),
         rx,
     });
-    a.ews_calendar_pick_closed(Some(account), "pf-1");
+    a.ews_calendar_pick_closed(account, "pf-1");
     assert!(a.ews_calendar.job.is_none(), "the read over the closed pick is gone");
     assert!(cancel.load(std::sync::atomic::Ordering::Relaxed), "and the read is told to stop");
     let _ = tx; // (Its answer finds no receiver: nothing of it records a wait.)
@@ -814,7 +814,7 @@ fn closing_a_pick_while_a_read_covers_it_calls_that_read_off() {
         cancel: Arc::default(),
         rx,
     });
-    b.ews_calendar_pick_closed(Some(account), "pf-1");
+    b.ews_calendar_pick_closed(account, "pf-1");
     assert!(b.ews_calendar.job.is_some(), "a read that covers another pick is this close's business");
     // (A read covering the closed pick beside another goes with the close too: its answer
     // arrives against the records the close just cleared, the same as a read of the pick
@@ -832,7 +832,46 @@ fn closing_a_pick_while_a_read_covers_it_calls_that_read_off() {
         cancel: Arc::clone(&cancel),
         rx,
     });
-    c.ews_calendar_pick_closed(Some(account), "pf-1");
+    c.ews_calendar_pick_closed(account, "pf-1");
     assert!(c.ews_calendar.job.is_none(), "a read that also covers the closed pick goes with the close");
     assert!(cancel.load(std::sync::atomic::Ordering::Relaxed), "and that read is told to stop too");
+}
+
+/// Two accounts show the same folder and it is closed without naming an account, or with its
+/// number written as 1.0: what is under way and noted for the other account stands (#3184 review).
+#[test]
+fn closing_a_folder_leaves_another_accounts_read_of_it_alone() {
+    for named in [false, true] {
+        let (mut a, account, _) = app(found);
+        let server = EwsServer { url: "https://mail.example.org/EWS/Exchange.asmx".into(), ..Default::default() };
+        let other = a.session.mailbox.add_account(Account {
+            email: "ben@example.org".into(),
+            kind: AccountKind::Exchange,
+            ews: Some(server),
+            ..Default::default()
+        });
+        for id in [account, other] {
+            a.session.mailbox.account_mut(id).unwrap().opened_public.push(mailcraft_model::PublicFolder {
+                id: "pf-1".into(),
+                name: "Holidays".into(),
+                kind: mailcraft_model::PublicFolderKind::Calendar,
+            });
+            a.ews_calendar.failures.insert((id, vec!["pf-1".to_owned()]), (1, 1.0));
+        }
+        let (_tx, rx) = std::sync::mpsc::channel();
+        a.ews_calendar.job = Some(Job {
+            account: other,
+            opening: a.session.openings(),
+            stretch: (0, 10),
+            picks: vec!["pf-1".to_owned()],
+            caches: Vec::new(),
+            cancel: Arc::default(),
+            rx,
+        });
+        let params = if named { json!({"id": "pf-1", "account": account as f64}) } else { json!({"id": "pf-1"}) };
+        a.execute("publicFolders.close", params).unwrap();
+        assert!(a.session.mailbox.account(account).unwrap().opened_public.is_empty());
+        assert!(a.ews_calendar.job.is_some(), "the other account's read goes on");
+        assert_eq!(a.ews_calendar.failures.keys().map(|(id, _)| *id).collect::<Vec<_>>(), [other]);
+    }
 }

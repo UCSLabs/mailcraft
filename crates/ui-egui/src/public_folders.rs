@@ -104,7 +104,7 @@ pub(crate) fn show(app: &mut MailApp, ui: &mut Ui, account: &mut Id, error: &mut
 
     ui.label(crate::i18n::fmt(
         tl!(
-            "Calendars and address books in your organisation's public folders, read with {owner}'s sign-in. The ones you tick are read at each Send/Receive, read-only, and the list of them is kept on this computer only."
+            "Calendars and address books in your organisation's public folders, read with {owner}'s sign-in. The calendars you tick are read at each Send/Receive, read-only; an address book that is ticked isn't read yet. What is ticked is kept on this computer only."
         ),
         &[("owner", &owner)],
     ));

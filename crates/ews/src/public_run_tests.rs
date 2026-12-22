@@ -4020,3 +4020,186 @@ fn a_busy_or_version_answer_of_the_service_takes_the_sign_in_and_a_bare_503_does
         assert_eq!(result.errors.iter().any(|e| e.contains("turned the sign-in down for them")), taken, "{status}: {:?}", result.errors);
     }
 }
+
+/// The public server, but for the requests `instead` answers itself.
+struct Instead<F: Fn(&str) -> Option<Result<HttpResponse, TransportError>>> {
+    inner: PublicServer,
+    instead: F,
+}
+
+impl<F: Fn(&str) -> Option<Result<HttpResponse, TransportError>>> HttpExchange for Instead<F> {
+    async fn exchange(&self, request: &HttpRequest) -> Result<HttpResponse, TransportError> {
+        match (self.instead)(&String::from_utf8_lossy(request.body())) {
+            Some(answer) => answer,
+            None => self.inner.exchange(request).await,
+        }
+    }
+}
+
+/// A directory run of [`request`] with the calendar `pf-holidays` picked, and how long it waited.
+fn holidays_run<E: HttpExchange>(server: &E, change: impl Fn(&mut EwsDirectoryRequest)) -> (EwsDirectoryResult, Vec<u32>) {
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
+    let cancel = std::sync::atomic::AtomicBool::new(false);
+    let mut request = request();
+    request.public = vec![picked("pf-holidays", "Holidays", PublicFolderKind::Calendar)];
+    change(&mut request);
+    let mut waited = Vec::new();
+    let mut wait = |ms| {
+        waited.push(ms);
+        true
+    };
+    let result = crate::standin::block_on(crate::sync_directory(&client, server, &request, &cancel, &mut wait)).unwrap();
+    (result, waited)
+}
+
+fn reads_holidays(body: &str) -> bool {
+    body.contains("<m:FindItem") && body.contains("Id=\"pf-holidays\"")
+}
+
+/// Autodiscover says it is busy and for how long: it is left alone that long, and the picked
+/// calendar is then read without the routing fields; one that says no time is not waited for
+/// (#3184 review).
+#[test]
+fn a_busy_autodiscover_is_waited_for_once_and_the_calendar_read_without_it() {
+    for (status, says, waits) in [(503, true, vec![7_000]), (429, true, vec![7_000]), (503, false, vec![])] {
+        for busy in ["GetUserSettingsRequestMessage", "<EMailAddress>"] {
+            let server = Instead {
+                inner: PublicServer { routing: true, ..PublicServer::new() },
+                instead: |body: &str| {
+                    let answer = HttpResponse::new(status, Vec::new());
+                    body.contains(busy).then(|| Ok(if says { answer.with_field("Retry-After", "7") } else { answer }))
+                },
+            };
+            let (result, waited) = holidays_run(&server, |_| {});
+            assert_eq!(waited, waits, "{status} {busy}");
+            assert_eq!(result.busy_for, None);
+            assert!(result.events.iter().any(|d| d.calendar == "pf-holidays" && d.complete), "{:?}", result.errors);
+        }
+    }
+}
+
+/// A picked calendar's content turned down with a 401 after the account's own requests were
+/// answered: the account's sign-in stands, its own calendars came, and the owner is told what
+/// wasn't read. No second sign-in is tried on the other picks (#3184 review).
+#[test]
+fn a_public_calendar_that_refuses_the_sign_in_is_not_the_accounts_refusal() {
+    let tried = std::sync::atomic::AtomicUsize::new(0);
+    let server = Instead {
+        inner: PublicServer::new(),
+        instead: |body: &str| {
+            (body.contains("<m:FindItem") && body.contains("Id=\"pf-")).then(|| {
+                tried.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                Ok(HttpResponse::new(401, Vec::new()))
+            })
+        },
+    };
+    let (result, _) = holidays_run(&server, |request| request.public.push(picked("pf-other", "Other", PublicFolderKind::Calendar)));
+    assert!(!result.auth_refused, "{:?}", result.errors);
+    assert!(result.errors.iter().any(|e| e.contains("turned the sign-in down for them")), "{:?}", result.errors);
+    let list = result.calendars.expect("the account's own calendars came");
+    assert!(list.calendars.iter().any(|c| c.group != GROUP));
+    assert!(!list.complete, "and the list doesn't say it is whole");
+    assert_eq!(tried.load(std::sync::atomic::Ordering::SeqCst), 1);
+    nothing_written(&server.inner);
+}
+
+/// A run stopped while a picked calendar is still to be read, on the way to it included, says its
+/// list isn't whole: the days would else count as read for that calendar too. One stopped in a
+/// listing, with nothing picked, has read all the calendars there were to read (#3184 review).
+#[test]
+fn a_run_stopped_before_a_picked_calendar_came_is_not_whole() {
+    for at in ["<m:FindItem", "0x6698"] {
+        let server = Instead {
+            inner: PublicServer { routing: true, ..PublicServer::new() },
+            instead: |body: &str| (body.contains(at) && body.contains("Id=\"pf-holidays\"")).then_some(Err(TransportError::Aborted)),
+        };
+        let (result, _) = holidays_run(&server, |_| {});
+        assert!(result.errors.is_empty(), "stopping is no failure: {:?}", result.errors);
+        assert!(!result.calendars.expect("the own calendars came").complete, "{at}");
+    }
+    let server =
+        Instead { inner: PublicServer::new(), instead: |body: &str| body.contains("publicfoldersroot").then_some(Err(TransportError::Aborted)) };
+    let (result, _) = holidays_run(&server, |request| {
+        request.public.clear();
+        request.browse_public = true;
+    });
+    assert!(result.calendars.expect("the own calendars came").complete);
+}
+
+/// The result says under which selection of public folders it was asked for.
+#[test]
+fn a_result_carries_the_number_of_the_selection_it_was_asked_under() {
+    let server = PublicServer::new();
+    assert_eq!(holidays_run(&server, |request| request.public_selection = 5).0.public_selection, 5);
+    assert_eq!(run(&server, &request()).public_selection, 0);
+}
+
+/// A server that names one known series on every row of a page: that it stands is kept once,
+/// also when the read then fails (#3184 review).
+#[test]
+fn a_series_named_over_and_over_is_noted_once() {
+    let server = Instead {
+        inner: PublicServer::new(),
+        instead: |body: &str| {
+            if reads_holidays(body) {
+                let row = "<t:CalendarItem><t:ItemId Id=\"s-a\" ChangeKey=\"K\"/><t:Subject>S</t:Subject>\
+                           <t:CalendarItemType>RecurringMaster</t:CalendarItemType></t:CalendarItem>";
+                return Some(Ok(HttpResponse::new(200, items_raw(&row.repeat(50), 50, true).into_bytes())));
+            }
+            body.contains("<m:GetItem").then_some(Err(TransportError::Unreachable))
+        },
+    };
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
+    let folder = FolderInfo {
+        id: FolderId::new("pf-holidays").unwrap(),
+        change_key: None,
+        display_name: "Holidays".into(),
+        total_count: None,
+        unread_count: None,
+        child_folder_count: None,
+        class: String::new(),
+        rights: Rights::Read,
+    };
+    let (mut answered, mut gone) = (Vec::new(), Vec::new());
+    let mut room = crate::directory_run::EventsRoom::keeping_back(1);
+    let mut run = public_run(&client, &server);
+    let known = ["s-a".to_owned()];
+    let read = run.read_events_answered(&folder, "pf-holidays", 1, 2_000_000_000, true, &known, &mut room, &mut answered, &mut gone);
+    assert!(crate::standin::block_on(read).unwrap().is_err(), "the read failed after the listing");
+    assert_eq!(answered, ["s-a"]);
+}
+
+/// Autodiscover gets busy between two mailboxes: a later folder in the first one is still read
+/// by the route that is known, and no mailbox more is asked about (#3184 review).
+#[test]
+fn a_mailbox_known_before_autodiscover_got_busy_routes_its_later_folders_too() {
+    let asked = std::sync::atomic::AtomicUsize::new(0);
+    let server = Instead {
+        inner: PublicServer { routing: true, ..PublicServer::new() },
+        instead: |body: &str| {
+            if body.contains("0x6698") {
+                // (The second folder and the fourth are in mailboxes of their own.)
+                let mut answer = routing_answer(body)?.split("<t:Value>MWVj").map(str::to_owned).collect::<Vec<_>>();
+                for (at, start) in [(2, "<t:Value>MmVj"), (4, "<t:Value>M2Vj")] {
+                    answer[at].insert_str(0, start);
+                }
+                for at in [1, 3] {
+                    answer[at].insert_str(0, "<t:Value>MWVj");
+                }
+                return Some(Ok(HttpResponse::new(200, answer.concat().into_bytes())));
+            }
+            (body.contains("<EMailAddress>") && !body.contains(REPLICA)).then(|| {
+                asked.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                Ok(HttpResponse::new(503, Vec::new()).with_field("Retry-After", "7"))
+            })
+        },
+    };
+    let (_, waited) = holidays_run(&server, |request| {
+        request.public = ["pf-a", "pf-b", "pf-c", "pf-d"].map(|id| picked(id, id, PublicFolderKind::Calendar)).to_vec();
+    });
+    assert_eq!((waited, asked.load(std::sync::atomic::Ordering::SeqCst)), (vec![7_000], 1));
+    let sent = server.inner.sent.lock().unwrap();
+    let route =
+        |id: &str| sent.iter().find(|(_, body, ..)| body.contains("<m:FindItem") && body.contains(&format!("Id=\"{id}\""))).unwrap().3.clone();
+    assert_eq!(["pf-a", "pf-b", "pf-c", "pf-d"].map(route), ["items@example.org", "", "items@example.org", ""]);
+}

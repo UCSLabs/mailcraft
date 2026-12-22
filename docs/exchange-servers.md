@@ -24,10 +24,11 @@ they come in a later step. Requests about the public folder tree carry the `X-An
 mailbox that holds them, when the server says where they are. Autodiscover is asked at the host of
 the account's Exchange Web Services address and nowhere else: `GetUserSettings` for the
 hierarchy's two values, then the folder's replica list and a second Autodiscover request for its
-items. A server that doesn't say is asked without the headers. The routing has been tried against
-the stand-in server only. A public folder tree that turns down a sign-in the same run's other
-requests were answered with fails the listing only: the password is kept and the rest of the run
-goes on.
+items. A server that doesn't say is asked without the headers; one that is busy and says for how
+long is waited for first. The routing has been tried against the stand-in server only. A public
+folder tree, or a ticked calendar, that turns down a sign-in the same run's other requests were
+answered with fails the listing, or the reading of the ticked calendars, only: the password is
+kept and the rest of the run goes on.
 
 ## Grommunio
 

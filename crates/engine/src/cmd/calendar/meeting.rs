@@ -127,7 +127,7 @@ fn mailbox_of(c: &Calendar) -> (Id, Option<String>) {
 /// and break its replies); what would not arrive whole, or would write to other people on the
 /// way, stays where it is and is told why.
 pub(super) fn movable(s: &Session, before: &Event, e: &Event, who: &str) -> Result<(), CmdError> {
-    let target = s.mailbox.calendar(e.calendar).ok_or_else(|| fail("the calendar is gone"))?;
+    let target = remote::row_of(&s.mailbox, e.calendar, 0).ok_or_else(|| fail("the calendar is gone"))?;
     if remote::keeper(&s.mailbox, &target.origin).is_none() {
         return Err(failed!(
             "This event is kept by the server of {who}. It can be moved to another calendar of that account, not out of it: taking it out would delete it there.",
@@ -136,7 +136,7 @@ pub(super) fn movable(s: &Session, before: &Event, e: &Event, who: &str) -> Resu
     }
     remote::writable(&s.mailbox, target.id)?;
     remote::writable_of(&s.mailbox, before.calendar, before.origin.account)?;
-    let across = s.mailbox.calendar(before.calendar).is_none_or(|from| mailbox_of(from) != mailbox_of(target));
+    let across = remote::row_of(&s.mailbox, before.calendar, before.origin.account).is_none_or(|from| mailbox_of(from) != mailbox_of(target));
     if across && (before.origin.guest || !before.attendees.is_empty() || !e.attendees.is_empty()) {
         return Err(fail(
             "A meeting can't be moved to another mailbox's calendar: that would send everyone invited a cancellation, and their replies would no longer reach it. Forward the meeting, or create it again in that calendar.",

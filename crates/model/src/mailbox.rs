@@ -5336,9 +5336,11 @@ impl Mailbox {
         self.all_categories().filter(|c| seen.insert(category_key(&c.name))).cloned().collect()
     }
 
-    /// The account an event's categories are of: its calendar's (0 for this computer's).
+    /// The account an event's categories are of: its calendar's (0 for this computer's). Where a
+    /// damaged file left two calendars under one number, the one of the event's own account.
     pub fn event_account(&self, event: &Event) -> Id {
-        self.calendar(event.calendar).map_or(0, |c| c.origin.account)
+        let own = self.calendars.iter().find(|c| c.id == event.calendar && c.origin.account == event.origin.account);
+        own.or_else(|| self.calendar(event.calendar)).map_or(0, |c| c.origin.account)
     }
 
     pub fn category(&self, name: &str) -> Option<&Category> {
@@ -7533,7 +7535,7 @@ impl Mailbox {
         {
             let exchange: HashSet<Id> = self.accounts.iter().filter(|a| a.kind == crate::AccountKind::Exchange).map(|a| a.id).collect();
             let alive: HashSet<Id> = self.accounts.iter().map(|a| a.id).collect();
-            let alone: HashSet<Id> = self
+            let alone: HashMap<Id, Id> = self
                 .calendars
                 .iter()
                 .filter(|c| {
@@ -7543,12 +7545,20 @@ impl Mailbox {
                         && c.origin.account != 0
                         && (exchange.contains(&c.origin.account) || !alive.contains(&c.origin.account))
                 })
-                .map(|c| c.id)
+                .map(|c| (c.id, c.origin.account))
                 .collect();
+            // (Nor can one of another account be the mirror's: it is that account's, and closing
+            // the pick would take it away. One whose account can't be told stays where it is.)
             let homeless: Vec<Id> = self
                 .events
                 .values()
-                .filter(|e| alone.contains(&e.calendar) && e.origin.account == 0 && e.origin.id.is_empty())
+                .filter(|e| {
+                    alone.get(&e.calendar).is_some_and(|mirror| match split_meant(e) {
+                        Some(0) => e.origin.id.is_empty(),
+                        Some(owner) => owner != *mirror,
+                        None => false,
+                    })
+                })
                 .map(|e| e.id)
                 .collect();
             if !homeless.is_empty() {

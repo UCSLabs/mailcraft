@@ -1801,3 +1801,125 @@ fn an_ordinary_download_beside_a_shared_number_mirror_merges_into_its_own_row() 
         s.mailbox.events.values().map(|e| (e.title.as_str(), e.calendar)).collect::<Vec<_>>()
     );
 }
+
+/// The calendar `cal-x` of `account` with the appointment `ev-own` in it: their numbers.
+fn own_calendar_with_an_appointment(s: &mut Session, account: Id) -> (Id, Id) {
+    let list = CalendarsDownload {
+        account,
+        email: ME.into(),
+        complete: true,
+        calendars: vec![
+            RemoteCalendar { id: "cal-main".into(), main: true, rights: Rights::Edit, ..Default::default() },
+            RemoteCalendar { id: "cal-x".into(), name: "Team plan".into(), rights: Rights::Edit, ..Default::default() },
+        ],
+        ..Default::default()
+    };
+    let download = EventsDownload {
+        account,
+        email: ME.into(),
+        calendar: "cal-x".into(),
+        from: NOW - DAY,
+        to: NOW + DAY,
+        complete: true,
+        events: vec![RemoteEvent {
+            id: "ev-own".into(),
+            change_key: "ck".into(),
+            title: "Planning".into(),
+            start: NOW,
+            end: NOW + 900,
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    apply_ews_directory(s, &EwsDirectoryResult { account, email: ME.into(), calendars: Some(list), events: vec![download], ..Default::default() })
+        .unwrap();
+    let event = s.mailbox.events.values().find(|e| e.origin.id == "ev-own").unwrap();
+    (event.calendar, event.id)
+}
+
+/// A read-only public mirror of `account`: its row at `at` in the list, under the number `id`.
+fn mirror_row(s: &mut Session, at: usize, id: Id, account: Id, remote: &str) {
+    s.mailbox.account_mut(account).unwrap().opened_public.push(mailcraft_model::PublicFolder {
+        id: remote.into(),
+        name: "Holidays".into(),
+        kind: mailcraft_model::PublicFolderKind::Calendar,
+    });
+    let row = mailcraft_model::Calendar {
+        id,
+        name: "Holidays".into(),
+        group: mailcraft_model::PUBLIC_GROUP.into(),
+        rights: Rights::Read,
+        origin: mailcraft_model::Origin { account, id: remote.into(), ..Default::default() },
+        ..Default::default()
+    };
+    s.mailbox.calendars.insert(at, row);
+}
+
+/// Another account's read-only mirror saved first under the number of an own calendar: a change
+/// made to the own appointment goes up, to the calendar it is in, and nothing is said to be held
+/// back for want of rights (#3184 review).
+#[test]
+fn a_change_goes_up_though_another_accounts_mirror_is_first_under_its_number() {
+    let mut s = Session::at(mailcraft_model::Mailbox::default(), NOW, 0);
+    let mut add =
+        |email: &str| s.run("account.add", &json!({"email": email, "kind": "exchange", "ews": {"url": URL}})).unwrap()["id"].as_u64().unwrap();
+    let (account, other) = (add(ME), add("ben@example.org"));
+    let (calendar, event) = own_calendar_with_an_appointment(&mut s, account);
+    mirror_row(&mut s, 0, calendar, other, "pf-h");
+    s.run("calendar.edit", &json!({"id": event, "title": "Planning, moved"})).unwrap();
+    let ops = crate::cmd::remote::event_upload(&s, account).unwrap().ops;
+    assert_eq!(ops.len(), 1, "the change goes up");
+    assert_eq!((ops[0].remote.as_str(), ops[0].calendar.as_str()), ("ev-own", "cal-x"));
+    assert!(crate::cmd::remote::held_for_rights(&s.mailbox, account).is_empty());
+    assert_eq!(s.mailbox.event_account(s.mailbox.event(event).unwrap()), account, "and its categories are its own account's");
+}
+
+/// An own appointment and, first in the mailbox, a public mirror's copy that carries the same
+/// server name: the copy's number and the appointment's.
+fn a_mirrors_copy_and_the_appointment(s: &mut Session, account: Id) -> (Id, Id) {
+    let (calendar, event) = own_calendar_with_an_appointment(s, account);
+    let at = s.mailbox.calendars.len();
+    mirror_row(s, at, 9_001, account, "pf-h");
+    let own = s.mailbox.event(event).unwrap().clone();
+    s.mailbox.remove_event(event).unwrap();
+    let copy = s.mailbox.add_event(mailcraft_model::Event { id: 0, calendar: 9_001, title: "Copy".into(), ..own.clone() }).unwrap();
+    let event = s.mailbox.add_event(mailcraft_model::Event { id: 0, calendar, ..own }).unwrap();
+    assert!(copy < event);
+    (copy, event)
+}
+
+/// A public mirror's copy can carry the server's name of an own appointment: a change the server
+/// refuses is put back on the appointment it was made to, never on the copy (#3184 review).
+#[test]
+fn a_refused_change_is_put_back_on_its_own_appointment_not_on_a_mirrors_copy() {
+    let (mut s, account) = session();
+    s.clock.now = Some(NOW);
+    let (copy, event) = a_mirrors_copy_and_the_appointment(&mut s, account);
+    s.run("calendar.edit", &json!({"id": event, "title": "Changed"})).unwrap();
+    let op = crate::cmd::remote::event_upload(&s, account).unwrap().ops.remove(0);
+    let outcomes = vec![mailcraft_model::remote::EventOutcome { op, result: mailcraft_model::remote::EventResult::Refused, ..Default::default() }];
+    let uploaded = mailcraft_model::remote::EventsUploaded { account, email: ME.into(), outcomes, ..Default::default() };
+    crate::cmd::remote::apply_event_outcomes(&mut s, &uploaded).unwrap();
+    assert_eq!(s.mailbox.event(event).unwrap().title, "Planning", "put back as it was");
+    assert_eq!(s.mailbox.event(copy).unwrap().title, "Copy", "the mirror's copy is left alone");
+}
+
+/// A deletion undone while it was on its way, which the server carried out: the appointment is
+/// made anew there, and a mirror's copy of the same server name is left alone (#3184 review).
+#[test]
+fn a_deletion_undone_on_its_way_makes_the_appointment_anew_not_a_mirrors_copy() {
+    let (mut s, account) = session();
+    s.clock.now = Some(NOW);
+    let (copy, event) = a_mirrors_copy_and_the_appointment(&mut s, account);
+    s.run("calendar.delete", &json!({"id": event})).unwrap();
+    let op = crate::cmd::remote::event_upload(&s, account).unwrap().ops.remove(0);
+    assert_eq!((op.kind, op.event), (mailcraft_model::remote::EventChangeKind::Delete, event));
+    s.run("edit.undo", &json!({})).unwrap();
+    let outcomes = vec![mailcraft_model::remote::EventOutcome { op, result: mailcraft_model::remote::EventResult::Done, ..Default::default() }];
+    let uploaded = mailcraft_model::remote::EventsUploaded { account, email: ME.into(), outcomes, ..Default::default() };
+    crate::cmd::remote::apply_event_outcomes(&mut s, &uploaded).unwrap();
+    assert_eq!(s.mailbox.event(copy).unwrap().origin.id, "ev-own", "the copy is left as it is");
+    assert_eq!(s.mailbox.event(event).unwrap().origin.id, "", "the appointment is made anew");
+    let waiting: Vec<_> = s.mailbox.event_changes.iter().map(|c| (c.kind, c.event)).collect();
+    assert_eq!(waiting, [(mailcraft_model::remote::EventChangeKind::Create, event)]);
+}

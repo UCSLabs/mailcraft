@@ -1717,6 +1717,8 @@ pub struct Session {
     /// even after a switch to a mailbox whose account reads the same settings (#1270 review
     /// round 29). Never saved.
     pub(crate) browse_seq: u64,
+    /// When the public folders were closed, so that a run asked for before doesn't bring one back.
+    pub(crate) public_closes: crate::cmd::public_folders::Closes,
     pub(crate) history: Vec<Undo>,
     pub(crate) redo: Vec<Undo>,
     /// Counts every change to the steps to undo and redo ([`Session::undo_steps_moved`]).
@@ -2116,6 +2118,7 @@ impl Session {
             public_folders: Default::default(),
             public_aside: None,
             browse_seq: 0,
+            public_closes: Default::default(),
             history: Vec::new(),
             redo: Vec::new(),
             steps_moved: 0,
@@ -5359,6 +5362,9 @@ impl Session {
         // (An undone open left the run's calendar of the folder standing outside the undo step:
         // it goes with it, as closing the folder takes it (#1270 review).)
         for account in crate::cmd::public_folders::open_changed(&now, &self.mailbox) {
+            for id in crate::cmd::public_folders::closed_by(&now, &self.mailbox, account) {
+                self.public_closes.note(account, &id);
+            }
             crate::cmd::public_folders::after_open_swap(&mut self.mailbox, account);
         }
         // Undone, the step is to be done again from here: what that does is the way back (with

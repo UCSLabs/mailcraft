@@ -246,11 +246,12 @@ pub fn ews_directory_request(
         contacts: whole && a.keeps_contacts(),
         from,
         to,
-        public,
         browse_public,
         // (The run echoes this number on whatever listing it brings, and only that listing
         // settles this browse (#1270 review round 29).)
         browse_token: if browse_public { s.public_folders.get(&account).map_or(0, |listing| listing.browse_token) } else { 0 },
+        public_selection: if public.is_empty() { 0 } else { s.public_closes.number() },
+        public,
         public_from,
         public_to,
         changes,
@@ -305,8 +306,14 @@ pub fn apply_ews_directory(s: &mut Session, result: &EwsDirectoryResult) -> CmdR
     // (Server ids meet the picks and the downloads trimmed: a padded id from either side is the
     // same folder, and a comparison on the raw text would have a closed pick's events come back
     // or an open one's be passed over (#1270 review round 21).)
-    let opened: Vec<String> =
-        a.opened_public.iter().filter(|o| o.kind == mailcraft_model::PublicFolderKind::Calendar).map(|o| o.id.trim().to_owned()).collect();
+    // (One closed after this run was asked for and picked again since is passed over as well: what
+    // the run read of it belongs to the selection that ended, and the next run reads it afresh.)
+    let opened: Vec<String> = a
+        .opened_public
+        .iter()
+        .filter(|o| o.kind == mailcraft_model::PublicFolderKind::Calendar && !s.public_closes.since(result.public_selection, account, &o.id))
+        .map(|o| o.id.trim().to_owned())
+        .collect();
     let is_public = |c: &mailcraft_model::remote::RemoteCalendar| mailcraft_model::is_public_group(&c.group);
     let stale_public = |id: &str| !opened.iter().any(|o| o == id);
     let closed_public: Vec<String> = result

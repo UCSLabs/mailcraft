@@ -669,7 +669,7 @@ fn batch_state(keys: &RandomState, s: &Session, id: &str, params: &Value) -> Opt
                 if event.origin.is_remote() {
                     touched.push(event.origin.account);
                 }
-                if let Some(calendar) = s.mailbox.calendar(event.calendar)
+                if let Some(calendar) = crate::cmd::remote::row_of(&s.mailbox, event.calendar, event.origin.account)
                     && calendar.origin.is_remote()
                 {
                     touched.push(calendar.origin.account);
@@ -679,15 +679,20 @@ fn batch_state(keys: &RandomState, s: &Session, id: &str, params: &Value) -> Opt
         }
         let destination = target.unwrap_or_else(|| event.map_or(0, |e| e.calendar));
         out.0.write_u64(destination);
-        match s.mailbox.calendar(destination) {
-            Some(calendar) => {
-                out.0.write_u8(1);
-                written(&mut out, calendar)?;
-                if calendar.origin.is_remote() {
-                    touched.push(calendar.origin.account);
+        let whose = event.filter(|e| e.calendar == destination).map_or(0, |e| e.origin.account);
+        // (Both rows a number can stand for: the item's own, which a cut within the calendar goes
+        // by, and the one something new in it goes into.)
+        for row in [whose, 0].map(|account| crate::cmd::remote::row_of(&s.mailbox, destination, account)) {
+            match row {
+                Some(calendar) => {
+                    out.0.write_u8(1);
+                    written(&mut out, calendar)?;
+                    if calendar.origin.is_remote() {
+                        touched.push(calendar.origin.account);
+                    }
                 }
+                None => out.0.write_u8(0),
             }
-            None => out.0.write_u8(0),
         }
     }
     // The routing of each touched account, in id order so that the digest doesn't depend on the
@@ -755,8 +760,8 @@ fn legacy_state(keys: &RandomState, s: &Session, id: &str, params: &Value, plann
     // may name a calendar to take it to, and `calendar` is read as that command reads it: one that
     // isn't a calendar at all leaves the event where it is.)
     let destination = if id == "calendar.edit" && !one { p::id(params, "calendar").unwrap_or(event.calendar) } else { event.calendar };
-    let source = s.mailbox.calendar(event.calendar)?;
-    let into = s.mailbox.calendar(destination)?;
+    let source = crate::cmd::remote::row_of(&s.mailbox, event.calendar, event.origin.account)?;
+    let into = crate::cmd::remote::row_of(&s.mailbox, destination, if destination == event.calendar { event.origin.account } else { 0 })?;
     let mut out = Digest(keys.build_hasher());
     // Approval covers this operation and its exact parameters, the event as it was, its placement
     // and flags, and the mailbox that was open — not only the event's id.

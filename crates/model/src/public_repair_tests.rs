@@ -3307,3 +3307,33 @@ fn a_kept_address_book_pick_survives_the_load_and_the_repair_untouched() {
     assert!(loaded.contact_folders.iter().any(|f| f.id == 40 && f.account == 3), "the own book stays");
     assert!(loaded.contact(kept).is_some_and(|c| c.folder == 40), "and so does its contact");
 }
+
+/// A saved appointment of another account under a mirror that stands alone: it can't be the
+/// mirror's, and closing the pick would take it away, so it goes to a calendar of the mailbox's
+/// own; the mirror's own copy stays on the mirror (#3184 review).
+#[test]
+fn another_accounts_appointment_leaves_a_mirror_that_stands_alone() {
+    use crate::{PublicFolder, PublicFolderKind};
+    let mut mb = Mailbox::default();
+    let mut ada = Account { id: 7, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() };
+    ada.opened_public.push(PublicFolder { id: "pf-holidays".into(), name: "Holidays".into(), kind: PublicFolderKind::Calendar });
+    mb.accounts.push(ada);
+    mb.accounts.push(Account { id: 8, email: "ben@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    mb.calendars.push(Calendar {
+        id: 46,
+        name: "Holidays".into(),
+        group: PUBLIC_GROUP.into(),
+        origin: Origin { account: 7, id: "pf-holidays".into(), ..Default::default() },
+        ..Default::default()
+    });
+    let mut add = |account: Id, id: &str| {
+        let origin = Origin { account, id: id.into(), ..Default::default() };
+        mb.add_event(Event { calendar: 46, title: id.into(), origin, ..Default::default() }).unwrap()
+    };
+    let (theirs, others) = (add(7, "pf-ev"), add(8, "ben-ev"));
+    mb.repair();
+    assert_eq!(mb.event(theirs).unwrap().calendar, 46, "the mirror's own copy stays on it");
+    let kept = mb.event(others).expect("the other account's appointment stands");
+    assert_ne!(kept.calendar, 46, "and leaves the mirror");
+    assert!(mb.calendar(kept.calendar).is_some_and(|c| c.group != PUBLIC_GROUP), "for a calendar no pick closes");
+}

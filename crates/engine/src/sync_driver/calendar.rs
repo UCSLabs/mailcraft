@@ -340,12 +340,18 @@ impl Session {
         // ask even when their groups differ, or the host would answer only the first and the
         // other row's series would go unasked (#1270 review round 28, round 40).)
         let tells_public = self.mailbox.account(account).is_some_and(|a| a.kind == mailcraft_model::AccountKind::Exchange);
+        let public = |calendar: &Calendar| tells_public && mailcraft_model::is_public_group(&calendar.group);
         let mut groups: Vec<(&str, bool, &str, Vec<Id>)> = Vec::new();
         for calendar in ordered.iter() {
-            let public = tells_public && mailcraft_model::is_public_group(&calendar.group);
-            match groups.iter_mut().find(|(id, was_public, _, _)| *id == calendar.origin.id && *was_public == public) {
-                Some((_, _, _, rows)) => rows.push(calendar.id),
-                None => groups.push((&calendar.origin.id, public, &calendar.group, vec![calendar.id])),
+            if !groups.iter().any(|(id, was_public, _, _)| *id == calendar.origin.id && *was_public == public(calendar)) {
+                groups.push((&calendar.origin.id, public(calendar), &calendar.group, Vec::new()));
+            }
+        }
+        // (Every row of an admitted calendar, a hidden one too: the server calendar is read
+        // whole, and a series only the hidden row holds is as gone when it isn't there.)
+        for calendar in self.mailbox.calendars.iter().filter(|c| c.origin.account == account && !remote::from_dav(&self.mailbox, c)) {
+            if let Some((.., rows)) = groups.iter_mut().find(|(id, was_public, _, _)| *id == calendar.origin.id && *was_public == public(calendar)) {
+                rows.push(calendar.id);
             }
         }
         groups

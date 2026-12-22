@@ -4128,3 +4128,28 @@ fn a_refusal_beside_a_public_mirror_names_the_calendar_servers_calendar() {
     let said = crate::cmd::remote::writable_for_new_of(&s, cal, id).unwrap_err().to_string();
     assert!(said.contains(&name) && !said.contains("Team"), "{said}");
 }
+
+/// The server's answer to a new appointment is taken in whichever row comes first, and the read
+/// that follows, or one after a lost answer, brings it no second time (#3184 review).
+#[test]
+fn a_created_appointment_is_taken_in_once_beside_a_public_mirror() {
+    for first in [false, true] {
+        for lost in [false, true] {
+            let (mut s, id, cal, event) = made();
+            mirror_under(&mut s, cal, first);
+            let up = creates(&mut s, id);
+            assert_eq!(up.len(), 1, "first: {first}");
+            if lost {
+                answered(&mut s, id, vec![answer(event, &up[0].name, mailcraft_model::DavPut::NotNow)]);
+            } else {
+                answered(&mut s, id, vec![answer(event, &up[0].name, mailcraft_model::DavPut::Created)]);
+                assert_eq!(s.mailbox.event(event).unwrap().origin.id, format!("{COLLECTION}{}.ics", up[0].name), "first: {first}");
+            }
+            let there = change(&format!("{}.ics", up[0].name), "\"e1\"", &up[0].body);
+            apply(&mut s, id, None, vec![read(vec![there], false, true, "t2")]);
+            assert!(creates(&mut s, id).is_empty(), "first: {first}, lost: {lost}: nothing waits any more");
+            let same = s.mailbox.events.values().filter(|e| e.title == "Zahnarzt").count();
+            assert_eq!(same, 1, "first: {first}, lost: {lost}");
+        }
+    }
+}

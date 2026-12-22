@@ -147,7 +147,7 @@ fn take_created(s: &mut Session, account: Id, created: &[DavCreated], proven: bo
             continue;
         };
         let (id, calendar, title) = (event.id, event.calendar, event.title.clone());
-        let Some(home) = s.mailbox.calendar(calendar).map(|c| c.origin.id.clone()) else { continue };
+        let Some(home) = super::remote::row_of(&s.mailbox, calendar, account).map(|c| c.origin.id.clone()) else { continue };
         let creating = |c: &EventChange| c.kind == EventChangeKind::Create && c.event == id;
         match answer.outcome {
             DavPut::Created | DavPut::Exists => {
@@ -247,7 +247,7 @@ fn found_there(s: &mut Session, account: Id, download: &DavDownload) -> Vec<DavC
         .filter(untold)
         .filter_map(|c| {
             let event = s.mailbox.event(c.event)?;
-            let home = &s.mailbox.calendar(event.calendar)?.origin.id;
+            let home = &super::remote::row_of(&s.mailbox, event.calendar, account)?.origin.id;
             Some((resource_at(home, &c.token), (c.event, sent_uid(event))))
         })
         .collect();
@@ -283,7 +283,7 @@ fn new_mark(c: &mut EventChange, now: i64) {
 /// way: it is to be deleted there, once a read shows it as it was sent ([`settle_delete`]).
 fn delete_made(s: &mut Session, account: Id, answer: &DavCreated, took: &mut Took) -> bool {
     let Some(sent) = s.dav_sent.get(&answer.event).filter(|e| e.origin.account == account && e.origin.id.is_empty()) else { return false };
-    let home = s.mailbox.calendar(sent.calendar).filter(|c| c.origin.account == account).map(|c| c.origin.id.as_str());
+    let home = super::remote::row_of(&s.mailbox, sent.calendar, account).filter(|c| c.origin.account == account).map(|c| c.origin.id.as_str());
     if home.is_none_or(|home| !within(home, &answer.href)) {
         return false;
     }

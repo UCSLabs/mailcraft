@@ -3582,11 +3582,14 @@ impl MailApp {
         // the close itself. The sweep alone would miss a folder closed and reopened between two
         // of its looks — the selection stands as it was, and the old retry would delay the
         // reopened folder's first read (#1270 review round 22).
-        if r.is_ok()
+        // (The account the engine closed it for: the params may name none, and another account's
+        // pick of the same folder stands.)
+        if let Ok(closed) = &r
             && id == "publicFolders.close"
             && let Some(pick) = params.get("id").and_then(Value::as_str)
+            && let Some(account) = closed.get("account").and_then(Value::as_u64)
         {
-            self.ews_calendar_pick_closed(params.get("account").and_then(Value::as_u64), pick);
+            self.ews_calendar_pick_closed(account, pick);
         }
         if let (Ok(_), Some(gone)) = (&r, leaving) {
             let account = gone.id;

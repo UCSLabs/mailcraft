@@ -322,6 +322,41 @@ impl<E: HttpExchange> Run<'_, E> {
         events: &mut EventsRoom,
         unlisted_own: &[String],
     ) -> Result<bool, Asked> {
+        let noted = self.exchange.sign_in_noted();
+        let read = self.public_parts(request, out, events, unlisted_own).await;
+        self.route = None;
+        self.routes.clear();
+        // (Stopped with picked calendars still to be read, on the way to them included: the list
+        // may not say it is whole, or the days would count as read for them too.)
+        if matches!(read, Err(Asked::Stop(_)))
+            && request.public.iter().any(|p| p.kind == PublicFolderKind::Calendar)
+            && let Some(list) = out.calendars.as_mut()
+        {
+            list.complete = false;
+        }
+        match read {
+            // (The sign-in was taken by this run already, so the refusal is the public folders'
+            // own, as it is for their listing below: the account's sign-in stands, and the rest of
+            // the run goes on. No further one is asked for: each would be a refused sign-in more.)
+            Err(Asked::Stop(crate::run::Stop::Auth)) if self.answered => {
+                if !noted {
+                    self.exchange.forget_sign_in_trouble();
+                }
+                out.errors.push("Couldn't read the calendars in the public folders: the server turned the sign-in down for them".to_owned());
+                Ok(true)
+            }
+            read => read,
+        }
+    }
+
+    /// [`Run::public_folders`]: the listing and the picked calendars, as far as they come.
+    async fn public_parts(
+        &mut self,
+        request: &EwsDirectoryRequest,
+        out: &mut EwsDirectoryResult,
+        events: &mut EventsRoom,
+        unlisted_own: &[String],
+    ) -> Result<bool, Asked> {
         // (Where requests about the public folders go, when the server says. A listing that
         // couldn't learn it leaves the picks asked without the fields, not asked for it again.)
         let mut hierarchy = None;
@@ -369,10 +404,7 @@ impl<E: HttpExchange> Run<'_, E> {
             hierarchy = self.hierarchy_route(request).await?;
         }
         self.content_routes(request, hierarchy).await?;
-        let read = self.read_public(request, out, events, unlisted_own).await;
-        self.route = None;
-        self.routes.clear();
-        read
+        self.read_public(request, out, events, unlisted_own).await
     }
 
     /// The calendars and address books in the public folders, as far as the caps go, and whether

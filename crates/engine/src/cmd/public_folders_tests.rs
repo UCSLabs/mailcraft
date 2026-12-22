@@ -247,7 +247,7 @@ fn a_kept_address_book_pick_can_be_taken_off_the_list() {
     assert!(listed["open"].as_array().unwrap().iter().any(|f| f["id"] == "pf-phones" && f["kind"] == "contacts"), "{listed}");
     let books = s.mailbox.contact_folders.len();
     let closed = s.run("publicFolders.close", &json!({"id": "pf-phones"})).unwrap();
-    assert_eq!(closed, json!({"removed": "Phone list", "events": 0}));
+    assert_eq!(closed, json!({"account": account, "removed": "Phone list", "events": 0}));
     assert!(s.mailbox.account(account).unwrap().opened_public.is_empty());
     assert_eq!(s.mailbox.contact_folders.len(), books, "the account's own books stay");
 }
@@ -6321,4 +6321,68 @@ fn closing_a_pick_leaves_the_calendar_saved_under_its_number() {
         "what stands under the shared number may be the staying pick's: {:?}",
         s.mailbox.events.keys().collect::<Vec<_>>()
     );
+}
+
+/// A hidden row of a server calendar whose other row is shown: the ask that the shown one gets
+/// carries the hidden row's series too, and a hidden mirror of the same id stays out of it
+/// (#3184 review).
+#[test]
+fn a_hidden_rows_series_ride_the_ask_of_the_shown_row() {
+    let now = 1_765_000_000;
+    let (mut s, account) = session();
+    s.clock.now = Some(now);
+    for (calendar, id, group, visible) in [(401, "s-a", "", true), (402, "s-b", "", false), (403, "s-c", mailcraft_model::PUBLIC_GROUP, false)] {
+        s.mailbox.calendars.push(Calendar {
+            id: calendar,
+            name: format!("Twin {calendar}"),
+            group: group.into(),
+            visible,
+            origin: Origin { account, id: "dup".into(), ..Default::default() },
+            ..Default::default()
+        });
+        s.mailbox
+            .add_event(mailcraft_model::Event {
+                calendar,
+                origin: Origin { account, id: id.into(), ..Default::default() },
+                start: mailcraft_time::DateTime::from_timestamp(now, 0),
+                end: mailcraft_time::DateTime::from_timestamp(now + 3_600, 0),
+                recurrence: Some(mailcraft_model::Recurrence { freq: mailcraft_model::Freq::Daily, count: Some(1), ..Default::default() }),
+                ..Default::default()
+            })
+            .unwrap();
+    }
+    let asks: Vec<_> = s.calendar_asks(account, false, Some((now - 86_400, now + 86_400))).into_iter().filter(|a| a.calendar == "dup").collect();
+    assert_eq!(asks.len(), 1, "{asks:?}");
+    let mut series = asks[0].series.clone();
+    series.sort();
+    assert_eq!(series, ["s-a", "s-b"]);
+}
+
+/// A run asked for before the owner closed a folder brings nothing of it back, though the owner
+/// picked the same folder again meanwhile, whether the first pick was closed or undone; a run
+/// asked for since does (#3184 review).
+#[test]
+fn a_run_from_before_the_close_brings_nothing_to_the_folder_picked_again() {
+    for ends in ["publicFolders.close", "edit.undo"] {
+        let (mut s, account) = session();
+        s.run("publicFolders.list", &json!({"account": account})).unwrap();
+        apply_browse(&mut s, result(account, Some(listing()), false));
+        let open = |s: &mut Session| s.run("publicFolders.open", &json!({"account": account, "id": "pf-holidays"})).unwrap();
+        let asked =
+            |s: &Session| crate::cmd::ews_directory::ews_directory_request(s, account, None, None, Part::Whole, false).unwrap().public_selection;
+        let shown = |s: &Session| s.mailbox.calendars.iter().any(|c| c.origin.account == account && c.origin.id == "pf-holidays");
+        open(&mut s);
+        let before = asked(&s);
+        assert_ne!(before, 0, "a request that reads a public folder says under which selection");
+        s.run(ends, &json!({"id": "pf-holidays"})).unwrap();
+        open(&mut s);
+        let late = EwsDirectoryResult { public_selection: before, ..result(account, None, true) };
+        let said = crate::cmd::ews_directory::apply_ews_directory(&mut s, &late).unwrap();
+        assert!(!shown(&s), "{ends}: the ended selection's calendar stays away");
+        assert!(!s.mailbox.events.values().any(|e| e.title == "Summer break"), "{ends}");
+        assert_eq!(said["calendarsTaken"], false, "{ends}: and the days don't count as read");
+        let new = EwsDirectoryResult { public_selection: asked(&s), ..result(account, None, true) };
+        crate::cmd::ews_directory::apply_ews_directory(&mut s, &new).unwrap();
+        assert!(shown(&s) && s.mailbox.events.values().any(|e| e.title == "Summer break"), "{ends}");
+    }
 }

@@ -527,7 +527,7 @@ fn answered_there(s: &Session, event: &Event) -> bool {
 
 /// Whether the event is in a calendar from a calendar server (#209).
 pub(super) fn of_dav(s: &Session, event: &Event) -> bool {
-    s.mailbox.calendar(event.calendar).is_some_and(|calendar| remote::from_dav(&s.mailbox, calendar))
+    remote::row_of(&s.mailbox, event.calendar, event.origin.account).is_some_and(|calendar| remote::from_dav(&s.mailbox, calendar))
 }
 
 /// Whether the event is shown from a calendar a server keeps that is only read here (a JMAP

@@ -141,7 +141,9 @@ fn content_address(body: &[u8]) -> Option<String> {
 
 impl<E: HttpExchange> Run<'_, E> {
     /// One Autodiscover request: the body of a plain success, and nothing for anything else. A
-    /// server without the service is no failure of the run.
+    /// server without the service is no failure of the run. One that is busy and says for how long
+    /// is left alone that long, as [`Run::ask`] does, and not asked again: [`Asked::Bad`], on which
+    /// the callers go on without the fields.
     async fn autodiscover(&mut self, request: Result<HttpRequest, Error>) -> Result<Option<Vec<u8>>, Asked> {
         if self.cancel.load(Ordering::Relaxed) {
             return Err(Asked::Stop(Stop::Cancelled));
@@ -149,6 +151,13 @@ impl<E: HttpExchange> Run<'_, E> {
         let Ok(request) = request else { return Ok(None) };
         match self.exchange.exchange(&request).await {
             Ok(answer) if answer.status() == 200 && answer.body().len() <= request.max_response_bytes() => Ok(Some(answer.body().to_vec())),
+            Ok(answer) if matches!(answer.status(), 429 | 503) && answer.retry_after_seconds().is_some() => {
+                log::info!("ews public folders: Autodiscover is busy; asking without routing fields once it said to");
+                if !(self.wait)(crate::reply::retry_after_ms(answer.retry_after())) {
+                    return Err(Asked::Stop(Stop::Cancelled));
+                }
+                Err(Asked::Bad)
+            }
             _ => {
                 log::info!("ews public folders: Autodiscover didn't answer; asking without routing fields");
                 Ok(None)
@@ -159,7 +168,11 @@ impl<E: HttpExchange> Run<'_, E> {
     /// Where requests about the public folder tree go, when the server says.
     pub(crate) async fn hierarchy_route(&mut self, request: &EwsDirectoryRequest) -> Result<Option<Route>, Asked> {
         let ask = settings_request(self.client.endpoint(), &request.email, self.client.authorization());
-        let route = self.autodiscover(ask).await?.as_deref().and_then(hierarchy_of);
+        let answer = match self.autodiscover(ask).await {
+            Err(Asked::Bad) => None,
+            other => other?,
+        };
+        let route = answer.as_deref().and_then(hierarchy_of);
         // (Whether, never where: the values are the organisation's.)
         log::info!("ews public folders: the folder tree is {}", if route.is_some() { "routed" } else { "asked without routing fields" });
         Ok(route)
@@ -210,6 +223,7 @@ impl<E: HttpExchange> Run<'_, E> {
             Err(_) => return Ok(()),
         };
         let mut asked: std::collections::HashMap<String, Option<Route>> = Default::default();
+        let mut busy = false;
         for (folder, replica) in folders.iter().zip(replicas) {
             let Some(guid) = replica else { continue };
             if !asked.contains_key(&guid) {
@@ -218,7 +232,16 @@ impl<E: HttpExchange> Run<'_, E> {
                 // the run's own EWS sign-in; the route is simply not used (#1270 review).)
                 let ask = crate::oab::autodiscover_request(self.client.endpoint(), &format!("{guid}@{domain}"), self.client.authorization())
                     .map(HttpRequest::optional);
-                let route = self.autodiscover(ask).await?.as_deref().and_then(content_address).map(|a| Route { anchor: a.clone(), mailbox: a });
+                // (Busy once: the mailboxes known so far keep their routes, for every folder in
+                // them, and the others go without.)
+                let answer = match if busy { Ok(None) } else { self.autodiscover(ask).await } {
+                    Err(Asked::Bad) => {
+                        busy = true;
+                        None
+                    }
+                    other => other?,
+                };
+                let route = answer.as_deref().and_then(content_address).map(|a| Route { anchor: a.clone(), mailbox: a });
                 asked.insert(guid.clone(), route);
             }
             if let Some(Some(route)) = asked.get(&guid) {

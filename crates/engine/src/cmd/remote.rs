@@ -866,7 +866,7 @@ pub(super) fn new_token(event: Id, salt: u64) -> String {
 /// read here: what is done with their meetings goes as mail.
 pub fn acts_itself(mailbox: &Mailbox, event: &Event) -> bool {
     keeper(mailbox, &event.origin).is_some_and(|account| account.kind != mailcraft_model::AccountKind::Jmap)
-        && !mailbox.calendar(event.calendar).is_some_and(|calendar| from_dav(mailbox, calendar))
+        && !row_of(mailbox, event.calendar, event.origin.account).is_some_and(|calendar| from_dav(mailbox, calendar))
 }
 
 /// Whether a calendar comes from its account's calendar server (#209), not from the server the
@@ -881,9 +881,7 @@ pub fn from_dav(mailbox: &Mailbox, calendar: &Calendar) -> bool {
 /// Whether a noted change is about something on a calendar server (#209), whose address no other
 /// server is told: its event or series is at one, or the calendar it is (or was) in.
 fn about_dav(mailbox: &Mailbox, change: &EventChange) -> bool {
-    at_address(&change.remote)
-        || at_address(&change.series)
-        || change_calendar(mailbox, change).and_then(|id| mailbox.calendar(id)).is_some_and(|c| from_dav(mailbox, c))
+    at_address(&change.remote) || at_address(&change.series) || change_calendar(mailbox, change).is_some_and(|c| from_dav(mailbox, c))
 }
 
 /// Refuse to change what is in a calendar that an account's server keeps and the account may
@@ -1315,10 +1313,12 @@ fn holds(mailbox: &Mailbox, change: &EventChange, here: &HashSet<(Id, &str)>) ->
     unfit(mailbox, change, here).is_none()
 }
 
-/// The calendar here that a noted change is about: where its event is, or was.
-fn change_calendar(mailbox: &Mailbox, change: &EventChange) -> Option<Id> {
+/// The calendar here that a noted change is about: where its event is, or was; the row of the
+/// change's own account, where a damaged file left two under one number ([`row_of`]).
+fn change_calendar<'a>(mailbox: &'a Mailbox, change: &EventChange) -> Option<&'a Calendar> {
     let now = mailbox.event(change.event).filter(|event| event.origin.account == change.account || change.kind == EventChangeKind::Create);
-    now.map(|event| event.calendar).or_else(|| change.base.as_deref().map(|base| base.calendar))
+    let number = now.map(|event| event.calendar).or_else(|| change.base.as_deref().map(|base| base.calendar))?;
+    row_of(mailbox, number, change.account)
 }
 
 /// Whether a noted change is held back for want of rights (#70): the calendar it is about is one
@@ -1326,9 +1326,7 @@ fn change_calendar(mailbox: &Mailbox, change: &EventChange) -> Option<Id> {
 /// shrank). It is not sent and not dropped: it waits here, and the owner is told
 /// ([`held_for_rights`]).
 fn lacks_rights(mailbox: &Mailbox, change: &EventChange) -> bool {
-    change_calendar(mailbox, change)
-        .and_then(|calendar| mailbox.calendar(calendar))
-        .is_some_and(|calendar| !calendar.can_edit() && keeper(mailbox, &calendar.origin).is_some())
+    change_calendar(mailbox, change).is_some_and(|calendar| !calendar.can_edit() && keeper(mailbox, &calendar.origin).is_some())
 }
 
 /// The calendars of `account` that changes are held back for, because the account may no longer
@@ -1337,7 +1335,7 @@ fn lacks_rights(mailbox: &Mailbox, change: &EventChange) -> bool {
 pub fn held_for_rights(mailbox: &Mailbox, account: Id) -> Vec<(Id, String, usize)> {
     let mut held: Vec<(Id, String, usize)> = Vec::new();
     for change in mailbox.event_changes.iter().filter(|change| change.account == account && lacks_rights(mailbox, change)) {
-        let Some(calendar) = change_calendar(mailbox, change).and_then(|id| mailbox.calendar(id)).filter(|c| !from_dav(mailbox, c)) else { continue };
+        let Some(calendar) = change_calendar(mailbox, change).filter(|c| !from_dav(mailbox, c)) else { continue };
         match held.iter_mut().find(|(id, ..)| *id == calendar.id) {
             Some((.., n)) => *n += 1,
             None => held.push((calendar.id, calendar.name.clone(), 1)),
@@ -1525,8 +1523,8 @@ fn give_up(mailbox: &mut Mailbox, change: &EventChange, reason: &'static str) ->
             // The day is the series' own again.
             if let Some(one) = &here {
                 let _ = mailbox.remove_event(one.id);
-                let series = mailbox.events.values().find(|event| event.origin.account == change.account && event.origin.id == change.series);
-                if let (Some(series), Some(day)) = (series.map(|series| series.id), one.origin.occurrence)
+                let series = event_called(mailbox, change.account, change.event, &change.series);
+                if let (Some(series), Some(day)) = (series, one.origin.occurrence)
                     && let Ok(series) = mailbox.event_mut(series)
                 {
                     series.exceptions.retain(|skipped| *skipped != day);
@@ -1662,7 +1660,9 @@ pub fn event_upload(s: &Session, account: Id) -> Result<EventsUpload, CmdError> 
         // The server's calendar the event is in (a new one goes into the one that its calendar
         // here follows): an event of another calendar than the main one is asked for through
         // that calendar. One that is gone here says where it was.
-        let home = |calendar: Id| mailbox.calendar(calendar).filter(|c| c.origin.account == account).map(|c| c.origin.id.clone()).unwrap_or_default();
+        let home = |calendar: Id| {
+            row_of(mailbox, calendar, account).filter(|c| c.origin.account == account).map(|c| c.origin.id.clone()).unwrap_or_default()
+        };
         // (What is deleted is where it was: the end of a move to another calendar has the copy
         // here under the id the original had, in the other calendar.)
         let calendar = match (change.kind, event, change.base.as_deref()) {
@@ -1674,10 +1674,10 @@ pub fn event_upload(s: &Session, account: Id) -> Result<EventsUpload, CmdError> 
         // A meeting the owner called is called off, which tells the people invited; the owner
         // said yes to that, or the change would not be here ([`permitted`]).
         let invited = |event: &Event| !event.origin.guest && !event.attendees.is_empty();
-        let series = || mailbox.events.values().find(|event| event.origin.account == account && event.origin.id == change.series);
+        let series = || event_called(mailbox, account, change.event, &change.series).and_then(|id| mailbox.event(id));
         let cancel = change.kind == EventChangeKind::Delete
             && change.send
-            && if change.of_occurrence() { series().is_some_and(|series| invited(series)) } else { change.base.as_deref().is_some_and(invited) };
+            && if change.of_occurrence() { series().is_some_and(invited) } else { change.base.as_deref().is_some_and(invited) };
         // Whether people are invited to it, before the change or after, whoever organizes it: a
         // server may write to them for any change of it (AU3-V2).
         let meeting = event.is_some_and(|event| !event.attendees.is_empty())
@@ -2340,7 +2340,7 @@ pub(crate) fn note_moved(s: &mut Session, id: Id, before: &Event) -> Result<(), 
     let token = new_token(id, s.rev() ^ s.now().unsigned_abs().rotate_left(16));
     // The account that keeps the calendar it is in now: the original's, or (#70) another's, a
     // shared mailbox's say, when the appointment goes across.
-    let target = s.mailbox.event(id).and_then(|event| s.mailbox.calendar(event.calendar)).map(|calendar| calendar.origin.account);
+    let target = s.mailbox.event(id).and_then(|event| row_of(&s.mailbox, event.calendar, 0)).map(|calendar| calendar.origin.account);
     let account = target.filter(|account| *account != 0).unwrap_or(before.origin.account);
     let event = s.mailbox.event_mut(id)?;
     // A new event as far as the server goes, with a name of its own to come.
@@ -2403,7 +2403,7 @@ fn move_refused(mailbox: &mut Mailbox, noted: EventChange, outcome: &EventOutcom
 /// (deleting it would send every one of them a cancellation nobody was asked about): then it
 /// stays, and `false` says so.
 fn take_back_copy(mailbox: &mut Mailbox, account: Id, copy: &str) -> bool {
-    let found = mailbox.events.values().find(|event| event.origin.account == account && event.origin.id == copy).cloned();
+    let found = event_called(mailbox, account, 0, copy).and_then(|id| mailbox.event(id)).cloned();
     if found.as_ref().is_some_and(|event| !event.attendees.is_empty()) {
         return false;
     }
@@ -2419,7 +2419,7 @@ fn take_back_copy(mailbox: &mut Mailbox, account: Id, copy: &str) -> bool {
         kind: EventChangeKind::Delete,
         event: found.id,
         remote: copy.to_string(),
-        base: Some(Box::new(found.as_ref().clone())),
+        base: Some(Box::new(found)),
         ..Default::default()
     });
     true
@@ -2556,7 +2556,7 @@ fn one_occurrence(
         return;
     };
     let changing = op.kind == EventChangeKind::Update;
-    let series = mailbox.events.values().find(|event| event.origin.account == account && event.origin.id == op.series).map(|event| event.id);
+    let series = event_called(mailbox, account, op.event, &op.series);
     // The event the occurrence is here, for one that was changed.
     let one = mailbox
         .event_changes
@@ -2741,6 +2741,24 @@ fn responded(mailbox: &mut Mailbox, account: Id, outcome: &EventOutcome, now: Ti
     }
 }
 
+/// The event here that `account`'s server calls `remote`: `id`, the one asked about, while it is
+/// still that; else the one that isn't a public folder's copy, which can carry the same name
+/// ([`super::public_folders::holds_on_mirror`]) and never has a change of its own.
+fn event_called(mailbox: &Mailbox, account: Id, id: Id, remote: &str) -> Option<Id> {
+    let is_it = |event: &Event| event.origin.account == account && event.origin.id == remote;
+    if mailbox.event(id).is_some_and(is_it) {
+        return Some(id);
+    }
+    let mut copy = None;
+    for event in mailbox.events.values().filter(|event| is_it(event)) {
+        if !super::public_folders::holds_on_mirror(mailbox, event) {
+            return Some(event.id);
+        }
+        copy = copy.or(Some(event.id));
+    }
+    copy
+}
+
 /// The answer to changing an event.
 fn updated(
     mailbox: &mut Mailbox,
@@ -2757,7 +2775,7 @@ fn updated(
     }
     let about = |change: &EventChange| change.account == account && change.remote == op.remote && change.kind != EventChangeKind::Create;
     let at = mailbox.event_changes.iter().position(about);
-    let event = mailbox.events.values().find(|event| event.origin.account == account && event.origin.id == op.remote).map(|event| event.id);
+    let event = event_called(mailbox, account, op.event, &op.remote);
     match outcome.result {
         EventResult::Done => {
             *told = true;
@@ -2946,11 +2964,7 @@ fn deleted(mailbox: &mut Mailbox, account: Id, outcome: &EventOutcome, now: Time
             // has it. An appointment of the owner's own is made anew there; somebody else's
             // meeting can't be, and goes here too.
             mailbox.event_changes.retain(|change| !(change.account == account && change.remote == op.remote));
-            let Some(id) =
-                mailbox.events.values().find(|event| event.origin.account == account && event.origin.id == op.remote).map(|event| event.id)
-            else {
-                return;
-            };
+            let Some(id) = event_called(mailbox, account, op.event, &op.remote) else { return };
             let own = mailbox.event(id).is_some_and(|event| !event.origin.guest && event.attendees.is_empty() && event.origin.series.is_empty());
             if own && mailbox.event_changes.len() < MAX_EVENT_CHANGES {
                 if let Ok(event) = mailbox.event_mut(id) {
@@ -3265,8 +3279,8 @@ fn check_sent(
         }
         if check.of_occurrence() {
             // One day of a series that was deleted there: the series is not to have it.
-            let of = mailbox.events.values().find(|event| event.origin.account == account && event.origin.id == check.series);
-            let Some(of) = of.map(|of| of.as_ref().clone()) else { continue };
+            let of = event_called(mailbox, account, check.event, &check.series).and_then(|id| mailbox.event(id).cloned());
+            let Some(of) = of else { continue };
             if of.calendar != calendar || !asked(check.occurrence) {
                 still.push(check);
                 continue;
