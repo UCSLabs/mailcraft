@@ -66,6 +66,7 @@ fn expected(m: &Message, opts: &WriteOptions) -> Message {
         header_block: mailcraft_model::headers::split(m.all_headers()).1,
         hops_kept: true,
         results_ends_kept: true,
+        results_asides_kept: true,
         ..Message::default()
     }
 }
@@ -544,6 +545,7 @@ fn message() -> impl Strategy<Value = Message> {
             sent_clear: false,
             hops_kept: false,
             results_ends_kept: false,
+            results_asides_kept: false,
             id: 7,
             account: 3,
             folder: 5,
@@ -589,6 +591,7 @@ fn message() -> impl Strategy<Value = Message> {
             sending: false,
             sign: None,
             sign_with: None,
+            unsigned_at_send: false,
             encrypt: None,
             encrypt_with: None,
             blind_copies: Vec::new(),
@@ -1122,4 +1125,59 @@ fn a_run_of_results_ended_by_a_field_read_into_the_message_is_not_read_as_one() 
     ));
     assert!(whole.results_ends_kept);
     assert!(mailcraft_model::auth_results::vouched(Some(&icloud), &whole));
+}
+
+/// #2706: iCloud's mail as it comes down, its own lines among its results (`X-ARC-Info`,
+/// `X-DMARC-Policy`, `X-DMARC-Info`, `Received-SPF`): read here, its run is read past them and it
+/// vouches for the sender. A field read into the message that ends a run past them still leaves
+/// it unread.
+#[test]
+fn icloud_mail_with_its_own_lines_among_its_results_vouches_as_it_is_read() {
+    let icloud = mailcraft_model::Account {
+        kind: mailcraft_model::AccountKind::Imap,
+        email: "ada@icloud.example".into(),
+        incoming: Some(mailcraft_model::Server { host: "imap.mail.me.com".into(), port: 993, security: mailcraft_model::Security::Tls }),
+        ..mailcraft_model::Account::default()
+    };
+    let head = "Received: from mail.bank.example by p00-icloudmta-asmtp.me.example with ESMTPS; Tue, 5 Dec 2026 10:00:01 +0000\r\n\
+                Authentication-Results: bimi.icloud.com; bimi=none\r\n\
+                X-ARC-Info: policy=fail; arc=none\r\n\
+                Authentication-Results: arc.icloud.com; arc=none\r\n\
+                Authentication-Results: dmarc.icloud.com; dmarc=pass header.from=bank.example\r\n\
+                X-DMARC-Policy: v=DMARC1; p=reject\r\n\
+                X-DMARC-Info: pass=pass; dmarc-policy=reject\r\n\
+                Authentication-Results: dkim-verifier.icloud.com; dkim=pass header.d=bank.example header.i=@bank.example\r\n\
+                Received-SPF: pass (spf.icloud.com: domain of alerts@bank.example designates 192.0.2.1 as permitted sender)\r\n";
+    let spf = "Authentication-Results: spf.icloud.com; spf=pass smtp.mailfrom=alerts@bank.example\r\n";
+    let tail = "From: alerts@bank.example\r\nSubject: Your statement\r\n\r\nbody\r\n";
+    let read = |raw: String| Message { uid: 7, ..parse(raw.as_bytes()) };
+    let m = read(format!("{head}{spf}X-Mailer-Ref: abc\r\nDKIM-Signature: v=1; d=bank.example\r\n{tail}"));
+    assert!(m.results_ends_kept && m.results_asides_kept && m.hops_kept);
+    assert!(mailcraft_model::auth_results::vouched(Some(&icloud), &m), "{:?}", m.headers);
+    // The sender's Subject right after the server's `Received-SPF`, then the `spf` it supplies.
+    let forged = read(format!("{head}Subject: Your statement\r\n{spf}From: alerts@bank.example\r\n\r\nbody\r\n"));
+    assert!(!forged.results_asides_kept);
+    assert!(!mailcraft_model::auth_results::vouched(Some(&icloud), &forged));
+    // A run whole before such a line is still read, however the line after it was taken
+    // (#3107 review): only reading past the line needs it.
+    let whole_first = read(format!(
+        "Authentication-Results: bimi.icloud.com; bimi=none\r\nAuthentication-Results: arc.icloud.com; arc=none\r\n\
+         Authentication-Results: dmarc.icloud.com; dmarc=pass header.from=bank.example\r\n\
+         Authentication-Results: dkim-verifier.icloud.com; dkim=pass header.d=bank.example header.i=@bank.example\r\n\
+         {spf}Received-SPF: pass\r\n{tail}"
+    ));
+    assert!(whole_first.results_ends_kept && !whole_first.results_asides_kept);
+    assert!(mailcraft_model::auth_results::vouched(Some(&icloud), &whole_first), "{:?}", whole_first.headers);
+    // A line lost after one of those lines in a run further down (a forwarded message's) takes
+    // nothing from the topmost run, which alone is read as the server's (#3107 review).
+    let lower = read(format!(
+        "{head}{spf}X-Mailer-Ref: abc\r\nAuthentication-Results: mx.mail.example; spf=pass\r\nReceived-SPF: pass\r\nContent-Type: text/plain\r\n\
+         Authentication-Results: mx.other.example; dkim=pass\r\nDate: Tue, 5 Dec 2026 09:00:00 +0000\r\n{tail}"
+    ));
+    assert!(lower.results_ends_kept && lower.results_asides_kept);
+    assert!(mailcraft_model::auth_results::vouched(Some(&icloud), &lower), "{:?}", lower.headers);
+    // Read as Send/Receive reads mail from the server, both marks are set (#2706: the report
+    // wondered whether mail kept from a sync ever had them).
+    let synced = crate::parse_fetched_unmarked(format!("{head}{spf}X-Mailer-Ref: abc\r\n{tail}").as_bytes());
+    assert!(synced.hops_kept && synced.results_ends_kept && synced.results_asides_kept);
 }

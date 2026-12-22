@@ -52,6 +52,8 @@ mod desktop_theme;
 mod diagnostics;
 #[cfg(test)]
 mod diagnostics_problem_tests;
+#[cfg(any(target_os = "macos", test))]
+mod dock_badge;
 #[cfg(target_os = "windows")]
 mod drag_out;
 #[cfg(test)]
@@ -98,6 +100,7 @@ mod graphics;
 mod install;
 #[cfg(test)]
 mod jmap_mail_flow;
+mod jmap_push;
 mod jmap_runner;
 mod key_holders;
 mod launch;
@@ -136,6 +139,8 @@ mod spelling;
 mod system_locale;
 mod system_motion;
 #[cfg(test)]
+mod test_ports;
+#[cfg(test)]
 mod token_renew_flow;
 mod tray;
 #[cfg(test)]
@@ -162,7 +167,8 @@ use mailcraft_ui_egui::{
 /// The app, the restored window geometry until the first frame has checked it, the control
 /// server's key file (removed on exit), the file dialogs the app asked for, the hold on the
 /// mailbox that later starts hand their files and links to, a copy that updates itself's part in
-/// that (installing at exit) and, on macOS, the files opened from Finder and the menu bar.
+/// that (installing at exit) and, on macOS, the files opened from Finder, the menu bar and the
+/// Dock's unread count.
 struct App(
     MailApp,
     Option<WindowGeometry>,
@@ -173,6 +179,7 @@ struct App(
     tray::Tray,
     #[cfg(target_os = "macos")] fmv_macos_events::Inbox,
     #[cfg(target_os = "macos")] Option<menubar::MenuBar>,
+    #[cfg(target_os = "macos")] dock_badge::DockBadge,
 );
 
 /// A copy that updates itself (`self_update`): where it keeps what it needs, what it is, and what
@@ -230,6 +237,16 @@ impl eframe::App for App {
         if let Some(bar) = &mut self.8 {
             bar.pump(&mut self.0, ctx);
         }
+        // As the frame begins: a window shown from the tray is made from the frame after; with X11,
+        // from a frame after the main window has the keyboard.
+        #[cfg(any(target_os = "linux", target_os = "freebsd", target_os = "openbsd", target_os = "netbsd", target_os = "dragonfly"))]
+        {
+            self.0.in_tray = tray::held_in_tray(self.6.hidden(), self.0.in_tray, ctx.input(|i| i.viewport().focused));
+        }
+        #[cfg(not(any(target_os = "linux", target_os = "freebsd", target_os = "openbsd", target_os = "netbsd", target_os = "dragonfly")))]
+        {
+            self.0.in_tray = self.6.hidden();
+        }
         self.0.logic(ctx);
         // Another mailbox file opened in the window (or File › New): the lock follows it (#517).
         if let Some(guard) = &self.4
@@ -256,6 +273,10 @@ impl eframe::App for App {
         // Leaving (the close button, Quit, the Dock): a message being written asks first, then
         // the platform's own way out (`quit`). Last in `logic`, which runs while minimized too.
         self.6.pump(ctx, &mut self.0);
+        // The unread count on the Dock icon (#2859), while the option is on; AppKit only hears
+        // of a change. Here in `logic`, so it follows the mail while the window is minimized.
+        #[cfg(target_os = "macos")]
+        self.9.update(self.0.ui.dock_badge.then(|| tray::unread_inbox_count(&mut self.0.session)));
         quit::on_frame(ctx, &mut self.0, self.6.available());
         self.6.after_frame(ctx);
     }
@@ -269,10 +290,11 @@ impl eframe::App for App {
             desktop.apply(raw);
         }
         // Under Wayland the clipboard keys come as key events, to be turned into cut, copy and
-        // paste here, where a picture on the clipboard can be seen (`mailcraft_ui_egui::paste_keys`, #1217).
+        // paste here, where a picture on the clipboard can be seen (`mailcraft_ui_egui::paste_keys`, #1217);
+        // under X11 only Shift+Insert, Ctrl+Insert and Shift+Delete do (#2320).
         #[cfg(any(target_os = "linux", target_os = "freebsd"))]
         if self.0.services.clipboard_keys {
-            mailcraft_ui_egui::paste_keys::translate(&mut raw.events, self.0.services.clipboard.as_deref());
+            mailcraft_ui_egui::paste_keys::translate(&mut raw.events, self.0.services.clipboard.as_deref(), ctx.egui_wants_keyboard_input());
         }
         self.0.raw_input_hook(raw);
     }
@@ -1263,7 +1285,7 @@ fn services(
     let imap_fetch_ctx = ctx.clone();
     let (ews_ctx, ews_fetch_ctx, ews_setup_ctx, ews_resolve_ctx, ews_calendar_ctx) =
         (ctx.clone(), ctx.clone(), ctx.clone(), ctx.clone(), ctx.clone());
-    let (jmap_ctx, jmap_fetch_ctx, jmap_pictures_ctx) = (ctx.clone(), ctx.clone(), ctx.clone());
+    let (jmap_ctx, jmap_fetch_ctx, jmap_push_ctx, jmap_pictures_ctx) = (ctx.clone(), ctx.clone(), ctx.clone(), ctx.clone());
     let (jmap_pictures_kept, jmap_proxies) = (kept_pictures.clone(), std::sync::Arc::new(mailcraft_jmap::pictures::Proxies::default()));
     let ews_replies_ctx = ctx.clone();
     let search_ctx = ctx.clone();
@@ -1437,6 +1459,8 @@ fn services(
         // A JMAP account (M6): read over HTTPS, and its messages fetched whole.
         jmap: Some(Box::new(move |job| jmap_runner::run_mail(job, &jmap_ctx))),
         jmap_fetch: Some(Box::new(move |job| jmap_runner::run_fetch(job, &jmap_fetch_ctx))),
+        // New mail the moment its server has it (#2405): the event source, one thread an account.
+        jmap_push: Some(Box::new(move |job| jmap_push::start(job, &jmap_push_ctx))),
         jmap_pictures: Some(Box::new(move |job| {
             let (kept, proxies) = (jmap_pictures_kept.clone(), jmap_proxies.clone());
             background(&jmap_pictures_ctx, "picture", move || {
@@ -1652,8 +1676,6 @@ fn services(
         microsoft_client_id: microsoft_client_id(),
         google_client_id: google_client_id(),
         google_client_secret: google_client_secret(),
-        // ponytail: false once Google has verified the app (#232).
-        google_testers_only: true,
         // Whether a new version is out: GitHub is asked about this build's repository and told
         // nothing else, once a day when the owner wants that, or when they press Check for Updates.
         update_check: Some(Box::new(move |pre_releases| {
@@ -1926,13 +1948,15 @@ fn main() -> eframe::Result {
     }
     // Under Wayland the window layer's clipboard can't see a picture or HTML (in the Flatpak it
     // has no clipboard of its own at all): the clipboard keys are handled by `mailcraft_ui_egui::paste_keys` (#1217).
+    // Everywhere on Linux and the BSDs the keys that are paste, copy and cut besides Ctrl+V, C and
+    // X (Shift+Insert, Ctrl+Insert, Shift+Delete) are turned into them there too (#2320).
     #[cfg(any(target_os = "linux", target_os = "freebsd"))]
-    let clipboard_keys = mailcraft_ui_egui::paste_keys::wayland_session(
+    let clipboard_keys = true;
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+    if mailcraft_ui_egui::paste_keys::wayland_session(
         std::env::var("WAYLAND_SOCKET").ok().as_deref(),
         std::env::var("WAYLAND_DISPLAY").ok().as_deref(),
-    );
-    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
-    if clipboard_keys {
+    ) {
         options.clipboard_shortcuts = false;
     }
     // Before eframe creates the wgpu instance: default Windows to DirectX 12 only, or OpenGL when
@@ -1973,6 +1997,8 @@ fn main() -> eframe::Result {
             if let Some(browser) = BROWSER.get() {
                 browser.set_window(&cc.egui_ctx);
             }
+            // A touchpad's two-finger scroll goes about as far as other programs' on Linux and the BSDs (#2763).
+            mailcraft_ui_egui::touchpad::install(&cc.egui_ctx);
             // Before the first frame, so a dark desktop's window doesn't come up light.
             #[cfg(any(target_os = "linux", target_os = "freebsd", target_os = "openbsd", target_os = "netbsd", target_os = "dragonfly"))]
             let _ = DESKTOP_THEME.set(desktop_theme::follow(&cc.egui_ctx));
@@ -2126,6 +2152,8 @@ fn main() -> eframe::Result {
                 apple_events.connect(&cc.egui_ctx),
                 #[cfg(target_os = "macos")]
                 menu_bar,
+                #[cfg(target_os = "macos")]
+                dock_badge::DockBadge::default(),
             )))
         }),
         close_to_tray,

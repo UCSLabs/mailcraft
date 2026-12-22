@@ -111,13 +111,24 @@ fn a_refused_key_leaves_the_arrangement_and_a_plain_sort_is_one_key() {
         json!([1]),
         json!("date"),
         json!([{"by": "date"}, {"by": "size"}, {"by": "flag"}, {"by": "read"}]),
+        json!([{"by": "date", "descending": "yes"}]),
     ] {
         assert!(s.run("view.sort", &json!({"by": "subject", "then": junk})).is_err());
         assert_eq!((s.view.sort, s.view.sort_descending, s.view.then_by.clone()), before);
     }
     // Categories leads, and the keys after it still order each heading's mail.
-    s.run("view.sort", &json!({"by": "categories", "then": [{"by": "subject"}]})).unwrap();
-    let _ = s.rows();
+    s.run("view.sort", &json!({"by": "categories", "then": [{"by": "subject", "descending": false}]})).unwrap();
+    let rows = s.rows();
+    let cats = |id| s.mailbox.message(id).map(|m| m.categories.clone());
+    let subjects = |id| s.mailbox.message(id).map(|m| m.subject.clone());
+    for w in rows.windows(2) {
+        if cats(w[0].id) == cats(w[1].id)
+            && s.mailbox.message(w[0].id).is_some_and(|m| !m.pinned)
+            && s.mailbox.message(w[1].id).is_some_and(|m| !m.pinned)
+        {
+            assert!(subjects(w[0].id) <= subjects(w[1].id), "inside one category the subjects ascend");
+        }
+    }
     s.run("view.sort", &json!({"by": "size"})).unwrap();
     assert!(s.view.then_by.is_empty());
 }
@@ -133,4 +144,38 @@ fn ui_json_from_before_the_keys_loads() {
     assert!(junk.then_by.is_empty());
     let kept = serde_json::to_value(&new).unwrap();
     assert_eq!(serde_json::from_value::<ViewState>(kept).unwrap(), new);
+}
+
+#[test]
+fn a_read_mark_or_flag_moves_rows_of_a_list_arranged_by_them() {
+    let inbox_ids = |s: &mut Session| {
+        let inbox = s.mailbox.inbox().unwrap();
+        s.rows().iter().map(|r| r.id).filter(|id| s.mailbox.message(*id).is_some_and(|m| !m.pinned && m.folder == inbox)).collect::<Vec<_>>()
+    };
+    for (sort, then) in [("read", json!([])), ("date", json!([{"by": "read"}]))] {
+        let mut s = session();
+        s.run("view.sort", &json!({"by": sort, "then": then})).unwrap();
+        let _ = s.rows(); // built, so the cache is there to be wrongly kept
+        let unread = inbox_ids(&mut s).into_iter().find(|id| s.mailbox.message(*id).is_some_and(|m| !m.read)).unwrap();
+        s.run("mail.markRead", &json!({"id": unread})).unwrap();
+        let reads: Vec<bool> = inbox_ids(&mut s).iter().filter_map(|id| s.mailbox.message(*id)).map(|m| m.read).collect();
+        if sort == "read" {
+            assert!(reads.windows(2).all(|w| w[0] <= w[1]), "unread stay first after a read mark");
+        } else {
+            assert!(inbox_ids(&mut s).contains(&unread));
+        }
+    }
+    let mut s = session();
+    s.run("view.sort", &json!({"by": "flag"})).unwrap();
+    let _ = s.rows();
+    let plain = inbox_ids(&mut s).into_iter().find(|id| s.mailbox.message(*id).is_some_and(|m| m.flag == FlagStatus::None)).unwrap();
+    s.run("mail.flag", &json!({"id": plain})).unwrap();
+    let after = inbox_ids(&mut s);
+    let rank = |f: FlagStatus| match f {
+        FlagStatus::None => 0,
+        FlagStatus::Complete => 1,
+        FlagStatus::Flagged => 2,
+    };
+    let flags: Vec<_> = after.iter().filter_map(|id| s.mailbox.message(*id)).map(|m| rank(m.flag)).collect();
+    assert!(flags.windows(2).all(|w| w[0] >= w[1]) || flags.windows(2).all(|w| w[0] <= w[1]), "the flagged row moved to its place: {flags:?}");
 }

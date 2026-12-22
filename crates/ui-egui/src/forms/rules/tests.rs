@@ -257,6 +257,20 @@ fn run_rules_now_in_the_rules_window_runs_the_owners_rules_over_the_archive_in_v
     assert_eq!(RulesForm::run_rules_now_over(mb, owner, theirs.unwrap()), inbox);
 }
 
+/// #2276: Manage Rules with a folder of an online archive in view opens on the rules of the
+/// archive's owner, which are the archive's, and not on the first account added.
+#[test]
+fn manage_rules_with_an_online_archive_in_view_opens_on_its_owners_rules() {
+    let mut s = Session::empty();
+    let ews = json!({"url": "https://mail.corp.example/EWS/Exchange.asmx"});
+    let first = s.run("account.add", &json!({"email": "kit@example.org"})).unwrap()["id"].as_u64().unwrap();
+    let owner = s.run("account.add", &json!({"email": "ada@corp.example", "kind": "exchange", "ews": ews})).unwrap()["id"].as_u64().unwrap();
+    let archive = s.mailbox.add_archive(owner).unwrap();
+    s.view.folder = s.mailbox.add_folder(archive, None, "2019").unwrap();
+    assert_eq!(rule_accounts(&s.mailbox).first().map(|(id, _)| *id), Some(first), "another account comes first");
+    assert_eq!(RulesForm::new(&s, &json!({})).account, owner);
+}
+
 #[test]
 fn a_rule_opened_to_edit_is_saved_as_it_was_with_its_exceptions_and_alert() {
     let mut s = session();

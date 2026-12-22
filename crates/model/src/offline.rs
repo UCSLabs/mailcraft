@@ -141,15 +141,25 @@ pub const MAX_IMAP_MESSAGE: u64 = 25 * 1024 * 1024;
 /// to be downloaded again (#650). Nothing the server lacks is ever outside. Age is by received
 /// date, or the date it was sent when it has none; a message with neither, or from the future,
 /// is within.
+/// What [`OfflineWindow::within`] needs of a folder.
+#[derive(Clone, Debug, Default)]
+struct FolderLook {
+    /// Its mail is always kept: Drafts, Outbox, and folders the server hasn't got.
+    always: bool,
+    /// Its account and its server id, when it is the folder that server id names in that
+    /// account (the last of the account's folders with it): a message here whose server copy is
+    /// in that server folder is where the server has it.
+    server: Option<(Id, String)>,
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct OfflineWindow {
     /// By account: the earliest received time kept in full. An account not here keeps all.
     since: HashMap<Id, Timestamp>,
-    /// Folders whose mail is always kept: Drafts, Outbox, and folders the server hasn't got.
-    always: HashSet<Id>,
-    /// Each folder the server has, by account and then server id (nested, so that a message's
-    /// folder is looked up by `&str`, without a copy of it for every message).
-    by_server: HashMap<Id, HashMap<String, Id>>,
+    /// What the window needs of each folder, looked up once per message by its id (#2594: a
+    /// background fetch asks this of every message of a mailbox, and hashing a long server id
+    /// for each was most of its time).
+    folders: HashMap<Id, FolderLook>,
     /// The IMAP accounts among those with a window: their messages are on the server by UID.
     imap: HashSet<Id>,
     /// The messages whose original a server is to lose once they are safe here or elsewhere
@@ -197,15 +207,25 @@ impl OfflineWindow {
         // A folder the server has: by its server id for a Microsoft account, by its path for an
         // IMAP account's, which the server's last listing named.
         let on_server = |f: &crate::Folder| if imap.contains(&f.account) { !f.remote.is_empty() && !f.unlisted } else { f.server.is_some() };
-        let always = mb.folders.iter().filter(|f| matches!(f.kind, FolderKind::Drafts | FolderKind::Outbox) || !on_server(f)).map(|f| f.id).collect();
-        let mut by_server: HashMap<Id, HashMap<String, Id>> = HashMap::new();
+        // The folder each server id names, by account: the last with it, should two have it.
+        let mut by_server: HashMap<(Id, &str), Id> = HashMap::new();
         for f in &mb.folders {
             if let Some(s) = &f.server {
-                by_server.entry(f.account).or_default().insert(s.id.clone(), f.id);
+                by_server.insert((f.account, s.id.as_str()), f.id);
             }
         }
+        let folders = mb
+            .folders
+            .iter()
+            .map(|f| {
+                let always = matches!(f.kind, FolderKind::Drafts | FolderKind::Outbox) || !on_server(f);
+                let server =
+                    f.server.as_ref().filter(|s| by_server.get(&(f.account, s.id.as_str())) == Some(&f.id)).map(|s| (f.account, s.id.clone()));
+                (f.id, FolderLook { always, server })
+            })
+            .collect();
         let moving = if since.is_empty() { HashSet::new() } else { mb.moving_out_of_servers() };
-        OfflineWindow { since, always, by_server, imap, moving }
+        OfflineWindow { since, folders, imap, moving }
     }
 
     /// Whether every window is All: nothing of the mailbox is outside.
@@ -216,25 +236,28 @@ impl OfflineWindow {
     /// Whether `m` is within: kept in full on this computer.
     pub fn within(&self, m: &Message) -> bool {
         let Some(since) = self.since.get(&m.account) else { return true };
-        if self.always.contains(&m.folder) || m.draft || !m.held.is_empty() || m.incomplete || m.moving_out.is_some() || m.server_draft.is_some() {
+        // Received since: within, whatever else is true of it. Asked first, as it is the cheap
+        // test and the background fetch asks it of every message of a mailbox (#2594).
+        if Self::recent(m, *since) {
+            return true;
+        }
+        let folder = self.folders.get(&m.folder);
+        if folder.is_some_and(|f| f.always) || m.draft || !m.held.is_empty() || m.incomplete || m.moving_out.is_some() || m.server_draft.is_some() {
             return true;
         }
         // Put back after a refused copy (#451): the server may not have it any more, and what is
         // here may become all there is of it.
-        if m.not_downloaded > 0 || m.refetch || m.returned > 0 || self.moving.contains(&m.id) {
+        if m.not_downloaded > 0 || m.refetch || m.returned > 0 || (!self.moving.is_empty() && self.moving.contains(&m.id)) {
             return true;
         }
-        if self.imap.contains(&m.account) {
+        if !self.imap.is_empty() && self.imap.contains(&m.account) {
             // On the server by its UID in its folder's mailbox: one moved here and not there yet
             // has none until the server's copy is found.
-            return m.uid == 0 || Self::recent(m, *since);
+            return m.uid == 0;
         }
         let Some(server) = m.server.as_ref().filter(|s| !s.gone && !s.id.is_empty()) else { return true };
         // Moved here and not there yet: the server's copy is elsewhere, under another id.
-        if self.by_server.get(&m.account).and_then(|f| f.get(server.folder.as_str())) != Some(&m.folder) {
-            return true;
-        }
-        Self::recent(m, *since)
+        !folder.and_then(|f| f.server.as_ref()).is_some_and(|(account, id)| *account == m.account && *id == server.folder)
     }
 
     /// Whether `m` was received at `since` or later, by its received date or else the date it was
@@ -297,6 +320,10 @@ impl Mailbox {
 #[cfg(test)]
 #[path = "offline_imap_tests.rs"]
 mod imap_tests;
+
+#[cfg(test)]
+#[path = "offline_within_tests.rs"]
+mod within_tests;
 
 #[cfg(test)]
 mod tests {
