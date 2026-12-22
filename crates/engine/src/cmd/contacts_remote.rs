@@ -307,9 +307,9 @@ pub(crate) fn after_undo(mailbox: &mut Mailbox, now: &Mailbox, touched: &crate::
 /// The folder a new contact goes into when the command doesn't say (C8), without making
 /// anything: the folder the list shows alone, when a contact can go there; else with one account
 /// that keeps contacts, its main folder; with more, the account the list shows (On this computer
-/// when it shows that), else the folder last used, else that of the first account down the
-/// folder pane that has one to write to. `Err(account)` is that account's main folder, not made
-/// yet.
+/// when it shows that), else the folder last used, while its account still keeps contacts, else
+/// that of the first account down the folder pane that has one to write to. `Err(account)` is
+/// that account's main folder, not made yet.
 pub fn default_contact_folder(s: &Session) -> Result<Id, Id> {
     let usable = |f: Id| f == 0 || home(&s.mailbox, f).is_some_and(|f| f.writable);
     if let Some(folder) = super::people::shown_folder(s).filter(|f| usable(*f)) {
@@ -333,7 +333,7 @@ pub fn default_contact_folder(s: &Session) -> Result<Id, Id> {
         ([one], _) => place(*one).unwrap_or(Ok(0)),
         (_, AccountChoice::Account(shown)) => place(shown).unwrap_or(Ok(0)),
         ([], _) | (_, AccountChoice::Here) => Ok(0),
-        _ => match s.mailbox.contact_place.filter(|f| usable(*f)) {
+        _ => match s.mailbox.contact_place.filter(|f| *f == 0 || home(&s.mailbox, *f).is_some_and(|f| f.writable && accounts.contains(&f.account))) {
             Some(last) => Ok(last),
             None => accounts.iter().find_map(|a| place(*a)).unwrap_or(Ok(0)),
         },

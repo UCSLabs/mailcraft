@@ -348,6 +348,25 @@ fn a_new_contact_with_nothing_to_go_by_goes_to_the_first_account_down_the_folder
     assert_eq!(s.mailbox.contact(made).unwrap().origin.account, home);
 }
 
+/// The folder used last can be of an account People has stopped offering (an Exchange server account
+/// whose server settings can't be used any more): a new contact doesn't go there (#775).
+#[test]
+fn a_new_contact_doesnt_go_to_the_folder_used_last_of_an_account_people_leaves_out() {
+    let (mut s, work, _, _, _) = session();
+    let gone = add(&mut s, "gone@example.org");
+    let folder = s.mailbox.ensure_main_contact_folder(gone).unwrap();
+    s.mailbox.contact_place = Some(folder);
+    let made = run(&mut s, "people.new", json!({"first": "Ira"}))["id"].as_u64().unwrap();
+    assert_eq!(s.mailbox.contact(made).unwrap().folder, folder, "while its account keeps contacts");
+
+    let account = s.mailbox.accounts.iter_mut().find(|a| a.id == gone).unwrap();
+    (account.kind, account.oauth, account.ews) = (AccountKind::Exchange, None, None);
+    assert!(!contact_accounts(&s.mailbox).contains(&gone));
+    assert!(s.mailbox.contact_folders.iter().any(|f| f.id == folder && f.writable));
+    let made = run(&mut s, "people.new", json!({"first": "Noor", "last": "After"}))["id"].as_u64().unwrap();
+    assert_eq!(s.mailbox.contact(made).unwrap().origin.account, work, "the first account down the folder pane");
+}
+
 /// An account whose contacts come from a contacts server (CardDAV, #209) goes in the folder
 /// pane's order too. A new contact with nothing to go by passes over it while its address books
 /// may only be read, to the next account down the pane.
