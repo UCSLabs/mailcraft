@@ -22,7 +22,8 @@
 mod exchange;
 mod help;
 mod oauth_settings;
-mod senders;
+mod on_page;
+pub(crate) mod senders;
 
 use std::sync::mpsc::{Receiver, TryRecvError};
 use std::time::Duration;
@@ -43,9 +44,12 @@ pub(crate) use exchange::grouped;
 // (Every question that names a host before a password may go there keeps its end: #209's too.)
 pub(crate) use exchange::host_shown;
 pub(crate) use help::Help;
+pub(crate) use on_page::GoogleChoice;
 
 /// The dialog's width in points.
 pub const WIDTH: f32 = 520.0;
+/// The narrowest a server's name is beside its port and encryption; narrower, they go under it.
+const HOST_W: f32 = 120.0;
 /// The most characters an address, a name or a user name takes.
 const LINE: usize = 254;
 /// The most characters a host name takes.
@@ -434,6 +438,8 @@ struct Editing {
     id: Id,
     /// The fields as the account was opened; Save sends what differs from them.
     baseline: Map<String, Value>,
+    /// Whose sign-in the account had then (none: a password).
+    provider: Option<OAuthProvider>,
 }
 
 /// The two switches of a Gmail account's settings (#911), each as it was and as its box has it now.
@@ -596,6 +602,10 @@ pub struct AccountSetup {
     exchange: exchange::Exchange,
     /// The settings are of an Exchange server account: where it connects is shown, not changed.
     ews: Option<mailcraft_model::EwsServer>,
+    /// The settings are laid out on File › Accounts (#798), not in their window: the page has the
+    /// account's name over them and its own mail to keep offline, Escape is the page's, and no
+    /// field takes the keyboard by itself.
+    embedded: bool,
 }
 
 impl Drop for AccountSetup {
@@ -736,6 +746,7 @@ impl AccountSetup {
             outgoing_reveal: false,
             exchange: Default::default(),
             ews: None,
+            embedded: false,
         }
     }
 
@@ -769,6 +780,48 @@ impl AccountSetup {
             }
             None => Some(AccountSetup::new(app, p)),
         }
+    }
+
+    /// The settings of the account `id` that need Save, to be laid out on File › Accounts' Connection
+    /// tab (#798, [`AccountSetup::show_on_page`]); `None` as for [`AccountSetup::open`]. What its
+    /// General tab has (the names, the colour, the mail to keep offline, the alerts, deleting,
+    /// Gmail's categories, the other addresses it sends from, whether to ask to keep it in step with
+    /// Outlook, how it signs its mail) is the page's, and changes there at once; Save and Cancel are
+    /// the page's bar.
+    pub(crate) fn on_page(app: &MailApp, id: Id) -> Option<AccountSetup> {
+        let mut w = AccountSetup::open(app, &json!({"id": id}))?;
+        w.embedded = true;
+        w.focus = false;
+        w.keep_offline = None;
+        w.desktop_mail_alerts = None;
+        w.ask_conversation = None;
+        w.color = None;
+        w.gmail = None;
+        w.senders = None;
+        w.ask_sync = None;
+        Some(w)
+    }
+
+    /// Whether the form is still that of `account` as it is now: the same account, of the same
+    /// kind (once it switches to Microsoft Graph, its settings are others), and signing in the
+    /// way it did when the form was made: with a password, Microsoft, Google or its own identity
+    /// provider (one a command made over has other settings).
+    pub(crate) fn is_of(&self, account: &mailcraft_model::Account) -> bool {
+        self.edit.as_ref().is_some_and(|edit| edit.id == account.id && edit.provider == account.oauth.as_ref().map(|o| o.provider))
+            && self.graph == (account.kind == AccountKind::Microsoft)
+            && self.ews.is_some() == (account.kind == AccountKind::Exchange)
+    }
+
+    /// The form goes on in the Account Settings window: with the window's own Save, Cancel and
+    /// Escape, should it come back to the settings there.
+    pub(crate) fn leave_page(&mut self) {
+        self.embedded = false;
+    }
+
+    /// Whether the page in view is the settings of an account: not a sign-in, a check of the
+    /// servers or a certificate they went on to.
+    pub(crate) fn is_on_settings(&self) -> bool {
+        self.page == Page::Settings
     }
 
     fn new(app: &MailApp, p: &Value) -> AccountSetup {
@@ -812,7 +865,7 @@ impl AccountSetup {
         }
         w.oauth = a.oauth.clone();
         w.own = oauth_settings::OwnFields::of(a.oauth.as_ref());
-        w.edit = Some(Editing { id: a.id, baseline: w.fields() });
+        w.edit = Some(Editing { id: a.id, baseline: w.fields(), provider: a.oauth.as_ref().map(|o| o.provider) });
         // (An IMAP account's too, #653.)
         if a.kind.keeps_offline_window() && !a.is_shared() {
             w.keep_offline = Some((a.keep_offline, a.keep_offline));
@@ -1836,7 +1889,7 @@ impl AccountSetup {
     /// mail kept offline, Gmail's switches and the sender addresses). A Google switch or
     /// reconnect, and Digital Signatures, close the dialog without saving, so they wait until
     /// this holds.
-    fn unchanged(&self) -> bool {
+    pub(crate) fn unchanged(&self) -> bool {
         self.edit.as_ref().is_some_and(|edit| self.fields() == edit.baseline)
             && self.password.0.is_empty()
             && self.outgoing_password.0.is_empty()
@@ -1848,6 +1901,7 @@ impl AccountSetup {
             && self.gmail.is_none_or(|g| !g.changed())
             && self.desktop_mail_alerts.is_none_or(|(was, on)| was == on)
             && !self.senders.as_ref().is_some_and(senders::Senders::changed)
+            && !self.own.changed()
     }
 
     /// Save on Account Settings: run `account.edit` with what changed. `true` when it is done.
@@ -2190,7 +2244,11 @@ impl AccountSetup {
             app.cancel_admin_consent();
         }
         self.forget_password();
-        app.client_secrets.remove(&0);
+        // (A client secret kept under 0 is the new account's: Account Settings on File › Accounts
+        // gives up its form while Add Account may wait on the browser with one, #798.)
+        if self.edit.is_none() {
+            app.client_secrets.remove(&0);
+        }
     }
 
     /// A wizard that went while its owner was in the browser, in a way it couldn't see, left that
@@ -2213,7 +2271,7 @@ impl AccountSetup {
         }
         // Escape (when it is the dialog's, #406) closes the dialog after this pass. (The window's
         // own close button is the dialog's to see: `Form::closed`.)
-        if crate::keys::escape(ui.ctx(), ui.layer_id()) {
+        if !self.embedded && crate::keys::escape(ui.ctx(), ui.layer_id()) {
             self.give_up(app);
             return true;
         }
@@ -2722,7 +2780,7 @@ impl AccountSetup {
         // At standard dialog widths the conversion button can stay in the always-visible
         // footer. At 320px it would push Save/Cancel outside the window, so it moves into
         // the scrollable body instead (where keyboard focus can still reach it).
-        let footer_google_action = ui.available_width() >= 390.0;
+        let footer_google_action = !self.embedded && ui.available_width() >= 390.0;
         let (mut convert, mut reconnect, mut sign_open) = (false, false, false);
         // For an account that can send Digitally signed mail: the label of the key it signs with.
         let signing = self
@@ -2732,11 +2790,15 @@ impl AccountSetup {
             .filter(|a| mailcraft_engine::cmd::signing::can_sign(a))
             .map(|a| a.signing.key.as_ref().map(|k| k.label.clone()));
         let signatures: Vec<String> = app.session.mailbox.signatures.iter().map(|x| x.name.clone()).collect();
-        page(ui, &t, |ui| {
-            heading(ui, &shown(self.email.trim(), 120), &t);
-            note(ui, &how, t.text_dim);
-            if self.graph {
-                note(ui, tl!("Its mail is kept in step through Microsoft Graph, without mail servers"), t.text_dim);
+        let embedded = self.embedded;
+        page_on(ui, &t, embedded, |ui| {
+            // (On File › Accounts the page says who the account is and how it signs in, over it.)
+            if !embedded {
+                heading(ui, &shown(self.email.trim(), 120), &t);
+                note(ui, &how, t.text_dim);
+                if self.graph {
+                    note(ui, tl!("Its mail is kept in step through Microsoft Graph, without mail servers"), t.text_dim);
+                }
             }
             if can_reconnect {
                 if !footer_google_action {
@@ -2774,24 +2836,27 @@ impl AccountSetup {
                     note(ui, tl!("MailCraft's Google Desktop registration is not yet configured for this build."), t.orange);
                 }
             }
-            let address = shown(self.email.trim(), 120);
-            field(ui, pass, "accountName", tl!("Account name"), &mut self.account_name, &address, LINE);
-            note(ui, tl!("Shown in the folder pane, such as Work or Home. Leave it empty to show the address."), t.text_dim);
-            field(ui, pass, "name", tl!("Your name"), &mut self.name, tl!("The name people you write to will see"), LINE);
-            if let Some(account) = managed_account {
-                caption(ui, tl!("Signatures"), &t);
-                let fields = [(tl!("New messages"), account.signature.as_str()), (tl!("Replies and forwards"), account.reply_signature())];
-                for ((label, current), change) in fields.into_iter().zip(&mut self.signature_changes) {
-                    let selected = change.as_deref().unwrap_or(current);
-                    let shown = if selected.is_empty() { tl!("(none)") } else { selected };
-                    egui::ComboBox::from_label(label).selected_text(shown).show_ui(ui, |ui| {
-                        for name in std::iter::once("").chain(app.session.mailbox.signatures.iter().map(|s| s.name.as_str())) {
-                            let label = if name.is_empty() { tl!("(none)") } else { name };
-                            if ui.selectable_label(change.as_deref().unwrap_or(current).eq_ignore_ascii_case(name), label).clicked() {
-                                *change = (!current.eq_ignore_ascii_case(name)).then(|| name.to_owned());
+            // (On File › Accounts the names and the signatures are on the General tab.)
+            if !embedded {
+                let address = shown(self.email.trim(), 120);
+                field(ui, pass, "accountName", tl!("Account name"), &mut self.account_name, &address, LINE);
+                note(ui, tl!("Shown in the folder pane, such as Work or Home. Leave it empty to show the address."), t.text_dim);
+                field(ui, pass, "name", tl!("Your name"), &mut self.name, tl!("The name people you write to will see"), LINE);
+                if let Some(account) = managed_account {
+                    caption(ui, tl!("Signatures"), &t);
+                    let fields = [(tl!("New messages"), account.signature.as_str()), (tl!("Replies and forwards"), account.reply_signature())];
+                    for ((label, current), change) in fields.into_iter().zip(&mut self.signature_changes) {
+                        let selected = change.as_deref().unwrap_or(current);
+                        let shown = if selected.is_empty() { tl!("(none)") } else { selected };
+                        egui::ComboBox::from_label(label).selected_text(shown).show_ui(ui, |ui| {
+                            for name in std::iter::once("").chain(app.session.mailbox.signatures.iter().map(|s| s.name.as_str())) {
+                                let label = if name.is_empty() { tl!("(none)") } else { name };
+                                if ui.selectable_label(change.as_deref().unwrap_or(current).eq_ignore_ascii_case(name), label).clicked() {
+                                    *change = (!current.eq_ignore_ascii_case(name)).then(|| name.to_owned());
+                                }
                             }
-                        }
-                    });
+                        });
+                    }
                 }
             }
             if asks {
@@ -2837,8 +2902,7 @@ impl AccountSetup {
             }
             if let Some((_, ask)) = self.ask_sync.as_mut() {
                 caption(ui, tl!("Keeping in step"), &t);
-                ui.checkbox(ask, tl!("Ask to keep tasks, rules and settings in step with Outlook"))
-                    .on_hover_text(tl!("When this account's sign-in lacks the permission, MailCraft asks for it. Turn off to stop being asked; File › Info › Ask again still asks."));
+                ui.checkbox(ask, tl!("Ask to keep tasks, rules and settings in step with Outlook")).on_hover_text(crate::server_sync::ask_sync_tip());
             }
             if let Some(senders) = self.senders.as_mut() {
                 senders.show(ui, &t, &signatures);
@@ -2850,8 +2914,9 @@ impl AccountSetup {
                 }
                 note(ui, tl!("Shown beside the account's name, and on its mail where mail of several accounts is listed together."), t.text_dim);
             }
-            // Which certificate or OpenPGP key its mail is Digitally signed with (#30).
-            if let Some(key) = &signing {
+            // Which certificate or OpenPGP key its mail is Digitally signed with (#30); on File ›
+            // Accounts, on the General tab.
+            if let Some(key) = signing.as_ref().filter(|_| !embedded) {
                 caption(ui, tl!("Digital Signatures"), &t);
                 let now = match key {
                     Some(label) if !label.is_empty() => fmt(tl!("Signs with {key}"), &[("key", label)]),
@@ -2875,16 +2940,19 @@ impl AccountSetup {
         });
         problem(ui, &self.error);
         let (mut save, mut cancel) = (false, false);
-        strip(ui, self.page, |ui| {
-            save = button(ui, tl!("Save"), true, true).clicked();
-            if footer_google_action && can_convert {
-                convert = button(ui, tl!("Switch to Google sign-in"), false, configured && compatible && unchanged).clicked();
-            }
-            if footer_google_action && can_reconnect {
-                reconnect = button(ui, tl!("Reconnect with Google"), false, configured && unchanged).clicked();
-            }
-            cancel = button(ui, tl!("Cancel"), false, true).clicked();
-        });
+        // (On File › Accounts, Save and Cancel are the page's bar.)
+        if !embedded {
+            strip(ui, self.page, |ui| {
+                save = button(ui, tl!("Save"), true, true).clicked();
+                if footer_google_action && can_convert {
+                    convert = button(ui, tl!("Switch to Google sign-in"), false, configured && compatible && unchanged).clicked();
+                }
+                if footer_google_action && can_reconnect {
+                    reconnect = button(ui, tl!("Reconnect with Google"), false, configured && unchanged).clicked();
+                }
+                cancel = button(ui, tl!("Cancel"), false, true).clicked();
+            });
+        }
         if cancel {
             Some(Action::Back)
         } else if convert {
@@ -2903,14 +2971,18 @@ impl AccountSetup {
     /// is opened through (`owner`).
     fn shared_page(&mut self, ui: &mut Ui, pass: &mut Pass, owner: &str) -> Option<Action> {
         let t = pass.t;
-        page(ui, &t, |ui| {
-            heading(ui, &shown(self.email.trim(), 120), &t);
-            let how = if owner.is_empty() {
-                tl!("A shared mailbox, read with the sign-in of the account it is opened through").to_string()
-            } else {
-                fmt(tl!("A shared mailbox, read with the sign-in of {account}"), &[("account", &shown(owner, 120))])
-            };
-            note(ui, &how, t.text_dim);
+        let embedded = self.embedded;
+        page_on(ui, &t, embedded, |ui| {
+            // (On File › Accounts the page says whose sign-in reads it, over it.)
+            if !embedded {
+                heading(ui, &shown(self.email.trim(), 120), &t);
+                let how = if owner.is_empty() {
+                    tl!("A shared mailbox, read with the sign-in of the account it is opened through").to_string()
+                } else {
+                    fmt(tl!("A shared mailbox, read with the sign-in of {account}"), &[("account", &shown(owner, 120))])
+                };
+                note(ui, &how, t.text_dim);
+            }
             let address = shown(self.email.trim(), 120);
             field(ui, pass, "accountName", tl!("Account name"), &mut self.account_name, &address, LINE);
             note(
@@ -2939,8 +3011,11 @@ impl AccountSetup {
     /// settings go back into the mailbox file as that version wrote them).
     fn newer_page(&mut self, ui: &mut Ui, pass: &Pass) -> Option<Action> {
         let t = pass.t;
-        page(ui, &t, |ui| {
-            heading(ui, &shown(self.email.trim(), 120), &t);
+        let embedded = self.embedded;
+        page_on(ui, &t, embedded, |ui| {
+            if !embedded {
+                heading(ui, &shown(self.email.trim(), 120), &t);
+            }
             note(
                 ui,
                 tl!(
@@ -2954,6 +3029,10 @@ impl AccountSetup {
                 t.text_dim,
             );
         });
+        // (On File › Accounts there is nothing to close.)
+        if self.embedded {
+            return None;
+        }
         let mut close = false;
         strip(ui, self.page, |ui| close = button(ui, tl!("Close"), true, true).clicked());
         (close || pass.submit).then_some(Action::Back)
@@ -3032,7 +3111,7 @@ impl AccountSetup {
 }
 
 /// Where a password that works is kept, for the line under its field.
-fn kept_where(app: &MailApp) -> &'static str {
+pub(crate) fn kept_where(app: &MailApp) -> &'static str {
     if app.ui.remember_sign_in && app.services.secrets.is_some() && app.secrets_trouble.is_none() {
         tl!("Once it has worked, your system's credential store keeps it for next time. It is never written to the mailbox.")
     } else {
@@ -3077,6 +3156,19 @@ fn page(ui: &mut Ui, t: &Tokens, add: impl FnOnce(&mut Ui)) {
     });
 }
 
+/// [`page`]; on File › Accounts (#798, `embedded`) the fields alone, without the logo: the page
+/// has the account's name over them, and scrolls by itself.
+fn page_on(ui: &mut Ui, t: &Tokens, embedded: bool, add: impl FnOnce(&mut Ui)) {
+    if embedded {
+        ui.scope(|ui| {
+            ui.spacing_mut().item_spacing = vec2(8.0, 6.0);
+            add(ui);
+        });
+    } else {
+        page(ui, t, add);
+    }
+}
+
 fn heading(ui: &mut Ui, text: &str, t: &Tokens) {
     ui.label(RichText::new(text).font(semibold(16.0)).color(t.text));
 }
@@ -3110,39 +3202,76 @@ fn field(ui: &mut Ui, pass: &mut Pass, key: &'static str, label: &str, value: &m
 /// ports with and without TLS from the first byte, shown as the hint.
 fn server_row(ui: &mut Ui, pass: &mut Pass, label: &str, key: &'static str, server: &mut ServerFields, host_hint: &str, ports: (u16, u16)) {
     caption(ui, label, &pass.t);
-    ui.horizontal(|ui| {
-        let mut choices = vec![(Security::Tls, "TLS"), (Security::StartTls, "STARTTLS")];
-        // An account that came with an unencrypted server (one on this computer) shows it.
-        if server.security == Security::None {
-            choices.push((Security::None, tl!("None")));
-        }
-        let gap = ui.spacing().item_spacing.x;
-        let width = (ui.available_width() - 64.0 - 78.0 * choices.len() as f32 - 2.0 * gap).max(80.0);
-        let host = TextEdit::singleline(&mut server.host)
-            .id(field_id(("account", key, "host")))
-            .desired_width(width)
-            .margin(FIELD_MARGIN)
-            .char_limit(HOST)
-            .hint_text(host_hint.to_owned());
-        let resp = crate::text_menu::field(ui.add(host)).on_hover_text(tl!("The server's name"));
-        pass.field(&resp);
-        let usual = if server.security == Security::Tls { ports.0 } else { ports.1 };
-        // (What is pasted into it is its digits, or nothing: `text_menu::digits_only`.)
-        crate::text_menu::digits_only(ui.ctx(), field_id(("account", key, "port")));
-        let port = TextEdit::singleline(&mut server.port)
-            .id(field_id(("account", key, "port")))
-            .desired_width(64.0)
-            .margin(FIELD_MARGIN)
-            .char_limit(5)
-            .hint_text(usual.to_string());
-        let resp = crate::text_menu::field(ui.add(port)).on_hover_text(tl!("The port; leave it empty for the usual one"));
-        pass.field(&resp);
-        // A port is a number of at most five digits.
-        if server.port.chars().any(|c| !c.is_ascii_digit()) || server.port.chars().count() > 5 {
-            server.port = server.port.chars().filter(char::is_ascii_digit).take(5).collect();
-        }
-        encryption(ui, key, &mut server.security, &choices, resp.rect.height(), &pass.t);
-    });
+    server_line(ui, pass, key, server, host_hint, ports, None);
+}
+
+/// [`server_row`]'s fields, without its name above them: the server's name (named by `label`,
+/// when given), its port and how the connection is encrypted, as wide as `ui` is. In one line
+/// where they fit; else the name above the port and the encryption.
+fn server_line(
+    ui: &mut Ui,
+    pass: &mut Pass,
+    key: &'static str,
+    server: &mut ServerFields,
+    host_hint: &str,
+    ports: (u16, u16),
+    label: Option<egui::Id>,
+) {
+    let mut choices = vec![(Security::Tls, "TLS"), (Security::StartTls, "STARTTLS")];
+    // An account that came with an unencrypted server (one on this computer) shows it.
+    if server.security == Security::None {
+        choices.push((Security::None, tl!("None")));
+    }
+    let gap = ui.spacing().item_spacing.x;
+    let rest = 64.0 + 78.0 * choices.len() as f32 + 2.0 * gap;
+    let room = ui.available_width();
+    let one_line = room - rest >= HOST_W;
+    let width = if one_line { room - rest } else { room.max(80.0) };
+    if one_line {
+        ui.horizontal(|ui| {
+            server_host(ui, pass, key, &mut server.host, width, host_hint, label);
+            server_port(ui, pass, key, server, ports, &choices);
+        });
+    } else {
+        server_host(ui, pass, key, &mut server.host, width, host_hint, label);
+        ui.horizontal(|ui| server_port(ui, pass, key, server, ports, &choices));
+    }
+}
+
+/// A server's name, `width` points wide.
+fn server_host(ui: &mut Ui, pass: &mut Pass, key: &'static str, host: &mut String, width: f32, host_hint: &str, label: Option<egui::Id>) {
+    let edit = TextEdit::singleline(host)
+        .id(field_id(("account", key, "host")))
+        .desired_width(width)
+        .margin(FIELD_MARGIN)
+        .char_limit(HOST)
+        .hint_text(host_hint.to_owned());
+    let resp = crate::text_menu::field(ui.add(edit)).on_hover_text(tl!("The server's name"));
+    let resp = match label {
+        Some(label) => resp.labelled_by(label),
+        None => resp,
+    };
+    pass.field(&resp);
+}
+
+/// A server's port, and how the connection to it is encrypted (`choices`).
+fn server_port(ui: &mut Ui, pass: &mut Pass, key: &'static str, server: &mut ServerFields, ports: (u16, u16), choices: &[(Security, &str)]) {
+    let usual = if server.security == Security::Tls { ports.0 } else { ports.1 };
+    // (What is pasted into it is its digits, or nothing: `text_menu::digits_only`.)
+    crate::text_menu::digits_only(ui.ctx(), field_id(("account", key, "port")));
+    let port = TextEdit::singleline(&mut server.port)
+        .id(field_id(("account", key, "port")))
+        .desired_width(64.0)
+        .margin(FIELD_MARGIN)
+        .char_limit(5)
+        .hint_text(usual.to_string());
+    let resp = crate::text_menu::field(ui.add(port)).on_hover_text(tl!("The port; leave it empty for the usual one"));
+    pass.field(&resp);
+    // A port is a number of at most five digits.
+    if server.port.chars().any(|c| !c.is_ascii_digit()) || server.port.chars().count() > 5 {
+        server.port = server.port.chars().filter(char::is_ascii_digit).take(5).collect();
+    }
+    encryption(ui, key, &mut server.security, choices, resp.rect.height(), &pass.t);
 }
 
 /// How the connection to a server is encrypted: a choice as buttons joined in a row, as tall as

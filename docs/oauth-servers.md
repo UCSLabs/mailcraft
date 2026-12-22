@@ -77,7 +77,8 @@ provider's address, to check the name against.
 4. Enter the **Client ID** (and the client secret, if the provider gave one), then **Connect**:
    your browser opens the provider's page, you sign in there, and the account is added.
 
-**File › Info › Account Settings** shows every value the sign-in uses and lets you change them.
+**File › Accounts**, on the account's **Connection** tab under **Advanced**, shows every value the
+sign-in uses and lets you change them.
 For a Microsoft or Google account it shows their built-in values; only the application ID (and
 Microsoft's tenant) can change there, and **Use your own identity provider instead…** turns the
 account into one with its own provider, after a question, starting from the values it had. It is

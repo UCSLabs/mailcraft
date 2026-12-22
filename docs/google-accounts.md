@@ -26,7 +26,7 @@ SMTP. It does not add Google Calendar or Contacts, nor Gmail access in the brows
    address you entered and review Google's consent screen there. Your ordinary Google password
    belongs only on Google's page, never in MailCraft.
 3. Return to MailCraft after Google finishes. Finish the wizard, then use Send/Receive to
-   download mail. **File → Info** shows how the account signs in; **Account Settings** manages it.
+   download mail. **File → Accounts** shows how the account signs in and manages it.
 
 You do not need to create an app password for this route. A normally configured distribution
 also does not ask each user to create a Google Cloud project. A developer build without an
@@ -100,7 +100,7 @@ it does not silently switch to an app password or clear another account's creden
 
 ## Removing an account
 
-Removing a Google account (**File → Info → Remove Account**) revokes its sign-in at Google
+Removing a Google account (**File → Accounts → Remove Account…**) revokes its sign-in at Google
 before the credential is forgotten: MailCraft sends the account's refresh token, and the access
 token it holds in memory, each in a request of its own (and nothing else: no client secret, no
 cookies), to Google's revocation endpoint

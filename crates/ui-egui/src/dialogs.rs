@@ -3045,7 +3045,7 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
                 if turned_down {
                     ui.label(
                         egui::RichText::new(tl!(
-                            "The server turned down the sign-in. Type the password again. If it was right, check the user name in the account's settings (File › Info)."
+                            "The server turned down the sign-in. Type the password again. If it was right, check the user name in the account's settings (File › Accounts › Connection)."
                         ))
                         .color(t.orange),
                     );

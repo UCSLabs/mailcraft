@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! Calendars and Contacts (#209, D7): where an account's calendars and contacts are kept, the
-//! name they sign in with, and whether they have a password of their own, in File › Info.
+//! name they sign in with, and whether they have a password of their own, opened from File ›
+//! Accounts › Connection.
 //!
 //! The dialog collects what `account.davSet` takes and runs it; Stop using these servers runs
 //! `account.davOff`. Saving sends nothing itself: the DAV job reads the servers right after, on
@@ -9,9 +10,9 @@
 //! from the account's domain (`dav_find.rs`), asks before the password may go to a host that
 //! isn't the owner's, and fills in the homes it found; the owner then saves them. A password typed here is never a command's parameter. It is held in memory for the origin
 //! the field names ([`MailApp::hold_dav_password`]), and for no other: calendars and contacts on
-//! one server (Infomaniak's) share it, and contacts on another server ask for their own in File ›
-//! Info (`dav_password_ask.rs`). It is remembered only once that server took it, as the owner
-//! allows (`dav_secret_read.rs`).
+//! one server (Infomaniak's) share it, and contacts on another server ask for their own on File ›
+//! Accounts › Connection (`dav_password_ask.rs`). It is remembered only once that server took it,
+//! as the owner allows (`dav_secret_read.rs`).
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -28,7 +29,7 @@ use crate::dav_find::{DavFindEvent, DavFindJob};
 
 use crate::MailApp;
 use crate::dialogs::{buttons, window};
-use crate::theme::{Tokens, regular};
+use crate::theme::Tokens;
 
 /// The dialog's state: what the owner is typing.
 pub struct DavSettings {
@@ -554,7 +555,7 @@ pub(crate) fn status(app: &MailApp, a: &Account) -> Option<String> {
         None if contacts_missing => {
             tl!("No contacts were found at the contacts address: it may not be the address books' folder. Check it in Change….")
         }
-        // (File › Info's own line asks for a password nothing here has.)
+        // (File › Accounts' own row asks for a password nothing here has.)
         Some(DavProblem::NeedsPassword) if !app.dav_origins_wanting_password(a.id).is_empty() => return None,
         Some(DavProblem::NeedsPassword | DavProblem::WrongPassword | DavProblem::UnsupportedSignIn) => tl!("The server wouldn't sign in."),
         Some(DavProblem::Certificate) => tl!("The server's certificate isn't trusted, so nothing was sent to it."),
@@ -645,7 +646,7 @@ pub fn show(ctx: &egui::Context, d: &mut DavSettings, app: &mut MailApp, t: &Tok
                 d.password_typed();
             }
             if reads_contacts && d.contacts_elsewhere() {
-                hint(ui, t, tl!("The contacts are on another server: File › Info asks for its password."));
+                hint(ui, t, tl!("The contacts are on another server: File › Accounts asks for its password."));
             }
             // (A server nothing is read from isn't signed in to: its password is never taken, nor kept.)
             let said = if remember && !unread {
@@ -674,7 +675,7 @@ pub fn show(ctx: &egui::Context, d: &mut DavSettings, app: &mut MailApp, t: &Tok
                 } else if let Some(line) = elsewhere.filter(|_| d.needs_address(&account)) {
                     line
                 } else if d.own_password() && d.contacts_elsewhere() {
-                    tl!("Find signs in to one server at a time: leave one of the two addresses empty, or save and give each server its password in File › Info.")
+                    tl!("Find signs in to one server at a time: leave one of the two addresses empty, or save and give each server its password in File › Accounts.")
                 } else if d.find_password(app).is_none() {
                     tl!("Give the password first.")
                 } else {
@@ -781,16 +782,10 @@ pub fn show(ctx: &egui::Context, d: &mut DavSettings, app: &mut MailApp, t: &Tok
     Outcome::Open
 }
 
-fn stop_tip() -> &'static str {
+pub(crate) fn stop_tip() -> &'static str {
     tl!(
         "Forget these addresses and what was read from them. The calendars and contacts on the servers stay as they are. This can't be undone, and nor can anything done before it."
     )
-}
-
-/// Where the account's calendars and contacts are, in a line.
-fn server_line(a: &Account) -> String {
-    let host = a.dav.as_ref().and_then(|server| server.home_origins().first().map(|o| host_shown(o))).unwrap_or_default();
-    crate::i18n::fmt(tl!("Calendars and contacts: {server}"), &[("server", &host)])
 }
 
 /// Whether the account is Google's, as Find would end its search: the calendars of one can't be read
@@ -812,53 +807,4 @@ pub(crate) fn own_calendars_elsewhere(a: &Account) -> Option<&'static str> {
     let another_way =
         a.oauth.as_ref().is_some_and(|o| o.provider == OAuthProvider::Microsoft) || matches!(a.kind, AccountKind::Exchange | AccountKind::Jmap);
     another_way.then(|| tl!("This isn't for the account's own calendars. Type the address of another server that keeps calendars for you."))
-}
-
-/// The account's line in File › Info: where its calendars and contacts are and how the last read
-/// went, with a way to set them up or change them. While the feature is off, only what is set up,
-/// with a way to stop using it: what was read before stays here and can't be changed.
-pub(crate) fn info_row(app: &mut MailApp, ui: &mut Ui, t: &Tokens, a: &Account) {
-    if !app.session.dav_enabled && a.dav.is_some() {
-        ui.horizontal(|ui| {
-            ui.add_space(36.0);
-            ui.label(egui::RichText::new(server_line(a)).font(regular(11.5)).color(t.text_dim));
-            if ui.link(tl!("Stop using these servers")).on_hover_text(stop_tip()).clicked()
-                && let Err(e) = app.execute("account.davOff", json!({"id": a.id}))
-            {
-                app.status(e);
-            }
-        });
-        ui.add_space(4.0);
-    }
-    if !app.session.dav_enabled || !may_have(a) {
-        return;
-    }
-    let status = status(app, a);
-    ui.horizontal(|ui| {
-        ui.add_space(36.0);
-        let (line, link) = match a.dav.as_ref() {
-            None if own_calendars_elsewhere(a).is_some() => {
-                // (Its contacts too, but for one whose own server keeps them.)
-                let line = if a.may_have_contacts_in_dav() {
-                    tl!("Calendars and contacts from another server: not set up")
-                } else {
-                    tl!("Calendars from another server: not set up")
-                };
-                (line.to_string(), tl!("Set Up…"))
-            }
-            None => (tl!("Calendars and contacts: not set up").to_string(), tl!("Set Up…")),
-            Some(_) => (server_line(a), tl!("Change…")),
-        };
-        ui.label(egui::RichText::new(line).font(regular(11.5)).color(t.text_dim));
-        if ui.link(link).on_hover_text(tl!("Where this account's calendars and contacts are kept")).clicked() {
-            let _ = app.run("ui.dialog", json!({"name": "davSettings", "id": a.id}));
-        }
-    });
-    for line in [Some(preview(app.session.dav_writes_on()).to_string()), status].into_iter().flatten() {
-        ui.horizontal(|ui| {
-            ui.add_space(36.0);
-            ui.label(egui::RichText::new(line).font(regular(11.5)).color(t.text_dim));
-        });
-    }
-    ui.add_space(4.0);
 }

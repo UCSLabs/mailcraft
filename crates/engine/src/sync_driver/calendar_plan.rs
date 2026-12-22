@@ -542,7 +542,7 @@ impl Session {
                             "A change to a shared mailbox's calendar was refused: this account may not edit it. It is tried once more, and then put back."
                         ));
                     } else if applied.denied && self.driver.calendar.consent_needed.insert(account) {
-                        out.status.push(said!("Changing the calendar needs your permission: File › Info › Connect calendar and contacts"));
+                        out.status.push(said!("Changing the calendar needs your permission: File › Accounts › General"));
                     }
                 }
                 Err(e) => out.errors.push(said!("The calendar changes couldn't be taken in: {error}", error = e.to_string())),

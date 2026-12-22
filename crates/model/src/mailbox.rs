@@ -284,7 +284,7 @@ fn left_there(wanted: &HashSet<String>, there: &[String], here: &[String], found
 /// may change them there is not known yet (offline, or not looked at yet) or it may not.
 pub fn categories_read_only_text(address: &str) -> String {
     format!(
-        "the categories of {address} come from its server, and are read-only here until MailCraft may change them there (File › Info says whether it may)"
+        "the categories of {address} come from its server, and are read-only here until MailCraft may change them there (File › Accounts says whether it may)"
     )
 }
 

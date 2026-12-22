@@ -145,7 +145,9 @@ impl MailApp {
             DavProblem::Certificate => {
                 tl!("The contacts server of {account} has a certificate that isn't trusted, so nothing was sent to it.")
             }
-            DavProblem::NotCalendarServer => tl!("No contacts were found at the address kept for {account}. File › Info says what to do."),
+            DavProblem::NotCalendarServer => {
+                tl!("No contacts were found at the address kept for {account}. File › Accounts › Connection says what to do.")
+            }
             DavProblem::ServerErrors => {
                 tl!("The contacts server of {account} answered with errors, so some contacts may be out of date. MailCraft will try again later.")
             }

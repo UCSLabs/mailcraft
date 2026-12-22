@@ -124,6 +124,8 @@ impl MailApp {
                 JobKind::AdminConsent => self.forget_admin_consent(),
             }
         }
+        // The account File › Accounts shows, and its form, were the old mailbox's (#798).
+        crate::accounts_page::forget(self);
         self.server_searching = Default::default();
         // What was known of Exchange server calendars' reads is the old mailbox's (#2418).
         self.ews_calendar_forget();

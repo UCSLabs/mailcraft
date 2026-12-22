@@ -645,10 +645,16 @@ msgid "A calendar that only shows when people are busy has nothing that can be d
 msgstr "空き時間情報 (予定ありの時間帯) のみを表示する予定表には、削除できるものがありません。"
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/accounts_page/general.rs
 #, fuzzy
 msgid "A certificate or key to sign with is chosen"
 msgstr "署名に使う証明書または鍵が選択されています"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/kept.rs
+#, fuzzy
+msgid "A change asks for Sync with Outlook first"
+msgstr "変更するには、先に Outlook と同期をオンにする必要があります"
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -680,6 +686,12 @@ msgstr "同僚の予定表を、そのアドレスと職場または学校のア
 #, fuzzy
 msgid "A condition, or the exceptions of one kind together, can look for at most 20 words or addresses."
 msgstr "1 つの条件、または同じ種類の例外では、最大 20 個の単語またはアドレスを検索できます。"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/connection.rs
+#, fuzzy
+msgid "A contact deleted here and not sent yet may stay on the server."
+msgstr "ここで削除され、まだ送信されていない連絡先は、サーバーに残ることがあります。"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -1184,7 +1196,7 @@ msgid "Accessibility"
 msgstr "アクセシビリティ"
 
 #. command label, interface
-#: crates/engine/src/cmd/help.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/forms/junk.rs crates/ui-egui/src/tasks_view.rs
+#: crates/engine/src/cmd/help.rs crates/ui-egui/src/accounts_page.rs crates/ui-egui/src/accounts_page/general.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/forms/junk.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "Account"
 msgstr "アカウント"
@@ -1206,22 +1218,34 @@ msgid "Account Settings"
 msgstr "アカウント設定"
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs
+#: crates/ui-egui/src/accounts_page/connection.rs
+#, fuzzy
+msgid "Account Settings is open in its window. These settings show here again once it closes."
+msgstr "アカウント設定が別のウィンドウで開いています。閉じると、これらの設定がここに再び表示されます。"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/accounts_page/general.rs
 #, fuzzy
 msgid "Account name"
 msgstr "アカウント名"
 
 #. interface
-#: crates/ui-egui/src/account_setup/senders.rs
+#: crates/ui-egui/src/account_setup/senders.rs crates/ui-egui/src/accounts_page/connection.rs
 #, fuzzy
 msgid "Account's signature"
 msgstr "アカウントの署名"
 
-#. android, interface, ribbon
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs
+#. android, interface, ribbon, ribbon location
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/account.rs crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/tasks_remote.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Accounts"
 msgstr "アカウント"
+
+#. ribbon location
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Accounts and File"
+msgstr "アカウントとファイル"
 
 #. ribbon, ribbon location
 #: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/meeting.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_move.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/ui-egui/src/ribbon.rs
@@ -1258,7 +1282,7 @@ msgstr ""
 "追加"
 
 #. command label, interface
-#: crates/engine/src/cmd/account.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/backstage.rs
+#: crates/engine/src/cmd/account.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/accounts_page.rs
 #, fuzzy
 msgid "Add Account"
 msgstr "アカウントの追加"
@@ -1306,7 +1330,7 @@ msgid "Add Shared Mailbox"
 msgstr "共有メールボックスの追加"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/accounts_page/general.rs
 #, fuzzy
 msgid "Add Shared Mailbox…"
 msgstr "共有メールボックスの追加…"
@@ -1414,7 +1438,7 @@ msgid "Add account"
 msgstr "アカウントの追加"
 
 #. interface
-#: crates/ui-egui/src/account_setup/senders.rs
+#: crates/ui-egui/src/account_setup/senders.rs crates/ui-egui/src/accounts_page/connection.rs
 #, fuzzy
 msgid "Add alias"
 msgstr "エイリアスを追加"
@@ -1424,12 +1448,6 @@ msgstr "エイリアスを追加"
 #, fuzzy
 msgid "Add an account"
 msgstr "アカウントの追加"
-
-#. interface
-#: crates/ui-egui/src/signatures.rs
-#, fuzzy
-msgid "Add an account first"
-msgstr "先にアカウントを追加してください"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -1474,7 +1492,7 @@ msgid "Add from file…"
 msgstr "ファイルから追加…"
 
 #. interface
-#: crates/ui-egui/src/account_setup/senders.rs
+#: crates/ui-egui/src/account_setup/senders.rs crates/ui-egui/src/accounts_page/connection.rs
 #, fuzzy
 msgid "Add send-as address"
 msgstr "代理送信アドレスを追加"
@@ -1486,7 +1504,7 @@ msgid "Add somebody to send this to."
 msgstr "送信先を追加してください。"
 
 #. interface
-#: crates/ui-egui/src/forms.rs
+#: crates/ui-egui/src/accounts_page/categories.rs crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Add this category to Outlook's list, in the nearest of Outlook's colours"
 msgstr "この分類項目を、Outlook の色のうち最も近い色で Outlook の一覧に追加します"
@@ -1519,6 +1537,12 @@ msgstr "辞書に追加"
 msgid "Add to Favorites"
 msgstr "お気に入りに追加"
 
+#. interface
+#: crates/ui-egui/src/accounts_page/categories.rs
+#, fuzzy
+msgid "Add to Microsoft 365"
+msgstr "Microsoft 365 に追加"
+
 #. command label, interface
 #: crates/engine/src/cmd/category.rs crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -1544,6 +1568,12 @@ msgid "Add to calendar"
 msgstr "予定表に追加"
 
 #. interface
+#: crates/ui-egui/src/accounts_page.rs
+#, fuzzy
+msgid "Added by a newer MailCraft"
+msgstr "新しいバージョンの MailCraft で追加"
+
+#. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Added by a newer version of MailCraft: send and receive with it there"
@@ -1556,7 +1586,7 @@ msgid "Added to Contacts"
 msgstr "連絡先に追加しました"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PeopleScreen.kt crates/ui-egui/src/account_setup/senders.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/signatures.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PeopleScreen.kt crates/ui-egui/src/account_setup/senders.rs crates/ui-egui/src/accounts_page/connection.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Address"
 msgstr "アドレス"
@@ -1606,13 +1636,13 @@ msgid "Addresses separated by ; (leave empty for replies to come to you)"
 msgstr "アドレスを ; で区切ります (返信を自分宛てにする場合は空のままにします)"
 
 #. interface
-#: crates/ui-egui/src/account_setup/senders.rs
+#: crates/ui-egui/src/account_setup/senders.rs crates/ui-egui/src/accounts_page/connection.rs
 #, fuzzy
 msgid "Addresses that belong to others, such as a group or a distribution list, that the server lets you send as. They never count as yours: others may send from them too."
 msgstr "グループや配布リストなど、他者に属するアドレスで、サーバーがそのアドレスとしての送信を許可しているもの。あなたのアドレスとしては扱われません。他の人もそこから送信できます。"
 
 #. interface
-#: crates/ui-egui/src/account_setup/senders.rs
+#: crates/ui-egui/src/account_setup/senders.rs crates/ui-egui/src/accounts_page/connection.rs
 #, fuzzy
 msgid "Addresses you may send as"
 msgstr "代理で送信できるアドレス"
@@ -1622,6 +1652,12 @@ msgstr "代理で送信できるアドレス"
 #, fuzzy
 msgid "Addresses, separated by semicolons"
 msgstr "アドレスをセミコロンで区切ります"
+
+#. interface, ribbon location
+#: crates/engine/src/cmd/signing.rs crates/ui-egui/src/accounts_page/connection.rs crates/ui-egui/src/accounts_page/general.rs
+#, fuzzy
+msgid "Advanced"
+msgstr "詳細設定"
 
 #. command label, interface
 #: crates/ui-egui/src/chrome.rs crates/ui-egui/src/lib.rs
@@ -1689,6 +1725,12 @@ msgstr "予定一覧"
 #, fuzzy
 msgid "Agree to the addresses outside your identity provider's domain, or enter others"
 msgstr "ID プロバイダーのドメイン外のアドレスに同意するか、別のアドレスを入力してください"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/general.rs
+#, fuzzy
+msgid "Alerts and deleting"
+msgstr "通知と削除"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -1805,6 +1847,12 @@ msgid "All mail and every account kept on this phone are removed, with every sig
 msgstr "このスマートフォンに保存されているすべてのメールとアカウントが、サインイン情報とともに削除されます。メール プロバイダーのサーバーからは何も削除されません。この操作は元に戻せません。"
 
 #. interface
+#: crates/ui-egui/src/accounts_page/kept.rs
+#, fuzzy
+msgid "All mail kept here in full"
+msgstr "すべてのメールをここに完全な形で保持"
+
+#. interface
 #: crates/ui-egui/src/check_names.rs
 #, fuzzy
 msgid "All names are checked"
@@ -1883,6 +1931,12 @@ msgid "Allowed"
 msgstr "許可済み"
 
 #. interface
+#: crates/ui-egui/src/accounts_page/categories.rs crates/ui-egui/src/accounts_page/connection.rs crates/ui-egui/src/accounts_page/general.rs crates/ui-egui/src/accounts_page/replies.rs
+#, fuzzy
+msgid "Allow…"
+msgstr "許可…"
+
+#. interface
 #: crates/ui-egui/src/gnome_accounts.rs
 #, fuzzy
 msgid "Already added"
@@ -1899,6 +1953,12 @@ msgstr "既に連絡先にあります"
 #, fuzzy
 msgid "Also Hotmail, Live and MSN"
 msgstr "Hotmail、Live、MSN も対象"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/general.rs
+#, fuzzy
+msgid "Also the alerts your rules ask for."
+msgstr "ルールが求める通知も含みます。"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -2009,7 +2069,7 @@ msgid "An account couldn't be sent and received."
 msgstr "アカウントの送受信ができませんでした。"
 
 #. interface
-#: crates/ui-egui/src/account_setup/senders.rs
+#: crates/ui-egui/src/account_setup/senders.rs crates/ui-egui/src/accounts_page/connection.rs
 #, fuzzy
 msgid "An address this account may send from"
 msgstr "このアカウントから送信できるアドレス"
@@ -2105,6 +2165,12 @@ msgid "An online archive has no automatic replies of its own: they are set for t
 msgstr "オンライン アーカイブには独自の自動応答はありません。自動応答は、アーカイブが属するメールボックスに設定されます"
 
 #. interface
+#: crates/ui-egui/src/accounts_page.rs
+#, fuzzy
+msgid "An online archive has no page of its own on File › Accounts: it is shown with its account"
+msgstr "オンライン アーカイブには ファイル › アカウント に専用のページがありません。アカウントと一緒に表示されます"
+
+#. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
 #, fuzzy
 msgid "An unsubscribe is already on its way."
@@ -2179,6 +2245,12 @@ msgid "Another window is open: the report wasn't filled in."
 msgstr "別のウィンドウが開いているため、レポートは入力されませんでした。"
 
 #. interface
+#: crates/ui-egui/src/accounts_page/general.rs
+#, fuzzy
+msgid "Answer on Microsoft's page in your browser. Nothing changes until you do."
+msgstr "ブラウザーで開いた Microsoft のページで応答してください。応答するまで何も変わりません。"
+
+#. interface
 #: crates/ui-egui/src/reading/invitation.rs
 #, fuzzy
 msgid "Answer the invitation in your calendar. The organizer can't be written to from this account."
@@ -2209,7 +2281,7 @@ msgid "Appearance"
 msgstr "外観"
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/oauth_settings.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/oauth_settings.rs crates/ui-egui/src/accounts_page/connection.rs
 #, fuzzy
 msgid "Application (client) ID"
 msgstr "アプリケーション (クライアント) ID"
@@ -2507,13 +2579,13 @@ msgid "As recipients see it"
 msgstr "受信者から見た表示"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/accounts_page/categories.rs crates/ui-egui/src/accounts_page/replies.rs
 #, fuzzy
-msgid "Ask again"
-msgstr "アクセス許可を求める"
+msgid "Ask Again…"
+msgstr "もう一度要求…"
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/accounts_page/general.rs
 #, fuzzy
 msgid "Ask before deleting a conversation"
 msgstr "スレッドを削除する前に確認する"
@@ -2585,7 +2657,7 @@ msgid "Ask for permission to send this account's mail through Outlook.com's mail
 msgstr "このアカウントのメールを Outlook.com のメールサーバー経由で送信する許可を求める: Microsoft のページがブラウザーで開きます。許可がない間、メールは送信トレイで待機します。"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/accounts_page/general.rs
 #, fuzzy
 msgid "Ask for these messages again at the next Send / Receive. The mail on the server is untouched, and nothing is lost if they fail again."
 msgstr "次回の送受信で、これらのメッセージを再度要求します。サーバー上のメールには影響せず、再び失敗しても何も失われません。"
@@ -2621,7 +2693,7 @@ msgid "Ask to be told when the message reaches the recipient's mailbox. A JMAP a
 msgstr "メッセージが受信者のメールボックスに届いたときに通知を要求する。JMAP アカウントはまだ要求しない"
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/accounts_page/general.rs
 #, fuzzy
 msgid "Ask to keep tasks, rules and settings in step with Outlook"
 msgstr "タスク、ルール、設定を Outlook と同期するかどうかを確認する"
@@ -2667,6 +2739,12 @@ msgstr "サーバーに問い合わせています…"
 #, fuzzy
 msgid "Asking your domain's DNS…"
 msgstr "ドメインの DNS に問い合わせています…"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/general.rs
+#, fuzzy
+msgid "Asking…"
+msgstr "許可を求めています…"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt
@@ -2745,6 +2823,12 @@ msgstr "同時刻: {items}"
 #, fuzzy
 msgid "At the time of the event"
 msgstr "イベントの時刻"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/kept.rs
+#, fuzzy
+msgid "At the top of the folder pane"
+msgstr "フォルダー ウィンドウの上部"
 
 #. interface
 #: crates/ui-egui/src/compose.rs crates/ui-egui/src/pick_item.rs
@@ -2895,8 +2979,8 @@ msgstr "自動 (OAUTHBEARER、なければ XOAUTH2)"
 msgid "Automatic (the language's)"
 msgstr "自動 (表示言語に従う)"
 
-#. command label, interface
-#: crates/engine/src/cmd/auto_replies.rs crates/ui-egui/src/auto_replies.rs
+#. command label, interface, name
+#: crates/engine/src/cmd/auto_replies.rs crates/ui-egui/src/accounts_page.rs crates/ui-egui/src/accounts_page/general.rs crates/ui-egui/src/auto_replies.rs
 #, fuzzy
 msgid "Automatic Replies"
 msgstr "自動応答"
@@ -2908,22 +2992,16 @@ msgid "Automatic Replies - {address}"
 msgstr "自動応答 - {address}"
 
 #. interface
-#: crates/ui-egui/src/auto_replies.rs
-#, fuzzy
-msgid "Automatic Replies for {address}"
-msgstr "{address}の自動応答"
-
-#. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Automatic bulleted and numbered lists"
 msgstr "箇条書きと段落番号の自動設定"
 
-#. interface
-#: crates/ui-egui/src/auto_replies.rs
+#. interface, name
+#: crates/ui-egui/src/accounts_page/kept.rs crates/ui-egui/src/accounts_page/replies.rs
 #, fuzzy
-msgid "Automatic replies are being sent for {address}"
-msgstr "{address}の自動応答を送信中です"
+msgid "Automatic replies"
+msgstr "自動応答"
 
 #. what a command says
 #: crates/engine/src/cmd/auto_replies.rs
@@ -2958,18 +3036,6 @@ msgstr "自動応答: MailCraft が変更できます"
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
 #, fuzzy
-msgid "Automatic replies: MailCraft needs you to sign in again to read them"
-msgstr "自動応答: 読み取るには、MailCraft で再度サインインする必要があります"
-
-#. interface
-#: crates/ui-egui/src/auto_replies.rs
-#, fuzzy
-msgid "Automatic replies: Microsoft no longer takes the sign-in"
-msgstr "自動応答: Microsoft がこのサインインを受け付けなくなりました"
-
-#. interface
-#: crates/ui-egui/src/auto_replies.rs
-#, fuzzy
 msgid "Automatic replies: asking for your permission to change them…"
 msgstr "自動応答: 変更の許可を求めています…"
 
@@ -2984,48 +3050,6 @@ msgstr "自動応答: 変更は許可されていません ({why})"
 #, fuzzy
 msgid "Automatic replies: changing them waits for your permission"
 msgstr "自動応答: 変更はユーザーの許可待ちです"
-
-#. interface
-#: crates/ui-egui/src/auto_replies.rs
-#, fuzzy
-msgid "Automatic replies: couldn't be read ({why})"
-msgstr "自動応答: 読み取れませんでした ({why})"
-
-#. interface
-#: crates/ui-egui/src/auto_replies.rs
-#, fuzzy
-msgid "Automatic replies: during a time range"
-msgstr "自動応答: 期間を指定"
-
-#. interface
-#: crates/ui-egui/src/auto_replies.rs
-#, fuzzy
-msgid "Automatic replies: from {start} to {end}"
-msgstr "自動応答: {start}から{end}まで"
-
-#. interface
-#: crates/ui-egui/src/auto_replies.rs
-#, fuzzy
-msgid "Automatic replies: not read yet"
-msgstr "自動応答: まだ読み取っていません"
-
-#. interface
-#: crates/ui-egui/src/auto_replies.rs
-#, fuzzy
-msgid "Automatic replies: off"
-msgstr "自動応答: オフ"
-
-#. interface
-#: crates/ui-egui/src/auto_replies.rs
-#, fuzzy
-msgid "Automatic replies: on, until you turn them off"
-msgstr "自動応答: オン (オフにするまで)"
-
-#. interface
-#: crates/ui-egui/src/auto_replies.rs
-#, fuzzy
-msgid "Automatic replies: reading…"
-msgstr "自動応答: 読み取り中…"
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
@@ -3128,6 +3152,12 @@ msgstr "このメッセージには注意してください。"
 #, fuzzy
 msgid "Before anything changes, a copy of your whole mailbox is saved next to it, with today's date in its name."
 msgstr "何かを変更する前に、メールボックス全体のコピーが、今日の日付を名前に付けて横に保存されます。"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/general.rs
+#, fuzzy
+msgid "Beside the account's name, and on its mail where mail of several accounts is listed together."
+msgstr "アカウント名の横と、複数のアカウントのメールをまとめて表示する場所でこのアカウントのメールに表示されます。"
 
 #. interface
 #: crates/ui-egui/src/credits.rs
@@ -3322,7 +3352,7 @@ msgid "By mail"
 msgstr "メールで"
 
 #. android, command label, interface, name, ribbon, ribbon location, what a command says
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/selection.rs crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/reading/invitation.rs crates/ui-egui/src/ribbon.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/selection.rs crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/accounts_page/kept.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/reading/invitation.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Calendar"
 msgstr "予定表"
@@ -3384,8 +3414,14 @@ msgstr "カレンダーと連絡先のドキュメント"
 #. interface
 #: crates/ui-egui/src/calendar_sync.rs crates/ui-egui/src/lib.rs
 #, fuzzy
-msgid "Calendar and contacts need your permission: File › Info › Connect calendar and contacts"
-msgstr "予定表と連絡先には許可が必要です: ファイル › 情報 › 予定表と連絡先に接続"
+msgid "Calendar and contacts need your permission: File › Accounts › General"
+msgstr "予定表と連絡先には許可が必要です: ファイル › アカウント › 全般"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/connection.rs
+#, fuzzy
+msgid "Calendar and contacts server"
+msgstr "予定表と連絡先のサーバー"
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -3400,25 +3436,19 @@ msgid "Calendars and Contacts"
 msgstr "予定表と連絡先"
 
 #. interface
-#: crates/ui-egui/src/dav_settings.rs
+#: crates/ui-egui/src/accounts_page/connection.rs
 #, fuzzy
 msgid "Calendars and contacts from another server: not set up"
 msgstr "別のサーバーの予定表と連絡先: 未設定"
 
 #. interface
-#: crates/ui-egui/src/dav_settings.rs
+#: crates/ui-egui/src/accounts_page/connection.rs
 #, fuzzy
 msgid "Calendars and contacts: not set up"
 msgstr "予定表と連絡先: 未設定"
 
 #. interface
-#: crates/ui-egui/src/dav_settings.rs
-#, fuzzy
-msgid "Calendars and contacts: {server}"
-msgstr "予定表と連絡先: {server}"
-
-#. interface
-#: crates/ui-egui/src/dav_settings.rs
+#: crates/ui-egui/src/accounts_page/connection.rs
 #, fuzzy
 msgid "Calendars from another server: not set up"
 msgstr "別のサーバーの予定表: 未設定"
@@ -3490,6 +3520,12 @@ msgid "Call"
 msgstr "電話"
 
 #. interface
+#: crates/ui-egui/src/accounts_page.rs
+#, fuzzy
+msgid "Can be saved once Microsoft answers"
+msgstr "Microsoft からの応答後に保存できます"
+
+#. interface
 #: crates/ui-egui/src/address_book.rs
 #, fuzzy
 msgid "Can only be read"
@@ -3532,7 +3568,7 @@ msgid "Can't sign"
 msgstr "署名できません"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MovePerson.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/help.rs crates/ui-egui/src/chrome.rs crates/ui-egui/src/close_to_tray.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/encryption.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/gnome_accounts.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/import_tree.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/report_problem.rs crates/ui-egui/src/security.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MovePerson.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/help.rs crates/ui-egui/src/accounts_page.rs crates/ui-egui/src/accounts_page/connection.rs crates/ui-egui/src/chrome.rs crates/ui-egui/src/close_to_tray.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/encryption.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/gnome_accounts.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/import_tree.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/report_problem.rs crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Cancel"
 msgstr "キャンセル"
@@ -3620,7 +3656,7 @@ msgid "Capitalizes after you finish typing a word. Undo restores what you typed.
 msgstr "単語を入力し終えると大文字にします。元に戻すと入力した表記に戻ります。"
 
 #. interface, name
-#: crates/engine/src/session.rs crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/tasks_view.rs
+#: crates/engine/src/session.rs crates/ui-egui/src/accounts_page.rs crates/ui-egui/src/accounts_page/categories.rs crates/ui-egui/src/accounts_page/general.rs crates/ui-egui/src/accounts_page/kept.rs crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "Categories"
 msgstr "分類項目"
@@ -3733,6 +3769,12 @@ msgstr "分類項目の変更を許可済み"
 msgid "Category Changes to Send"
 msgstr "送信する分類項目の変更"
 
+#. interface
+#: crates/ui-egui/src/accounts_page/categories.rs
+#, fuzzy
+msgid "Category name"
+msgstr "分類項目名"
+
 #. android, interface, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -3776,7 +3818,7 @@ msgid "Certificates"
 msgstr "証明書"
 
 #. interface
-#: crates/ui-egui/src/spelling_dialog.rs
+#: crates/ui-egui/src/accounts_page/general.rs crates/ui-egui/src/spelling_dialog.rs
 #, fuzzy
 msgid "Change"
 msgstr "修正"
@@ -3802,6 +3844,12 @@ msgstr "すべて修正"
 #, fuzzy
 msgid "Change Automatic Replies"
 msgstr "自動応答の変更"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/categories.rs
+#, fuzzy
+msgid "Change Colour"
+msgstr "色の変更"
 
 #. ribbon location
 #: crates/engine/src/cmd/picture.rs
@@ -3852,28 +3900,10 @@ msgid "Change email address"
 msgstr "メール アドレスの変更"
 
 #. interface
-#: crates/ui-egui/src/widgets.rs
+#: crates/ui-egui/src/accounts_page/categories.rs crates/ui-egui/src/widgets.rs
 #, fuzzy
 msgid "Change the colour"
 msgstr "色の変更"
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Change the name the folder pane shows for this shared mailbox, and its colour"
-msgstr "この共有メールボックスについて、フォルダー ウィンドウに表示される名前と色を変更します"
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Change this account's name, servers and sign-in"
-msgstr "このアカウントの名前、サーバー、サインインを変更します"
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Change this account's name, sign-in and mail to keep offline"
-msgstr "このアカウントの名前、サインイン、オフラインで保持するメールを変更します"
 
 #. interface
 #: crates/ui-egui/src/spelling_dialog.rs
@@ -3900,7 +3930,13 @@ msgid "Changes to calendars and contacts on a server are not sent yet in this ve
 msgstr "このバージョンでは、サーバー上の予定表と連絡先への変更はまだ送信されません。"
 
 #. interface
-#: crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/forms.rs
+#: crates/ui-egui/src/accounts_page/connection.rs
+#, fuzzy
+msgid "Changes to its events not sent to the server yet are lost."
+msgstr "このサーバーの予定への変更のうち、まだサーバーに送信されていないものは失われます。"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/connection.rs crates/ui-egui/src/accounts_page/general.rs crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Change…"
 msgstr "変更…"
@@ -3908,8 +3944,8 @@ msgstr "変更…"
 #. what a command says
 #: crates/engine/src/sync_driver/calendar_plan.rs
 #, fuzzy
-msgid "Changing the calendar needs your permission: File › Info › Connect calendar and contacts"
-msgstr "予定表の変更には許可が必要です: ファイル › 情報 › 予定表と連絡先に接続"
+msgid "Changing the calendar needs your permission: File › Accounts › General"
+msgstr "予定表の変更には許可が必要です: ファイル › アカウント › 全般"
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
@@ -3953,6 +3989,12 @@ msgstr "文字数 (スペースあり)"
 msgid "Chart"
 msgstr "グラフ"
 
+#. interface
+#: crates/ui-egui/src/accounts_page/connection.rs
+#, fuzzy
+msgid "Check"
+msgstr "確認"
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -3976,7 +4018,7 @@ msgid "Check Again"
 msgstr "再確認"
 
 #. command label, interface
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/dialogs.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Check Calendar Connection"
 msgstr "予定表の接続確認"
@@ -4010,6 +4052,12 @@ msgstr "スペル チェック…"
 #, fuzzy
 msgid "Check both servers before you connect."
 msgstr "接続する前に、両方のサーバーを確認してください。"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/connection.rs
+#, fuzzy
+msgid "Check calendar connection"
+msgstr "予定表への接続を確認"
 
 #. interface
 #: crates/ui-egui/src/updates.rs
@@ -4113,14 +4161,8 @@ msgstr "予定表の接続を確認しています…"
 msgid "Checking {folder} ({done} of {total})"
 msgstr "{folder}を確認しています ({done}/{total})"
 
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Checking: the report comes in a moment…"
-msgstr "確認中: まもなくレポートが表示されます…"
-
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt crates/ui-egui/src/updates.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt crates/ui-egui/src/accounts_page/connection.rs crates/ui-egui/src/updates.rs
 #, fuzzy
 msgid "Checking…"
 msgstr "確認中…"
@@ -4192,12 +4234,6 @@ msgid "Choose an account first."
 msgstr "まずアカウントを選択してください。"
 
 #. interface
-#: crates/ui-egui/src/signatures.rs
-#, fuzzy
-msgid "Choose default signatures"
-msgstr "既定の署名を選択"
-
-#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Choose the kind of account"
@@ -4210,7 +4246,7 @@ msgid "Choose where to save the diagnostics: GitHub's page opens once they are s
 msgstr "診断情報の保存先を選択してください。保存後に GitHub のページが開きます。"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/accounts_page/general.rs
 #, fuzzy
 msgid "Choose whether these tasks are sent to a Microsoft account's To Do. Nothing is sent unless you say so."
 msgstr "これらのタスクを Microsoft アカウントの To Do に送信するかどうかを選択します。指定しない限り何も送信されません。"
@@ -4228,10 +4264,16 @@ msgid "Choose your account"
 msgstr "アカウントを選択してください"
 
 #. interface
-#: crates/ui-egui/src/signatures.rs
+#: crates/ui-egui/src/accounts_page/general.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Choose…"
 msgstr "選択…"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/connection.rs
+#, fuzzy
+msgid "Chosen by the server."
+msgstr "サーバーが選択します。"
 
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs
@@ -4413,6 +4455,12 @@ msgstr "メッセージを閉じる"
 msgid "Close Search"
 msgstr "検索を閉じる"
 
+#. interface
+#: crates/ui-egui/src/accounts_page.rs
+#, fuzzy
+msgid "Close Shared Mailbox…"
+msgstr "共有メールボックスを閉じる…"
+
 #. command label
 #: crates/engine/src/cmd/signature.rs
 #, fuzzy
@@ -4438,7 +4486,7 @@ msgid "Close menu"
 msgstr "メニューを閉じる"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/accounts_page.rs
 #, fuzzy
 msgid "Close this shared mailbox and remove the mail kept for it here. Nothing on the server changes."
 msgstr "この共有メールボックスを閉じ、ここに保存されているメールを削除します。サーバー上の内容は変更されません。"
@@ -4504,10 +4552,22 @@ msgid "Collapse the Ribbon"
 msgstr "リボンを折りたたむ"
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/signatures.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/accounts_page/general.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Colour"
 msgstr "色"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/categories.rs
+#, fuzzy
+msgid "Colour of {name}"
+msgstr "{name}の色"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/categories.rs crates/ui-egui/src/accounts_page/general.rs
+#, fuzzy
+msgid "Colour {hex}"
+msgstr "色 {hex}"
 
 #. command label, interface
 #: crates/engine/src/cmd/view.rs crates/ui-egui/src/ribbon.rs
@@ -4606,7 +4666,7 @@ msgid "Connect Calendar and Contacts"
 msgstr "予定表と連絡先を接続"
 
 #. interface
-#: crates/ui-egui/src/favorites_sync.rs
+#: crates/ui-egui/src/accounts_page/general.rs
 #, fuzzy
 msgid "Connect Outlook's Favorites"
 msgstr "Outlook のお気に入りを接続"
@@ -4634,6 +4694,12 @@ msgstr "接続すると、分類項目の色と稼働時間が表示されます
 #, fuzzy
 msgid "Connecting to the mail server"
 msgstr "メール サーバーに接続しています"
+
+#. interface, name
+#: crates/ui-egui/src/accounts_page.rs
+#, fuzzy
+msgid "Connection"
+msgstr "接続"
 
 #. interface, ribbon location
 #: crates/engine/src/cmd/people.rs crates/ui-egui/src/address_book.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/ribbon.rs
@@ -4669,8 +4735,8 @@ msgstr "連絡先カード"
 msgid "Contact Changes to Send"
 msgstr "送信する連絡先の変更"
 
-#. interface
-#: crates/ui-egui/src/address_book.rs crates/ui-egui/src/check_names.rs crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/printing.rs
+#. interface, name
+#: crates/ui-egui/src/accounts_page/kept.rs crates/ui-egui/src/address_book.rs crates/ui-egui/src/check_names.rs crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/printing.rs
 #, fuzzy
 msgid "Contacts"
 msgstr "連絡先"
@@ -4680,6 +4746,12 @@ msgstr "連絡先"
 #, fuzzy
 msgid "Contacts at this address aren't read for this kind of account."
 msgstr "この種類のアカウントでは、このアドレスの連絡先は読み取られません。"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/connection.rs
+#, fuzzy
+msgid "Contacts changed here and not sent to the server yet."
+msgstr "ここで変更され、まだサーバーに送信されていない連絡先。"
 
 #. what a command says
 #: crates/engine/src/cmd/dav_contacts.rs
@@ -5452,7 +5524,7 @@ msgid "Default"
 msgstr "既定"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/accounts_page.rs
 #, fuzzy
 msgid "Default account"
 msgstr "既定のアカウント"
@@ -5510,8 +5582,8 @@ msgstr "すべて削除"
 msgid "Delete Calendar"
 msgstr "予定表の削除"
 
-#. command label
-#: crates/engine/src/cmd/category.rs
+#. command label, interface
+#: crates/engine/src/cmd/category.rs crates/ui-egui/src/accounts_page/categories.rs
 #, fuzzy
 msgid "Delete Category"
 msgstr "分類項目の削除"
@@ -5625,6 +5697,12 @@ msgid "Delete on a conversation's row that takes more than one message asks firs
 msgstr "複数のメッセージを含むスレッドの行で削除すると、先に確認が表示されます。"
 
 #. interface
+#: crates/ui-egui/src/accounts_page/categories.rs
+#, fuzzy
+msgid "Delete the category {name}?"
+msgstr "分類項目「{name}」を削除しますか?"
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Delete this category"
@@ -5661,7 +5739,13 @@ msgid "Deleted Items"
 msgstr "削除済みアイテム"
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs
+#: crates/ui-egui/src/accounts_page/categories.rs
+#, fuzzy
+msgid "Delete…"
+msgstr "削除…"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/accounts_page/general.rs
 #, fuzzy
 msgid "Deleting"
 msgstr "削除中"
@@ -5689,6 +5773,12 @@ msgstr "説明"
 #, fuzzy
 msgid "Desktop Alerts"
 msgstr "デスクトップ通知"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/general.rs
+#, fuzzy
+msgid "Desktop alert for new mail"
+msgstr "新着メールのデスクトップ通知"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -5751,7 +5841,7 @@ msgid "Digital Signature"
 msgstr "デジタル署名"
 
 #. command label, interface
-#: crates/engine/src/cmd/signing.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs
+#: crates/engine/src/cmd/signing.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/accounts_page/general.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Digital Signatures"
 msgstr "デジタル署名"
@@ -5973,7 +6063,7 @@ msgid "Don't ask again for this account"
 msgstr "このアカウントでは今後確認しない"
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/accounts_page/replies.rs
 #, fuzzy
 msgid "Don't send"
 msgstr "送信しない"
@@ -5991,7 +6081,7 @@ msgid "Don't send automatic replies"
 msgstr "自動応答を送信しない"
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/accounts_page.rs
 #, fuzzy
 msgid "Done"
 msgstr "完了"
@@ -6111,10 +6201,10 @@ msgid "Download it first to keep a copy of it as it is."
 msgstr "そのままのコピーを残すため、先にダウンロードしてください。"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/accounts_page/general.rs
 #, fuzzy
-msgid "Download messages in full:"
-msgstr "メッセージ全体をダウンロード:"
+msgid "Download messages in full"
+msgstr "メッセージ全体をダウンロード"
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesBanner.kt crates/ui-egui/src/reading/remote.rs
@@ -6352,10 +6442,22 @@ msgid "Due {when}"
 msgstr "期限: {when}"
 
 #. interface
+#: crates/ui-egui/src/auto_replies.rs
+#, fuzzy
+msgid "During a time range"
+msgstr "期間指定"
+
+#. interface
 #: crates/ui-egui/src/forms.rs crates/ui-egui/src/merge_contacts.rs
 #, fuzzy
 msgid "E-mail"
 msgstr "メール"
+
+#. interface
+#: crates/ui-egui/src/signatures.rs
+#, fuzzy
+msgid "Each account chooses its default signatures on its General tab in File › Accounts."
+msgstr "各アカウントの既定の署名は、ファイル › アカウント の各アカウントの [全般] タブで選びます。"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt
@@ -6374,6 +6476,12 @@ msgstr "各条件と例外には、検索する内容が必要です。"
 #, fuzzy
 msgid "Each sender gets one automatic reply, with the message below:"
 msgstr "各差出人に自動応答を 1 回送信します。メッセージは次のとおりです:"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/replies.rs
+#, fuzzy
+msgid "Each sender gets one reply."
+msgstr "送信者ごとに返信は 1 回です。"
 
 #. interface
 #: crates/ui-egui/src/senders.rs
@@ -6425,6 +6533,12 @@ msgstr "イベントの編集"
 msgid "Edit Message"
 msgstr "メッセージの編集"
 
+#. interface
+#: crates/ui-egui/src/accounts_page.rs
+#, fuzzy
+msgid "Edit Order"
+msgstr "順序の編集"
+
 #. command label
 #: crates/engine/src/cmd/quote_edit.rs
 #, fuzzy
@@ -6448,6 +6562,12 @@ msgstr "署名の編集"
 #, fuzzy
 msgid "Edit Signature as Text"
 msgstr "署名をテキストで編集"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/general.rs
+#, fuzzy
+msgid "Edit Signatures…"
+msgstr "署名の編集…"
 
 #. command label
 #: crates/engine/src/cmd/format.rs
@@ -6595,6 +6715,12 @@ msgstr "フォルダーを空にする"
 msgid "Empty Mailbox"
 msgstr "メールボックスを空にする"
 
+#. interface
+#: crates/ui-egui/src/accounts_page/connection.rs
+#, fuzzy
+msgid "Empty uses the one in File › Options."
+msgstr "空欄の場合は、ファイル › オプションの ID が使われます。"
+
 #. command label
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
@@ -6651,7 +6777,7 @@ msgid "End time:"
 msgstr "終了時刻:"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt crates/ui-egui/src/forms.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt crates/ui-egui/src/accounts_page/replies.rs crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Ends"
 msgstr "終了"
@@ -6688,7 +6814,7 @@ msgid "English (United States, built-in)"
 msgstr "英語 (米国、組み込み)"
 
 #. interface
-#: crates/ui-egui/src/dav_password_ask.rs
+#: crates/ui-egui/src/accounts_page/connection.rs
 #, fuzzy
 msgid "Enter Password…"
 msgstr "パスワードの入力…"
@@ -6712,10 +6838,22 @@ msgid "Event"
 msgstr "イベント"
 
 #. interface
+#: crates/ui-egui/src/accounts_page/connection.rs
+#, fuzzy
+msgid "Events made here and not sent to the server yet."
+msgstr "ここで作成され、まだサーバーに送信されていないイベント。"
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Every"
 msgstr "間隔:"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/connection.rs
+#, fuzzy
+msgid "Every connection is encrypted."
+msgstr "すべての接続が暗号化されています。"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -6832,13 +6970,19 @@ msgid_plural "Every {n} years"
 msgstr[0] "{n} 年ごと"
 
 #. interface
+#: crates/ui-egui/src/accounts_page/replies.rs
+#, fuzzy
+msgid "Everyone"
+msgstr "すべてのユーザー"
+
+#. interface
 #: crates/ui-egui/src/auto_replies.rs
 #, fuzzy
 msgid "Everyone outside my organization"
 msgstr "組織外のすべてのユーザー"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/accounts_page/general.rs
 #, fuzzy
 msgid "Everything"
 msgstr "すべて"
@@ -6892,7 +7036,7 @@ msgid "Exchange Calendar to Read"
 msgstr "読み込む Exchange の予定表"
 
 #. interface
-#: crates/ui-egui/src/account_setup/exchange.rs
+#: crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/accounts_page.rs
 #, fuzzy
 msgid "Exchange server"
 msgstr "Exchange サーバー"
@@ -7037,8 +7181,8 @@ msgstr "Fastmail の Basic プランにはアプリ パスワードがありま�
 msgid "Favorite"
 msgstr "お気に入り"
 
-#. interface, ribbon, ribbon location
-#: crates/engine/src/cmd/folder.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/ribbon.rs
+#. interface, name, ribbon, ribbon location
+#: crates/engine/src/cmd/folder.rs crates/ui-egui/src/accounts_page/kept.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Favorites"
 msgstr "お気に入り"
@@ -7102,6 +7246,12 @@ msgstr "ここではファイル ダイアログを使用できません"
 #, fuzzy
 msgid "File signature"
 msgstr "ファイルから読み込んだ署名"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/general.rs
+#, fuzzy
+msgid "File › Options, where the time zone is set"
+msgstr "ファイル › オプション (タイム ゾーンを設定する場所)"
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -7200,8 +7350,8 @@ msgstr "次のスペル ミスを検索"
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
-msgid "Find signs in to one server at a time: leave one of the two addresses empty, or save and give each server its password in File › Info."
-msgstr "検索は一度に 1 台のサーバーにしかサインインしません。2 つのアドレスのどちらかを空にするか、保存してから ファイル › 情報 で各サーバーのパスワードを入力してください。"
+msgid "Find signs in to one server at a time: leave one of the two addresses empty, or save and give each server its password in File › Accounts."
+msgstr "検索は一度に 1 台のサーバーにしかサインインしません。2 つのアドレスのどちらかを空にするか、保存してから ファイル › アカウント で各サーバーのパスワードを入力してください。"
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
@@ -7494,8 +7644,8 @@ msgstr "フォント サイズ"
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
-msgid "For IMAP accounts. Microsoft and Exchange server accounts keep mail by Mail to keep offline, in File › Info."
-msgstr "IMAP アカウント用です。Microsoft および Exchange サーバーのアカウントでは、ファイル › 情報 の「オフラインで保持するメール」でメールを保持します。"
+msgid "For IMAP accounts. Microsoft and Exchange server accounts keep mail by Mail to keep offline, in File › Accounts."
+msgstr "IMAP アカウント用です。Microsoft および Exchange サーバーのアカウントでは、ファイル › アカウント の「オフラインで保持するメール」でメールを保持します。"
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
@@ -7504,13 +7654,13 @@ msgid "For a mail server your organisation runs itself. MailCraft looks for the 
 msgstr "組織が自前で運用しているメール サーバー用です。MailCraft はアドレスからサーバーを探します。サーバー設定にアドレスを直接入力することもできます。[接続] を押すまで何も送信されません。"
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/on_page.rs
 #, fuzzy
 msgid "For a relay that takes mail without a password: it is never sent yours."
 msgstr "パスワードなしでメールを受け付けるリレー用です。パスワードは送信されません。"
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/on_page.rs
 #, fuzzy
 msgid "For a server that wants a user name and password of its own, such as another provider's relay."
 msgstr "別のプロバイダーのリレーなど、独自のユーザー名とパスワードを求めるサーバー向けです。"
@@ -7552,10 +7702,10 @@ msgid "For now, your automatic replies aren't changed: {error}"
 msgstr "現時点では、自動応答は変更されません: {error}"
 
 #. interface
-#: crates/ui-egui/src/ews_setup.rs
+#: crates/ui-egui/src/accounts_page/connection.rs
 #, fuzzy
-msgid "Forget"
-msgstr "消去"
+msgid "Forget Certificate"
+msgstr "証明書を消去"
 
 #. command label
 #: crates/engine/src/cmd/remote.rs
@@ -7582,10 +7732,28 @@ msgid "Forget the pictures that are kept; they are downloaded again when you ask
 msgstr "保持している画像を消去します。要求すると再度ダウンロードされます。"
 
 #. interface
+#: crates/ui-egui/src/accounts_page/connection.rs
+#, fuzzy
+msgid "Forget the server's certificate?"
+msgstr "サーバーの証明書を消去しますか?"
+
+#. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "Forget these addresses and what was read from them. The calendars and contacts on the servers stay as they are. This can't be undone, and nor can anything done before it."
 msgstr "これらのアドレスと、そこから読み取った内容を削除します。サーバー上の予定表と連絡先はそのまま残ります。この操作は元に戻せません。それより前の操作も元に戻せなくなります。"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/connection.rs
+#, fuzzy
+msgid "Forget {host}'s certificate?"
+msgstr "{host}の証明書を消去しますか?"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/connection.rs
+#, fuzzy
+msgid "Forget…"
+msgstr "消去…"
 
 #. ribbon, ribbon location
 #: crates/engine/src/cmd/format.rs crates/ui-egui/src/ribbon.rs
@@ -7858,7 +8026,7 @@ msgid "GNOME sign-in is unavailable."
 msgstr "GNOME サインインは利用できません。"
 
 #. interface, name, ribbon location
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/lib.rs
+#: crates/engine/src/cmd/signing.rs crates/ui-egui/src/accounts_page.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "General"
 msgstr "全般"
@@ -7976,7 +8144,7 @@ msgid "Give the password first."
 msgstr "先にパスワードを入力してください。"
 
 #. interface
-#: crates/ui-egui/src/dav_password_ask.rs
+#: crates/ui-egui/src/accounts_page/connection.rs
 #, fuzzy
 msgid "Give the password of this account's calendars and contacts. Nothing is sent until the server asks for it."
 msgstr "このアカウントの予定表と連絡先のパスワードを入力してください。サーバーが求めるまで何も送信されません。"
@@ -7992,6 +8160,12 @@ msgstr "レポートのタイトルを、1 行で 200 文字以内で付けて�
 #, fuzzy
 msgid "Giving an account other servers can't be undone, and nor can anything done before it."
 msgstr "アカウントのサーバーの変更は元に戻せません。それより前の操作も元に戻せなくなります。"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/general.rs
+#, fuzzy
+msgid "Gmail"
+msgstr "Gmail"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -8149,14 +8323,14 @@ msgstr "MailCraft {version}には戻りませんでした。このバージョ�
 msgid "Gold"
 msgstr "金色"
 
-#. name
-#: crates/model/src/mailbox.rs crates/ui-egui/src/account_setup.rs
+#. interface, name
+#: crates/model/src/mailbox.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/accounts_page.rs
 #, fuzzy
 msgid "Google"
 msgstr "Google"
 
 #. interface
-#: crates/ui-egui/src/account_setup/oauth_settings.rs
+#: crates/ui-egui/src/account_setup/oauth_settings.rs crates/ui-egui/src/accounts_page/connection.rs
 #, fuzzy
 msgid "Google (built in)"
 msgstr "Google (組み込み)"
@@ -8216,6 +8390,12 @@ msgid "Google didn't accept the password. An account with 2-Step Verification ne
 msgstr "Google がパスワードを受け付けませんでした。2 段階認証プロセスを使用しているアカウントにはアプリ パスワードが必要です。Google のアプリ パスワードのページで作成し、通常のパスワードの代わりにここに貼り付けてください。"
 
 #. interface
+#: crates/ui-egui/src/accounts_page/connection.rs
+#, fuzzy
+msgid "Google sign-in"
+msgstr "Google サインイン"
+
+#. interface
 #: crates/ui-egui/src/account_setup/help.rs
 #, fuzzy
 msgid "Google sign-in did not finish"
@@ -8234,7 +8414,7 @@ msgid "Google sign-in does not use Microsoft's administrator consent flow"
 msgstr "Google のサインインでは、Microsoft の管理者の同意フローは使用しません"
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/on_page.rs
 #, fuzzy
 msgid "Google sign-in is not configured for this build."
 msgstr "このビルドでは Google のサインインが構成されていません。"
@@ -8606,6 +8786,12 @@ msgid "How many messages each folder holds and the space they take"
 msgstr "各フォルダーのメッセージ数と使用容量"
 
 #. interface
+#: crates/ui-egui/src/accounts_page/general.rs
+#, fuzzy
+msgid "How many messages of each folder are downloaded, in File › Options"
+msgstr "各フォルダーでダウンロードするメッセージの数 (ファイル › オプション)"
+
+#. interface
 #: crates/ui-egui/src/digital_signatures.rs
 #, fuzzy
 msgid "How this account signs was saved, but whether it encrypts couldn't be changed."
@@ -8652,6 +8838,12 @@ msgstr "管理者です: 組織に対して MailCraft を承認"
 #, fuzzy
 msgid "I'm an administrator: approve it for my organisation"
 msgstr "管理者です: 組織に対して承認する"
+
+#. interface
+#: crates/ui-egui/src/accounts_page.rs
+#, fuzzy
+msgid "IMAP"
+msgstr "IMAP"
 
 #. command label
 #: crates/engine/src/cmd/imap_fetch.rs
@@ -8887,7 +9079,7 @@ msgid "Import a certificate (.p12)…"
 msgstr "証明書 (.p12) のインポート…"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/forms.rs
+#: crates/ui-egui/src/accounts_page.rs crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Import accounts from GNOME…"
 msgstr "GNOME からアカウントをインポート…"
@@ -9110,7 +9302,7 @@ msgid "In the Outbox: it waits for its time"
 msgstr "送信トレイ: 送信時刻まで待機中です"
 
 #. interface
-#: crates/ui-egui/src/folder_properties.rs
+#: crates/ui-egui/src/accounts_page.rs crates/ui-egui/src/folder_properties.rs
 #, fuzzy
 msgid "In the folder pane's order"
 msgstr "フォルダー ウィンドウの順"
@@ -9182,7 +9374,7 @@ msgid "Include the original message when replying"
 msgstr "返信時に元のメッセージを含める"
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/accounts_page/connection.rs
 #, fuzzy
 msgid "Incoming mail (IMAP)"
 msgstr "受信メール (IMAP)"
@@ -9200,16 +9392,10 @@ msgid "Indexing mail: {percent}%"
 msgstr "メールのインデックスを作成中: {percent}%"
 
 #. command label, interface, name, ribbon location
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/device_limits.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/tasks_remote.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs
+#: crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/device_limits.rs crates/engine/src/cmd/file.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs
 #, fuzzy
 msgid "Info"
 msgstr "情報"
-
-#. ribbon location
-#: crates/ui-egui/src/lib.rs
-#, fuzzy
-msgid "Info and File"
-msgstr "情報とファイル"
 
 #. interface, ribbon location
 #: crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/format.rs crates/engine/src/cmd/picture.rs crates/engine/src/cmd/writing_tools.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/symbol.rs
@@ -9245,6 +9431,12 @@ msgstr "画像を挿入"
 #: crates/ui-egui/src/auto_replies.rs
 #, fuzzy
 msgid "Inside My Organization"
+msgstr "組織内"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/replies.rs
+#, fuzzy
+msgid "Inside my organization"
 msgstr "組織内"
 
 #. command label
@@ -9394,8 +9586,8 @@ msgstr "次回の送受信時に、アイテムを iCalendar ファイルとし�
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "It goes to the server once MailCraft may change the server's rules (File › Info › Ask again); until then it runs on this computer, while MailCraft is open."
-msgstr "MailCraft がサーバーのルールを変更できるようになると (ファイル › 情報 › アクセス許可を求める)、サーバーに送られます。それまでは、MailCraft を開いている間、このコンピューター上で実行されます。"
+msgid "It goes to the server once MailCraft may change the server's rules (File › Accounts › General › Sync with Outlook); until then it runs on this computer, while MailCraft is open."
+msgstr "MailCraft がサーバーのルールを変更できるようになると (ファイル › アカウント › 全般 › Outlook と同期)、サーバーに送られます。それまでは、MailCraft を開いている間、このコンピューター上で実行されます。"
 
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
@@ -9494,6 +9686,18 @@ msgid "It isn't opened until you choose it. Select it, or press Open."
 msgstr "選択するまで開かれません。選択するか、開くを押してください。"
 
 #. interface
+#: crates/ui-egui/src/accounts_page/categories.rs
+#, fuzzy
+msgid "It leaves the list in Microsoft 365 too."
+msgstr "Microsoft 365 の一覧からも削除されます。"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/categories.rs
+#, fuzzy
+msgid "It leaves the list of {accounts}."
+msgstr "{accounts}の一覧から削除されます。"
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "It runs on this computer, while MailCraft is open."
@@ -9566,7 +9770,19 @@ msgid "Its address wasn't kept (it may hold a secret): enter it again to update 
 msgstr "アドレスは保存されませんでした (秘密情報が含まれている可能性があります)。この予定表を更新するには、もう一度入力してください。それまでは、保持していた内容が表示されます。"
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs
+#: crates/ui-egui/src/accounts_page/connection.rs
+#, fuzzy
+msgid "Its calendar and contacts leave this computer; the server keeps them."
+msgstr "予定表と連絡先はこのコンピューターから削除されます。サーバーには残ります。"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/connection.rs
+#, fuzzy
+msgid "Its full address is under Advanced."
+msgstr "完全なアドレスは「詳細設定」にあります。"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/accounts_page/general.rs
 #, fuzzy
 msgid "Its mail can be read here. What you change in it is kept in this mailbox, and this version tells no mail server about it."
 msgstr "メールはここで読めます。変更内容はこのメールボックスに保存され、このバージョンではメール サーバーには通知されません。"
@@ -9613,6 +9829,12 @@ msgstr "件名: 「{subject}」。本文: 「{body}」。"
 #, fuzzy
 msgid "Its text is replaced"
 msgstr "本文が置き換えられます"
+
+#. interface
+#: crates/ui-egui/src/accounts_page.rs
+#, fuzzy
+msgid "JMAP"
+msgstr "JMAP"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -9699,7 +9921,7 @@ msgid "Junk"
 msgstr "迷惑メール"
 
 #. command label, interface
-#: crates/engine/src/cmd/junk.rs crates/ui-egui/src/forms.rs
+#: crates/engine/src/cmd/junk.rs crates/ui-egui/src/accounts_page/general.rs crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Junk E-mail Options"
 msgstr "迷惑メールのオプション"
@@ -9714,6 +9936,12 @@ msgstr "迷惑メールのオプション…"
 #: crates/model/src/mailbox.rs
 #, fuzzy
 msgid "Junk Email"
+msgstr "迷惑メール"
+
+#. interface, name
+#: crates/ui-egui/src/accounts_page/kept.rs
+#, fuzzy
+msgid "Junk mail"
 msgstr "迷惑メール"
 
 #. interface
@@ -9799,6 +10027,12 @@ msgstr "Outlook と同期を維持"
 #, fuzzy
 msgid "Keep it here, invite nobody"
 msgstr "ここに保持し、誰も招待しない"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/general.rs
+#, fuzzy
+msgid "Keep less mail on this computer"
+msgstr "このコンピューターに保持するメールを減らす"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
@@ -9993,7 +10227,13 @@ msgid "Language"
 msgstr "言語"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/accounts_page/general.rs
+#, fuzzy
+msgid "Larger messages download when you open them."
+msgstr "大きいメッセージは開いたときにダウンロードされます。"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/general.rs
 #, fuzzy
 msgid "Larger messages download when you open them. Choosing less removes nothing already downloaded."
 msgstr "サイズの大きいメッセージは、開いたときにダウンロードされます。小さくしても、ダウンロード済みのものは削除されません。"
@@ -10089,7 +10329,7 @@ msgid "Layout"
 msgstr "レイアウト"
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/on_page.rs
 #, fuzzy
 msgid "Leave empty to keep the one in use"
 msgstr "現在使用中のものを使う場合は空のままにします"
@@ -10124,6 +10364,12 @@ msgstr "このアカウントを今回の送受信から除外する"
 msgid "Leaves the original out of your message. Undo puts it back."
 msgstr "元のメッセージをこのメッセージから除きます。元に戻すと元に戻ります。"
 
+#. interface
+#: crates/ui-egui/src/accounts_page/connection.rs
+#, fuzzy
+msgid "Leaves this computer"
+msgstr "このコンピューターから削除されるもの"
+
 #. why a mail server couldn't be used
 #: crates/net/src/sync.rs
 #, fuzzy
@@ -10141,12 +10387,6 @@ msgstr "「{name}」の{count} 通のメッセージが{tries} 回の実行で�
 #, fuzzy
 msgid "Let me set up my account manually"
 msgstr "アカウントを手動で設定する"
-
-#. interface
-#: crates/ui-egui/src/auto_replies.rs
-#, fuzzy
-msgid "Let people know you're away or can't answer for a while: your mailbox replies by itself"
-msgstr "不在のときや、しばらく返信できないときに知らせます。メールボックスが自動で返信します"
 
 #. interface
 #: crates/ui-egui/src/printing.rs
@@ -10221,7 +10461,7 @@ msgid "Link"
 msgstr "リンク"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/accounts_page.rs
 #, fuzzy
 msgid "Link an existing GNOME mail account or set it up separately"
 msgstr "既存の GNOME メール アカウントをリンクするか、個別に設定します"
@@ -10310,8 +10550,20 @@ msgstr "リスト {n}"
 msgid "Loading…"
 msgstr "読み込み中…"
 
+#. interface, name
+#: crates/ui-egui/src/accounts_page/kept.rs
+#, fuzzy
+msgid "Local"
+msgstr "ローカル"
+
 #. interface
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/dialogs.rs
+#: crates/ui-egui/src/accounts_page/general.rs
+#, fuzzy
+msgid "Local / Server"
+msgstr "ローカル / サーバー"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Local mailbox"
 msgstr "ローカル メールボックス"
@@ -10335,7 +10587,7 @@ msgid "Look Again"
 msgstr "再確認"
 
 #. interface
-#: crates/ui-egui/src/ews_setup.rs
+#: crates/ui-egui/src/accounts_page/connection.rs
 #, fuzzy
 msgid "Look at the certificate the server shows now. Nothing is signed in while you decide."
 msgstr "サーバーが現在提示している証明書を確認してください。決定するまでサインインは行われません。"
@@ -10473,7 +10725,7 @@ msgid "Made in another program or on the web, with parts MailCraft can't show"
 msgstr "別のプログラムまたは Web で作成されたもので、MailCraft で表示できない部分があります"
 
 #. android, command label, interface, name, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MainActivity.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/start_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MainActivity.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/accounts_page/kept.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/start_view.rs
 #, fuzzy
 msgid "Mail"
 msgstr "メール"
@@ -10483,6 +10735,12 @@ msgstr "メール"
 #, fuzzy
 msgid "Mail Kept on This Device"
 msgstr "このデバイスに保持するメール"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/categories.rs
+#, fuzzy
+msgid "Mail and events that have it lose only this category."
+msgstr "この分類項目が設定されたメールとイベントからは、この分類項目だけが外れます。"
 
 #. interface
 #: crates/ui-egui/src/close_to_tray.rs
@@ -10586,6 +10844,12 @@ msgstr "サーバー上のメールには影響しません。"
 msgid "Mail on the servers is not touched. This can't be undone."
 msgstr "サーバー上のメールには影響しません。この操作は元に戻せません。"
 
+#. interface
+#: crates/ui-egui/src/accounts_page/general.rs
+#, fuzzy
+msgid "Mail on this computer"
+msgstr "このコンピューター上のメール"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
 #, fuzzy
@@ -10597,6 +10861,12 @@ msgstr "このスマートフォン上のメール"
 #, fuzzy
 msgid "Mail only"
 msgstr "メールのみ"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/connection.rs
+#, fuzzy
+msgid "Mail servers"
+msgstr "メール サーバー"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -10611,16 +10881,10 @@ msgid "Mail to Keep Offline"
 msgstr "オフラインで保持するメール"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/ui-egui/src/account_setup.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/accounts_page/general.rs
 #, fuzzy
 msgid "Mail to keep offline"
 msgstr "オフラインで保持するメール"
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Mail to keep offline:"
-msgstr "オフラインで保持するメール:"
 
 #. interface
 #: crates/ui-egui/src/server_sync.rs
@@ -10631,8 +10895,8 @@ msgstr "メールは当面、送信トレイで待機します: {error}"
 #. interface
 #: crates/ui-egui/src/smtp_permission.rs
 #, fuzzy
-msgid "Mail waits in the Outbox: sending it needs your permission. File › Info › Ask again"
-msgstr "メールは送信トレイで待機中: 送信にはあなたの許可が必要です。ファイル › 情報 › アクセス許可を求める"
+msgid "Mail waits in the Outbox: sending it needs your permission. File › Accounts › General › Allow…"
+msgstr "メールは送信トレイで待機中: 送信にはあなたの許可が必要です。ファイル › アカウント › 全般 › 許可…"
 
 #. why a mail server couldn't be used
 #: crates/net/src/graph/mail/smtp_send.rs
@@ -10657,6 +10921,18 @@ msgstr "メールは配信確認なしで送信されました: Outlook.com の�
 #, fuzzy
 msgid "Mail, accounts and sign-ins on this phone"
 msgstr "このスマートフォン上のメール、アカウント、サインイン情報"
+
+#. interface
+#: crates/ui-egui/src/accounts_page.rs
+#, fuzzy
+msgid "Mail, calendar and contacts kept only on this computer"
+msgstr "メール、予定表、連絡先をこのコンピューターにのみ保存"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/general.rs
+#, fuzzy
+msgid "Mail, calendar, contacts, tasks, rules and categories are kept only on this computer. To keep mail on a server, add an account."
+msgstr "メール、予定表、連絡先、タスク、ルール、分類項目はこのコンピューターにのみ保持されます。メールをサーバーに保持するには、アカウントを追加してください。"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -10693,6 +10969,12 @@ msgstr "MailCraft はこのアカウントのルールをサーバーに保持�
 #, fuzzy
 msgid "MailCraft can't open {name} because of its file type."
 msgstr "{name}は MailCraft で開けない種類のファイルです。"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/kept.rs
+#, fuzzy
+msgid "MailCraft can't set them for this account"
+msgstr "このアカウントでは MailCraft から設定できません"
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
@@ -10743,6 +11025,12 @@ msgid "MailCraft doesn't delete a JMAP account's folders yet: the next Send/Rece
 msgstr "MailCraft は、JMAP アカウントのフォルダーの削除にまだ対応していません。次回の送受信で元に戻ってしまいます"
 
 #. interface
+#: crates/ui-egui/src/accounts_page/kept.rs
+#, fuzzy
+msgid "MailCraft doesn't download or send its mail yet"
+msgstr "MailCraft はこのアカウントのメールをまだダウンロードも送信もしません"
+
+#. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "MailCraft doesn't have the account's mail password yet: Send/Receive asks for it. Or tick the box above and type it here."
@@ -10753,6 +11041,18 @@ msgstr "MailCraft はまだアカウントのメール用パスワードを持�
 #, fuzzy
 msgid "MailCraft doesn't know the settings for this address. The servers below are only a guess made from its domain: check them with your provider or administrator before you connect."
 msgstr "MailCraft はこのアドレスの設定を把握していません。以下のサーバーはドメインからの推測にすぎません。接続する前に、プロバイダーまたは管理者に確認してください。"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/kept.rs
+#, fuzzy
+msgid "MailCraft doesn't read a calendar from this account"
+msgstr "MailCraft はこのアカウントから予定表を読み取りません"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/kept.rs
+#, fuzzy
+msgid "MailCraft doesn't read contacts from this account"
+msgstr "MailCraft はこのアカウントから連絡先を読み取りません"
 
 #. what a command says
 #: crates/model/src/mailbox.rs
@@ -10875,7 +11175,7 @@ msgid "MailCraft moves a JMAP account's mail only between the folders its server
 msgstr "MailCraft は、JMAP アカウントのメールをサーバーにあるフォルダー間でのみ移動します。次回の送受信で元に戻ってしまいます"
 
 #. interface
-#: crates/ui-egui/src/auto_replies.rs
+#: crates/ui-egui/src/accounts_page/replies.rs crates/ui-egui/src/auto_replies.rs
 #, fuzzy
 msgid "MailCraft needs you to sign in again to read your automatic replies: Microsoft's page opens in your browser. Mail and your calendar work as they are meanwhile."
 msgstr "自動応答を読み取るには、MailCraft で再度サインインする必要があります。ブラウザーで Microsoft のページが開きます。その間も、メールと予定表は通常どおり使用できます。"
@@ -10883,8 +11183,8 @@ msgstr "自動応答を読み取るには、MailCraft で再度サインイン�
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
 #, fuzzy
-msgid "MailCraft needs your permission to change your automatic replies first: File › Info › Ask again."
-msgstr "先に、自動応答を変更する権限を MailCraft に許可する必要があります: ファイル › 情報 › アクセス許可を求める。"
+msgid "MailCraft needs your permission to change your automatic replies first: File › Accounts › Automatic Replies."
+msgstr "先に、自動応答を変更する権限を MailCraft に許可する必要があります: ファイル › アカウント › 自動応答。"
 
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
@@ -11014,7 +11314,7 @@ msgid "MailCraft {version} wasn't installed: this version is still the one here.
 msgstr "MailCraft {version}はインストールされませんでした。現在のバージョンのままです。"
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/on_page.rs
 #, fuzzy
 msgid "MailCraft's Google Desktop registration is not yet configured for this build."
 msgstr "このビルドでは、MailCraft の Google デスクトップ登録がまだ構成されていません。"
@@ -11080,10 +11380,10 @@ msgid "Make the signature from these details"
 msgstr "この詳細から署名を作成する"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/accounts_page/connection.rs
 #, fuzzy
-msgid "Makes one test appointment a year from today in your account's calendar, changes it and deletes it again, and shows what the server answered"
-msgstr "今日から 1 年後の日付でテスト用の予定を 1 件、アカウントの予定表に作成し、変更してから削除して、サーバーの応答を表示します"
+msgid "Makes one test appointment a year from today, changes it and deletes it again."
+msgstr "今日から1年後にテスト用の予定を1件作成し、変更してから再び削除します。"
 
 #. interface
 #: crates/ui-egui/src/compose.rs
@@ -11098,7 +11398,7 @@ msgid "Manage Calendars"
 msgstr "予定表の管理"
 
 #. command label, interface
-#: crates/engine/src/cmd/rules.rs crates/ui-egui/src/backstage.rs
+#: crates/engine/src/cmd/rules.rs crates/ui-egui/src/accounts_page/general.rs crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Manage Rules"
 msgstr "ルールの管理"
@@ -11474,8 +11774,8 @@ msgstr "フォルダーごとにダウンロードするメッセージ数"
 msgid "Microsoft"
 msgstr "Microsoft"
 
-#. name
-#: crates/ui-egui/src/account_setup.rs
+#. interface, name
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/accounts_page.rs crates/ui-egui/src/accounts_page/kept.rs
 #, fuzzy
 msgid "Microsoft 365"
 msgstr "Microsoft 365"
@@ -11487,10 +11787,16 @@ msgid "Microsoft 365 mail is added as a Microsoft account: you sign in on Micros
 msgstr "Microsoft 365 のメールは Microsoft アカウントとして追加します。ブラウザーで Microsoft 自身のページからサインインするため、MailCraft がパスワードを知ることはありません。"
 
 #. interface
-#: crates/ui-egui/src/account_setup/oauth_settings.rs
+#: crates/ui-egui/src/account_setup/oauth_settings.rs crates/ui-egui/src/accounts_page/connection.rs
 #, fuzzy
 msgid "Microsoft 365 or Outlook.com (built in)"
 msgstr "Microsoft 365 または Outlook.com (組み込み)"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/kept.rs
+#, fuzzy
+msgid "Microsoft 365, read-only"
+msgstr "Microsoft 365、読み取り専用"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -11515,6 +11821,12 @@ msgstr "Microsoft の応答: {words}"
 #, fuzzy
 msgid "Microsoft application ID"
 msgstr "Microsoft アプリケーション ID"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/kept.rs
+#, fuzzy
+msgid "Microsoft asks for one more permission"
+msgstr "Microsoft がもう 1 つ許可を求めます"
 
 #. interface
 #: crates/ui-egui/src/server_search.rs
@@ -11545,6 +11857,12 @@ msgstr "Microsoft は、この種類のアカウントではこれを提供し�
 #, fuzzy
 msgid "Microsoft has no mailbox at this address"
 msgstr "このアドレスに対応する Microsoft のメールボックスはありません"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/replies.rs
+#, fuzzy
+msgid "Microsoft is asking you for Sync with Outlook in your browser. Changes here can be saved once it answers."
+msgstr "Microsoft がブラウザーで「Outlook と同期」の許可を求めています。応答後にここでの変更を保存できます。"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/People.kt
@@ -11619,7 +11937,7 @@ msgid "Microsoft no longer takes the sign-in"
 msgstr "Microsoft がサインインを受け付けなくなりました"
 
 #. interface
-#: crates/ui-egui/src/auto_replies.rs
+#: crates/ui-egui/src/accounts_page/replies.rs crates/ui-egui/src/auto_replies.rs
 #, fuzzy
 msgid "Microsoft no longer takes your sign-in. Sign in again to read and change your automatic replies."
 msgstr "Microsoft がサインインを受け付けなくなりました。自動応答を読み取り、変更するには、もう一度サインインしてください。"
@@ -11799,6 +12117,12 @@ msgid "More commands"
 msgstr "その他のコマンド"
 
 #. interface
+#: crates/ui-egui/src/accounts_page/categories.rs
+#, fuzzy
+msgid "More for {name}"
+msgstr "{name}のその他の操作"
+
+#. interface
 #: crates/ui-egui/src/mail_view/server_rows.rs
 #, fuzzy
 msgid "More results on the server"
@@ -11869,7 +12193,7 @@ msgid "Move All…"
 msgstr "すべて移動…"
 
 #. interface
-#: crates/ui-egui/src/nav.rs
+#: crates/ui-egui/src/accounts_page.rs crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "Move Down"
 msgstr "下へ移動"
@@ -11923,7 +12247,7 @@ msgid "Move These Appointments?"
 msgstr "これらの予定を移動しますか?"
 
 #. interface
-#: crates/ui-egui/src/nav.rs
+#: crates/ui-egui/src/accounts_page.rs crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "Move Up"
 msgstr "上へ移動"
@@ -11945,6 +12269,12 @@ msgstr "移動して更新を送信"
 #, fuzzy
 msgid "Move anyway"
 msgstr "このまま移動"
+
+#. interface
+#: crates/ui-egui/src/accounts_page.rs
+#, fuzzy
+msgid "Move each account with the arrows"
+msgstr "矢印で各アカウントを移動します"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -11977,7 +12307,7 @@ msgid "Move this rule up: it runs earlier"
 msgstr "このルールを上に移動: 実行順が前になります"
 
 #. interface
-#: crates/ui-egui/src/account_setup/senders.rs
+#: crates/ui-egui/src/account_setup/senders.rs crates/ui-egui/src/accounts_page/connection.rs
 #, fuzzy
 msgid "Move to Addresses you may send as"
 msgstr "「代理で送信できるアドレス」へ移動"
@@ -12037,7 +12367,7 @@ msgid "Move to Your Account's Calendar"
 msgstr "自分のアカウントの予定表に移動"
 
 #. interface
-#: crates/ui-egui/src/account_setup/senders.rs
+#: crates/ui-egui/src/account_setup/senders.rs crates/ui-egui/src/accounts_page/connection.rs
 #, fuzzy
 msgid "Move to Your other addresses (aliases)"
 msgstr "「その他のアドレス (エイリアス)」へ移動"
@@ -12152,13 +12482,13 @@ msgid "My organisation has to approve MailCraft first: what to do"
 msgstr "組織が先に MailCraft を承認する必要があります: 対処方法"
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/on_page.rs
 #, fuzzy
 msgid "My outgoing server needs no sign-in"
 msgstr "送信サーバーはサインイン不要"
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/on_page.rs
 #, fuzzy
 msgid "My outgoing server uses different sign-in details"
 msgstr "送信サーバーは別のサインイン情報を使用する"
@@ -12182,7 +12512,7 @@ msgid "Name (A–Z)"
 msgstr "名前 (A–Z)"
 
 #. interface
-#: crates/ui-egui/src/account_setup/senders.rs crates/ui-egui/src/dialogs.rs
+#: crates/ui-egui/src/account_setup/senders.rs crates/ui-egui/src/accounts_page/connection.rs crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Name (optional)"
 msgstr "名前 (省略可能)"
@@ -12210,12 +12540,6 @@ msgstr "送信先の名前を指定してください。[送信] を押すまで
 #, fuzzy
 msgid "Names"
 msgstr "名前"
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Names and colours for sorting mail, events, people and tasks"
-msgstr "メール、イベント、連絡先、タスクを整理するための名前と色"
 
 #. interface
 #: crates/ui-egui/src/compose.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/meeting_dialogs.rs
@@ -12268,6 +12592,18 @@ msgstr "「新しいバージョンの確認」が必要です。"
 #, fuzzy
 msgid "Needs Google sign-in"
 msgstr "Google へのサインインが必要です"
+
+#. interface, name
+#: crates/ui-egui/src/accounts_page/connection.rs crates/ui-egui/src/accounts_page/kept.rs
+#, fuzzy
+msgid "Needs attention"
+msgstr "要確認"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/connection.rs
+#, fuzzy
+msgid "Needs your decision"
+msgstr "判断が必要"
 
 #. name
 #: crates/ui-egui/src/theme/blue.rs
@@ -12399,8 +12735,8 @@ msgstr "新しい終日イベント"
 msgid "New Appointment"
 msgstr "新しい予定"
 
-#. command label
-#: crates/engine/src/cmd/category.rs
+#. command label, interface
+#: crates/engine/src/cmd/category.rs crates/ui-egui/src/accounts_page/categories.rs
 #, fuzzy
 msgid "New Category"
 msgstr "新しい分類項目"
@@ -12460,10 +12796,16 @@ msgid "New Task"
 msgstr "新しいタスク"
 
 #. interface
-#: crates/ui-egui/src/forms.rs
+#: crates/ui-egui/src/accounts_page/categories.rs crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "New category"
 msgstr "新しい分類項目"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/categories.rs
+#, fuzzy
+msgid "New category name"
+msgstr "新しい分類項目の名前"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt
@@ -12490,7 +12832,7 @@ msgid "New mail Gmail puts in Social, Promotions, Updates or Forums arrives with
 msgstr "Gmail が「ソーシャル」「プロモーション」「更新」「フォーラム」に振り分けた新着メールは、ルールで通知を指定していない限り、通知なしで届きます。"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/accounts_page.rs
 #, fuzzy
 msgid "New mail is written from this account when no other account is in view"
 msgstr "ほかのアカウントを表示していないとき、新しいメールはこのアカウントから作成されます"
@@ -12514,7 +12856,7 @@ msgid "New message"
 msgstr "新しいメッセージ"
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/signatures.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/accounts_page/general.rs
 #, fuzzy
 msgid "New messages"
 msgstr "新着メッセージ"
@@ -12691,6 +13033,12 @@ msgstr "メール サーバーに接続しているアカウントはまだあ�
 msgid "No account signs in with Microsoft"
 msgstr "Microsoft でサインインしているアカウントはありません"
 
+#. interface
+#: crates/ui-egui/src/accounts_page.rs
+#, fuzzy
+msgid "No account with id {id}"
+msgstr "ID {id} のアカウントはありません"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsSummaries.kt
 #, fuzzy
@@ -12708,6 +13056,12 @@ msgstr "アカウントはまだありません: ファイル › アカウン�
 #, fuzzy
 msgid "No account's server keeps a calendar here yet, so there is nowhere to move these to."
 msgstr "どのアカウントのサーバーにも、ここに予定表がまだないため、移動先がありません。"
+
+#. interface
+#: crates/ui-egui/src/accounts_page.rs
+#, fuzzy
+msgid "No accounts. Add Account starts one."
+msgstr "アカウントがありません。[アカウントの追加] で作成します。"
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
@@ -12754,8 +13108,8 @@ msgstr "このアドレスの予定表または連絡先のサーバーが見つ
 #. interface
 #: crates/ui-egui/src/dav_job.rs
 #, fuzzy
-msgid "No calendars were found at the address kept for {account}. File › Info says what to do."
-msgstr "{account} に保存されているアドレスに予定表は見つかりませんでした。対処方法は ファイル › 情報 に表示されます。"
+msgid "No calendars were found at the address kept for {account}. File › Accounts › Connection says what to do."
+msgstr "{account} に保存されているアドレスに予定表は見つかりませんでした。対処方法は ファイル › アカウント › 接続 に表示されます。"
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -12764,7 +13118,7 @@ msgid "No calendars were found at this address: it may not be the calendars' fol
 msgstr "このアドレスに予定表は見つかりませんでした。予定表のフォルダーではない可能性があります。「変更…」の「検索」で正しいアドレスを探せます。見つからない場合は、アドレスを消去してもう一度「検索」をお試しください。"
 
 #. interface
-#: crates/ui-egui/src/forms.rs
+#: crates/ui-egui/src/accounts_page/categories.rs crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "No categories yet"
 msgstr "分類項目はまだありません"
@@ -12788,7 +13142,7 @@ msgid "No certificate or key"
 msgstr "証明書または鍵がありません"
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/accounts_page/general.rs
 #, fuzzy
 msgid "No certificate or key to sign with is chosen"
 msgstr "署名に使う証明書または鍵が選択されていません"
@@ -12812,7 +13166,7 @@ msgid "No changes are left behind: only mail in the Outbox is waiting."
 msgstr "未反映の変更はありません。送信トレイのメールが送信待ちになっているだけです。"
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/accounts_page/general.rs
 #, fuzzy
 msgid "No colour"
 msgstr "色なし"
@@ -12838,8 +13192,8 @@ msgstr "このアカウントの連絡先はまだありません"
 #. interface
 #: crates/ui-egui/src/dav_contacts_job.rs
 #, fuzzy
-msgid "No contacts were found at the address kept for {account}. File › Info says what to do."
-msgstr "{account} に保存されているアドレスに連絡先は見つかりませんでした。対処方法は ファイル › 情報 に表示されます。"
+msgid "No contacts were found at the address kept for {account}. File › Accounts › Connection says what to do."
+msgstr "{account} に保存されているアドレスに連絡先は見つかりませんでした。対処方法は ファイル › アカウント › 接続 に表示されます。"
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -13076,6 +13430,12 @@ msgid "No senders are remembered. \"Always download pictures from\" above a mess
 msgstr "記憶している差出人はありません。メッセージ上部の「常に画像をダウンロードする」を選ぶと、差出人またはそのドメインがここに追加されます。"
 
 #. interface
+#: crates/ui-egui/src/accounts_page.rs
+#, fuzzy
+msgid "No server"
+msgstr "サーバーなし"
+
+#. interface
 #: crates/ui-egui/src/dav_find.rs
 #, fuzzy
 msgid "No server answered at the usual places for this address. Check the connection, or type the server's address."
@@ -13262,6 +13622,12 @@ msgid "None of your keys on this computer is one this message was encrypted to."
 msgstr "このコンピューター上のどの鍵も、このメッセージの暗号化先ではありません。"
 
 #. interface
+#: crates/ui-egui/src/accounts_page/connection.rs crates/ui-egui/src/accounts_page/general.rs crates/ui-egui/src/accounts_page/kept.rs
+#, fuzzy
+msgid "None yet"
+msgstr "まだありません"
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "None yet."
@@ -13338,6 +13704,12 @@ msgstr "メール アドレスではありません: {names}"
 #, fuzzy
 msgid "Not answered"
 msgstr "未返信"
+
+#. interface, name
+#: crates/ui-egui/src/accounts_page/kept.rs
+#, fuzzy
+msgid "Not available"
+msgstr "利用不可"
 
 #. interface
 #: crates/ui-egui/src
@@ -13466,7 +13838,7 @@ msgid "Not now: it is installed when you quit MailCraft."
 msgstr "あとで: MailCraft の終了時にインストールされます。"
 
 #. interface
-#: crates/ui-egui/src/forms.rs
+#: crates/ui-egui/src/accounts_page/categories.rs crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Not on Outlook's list: mail, events and to-dos you give it still carry its name to the account's server, where it has no colour"
 msgstr "Outlook の一覧にありません: この名前で送ったメール、イベント、To Do は、アカウントのサーバーにもその名前で渡されますが、サーバー側では色が付きません"
@@ -13488,6 +13860,12 @@ msgstr "未保存"
 #, fuzzy
 msgid "Not sent yet"
 msgstr "未送信"
+
+#. interface, name
+#: crates/ui-egui/src/accounts_page/kept.rs
+#, fuzzy
+msgid "Not shown"
+msgstr "非表示"
 
 #. interface
 #: crates/ui-egui/src/gnome_accounts.rs
@@ -13777,6 +14155,12 @@ msgstr "11月"
 msgid "November"
 msgstr "11月"
 
+#. interface
+#: crates/ui-egui/src/accounts_page.rs
+#, fuzzy
+msgid "Now: {state}."
+msgstr "現在: {state}。"
+
 #. command label
 #: crates/engine/src/cmd/calendar_extra.rs
 #, fuzzy
@@ -13832,7 +14216,7 @@ msgid "October"
 msgstr "10月"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/spelling.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt crates/ui-egui/src/accounts_page/general.rs crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/spelling.rs
 #, fuzzy
 msgid "Off"
 msgstr "オフ"
@@ -13842,6 +14226,12 @@ msgstr "オフ"
 #, fuzzy
 msgid "Off: pictures are kept in memory only, and downloaded again when next needed, so their server may see more openings."
 msgstr "オフ: 画像はメモリ内にのみ保持され、次に必要になったときに再ダウンロードされるため、画像のサーバーにはより多くの開封が見える場合があります。"
+
+#. interface
+#: crates/ui-egui/src/auto_replies.rs
+#, fuzzy
+msgid "Off: their time range has ended"
+msgstr "オフ: 期間が終了しました"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Freshness.kt
@@ -13866,6 +14256,12 @@ msgstr "それ以前"
 #, fuzzy
 msgid "Older Mail by Month and Year"
 msgstr "古いメールを月と年でまとめる"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/general.rs
+#, fuzzy
+msgid "Older messages keep their header and preview here; the rest is fetched when you open one."
+msgstr "古いメッセージはヘッダーとプレビューだけをここに保持し、残りは開いたときに取得されます。"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
@@ -13918,8 +14314,8 @@ msgstr "サーバー上 · 検索中…"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "On the server, still as it was: your change waits for permission (File › Info)"
-msgstr "サーバー上では変更前のままです: 変更は許可を待っています (ファイル › 情報)"
+msgid "On the server, still as it was: your change waits for permission (File › Accounts › General › Sync with Outlook)"
+msgstr "サーバー上では変更前のままです: 変更は許可を待っています (ファイル › アカウント › 全般 › Outlook と同期)"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -13940,7 +14336,7 @@ msgid "On the server: here it can be switched on or off, moved or deleted"
 msgstr "サーバー上: ここでオン/オフの切り替え、移動、削除ができます"
 
 #. interface
-#: crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/move_contacts.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/widgets.rs
+#: crates/ui-egui/src/accounts_page.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/move_contacts.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/widgets.rs
 #, fuzzy
 msgid "On this computer"
 msgstr "このコンピューター上"
@@ -13982,6 +14378,18 @@ msgid "On this phone only"
 msgstr "このスマートフォンのみ"
 
 #. interface
+#: crates/ui-egui/src/auto_replies.rs
+#, fuzzy
+msgid "On until you turn them off"
+msgstr "オフにするまでオン"
+
+#. interface
+#: crates/ui-egui/src/auto_replies.rs
+#, fuzzy
+msgid "On until {end}"
+msgstr "{end} までオン"
+
+#. interface
 #: crates/ui-egui/src/updates.rs
 #, fuzzy
 msgid "Once a day. Only GitHub is asked; nothing about you or your mail is sent."
@@ -14016,6 +14424,18 @@ msgstr "サーバーが受け入れると、MailCraft はファイル › オプ
 #, fuzzy
 msgid "One day of a series on a calendar server can't be deleted from here yet: delete the whole series, or that day on the server."
 msgstr "予定表サーバー上の定期的なアイテムの1日だけを、まだここから削除できません。定期的なアイテム全体を削除するか、サーバー上でその日を削除してください。"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/kept.rs
+#, fuzzy
+msgid "One list for the accounts without a list of their own"
+msgstr "独自のリストを持たないアカウントに共通のリスト"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/categories.rs
+#, fuzzy
+msgid "One list for {accounts}."
+msgstr "{accounts}で共通の一覧です。"
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
@@ -14060,6 +14480,12 @@ msgid "Online Archive – {address}"
 msgstr "オンライン アーカイブ – {address}"
 
 #. interface
+#: crates/ui-egui/src/accounts_page.rs
+#, fuzzy
+msgid "Online archive"
+msgstr "オンライン アーカイブ"
+
+#. interface
 #: crates/ui-egui/src/calendar_view.rs
 #, fuzzy
 msgid "Online meeting"
@@ -14095,6 +14521,18 @@ msgstr "ここから送信できるのは、メールによる配信停止のみ
 msgid "Only confirm if you know these servers."
 msgstr "これらのサーバーに心当たりがある場合のみ確認してください。"
 
+#. interface
+#: crates/ui-egui/src/accounts_page/replies.rs
+#, fuzzy
+msgid "Only during this time range"
+msgstr "この期間のみ"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/general.rs
+#, fuzzy
+msgid "Only for mail in Primary"
+msgstr "メインのメールのみ"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt
 #, fuzzy
@@ -14126,7 +14564,7 @@ msgid "Only keep your custom-domain address if both addresses are aliases of the
 msgstr "独自ドメインのアドレスは、2 つのアドレスが同じ Microsoft メールボックスのエイリアスである場合のみ残してください。"
 
 #. interface
-#: crates/ui-egui/src/auto_replies.rs
+#: crates/ui-egui/src/accounts_page/replies.rs crates/ui-egui/src/auto_replies.rs
 #, fuzzy
 msgid "Only my contacts"
 msgstr "自分の連絡先のみ"
@@ -14138,7 +14576,7 @@ msgid "Only on"
 msgstr "指定曜日のみ"
 
 #. interface
-#: crates/ui-egui/src/forms.rs
+#: crates/ui-egui/src/accounts_page/categories.rs crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Only on this computer"
 msgstr "このコンピューター上のみ"
@@ -14259,7 +14697,7 @@ msgid "Only you choose how this account signs, in the window"
 msgstr "このアカウントの署名方法は、ウィンドウ内でご自身だけが選択できます"
 
 #. android, interface, ribbon
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reading/encrypted.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt crates/ui-egui/src/accounts_page/general.rs crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reading/encrypted.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "Open"
 msgstr "開く"
@@ -14383,7 +14821,7 @@ msgid "Open Shared Calendar…"
 msgstr "共有予定表を開く…"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/accounts_page/general.rs
 #, fuzzy
 msgid "Open a mailbox of your organisation that you were given Full Access to, such as a team's, under this account"
 msgstr "フル アクセス権を付与された組織のメールボックス (チームのものなど) を、このアカウントで開く"
@@ -14563,6 +15001,12 @@ msgid "Opened the calendar of {name}. It is listed under Shared Calendars, on th
 msgstr "{name}の予定表を開きました。共有予定表の下に表示されますが、このコンピューター上のみです。"
 
 #. interface
+#: crates/ui-egui/src/accounts_page/general.rs
+#, fuzzy
+msgid "Opened with this account's sign-in. Each has its own page."
+msgstr "このアカウントのサインインで開きます。それぞれに専用のページがあります。"
+
+#. interface
 #: crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
 msgid "Opened with your key. What it says is held in memory only and never saved."
@@ -14646,6 +15090,12 @@ msgstr "PDF ビューアーで開きます。そこから印刷してくださ�
 msgid "Opens it by their address, on this computer only: it won't appear in Outlook or on your other devices"
 msgstr "アドレスを指定して開きます。このコンピューター上のみで、Outlook や他のデバイスには表示されません"
 
+#. interface
+#: crates/ui-egui/src/accounts_page/general.rs
+#, fuzzy
+msgid "Open…"
+msgstr "開く…"
+
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt crates/ui-egui/src/forms.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/reading/invitation.rs crates/ui-egui/src/scheduling.rs
 #, fuzzy
@@ -14657,6 +15107,12 @@ msgstr "任意"
 #, fuzzy
 msgid "Options"
 msgstr "オプション"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/general.rs
+#, fuzzy
+msgid "Options…"
+msgstr "オプション…"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -14737,7 +15193,7 @@ msgid "Other accounts and On this computer"
 msgstr "その他のアカウントとこのコンピューター上"
 
 #. interface
-#: crates/ui-egui/src/account_setup/senders.rs
+#: crates/ui-egui/src/account_setup/senders.rs crates/ui-egui/src/accounts_page/connection.rs
 #, fuzzy
 msgid "Other addresses of this mailbox that its mail server lets it send from. They count as yours: a reply to mail sent to one is sent from it."
 msgstr "このメールボックスの他のアドレスで、メール サーバーが送信を許可しているもの。あなたのアドレスとして扱われます。いずれかに届いたメールへの返信はそのアドレスから送信されます。"
@@ -14779,19 +15235,19 @@ msgid "Outbox"
 msgstr "送信トレイ"
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/accounts_page/connection.rs
 #, fuzzy
 msgid "Outgoing mail (SMTP)"
 msgstr "送信メール (SMTP)"
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/on_page.rs
 #, fuzzy
 msgid "Outgoing password"
 msgstr "送信パスワード"
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/on_page.rs
 #, fuzzy
 msgid "Outgoing user name"
 msgstr "送信ユーザー名"
@@ -14845,10 +15301,22 @@ msgid "Outside My Organization (On)"
 msgstr "組織外 (オン)"
 
 #. interface
+#: crates/ui-egui/src/accounts_page/replies.rs
+#, fuzzy
+msgid "Outside my organization"
+msgstr "組織外"
+
+#. interface
 #: crates/ui-egui/src/address_book.rs crates/ui-egui/src/check_names.rs
 #, fuzzy
 msgid "Outside the organisation"
 msgstr "組織外"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/kept.rs
+#, fuzzy
+msgid "Over IMAP · {each}"
+msgstr "IMAP 経由 · {each}"
 
 #. android, name
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TasksScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt crates/engine/src/session.rs crates/ui-egui/src/tasks_view.rs
@@ -14977,7 +15445,13 @@ msgid "Part of your mailbox is damaged"
 msgstr "メールボックスの一部が破損しています"
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/dav_settings.rs
+#: crates/ui-egui/src/accounts_page/general.rs
+#, fuzzy
+msgid "Partly on"
+msgstr "一部オン"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/accounts_page/connection.rs crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "Password"
 msgstr "パスワード"
@@ -15441,7 +15915,7 @@ msgid "Primary mail only"
 msgstr "メイン メールのみ"
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/accounts_page/general.rs
 #, fuzzy
 msgid "Primary, Social, Promotions, Updates and Forums, as Gmail sorts your Inbox. Your mail stays in the Inbox."
 msgstr "Gmail が受信トレイを分類する「メイン」「ソーシャル」「プロモーション」「更新」「フォーラム」です。メールは受信トレイに残ります。"
@@ -15712,6 +16186,18 @@ msgid "Read again for each new message. If unavailable, the usual signature is u
 msgstr "新しいメッセージのたびに読み込み直します。読み込めないときは、通常の署名が使われます。"
 
 #. interface
+#: crates/ui-egui/src/accounts_page/kept.rs
+#, fuzzy
+msgid "Read from the server; it can't be changed here yet"
+msgstr "サーバーから読み取り済みです。ここではまだ変更できません"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/kept.rs
+#, fuzzy
+msgid "Read only for now"
+msgstr "現在は読み取りのみ"
+
+#. interface
 #: crates/ui-egui/src/advanced_search.rs
 #, fuzzy
 msgid "Read status"
@@ -15722,6 +16208,12 @@ msgstr "開封状況"
 #, fuzzy
 msgid "Read the Favorites from Outlook again now"
 msgstr "Outlook からお気に入りを今すぐ再取得する"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/kept.rs
+#, fuzzy
+msgid "Read with {account}'s sign-in"
+msgstr "{account}のサインインで読み取り"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -15800,7 +16292,7 @@ msgid "Reading what was shared"
 msgstr "共有された内容を読み取っています"
 
 #. interface
-#: crates/ui-egui/src/auto_replies.rs
+#: crates/ui-egui/src/accounts_page/replies.rs crates/ui-egui/src/auto_replies.rs
 #, fuzzy
 msgid "Reading your automatic replies from the server…"
 msgstr "サーバーから自動応答を読み取っています…"
@@ -15906,13 +16398,13 @@ msgid "Recommended"
 msgstr "推奨"
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/on_page.rs
 #, fuzzy
 msgid "Reconnect with Google"
 msgstr "Google で再接続"
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/on_page.rs
 #, fuzzy
 msgid "Reconnect with Google if your sign-in expired or was revoked. Your downloaded mail and account settings stay in place."
 msgstr "サインインの有効期限が切れた場合や取り消された場合は、Google で再接続してください。ダウンロード済みのメールとアカウント設定はそのまま残ります。"
@@ -16074,6 +16566,18 @@ msgstr ""
 #, fuzzy
 msgid "Remove Account"
 msgstr "アカウントの削除"
+
+#. interface
+#: crates/ui-egui/src/accounts_page.rs
+#, fuzzy
+msgid "Remove Account…"
+msgstr "アカウントの削除…"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/connection.rs
+#, fuzzy
+msgid "Remove Address"
+msgstr "アドレスの削除"
 
 #. command label, interface
 #: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/mail.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/reading.rs
@@ -16288,7 +16792,7 @@ msgid "Remove them, or send the message without encryption: anybody on the way c
 msgstr "削除するか、暗号化せずに送信してください。途中で誰でも読める可能性があります。"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/accounts_page.rs
 #, fuzzy
 msgid "Remove this account and the mail kept for it here"
 msgstr "このアカウントと、ここに保存されているメールを削除"
@@ -16306,7 +16810,7 @@ msgid "Remove this action"
 msgstr "この処理を削除"
 
 #. interface
-#: crates/ui-egui/src/account_setup/senders.rs
+#: crates/ui-egui/src/account_setup/senders.rs crates/ui-egui/src/accounts_page/connection.rs
 #, fuzzy
 msgid "Remove this address"
 msgstr "このアドレスを削除"
@@ -16329,6 +16833,12 @@ msgstr "この例外を削除"
 msgid "Remove your {format} key for {who} from this computer? It is deleted from the system's credential store, and MailCraft can't sign with it any more. Keep a copy of the file if you may need it again."
 msgstr "このコンピューターから{who}の{format}鍵を削除しますか? 鍵はシステムの資格情報ストアから削除され、MailCraft では署名できなくなります。再び必要になる可能性がある場合は、ファイルのコピーを保管しておいてください。"
 
+#. interface
+#: crates/ui-egui/src/accounts_page/connection.rs
+#, fuzzy
+msgid "Remove {address}?"
+msgstr "{address}を削除しますか?"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt
 #, fuzzy
@@ -16348,7 +16858,7 @@ msgid "Removing MailCraft's data isn't available here"
 msgstr "ここでは MailCraft のデータを削除できません"
 
 #. interface
-#: crates/ui-egui/src/signatures.rs
+#: crates/ui-egui/src/accounts_page/categories.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Rename"
 msgstr "名前の変更"
@@ -16484,7 +16994,7 @@ msgid "Replace with"
 msgstr "置換後の文字列"
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/signatures.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/accounts_page/general.rs
 #, fuzzy
 msgid "Replies and forwards"
 msgstr "返信と転送"
@@ -16530,13 +17040,25 @@ msgid "Reply by Email"
 msgstr "メールで返信"
 
 #. interface
+#: crates/ui-egui/src/accounts_page/replies.rs
+#, fuzzy
+msgid "Reply inside my organization"
+msgstr "組織内への返信"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/replies.rs
+#, fuzzy
+msgid "Reply outside my organization"
+msgstr "組織外への返信"
+
+#. interface
 #: crates/ui-egui/src/compose.rs
 #, fuzzy
 msgid "Reply to"
 msgstr "返信先"
 
 #. interface
-#: crates/ui-egui/src/auto_replies.rs
+#: crates/ui-egui/src/accounts_page/replies.rs crates/ui-egui/src/auto_replies.rs
 #, fuzzy
 msgid "Reply to people outside my organization"
 msgstr "組織外の人に返信する"
@@ -16752,10 +17274,16 @@ msgid "Review"
 msgstr "校閲"
 
 #. interface
-#: crates/ui-egui/src/ews_setup.rs
+#: crates/ui-egui/src/accounts_page.rs crates/ui-egui/src/accounts_page/connection.rs
 #, fuzzy
-msgid "Review certificate…"
-msgstr "証明書の確認…"
+msgid "Review Certificate…"
+msgstr "証明書を確認…"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/general.rs
+#, fuzzy
+msgid "Review…"
+msgstr "確認…"
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
@@ -16827,17 +17355,11 @@ msgstr "直前または直後: {items}"
 msgid "Rule Changes to Send"
 msgstr "送信するルールの変更"
 
-#. interface, ribbon
-#: crates/ui-egui/src/forms.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs
+#. interface, name, ribbon
+#: crates/ui-egui/src/accounts_page/kept.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Rules"
 msgstr "ルール"
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Rules and Categories"
-msgstr "ルールと分類項目"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -16970,6 +17492,12 @@ msgid "Safe Senders"
 msgstr "信頼できる差出人"
 
 #. interface
+#: crates/ui-egui/src/accounts_page/kept.rs
+#, fuzzy
+msgid "Safe and Blocked Senders"
+msgstr "信頼できる差出人と受信拒否リスト"
+
+#. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Sample Mailbox"
@@ -16988,7 +17516,7 @@ msgid "Saturday"
 msgstr "土曜日"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/signatures.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/accounts_page.rs crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Save"
 msgstr "保存"
@@ -17168,13 +17696,13 @@ msgid "Save or discard changes here before choosing how this account signs."
 msgstr "このアカウントの署名方法を選ぶ前に、ここで変更を保存または破棄してください。"
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/on_page.rs
 #, fuzzy
 msgid "Save or discard changes here before reconnecting."
 msgstr "ここで変更を保存または破棄してから、再接続してください。"
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/on_page.rs
 #, fuzzy
 msgid "Save or discard changes here before switching sign-in methods."
 msgstr "ここで変更を保存または破棄してから、サインイン方法を切り替えてください。"
@@ -17271,6 +17799,12 @@ msgstr[0] "{n} 通のメッセージを{name}に保存しました"
 #, fuzzy
 msgid "Saved."
 msgstr "保存しました。"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/replies.rs
+#, fuzzy
+msgid "Saving a change here asks Microsoft for Sync with Outlook. The change goes if it says yes, and is dropped if not."
+msgstr "ここで変更を保存すると、Microsoft に「Outlook と同期」の許可を求めます。許可されれば変更が反映され、拒否されれば破棄されます。"
 
 #. interface
 #: crates/ui-egui/src/graph_switch.rs
@@ -17373,6 +17907,12 @@ msgstr "エージェントに依頼した内容である場合にのみ「はい
 #, fuzzy
 msgid "Says what you and your organisation's administrator can do, and lets an administrator approve MailCraft on Microsoft's page from here."
 msgstr "ユーザーと組織の管理者にできることを表示します。管理者はここから Microsoft のページで MailCraft を承認できます。"
+
+#. interface
+#: crates/ui-egui/src/auto_replies.rs
+#, fuzzy
+msgid "Scheduled {start} – {end}"
+msgstr "スケジュール済み {start} – {end}"
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
@@ -17541,8 +18081,8 @@ msgstr "セキュリティ"
 #. what a command says
 #: crates/engine/src/sync_driver/free_busy.rs
 #, fuzzy
-msgid "Seeing when other people are busy needs your permission: File › Info › Connect calendar and contacts"
-msgstr "他の人の空き時間を確認するには許可が必要です: ファイル › 情報 › 予定表と連絡先を接続"
+msgid "Seeing when other people are busy needs your permission: File › Accounts › General"
+msgstr "他の人の空き時間を確認するには許可が必要です: ファイル › アカウント › 全般"
 
 #. command label, name
 #: crates/engine/src/cmd/calendar/selection.rs crates/engine/src/cmd/mail.rs crates/ui-egui/src/menubar.rs
@@ -17777,7 +18317,7 @@ msgid "Send and receive automatically"
 msgstr "自動的に送受信する"
 
 #. interface
-#: crates/ui-egui/src/auto_replies.rs
+#: crates/ui-egui/src/accounts_page/replies.rs crates/ui-egui/src/auto_replies.rs
 #, fuzzy
 msgid "Send automatic replies"
 msgstr "自動応答を送信する"
@@ -17867,7 +18407,7 @@ msgid "Send this message, but not before:"
 msgstr "このメッセージを送信するが、次の日時より前には送信しない:"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/accounts_page/general.rs
 #, fuzzy
 msgid "Send to To Do…"
 msgstr "To Do に送信…"
@@ -18112,10 +18652,22 @@ msgid "Sending the report…"
 msgstr "レポートを送信しています…"
 
 #. interface
+#: crates/ui-egui/src/accounts_page.rs
+#, fuzzy
+msgid "Sending to Microsoft 365…"
+msgstr "Microsoft 365 に送信中…"
+
+#. interface
 #: crates/ui-egui/src/printing.rs
 #, fuzzy
 msgid "Sending to the printer…"
 msgstr "プリンターに送信しています…"
+
+#. interface
+#: crates/ui-egui/src/accounts_page.rs
+#, fuzzy
+msgid "Sending to your Exchange server…"
+msgstr "Exchange サーバーに送信中…"
 
 #. interface
 #: crates/ui-egui/src/graph_switch.rs
@@ -18190,6 +18742,12 @@ msgstr "実行や追跡を行う内容を除き、記述したとおりに送信
 msgid "Sent only to me"
 msgstr "自分だけに送信"
 
+#. interface
+#: crates/ui-egui/src/accounts_page/connection.rs
+#, fuzzy
+msgid "Sent only to this server."
+msgstr "このサーバーにのみ送信されます。"
+
 #. name
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -18244,6 +18802,12 @@ msgstr "個別セットアップ"
 msgid "September"
 msgstr "9月"
 
+#. interface, name
+#: crates/ui-egui/src/accounts_page/connection.rs crates/ui-egui/src/accounts_page/kept.rs
+#, fuzzy
+msgid "Server"
+msgstr "サーバー"
+
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
@@ -18251,10 +18815,22 @@ msgid "Server Certificate"
 msgstr "サーバー証明書"
 
 #. interface
+#: crates/ui-egui/src/accounts_page/connection.rs
+#, fuzzy
+msgid "Server address"
+msgstr "サーバー アドレス"
+
+#. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
 msgid "Server address (Exchange Web Services)"
 msgstr "サーバー アドレス (Exchange Web Services)"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/connection.rs
+#, fuzzy
+msgid "Server certificate"
+msgstr "サーバー証明書"
 
 #. interface
 #: crates/ui-egui/src/view_source.rs
@@ -18268,11 +18844,11 @@ msgstr "サーバーによる確認"
 msgid "Server settings"
 msgstr "サーバー設定"
 
-#. interface
-#: crates/ui-egui/src/ews_setup.rs
+#. interface, name
+#: crates/ui-egui/src/accounts_page/kept.rs
 #, fuzzy
-msgid "Server: {address}"
-msgstr "サーバー: {address}"
+msgid "Server, read-only"
+msgstr "サーバー、読み取り専用"
 
 #. command label
 #: crates/engine/src/cmd/senders.rs
@@ -18281,7 +18857,7 @@ msgid "Set Sender Addresses"
 msgstr "差出人アドレスの設定"
 
 #. interface
-#: crates/ui-egui/src/dav_settings.rs
+#: crates/ui-egui/src/accounts_page/connection.rs
 #, fuzzy
 msgid "Set Up…"
 msgstr "設定…"
@@ -18299,7 +18875,7 @@ msgid "Set as Default Account"
 msgstr "既定のアカウントに設定"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/accounts_page.rs
 #, fuzzy
 msgid "Set as default"
 msgstr "既定に設定"
@@ -18328,8 +18904,8 @@ msgstr "別途設定する"
 msgid "Setting up the account stopped unexpectedly"
 msgstr "アカウントの設定が予期せず停止しました"
 
-#. android, interface, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AppDrawer.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt crates/engine/src/cmd/signing.rs crates/ui-egui/src/backstage.rs
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AppDrawer.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt
 #, fuzzy
 msgid "Settings"
 msgstr "設定"
@@ -18405,6 +18981,12 @@ msgid "Shared Mailboxes and Calendars"
 msgstr "共有メールボックスと予定表"
 
 #. interface
+#: crates/ui-egui/src/accounts_page.rs crates/ui-egui/src/accounts_page/general.rs
+#, fuzzy
+msgid "Shared mailbox"
+msgstr "共有メールボックス"
+
+#. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Shared mailbox · No access: Microsoft won't open it for you. Send/Receive tries again"
@@ -18422,8 +19004,8 @@ msgstr "共有メールボックス · {owner}のサインインで開きまし�
 msgid "Shared mailbox · the account it was opened through is gone: remove it"
 msgstr "共有メールボックス · 開くのに使用したアカウントが存在しません: 削除してください"
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt crates/ui-egui/src/accounts_page/general.rs
 #, fuzzy
 msgid "Shared mailboxes"
 msgstr "共有メールボックス"
@@ -18537,7 +19119,7 @@ msgid "Show Fields"
 msgstr "フィールドを表示"
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/accounts_page/general.rs
 #, fuzzy
 msgid "Show Gmail's categories under the Inbox"
 msgstr "受信トレイの下に Gmail のカテゴリを表示する"
@@ -18883,6 +19465,24 @@ msgid "Shown in the folder pane, such as Work or Home. Leave it empty to show th
 msgstr "フォルダー ウィンドウに表示されます (例: 仕事、自宅)。空にするとアドレスが表示されます。"
 
 #. interface
+#: crates/ui-egui/src/accounts_page/general.rs
+#, fuzzy
+msgid "Shown in the folder pane."
+msgstr "フォルダー ウィンドウに表示されます。"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/general.rs
+#, fuzzy
+msgid "Shown in the folder pane. Empty shows the address."
+msgstr "フォルダー ウィンドウに表示されます。空にするとアドレスが表示されます。"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/general.rs
+#, fuzzy
+msgid "Shown in the folder pane. Empty shows the address. Kept on this computer only."
+msgstr "フォルダー ウィンドウに表示されます。空にするとアドレスが表示されます。このコンピューターにのみ保存されます。"
+
+#. interface
 #: crates/ui-egui/src/compose.rs
 #, fuzzy
 msgid "Shows the signature as it was designed again, as long as its text is unchanged"
@@ -18929,7 +19529,7 @@ msgid "Sign In"
 msgstr "サインイン"
 
 #. interface
-#: crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/chrome.rs
+#: crates/ui-egui/src/accounts_page/connection.rs crates/ui-egui/src/accounts_page/replies.rs crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/chrome.rs
 #, fuzzy
 msgid "Sign In Again"
 msgstr "再サインイン"
@@ -18983,25 +19583,19 @@ msgid "Sign in again, once an administrator has approved"
 msgstr "管理者が承認したら再サインイン"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Sign in again: Microsoft's page opens in your browser. Mail and your calendar work as they are meanwhile."
-msgstr "再サインイン: Microsoft のページがブラウザーで開きます。その間も、メールと予定表はそのまま使えます。"
-
-#. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Sign in on the page that opened in your browser…"
 msgstr "ブラウザーで開いたページでサインインしてください…"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/accounts_page/connection.rs crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Sign in once more to let MailCraft read and change your mail, send, and show your calendar and contacts through Microsoft."
 msgstr "MailCraft が Microsoft 経由でメールの読み取りと変更、送信、予定表と連絡先の表示を行えるよう、もう一度サインインしてください。"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/accounts_page/connection.rs crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Sign in once more to let MailCraft send through Microsoft and show your calendar and contacts. Mail works without it."
 msgstr "MailCraft が Microsoft 経由で送信し、予定表と連絡先を表示できるよう、もう一度サインインしてください。メールはそのまま使えます。"
@@ -19067,7 +19661,7 @@ msgid "Sign in with Microsoft"
 msgstr "Microsoft でサインイン"
 
 #. interface
-#: crates/ui-egui/src/favorites_sync.rs crates/ui-egui/src/nav.rs
+#: crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "Sign in with Microsoft once more to let MailCraft read the folders you keep under Favorites in Outlook. They are only read, never changed, and everything else stays as it is."
 msgstr "MailCraft が Outlook のお気に入りに入れているフォルダーを読み取れるよう、Microsoft でもう一度サインインしてください。読み取るだけで変更はなく、それ以外はそのままです。"
@@ -19095,6 +19689,12 @@ msgstr "代わりに ID プロバイダー (OAuth 2.0) でサインイン"
 #, fuzzy
 msgid "Sign with"
 msgstr "署名に使うもの"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/connection.rs
+#, fuzzy
+msgid "Sign-in"
+msgstr "サインイン"
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
@@ -19139,7 +19739,7 @@ msgid "Signature from File"
 msgstr "ファイルから読み込んだ署名"
 
 #. android, command label, interface, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/signature.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/signatures.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/signature.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/accounts_page/general.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Signatures"
 msgstr "署名"
@@ -19173,6 +19773,12 @@ msgstr "署名者:"
 #, fuzzy
 msgid "Signed in as"
 msgstr "サインイン名"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/connection.rs
+#, fuzzy
+msgid "Signed in with {provider}"
+msgstr "{provider} でサインイン済み"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -19241,6 +19847,12 @@ msgid "Signs in to an Exchange server with a user name and password"
 msgstr "ユーザー名とパスワードで Exchange サーバーにサインインします"
 
 #. interface
+#: crates/ui-egui/src/accounts_page/connection.rs
+#, fuzzy
+msgid "Signs in with"
+msgstr "サインイン方法"
+
+#. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Signs in with Microsoft · folders kept in step through Microsoft Graph (testing)"
@@ -19265,13 +19877,7 @@ msgid "Signs in with {provider}"
 msgstr "{provider}でサインインします"
 
 #. interface
-#: crates/ui-egui/src/ews_setup.rs
-#, fuzzy
-msgid "Signs in with: {how}"
-msgstr "サインイン方法: {how}"
-
-#. interface
-#: crates/ui-egui/src/account_setup.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/accounts_page/general.rs
 #, fuzzy
 msgid "Signs with {key}"
 msgstr "{key} で署名します"
@@ -19313,7 +19919,7 @@ msgid "Skip"
 msgstr "スキップ"
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/accounts_page/connection.rs
 #, fuzzy
 msgid "Skip uploading sent copies"
 msgstr "送信済みメールのコピーをアップロードしない"
@@ -19397,6 +20003,12 @@ msgid "Social"
 msgstr "ソーシャル"
 
 #. interface
+#: crates/ui-egui/src/accounts_page/general.rs
+#, fuzzy
+msgid "Social, Promotions, Updates and Forums arrive quietly."
+msgstr "「ソーシャル」「プロモーション」「更新」「フォーラム」のメールは通知なしで届きます。"
+
+#. interface
 #: crates/ui-egui/src/reading.rs
 #, fuzzy
 msgid "Some characters in this message couldn't be read: the sender's program didn't say properly how they were written."
@@ -19437,6 +20049,12 @@ msgstr "これらの一部は時刻を選んだ場所に表示されている予
 #, fuzzy
 msgid "Some of these invite the people to a new meeting and some tell them of a change: cut them one at a time, so that each is asked about on its own. Nothing was changed."
 msgstr "これらの一部は出席者を新しい会議に招待し、一部は変更を通知します: それぞれについて個別に確認が出るよう、1 件ずつ切り取ってください。変更は行われていません。"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/general.rs
+#, fuzzy
+msgid "Some of what is listed below waits for your permission: its line says so."
+msgstr "以下の一部はあなたの許可を待っています。該当する行にそのことが表示されます。"
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/reading/invitation.rs
@@ -19607,7 +20225,7 @@ msgid "Starting…"
 msgstr "開始しています…"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt crates/ui-egui/src/forms.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt crates/ui-egui/src/accounts_page/replies.rs crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Starts"
 msgstr "開始"
@@ -19625,7 +20243,7 @@ msgid "State or region"
 msgstr "都道府県"
 
 #. interface
-#: crates/ui-egui/src/printing.rs
+#: crates/ui-egui/src/accounts_page/connection.rs crates/ui-egui/src/printing.rs
 #, fuzzy
 msgid "Status"
 msgstr "状態"
@@ -19649,6 +20267,12 @@ msgid "Status:"
 msgstr "状態:"
 
 #. interface
+#: crates/ui-egui/src/accounts_page/connection.rs
+#, fuzzy
+msgid "Stays on this computer"
+msgstr "このコンピューターに残るもの"
+
+#. interface
 #: crates/ui-egui/src/mail_view.rs
 #, fuzzy
 msgid "Still indexing: some older mail is searched more slowly"
@@ -19665,6 +20289,18 @@ msgstr "停止"
 #, fuzzy
 msgid "Stop Using Calendar and Contacts Server"
 msgstr "予定表と連絡先のサーバーの使用を停止"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/connection.rs
+#, fuzzy
+msgid "Stop Using Server"
+msgstr "サーバーの使用を停止"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/connection.rs
+#, fuzzy
+msgid "Stop Using…"
+msgstr "使用を停止…"
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -19691,7 +20327,7 @@ msgid "Stop this Send/Receive; what has arrived stays"
 msgstr "この送受信を中止します。受信済みのものはそのまま残ります"
 
 #. interface
-#: crates/ui-egui/src/ews_setup.rs
+#: crates/ui-egui/src/accounts_page/connection.rs
 #, fuzzy
 msgid "Stop trusting this certificate for this account. If the server shows it again and this computer doesn't trust it, you are asked."
 msgstr "このアカウントでこの証明書を信頼しなくなります。サーバーが再びこの証明書を提示し、このコンピューターが信頼していない場合は、確認が表示されます。"
@@ -19701,6 +20337,24 @@ msgstr "このアカウントでこの証明書を信頼しなくなります。
 #, fuzzy
 msgid "Stop using these servers"
 msgstr "これらのサーバーを使用しない"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/connection.rs
+#, fuzzy
+msgid "Stop using this server"
+msgstr "このサーバーの使用を停止"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/connection.rs
+#, fuzzy
+msgid "Stop using this server?"
+msgstr "このサーバーの使用を停止しますか?"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/connection.rs
+#, fuzzy
+msgid "Stop using {host}?"
+msgstr "{host}の使用を停止しますか?"
 
 #. interface, what a command says
 #: crates/engine/src/cmd/account.rs crates/ui-egui/src/sync_panel.rs
@@ -19907,7 +20561,7 @@ msgid "Switch"
 msgstr "切り替え"
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/on_page.rs
 #, fuzzy
 msgid "Switch to Google sign-in"
 msgstr "Google サインインに切り替え"
@@ -19925,16 +20579,28 @@ msgid "Switch to Microsoft Graph"
 msgstr "Microsoft Graph に切り替え"
 
 #. interface
+#: crates/ui-egui/src/accounts_page.rs
+#, fuzzy
+msgid "Switch to Microsoft Graph to sync its rules, categories, Favorites and shared mailboxes too."
+msgstr "Microsoft Graph に切り替えると、ルール、分類項目、お気に入り、共有メールボックスも同期されます。"
+
+#. interface
 #: crates/ui-egui/src/graph_switch.rs
 #, fuzzy
 msgid "Switch without Them"
 msgstr "それらを使わずに切り替え"
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/on_page.rs
 #, fuzzy
 msgid "Switching to Google sign-in keeps your downloaded messages and folders. Your current app password stays in use unless Google signs in as this same account."
 msgstr "Google サインインに切り替えても、ダウンロード済みのメッセージとフォルダーは保持されます。Google が同じアカウントでサインインしない限り、現在のアプリ パスワードが引き続き使用されます。"
+
+#. interface
+#: crates/ui-egui/src/accounts_page.rs
+#, fuzzy
+msgid "Switch…"
+msgstr "切り替え…"
 
 #. command label, interface, ribbon
 #: crates/engine/src/cmd/format.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/ribbon.rs
@@ -19953,6 +20619,12 @@ msgstr "記号"
 #, fuzzy
 msgid "Sync anyway"
 msgstr "それでも同期"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/general.rs
+#, fuzzy
+msgid "Sync with Outlook"
+msgstr "Outlook と同期"
 
 #. interface
 #: crates/ui-egui/src/server_sync.rs
@@ -20057,7 +20729,7 @@ msgid "Task:"
 msgstr "タスク:"
 
 #. android, command label, interface, name, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/todo.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/calendar_view/daily_tasks.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/tasks_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/todo.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/accounts_page/kept.rs crates/ui-egui/src/calendar_view/daily_tasks.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "Tasks"
 msgstr "タスク"
@@ -20147,7 +20819,7 @@ msgid "Tell MailCraft's makers what went wrong, on GitHub or by email. You check
 msgstr "MailCraft の開発者に、GitHub またはメールで問題を知らせます。レポートは確認してからご自身で送信します。"
 
 #. interface
-#: crates/ui-egui/src/account_setup/oauth_settings.rs
+#: crates/ui-egui/src/account_setup/oauth_settings.rs crates/ui-egui/src/accounts_page/connection.rs
 #, fuzzy
 msgid "Tenant"
 msgstr "テナント"
@@ -20554,6 +21226,12 @@ msgstr "アカウントは存在しません"
 msgid "The account is removed, but its sign-in could not be revoked at Google. In your Google Account, remove MailCraft under Third-party connections."
 msgstr "アカウントは削除されましたが、Google でのログインを取り消せませんでした。Google アカウントの「サードパーティの接続」で MailCraft を削除してください。"
 
+#. interface
+#: crates/ui-egui/src/accounts_page/kept.rs
+#, fuzzy
+msgid "The account it was opened through is gone, or can't open it any more: close it with Close Shared Mailbox"
+msgstr "このメールボックスを開いたアカウントがなくなったか、もう開けなくなりました。「共有メールボックスを閉じる」で閉じてください"
+
 #. why a mail server couldn't be used
 #: apps/mailcraft/src/gnome_accounts.rs
 #, fuzzy
@@ -20579,7 +21257,7 @@ msgid "The account's mail password is used, and only for these addresses."
 msgstr "アカウントのメール用パスワードが使われ、これらのアドレスにのみ送信されます。"
 
 #. interface
-#: crates/ui-egui/src/address_book.rs crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/check_names.rs
+#: crates/ui-egui/src/accounts_page/kept.rs crates/ui-egui/src/address_book.rs crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/check_names.rs
 #, fuzzy
 msgid "The account's password is needed first: press Send/Receive and type it"
 msgstr "先にアカウントのパスワードが必要です。送受信を押して入力してください"
@@ -20722,6 +21400,12 @@ msgstr "予定表「{name}」は所有者の予定あり時間のみを表示す
 msgid "The calendar and contacts documents in {folder} couldn't all be removed."
 msgstr "{folder} のカレンダーと連絡先のドキュメントをすべては削除できませんでした。"
 
+#. interface
+#: crates/ui-egui/src/accounts_page/connection.rs
+#, fuzzy
+msgid "The calendar and contacts from {host}, which keeps them."
+msgstr "{host}の予定表と連絡先。サーバーには残ります。"
+
 #. what a command says
 #: crates/engine/src/sync_driver/calendar_plan.rs
 #, fuzzy
@@ -20803,8 +21487,8 @@ msgstr "この質問の対象となる予定表のアイテムを読み取れな
 #. interface
 #: crates/ui-egui/src/open_shared.rs
 #, fuzzy
-msgid "The calendar needs your permission first: File › Info › Connect calendar and contacts"
-msgstr "予定表を使うには、先に許可が必要です: ファイル › 情報 › 予定表と連絡先の接続"
+msgid "The calendar needs your permission first: File › Accounts › General"
+msgstr "予定表を使うには、先に許可が必要です: ファイル › アカウント › 全般"
 
 #. interface
 #: crates/ui-egui/src/open_shared.rs
@@ -20869,7 +21553,7 @@ msgid_plural "The calendar server kept {n} events: they were changed there, or c
 msgstr[0] "予定表サーバーに残されたイベントが {n} 件あります。サーバー上で変更されたか、ここからは変更も削除もできません。再び表示されます。"
 
 #. interface
-#: crates/ui-egui/src/dav_password_ask.rs
+#: crates/ui-egui/src/accounts_page/connection.rs
 #, fuzzy
 msgid "The calendar server needs its password."
 msgstr "予定表サーバーにはパスワードが必要です。"
@@ -20909,6 +21593,30 @@ msgstr "予定表 {name}と、このコンピューターに保存されてい�
 #, fuzzy
 msgid "The calendars and contacts of {account} have a password of their own."
 msgstr "{account} の予定表と連絡先には専用のパスワードがあります。"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/categories.rs
+#, fuzzy
+msgid "The categories are read-only here until MailCraft has checked whether it may change them."
+msgstr "MailCraft が変更できるかどうかを確認するまで、ここでは分類項目は読み取り専用です。"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/categories.rs
+#, fuzzy
+msgid "The categories are read-only here until Microsoft answers."
+msgstr "Microsoft から応答があるまで、ここでは分類項目は読み取り専用です。"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/categories.rs
+#, fuzzy
+msgid "The categories are read-only here until Microsoft gives permission."
+msgstr "Microsoft が許可するまで、ここでは分類項目は読み取り専用です。"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/categories.rs
+#, fuzzy
+msgid "The categories are read-only here until you allow Sync with Outlook."
+msgstr "「Outlook と同期」を許可するまで、ここでは分類項目は読み取り専用です。"
 
 #. interface
 #: crates/ui-egui/src/category_sync.rs
@@ -21017,8 +21725,8 @@ msgstr "クライアント シークレットには、英字、数字、記号�
 #. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
-msgid "The client secret for {account} isn't stored on this computer: enter it again in Account Settings (File › Info)"
-msgstr "{account}のクライアント シークレットはこのコンピューターに保存されていません。アカウント設定 (ファイル › 情報) で再度入力してください"
+msgid "The client secret for {account} isn't stored on this computer: enter it again in Account Settings (File › Accounts › Connection)"
+msgstr "{account}のクライアント シークレットはこのコンピューターに保存されていません。アカウント設定 (ファイル › アカウント › 接続) で再度入力してください"
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
@@ -21027,7 +21735,7 @@ msgid "The client secret is kept for the settings as they were: enter it again t
 msgstr "クライアント シークレットは変更前の設定用に保存されています。この設定で使用するには再度入力してください。入力しない場合は、保存時に削除されます。"
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/on_page.rs
 #, fuzzy
 msgid "The connection test only checks that this server answers. If it does want a sign-in, the first message you send says so."
 msgstr "接続テストでは、このサーバーが応答することだけを確認します。サインインが必要な場合は、最初に送信するメッセージでお知らせします。"
@@ -21065,8 +21773,8 @@ msgstr "連絡先のフォームが閉じられました。鍵を追加するに
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
-msgid "The contacts are on another server: File › Info asks for its password."
-msgstr "連絡先は別のサーバーにあります。ファイル › 情報でそのパスワードを入力します。"
+msgid "The contacts are on another server: File › Accounts asks for its password."
+msgstr "連絡先は別のサーバーにあります。ファイル › アカウントでそのパスワードを入力します。"
 
 #. interface, what a command says
 #: crates/engine/src/sync_driver/calendar_plan.rs crates/ui-egui/src/lib.rs
@@ -21097,6 +21805,12 @@ msgstr "連絡先フォルダー「{name}」は読み取り専用です。ここ
 #, fuzzy
 msgid "The contacts folder \"{name}\" can only be read: this contact can't be changed or deleted here."
 msgstr "連絡先フォルダー「{name}」は読み取り専用です。この連絡先をここで変更または削除することはできません。"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/kept.rs
+#, fuzzy
+msgid "The contacts server hasn't listed an address book yet"
+msgstr "連絡先サーバーはまだアドレス帳を一覧表示していません"
 
 #. interface
 #: crates/ui-egui/src/dav_contacts_job.rs
@@ -21206,6 +21920,12 @@ msgstr "下書きはもう開かれていません"
 #, fuzzy
 msgid "The e-mail address of the person or Microsoft 365 group whose calendar you want to open"
 msgstr "予定表を開きたい相手または Microsoft 365 グループのメール アドレス"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/replies.rs
+#, fuzzy
+msgid "The end must come after the start."
+msgstr "終了は開始より後にしてください。"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarController.kt
@@ -21405,6 +22125,19 @@ msgstr "署名した鍵は、署名が許可された鍵ではありません。
 #, fuzzy
 msgid "The key was removed from this computer."
 msgstr "鍵をこのコンピューターから削除しました。"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/kept.rs
+#, fuzzy
+msgid "The last {n} message of each folder"
+msgid_plural "The last {n} messages of each folder"
+msgstr[0] "各フォルダーの最新 {n} 件のメッセージ"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/kept.rs
+#, fuzzy
+msgid "The last {span} kept here in full"
+msgstr "過去 {span} のメールをここに完全な形で保持"
 
 #. interface
 #: crates/ui-egui/src/favorites_sync.rs
@@ -21719,7 +22452,7 @@ msgid "The name people you write to will see"
 msgstr "メールを送る相手に表示される名前"
 
 #. interface
-#: crates/ui-egui/src/account_setup/senders.rs
+#: crates/ui-egui/src/account_setup/senders.rs crates/ui-egui/src/accounts_page/connection.rs
 #, fuzzy
 msgid "The name recipients see; your own when empty"
 msgstr "受信者に表示される名前。空欄の場合は自分の名前"
@@ -21731,7 +22464,7 @@ msgid "The name the calendar gives itself"
 msgstr "予定表が自分に付ける名前"
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/on_page.rs
 #, fuzzy
 msgid "The name the outgoing server knows you by"
 msgstr "送信サーバーでのあなたの名前"
@@ -21749,7 +22482,7 @@ msgid "The number of unread messages in the Inboxes of your own accounts, on Mai
 msgstr "自分のアカウントの受信トレイにある未読メッセージの数を、Dock の MailCraft アイコンに表示します。共有メールボックス、このコンピューター上のメール、迷惑メール、その他のフォルダーは数えません。macOS の MailCraft の通知設定によって非表示になることもあります。"
 
 #. interface
-#: crates/ui-egui/src/account_setup/oauth_settings.rs
+#: crates/ui-egui/src/account_setup/oauth_settings.rs crates/ui-egui/src/account_setup/on_page.rs
 #, fuzzy
 msgid "The one in File › Options"
 msgstr "ファイル › オプションにあるもの"
@@ -21989,6 +22722,13 @@ msgid "The rule \"{rule}\" couldn't move {n} message: {why}"
 msgid_plural "The rule \"{rule}\" couldn't move {n} messages. First reason: {why}"
 msgstr[0] "ルール「{rule}」は {n} 件のメッセージを移動できませんでした。最初の理由: {why}"
 
+#. interface
+#: crates/ui-egui/src/accounts_page/categories.rs
+#, fuzzy
+msgid "The rule {rules} puts mail in it; check that rule afterwards."
+msgid_plural "The rules {rules} put mail in it; check them afterwards."
+msgstr[0] "ルール {rules} がメールにこの分類項目を設定しています。後でルールを確認してください。"
+
 #. what a command says
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
@@ -22030,6 +22770,12 @@ msgstr "同じページで、アクセスできる共有メールボックスの
 #, fuzzy
 msgid "The same page asks to send your mail through Outlook.com's mail server, which is the way Microsoft delivers it."
 msgstr "同じページで、Microsoft が配信に使う Outlook.com のメールサーバー経由でメールを送信する許可も求めます。"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/connection.rs
+#, fuzzy
+msgid "The same user name and password as for mail."
+msgstr "メールと同じユーザー名とパスワードです。"
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
@@ -22317,7 +23063,7 @@ msgid "The server sent the setup somewhere that isn't encrypted, which MailCraft
 msgstr "サーバーが暗号化されていない場所へセットアップ情報を転送しました。MailCraft はこれに従いません。サーバー設定でサーバーのアドレスを入力してください。"
 
 #. interface
-#: crates/ui-egui/src/ews_setup.rs
+#: crates/ui-egui/src/accounts_page/connection.rs
 #, fuzzy
 msgid "The server shows a certificate that needs your say."
 msgstr "サーバーが示した証明書について、確認が必要です。"
@@ -22343,8 +23089,8 @@ msgstr "サーバーが {name}のサインインを拒否しました。もう�
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
-msgid "The server turned down the sign-in. Type the password again. If it was right, check the user name in the account's settings (File › Info)."
-msgstr "サーバーがサインインを拒否しました。パスワードをもう一度入力してください。正しかった場合は、アカウント設定のユーザー名を確認してください (ファイル › 情報)。"
+msgid "The server turned down the sign-in. Type the password again. If it was right, check the user name in the account's settings (File › Accounts › Connection)."
+msgstr "サーバーがサインインを拒否しました。パスワードをもう一度入力してください。正しかった場合は、アカウント設定のユーザー名を確認してください (ファイル › アカウント › 接続)。"
 
 #. interface
 #: crates/ui-egui/src/dav_find.rs
@@ -22425,6 +23171,18 @@ msgid "The server's certificate isn't valid yet, so MailCraft won't connect to i
 msgstr "サーバーの証明書がまだ有効ではないため、MailCraft は接続しません。このコンピューターの日付と時刻を確認するか、管理者に問い合わせてください。"
 
 #. interface
+#: crates/ui-egui/src/accounts_page.rs
+#, fuzzy
+msgid "The server's certificate needs your decision."
+msgstr "サーバーの証明書について判断が必要です。"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/general.rs
+#, fuzzy
+msgid "The server's certificate, on the Connection tab"
+msgstr "サーバーの証明書 ([接続] タブ)"
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "The server's copies stay as they are, and nothing is sent to the server. Undo brings them back until the next Send/Receive."
@@ -22435,6 +23193,12 @@ msgstr "サーバー上のコピーはそのまま残り、サーバーには何
 #, fuzzy
 msgid "The server's name"
 msgstr "サーバーの名前"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/kept.rs
+#, fuzzy
+msgid "The server's rules aren't read yet"
+msgstr "サーバーのルールはまだ読み取っていません"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -22492,6 +23256,18 @@ msgstr "設定ファイル (ui.json) を読み取れなかったため、既定�
 #, fuzzy
 msgid "The settings file (ui.json) couldn't be read, so the default settings were restored. The old file was renamed {file}."
 msgstr "設定ファイル (ui.json) を読み取れなかったため、既定の設定に戻しました。古いファイルの名前を {file}に変更しました。"
+
+#. interface
+#: crates/ui-egui/src/accounts_page.rs
+#, fuzzy
+msgid "The settings on File › Accounts have changes that aren't saved: save or cancel them, or close again to leave them unsaved."
+msgstr "ファイル › アカウント の設定に保存されていない変更があります。保存するか取り消してください。保存せずに閉じるには、もう一度閉じてください。"
+
+#. interface
+#: crates/ui-egui/src/accounts_page.rs
+#, fuzzy
+msgid "The settings on File › Accounts have changes that aren't saved: save them, or cancel them, first."
+msgstr "ファイル › アカウント の設定に保存されていない変更があります。先に保存するか、取り消してください。"
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
@@ -22728,7 +23504,7 @@ msgid "The system's credential store is locked, or unlocking it was refused"
 msgstr "システムの資格情報ストアがロックされているか、ロック解除が拒否されました"
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/on_page.rs
 #, fuzzy
 msgid "The system's credential store keeps it for next time when you let MailCraft remember sign-ins. It is never written to the mailbox."
 msgstr "MailCraft にサインイン情報の記憶を許可すると、システムの資格情報ストアが次回のために保存します。メールボックスに書き込まれることはありません。"
@@ -22969,6 +23745,12 @@ msgid "These could not be removed. Remove them yourself:"
 msgstr "これらを削除できませんでした。手動で削除してください:"
 
 #. interface
+#: crates/ui-egui/src/accounts_page/kept.rs
+#, fuzzy
+msgid "These folders couldn't be read at the last Send/Receive: {folders}"
+msgstr "前回の送受信で次のフォルダーを読み取れませんでした: {folders}"
+
+#. interface
 #: crates/ui-egui/src/encryption.rs
 #, fuzzy
 msgid "These recipients have no Public key, so the message can't be Encrypted for them:"
@@ -23001,8 +23783,8 @@ msgstr "これらのタスクはこのコンピューターにのみあります
 #. interface
 #: crates/ui-egui/src/task_sync.rs
 #, fuzzy
-msgid "These tasks exist only on this computer. If you send them, they are kept in step with Microsoft To Do. Until you do, they stay here and nothing of them is sent. File › Info offers this again."
-msgstr "これらのタスクはこのコンピューターにのみあります。送信すると、Microsoft To Do と同期されます。送信するまではここに残り、何も送信されません。この操作は ファイル › 情報 からもう一度行えます。"
+msgid "These tasks exist only on this computer. If you send them, they are kept in step with Microsoft To Do. Until you do, they stay here and nothing of them is sent. File › Accounts offers this again."
+msgstr "これらのタスクはこのコンピューターにのみあります。送信すると、Microsoft To Do と同期されます。送信するまではここに残り、何も送信されません。この操作は ファイル › アカウント からもう一度行えます。"
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
@@ -23089,7 +23871,13 @@ msgid "This account has no sign-in with Microsoft"
 msgstr "このアカウントには Microsoft のサインインがありません"
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs
+#: crates/ui-egui/src/accounts_page.rs
+#, fuzzy
+msgid "This account has no {tab} tab"
+msgstr "このアカウントには [{tab}] タブがありません"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/accounts_page/connection.rs
 #, fuzzy
 msgid "This account is managed by GNOME Online Accounts. Change its connection or repair its sign-in there. Removing it from MailCraft leaves it in GNOME."
 msgstr "このアカウントは GNOME オンライン アカウントによって管理されます。そこで接続を変更するか、サインインを修復します。 MailCraft から削除すると、GNOME に残ります。"
@@ -23155,7 +23943,19 @@ msgid "This account signs in to its outgoing server, but the server offers no si
 msgstr "このアカウントは送信サーバーにサインインしますが、サーバーは MailCraft が対応するサインイン方法を提供していません。"
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs
+#: crates/ui-egui/src/accounts_page.rs
+#, fuzzy
+msgid "This account still reads its mail over IMAP."
+msgstr "このアカウントは、まだ IMAP でメールを読み取っています。"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/connection.rs
+#, fuzzy
+msgid "This account stops offering it in From. Mail already sent stays as it is."
+msgstr "このアカウントの「差出人」に表示されなくなります。送信済みのメールはそのままです。"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/accounts_page/general.rs
 #, fuzzy
 msgid "This account was added by a newer version of MailCraft. This version keeps it as it is and doesn't send or receive with it: use the newer version for that, and to change its settings."
 msgstr "このアカウントは新しいバージョンの MailCraft で追加されました。このバージョンでは現状のまま保持し、送受信は行いません。送受信と設定の変更には新しいバージョンを使用してください。"
@@ -23183,6 +23983,18 @@ msgstr "このアカウントのお気に入りは Outlook から取得され、
 #, fuzzy
 msgid "This account's calendar can't be asked yet: Send/Receive signs it in first."
 msgstr "このアカウントの予定表にはまだ問い合わせできません。先に送受信でサインインします。"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/categories.rs
+#, fuzzy
+msgid "This account's own list, kept the same as in Microsoft 365."
+msgstr "このアカウント専用の一覧で、Microsoft 365 と同期されています。"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/categories.rs
+#, fuzzy
+msgid "This account's own list, read from Microsoft 365."
+msgstr "このアカウント専用の一覧で、Microsoft 365 から読み取られます。"
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -23369,6 +24181,12 @@ msgstr "この予定表はまだアカウントに接続されていません。
 #, fuzzy
 msgid "This can't be stopped. When it is done, MailCraft says what couldn't be removed, if anything, and quits."
 msgstr "中止できません。完了すると、MailCraft は削除できなかったものがあればそれを知らせ、終了します。"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/connection.rs
+#, fuzzy
+msgid "This can't be undone, and nor can anything done before it."
+msgstr "この操作は元に戻せません。それより前の操作も元に戻せなくなります。"
 
 #. what a command says
 #: crates/engine/src/cmd/category.rs
@@ -24253,7 +25071,7 @@ msgid "Time scale"
 msgstr "時間スケール"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/accounts_page/general.rs crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Time zone"
 msgstr "タイム ゾーン"
@@ -24403,13 +25221,13 @@ msgid "To sign in with your own identity provider, first change the incoming and
 msgstr "独自の ID プロバイダーでサインインするには、まず受信サーバーと送信サーバーを独自のものに変更してください。そのサインインは {provider} のサーバーには送信されません。"
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/on_page.rs
 #, fuzzy
 msgid "To switch, first save Google's standard IMAP and SMTP servers and an email-matching user name."
 msgstr "切り替えるには、まず Google の標準の IMAP サーバーと SMTP サーバー、およびメール アドレスと一致するユーザー名を保存してください。"
 
 #. interface
-#: crates/ui-egui/src/account_setup/exchange.rs
+#: crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/accounts_page/connection.rs
 #, fuzzy
 msgid "To use another server or user name, remove the account and add it again."
 msgstr "別のサーバーやユーザー名を使うには、アカウントを削除してから、もう一度追加してください。"
@@ -24541,7 +25359,13 @@ msgid "Trust this server's certificate?"
 msgstr "このサーバーの証明書を信頼しますか?"
 
 #. interface
-#: crates/ui-egui/src/ews_setup.rs
+#: crates/ui-egui/src/accounts_page/connection.rs
+#, fuzzy
+msgid "Trusted"
+msgstr "信頼済み"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/connection.rs
 #, fuzzy
 msgid "Trusted certificate (SHA-256 fingerprint):"
 msgstr "信頼済みの証明書 (SHA-256 指紋):"
@@ -24565,7 +25389,7 @@ msgid "Try Signing In Again"
 msgstr "サインインを再試行"
 
 #. interface
-#: crates/ui-egui/src/account_setup/help.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/reading/unsubscribe.rs crates/ui-egui/src/report_problem.rs
+#: crates/ui-egui/src/account_setup/help.rs crates/ui-egui/src/accounts_page/general.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/reading/unsubscribe.rs crates/ui-egui/src/report_problem.rs
 #, fuzzy
 msgid "Try again"
 msgstr "再試行"
@@ -24673,7 +25497,7 @@ msgid "Type your address. MailCraft finds your mail servers and how you sign in.
 msgstr "アドレスを入力してください。MailCraft がメール サーバーとサインイン方法を見つけます。"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/accounts_page.rs
 #, fuzzy
 msgid "Type your e-mail address and MailCraft finds the rest: Microsoft 365, Outlook.com, Google and other providers, or a mailbox on this device only"
 msgstr "メール アドレスを入力すると、残りは MailCraft が見つけます: Microsoft 365、Outlook.com、Google などのプロバイダー、またはこのデバイス上のみのメールボックス"
@@ -24784,6 +25608,12 @@ msgstr "未保存の変更"
 msgid "Unsaved Message"
 msgstr "未保存のメッセージ"
 
+#. interface
+#: crates/ui-egui/src/accounts_page.rs
+#, fuzzy
+msgid "Unsaved changes"
+msgstr "未保存の変更"
+
 #. command label, interface
 #: crates/engine/src/cmd/unsubscribe.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/reading/unsubscribe.rs crates/ui-egui/src/senders.rs
 #, fuzzy
@@ -24858,25 +25688,31 @@ msgid "Unsubscribing…"
 msgstr "配信を停止しています…"
 
 #. interface
+#: crates/ui-egui/src/accounts_page/kept.rs
+#, fuzzy
+msgid "Until Sync with Outlook is on"
+msgstr "Outlook と同期がオンになるまで"
+
+#. interface
 #: crates/ui-egui/src/windows.rs
 #, fuzzy
 msgid "Untitled"
 msgstr "無題"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/accounts_page/general.rs
 #, fuzzy
 msgid "Up to 10 MB"
 msgstr "最大 10 MB"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/accounts_page/general.rs
 #, fuzzy
 msgid "Up to 25 MB"
 msgstr "最大 25 MB"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/accounts_page/general.rs
 #, fuzzy
 msgid "Up to 50 MB"
 msgstr "最大 50 MB"
@@ -25047,7 +25883,7 @@ msgid "Use system setting follows Animation effects in Windows' settings. Where 
 msgstr "「システム設定を使用」は、Windows の設定の「アニメーション効果」に従います。MailCraft がシステムの設定をまだ読み取れない場合は、「再生しない」を選ぶまでアニメーションが再生されます。"
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/accounts_page/connection.rs
 #, fuzzy
 msgid "Use this if your server already saves messages sent through SMTP."
 msgstr "SMTP で送信したメールをサーバーが自動で保存する場合に選択します。"
@@ -25071,16 +25907,10 @@ msgid "Use {address}"
 msgstr "{address}を使用"
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/dav_settings.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/accounts_page/connection.rs crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "User name"
 msgstr "ユーザー名"
-
-#. interface
-#: crates/ui-egui/src/ews_setup.rs
-#, fuzzy
-msgid "User name: {name}"
-msgstr "ユーザー名: {name}"
 
 #. name
 #: crates/ui-egui/src/credits.rs
@@ -25089,7 +25919,7 @@ msgid "Username"
 msgstr "ユーザー名"
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/on_page.rs
 #, fuzzy
 msgid "Usually the whole address"
 msgstr "通常はアドレス全体です"
@@ -25250,11 +26080,23 @@ msgstr "サーバーによるこの連絡先の確認を待っています"
 msgid "Waiting for the system's credential store…"
 msgstr "システムの資格情報ストアを待っています…"
 
+#. interface
+#: crates/ui-egui/src/accounts_page/connection.rs crates/ui-egui/src/accounts_page/kept.rs
+#, fuzzy
+msgid "Waiting for your decision on the server's certificate"
+msgstr "サーバーの証明書についての判断を待っています"
+
 #. what a command says
 #: crates/engine/src/cmd/contacts_remote.rs
 #, fuzzy
-msgid "Waiting for your permission to change this account's contacts on its server: File › Info › Ask again"
-msgstr "このアカウントのサーバー上の連絡先を変更する許可を待っています: ファイル › 情報 › アクセス許可を求める"
+msgid "Waiting for your permission to change this account's contacts on its server: File › Accounts › General › Sync with Outlook"
+msgstr "このアカウントのサーバー上の連絡先を変更する許可を待っています: ファイル › アカウント › 全般 › Outlook と同期"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/kept.rs
+#, fuzzy
+msgid "Waits for Microsoft"
+msgstr "Microsoft の応答待ち"
 
 #. interface
 #: crates/ui-egui/src/credits.rs
@@ -25382,6 +26224,12 @@ msgstr "前回の送受信の結果: 新しいものはありませんでした"
 msgid "What the people invited are asked for is for its organizer to say."
 msgstr "招待した相手に何を求めるかは、開催者が決めます。"
 
+#. interface
+#: crates/ui-egui/src/accounts_page/general.rs
+#, fuzzy
+msgid "What the people you write to see."
+msgstr "メールの送信先の相手に表示されます。"
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -25481,10 +26329,16 @@ msgid "What's new and how to get it:"
 msgstr "新機能と入手方法:"
 
 #. interface
-#: crates/ui-egui/src/forms.rs crates/ui-egui/src/reading/invitation.rs
+#: crates/ui-egui/src/accounts_page/replies.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/reading/invitation.rs
 #, fuzzy
 msgid "When"
 msgstr "日時"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/general.rs
+#, fuzzy
+msgid "When Delete on a conversation would take more than one message."
+msgstr "スレッドに対する [削除] で複数のメッセージが削除される場合。"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -25499,10 +26353,10 @@ msgid "When opened"
 msgstr "開いたとき"
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs
+#: crates/ui-egui/src/server_sync.rs
 #, fuzzy
-msgid "When this account's sign-in lacks the permission, MailCraft asks for it. Turn off to stop being asked; File › Info › Ask again still asks."
-msgstr "このアカウントのサインインに権限がない場合、MailCraft が許可を求めます。オフにすると確認されなくなります。ファイル › 情報 › アクセス許可を求める では引き続き確認されます。"
+msgid "When this account's sign-in lacks the permission, MailCraft asks for it. Turn off to stop being asked; Allow… under Sync with Outlook on the General tab still asks."
+msgstr "このアカウントのサインインに権限がない場合、MailCraft が許可を求めます。オフにすると確認されなくなります。全般 タブの Outlook と同期 の 許可… では引き続き確認されます。"
 
 #. interface
 #: crates/ui-egui/src/graph_switch.rs
@@ -25553,7 +26407,7 @@ msgid "Where they differ, the kept contact has:"
 msgstr "異なる点について、残す連絡先の内容:"
 
 #. interface
-#: crates/ui-egui/src/dav_settings.rs
+#: crates/ui-egui/src/accounts_page/connection.rs
 #, fuzzy
 msgid "Where this account's calendars and contacts are kept"
 msgstr "このアカウントの予定表と連絡先の保存場所"
@@ -25704,6 +26558,12 @@ msgstr "作業対象の予定表にする"
 msgid "Work or school mail"
 msgstr "職場または学校のメール"
 
+#. interface
+#: crates/ui-egui/src/accounts_page/connection.rs
+#, fuzzy
+msgid "Working"
+msgstr "正常"
+
 #. name
 #: crates/model/src/calendar.rs
 #, fuzzy
@@ -25727,6 +26587,12 @@ msgstr "オフライン作業中"
 #, fuzzy
 msgid "Working hours"
 msgstr "稼働時間"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/kept.rs
+#, fuzzy
+msgid "Working hours too"
+msgstr "稼働時間も含む"
 
 #. interface
 #: crates/ui-egui/src/send_receive.rs
@@ -25759,7 +26625,7 @@ msgid "Write messages on a light background in the dark theme"
 msgstr "ダーク テーマでもメッセージを明るい背景で作成する"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/accounts_page.rs
 #, fuzzy
 msgid "Write new mail from this account when no other account is in view"
 msgstr "ほかのアカウントを表示していないとき、新しいメールをこのアカウントから作成します"
@@ -25793,6 +26659,12 @@ msgstr "メッセージを作成"
 #, fuzzy
 msgid "Write your signature"
 msgstr "署名を作成"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/general.rs
+#, fuzzy
+msgid "Written on File › Signatures and kept only on this computer. Choose which this account adds."
+msgstr "ファイル › 署名 で作成し、このコンピューターにのみ保持されます。このアカウントで追加する署名を選んでください。"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -25865,6 +26737,12 @@ msgstr "サインインせずに Microsoft のページから戻ってきまし�
 #, fuzzy
 msgid "You came back from your identity provider's page without having signed in: you said no there, or the page sent you back."
 msgstr "サインインしないまま ID プロバイダーのページから戻りました: そこで拒否したか、ページが戻しました。"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/connection.rs
+#, fuzzy
+msgid "You chose to trust this server's certificate."
+msgstr "このサーバーの証明書を信頼することを選択しました。"
 
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
@@ -25993,7 +26871,7 @@ msgid "You're working offline. Turn off Work Offline (Send / Receive) to connect
 msgstr "オフライン作業中です。接続するには、オフライン作業 (送受信) をオフにしてください。"
 
 #. interface
-#: crates/ui-egui/src/auto_replies.rs
+#: crates/ui-egui/src/accounts_page/replies.rs crates/ui-egui/src/auto_replies.rs
 #, fuzzy
 msgid "Your automatic replies couldn't be read: {error}"
 msgstr "自動応答を読み取れませんでした: {error}"
@@ -26015,6 +26893,18 @@ msgstr "自分の予定表: {day}"
 #, fuzzy
 msgid "Your certificates and keys"
 msgstr "自分の証明書と鍵"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/kept.rs
+#, fuzzy
+msgid "Your change goes if Microsoft says yes"
+msgstr "Microsoft が承認すると変更が送信されます"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/replies.rs
+#, fuzzy
+msgid "Your change waits for Microsoft's answer. If Microsoft says no, the change is dropped and MailCraft tells you."
+msgstr "変更は Microsoft の応答を待っています。Microsoft が拒否した場合、変更は破棄され、MailCraft からお知らせします。"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
@@ -26131,7 +27021,7 @@ msgid "Your mailbox was repaired"
 msgstr "メールボックスを修復しました"
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/accounts_page/general.rs
 #, fuzzy
 msgid "Your name"
 msgstr "名前"
@@ -26143,7 +27033,7 @@ msgid "Your organisation doesn't allow Exchange Web Services for this account. A
 msgstr "組織で、このアカウントに Exchange Web Services が許可されていません。管理者に問い合わせてください。"
 
 #. interface
-#: crates/ui-egui/src/auto_replies.rs
+#: crates/ui-egui/src/accounts_page/replies.rs crates/ui-egui/src/auto_replies.rs
 #, fuzzy
 msgid "Your organisation doesn't let MailCraft change your automatic replies. Ask your administrator."
 msgstr "組織で、MailCraft による自動応答の変更が許可されていません。管理者に問い合わせてください。"
@@ -26223,20 +27113,26 @@ msgstr "その場合、組織では新しいプログラムの承認は管理者
 #. interface
 #: crates/ui-egui/src/server_sync.rs
 #, fuzzy
-msgid "Your organisation's administrator has to approve MailCraft keeping this mailbox in step with Outlook once: File › Info"
-msgstr "MailCraft がこのメールボックスを Outlook と同期するには、組織の管理者による承認が 1 回必要です: ファイル › 情報"
+msgid "Your organisation's administrator has to approve MailCraft keeping this mailbox in step with Outlook once: File › Accounts"
+msgstr "MailCraft がこのメールボックスを Outlook と同期するには、組織の管理者による承認が 1 回必要です: ファイル › アカウント"
 
 #. interface
 #: crates/ui-egui/src/server_sync.rs
 #, fuzzy
-msgid "Your organisation's administrator has to approve MailCraft reading shared mailboxes and calendars once: File › Info"
-msgstr "MailCraft が共有メールボックスと予定表を読み取るには、組織の管理者による承認が 1 回必要です: ファイル › 情報"
+msgid "Your organisation's administrator has to approve MailCraft reading shared mailboxes and calendars once: File › Accounts"
+msgstr "MailCraft が共有メールボックスと予定表を読み取るには、組織の管理者による承認が 1 回必要です: ファイル › アカウント"
 
 #. interface
 #: crates/ui-egui/src
 #, fuzzy
 msgid "Your organisation's administrator has to approve this once"
 msgstr "組織の管理者による承認が 1 回必要です"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/connection.rs
+#, fuzzy
+msgid "Your organisation's directory. Leave as common unless IT says otherwise."
+msgstr "組織のディレクトリです。IT 部門から別の指示がない限り、common のままにしてください。"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
@@ -26256,7 +27152,7 @@ msgid "Your organization may have blocked MailCraft: ask your Google Workspace a
 msgstr "組織が MailCraft をブロックしている可能性があります。Google Workspace の管理者に許可を依頼してください。メールボックスは変更されていません。"
 
 #. interface
-#: crates/ui-egui/src/account_setup/senders.rs
+#: crates/ui-egui/src/account_setup/senders.rs crates/ui-egui/src/accounts_page/connection.rs
 #, fuzzy
 msgid "Your other addresses (aliases)"
 msgstr "その他のアドレス (エイリアス)"
@@ -26268,7 +27164,7 @@ msgid "Your own certificates and keys are used by MailCraft's desktop program: h
 msgstr "自分の証明書と鍵は MailCraft のデスクトップ プログラムで使用されます。ここではデジタル署名の検証のみを行い、署名や復号は行いません。"
 
 #. interface
-#: crates/ui-egui/src/account_setup/oauth_settings.rs
+#: crates/ui-egui/src/account_setup/oauth_settings.rs crates/ui-egui/src/accounts_page/connection.rs
 #, fuzzy
 msgid "Your own identity provider"
 msgstr "独自の ID プロバイダー"
@@ -26286,6 +27182,18 @@ msgid "Your own name."
 msgstr "自分の名前です。"
 
 #. interface
+#: crates/ui-egui/src/accounts_page/connection.rs
+#, fuzzy
+msgid "Your provider's JMAP server. Its full address is under Advanced."
+msgstr "プロバイダーの JMAP サーバーです。完全なアドレスは「詳細設定」にあります。"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/general.rs
+#, fuzzy
+msgid "Your sign-in doesn't cover everything below yet: what waits for it stays on this computer or is only read, as its line says. Microsoft asks for your permission once."
+msgstr "サインインはまだ以下のすべてを対象としていません。対象外のものは、各行に示すとおり、このコンピューターに残るか、読み取りのみになります。Microsoft から許可を求められるのは 1 回だけです。"
+
+#. interface
 #: crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
 msgid "Your smartcard needs its PIN to open this message."
@@ -26297,11 +27205,23 @@ msgstr "このメッセージを開くには、スマートカードの PIN が�
 msgid "Z on top"
 msgstr "Z が上"
 
+#. interface
+#: crates/ui-egui/src/accounts_page.rs
+#, fuzzy
+msgid "Zimbra"
+msgstr "Zimbra"
+
 #. what a command says
 #: crates/engine/src/cmd/zimbra_mail.rs
 #, fuzzy
 msgid "Zimbra accounts are being tested: start MailCraft with MAILCRAFT_ZIMBRA=1 to try them"
 msgstr "Zimbra アカウントはテスト中です。試すには MAILCRAFT_ZIMBRA=1 を指定して MailCraft を起動してください"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/kept.rs
+#, fuzzy
+msgid "Zimbra accounts are switched off: start MailCraft with MAILCRAFT_ZIMBRA=1 to try them"
+msgstr "Zimbra アカウントはオフになっています。試すには MAILCRAFT_ZIMBRA=1 を指定して MailCraft を起動してください"
 
 #. what a command says
 #: crates/engine/src/cmd/zimbra_mail.rs
@@ -26956,6 +27876,18 @@ msgid_plural "and {n} more, not merged now"
 msgstr[0] "他 {n} 件 (現在は統合されていません)"
 
 #. interface
+#: crates/ui-egui/src/accounts_page/connection.rs
+#, fuzzy
+msgid "app registration, organisation"
+msgstr "アプリの登録、組織"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/connection.rs
+#, fuzzy
+msgid "app registration, organisation, calendar check"
+msgstr "アプリの登録、組織、予定表の確認"
+
+#. interface
 #: crates/ui-egui/src/encryption.rs
 #, fuzzy
 msgid "arrived {date}"
@@ -27037,8 +27969,8 @@ msgstr "「常に」をオンにする前に、署名に使う証明書または
 #. what a command says
 #: crates/engine/src/cmd/signing.rs
 #, fuzzy
-msgid "choose the certificate or key to sign with first (File › Info › Settings › Digital Signatures), or turn Sign off"
-msgstr "先に署名に使う証明書または鍵を選択してください (ファイル › 情報 › 設定 › デジタル署名)。または署名をオフにしてください"
+msgid "choose the certificate or key to sign with first (File › Accounts › General › Advanced › Digital Signatures), or turn Sign off"
+msgstr "先に署名に使う証明書または鍵を選択してください (ファイル › アカウント › 全般 › 詳細設定 › デジタル署名)。または署名をオフにしてください"
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -27768,6 +28700,12 @@ msgstr "Google へのサインインが必要です"
 msgid "needs a Gmail account"
 msgstr "Gmail アカウントが必要です"
 
+#. interface
+#: crates/ui-egui/src/accounts_page.rs
+#, fuzzy
+msgid "needs attention"
+msgstr "要確認"
+
 #. why a command can't run
 #: crates/engine/src/cmd/view.rs
 #, fuzzy
@@ -28137,8 +29075,8 @@ msgstr "メッセージの集合ではありません"
 #. interface
 #: crates/ui-egui/src/rule_sync.rs
 #, fuzzy
-msgid "not allowed on the server yet: File › Info › Ask again"
-msgstr "サーバーでまだ許可されていません: ファイル › 情報 › アクセス許可を求める"
+msgid "not allowed on the server yet: File › Accounts › General › Sync with Outlook"
+msgstr "サーバーでまだ許可されていません: ファイル › アカウント › 全般 › Outlook と同期"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt
@@ -28147,7 +29085,7 @@ msgid "not an address that can be sent to"
 msgstr "送信できるアドレスではありません"
 
 #. interface
-#: crates/ui-egui/src/ews_setup.rs
+#: crates/ui-egui/src/accounts_page/connection.rs
 #, fuzzy
 msgid "not known until the first Send/Receive"
 msgstr "最初の送受信まで不明です"
@@ -29560,6 +30498,12 @@ msgstr "元のメッセージが大きすぎて、テキストとして編集で
 msgid "the original signed bytes are missing"
 msgstr "署名済みの元のバイト列がありません"
 
+#. interface
+#: crates/ui-egui/src/accounts_page/connection.rs
+#, fuzzy
+msgid "the outgoing server's sign-in"
+msgstr "送信サーバーのサインイン"
+
 #. what a command says
 #: crates/model/src/mailbox.rs
 #, fuzzy
@@ -29715,6 +30659,12 @@ msgstr "定期的なアイテム「{title}」は{date}にはありません"
 #, fuzzy
 msgid "the series doesn't happen on {date}"
 msgstr "定期的なアイテムは{date}にはありません"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/connection.rs
+#, fuzzy
+msgid "the server"
+msgstr "サーバー"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/imap/password.rs
@@ -30075,6 +31025,18 @@ msgstr "サーバーが「{subject}」を完全には送信しなかったため
 #, fuzzy
 msgid "the server's answer was longer than {kb} KB"
 msgstr "サーバーの応答が{kb} KB を超えています"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/connection.rs
+#, fuzzy
+msgid "the server's full address"
+msgstr "サーバーの完全なアドレス"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/connection.rs
+#, fuzzy
+msgid "the server's full address, how it signs in"
+msgstr "サーバーの完全なアドレス、サインイン方法"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/smtp.rs
@@ -30751,6 +31713,12 @@ msgid "use common, consumers, organizations, or a directory's id or domain as th
 msgstr "テナントには common、consumers、organizations、またはディレクトリの ID かドメインを指定してください"
 
 #. interface
+#: crates/ui-egui/src/accounts_page/connection.rs
+#, fuzzy
+msgid "user name, mail servers, app registration"
+msgstr "ユーザー名、メール サーバー、アプリの登録"
+
+#. interface
 #: crates/ui-egui/src/digital_signatures.rs crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "valid until {date}"
@@ -30827,8 +31795,8 @@ msgstr "検索中はすべてのグループが全体表示されます"
 #: crates/ui-egui/src/auto_replies.rs
 #, fuzzy
 msgctxt "why automatic replies weren't changed"
-msgid "MailCraft needs your permission first (File › Info › Ask again)."
-msgstr "先に MailCraft に許可が必要です (ファイル › 情報 › アクセス許可を求める)。"
+msgid "MailCraft needs your permission first (File › Accounts › Automatic Replies)."
+msgstr "先に MailCraft に許可が必要です (ファイル › アカウント › 自動応答)。"
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
@@ -30848,8 +31816,8 @@ msgstr "Microsoft がサインインを受け付けなくなりました。"
 #: crates/ui-egui/src/auto_replies.rs
 #, fuzzy
 msgctxt "why automatic replies weren't changed"
-msgid "sign in again to let MailCraft read them (File › Info)."
-msgstr "MailCraft が読み取れるよう、もう一度サインインしてください (ファイル › 情報)。"
+msgid "sign in again to let MailCraft read them (File › Accounts › Automatic Replies)."
+msgstr "MailCraft が読み取れるよう、もう一度サインインしてください (ファイル › アカウント › 自動応答)。"
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
@@ -31014,12 +31982,6 @@ msgid "{added} brought in, of {found} found."
 msgstr "見つかった {found} 件のうち {added} 件を取り込みました。"
 
 #. interface
-#: crates/ui-egui/src/signatures.rs
-#, fuzzy
-msgid "{address} (shared mailbox)"
-msgstr "{address} (共有メールボックス)"
-
-#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "{address} and the mail kept for it on this device will be removed. Mail on the server is not touched."
@@ -31118,8 +32080,8 @@ msgstr "{address}: {error}。次回の送受信で再試行します。"
 #. interface
 #: crates/ui-egui/src/shared_mailboxes.rs
 #, fuzzy
-msgid "{address}: {error}. See File › Info."
-msgstr "{address}: {error}。ファイル › 情報 を確認してください。"
+msgid "{address}: {error}. See File › Accounts."
+msgstr "{address}: {error}。ファイル › アカウント を確認してください。"
 
 #. interface
 #: crates/ui-egui/src/reading/invitation.rs
@@ -31278,6 +32240,18 @@ msgid "{host} is what {domain} publishes for mail programs (its autoconfig docum
 msgstr "{host}は、{domain}がメール プログラム向けに公開しているものです (autoconfig ドキュメント)。"
 
 #. interface
+#: crates/ui-egui/src/accounts_page/connection.rs
+#, fuzzy
+msgid "{host} shows a certificate MailCraft doesn't know."
+msgstr "{host}が MailCraft の知らない証明書を提示しています。"
+
+#. interface
+#: crates/ui-egui/src/accounts_page.rs
+#, fuzzy
+msgid "{host} shows a certificate MailCraft doesn't know. Mail waits until you decide."
+msgstr "{host}が MailCraft の知らない証明書を提示しています。判断するまでメールは待機します。"
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "{host} was found in the DNS records of {domain} (its SRV records)."
@@ -31318,12 +32292,6 @@ msgstr "{language} (プレビュー)"
 #, fuzzy
 msgid "{large} large messages download when opened"
 msgstr "大きなメッセージ {large} 件は、開いたときにダウンロードされます"
-
-#. interface
-#: crates/ui-egui/src/auto_replies.rs
-#, fuzzy
-msgid "{line} · MailCraft may change them"
-msgstr "{line} · MailCraft が変更する場合があります"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -32563,6 +33531,13 @@ msgid_plural "{n} open tasks"
 msgstr[0] "未完了のタスク {n} 件"
 
 #. interface
+#: crates/ui-egui/src/accounts_page.rs
+#, fuzzy
+msgid "{n} other account needs attention"
+msgid_plural "{n} other accounts need attention"
+msgstr[0] "他の {n} 件のアカウントで確認が必要です"
+
+#. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "{n} other item isn't read (a task list, a plain file)"
@@ -32669,9 +33644,9 @@ msgstr[0] "{scope}での結果 {n} 件"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "{n} rule deleted here is still on the server until MailCraft may change the server's rules (File › Info › Ask again)."
-msgid_plural "{n} rules deleted here are still on the server until MailCraft may change the server's rules (File › Info › Ask again)."
-msgstr[0] "MailCraft がサーバーのルールを変更できるようになる (ファイル › 情報 › アクセス許可を求める) まで、ここで削除したルール {n} 件はサーバーに残ります。"
+msgid "{n} rule deleted here is still on the server until MailCraft may change the server's rules (File › Accounts › General › Sync with Outlook)."
+msgid_plural "{n} rules deleted here are still on the server until MailCraft may change the server's rules (File › Accounts › General › Sync with Outlook)."
+msgstr[0] "MailCraft がサーバーのルールを変更できるようになる (ファイル › アカウント › 全般 › Outlook と同期) まで、ここで削除したルール {n} 件はサーバーに残ります。"
 
 #. what a command says
 #: crates/engine/src/cmd/gone_folders.rs
@@ -32679,6 +33654,13 @@ msgstr[0] "MailCraft がサーバーのルールを変更できるようにな�
 msgid "{n} rule was turned off because the folder it files into is no longer on the mail server: {names}"
 msgid_plural "{n} rules were turned off because the folders they file into are no longer on the mail server: {names}"
 msgstr[0] "振り分け先のフォルダーがメール サーバーにもうないため、{n} 個のルールをオフにしました: {names}"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/kept.rs
+#, fuzzy
+msgid "{n} rule, run while MailCraft is open"
+msgid_plural "{n} rules, run while MailCraft is open"
+msgstr[0] "{n} 個のルール (MailCraft の起動中に実行)"
 
 #. interface
 #: crates/ui-egui/src/sync_panel.rs
@@ -32965,6 +33947,12 @@ msgid "{server} (This server wants a sign-in: untick \"My outgoing server needs 
 msgstr "{server} (このサーバーにはサインインが必要です。アカウント設定で「送信サーバーはサインインを必要としない」のチェックを外してください。)"
 
 #. interface
+#: crates/ui-egui/src/accounts_page/kept.rs
+#, fuzzy
+msgid "{server} hasn't listed an address book yet"
+msgstr "{server} はまだアドレス帳を一覧表示していません"
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "{service} account"
@@ -33068,6 +34056,12 @@ msgid "{why}: send this message from another account, or save it as a draft"
 msgstr "{why}。このメッセージを別のアカウントから送信するか、下書きとして保存してください"
 
 #. interface
+#: crates/ui-egui/src/accounts_page/general.rs
+#, fuzzy
+msgid "{zone}. The same for every account."
+msgstr "{zone}。すべてのアカウントで共通です。"
+
+#. interface
 #: crates/ui-egui/src/credits.rs
 #, fuzzy
 msgid "ΔLines"
@@ -33163,6 +34157,249 @@ msgstr "−バイナリ"
 #, fuzzy
 msgid "−Lines"
 msgstr "−行"
+
+#, fuzzy
+#~ msgid "Add an account first"
+#~ msgstr "先にアカウントを追加してください"
+
+#, fuzzy
+#~ msgid "Ask again"
+#~ msgstr "アクセス許可を求める"
+
+#, fuzzy
+#~ msgid "Automatic Replies for {address}"
+#~ msgstr "{address}の自動応答"
+
+#, fuzzy
+#~ msgid "Automatic replies are being sent for {address}"
+#~ msgstr "{address}の自動応答を送信中です"
+
+#, fuzzy
+#~ msgid "Automatic replies: MailCraft needs you to sign in again to read them"
+#~ msgstr "自動応答: 読み取るには、MailCraft で再度サインインする必要があります"
+
+#, fuzzy
+#~ msgid "Automatic replies: Microsoft no longer takes the sign-in"
+#~ msgstr "自動応答: Microsoft がこのサインインを受け付けなくなりました"
+
+#, fuzzy
+#~ msgid "Automatic replies: couldn't be read ({why})"
+#~ msgstr "自動応答: 読み取れませんでした ({why})"
+
+#, fuzzy
+#~ msgid "Automatic replies: during a time range"
+#~ msgstr "自動応答: 期間を指定"
+
+#, fuzzy
+#~ msgid "Automatic replies: from {start} to {end}"
+#~ msgstr "自動応答: {start}から{end}まで"
+
+#, fuzzy
+#~ msgid "Automatic replies: not read yet"
+#~ msgstr "自動応答: まだ読み取っていません"
+
+#, fuzzy
+#~ msgid "Automatic replies: off"
+#~ msgstr "自動応答: オフ"
+
+#, fuzzy
+#~ msgid "Automatic replies: on, until you turn them off"
+#~ msgstr "自動応答: オン (オフにするまで)"
+
+#, fuzzy
+#~ msgid "Automatic replies: reading…"
+#~ msgstr "自動応答: 読み取り中…"
+
+#, fuzzy
+#~ msgid "Calendar and contacts need your permission: File › Info › Connect calendar and contacts"
+#~ msgstr "予定表と連絡先には許可が必要です: ファイル › 情報 › 予定表と連絡先に接続"
+
+#, fuzzy
+#~ msgid "Calendars and contacts: {server}"
+#~ msgstr "予定表と連絡先: {server}"
+
+#, fuzzy
+#~ msgid "Change the name the folder pane shows for this shared mailbox, and its colour"
+#~ msgstr "この共有メールボックスについて、フォルダー ウィンドウに表示される名前と色を変更します"
+
+#, fuzzy
+#~ msgid "Change this account's name, servers and sign-in"
+#~ msgstr "このアカウントの名前、サーバー、サインインを変更します"
+
+#, fuzzy
+#~ msgid "Change this account's name, sign-in and mail to keep offline"
+#~ msgstr "このアカウントの名前、サインイン、オフラインで保持するメールを変更します"
+
+#, fuzzy
+#~ msgid "Changing the calendar needs your permission: File › Info › Connect calendar and contacts"
+#~ msgstr "予定表の変更には許可が必要です: ファイル › 情報 › 予定表と連絡先に接続"
+
+#, fuzzy
+#~ msgid "Checking: the report comes in a moment…"
+#~ msgstr "確認中: まもなくレポートが表示されます…"
+
+#, fuzzy
+#~ msgid "Choose default signatures"
+#~ msgstr "既定の署名を選択"
+
+#, fuzzy
+#~ msgid "Download messages in full:"
+#~ msgstr "メッセージ全体をダウンロード:"
+
+#, fuzzy
+#~ msgid "Find signs in to one server at a time: leave one of the two addresses empty, or save and give each server its password in File › Info."
+#~ msgstr "検索は一度に 1 台のサーバーにしかサインインしません。2 つのアドレスのどちらかを空にするか、保存してから ファイル › 情報 で各サーバーのパスワードを入力してください。"
+
+#, fuzzy
+#~ msgid "For IMAP accounts. Microsoft and Exchange server accounts keep mail by Mail to keep offline, in File › Info."
+#~ msgstr "IMAP アカウント用です。Microsoft および Exchange サーバーのアカウントでは、ファイル › 情報 の「オフラインで保持するメール」でメールを保持します。"
+
+#, fuzzy
+#~ msgid "Forget"
+#~ msgstr "消去"
+
+#, fuzzy
+#~ msgid "Info and File"
+#~ msgstr "情報とファイル"
+
+#, fuzzy
+#~ msgid "It goes to the server once MailCraft may change the server's rules (File › Info › Ask again); until then it runs on this computer, while MailCraft is open."
+#~ msgstr "MailCraft がサーバーのルールを変更できるようになると (ファイル › 情報 › アクセス許可を求める)、サーバーに送られます。それまでは、MailCraft を開いている間、このコンピューター上で実行されます。"
+
+#, fuzzy
+#~ msgid "Let people know you're away or can't answer for a while: your mailbox replies by itself"
+#~ msgstr "不在のときや、しばらく返信できないときに知らせます。メールボックスが自動で返信します"
+
+#, fuzzy
+#~ msgid "Mail to keep offline:"
+#~ msgstr "オフラインで保持するメール:"
+
+#, fuzzy
+#~ msgid "Mail waits in the Outbox: sending it needs your permission. File › Info › Ask again"
+#~ msgstr "メールは送信トレイで待機中: 送信にはあなたの許可が必要です。ファイル › 情報 › アクセス許可を求める"
+
+#, fuzzy
+#~ msgid "MailCraft needs your permission to change your automatic replies first: File › Info › Ask again."
+#~ msgstr "先に、自動応答を変更する権限を MailCraft に許可する必要があります: ファイル › 情報 › アクセス許可を求める。"
+
+#, fuzzy
+#~ msgid "Makes one test appointment a year from today in your account's calendar, changes it and deletes it again, and shows what the server answered"
+#~ msgstr "今日から 1 年後の日付でテスト用の予定を 1 件、アカウントの予定表に作成し、変更してから削除して、サーバーの応答を表示します"
+
+#, fuzzy
+#~ msgid "Names and colours for sorting mail, events, people and tasks"
+#~ msgstr "メール、イベント、連絡先、タスクを整理するための名前と色"
+
+#, fuzzy
+#~ msgid "No calendars were found at the address kept for {account}. File › Info says what to do."
+#~ msgstr "{account} に保存されているアドレスに予定表は見つかりませんでした。対処方法は ファイル › 情報 に表示されます。"
+
+#, fuzzy
+#~ msgid "No contacts were found at the address kept for {account}. File › Info says what to do."
+#~ msgstr "{account} に保存されているアドレスに連絡先は見つかりませんでした。対処方法は ファイル › 情報 に表示されます。"
+
+#, fuzzy
+#~ msgid "On the server, still as it was: your change waits for permission (File › Info)"
+#~ msgstr "サーバー上では変更前のままです: 変更は許可を待っています (ファイル › 情報)"
+
+#, fuzzy
+#~ msgid "Review certificate…"
+#~ msgstr "証明書の確認…"
+
+#, fuzzy
+#~ msgid "Rules and Categories"
+#~ msgstr "ルールと分類項目"
+
+#, fuzzy
+#~ msgid "Seeing when other people are busy needs your permission: File › Info › Connect calendar and contacts"
+#~ msgstr "他の人の空き時間を確認するには許可が必要です: ファイル › 情報 › 予定表と連絡先を接続"
+
+#, fuzzy
+#~ msgid "Server: {address}"
+#~ msgstr "サーバー: {address}"
+
+#, fuzzy
+#~ msgid "Sign in again: Microsoft's page opens in your browser. Mail and your calendar work as they are meanwhile."
+#~ msgstr "再サインイン: Microsoft のページがブラウザーで開きます。その間も、メールと予定表はそのまま使えます。"
+
+#, fuzzy
+#~ msgid "Signs in with: {how}"
+#~ msgstr "サインイン方法: {how}"
+
+#, fuzzy
+#~ msgid "The calendar needs your permission first: File › Info › Connect calendar and contacts"
+#~ msgstr "予定表を使うには、先に許可が必要です: ファイル › 情報 › 予定表と連絡先の接続"
+
+#, fuzzy
+#~ msgid "The client secret for {account} isn't stored on this computer: enter it again in Account Settings (File › Info)"
+#~ msgstr "{account}のクライアント シークレットはこのコンピューターに保存されていません。アカウント設定 (ファイル › 情報) で再度入力してください"
+
+#, fuzzy
+#~ msgid "The contacts are on another server: File › Info asks for its password."
+#~ msgstr "連絡先は別のサーバーにあります。ファイル › 情報でそのパスワードを入力します。"
+
+#, fuzzy
+#~ msgid "The server turned down the sign-in. Type the password again. If it was right, check the user name in the account's settings (File › Info)."
+#~ msgstr "サーバーがサインインを拒否しました。パスワードをもう一度入力してください。正しかった場合は、アカウント設定のユーザー名を確認してください (ファイル › 情報)。"
+
+#, fuzzy
+#~ msgid "These tasks exist only on this computer. If you send them, they are kept in step with Microsoft To Do. Until you do, they stay here and nothing of them is sent. File › Info offers this again."
+#~ msgstr "これらのタスクはこのコンピューターにのみあります。送信すると、Microsoft To Do と同期されます。送信するまではここに残り、何も送信されません。この操作は ファイル › 情報 からもう一度行えます。"
+
+#, fuzzy
+#~ msgid "User name: {name}"
+#~ msgstr "ユーザー名: {name}"
+
+#, fuzzy
+#~ msgid "Waiting for your permission to change this account's contacts on its server: File › Info › Ask again"
+#~ msgstr "このアカウントのサーバー上の連絡先を変更する許可を待っています: ファイル › 情報 › アクセス許可を求める"
+
+#, fuzzy
+#~ msgid "When this account's sign-in lacks the permission, MailCraft asks for it. Turn off to stop being asked; File › Info › Ask again still asks."
+#~ msgstr "このアカウントのサインインに権限がない場合、MailCraft が許可を求めます。オフにすると確認されなくなります。ファイル › 情報 › アクセス許可を求める では引き続き確認されます。"
+
+#, fuzzy
+#~ msgid "Your organisation's administrator has to approve MailCraft keeping this mailbox in step with Outlook once: File › Info"
+#~ msgstr "MailCraft がこのメールボックスを Outlook と同期するには、組織の管理者による承認が 1 回必要です: ファイル › 情報"
+
+#, fuzzy
+#~ msgid "Your organisation's administrator has to approve MailCraft reading shared mailboxes and calendars once: File › Info"
+#~ msgstr "MailCraft が共有メールボックスと予定表を読み取るには、組織の管理者による承認が 1 回必要です: ファイル › 情報"
+
+#, fuzzy
+#~ msgid "choose the certificate or key to sign with first (File › Info › Settings › Digital Signatures), or turn Sign off"
+#~ msgstr "先に署名に使う証明書または鍵を選択してください (ファイル › 情報 › 設定 › デジタル署名)。または署名をオフにしてください"
+
+#, fuzzy
+#~ msgid "not allowed on the server yet: File › Info › Ask again"
+#~ msgstr "サーバーでまだ許可されていません: ファイル › 情報 › アクセス許可を求める"
+
+#, fuzzy
+#~ msgctxt "why automatic replies weren't changed"
+#~ msgid "MailCraft needs your permission first (File › Info › Ask again)."
+#~ msgstr "先に MailCraft に許可が必要です (ファイル › 情報 › アクセス許可を求める)。"
+
+#, fuzzy
+#~ msgctxt "why automatic replies weren't changed"
+#~ msgid "sign in again to let MailCraft read them (File › Info)."
+#~ msgstr "MailCraft が読み取れるよう、もう一度サインインしてください (ファイル › 情報)。"
+
+#, fuzzy
+#~ msgid "{address} (shared mailbox)"
+#~ msgstr "{address} (共有メールボックス)"
+
+#, fuzzy
+#~ msgid "{address}: {error}. See File › Info."
+#~ msgstr "{address}: {error}。ファイル › 情報 を確認してください。"
+
+#, fuzzy
+#~ msgid "{line} · MailCraft may change them"
+#~ msgstr "{line} · MailCraft が変更する場合があります"
+
+#, fuzzy
+#~ msgid "{n} rule deleted here is still on the server until MailCraft may change the server's rules (File › Info › Ask again)."
+#~ msgid_plural "{n} rules deleted here are still on the server until MailCraft may change the server's rules (File › Info › Ask again)."
+#~ msgstr[0] "MailCraft がサーバーのルールを変更できるようになる (ファイル › 情報 › アクセス許可を求める) まで、ここで削除したルール {n} 件はサーバーに残ります。"
 
 #, fuzzy
 #~ msgid "Preview: calendars are read-only for now."
@@ -33398,4 +34635,24 @@ msgstr "−行"
 #, fuzzy
 #~ msgid "Some messages couldn't be dragged out: those not downloaded whole, and any beyond the first 20. Save Message As takes those."
 #~ msgstr "一部のメッセージはウィンドウの外へドラッグできませんでした。完全にダウンロードされていないものと、最初の 20 件を超えるものです。それらは「メッセージを名前を付けて保存」で保存してください。"
+
+#, fuzzy
+#~ msgid "Add Address"
+#~ msgstr "アドレスの追加"
+
+#, fuzzy
+#~ msgid "MailCraft reads your calendars from this server (CalDAV), and doesn't change them there yet. Contacts (CardDAV) aren't read from it yet."
+#~ msgstr "MailCraft はこのサーバーから予定表を読み取りますが (CalDAV)、まだサーバー上で変更はしません。連絡先 (CardDAV) はまだこのサーバーから読み取りません。"
+
+#, fuzzy
+#~ msgid "Without one, your calendar and contacts stay on this computer only."
+#~ msgstr "サーバーがない場合、予定表と連絡先はこのコンピューターにのみ保存されます。"
+
+#, fuzzy
+#~ msgid "Your calendar and contacts are kept the same as on this server (CalDAV and CardDAV)."
+#~ msgstr "予定表と連絡先はこのサーバーと同期されます (CalDAV と CardDAV)。"
+
+#, fuzzy
+#~ msgid "Your sign-in doesn't cover tasks, rules, automatic replies and categories yet, so they stay on this computer or are only read. Microsoft asks for your permission once."
+#~ msgstr "現在のサインインではタスク、ルール、自動応答、分類項目がまだ対象外のため、これらはこのコンピューターに残るか、読み取りのみになります。Microsoft が一度だけ許可を求めます。"
 

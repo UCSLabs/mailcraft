@@ -887,7 +887,8 @@ fn enter_right_after_ok_was_clicked_is_the_fields() {
         let before = appointment(&mut h);
         if description {
             let id = windows(&h)[0]["id"].as_u64().unwrap();
-            let field = crate::forms::kit::hosted(crate::forms::kit::Host { id, fill: false }, || crate::forms::kit::field_id("description"));
+            let field =
+                crate::forms::kit::hosted(crate::forms::kit::Host { id, fill: false, bar: false }, || crate::forms::kit::field_id("description"));
             h.ctx.memory_mut(|m| m.request_focus(field));
             h.run_steps(2);
             testing::text(&mut h, "Bring");

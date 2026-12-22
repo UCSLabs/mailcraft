@@ -647,10 +647,16 @@ msgid "A calendar that only shows when people are busy has nothing that can be d
 msgstr "Yalnızca kişilerin meşgul olduğu zamanları gösteren bir takvimde silinebilecek bir öğe yoktur."
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/accounts_page/general.rs
 #, fuzzy
 msgid "A certificate or key to sign with is chosen"
 msgstr "İmzalamak için bir sertifika veya anahtar seçildi"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/kept.rs
+#, fuzzy
+msgid "A change asks for Sync with Outlook first"
+msgstr "Bir değişiklik önce Outlook ile Eşitleme'yi ister"
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -683,6 +689,12 @@ msgstr "İş veya okul hesabınızla, adresi üzerinden bir iş arkadaşınızı
 #, fuzzy
 msgid "A condition, or the exceptions of one kind together, can look for at most 20 words or addresses."
 msgstr "Bir koşul veya aynı türden istisnaların tamamı en fazla 20 sözcük veya adres arayabilir."
+
+#. interface
+#: crates/ui-egui/src/accounts_page/connection.rs
+#, fuzzy
+msgid "A contact deleted here and not sent yet may stay on the server."
+msgstr "Burada silinen ve henüz gönderilmemiş bir kişi sunucuda kalabilir."
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -1187,7 +1199,7 @@ msgid "Accessibility"
 msgstr "Erişilebilirlik"
 
 #. command label, interface
-#: crates/engine/src/cmd/help.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/forms/junk.rs crates/ui-egui/src/tasks_view.rs
+#: crates/engine/src/cmd/help.rs crates/ui-egui/src/accounts_page.rs crates/ui-egui/src/accounts_page/general.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/forms/junk.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "Account"
 msgstr "Hesap"
@@ -1209,22 +1221,34 @@ msgid "Account Settings"
 msgstr "Hesap Ayarları"
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs
+#: crates/ui-egui/src/accounts_page/connection.rs
+#, fuzzy
+msgid "Account Settings is open in its window. These settings show here again once it closes."
+msgstr "Hesap Ayarları kendi penceresinde açık. Bu ayarlar pencere kapandığında burada yeniden görünür."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/accounts_page/general.rs
 #, fuzzy
 msgid "Account name"
 msgstr "Hesap adı"
 
 #. interface
-#: crates/ui-egui/src/account_setup/senders.rs
+#: crates/ui-egui/src/account_setup/senders.rs crates/ui-egui/src/accounts_page/connection.rs
 #, fuzzy
 msgid "Account's signature"
 msgstr "Hesap imzası"
 
-#. android, interface, ribbon
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs
+#. android, interface, ribbon, ribbon location
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/account.rs crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/tasks_remote.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Accounts"
 msgstr "Hesaplar"
+
+#. ribbon location
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Accounts and File"
+msgstr "Hesaplar ve Dosya"
 
 #. ribbon, ribbon location
 #: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/meeting.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_move.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/ui-egui/src/ribbon.rs
@@ -1261,7 +1285,7 @@ msgstr ""
 "Ekle"
 
 #. command label, interface
-#: crates/engine/src/cmd/account.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/backstage.rs
+#: crates/engine/src/cmd/account.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/accounts_page.rs
 #, fuzzy
 msgid "Add Account"
 msgstr "Hesap Ekle"
@@ -1309,7 +1333,7 @@ msgid "Add Shared Mailbox"
 msgstr "Paylaşılan Posta Kutusu Ekle"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/accounts_page/general.rs
 #, fuzzy
 msgid "Add Shared Mailbox…"
 msgstr "Paylaşılan Posta Kutusu Ekle…"
@@ -1417,7 +1441,7 @@ msgid "Add account"
 msgstr "Hesap ekle"
 
 #. interface
-#: crates/ui-egui/src/account_setup/senders.rs
+#: crates/ui-egui/src/account_setup/senders.rs crates/ui-egui/src/accounts_page/connection.rs
 #, fuzzy
 msgid "Add alias"
 msgstr "Takma ad ekle"
@@ -1427,12 +1451,6 @@ msgstr "Takma ad ekle"
 #, fuzzy
 msgid "Add an account"
 msgstr "Bir hesap ekle"
-
-#. interface
-#: crates/ui-egui/src/signatures.rs
-#, fuzzy
-msgid "Add an account first"
-msgstr "Önce bir hesap ekleyin"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -1477,7 +1495,7 @@ msgid "Add from file…"
 msgstr "Dosyadan ekle…"
 
 #. interface
-#: crates/ui-egui/src/account_setup/senders.rs
+#: crates/ui-egui/src/account_setup/senders.rs crates/ui-egui/src/accounts_page/connection.rs
 #, fuzzy
 msgid "Add send-as address"
 msgstr "Adına gönderilecek adres ekle"
@@ -1489,7 +1507,7 @@ msgid "Add somebody to send this to."
 msgstr "Bunu göndermek için birini ekleyin."
 
 #. interface
-#: crates/ui-egui/src/forms.rs
+#: crates/ui-egui/src/accounts_page/categories.rs crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Add this category to Outlook's list, in the nearest of Outlook's colours"
 msgstr "Bu kategoriyi en yakın Outlook rengiyle Outlook listesine ekle"
@@ -1522,6 +1540,12 @@ msgstr "Sözlüğe Ekle"
 msgid "Add to Favorites"
 msgstr "Sık Kullanılanlara Ekle"
 
+#. interface
+#: crates/ui-egui/src/accounts_page/categories.rs
+#, fuzzy
+msgid "Add to Microsoft 365"
+msgstr "Microsoft 365'e Ekle"
+
 #. command label, interface
 #: crates/engine/src/cmd/category.rs crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -1547,6 +1571,12 @@ msgid "Add to calendar"
 msgstr "Takvime ekle"
 
 #. interface
+#: crates/ui-egui/src/accounts_page.rs
+#, fuzzy
+msgid "Added by a newer MailCraft"
+msgstr "MailCraft'ın daha yeni bir sürümü tarafından eklendi"
+
+#. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Added by a newer version of MailCraft: send and receive with it there"
@@ -1559,7 +1589,7 @@ msgid "Added to Contacts"
 msgstr "Kişilere eklendi"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PeopleScreen.kt crates/ui-egui/src/account_setup/senders.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/signatures.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PeopleScreen.kt crates/ui-egui/src/account_setup/senders.rs crates/ui-egui/src/accounts_page/connection.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Address"
 msgstr "Adres"
@@ -1611,13 +1641,13 @@ msgid "Addresses separated by ; (leave empty for replies to come to you)"
 msgstr "; ile ayrılmış adresler (yanıtların size gelmesi için boş bırakın)"
 
 #. interface
-#: crates/ui-egui/src/account_setup/senders.rs
+#: crates/ui-egui/src/account_setup/senders.rs crates/ui-egui/src/accounts_page/connection.rs
 #, fuzzy
 msgid "Addresses that belong to others, such as a group or a distribution list, that the server lets you send as. They never count as yours: others may send from them too."
 msgstr "Bir grup veya dağıtım listesi gibi başkalarına ait olan ve sunucunun adına gönderim yapmanıza izin verdiği adresler. Asla sizin sayılmazlar: başkaları da bu adreslerden gönderebilir."
 
 #. interface
-#: crates/ui-egui/src/account_setup/senders.rs
+#: crates/ui-egui/src/account_setup/senders.rs crates/ui-egui/src/accounts_page/connection.rs
 #, fuzzy
 msgid "Addresses you may send as"
 msgstr "Adına gönderebileceğiniz adresler"
@@ -1627,6 +1657,12 @@ msgstr "Adına gönderebileceğiniz adresler"
 #, fuzzy
 msgid "Addresses, separated by semicolons"
 msgstr "Noktalı virgülle ayrılmış adresler"
+
+#. interface, ribbon location
+#: crates/engine/src/cmd/signing.rs crates/ui-egui/src/accounts_page/connection.rs crates/ui-egui/src/accounts_page/general.rs
+#, fuzzy
+msgid "Advanced"
+msgstr "Gelişmiş"
 
 #. command label, interface
 #: crates/ui-egui/src/chrome.rs crates/ui-egui/src/lib.rs
@@ -1695,6 +1731,12 @@ msgstr "Ajanda"
 #, fuzzy
 msgid "Agree to the addresses outside your identity provider's domain, or enter others"
 msgstr "Kimlik sağlayıcınızın alan adı dışındaki adresleri onaylayın veya başka adresler girin"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/general.rs
+#, fuzzy
+msgid "Alerts and deleting"
+msgstr "Uyarılar ve silme"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -1811,6 +1853,12 @@ msgid "All mail and every account kept on this phone are removed, with every sig
 msgstr "Bu telefonda tutulan tüm e-postalar, tüm hesaplar ve tüm oturum açma bilgileri kaldırılır. E-posta sağlayıcınızın sunucularından hiçbir şey silinmez. Bu işlem geri alınamaz."
 
 #. interface
+#: crates/ui-egui/src/accounts_page/kept.rs
+#, fuzzy
+msgid "All mail kept here in full"
+msgstr "Buradaki tüm postalar tam olarak tutulur"
+
+#. interface
 #: crates/ui-egui/src/check_names.rs
 #, fuzzy
 msgid "All names are checked"
@@ -1889,6 +1937,12 @@ msgid "Allowed"
 msgstr "İzin verildi"
 
 #. interface
+#: crates/ui-egui/src/accounts_page/categories.rs crates/ui-egui/src/accounts_page/connection.rs crates/ui-egui/src/accounts_page/general.rs crates/ui-egui/src/accounts_page/replies.rs
+#, fuzzy
+msgid "Allow…"
+msgstr "İzin Ver…"
+
+#. interface
 #: crates/ui-egui/src/gnome_accounts.rs
 #, fuzzy
 msgid "Already added"
@@ -1905,6 +1959,12 @@ msgstr "Zaten kişilerinizde"
 #, fuzzy
 msgid "Also Hotmail, Live and MSN"
 msgstr "Ayrıca Hotmail, Live ve MSN"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/general.rs
+#, fuzzy
+msgid "Also the alerts your rules ask for."
+msgstr "Kurallarınızın istediği uyarılar da."
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -2015,7 +2075,7 @@ msgid "An account couldn't be sent and received."
 msgstr "Bir hesap için gönderme ve alma yapılamadı."
 
 #. interface
-#: crates/ui-egui/src/account_setup/senders.rs
+#: crates/ui-egui/src/account_setup/senders.rs crates/ui-egui/src/accounts_page/connection.rs
 #, fuzzy
 msgid "An address this account may send from"
 msgstr "Bu hesabın gönderim yapabileceği bir adres"
@@ -2111,6 +2171,12 @@ msgid "An online archive has no automatic replies of its own: they are set for t
 msgstr "Çevrimiçi arşivin kendine ait otomatik yanıtları yoktur: bunlar arşivin ait olduğu posta kutusu için ayarlanır"
 
 #. interface
+#: crates/ui-egui/src/accounts_page.rs
+#, fuzzy
+msgid "An online archive has no page of its own on File › Accounts: it is shown with its account"
+msgstr "Çevrimiçi arşivin Dosya › Hesaplar bölümünde kendi sayfası yoktur: hesabıyla birlikte gösterilir"
+
+#. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
 #, fuzzy
 msgid "An unsubscribe is already on its way."
@@ -2187,6 +2253,12 @@ msgid "Another window is open: the report wasn't filled in."
 msgstr "Başka bir pencere açık: rapor doldurulmadı."
 
 #. interface
+#: crates/ui-egui/src/accounts_page/general.rs
+#, fuzzy
+msgid "Answer on Microsoft's page in your browser. Nothing changes until you do."
+msgstr "Tarayıcınızdaki Microsoft sayfasında yanıtlayın. Siz yanıtlayana kadar hiçbir şey değişmez."
+
+#. interface
 #: crates/ui-egui/src/reading/invitation.rs
 #, fuzzy
 msgid "Answer the invitation in your calendar. The organizer can't be written to from this account."
@@ -2217,7 +2289,7 @@ msgid "Appearance"
 msgstr "Görünüm"
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/oauth_settings.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/oauth_settings.rs crates/ui-egui/src/accounts_page/connection.rs
 #, fuzzy
 msgid "Application (client) ID"
 msgstr "Uygulama (istemci) kimliği"
@@ -2515,13 +2587,13 @@ msgid "As recipients see it"
 msgstr "Alıcıların gördüğü gibi"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/accounts_page/categories.rs crates/ui-egui/src/accounts_page/replies.rs
 #, fuzzy
-msgid "Ask again"
-msgstr "Yeniden sor"
+msgid "Ask Again…"
+msgstr "Yeniden Sor…"
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/accounts_page/general.rs
 #, fuzzy
 msgid "Ask before deleting a conversation"
 msgstr "Bir konuşmayı silmeden önce sor"
@@ -2593,7 +2665,7 @@ msgid "Ask for permission to send this account's mail through Outlook.com's mail
 msgstr "Bu hesabın postasını Outlook.com'un posta sunucusu üzerinden göndermek için izin iste: Microsoft'un sayfası tarayıcınızda açılır. İzin olmadan posta Giden Kutusu'nda bekler."
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/accounts_page/general.rs
 #, fuzzy
 msgid "Ask for these messages again at the next Send / Receive. The mail on the server is untouched, and nothing is lost if they fail again."
 msgstr "Bir sonraki Gönder / Al işleminde bu iletileri yeniden iste. Sunucudaki postaya dokunulmaz ve yeniden başarısız olsalar bile hiçbir şey kaybolmaz."
@@ -2629,7 +2701,7 @@ msgid "Ask to be told when the message reaches the recipient's mailbox. A JMAP a
 msgstr "İleti alıcının posta kutusuna ulaştığında bildirilmesini iste. JMAP hesabı henüz bunu istemiyor"
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/accounts_page/general.rs
 #, fuzzy
 msgid "Ask to keep tasks, rules and settings in step with Outlook"
 msgstr "Görevlerin, kuralların ve ayarların Outlook ile eşit tutulmasını sor"
@@ -2675,6 +2747,12 @@ msgstr "Sunucuya soruluyor…"
 #, fuzzy
 msgid "Asking your domain's DNS…"
 msgstr "Alan adınızın DNS'ine soruluyor…"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/general.rs
+#, fuzzy
+msgid "Asking…"
+msgstr "Soruluyor…"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt
@@ -2753,6 +2831,12 @@ msgstr "Aynı anda: {items}"
 #, fuzzy
 msgid "At the time of the event"
 msgstr "Etkinlik saatinde"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/kept.rs
+#, fuzzy
+msgid "At the top of the folder pane"
+msgstr "Klasör bölmesinin en üstünde"
 
 #. interface
 #: crates/ui-egui/src/compose.rs crates/ui-egui/src/pick_item.rs
@@ -2904,8 +2988,8 @@ msgstr "Otomatik (OAUTHBEARER, olmazsa XOAUTH2)"
 msgid "Automatic (the language's)"
 msgstr "Otomatik (dilin varsayılanı)"
 
-#. command label, interface
-#: crates/engine/src/cmd/auto_replies.rs crates/ui-egui/src/auto_replies.rs
+#. command label, interface, name
+#: crates/engine/src/cmd/auto_replies.rs crates/ui-egui/src/accounts_page.rs crates/ui-egui/src/accounts_page/general.rs crates/ui-egui/src/auto_replies.rs
 #, fuzzy
 msgid "Automatic Replies"
 msgstr "Otomatik Yanıtlar"
@@ -2917,22 +3001,16 @@ msgid "Automatic Replies - {address}"
 msgstr "Otomatik Yanıtlar - {address}"
 
 #. interface
-#: crates/ui-egui/src/auto_replies.rs
-#, fuzzy
-msgid "Automatic Replies for {address}"
-msgstr "{address} için Otomatik Yanıtlar"
-
-#. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Automatic bulleted and numbered lists"
 msgstr "Otomatik madde işaretli ve numaralı listeler"
 
-#. interface
-#: crates/ui-egui/src/auto_replies.rs
+#. interface, name
+#: crates/ui-egui/src/accounts_page/kept.rs crates/ui-egui/src/accounts_page/replies.rs
 #, fuzzy
-msgid "Automatic replies are being sent for {address}"
-msgstr "{address} için otomatik yanıtlar gönderiliyor"
+msgid "Automatic replies"
+msgstr "Otomatik yanıtlar"
 
 #. what a command says
 #: crates/engine/src/cmd/auto_replies.rs
@@ -2967,18 +3045,6 @@ msgstr "Otomatik yanıtlar: MailCraft bunları değiştirebilir"
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
 #, fuzzy
-msgid "Automatic replies: MailCraft needs you to sign in again to read them"
-msgstr "Otomatik yanıtlar: MailCraft'ın bunları okumak için yeniden oturum açmanıza ihtiyacı var"
-
-#. interface
-#: crates/ui-egui/src/auto_replies.rs
-#, fuzzy
-msgid "Automatic replies: Microsoft no longer takes the sign-in"
-msgstr "Otomatik yanıtlar: Microsoft artık bu oturum açmayı kabul etmiyor"
-
-#. interface
-#: crates/ui-egui/src/auto_replies.rs
-#, fuzzy
 msgid "Automatic replies: asking for your permission to change them…"
 msgstr "Otomatik yanıtlar: bunları değiştirmek için izniniz isteniyor…"
 
@@ -2993,48 +3059,6 @@ msgstr "Otomatik yanıtlar: değiştirilmesine izin verilmiyor ({why})"
 #, fuzzy
 msgid "Automatic replies: changing them waits for your permission"
 msgstr "Otomatik yanıtlar: değiştirmek için izniniz bekleniyor"
-
-#. interface
-#: crates/ui-egui/src/auto_replies.rs
-#, fuzzy
-msgid "Automatic replies: couldn't be read ({why})"
-msgstr "Otomatik yanıtlar: okunamadı ({why})"
-
-#. interface
-#: crates/ui-egui/src/auto_replies.rs
-#, fuzzy
-msgid "Automatic replies: during a time range"
-msgstr "Otomatik yanıtlar: belirli bir zaman aralığında"
-
-#. interface
-#: crates/ui-egui/src/auto_replies.rs
-#, fuzzy
-msgid "Automatic replies: from {start} to {end}"
-msgstr "Otomatik yanıtlar: {start} ile {end} arası"
-
-#. interface
-#: crates/ui-egui/src/auto_replies.rs
-#, fuzzy
-msgid "Automatic replies: not read yet"
-msgstr "Otomatik yanıtlar: henüz okunmadı"
-
-#. interface
-#: crates/ui-egui/src/auto_replies.rs
-#, fuzzy
-msgid "Automatic replies: off"
-msgstr "Otomatik yanıtlar: kapalı"
-
-#. interface
-#: crates/ui-egui/src/auto_replies.rs
-#, fuzzy
-msgid "Automatic replies: on, until you turn them off"
-msgstr "Otomatik yanıtlar: siz kapatana kadar açık"
-
-#. interface
-#: crates/ui-egui/src/auto_replies.rs
-#, fuzzy
-msgid "Automatic replies: reading…"
-msgstr "Otomatik yanıtlar: okunuyor…"
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
@@ -3137,6 +3161,12 @@ msgstr "Bu iletiye karşı dikkatli olun."
 #, fuzzy
 msgid "Before anything changes, a copy of your whole mailbox is saved next to it, with today's date in its name."
 msgstr "Herhangi bir şey değişmeden önce, adında bugünün tarihiyle tüm posta kutunuzun bir kopyası hemen yanına kaydedilir."
+
+#. interface
+#: crates/ui-egui/src/accounts_page/general.rs
+#, fuzzy
+msgid "Beside the account's name, and on its mail where mail of several accounts is listed together."
+msgstr "Hesabın adının yanında ve birden çok hesabın postalarının birlikte listelendiği yerlerde postalarının üzerinde."
 
 #. interface
 #: crates/ui-egui/src/credits.rs
@@ -3331,7 +3361,7 @@ msgid "By mail"
 msgstr "E-postayla"
 
 #. android, command label, interface, name, ribbon, ribbon location, what a command says
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/selection.rs crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/reading/invitation.rs crates/ui-egui/src/ribbon.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/selection.rs crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/accounts_page/kept.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/reading/invitation.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Calendar"
 msgstr "Takvim"
@@ -3393,8 +3423,14 @@ msgstr "Takvim ve kişi belgeleri"
 #. interface
 #: crates/ui-egui/src/calendar_sync.rs crates/ui-egui/src/lib.rs
 #, fuzzy
-msgid "Calendar and contacts need your permission: File › Info › Connect calendar and contacts"
-msgstr "Takvim ve kişiler izninizi gerektiriyor: Dosya › Bilgi › Takvim ve kişileri bağla"
+msgid "Calendar and contacts need your permission: File › Accounts › General"
+msgstr "Takvim ve kişiler izninizi gerektiriyor: Dosya › Hesaplar › Genel"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/connection.rs
+#, fuzzy
+msgid "Calendar and contacts server"
+msgstr "Takvim ve kişiler sunucusu"
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -3409,25 +3445,19 @@ msgid "Calendars and Contacts"
 msgstr "Takvimler ve Kişiler"
 
 #. interface
-#: crates/ui-egui/src/dav_settings.rs
+#: crates/ui-egui/src/accounts_page/connection.rs
 #, fuzzy
 msgid "Calendars and contacts from another server: not set up"
 msgstr "Başka bir sunucudaki takvimler ve kişiler: ayarlanmadı"
 
 #. interface
-#: crates/ui-egui/src/dav_settings.rs
+#: crates/ui-egui/src/accounts_page/connection.rs
 #, fuzzy
 msgid "Calendars and contacts: not set up"
 msgstr "Takvimler ve kişiler: ayarlanmadı"
 
 #. interface
-#: crates/ui-egui/src/dav_settings.rs
-#, fuzzy
-msgid "Calendars and contacts: {server}"
-msgstr "Takvimler ve kişiler: {server}"
-
-#. interface
-#: crates/ui-egui/src/dav_settings.rs
+#: crates/ui-egui/src/accounts_page/connection.rs
 #, fuzzy
 msgid "Calendars from another server: not set up"
 msgstr "Başka bir sunucudaki takvimler: ayarlanmadı"
@@ -3499,6 +3529,12 @@ msgid "Call"
 msgstr "Ara"
 
 #. interface
+#: crates/ui-egui/src/accounts_page.rs
+#, fuzzy
+msgid "Can be saved once Microsoft answers"
+msgstr "Microsoft yanıt verdiğinde kaydedilebilir"
+
+#. interface
 #: crates/ui-egui/src/address_book.rs
 #, fuzzy
 msgid "Can only be read"
@@ -3541,7 +3577,7 @@ msgid "Can't sign"
 msgstr "İmzalanamıyor"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MovePerson.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/help.rs crates/ui-egui/src/chrome.rs crates/ui-egui/src/close_to_tray.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/encryption.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/gnome_accounts.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/import_tree.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/report_problem.rs crates/ui-egui/src/security.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MovePerson.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/help.rs crates/ui-egui/src/accounts_page.rs crates/ui-egui/src/accounts_page/connection.rs crates/ui-egui/src/chrome.rs crates/ui-egui/src/close_to_tray.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/encryption.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/gnome_accounts.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/import_tree.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/report_problem.rs crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Cancel"
 msgstr "İptal"
@@ -3629,7 +3665,7 @@ msgid "Capitalizes after you finish typing a word. Undo restores what you typed.
 msgstr "Bir sözcüğü yazmayı bitirdikten sonra büyük harf yapar. Geri Al, yazdığınızı geri getirir."
 
 #. interface, name
-#: crates/engine/src/session.rs crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/tasks_view.rs
+#: crates/engine/src/session.rs crates/ui-egui/src/accounts_page.rs crates/ui-egui/src/accounts_page/categories.rs crates/ui-egui/src/accounts_page/general.rs crates/ui-egui/src/accounts_page/kept.rs crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "Categories"
 msgstr "Kategoriler"
@@ -3742,6 +3778,12 @@ msgstr "Kategori Değişikliklerine İzin Verildi"
 msgid "Category Changes to Send"
 msgstr "Gönderilecek Kategori Değişiklikleri"
 
+#. interface
+#: crates/ui-egui/src/accounts_page/categories.rs
+#, fuzzy
+msgid "Category name"
+msgstr "Kategori adı"
+
 #. android, interface, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -3785,7 +3827,7 @@ msgid "Certificates"
 msgstr "Sertifikalar"
 
 #. interface
-#: crates/ui-egui/src/spelling_dialog.rs
+#: crates/ui-egui/src/accounts_page/general.rs crates/ui-egui/src/spelling_dialog.rs
 #, fuzzy
 msgid "Change"
 msgstr "Değiştir"
@@ -3811,6 +3853,12 @@ msgstr "Tümünü Değiştir"
 #, fuzzy
 msgid "Change Automatic Replies"
 msgstr "Otomatik Yanıtları Değiştir"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/categories.rs
+#, fuzzy
+msgid "Change Colour"
+msgstr "Rengi Değiştir"
 
 #. ribbon location
 #: crates/engine/src/cmd/picture.rs
@@ -3861,28 +3909,10 @@ msgid "Change email address"
 msgstr "E-posta adresini değiştir"
 
 #. interface
-#: crates/ui-egui/src/widgets.rs
+#: crates/ui-egui/src/accounts_page/categories.rs crates/ui-egui/src/widgets.rs
 #, fuzzy
 msgid "Change the colour"
 msgstr "Rengi değiştir"
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Change the name the folder pane shows for this shared mailbox, and its colour"
-msgstr "Bu paylaşılan posta kutusunun klasör bölmesinde görünen adını ve rengini değiştirin"
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Change this account's name, servers and sign-in"
-msgstr "Bu hesabın adını, sunucularını ve oturum açma bilgilerini değiştirin"
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Change this account's name, sign-in and mail to keep offline"
-msgstr "Bu hesabın adını, oturum açma bilgilerini ve çevrimdışı tutulacak e-postaları değiştirin"
 
 #. interface
 #: crates/ui-egui/src/spelling_dialog.rs
@@ -3909,7 +3939,13 @@ msgid "Changes to calendars and contacts on a server are not sent yet in this ve
 msgstr "Sunucudaki takvim ve kişi değişiklikleri bu sürümde henüz gönderilmiyor."
 
 #. interface
-#: crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/forms.rs
+#: crates/ui-egui/src/accounts_page/connection.rs
+#, fuzzy
+msgid "Changes to its events not sent to the server yet are lost."
+msgstr "Etkinliklerinde yapılan ve henüz sunucuya gönderilmemiş değişiklikler kaybolur."
+
+#. interface
+#: crates/ui-egui/src/accounts_page/connection.rs crates/ui-egui/src/accounts_page/general.rs crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Change…"
 msgstr "Değiştir…"
@@ -3917,8 +3953,8 @@ msgstr "Değiştir…"
 #. what a command says
 #: crates/engine/src/sync_driver/calendar_plan.rs
 #, fuzzy
-msgid "Changing the calendar needs your permission: File › Info › Connect calendar and contacts"
-msgstr "Takvimi değiştirmek için izniniz gerekiyor: Dosya › Bilgi › Takvim ve kişileri bağla"
+msgid "Changing the calendar needs your permission: File › Accounts › General"
+msgstr "Takvimi değiştirmek için izniniz gerekiyor: Dosya › Hesaplar › Genel"
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
@@ -3962,6 +3998,12 @@ msgstr "Karakter (boşluklu)"
 msgid "Chart"
 msgstr "Grafik"
 
+#. interface
+#: crates/ui-egui/src/accounts_page/connection.rs
+#, fuzzy
+msgid "Check"
+msgstr "Denetle"
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -3985,7 +4027,7 @@ msgid "Check Again"
 msgstr "Yeniden Denetle"
 
 #. command label, interface
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/dialogs.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Check Calendar Connection"
 msgstr "Takvim Bağlantısını Denetle"
@@ -4019,6 +4061,12 @@ msgstr "Yazım Denetimi…"
 #, fuzzy
 msgid "Check both servers before you connect."
 msgstr "Bağlanmadan önce her iki sunucuyu da kontrol edin."
+
+#. interface
+#: crates/ui-egui/src/accounts_page/connection.rs
+#, fuzzy
+msgid "Check calendar connection"
+msgstr "Takvim bağlantısını denetle"
 
 #. interface
 #: crates/ui-egui/src/updates.rs
@@ -4122,14 +4170,8 @@ msgstr "Takvim bağlantısı denetleniyor…"
 msgid "Checking {folder} ({done} of {total})"
 msgstr "{folder} denetleniyor ({done} / {total})"
 
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Checking: the report comes in a moment…"
-msgstr "Denetleniyor: rapor birazdan gelecek…"
-
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt crates/ui-egui/src/updates.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt crates/ui-egui/src/accounts_page/connection.rs crates/ui-egui/src/updates.rs
 #, fuzzy
 msgid "Checking…"
 msgstr "Denetleniyor…"
@@ -4201,12 +4243,6 @@ msgid "Choose an account first."
 msgstr "Önce bir hesap seçin."
 
 #. interface
-#: crates/ui-egui/src/signatures.rs
-#, fuzzy
-msgid "Choose default signatures"
-msgstr "Varsayılan imzaları seç"
-
-#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Choose the kind of account"
@@ -4219,7 +4255,7 @@ msgid "Choose where to save the diagnostics: GitHub's page opens once they are s
 msgstr "Tanılama bilgilerinin kaydedileceği yeri seçin: Kaydedildikten sonra GitHub sayfası açılır."
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/accounts_page/general.rs
 #, fuzzy
 msgid "Choose whether these tasks are sent to a Microsoft account's To Do. Nothing is sent unless you say so."
 msgstr "Bu görevlerin bir Microsoft hesabının To Do hizmetine gönderilip gönderilmeyeceğini seçin. Siz onaylamadıkça hiçbir şey gönderilmez."
@@ -4237,10 +4273,16 @@ msgid "Choose your account"
 msgstr "Hesabınızı seçin"
 
 #. interface
-#: crates/ui-egui/src/signatures.rs
+#: crates/ui-egui/src/accounts_page/general.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Choose…"
 msgstr "Seç…"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/connection.rs
+#, fuzzy
+msgid "Chosen by the server."
+msgstr "Sunucu tarafından seçilir."
 
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs
@@ -4422,6 +4464,12 @@ msgstr "İletiyi Kapat"
 msgid "Close Search"
 msgstr "Aramayı Kapat"
 
+#. interface
+#: crates/ui-egui/src/accounts_page.rs
+#, fuzzy
+msgid "Close Shared Mailbox…"
+msgstr "Paylaşılan Posta Kutusunu Kapat…"
+
 #. command label
 #: crates/engine/src/cmd/signature.rs
 #, fuzzy
@@ -4447,7 +4495,7 @@ msgid "Close menu"
 msgstr "Menüyü kapat"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/accounts_page.rs
 #, fuzzy
 msgid "Close this shared mailbox and remove the mail kept for it here. Nothing on the server changes."
 msgstr "Bu paylaşılan posta kutusunu kapatın ve burada onun için tutulan postaları kaldırın. Sunucudaki hiçbir şey değişmez."
@@ -4513,10 +4561,22 @@ msgid "Collapse the Ribbon"
 msgstr "Şeridi Daralt"
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/signatures.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/accounts_page/general.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Colour"
 msgstr "Renk"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/categories.rs
+#, fuzzy
+msgid "Colour of {name}"
+msgstr "{name} rengi"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/categories.rs crates/ui-egui/src/accounts_page/general.rs
+#, fuzzy
+msgid "Colour {hex}"
+msgstr "Renk {hex}"
 
 #. command label, interface
 #: crates/engine/src/cmd/view.rs crates/ui-egui/src/ribbon.rs
@@ -4615,7 +4675,7 @@ msgid "Connect Calendar and Contacts"
 msgstr "Takvim ve Kişileri Bağla"
 
 #. interface
-#: crates/ui-egui/src/favorites_sync.rs
+#: crates/ui-egui/src/accounts_page/general.rs
 #, fuzzy
 msgid "Connect Outlook's Favorites"
 msgstr "Outlook Sık Kullanılanlarını Bağla"
@@ -4643,6 +4703,12 @@ msgstr "Kategori renklerinizi ve çalışma saatlerinizi göstermek için bağla
 #, fuzzy
 msgid "Connecting to the mail server"
 msgstr "Posta sunucusuna bağlanılıyor"
+
+#. interface, name
+#: crates/ui-egui/src/accounts_page.rs
+#, fuzzy
+msgid "Connection"
+msgstr "Bağlantı"
 
 #. interface, ribbon location
 #: crates/engine/src/cmd/people.rs crates/ui-egui/src/address_book.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/ribbon.rs
@@ -4678,8 +4744,8 @@ msgstr "Kişi Kartı"
 msgid "Contact Changes to Send"
 msgstr "Gönderilecek Kişi Değişiklikleri"
 
-#. interface
-#: crates/ui-egui/src/address_book.rs crates/ui-egui/src/check_names.rs crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/printing.rs
+#. interface, name
+#: crates/ui-egui/src/accounts_page/kept.rs crates/ui-egui/src/address_book.rs crates/ui-egui/src/check_names.rs crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/printing.rs
 #, fuzzy
 msgid "Contacts"
 msgstr "Kişiler"
@@ -4689,6 +4755,12 @@ msgstr "Kişiler"
 #, fuzzy
 msgid "Contacts at this address aren't read for this kind of account."
 msgstr "Bu tür bir hesap için bu adresteki kişiler okunmaz."
+
+#. interface
+#: crates/ui-egui/src/accounts_page/connection.rs
+#, fuzzy
+msgid "Contacts changed here and not sent to the server yet."
+msgstr "Burada değiştirilen ve henüz sunucuya gönderilmemiş kişiler."
 
 #. what a command says
 #: crates/engine/src/cmd/dav_contacts.rs
@@ -5461,7 +5533,7 @@ msgid "Default"
 msgstr "Varsayılan"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/accounts_page.rs
 #, fuzzy
 msgid "Default account"
 msgstr "Varsayılan hesap"
@@ -5520,8 +5592,8 @@ msgstr "Tümünü sil"
 msgid "Delete Calendar"
 msgstr "Takvimi Sil"
 
-#. command label
-#: crates/engine/src/cmd/category.rs
+#. command label, interface
+#: crates/engine/src/cmd/category.rs crates/ui-egui/src/accounts_page/categories.rs
 #, fuzzy
 msgid "Delete Category"
 msgstr "Kategoriyi Sil"
@@ -5635,6 +5707,12 @@ msgid "Delete on a conversation's row that takes more than one message asks firs
 msgstr "Birden fazla ileti içeren bir konuşma satırında Sil işlemi önce onay ister."
 
 #. interface
+#: crates/ui-egui/src/accounts_page/categories.rs
+#, fuzzy
+msgid "Delete the category {name}?"
+msgstr "{name} kategorisi silinsin mi?"
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Delete this category"
@@ -5671,7 +5749,13 @@ msgid "Deleted Items"
 msgstr "Silinen Öğeler"
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs
+#: crates/ui-egui/src/accounts_page/categories.rs
+#, fuzzy
+msgid "Delete…"
+msgstr "Sil…"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/accounts_page/general.rs
 #, fuzzy
 msgid "Deleting"
 msgstr "Siliniyor"
@@ -5699,6 +5783,12 @@ msgstr "Açıklama"
 #, fuzzy
 msgid "Desktop Alerts"
 msgstr "Masaüstü Uyarıları"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/general.rs
+#, fuzzy
+msgid "Desktop alert for new mail"
+msgstr "Yeni posta için masaüstü uyarısı"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -5761,7 +5851,7 @@ msgid "Digital Signature"
 msgstr "Dijital İmza"
 
 #. command label, interface
-#: crates/engine/src/cmd/signing.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs
+#: crates/engine/src/cmd/signing.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/accounts_page/general.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Digital Signatures"
 msgstr "Dijital İmzalar"
@@ -5983,7 +6073,7 @@ msgid "Don't ask again for this account"
 msgstr "Bu hesap için bir daha sorma"
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/accounts_page/replies.rs
 #, fuzzy
 msgid "Don't send"
 msgstr "Gönderme"
@@ -6001,7 +6091,7 @@ msgid "Don't send automatic replies"
 msgstr "Otomatik yanıt gönderme"
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/accounts_page.rs
 #, fuzzy
 msgid "Done"
 msgstr "Bitti"
@@ -6121,10 +6211,10 @@ msgid "Download it first to keep a copy of it as it is."
 msgstr "Olduğu gibi bir kopyasını saklamak için önce indirin."
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/accounts_page/general.rs
 #, fuzzy
-msgid "Download messages in full:"
-msgstr "İletileri tam olarak indir:"
+msgid "Download messages in full"
+msgstr "İletileri tam olarak indir"
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesBanner.kt crates/ui-egui/src/reading/remote.rs
@@ -6363,10 +6453,22 @@ msgid "Due {when}"
 msgstr "Son tarih: {when}"
 
 #. interface
+#: crates/ui-egui/src/auto_replies.rs
+#, fuzzy
+msgid "During a time range"
+msgstr "Bir zaman aralığında"
+
+#. interface
 #: crates/ui-egui/src/forms.rs crates/ui-egui/src/merge_contacts.rs
 #, fuzzy
 msgid "E-mail"
 msgstr "E-posta"
+
+#. interface
+#: crates/ui-egui/src/signatures.rs
+#, fuzzy
+msgid "Each account chooses its default signatures on its General tab in File › Accounts."
+msgstr "Her hesap varsayılan imzalarını Dosya › Hesaplar'daki Genel sekmesinde seçer."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt
@@ -6385,6 +6487,12 @@ msgstr "Her koşulun ve istisnanın arayacağı bir değer olmalıdır."
 #, fuzzy
 msgid "Each sender gets one automatic reply, with the message below:"
 msgstr "Her gönderene aşağıdaki iletiyle bir otomatik yanıt gönderilir:"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/replies.rs
+#, fuzzy
+msgid "Each sender gets one reply."
+msgstr "Her gönderen bir yanıt alır."
 
 #. interface
 #: crates/ui-egui/src/senders.rs
@@ -6436,6 +6544,12 @@ msgstr "Etkinliği Düzenle"
 msgid "Edit Message"
 msgstr "İletiyi Düzenle"
 
+#. interface
+#: crates/ui-egui/src/accounts_page.rs
+#, fuzzy
+msgid "Edit Order"
+msgstr "Sırayı Düzenle"
+
 #. command label
 #: crates/engine/src/cmd/quote_edit.rs
 #, fuzzy
@@ -6459,6 +6573,12 @@ msgstr "İmzayı Düzenle"
 #, fuzzy
 msgid "Edit Signature as Text"
 msgstr "İmzayı Metin Olarak Düzenle"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/general.rs
+#, fuzzy
+msgid "Edit Signatures…"
+msgstr "İmzaları Düzenle…"
 
 #. command label
 #: crates/engine/src/cmd/format.rs
@@ -6606,6 +6726,12 @@ msgstr "Klasörü Boşalt"
 msgid "Empty Mailbox"
 msgstr "Posta Kutusunu Boşalt"
 
+#. interface
+#: crates/ui-egui/src/accounts_page/connection.rs
+#, fuzzy
+msgid "Empty uses the one in File › Options."
+msgstr "Boş bırakılırsa Dosya › Seçenekler'deki kullanılır."
+
 #. command label
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
@@ -6663,7 +6789,7 @@ msgid "End time:"
 msgstr "Bitiş saati:"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt crates/ui-egui/src/forms.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt crates/ui-egui/src/accounts_page/replies.rs crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Ends"
 msgstr "Bitiş"
@@ -6701,7 +6827,7 @@ msgid "English (United States, built-in)"
 msgstr "İngilizce (ABD, yerleşik)"
 
 #. interface
-#: crates/ui-egui/src/dav_password_ask.rs
+#: crates/ui-egui/src/accounts_page/connection.rs
 #, fuzzy
 msgid "Enter Password…"
 msgstr "Parolayı Gir…"
@@ -6725,10 +6851,22 @@ msgid "Event"
 msgstr "Etkinlik"
 
 #. interface
+#: crates/ui-egui/src/accounts_page/connection.rs
+#, fuzzy
+msgid "Events made here and not sent to the server yet."
+msgstr "Burada yapılan ve henüz sunucuya gönderilmemiş etkinlikler."
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Every"
 msgstr "Her"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/connection.rs
+#, fuzzy
+msgid "Every connection is encrypted."
+msgstr "Her bağlantı şifrelidir."
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -6851,13 +6989,19 @@ msgstr[0] "Her {n} yılda bir"
 msgstr[1] "Her {n} yılda bir"
 
 #. interface
+#: crates/ui-egui/src/accounts_page/replies.rs
+#, fuzzy
+msgid "Everyone"
+msgstr "Herkes"
+
+#. interface
 #: crates/ui-egui/src/auto_replies.rs
 #, fuzzy
 msgid "Everyone outside my organization"
 msgstr "Kuruluşum dışındaki herkes"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/accounts_page/general.rs
 #, fuzzy
 msgid "Everything"
 msgstr "Her şey"
@@ -6911,7 +7055,7 @@ msgid "Exchange Calendar to Read"
 msgstr "Okunacak Exchange takvimi"
 
 #. interface
-#: crates/ui-egui/src/account_setup/exchange.rs
+#: crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/accounts_page.rs
 #, fuzzy
 msgid "Exchange server"
 msgstr "Exchange sunucusu"
@@ -7056,8 +7200,8 @@ msgstr "Fastmail'in Basic planında uygulama şifresi yoktur."
 msgid "Favorite"
 msgstr "Favori"
 
-#. interface, ribbon, ribbon location
-#: crates/engine/src/cmd/folder.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/ribbon.rs
+#. interface, name, ribbon, ribbon location
+#: crates/engine/src/cmd/folder.rs crates/ui-egui/src/accounts_page/kept.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Favorites"
 msgstr "Favoriler"
@@ -7121,6 +7265,12 @@ msgstr "Dosya iletişim kutuları burada kullanılamıyor"
 #, fuzzy
 msgid "File signature"
 msgstr "Dosya imzası"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/general.rs
+#, fuzzy
+msgid "File › Options, where the time zone is set"
+msgstr "Saat diliminin ayarlandığı Dosya › Seçenekler"
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -7219,8 +7369,8 @@ msgstr "Sonraki yazım hatasını bul"
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
-msgid "Find signs in to one server at a time: leave one of the two addresses empty, or save and give each server its password in File › Info."
-msgstr "Bul her seferinde tek bir sunucuda oturum açar: iki adresten birini boş bırakın ya da kaydedip her sunucunun parolasını Dosya › Bilgi'de verin."
+msgid "Find signs in to one server at a time: leave one of the two addresses empty, or save and give each server its password in File › Accounts."
+msgstr "Bul her seferinde tek bir sunucuda oturum açar: iki adresten birini boş bırakın ya da kaydedip her sunucunun parolasını Dosya › Hesaplar'da verin."
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
@@ -7513,8 +7663,8 @@ msgstr "Yazı Tipi Boyutu"
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
-msgid "For IMAP accounts. Microsoft and Exchange server accounts keep mail by Mail to keep offline, in File › Info."
-msgstr "IMAP hesapları içindir. Microsoft ve Exchange sunucu hesapları, postaları Dosya › Bilgi içindeki Çevrimdışı tutulacak posta ayarına göre saklar."
+msgid "For IMAP accounts. Microsoft and Exchange server accounts keep mail by Mail to keep offline, in File › Accounts."
+msgstr "IMAP hesapları için. Microsoft ve Exchange sunucusu hesapları postaları Dosya › Hesaplar'daki Çevrimdışı tutulacak postalar ayarına göre tutar."
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
@@ -7523,13 +7673,13 @@ msgid "For a mail server your organisation runs itself. MailCraft looks for the 
 msgstr "Kuruluşunuzun kendi yönettiği bir posta sunucusu içindir. MailCraft sunucuyu adresinizden arar veya sunucu adresini Sunucu ayarlarına yazabilirsiniz. Bağlan'a basana kadar hiçbir şey gönderilmez."
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/on_page.rs
 #, fuzzy
 msgid "For a relay that takes mail without a password: it is never sent yours."
 msgstr "Parola olmadan posta kabul eden bir aktarım sunucusu içindir: parolanız hiçbir zaman gönderilmez."
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/on_page.rs
 #, fuzzy
 msgid "For a server that wants a user name and password of its own, such as another provider's relay."
 msgstr "Başka bir sağlayıcının aktarıcısı gibi kendi kullanıcı adını ve parolasını isteyen bir sunucu için."
@@ -7571,10 +7721,10 @@ msgid "For now, your automatic replies aren't changed: {error}"
 msgstr "Şimdilik otomatik yanıtlarınız değiştirilmez: {error}"
 
 #. interface
-#: crates/ui-egui/src/ews_setup.rs
+#: crates/ui-egui/src/accounts_page/connection.rs
 #, fuzzy
-msgid "Forget"
-msgstr "Unut"
+msgid "Forget Certificate"
+msgstr "Sertifikayı Unut"
 
 #. command label
 #: crates/engine/src/cmd/remote.rs
@@ -7601,10 +7751,28 @@ msgid "Forget the pictures that are kept; they are downloaded again when you ask
 msgstr "Saklanan resimleri unutun; istediğinizde yeniden indirilirler."
 
 #. interface
+#: crates/ui-egui/src/accounts_page/connection.rs
+#, fuzzy
+msgid "Forget the server's certificate?"
+msgstr "Sunucunun sertifikası unutulsun mu?"
+
+#. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "Forget these addresses and what was read from them. The calendars and contacts on the servers stay as they are. This can't be undone, and nor can anything done before it."
 msgstr "Bu adresleri ve onlardan okunanları unut. Sunuculardaki takvimler ve kişiler olduğu gibi kalır. Bu geri alınamaz, bundan önce yapılanlar da geri alınamaz."
+
+#. interface
+#: crates/ui-egui/src/accounts_page/connection.rs
+#, fuzzy
+msgid "Forget {host}'s certificate?"
+msgstr "{host} sertifikası unutulsun mu?"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/connection.rs
+#, fuzzy
+msgid "Forget…"
+msgstr "Unut…"
 
 #. ribbon, ribbon location
 #: crates/engine/src/cmd/format.rs crates/ui-egui/src/ribbon.rs
@@ -7879,7 +8047,7 @@ msgid "GNOME sign-in is unavailable."
 msgstr "GNOME oturum açma kullanılamıyor."
 
 #. interface, name, ribbon location
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/lib.rs
+#: crates/engine/src/cmd/signing.rs crates/ui-egui/src/accounts_page.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "General"
 msgstr "Genel"
@@ -7997,7 +8165,7 @@ msgid "Give the password first."
 msgstr "Önce parolayı girin."
 
 #. interface
-#: crates/ui-egui/src/dav_password_ask.rs
+#: crates/ui-egui/src/accounts_page/connection.rs
 #, fuzzy
 msgid "Give the password of this account's calendars and contacts. Nothing is sent until the server asks for it."
 msgstr "Bu hesabın takvimlerinin ve kişilerinin parolasını girin. Sunucu isteyene kadar hiçbir şey gönderilmez."
@@ -8013,6 +8181,12 @@ msgstr "Rapora tek satırda ve en fazla 200 karakterlik bir başlık verin."
 #, fuzzy
 msgid "Giving an account other servers can't be undone, and nor can anything done before it."
 msgstr "Bir hesaba başka sunucular vermek geri alınamaz, bundan önce yapılanlar da geri alınamaz."
+
+#. interface
+#: crates/ui-egui/src/accounts_page/general.rs
+#, fuzzy
+msgid "Gmail"
+msgstr "Gmail"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -8172,14 +8346,14 @@ msgstr "MailCraft {version} sürümüne geri dönülemedi: Hâlâ bu sürüm kul
 msgid "Gold"
 msgstr "Altın"
 
-#. name
-#: crates/model/src/mailbox.rs crates/ui-egui/src/account_setup.rs
+#. interface, name
+#: crates/model/src/mailbox.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/accounts_page.rs
 #, fuzzy
 msgid "Google"
 msgstr "Google"
 
 #. interface
-#: crates/ui-egui/src/account_setup/oauth_settings.rs
+#: crates/ui-egui/src/account_setup/oauth_settings.rs crates/ui-egui/src/accounts_page/connection.rs
 #, fuzzy
 msgid "Google (built in)"
 msgstr "Google (yerleşik)"
@@ -8239,6 +8413,12 @@ msgid "Google didn't accept the password. An account with 2-Step Verification ne
 msgstr "Google şifreyi kabul etmedi. 2 Adımlı Doğrulama açık olan bir hesap için uygulama şifresi gerekir: Google'ın Uygulama şifreleri sayfasından bir tane oluşturun, ardından normal şifreniz yerine buraya yapıştırın."
 
 #. interface
+#: crates/ui-egui/src/accounts_page/connection.rs
+#, fuzzy
+msgid "Google sign-in"
+msgstr "Google ile oturum açma"
+
+#. interface
 #: crates/ui-egui/src/account_setup/help.rs
 #, fuzzy
 msgid "Google sign-in did not finish"
@@ -8257,7 +8437,7 @@ msgid "Google sign-in does not use Microsoft's administrator consent flow"
 msgstr "Google ile oturum açma, Microsoft'un yönetici onayı akışını kullanmaz"
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/on_page.rs
 #, fuzzy
 msgid "Google sign-in is not configured for this build."
 msgstr "Google ile oturum açma bu derleme için yapılandırılmamış."
@@ -8629,6 +8809,12 @@ msgid "How many messages each folder holds and the space they take"
 msgstr "Her klasörün kaç ileti tuttuğu ve kapladığı alan"
 
 #. interface
+#: crates/ui-egui/src/accounts_page/general.rs
+#, fuzzy
+msgid "How many messages of each folder are downloaded, in File › Options"
+msgstr "Her klasörün kaç iletisinin indirileceği, Dosya › Seçenekler'de"
+
+#. interface
 #: crates/ui-egui/src/digital_signatures.rs
 #, fuzzy
 msgid "How this account signs was saved, but whether it encrypts couldn't be changed."
@@ -8675,6 +8861,12 @@ msgstr "Yöneticiyim: MailCraft'ı Kuruluşum İçin Onayla"
 #, fuzzy
 msgid "I'm an administrator: approve it for my organisation"
 msgstr "Yöneticiyim: Kuruluşum için onayla"
+
+#. interface
+#: crates/ui-egui/src/accounts_page.rs
+#, fuzzy
+msgid "IMAP"
+msgstr "IMAP"
 
 #. command label
 #: crates/engine/src/cmd/imap_fetch.rs
@@ -8910,7 +9102,7 @@ msgid "Import a certificate (.p12)…"
 msgstr "Sertifika içe aktar (.p12)…"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/forms.rs
+#: crates/ui-egui/src/accounts_page.rs crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Import accounts from GNOME…"
 msgstr "GNOME’dan hesapları içe aktar…"
@@ -9134,7 +9326,7 @@ msgid "In the Outbox: it waits for its time"
 msgstr "Giden Kutusu'nda: zamanını bekliyor"
 
 #. interface
-#: crates/ui-egui/src/folder_properties.rs
+#: crates/ui-egui/src/accounts_page.rs crates/ui-egui/src/folder_properties.rs
 #, fuzzy
 msgid "In the folder pane's order"
 msgstr "Klasör bölmesindeki sırayla"
@@ -9206,7 +9398,7 @@ msgid "Include the original message when replying"
 msgstr "Yanıtlarken özgün iletiyi dahil et"
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/accounts_page/connection.rs
 #, fuzzy
 msgid "Incoming mail (IMAP)"
 msgstr "Gelen posta (IMAP)"
@@ -9224,16 +9416,10 @@ msgid "Indexing mail: {percent}%"
 msgstr "Postalar dizine ekleniyor: %{percent}"
 
 #. command label, interface, name, ribbon location
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/device_limits.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/tasks_remote.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs
+#: crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/device_limits.rs crates/engine/src/cmd/file.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs
 #, fuzzy
 msgid "Info"
 msgstr "Bilgi"
-
-#. ribbon location
-#: crates/ui-egui/src/lib.rs
-#, fuzzy
-msgid "Info and File"
-msgstr "Bilgi ve Dosya"
 
 #. interface, ribbon location
 #: crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/format.rs crates/engine/src/cmd/picture.rs crates/engine/src/cmd/writing_tools.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/symbol.rs
@@ -9270,6 +9456,12 @@ msgstr "Resim ekle"
 #, fuzzy
 msgid "Inside My Organization"
 msgstr "Kuruluşum İçinde"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/replies.rs
+#, fuzzy
+msgid "Inside my organization"
+msgstr "Kuruluşumun içinde"
 
 #. command label
 #: crates/engine/src/cmd/view.rs
@@ -9418,8 +9610,8 @@ msgstr "Bir sonraki Gönder/Al işleminde, öğe bir iCalendar dosyası olarak e
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "It goes to the server once MailCraft may change the server's rules (File › Info › Ask again); until then it runs on this computer, while MailCraft is open."
-msgstr "MailCraft sunucunun kurallarını değiştirebildiğinde sunucuya gider (Dosya › Bilgi › Tekrar sor); o zamana kadar MailCraft açıkken bu bilgisayarda çalışır."
+msgid "It goes to the server once MailCraft may change the server's rules (File › Accounts › General › Sync with Outlook); until then it runs on this computer, while MailCraft is open."
+msgstr "MailCraft sunucunun kurallarını değiştirebildiğinde sunucuya gider (Dosya › Hesaplar › Genel › Outlook ile Eşitleme); o zamana kadar MailCraft açıkken bu bilgisayarda çalışır."
 
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
@@ -9518,6 +9710,18 @@ msgid "It isn't opened until you choose it. Select it, or press Open."
 msgstr "Siz seçene kadar açılmaz. Seçin veya Aç'a basın."
 
 #. interface
+#: crates/ui-egui/src/accounts_page/categories.rs
+#, fuzzy
+msgid "It leaves the list in Microsoft 365 too."
+msgstr "Microsoft 365'teki listeden de çıkar."
+
+#. interface
+#: crates/ui-egui/src/accounts_page/categories.rs
+#, fuzzy
+msgid "It leaves the list of {accounts}."
+msgstr "{accounts} listesinden çıkar."
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "It runs on this computer, while MailCraft is open."
@@ -9590,7 +9794,19 @@ msgid "Its address wasn't kept (it may hold a secret): enter it again to update 
 msgstr "Adresi saklanmadı (gizli bilgi içeriyor olabilir): bu takvimi güncellemek için adresi yeniden girin. Bu sırada önceki içeriği gösterilir."
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs
+#: crates/ui-egui/src/accounts_page/connection.rs
+#, fuzzy
+msgid "Its calendar and contacts leave this computer; the server keeps them."
+msgstr "Takvimi ve kişileri bu bilgisayardan çıkar; sunucu onları tutmaya devam eder."
+
+#. interface
+#: crates/ui-egui/src/accounts_page/connection.rs
+#, fuzzy
+msgid "Its full address is under Advanced."
+msgstr "Tam adresi Gelişmiş altında."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/accounts_page/general.rs
 #, fuzzy
 msgid "Its mail can be read here. What you change in it is kept in this mailbox, and this version tells no mail server about it."
 msgstr "Postaları burada okunabilir. İçinde yaptığınız değişiklikler bu posta kutusunda saklanır ve bu sürüm hiçbir posta sunucusuna bunu bildirmez."
@@ -9638,6 +9854,12 @@ msgstr "Konusu: “{subject}”. Metni: “{body}”."
 #, fuzzy
 msgid "Its text is replaced"
 msgstr "Metni değiştirilir"
+
+#. interface
+#: crates/ui-egui/src/accounts_page.rs
+#, fuzzy
+msgid "JMAP"
+msgstr "JMAP"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -9724,7 +9946,7 @@ msgid "Junk"
 msgstr "Gereksiz"
 
 #. command label, interface
-#: crates/engine/src/cmd/junk.rs crates/ui-egui/src/forms.rs
+#: crates/engine/src/cmd/junk.rs crates/ui-egui/src/accounts_page/general.rs crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Junk E-mail Options"
 msgstr "Gereksiz E-posta Seçenekleri"
@@ -9740,6 +9962,12 @@ msgstr "Gereksiz E-posta Seçenekleri…"
 #, fuzzy
 msgid "Junk Email"
 msgstr "Gereksiz E-posta"
+
+#. interface, name
+#: crates/ui-egui/src/accounts_page/kept.rs
+#, fuzzy
+msgid "Junk mail"
+msgstr "Gereksiz posta"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -9824,6 +10052,12 @@ msgstr "Outlook ile Eşzamanlı Tut"
 #, fuzzy
 msgid "Keep it here, invite nobody"
 msgstr "Burada tut, kimseyi davet etme"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/general.rs
+#, fuzzy
+msgid "Keep less mail on this computer"
+msgstr "Bu bilgisayarda daha az posta tut"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
@@ -10018,7 +10252,13 @@ msgid "Language"
 msgstr "Dil"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/accounts_page/general.rs
+#, fuzzy
+msgid "Larger messages download when you open them."
+msgstr "Daha büyük iletiler siz açtığınızda indirilir."
+
+#. interface
+#: crates/ui-egui/src/accounts_page/general.rs
 #, fuzzy
 msgid "Larger messages download when you open them. Choosing less removes nothing already downloaded."
 msgstr "Daha büyük iletiler siz açtığınızda indirilir. Daha küçük bir sınır seçmek önceden indirilmiş hiçbir şeyi silmez."
@@ -10114,7 +10354,7 @@ msgid "Layout"
 msgstr "Düzen"
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/on_page.rs
 #, fuzzy
 msgid "Leave empty to keep the one in use"
 msgstr "Kullanımdakini korumak için boş bırakın"
@@ -10149,6 +10389,12 @@ msgstr "Bu hesabı bu Gönder/Al işleminin dışında bırak"
 msgid "Leaves the original out of your message. Undo puts it back."
 msgstr "Özgün iletiyi iletinizden çıkarır. Geri Al, geri koyar."
 
+#. interface
+#: crates/ui-egui/src/accounts_page/connection.rs
+#, fuzzy
+msgid "Leaves this computer"
+msgstr "Bu bilgisayardan çıkar"
+
 #. why a mail server couldn't be used
 #: crates/net/src/sync.rs
 #, fuzzy
@@ -10166,12 +10412,6 @@ msgstr "\"{name}\" için {tries} denemede indirilemeyen {count} ileti dışarıd
 #, fuzzy
 msgid "Let me set up my account manually"
 msgstr "Hesabımı el ile kurayım"
-
-#. interface
-#: crates/ui-egui/src/auto_replies.rs
-#, fuzzy
-msgid "Let people know you're away or can't answer for a while: your mailbox replies by itself"
-msgstr "Uzakta olduğunuzu veya bir süre yanıt veremeyeceğinizi insanlara bildirin: posta kutunuz kendiliğinden yanıt verir"
 
 #. interface
 #: crates/ui-egui/src/printing.rs
@@ -10246,7 +10486,7 @@ msgid "Link"
 msgstr "Bağlantı"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/accounts_page.rs
 #, fuzzy
 msgid "Link an existing GNOME mail account or set it up separately"
 msgstr "Var olan bir GNOME posta hesabını bağlayın ya da ayrı olarak kurun"
@@ -10335,8 +10575,20 @@ msgstr "Liste {n}"
 msgid "Loading…"
 msgstr "Yükleniyor…"
 
+#. interface, name
+#: crates/ui-egui/src/accounts_page/kept.rs
+#, fuzzy
+msgid "Local"
+msgstr "Yerel"
+
 #. interface
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/dialogs.rs
+#: crates/ui-egui/src/accounts_page/general.rs
+#, fuzzy
+msgid "Local / Server"
+msgstr "Yerel / Sunucu"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Local mailbox"
 msgstr "Yerel posta kutusu"
@@ -10360,7 +10612,7 @@ msgid "Look Again"
 msgstr "Yeniden Ara"
 
 #. interface
-#: crates/ui-egui/src/ews_setup.rs
+#: crates/ui-egui/src/accounts_page/connection.rs
 #, fuzzy
 msgid "Look at the certificate the server shows now. Nothing is signed in while you decide."
 msgstr "Sunucunun şu anda gösterdiği sertifikaya bakın. Siz karar verirken hiçbir oturum açılmaz."
@@ -10498,7 +10750,7 @@ msgid "Made in another program or on the web, with parts MailCraft can't show"
 msgstr "Başka bir programda veya web üzerinde oluşturulmuş; MailCraft'ın gösteremediği bölümler içeriyor"
 
 #. android, command label, interface, name, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MainActivity.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/start_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MainActivity.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/accounts_page/kept.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/start_view.rs
 #, fuzzy
 msgid "Mail"
 msgstr "Posta"
@@ -10508,6 +10760,12 @@ msgstr "Posta"
 #, fuzzy
 msgid "Mail Kept on This Device"
 msgstr "Bu Cihazda Tutulan Postalar"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/categories.rs
+#, fuzzy
+msgid "Mail and events that have it lose only this category."
+msgstr "Bu kategoriye sahip postalar ve etkinlikler yalnızca bu kategoriyi kaybeder."
 
 #. interface
 #: crates/ui-egui/src/close_to_tray.rs
@@ -10611,6 +10869,12 @@ msgstr "Sunuculardaki postalara dokunulmaz."
 msgid "Mail on the servers is not touched. This can't be undone."
 msgstr "Sunuculardaki postalara dokunulmaz. Bu işlem geri alınamaz."
 
+#. interface
+#: crates/ui-egui/src/accounts_page/general.rs
+#, fuzzy
+msgid "Mail on this computer"
+msgstr "Bu bilgisayardaki postalar"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
 #, fuzzy
@@ -10622,6 +10886,12 @@ msgstr "Bu telefondaki postalar"
 #, fuzzy
 msgid "Mail only"
 msgstr "Yalnızca posta"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/connection.rs
+#, fuzzy
+msgid "Mail servers"
+msgstr "Posta sunucuları"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -10636,16 +10906,10 @@ msgid "Mail to Keep Offline"
 msgstr "Çevrimdışı Tutulacak Postalar"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/ui-egui/src/account_setup.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/accounts_page/general.rs
 #, fuzzy
 msgid "Mail to keep offline"
 msgstr "Çevrimdışı tutulacak postalar"
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Mail to keep offline:"
-msgstr "Çevrimdışı tutulacak postalar:"
 
 #. interface
 #: crates/ui-egui/src/server_sync.rs
@@ -10656,8 +10920,8 @@ msgstr "Posta şimdilik Giden Kutusu'nda bekliyor: {error}"
 #. interface
 #: crates/ui-egui/src/smtp_permission.rs
 #, fuzzy
-msgid "Mail waits in the Outbox: sending it needs your permission. File › Info › Ask again"
-msgstr "Posta Giden Kutusu'nda bekliyor: göndermek için izniniz gerekiyor. Dosya › Bilgi › Yeniden sor"
+msgid "Mail waits in the Outbox: sending it needs your permission. File › Accounts › General › Allow…"
+msgstr "Posta Giden Kutusu'nda bekliyor: göndermek için izniniz gerekiyor. Dosya › Hesaplar › Genel › İzin Ver…"
 
 #. why a mail server couldn't be used
 #: crates/net/src/graph/mail/smtp_send.rs
@@ -10682,6 +10946,18 @@ msgstr "Posta teslim bildirimi olmadan gitti: Outlook.com'un posta sunucusu bunu
 #, fuzzy
 msgid "Mail, accounts and sign-ins on this phone"
 msgstr "Bu telefondaki postalar, hesaplar ve oturum açma işlemleri"
+
+#. interface
+#: crates/ui-egui/src/accounts_page.rs
+#, fuzzy
+msgid "Mail, calendar and contacts kept only on this computer"
+msgstr "Posta, takvim ve kişiler yalnızca bu bilgisayarda tutulur"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/general.rs
+#, fuzzy
+msgid "Mail, calendar, contacts, tasks, rules and categories are kept only on this computer. To keep mail on a server, add an account."
+msgstr "Posta, takvim, kişiler, görevler, kurallar ve kategoriler yalnızca bu bilgisayarda tutulur. Postaları bir sunucuda tutmak için bir hesap ekleyin."
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -10718,6 +10994,12 @@ msgstr "MailCraft bu hesabın kurallarını sunucusunda saklayamıyor"
 #, fuzzy
 msgid "MailCraft can't open {name} because of its file type."
 msgstr "MailCraft, dosya türü nedeniyle {name} dosyasını açamıyor."
+
+#. interface
+#: crates/ui-egui/src/accounts_page/kept.rs
+#, fuzzy
+msgid "MailCraft can't set them for this account"
+msgstr "MailCraft bu hesap için bunları ayarlayamaz"
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
@@ -10768,6 +11050,12 @@ msgid "MailCraft doesn't delete a JMAP account's folders yet: the next Send/Rece
 msgstr "MailCraft henüz bir JMAP hesabının klasörlerini silmiyor: bir sonraki Gönder/Al işlemi onları geri getirir"
 
 #. interface
+#: crates/ui-egui/src/accounts_page/kept.rs
+#, fuzzy
+msgid "MailCraft doesn't download or send its mail yet"
+msgstr "MailCraft bu hesabın postasını henüz indirmiyor ve göndermiyor"
+
+#. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "MailCraft doesn't have the account's mail password yet: Send/Receive asks for it. Or tick the box above and type it here."
@@ -10778,6 +11066,18 @@ msgstr "MailCraft'ta hesabın posta parolası henüz yok: Gönder/Al onu sorar. 
 #, fuzzy
 msgid "MailCraft doesn't know the settings for this address. The servers below are only a guess made from its domain: check them with your provider or administrator before you connect."
 msgstr "MailCraft bu adresin ayarlarını bilmiyor. Aşağıdaki sunucular yalnızca alan adından yapılan bir tahmindir: bağlanmadan önce sağlayıcınızla veya yöneticinizle kontrol edin."
+
+#. interface
+#: crates/ui-egui/src/accounts_page/kept.rs
+#, fuzzy
+msgid "MailCraft doesn't read a calendar from this account"
+msgstr "MailCraft bu hesaptan takvim okumaz"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/kept.rs
+#, fuzzy
+msgid "MailCraft doesn't read contacts from this account"
+msgstr "MailCraft bu hesaptan kişileri okumaz"
 
 #. what a command says
 #: crates/model/src/mailbox.rs
@@ -10900,7 +11200,7 @@ msgid "MailCraft moves a JMAP account's mail only between the folders its server
 msgstr "MailCraft bir JMAP hesabının postalarını yalnızca sunucusunun sahip olduğu klasörler arasında taşır: bir sonraki Gönder/Al işlemi onları geri getirir"
 
 #. interface
-#: crates/ui-egui/src/auto_replies.rs
+#: crates/ui-egui/src/accounts_page/replies.rs crates/ui-egui/src/auto_replies.rs
 #, fuzzy
 msgid "MailCraft needs you to sign in again to read your automatic replies: Microsoft's page opens in your browser. Mail and your calendar work as they are meanwhile."
 msgstr "MailCraft'ın otomatik yanıtlarınızı okuyabilmesi için yeniden oturum açmanız gerekiyor: Microsoft'un sayfası tarayıcınızda açılır. Bu sırada postalarınız ve takviminiz olduğu gibi çalışmaya devam eder."
@@ -10908,8 +11208,8 @@ msgstr "MailCraft'ın otomatik yanıtlarınızı okuyabilmesi için yeniden otur
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
 #, fuzzy
-msgid "MailCraft needs your permission to change your automatic replies first: File › Info › Ask again."
-msgstr "MailCraft'ın otomatik yanıtlarınızı değiştirebilmesi için önce izninize ihtiyacı var: Dosya › Bilgi › Tekrar sor."
+msgid "MailCraft needs your permission to change your automatic replies first: File › Accounts › Automatic Replies."
+msgstr "MailCraft'ın otomatik yanıtlarınızı değiştirebilmesi için önce izninize ihtiyacı var: Dosya › Hesaplar › Otomatik Yanıtlar."
 
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
@@ -11040,7 +11340,7 @@ msgid "MailCraft {version} wasn't installed: this version is still the one here.
 msgstr "MailCraft {version} yüklenmedi: hâlâ bu sürüm kullanılıyor."
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/on_page.rs
 #, fuzzy
 msgid "MailCraft's Google Desktop registration is not yet configured for this build."
 msgstr "MailCraft'ın Google Masaüstü kaydı henüz bu derleme için yapılandırılmamış."
@@ -11106,10 +11406,10 @@ msgid "Make the signature from these details"
 msgstr "İmzayı bu bilgilerden oluştur"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/accounts_page/connection.rs
 #, fuzzy
-msgid "Makes one test appointment a year from today in your account's calendar, changes it and deletes it again, and shows what the server answered"
-msgstr "Hesabınızın takviminde bugünden bir yıl sonrası için bir deneme randevusu oluşturur, değiştirir, yeniden siler ve sunucunun yanıtını gösterir"
+msgid "Makes one test appointment a year from today, changes it and deletes it again."
+msgstr "Bugünden bir yıl sonrasına bir deneme randevusu oluşturur, değiştirir ve yeniden siler."
 
 #. interface
 #: crates/ui-egui/src/compose.rs
@@ -11124,7 +11424,7 @@ msgid "Manage Calendars"
 msgstr "Takvimleri Yönet"
 
 #. command label, interface
-#: crates/engine/src/cmd/rules.rs crates/ui-egui/src/backstage.rs
+#: crates/engine/src/cmd/rules.rs crates/ui-egui/src/accounts_page/general.rs crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Manage Rules"
 msgstr "Kuralları Yönet"
@@ -11501,8 +11801,8 @@ msgstr "Klasör başına indirilecek ileti sayısı"
 msgid "Microsoft"
 msgstr "Microsoft"
 
-#. name
-#: crates/ui-egui/src/account_setup.rs
+#. interface, name
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/accounts_page.rs crates/ui-egui/src/accounts_page/kept.rs
 #, fuzzy
 msgid "Microsoft 365"
 msgstr "Microsoft 365"
@@ -11514,10 +11814,16 @@ msgid "Microsoft 365 mail is added as a Microsoft account: you sign in on Micros
 msgstr "Microsoft 365 postası bir Microsoft hesabı olarak eklenir: tarayıcınızda Microsoft'un kendi sayfasında oturum açarsınız ve MailCraft parolanızı asla görmez."
 
 #. interface
-#: crates/ui-egui/src/account_setup/oauth_settings.rs
+#: crates/ui-egui/src/account_setup/oauth_settings.rs crates/ui-egui/src/accounts_page/connection.rs
 #, fuzzy
 msgid "Microsoft 365 or Outlook.com (built in)"
 msgstr "Microsoft 365 veya Outlook.com (yerleşik)"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/kept.rs
+#, fuzzy
+msgid "Microsoft 365, read-only"
+msgstr "Microsoft 365, salt okunur"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -11542,6 +11848,12 @@ msgstr "Microsoft yanıtladı: {words}"
 #, fuzzy
 msgid "Microsoft application ID"
 msgstr "Microsoft uygulama kimliği"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/kept.rs
+#, fuzzy
+msgid "Microsoft asks for one more permission"
+msgstr "Microsoft bir izin daha istiyor"
 
 #. interface
 #: crates/ui-egui/src/server_search.rs
@@ -11572,6 +11884,12 @@ msgstr "Microsoft bunu bu tür bir hesap için sunmuyor."
 #, fuzzy
 msgid "Microsoft has no mailbox at this address"
 msgstr "Microsoft'ta bu adreste bir posta kutusu yok"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/replies.rs
+#, fuzzy
+msgid "Microsoft is asking you for Sync with Outlook in your browser. Changes here can be saved once it answers."
+msgstr "Microsoft tarayıcınızda sizden Outlook ile Eşitleme iznini istiyor. Buradaki değişiklikler, yanıt verildiğinde kaydedilebilir."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/People.kt
@@ -11646,7 +11964,7 @@ msgid "Microsoft no longer takes the sign-in"
 msgstr "Microsoft artık bu oturum açmayı kabul etmiyor"
 
 #. interface
-#: crates/ui-egui/src/auto_replies.rs
+#: crates/ui-egui/src/accounts_page/replies.rs crates/ui-egui/src/auto_replies.rs
 #, fuzzy
 msgid "Microsoft no longer takes your sign-in. Sign in again to read and change your automatic replies."
 msgstr "Microsoft artık oturum açmanızı kabul etmiyor. Otomatik yanıtlarınızı okumak ve değiştirmek için tekrar oturum açın."
@@ -11826,6 +12144,12 @@ msgid "More commands"
 msgstr "Diğer komutlar"
 
 #. interface
+#: crates/ui-egui/src/accounts_page/categories.rs
+#, fuzzy
+msgid "More for {name}"
+msgstr "{name} için daha fazlası"
+
+#. interface
 #: crates/ui-egui/src/mail_view/server_rows.rs
 #, fuzzy
 msgid "More results on the server"
@@ -11896,7 +12220,7 @@ msgid "Move All…"
 msgstr "Tümünü taşı…"
 
 #. interface
-#: crates/ui-egui/src/nav.rs
+#: crates/ui-egui/src/accounts_page.rs crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "Move Down"
 msgstr "Aşağı Taşı"
@@ -11950,7 +12274,7 @@ msgid "Move These Appointments?"
 msgstr "Bu Randevular Taşınsın mı?"
 
 #. interface
-#: crates/ui-egui/src/nav.rs
+#: crates/ui-egui/src/accounts_page.rs crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "Move Up"
 msgstr "Yukarı Taşı"
@@ -11972,6 +12296,12 @@ msgstr "Taşı ve Güncellemeleri Gönder"
 #, fuzzy
 msgid "Move anyway"
 msgstr "Yine de taşı"
+
+#. interface
+#: crates/ui-egui/src/accounts_page.rs
+#, fuzzy
+msgid "Move each account with the arrows"
+msgstr "Her hesabı oklarla taşıyın"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -12004,7 +12334,7 @@ msgid "Move this rule up: it runs earlier"
 msgstr "Bu kuralı yukarı taşı: daha önce çalışır"
 
 #. interface
-#: crates/ui-egui/src/account_setup/senders.rs
+#: crates/ui-egui/src/account_setup/senders.rs crates/ui-egui/src/accounts_page/connection.rs
 #, fuzzy
 msgid "Move to Addresses you may send as"
 msgstr "Adına gönderebileceğiniz adresler listesine taşı"
@@ -12064,7 +12394,7 @@ msgid "Move to Your Account's Calendar"
 msgstr "Hesabınızın Takvimine Taşı"
 
 #. interface
-#: crates/ui-egui/src/account_setup/senders.rs
+#: crates/ui-egui/src/account_setup/senders.rs crates/ui-egui/src/accounts_page/connection.rs
 #, fuzzy
 msgid "Move to Your other addresses (aliases)"
 msgstr "Diğer adresleriniz (takma adlar) listesine taşı"
@@ -12180,13 +12510,13 @@ msgid "My organisation has to approve MailCraft first: what to do"
 msgstr "Kuruluşumun önce MailCraft'ı onaylaması gerekiyor: ne yapmalıyım"
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/on_page.rs
 #, fuzzy
 msgid "My outgoing server needs no sign-in"
 msgstr "Giden sunucum oturum açma gerektirmiyor"
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/on_page.rs
 #, fuzzy
 msgid "My outgoing server uses different sign-in details"
 msgstr "Giden sunucum farklı oturum açma bilgileri kullanıyor"
@@ -12210,7 +12540,7 @@ msgid "Name (A–Z)"
 msgstr "Ad (A–Z)"
 
 #. interface
-#: crates/ui-egui/src/account_setup/senders.rs crates/ui-egui/src/dialogs.rs
+#: crates/ui-egui/src/account_setup/senders.rs crates/ui-egui/src/accounts_page/connection.rs crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Name (optional)"
 msgstr "Ad (isteğe bağlı)"
@@ -12238,12 +12568,6 @@ msgstr "İletinin kime gideceğini belirtin. Gönder'e basana kadar kimseye bir 
 #, fuzzy
 msgid "Names"
 msgstr "Adlar"
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Names and colours for sorting mail, events, people and tasks"
-msgstr "Postaları, etkinlikleri, kişileri ve görevleri sıralamak için adlar ve renkler"
 
 #. interface
 #: crates/ui-egui/src/compose.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/meeting_dialogs.rs
@@ -12296,6 +12620,18 @@ msgstr "Yeni sürümleri denetleme gerekir."
 #, fuzzy
 msgid "Needs Google sign-in"
 msgstr "Google oturumu açma gerektirir"
+
+#. interface, name
+#: crates/ui-egui/src/accounts_page/connection.rs crates/ui-egui/src/accounts_page/kept.rs
+#, fuzzy
+msgid "Needs attention"
+msgstr "İlgilenmeniz gerekiyor"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/connection.rs
+#, fuzzy
+msgid "Needs your decision"
+msgstr "Kararınızı bekliyor"
 
 #. name
 #: crates/ui-egui/src/theme/blue.rs
@@ -12427,8 +12763,8 @@ msgstr "Yeni Tüm Gün Etkinliği"
 msgid "New Appointment"
 msgstr "Yeni Randevu"
 
-#. command label
-#: crates/engine/src/cmd/category.rs
+#. command label, interface
+#: crates/engine/src/cmd/category.rs crates/ui-egui/src/accounts_page/categories.rs
 #, fuzzy
 msgid "New Category"
 msgstr "Yeni Kategori"
@@ -12488,10 +12824,16 @@ msgid "New Task"
 msgstr "Yeni Görev"
 
 #. interface
-#: crates/ui-egui/src/forms.rs
+#: crates/ui-egui/src/accounts_page/categories.rs crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "New category"
 msgstr "Yeni kategori"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/categories.rs
+#, fuzzy
+msgid "New category name"
+msgstr "Yeni kategori adı"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt
@@ -12518,7 +12860,7 @@ msgid "New mail Gmail puts in Social, Promotions, Updates or Forums arrives with
 msgstr "Gmail'in Sosyal, Tanıtımlar, Güncellemeler veya Forumlar sekmesine koyduğu yeni postalar, sizin bir kuralınız uyarı göstermedikçe uyarısız gelir."
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/accounts_page.rs
 #, fuzzy
 msgid "New mail is written from this account when no other account is in view"
 msgstr "Başka bir hesap görüntülenmediğinde yeni iletiler bu hesaptan yazılır"
@@ -12542,7 +12884,7 @@ msgid "New message"
 msgstr "Yeni ileti"
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/signatures.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/accounts_page/general.rs
 #, fuzzy
 msgid "New messages"
 msgstr "Yeni iletiler"
@@ -12719,6 +13061,12 @@ msgstr "Henüz hiçbir hesap bir posta sunucusuna bağlı değil."
 msgid "No account signs in with Microsoft"
 msgstr "Microsoft ile oturum açan hesap yok"
 
+#. interface
+#: crates/ui-egui/src/accounts_page.rs
+#, fuzzy
+msgid "No account with id {id}"
+msgstr "{id} kimlikli hesap yok"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsSummaries.kt
 #, fuzzy
@@ -12736,6 +13084,12 @@ msgstr "Henüz hesap yok: Dosya › Hesap Ekle"
 #, fuzzy
 msgid "No account's server keeps a calendar here yet, so there is nowhere to move these to."
 msgstr "Burada henüz takvim barındıran bir hesap sunucusu yok, bu nedenle bunları taşıyacak yer yok."
+
+#. interface
+#: crates/ui-egui/src/accounts_page.rs
+#, fuzzy
+msgid "No accounts. Add Account starts one."
+msgstr "Hesap yok. Hesap Ekle ile bir hesap başlatın."
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
@@ -12782,8 +13136,8 @@ msgstr "Bu adres için takvim veya kişi sunucusu bulunamadı. Sunucunun adresin
 #. interface
 #: crates/ui-egui/src/dav_job.rs
 #, fuzzy
-msgid "No calendars were found at the address kept for {account}. File › Info says what to do."
-msgstr "{account} için kayıtlı adreste takvim bulunamadı. Ne yapılacağı Dosya › Bilgi içinde yazıyor."
+msgid "No calendars were found at the address kept for {account}. File › Accounts › Connection says what to do."
+msgstr "{account} için kayıtlı adreste takvim bulunamadı. Ne yapılacağı Dosya › Hesaplar › Bağlantı içinde yazıyor."
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -12792,7 +13146,7 @@ msgid "No calendars were found at this address: it may not be the calendars' fol
 msgstr "Bu adreste takvim bulunamadı: takvimlerin klasörü olmayabilir. Değiştir… içindeki Bul doğru adresi arar. Hiçbir şey bulunamazsa adresi temizleyip Bul'u yeniden deneyin."
 
 #. interface
-#: crates/ui-egui/src/forms.rs
+#: crates/ui-egui/src/accounts_page/categories.rs crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "No categories yet"
 msgstr "Henüz kategori yok"
@@ -12816,7 +13170,7 @@ msgid "No certificate or key"
 msgstr "Sertifika veya anahtar yok"
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/accounts_page/general.rs
 #, fuzzy
 msgid "No certificate or key to sign with is chosen"
 msgstr "İmzalamak için sertifika veya anahtar seçilmedi"
@@ -12840,7 +13194,7 @@ msgid "No changes are left behind: only mail in the Outbox is waiting."
 msgstr "Geride bekleyen değişiklik yok: yalnızca Giden Kutusu'ndaki postalar bekliyor."
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/accounts_page/general.rs
 #, fuzzy
 msgid "No colour"
 msgstr "Renk yok"
@@ -12866,8 +13220,8 @@ msgstr "Bu hesaptan henüz kişi yok"
 #. interface
 #: crates/ui-egui/src/dav_contacts_job.rs
 #, fuzzy
-msgid "No contacts were found at the address kept for {account}. File › Info says what to do."
-msgstr "{account} için kayıtlı adreste kişi bulunamadı. Ne yapılacağı Dosya › Bilgi içinde yazıyor."
+msgid "No contacts were found at the address kept for {account}. File › Accounts › Connection says what to do."
+msgstr "{account} için kayıtlı adreste kişi bulunamadı. Ne yapılacağı Dosya › Hesaplar › Bağlantı içinde yazıyor."
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -13104,6 +13458,12 @@ msgid "No senders are remembered. \"Always download pictures from\" above a mess
 msgstr "Hiçbir gönderen hatırlanmıyor. Bir iletinin üstündeki \"Şu gönderenden resimleri her zaman indir\" seçeneği göndereni veya alan adını buraya ekler."
 
 #. interface
+#: crates/ui-egui/src/accounts_page.rs
+#, fuzzy
+msgid "No server"
+msgstr "Sunucu yok"
+
+#. interface
 #: crates/ui-egui/src/dav_find.rs
 #, fuzzy
 msgid "No server answered at the usual places for this address. Check the connection, or type the server's address."
@@ -13290,6 +13650,12 @@ msgid "None of your keys on this computer is one this message was encrypted to."
 msgstr "Bu bilgisayardaki anahtarlarınızın hiçbiri bu iletinin şifrelendiği anahtar değil."
 
 #. interface
+#: crates/ui-egui/src/accounts_page/connection.rs crates/ui-egui/src/accounts_page/general.rs crates/ui-egui/src/accounts_page/kept.rs
+#, fuzzy
+msgid "None yet"
+msgstr "Henüz yok"
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "None yet."
@@ -13366,6 +13732,12 @@ msgstr "E-posta adresi değil: {names}"
 #, fuzzy
 msgid "Not answered"
 msgstr "Yanıtlanmadı"
+
+#. interface, name
+#: crates/ui-egui/src/accounts_page/kept.rs
+#, fuzzy
+msgid "Not available"
+msgstr "Kullanılamıyor"
 
 #. interface
 #: crates/ui-egui/src
@@ -13494,7 +13866,7 @@ msgid "Not now: it is installed when you quit MailCraft."
 msgstr "Şimdi değil: MailCraft'tan çıktığınızda yüklenir."
 
 #. interface
-#: crates/ui-egui/src/forms.rs
+#: crates/ui-egui/src/accounts_page/categories.rs crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Not on Outlook's list: mail, events and to-dos you give it still carry its name to the account's server, where it has no colour"
 msgstr "Outlook'un listesinde değil: atadığınız e-postalar, etkinlikler ve yapılacak işler adını yine de hesabın sunucusuna taşır; orada rengi yoktur"
@@ -13516,6 +13888,12 @@ msgstr "Kaydedilmedi"
 #, fuzzy
 msgid "Not sent yet"
 msgstr "Henüz gönderilmedi"
+
+#. interface, name
+#: crates/ui-egui/src/accounts_page/kept.rs
+#, fuzzy
+msgid "Not shown"
+msgstr "Gösterilmiyor"
 
 #. interface
 #: crates/ui-egui/src/gnome_accounts.rs
@@ -13805,6 +14183,12 @@ msgstr "Kas"
 msgid "November"
 msgstr "Kasım"
 
+#. interface
+#: crates/ui-egui/src/accounts_page.rs
+#, fuzzy
+msgid "Now: {state}."
+msgstr "Şu an: {state}."
+
 #. command label
 #: crates/engine/src/cmd/calendar_extra.rs
 #, fuzzy
@@ -13860,7 +14244,7 @@ msgid "October"
 msgstr "Ekim"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/spelling.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt crates/ui-egui/src/accounts_page/general.rs crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/spelling.rs
 #, fuzzy
 msgid "Off"
 msgstr "Kapalı"
@@ -13870,6 +14254,12 @@ msgstr "Kapalı"
 #, fuzzy
 msgid "Off: pictures are kept in memory only, and downloaded again when next needed, so their server may see more openings."
 msgstr "Kapalı: görseller yalnızca bellekte tutulur ve bir sonraki gereksinimde yeniden indirilir, bu yüzden sunucuları daha fazla açılış görebilir."
+
+#. interface
+#: crates/ui-egui/src/auto_replies.rs
+#, fuzzy
+msgid "Off: their time range has ended"
+msgstr "Kapalı: zaman aralıkları sona erdi"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Freshness.kt
@@ -13894,6 +14284,12 @@ msgstr "Daha eski"
 #, fuzzy
 msgid "Older Mail by Month and Year"
 msgstr "Daha Eski Postalar Aya ve Yıla Göre"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/general.rs
+#, fuzzy
+msgid "Older messages keep their header and preview here; the rest is fetched when you open one."
+msgstr "Daha eski iletilerin üst bilgisi ve önizlemesi burada tutulur; geri kalanı birini açtığınızda getirilir."
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
@@ -13946,8 +14342,8 @@ msgstr "Sunucuda · Aranıyor…"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "On the server, still as it was: your change waits for permission (File › Info)"
-msgstr "Sunucuda hâlâ olduğu gibi: değişikliğiniz izin bekliyor (Dosya › Bilgi)"
+msgid "On the server, still as it was: your change waits for permission (File › Accounts › General › Sync with Outlook)"
+msgstr "Sunucuda hâlâ olduğu gibi: değişikliğiniz izin bekliyor (Dosya › Hesaplar › Genel › Outlook ile Eşitleme)"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -13968,7 +14364,7 @@ msgid "On the server: here it can be switched on or off, moved or deleted"
 msgstr "Sunucuda: burada açılıp kapatılabilir, taşınabilir veya silinebilir"
 
 #. interface
-#: crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/move_contacts.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/widgets.rs
+#: crates/ui-egui/src/accounts_page.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/move_contacts.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/widgets.rs
 #, fuzzy
 msgid "On this computer"
 msgstr "Bu bilgisayarda"
@@ -14010,6 +14406,18 @@ msgid "On this phone only"
 msgstr "Yalnızca bu telefonda"
 
 #. interface
+#: crates/ui-egui/src/auto_replies.rs
+#, fuzzy
+msgid "On until you turn them off"
+msgstr "Siz kapatana kadar açık"
+
+#. interface
+#: crates/ui-egui/src/auto_replies.rs
+#, fuzzy
+msgid "On until {end}"
+msgstr "{end} tarihine kadar açık"
+
+#. interface
 #: crates/ui-egui/src/updates.rs
 #, fuzzy
 msgid "Once a day. Only GitHub is asked; nothing about you or your mail is sent."
@@ -14044,6 +14452,18 @@ msgstr "Sunucu kabul ettikten sonra MailCraft onu, Dosya › Seçenekler'in izin
 #, fuzzy
 msgid "One day of a series on a calendar server can't be deleted from here yet: delete the whole series, or that day on the server."
 msgstr "Takvim sunucusundaki bir serinin tek bir günü henüz buradan silinemez: tüm seriyi silin veya o günü sunucuda silin."
+
+#. interface
+#: crates/ui-egui/src/accounts_page/kept.rs
+#, fuzzy
+msgid "One list for the accounts without a list of their own"
+msgstr "Kendi listesi olmayan hesaplar için tek liste"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/categories.rs
+#, fuzzy
+msgid "One list for {accounts}."
+msgstr "{accounts} için tek liste."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
@@ -14088,6 +14508,12 @@ msgid "Online Archive – {address}"
 msgstr "Çevrimiçi Arşiv – {address}"
 
 #. interface
+#: crates/ui-egui/src/accounts_page.rs
+#, fuzzy
+msgid "Online archive"
+msgstr "Çevrimiçi arşiv"
+
+#. interface
 #: crates/ui-egui/src/calendar_view.rs
 #, fuzzy
 msgid "Online meeting"
@@ -14123,6 +14549,18 @@ msgstr "Buradan yalnızca e-posta ile abonelikten çıkma gönderilir: tek tıkl
 msgid "Only confirm if you know these servers."
 msgstr "Yalnızca bu sunucuları tanıyorsanız onaylayın."
 
+#. interface
+#: crates/ui-egui/src/accounts_page/replies.rs
+#, fuzzy
+msgid "Only during this time range"
+msgstr "Yalnızca bu zaman aralığında"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/general.rs
+#, fuzzy
+msgid "Only for mail in Primary"
+msgstr "Yalnızca Birincil'deki postalar için"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt
 #, fuzzy
@@ -14154,7 +14592,7 @@ msgid "Only keep your custom-domain address if both addresses are aliases of the
 msgstr "Özel alan adlı adresinizi yalnızca her iki adres de aynı Microsoft posta kutusunun diğer adlarıysa saklayın."
 
 #. interface
-#: crates/ui-egui/src/auto_replies.rs
+#: crates/ui-egui/src/accounts_page/replies.rs crates/ui-egui/src/auto_replies.rs
 #, fuzzy
 msgid "Only my contacts"
 msgstr "Yalnızca kişilerim"
@@ -14166,7 +14604,7 @@ msgid "Only on"
 msgstr "Yalnızca şurada:"
 
 #. interface
-#: crates/ui-egui/src/forms.rs
+#: crates/ui-egui/src/accounts_page/categories.rs crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Only on this computer"
 msgstr "Yalnızca bu bilgisayarda"
@@ -14288,7 +14726,7 @@ msgid "Only you choose how this account signs, in the window"
 msgstr "Bu hesabın nasıl imzalayacağını yalnızca siz, pencerede seçersiniz"
 
 #. android, interface, ribbon
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reading/encrypted.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt crates/ui-egui/src/accounts_page/general.rs crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reading/encrypted.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "Open"
 msgstr "Aç"
@@ -14412,7 +14850,7 @@ msgid "Open Shared Calendar…"
 msgstr "Paylaşılan Takvimi Aç…"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/accounts_page/general.rs
 #, fuzzy
 msgid "Open a mailbox of your organisation that you were given Full Access to, such as a team's, under this account"
 msgstr "Kuruluşunuzda size Tam Erişim verilen bir posta kutusunu (örneğin bir ekip posta kutusunu) bu hesap altında açın"
@@ -14592,6 +15030,12 @@ msgid "Opened the calendar of {name}. It is listed under Shared Calendars, on th
 msgstr "{name} takvimi açıldı. Yalnızca bu bilgisayarda, Paylaşılan Takvimler altında listelenir."
 
 #. interface
+#: crates/ui-egui/src/accounts_page/general.rs
+#, fuzzy
+msgid "Opened with this account's sign-in. Each has its own page."
+msgstr "Bu hesabın oturum açma bilgisiyle açılır. Her birinin kendi sayfası vardır."
+
+#. interface
 #: crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
 msgid "Opened with your key. What it says is held in memory only and never saved."
@@ -14675,6 +15119,12 @@ msgstr "PDF görüntüleyicinizde açılır, oradan yazdırabilirsiniz"
 msgid "Opens it by their address, on this computer only: it won't appear in Outlook or on your other devices"
 msgstr "Yalnızca bu bilgisayarda, adresine göre açar; Outlook'ta veya diğer cihazlarınızda görünmez"
 
+#. interface
+#: crates/ui-egui/src/accounts_page/general.rs
+#, fuzzy
+msgid "Open…"
+msgstr "Aç…"
+
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt crates/ui-egui/src/forms.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/reading/invitation.rs crates/ui-egui/src/scheduling.rs
 #, fuzzy
@@ -14686,6 +15136,12 @@ msgstr "İsteğe bağlı"
 #, fuzzy
 msgid "Options"
 msgstr "Seçenekler"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/general.rs
+#, fuzzy
+msgid "Options…"
+msgstr "Seçenekler…"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -14766,7 +15222,7 @@ msgid "Other accounts and On this computer"
 msgstr "Diğer hesaplar ve Bu bilgisayarda"
 
 #. interface
-#: crates/ui-egui/src/account_setup/senders.rs
+#: crates/ui-egui/src/account_setup/senders.rs crates/ui-egui/src/accounts_page/connection.rs
 #, fuzzy
 msgid "Other addresses of this mailbox that its mail server lets it send from. They count as yours: a reply to mail sent to one is sent from it."
 msgstr "Posta sunucusunun bu posta kutusundan gönderime izin verdiği diğer adresleri. Sizin sayılırlar: birine gönderilen postaya yanıt o adresten gönderilir."
@@ -14808,19 +15264,19 @@ msgid "Outbox"
 msgstr "Giden Kutusu"
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/accounts_page/connection.rs
 #, fuzzy
 msgid "Outgoing mail (SMTP)"
 msgstr "Giden posta (SMTP)"
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/on_page.rs
 #, fuzzy
 msgid "Outgoing password"
 msgstr "Giden parola"
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/on_page.rs
 #, fuzzy
 msgid "Outgoing user name"
 msgstr "Giden kullanıcı adı"
@@ -14874,10 +15330,22 @@ msgid "Outside My Organization (On)"
 msgstr "Kuruluşum Dışında (Açık)"
 
 #. interface
+#: crates/ui-egui/src/accounts_page/replies.rs
+#, fuzzy
+msgid "Outside my organization"
+msgstr "Kuruluşumun dışında"
+
+#. interface
 #: crates/ui-egui/src/address_book.rs crates/ui-egui/src/check_names.rs
 #, fuzzy
 msgid "Outside the organisation"
 msgstr "Kuruluş dışında"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/kept.rs
+#, fuzzy
+msgid "Over IMAP · {each}"
+msgstr "IMAP üzerinden · {each}"
 
 #. android, name
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TasksScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt crates/engine/src/session.rs crates/ui-egui/src/tasks_view.rs
@@ -15006,7 +15474,13 @@ msgid "Part of your mailbox is damaged"
 msgstr "Posta kutunuzun bir bölümü bozuk"
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/dav_settings.rs
+#: crates/ui-egui/src/accounts_page/general.rs
+#, fuzzy
+msgid "Partly on"
+msgstr "Kısmen açık"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/accounts_page/connection.rs crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "Password"
 msgstr "Parola"
@@ -15470,7 +15944,7 @@ msgid "Primary mail only"
 msgstr "Yalnızca birincil e-postalar"
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/accounts_page/general.rs
 #, fuzzy
 msgid "Primary, Social, Promotions, Updates and Forums, as Gmail sorts your Inbox. Your mail stays in the Inbox."
 msgstr "Gmail'in Gelen Kutusu'nuzu sıraladığı gibi Birincil, Sosyal, Tanıtımlar, Güncellemeler ve Forumlar. E-postalarınız Gelen Kutusu'nda kalır."
@@ -15742,6 +16216,18 @@ msgid "Read again for each new message. If unavailable, the usual signature is u
 msgstr "Her yeni iletide yeniden okunur. Kullanılamıyorsa olağan imza kullanılır."
 
 #. interface
+#: crates/ui-egui/src/accounts_page/kept.rs
+#, fuzzy
+msgid "Read from the server; it can't be changed here yet"
+msgstr "Sunucudan okunur; burada henüz değiştirilemez"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/kept.rs
+#, fuzzy
+msgid "Read only for now"
+msgstr "Şimdilik salt okunur"
+
+#. interface
 #: crates/ui-egui/src/advanced_search.rs
 #, fuzzy
 msgid "Read status"
@@ -15752,6 +16238,12 @@ msgstr "Okunma durumu"
 #, fuzzy
 msgid "Read the Favorites from Outlook again now"
 msgstr "Outlook'taki Sık Kullanılanları şimdi yeniden oku"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/kept.rs
+#, fuzzy
+msgid "Read with {account}'s sign-in"
+msgstr "{account} hesabının oturum açma bilgisiyle okunur"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -15830,7 +16322,7 @@ msgid "Reading what was shared"
 msgstr "Paylaşılanlar okunuyor"
 
 #. interface
-#: crates/ui-egui/src/auto_replies.rs
+#: crates/ui-egui/src/accounts_page/replies.rs crates/ui-egui/src/auto_replies.rs
 #, fuzzy
 msgid "Reading your automatic replies from the server…"
 msgstr "Otomatik yanıtlarınız sunucudan okunuyor…"
@@ -15936,13 +16428,13 @@ msgid "Recommended"
 msgstr "Önerilen"
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/on_page.rs
 #, fuzzy
 msgid "Reconnect with Google"
 msgstr "Google ile Yeniden Bağlan"
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/on_page.rs
 #, fuzzy
 msgid "Reconnect with Google if your sign-in expired or was revoked. Your downloaded mail and account settings stay in place."
 msgstr "Oturum açma süreniz dolduysa veya erişim iptal edildiyse Google ile yeniden bağlanın. İndirilen e-postalarınız ve hesap ayarlarınız korunur."
@@ -16104,6 +16596,18 @@ msgstr ""
 #, fuzzy
 msgid "Remove Account"
 msgstr "Hesabı Kaldır"
+
+#. interface
+#: crates/ui-egui/src/accounts_page.rs
+#, fuzzy
+msgid "Remove Account…"
+msgstr "Hesabı Kaldır…"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/connection.rs
+#, fuzzy
+msgid "Remove Address"
+msgstr "Adresi Kaldır"
 
 #. command label, interface
 #: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/mail.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/reading.rs
@@ -16318,7 +16822,7 @@ msgid "Remove them, or send the message without encryption: anybody on the way c
 msgstr "Onları kaldırın ya da iletiyi şifrelemeden gönderin: yoldaki herkes okuyabilir."
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/accounts_page.rs
 #, fuzzy
 msgid "Remove this account and the mail kept for it here"
 msgstr "Bu hesabı ve burada tutulan e-postalarını kaldır"
@@ -16336,7 +16840,7 @@ msgid "Remove this action"
 msgstr "Bu eylemi kaldır"
 
 #. interface
-#: crates/ui-egui/src/account_setup/senders.rs
+#: crates/ui-egui/src/account_setup/senders.rs crates/ui-egui/src/accounts_page/connection.rs
 #, fuzzy
 msgid "Remove this address"
 msgstr "Bu adresi kaldır"
@@ -16359,6 +16863,12 @@ msgstr "Bu istisnayı kaldır"
 msgid "Remove your {format} key for {who} from this computer? It is deleted from the system's credential store, and MailCraft can't sign with it any more. Keep a copy of the file if you may need it again."
 msgstr "{who} için {format} anahtarınız bu bilgisayardan kaldırılsın mı? Sistemin kimlik bilgisi deposundan silinir ve MailCraft artık bu anahtarla imzalama yapamaz. Tekrar gerekebilirse dosyanın bir kopyasını saklayın."
 
+#. interface
+#: crates/ui-egui/src/accounts_page/connection.rs
+#, fuzzy
+msgid "Remove {address}?"
+msgstr "{address} kaldırılsın mı?"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt
 #, fuzzy
@@ -16378,7 +16888,7 @@ msgid "Removing MailCraft's data isn't available here"
 msgstr "MailCraft verilerini kaldırma işlemi burada kullanılamıyor"
 
 #. interface
-#: crates/ui-egui/src/signatures.rs
+#: crates/ui-egui/src/accounts_page/categories.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Rename"
 msgstr "Yeniden Adlandır"
@@ -16514,7 +17024,7 @@ msgid "Replace with"
 msgstr "Şununla değiştir"
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/signatures.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/accounts_page/general.rs
 #, fuzzy
 msgid "Replies and forwards"
 msgstr "Yanıtlar ve iletmeler"
@@ -16560,13 +17070,25 @@ msgid "Reply by Email"
 msgstr "E-posta ile Yanıtla"
 
 #. interface
+#: crates/ui-egui/src/accounts_page/replies.rs
+#, fuzzy
+msgid "Reply inside my organization"
+msgstr "Kuruluşum içinde yanıtla"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/replies.rs
+#, fuzzy
+msgid "Reply outside my organization"
+msgstr "Kuruluşum dışında yanıtla"
+
+#. interface
 #: crates/ui-egui/src/compose.rs
 #, fuzzy
 msgid "Reply to"
 msgstr "Yanıt adresi"
 
 #. interface
-#: crates/ui-egui/src/auto_replies.rs
+#: crates/ui-egui/src/accounts_page/replies.rs crates/ui-egui/src/auto_replies.rs
 #, fuzzy
 msgid "Reply to people outside my organization"
 msgstr "Kuruluşum dışındaki kişilere yanıt ver"
@@ -16782,10 +17304,16 @@ msgid "Review"
 msgstr "Gözden Geçir"
 
 #. interface
-#: crates/ui-egui/src/ews_setup.rs
+#: crates/ui-egui/src/accounts_page.rs crates/ui-egui/src/accounts_page/connection.rs
 #, fuzzy
-msgid "Review certificate…"
-msgstr "Sertifikayı incele…"
+msgid "Review Certificate…"
+msgstr "Sertifikayı İncele…"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/general.rs
+#, fuzzy
+msgid "Review…"
+msgstr "İncele…"
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
@@ -16857,17 +17385,11 @@ msgstr "Hemen öncesi veya sonrası: {items}"
 msgid "Rule Changes to Send"
 msgstr "Gönderilecek Kural Değişiklikleri"
 
-#. interface, ribbon
-#: crates/ui-egui/src/forms.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs
+#. interface, name, ribbon
+#: crates/ui-egui/src/accounts_page/kept.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Rules"
 msgstr "Kurallar"
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Rules and Categories"
-msgstr "Kurallar ve Kategoriler"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -17000,6 +17522,12 @@ msgid "Safe Senders"
 msgstr "Güvenilir Gönderenler"
 
 #. interface
+#: crates/ui-egui/src/accounts_page/kept.rs
+#, fuzzy
+msgid "Safe and Blocked Senders"
+msgstr "Güvenilir ve Engellenen Gönderenler"
+
+#. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Sample Mailbox"
@@ -17018,7 +17546,7 @@ msgid "Saturday"
 msgstr "Cumartesi"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/signatures.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/accounts_page.rs crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Save"
 msgstr "Kaydet"
@@ -17198,13 +17726,13 @@ msgid "Save or discard changes here before choosing how this account signs."
 msgstr "Bu hesabın nasıl imzalayacağını seçmeden önce buradaki değişiklikleri kaydedin veya atın."
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/on_page.rs
 #, fuzzy
 msgid "Save or discard changes here before reconnecting."
 msgstr "Yeniden bağlanmadan önce buradaki değişiklikleri kaydedin veya atın."
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/on_page.rs
 #, fuzzy
 msgid "Save or discard changes here before switching sign-in methods."
 msgstr "Oturum açma yöntemini değiştirmeden önce buradaki değişiklikleri kaydedin veya atın."
@@ -17304,6 +17832,12 @@ msgstr[1] "{n} ileti {name} konumuna kaydedildi"
 #, fuzzy
 msgid "Saved."
 msgstr "Kaydedildi."
+
+#. interface
+#: crates/ui-egui/src/accounts_page/replies.rs
+#, fuzzy
+msgid "Saving a change here asks Microsoft for Sync with Outlook. The change goes if it says yes, and is dropped if not."
+msgstr "Burada bir değişikliği kaydetmek Microsoft'tan Outlook ile Eşitleme izni ister. Microsoft evet derse değişiklik uygulanır, hayır derse bırakılır."
 
 #. interface
 #: crates/ui-egui/src/graph_switch.rs
@@ -17406,6 +17940,12 @@ msgstr "Yalnızca bunu aracıdan siz istediyseniz evet deyin. Bir iletideki meti
 #, fuzzy
 msgid "Says what you and your organisation's administrator can do, and lets an administrator approve MailCraft on Microsoft's page from here."
 msgstr "Sizin ve kuruluşunuzun yöneticisinin neler yapabileceğini açıklar ve bir yöneticinin buradan Microsoft'un sayfasında MailCraft'ı onaylamasına olanak tanır."
+
+#. interface
+#: crates/ui-egui/src/auto_replies.rs
+#, fuzzy
+msgid "Scheduled {start} – {end}"
+msgstr "Zamanlandı: {start} – {end}"
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
@@ -17574,8 +18114,8 @@ msgstr "Güvenlik"
 #. what a command says
 #: crates/engine/src/sync_driver/free_busy.rs
 #, fuzzy
-msgid "Seeing when other people are busy needs your permission: File › Info › Connect calendar and contacts"
-msgstr "Diğer kişilerin ne zaman meşgul olduğunu görmek için izniniz gerekiyor: Dosya › Bilgi › Takvim ve kişileri bağla"
+msgid "Seeing when other people are busy needs your permission: File › Accounts › General"
+msgstr "Diğer kişilerin ne zaman meşgul olduğunu görmek için izniniz gerekiyor: Dosya › Hesaplar › Genel"
 
 #. command label, name
 #: crates/engine/src/cmd/calendar/selection.rs crates/engine/src/cmd/mail.rs crates/ui-egui/src/menubar.rs
@@ -17810,7 +18350,7 @@ msgid "Send and receive automatically"
 msgstr "Otomatik olarak gönder ve al"
 
 #. interface
-#: crates/ui-egui/src/auto_replies.rs
+#: crates/ui-egui/src/accounts_page/replies.rs crates/ui-egui/src/auto_replies.rs
 #, fuzzy
 msgid "Send automatic replies"
 msgstr "Otomatik yanıtlar gönder"
@@ -17900,7 +18440,7 @@ msgid "Send this message, but not before:"
 msgstr "Bu iletiyi gönder, ancak şu tarihten önce değil:"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/accounts_page/general.rs
 #, fuzzy
 msgid "Send to To Do…"
 msgstr "To Do'ya Gönder…"
@@ -18146,10 +18686,22 @@ msgid "Sending the report…"
 msgstr "Rapor gönderiliyor…"
 
 #. interface
+#: crates/ui-egui/src/accounts_page.rs
+#, fuzzy
+msgid "Sending to Microsoft 365…"
+msgstr "Microsoft 365'e gönderiliyor…"
+
+#. interface
 #: crates/ui-egui/src/printing.rs
 #, fuzzy
 msgid "Sending to the printer…"
 msgstr "Yazıcıya gönderiliyor…"
+
+#. interface
+#: crates/ui-egui/src/accounts_page.rs
+#, fuzzy
+msgid "Sending to your Exchange server…"
+msgstr "Exchange sunucunuza gönderiliyor…"
 
 #. interface
 #: crates/ui-egui/src/graph_switch.rs
@@ -18225,6 +18777,12 @@ msgstr "Çalıştırılabilir veya izleme yapan içerik olmadan, yazıldığı b
 msgid "Sent only to me"
 msgstr "Yalnızca bana gönderildi"
 
+#. interface
+#: crates/ui-egui/src/accounts_page/connection.rs
+#, fuzzy
+msgid "Sent only to this server."
+msgstr "Yalnızca bu sunucuya gönderilir."
+
 #. name
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -18279,6 +18837,12 @@ msgstr "Ayrı kurulum"
 msgid "September"
 msgstr "Eylül"
 
+#. interface, name
+#: crates/ui-egui/src/accounts_page/connection.rs crates/ui-egui/src/accounts_page/kept.rs
+#, fuzzy
+msgid "Server"
+msgstr "Sunucu"
+
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
@@ -18286,10 +18850,22 @@ msgid "Server Certificate"
 msgstr "Sunucu Sertifikası"
 
 #. interface
+#: crates/ui-egui/src/accounts_page/connection.rs
+#, fuzzy
+msgid "Server address"
+msgstr "Sunucu adresi"
+
+#. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
 msgid "Server address (Exchange Web Services)"
 msgstr "Sunucu adresi (Exchange Web Services)"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/connection.rs
+#, fuzzy
+msgid "Server certificate"
+msgstr "Sunucu sertifikası"
 
 #. interface
 #: crates/ui-egui/src/view_source.rs
@@ -18303,11 +18879,11 @@ msgstr "Sunucu denetimleri"
 msgid "Server settings"
 msgstr "Sunucu ayarları"
 
-#. interface
-#: crates/ui-egui/src/ews_setup.rs
+#. interface, name
+#: crates/ui-egui/src/accounts_page/kept.rs
 #, fuzzy
-msgid "Server: {address}"
-msgstr "Sunucu: {address}"
+msgid "Server, read-only"
+msgstr "Sunucu, salt okunur"
 
 #. command label
 #: crates/engine/src/cmd/senders.rs
@@ -18316,7 +18892,7 @@ msgid "Set Sender Addresses"
 msgstr "Gönderen Adreslerini Ayarla"
 
 #. interface
-#: crates/ui-egui/src/dav_settings.rs
+#: crates/ui-egui/src/accounts_page/connection.rs
 #, fuzzy
 msgid "Set Up…"
 msgstr "Ayarla…"
@@ -18334,7 +18910,7 @@ msgid "Set as Default Account"
 msgstr "Varsayılan Hesap Olarak Ayarla"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/accounts_page.rs
 #, fuzzy
 msgid "Set as default"
 msgstr "Varsayılan olarak ayarla"
@@ -18363,8 +18939,8 @@ msgstr "Ayrı olarak kur"
 msgid "Setting up the account stopped unexpectedly"
 msgstr "Hesap kurulumu beklenmedik şekilde durdu"
 
-#. android, interface, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AppDrawer.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt crates/engine/src/cmd/signing.rs crates/ui-egui/src/backstage.rs
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AppDrawer.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt
 #, fuzzy
 msgid "Settings"
 msgstr "Ayarlar"
@@ -18440,6 +19016,12 @@ msgid "Shared Mailboxes and Calendars"
 msgstr "Paylaşılan Posta Kutuları ve Takvimler"
 
 #. interface
+#: crates/ui-egui/src/accounts_page.rs crates/ui-egui/src/accounts_page/general.rs
+#, fuzzy
+msgid "Shared mailbox"
+msgstr "Paylaşılan posta kutusu"
+
+#. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Shared mailbox · No access: Microsoft won't open it for you. Send/Receive tries again"
@@ -18457,8 +19039,8 @@ msgstr "Paylaşılan posta kutusu · {owner} oturumuyla açıldı"
 msgid "Shared mailbox · the account it was opened through is gone: remove it"
 msgstr "Paylaşılan posta kutusu · açıldığı hesap artık yok: kaldırın"
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt crates/ui-egui/src/accounts_page/general.rs
 #, fuzzy
 msgid "Shared mailboxes"
 msgstr "Paylaşılan posta kutuları"
@@ -18572,7 +19154,7 @@ msgid "Show Fields"
 msgstr "Alanları göster"
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/accounts_page/general.rs
 #, fuzzy
 msgid "Show Gmail's categories under the Inbox"
 msgstr "Gmail kategorilerini Gelen Kutusu altında göster"
@@ -18918,6 +19500,24 @@ msgid "Shown in the folder pane, such as Work or Home. Leave it empty to show th
 msgstr "Klasör bölmesinde görünür (ör. İş veya Ev). Adresi göstermek için boş bırakın."
 
 #. interface
+#: crates/ui-egui/src/accounts_page/general.rs
+#, fuzzy
+msgid "Shown in the folder pane."
+msgstr "Klasör bölmesinde görünür."
+
+#. interface
+#: crates/ui-egui/src/accounts_page/general.rs
+#, fuzzy
+msgid "Shown in the folder pane. Empty shows the address."
+msgstr "Klasör bölmesinde görünür. Boş bırakılırsa adres gösterilir."
+
+#. interface
+#: crates/ui-egui/src/accounts_page/general.rs
+#, fuzzy
+msgid "Shown in the folder pane. Empty shows the address. Kept on this computer only."
+msgstr "Klasör bölmesinde görünür. Boş bırakılırsa adres gösterilir. Yalnızca bu bilgisayarda tutulur."
+
+#. interface
 #: crates/ui-egui/src/compose.rs
 #, fuzzy
 msgid "Shows the signature as it was designed again, as long as its text is unchanged"
@@ -18964,7 +19564,7 @@ msgid "Sign In"
 msgstr "Oturum Aç"
 
 #. interface
-#: crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/chrome.rs
+#: crates/ui-egui/src/accounts_page/connection.rs crates/ui-egui/src/accounts_page/replies.rs crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/chrome.rs
 #, fuzzy
 msgid "Sign In Again"
 msgstr "Yeniden Oturum Aç"
@@ -19018,25 +19618,19 @@ msgid "Sign in again, once an administrator has approved"
 msgstr "Bir yönetici onayladıktan sonra yeniden oturum açın"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Sign in again: Microsoft's page opens in your browser. Mail and your calendar work as they are meanwhile."
-msgstr "Yeniden oturum açın: Tarayıcınızda Microsoft sayfası açılır. Bu sırada postalarınız ve takviminiz olduğu gibi çalışmaya devam eder."
-
-#. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Sign in on the page that opened in your browser…"
 msgstr "Tarayıcınızda açılan sayfada oturum açın…"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/accounts_page/connection.rs crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Sign in once more to let MailCraft read and change your mail, send, and show your calendar and contacts through Microsoft."
 msgstr "MailCraft'ın Microsoft üzerinden postalarınızı okuyup değiştirmesine, göndermesine, ayrıca takviminizi ve kişilerinizi göstermesine izin vermek için bir kez daha oturum açın."
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/accounts_page/connection.rs crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Sign in once more to let MailCraft send through Microsoft and show your calendar and contacts. Mail works without it."
 msgstr "MailCraft'ın Microsoft üzerinden gönderme yapmasına, ayrıca takviminizi ve kişilerinizi göstermesine izin vermek için bir kez daha oturum açın. Posta bu olmadan da çalışır."
@@ -19102,7 +19696,7 @@ msgid "Sign in with Microsoft"
 msgstr "Microsoft ile oturum aç"
 
 #. interface
-#: crates/ui-egui/src/favorites_sync.rs crates/ui-egui/src/nav.rs
+#: crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "Sign in with Microsoft once more to let MailCraft read the folders you keep under Favorites in Outlook. They are only read, never changed, and everything else stays as it is."
 msgstr "MailCraft'ın Outlook'ta Sık Kullanılanlar altında tuttuğunuz klasörleri okuyabilmesi için Microsoft ile bir kez daha oturum açın. Bunlar yalnızca okunur, asla değiştirilmez ve diğer her şey olduğu gibi kalır."
@@ -19130,6 +19724,12 @@ msgstr "Bunun yerine kimlik sağlayıcınızla (OAuth 2.0) oturum açın"
 #, fuzzy
 msgid "Sign with"
 msgstr "İmzalama anahtarı"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/connection.rs
+#, fuzzy
+msgid "Sign-in"
+msgstr "Oturum açma"
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
@@ -19174,7 +19774,7 @@ msgid "Signature from File"
 msgstr "Dosyadan İmza"
 
 #. android, command label, interface, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/signature.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/signatures.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/signature.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/accounts_page/general.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Signatures"
 msgstr "İmzalar"
@@ -19208,6 +19808,12 @@ msgstr "İmzalayan:"
 #, fuzzy
 msgid "Signed in as"
 msgstr "Oturum açılan hesap"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/connection.rs
+#, fuzzy
+msgid "Signed in with {provider}"
+msgstr "{provider} ile oturum açıldı"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -19276,6 +19882,12 @@ msgid "Signs in to an Exchange server with a user name and password"
 msgstr "Kullanıcı adı ve parolayla bir Exchange sunucusunda oturum açar"
 
 #. interface
+#: crates/ui-egui/src/accounts_page/connection.rs
+#, fuzzy
+msgid "Signs in with"
+msgstr "Oturum açma yöntemi"
+
+#. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Signs in with Microsoft · folders kept in step through Microsoft Graph (testing)"
@@ -19300,13 +19912,7 @@ msgid "Signs in with {provider}"
 msgstr "{provider} ile oturum açar"
 
 #. interface
-#: crates/ui-egui/src/ews_setup.rs
-#, fuzzy
-msgid "Signs in with: {how}"
-msgstr "Oturum açma yöntemi: {how}"
-
-#. interface
-#: crates/ui-egui/src/account_setup.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/accounts_page/general.rs
 #, fuzzy
 msgid "Signs with {key}"
 msgstr "{key} ile imzalar"
@@ -19348,7 +19954,7 @@ msgid "Skip"
 msgstr "Atla"
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/accounts_page/connection.rs
 #, fuzzy
 msgid "Skip uploading sent copies"
 msgstr "Gönderilen iletilerin kopyalarını yükleme"
@@ -19432,6 +20038,12 @@ msgid "Social"
 msgstr "Sosyal"
 
 #. interface
+#: crates/ui-egui/src/accounts_page/general.rs
+#, fuzzy
+msgid "Social, Promotions, Updates and Forums arrive quietly."
+msgstr "Sosyal, Promosyonlar, Güncellemeler ve Forumlar sessizce gelir."
+
+#. interface
 #: crates/ui-egui/src/reading.rs
 #, fuzzy
 msgid "Some characters in this message couldn't be read: the sender's program didn't say properly how they were written."
@@ -19472,6 +20084,12 @@ msgstr "Bunların bir kısmı zamanın seçildiği yerde gösterilen takvimlerde
 #, fuzzy
 msgid "Some of these invite the people to a new meeting and some tell them of a change: cut them one at a time, so that each is asked about on its own. Nothing was changed."
 msgstr "Bunların bazıları kişileri yeni bir toplantıya davet ediyor, bazıları bir değişikliği bildiriyor: her biri ayrı sorulabilsin diye tek tek kesin. Hiçbir şey değiştirilmedi."
+
+#. interface
+#: crates/ui-egui/src/accounts_page/general.rs
+#, fuzzy
+msgid "Some of what is listed below waits for your permission: its line says so."
+msgstr "Aşağıda listelenenlerin bir kısmı izninizi bekliyor: satırında belirtilir."
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/reading/invitation.rs
@@ -19642,7 +20260,7 @@ msgid "Starting…"
 msgstr "Başlatılıyor…"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt crates/ui-egui/src/forms.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt crates/ui-egui/src/accounts_page/replies.rs crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Starts"
 msgstr "Başlangıç"
@@ -19660,7 +20278,7 @@ msgid "State or region"
 msgstr "Eyalet veya bölge"
 
 #. interface
-#: crates/ui-egui/src/printing.rs
+#: crates/ui-egui/src/accounts_page/connection.rs crates/ui-egui/src/printing.rs
 #, fuzzy
 msgid "Status"
 msgstr "Durum"
@@ -19684,6 +20302,12 @@ msgid "Status:"
 msgstr "Durum:"
 
 #. interface
+#: crates/ui-egui/src/accounts_page/connection.rs
+#, fuzzy
+msgid "Stays on this computer"
+msgstr "Bu bilgisayarda kalır"
+
+#. interface
 #: crates/ui-egui/src/mail_view.rs
 #, fuzzy
 msgid "Still indexing: some older mail is searched more slowly"
@@ -19700,6 +20324,18 @@ msgstr "Durdur"
 #, fuzzy
 msgid "Stop Using Calendar and Contacts Server"
 msgstr "Takvim ve Kişiler Sunucusunu Kullanmayı Durdur"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/connection.rs
+#, fuzzy
+msgid "Stop Using Server"
+msgstr "Sunucuyu Kullanmayı Bırak"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/connection.rs
+#, fuzzy
+msgid "Stop Using…"
+msgstr "Kullanmayı Bırak…"
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -19726,7 +20362,7 @@ msgid "Stop this Send/Receive; what has arrived stays"
 msgstr "Bu Gönder/Al işlemini durdur; gelenler kalır"
 
 #. interface
-#: crates/ui-egui/src/ews_setup.rs
+#: crates/ui-egui/src/accounts_page/connection.rs
 #, fuzzy
 msgid "Stop trusting this certificate for this account. If the server shows it again and this computer doesn't trust it, you are asked."
 msgstr "Bu hesap için bu sertifikaya güvenmeyi durdur. Sunucu bu sertifikayı yeniden gösterirse ve bu bilgisayar ona güvenmiyorsa size sorulur."
@@ -19736,6 +20372,24 @@ msgstr "Bu hesap için bu sertifikaya güvenmeyi durdur. Sunucu bu sertifikayı 
 #, fuzzy
 msgid "Stop using these servers"
 msgstr "Bu sunucuları kullanmayı bırak"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/connection.rs
+#, fuzzy
+msgid "Stop using this server"
+msgstr "Bu sunucuyu kullanmayı bırak"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/connection.rs
+#, fuzzy
+msgid "Stop using this server?"
+msgstr "Bu sunucu kullanılmasın mı?"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/connection.rs
+#, fuzzy
+msgid "Stop using {host}?"
+msgstr "{host} kullanılmasın mı?"
 
 #. interface, what a command says
 #: crates/engine/src/cmd/account.rs crates/ui-egui/src/sync_panel.rs
@@ -19942,7 +20596,7 @@ msgid "Switch"
 msgstr "Değiştir"
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/on_page.rs
 #, fuzzy
 msgid "Switch to Google sign-in"
 msgstr "Google oturum açmaya geç"
@@ -19960,16 +20614,28 @@ msgid "Switch to Microsoft Graph"
 msgstr "Microsoft Graph'a Geç"
 
 #. interface
+#: crates/ui-egui/src/accounts_page.rs
+#, fuzzy
+msgid "Switch to Microsoft Graph to sync its rules, categories, Favorites and shared mailboxes too."
+msgstr "Kurallarını, kategorilerini, Favorilerini ve paylaşılan posta kutularını da eşitlemek için Microsoft Graph'a geçin."
+
+#. interface
 #: crates/ui-egui/src/graph_switch.rs
 #, fuzzy
 msgid "Switch without Them"
 msgstr "Onlar Olmadan Geç"
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/on_page.rs
 #, fuzzy
 msgid "Switching to Google sign-in keeps your downloaded messages and folders. Your current app password stays in use unless Google signs in as this same account."
 msgstr "Google oturum açmaya geçmek indirilen iletilerinizi ve klasörlerinizi korur. Google bu aynı hesap olarak oturum açmadığı sürece geçerli uygulama parolanız kullanımda kalır."
+
+#. interface
+#: crates/ui-egui/src/accounts_page.rs
+#, fuzzy
+msgid "Switch…"
+msgstr "Geç…"
 
 #. command label, interface, ribbon
 #: crates/engine/src/cmd/format.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/ribbon.rs
@@ -19988,6 +20654,12 @@ msgstr "Simgeler"
 #, fuzzy
 msgid "Sync anyway"
 msgstr "Yine de eşitle"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/general.rs
+#, fuzzy
+msgid "Sync with Outlook"
+msgstr "Outlook ile Eşitleme"
 
 #. interface
 #: crates/ui-egui/src/server_sync.rs
@@ -20092,7 +20764,7 @@ msgid "Task:"
 msgstr "Görev:"
 
 #. android, command label, interface, name, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/todo.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/calendar_view/daily_tasks.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/tasks_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/todo.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/accounts_page/kept.rs crates/ui-egui/src/calendar_view/daily_tasks.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "Tasks"
 msgstr "Görevler"
@@ -20182,7 +20854,7 @@ msgid "Tell MailCraft's makers what went wrong, on GitHub or by email. You check
 msgstr "MailCraft geliştiricilerine neyin ters gittiğini GitHub üzerinden veya e-postayla bildirin. Raporu kendiniz kontrol edip gönderirsiniz."
 
 #. interface
-#: crates/ui-egui/src/account_setup/oauth_settings.rs
+#: crates/ui-egui/src/account_setup/oauth_settings.rs crates/ui-egui/src/accounts_page/connection.rs
 #, fuzzy
 msgid "Tenant"
 msgstr "Kiracı"
@@ -20589,6 +21261,12 @@ msgstr "Hesap artık yok"
 msgid "The account is removed, but its sign-in could not be revoked at Google. In your Google Account, remove MailCraft under Third-party connections."
 msgstr "Hesap kaldırıldı, ancak oturum açması Google'da iptal edilemedi. Google Hesabınızda, Üçüncü taraf bağlantıları altından MailCraft'ı kaldırın."
 
+#. interface
+#: crates/ui-egui/src/accounts_page/kept.rs
+#, fuzzy
+msgid "The account it was opened through is gone, or can't open it any more: close it with Close Shared Mailbox"
+msgstr "Üzerinden açıldığı hesap artık yok ya da onu artık açamıyor: Paylaşılan Posta Kutusunu Kapat ile kapatın"
+
 #. why a mail server couldn't be used
 #: apps/mailcraft/src/gnome_accounts.rs
 #, fuzzy
@@ -20614,7 +21292,7 @@ msgid "The account's mail password is used, and only for these addresses."
 msgstr "Hesabın posta parolası kullanılır, yalnızca bu adresler için."
 
 #. interface
-#: crates/ui-egui/src/address_book.rs crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/check_names.rs
+#: crates/ui-egui/src/accounts_page/kept.rs crates/ui-egui/src/address_book.rs crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/check_names.rs
 #, fuzzy
 msgid "The account's password is needed first: press Send/Receive and type it"
 msgstr "Önce hesabın parolası gerekiyor: Gönder/Al'a basın ve parolayı yazın"
@@ -20757,6 +21435,12 @@ msgstr "\"{name}\" takvimi yalnızca sahibinin ne zaman meşgul olduğunu göste
 msgid "The calendar and contacts documents in {folder} couldn't all be removed."
 msgstr "{folder} içindeki takvim ve kişi belgelerinin tümü kaldırılamadı."
 
+#. interface
+#: crates/ui-egui/src/accounts_page/connection.rs
+#, fuzzy
+msgid "The calendar and contacts from {host}, which keeps them."
+msgstr "Onları tutan {host} sunucusundaki takvim ve kişiler."
+
 #. what a command says
 #: crates/engine/src/sync_driver/calendar_plan.rs
 #, fuzzy
@@ -20838,8 +21522,8 @@ msgstr "Bu sorunun ilgili olduğu takvim öğeleri okunamadığı için hiçbir 
 #. interface
 #: crates/ui-egui/src/open_shared.rs
 #, fuzzy
-msgid "The calendar needs your permission first: File › Info › Connect calendar and contacts"
-msgstr "Takvim için önce izniniz gerekiyor: Dosya › Bilgi › Takvim ve kişileri bağla"
+msgid "The calendar needs your permission first: File › Accounts › General"
+msgstr "Takvim için önce izniniz gerekiyor: Dosya › Hesaplar › Genel"
 
 #. interface
 #: crates/ui-egui/src/open_shared.rs
@@ -20906,7 +21590,7 @@ msgstr[0] "Takvim sunucusu \"{title}\" etkinliğini olduğu gibi bıraktı: orad
 msgstr[1] "Takvim sunucusu {n} etkinliği olduğu gibi bıraktı: orada değiştirilmişler veya buradan değiştirilemiyor ya da silinemiyorlar. Yeniden gösteriliyorlar."
 
 #. interface
-#: crates/ui-egui/src/dav_password_ask.rs
+#: crates/ui-egui/src/accounts_page/connection.rs
 #, fuzzy
 msgid "The calendar server needs its password."
 msgstr "Takvim sunucusunun parolası gerekiyor."
@@ -20946,6 +21630,30 @@ msgstr "{name} takvimi, bu bilgisayarda tutulan etkinlikleri ve onun için sakla
 #, fuzzy
 msgid "The calendars and contacts of {account} have a password of their own."
 msgstr "{account} hesabının takvimlerinin ve kişilerinin kendi parolası var."
+
+#. interface
+#: crates/ui-egui/src/accounts_page/categories.rs
+#, fuzzy
+msgid "The categories are read-only here until MailCraft has checked whether it may change them."
+msgstr "MailCraft bunları değiştirip değiştiremeyeceğini denetleyene kadar kategoriler burada salt okunurdur."
+
+#. interface
+#: crates/ui-egui/src/accounts_page/categories.rs
+#, fuzzy
+msgid "The categories are read-only here until Microsoft answers."
+msgstr "Microsoft yanıt verene kadar kategoriler burada salt okunurdur."
+
+#. interface
+#: crates/ui-egui/src/accounts_page/categories.rs
+#, fuzzy
+msgid "The categories are read-only here until Microsoft gives permission."
+msgstr "Microsoft izin verene kadar kategoriler burada salt okunurdur."
+
+#. interface
+#: crates/ui-egui/src/accounts_page/categories.rs
+#, fuzzy
+msgid "The categories are read-only here until you allow Sync with Outlook."
+msgstr "Outlook ile Eşitleme'ye izin verene kadar kategoriler burada salt okunurdur."
 
 #. interface
 #: crates/ui-egui/src/category_sync.rs
@@ -21056,8 +21764,8 @@ msgstr "İstemci gizli anahtarı yalnızca harf, rakam ve noktalama işaretlerin
 #. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
-msgid "The client secret for {account} isn't stored on this computer: enter it again in Account Settings (File › Info)"
-msgstr "{account} için istemci gizli anahtarı bu bilgisayarda saklanmıyor: Hesap Ayarları'nda (Dosya › Bilgi) yeniden girin"
+msgid "The client secret for {account} isn't stored on this computer: enter it again in Account Settings (File › Accounts › Connection)"
+msgstr "{account} için istemci gizli anahtarı bu bilgisayarda saklanmıyor: Hesap Ayarları'nda (Dosya › Hesaplar › Bağlantı) yeniden girin"
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
@@ -21066,7 +21774,7 @@ msgid "The client secret is kept for the settings as they were: enter it again t
 msgstr "İstemci gizli anahtarı ayarların önceki hâli için saklanıyor: bu ayarlarla kullanmak için yeniden girin, yoksa kaydettiğinizde unutulur."
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/on_page.rs
 #, fuzzy
 msgid "The connection test only checks that this server answers. If it does want a sign-in, the first message you send says so."
 msgstr "Bağlantı sınaması yalnızca bu sunucunun yanıt verip vermediğini denetler. Oturum açma gerektiriyorsa, göndereceğiniz ilk ileti bunu bildirir."
@@ -21104,8 +21812,8 @@ msgstr "Kişinin formu kapatılmış: anahtarı eklemek için formu yeniden aç�
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
-msgid "The contacts are on another server: File › Info asks for its password."
-msgstr "Kişiler başka bir sunucuda: Dosya › Bilgi onun parolasını sorar."
+msgid "The contacts are on another server: File › Accounts asks for its password."
+msgstr "Kişiler başka bir sunucuda: Dosya › Hesaplar onun parolasını sorar."
 
 #. interface, what a command says
 #: crates/engine/src/sync_driver/calendar_plan.rs crates/ui-egui/src/lib.rs
@@ -21136,6 +21844,12 @@ msgstr "\"{name}\" kişiler klasörü yalnızca okunabilir: içine hiçbir şey 
 #, fuzzy
 msgid "The contacts folder \"{name}\" can only be read: this contact can't be changed or deleted here."
 msgstr "\"{name}\" kişiler klasörü yalnızca okunabilir: bu kişi burada değiştirilemez veya silinemez."
+
+#. interface
+#: crates/ui-egui/src/accounts_page/kept.rs
+#, fuzzy
+msgid "The contacts server hasn't listed an address book yet"
+msgstr "Kişiler sunucusu henüz bir adres defteri listelemedi"
 
 #. interface
 #: crates/ui-egui/src/dav_contacts_job.rs
@@ -21246,6 +21960,12 @@ msgstr "Taslak artık açık değil"
 #, fuzzy
 msgid "The e-mail address of the person or Microsoft 365 group whose calendar you want to open"
 msgstr "Takvimini açmak istediğiniz kişinin veya Microsoft 365 grubunun e-posta adresi"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/replies.rs
+#, fuzzy
+msgid "The end must come after the start."
+msgstr "Bitiş, başlangıçtan sonra olmalıdır."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarController.kt
@@ -21446,6 +22166,20 @@ msgstr "Bunu oluşturan anahtar imzalama yetkisine sahip değil."
 #, fuzzy
 msgid "The key was removed from this computer."
 msgstr "Anahtar bu bilgisayardan kaldırıldı."
+
+#. interface
+#: crates/ui-egui/src/accounts_page/kept.rs
+#, fuzzy
+msgid "The last {n} message of each folder"
+msgid_plural "The last {n} messages of each folder"
+msgstr[0] "Her klasörün son {n} iletisi"
+msgstr[1] "Her klasörün son {n} iletisi"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/kept.rs
+#, fuzzy
+msgid "The last {span} kept here in full"
+msgstr "Son {span} burada tam olarak tutulur"
 
 #. interface
 #: crates/ui-egui/src/favorites_sync.rs
@@ -21760,7 +22494,7 @@ msgid "The name people you write to will see"
 msgstr "Yazdığınız kişilerin göreceği ad"
 
 #. interface
-#: crates/ui-egui/src/account_setup/senders.rs
+#: crates/ui-egui/src/account_setup/senders.rs crates/ui-egui/src/accounts_page/connection.rs
 #, fuzzy
 msgid "The name recipients see; your own when empty"
 msgstr "Alıcıların gördüğü ad; boş bırakılırsa kendi adınız"
@@ -21772,7 +22506,7 @@ msgid "The name the calendar gives itself"
 msgstr "Takvimin kendi verdiği ad"
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/on_page.rs
 #, fuzzy
 msgid "The name the outgoing server knows you by"
 msgstr "Giden sunucunun sizi tanıdığı ad"
@@ -21790,7 +22524,7 @@ msgid "The number of unread messages in the Inboxes of your own accounts, on Mai
 msgstr "Kendi hesaplarınızın Gelen Kutularındaki okunmamış ileti sayısı, MailCraft'ın Dock'taki simgesinde. Paylaşılan posta kutuları, bu bilgisayardaki posta, Gereksiz ve diğer klasörler sayılmaz. macOS'un MailCraft için bildirim ayarları da bunu gizleyebilir."
 
 #. interface
-#: crates/ui-egui/src/account_setup/oauth_settings.rs
+#: crates/ui-egui/src/account_setup/oauth_settings.rs crates/ui-egui/src/account_setup/on_page.rs
 #, fuzzy
 msgid "The one in File › Options"
 msgstr "Dosya › Seçenekler içindeki"
@@ -22031,6 +22765,14 @@ msgid_plural "The rule \"{rule}\" couldn't move {n} messages. First reason: {why
 msgstr[0] "\"{rule}\" kuralı {n} iletiyi taşıyamadı: {why}"
 msgstr[1] "\"{rule}\" kuralı {n} iletiyi taşıyamadı. İlk neden: {why}"
 
+#. interface
+#: crates/ui-egui/src/accounts_page/categories.rs
+#, fuzzy
+msgid "The rule {rules} puts mail in it; check that rule afterwards."
+msgid_plural "The rules {rules} put mail in it; check them afterwards."
+msgstr[0] "{rules} kuralı postaları buraya koyuyor; ardından bu kuralı denetleyin."
+msgstr[1] "{rules} kuralları postaları buraya koyuyor; ardından bunları denetleyin."
+
 #. what a command says
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
@@ -22072,6 +22814,12 @@ msgstr "Aynı sayfa, MailCraft'ın tekrar sormak zorunda kalmaması için erişi
 #, fuzzy
 msgid "The same page asks to send your mail through Outlook.com's mail server, which is the way Microsoft delivers it."
 msgstr "Aynı sayfa postanızı, Microsoft'un teslim ettiği yol olan Outlook.com'un posta sunucusu üzerinden göndermek için izin ister."
+
+#. interface
+#: crates/ui-egui/src/accounts_page/connection.rs
+#, fuzzy
+msgid "The same user name and password as for mail."
+msgstr "Posta ile aynı kullanıcı adı ve parola."
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
@@ -22362,7 +23110,7 @@ msgid "The server sent the setup somewhere that isn't encrypted, which MailCraft
 msgstr "Sunucu kurulumu şifrelenmemiş bir adrese yönlendirdi; MailCraft bunu asla izlemez. Sunucunun adresini Sunucu ayarları bölümüne yazın."
 
 #. interface
-#: crates/ui-egui/src/ews_setup.rs
+#: crates/ui-egui/src/accounts_page/connection.rs
 #, fuzzy
 msgid "The server shows a certificate that needs your say."
 msgstr "Sunucu onayınızı gerektiren bir sertifika gösteriyor."
@@ -22388,8 +23136,8 @@ msgstr "Sunucu {name} için oturum açmayı reddetti: yeniden oturum açın"
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
-msgid "The server turned down the sign-in. Type the password again. If it was right, check the user name in the account's settings (File › Info)."
-msgstr "Sunucu oturum açmayı reddetti. Parolayı yeniden yazın. Doğruysa, hesap ayarlarındaki kullanıcı adını denetleyin (Dosya › Bilgi)."
+msgid "The server turned down the sign-in. Type the password again. If it was right, check the user name in the account's settings (File › Accounts › Connection)."
+msgstr "Sunucu oturum açmayı reddetti. Parolayı yeniden yazın. Doğruysa, hesap ayarlarındaki kullanıcı adını denetleyin (Dosya › Hesaplar › Bağlantı)."
 
 #. interface
 #: crates/ui-egui/src/dav_find.rs
@@ -22470,6 +23218,18 @@ msgid "The server's certificate isn't valid yet, so MailCraft won't connect to i
 msgstr "Sunucunun sertifikası henüz geçerli değil, bu nedenle MailCraft bağlanmayacak. Bu bilgisayarın tarih ve saatini kontrol edin veya yöneticinize sorun."
 
 #. interface
+#: crates/ui-egui/src/accounts_page.rs
+#, fuzzy
+msgid "The server's certificate needs your decision."
+msgstr "Sunucunun sertifikası kararınızı bekliyor."
+
+#. interface
+#: crates/ui-egui/src/accounts_page/general.rs
+#, fuzzy
+msgid "The server's certificate, on the Connection tab"
+msgstr "Sunucunun sertifikası, Bağlantı sekmesinde"
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "The server's copies stay as they are, and nothing is sent to the server. Undo brings them back until the next Send/Receive."
@@ -22480,6 +23240,12 @@ msgstr "Sunucudaki kopyalar olduğu gibi kalır ve sunucuya hiçbir şey gönder
 #, fuzzy
 msgid "The server's name"
 msgstr "Sunucunun adı"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/kept.rs
+#, fuzzy
+msgid "The server's rules aren't read yet"
+msgstr "Sunucunun kuralları henüz okunmadı"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -22540,6 +23306,18 @@ msgstr "Ayarlar dosyası (ui.json) okunamadı, bu nedenle varsayılan ayarlar ge
 #, fuzzy
 msgid "The settings file (ui.json) couldn't be read, so the default settings were restored. The old file was renamed {file}."
 msgstr "Ayarlar dosyası (ui.json) okunamadı, bu nedenle varsayılan ayarlar geri yüklendi. Eski dosya {file} olarak yeniden adlandırıldı."
+
+#. interface
+#: crates/ui-egui/src/accounts_page.rs
+#, fuzzy
+msgid "The settings on File › Accounts have changes that aren't saved: save or cancel them, or close again to leave them unsaved."
+msgstr "Dosya › Hesaplar bölümündeki ayarlarda kaydedilmemiş değişiklikler var: kaydedin ya da iptal edin veya kaydetmeden bırakmak için yeniden kapatın."
+
+#. interface
+#: crates/ui-egui/src/accounts_page.rs
+#, fuzzy
+msgid "The settings on File › Accounts have changes that aren't saved: save them, or cancel them, first."
+msgstr "Dosya › Hesaplar'daki ayarlarda kaydedilmemiş değişiklikler var: önce kaydedin veya iptal edin."
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
@@ -22776,7 +23554,7 @@ msgid "The system's credential store is locked, or unlocking it was refused"
 msgstr "Sistemin kimlik bilgisi deposu kilitli veya kilidini açma reddedildi"
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/on_page.rs
 #, fuzzy
 msgid "The system's credential store keeps it for next time when you let MailCraft remember sign-ins. It is never written to the mailbox."
 msgstr "MailCraft'ın oturum açma bilgilerini hatırlamasına izin verdiğinizde sistemin kimlik bilgisi deposu bunu bir sonraki sefer için saklar. Posta kutusuna asla yazılmaz."
@@ -23018,6 +23796,12 @@ msgid "These could not be removed. Remove them yourself:"
 msgstr "Bunlar kaldırılamadı. Kendiniz kaldırın:"
 
 #. interface
+#: crates/ui-egui/src/accounts_page/kept.rs
+#, fuzzy
+msgid "These folders couldn't be read at the last Send/Receive: {folders}"
+msgstr "Bu klasörler son Gönder/Al sırasında okunamadı: {folders}"
+
+#. interface
 #: crates/ui-egui/src/encryption.rs
 #, fuzzy
 msgid "These recipients have no Public key, so the message can't be Encrypted for them:"
@@ -23050,8 +23834,8 @@ msgstr "Bu görevler yalnızca bu bilgisayarda bulunur. Bunları alacak Microsof
 #. interface
 #: crates/ui-egui/src/task_sync.rs
 #, fuzzy
-msgid "These tasks exist only on this computer. If you send them, they are kept in step with Microsoft To Do. Until you do, they stay here and nothing of them is sent. File › Info offers this again."
-msgstr "Bu görevler yalnızca bu bilgisayarda bulunur. Gönderirseniz Microsoft To Do ile eşzamanlı tutulurlar. Gönderene kadar burada kalırlar ve hiçbir şey gönderilmez. Dosya › Bilgi bunu yeniden sunar."
+msgid "These tasks exist only on this computer. If you send them, they are kept in step with Microsoft To Do. Until you do, they stay here and nothing of them is sent. File › Accounts offers this again."
+msgstr "Bu görevler yalnızca bu bilgisayarda bulunur. Gönderirseniz Microsoft To Do ile eşzamanlı tutulurlar. Gönderene kadar burada kalırlar ve hiçbir şey gönderilmez. Dosya › Hesaplar bunu yeniden sunar."
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
@@ -23138,7 +23922,13 @@ msgid "This account has no sign-in with Microsoft"
 msgstr "Bu hesapta Microsoft ile oturum açma yok"
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs
+#: crates/ui-egui/src/accounts_page.rs
+#, fuzzy
+msgid "This account has no {tab} tab"
+msgstr "Bu hesabın {tab} sekmesi yok"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/accounts_page/connection.rs
 #, fuzzy
 msgid "This account is managed by GNOME Online Accounts. Change its connection or repair its sign-in there. Removing it from MailCraft leaves it in GNOME."
 msgstr "Bu hesap GNOME Çevrimiçi Hesaplar tarafından yönetiliyor. Bağlantısını orada değiştirin ya da oturum açmasını orada onarın. MailCraft’tan kaldırmak onu GNOME’da bırakır."
@@ -23204,7 +23994,19 @@ msgid "This account signs in to its outgoing server, but the server offers no si
 msgstr "Bu hesap giden sunucusunda oturum açar, ancak sunucu MailCraft'ın desteklediği bir oturum açma yöntemi sunmuyor."
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs
+#: crates/ui-egui/src/accounts_page.rs
+#, fuzzy
+msgid "This account still reads its mail over IMAP."
+msgstr "Bu hesap postalarını hâlâ IMAP üzerinden okuyor."
+
+#. interface
+#: crates/ui-egui/src/accounts_page/connection.rs
+#, fuzzy
+msgid "This account stops offering it in From. Mail already sent stays as it is."
+msgstr "Bu hesap onu Kimden listesinde artık sunmaz. Zaten gönderilmiş postalar olduğu gibi kalır."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/accounts_page/general.rs
 #, fuzzy
 msgid "This account was added by a newer version of MailCraft. This version keeps it as it is and doesn't send or receive with it: use the newer version for that, and to change its settings."
 msgstr "Bu hesap MailCraft'ın daha yeni bir sürümüyle eklenmiş. Bu sürüm hesabı olduğu gibi korur ve bu hesapla gönderme veya alma yapmaz: bunun için ve ayarlarını değiştirmek için daha yeni sürümü kullanın."
@@ -23232,6 +24034,18 @@ msgstr "Bu hesabın Sık Kullanılanları Outlook'tan gelir ve orada değiştiri
 #, fuzzy
 msgid "This account's calendar can't be asked yet: Send/Receive signs it in first."
 msgstr "Bu hesabın takvimi henüz sorgulanamıyor: Gönder/Al önce oturum açar."
+
+#. interface
+#: crates/ui-egui/src/accounts_page/categories.rs
+#, fuzzy
+msgid "This account's own list, kept the same as in Microsoft 365."
+msgstr "Bu hesabın kendi listesi, Microsoft 365'tekiyle aynı tutulur."
+
+#. interface
+#: crates/ui-egui/src/accounts_page/categories.rs
+#, fuzzy
+msgid "This account's own list, read from Microsoft 365."
+msgstr "Bu hesabın kendi listesi, Microsoft 365'ten okunur."
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -23418,6 +24232,12 @@ msgstr "Bu takvim henüz hesabınıza bağlı değil. Başka yerde değişenler 
 #, fuzzy
 msgid "This can't be stopped. When it is done, MailCraft says what couldn't be removed, if anything, and quits."
 msgstr "Bu durdurulamaz. Bittiğinde MailCraft, varsa kaldırılamayanları söyler ve kapanır."
+
+#. interface
+#: crates/ui-egui/src/accounts_page/connection.rs
+#, fuzzy
+msgid "This can't be undone, and nor can anything done before it."
+msgstr "Bu geri alınamaz, bundan önce yapılanlar da geri alınamaz."
 
 #. what a command says
 #: crates/engine/src/cmd/category.rs
@@ -24312,7 +25132,7 @@ msgid "Time scale"
 msgstr "Zaman ölçeği"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/accounts_page/general.rs crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Time zone"
 msgstr "Saat dilimi"
@@ -24462,13 +25282,13 @@ msgid "To sign in with your own identity provider, first change the incoming and
 msgstr "Kendi kimlik sağlayıcınızla oturum açmak için önce gelen ve giden sunucuları kendi sunucularınızla değiştirin: bu sağlayıcıyla yapılan bir oturum açma asla {provider} sunucularına gönderilmez."
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/on_page.rs
 #, fuzzy
 msgid "To switch, first save Google's standard IMAP and SMTP servers and an email-matching user name."
 msgstr "Geçiş yapmak için önce Google'ın standart IMAP ve SMTP sunucularını ve e-posta adresinizle eşleşen bir kullanıcı adını kaydedin."
 
 #. interface
-#: crates/ui-egui/src/account_setup/exchange.rs
+#: crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/accounts_page/connection.rs
 #, fuzzy
 msgid "To use another server or user name, remove the account and add it again."
 msgstr "Başka bir sunucu veya kullanıcı adı kullanmak için hesabı kaldırıp yeniden ekleyin."
@@ -24600,7 +25420,13 @@ msgid "Trust this server's certificate?"
 msgstr "Bu sunucunun sertifikasına güvenilsin mi?"
 
 #. interface
-#: crates/ui-egui/src/ews_setup.rs
+#: crates/ui-egui/src/accounts_page/connection.rs
+#, fuzzy
+msgid "Trusted"
+msgstr "Güvenilir"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/connection.rs
 #, fuzzy
 msgid "Trusted certificate (SHA-256 fingerprint):"
 msgstr "Güvenilen sertifika (SHA-256 parmak izi):"
@@ -24624,7 +25450,7 @@ msgid "Try Signing In Again"
 msgstr "Yeniden Oturum Açmayı Dene"
 
 #. interface
-#: crates/ui-egui/src/account_setup/help.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/reading/unsubscribe.rs crates/ui-egui/src/report_problem.rs
+#: crates/ui-egui/src/account_setup/help.rs crates/ui-egui/src/accounts_page/general.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/reading/unsubscribe.rs crates/ui-egui/src/report_problem.rs
 #, fuzzy
 msgid "Try again"
 msgstr "Yeniden dene"
@@ -24732,7 +25558,7 @@ msgid "Type your address. MailCraft finds your mail servers and how you sign in.
 msgstr "Adresinizi yazın. MailCraft posta sunucularınızı ve nasıl oturum açacağınızı bulur."
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/accounts_page.rs
 #, fuzzy
 msgid "Type your e-mail address and MailCraft finds the rest: Microsoft 365, Outlook.com, Google and other providers, or a mailbox on this device only"
 msgstr "E-posta adresinizi yazın, gerisini MailCraft bulsun: Microsoft 365, Outlook.com, Google ve diğer sağlayıcılar veya yalnızca bu cihazdaki bir posta kutusu"
@@ -24843,6 +25669,12 @@ msgstr "Kaydedilmemiş Değişiklikler"
 msgid "Unsaved Message"
 msgstr "Kaydedilmemiş İleti"
 
+#. interface
+#: crates/ui-egui/src/accounts_page.rs
+#, fuzzy
+msgid "Unsaved changes"
+msgstr "Kaydedilmemiş değişiklikler"
+
 #. command label, interface
 #: crates/engine/src/cmd/unsubscribe.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/reading/unsubscribe.rs crates/ui-egui/src/senders.rs
 #, fuzzy
@@ -24919,25 +25751,31 @@ msgid "Unsubscribing…"
 msgstr "Abonelikten çıkılıyor…"
 
 #. interface
+#: crates/ui-egui/src/accounts_page/kept.rs
+#, fuzzy
+msgid "Until Sync with Outlook is on"
+msgstr "Outlook ile Eşitleme açılana kadar"
+
+#. interface
 #: crates/ui-egui/src/windows.rs
 #, fuzzy
 msgid "Untitled"
 msgstr "Adsız"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/accounts_page/general.rs
 #, fuzzy
 msgid "Up to 10 MB"
 msgstr "En fazla 10 MB"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/accounts_page/general.rs
 #, fuzzy
 msgid "Up to 25 MB"
 msgstr "En fazla 25 MB"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/accounts_page/general.rs
 #, fuzzy
 msgid "Up to 50 MB"
 msgstr "En fazla 50 MB"
@@ -25111,7 +25949,7 @@ msgid "Use system setting follows Animation effects in Windows' settings. Where 
 msgstr "Sistem ayarını kullan seçeneği Windows ayarlarındaki Animasyon efektleri'ni izler. MailCraft sistem ayarını henüz okuyamadığında, Hiç oynatma seçeneğini belirleyene kadar animasyonlar oynatılır."
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/accounts_page/connection.rs
 #, fuzzy
 msgid "Use this if your server already saves messages sent through SMTP."
 msgstr "Sunucunuz SMTP üzerinden gönderilen iletileri zaten kaydediyorsa bu seçeneği kullanın."
@@ -25135,16 +25973,10 @@ msgid "Use {address}"
 msgstr "{address} adresini kullan"
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/dav_settings.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/accounts_page/connection.rs crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "User name"
 msgstr "Kullanıcı adı"
-
-#. interface
-#: crates/ui-egui/src/ews_setup.rs
-#, fuzzy
-msgid "User name: {name}"
-msgstr "Kullanıcı adı: {name}"
 
 #. name
 #: crates/ui-egui/src/credits.rs
@@ -25153,7 +25985,7 @@ msgid "Username"
 msgstr "Kullanıcı adı"
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/on_page.rs
 #, fuzzy
 msgid "Usually the whole address"
 msgstr "Genellikle tam adres"
@@ -25314,11 +26146,23 @@ msgstr "Sunucunun bu kişiyi onaylaması bekleniyor"
 msgid "Waiting for the system's credential store…"
 msgstr "Sistemin kimlik bilgisi deposu bekleniyor…"
 
+#. interface
+#: crates/ui-egui/src/accounts_page/connection.rs crates/ui-egui/src/accounts_page/kept.rs
+#, fuzzy
+msgid "Waiting for your decision on the server's certificate"
+msgstr "Sunucunun sertifikasıyla ilgili kararınız bekleniyor"
+
 #. what a command says
 #: crates/engine/src/cmd/contacts_remote.rs
 #, fuzzy
-msgid "Waiting for your permission to change this account's contacts on its server: File › Info › Ask again"
-msgstr "Bu hesabın kişilerini sunucusunda değiştirmek için izniniz bekleniyor: Dosya › Bilgi › Yeniden sor"
+msgid "Waiting for your permission to change this account's contacts on its server: File › Accounts › General › Sync with Outlook"
+msgstr "Bu hesabın kişilerini sunucusunda değiştirmek için izniniz bekleniyor: Dosya › Hesaplar › Genel › Outlook ile Eşitleme"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/kept.rs
+#, fuzzy
+msgid "Waits for Microsoft"
+msgstr "Microsoft'u bekliyor"
 
 #. interface
 #: crates/ui-egui/src/credits.rs
@@ -25446,6 +26290,12 @@ msgstr "Önceki Gönder/Al sonucu: sonuncusu yeni bir şey getirmedi"
 msgid "What the people invited are asked for is for its organizer to say."
 msgstr "Davet edilenlerden ne isteneceğine düzenleyicisi karar verir."
 
+#. interface
+#: crates/ui-egui/src/accounts_page/general.rs
+#, fuzzy
+msgid "What the people you write to see."
+msgstr "Yazdığınız kişilerin gördüğü."
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -25545,10 +26395,16 @@ msgid "What's new and how to get it:"
 msgstr "Yenilikler ve nasıl edinileceği:"
 
 #. interface
-#: crates/ui-egui/src/forms.rs crates/ui-egui/src/reading/invitation.rs
+#: crates/ui-egui/src/accounts_page/replies.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/reading/invitation.rs
 #, fuzzy
 msgid "When"
 msgstr "Ne zaman"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/general.rs
+#, fuzzy
+msgid "When Delete on a conversation would take more than one message."
+msgstr "Bir konuşmada Sil birden fazla iletiyi silecekse."
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -25563,10 +26419,10 @@ msgid "When opened"
 msgstr "Açıldığında"
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs
+#: crates/ui-egui/src/server_sync.rs
 #, fuzzy
-msgid "When this account's sign-in lacks the permission, MailCraft asks for it. Turn off to stop being asked; File › Info › Ask again still asks."
-msgstr "Bu hesabın oturum açma bilgisi izne sahip değilse MailCraft bunu ister. Sorulmaması için kapatın; Dosya › Bilgi › Yeniden sor yine de sorar."
+msgid "When this account's sign-in lacks the permission, MailCraft asks for it. Turn off to stop being asked; Allow… under Sync with Outlook on the General tab still asks."
+msgstr "Bu hesabın oturum açma bilgisi izne sahip değilse MailCraft bunu ister. Sorulmaması için kapatın; Genel sekmesindeki Outlook ile Eşitleme satırında İzin Ver… yine de sorar."
 
 #. interface
 #: crates/ui-egui/src/graph_switch.rs
@@ -25617,7 +26473,7 @@ msgid "Where they differ, the kept contact has:"
 msgstr "Farklı oldukları alanlarda tutulan kişide şu bilgiler yer alır:"
 
 #. interface
-#: crates/ui-egui/src/dav_settings.rs
+#: crates/ui-egui/src/accounts_page/connection.rs
 #, fuzzy
 msgid "Where this account's calendars and contacts are kept"
 msgstr "Bu hesabın takvimlerinin ve kişilerinin tutulduğu yer"
@@ -25772,6 +26628,12 @@ msgstr "Takvimde Çalış"
 msgid "Work or school mail"
 msgstr "İş veya okul postası"
 
+#. interface
+#: crates/ui-egui/src/accounts_page/connection.rs
+#, fuzzy
+msgid "Working"
+msgstr "Çalışıyor"
+
 #. name
 #: crates/model/src/calendar.rs
 #, fuzzy
@@ -25795,6 +26657,12 @@ msgstr "Çevrimdışı Çalışılıyor"
 #, fuzzy
 msgid "Working hours"
 msgstr "Çalışma saatleri"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/kept.rs
+#, fuzzy
+msgid "Working hours too"
+msgstr "Çalışma saatleri de"
 
 #. interface
 #: crates/ui-egui/src/send_receive.rs
@@ -25827,7 +26695,7 @@ msgid "Write messages on a light background in the dark theme"
 msgstr "Koyu temada iletileri açık arka planda yaz"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/accounts_page.rs
 #, fuzzy
 msgid "Write new mail from this account when no other account is in view"
 msgstr "Başka bir hesap görüntülenmediğinde yeni iletileri bu hesaptan yaz"
@@ -25861,6 +26729,12 @@ msgstr "İletinizi yazın"
 #, fuzzy
 msgid "Write your signature"
 msgstr "İmzanızı yazın"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/general.rs
+#, fuzzy
+msgid "Written on File › Signatures and kept only on this computer. Choose which this account adds."
+msgstr "Dosya › İmzalar'da yazılır ve yalnızca bu bilgisayarda tutulur. Bu hesabın hangisini ekleyeceğini seçin."
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -25933,6 +26807,12 @@ msgstr "Microsoft sayfasından oturum açmadan döndünüz: orada onay vermedini
 #, fuzzy
 msgid "You came back from your identity provider's page without having signed in: you said no there, or the page sent you back."
 msgstr "Kimlik sağlayıcınızın sayfasından oturum açmadan döndünüz: orada hayır dediniz ya da sayfa sizi geri gönderdi."
+
+#. interface
+#: crates/ui-egui/src/accounts_page/connection.rs
+#, fuzzy
+msgid "You chose to trust this server's certificate."
+msgstr "Bu sunucunun sertifikasına güvenmeyi seçtiniz."
 
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
@@ -26061,7 +26941,7 @@ msgid "You're working offline. Turn off Work Offline (Send / Receive) to connect
 msgstr "Çevrimdışı çalışıyorsunuz. Bağlanmak için Çevrimdışı Çalış (Gönder / Al) seçeneğini kapatın."
 
 #. interface
-#: crates/ui-egui/src/auto_replies.rs
+#: crates/ui-egui/src/accounts_page/replies.rs crates/ui-egui/src/auto_replies.rs
 #, fuzzy
 msgid "Your automatic replies couldn't be read: {error}"
 msgstr "Otomatik yanıtlarınız okunamadı: {error}"
@@ -26083,6 +26963,18 @@ msgstr "Takviminiz: {day}"
 #, fuzzy
 msgid "Your certificates and keys"
 msgstr "Sertifikalarınız ve anahtarlarınız"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/kept.rs
+#, fuzzy
+msgid "Your change goes if Microsoft says yes"
+msgstr "Microsoft evet derse değişikliğiniz uygulanır"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/replies.rs
+#, fuzzy
+msgid "Your change waits for Microsoft's answer. If Microsoft says no, the change is dropped and MailCraft tells you."
+msgstr "Değişikliğiniz Microsoft'un yanıtını bekliyor. Microsoft hayır derse değişiklik bırakılır ve MailCraft size bildirir."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
@@ -26199,7 +27091,7 @@ msgid "Your mailbox was repaired"
 msgstr "Posta kutunuz onarıldı"
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/accounts_page/general.rs
 #, fuzzy
 msgid "Your name"
 msgstr "Adınız"
@@ -26211,7 +27103,7 @@ msgid "Your organisation doesn't allow Exchange Web Services for this account. A
 msgstr "Kuruluşunuz bu hesap için Exchange Web Services kullanımına izin vermiyor. Yöneticinize danışın."
 
 #. interface
-#: crates/ui-egui/src/auto_replies.rs
+#: crates/ui-egui/src/accounts_page/replies.rs crates/ui-egui/src/auto_replies.rs
 #, fuzzy
 msgid "Your organisation doesn't let MailCraft change your automatic replies. Ask your administrator."
 msgstr "Kuruluşunuz MailCraft'ın otomatik yanıtlarınızı değiştirmesine izin vermiyor. Yöneticinize danışın."
@@ -26291,20 +27183,26 @@ msgstr "Kuruluşunuz bu durumda yeni bir programı yalnızca bir yöneticinin on
 #. interface
 #: crates/ui-egui/src/server_sync.rs
 #, fuzzy
-msgid "Your organisation's administrator has to approve MailCraft keeping this mailbox in step with Outlook once: File › Info"
-msgstr "Kuruluşunuzun yöneticisinin, MailCraft'ın bu posta kutusunu Outlook ile eşgüdümlü tutmasını bir kez onaylaması gerekir: Dosya › Bilgi"
+msgid "Your organisation's administrator has to approve MailCraft keeping this mailbox in step with Outlook once: File › Accounts"
+msgstr "Kuruluşunuzun yöneticisinin, MailCraft'ın bu posta kutusunu Outlook ile eşgüdümlü tutmasını bir kez onaylaması gerekir: Dosya › Hesaplar"
 
 #. interface
 #: crates/ui-egui/src/server_sync.rs
 #, fuzzy
-msgid "Your organisation's administrator has to approve MailCraft reading shared mailboxes and calendars once: File › Info"
-msgstr "Kuruluşunuzun yöneticisinin, MailCraft'ın paylaşılan posta kutularını ve takvimleri okumasını bir kez onaylaması gerekir: Dosya › Bilgi"
+msgid "Your organisation's administrator has to approve MailCraft reading shared mailboxes and calendars once: File › Accounts"
+msgstr "Kuruluşunuzun yöneticisinin, MailCraft'ın paylaşılan posta kutularını ve takvimleri okumasını bir kez onaylaması gerekir: Dosya › Hesaplar"
 
 #. interface
 #: crates/ui-egui/src
 #, fuzzy
 msgid "Your organisation's administrator has to approve this once"
 msgstr "Kuruluşunuzun yöneticisinin bunu bir kez onaylaması gerekir"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/connection.rs
+#, fuzzy
+msgid "Your organisation's directory. Leave as common unless IT says otherwise."
+msgstr "Kuruluşunuzun dizini. BT aksini söylemedikçe common olarak bırakın."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
@@ -26324,7 +27222,7 @@ msgid "Your organization may have blocked MailCraft: ask your Google Workspace a
 msgstr "Kuruluşunuz MailCraft'ı engellemiş olabilir: Google Workspace yöneticinizden buna izin vermesini isteyin. Posta kutunuz değiştirilmedi."
 
 #. interface
-#: crates/ui-egui/src/account_setup/senders.rs
+#: crates/ui-egui/src/account_setup/senders.rs crates/ui-egui/src/accounts_page/connection.rs
 #, fuzzy
 msgid "Your other addresses (aliases)"
 msgstr "Diğer adresleriniz (takma adlar)"
@@ -26336,7 +27234,7 @@ msgid "Your own certificates and keys are used by MailCraft's desktop program: h
 msgstr "Kendi sertifikalarınız ve anahtarlarınız MailCraft'ın masaüstü programı tarafından kullanılır: burada dijital imzalar denetlenir, hiçbir şey imzalanmaz veya şifresi çözülmez."
 
 #. interface
-#: crates/ui-egui/src/account_setup/oauth_settings.rs
+#: crates/ui-egui/src/account_setup/oauth_settings.rs crates/ui-egui/src/accounts_page/connection.rs
 #, fuzzy
 msgid "Your own identity provider"
 msgstr "Kendi kimlik sağlayıcınız"
@@ -26354,6 +27252,18 @@ msgid "Your own name."
 msgstr "Kendi adınız."
 
 #. interface
+#: crates/ui-egui/src/accounts_page/connection.rs
+#, fuzzy
+msgid "Your provider's JMAP server. Its full address is under Advanced."
+msgstr "Sağlayıcınızın JMAP sunucusu. Tam adresi Gelişmiş altında."
+
+#. interface
+#: crates/ui-egui/src/accounts_page/general.rs
+#, fuzzy
+msgid "Your sign-in doesn't cover everything below yet: what waits for it stays on this computer or is only read, as its line says. Microsoft asks for your permission once."
+msgstr "Oturum açmanız henüz aşağıdakilerin hepsini kapsamıyor: onu bekleyenler, satırlarında belirtildiği gibi bu bilgisayarda kalır ya da yalnızca okunur. Microsoft izninizi yalnızca bir kez ister."
+
+#. interface
 #: crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
 msgid "Your smartcard needs its PIN to open this message."
@@ -26365,11 +27275,23 @@ msgstr "Akıllı kartınızın bu iletiyi açması için PIN'i gerekiyor."
 msgid "Z on top"
 msgstr "Z en üstte"
 
+#. interface
+#: crates/ui-egui/src/accounts_page.rs
+#, fuzzy
+msgid "Zimbra"
+msgstr "Zimbra"
+
 #. what a command says
 #: crates/engine/src/cmd/zimbra_mail.rs
 #, fuzzy
 msgid "Zimbra accounts are being tested: start MailCraft with MAILCRAFT_ZIMBRA=1 to try them"
 msgstr "Zimbra hesapları test aşamasında: denemek için MailCraft'ı MAILCRAFT_ZIMBRA=1 ile başlatın"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/kept.rs
+#, fuzzy
+msgid "Zimbra accounts are switched off: start MailCraft with MAILCRAFT_ZIMBRA=1 to try them"
+msgstr "Zimbra hesapları kapalı: denemek için MailCraft'ı MAILCRAFT_ZIMBRA=1 ile başlatın"
 
 #. what a command says
 #: crates/engine/src/cmd/zimbra_mail.rs
@@ -27028,6 +27950,18 @@ msgstr[0] "ve {n} tane daha, şimdi birleştirilmedi"
 msgstr[1] "ve {n} tane daha, şimdi birleştirilmedi"
 
 #. interface
+#: crates/ui-egui/src/accounts_page/connection.rs
+#, fuzzy
+msgid "app registration, organisation"
+msgstr "uygulama kaydı, kuruluş"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/connection.rs
+#, fuzzy
+msgid "app registration, organisation, calendar check"
+msgstr "uygulama kaydı, kuruluş, takvim denetimi"
+
+#. interface
 #: crates/ui-egui/src/encryption.rs
 #, fuzzy
 msgid "arrived {date}"
@@ -27109,8 +28043,8 @@ msgstr "Her Zaman'ı açmadan önce imzalamak için sertifika veya anahtarı se�
 #. what a command says
 #: crates/engine/src/cmd/signing.rs
 #, fuzzy
-msgid "choose the certificate or key to sign with first (File › Info › Settings › Digital Signatures), or turn Sign off"
-msgstr "önce imzalamak için sertifika veya anahtarı seçin (Dosya › Bilgi › Ayarlar › Dijital İmzalar) ya da İmzala'yı kapatın"
+msgid "choose the certificate or key to sign with first (File › Accounts › General › Advanced › Digital Signatures), or turn Sign off"
+msgstr "önce imzalamak için sertifika veya anahtarı seçin (Dosya › Hesaplar › Genel › Gelişmiş › Dijital İmzalar) ya da İmzala'yı kapatın"
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -27840,6 +28774,12 @@ msgstr "Google ile oturum açmayı gerektirir"
 msgid "needs a Gmail account"
 msgstr "bir Gmail hesabı gerektirir"
 
+#. interface
+#: crates/ui-egui/src/accounts_page.rs
+#, fuzzy
+msgid "needs attention"
+msgstr "ilgilenmeniz gerekiyor"
+
 #. why a command can't run
 #: crates/engine/src/cmd/view.rs
 #, fuzzy
@@ -28209,8 +29149,8 @@ msgstr "bir ileti kümesi değil"
 #. interface
 #: crates/ui-egui/src/rule_sync.rs
 #, fuzzy
-msgid "not allowed on the server yet: File › Info › Ask again"
-msgstr "sunucuda henüz izin verilmiyor: Dosya › Bilgi › Tekrar sor"
+msgid "not allowed on the server yet: File › Accounts › General › Sync with Outlook"
+msgstr "sunucuda henüz izin verilmiyor: Dosya › Hesaplar › Genel › Outlook ile Eşitleme"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt
@@ -28219,7 +29159,7 @@ msgid "not an address that can be sent to"
 msgstr "gönderilebilecek bir adres değil"
 
 #. interface
-#: crates/ui-egui/src/ews_setup.rs
+#: crates/ui-egui/src/accounts_page/connection.rs
 #, fuzzy
 msgid "not known until the first Send/Receive"
 msgstr "ilk Gönder/Al işlemine kadar bilinmiyor"
@@ -29632,6 +30572,12 @@ msgstr "özgün ileti metin olarak düzenlenemeyecek kadar büyük"
 msgid "the original signed bytes are missing"
 msgstr "özgün imzalı baytlar eksik"
 
+#. interface
+#: crates/ui-egui/src/accounts_page/connection.rs
+#, fuzzy
+msgid "the outgoing server's sign-in"
+msgstr "giden sunucunun oturum açma bilgileri"
+
 #. what a command says
 #: crates/model/src/mailbox.rs
 #, fuzzy
@@ -29787,6 +30733,12 @@ msgstr "\"{title}\" serisi {date} tarihinde gerçekleşmiyor"
 #, fuzzy
 msgid "the series doesn't happen on {date}"
 msgstr "seri {date} tarihinde gerçekleşmiyor"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/connection.rs
+#, fuzzy
+msgid "the server"
+msgstr "sunucu"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/imap/password.rs
@@ -30147,6 +31099,18 @@ msgstr "sunucu “{subject}” iletisini tam olarak göndermedi, bu yüzden yazd
 #, fuzzy
 msgid "the server's answer was longer than {kb} KB"
 msgstr "sunucunun yanıtı {kb} KB'tan uzundu"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/connection.rs
+#, fuzzy
+msgid "the server's full address"
+msgstr "sunucunun tam adresi"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/connection.rs
+#, fuzzy
+msgid "the server's full address, how it signs in"
+msgstr "sunucunun tam adresi, nasıl oturum açtığı"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/smtp.rs
@@ -30825,6 +31789,12 @@ msgid "use common, consumers, organizations, or a directory's id or domain as th
 msgstr "kiracı olarak common, consumers, organizations veya bir dizinin kimliğini ya da alan adını kullanın"
 
 #. interface
+#: crates/ui-egui/src/accounts_page/connection.rs
+#, fuzzy
+msgid "user name, mail servers, app registration"
+msgstr "kullanıcı adı, posta sunucuları, uygulama kaydı"
+
+#. interface
 #: crates/ui-egui/src/digital_signatures.rs crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "valid until {date}"
@@ -30901,8 +31871,8 @@ msgstr "bir şey aranırken her grup bütün olarak gösterilir"
 #: crates/ui-egui/src/auto_replies.rs
 #, fuzzy
 msgctxt "why automatic replies weren't changed"
-msgid "MailCraft needs your permission first (File › Info › Ask again)."
-msgstr "MailCraft'ın önce izninize ihtiyacı var (Dosya › Bilgi › Tekrar sor)."
+msgid "MailCraft needs your permission first (File › Accounts › Automatic Replies)."
+msgstr "MailCraft'ın önce izninize ihtiyacı var (Dosya › Hesaplar › Otomatik Yanıtlar)."
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
@@ -30922,8 +31892,8 @@ msgstr "Microsoft artık oturum açma bilgilerinizi kabul etmiyor."
 #: crates/ui-egui/src/auto_replies.rs
 #, fuzzy
 msgctxt "why automatic replies weren't changed"
-msgid "sign in again to let MailCraft read them (File › Info)."
-msgstr "MailCraft'ın bunları okuyabilmesi için tekrar oturum açın (Dosya › Bilgi)."
+msgid "sign in again to let MailCraft read them (File › Accounts › Automatic Replies)."
+msgstr "MailCraft'ın bunları okuyabilmesi için tekrar oturum açın (Dosya › Hesaplar › Otomatik Yanıtlar)."
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
@@ -31089,12 +32059,6 @@ msgid "{added} brought in, of {found} found."
 msgstr "Bulunan {found} öğeden {added} tanesi içeri aktarıldı."
 
 #. interface
-#: crates/ui-egui/src/signatures.rs
-#, fuzzy
-msgid "{address} (shared mailbox)"
-msgstr "{address} (paylaşılan posta kutusu)"
-
-#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "{address} and the mail kept for it on this device will be removed. Mail on the server is not touched."
@@ -31193,8 +32157,8 @@ msgstr "{address}: {error}. Bir sonraki Gönder/Al işleminde yeniden denenecek.
 #. interface
 #: crates/ui-egui/src/shared_mailboxes.rs
 #, fuzzy
-msgid "{address}: {error}. See File › Info."
-msgstr "{address}: {error}. Dosya › Bilgi bölümüne bakın."
+msgid "{address}: {error}. See File › Accounts."
+msgstr "{address}: {error}. Dosya › Hesaplar bölümüne bakın."
 
 #. interface
 #: crates/ui-egui/src/reading/invitation.rs
@@ -31353,6 +32317,18 @@ msgid "{host} is what {domain} publishes for mail programs (its autoconfig docum
 msgstr "{host}, {domain} tarafından posta programları için yayımlanan sunucudur (autoconfig belgesi)."
 
 #. interface
+#: crates/ui-egui/src/accounts_page/connection.rs
+#, fuzzy
+msgid "{host} shows a certificate MailCraft doesn't know."
+msgstr "{host} MailCraft'ın tanımadığı bir sertifika gösteriyor."
+
+#. interface
+#: crates/ui-egui/src/accounts_page.rs
+#, fuzzy
+msgid "{host} shows a certificate MailCraft doesn't know. Mail waits until you decide."
+msgstr "{host} MailCraft'ın tanımadığı bir sertifika gösteriyor. Siz karar verene kadar posta bekler."
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "{host} was found in the DNS records of {domain} (its SRV records)."
@@ -31393,12 +32369,6 @@ msgstr "{language} (önizleme)"
 #, fuzzy
 msgid "{large} large messages download when opened"
 msgstr "{large} büyük ileti açıldığında indirilir"
-
-#. interface
-#: crates/ui-egui/src/auto_replies.rs
-#, fuzzy
-msgid "{line} · MailCraft may change them"
-msgstr "{line} · MailCraft bunları değiştirebilir"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -32746,6 +33716,14 @@ msgstr[0] "{n} açık görev"
 msgstr[1] "{n} açık görev"
 
 #. interface
+#: crates/ui-egui/src/accounts_page.rs
+#, fuzzy
+msgid "{n} other account needs attention"
+msgid_plural "{n} other accounts need attention"
+msgstr[0] "{n} başka hesapla ilgilenmeniz gerekiyor"
+msgstr[1] "{n} başka hesapla ilgilenmeniz gerekiyor"
+
+#. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "{n} other item isn't read (a task list, a plain file)"
@@ -32866,10 +33844,10 @@ msgstr[1] "{scope} içinde {n} sonuç"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "{n} rule deleted here is still on the server until MailCraft may change the server's rules (File › Info › Ask again)."
-msgid_plural "{n} rules deleted here are still on the server until MailCraft may change the server's rules (File › Info › Ask again)."
-msgstr[0] "Burada silinen {n} kural, MailCraft'ın sunucu kurallarını değiştirmesine izin verilene kadar sunucuda kalmaya devam eder (Dosya › Bilgi › Yeniden sor)."
-msgstr[1] "Burada silinen {n} kural, MailCraft'ın sunucu kurallarını değiştirmesine izin verilene kadar sunucuda kalmaya devam eder (Dosya › Bilgi › Yeniden sor)."
+msgid "{n} rule deleted here is still on the server until MailCraft may change the server's rules (File › Accounts › General › Sync with Outlook)."
+msgid_plural "{n} rules deleted here are still on the server until MailCraft may change the server's rules (File › Accounts › General › Sync with Outlook)."
+msgstr[0] "Burada silinen {n} kural, MailCraft'ın sunucu kurallarını değiştirmesine izin verilene kadar sunucuda kalmaya devam eder (Dosya › Hesaplar › Genel › Outlook ile Eşitleme)."
+msgstr[1] "Burada silinen {n} kural, MailCraft'ın sunucu kurallarını değiştirmesine izin verilene kadar sunucuda kalmaya devam eder (Dosya › Hesaplar › Genel › Outlook ile Eşitleme)."
 
 #. what a command says
 #: crates/engine/src/cmd/gone_folders.rs
@@ -32878,6 +33856,14 @@ msgid "{n} rule was turned off because the folder it files into is no longer on 
 msgid_plural "{n} rules were turned off because the folders they file into are no longer on the mail server: {names}"
 msgstr[0] "Taşıdığı klasör artık posta sunucusunda olmadığı için {n} kural kapatıldı: {names}"
 msgstr[1] "Taşıdıkları klasörler artık posta sunucusunda olmadığı için {n} kural kapatıldı: {names}"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/kept.rs
+#, fuzzy
+msgid "{n} rule, run while MailCraft is open"
+msgid_plural "{n} rules, run while MailCraft is open"
+msgstr[0] "{n} kural, MailCraft açıkken çalışır"
+msgstr[1] "{n} kural, MailCraft açıkken çalışır"
 
 #. interface
 #: crates/ui-egui/src/sync_panel.rs
@@ -33184,6 +34170,12 @@ msgid "{server} (This server wants a sign-in: untick \"My outgoing server needs 
 msgstr "{server} (Bu sunucu oturum açma gerektiriyor: Hesap ayarlarında \"Giden sunucum oturum açma gerektirmiyor\" seçeneğinin işaretini kaldırın.)"
 
 #. interface
+#: crates/ui-egui/src/accounts_page/kept.rs
+#, fuzzy
+msgid "{server} hasn't listed an address book yet"
+msgstr "{server} henüz bir adres defteri listelemedi"
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "{service} account"
@@ -33288,6 +34280,12 @@ msgid "{why}: send this message from another account, or save it as a draft"
 msgstr "{why}: bu iletiyi başka bir hesaptan gönderin veya taslak olarak kaydedin"
 
 #. interface
+#: crates/ui-egui/src/accounts_page/general.rs
+#, fuzzy
+msgid "{zone}. The same for every account."
+msgstr "{zone}. Her hesap için aynı."
+
+#. interface
 #: crates/ui-egui/src/credits.rs
 #, fuzzy
 msgid "ΔLines"
@@ -33384,6 +34382,250 @@ msgstr "−İkili"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Satır"
+
+#, fuzzy
+#~ msgid "Add an account first"
+#~ msgstr "Önce bir hesap ekleyin"
+
+#, fuzzy
+#~ msgid "Ask again"
+#~ msgstr "Yeniden sor"
+
+#, fuzzy
+#~ msgid "Automatic Replies for {address}"
+#~ msgstr "{address} için Otomatik Yanıtlar"
+
+#, fuzzy
+#~ msgid "Automatic replies are being sent for {address}"
+#~ msgstr "{address} için otomatik yanıtlar gönderiliyor"
+
+#, fuzzy
+#~ msgid "Automatic replies: MailCraft needs you to sign in again to read them"
+#~ msgstr "Otomatik yanıtlar: MailCraft'ın bunları okumak için yeniden oturum açmanıza ihtiyacı var"
+
+#, fuzzy
+#~ msgid "Automatic replies: Microsoft no longer takes the sign-in"
+#~ msgstr "Otomatik yanıtlar: Microsoft artık bu oturum açmayı kabul etmiyor"
+
+#, fuzzy
+#~ msgid "Automatic replies: couldn't be read ({why})"
+#~ msgstr "Otomatik yanıtlar: okunamadı ({why})"
+
+#, fuzzy
+#~ msgid "Automatic replies: during a time range"
+#~ msgstr "Otomatik yanıtlar: belirli bir zaman aralığında"
+
+#, fuzzy
+#~ msgid "Automatic replies: from {start} to {end}"
+#~ msgstr "Otomatik yanıtlar: {start} ile {end} arası"
+
+#, fuzzy
+#~ msgid "Automatic replies: not read yet"
+#~ msgstr "Otomatik yanıtlar: henüz okunmadı"
+
+#, fuzzy
+#~ msgid "Automatic replies: off"
+#~ msgstr "Otomatik yanıtlar: kapalı"
+
+#, fuzzy
+#~ msgid "Automatic replies: on, until you turn them off"
+#~ msgstr "Otomatik yanıtlar: siz kapatana kadar açık"
+
+#, fuzzy
+#~ msgid "Automatic replies: reading…"
+#~ msgstr "Otomatik yanıtlar: okunuyor…"
+
+#, fuzzy
+#~ msgid "Calendar and contacts need your permission: File › Info › Connect calendar and contacts"
+#~ msgstr "Takvim ve kişiler izninizi gerektiriyor: Dosya › Bilgi › Takvim ve kişileri bağla"
+
+#, fuzzy
+#~ msgid "Calendars and contacts: {server}"
+#~ msgstr "Takvimler ve kişiler: {server}"
+
+#, fuzzy
+#~ msgid "Change the name the folder pane shows for this shared mailbox, and its colour"
+#~ msgstr "Bu paylaşılan posta kutusunun klasör bölmesinde görünen adını ve rengini değiştirin"
+
+#, fuzzy
+#~ msgid "Change this account's name, servers and sign-in"
+#~ msgstr "Bu hesabın adını, sunucularını ve oturum açma bilgilerini değiştirin"
+
+#, fuzzy
+#~ msgid "Change this account's name, sign-in and mail to keep offline"
+#~ msgstr "Bu hesabın adını, oturum açma bilgilerini ve çevrimdışı tutulacak e-postaları değiştirin"
+
+#, fuzzy
+#~ msgid "Changing the calendar needs your permission: File › Info › Connect calendar and contacts"
+#~ msgstr "Takvimi değiştirmek için izniniz gerekiyor: Dosya › Bilgi › Takvim ve kişileri bağla"
+
+#, fuzzy
+#~ msgid "Checking: the report comes in a moment…"
+#~ msgstr "Denetleniyor: rapor birazdan gelecek…"
+
+#, fuzzy
+#~ msgid "Choose default signatures"
+#~ msgstr "Varsayılan imzaları seç"
+
+#, fuzzy
+#~ msgid "Download messages in full:"
+#~ msgstr "İletileri tam olarak indir:"
+
+#, fuzzy
+#~ msgid "Find signs in to one server at a time: leave one of the two addresses empty, or save and give each server its password in File › Info."
+#~ msgstr "Bul her seferinde tek bir sunucuda oturum açar: iki adresten birini boş bırakın ya da kaydedip her sunucunun parolasını Dosya › Bilgi'de verin."
+
+#, fuzzy
+#~ msgid "For IMAP accounts. Microsoft and Exchange server accounts keep mail by Mail to keep offline, in File › Info."
+#~ msgstr "IMAP hesapları içindir. Microsoft ve Exchange sunucu hesapları, postaları Dosya › Bilgi içindeki Çevrimdışı tutulacak posta ayarına göre saklar."
+
+#, fuzzy
+#~ msgid "Forget"
+#~ msgstr "Unut"
+
+#, fuzzy
+#~ msgid "Info and File"
+#~ msgstr "Bilgi ve Dosya"
+
+#, fuzzy
+#~ msgid "It goes to the server once MailCraft may change the server's rules (File › Info › Ask again); until then it runs on this computer, while MailCraft is open."
+#~ msgstr "MailCraft sunucunun kurallarını değiştirebildiğinde sunucuya gider (Dosya › Bilgi › Tekrar sor); o zamana kadar MailCraft açıkken bu bilgisayarda çalışır."
+
+#, fuzzy
+#~ msgid "Let people know you're away or can't answer for a while: your mailbox replies by itself"
+#~ msgstr "Uzakta olduğunuzu veya bir süre yanıt veremeyeceğinizi insanlara bildirin: posta kutunuz kendiliğinden yanıt verir"
+
+#, fuzzy
+#~ msgid "Mail to keep offline:"
+#~ msgstr "Çevrimdışı tutulacak postalar:"
+
+#, fuzzy
+#~ msgid "Mail waits in the Outbox: sending it needs your permission. File › Info › Ask again"
+#~ msgstr "Posta Giden Kutusu'nda bekliyor: göndermek için izniniz gerekiyor. Dosya › Bilgi › Yeniden sor"
+
+#, fuzzy
+#~ msgid "MailCraft needs your permission to change your automatic replies first: File › Info › Ask again."
+#~ msgstr "MailCraft'ın otomatik yanıtlarınızı değiştirebilmesi için önce izninize ihtiyacı var: Dosya › Bilgi › Tekrar sor."
+
+#, fuzzy
+#~ msgid "Makes one test appointment a year from today in your account's calendar, changes it and deletes it again, and shows what the server answered"
+#~ msgstr "Hesabınızın takviminde bugünden bir yıl sonrası için bir deneme randevusu oluşturur, değiştirir, yeniden siler ve sunucunun yanıtını gösterir"
+
+#, fuzzy
+#~ msgid "Names and colours for sorting mail, events, people and tasks"
+#~ msgstr "Postaları, etkinlikleri, kişileri ve görevleri sıralamak için adlar ve renkler"
+
+#, fuzzy
+#~ msgid "No calendars were found at the address kept for {account}. File › Info says what to do."
+#~ msgstr "{account} için kayıtlı adreste takvim bulunamadı. Ne yapılacağı Dosya › Bilgi içinde yazıyor."
+
+#, fuzzy
+#~ msgid "No contacts were found at the address kept for {account}. File › Info says what to do."
+#~ msgstr "{account} için kayıtlı adreste kişi bulunamadı. Ne yapılacağı Dosya › Bilgi içinde yazıyor."
+
+#, fuzzy
+#~ msgid "On the server, still as it was: your change waits for permission (File › Info)"
+#~ msgstr "Sunucuda hâlâ olduğu gibi: değişikliğiniz izin bekliyor (Dosya › Bilgi)"
+
+#, fuzzy
+#~ msgid "Review certificate…"
+#~ msgstr "Sertifikayı incele…"
+
+#, fuzzy
+#~ msgid "Rules and Categories"
+#~ msgstr "Kurallar ve Kategoriler"
+
+#, fuzzy
+#~ msgid "Seeing when other people are busy needs your permission: File › Info › Connect calendar and contacts"
+#~ msgstr "Diğer kişilerin ne zaman meşgul olduğunu görmek için izniniz gerekiyor: Dosya › Bilgi › Takvim ve kişileri bağla"
+
+#, fuzzy
+#~ msgid "Server: {address}"
+#~ msgstr "Sunucu: {address}"
+
+#, fuzzy
+#~ msgid "Sign in again: Microsoft's page opens in your browser. Mail and your calendar work as they are meanwhile."
+#~ msgstr "Yeniden oturum açın: Tarayıcınızda Microsoft sayfası açılır. Bu sırada postalarınız ve takviminiz olduğu gibi çalışmaya devam eder."
+
+#, fuzzy
+#~ msgid "Signs in with: {how}"
+#~ msgstr "Oturum açma yöntemi: {how}"
+
+#, fuzzy
+#~ msgid "The calendar needs your permission first: File › Info › Connect calendar and contacts"
+#~ msgstr "Takvim için önce izniniz gerekiyor: Dosya › Bilgi › Takvim ve kişileri bağla"
+
+#, fuzzy
+#~ msgid "The client secret for {account} isn't stored on this computer: enter it again in Account Settings (File › Info)"
+#~ msgstr "{account} için istemci gizli anahtarı bu bilgisayarda saklanmıyor: Hesap Ayarları'nda (Dosya › Bilgi) yeniden girin"
+
+#, fuzzy
+#~ msgid "The contacts are on another server: File › Info asks for its password."
+#~ msgstr "Kişiler başka bir sunucuda: Dosya › Bilgi onun parolasını sorar."
+
+#, fuzzy
+#~ msgid "The server turned down the sign-in. Type the password again. If it was right, check the user name in the account's settings (File › Info)."
+#~ msgstr "Sunucu oturum açmayı reddetti. Parolayı yeniden yazın. Doğruysa, hesap ayarlarındaki kullanıcı adını denetleyin (Dosya › Bilgi)."
+
+#, fuzzy
+#~ msgid "These tasks exist only on this computer. If you send them, they are kept in step with Microsoft To Do. Until you do, they stay here and nothing of them is sent. File › Info offers this again."
+#~ msgstr "Bu görevler yalnızca bu bilgisayarda bulunur. Gönderirseniz Microsoft To Do ile eşzamanlı tutulurlar. Gönderene kadar burada kalırlar ve hiçbir şey gönderilmez. Dosya › Bilgi bunu yeniden sunar."
+
+#, fuzzy
+#~ msgid "User name: {name}"
+#~ msgstr "Kullanıcı adı: {name}"
+
+#, fuzzy
+#~ msgid "Waiting for your permission to change this account's contacts on its server: File › Info › Ask again"
+#~ msgstr "Bu hesabın kişilerini sunucusunda değiştirmek için izniniz bekleniyor: Dosya › Bilgi › Yeniden sor"
+
+#, fuzzy
+#~ msgid "When this account's sign-in lacks the permission, MailCraft asks for it. Turn off to stop being asked; File › Info › Ask again still asks."
+#~ msgstr "Bu hesabın oturum açma bilgisi izne sahip değilse MailCraft bunu ister. Sorulmaması için kapatın; Dosya › Bilgi › Yeniden sor yine de sorar."
+
+#, fuzzy
+#~ msgid "Your organisation's administrator has to approve MailCraft keeping this mailbox in step with Outlook once: File › Info"
+#~ msgstr "Kuruluşunuzun yöneticisinin, MailCraft'ın bu posta kutusunu Outlook ile eşgüdümlü tutmasını bir kez onaylaması gerekir: Dosya › Bilgi"
+
+#, fuzzy
+#~ msgid "Your organisation's administrator has to approve MailCraft reading shared mailboxes and calendars once: File › Info"
+#~ msgstr "Kuruluşunuzun yöneticisinin, MailCraft'ın paylaşılan posta kutularını ve takvimleri okumasını bir kez onaylaması gerekir: Dosya › Bilgi"
+
+#, fuzzy
+#~ msgid "choose the certificate or key to sign with first (File › Info › Settings › Digital Signatures), or turn Sign off"
+#~ msgstr "önce imzalamak için sertifika veya anahtarı seçin (Dosya › Bilgi › Ayarlar › Dijital İmzalar) ya da İmzala'yı kapatın"
+
+#, fuzzy
+#~ msgid "not allowed on the server yet: File › Info › Ask again"
+#~ msgstr "sunucuda henüz izin verilmiyor: Dosya › Bilgi › Tekrar sor"
+
+#, fuzzy
+#~ msgctxt "why automatic replies weren't changed"
+#~ msgid "MailCraft needs your permission first (File › Info › Ask again)."
+#~ msgstr "MailCraft'ın önce izninize ihtiyacı var (Dosya › Bilgi › Tekrar sor)."
+
+#, fuzzy
+#~ msgctxt "why automatic replies weren't changed"
+#~ msgid "sign in again to let MailCraft read them (File › Info)."
+#~ msgstr "MailCraft'ın bunları okuyabilmesi için tekrar oturum açın (Dosya › Bilgi)."
+
+#, fuzzy
+#~ msgid "{address} (shared mailbox)"
+#~ msgstr "{address} (paylaşılan posta kutusu)"
+
+#, fuzzy
+#~ msgid "{address}: {error}. See File › Info."
+#~ msgstr "{address}: {error}. Dosya › Bilgi bölümüne bakın."
+
+#, fuzzy
+#~ msgid "{line} · MailCraft may change them"
+#~ msgstr "{line} · MailCraft bunları değiştirebilir"
+
+#, fuzzy
+#~ msgid "{n} rule deleted here is still on the server until MailCraft may change the server's rules (File › Info › Ask again)."
+#~ msgid_plural "{n} rules deleted here are still on the server until MailCraft may change the server's rules (File › Info › Ask again)."
+#~ msgstr[0] "Burada silinen {n} kural, MailCraft'ın sunucu kurallarını değiştirmesine izin verilene kadar sunucuda kalmaya devam eder (Dosya › Bilgi › Yeniden sor)."
+#~ msgstr[1] "Burada silinen {n} kural, MailCraft'ın sunucu kurallarını değiştirmesine izin verilene kadar sunucuda kalmaya devam eder (Dosya › Bilgi › Yeniden sor)."
 
 #, fuzzy
 #~ msgid "Preview: calendars are read-only for now."
@@ -33625,4 +34867,24 @@ msgstr "−Satır"
 #, fuzzy
 #~ msgid "Some messages couldn't be dragged out: those not downloaded whole, and any beyond the first 20. Save Message As takes those."
 #~ msgstr "Bazı iletiler pencerenin dışına sürüklenemedi: tamamen indirilmemiş olanlar ve ilk 20’den sonrakiler. Bunları İletiyi Farklı Kaydet ile kaydedin."
+
+#, fuzzy
+#~ msgid "Add Address"
+#~ msgstr "Adres Ekle"
+
+#, fuzzy
+#~ msgid "MailCraft reads your calendars from this server (CalDAV), and doesn't change them there yet. Contacts (CardDAV) aren't read from it yet."
+#~ msgstr "MailCraft takvimlerinizi bu sunucudan okur (CalDAV) ve orada henüz değiştirmez. Kişiler (CardDAV) henüz bu sunucudan okunmaz."
+
+#, fuzzy
+#~ msgid "Without one, your calendar and contacts stay on this computer only."
+#~ msgstr "Sunucu olmadan takviminiz ve kişileriniz yalnızca bu bilgisayarda kalır."
+
+#, fuzzy
+#~ msgid "Your calendar and contacts are kept the same as on this server (CalDAV and CardDAV)."
+#~ msgstr "Takviminiz ve kişileriniz bu sunucudakiyle aynı tutulur (CalDAV ve CardDAV)."
+
+#, fuzzy
+#~ msgid "Your sign-in doesn't cover tasks, rules, automatic replies and categories yet, so they stay on this computer or are only read. Microsoft asks for your permission once."
+#~ msgstr "Oturum açma izniniz henüz görevleri, kuralları, otomatik yanıtları ve kategorileri kapsamıyor; bu yüzden bunlar bu bilgisayarda kalır ya da yalnızca okunur. Microsoft izninizi bir kez ister."
 

@@ -769,8 +769,9 @@ pub fn global_shortcuts(app: &mut MailApp, ctx: &egui::Context) {
     if !takes_commands(app) {
         // Escape closes File when it is on top: not when a dialog, a menu or a window is over
         // it, and not on the repeats of a held Escape (#393, #406).
+        // (File › Accounts asks first about what isn't saved, #798.)
         if app.ui.backstage && take_escape(ctx, main_layer()) {
-            app.ui.backstage = false;
+            crate::accounts_page::go(app, crate::accounts_page::Going::Page(None));
         }
         return;
     }

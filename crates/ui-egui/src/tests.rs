@@ -2320,31 +2320,31 @@ fn signatures_are_in_file_once() {
     assert_eq!(harness.state().ui.backstage_page, "signatures");
 }
 
-/// File › Info for a Microsoft account: what comes after its card (the download choice, the link
-/// to connect the calendar) is laid out below the card, never over it or over each other (#121).
+/// File › Accounts for a Microsoft account: what comes after its settings (the download choice,
+/// the link to connect the calendar) is laid out below their Save, never over it or over each
+/// other (#121, #798).
 #[test]
-fn info_account_card_keeps_what_follows_below_it() {
+fn accounts_page_keeps_what_follows_the_settings_below_them() {
     use egui_kittest::kittest::Queryable;
     let mut a = app();
+    let _ = a.execute("ui.dismissReminder", json!({"all": true}));
     if let Some(acc) = a.session.mailbox.accounts.first_mut() {
         acc.kind = mailcraft_model::AccountKind::Microsoft;
     }
-    a.execute("ui.backstage", json!({"value": true, "page": "info"})).unwrap();
+    a.execute("ui.backstage", json!({"value": true, "page": "accounts"})).unwrap();
     let mut h = window(a);
     h.run_steps(3);
     let rect = |n: egui_kittest::Node<'_>| n.rect();
-    let settings = rect(h.get_by_label("Settings"));
-    let download = rect(h.get_by_label_contains("Download messages in full"));
-    // The card is 58 pt, and Settings sits in its middle: the download line starts below the
-    // card's bottom edge, with the page's spacing between them.
-    let card_bottom = settings.center().y + 29.0;
-    assert!(download.min.y >= card_bottom + 8.0, "download {download:?} under the card ending at {card_bottom}");
+    let label = |h: &egui_kittest::Harness<'_, crate::MailApp>, text: &str| rect(h.get_by_role_and_label(egui::accesskit::Role::Label, text));
+    let ask = label(&h, "Ask before deleting a conversation");
+    let download = label(&h, "Download messages in full");
+    assert!(download.min.y >= ask.max.y + 8.0, "download {download:?} under the alerts {ask:?}");
 }
 
-/// #313: File › Info has Remove for the only account too, beside its Settings, and the question
-/// says MailCraft will have no account afterwards. The empty mailbox left has nothing to remove.
+/// #313: File › Accounts has Remove for the only account too (#798), and the question says
+/// MailCraft will have no account afterwards. The empty mailbox left has nothing to remove.
 #[test]
-fn the_only_account_can_be_removed_in_file_info() {
+fn the_only_account_can_be_removed_in_file_accounts() {
     use egui_kittest::kittest::Queryable;
     let mut a = app();
     let _ = a.execute("ui.dismissReminder", json!({"all": true}));
@@ -2352,12 +2352,10 @@ fn the_only_account_can_be_removed_in_file_info() {
         [only] => only.id,
         more => panic!("the sample has one account: {more:?}"),
     };
-    a.execute("ui.backstage", json!({"value": true, "page": "info"})).unwrap();
+    a.execute("ui.backstage", json!({"value": true, "page": "accounts"})).unwrap();
     let mut h = window(a);
     h.run_steps(3);
-    let (settings, remove) = (h.get_by_label("Settings").rect(), h.get_by_label("Remove").rect());
-    assert!(settings.max.x < remove.min.x, "Settings {settings:?} beside Remove {remove:?}");
-    h.get_by_label("Remove").click();
+    h.get_by_label("Remove Account…").click();
     h.run_steps(3);
     let Some(crate::dialogs::Dialog::Confirm { ask, .. }) = &h.state().dialog else { panic!("no question") };
     assert!(ask.text.contains("MailCraft will have no account afterwards"), "{}", ask.text);
@@ -2376,8 +2374,8 @@ fn the_only_account_can_be_removed_in_file_info() {
     a.run("account.remove", json!({"id": only, "confirmed": true})).unwrap();
     assert!(matches!(a.session.mailbox.accounts.as_slice(), [fresh] if fresh.email.is_empty()), "{:?}", a.session.mailbox.accounts);
     h.run_steps(3);
-    assert!(h.state().ui.backstage && h.state().ui.backstage_page == "info");
-    assert!(h.query_by_label("Remove").is_none() && h.query_by_label("Settings").is_none());
+    assert!(h.state().ui.backstage && h.state().ui.backstage_page == "accounts");
+    assert!(h.query_by_label("Remove").is_none());
     // Asked for anyway, nothing is asked: the command says there is nothing to remove.
     let a = h.state_mut();
     let placeholder = a.session.mailbox.placeholder().unwrap();

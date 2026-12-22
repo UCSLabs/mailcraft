@@ -16,7 +16,7 @@ use serde_json::json;
 
 use egui_kittest::kittest::Queryable as _;
 
-use crate::auto_replies::{AutoRepliesResult, Draft, EwsAutoRepliesJob};
+use crate::auto_replies::{AutoRepliesResult, Draft, EwsAutoRepliesJob, Trouble};
 use crate::{MailApp, Services};
 
 const OWNER: &str = "ada@example.org";
@@ -72,8 +72,8 @@ fn a_read_goes_to_the_account_s_own_server_with_its_password() {
     assert_eq!((request.account, request.url.as_str(), request.username.as_str(), request.email.as_str()), (owner, URL, "CORP\\ada", OWNER));
     assert_eq!((request.change, secret.as_str()), (None, "pw-1"));
     assert_eq!(app.auto_replies_on(), vec![owner]);
-    let (line, again) = app.auto_replies_line(owner).unwrap();
-    assert!(again.is_none() && line.contains("on, until you turn them off"), "{line}");
+    // (What File › Accounts shows of them: #798.)
+    assert_eq!(app.auto_replies_now(owner).unwrap(), "On until you turn them off");
     // No permission is asked for an Exchange server account: nothing about one in File › Info.
     assert!(app.auto_replies_sync_part(owner).is_none());
 }
@@ -114,8 +114,8 @@ fn a_password_the_server_turns_down_is_forgotten() {
     assert!(app.auto_replies_tick_at(0.0));
     app.poll_auto_replies();
     assert!(!app.passwords.contains_key(&owner));
-    let (line, _) = app.auto_replies_line(owner).unwrap();
-    assert!(line.contains("couldn't be read") && line.contains("password"), "{line}");
+    let trouble = app.session.driver.auto_replies.trouble.get(&owner);
+    assert!(matches!(trouble, Some(Trouble::Failed(why)) if why.contains("password")), "{trouble:?}");
 }
 
 #[test]
@@ -181,9 +181,9 @@ fn a_change_that_went_through_is_said_as_made_when_the_read_after_it_failed() {
     app.execute("account.setAutomaticReplies", json!({"account": owner, "status": "alwaysEnabled"})).unwrap();
     app.poll_auto_replies();
     assert_eq!(said(&app), "Automatic replies are on");
-    // What File › Info shows is the read's trouble, never a change that failed.
-    let (line, _) = app.auto_replies_line(owner).unwrap();
-    assert!(line.contains("couldn't be read") && !line.contains("Couldn't change"), "{line}");
+    // What File › Accounts shows is the read's trouble, never a change that failed.
+    let trouble = app.session.driver.auto_replies.trouble.get(&owner);
+    assert!(matches!(trouble, Some(Trouble::Failed(why)) if why.contains("can't be read") && !why.contains("Couldn't change")), "{trouble:?}");
 }
 
 #[test]
@@ -192,14 +192,12 @@ fn a_read_without_the_password_says_where_the_replies_are_shown() {
     app.passwords.clear();
     assert!(!app.auto_replies_tick_at(0.0));
     assert!(jobs.lock().unwrap().is_empty());
-    // Said in File › Info and in the dialog, never in the status bar each time it is tried.
-    let (line, _) = app.auto_replies_line(owner).unwrap();
-    assert!(line.contains("password is needed first: press Send/Receive"), "{line}");
+    // Said in File › Accounts and in the dialog, never in the status bar each time it is tried.
+    assert!(app.auto_replies_need_password(owner));
     assert!(app.status_msg.is_none());
-    // Once a password is typed, the read goes, and the line no longer asks for it.
+    // Once a password is typed, the read goes, and the page no longer asks for it.
     app.passwords.insert(owner, "pw-2".into());
-    let (line, _) = app.auto_replies_line(owner).unwrap();
-    assert!(!line.contains("password"), "{line}");
+    assert!(!app.auto_replies_need_password(owner));
     assert!(app.auto_replies_tick_at(1.0));
     assert_eq!(jobs.lock().unwrap()[0].1, "pw-2");
 }

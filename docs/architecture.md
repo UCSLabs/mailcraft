@@ -100,7 +100,7 @@ can be avoided, no `TODO`); each file carries the SPDX lines (`cargo xtask spdx`
    with one request for its Inbox through the run's own transport, and answers in kinds
    (`ui-egui`'s `ews_setup`), never in a server's words; `account.add` with `kind: "exchange"` then
    adds it. A certificate the system doesn't trust is shown and trusted by fingerprint only on the
-   owner's tick; File › Info shows the server, the user name, the sign-in and that certificate, with
+   owner's tick; File › Accounts shows the server, the user name, the sign-in and that certificate, with
    Forget (`account.forgetEwsCertificate`). A Zimbra account (Zimbra Collaboration, through
    the server's own web service: its SOAP API in JSON and its REST addresses for whole messages)
    is to go the same way, and is being built behind the switch `MAILCRAFT_ZIMBRA=1`

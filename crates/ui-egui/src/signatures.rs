@@ -50,9 +50,14 @@ pub(crate) fn page(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
             }
         });
     });
+    // Each account chooses its default signatures on its own page (#798).
     ui.add_space(10.0);
-    ui.label(egui::RichText::new(tl!("Choose default signatures")).font(semibold(14.0)).color(t.accent_text));
-    defaults(app, ui, &names);
+    ui.horizontal_wrapped(|ui| {
+        ui.label(egui::RichText::new(tl!("Each account chooses its default signatures on its General tab in File › Accounts.")).color(t.text_dim));
+        if ui.link(tl!("Accounts")).clicked() {
+            crate::accounts_page::go(app, crate::accounts_page::Going::Page(Some("accounts".into())));
+        }
+    });
 }
 
 /// The page's last word on a picture: what refused it, or that it was made smaller.
@@ -719,64 +724,28 @@ fn picture(app: &mut MailApp, ui: &mut Ui) {
     });
 }
 
-/// Each account's signature for new messages, and for replies and forwards: a shared mailbox's
-/// under its owner's account, as the folder pane lists them (#70), each with its own (none until
-/// one is chosen for it); not of an account a newer MailCraft added, which keeps its own as that
-/// version wrote them.
-fn defaults(app: &mut MailApp, ui: &mut Ui, names: &[String]) {
-    let accounts: Vec<(u64, String, String, String)> = app
-        .session
-        .mailbox
-        .accounts_in_order()
-        .into_iter()
-        .filter(|a| a.kind != mailcraft_model::AccountKind::Unknown)
-        .map(|a| {
-            let shown = if a.is_shared() {
-                format!("    {}", crate::i18n::fmt(tl!("{address} (shared mailbox)"), &[("address", &a.email)]))
-            } else {
-                a.email.clone()
-            };
-            (a.id, shown, a.signature.clone(), a.reply_signature().to_string())
-        })
-        .collect();
-    if accounts.is_empty() {
-        ui.label(tl!("Add an account first"));
-    }
-    let mut row = |ui: &mut Ui, id: u64, email: String, new: String, reply: String| {
-        if crate::rtl::is_rtl() {
-            label_cell(ui, &email);
-        } else {
-            ui.label(email);
-        }
-        for (key, now, label) in [("new", new, tl!("New messages")), ("reply", reply, tl!("Replies and forwards"))] {
-            crate::rtl::line(ui, |ui| {
-                let label = ui.label(label);
-                let shown = if now.is_empty() { tl!("(none)").to_string() } else { now.clone() };
-                let combo = egui::ComboBox::from_id_salt(("signature_default", id, key)).selected_text(shown).width(150.0).show_ui(ui, |ui| {
-                    for name in std::iter::once("").chain(names.iter().map(String::as_str)) {
-                        let text = if name.is_empty() { tl!("(none)") } else { name };
-                        if ui.selectable_label(name.eq_ignore_ascii_case(&now), text).clicked() {
-                            let _ = app.run("signature.defaults", json!({"account": id, key: name}));
-                        }
-                    }
-                });
-                combo.response.labelled_by(label.id);
-            });
-        }
-    };
-    if crate::rtl::is_rtl() {
-        // (egui's Grid can't be laid out right to left: its rows are lines of their own.)
-        for (id, email, new, reply) in accounts {
-            crate::rtl::row(ui, |ui| row(ui, id, email, new, reply));
-        }
-    } else {
-        egui::Grid::new("signature_defaults").num_columns(3).spacing(vec2(12.0, 6.0)).show(ui, |ui| {
-            for (id, email, new, reply) in accounts {
-                row(ui, id, email, new, reply);
-                ui.end_row();
+/// The signature `account` adds to new messages (`key` "new") or to replies and forwards
+/// ("reply"), `now`, as a drop-down of `names`, `width` wide (File › Accounts › General, #798).
+pub(crate) fn default_choice(
+    app: &mut MailApp,
+    ui: &mut Ui,
+    account: u64,
+    key: &'static str,
+    now: &str,
+    names: &[String],
+    width: f32,
+) -> egui::Response {
+    let shown = if now.is_empty() { tl!("(none)").to_string() } else { now.to_string() };
+    let combo = egui::ComboBox::from_id_salt(("signature_default", account, key)).selected_text(shown).width(width).show_ui(ui, |ui| {
+        for name in std::iter::once("").chain(names.iter().map(String::as_str)) {
+            let text = if name.is_empty() { tl!("(none)") } else { name };
+            if ui.selectable_label(name.eq_ignore_ascii_case(now), text).clicked() {
+                let _ = app.run("signature.defaults", json!({"account": account, key: name}));
             }
-        });
-    }
+        }
+    });
+    app.hit.add(if key == "new" { "accountsSignatureNew" } else { "accountsSignatureReply" }, account, combo.response.rect);
+    combo.response
 }
 
 /// A caption in a cell of fixed width, at the right edge of it, so the fields after it line up (Hebrew).

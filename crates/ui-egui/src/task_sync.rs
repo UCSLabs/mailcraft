@@ -213,7 +213,7 @@ impl MailApp {
             )
         } else {
             tl!(
-                "These tasks exist only on this computer. If you send them, they are kept in step with Microsoft To Do. Until you do, they stay here and nothing of them is sent. File › Info offers this again."
+                "These tasks exist only on this computer. If you send them, they are kept in step with Microsoft To Do. Until you do, they stay here and nothing of them is sent. File › Accounts offers this again."
             )
         };
         let label = |id: Id| crate::i18n::fmt(tl!("Send to {address}"), &[("address", &address(id))]);
@@ -260,7 +260,7 @@ impl MailApp {
     }
 
     /// The one question went away unanswered: the to-dos stay here, and nobody is asked again by
-    /// itself (File › Info has Ask again).
+    /// itself (File › Accounts has Allow…).
     pub(crate) fn tasks_sync_not_now(&mut self, account: Id) {
         if matches!(self.session.driver.tasks.perm.get(&account), Some(Permission::Needed | Permission::Asking)) {
             self.session.driver.tasks.perm.insert(account, Permission::Declined);

@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! Backstage (File): accounts and the mailbox, opening and exporting, options, About.
+//! Backstage (File): the mailbox, each account's settings (File › Accounts, #798), opening and
+//! exporting, options, signatures, About.
 
 use egui::{Rect, Sense, Stroke, Ui, pos2, vec2};
 use mailcraft_model::{AccountKind, Security};
@@ -13,6 +14,7 @@ use crate::{MailApp, icons};
 /// The pages: code, label, icon.
 pub const PAGES: &[(&str, &str, &str)] = &[
     ("info", "Info", "info"),
+    ("accounts", "Accounts", "account"),
     ("open", "Open & Export", "import"),
     ("options", "Options", "options"),
     ("signatures", "Signatures", "signature"),
@@ -43,7 +45,7 @@ pub fn show(app: &mut MailApp, ui: &mut Ui) {
         );
         ui.painter().text(pos2(crate::rtl::x_at(r, 48.0), r.center().y), crate::rtl::anchor(), tl!("Back"), semibold(13.5), ink);
         if resp.clicked() {
-            let _ = app.run("ui.backstage", json!({"value": false}));
+            crate::accounts_page::go(app, crate::accounts_page::Going::Page(None));
         }
         ui.add_space(10.0);
         for (code, label, icon) in PAGES {
@@ -67,15 +69,34 @@ pub fn show(app: &mut MailApp, ui: &mut Ui) {
                 if active { semibold(13.0) } else { regular(13.0) },
                 ink,
             );
-            if resp.clicked() {
-                let _ = app.run("ui.backstage", json!({"value": true, "page": code}));
+            if resp.clicked() && !active {
+                crate::accounts_page::go(app, crate::accounts_page::Going::Page(Some(code.to_string())));
             }
         }
     });
+    // File › Accounts: the list of accounts beside the page, where there is room for both (#798);
+    // in Hebrew on the right too, beside the column of pages.
+    let accounts = app.ui.backstage_page == "accounts";
+    let narrow = ui.available_width() < crate::accounts_page::LIST_W + crate::accounts_page::PAGE_MIN;
+    if accounts && !narrow {
+        let list = if crate::rtl::is_rtl() { egui::Panel::right("accounts_list") } else { egui::Panel::left("accounts_list") };
+        list.exact_size(crate::accounts_page::LIST_W).resizable(false).frame(egui::Frame::NONE.fill(t.surface)).show(ui, |ui| {
+            ui.add_space(top);
+            crate::accounts_page::list(app, ui, &t);
+        });
+    }
+    // Its Save and Cancel, at the foot of the page while there is something to save: their room
+    // first, the bar itself after the page, so that Tab reaches it after the page's fields.
+    let bar = if accounts { crate::accounts_page::bar_room(app, ui, &t) } else { None };
     egui::CentralPanel::default()
         .frame(egui::Frame::NONE.fill(t.surface).inner_margin(egui::Margin { left: 36, right: 36, top: 24, bottom: 24 }))
         .show(ui, |ui| {
             ui.add_space(top);
+            // (File › Accounts scrolls only what is under its tabs.)
+            if accounts {
+                crate::accounts_page::page(app, ui, &t, narrow);
+                return;
+            }
             egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                 // Never more than is on screen: egui would lay the page out wider and cut it off.
                 ui.set_max_width(ui.available_width().min(760.0));
@@ -90,6 +111,9 @@ pub fn show(app: &mut MailApp, ui: &mut Ui) {
                 });
             });
         });
+    if let Some(room) = bar {
+        crate::accounts_page::bar(app, ui, &t, room);
+    }
 }
 
 fn heading(ui: &mut Ui, text: &str, t: &Tokens) {
@@ -205,7 +229,7 @@ pub(crate) fn zimbra_line(app: &MailApp, a: &mailcraft_model::Account) -> String
 }
 
 /// An Exchange server account's line (#252): the name of its server alone. Where it connects, as
-/// whom and the certificate it trusts are under its card ([`crate::ews_setup::info_rows`]).
+/// whom and the certificate it trusts are on its Connection tab in File › Accounts.
 pub(crate) fn ews_line(app: &MailApp, a: &mailcraft_model::Account) -> String {
     let host = a.ews.as_ref().and_then(mailcraft_model::EwsServer::host);
     let Some(host) = host else { return tl!("Exchange server · no usable server address").to_string() };
@@ -223,288 +247,9 @@ pub(crate) fn ews_line(app: &MailApp, a: &mailcraft_model::Account) -> String {
     }
 }
 
-/// A button on an account's card: 74 wide at least, wider when its label (in any language) needs
-/// it, and at most `cap`, past which the label is cut with an ellipsis (whole on hover). The cap
-/// wins over the 74 when a card is too narrow for both buttons at 74.
-pub(crate) fn card_button_w(ui: &Ui, label: &str, cap: f32) -> f32 {
-    let font = egui::TextStyle::Button.resolve(ui.style());
-    let text = ui.painter().layout_no_wrap(label.to_string(), font, egui::Color32::WHITE).size().x;
-    let cap = cap.max(0.0);
-    (text + 2.0 * ui.spacing().button_padding.x + 4.0).clamp(74.0_f32.min(cap), cap)
-}
-
-/// Each card button's cap: a fifth of the card, so the two keep at most two fifths, as the search
-/// box's scope button does.
-const CARD_BUTTON_SHARE: f32 = 0.2;
-
 fn info(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     heading(ui, tl!("Info"), t);
-    section(ui, tl!("Accounts"), t);
-    // (Each shared mailbox right under the account it is opened through, a little in: #70.)
-    let accounts: Vec<mailcraft_model::Account> = app.session.mailbox.accounts_in_order().into_iter().cloned().collect();
-    let own_accounts = accounts.iter().filter(|a| !a.is_shared()).count();
-    for a in &accounts {
-        let (row, _) = ui.allocate_exact_size(vec2(ui.available_width().min(560.0), 58.0), Sense::hover());
-        let r = if a.is_shared() { Rect::from_min_max(pos2(row.min.x + 24.0, row.min.y), row.max) } else { row };
-        ui.painter().rect(r, 6.0, t.panel, Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
-        crate::widgets::avatar(ui, pos2(r.min.x + 30.0, r.center().y), 17.0, &a.address());
-        let title = if a.email.is_empty() { tl!("Local mailbox").to_string() } else { a.address().full() };
-        // The text runs up to the buttons at the right: Settings, and Remove. The only account can
-        // be removed too, leaving an empty mailbox (#313); the empty mailbox's own placeholder
-        // can't. (A shared mailbox has both: its settings are its name and colour, #1385.)
-        let removable = a.is_shared() || app.session.mailbox.placeholder() != Some(a.id);
-        let cap = r.width() * CARD_BUTTON_SHARE;
-        let settings_w = card_button_w(ui, tl!("Settings"), cap);
-        let remove_w = card_button_w(ui, tl!("Remove"), cap);
-        // A label cut at the cap is named whole in the button's tooltip.
-        let settings_cut = card_button_w(ui, tl!("Settings"), f32::INFINITY) > settings_w;
-        let remove_cut = card_button_w(ui, tl!("Remove"), f32::INFINITY) > remove_w;
-        let tip = |label: &str, cut: bool, tip: &str| if cut { format!("{label}: {tip}") } else { tip.to_owned() };
-        let button_room = if a.email.is_empty() { 0.0 } else { settings_w + 8.0 } + if removable { remove_w + 8.0 } else { 0.0 };
-        let text_w = (r.width() - 70.0 - button_room).max(0.0);
-        crate::theme::paint_clipped(ui.painter(), pos2(r.min.x + 58.0, r.min.y + 20.0), text_w, &title, semibold(13.0), t.text);
-        let detail = account_detail(app, a);
-        crate::theme::paint_clipped(ui.painter(), pos2(r.min.x + 58.0, r.min.y + 39.0), text_w, &detail, regular(11.5), t.text_dim);
-        // Sending, calendar and contacts through Microsoft wait for the owner's say-so.
-        if app.graph_consent_needed(a.id) {
-            // An account kept in step through Graph gets its mail that way too: without it, none.
-            let link = if a.kind == AccountKind::Microsoft {
-                ui.link(tl!("Connect to Microsoft (mail, calendar and contacts)")).on_hover_text(tl!(
-                    "Sign in once more to let MailCraft read and change your mail, send, and show your calendar and contacts through Microsoft."
-                ))
-            } else {
-                ui.link(tl!("Connect calendar and contacts")).on_hover_text(tl!(
-                    "Sign in once more to let MailCraft send through Microsoft and show your calendar and contacts. Mail works without it."
-                ))
-            };
-            if link.clicked() {
-                let _ = app.run("ui.connectMicrosoft", json!({"account": a.id}));
-            }
-        }
-        // The buttons sit on the card: placed without moving the page's layout on (`ui.put` would
-        // take it back up into the card, and what follows was drawn over it).
-        let on_card = |ui: &mut Ui, right: f32, w: f32, button: egui::Button<'_>| {
-            let br = Rect::from_min_size(pos2(r.max.x - right, r.center().y - 13.0), vec2(w, 26.0));
-            ui.new_child(egui::UiBuilder::new().max_rect(br)).add_sized(br.size(), button)
-        };
-        // Right-aligned, 12 from the card's edge, 8 between them.
-        let remove_at = remove_w + 12.0;
-        let settings_at = settings_w + 12.0 + if removable { remove_w + 8.0 } else { 0.0 };
-        // (An account kept in step through Graph has no servers to change, #312.)
-        let settings_tip = if a.is_shared() {
-            // (Its sign-in is its owner's, #70: only its name and colour are its own, #1385.)
-            tl!("Change the name the folder pane shows for this shared mailbox, and its colour")
-        } else if a.kind == AccountKind::Microsoft {
-            tl!("Change this account's name, sign-in and mail to keep offline")
-        } else {
-            tl!("Change this account's name, servers and sign-in")
-        };
-        let settings_tip = tip(tl!("Settings"), settings_cut, settings_tip);
-        if !a.email.is_empty()
-            && on_card(ui, settings_at, settings_w, egui::Button::new(tl!("Settings")).truncate()).on_hover_text(settings_tip).clicked()
-        {
-            let _ = app.run("ui.dialog", json!({"name": "account", "id": a.id}));
-        }
-        if a.is_shared() {
-            if on_card(ui, remove_at, remove_w, egui::Button::new(tl!("Remove")).truncate())
-                .on_hover_text(tip(
-                    tl!("Remove"),
-                    remove_cut,
-                    tl!("Close this shared mailbox and remove the mail kept for it here. Nothing on the server changes."),
-                ))
-                .clicked()
-            {
-                let _ = app.run("account.removeSharedMailbox", json!({"id": a.id}));
-            }
-        } else if removable
-            && on_card(ui, remove_at, remove_w, egui::Button::new(tl!("Remove")).truncate())
-                .on_hover_text(tip(tl!("Remove"), remove_cut, tl!("Remove this account and the mail kept for it here")))
-                .clicked()
-        {
-            let _ = app.run("account.remove", json!({"id": a.id}));
-        }
-        // Which account new mail is written from, and the way to choose another (#775): with two
-        // accounts of the owner's at least, on each that can be the default.
-        if own_accounts > 1 {
-            let mb = &app.session.mailbox;
-            let line = if mb.default_account().is_some_and(|d| d.id == a.id) {
-                Some(true)
-            } else if mb.default_refusal(a).is_none() {
-                Some(false)
-            } else {
-                None
-            };
-            if let Some(is_default) = line {
-                crate::rtl::line(ui, |ui| {
-                    ui.add_space(36.0);
-                    if is_default {
-                        ui.label(egui::RichText::new(tl!("Default account")).font(regular(11.5)).color(t.text_dim))
-                            .on_hover_text(tl!("New mail is written from this account when no other account is in view"));
-                    } else if ui
-                        .link(tl!("Set as default"))
-                        .on_hover_text(tl!("Write new mail from this account when no other account is in view"))
-                        .clicked()
-                    {
-                        let _ = app.run("account.setDefault", json!({"id": a.id}));
-                    }
-                });
-                ui.add_space(4.0);
-            }
-        }
-        // Whether the owner's permission for a shared mailbox's calendars was given (#70); Ask
-        // again is on the line of the account it is opened through.
-        if a.is_shared()
-            && let Some(line) = app.shared_calendar_line(a.id)
-        {
-            crate::rtl::line(ui, |ui| {
-                ui.add_space(36.0);
-                ui.label(egui::RichText::new(line).font(regular(11.5)).color(t.text_dim));
-            });
-            ui.add_space(4.0);
-        }
-        // An Exchange server account: its server, user name, sign-in and certificate (#252).
-        if a.kind == AccountKind::Exchange {
-            crate::ews_setup::info_rows(app, ui, t, a);
-        }
-        // Its calendar servers want a password of their own that nothing here has (#209).
-        crate::dav_password_ask::info_row(app, ui, t, a.id);
-        // Where its calendars and contacts are kept, on a calendar server (#209).
-        crate::dav_settings::info_row(app, ui, t, a);
-        // Where keeping the to-dos, the rules, the automatic replies and the categories in step
-        // with Outlook stands, in one line, with a way to turn it on (#661); what each stands at
-        // is its tip.
-        if let Some((line, details, again)) = app.sync_line(a.id) {
-            crate::rtl::line(ui, |ui| {
-                ui.add_space(36.0);
-                ui.label(egui::RichText::new(line).font(regular(11.5)).color(t.text_dim)).on_hover_text(&details);
-                let tip = app.sync_tip(a.id);
-                if again && ui.link(tl!("Ask again")).on_hover_text(tip).clicked() {
-                    app.ask_sync_again(a.id);
-                }
-            });
-            ui.add_space(4.0);
-        }
-        // To-dos that exist only here, with the way to send them to To Do (#248).
-        if app.tasks_line(a.id).is_some()
-            && let Some((line, _)) = app.local_tasks_line().filter(|_| app.tasks_working_first() == Some(a.id))
-        {
-            crate::rtl::line(ui, |ui| {
-                ui.add_space(36.0);
-                ui.label(egui::RichText::new(line).font(regular(11.5)).color(t.text_dim));
-                let tip = tl!("Choose whether these tasks are sent to a Microsoft account's To Do. Nothing is sent unless you say so.");
-                if ui.link(tl!("Send to To Do…")).on_hover_text(tip).clicked() {
-                    app.ui.backstage = false;
-                    app.offer_local_tasks();
-                }
-            });
-            ui.add_space(4.0);
-        }
-        // Where the automatic replies stand, and whether MailCraft may change them, with a way
-        // to sign in again or to ask for that permission again.
-        if let Some((line, again)) = app.auto_replies_line(a.id) {
-            crate::rtl::line(ui, |ui| {
-                ui.add_space(36.0);
-                ui.label(egui::RichText::new(line).font(regular(11.5)).color(t.text_dim));
-                match again {
-                    Some(crate::auto_replies::Again::SignIn) => {
-                        let tip = tl!("Sign in again: Microsoft's page opens in your browser. Mail and your calendar work as they are meanwhile.");
-                        if ui.link(tl!("Sign In Again")).on_hover_text(tip).clicked() {
-                            let _ = app.run("ui.automaticRepliesSignIn", json!({"account": a.id}));
-                        }
-                    }
-                    None => {}
-                }
-            });
-            ui.add_space(4.0);
-        }
-        // Messages that failed to download in several runs and were left out, with a way to try
-        // them again (#1581).
-        if let Some(line) = app.left_out_line(a.id) {
-            crate::rtl::line(ui, |ui| {
-                ui.add_space(36.0);
-                ui.label(egui::RichText::new(line).font(regular(11.5)).color(t.text_dim));
-                let tip = tl!(
-                    "Ask for these messages again at the next Send / Receive. The mail on the server is untouched, and nothing is lost if they fail again."
-                );
-                if ui.link(tl!("Try again")).on_hover_text(tip).clicked() {
-                    app.retry_left_out(a.id);
-                }
-            });
-            ui.add_space(4.0);
-        }
-        // Which messages are kept whole on this computer (R3.2); a shared mailbox keeps as much
-        // as its owner's account (#70).
-        if a.kind.has_offline_window() && !a.is_shared() {
-            download_in_full(app, ui, a);
-            // How far back mail is kept in full (#143), beside it.
-            crate::rtl::line(ui, |ui| {
-                ui.add_space(12.0);
-                ui.label(tl!("Mail to keep offline:"));
-                crate::keep_offline::slider(app, ui, a.id, a.keep_offline);
-            });
-            ui.add_space(8.0);
-        }
-        // An IMAP account keeps a window of its mail too (#653): its messages come whole from
-        // its server when they are opened.
-        if a.kind == AccountKind::Imap {
-            ui.horizontal(|ui| {
-                ui.add_space(12.0);
-                ui.label(tl!("Mail to keep offline:"));
-                crate::keep_offline::slider(app, ui, a.id, a.keep_offline);
-            });
-            ui.add_space(8.0);
-        }
-        // A mailbox of the organisation that the owner was given Full Access to (#70).
-        // (Not for a personal Microsoft account, which has none.)
-        if crate::shared_mailboxes::can_open_shared(a) {
-            crate::rtl::line(ui, |ui| {
-                ui.add_space(12.0);
-                let link = ui.link(tl!("Add Shared Mailbox…")).on_hover_text(tl!(
-                    "Open a mailbox of your organisation that you were given Full Access to, such as a team's, under this account"
-                ));
-                if link.clicked() {
-                    let _ = app.run("ui.dialog", json!({"name": "sharedMailbox", "account": a.id}));
-                }
-            });
-            ui.add_space(4.0);
-        }
-    }
-    if tile(
-        ui,
-        "account",
-        tl!("Add Account"),
-        tl!(
-            "Type your e-mail address and MailCraft finds the rest: Microsoft 365, Outlook.com, Google and other providers, or a mailbox on this device only"
-        ),
-        t,
-    ) {
-        let _ = app.run("ui.dialog", json!({"name": "account"}));
-    }
-    if app.services.gnome_discovery().is_some()
-        && tile(ui, "account", tl!("Import accounts from GNOME…"), tl!("Link an existing GNOME mail account or set it up separately"), t)
-    {
-        let _ = app.run("ui.dialog", json!({"name": "gnomeAccounts"}));
-    }
-    crate::auto_replies::info_tiles(app, ui, t);
-    // The calendar of an account that signs in with Microsoft is kept on its server: the owner
-    // can see for himself that what is changed here arrives there.
-    let microsoft = |a: &&mailcraft_model::Account| a.oauth.as_ref().is_some_and(|o| o.provider == mailcraft_model::OAuthProvider::Microsoft);
-    if app.services.check_calendar.is_some() && accounts.iter().any(|a| microsoft(&a)) {
-        section(ui, tl!("Calendar"), t);
-        let detail = if app.checking_calendar() {
-            tl!("Checking: the report comes in a moment…")
-        } else {
-            tl!(
-                "Makes one test appointment a year from today in your account's calendar, changes it and deletes it again, and shows what the server answered"
-            )
-        };
-        if tile(ui, "calendar", tl!("Check Calendar Connection"), detail, t)
-            && let Err(e) = app.run("ui.checkCalendar", json!({}))
-        {
-            app.status(e);
-        }
-    }
-    subscribed_calendars(app, ui, t);
+    // (Each account, and what is said of it, is on File › Accounts: #798.)
     section(ui, tl!("Mailbox"), t);
     if let Ok(v) = app.session.run("file.info", &json!({})) {
         let n = |k: &str| v.get(k).and_then(serde_json::Value::as_u64).unwrap_or(0);
@@ -540,15 +285,36 @@ fn info(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     {
         app.status(e);
     }
-    section(ui, tl!("Rules and Categories"), t);
+    subscribed_calendars(app, ui, t);
+    section(ui, tl!("Rules"), t);
     if tile(ui, "rules", tl!("Manage Rules"), tl!("What happens to mail as it arrives"), t) {
         let _ = app.run("ui.dialog", json!({"name": "rules"}));
     }
-    if tile(ui, "categorize", tl!("Categories"), tl!("Names and colours for sorting mail, events, people and tasks"), t) {
-        let _ = app.run("ui.dialog", json!({"name": "categories"}));
-    }
     // Everything MailCraft keeps here, gone (#177).
     crate::data_removal::section(app, ui, t);
+}
+
+/// What File › Info said at the top of an account's card, at the top of its General tab in File ›
+/// Accounts now (#798): the sign-in that sending, the calendar and the contacts through Microsoft
+/// wait for.
+pub(crate) fn account_consent(app: &mut MailApp, ui: &mut Ui, a: &mailcraft_model::Account) {
+    // Sending, calendar and contacts through Microsoft wait for the owner's say-so.
+    if app.graph_consent_needed(a.id) {
+        // An account kept in step through Graph gets its mail that way too: without it, none.
+        let link = if a.kind == AccountKind::Microsoft {
+            ui.link(tl!("Connect to Microsoft (mail, calendar and contacts)")).on_hover_text(tl!(
+                "Sign in once more to let MailCraft read and change your mail, send, and show your calendar and contacts through Microsoft."
+            ))
+        } else {
+            ui.link(tl!("Connect calendar and contacts")).on_hover_text(tl!(
+                "Sign in once more to let MailCraft send through Microsoft and show your calendar and contacts. Mail works without it."
+            ))
+        };
+        if link.clicked() {
+            let _ = app.run("ui.connectMicrosoft", json!({"account": a.id}));
+        }
+        ui.add_space(4.0);
+    }
 }
 
 /// The calendars subscribed to (#209): where each is read from, how it is doing, and what the
@@ -657,37 +423,6 @@ fn subscribed_calendars(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     ) {
         let _ = app.run("ui.dialog", json!({"name": "subscribe"}));
     }
-}
-
-/// "Download messages in full" for a Microsoft account: everything, or up to a size (larger ones
-/// download when opened).
-fn download_in_full(app: &mut MailApp, ui: &mut Ui, a: &mailcraft_model::Account) {
-    use mailcraft_model::DownloadInFull;
-    let choices = [
-        (DownloadInFull::UpTo10Mb, "upTo10Mb", tl!("Up to 10 MB")),
-        (DownloadInFull::UpTo25Mb, "upTo25Mb", tl!("Up to 25 MB")),
-        (DownloadInFull::UpTo50Mb, "upTo50Mb", tl!("Up to 50 MB")),
-        (DownloadInFull::Everything, "everything", tl!("Everything")),
-    ];
-    let now = choices.iter().find(|(c, _, _)| *c == a.download_in_full).map_or("", |(_, _, label)| *label);
-    ui.add_space(4.0);
-    crate::rtl::line(ui, |ui| {
-        ui.add_space(12.0);
-        ui.label(tl!("Download messages in full:"));
-        egui::ComboBox::from_id_salt(("download-in-full", a.id))
-            .selected_text(now)
-            .show_ui(ui, |ui| {
-                for (choice, code, label) in choices {
-                    if ui.selectable_label(a.download_in_full == choice, label).clicked() && a.download_in_full != choice {
-                        let _ = app.run("account.edit", json!({"id": a.id, "downloadInFull": code}));
-                        app.resume_fetch();
-                    }
-                }
-            })
-            .response
-            .on_hover_text(tl!("Larger messages download when you open them. Choosing less removes nothing already downloaded."));
-    });
-    ui.add_space(8.0);
 }
 
 fn open(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
@@ -1248,7 +983,7 @@ fn options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
                 }
             })
             .response
-            .on_hover_text(tl!("For IMAP accounts. Microsoft and Exchange server accounts keep mail by Mail to keep offline, in File › Info."));
+            .on_hover_text(tl!("For IMAP accounts. Microsoft and Exchange server accounts keep mail by Mail to keep offline, in File › Accounts."));
     });
     // Undo Send (#950): how long a message waits in the Outbox after Send, so that it can still be taken back.
     row(ui, tl!("Wait before sending"), |ui| {
@@ -1271,7 +1006,7 @@ fn options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
             .on_hover_text(tl!("After Send, a message waits in the Outbox for this long and shows Undo. Off sends it with the next Send/Receive."));
     });
     // (Whose Favorites the folder pane shows, for an account that signs in with Microsoft.)
-    crate::favorites_sync::options(app, ui, t);
+    crate::favorites_sync::options(app, ui);
     section(ui, tl!("Spelling"), t);
     spelling_options(app, ui, t);
     // Where the system can show them (not in the browser).

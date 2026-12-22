@@ -405,7 +405,7 @@ impl MailApp {
     }
 
     /// The one question went away unanswered: the list stays read-only, and nobody is asked again
-    /// by itself (the Categories window has Allow, File › Info Ask again).
+    /// by itself (the Categories window has Allow, File › Accounts Allow…).
     pub(crate) fn categories_sync_not_now(&mut self, account: Id) {
         if matches!(self.category_sync.perm.get(&account), Some(Permission::Needed | Permission::Asking)) {
             self.category_sync.perm.insert(account, Permission::Declined);
@@ -460,7 +460,7 @@ impl MailApp {
             None if self.services.graph_categories.is_some() && !self.offline() => {
                 (line(tl!("Categories from {address}'s server. Checking whether MailCraft may change them…")), false)
             }
-            // Offline: nothing is known yet, as File › Info says.
+            // Offline: nothing is known yet, as File › Accounts says.
             None if host => {
                 (line(tl!("Categories from {address}'s server. Read-only here until MailCraft can check whether it may change them")), false)
             }
@@ -480,7 +480,7 @@ impl MailApp {
         Some((said, allow && host))
     }
 
-    /// The categories' part of File › Info's line about keeping in step with Outlook.
+    /// The categories' part of File › Accounts's line about keeping in step with Outlook.
     pub(crate) fn categories_sync_part(&self, account: Id) -> Option<(String, bool, crate::server_sync::Perm)> {
         use crate::server_sync::Perm;
         self.services.graph_categories.as_ref()?;

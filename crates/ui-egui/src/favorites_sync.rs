@@ -336,9 +336,9 @@ impl MailApp {
 }
 
 /// File › Options: whether the folder pane shows Outlook's Favorites for an account that has
-/// them, and the way to connect them when its sign-in doesn't cover reading them yet. Nothing is
-/// shown while no account signs in with Microsoft.
-pub(crate) fn options(app: &mut MailApp, ui: &mut egui::Ui, t: &crate::theme::Tokens) {
+/// them (the way to connect them, when its sign-in doesn't cover reading them yet, is on the
+/// account's page: [`connect_link`]). Nothing is shown while no account signs in with Microsoft.
+pub(crate) fn options(app: &mut MailApp, ui: &mut egui::Ui) {
     let ids: Vec<Id> = app.session.mailbox.accounts.iter().map(|a| a.id).collect();
     if !ids.iter().any(|id| app.is_microsoft(*id)) {
         return;
@@ -352,31 +352,12 @@ pub(crate) fn options(app: &mut MailApp, ui: &mut egui::Ui, t: &crate::theme::To
     if resp.changed() {
         let _ = app.run("view.favorites", json!({"own": !outlook}));
     }
-    if !outlook {
-        return;
-    }
-    // The sign-in doesn't cover reading them yet: the same offer as under the Favorites heading.
-    if let Some(account) = app.favorites_offer() {
-        let said = match app.favorites_note_of(account) {
-            Some(Note::Refused(why)) => tl!(&why).to_string(),
-            _ => String::new(),
-        };
-        ui.horizontal(|ui| {
-            ui.add_space(24.0);
-            let link = ui.link(tl!("Connect Outlook's Favorites")).on_hover_text(tl!(
-                "Sign in with Microsoft once more to let MailCraft read the folders you keep under Favorites in Outlook. They are only read, never changed, and everything else stays as it is."
-            ));
-            app.hit.add("favoritesConnect", account, link.rect);
-            if link.clicked()
-                && let Err(e) = app.run("ui.connectFavorites", json!({"account": account}))
-            {
-                app.status(e);
-            }
-            if !said.is_empty() {
-                ui.label(egui::RichText::new(said).color(t.text_dim));
-            }
-        });
-    }
+}
+
+/// Whether `account` is the one offered Connect Outlook's Favorites: Favorites are read through
+/// it, and its sign-in doesn't cover reading them yet.
+pub(crate) fn offered(app: &MailApp, account: Id) -> bool {
+    !app.session.prefs.own_favorites && app.favorites_offer() == Some(account)
 }
 
 /// Do what a link under a quiet line says ([`Step`]).

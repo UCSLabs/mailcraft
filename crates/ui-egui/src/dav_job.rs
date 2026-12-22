@@ -581,7 +581,7 @@ impl MailApp {
                         Some(tl!("The calendar server of {account} has a certificate that isn't trusted, so nothing was sent to it."))
                     }
                     DavProblem::NotCalendarServer => {
-                        Some(tl!("No calendars were found at the address kept for {account}. File › Info says what to do."))
+                        Some(tl!("No calendars were found at the address kept for {account}. File › Accounts › Connection says what to do."))
                     }
                     DavProblem::ServerErrors => Some(tl!(
                         "The calendar server of {account} answered with errors, so some events may be out of date. MailCraft will try again later."

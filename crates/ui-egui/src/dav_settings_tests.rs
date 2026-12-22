@@ -1207,28 +1207,6 @@ fn shown(mut draw: impl FnMut(&mut egui::Ui)) -> Vec<String> {
     all
 }
 
-/// Switched off, what was read before stays here and can only be read: the way to stop using it
-/// stays with it, and nothing else of the preview.
-#[test]
-fn switched_off_an_account_with_servers_can_still_stop_using_them() {
-    let (mut a, id) = app();
-    let t = crate::theme::Tokens::light();
-    let row = |a: &mut MailApp| {
-        let account = a.session.mailbox.account(id).unwrap().clone();
-        shown(|ui| crate::dav_settings::info_row(a, ui, &t, &account))
-    };
-    let stop = "Stop using these servers".to_string();
-    a.session.switch_dav(Some("0"));
-    assert!(row(&mut a).is_empty());
-    a.session.switch_dav(None);
-    a.execute("account.davSet", json!({"id": id, "contactHomes": [format!("{CARD}/ada/")]})).unwrap();
-    assert!(!row(&mut a).contains(&stop));
-    a.session.switch_dav(Some("0"));
-    let shown = row(&mut a);
-    assert_eq!(shown.len(), 2, "{shown:?}");
-    assert!(shown[0].contains("cards.example.org") && shown[1] == stop);
-}
-
 /// An IMAP account that signs in with Microsoft has its contacts there: a contacts address typed
 /// for it isn't read, and the window says so.
 #[test]
@@ -1291,35 +1269,6 @@ fn find_wants_an_address_for_a_google_account() {
     assert!(!d.find(&a));
     d.calendars = format!("{CAL}/");
     assert!(d.find(&a));
-}
-
-/// What File › Info offers an account whose calendars are its own server's says whether the
-/// contacts of another are read for it: a Gmail one's are, one of Microsoft's, an Exchange
-/// server's or a JMAP account's are not.
-#[test]
-fn info_offers_contacts_only_where_they_are_read() {
-    let (mut a, id) = app();
-    let t = crate::theme::Tokens::light();
-    let plain = a.session.mailbox.account(id).unwrap().clone();
-    let changes: [(&str, &str, fn(&mut mailcraft_model::Account)); 5] = [
-        ("an ordinary one", "Calendars and contacts: not set up", |_| {}),
-        ("Gmail with an app password", "Calendars and contacts from another server: not set up", |a| {
-            a.incoming.as_mut().unwrap().host = "imap.gmail.com".into()
-        }),
-        ("Microsoft's", "Calendars from another server: not set up", |a| {
-            a.oauth = Some(mailcraft_model::OAuth { provider: mailcraft_model::OAuthProvider::Microsoft, ..Default::default() })
-        }),
-        ("an Exchange server", "Calendars from another server: not set up", |a| a.kind = mailcraft_model::AccountKind::Exchange),
-        // (None of its calendars is here yet.)
-        ("a JMAP account", "Calendars from another server: not set up", |a| a.kind = mailcraft_model::AccountKind::Jmap),
-    ];
-    for (which, line, change) in changes {
-        let mut account = plain.clone();
-        change(&mut account);
-        *a.session.mailbox.account_mut(id).unwrap() = account.clone();
-        let said = shown(|ui| crate::dav_settings::info_row(&mut a, ui, &t, &account));
-        assert_eq!(said.first().map(String::as_str), Some(line), "{which}");
-    }
 }
 
 /// Before Save the window says that a change of servers can't be undone, with a contacts address
