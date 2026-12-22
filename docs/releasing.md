@@ -522,8 +522,8 @@ python3 packaging/homebrew/update-tap.py --version <version> \
 ```
 
 The script refuses a version older than the recipes already hold; pass `--allow-downgrade` to render
-one anyway (the signature check is skipped on that path, the same as the downgrade itself is the
-operator's call). Then commit `Casks/mailcraft.rb` and `Formula/mailcraft-cli.rb` to `main`. A
+one anyway (the signature is verified either way; the flag waives only the version comparison). Then
+commit `Casks/mailcraft.rb` and `Formula/mailcraft-cli.rb` to `main`. A
 macOS release that is not universal would need `arch`/`sha256` per-architecture stanzas instead of
 one URL; today the packaging builds a single universal disk image and CLI zip, so one URL serves
 Apple silicon and Intel alike.

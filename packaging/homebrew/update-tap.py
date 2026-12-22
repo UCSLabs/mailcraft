@@ -18,14 +18,15 @@ a re-publish never makes an empty commit.
 
 A version older than what the recipes already hold is refused (the tap points
 at the newest release; an older one would strand installs behind it); pass
---allow-downgrade to render one anyway.
+--allow-downgrade to render one anyway. The release's signature is verified
+either way; the flag only waives the version comparison.
 
 The placeholders are double braces ({{version}}, {{dmg_sha256}}, {{cli_sha256}})
 so they never collide with the single-brace #{...} Ruby interpolation the
 recipes themselves use.
 
 Usage:
-  packaging/homebrew/update-tap.py --version 0.19.0 \\
+  python3 packaging/homebrew/update-tap.py --version 0.19.0 \\
       --checksums SHA256SUMS.txt --signature SHA256SUMS.txt.sig
 """
 import argparse
@@ -136,13 +137,17 @@ def verify_signature(sums_bytes: bytes, signature: bytes) -> None:
                 return
         sys.exit("error: SHA256SUMS.txt is not signed by MailCraft's release key")
     try:
+        from cryptography.exceptions import InvalidSignature
         from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
     except ImportError:
         sys.exit("error: verifying the release signature needs OpenSSL 3 (`pkeyutl -rawin`) or the"
                  " 'cryptography' package; install one of them and run again")
     for raw in RELEASE_KEY_BYTES:
-        if Ed25519PublicKey.from_public_bytes(raw).verify(signature, sums_bytes) is None:
-            return
+        try:
+            Ed25519PublicKey.from_public_bytes(raw).verify(signature, sums_bytes)
+        except InvalidSignature:
+            continue
+        return
     sys.exit("error: SHA256SUMS.txt is not signed by MailCraft's release key")
 
 
@@ -170,9 +175,9 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--version", required=True, help="release version, without the leading v (0.19.0, not v0.19.0)")
     ap.add_argument("--checksums", required=True, help="path to the release's SHA256SUMS.txt")
-    ap.add_argument("--signature", help="path to the release's SHA256SUMS.txt.sig (required unless --allow-downgrade)")
+    ap.add_argument("--signature", required=True, help="path to the release's SHA256SUMS.txt.sig")
     ap.add_argument("--allow-downgrade", action="store_true",
-                    help="render a version older than the recipes hold, and skip the signature check")
+                    help="render a version older than the recipes hold (the signature is verified either way)")
     args = ap.parse_args()
 
     version = args.version
@@ -187,10 +192,7 @@ def main() -> None:
 
     sums = parse_sums(pathlib.Path(args.checksums))
 
-    if not args.allow_downgrade:
-        if not args.signature:
-            sys.exit("error: --signature is required (the release's SHA256SUMS.txt.sig); pass --allow-downgrade to skip")
-        verify_signature(pathlib.Path(args.checksums).read_bytes(), read_signature(pathlib.Path(args.signature)))
+    verify_signature(pathlib.Path(args.checksums).read_bytes(), read_signature(pathlib.Path(args.signature)))
 
     values = {
         "version": version,
