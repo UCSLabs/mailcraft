@@ -81,7 +81,7 @@ impl ModuleWindow {
     fn new(app: &MailApp, module: Module) -> Self {
         let mut view = app.session.view.clone();
         // It has no switch between the modules.
-        (view.module, view.nav_foot, view.folder_pane) = (module, false, true);
+        (view.module, view.nav_foot, view.folder_pane, view.folder_list) = (module, false, true, false);
         view.people_search.clear();
         view.people_book = None;
         ModuleWindow {
@@ -106,6 +106,7 @@ impl ModuleWindow {
         swap(&mut theirs.module, &mut ours.module);
         swap(&mut theirs.nav_foot, &mut ours.nav_foot);
         swap(&mut theirs.folder_pane, &mut ours.folder_pane);
+        swap(&mut theirs.folder_list, &mut ours.folder_list);
         match self.module {
             Module::Calendar => {
                 swap(&mut theirs.calendar, &mut ours.calendar);
@@ -143,6 +144,7 @@ impl ModuleWindow {
         if went != self.module {
             self.view.module = self.module;
             app.session.view.module = went;
+            app.session.view.folder_list = std::mem::take(&mut self.view.folder_list);
             let (ours, theirs) = (&mut self.sel, &mut app.session.sel);
             match went {
                 // (A message to write, with none selected, leaves the list's selection alone.)

@@ -233,6 +233,25 @@ fn going_to_another_module_takes_the_main_window_there() {
     an_event(&h, w);
 }
 
+/// Outlook's Folders view (#2727) is the main window's: a window opened from it shows its module,
+/// and what is done in that window leaves the view alone unless it goes there.
+#[test]
+fn the_folders_view_stays_the_main_windows() {
+    let mut h = window();
+    run(&mut h, "view.folders", json!({}));
+    let folders = |h: &Harness| (h.state().session.view.module, h.state().session.view.folder_list);
+    let w = open(&mut h, "calendar");
+    an_event(&h, w);
+    assert_eq!(folders(&h), (Module::Mail, true), "opening and drawing it");
+    run_in(&mut h, w, "view.calendar");
+    assert_eq!(folders(&h), (Module::Mail, true), "its own module");
+    run_in(&mut h, w, "view.mail");
+    assert_eq!(folders(&h), (Module::Mail, false), "Mail");
+    run_in(&mut h, w, "view.folders");
+    assert_eq!(folders(&h), (Module::Mail, true), "Folders");
+    an_event(&h, w);
+}
+
 #[test]
 fn closing() {
     let mut h = window();

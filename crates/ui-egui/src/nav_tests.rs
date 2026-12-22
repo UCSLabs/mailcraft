@@ -873,6 +873,10 @@ fn a_folded_folder_shows_the_unread_mail_under_it() {
     assert_eq!(shown(&[coding, git], coding), Count::Unread(4));
     assert_eq!((shown(&[git], coding), shown(&[git], git)), (Count::Unread(1), Count::Unread(3)));
     assert_eq!(shown(&[quiet], quiet), Count::Nothing, "nothing under it is unread");
+    // Under a folder of another account, as a damaged file may say, it is not counted.
+    let mut damaged = mb.clone();
+    damaged.folder_mut(git).unwrap().account = account + 1_000;
+    assert_eq!(unread_under_folded(&damaged, &counts, &[coding]).get(&coding), None);
     assert_eq!(Count::Nothing.with_hidden(FolderKind::Deleted, 7), Count::Unread(7));
     // Where a total is shown, no unread mail under it is, whether the folder is empty or not.
     assert_eq!(Count::of(FolderKind::Junk, 3, 0).with_hidden(FolderKind::Junk, 7), Count::Total(3));

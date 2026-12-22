@@ -181,6 +181,7 @@ const VIEW: &[Row] = &[
     Cmd("view.calendar"),
     Cmd("view.people"),
     Cmd("view.tasks"),
+    Cmd("view.folders"),
     Sep,
     Cmd("view.readingPane"),
     Cmd("view.folderPane"),
