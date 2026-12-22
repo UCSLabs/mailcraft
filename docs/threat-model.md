@@ -502,7 +502,9 @@ Answers IMAP, SMTP or Microsoft Graph with whatever it likes.
   asked for again once back online; when the generation held has no entry of the account's own,
   its own address is looked up again; a download by itself whose password the server turns down
   forgets no password and asks for no sign-in, since the account's mail, signing in the same way,
-  says whether it is wrong, and is tried again a day later): Autodiscover at the host of the account's own Exchange Web Services address
+  says whether it is wrong, and is tried again a day later, or once at once when the owner opens
+  the Address Book, which counts as asking: turned down then, the password is forgotten and a
+  sign-in asked for, as for Read from server): Autodiscover at the host of the account's own Exchange Web Services address
   for `OABUrl`, which is taken only when it names that same host (so the sign-in goes nowhere
   else), `oab.xml` there (at most 2 MB, read by the hostile XML reader, a file name of letters,
   digits, `.`, `-` and `_` alone), and the full file of version 4, at most 16 MB, unpacked to at most 256 MB with at most 128 MB of its values kept while it is read

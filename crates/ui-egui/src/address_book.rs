@@ -69,6 +69,9 @@ pub(crate) struct HeldList {
     /// It failed for a reason the server's answer gives, which a minute doesn't change: it is
     /// tried again a day later.
     lasting: bool,
+    /// The last download went by itself ([`Pending::quiet`]) and its password was turned down: the
+    /// Address Book opened is the owner asking, so that it is tried once more at once.
+    turned_down_quietly: bool,
     pending: Option<Pending>,
     /// When the list came, or the last download was tried.
     pub(crate) at_ms: f64,
@@ -346,8 +349,9 @@ impl MailApp {
             held.pending = None;
             held.at_ms = now;
             // (One by itself turned down is not tried again a minute later with the same password,
-            // but a day later, or when the owner asks.)
-            held.lasting = result.address_list_lasting || (quiet && result.auth_refused);
+            // but a day later, or when the owner asks or opens the Address Book.)
+            held.turned_down_quietly = quiet && result.auth_refused;
+            held.lasting = result.address_list_lasting || held.turned_down_quietly;
             let mut said = result.own_addresses.take();
             let mut looked_up = result.own_looked_up;
             // The generation held, published still: its entry of the account's own says what it
@@ -410,7 +414,8 @@ impl MailApp {
     /// The list of `account` asked for when it is due: there is none, it is a day old, or the last
     /// try failed a while ago; or at once when the owner `asked` and none is on its way. The
     /// owner's ask waits while one is on its way, which may have set out before it: it is asked
-    /// for again once that has come. `quiet`: nobody asked for it (`Pending::quiet`).
+    /// for again once that has come. `quiet`: nobody asked for it (`Pending::quiet`). The Address
+    /// Book on screen is the owner asking too, once, after one by itself was turned down.
     fn ask_whole_list(&mut self, account: Id, asked: bool, quiet: bool, now: f64, opening: u64) {
         // While the mailbox's servers wait to be confirmed nothing reaches them: the owner's ask
         // is kept until they are, and goes then.
@@ -425,6 +430,7 @@ impl MailApp {
                 Some(Blocked::Offline) => true,
                 _ => self.ews_secret(account).is_some(),
             },
+            Some(h) if h.turned_down_quietly && !quiet => true,
             Some(h) if h.list.is_some() && h.error.is_none() => now - h.at_ms >= REFRESH_MS,
             Some(h) if h.lasting => now - h.at_ms >= REFRESH_MS,
             Some(h) => now - h.at_ms >= RETRY_MS,
@@ -463,6 +469,7 @@ impl MailApp {
                 organisation_error: None,
                 blocked: None,
                 lasting: false,
+                turned_down_quietly: false,
                 pending: None,
                 at_ms: now,
                 version: 0,
@@ -471,6 +478,8 @@ impl MailApp {
         let Some(held) = self.address_lists.iter_mut().find(|h| h.account == account) else { return };
         held.at_ms = now;
         held.blocked = None;
+        // (Used up by this try: the Address Book staying on screen doesn't repeat it.)
+        held.turned_down_quietly = false;
         match started {
             Ok(pending) => held.pending = Some(pending),
             // What goes by itself (no password yet) is not a failure to wait a minute out: once

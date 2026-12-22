@@ -467,3 +467,73 @@ fn read_from_server_waits_for_the_servers_to_be_confirmed() {
     assert_eq!(asked.lock().unwrap().len(), 2, "once a press");
     assert!(app.organisation_asked.is_empty());
 }
+
+/// Every download tried so far made two minutes older.
+fn two_minutes_later(app: &mut MailApp) {
+    for held in &mut app.address_lists {
+        held.at_ms -= crate::address_book::RETRY_MS * 2.0;
+    }
+}
+
+/// The Address Book opened after a read by itself was turned down is the owner asking: the list is
+/// asked for at once, not a day later, and once, however often the window is drawn. Turned down
+/// again, it is a read asked for: the password is forgotten and a sign-in asked for, and nothing
+/// more goes while the book stays open, or is left and opened again.
+#[test]
+fn the_address_book_opened_after_a_read_by_itself_was_turned_down_tries_once() {
+    let (mut app, account, asked, held) = window_answering(|n, request| (n == 0).then(|| refused(request.account)));
+    poll(&mut app);
+    poll(&mut app);
+    assert_eq!(asked.lock().unwrap().len(), 1, "by itself, it waits a day");
+    assert!(app.passwords.contains_key(&account));
+    app.run("people.addressBook", json!({})).unwrap();
+    for _ in 0..5 {
+        poll(&mut app);
+    }
+    assert_eq!(asked.lock().unwrap().len(), 2, "the book opened asks at once, one at a time");
+    let second = held.lock().unwrap().remove(0);
+    second.send(refused(account)).unwrap();
+    for _ in 0..5 {
+        poll(&mut app);
+    }
+    assert!(!app.passwords.contains_key(&account) && app.jmap_refused.contains(&account), "treated as a read asked for");
+    two_minutes_later(&mut app);
+    poll(&mut app);
+    app.execute("view.mail", json!({})).unwrap();
+    assert_eq!(app.address_book_shown(), None);
+    poll(&mut app);
+    app.run("people.addressBook", json!({})).unwrap();
+    poll(&mut app);
+    assert_eq!(asked.lock().unwrap().len(), 2, "one try only");
+}
+
+/// The Address Book opened while a read by itself is still out: that one, turned down, forgets
+/// nothing, and the book's own try follows it.
+#[test]
+fn the_address_book_opened_during_a_read_by_itself_tries_after_it_is_turned_down() {
+    let (mut app, account, asked, held) = window_answering(|_, _| None);
+    poll(&mut app);
+    app.run("people.addressBook", json!({})).unwrap();
+    poll(&mut app);
+    assert_eq!(asked.lock().unwrap().len(), 1, "one download at a time");
+    let first = held.lock().unwrap().remove(0);
+    first.send(refused(account)).unwrap();
+    poll(&mut app);
+    assert!(app.passwords.contains_key(&account));
+    assert_eq!(asked.lock().unwrap().len(), 2);
+}
+
+/// The Address Book's try that fails another way (the server couldn't be reached) forgets nothing
+/// and isn't tried again each time the window is drawn.
+#[test]
+fn the_address_books_try_that_fails_another_way_is_not_repeated_at_once() {
+    let (mut app, account, asked, _) =
+        window_answering(|n, request| Some(if n == 0 { refused(request.account) } else { failed(request.account, 3, None) }));
+    poll(&mut app);
+    app.run("people.addressBook", json!({})).unwrap();
+    for _ in 0..5 {
+        poll(&mut app);
+    }
+    assert_eq!(asked.lock().unwrap().len(), 2);
+    assert!(app.passwords.contains_key(&account));
+}
