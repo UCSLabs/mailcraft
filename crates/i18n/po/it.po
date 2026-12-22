@@ -22495,6 +22495,12 @@ msgstr "Il server ha {total} cartelle: un'esecuzione legge le prime {max} e tral
 msgid "The server hasn't said yet whether it made this rule: change it after the next Send/Receive"
 msgstr "Il server non ha ancora detto se ha creato questa regola: modificala dopo il prossimo Invia/ricevi"
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "The server hasn't said yet whether it made this rule: if it did, it already forwards mail"
+msgstr "Il server non ha ancora detto se ha creato questa regola: se l'ha fatto, inoltra già la posta"
+
 #. what a command says
 #: crates/mobile/src/fetch.rs
 #, fuzzy

@@ -5646,7 +5646,11 @@ pub(crate) mod rules {
         }
         if r.waiting() {
             let reason = server_cannot(mb, r, account).map_or_else(|| app.rules_wait_reason(account), why);
-            // Only a server forwards mail (#566): until it has the rule, the rule does nothing.
+            // Only a server forwards mail (#566): until it has the rule, the rule does nothing. One
+            // sent with no answer back may be there, forwarding already.
+            if r.forwards() && r.unanswered {
+                return tl!("The server hasn't said yet whether it made this rule: if it did, it already forwards mail").to_string();
+            }
             if r.forwards() {
                 return crate::i18n::fmt(
                     tl!("Not running yet: only the server forwards mail, and it doesn't have this rule yet ({why})"),

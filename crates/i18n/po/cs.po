@@ -22581,6 +22581,12 @@ msgstr "Server má {total} složek: jeden běh přečte prvních {max} a ostatn�
 msgid "The server hasn't said yet whether it made this rule: change it after the next Send/Receive"
 msgstr "Server zatím neoznámil, zda toto pravidlo vytvořil: změňte ho po příštím Odeslat/přijmout"
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "The server hasn't said yet whether it made this rule: if it did, it already forwards mail"
+msgstr "Server zatím neoznámil, zda toto pravidlo vytvořil: pokud ano, už poštu přeposílá"
+
 #. what a command says
 #: crates/mobile/src/fetch.rs
 #, fuzzy

@@ -106,8 +106,13 @@ fn a_microsoft_accounts_rule_that_forwards_is_kept_on_its_server_and_takes_whole
     assert!(node.is_disabled() && node.toggled() == Some(egui::accesskit::Toggled::True));
     assert!(h.query_by_label("It runs there whether MailCraft is open or not, and shows in Outlook on the web and on your phone.").is_some());
     // Unticked before: the rule still goes to the server, and isn't run over the mail already
-    // here, which only the server could forward.
+    // here, which only the server could forward, though the page is open over Noor's Inbox with a
+    // message it fits and Then run it ticked.
+    let inbox = h.state().session.mailbox.folder_of_kind(account, mailcraft_model::FolderKind::Inbox).unwrap();
+    let fits = mailcraft_model::Message { account, folder: inbox, subject: "Invoice 7".into(), ..Default::default() };
+    h.state_mut().session.mailbox.add_message(fits).unwrap();
     form(&mut h).server = false;
+    form(&mut h).run_in = Some((inbox, "Inbox".into()));
     form(&mut h).then_run = true;
     h.run_steps(2);
     assert!(h.get_by_label(&keep).accesskit_node().toggled() == Some(egui::accesskit::Toggled::True));
@@ -121,14 +126,18 @@ fn a_microsoft_accounts_rule_that_forwards_is_kept_on_its_server_and_takes_whole
     h.run_steps(2);
     h.get_by_label("Add Rule").click();
     h.run_steps(4);
+    assert_eq!(form(&mut h).ran, None, "Then run it ran nothing here");
     let mb = &h.state().session.mailbox;
     let rule = mb.rules.iter().find(|r| r.name == "To the bookkeeper").unwrap();
     assert_eq!((rule.account, rule.keep), (account, Keep::Server));
     assert_eq!(rule.actions, [Action::ForwardTo(vec!["books@example.org".into(), "ann@example.org".into()])]);
-    assert!(mb.messages.values().all(|m| !m.read || m.account != account), "nothing ran here");
     // Its row says it doesn't run until the server has it, and Run Rule Now is greyed.
     let marked = mark(h.state(), rule, account);
     assert!(marked.starts_with("Not running yet: only the server forwards mail"), "{marked}");
+    // Sent with no answer back, it may be on the server already, forwarding.
+    let sent = Rule { unanswered: true, ..rule.clone() };
+    let marked = mark(h.state(), &sent, account);
+    assert!(marked.starts_with("The server hasn't said yet whether it made this rule: if it did, it already forwards mail"), "{marked}");
     h.get_by_label("More for the rule To the bookkeeper").click();
     h.run_steps(3);
     assert!(h.get_by_label("Run Rule Now").accesskit_node().is_disabled());

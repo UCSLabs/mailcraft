@@ -22542,6 +22542,12 @@ msgstr "სერვერზე {total} საქაღალდეა: ერ�
 msgid "The server hasn't said yet whether it made this rule: change it after the next Send/Receive"
 msgstr "სერვერს ჯერ არ უთქვამს, შექმნა თუ არა ეს წესი: შეცვალეთ შემდეგი გაგზავნა/მიღების შემდეგ"
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "The server hasn't said yet whether it made this rule: if it did, it already forwards mail"
+msgstr "სერვერს ჯერ არ უთქვამს, შექმნა თუ არა ეს წესი: თუ შექმნა, ის უკვე გადააგზავნის ფოსტას"
+
 #. what a command says
 #: crates/mobile/src/fetch.rs
 #, fuzzy

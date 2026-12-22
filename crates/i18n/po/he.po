@@ -22544,6 +22544,12 @@ msgstr "בשרת יש {total} תיקיות: הרצה אחת קוראת את {max
 msgid "The server hasn't said yet whether it made this rule: change it after the next Send/Receive"
 msgstr "השרת עוד לא אמר אם יצר את הכלל הזה: יש לשנות אותו אחרי השליחה/קבלה הבאה"
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "The server hasn't said yet whether it made this rule: if it did, it already forwards mail"
+msgstr "השרת עוד לא אמר אם יצר את הכלל הזה: אם כן, הוא כבר מעביר דואר"
+
 #. what a command says
 #: crates/mobile/src/fetch.rs
 #, fuzzy

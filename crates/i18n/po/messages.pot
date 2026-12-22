@@ -18692,6 +18692,11 @@ msgstr ""
 msgid "The server hasn't said yet whether it made this rule: change it after the next Send/Receive"
 msgstr ""
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+msgid "The server hasn't said yet whether it made this rule: if it did, it already forwards mail"
+msgstr ""
+
 #. what a command says
 #: crates/mobile/src/fetch.rs
 msgid "The server is busy. Try again in a few minutes."

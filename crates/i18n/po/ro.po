@@ -22579,6 +22579,12 @@ msgstr "Serverul are {total} dosare: o rulare citește primele {max} și omite c
 msgid "The server hasn't said yet whether it made this rule: change it after the next Send/Receive"
 msgstr "Serverul nu a spus încă dacă a creat această regulă: modificați-o după următoarea Trimitere/primire"
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "The server hasn't said yet whether it made this rule: if it did, it already forwards mail"
+msgstr "Serverul nu a spus încă dacă a creat această regulă: dacă da, redirecționează deja mesaje"
+
 #. what a command says
 #: crates/mobile/src/fetch.rs
 #, fuzzy

@@ -22492,6 +22492,12 @@ msgstr "服务器有 {total} 个文件夹：一次同步读取前 {max} 个，�
 msgid "The server hasn't said yet whether it made this rule: change it after the next Send/Receive"
 msgstr "服务器尚未告知是否已创建此规则：请在下次发送/接收后再更改"
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "The server hasn't said yet whether it made this rule: if it did, it already forwards mail"
+msgstr "服务器尚未告知是否已创建此规则：如果已创建，它已经在转发邮件"
+
 #. what a command says
 #: crates/mobile/src/fetch.rs
 #, fuzzy

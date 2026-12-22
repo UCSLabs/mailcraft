@@ -21430,6 +21430,12 @@ msgstr "Der Server hat {total} Ordner: Ein Durchlauf liest die ersten {max} und 
 msgid "The server hasn't said yet whether it made this rule: change it after the next Send/Receive"
 msgstr "Der Server hat noch nicht gemeldet, ob er diese Regel angelegt hat: ändern Sie sie nach dem nächsten Senden/Empfangen"
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "The server hasn't said yet whether it made this rule: if it did, it already forwards mail"
+msgstr "Der Server hat noch nicht gemeldet, ob er diese Regel angelegt hat: Wenn ja, leitet er E-Mails bereits weiter"
+
 #. what a command says
 #: crates/mobile/src/fetch.rs
 #, fuzzy

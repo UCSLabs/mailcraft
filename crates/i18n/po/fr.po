@@ -21939,6 +21939,12 @@ msgstr "Le serveur compte {total} dossiers : une exécution lit les {max} premie
 msgid "The server hasn't said yet whether it made this rule: change it after the next Send/Receive"
 msgstr "Le serveur n'a pas encore dit s'il a créé cette règle : modifiez-la après le prochain Envoyer/recevoir"
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "The server hasn't said yet whether it made this rule: if it did, it already forwards mail"
+msgstr "Le serveur n'a pas encore dit s'il a créé cette règle : si oui, il transfère déjà du courrier"
+
 #. what a command says
 #: crates/mobile/src/fetch.rs
 #, fuzzy

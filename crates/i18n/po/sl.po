@@ -22625,6 +22625,12 @@ msgstr "Strežnik ima {total} map: en zagon prebere prvih {max} in izpusti preos
 msgid "The server hasn't said yet whether it made this rule: change it after the next Send/Receive"
 msgstr "Strežnik še ni sporočil, ali je ustvaril to pravilo: spremenite ga po naslednjem Pošlji/prejmi"
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "The server hasn't said yet whether it made this rule: if it did, it already forwards mail"
+msgstr "Strežnik še ni sporočil, ali je ustvaril to pravilo: če ga je, pošto že posreduje"
+
 #. what a command says
 #: crates/mobile/src/fetch.rs
 #, fuzzy

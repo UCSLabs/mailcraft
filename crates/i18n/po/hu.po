@@ -22510,6 +22510,12 @@ msgstr "A szerverben {total} mappa vannak: az egyik fut az első {max}-t olvassa
 msgid "The server hasn't said yet whether it made this rule: change it after the next Send/Receive"
 msgstr "A kiszolgáló még nem jelezte, hogy létrehozta-e ezt a szabályt: a következő Küldés/fogadás után módosítsa"
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "The server hasn't said yet whether it made this rule: if it did, it already forwards mail"
+msgstr "A kiszolgáló még nem jelezte, hogy létrehozta-e ezt a szabályt: ha igen, már továbbít leveleket"
+
 #. what a command says
 #: crates/mobile/src/fetch.rs
 #, fuzzy
