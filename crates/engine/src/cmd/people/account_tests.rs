@@ -475,9 +475,10 @@ fn whether_any_account_keeps_contacts_is_what_their_list_says() {
 
 /// Whether On this computer can stay chosen is asked of every contact the list counts, so it
 /// doesn't go over the accounts again for each account, with many of them in a mailbox file (up to
-/// 1,000; the window adds 50): here the one that keeps contacts comes last. The time allowed is
+/// 1,000; the window adds 50): here the one that keeps contacts comes last, after ones on an IMAP
+/// server, on a JMAP server and on a contacts server that have no address book. The time allowed is
 /// about 50 times what it takes, for a busy computer; going over them again for each account takes
-/// about three times the time allowed.
+/// about three times the time allowed, and for those on a JMAP or a contacts server alone, twice.
 #[test]
 fn on_this_computer_is_asked_quickly_beside_many_accounts() {
     let mut s = Session::empty();
@@ -485,7 +486,10 @@ fn on_this_computer_is_asked_quickly_beside_many_accounts() {
     let kept = s.mailbox.account(ms).unwrap().clone();
     s.mailbox.accounts.retain(|a| a.id != ms);
     for i in 0..999 {
-        s.mailbox.add_account(Account { email: format!("u{i}@example.org"), kind: AccountKind::Imap, ..Default::default() });
+        let kind = if i % 3 == 0 { AccountKind::Jmap } else { AccountKind::Imap };
+        let dav = (i % 3 == 1).then(|| DavServer { contact_homes: vec!["https://dav.example.org/contacts/".into()], ..Default::default() });
+        let id = s.mailbox.add_account(Account { email: format!("u{i}@example.org"), kind, dav, ..Default::default() });
+        assert_eq!(s.mailbox.account(id).unwrap().contacts_in_dav(), i % 3 == 1);
     }
     s.mailbox.add_account(Account { email: "ms@example.org".into(), ..kept });
     run(&mut s, "view.peopleAccount", json!({"value": "here"}));
@@ -493,5 +497,5 @@ fn on_this_computer_is_asked_quickly_beside_many_accounts() {
     for _ in 0..10_000 {
         assert_eq!(shown_account(&s), AccountChoice::Here);
     }
-    assert!(started.elapsed() < std::time::Duration::from_secs(4), "{:?}", started.elapsed());
+    assert!(started.elapsed() < std::time::Duration::from_millis(2500), "{:?}", started.elapsed());
 }

@@ -125,10 +125,10 @@ pub fn contact_accounts(mailbox: &Mailbox) -> Vec<Id> {
 /// ([`shows`]), and by the window each time it draws People. A row ([`Mailbox::account_row`]) goes
 /// over the accounts again, so one is made only for an account
 /// [`mailcraft_model::AccountRow::can_sync_contacts`] may say yes of: one
-/// [`mailcraft_model::Account::keeps_contacts`] says yes of, a JMAP account, or one on a contacts
-/// server (CardDAV).
+/// [`mailcraft_model::Account::keeps_contacts`] says yes of, or one whose JMAP server or contacts
+/// server (CardDAV) has listed an address book ([`Mailbox::has_address_book`]).
 pub fn has_contact_accounts(mailbox: &Mailbox) -> bool {
-    let may_keep = |a: &mailcraft_model::Account| a.keeps_contacts() || a.kind == mailcraft_model::AccountKind::Jmap || a.contacts_in_dav();
+    let may_keep = |a: &mailcraft_model::Account| a.keeps_contacts() || mailbox.has_address_book(a);
     mailbox.accounts.iter().filter(|a| !a.is_archive() && may_keep(a)).any(|a| keeps_contacts(mailbox, a.id))
 }
 
