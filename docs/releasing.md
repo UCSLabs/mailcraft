@@ -486,9 +486,11 @@ MailCraft, and where each part stands:
 
 ## Homebrew tap
 
-This repository is its own Homebrew tap: `brew tap UCSLabs/mailcraft` clones it, and Homebrew
-reads `Casks/mailcraft.rb` (the app, from the universal disk image) and `Formula/mailcraft-cli.rb`
-(the headless command line, from the universal CLI zip) from the repository root. Nothing is
+This repository is its own Homebrew tap. Homebrew's one-argument `brew tap` form looks for a
+repository named `homebrew-<name>`, and this repository is named `mailcraft`, so tap it with its
+URL: `brew tap UCSLabs/mailcraft https://github.com/UCSLabs/mailcraft.git`. Homebrew then reads
+`Casks/mailcraft.rb` (the app, from the universal disk image) and `Formula/mailcraft-cli.rb` (the
+headless command line, from the universal CLI zip) from the repository root. Nothing is
 published to homebrew-core; the tap is the distribution channel.
 
 The two recipes are rendered by `packaging/homebrew/update-tap.py` from the release's
@@ -497,7 +499,9 @@ holds. `.github/workflows/homebrew.yml` runs on every published release (`releas
 [published]`; a draft is not published, so the workflow waits for the admin who publishes it): it
 downloads the release's checksums, renders the two recipes, syntax-checks them with `ruby -c`, and
 commits them to `main` only when a recipe actually changed (the render is idempotent, so a re-run
-or a re-publish leaves `git diff --quiet` clean and makes no empty commit).
+or a re-publish leaves `git diff --quiet` clean and makes no empty commit). A prerelease is left
+alone, and a version older than what the tap already holds is skipped; the same version may be
+re-rendered, so corrected checksums still land.
 
 To release a version to the tap:
 
@@ -511,7 +515,7 @@ If a release is published without the recipes updating (the workflow failed, or 
 `GITHUB_TOKEN` could not push), render them by hand:
 
 ```
-packaging/homebrew/update-tap.py --version <version> --checksums <downloaded SHA256SUMS.txt>
+python3 packaging/homebrew/update-tap.py --version <version> --checksums <downloaded SHA256SUMS.txt>
 ```
 
 then commit `Casks/mailcraft.rb` and `Formula/mailcraft-cli.rb` to `main`. A macOS release that is

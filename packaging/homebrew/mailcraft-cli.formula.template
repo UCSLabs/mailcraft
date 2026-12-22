@@ -4,6 +4,7 @@ class MailcraftCli < Formula
   url "https://github.com/UCSLabs/mailcraft/releases/download/v{{version}}/mailcraft-cli-{{version}}-macos-universal.zip"
   sha256 "{{cli_sha256}}"
   license "MIT OR Apache-2.0"
+  depends_on :macos
 
   livecheck do
     url "https://github.com/UCSLabs/mailcraft/releases/latest"
