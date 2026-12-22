@@ -1309,3 +1309,107 @@ fn a_mail_run_keeps_its_sign_in_when_only_the_hierarchy_refuses() {
     assert!(directory.errors.iter().any(|e| e.contains("turned the sign-in down for them")), "{:?}", directory.errors);
     assert!(directory.public_browsed && directory.public_browse_token == 9);
 }
+
+/// The account's own mailbox is the stand-in's, but the public folders' hierarchy turns the
+/// sign-in down — at its top, or below a top that answered — and the transport keeps a word of the
+/// sign-in it couldn't have, as the desktop's does for NTLM.
+struct HierarchyRefuses {
+    standin: StandIn,
+    /// The top answers with one folder that holds more; the folder below it is refused.
+    top_answers: bool,
+    /// Everything of the account's own (and Autodiscover) is answered with a SOAP fault.
+    faults: bool,
+    /// The transport's word of a sign-in it couldn't have.
+    noted: std::cell::Cell<bool>,
+    /// How often that word was forgotten.
+    forgot: std::cell::Cell<u32>,
+}
+
+impl HierarchyRefuses {
+    fn new(top_answers: bool, faults: bool, noted: bool) -> Self {
+        Self { standin: StandIn::new(), top_answers, faults, noted: std::cell::Cell::new(noted), forgot: std::cell::Cell::new(0) }
+    }
+}
+
+impl HttpExchange for HierarchyRefuses {
+    async fn exchange(&self, request: &HttpRequest) -> Result<HttpResponse, TransportError> {
+        let body = String::from_utf8_lossy(request.body()).into_owned();
+        let refuse = || {
+            self.noted.set(true);
+            Ok(HttpResponse::new(401, Vec::new()))
+        };
+        if body.contains("<m:FindFolder") && body.contains("publicfoldersroot") {
+            if self.top_answers {
+                return Ok(HttpResponse::new(200, folders(&folder("pf-a", "Team", "IPF.Note", 1)).into_bytes()));
+            }
+            return refuse();
+        }
+        if body.contains("<m:FindFolder") && body.contains("Id=\"pf-") {
+            return refuse();
+        }
+        if self.faults {
+            let fault = crate::standin::envelope(
+                "<s:Fault><faultcode>s:Client</faultcode><faultstring>No</faultstring><detail>\
+                 <e:ResponseCode xmlns:e=\"http://schemas.microsoft.com/exchange/services/2006/errors\">ErrorAccessDenied</e:ResponseCode></detail></s:Fault>",
+            );
+            return Ok(HttpResponse::new(500, fault.into_bytes()));
+        }
+        self.standin.exchange(request).await
+    }
+
+    fn sign_in_noted(&self) -> bool {
+        self.noted.get()
+    }
+
+    fn forget_sign_in_trouble(&self) {
+        self.noted.set(false);
+        self.forgot.set(self.forgot.get().saturating_add(1));
+    }
+}
+
+fn directory_over(server: &HierarchyRefuses, request: &EwsDirectoryRequest) -> EwsDirectoryResult {
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
+    let cancel = std::sync::atomic::AtomicBool::new(false);
+    crate::standin::block_on(crate::sync_directory(&client, server, request, &cancel, &mut |_| true)).unwrap()
+}
+
+/// A run that lists the public folders alone: the hierarchy's top answers, a folder below it
+/// turns the sign-in down. The top's answer took the sign-in, so the listing alone fails — and
+/// the transport's word of the sign-in it couldn't have goes with it (CodeRabbit on #1270).
+#[test]
+fn a_refusal_below_a_hierarchy_top_that_answered_fails_only_the_listing() {
+    let server = HierarchyRefuses::new(true, false, false);
+    let asked = EwsDirectoryRequest { calendars: false, contacts: false, browse_public: true, browse_token: 9, ..request() };
+    let result = directory_over(&server, &asked);
+    assert!(!result.auth_refused, "the top took the sign-in: {:?}", result.errors);
+    assert!(result.errors.iter().any(|e| e.contains("turned the sign-in down for them")), "{:?}", result.errors);
+    assert!(!server.noted.get() && server.forgot.get() == 1, "the transport's word went with the refusal");
+    // Turned down at the top, with nothing asked before: the sign-in's, and the word stays.
+    let server = HierarchyRefuses::new(false, false, false);
+    let result = directory_over(&server, &asked);
+    assert!(result.auth_refused, "nothing took the sign-in: {:?}", result.errors);
+    assert!(server.noted.get() && server.forgot.get() == 0, "the word stays the run's");
+}
+
+/// The account's own folders answered with SOAP faults before the hierarchy turned the sign-in
+/// down: a fault is an answer of the service, which the sign-in was taken to get, so the listing
+/// alone fails (CodeRabbit on #1270).
+#[test]
+fn a_soap_fault_before_the_hierarchy_counts_as_a_taken_sign_in() {
+    let server = HierarchyRefuses::new(false, true, false);
+    let asked = EwsDirectoryRequest { browse_public: true, browse_token: 9, ..request() };
+    let result = directory_over(&server, &asked);
+    assert!(!result.auth_refused, "the faults were answers: {:?}", result.errors);
+    assert!(result.errors.iter().any(|e| e.contains("turned the sign-in down for them")), "{:?}", result.errors);
+}
+
+/// A word the transport kept of a sign-in it couldn't have before the public folders were asked
+/// isn't theirs to forget: the listing fails, and the word stays (CodeRabbit on #1270).
+#[test]
+fn a_sign_in_trouble_noted_before_the_hierarchy_stays() {
+    let server = HierarchyRefuses::new(false, false, true);
+    let asked = EwsDirectoryRequest { browse_public: true, browse_token: 9, ..request() };
+    let result = directory_over(&server, &asked);
+    assert!(!result.auth_refused, "the calendars took the sign-in: {:?}", result.errors);
+    assert!(server.noted.get() && server.forgot.get() == 0, "the earlier word stays");
+}

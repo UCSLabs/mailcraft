@@ -271,7 +271,9 @@ impl<E: HttpExchange> Run<'_, E> {
             if again {
                 self.sends = self.sends.saturating_add(1);
             }
-            if called.is_ok() {
+            // (A fault the service sent in a SOAP answer is an answer too: the sign-in was taken to
+            // get it, CodeRabbit on #1270.)
+            if matches!(called, Ok(_) | Err(Error::Server(_))) {
                 self.answered = true;
             }
             let outcome = match called {

@@ -138,6 +138,26 @@ fn an_optional_request_s_ntlm_failure_is_not_the_runs() {
     assert!(matches!(transport.auth_problem(), Some(AuthProblem::NtlmFailed)), "a required request's failure is the run's");
 }
 
+/// The NTLM sign-in a public folder request couldn't have, after the run's sign-in was taken, is
+/// forgotten by the run (`forget_sign_in_trouble`): the run's last piece then says nothing of a
+/// sign-in that could not be had, and stays whole (CodeRabbit on #1270).
+#[test]
+fn a_sign_in_trouble_the_hierarchy_alone_had_is_forgotten() {
+    let transport = Transport::new(" ");
+    let url = "https://mail.example.org/EWS/Exchange.asmx";
+    let required = HttpRequest::new(mailcraft_ews::Method::Post, url, &[], Vec::new()).unwrap();
+    let mut state = SignIn::default();
+    assert!(!transport.sign_in_noted());
+    assert_eq!(transport.over_ntlm(&mut state, &required).unwrap().status(), 401);
+    assert!(transport.sign_in_noted(), "the failure is noted");
+    let branded = settled(EwsMailResult { whole: true, ..Default::default() }, None, transport.auth_problem());
+    assert!(!branded.whole, "noted, it would end the run with its line");
+    transport.forget_sign_in_trouble();
+    assert_eq!(transport.auth_problem(), None);
+    let piece = settled(EwsMailResult { whole: true, ..Default::default() }, None, transport.auth_problem());
+    assert!(piece.whole && piece.errors.is_empty(), "{piece:?}");
+}
+
 /// An answer past the size limit of its request is that request's own trouble, not a server out of
 /// reach; any other garbled answer is still told no more than it was.
 #[test]

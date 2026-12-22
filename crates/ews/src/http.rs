@@ -418,4 +418,14 @@ impl std::error::Error for TransportError {}
 pub trait HttpExchange {
     /// Sends `request` and describes the response.
     fn exchange(&self, request: &HttpRequest) -> impl Future<Output = Result<HttpResponse, TransportError>>;
+
+    /// Whether the transport has kept a word of its own about a sign-in it couldn't have (one
+    /// that signs in itself, such as NTLM's): that word is told at the end of the run.
+    fn sign_in_noted(&self) -> bool {
+        false
+    }
+
+    /// Forgets that word: the refusal it went with was one part's alone (the public folders'
+    /// hierarchy, after the sign-in was taken), not the run's.
+    fn forget_sign_in_trouble(&self) {}
 }

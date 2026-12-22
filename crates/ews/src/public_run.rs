@@ -308,12 +308,13 @@ impl<E: HttpExchange> Run<'_, E> {
         if !request.browse_public {
             return Ok(());
         }
-        // (Whether this run's sign-in was taken before the public folders were asked: a refusal
-        // of theirs is then theirs alone — a hierarchy that turns down a sign-in the account's own
-        // folders took fails the listing, and neither forgets the password nor stops the rest of
-        // the run. A run that came to them first has no such word, and a refusal stays the
-        // sign-in's (CodeRabbit on #1270).)
-        let taken = self.answered;
+        // (A refusal of theirs, once this run's sign-in was taken — by the account's own folders,
+        // or by a page of the hierarchy itself — is theirs alone: it fails the listing, and neither
+        // forgets the password nor stops the rest of the run. Whether it was taken is asked when
+        // the refusal comes, so the hierarchy's own answers count; a run whose first request is
+        // turned down has no such word, and that refusal stays the sign-in's (CodeRabbit on
+        // #1270). What the transport noted of a sign-in it couldn't have before them stays.)
+        let noted = self.exchange.sign_in_noted();
         out.public_browsed = true;
         out.public_browse_token = request.browse_token;
         // (Where requests about the public folders go, when the server says.)
@@ -327,7 +328,12 @@ impl<E: HttpExchange> Run<'_, E> {
             Err(stop) => Err(stop),
         };
         match listed {
-            Err(Asked::Stop(crate::run::Stop::Auth)) if taken => {
+            Err(Asked::Stop(crate::run::Stop::Auth)) if self.answered => {
+                // (The transport's own word of a sign-in it couldn't have goes with the refusal:
+                // the run's result must not say it, CodeRabbit on #1270.)
+                if !noted {
+                    self.exchange.forget_sign_in_trouble();
+                }
                 out.errors.push("Couldn't list the public folders: the server turned the sign-in down for them".to_owned());
             }
             Ok((listing, cut)) => {

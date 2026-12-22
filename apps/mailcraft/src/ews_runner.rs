@@ -502,6 +502,14 @@ impl HttpExchange for Transport {
         self.count_request();
         ready(self.send(request))
     }
+
+    fn sign_in_noted(&self) -> bool {
+        self.auth_problem().is_some()
+    }
+
+    fn forget_sign_in_trouble(&self) {
+        *self.auth_problem.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
+    }
 }
 
 /// The last piece of a run, with the certificate question in it when a certificate stopped the run:
