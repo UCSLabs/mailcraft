@@ -1,0 +1,254 @@
+// SPDX-FileCopyrightText: MailCraft contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+//! An address a delivery report says doesn't exist is not suggested (#3178), and a report nobody
+//! could have been sent hides nobody.
+
+use mailcraft_model::{Address, Contact, FolderKind, Id, Labeled, Message};
+use mailcraft_time::{Date, DateTime};
+use serde_json::json;
+
+use crate::Session;
+
+const HOUR: i64 = 3_600;
+const REX: &str = "rex@example.org";
+
+fn now() -> i64 {
+    DateTime::new(Date::new(2026, 10, 14).unwrap(), 16, 0, 0).unwrap().to_timestamp(0)
+}
+
+fn session() -> Session {
+    Session::at(mailcraft_model::Mailbox::with_local_account("Avery Quinn", "avery@lumen.example"), now(), 0)
+}
+
+fn put(s: &mut Session, kind: FolderKind, mut m: Message) -> Id {
+    m.account = s.mailbox.accounts[0].id;
+    m.folder = s.mailbox.folder_of_kind(m.account, kind).unwrap();
+    let id = s.mailbox.add_message(m).unwrap();
+    s.mailbox_changed();
+    id
+}
+
+/// A message the owner sent, to everybody of `to`.
+fn sent(s: &mut Session, message_id: &str, to: &[&str], date: i64) -> Id {
+    let m = Message {
+        message_id: message_id.into(),
+        from: Address::new("Avery Quinn", "avery@lumen.example"),
+        to: to.iter().map(|e| Address::new("", *e)).collect(),
+        date,
+        received: date,
+        subject: "Plans".into(),
+        ..Default::default()
+    };
+    put(s, FolderKind::Sent, m)
+}
+
+/// The recipient's part of a report: `failed` for good with `status`.
+fn failed(address: &str, status: &str) -> String {
+    format!("Final-Recipient: rfc822;{address}\r\nAction: failed\r\nStatus: {status}\r\nDiagnostic-Code: smtp;550 {status} not found\r\n")
+}
+
+/// A delivery report as an Exchange server writes one, read as mail is, about `original`.
+fn report(original: &str, recipients: &str, at: i64) -> Message {
+    let padding = "X-Padding: the original is a file of its own, too large for the mailbox file\r\n".repeat(20);
+    let raw = format!(
+        "From: Microsoft Outlook <MicrosoftExchange0123456789abcdef@lumen.example>\r\n\
+         To: avery@lumen.example\r\n\
+         Subject: Undeliverable: Plans\r\n\
+         Message-ID: <report.{at}@lumen.example>\r\n\
+         In-Reply-To: <{original}>\r\n\
+         References: <{original}>\r\n\
+         MIME-Version: 1.0\r\n\
+         Content-Type: multipart/report; report-type=delivery-status; boundary=\"b\"\r\n\r\n\
+         --b\r\nContent-Type: text/plain; charset=us-ascii\r\n\r\n\
+         Delivery has failed to these recipients.\r\n\
+         --b\r\nContent-Type: message/delivery-status\r\n\r\n\
+         Reporting-MTA: dns;mail.lumen.example\r\n\
+         Arrival-Date: Wed, 14 Oct 2026 12:00:00 +0000\r\n\r\n\
+         {recipients}\r\n\
+         --b\r\nContent-Type: message/rfc822\r\n\r\n\
+         {padding}Message-ID: <{original}>\r\nSubject: Plans\r\n\r\nHello\r\n\
+         --b--\r\n"
+    );
+    let mut m = mailcraft_mime_model::parse(raw.as_bytes());
+    (m.date, m.received) = (at, at);
+    m
+}
+
+fn from(email: &str, at: i64) -> Message {
+    Message { from: Address::new("", email), date: at, received: at, subject: "Hello".into(), ..Default::default() }
+}
+
+fn offered(s: &Session, email: &str) -> bool {
+    super::compose::suggest(s, email.split('@').next().unwrap(), 20).iter().any(|x| x.email == email)
+}
+
+/// A mailbox where a message to Rex, sent four hours ago, came back an hour later.
+fn bounced() -> Session {
+    let mut s = session();
+    sent(&mut s, "one@lumen.example", &[REX, "rey@example.org"], now() - 4 * HOUR);
+    put(&mut s, FolderKind::Inbox, report("one@lumen.example", &failed(REX, "5.1.1"), now() - 3 * HOUR));
+    s
+}
+
+#[test]
+fn an_address_reported_as_unknown_is_not_suggested() {
+    let mut s = bounced();
+    assert!(!offered(&s, REX));
+    // Only the one that failed; the other person of the message is still there.
+    assert!(offered(&s, "rey@example.org"));
+    let said = s.run("compose.suggest", &json!({"query": "re"})).unwrap();
+    assert_eq!(said["suggestions"].as_array().unwrap().len(), 1, "{said}");
+    // A contact of that address is not offered either, and stays a contact.
+    s.mailbox.add_contact(Contact { display_name: "Rex Hale".into(), emails: vec![Labeled::new("work", REX)], favorite: true, ..Default::default() });
+    s.mailbox_changed();
+    assert!(!offered(&s, REX) && super::compose::suggest(&s, "hale", 20).is_empty());
+    // The search box still finds their mail, and the address can still be written to.
+    assert!(crate::cmd::view::search_suggestions(&s, "to:rex", 6).iter().any(|p| p.address.as_deref() == Some(REX)));
+    s.run("mail.new", &json!({"to": REX, "subject": "Hi"})).unwrap();
+    s.run("compose.send", &json!({})).unwrap();
+}
+
+#[test]
+fn every_status_that_says_unknown_counts_and_no_other() {
+    for (status, hidden) in
+        [("5.1.1", true), ("5.1.10", true), ("5.1.1 (bad mailbox)", true), ("5.2.2", false), ("4.1.1", false), ("5.1.100", false), ("5.7.1", false)]
+    {
+        let mut s = session();
+        sent(&mut s, "one@lumen.example", &[REX], now() - 4 * HOUR);
+        put(&mut s, FolderKind::Inbox, report("one@lumen.example", &failed(REX, status), now() - 3 * HOUR));
+        assert_eq!(!offered(&s, REX), hidden, "{status}");
+    }
+    // Delayed is not failed, whatever the status.
+    let mut s = session();
+    sent(&mut s, "one@lumen.example", &[REX], now() - 4 * HOUR);
+    let delayed = failed(REX, "5.1.1").replace("Action: failed", "Action: delayed");
+    put(&mut s, FolderKind::Inbox, report("one@lumen.example", &delayed, now() - 3 * HOUR));
+    assert!(offered(&s, REX));
+}
+
+#[test]
+fn a_forged_report_hides_nobody() {
+    let unknown = failed(REX, "5.1.1");
+    // About a message that was never sent.
+    let mut s = session();
+    sent(&mut s, "one@lumen.example", &[REX], now() - 4 * HOUR);
+    put(&mut s, FolderKind::Inbox, report("made-up@lumen.example", &unknown, now() - 3 * HOUR));
+    assert!(offered(&s, REX));
+    // About one that was sent, but not to Rex.
+    sent(&mut s, "two@lumen.example", &["mallory@example.net"], now() - 4 * HOUR);
+    put(&mut s, FolderKind::Inbox, report("two@lumen.example", &unknown, now() - 3 * HOUR));
+    assert!(offered(&s, REX));
+    // About one that only arrived, or is only being written.
+    let arrived =
+        Message { message_id: "three@example.net".into(), to: vec![Address::new("", REX)], ..from("mallory@example.net", now() - 4 * HOUR) };
+    put(&mut s, FolderKind::Inbox, arrived.clone());
+    put(&mut s, FolderKind::Drafts, Message { draft: true, ..arrived });
+    put(&mut s, FolderKind::Inbox, report("three@example.net", &unknown, now() - 3 * HOUR));
+    assert!(offered(&s, REX));
+    // A true one, but in Junk E-mail.
+    put(&mut s, FolderKind::Junk, report("one@lumen.example", &unknown, now() - 3 * HOUR));
+    assert!(offered(&s, REX));
+    // One said to have arrived years from now, which no later mail could ever answer.
+    put(&mut s, FolderKind::Inbox, report("one@lumen.example", &unknown, now() + 3_650 * 24 * HOUR));
+    assert!(offered(&s, REX));
+    put(&mut s, FolderKind::Inbox, report("one@lumen.example", &unknown, now() - 3 * HOUR));
+    assert!(!offered(&s, REX));
+}
+
+#[test]
+fn mail_from_the_address_after_the_report_brings_it_back() {
+    let mut s = bounced();
+    put(&mut s, FolderKind::Inbox, from(REX, now() - 5 * HOUR));
+    put(&mut s, FolderKind::Junk, from(REX, now() - HOUR));
+    assert!(!offered(&s, REX), "mail from before the report, or in Junk E-mail");
+    // When it arrived counts, not the date its sender wrote.
+    put(&mut s, FolderKind::Inbox, Message { date: now() - HOUR, ..from(REX, now() - 5 * HOUR) });
+    assert!(!offered(&s, REX));
+    put(&mut s, FolderKind::Inbox, from("REX@example.org", now() - HOUR));
+    assert!(offered(&s, REX));
+}
+
+#[test]
+fn writing_to_it_again_brings_it_back_until_that_fails_too() {
+    let mut s = bounced();
+    sent(&mut s, "two@lumen.example", &[REX], now() - 2 * HOUR);
+    assert!(offered(&s, REX));
+    put(&mut s, FolderKind::Inbox, report("two@lumen.example", &failed(REX, "5.1.1"), now() - HOUR));
+    assert!(!offered(&s, REX));
+}
+
+/// The clock of the server that reported may be behind this computer's: the message that failed
+/// is not a later one to the same address.
+#[test]
+fn the_message_that_failed_is_never_the_later_one() {
+    let mut s = session();
+    sent(&mut s, "one@lumen.example", &[REX], now() - HOUR);
+    put(&mut s, FolderKind::Inbox, report("one@lumen.example", &failed(REX, "5.1.1"), now() - HOUR - 30));
+    assert!(!offered(&s, REX));
+}
+
+/// A report is read from what the mailbox file holds: nothing is brought in from disk for it, and
+/// it says the same once the mailbox was saved and opened again.
+#[test]
+fn a_report_counts_the_same_after_the_mailbox_is_opened_again() {
+    let s = bounced();
+    let dir = std::env::temp_dir().join(format!("mailcraft-undeliverable-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("m.mailcraft");
+    crate::store::save(&path, &s.mailbox).unwrap();
+    let s = Session::at(crate::store::open(&path).unwrap().mailbox, now(), 0);
+    // The content folder is gone: what is asked for now can only come from memory.
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert!(!offered(&s, REX));
+    let original = s.mailbox.messages.values().flat_map(|m| &m.attachments).find(|a| a.mime == "message/rfc822").unwrap();
+    assert!(!original.is_loaded(), "the original is on disk, and stayed there");
+}
+
+/// The parts real servers write, and what a careless or hostile one could.
+#[test]
+fn a_status_part_is_read_as_it_is_written() {
+    use super::undeliverable::unknown_recipients as read;
+    let group = |fields: &str| read(format!("Reporting-MTA: dns; mail.example.org\n\n{fields}\n").as_bytes());
+    // Folded, in any case, with a comment, a space after the type, or angle brackets; LF or CRLF.
+    let folded = "FINAL-RECIPIENT: RFC822;\r\n <Rex@Example.org>\r\nACTION: Failed (for good)\r\nSTATUS:\r\n\t5.1.1 (unknown)\r\n";
+    assert_eq!(group(folded), [REX]);
+    // Two people in two groups, one of them twice; the last group has no empty line after it.
+    let one = |a: &str| format!("Final-Recipient: rfc822; {a}\nAction: failed\nStatus: 5.1.1\n\n");
+    let two = [one(REX), one("rey@example.org"), one(REX)].concat();
+    assert_eq!(group(two.trim_end()), [REX, "rey@example.org"]);
+    // The first of a field given twice; another kind of address; no address; nothing said of why.
+    assert!(group("Final-Recipient: rfc822; rex@example.org\nAction: delivered\nAction: failed\nStatus: 5.1.1").is_empty());
+    assert!(group("Final-Recipient: x400; /c=gb/s=rex\nAction: failed\nStatus: 5.1.1").is_empty());
+    assert!(group("Final-Recipient: rfc822; rex\nAction: failed\nStatus: 5.1.1").is_empty());
+    assert!(group("Original-Recipient: rfc822; rex@example.org\nAction: failed\nStatus: 5.1.1").is_empty());
+    assert!(group("Final-Recipient: rfc822; rex@example.org\nAction: failed").is_empty());
+    // Fields of two groups never make one.
+    assert!(group("Final-Recipient: rfc822; rex@example.org\nAction: failed\n\nStatus: 5.1.1").is_empty());
+}
+
+#[test]
+fn a_part_too_large_for_the_mailbox_file_is_not_read() {
+    assert_eq!(super::undeliverable::MAX_STATUS_PART, crate::store::INLINE_MAX);
+    let mut s = session();
+    sent(&mut s, "one@lumen.example", &[REX], now() - 4 * HOUR);
+    let long = failed(REX, "5.1.1").replace("not found", &"not found ".repeat(120));
+    put(&mut s, FolderKind::Inbox, report("one@lumen.example", &long, now() - 3 * HOUR));
+    assert!(offered(&s, REX));
+}
+
+proptest::proptest! {
+    #[test]
+    fn any_bytes_are_read_without_a_panic(bytes in proptest::collection::vec(proptest::prelude::any::<u8>(), 0..1200)) {
+        let _ = super::undeliverable::unknown_recipients(&bytes);
+    }
+
+    #[test]
+    fn any_fields_give_only_addresses(
+        text in "((Final-Recipient|Action|Status|X)?(:|;| |\t|rfc822;|failed|5\\.1\\.1|a@b\\.example|<|>|\n|\r\n|\u{e9}){0,6}){0,20}"
+    ) {
+        for address in super::undeliverable::unknown_recipients(text.as_bytes()) {
+            assert!(mailcraft_model::is_valid_email(&address));
+        }
+    }
+}

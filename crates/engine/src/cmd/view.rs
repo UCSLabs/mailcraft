@@ -302,7 +302,9 @@ fn remove_favorite(s: &mut Session, v: &Value) -> CmdResult {
 /// (#308): keywords, the mailbox's categories, what `is:` and `has:` take, and after `from:`, `to:`
 /// and `cc:` the people a new message's recipients are suggested from, apart from the owner's own
 /// addresses ([`compose::suggest_excluding_own`](super::compose::suggest_excluding_own)): the
-/// contacts and the mail on this computer, nothing asked of a server. The owner's own addresses,
+/// contacts and the mail on this computer, nothing asked of a server, in the same order, and with
+/// an address a delivery report says doesn't exist, whose mail is still there to find. The owner's
+/// own addresses,
 /// and each account's aliases (#1313: not its send-as addresses), come after everyone else, once each (`from:` one finds
 /// what was sent from it, `to:` what came to it). The window's list and `view.searchSuggestions`
 /// both ask this. With nothing typed, the searches run lately (`view.recentSearches`).
