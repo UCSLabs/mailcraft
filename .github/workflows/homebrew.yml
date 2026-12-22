@@ -22,9 +22,10 @@ permissions:
   contents: write
 
 concurrency:
-  # Stable updates share one group so they queue; a prerelease gets its own group so it never holds
-  # the stable group and delays an update behind it.
-  group: ${{ github.event.release.prerelease && format('homebrew-tap-prerelease-{0}', github.run_id) || 'homebrew-tap' }}
+  # Each stable version gets its own group, so a re-run of an older release can't cancel a newer
+  # release's pending run (GitHub keeps only one pending run per group); runs of the same version
+  # still serialize. A prerelease gets its own group so it never holds a stable version's group.
+  group: ${{ github.event.release.prerelease && format('homebrew-tap-prerelease-{0}', github.run_id) || format('homebrew-tap-{0}', github.event.release.tag_name) }}
   cancel-in-progress: false
 
 jobs:
