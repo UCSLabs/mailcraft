@@ -44,14 +44,14 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use mailcraft_model::FolderKind;
 use mailcraft_model::sync::{
     ArchiveSeen, EwsFetchRequest, EwsFolderDeltas, EwsMailRequest, EwsMailResult, EwsMessagePage, EwsScope, EwsSignature, FolderChange,
-    GraphFetchResult, GraphFetched, GraphFolder, GraphMessage, GraphProgress, MAX_EWS_MESSAGE, MAX_THREAD_ASKS, ThreadOf,
+    GraphFetchResult, GraphFetched, GraphFolder, GraphMessage, GraphProgress, MAX_EWS_MESSAGE, MAX_THREAD_ASKS, ThreadOf, ews_whole_answer,
 };
 
 use crate::client::Client;
 use crate::error::{Error, ResponseCode};
 use crate::folder::{DistinguishedFolder, FolderInfo, GetFolder, Store};
 use crate::hierarchy::SyncFolderHierarchy;
-use crate::http::{HttpExchange, TransportError};
+use crate::http::{HttpExchange, MAX_RESPONSE_LIMIT, TransportError};
 use crate::items::{
     GetItemConversations, GetItemListed, GetItemMime, GetItemRecipients, MAX_CONVERSATIONS, MAX_LISTED_ASKED, MAX_RECIPIENTS_ASKED, Shape,
     SyncFolderItems,
@@ -80,11 +80,12 @@ const MAX_FETCH: usize = 100;
 /// keeps of one). How large the next one could be is what its server listed it at, as its MIME
 /// ([`listed_room`]), or the largest a message is downloaded ([`MAX_EWS_MESSAGE`]) when no size
 /// was listed. What a message holds is counted by the room its buffer keeps, which the reader
-/// trims to what it decoded to. A message's base64 is decoded as its answer is read, never kept
-/// as text, so with the one answer being read
+/// trims to what it decoded to. A message larger than it was listed at isn't read beside those
+/// held either: its answer may be no larger than the room left, and it waits for the next fetch.
+/// A message's base64 is decoded as its answer is read, never kept as text, so a fetch holds the
+/// most for one message of the largest size: its answer
 /// ([`MAX_RESPONSE_LIMIT`](crate::http::MAX_RESPONSE_LIMIT), about 216 MiB) and what it decodes
-/// to (150 MiB), a fetch holds about 430 MiB at the very most, and about 360 MiB for one message
-/// of the largest size.
+/// to (150 MiB), about 366 MiB. With messages held already it is under half of that.
 const MAX_BATCH_OCTETS: usize = 64 << 20;
 /// After this many folders in a row that couldn't be read, the run ends.
 const MAX_IN_A_ROW: usize = 3;
@@ -236,22 +237,28 @@ impl<'a, E: HttpExchange> Run<'a, E> {
 impl<E: HttpExchange> Run<'_, E> {
     /// Sends `operation` and reads the answer with `read`, again after a busy server's wait.
     pub(crate) async fn ask<T>(&mut self, operation: &Element, read: &dyn Fn(&Reply) -> Result<T, Error>) -> Result<T, Asked> {
-        self.ask_with(operation, read, false, false).await
+        self.ask_with(operation, read, false, None).await
     }
 
-    /// [`Run::ask`] for an operation whose answer carries a whole message ([`Client::call_whole`]):
-    /// an answer past even that limit is [`Asked::TooLarge`], the message's own trouble.
-    pub(crate) async fn ask_whole<T>(&mut self, operation: &Element, read: &dyn Fn(&Reply) -> Result<T, Error>) -> Result<T, Asked> {
-        self.ask_with(operation, read, false, true).await
+    /// [`Run::ask`] for an operation whose answer carries a whole message ([`Client::call_whole`]),
+    /// of at most `most` bytes: one past that is [`Asked::TooLarge`], the message's own trouble.
+    pub(crate) async fn ask_whole<T>(&mut self, operation: &Element, read: &dyn Fn(&Reply) -> Result<T, Error>, most: usize) -> Result<T, Asked> {
+        self.ask_with(operation, read, false, Some(most)).await
     }
 
     /// [`Run::ask`] for an operation that makes or sends something: never sent twice, and an answer
     /// that was lost, or that is none the service gives, is [`Asked::Lost`].
     pub(crate) async fn ask_once<T>(&mut self, operation: &Element, read: &dyn Fn(&Reply) -> Result<T, Error>) -> Result<T, Asked> {
-        self.ask_with(operation, read, true, false).await
+        self.ask_with(operation, read, true, None).await
     }
 
-    async fn ask_with<T>(&mut self, operation: &Element, read: &dyn Fn(&Reply) -> Result<T, Error>, once: bool, whole: bool) -> Result<T, Asked> {
+    async fn ask_with<T>(
+        &mut self,
+        operation: &Element,
+        read: &dyn Fn(&Reply) -> Result<T, Error>,
+        once: bool,
+        whole: Option<usize>,
+    ) -> Result<T, Asked> {
         let mut tries = 0u32;
         loop {
             if self.cancel.load(Ordering::Relaxed) {
@@ -259,8 +266,8 @@ impl<E: HttpExchange> Run<'_, E> {
             }
             let called = if once {
                 self.client.call_once(self.exchange, operation).await
-            } else if whole {
-                self.client.call_whole(self.exchange, operation).await
+            } else if let Some(most) = whole {
+                self.client.call_whole(self.exchange, operation, most).await
             } else {
                 self.client.call(self.exchange, operation).await
             };
@@ -300,7 +307,7 @@ impl<E: HttpExchange> Run<'_, E> {
                 // it — a folder's page excepted (#1783): that is asked smaller, and asked again.
                 // A mutation's answer stays main's: lost, outcome unknown, never a plain failure.
                 // A whole message's is that message too large to download, and said to be.)
-                Error::Transport(TransportError::BodyTooLarge) if !once && (whole || operation.name() == SyncFolderItems::NAME) => {
+                Error::Transport(TransportError::BodyTooLarge) if !once && (whole.is_some() || operation.name() == SyncFolderItems::NAME) => {
                     return Err(Asked::TooLarge);
                 }
                 Error::Transport(TransportError::BodyTooLarge) if !once => return Err(Asked::Bad),
@@ -312,7 +319,7 @@ impl<E: HttpExchange> Run<'_, E> {
                 Error::Unreadable => return Err(Asked::Unreadable),
                 // (The browser reader's own too-heavy answer: the page is asked smaller, and
                 // any other read is told as main tells it (#1783).)
-                Error::TooLarge if whole || operation.name() == SyncFolderItems::NAME => return Err(Asked::TooLarge),
+                Error::TooLarge if whole.is_some() || operation.name() == SyncFolderItems::NAME => return Err(Asked::TooLarge),
                 _ => return Err(Asked::Bad),
             }
         }
@@ -1222,7 +1229,9 @@ pub(crate) async fn fetch_batch<E: HttpExchange>(
             break;
         }
         let op = GetItemMime::new(id);
-        match run.ask_whole(&op.element(), &|reply| op.answer(reply)).await {
+        // (The first has all the room one may have; any other, what those held leave.)
+        let most = if held == 0 { MAX_RESPONSE_LIMIT } else { ews_whole_answer(limit.saturating_sub(held)) };
+        match run.ask_whole(&op.element(), &|reply| op.answer(reply), most).await {
             Ok(mime) => {
                 // (The answer it came in is let go of by now: the bytes are this fetch's alone.)
                 let mime = std::sync::Arc::unwrap_or_clone(mime);
@@ -1231,6 +1240,12 @@ pub(crate) async fn fetch_batch<E: HttpExchange>(
                 out.fetched.push(GraphFetched { id: id.clone(), mime });
             }
             Err(Asked::Code(ResponseCode::ItemNotFound)) => out.missing.push(id.clone()),
+            // (Larger than its server listed it at, and than what is held leaves room for: the next
+            // fetch, which holds nothing yet, asks for it with all the room there is.)
+            Err(Asked::TooLarge) if held > 0 => {
+                log::info!("ews fetch: stopped at {} messages, the next is larger than it was listed at", out.fetched.len());
+                break;
+            }
             // (Larger than a message is downloaded: asking again won't bring it.)
             Err(Asked::TooLarge) => {
                 log::info!("ews fetch: a message is too large to download");

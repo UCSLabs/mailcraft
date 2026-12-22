@@ -89,10 +89,15 @@ pub const MAX_EWS_MESSAGE: usize = 150 << 20;
 /// base64 (a third larger than the message), for a message of [`MAX_EWS_MESSAGE`], as if folded
 /// into lines of 76 with CRLF after each (RFC 2045; the reader skips them), and a mebibyte for the
 /// envelope around it. About 216 MiB.
-pub const MAX_EWS_WHOLE_ANSWER: usize = {
-    let base64 = MAX_EWS_MESSAGE.div_ceil(3) * 4;
+pub const MAX_EWS_WHOLE_ANSWER: usize = ews_whole_answer(MAX_EWS_MESSAGE);
+
+/// The most the answer that carries a whole message of `message` bytes may weigh
+/// ([`MAX_EWS_WHOLE_ANSWER`]), for one of at most [`MAX_EWS_MESSAGE`].
+pub const fn ews_whole_answer(message: usize) -> usize {
+    let message = if message < MAX_EWS_MESSAGE { message } else { MAX_EWS_MESSAGE };
+    let base64 = message.div_ceil(3) * 4;
     base64 + base64.div_ceil(76) * 2 + (1 << 20)
-};
+}
 
 /// Which folders a run reads.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

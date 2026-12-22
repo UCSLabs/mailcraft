@@ -316,6 +316,18 @@ pub(crate) fn is_too_long(error: &NetError) -> bool {
     matches!(error, NetError::Proto(ProtoError::Protocol(why)) if why.to_string().starts_with(TOO_LONG))
 }
 
+/// The status of the answer that [`is_too_long`] speaks of when it was an error's (anything but a
+/// 2xx): that answer is no part of what was asked for, whose own size isn't known by it.
+pub(crate) fn too_long_refusal(error: &NetError) -> Option<u16> {
+    let NetError::Proto(ProtoError::Protocol(why)) = error else { return None };
+    let why = why.to_string();
+    let (_, status) = why.strip_prefix(TOO_LONG)?.strip_suffix(')')?.rsplit_once(REFUSED)?;
+    status.parse().ok()
+}
+
+/// What is said, before its status, of an error answer that is too long.
+const REFUSED: &str = " (status ";
+
 fn io_problem(e: &std::io::Error) -> NetError {
     match e.kind() {
         ErrorKind::TimedOut | ErrorKind::WouldBlock => too_slow(),
@@ -1062,7 +1074,12 @@ pub(crate) fn read_reply_waiting<R: Read>(
     if (100..200).contains(&head.status) {
         return Err(nonsense("the server didn't answer"));
     }
-    let (body, delimited) = read_body(&mut reader, &head, max_body)?;
+    let (body, delimited) = read_body(&mut reader, &head, max_body).map_err(|error| match &error {
+        NetError::Proto(ProtoError::Protocol(why)) if !(200..300).contains(&head.status) && is_too_long(&error) => {
+            nonsense(&format!("{why}{REFUSED}{})", head.status))
+        }
+        _ => error,
+    })?;
     let reusable = delimited && !head.close && !reader.ended && reader.pending().is_empty();
     let reply = Reply {
         status: head.status,
