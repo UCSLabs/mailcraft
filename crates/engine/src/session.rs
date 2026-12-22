@@ -361,6 +361,12 @@ pub struct ViewState {
     pub scope: Scope,
     pub reading_pane: Pane,
     pub folder_pane: bool,
+    /// Mail's folder pane as Outlook's Folders view (`view.folders`, #2727): each folder with an
+    /// icon of its kind, and under each account its calendars, contacts folders and tasks. Only
+    /// with Mail in view: another module leaves it. Not kept between sessions: the window opens
+    /// on Mail.
+    #[serde(skip)]
+    pub folder_list: bool,
     /// The switch between Mail, Calendar, People and Tasks at the foot of the pane on the left,
     /// in place of the bar of icons down the window's edge (#1174; `view.navigationBar`), so the
     /// bar's column is the window's. Where the module in view has no pane for it (Mail or the
@@ -442,6 +448,7 @@ impl Default for ViewState {
             scope: Scope::Folder,
             reading_pane: Pane::Right,
             folder_pane: true,
+            folder_list: false,
             nav_foot: false,
             calendar: CalView::Week,
             date: Date::default(),
@@ -1553,6 +1560,10 @@ pub struct Session {
     /// Messages whose original (#30) couldn't be read when they were written whole, each once:
     /// looked at again at the next command ([`Session::ask_for_lost_originals`]).
     pub(crate) lost_originals: std::sync::Mutex<Vec<Id>>,
+    /// The calendar servers' events whose document wasn't here, or was another version's, when the
+    /// owner went to change them (#209 D6): each account and address, and how many more reads ask
+    /// for it, until its calendar was read. Never saved.
+    pub(crate) dav_wanted: std::sync::Mutex<std::collections::HashMap<(Id, String), u8>>,
     /// The messages said to wait for the bytes they came as (#30), each said once
     /// ([`Session::first_told_held`]).
     told_held: std::sync::Mutex<HashSet<(Id, Held)>>,
@@ -1880,6 +1891,16 @@ pub struct Session {
     /// asked for before (`DavAsk::generation`) is not taken in, even when the settings are the
     /// same again. Never saved, and never cleared: it only goes up.
     pub dav_generation: std::collections::HashMap<Id, u64>,
+    /// Each event a calendar server was last asked to make, change or delete, as it was sent (#209
+    /// D6): one changed or taken back while the request was out is settled once the answer comes. Never
+    /// saved: a request out when the program ends brings no answer.
+    pub dav_sent: std::collections::HashMap<Id, mailcraft_model::Event>,
+    /// The events of [`Session::dav_sent`] that had gone before without an answer (#209 D6): a
+    /// server that says they changed there may mean that earlier try. Never saved.
+    pub dav_again: std::collections::HashSet<Id>,
+    /// For each account, the sync token and change tag each collection was last asked from (#209
+    /// D6), until the answer comes. Never saved.
+    pub dav_asked_from: std::collections::HashMap<Id, std::collections::HashMap<String, (String, String)>>,
     /// The width and theme each message was last read at in each place (the reading pane, a window
     /// of its own), whether its text part was shown instead of its HTML, and when it was last said
     /// ([`Session::read_at`]): a reply or forward quotes it as it was read where it was asked for,
@@ -2040,6 +2061,7 @@ impl Session {
             view: ViewState::default(),
             sel: Selection::default(),
             lost_originals: std::sync::Mutex::default(),
+            dav_wanted: std::sync::Mutex::default(),
             told_held: std::sync::Mutex::default(),
             send_counts: std::sync::Mutex::default(),
             compose: None,
@@ -2144,6 +2166,9 @@ impl Session {
             dav_task_backfill: Default::default(),
             dav_contacts: Default::default(),
             dav_generation: Default::default(),
+            dav_sent: Default::default(),
+            dav_again: Default::default(),
+            dav_asked_from: Default::default(),
             read_at: HashMap::new(),
             drawn_checked: HashSet::new(),
             read_count: 0,
@@ -2169,8 +2194,7 @@ impl Session {
     /// Whether a change made here may be sent to a calendar or contacts server (#209 D6, D9). The
     /// one place this is decided: whatever lets a server's calendar or address book be changed, or
     /// puts a change in a request, asks here and never `dav_enabled`, which only says that they
-    /// are read. Contacts ask; no calendar does yet: in this version every change to a server's
-    /// calendar is refused.
+    /// are read.
     pub fn dav_writes_on(&self) -> bool {
         self.dav_enabled && self.dav_writes
     }
@@ -2236,15 +2260,20 @@ impl Session {
 
     /// The offset at `ts` of the zone the calendar is shown in, in minutes east of UTC.
     pub fn offset_at(&self, ts: Timestamp) -> i32 {
-        match self.clock.offset {
+        self.offsets()(ts)
+    }
+
+    /// [`Session::offset_at`] for many instants: the zone is found once (asked of the system and
+    /// the settings), not for each (#2594: a list of 100,000 messages asks it for each).
+    pub(crate) fn offsets(&self) -> impl Fn(Timestamp) -> i32 + '_ {
+        let fixed = self.clock.offset;
+        let zone = if fixed.is_none() { self.zone() } else { Zone::LOCAL };
+        move |ts| match fixed {
             Some(offset) => offset,
-            None => {
-                let zone = self.zone();
-                match (&self.fallback_offset, zone.is_local()) {
-                    (Some(fallback), true) => fallback(ts).clamp(-18 * 60, 18 * 60),
-                    _ => zone.offset_at(ts),
-                }
-            }
+            None => match (&self.fallback_offset, zone.is_local()) {
+                (Some(fallback), true) => fallback(ts).clamp(-18 * 60, 18 * 60),
+                _ => zone.offset_at(ts),
+            },
         }
     }
 
@@ -2289,7 +2318,17 @@ impl Session {
     pub fn settle_zone(&mut self) -> bool {
         let Some(zone) = self.zone_due() else { return false };
         let stamped = self.mailbox.zone.clone();
+        let from = self.mailbox.written_in();
         let moved = self.mailbox.rebase(zone);
+        // What was sent to a calendar server and is still to be answered (#209 D6) moves as the
+        // events do, so that its answer finds only what really changed here since.
+        if let Some(from) = from.filter(|from| *from != zone && !zone.is_local()) {
+            for sent in self.dav_sent.values_mut() {
+                if let Some((fresh, _)) = sent.rebased(from, zone) {
+                    *sent = fresh;
+                }
+            }
+        }
         if self.mailbox.zone == stamped {
             // A name this program doesn't know: the times stay as they are written.
             return false;
@@ -2601,6 +2640,9 @@ impl Session {
         let out_of_time = self.search_clock();
         let _pass = mailcraft_model::shown::remembered::pass();
         let mut budget = mailcraft_model::shown::ShownBudget { work: self.search_work, out_of_time: &out_of_time };
+        // (Counted once per change to the mailbox: the search finds the messages in view in the
+        // folders' own lists, and the list is built from them.)
+        let _ = self.folder_counts();
         #[cfg(not(target_arch = "wasm32"))]
         self.words_in_step(!mailcraft_model::search::Query::parse(&self.view.search).is_empty());
         #[cfg(not(target_arch = "wasm32"))]
@@ -3123,12 +3165,10 @@ impl Session {
             let Some(index) = guard.as_ref() else { return (decided, 0) };
             let sets: Vec<Option<crate::words::Bits>> =
                 (0..query.len()).map(|i| query.words_of(i).map(|(fields, w)| index.matching(w, fields))).collect();
-            let in_view = crate::list::in_view(self);
-            for m in self.mailbox.messages.values() {
+            // (The messages in view from the folders' own lists, counted before the search; a search
+            // of every mailbox walks the messages in place, building no list at each letter, #2594.)
+            for m in crate::list::messages_in_view(self) {
                 let Some(slot) = index.slot_of(m.id) else { continue };
-                if !in_view(m) {
-                    continue;
-                }
                 let text_on_disk = crate::words::body_on_disk(m);
                 let unread_phrase = Cell::new(false);
                 let hit = query.matches_within(
@@ -3624,6 +3664,18 @@ impl Session {
             self.want_original(m.id);
         }
         held
+    }
+
+    /// The document of the calendar server's event `e` isn't here: it is fetched again with the
+    /// account's next reads, whatever its ETag ([`crate::cmd::dav_sync`]).
+    pub(crate) fn want_document(&self, e: &mailcraft_model::Event) {
+        // (Without a mailbox file there is no place to keep it.)
+        if self.path.is_some()
+            && let Ok(mut wanted) = self.dav_wanted.lock()
+            && wanted.len() < mailcraft_model::dav_down::MAX_KNOWN
+        {
+            wanted.insert((e.origin.account, crate::cmd::dav_sync::resource_of(&e.origin.id).to_string()), crate::cmd::dav_sync::WANTED_READS);
+        }
     }
 
     /// Message `id`'s original couldn't be read (#30): it is asked for again at the next command
@@ -4256,16 +4308,11 @@ impl Session {
         if query.is_empty() || !query.reads_bodies() {
             return Default::default();
         }
-        // The messages the list looks at (`list::rows`) that the word index didn't answer for.
-        let in_view = crate::list::in_view(self);
-        let mut wanted: Vec<(Timestamp, Id)> = self
-            .mailbox
-            .messages
-            .values()
-            .filter(|m| in_view(m) && m.body_is_kept() && !decided.contains_key(&m.id))
-            .map(|m| (m.date, m.id))
-            .collect();
-        drop(in_view);
+        // The messages the list looks at (`list::rows`) that the word index didn't answer for:
+        // from the folders' own lists, counted before the search ([`Session::rows`]), or for a
+        // search of every mailbox the messages walked in place (#2594).
+        let mut wanted: Vec<(Timestamp, Id)> =
+            crate::list::messages_in_view(self).filter(|m| m.body_is_kept() && !decided.contains_key(&m.id)).map(|m| (m.date, m.id)).collect();
         if wanted.is_empty() {
             return Default::default();
         }
@@ -4556,6 +4603,11 @@ impl Session {
 
     /// Keep the view and the selection pointing at things that exist.
     pub fn normalize(&mut self) {
+        // The Folders view is Mail's: whatever command left Mail (View › Day, Go to Date, a
+        // reminder's Open…) leaves it too (#2727).
+        if self.view.module != Module::Mail {
+            self.view.folder_list = false;
+        }
         if self.mailbox.folder(self.view.folder).is_none() {
             self.view.folder = self.mailbox.inbox().unwrap_or(0);
         }
@@ -4845,6 +4897,9 @@ impl Session {
         if let Ok(lost) = self.lost_originals.get_mut() {
             lost.clear();
         }
+        if let Ok(wanted) = self.dav_wanted.get_mut() {
+            wanted.clear();
+        }
         if let Ok(told) = self.told_held.get_mut() {
             told.clear();
         }
@@ -4863,6 +4918,9 @@ impl Session {
         self.dav_asked.clear();
         self.dav_seen.clear();
         self.dav_task_backfill.clear();
+        self.dav_sent.clear();
+        self.dav_again.clear();
+        self.dav_asked_from.clear();
         self.dav_contacts = Default::default();
         // The background fetch's waits and offline flag were the old mailbox's.
         self.driver.fetch.forget();
@@ -5198,6 +5256,19 @@ impl Session {
             .and_then(|(_, mut counts)| Arc::make_mut(&mut counts).apply(&changes).then_some((after, counts)));
         self.undo_said = said;
         self.tell_events_again(&now, &u.touched);
+        let gone = crate::cmd::dav_sync::after_undo(&mut self.mailbox, &now);
+        if gone > 0 {
+            let line = self.interface_language.tn(
+                gone as u64,
+                "The deletion of {n} event had been sent to its calendar server before it was undone: if the server took it, the event is gone.",
+                "The deletions of {n} events had been sent to their calendar server before they were undone: those it took are gone.",
+            );
+            self.undo_said.push(mailcraft_i18n::fmt(line, &[("n", &gone.to_string())]));
+        }
+        // (A read that is out was asked before this: what it brings is taken in, and asked again.)
+        for (token, _) in self.dav_asked_from.values_mut().flat_map(|from| from.values_mut()) {
+            token.push('\n');
+        }
         // The contacts it puts back go to their servers as such (#1917): undone after a change
         // went up, the server is told the opposite.
         let (no_room, read_only) = crate::cmd::contacts_remote::after_undo(&mut self.mailbox, &now, &u.touched);

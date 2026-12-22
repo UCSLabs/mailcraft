@@ -135,14 +135,32 @@ impl AlertTrouble {
 pub trait AlertHost {
     /// Ask the system to show `alert`. An error says why it couldn't (for the log).
     fn show(&self, alert: &DesktopAlert) -> Result<(), String>;
-    /// Why the system won't show them, when that is known; `None` when it will (or may).
+    /// Why the system won't show them, when that is known; `None` when it will (or may). Only
+    /// reads: `ui.alerts` asks it too.
     fn trouble(&self) -> Option<AlertTrouble> {
         None
     }
+    /// File › Options is showing whether alerts can be shown: a system that keeps a refusal may
+    /// ask now whether it still stands, since the owner may have changed it in the system's
+    /// settings (macOS, #2859). Returns at once; the answer comes later. Never called by what only
+    /// reads (`ui.alerts`).
+    fn refresh(&self) {}
     /// The alerts clicked since the last call, by their [`DesktopAlert::key`]. Returns at once.
     fn clicked(&self) -> Vec<u64> {
         Vec::new()
     }
+    /// The alerts [`AlertHost::show`] said yes to and the system then dropped without showing,
+    /// since the last call, by their [`DesktopAlert::key`]: on macOS, those that waited for leave
+    /// to show alerts when the answer was no (#2859). The window takes them off what it says was
+    /// shown (`ui.alerts`). Returns at once.
+    fn dropped(&self) -> Vec<u64> {
+        Vec::new()
+    }
+    /// Ask the system now for leave to show alerts and put a number on the app's icon, when it
+    /// hasn't been asked yet; nothing is shown. On macOS the Dock draws the unread count (#2859)
+    /// only for an app the notification centre knows and lets badge it, and the centre learns of
+    /// the app only when it is asked. A system that asks nothing does nothing.
+    fn ask(&self) {}
 }
 
 /// The window's part.
@@ -172,6 +190,8 @@ pub struct State {
     /// How long mail is held instead of [`HELD_FOR`].
     #[cfg(test)]
     held_for: Option<std::time::Duration>,
+    /// The system was asked for leave ([`AlertHost::ask`]) in this run.
+    asked: bool,
 }
 
 /// Text from a message (or an appointment) made fit for an alert, as a name is shown (#454): one
@@ -324,10 +344,21 @@ fn busy(app: &MailApp) -> bool {
     app.syncing() || app.graph_rx.is_some() || !app.session.driver.round.queue.is_empty()
 }
 
-/// Every frame, before anything else: mark the mailbox while no Send/Receive is under way; once one
-/// is over, tell of the new mail it brought; take in the clicks on alerts.
+/// Every frame, before anything else: ask once for the leave the Dock's count needs; mark the
+/// mailbox while no Send/Receive is under way; once one is over, tell of the new mail it brought;
+/// take in the clicks on alerts, and the alerts the system dropped.
 pub fn tick(app: &mut MailApp, ctx: &egui::Context) {
     clicks(app, ctx);
+    dropped(app);
+    // The Dock's unread count needs the system's leave (#2859): asked for once it is on, not at
+    // the first alert, which may come days later, or never while the window stays in front.
+    if app.ui.dock_badge
+        && !app.alerts.asked
+        && let Some(host) = &app.services.alert
+    {
+        host.ask();
+        app.alerts.asked = true;
+    }
     let path = app.session.path.clone();
     let opening = app.session.openings();
     if busy(app) {
@@ -464,6 +495,19 @@ fn clicks(app: &mut MailApp, ctx: &egui::Context) {
     }
 }
 
+/// Alerts the system dropped after the host said yes to them come off what `ui.alerts` says was
+/// shown.
+fn dropped(app: &mut MailApp) {
+    let Some(host) = &app.services.alert else { return };
+    let keys = host.dropped();
+    if keys.is_empty() {
+        return;
+    }
+    // Only the newest can still be on the list, which holds at most KEPT.
+    let keys = keys.get(keys.len().saturating_sub(KEPT)..).unwrap_or_default();
+    app.alerts.shown.retain(|alert| !keys.contains(&alert.key));
+}
+
 /// Bring the window in front and open what an alert was about.
 pub fn open(app: &mut MailApp, ctx: &egui::Context, opens: Opens) {
     ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
@@ -527,6 +571,9 @@ pub(crate) fn options(app: &mut MailApp, ui: &mut egui::Ui, t: &crate::theme::To
     let mut reminders = app.ui.alert_reminders;
     if ui.checkbox(&mut reminders, tl!("Show a desktop alert for reminders")).changed() {
         let _ = app.run("ui.desktopAlerts", json!({"reminders": reminders}));
+    }
+    if let Some(host) = app.services.alert.as_ref() {
+        host.refresh();
     }
     if let Some(trouble) = app.services.alert.as_ref().and_then(|h| h.trouble()) {
         ui.label(egui::RichText::new(trouble.notice()).color(t.text_dim));

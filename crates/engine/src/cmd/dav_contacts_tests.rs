@@ -436,3 +436,14 @@ fn forgetting_only_the_marks_is_a_change_to_save() {
     s.run("sync.forgetRemote", &json!({"account": id})).unwrap();
     assert!(s.dirty);
 }
+
+/// A card over what is kept of one document isn't kept, its ETag's line counted.
+#[test]
+fn a_card_too_large_is_not_kept() {
+    let (s, id, dir) = kept_session("large");
+    let mut cards = crate::dav_cards::Cards::open(s.path.as_deref().unwrap(), id);
+    let most = crate::dav_raw::MAX_RAW - "\"1\"\n".len();
+    assert!(cards.keep("a", "\"1\"", &"x".repeat(most)));
+    assert!(!cards.keep("b", "\"1\"", &"x".repeat(most + 1)));
+    let _ = std::fs::remove_dir_all(dir);
+}
