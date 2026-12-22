@@ -22546,8 +22546,8 @@ msgstr "O servidor ainda não disse se criou esta regra: altere-a depois do pró
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "The server hasn't said yet whether it made this rule: if it did, it already forwards mail"
-msgstr "O servidor ainda não disse se criou esta regra: se criou, já encaminha email"
+msgid "The server hasn't said yet whether it made this rule: if it did, it may already forward mail"
+msgstr "O servidor ainda não disse se criou esta regra: se criou, talvez já encaminhe email"
 
 #. what a command says
 #: crates/mobile/src/fetch.rs

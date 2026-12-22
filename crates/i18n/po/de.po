@@ -21433,8 +21433,8 @@ msgstr "Der Server hat noch nicht gemeldet, ob er diese Regel angelegt hat: änd
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "The server hasn't said yet whether it made this rule: if it did, it already forwards mail"
-msgstr "Der Server hat noch nicht gemeldet, ob er diese Regel angelegt hat: Wenn ja, leitet er E-Mails bereits weiter"
+msgid "The server hasn't said yet whether it made this rule: if it did, it may already forward mail"
+msgstr "Der Server hat noch nicht gemeldet, ob er diese Regel angelegt hat: Wenn ja, leitet er E-Mails womöglich bereits weiter"
 
 #. what a command says
 #: crates/mobile/src/fetch.rs

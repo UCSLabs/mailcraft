@@ -5649,7 +5649,7 @@ pub(crate) mod rules {
             // Only a server forwards mail (#566): until it has the rule, the rule does nothing. One
             // sent with no answer back may be there, forwarding already.
             if r.forwards() && r.unanswered {
-                return tl!("The server hasn't said yet whether it made this rule: if it did, it already forwards mail").to_string();
+                return tl!("The server hasn't said yet whether it made this rule: if it did, it may already forward mail").to_string();
             }
             if r.forwards() {
                 return crate::i18n::fmt(

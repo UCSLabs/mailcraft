@@ -134,10 +134,13 @@ fn a_microsoft_accounts_rule_that_forwards_is_kept_on_its_server_and_takes_whole
     // Its row says it doesn't run until the server has it, and Run Rule Now is greyed.
     let marked = mark(h.state(), rule, account);
     assert!(marked.starts_with("Not running yet: only the server forwards mail"), "{marked}");
-    // Sent with no answer back, it may be on the server already, forwarding.
-    let sent = Rule { unanswered: true, ..rule.clone() };
-    let marked = mark(h.state(), &sent, account);
-    assert!(marked.starts_with("The server hasn't said yet whether it made this rule: if it did, it already forwards mail"), "{marked}");
+    // Sent with no answer back, it may be on the server already, forwarding: or not, if it went
+    // switched off (a switch moved meanwhile isn't sent until the server's rules are read).
+    for enabled in [true, false] {
+        let sent = Rule { unanswered: true, enabled, ..rule.clone() };
+        let marked = mark(h.state(), &sent, account);
+        assert_eq!(marked, "The server hasn't said yet whether it made this rule: if it did, it may already forward mail", "{enabled}");
+    }
     h.get_by_label("More for the rule To the bookkeeper").click();
     h.run_steps(3);
     assert!(h.get_by_label("Run Rule Now").accesskit_node().is_disabled());

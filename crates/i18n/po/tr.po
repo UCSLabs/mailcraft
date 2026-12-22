@@ -22550,8 +22550,8 @@ msgstr "Sunucu bu kuralı oluşturup oluşturmadığını henüz bildirmedi: son
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "The server hasn't said yet whether it made this rule: if it did, it already forwards mail"
-msgstr "Sunucu bu kuralı oluşturup oluşturmadığını henüz bildirmedi: oluşturduysa postayı zaten iletiyor"
+msgid "The server hasn't said yet whether it made this rule: if it did, it may already forward mail"
+msgstr "Sunucu bu kuralı oluşturup oluşturmadığını henüz bildirmedi: oluşturduysa postayı zaten iletiyor olabilir"
 
 #. what a command says
 #: crates/mobile/src/fetch.rs

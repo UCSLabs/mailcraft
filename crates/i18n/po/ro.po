@@ -22582,8 +22582,8 @@ msgstr "Serverul nu a spus încă dacă a creat această regulă: modificați-o 
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "The server hasn't said yet whether it made this rule: if it did, it already forwards mail"
-msgstr "Serverul nu a spus încă dacă a creat această regulă: dacă da, redirecționează deja mesaje"
+msgid "The server hasn't said yet whether it made this rule: if it did, it may already forward mail"
+msgstr "Serverul nu a spus încă dacă a creat această regulă: dacă da, poate redirecționează deja mesaje"
 
 #. what a command says
 #: crates/mobile/src/fetch.rs

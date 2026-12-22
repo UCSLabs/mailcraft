@@ -22508,8 +22508,8 @@ msgstr "サーバーはこのルールを作成したかどうかをまだ伝え
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "The server hasn't said yet whether it made this rule: if it did, it already forwards mail"
-msgstr "サーバーはこのルールを作成したかどうかをまだ伝えていません: 作成していれば、すでにメールを転送しています"
+msgid "The server hasn't said yet whether it made this rule: if it did, it may already forward mail"
+msgstr "サーバーはこのルールを作成したかどうかをまだ伝えていません: 作成していれば、すでにメールを転送している可能性があります"
 
 #. what a command says
 #: crates/mobile/src/fetch.rs

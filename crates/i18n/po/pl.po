@@ -22586,8 +22586,8 @@ msgstr "Serwer nie odpowiedział jeszcze, czy utworzył tę regułę: zmień ją
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "The server hasn't said yet whether it made this rule: if it did, it already forwards mail"
-msgstr "Serwer nie odpowiedział jeszcze, czy utworzył tę regułę: jeśli tak, już przekazuje pocztę"
+msgid "The server hasn't said yet whether it made this rule: if it did, it may already forward mail"
+msgstr "Serwer nie odpowiedział jeszcze, czy utworzył tę regułę: jeśli tak, być może już przekazuje pocztę"
 
 #. what a command says
 #: crates/mobile/src/fetch.rs

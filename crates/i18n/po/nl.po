@@ -21952,8 +21952,8 @@ msgstr "De server heeft nog niet gemeld of hij deze regel heeft gemaakt: wijzig 
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "The server hasn't said yet whether it made this rule: if it did, it already forwards mail"
-msgstr "De server heeft nog niet gemeld of hij deze regel heeft gemaakt: zo ja, dan stuurt hij al e-mail door"
+msgid "The server hasn't said yet whether it made this rule: if it did, it may already forward mail"
+msgstr "De server heeft nog niet gemeld of hij deze regel heeft gemaakt: zo ja, dan stuurt hij misschien al e-mail door"
 
 #. what a command says
 #: crates/mobile/src/fetch.rs

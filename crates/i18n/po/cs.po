@@ -22584,8 +22584,8 @@ msgstr "Server zatím neoznámil, zda toto pravidlo vytvořil: změňte ho po p�
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "The server hasn't said yet whether it made this rule: if it did, it already forwards mail"
-msgstr "Server zatím neoznámil, zda toto pravidlo vytvořil: pokud ano, už poštu přeposílá"
+msgid "The server hasn't said yet whether it made this rule: if it did, it may already forward mail"
+msgstr "Server zatím neoznámil, zda toto pravidlo vytvořil: pokud ano, možná už poštu přeposílá"
 
 #. what a command says
 #: crates/mobile/src/fetch.rs

@@ -22545,8 +22545,8 @@ msgstr "სერვერს ჯერ არ უთქვამს, შექ�
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "The server hasn't said yet whether it made this rule: if it did, it already forwards mail"
-msgstr "სერვერს ჯერ არ უთქვამს, შექმნა თუ არა ეს წესი: თუ შექმნა, ის უკვე გადააგზავნის ფოსტას"
+msgid "The server hasn't said yet whether it made this rule: if it did, it may already forward mail"
+msgstr "სერვერს ჯერ არ უთქვამს, შექმნა თუ არა ეს წესი: თუ შექმნა, შესაძლოა, ის უკვე გადააგზავნის ფოსტას"
 
 #. what a command says
 #: crates/mobile/src/fetch.rs
