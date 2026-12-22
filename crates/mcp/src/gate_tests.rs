@@ -361,6 +361,19 @@ fn a_whole_accounts_list_isnt_passed_off_as_one_folders() {
     let null = err(&mut b, &pol, "list_contacts", json!({"account": 1, "folder": null}));
     assert!(null.as_deref().is_some_and(|e| e.contains("one contacts folder")), "{null:?}");
     assert_eq!(err(&mut b, &pol, "list_contacts", json!({"account": 1})), None, "without a folder the account's list is the answer");
+    // Whichever tool asks: the command itself, and in a batch.
+    let list = json!({"command": "people.list", "params": {"account": 1, "folder": 5}});
+    let by_hand = err(&mut b, &pol, "execute", list.clone());
+    assert!(by_hand.as_deref().is_some_and(|e| e.contains("one contacts folder")), "{by_hand:?}");
+    let batched = call_tool(&mut b, &pol, "batch", &json!({"commands": [list]}));
+    assert!(
+        batched.is_error && batched.content[0]["text"].as_str().is_some_and(|t| t.contains("\"ok\":false") && t.contains("one contacts folder")),
+        "{batched:?}"
+    );
+    let null = err(&mut b, &pol, "execute", json!({"command": "people.list", "params": {"account": 1, "folder": null}}));
+    assert!(null.as_deref().is_some_and(|e| e.contains("one contacts folder")), "{null:?}");
+    let unasked = json!({"command": "people.list", "params": {"account": 1}});
+    assert_eq!(err(&mut b, &pol, "execute", unasked), None);
 }
 
 #[test]

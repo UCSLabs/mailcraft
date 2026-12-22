@@ -568,6 +568,13 @@ pub fn exec(b: &mut dyn Backend, pol: &Policy, id: &str, params: Value) -> Resul
         }
     }
     let r = b.call("engine.execute", json!({"command": id, "params": params}))?;
+    // A program from before one contacts folder could be listed alone, reached through
+    // `--connect`, answers with the whole account's contacts and no `folder`: that is not the list
+    // asked for, whichever tool asked (#1275). (A null folder too: this engine refuses it, so an
+    // answer to one is such a program's.)
+    if id == "people.list" && params.get("folder").is_some() && r.get("folder").is_none_or(Value::is_null) {
+        return Err("the MailCraft this server is connected to can't list one contacts folder alone: update it".to_string());
+    }
     if let Some((files, t)) = target {
         let data = r.get("data").and_then(Value::as_str).ok_or("the command gave nothing to write")?;
         let bytes = mailcraft_engine::cmd::base64_decode(data).map_err(|e| e.to_string())?;
@@ -734,21 +741,10 @@ pub fn call_tool(b: &mut dyn Backend, pol: &Policy, name: &str, a: &Value) -> To
             params["query"] = json!(st("query").unwrap_or(""));
             // A folder named goes through as it is, null and all, for the engine to refuse (`pick`
             // leaves nulls out, which would turn it into the whole account's list).
-            let folder = a.get("folder").cloned();
-            if let Some(f) = &folder {
+            if let Some(f) = a.get("folder") {
                 params["folder"] = f.clone();
             }
-            let r = exec(b, "people.list", params);
-            // A program from before folders were listed alone answers with the whole account's
-            // contacts and no `folder`: that is not the list asked for. (A null folder too: this
-            // engine refuses it, so an answer to one is such a program's.)
-            if folder.is_some()
-                && let Ok(v) = &r
-                && v.get("folder").is_none_or(Value::is_null)
-            {
-                return ToolResult::error("the MailCraft this server is connected to can't list one contacts folder alone: update it".to_string());
-            }
-            wrap(r)
+            wrap(exec(b, "people.list", params))
         }
         "list_tasks" => {
             // What the window shows is the owner's view of them, not the agent's.
