@@ -22,7 +22,9 @@ permissions:
   contents: write
 
 concurrency:
-  group: homebrew-tap
+  # Stable updates share one group so they queue; a prerelease gets its own group so it never holds
+  # the stable group and delays an update behind it.
+  group: ${{ github.event.release.prerelease && format('homebrew-tap-prerelease-{0}', github.run_id) || 'homebrew-tap' }}
   cancel-in-progress: false
 
 jobs:
@@ -38,7 +40,7 @@ jobs:
           version=""
           if [[ "$PRERELEASE" == "true" ]]; then
             echo "::notice::a prerelease; the stable cask and formula are left alone"
-          elif [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+          elif [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             version="${TAG#v}"
           else
             echo "::notice::not a v* release tag; the tap is left alone"
@@ -93,4 +95,11 @@ jobs:
           fi
           git add Casks/mailcraft.rb Formula/mailcraft-cli.rb
           git commit -m "MailCraft ${{ steps.gate.outputs.version }}: Homebrew cask and formula point at the new release"
-          git push origin HEAD:main
+          # main may have advanced between the checkout and this push (a merge landing, or another
+          # run's tap update); fetch and rebase onto origin/main, then push again, so the recipes
+          # reach main in this run rather than failing the push and waiting for the next release.
+          if ! git push origin HEAD:main; then
+            git fetch origin main
+            git rebase origin/main
+            git push origin HEAD:main
+          fi
