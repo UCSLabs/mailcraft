@@ -37,7 +37,9 @@ use mailcraft_model::sync::{
 };
 use mailcraft_model::{FolderKind, Id, Importance};
 
-use crate::changes::{CreateFolder, DeleteFolder, DeleteItem, DeleteMode, GetItemNow, ItemUpdate, MoveFolder, MoveItem, RenameFolder, UpdateItem};
+use crate::changes::{
+    CreateFolder, DeleteFolder, DeleteItem, DeleteMode, FolderKey, GetItemNow, ItemUpdate, MoveFolder, MoveItem, RenameFolder, UpdateItem,
+};
 use crate::compose::{AddAttachments, CreateDraft, DraftContent, FindDraft, RemoveAttachments, SendMessage};
 use crate::delete_check::Found;
 use crate::error::{Error, ResponseCode};
@@ -306,8 +308,21 @@ impl<E: HttpExchange> Run<'_, E> {
             }
             FolderChange::Rename { id, name, .. } => {
                 let op = RenameFolder::new(id, name);
+                let mut renamed = self.ask(&op.element(), &|reply| op.answer(reply)).await;
+                // (Exchange wants the folder's change key: asked for, and the rename made once more.)
+                if matches!(renamed, Err(Asked::Code(ResponseCode::ChangeKeyRequired))) {
+                    let now = FolderKey::new(id);
+                    renamed = match self.ask(&now.element(), &|reply| now.answer(reply)).await {
+                        Ok(key) if !key.is_empty() => {
+                            let op = op.keyed(&key);
+                            self.ask(&op.element(), &|reply| op.answer(reply)).await
+                        }
+                        Ok(_) => renamed,
+                        Err(error) => Err(error),
+                    };
+                }
                 // (The server's parent is kept as it was: the caller reads only the name.)
-                self.ask(&op.element(), &|reply| op.answer(reply)).await.map(|()| folder(id, name, ""))
+                renamed.map(|()| folder(id, name, ""))
             }
             FolderChange::Move { id, parent, .. } => {
                 let op = MoveFolder::new(id, parent).in_store(self.store);
