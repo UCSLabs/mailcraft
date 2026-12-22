@@ -2176,7 +2176,9 @@ fn only_read(app: &MailApp, id: &str, params: &Value) -> bool {
         ("calendar.edit", Ok(into)) => into.filter(|_| !events.iter().any(|e| about_one(s, e, params))),
         (_, Ok(into)) => into.filter(|_| makes || id == "calendar.paste"),
     };
-    into.is_some_and(|calendar| only_read(s, calendar)) || events.iter().any(|e| may_alter(s, e).is_err())
+    // (A calendar server's series can't be changed from here, but deleted: which is meant is asked, #209 D6.)
+    let refused = |e: &mailcraft_model::Event| may_alter(s, e).is_err() && (id != "calendar.delete" || only_read(s, e.calendar));
+    into.is_some_and(|calendar| only_read(s, calendar)) || events.into_iter().any(refused)
 }
 
 /// Whether a command is what an appointment's form saves: `calendar.edit` with everything the
