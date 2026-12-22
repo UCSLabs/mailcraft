@@ -262,10 +262,16 @@ impl Transport {
                     url: request.url(),
                     fields: &fields,
                     body: &[],
-                    max_response: request.max_response_bytes(),
+                    // (Only how to sign in comes back: no message, however large the request's own
+                    // answer may be.)
+                    max_response: request.max_response_bytes().min(mailcraft_ews::http::RESPONSE_LIMIT),
                     trusted: &self.trusted,
                 };
-                let answer = probe.send(&ask).map_err(|error| self.judged_for(error, request))?;
+                let answer = probe.send(&ask).map_err(|error| match self.judged_for(error, request) {
+                    // (So one too long says nothing of how large the message asked for is.)
+                    TransportError::BodyTooLarge if request.carries_whole_message() => TransportError::Other,
+                    judged => judged,
+                })?;
                 if answer.status != 401 {
                     state.scheme = Some(Scheme::Basic);
                     return self.alone(request, true).map(Self::response);
