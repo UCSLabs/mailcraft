@@ -740,8 +740,9 @@ pub fn call_tool(b: &mut dyn Backend, pol: &Policy, name: &str, a: &Value) -> To
             }
             let r = exec(b, "people.list", params);
             // A program from before folders were listed alone answers with the whole account's
-            // contacts and no `folder`: that is not the list asked for.
-            if folder.is_some_and(|f| !f.is_null())
+            // contacts and no `folder`: that is not the list asked for. (A null folder too: this
+            // engine refuses it, so an answer to one is such a program's.)
+            if folder.is_some()
                 && let Ok(v) = &r
                 && v.get("folder").is_none_or(Value::is_null)
             {

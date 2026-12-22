@@ -358,6 +358,8 @@ fn a_whole_accounts_list_isnt_passed_off_as_one_folders() {
     let pol = Policy::default();
     let refused = err(&mut b, &pol, "list_contacts", json!({"account": 1, "folder": 5}));
     assert!(refused.as_deref().is_some_and(|e| e.contains("one contacts folder")), "{refused:?}");
+    let null = err(&mut b, &pol, "list_contacts", json!({"account": 1, "folder": null}));
+    assert!(null.as_deref().is_some_and(|e| e.contains("one contacts folder")), "{null:?}");
     assert_eq!(err(&mut b, &pol, "list_contacts", json!({"account": 1})), None, "without a folder the account's list is the answer");
 }
 
