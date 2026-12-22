@@ -484,6 +484,41 @@ MailCraft, and where each part stands:
 | An icon in the Craft style: an engraved animal in black ink and cream on one flat app colour, in the rounded tile (`rx` 112 of 512, the figure clipped 6 units in) | MailCraft's icon is its own instead (an envelope that is also a calendar page, on a blue tile): `cargo xtask icon` builds every size from `assets/app-icon/source/mailcraft.svg`. The launcher takes its 128 px PNG as it is |
 | A row in the launcher's catalog (`crates/core/src/catalog.rs` in `storytold/craft-launcher`): id, name, tagline, what it is like, colours, `owner/repo`; for an app outside the organisation also its own reverse-DNS id and publisher (the "community apps" group) | A pull request on that repository, after the first release; the 128 px icon goes with it |
 
+## Homebrew tap
+
+This repository is its own Homebrew tap: `brew tap UCSLabs/mailcraft` clones it, and Homebrew
+reads `Casks/mailcraft.rb` (the app, from the universal disk image) and `Formula/mailcraft-cli.rb`
+(the headless command line, from the universal CLI zip) from the repository root. Nothing is
+published to homebrew-core; the tap is the distribution channel.
+
+The two recipes are rendered by `packaging/homebrew/update-tap.py` from the release's
+`SHA256SUMS.txt`, so each recipe's `version` and `sha256` always match what the release actually
+holds. `.github/workflows/homebrew.yml` runs on every published release (`release: types:
+[published]`; a draft is not published, so the workflow waits for the admin who publishes it): it
+downloads the release's checksums, renders the two recipes, syntax-checks them with `ruby -c`, and
+commits them to `main` only when a recipe actually changed (the render is idempotent, so a re-run
+or a re-publish leaves `git diff --quiet` clean and makes no empty commit).
+
+To release a version to the tap:
+
+1. Publish the release (the usual step: review the draft, then Publish, which makes the tag).
+2. The tap workflow runs on the published release and pushes `MailCraft <version>: Homebrew cask
+   and formula point at the new release` to `main`.
+3. Check the commit and the workflow run; nothing else is needed. `brew upgrade --cask mailcraft`
+   and `brew upgrade mailcraft-cli` then fetch the new files from the release.
+
+If a release is published without the recipes updating (the workflow failed, or the repository's
+`GITHUB_TOKEN` could not push), render them by hand:
+
+```
+packaging/homebrew/update-tap.py --version <version> --checksums <downloaded SHA256SUMS.txt>
+```
+
+then commit `Casks/mailcraft.rb` and `Formula/mailcraft-cli.rb` to `main`. A macOS release that is
+not universal would need `arch`/`sha256` per-architecture stanzas instead of one URL; today the
+packaging builds a single universal disk image and CLI zip, so one URL serves Apple silicon and
+Intel alike.
+
 ## What the installers do
 
 - **Windows (`.msi`, WiX 5):** per-machine install into Program Files, a Start Menu shortcut, an
