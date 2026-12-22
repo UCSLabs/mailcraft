@@ -186,6 +186,11 @@ pub fn listed_folder_name(name: &str) -> Option<String> {
     clean_name(name).or_else(|| name.chars().any(|c| !c.is_whitespace() && !c.is_control()).then(|| FolderKind::Custom.default_name().to_string()))
 }
 
+/// For leaving a number out of what is written when it is 0.
+pub(crate) fn is_zero_u16(n: &u16) -> bool {
+    *n == 0
+}
+
 /// For leaving an id out of what is written when there is none.
 pub(crate) fn is_zero_id(id: &Id) -> bool {
     *id == 0

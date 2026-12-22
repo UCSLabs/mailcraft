@@ -773,6 +773,7 @@ const NEVER: &[&str] = &[
     "sync.applyFavorites",
     "sync.applyMailboxSettings",
     "sync.applyAutomaticReplies",
+    "sync.applySieve",
     // Subscribed calendars (#209): the addresses a host is to look at, and what it brought.
     "sync.subscriptionRequest",
     "sync.applySubscription",
@@ -950,6 +951,12 @@ pub fn classify(s: &Session, id: &str, params: &Value) -> Access {
         return Access::Owner(Class::Send);
     }
     if server_rule_deletes(s, id, params) {
+        return Access::Owner(Class::Delete);
+    }
+    // Automatic Replies written over MailCraft's Sieve script changed elsewhere lose what was
+    // changed there, where undo doesn't reach: asked as that, as a rule that deletes on its server
+    // is, and as the send it also is ([`also`]), so `--allow send` alone doesn't let it (#2107).
+    if id == "account.setAutomaticReplies" && crate::cmd::sieve_replies::writes_over(s, params) {
         return Access::Owner(Class::Delete);
     }
     // A rename on a list kept in step with Outlook makes the new name there and deletes the old
@@ -2237,6 +2244,8 @@ pub fn also(s: &Session, id: &str, params: &Value, class: Class) -> Vec<Class> {
         // A change of an account's address asked as a send for a rule beside it that reads the
         // address ([`me_changes`]) is still a change to the account (#566).
         "account.edit" if class == Class::Send => vec![Class::Accounts],
+        // A replacement of a script changed elsewhere still has the server answer mail (#2107).
+        "account.setAutomaticReplies" if class != Class::Send && crate::cmd::sieve_replies::writes_over(s, params) => vec![Class::Send],
         "edit.undo" | "edit.redo" => {
             let redo = id == "edit.redo";
             let mut more = Vec::new();
@@ -3301,7 +3310,7 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
             let account = p::id(params, "account")
                 .and_then(|a| s.mailbox.account(a))
                 .map_or_else(|| "the first Microsoft account".to_string(), |a| clip(&a.email, 80));
-            match st("status") {
+            let change = match st("status") {
                 "disabled" => format!("turn off the automatic replies of {account}"),
                 status => {
                     let when =
@@ -3309,6 +3318,14 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
                     let reply = |k: &str| p::str(params, k).map(|t| format!(", {k}: {}", quoted(&clip(t, 200)))).unwrap_or_default();
                     format!("have the server of {account} answer mail on the owner's behalf{when}{}{}", reply("internal"), reply("external"))
                 }
+            };
+            // A replacement says what else it does: what was changed elsewhere is gone (#2107).
+            if crate::cmd::sieve_replies::writes_over(s, params) {
+                format!(
+                    "write over MailCraft's Sieve script on the server of {account}, which was changed elsewhere since MailCraft wrote it: what was changed there is lost, and undo doesn't bring it back; and {change}"
+                )
+            } else {
+                change
             }
         }
         "calendar.forward" => format!("forward {} to {}", event_title(s, id, params), some(&addresses(params.get("to")), 12)),
