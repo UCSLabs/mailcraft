@@ -78,6 +78,17 @@ fn an_accounts_folders_are_listed_with_whose_they_are_and_what_may_change() {
     let all = run(&mut s, "people.folders", json!({"account": "all"}))["folders"].as_array().unwrap().clone();
     assert_eq!(all.len(), 5);
     assert!(all.iter().all(|f| f["accountName"].is_string()), "every folder says whose it is");
+    // Whose it is, as a menu says it: the account's name, or its address while it has none.
+    s.mailbox.account_mut(ms).unwrap().name = "  Work  ".into();
+    s.mailbox.account_mut(ex).unwrap().name = " ".into();
+    let names: Vec<(Value, Value)> = run(&mut s, "people.folders", json!({"account": "all"}))["folders"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| (f["account"].clone(), f["accountName"].clone()))
+        .collect();
+    assert!(names.contains(&(json!(ms), json!("Work"))), "{names:?}");
+    assert!(names.contains(&(json!(ex), json!("ben@example.org"))), "{names:?}");
 }
 
 #[test]

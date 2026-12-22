@@ -350,6 +350,17 @@ impl Backend for Bridge {
     }
 }
 
+/// An app from before one contacts folder could be listed alone answers with the account's whole
+/// list and no `folder` (#1275): that isn't handed to the agent as the folder's.
+#[test]
+fn a_whole_accounts_list_isnt_passed_off_as_one_folders() {
+    let mut b = Bridge { seen: Vec::new() };
+    let pol = Policy::default();
+    let refused = err(&mut b, &pol, "list_contacts", json!({"account": 1, "folder": 5}));
+    assert!(refused.as_deref().is_some_and(|e| e.contains("one contacts folder")), "{refused:?}");
+    assert_eq!(err(&mut b, &pol, "list_contacts", json!({"account": 1})), None, "without a folder the account's list is the answer");
+}
+
 #[test]
 fn no_path_ever_reaches_the_bridge() {
     let dir = temp("bridge");

@@ -727,12 +727,27 @@ pub fn call_tool(b: &mut dyn Backend, pol: &Policy, name: &str, a: &Value) -> To
             // (A missing or null account is left out, as `list_tasks` leaves it, and means every
             // account. Only a query in words filters: anything else is none, never the window's
             // own search.)
-            let mut params = pick(a, &["account", "folder"]);
+            let mut params = pick(a, &["account"]);
             if params.get("account").is_none() {
                 params["account"] = json!("all");
             }
             params["query"] = json!(st("query").unwrap_or(""));
-            wrap(exec(b, "people.list", params))
+            // A folder named goes through as it is, null and all, for the engine to refuse (`pick`
+            // leaves nulls out, which would turn it into the whole account's list).
+            let folder = a.get("folder").cloned();
+            if let Some(f) = &folder {
+                params["folder"] = f.clone();
+            }
+            let r = exec(b, "people.list", params);
+            // A program from before folders were listed alone answers with the whole account's
+            // contacts and no `folder`: that is not the list asked for.
+            if folder.is_some_and(|f| !f.is_null())
+                && let Ok(v) = &r
+                && v.get("folder").is_none_or(Value::is_null)
+            {
+                return ToolResult::error("the MailCraft this server is connected to can't list one contacts folder alone: update it".to_string());
+            }
+            wrap(r)
         }
         "list_tasks" => {
             // What the window shows is the owner's view of them, not the agent's.
