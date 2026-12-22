@@ -313,6 +313,38 @@ fn an_address_cut_by_the_end_of_what_is_looked_through_is_not_read() {
     assert!(!Event { description: cut.clone(), ..Default::default() }.is_online());
     // Nor is a host cut short named in a warning.
     assert_eq!(false_join(&cut_at("Click here to join the meeting", "https://teams.microsoft.com.evil.example/join", 17)), None);
-    // Whole before the end, it is read.
-    assert_eq!(join_link_in(&cut_at("Click here to join the meeting", JOIN, JOIN.len() + 1)).as_deref(), Some(JOIN));
+    // Whole before the end, it is read; but what comes after isn't, and may go to another meeting.
+    let read = cut_at("Click here to join the meeting", JOIN, JOIN.len() + 1);
+    assert_eq!(join_link_in(&read), None);
+    assert_eq!(join_link_in(read.get(..SCANNED).unwrap()).as_deref(), Some(JOIN));
+}
+
+/// Only addresses that may be a Teams meeting's count towards how many are looked at, so that a
+/// second meeting's is found after any number of others; a description with more than that, or
+/// longer than is looked through, isn't known whole, and no meeting is picked from it (#3038
+/// review).
+#[test]
+fn a_description_that_is_not_read_whole_joins_no_meeting() {
+    let (one, two) = ("https://teams.microsoft.com/meet/1", "https://teams.microsoft.com/meet/2");
+    let others = "https://www.example.org/teams.html?from=teams.\n".repeat(400);
+    let said = |text: &str| {
+        let event = Event { description: text.to_string(), ..Default::default() };
+        assert_eq!(event.is_online(), event.link_to_join().is_some());
+        event.link_to_join().map(|(_, link)| link)
+    };
+    assert_eq!(said(&format!("{one}\n{others}")).as_deref(), Some(one));
+    assert_eq!(said(&format!("{others}{one}\n")).as_deref(), Some(one));
+    for (first, second) in [(one, two), (two, one), (one, safe(&[two]).as_str())] {
+        assert_eq!(said(&format!("{first}\n{others}{second}\n")), None, "{second}");
+    }
+    // As many of one meeting's links as are looked at join it; one more, and the rest is unread.
+    assert_eq!(said(&format!("{one}\n").repeat(200)).as_deref(), Some(one));
+    assert_eq!(said(&format!("{}{others}", format!("{one}\n").repeat(200))).as_deref(), Some(one));
+    assert_eq!(said(&format!("{one}\n").repeat(201)), None);
+    // Past the length that is looked through; the server's own link still joins.
+    let long = format!("{one}\n{}{two}\n", "filler ".repeat(40_000));
+    assert_eq!(said(&long), None);
+    let server =
+        Event { description: long, online: Some(OnlineMeeting { provider: OnlineProvider::Teams, join_url: two.into() }), ..Default::default() };
+    assert_eq!(server.link_to_join(), Some((OnlineProvider::Teams, two.to_string())));
 }

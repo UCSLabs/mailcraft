@@ -30,7 +30,8 @@ const PATHS: [&str; 2] = ["/l/meetup-join/", "/meet/"];
 /// How much of a text is looked through for a link to join by.
 const MAX_SCAN: usize = 256 * 1024;
 
-/// How many web addresses of a text are looked at.
+/// How many web addresses of a text are looked at: of those that may join a meeting
+/// ([`may_join`]), where only they matter.
 const MAX_ADDRESSES: usize = 200;
 
 /// How many lines of a text are looked at for the line that joins the meeting.
@@ -136,12 +137,19 @@ fn ends_address(c: char) -> bool {
 /// case) to the first space, quote or angle bracket, without the punctuation that ends a
 /// sentence. At most [`MAX_ADDRESSES`].
 fn addresses(text: &str) -> Vec<&str> {
+    addresses_that(text, |_| true).0
+}
+
+/// The [`addresses`] of `text` that `keep` keeps, at most [`MAX_ADDRESSES`] of them, and whether
+/// those are all: not when there is one more. The others are passed over and don't count; each
+/// character of `text` is still gone through once, however many there are.
+fn addresses_that(text: &str, keep: impl Fn(&str) -> bool) -> (Vec<&str>, bool) {
     // (Found by their `://`, which has no letter case: nothing of `text` is copied, which a
     // meeting's description, looked at for each meeting each time the calendar is drawn, would
     // cost (#3038 review).)
     let (mut out, mut from, mut look) = (Vec::new(), 0, 0);
-    while out.len() < MAX_ADDRESSES {
-        let Some(at) = text.get(look..).and_then(|rest| rest.find(':')).map(|at| look + at) else { break };
+    loop {
+        let Some(at) = text.get(look..).and_then(|rest| rest.find(':')).map(|at| look + at) else { return (out, true) };
         look = at + 1;
         if at < from || !text.get(at..).is_some_and(|rest| rest.starts_with("://")) {
             continue;
@@ -152,21 +160,25 @@ fn addresses(text: &str) -> Vec<&str> {
         let written = text.get(start..).unwrap_or("");
         let end = written.find(ends_address).unwrap_or(written.len());
         let address = written.get(..end).unwrap_or("").trim_end_matches(['.', ',', ';', ':', '!', '?', ')', ']', '}']);
-        if address.len() > scheme {
+        if address.len() > scheme && keep(address) {
+            if out.len() >= MAX_ADDRESSES {
+                return (out, false);
+            }
             out.push(address);
         }
         from = start.saturating_add(end.max(scheme));
         look = look.max(from);
     }
-    out
 }
 
-/// Whether `address` may stand for a link to join a Teams meeting by: it names a Teams host or a
-/// link rewriter that is read ([`goes_to_join_link`]), in any letter case. A test that copies nothing.
+/// Whether `address` may stand for a link to join a Teams meeting by: its host names a Teams host
+/// or a link rewriter that is read ([`goes_to_join_link`]), in any letter case. A test that copies
+/// nothing.
 fn may_join(address: &str) -> bool {
     const NAMES: [&str; 3] = ["teams.", "safelinks", "urldefense"];
-    let bytes = address.as_bytes();
-    NAMES.iter().any(|name| bytes.windows(name.len()).any(|part| part.eq_ignore_ascii_case(name.as_bytes())))
+    let rest = address.split_once("://").map_or(address, |(_, rest)| rest);
+    let host = rest.split(['/', '?', '#']).next().unwrap_or(rest).as_bytes();
+    NAMES.iter().any(|name| host.windows(name.len()).any(|part| part.eq_ignore_ascii_case(name.as_bytes())))
 }
 
 /// What a text (a meeting's description) says of the Teams meeting it is joined by
@@ -181,6 +193,9 @@ pub enum JoinedBy {
     /// Its links go to different meetings (an earlier invitation quoted in it), or can't be told
     /// to go to the same one: which is meant is the owner's to say, not the first one's.
     Unclear,
+    /// It is longer than is looked through ([`MAX_SCAN`]), or has more such links than are looked
+    /// at ([`MAX_ADDRESSES`]): what isn't read may go to another meeting, so none is picked.
+    Unread,
 }
 
 /// The Teams meeting `text` is joined by: that of its addresses that go to one
@@ -190,8 +205,10 @@ pub enum JoinedBy {
 /// checked (#3038 review).
 pub fn joined_by(text: &str) -> JoinedBy {
     let (mut link, mut meeting) = (None, None::<String>);
+    let read = scanned(text);
     // (Most addresses name no Teams host or link rewriter at all, and are passed over at once.)
-    for address in addresses(scanned(text)).into_iter().filter(|address| may_join(address)) {
+    let (found, all) = addresses_that(read, may_join);
+    for address in found {
         for target in meetings_of(address) {
             let goes_to = meeting_of(&target);
             if meeting.get_or_insert_with(|| goes_to.clone()) != &goes_to {
@@ -199,6 +216,9 @@ pub fn joined_by(text: &str) -> JoinedBy {
             }
             link = link.or_else(|| OnlineMeeting::clean_link(address));
         }
+    }
+    if !all || read.len() < text.len() {
+        return JoinedBy::Unread;
     }
     link.map_or(JoinedBy::None, JoinedBy::Link)
 }
@@ -208,7 +228,7 @@ pub fn joined_by(text: &str) -> JoinedBy {
 pub fn join_link_in(text: &str) -> Option<String> {
     match joined_by(text) {
         JoinedBy::Link(link) => Some(link),
-        JoinedBy::None | JoinedBy::Unclear => None,
+        JoinedBy::None | JoinedBy::Unclear | JoinedBy::Unread => None,
     }
 }
 

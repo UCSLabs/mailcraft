@@ -1394,8 +1394,11 @@ fn a_meeting_whose_description_holds_a_teams_link_is_joined_by_it() {
     assert_eq!(joined.unwrap(), json!({"id": id, "url": safe, "provider": "teams"}));
     // Two different meetings' links: which is meant can't be told, and that is said (#3038 review).
     let (_, unclear) = made(block(teams) + &block(safe));
-    let why = "This meeting's description has links to more than one Teams meeting, so there is no single one to join. Each is listed under Links in its window.";
+    let why = "This meeting's description has links to more than one Teams meeting, so there is no single one to join. Pick the right one from its description.";
     assert_eq!(unclear.unwrap_err(), why);
+    // One that isn't read whole says that, and not that it has several.
+    let (_, long) = made(block(teams) + &"filler ".repeat(40_000));
+    assert_eq!(long.unwrap_err(), "This meeting's description is too long to be read in full, so no link to join by is taken from it.");
     let (id, twice) = made(block(teams) + &block(teams));
     assert_eq!(twice.unwrap(), json!({"id": id, "url": teams, "provider": "teams"}));
     let (_, fake) = made(block("https://evil.example/join"));

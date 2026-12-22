@@ -23812,7 +23812,12 @@ msgstr "Il calendario di questa riunione è conservato su questo computer, che n
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
-msgid "This meeting's description has links to more than one Teams meeting, so there is no single one to join. Each is listed under Links in its window."
+msgid "This meeting's description has links to more than one Teams meeting, so there is no single one to join. Pick the right one from its description."
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/calendar/meeting.rs
+msgid "This meeting's description is too long to be read in full, so no link to join by is taken from it."
 msgstr ""
 
 #. interface
