@@ -494,14 +494,15 @@ headless command line, from the universal CLI zip) from the repository root. Not
 published to homebrew-core; the tap is the distribution channel.
 
 The two recipes are rendered by `packaging/homebrew/update-tap.py` from the release's
-`SHA256SUMS.txt`, so each recipe's `version` and `sha256` always match what the release actually
-holds. `.github/workflows/homebrew.yml` runs on every published release (`release: types:
-[published]`; a draft is not published, so the workflow waits for the admin who publishes it): it
-downloads the release's checksums, renders the two recipes, syntax-checks them with `ruby -c`, and
-commits them to `main` only when a recipe actually changed (the render is idempotent, so a re-run
-or a re-publish leaves `git diff --quiet` clean and makes no empty commit). A prerelease is left
-alone, and a version older than what the tap already holds is skipped; the same version may be
-re-rendered, so corrected checksums still land.
+`SHA256SUMS.txt` and its ed25519 signature `SHA256SUMS.txt.sig`, so each recipe's `version` and
+`sha256` always match what the release actually holds, believed by the same signature the native
+updater believes a release by. `.github/workflows/homebrew.yml` runs on every published release
+(`release: types: [published]`; a draft is not published, so the workflow waits for the admin who
+publishes it): it downloads the release's checksums and signature, verifies the signature, renders
+the two recipes, syntax-checks them with `ruby -c`, and commits them to `main` only when a recipe
+actually changed (the render is idempotent, so a re-run or a re-publish leaves `git diff --quiet`
+clean and makes no empty commit). A prerelease is left alone, and a version older than what the tap
+already holds is skipped; the same version may be re-rendered, so corrected checksums still land.
 
 To release a version to the tap:
 
@@ -512,16 +513,20 @@ To release a version to the tap:
    and `brew upgrade mailcraft-cli` then fetch the new files from the release.
 
 If a release is published without the recipes updating (the workflow failed, or the repository's
-`GITHUB_TOKEN` could not push), render them by hand:
+`GITHUB_TOKEN` could not push), render them by hand, downloading the release's checksums *and its
+signature* first:
 
 ```
-python3 packaging/homebrew/update-tap.py --version <version> --checksums <downloaded SHA256SUMS.txt>
+python3 packaging/homebrew/update-tap.py --version <version> \
+  --checksums <downloaded SHA256SUMS.txt> --signature <downloaded SHA256SUMS.txt.sig>
 ```
 
-then commit `Casks/mailcraft.rb` and `Formula/mailcraft-cli.rb` to `main`. A macOS release that is
-not universal would need `arch`/`sha256` per-architecture stanzas instead of one URL; today the
-packaging builds a single universal disk image and CLI zip, so one URL serves Apple silicon and
-Intel alike.
+The script refuses a version older than the recipes already hold; pass `--allow-downgrade` to render
+one anyway (the signature check is skipped on that path, the same as the downgrade itself is the
+operator's call). Then commit `Casks/mailcraft.rb` and `Formula/mailcraft-cli.rb` to `main`. A
+macOS release that is not universal would need `arch`/`sha256` per-architecture stanzas instead of
+one URL; today the packaging builds a single universal disk image and CLI zip, so one URL serves
+Apple silicon and Intel alike.
 
 ## What the installers do
 

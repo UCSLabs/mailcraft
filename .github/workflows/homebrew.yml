@@ -1,7 +1,8 @@
 # Keep the Homebrew tap in this repository (Casks/ and Formula/ at the root, so `brew tap UCSLabs/mailcraft
 # https://github.com/UCSLabs/mailcraft.git` works on the repository itself) up to date with each published
 # release. When an admin publishes a release draft, this workflow renders Casks/mailcraft.rb and
-# Formula/mailcraft-cli.rb from the published SHA256SUMS.txt and pushes the change to main, so
+# Formula/mailcraft-cli.rb from the published SHA256SUMS.txt (verified against the release's
+# SHA256SUMS.txt.sig, as the native updater believes a release) and pushes the change to main, so
 # `brew upgrade --cask mailcraft` and `brew upgrade mailcraft-cli` find the new version without anyone
 # editing a recipe by hand.
 #
@@ -68,16 +69,21 @@ jobs:
             echo "update=true" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Download the release's checksums
+      - name: Download the release's checksums and signature
         if: steps.version-check.outputs.update == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download "${{ steps.gate.outputs.tag }}" --repo "$GITHUB_REPOSITORY" --pattern SHA256SUMS.txt --dir "$RUNNER_TEMP"
+          gh release download "${{ steps.gate.outputs.tag }}" --repo "$GITHUB_REPOSITORY" \
+            --pattern SHA256SUMS.txt --pattern SHA256SUMS.txt.sig --dir "$RUNNER_TEMP"
 
       - name: Render the cask and the formula
         if: steps.version-check.outputs.update == 'true'
-        run: python3 packaging/homebrew/update-tap.py --version "${{ steps.gate.outputs.version }}" --checksums "$RUNNER_TEMP/SHA256SUMS.txt"
+        run: |
+          python3 packaging/homebrew/update-tap.py \
+            --version "${{ steps.gate.outputs.version }}" \
+            --checksums "$RUNNER_TEMP/SHA256SUMS.txt" \
+            --signature "$RUNNER_TEMP/SHA256SUMS.txt.sig"
 
       - name: Check the rendered recipes parse
         if: steps.version-check.outputs.update == 'true'
