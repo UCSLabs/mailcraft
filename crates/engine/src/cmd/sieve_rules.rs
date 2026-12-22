@@ -36,14 +36,11 @@ use mailcraft_model::{Action, Condition, FolderKind, Id, Keep, Mailbox, Rule};
 use super::rules::NotOnServer;
 use crate::sieve::{RuleScript, list, quoted};
 
-/// The owner's own addresses on `account`: its address and the other addresses mail is sent from.
-fn me(mb: &Mailbox, account: Id) -> Vec<String> {
+/// The owner's own addresses on `account`, lower-cased: its address and its aliases, never a
+/// send-as address (a list's or another person's mailbox is not mail to me, #1313).
+pub(crate) fn me(mb: &Mailbox, account: Id) -> Vec<String> {
     let Some(a) = mb.account(account) else { return Vec::new() };
-    let mut me: Vec<String> = std::iter::once(a.email.as_str())
-        .chain(a.sender_addresses.iter().map(|s| s.email.as_str()))
-        .map(|e| e.trim().to_ascii_lowercase())
-        .filter(|e| !e.is_empty())
-        .collect();
+    let mut me: Vec<String> = a.own_addresses().map(|e| e.trim().to_ascii_lowercase()).filter(|e| !e.is_empty()).collect();
     me.dedup();
     me
 }
