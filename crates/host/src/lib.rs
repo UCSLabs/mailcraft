@@ -28,6 +28,9 @@ pub mod jobs;
 mod mail_scope_tests;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod mailbox_keys;
+pub mod people_lookup;
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod people_lookup_tests;
 pub mod platform;
 pub mod secrets;
 #[cfg(test)]

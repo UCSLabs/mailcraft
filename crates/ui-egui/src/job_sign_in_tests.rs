@@ -501,6 +501,8 @@ const KEEPERS: &[(&str, &str, &str)] = &[
     ("mobile/sync.rs", "set_aside_index", "no token: the names of the entries"),
     ("mobile/sync.rs", "take_renewed", "in place of the token the check began with alone"),
     ("mobile/sync_api.rs", "sign_in", PHONE),
+    ("org_people.rs", "people_signed_in", "its caller: poll_sign_in"),
+    ("org_people.rs", "take_org_answer", "sign_in_still, with the sign-in it was asked with"),
     ("private_settings.rs", "key_from", "no token: the settings' key"),
     ("rule_sync.rs", "poll_rules", "job_sign_in_held"),
     ("scheduling.rs", "poll_free_busy", "job_sign_in_held"),
