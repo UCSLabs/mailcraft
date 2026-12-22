@@ -8,7 +8,7 @@ use mailcraft_model::contact_sync::ContactFolder;
 use mailcraft_model::{Calendar, DavProblem, Id, Rights};
 use serde_json::json;
 
-use crate::dav_settings::{DavSettings, editable_calendars, editable_contact_folders, own_calendars_elsewhere, show, status};
+use crate::dav_settings::{DavSettings, editable_calendars, editable_contact_folders, own_calendars_elsewhere, preview, say_lost, show, status};
 use crate::theme::{Accent, Tokens};
 use crate::{MailApp, Services};
 
@@ -1138,6 +1138,57 @@ fn the_window_goes_when_another_mailbox_takes_the_place_of_this_one() {
     assert!(a.dialog.is_none());
 }
 
+/// Changes that still waited for the server before are lost with it, and the owner reads of which
+/// events, whether the settings change or the servers are put away.
+#[test]
+fn changes_lost_with_the_server_before_are_named() {
+    let home = format!("{CAL}/calendars/ada/");
+    let waiting = |n: usize| {
+        let (mut a, id) = app();
+        a.execute("account.davSet", json!({"id": id, "calendarHomes": [home]})).unwrap();
+        let state = mailcraft_model::DavCollectionState { href: format!("{home}work/"), ..Default::default() };
+        a.session.mailbox.account_mut(id).unwrap().dav.as_mut().unwrap().collections.push(state);
+        for n in 1..=n {
+            let base = mailcraft_model::Event { title: format!("Termin {n}"), ..Default::default() };
+            a.session.mailbox.event_changes.push(mailcraft_model::remote::EventChange {
+                account: id,
+                kind: mailcraft_model::remote::EventChangeKind::Delete,
+                remote: format!("{home}work/{n}.ics"),
+                base: Some(Box::new(base)),
+                ..Default::default()
+            });
+        }
+        a.status_msg = None;
+        (a, id)
+    };
+    for (n, named) in [(0, ""), (1, "\"Termin 1\"."), (7, "\"Termin 5\", ….")] {
+        let (mut a, id) = waiting(n);
+        let mut d = DavSettings::open(&a, id).unwrap();
+        d.username = "grace".into();
+        assert!(d.save(&mut a));
+        let said = a.status_msg.clone().map(|(text, _)| text).unwrap_or_default();
+        assert!(said.ends_with(named) && said.contains("lost") == (n > 0), "{n}: {said}");
+    }
+    // So they are when the servers aren't used any more.
+    let (mut a, id) = waiting(1);
+    assert!(DavSettings::open(&a, id).unwrap().stop(&mut a));
+    assert!(a.status_msg.clone().is_some_and(|(said, _)| said.contains("lost") && said.contains("Termin 1")));
+}
+
+/// Events lost with the server and what became of contact changes are said in one line: the
+/// status bar holds one, and neither takes the other's place.
+#[test]
+fn lost_events_and_contact_messages_share_the_status_line() {
+    let (mut a, _) = app();
+    say_lost(&mut a, &json!({"lost": ["Termin"], "messages": ["Contacts kept on this computer: 1."]}));
+    let said = a.status_msg.clone().map(|(text, _)| text).unwrap_or_default();
+    assert!(said.contains("\"Termin\"") && said.ends_with("Contacts kept on this computer: 1."), "{said}");
+    // (Without lost events the contact lines, said before, stay as they are.)
+    a.status_msg = None;
+    say_lost(&mut a, &json!({"lost": [], "messages": ["Contacts kept on this computer: 1."]}));
+    assert!(a.status_msg.is_none());
+}
+
 /// What `draw` puts on the screen.
 fn shown(mut draw: impl FnMut(&mut egui::Ui)) -> Vec<String> {
     let ctx = egui::Context::default();
@@ -1729,4 +1780,12 @@ fn wave4_dav_labels_standalone_username_for_find_and_orphan_contact_folder() {
     });
     let items = crate::dav_settings::editable_contact_folders(&a);
     assert!(!items.iter().any(|(id, _)| *id == orphan_cf));
+}
+
+/// The line about the preview says that calendars are only read while nothing goes up, and not once
+/// changes do.
+#[test]
+fn the_preview_line_says_whether_calendars_are_only_read() {
+    assert!(preview(false).contains("calendars and contacts are read-only"));
+    assert!(preview(true).contains("appointments and contacts can be changed here"));
 }

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! An account's calendar and contacts servers (CalDAV and CardDAV, #209, spec C4): the settings
 //! ([`DavServer`], `Account::dav`) and the commands that set and clear them, and the host's side of
-//! a synchronisation, which for now only refuses ([`super::dav_sync`]).
+//! a synchronisation ([`super::dav_sync`]).
 //!
 //! The engine asks nothing of any server. `account.davSet` checks the settings as text, as
 //! `account.edit` does an Exchange server's, and keeps them; nothing is sent until a host with
@@ -11,7 +11,8 @@
 //! origin's to another.
 //!
 //! A preview ([`Session::dav_enabled`]): on in the desktop app unless it is started with
-//! `MAILCRAFT_DAV=0`, off everywhere else. Calendars are only read ([`Session::dav_writes_on`]).
+//! `MAILCRAFT_DAV=0`, off everywhere else. Calendars are
+//! only read unless it is started with `MAILCRAFT_DAV=1` ([`Session::dav_writes_on`]).
 
 use mailcraft_model::{Account, AccountKind, DavServer, origin_of};
 use serde_json::{Value, json};
@@ -25,10 +26,10 @@ pub fn specs() -> Vec<CommandSpec> {
             .params(r#"{"name"?: string, "calendarHomes"?: [string] (the https:// addresses of its CalDAV homes, at most 8), "contactHomes"?: [string] (its CardDAV homes), "username"?: string (the name that signs in), "trusted"?: string (the SHA-256 fingerprint of the one certificate trusted for these servers besides the system's)} — adds a standalone CalDAV / CardDAV account with no mail folders or mail server. Checked as text only: https, no user name in an address, not Microsoft's or Google's; nothing is sent. Answers {"id", "origins": number}"#)
             .when(switched_on),
         CommandSpec::new("account.davSet", "Calendar and Contacts Server", "File › Info", set)
-            .params(r#"{"id": number (an account), "name"?: string (for a standalone DAV account), "calendarHomes"?: [string] (the https:// addresses of its CalDAV homes, at most 8), "contactHomes"?: [string] (its CardDAV homes), "username"?: string (the name that signs in; empty: the account's address), "trusted"?: string (the SHA-256 fingerprint of the one certificate trusted for these servers besides the system's), "separatePassword"?: bool (the password for them is not the account's own)} — keeps where the account's calendars and contacts are. Checked as text only: https, no user name in an address, not Microsoft's or Google's; nothing is sent. The password is never a setting: it is held per origin, and never borrowed from another. Another user name or certificate, or a home taken away, is another server: what was read from the old one is forgotten (of a home taken away, only what was in it). Can't be undone, and nothing before it can. Answers {"id", "origins": number, "changedServer": bool, "messages": [string] (what became of contact changes the server had not been told of)}"#)
+            .params(r#"{"id": number (an account), "name"?: string (for a standalone DAV account), "calendarHomes"?: [string] (the https:// addresses of its CalDAV homes, at most 8), "contactHomes"?: [string] (its CardDAV homes), "username"?: string (the name that signs in; empty: the account's address), "trusted"?: string (the SHA-256 fingerprint of the one certificate trusted for these servers besides the system's), "separatePassword"?: bool (the password for them is not the account's own)} — keeps where the account's calendars and contacts are. Checked as text only: https, no user name in an address, not Microsoft's or Google's; nothing is sent. The password is never a setting: it is held per origin, and never borrowed from another. Another user name or certificate, or a home taken away, is another server: what was read from the old one is forgotten (of a home taken away, only what was in it). Can't be undone, and nothing before it can. Answers {"id", "origins": number, "changedServer": bool, "lost": [title] (events whose change still waited for what is forgotten), "messages": [string] (what became of contact changes the server had not been told of)}"#)
             .when(switched_on),
         CommandSpec::new("account.davOff", "Stop Using Calendar and Contacts Server", "File › Info", off)
-            .params(r#"{"id": number (an account)} — forgets where the account's calendars and contacts server is and what was kept of its collections; nothing is sent and nothing is removed from the server. Can't be undone, and nothing before it can. Answers {"id", "off": bool (the account had one), "messages": [string] (what became of contact changes the server had not been told of)}"#),
+            .params(r#"{"id": number (an account)} — forgets where the account's calendars and contacts server is and what was kept of its collections; nothing is sent and nothing is removed from the server. Can't be undone, and nothing before it can. Answers {"id", "off": bool (the account had one), "lost": [title] (events whose change still waited for it), "messages": [string] (what became of contact changes the server had not been told of)}"#),
     ]
 }
 
@@ -185,12 +186,10 @@ fn set(s: &mut Session, v: &Value) -> CmdResult {
     if is_dav && let Some(name) = new_name {
         acct.name = if name.is_empty() { fallback_name } else { name };
     }
-    if changed {
-        super::dav_sync::forget_account(s, id, &old_collections);
-    }
+    let lost = if changed { super::dav_sync::forget_account(s, id, &old_collections) } else { Vec::new() };
     s.dirty = true;
     let messages = super::dav_contacts::unsent_lines(&s.mailbox, &unsent);
-    Ok(json!({"id": id, "origins": origins, "changedServer": changed, "messages": messages}))
+    Ok(json!({"id": id, "origins": origins, "changedServer": changed, "lost": lost, "messages": messages}))
 }
 
 fn off(s: &mut Session, v: &Value) -> CmdResult {
@@ -201,13 +200,14 @@ fn off(s: &mut Session, v: &Value) -> CmdResult {
     let is_dav = account.kind == AccountKind::Dav;
     let old = account.dav.take();
     let had = old.is_some();
+    let mut lost = Vec::new();
     let mut messages = Vec::new();
     if old.is_some() || (is_dav && (!books.is_empty() || !calendars.is_empty())) {
         let mut collections: Vec<String> = old.into_iter().flat_map(|o| o.collections.into_iter().map(|c| c.href)).collect();
         collections.extend(books);
         collections.extend(calendars);
         let unsent = super::dav_contacts::unsent(&s.mailbox, id, &collections);
-        super::dav_sync::forget_account(s, id, &collections);
+        lost = super::dav_sync::forget_account(s, id, &collections);
         messages = super::dav_contacts::unsent_lines(&s.mailbox, &unsent);
         s.dirty = true;
     }
@@ -219,5 +219,5 @@ fn off(s: &mut Session, v: &Value) -> CmdResult {
         s.mailbox_changed();
         s.dirty = true;
     }
-    Ok(json!({"id": id, "off": had || is_dav, "messages": messages}))
+    Ok(json!({"id": id, "off": had || is_dav, "lost": lost, "messages": messages}))
 }

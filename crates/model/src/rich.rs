@@ -643,6 +643,147 @@ impl PastedTable {
         &self.rows
     }
 
+    /// The text of the cell `cell` of the row `row`, its lines joined by `\n`.
+    pub fn cell_text(&self, row: usize, cell: usize) -> Option<String> {
+        let lines = &self.rows.get(row)?.get(cell)?.lines;
+        Some(lines.iter().map(|line| line.iter().map(|run| run.text.as_str()).collect::<String>()).collect::<Vec<_>>().join("\n"))
+    }
+
+    /// This table with the text of one cell made `text`. What stays of the old text at its start
+    /// and end keeps its look; what is new takes the look of the character before it (not its
+    /// link, unless the link goes on after it). `None` when there is no such cell, or the table
+    /// would pass a cap.
+    pub fn with_cell_text(&self, row: usize, cell: usize, text: &str) -> Option<Self> {
+        if text.len() > MAX_CHARS {
+            return None;
+        }
+        // The same text: the same table (its runs are not joined anew, which would be a change).
+        if self.cell_text(row, cell)? == text.replace("\r\n", "\n").replace('\r', "\n") {
+            return Some(self.clone());
+        }
+        let lines = &self.rows.get(row)?.get(cell)?.lines;
+        // Each old character with the look of its run, by reference: a style is copied only for a
+        // run that is made (a long cell with a long link would otherwise copy the link for every
+        // character).
+        let plain = Style::default();
+        let mut old: Vec<(char, &Style)> = Vec::new();
+        for (i, line) in lines.iter().enumerate() {
+            if i > 0 {
+                old.push(('\n', &plain));
+            }
+            for run in line {
+                old.extend(run.text.chars().map(|c| (c, &run.style)));
+            }
+        }
+        let new: Vec<char> = text.replace("\r\n", "\n").replace('\r', "\n").chars().collect();
+        let start = old.iter().zip(&new).take_while(|((a, _), b)| a == *b).count();
+        let most = old.len().min(new.len()).saturating_sub(start);
+        let end = old.iter().rev().zip(new.iter().rev()).take(most).take_while(|((a, _), b)| a == *b).count();
+        let kept_from = old.len().saturating_sub(end);
+        let before = start.checked_sub(1).and_then(|i| old.get(i)).filter(|(c, _)| *c != '\n');
+        // The first character that stays after the new text: a link goes on only into it.
+        let after = old.get(kept_from);
+        // (At the start of a cell with nothing kept around it, the look of what it replaces.)
+        let mut look = before.or(after).or_else(|| old.get(start)).map(|(_, style)| (*style).clone()).unwrap_or_default();
+        if look.link.is_some() && after.is_none_or(|(_, style)| style.link != look.link) {
+            look.link = None;
+        }
+        let inserted = new.get(start..new.len().saturating_sub(end))?;
+        let styled = old.get(..start)?.iter().copied().chain(inserted.iter().map(|c| (*c, &look))).chain(old.get(kept_from..)?.iter().copied());
+        let mut out: Vec<Vec<CellText>> = vec![Vec::new()];
+        for (c, style) in styled {
+            if c == '\n' {
+                out.push(Vec::new());
+                continue;
+            }
+            let Some(line) = out.last_mut() else { continue };
+            match line.last_mut() {
+                Some(run) if run.style == *style => run.text.push(c),
+                _ => line.push(CellText { text: c.to_string(), style: style.clone() }),
+            }
+        }
+        let mut rows = self.rows.clone();
+        rows.get_mut(row)?.get_mut(cell)?.lines = out;
+        Self::new(self.columns, rows)
+    }
+
+    /// An empty cell with the look of `like` (its colour, alignment and heading), one row and
+    /// one column wide.
+    fn empty_like(like: Option<&TableCell>) -> TableCell {
+        TableCell {
+            lines: vec![Vec::new()],
+            header: like.is_some_and(|c| c.header),
+            colspan: 1,
+            rowspan: 1,
+            background: like.and_then(|c| c.background.clone()),
+            alignment: like.map(|c| c.alignment).unwrap_or_default(),
+        }
+    }
+
+    /// This table with an empty row after its last one. Each of its cells looks as the cell
+    /// above it, whichever row that cell starts in and however many columns it spans. `None` past
+    /// a cap.
+    pub fn with_row_added(&self) -> Option<Self> {
+        let columns = usize::from(self.columns);
+        // The cell that covers each column in the last row, as the rows are laid out.
+        let mut covering: Vec<Option<(&TableCell, usize)>> = vec![None; columns];
+        for (r, row) in self.rows.iter().enumerate() {
+            let mut at = 0;
+            for cell in row {
+                while covering.get(at).is_some_and(|c| c.is_some_and(|(_, end)| end > r)) {
+                    at += 1;
+                }
+                let span = usize::from(cell.colspan.max(1));
+                let end = r.saturating_add(usize::from(cell.rowspan.max(1)));
+                for slot in covering.iter_mut().take(at.saturating_add(span).min(columns)).skip(at) {
+                    *slot = Some((cell, end));
+                }
+                at = at.saturating_add(span);
+            }
+        }
+        let last = self.rows.len().saturating_sub(1);
+        let row = covering.iter().map(|c| Self::empty_like(c.filter(|(_, end)| *end > last).map(|(cell, _)| cell))).collect();
+        let mut rows = self.rows.clone();
+        rows.push(row);
+        Self::new(self.columns, rows)
+    }
+
+    /// This table with an empty column after its last one: each row gets one cell more, in the
+    /// new column, with the look of the cell beside it (one of a row above that reaches into this
+    /// row too), else of the row's last cell. A row that is short of the old columns (counting
+    /// the cells of rows above that reach into it) gets empty cells first, so that its new cell
+    /// is in the new column too. `None` past a cap.
+    pub fn with_column_added(&self) -> Option<Self> {
+        let columns = usize::from(self.columns);
+        // The cell that covers each column, as the rows are laid out: its row, its place in the
+        // row, and the row it ends before.
+        let mut covering: Vec<Option<(usize, usize, usize)>> = vec![None; columns];
+        let mut rows = self.rows.clone();
+        for (r, row) in rows.iter_mut().enumerate() {
+            let mut taken: Vec<bool> = covering.iter().map(|c| c.is_some_and(|(_, _, end)| end > r)).collect();
+            let mut at = 0;
+            for (i, cell) in row.iter().enumerate() {
+                while taken.get(at).copied().unwrap_or(false) {
+                    at += 1;
+                }
+                let span = usize::from(cell.colspan.max(1));
+                let end = r.saturating_add(usize::from(cell.rowspan.max(1)));
+                for column in at..at.saturating_add(span).min(columns) {
+                    if let (Some(slot), Some(cover)) = (taken.get_mut(column), covering.get_mut(column)) {
+                        (*slot, *cover) = (true, Some((r, i, end)));
+                    }
+                }
+                at = at.saturating_add(span);
+            }
+            let short = taken.iter().filter(|slot| !**slot).count();
+            let beside = covering.last().copied().flatten().filter(|(_, _, end)| *end > r).and_then(|(from, i, _)| self.rows.get(from)?.get(i));
+            let cell = Self::empty_like(beside.or(row.last()));
+            row.extend((0..short).map(|_| Self::empty_like(None)));
+            row.push(cell);
+        }
+        Self::new(self.columns.checked_add(1)?, rows)
+    }
+
     pub fn plain(&self) -> String {
         self.rows
             .iter()
@@ -1219,6 +1360,56 @@ impl RichText {
         Ok((a, b))
     }
 
+    /// The table standing at the position `at`.
+    pub fn table_at(&self, at: usize) -> Option<&std::sync::Arc<PastedTable>> {
+        let (p, mut rest) = self.locate(at).ok()?;
+        for run in &self.paragraphs.get(p)?.runs {
+            if rest < run.chars() {
+                return run.table.as_ref();
+            }
+            rest -= run.chars();
+        }
+        None
+    }
+
+    /// Make the text of one cell of the table at `at` be `text` ([`PastedTable::with_cell_text`]).
+    pub fn set_table_cell(&mut self, at: usize, row: usize, cell: usize, text: &str) -> Result<(), ModelError> {
+        self.change_table(at, "there is no table cell there, or the text is too long for it", |t| t.with_cell_text(row, cell, text))
+    }
+
+    /// Put an empty row after the last one of the table at `at` ([`PastedTable::with_row_added`]).
+    pub fn add_table_row(&mut self, at: usize) -> Result<(), ModelError> {
+        self.change_table(at, "there is no table there, or it has as many rows as a table can", PastedTable::with_row_added)
+    }
+
+    /// Put an empty column after the last one of the table at `at` ([`PastedTable::with_column_added`]).
+    pub fn add_table_column(&mut self, at: usize) -> Result<(), ModelError> {
+        self.change_table(at, "there is no table there, or it has as many columns as a table can", PastedTable::with_column_added)
+    }
+
+    /// The table at `at` made what `change` makes of it, within the text's caps.
+    fn change_table(&mut self, at: usize, reason: &str, change: impl FnOnce(&PastedTable) -> Option<PastedTable>) -> Result<(), ModelError> {
+        let none = || ModelError::Invalid(reason.into());
+        let old = self.table_at(at).ok_or_else(none)?;
+        let new = change(old).ok_or_else(none)?;
+        if new == **old {
+            return Ok(());
+        }
+        // The whole message counts: its text and every table's, this one as it would be.
+        if self.storage_len().saturating_sub(old.size()).saturating_add(new.size()) > MAX_CHARS {
+            return Err(none());
+        }
+        let (p, mut rest) = self.locate(at)?;
+        for run in &mut self.paragraphs.get_mut(p).ok_or_else(none)?.runs {
+            if rest < run.chars() {
+                run.table = Some(std::sync::Arc::new(new));
+                return Ok(());
+            }
+            rest -= run.chars();
+        }
+        Err(none())
+    }
+
     /// The style of the character before `pos` (at a paragraph's start, of its first one).
     pub fn style_at(&self, pos: usize) -> Style {
         match self.locate(pos) {
@@ -1638,6 +1829,8 @@ mod auto_link_tests;
 mod picture_link_tests;
 #[cfg(test)]
 mod plain_link_tests;
+#[cfg(test)]
+mod table_cell_tests;
 #[cfg(test)]
 mod tests;
 

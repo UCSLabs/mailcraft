@@ -72,6 +72,12 @@ const TEXT_RIGHT: f32 = 98.0;
 const QUICK_TARGET: egui::Vec2 = egui::vec2(28.0, 22.0);
 /// The clear space between the quick actions, and between them and the marks before them.
 const QUICK_GAP: f32 = 6.0;
+/// How far in from the list's sides a selected row's card is drawn (where it has an outline
+/// rather than a bar).
+const ROW_CARD_INSET: f32 = 4.0;
+/// The clear space between the quick actions and the card's right edge, so that a hovered
+/// action's shade stays inside the card's outline.
+const QUICK_CARD_GAP: f32 = 2.0;
 /// The middle of the sender's capitals, from a row's top: they stand 15 below the line above.
 const SENDER_Y: f32 = 21.0;
 /// The middle of the subject's (and the time's) capitals, from a row's top.
@@ -115,7 +121,8 @@ fn drag_ghost(ui: &Ui) {
 pub fn show(app: &mut MailApp, ui: &mut Ui) {
     let t = Tokens::get(ui.ctx());
     drag_ghost(ui);
-    if app.session.view.folder_pane {
+    // (The Folders view, #2727, is the pane: it shows even where the pane was hidden.)
+    if app.session.view.folder_pane || app.session.view.folder_list {
         crate::nav::folder_pane(app, ui);
     } else {
         // Hidden: a narrow strip stays, with the button that brings the pane back.
@@ -1235,7 +1242,11 @@ fn message_row_content(app: &mut MailApp, ui: &mut Ui, row: &Row, rect: Rect, lo
     let over = ui.rect_contains_pointer(rect) && egui::DragAndDrop::payload::<MessageDrag>(ui.ctx()).is_none();
     // Wide enough to hit without aiming, a gap between them, and short enough to stay off the
     // time on the subject's line.
-    let quick_inset = if app.overlay_scroll_bars { OVERLAY_SCROLL_INSET } else { 0.0 };
+    // In from a floating scroll bar's thumb, and inside a selected row's outlined card so that a
+    // hovered action's shade never crosses the card's edge (the card is drawn in from the list's
+    // edge; a selection drawn as a bar runs to the edge and needs no room).
+    let card_room = if t.row_bar { 0.0 } else { ROW_CARD_INSET + QUICK_CARD_GAP };
+    let quick_inset = (if app.overlay_scroll_bars { OVERLAY_SCROLL_INSET } else { 0.0 }).max(card_room);
     let flag_target = Rect::from_center_size(pos2(rect.max.x - quick_inset - QUICK_TARGET.x / 2.0, line1), QUICK_TARGET);
     let delete_rect = flag_target.translate(vec2(-(QUICK_TARGET.x + QUICK_GAP), 0.0));
     let flagged = m.flag == FlagStatus::Flagged;
@@ -1278,7 +1289,7 @@ fn message_row_content(app: &mut MailApp, ui: &mut Ui, row: &Row, rect: Rect, lo
     // through the selection rather than being replaced by it; the pointer's shade goes over the
     // tint of a row that is not selected.
     // (With a bar in the accent instead of the outline, #1203, the card runs to the list's edge.)
-    let card = if t.row_bar { body.shrink2(vec2(0.0, 1.0)) } else { body.shrink2(vec2(4.0, 1.0)) };
+    let card = if t.row_bar { body.shrink2(vec2(0.0, 1.0)) } else { body.shrink2(vec2(ROW_CARD_INSET, 1.0)) };
     // Where mail of several accounts is listed together, its account's colour (#893): painted below.
     let stripe_color = account_stripe(&app.session, &m);
     let corner = f32::from(t.control_radius);
@@ -1881,6 +1892,8 @@ mod open_conversation_tests;
 mod overlay_scroll_tests;
 #[cfg(test)]
 mod pane_width_tests;
+#[cfg(test)]
+mod quick_inside_card_tests;
 #[cfg(test)]
 mod readability_tests;
 #[cfg(test)]

@@ -127,13 +127,7 @@ impl<'a> Tokenizer<'a> {
         let b = self.bytes();
         let end = if b.get(self.pos..self.pos + 4) == Some(b"<!--") {
             let body = self.pos + 4;
-            if b.get(body) == Some(&b'>') {
-                body + 1
-            } else if b.get(body..body + 2) == Some(b"->") {
-                body + 2
-            } else {
-                find_sub(b, body, b"-->").map_or(b.len(), |i| i + 3)
-            }
+            b.get(body..).and_then(comment_end).map_or(b.len(), |n| body + n)
         } else {
             find_byte(b, self.pos, b'>').map_or(b.len(), |i| i + 1)
         };
@@ -299,6 +293,28 @@ fn for_screen(tag: &Tag<'_>) -> bool {
 /// A tag name in lower case; empty when it is too long to be a real element.
 fn tag_name(raw: &str) -> String {
     if raw.len() > MAX_TAG_NAME { String::new() } else { raw.to_ascii_lowercase() }
+}
+
+/// How much of `rest`, what follows a comment's `<!--`, the comment takes, through the `>` that
+/// ends it; `None` when nothing ends it, and it runs to the end of the input. It ends where the
+/// HTML Living Standard's tokenizer ends it: an empty one at once (`<!-->`, `<!--->`), any other
+/// at the first `--` followed by `>` or by `!>` (an error the standard forgives, ending it all the
+/// same), and nowhere else (not at `-- >`, `--!->` or `<!--!>`). One pass over `rest`.
+fn comment_end(rest: &[u8]) -> Option<usize> {
+    match rest {
+        [b'>', ..] => return Some(1),
+        [b'-', b'>', ..] => return Some(2),
+        _ => {}
+    }
+    let mut from = 0;
+    while let Some(dashes) = find_sub(rest, from, b"--") {
+        match rest.get(dashes + 2..) {
+            Some([b'>', ..]) => return Some(dashes + 3),
+            Some([b'!', b'>', ..]) => return Some(dashes + 4),
+            _ => from = dashes + 1,
+        }
+    }
+    None
 }
 
 fn find_byte(b: &[u8], from: usize, byte: u8) -> Option<usize> {

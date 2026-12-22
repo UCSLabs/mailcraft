@@ -959,6 +959,10 @@ struct CellBuild {
     faint: bool,
     /// [`Builder::unshown`] when it was opened.
     unshown_at: usize,
+    /// Its own style gives it padding on a side (not the table's `cellpadding`).
+    padded: bool,
+    /// The room of spacer rows at its foot ([`Cell::room_below`]).
+    room_below: u8,
 }
 
 /// What an open element is.
@@ -1030,6 +1034,8 @@ struct Frame {
     space: u8,
     /// The pixels of margin waiting for the next block.
     gap: u8,
+    /// The pixels of spacer rows since the last block, kept by the cell when no block follows.
+    spacer: u8,
     /// The last thing added was a box on a line, held by the element with this id.
     after_box: Option<usize>,
     /// White space was written since that box.
@@ -1609,6 +1615,16 @@ impl Builder {
         }
     }
 
+    /// Room that adds to the room already asked for above the next block: a spacer row is as tall
+    /// as its padding, and two of them are as tall as both.
+    fn add_gap(&mut self, px: u8) {
+        if self.hidden == 0 && px > 0 {
+            let frame = self.frame();
+            frame.gap = frame.gap.saturating_add(px).min(MAX_BOX_PX);
+            frame.spacer = frame.spacer.saturating_add(px).min(MAX_BOX_PX);
+        }
+    }
+
     /// One more blank line above the next block.
     fn add_space(&mut self) {
         if self.hidden == 0 {
@@ -1681,6 +1697,7 @@ impl Builder {
         block.gap = if frame.blocks.is_empty() { 0 } else { frame.gap };
         frame.space = 0;
         frame.gap = 0;
+        frame.spacer = 0;
         frame.blocks.push(block);
         let inset = self.inset_now();
         if let Some(block) = self.frame().blocks.last_mut() {
@@ -1723,10 +1740,15 @@ impl Builder {
     ///
     /// The room a cell had inside (`padding`) is kept as far as a flow of blocks can: above the
     /// first block, below the last, and to the left and right of all of them.
-    fn splice(&mut self, blocks: Vec<Block>, padding: Option<Insets>) {
+    fn splice(&mut self, blocks: Vec<Block>, padding: Option<Insets>, room_below: u8) {
         let quote = self.quote_depth();
-        let pad = padding.unwrap_or_default();
+        let mut pad = padding.unwrap_or_default();
+        pad.bottom = pad.bottom.saturating_add(room_below).min(MAX_BOX_PX);
         let inset = self.inset_now();
+        if blocks.is_empty() {
+            self.add_gap(pad.top.saturating_add(pad.bottom));
+            return;
+        }
         let frame = self.frame();
         for (i, mut block) in blocks.into_iter().enumerate() {
             if i == 0 {
@@ -1734,6 +1756,7 @@ impl Builder {
                 block.gap = if frame.blocks.is_empty() { 0 } else { block.gap.max(frame.gap).max(pad.top) };
                 frame.space = 0;
                 frame.gap = 0;
+                frame.spacer = 0;
             }
             block.quote = block.quote.saturating_add(quote);
             block.inset =
@@ -1741,6 +1764,10 @@ impl Builder {
             frame.blocks.push(block);
         }
         self.want_gap(pad.bottom);
+        // (Spacer room is still spacer room a table further out: kept if no block follows.)
+        if self.hidden == 0 {
+            self.frame().spacer = room_below;
+        }
     }
 
     /// The room blocks made now stand in from the sides, from the elements that are open.
@@ -2138,13 +2165,18 @@ impl Builder {
             mso_item: std::mem::take(&mut self.mso_item),
             inset: std::mem::take(&mut self.inset),
         };
-        self.frames.push(Frame { blocks: Vec::new(), space: 0, gap: 0, after_box: None, box_space: false, outer });
+        self.frames.push(Frame { blocks: Vec::new(), space: 0, gap: 0, spacer: 0, after_box: None, box_space: false, outer });
     }
 
     /// The blocks collected since [`Builder::enter_frame`].
     fn exit_frame(&mut self) -> Vec<Block> {
+        self.exit_frame_spaced().0
+    }
+
+    /// The blocks collected since [`Builder::enter_frame`], and the room of spacer rows after them.
+    fn exit_frame_spaced(&mut self) -> (Vec<Block>, u8) {
         self.flush();
-        let Some(frame) = self.frames.pop() else { return Vec::new() };
+        let Some(frame) = self.frames.pop() else { return (Vec::new(), 0) };
         self.quote = frame.outer.quote;
         self.lists = frame.outer.lists;
         self.pre = frame.outer.pre;
@@ -2152,7 +2184,7 @@ impl Builder {
         self.item = frame.outer.item;
         self.mso_item = frame.outer.mso_item;
         self.inset = frame.outer.inset;
-        frame.blocks
+        (frame.blocks, frame.spacer)
     }
 
     fn leave(&mut self, node: Node) {
@@ -2253,8 +2285,19 @@ impl Builder {
                 self.end_row(row);
             }
             Kind::CssTableOverflow => self.flush(),
-            Kind::Cell(cell) => {
-                let blocks = self.exit_frame();
+            Kind::Cell(mut cell) => {
+                let (blocks, spacer) = self.exit_frame_spaced();
+                // (Spacer rows at the foot of a cell keep their room below what it holds; a cell of
+                // nothing but them is a spacer of that room.)
+                if spacer > 0 && blocks.is_empty() {
+                    let mut padding = cell.padding.unwrap_or_default();
+                    padding.bottom = padding.bottom.saturating_add(spacer).min(MAX_BOX_PX);
+                    cell.padding = Some(padding);
+                    cell.padded = true;
+                } else {
+                    let said = cell.padding.map_or(0, |p| p.bottom);
+                    cell.room_below = spacer.min(MAX_BOX_PX.saturating_sub(said));
+                }
                 self.end_cell(cell, blocks);
             }
         }
@@ -2317,6 +2360,7 @@ impl Builder {
             Some(height) if blank(&blocks) => (Vec::new(), bar(cell.padding, height)),
             _ => (blocks, cell.padding),
         };
+        let spacer = cell.padded && blocks.is_empty();
         let cell = Cell {
             blocks,
             header: cell.header,
@@ -2331,6 +2375,8 @@ impl Builder {
             valign: cell.valign,
             bg_picture: cell.bg_picture,
             held: cell.held,
+            spacer,
+            room_below: cell.room_below,
         };
         // Its row is the nearest one, this side of the table.
         for node in self.nodes.iter_mut().rev() {
@@ -2362,7 +2408,7 @@ impl Builder {
                 _ => {}
             }
         }
-        self.splice(cell.blocks, cell.padding);
+        self.splice(cell.blocks, cell.padding, cell.room_below);
     }
 
     fn end_row(&mut self, row: RowBuild) {
@@ -2398,7 +2444,7 @@ impl Builder {
             return;
         }
         for cell in cells {
-            self.splice(cell.blocks, cell.padding);
+            self.splice(cell.blocks, cell.padding, cell.room_below);
         }
     }
 
@@ -2418,12 +2464,14 @@ impl Builder {
             cell.bg_picture = self.bg_decoded(cell.bg_picture.take());
         }
         // (A cell hidden in its place holds its column.)
-        let empty =
-            |cell: &Cell| cell.blocks.is_empty() && cell.background.is_none() && cell.bg_picture.is_none() && !cell.border.any() && !cell.held;
+        // (A cell its own style gives padding, holding nothing, keeps its room: a spacer row or column.)
+        let blank = |cell: &Cell| cell.blocks.is_empty() && cell.background.is_none() && cell.bg_picture.is_none() && !cell.border.any();
+        let empty = |cell: &Cell| blank(cell) && !cell.held && !cell.spacer;
         // Rows and columns that only make room make none here. (A row of cells hidden in their
         // places keeps its place, under a row span too; a table of nothing else shows nothing.)
-        // (A grid kept for the composer too: one that shows nothing is no grid to write in.)
-        if rows.iter().flat_map(|r| &r.cells).all(|c| empty(c) || c.held) {
+        // (A grid kept for the composer too: one that shows nothing is no grid to write in, its
+        // spacers included.)
+        if rows.iter().flat_map(|r| &r.cells).all(|c| c.held || if table.compose_grid { blank(c) } else { empty(c) }) {
             return;
         }
         if !table.compose_grid {
@@ -2520,7 +2568,7 @@ impl Builder {
                     if let Some(align) = outer {
                         cell.blocks.iter_mut().filter(|b| b.align == Align::Left).for_each(|b| b.align = align);
                     }
-                    self.splice(cell.blocks, cell.padding);
+                    self.splice(cell.blocks, cell.padding, cell.room_below);
                 }
             }
             return;
@@ -2803,6 +2851,8 @@ impl Builder {
             held: self.hidden > 0 || css.hidden,
             faint: false,
             unshown_at: self.unshown,
+            padded: css.padding.iter().flatten().any(|px| *px > 0),
+            room_below: 0,
         };
         // A cell hidden in its place (`visibility: hidden` and the like, its own or round it) keeps
         // its room and shows nothing: no colour, picture, lines or bar.
