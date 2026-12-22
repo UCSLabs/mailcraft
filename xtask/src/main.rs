@@ -4,6 +4,7 @@
 //!
 //! Pure Rust (std + serde_json). `cargo` and `git` are invoked through `std::process::Command`.
 
+mod account_list;
 mod affected;
 mod assets;
 mod docs_log;
@@ -43,6 +44,8 @@ commands:
   test-files      tests live in files of their own: no new inline `#[cfg(test)] mod … { }` (CONTRIBUTING.md)
   text-part       a message's text part is read as it is (`body.text`) only where xtask/text-part-readers.txt
                   says so; what a message says is `Message::shown_text()` (GHSA-xh67-66vf-wmp6)
+  account-list    code outside crates/model asks crates/model/src/accounts.rs about accounts; the older reads of
+                  `mailbox.accounts` are listed in xtask/account-list-readers.txt, which only shrinks (#775)
   layers          enforce the crate dependency layering (docs/architecture.md)
   workflows       no job of .github/workflows that holds signing material builds or runs what was built;
                   no `permissions: read-all`; curl only with `--proto =https` (docs/releasing.md)
@@ -55,7 +58,8 @@ commands:
                   write <folder>/manifest.json (every file's SHA-256, sorted, plus the version) for the
                   browser build and print its SHA-256; --check fails on an unlisted, missing or changed file
   deny            cargo deny check (advisories, licences, bans, sources; see deny.toml)
-  ci              the cheap checks first (fmt --check, assets, spdx, test-files, text-part, workflows, layers, wasm-clock,
+  ci              the cheap checks first (fmt --check, assets, spdx, test-files, text-part, account-list, workflows,
+                  layers, wasm-clock,
                   i18n --check, release-notes, docs-log), then clippy -D warnings, test, wasm, deny
                   (stops at first failure; XTASK_CI_ONLY=a,b runs only those steps, XTASK_CI_SKIP=a,b skips them)
   stats [--exact] count tests and lines per crate (--exact: ask the test harness via `-- --list`)
@@ -94,6 +98,7 @@ fn main() -> ExitCode {
         Some("spdx") => spdx::run(&root(), rest.contains(&"--fix")),
         Some("test-files") => test_files::run(&root()),
         Some("text-part") => text_part::run(&root()),
+        Some("account-list") => account_list::run(&root()),
         Some("layers") => cmd_layers(),
         Some("workflows") => workflows::run(&root()),
         Some("mobile") => mobile::run(&root()),
@@ -329,6 +334,7 @@ fn cmd_ci() -> Result<(), String> {
         ("spdx", Box::new(|| spdx::run(&root(), false))),
         ("test-files", Box::new(|| test_files::run(&root()))),
         ("text-part", Box::new(|| text_part::run(&root()))),
+        ("account-list", Box::new(|| account_list::run(&root()))),
         ("workflows", Box::new(|| workflows::run(&root()))),
         ("layers", Box::new(cmd_layers)),
         ("wasm-clock", Box::new(|| metadata().and_then(|m| wasm_clock::run(&root(), &m)))),
