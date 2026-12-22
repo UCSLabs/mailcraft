@@ -1,0 +1,1 @@
+- MailCraft is on Homebrew for macOS: `brew tap UCSLabs/mailcraft`, then `brew install --cask UCSLabs/mailcraft/mailcraft` for the app or `brew install UCSLabs/mailcraft/mailcraft-cli` for the command line; `brew upgrade` keeps both at the newest release.
