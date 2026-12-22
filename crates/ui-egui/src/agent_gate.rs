@@ -8,7 +8,8 @@
 //! only on the owner's yes; nobody's answer within [`WAIT_MS`] is a no, and one that waited behind
 //! another question and comes up with less left has [`LEAST_MS`] from then, up to [`LAST_MS`]. The
 //! main window, where the question is, is asked to come forward for each question, and no message
-//! or appointment window of its own is made while one is up (#2233). The question is held for
+//! or appointment window of its own is made while one is up, unless it has something to save or
+//! send, or keeps MailCraft from quitting (`windows::show_native`, #2233). The question is held for
 //! [`HOLD`] once it is on the screen, after the main window comes forward or gets the keyboard,
 //! and while keys and clicks keep coming, so that a run of keys meant for where the owner was
 //! working answers it neither yes nor no; after a second with none, the keys that answered it
@@ -691,8 +692,8 @@ fn hold(app: &mut MailApp, ctx: &egui::Context) -> bool {
     // main window that is minimized, so it is asked once the main window is back on screen. Nor
     // for one that already has the keyboard (egui-winit passes Focus on only to a window that
     // doesn't): an agent's message that opened in front of the main window while the owner was in
-    // it can stay in front of the question, a case left open. No message or appointment window of
-    // its own is made while a question is up (`windows::show_native`).
+    // it can stay in front of the question, a case left open. No message's window is made while a
+    // question is up (`windows::show_native`).
     let raise = !crate::windows::main_is_minimized(ctx) && !std::mem::replace(&mut a.raised, true);
     if raise {
         ctx.send_viewport_cmd_to(egui::ViewportId::ROOT, egui::ViewportCommand::Focus);

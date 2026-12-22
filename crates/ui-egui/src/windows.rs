@@ -445,6 +445,10 @@ fn open_event(app: &mut MailApp, id: Id, p: &Value) -> Result<Value, String> {
     // that time goes into its fields, for the owner to send as an update or not.
     let proposed = p.get("proposed").filter(|proposed| proposed.is_object());
     if let Some(window) = app.windows.of_event(id) {
+        // A save or a send that waits is of the time it was told with, not of this one (#2233).
+        if proposed.is_some() {
+            app.windows.open.iter().filter(|w| w.id == window).try_for_each(still_to_do)?;
+        }
         app.windows.raise(window);
         let time = |key: &str| proposed.and_then(|proposed| proposed.get(key)).and_then(Value::as_str).and_then(mailcraft_time::parse_iso);
         if let (Some((start, _)), Some((end, _))) = (time("start"), time("end")) {
@@ -580,10 +584,10 @@ fn close(app: &mut MailApp, p: &Value) -> Result<Value, String> {
 }
 
 /// An error while `window` still has a save or a send to do ([`Open::ask`]): another `do`, its
-/// recurrence dialog opened, or `ui.closeWindow` would lose it, though whoever asked for it was
-/// answered `ok` (#2233). The window takes it up when it is next drawn, which can be much later:
-/// one that isn't made yet waits until the main window is on screen and no question is up
-/// ([`show_native`]).
+/// recurrence dialog opened, or `ui.closeWindow` would lose it, and another time proposed would be
+/// saved instead, though whoever asked for it was answered `ok` (#2233). The window takes it up
+/// when it is next drawn, which can be much later: one that isn't made yet waits until the main
+/// window is on screen ([`show_native`]).
 fn still_to_do(window: &Open) -> Result<(), String> {
     match window.ask {
         None => Ok(()),
@@ -1132,7 +1136,6 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
     // The main window waits to close: the next window with unsaved changes asks, and once none
     // is left, it closes.
     if app.windows.quitting {
-        let busy = |w: &Open| w.asking || w.ask.is_some() || w.what.form().is_some_and(Form::engaged);
         if !kept.iter().any(busy) {
             match kept.iter_mut().find(|w| w.what.dirty()) {
                 Some(next) => (next.asking, next.raise) = (true, true),
@@ -1145,6 +1148,12 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
         ctx.request_repaint();
     }
     app.windows.open = kept;
+}
+
+/// Whether the main window, waiting to close, waits for `window`: it asks about its changes, has
+/// a save or a send to do, or its form has its recurrence dialog open or waits for an answer.
+fn busy(window: &Open) -> bool {
+    window.asking || window.ask.is_some() || window.what.form().is_some_and(Form::engaged)
 }
 
 /// What a window is called: the message's subject, or the appointment's title and what it is.
@@ -1358,9 +1367,12 @@ fn show_native(app: &mut MailApp, ctx: &egui::Context, window: &mut Open, last: 
     // none later than 55 s after the agent asked: `agent_gate::LEAST_MS`, `LAST_MS`). One that
     // was to come to the front with the keyboard (a Reply the owner starts in a message's window,
     // say) has the main window, with the question, asked to come forward in its stead, once: the
-    // owner sees why it doesn't open.
+    // owner sees why it doesn't open. One with a save or a send to do doesn't wait for a question,
+    // which could lose it (the owner quits, say), nor does one the main window waits for to close
+    // ([`busy`]): the owner has to see it.
     let asking = !app.asking.is_empty();
-    if !window.asked && (main_is_hidden(ctx) || app.in_tray || asking) {
+    let needed = window.ask.is_some() || (app.windows.quitting && busy(window));
+    if !window.asked && (main_is_hidden(ctx) || app.in_tray || (asking && !needed)) {
         if app.in_tray && !std::mem::replace(&mut window.asked_main, true) {
             app.wants_main |= !(window.behind || window.by_agent);
         }
@@ -1403,7 +1415,8 @@ fn show_native(app: &mut MailApp, ctx: &egui::Context, window: &mut Open, last: 
         ctx.send_viewport_cmd_to(viewport, egui::ViewportCommand::Focus);
     }
     let mut close = false;
-    window.asked = true;
+    // Made now, over a question, as it is needed (above).
+    let over = !std::mem::replace(&mut window.asked, true) && asking;
     show_own_window(ctx, viewport, builder, |ui, class| {
         let ctx = ui.ctx().clone();
         // eframe gives `raw_input_hook` no say over a window shown like this: where the window
@@ -1458,6 +1471,12 @@ fn show_native(app: &mut MailApp, ctx: &egui::Context, window: &mut Open, last: 
         }
         crate::text_menu::finish(&ctx, menus);
     });
+    // It stays open, its save or send done or not: the main window, with the question, is asked
+    // to come forward again. (The backend carries out the main window's commands last, after this
+    // window's own Focus above.) Not while quitting: the owner is to answer this window then.
+    if over && !close && !app.windows.quitting {
+        ctx.send_viewport_cmd_to(egui::ViewportId::ROOT, egui::ViewportCommand::Focus);
+    }
     close
 }
 

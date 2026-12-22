@@ -4,7 +4,9 @@
 //! in the main window, and a message an agent starts opens in a window of its own that the system
 //! still puts over the main window (macOS orders it in front, only without the keyboard). So the
 //! main window is asked to come forward once for each question, and no message or appointment
-//! window of its own is made while a question is up: it opens once no question is left.
+//! window of its own is made while a question is up: it opens once no question is left. Only an
+//! appointment's window with a save or a send to do, or that keeps MailCraft from quitting, is
+//! made at once.
 //!
 //! Windows of the system here are the real ones egui asks a backend for
 //! (`ctx.embed_viewports() == false`): a stand-in backend runs each window's own pass and notes
@@ -33,6 +35,11 @@ use crate::{MailApp, Services};
 /// Wednesday 2026-10-14 16:00 UTC.
 const NOW: i64 = 1_791_993_600;
 
+/// What `ui.openWindow` opens a new meeting's window with.
+fn meeting() -> Value {
+    json!({"new": "meeting", "title": "Planning", "start": "2026-10-16T09:00", "attendees": "maya@lumen.example"})
+}
+
 /// The main window and its windows of the system, with a stand-in backend that makes each.
 struct Host {
     ctx: egui::Context,
@@ -57,6 +64,9 @@ struct Pass {
     raised: usize,
     /// The windows of the system made in it.
     made: usize,
+    /// The window asked to come forward last, in the order the backend carries it out (eframe goes
+    /// through `viewport_output` as it is).
+    front: Option<ViewportId>,
 }
 
 /// A [`Host`], with the clock questions run out by stopped where it is (`crate::stop_clock`): it
@@ -120,9 +130,10 @@ impl Host {
             app.ui(ui);
         });
         out.textures_delta.clear();
-        let raised =
-            out.viewport_output.get(&ViewportId::ROOT).map_or(0, |o| o.commands.iter().filter(|c| matches!(c, ViewportCommand::Focus)).count());
-        Pass { raised, made: self.made.borrow().len() - made }
+        let focus = |c: &&ViewportCommand| matches!(c, ViewportCommand::Focus);
+        let raised = out.viewport_output.get(&ViewportId::ROOT).map_or(0, |o| o.commands.iter().filter(focus).count());
+        let front = out.viewport_output.iter().rfind(|(_, o)| o.commands.iter().any(|c| focus(&c))).map(|(id, _)| *id);
+        Pass { raised, made: self.made.borrow().len() - made, front }
     }
 
     /// The main window's `logic` alone, as eframe runs it while nothing of MailCraft's is on
@@ -148,7 +159,8 @@ impl Host {
     /// `passes` passes: what they did in all.
     fn passes(&mut self, passes: usize) -> Pass {
         let all: Vec<Pass> = (0..passes).map(|_| self.pass()).collect();
-        Pass { raised: all.iter().map(|p| p.raised).sum(), made: all.iter().map(|p| p.made).sum() }
+        let front = all.iter().rev().find_map(|p| p.front);
+        Pass { raised: all.iter().map(|p| p.raised).sum(), made: all.iter().map(|p| p.made).sum(), front }
     }
 
     /// The agent asks for `command` with `params` (allowed nothing in advance), as the MCP bridge
@@ -175,9 +187,7 @@ impl Host {
     /// advance: the answer it gets at once, if any. While the main window is minimized nothing is
     /// drawn, only its `logic` runs.
     fn call(&mut self, agent: bool, command: &str, params: Value) -> Option<Value> {
-        let (req, rx) = ControlRequest::new("engine.execute", json!({"command": command, "params": params}));
-        self.control.send(if agent { req.from_agent(vec![Class::Send]) } else { req }).unwrap();
-        self.answers.push(rx);
+        self.post(agent, command, params);
         if self.minimized {
             self.unseen();
         } else {
@@ -186,12 +196,30 @@ impl Host {
         self.answered()
     }
 
+    /// [`Host::call`]'s request, which runs in the next frame.
+    fn post(&mut self, agent: bool, command: &str, params: Value) {
+        let (req, rx) = ControlRequest::new("engine.execute", json!({"command": command, "params": params}));
+        self.control.send(if agent { req.from_agent(vec![Class::Send]) } else { req }).unwrap();
+        self.answers.push(rx);
+    }
+
+    /// An agent's question, about deleting a message for good, is up.
+    fn question(&mut self) {
+        let message = self.received();
+        self.agent("mail.deletePermanently", json!({"ids": [message]}));
+        assert_eq!((self.passes(3).raised, self.app.asking.len()), (1, 1), "the question is up");
+    }
+
+    /// `ui.openWindow` with `params`: the number of the window it opened.
+    fn opened(&mut self, agent: bool, params: Value) -> u64 {
+        let opened = self.call(agent, "ui.openWindow", params).unwrap();
+        opened["result"]["window"].as_u64().unwrap_or_else(|| panic!("no window was opened: {opened}"))
+    }
+
     /// A new meeting, "Planning", in a window of its own that is told to send it and isn't drawn
     /// yet. Its number.
     fn meeting_told_to_send(&mut self, agent: bool) -> u64 {
-        let meeting = json!({"new": "meeting", "title": "Planning", "start": "2026-10-16T09:00", "attendees": "maya@lumen.example"});
-        let opened = self.call(agent, "ui.openWindow", meeting).unwrap();
-        let window = opened["result"]["window"].as_u64().unwrap_or_else(|| panic!("no window was opened: {opened}"));
+        let window = self.opened(agent, meeting());
         let told = self.call(agent, "ui.eventWindow", json!({"window": window, "do": "send"})).unwrap();
         assert_eq!((&told["ok"], self.meetings()), (&json!(true), 0), "told to send, and not drawn yet: {told}");
         window
@@ -518,42 +546,127 @@ fn a_question_runs_out_while_the_main_window_isnt_drawn() {
     assert!(asked.iter().any(|ms| (ms - WAIT_MS).abs() < 1e-3), "a frame is asked for when it runs out, 50 seconds on: {asked:?}");
 }
 
-/// A new meeting's window is told to send, and isn't made yet: the main window is minimized, or a
-/// question is up. Until it is drawn, and takes the send up, it takes no other `do`, doesn't open
-/// its recurrence dialog and isn't closed: answered `ok`, each of these would lose the send. What
-/// it shows can still be asked for.
+/// A new meeting's window is told to send, and isn't made yet: the main window is minimized. Until
+/// it is drawn, and takes the send up, it takes no other `do`, doesn't open its recurrence dialog
+/// and isn't closed: answered `ok`, each of these would lose the send. What it shows can still be
+/// asked for.
 #[test]
 fn a_meetings_window_told_to_send_keeps_the_send_until_it_is_drawn() {
-    for minimized in [true, false] {
+    let mut h = host();
+    h.minimized = true;
+    let window = h.meeting_told_to_send(false);
+    let refused = [
+        ("ui.eventWindow", json!({"window": window, "do": "save"})),
+        ("ui.eventWindow", json!({"window": window, "do": "close"})),
+        ("ui.eventWindow", json!({"window": window, "recurrence": true})),
+        ("ui.closeWindow", json!({"window": window})),
+        ("ui.closeWindow", json!({"all": true})),
+    ]
+    .map(|(command, params)| h.call(false, command, params).unwrap());
+    let shown = h.call(false, "ui.eventWindow", json!({"window": window})).unwrap();
+
+    h.minimized = false;
+    h.passes(5);
+    assert_eq!((h.meetings(), h.app.windows.len()), (1, 0), "once drawn, it makes the meeting and closes");
+    for said in refused {
+        assert!(said["error"].as_str().unwrap_or_default().contains("still has a save or a send to do"), "{said}");
+    }
+    assert_eq!(shown["result"]["window"], window, "{shown}");
+}
+
+/// The same with a question up and the main window on screen: the meeting's window, which waited
+/// for the question, doesn't once it is told to send. It is made at once, sends and closes in one
+/// frame, so nothing is to come forward, and an owner who quits then loses nothing. Another `do`
+/// before that frame is refused.
+#[test]
+fn a_meetings_window_told_to_send_doesnt_wait_for_a_question() {
+    let mut h = host();
+    h.question();
+    let window = h.opened(true, meeting());
+    assert_eq!(h.passes(3).made, 0, "with nothing to do, it waits");
+
+    h.post(true, "ui.eventWindow", json!({"window": window, "do": "send"}));
+    h.post(true, "ui.eventWindow", json!({"window": window, "do": "close"}));
+    let told = h.pass();
+    let quits = h.app.close_requested();
+    let closed = h.answered().unwrap();
+    assert_eq!((quits, h.meetings()), (true, 1), "the meeting is made: {closed}");
+    assert!(closed["error"].as_str().unwrap_or_default().contains("still has a save or a send to do"), "{closed}");
+    assert_eq!((told.made, h.app.windows.len()), (1, 0), "its window was made for that, and closed");
+    assert_eq!((told.raised, h.passes(3).raised), (0, 0), "nothing is over the question");
+    assert_eq!(h.app.asking.len(), 1, "which is still up");
+}
+
+/// A window told to save, or to send what can't be sent, stays open, made over the question: the
+/// main window, with the question, is asked to come forward again, once, after the window.
+#[test]
+fn a_window_that_saves_over_a_question_brings_the_question_forward() {
+    for (fields, action, saved) in [(meeting(), "save", 1), (json!({"new": "meeting"}), "send", 0)] {
         let mut h = host();
-        h.minimized = minimized;
-        if !minimized {
-            let message = h.received();
-            h.agent("mail.deletePermanently", json!({"ids": [message]}));
-            assert_eq!(h.passes(3).raised, 1, "the question is up");
-        }
-        let window = h.meeting_told_to_send(false);
-        let refused = [
-            ("ui.eventWindow", json!({"window": window, "do": "save"})),
-            ("ui.eventWindow", json!({"window": window, "do": "close"})),
-            ("ui.eventWindow", json!({"window": window, "recurrence": true})),
-            ("ui.closeWindow", json!({"window": window})),
-            ("ui.closeWindow", json!({"all": true})),
-        ]
-        .map(|(command, params)| h.call(false, command, params).unwrap());
-        let shown = h.call(false, "ui.eventWindow", json!({"window": window})).unwrap();
+        h.question();
+        let window = h.opened(true, fields);
+        h.passes(3);
+        h.post(true, "ui.eventWindow", json!({"window": window, "do": action}));
+        let told = h.pass();
+        assert_eq!((told.made, h.app.windows.len(), h.meetings()), (1, 1, saved), "{action}: made at once, and still open: {:?}", h.answered());
+        assert_eq!((told.raised, told.front), (1, Some(ViewportId::ROOT)), "{action}: the main window is the last asked forward");
+        assert_eq!((h.passes(3).raised, h.app.asking.len()), (0, 1), "{action}: once, and the question is still up");
+    }
+}
+
+/// An appointment's window told to save, and not drawn yet (the main window is minimized), takes
+/// no other time that somebody proposed: the save would store that one, though whoever asked for
+/// it saw another. It is refused to an agent, whose proposal nothing else stops while the window
+/// has no changes, and to the owner's script. Opening the window again without one is not.
+#[test]
+fn a_window_told_to_save_takes_no_other_time_until_it_is_drawn() {
+    for (first, agent) in [(None, true), (Some("2026-10-17T09:00"), false)] {
+        let mut h = host();
+        let made = h.call(false, "calendar.new", json!({"title": "Planning", "start": "2026-10-16T09:00", "end": "2026-10-16T10:00"})).unwrap();
+        let event = made["result"]["id"].as_u64().unwrap_or_else(|| panic!("no appointment was made: {made}"));
+        let proposed = |start: &str| json!({"event": event, "proposed": {"start": start, "end": start.replace("T09", "T10")}});
+        h.minimized = true;
+        let window = h.opened(true, first.map_or(json!({"event": event}), proposed));
+        assert_eq!(h.call(true, "ui.eventWindow", json!({"window": window, "do": "saveAndClose"})).unwrap()["ok"], true);
+        let other = h.call(agent, "ui.openWindow", proposed("2026-10-18T09:00")).unwrap();
+        assert_eq!(h.opened(agent, json!({"event": event})), window);
 
         h.minimized = false;
-        if !minimized {
-            answer(&mut h.app, false);
-        }
         h.passes(5);
-        assert_eq!((h.meetings(), h.app.windows.len()), (1, 0), "once drawn, it makes the meeting and closes (minimized {minimized})");
-        for said in refused {
-            assert!(said["error"].as_str().unwrap_or_default().contains("still has a save or a send to do"), "{said}");
-        }
-        assert_eq!(shown["result"]["window"], window, "{shown}");
+        let start = h.app.session.mailbox.event(event).unwrap().start.iso();
+        assert!(start.starts_with(first.unwrap_or("2026-10-16T09:00")), "saved as it was when it was told to save, not at {start}");
+        assert_eq!(h.app.windows.len(), 0);
+        assert!(other["error"].as_str().unwrap_or_default().contains("still has a save or a send to do"), "{other}");
     }
+}
+
+/// The owner quits while a question is up, and MailCraft waits for two appointments' windows that
+/// wait for that question: one has changes that aren't saved (another time an agent proposed), the
+/// other its recurrence dialog open. Both are made, the first to ask about its changes. The main
+/// window isn't asked forward over them, and a message's window that waits still does. An agent
+/// that closes the first or opens that dialog, which needs nobody's yes, brings no window over the
+/// question.
+#[test]
+fn quitting_makes_only_the_windows_it_waits_for() {
+    let mut h = host();
+    let made = h.call(false, "calendar.new", json!({"title": "Planning", "start": "2026-10-16T09:00", "end": "2026-10-16T10:00"})).unwrap();
+    h.question();
+    let read = h.received();
+    h.opened(true, json!({"message": read}));
+    let proposed = json!({"start": "2026-10-17T09:00", "end": "2026-10-17T10:00"});
+    let window = h.opened(true, json!({"event": made["result"]["id"], "proposed": proposed}));
+    let closed = h.call(true, "ui.eventWindow", json!({"window": window, "do": "close"})).unwrap();
+    assert_eq!(closed["result"]["asking"], true, "{closed}");
+    let recurring = h.opened(true, meeting());
+    let dialog = h.call(true, "ui.eventWindow", json!({"window": recurring, "recurrence": true})).unwrap();
+    assert_eq!(dialog["result"]["recurrence"], true, "{dialog}");
+    assert_eq!((h.passes(3).made, h.made.borrow().len()), (0, 0), "none is made over the question");
+
+    assert!(!h.app.close_requested(), "MailCraft waits for the owner's answer about the changes");
+    let quits = h.passes(3);
+    assert_eq!((quits.made, quits.raised), (2, 0), "both are made, and the main window isn't asked forward over them");
+    assert!(h.app.hit.rect("unsavedDiscard", window).is_some(), "the first asks about its changes");
+    assert_eq!((h.app.windows.len(), h.app.asking.len()), (3, 1), "the message's window and the question are still there");
 }
 
 /// A window with its recurrence dialog open takes no save and no send, so neither is answered
@@ -563,8 +676,7 @@ fn a_meetings_window_told_to_send_keeps_the_send_until_it_is_drawn() {
 fn a_meetings_window_isnt_told_to_send_with_its_recurrence_dialog_open() {
     let mut h = host();
     h.minimized = true;
-    let meeting = json!({"new": "meeting", "title": "Planning", "start": "2026-10-16T09:00", "attendees": "maya@lumen.example"});
-    let window = h.call(false, "ui.openWindow", meeting).unwrap()["result"]["window"].as_u64().unwrap();
+    let window = h.opened(false, meeting());
     let tell = |h: &mut Host, mut params: Value| {
         params["window"] = json!(window);
         h.call(false, "ui.eventWindow", params).unwrap()
@@ -585,10 +697,9 @@ fn a_meetings_window_isnt_told_to_send_with_its_recurrence_dialog_open() {
 }
 
 /// One agent, allowed to send in advance, with the main window minimized: it has a meeting's
-/// window send, then asks to close that window, which is the owner's to allow. The question holds
-/// the window back once the main window is on screen again, so the send is still to be done when
-/// the owner says yes: the window isn't closed on it, the agent is told why, and the meeting is
-/// made.
+/// window send, then asks to close that window, which is the owner's to allow. Once the main
+/// window is on screen again, the window makes the meeting and closes, the question still up: the
+/// owner's yes finds the window gone, and loses nothing.
 #[test]
 fn the_owners_yes_to_closing_a_meetings_window_doesnt_lose_its_send() {
     let mut h = host();
@@ -598,10 +709,9 @@ fn the_owners_yes_to_closing_a_meetings_window_doesnt_lose_its_send() {
     assert_eq!(h.app.asking.len(), 1);
 
     h.minimized = false;
-    assert_eq!((h.passes(5).made, h.meetings()), (0, 0), "the question holds the window back");
-    answer(&mut h.app, true);
-    let closed = h.answered().unwrap();
     h.passes(5);
-    assert_eq!((h.meetings(), h.app.windows.len()), (1, 0), "the meeting is made, and its window closes with that: {closed}");
-    assert!(closed["error"].as_str().unwrap_or_default().contains("still has a save or a send to do"), "{closed}");
+    assert_eq!((h.meetings(), h.app.windows.len(), h.app.asking.len()), (1, 0, 1), "the meeting is made with the question up");
+    answer(&mut h.app, true);
+    h.passes(5);
+    assert_eq!((h.meetings(), h.app.windows.len()), (1, 0), "{:?}", h.answered());
 }
