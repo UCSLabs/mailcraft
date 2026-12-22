@@ -633,3 +633,39 @@ fn a_link_on_another_programs_picture_comes_back_with_it() {
     let html = saved(&mut s).body.html.unwrap_or_default();
     assert!(html.contains(&format!("<a href=\"{CHART}\"><img src=\"cid:pic-")), "{html}");
 }
+
+#[test]
+fn pictures_omitted_from_the_draft_text_do_not_use_its_picture_slots() {
+    let tiny = format!("pic-{FIRST_ID}.x");
+    let visible = format!("pic-{}.x", FIRST_ID + 1);
+    let mut html = format!("<img src='cid:{tiny}' width='1'><span style='display:table-cell' hidden><td>");
+    let mut parts = vec![inline(&tiny, "dot.png", png(8, 1)), inline(&visible, "visible.png", png(8, 2))];
+    let cap = mailcraft_model::pictures::MAX_PICTURES;
+    for index in 1..cap {
+        let cid = format!("hidden-{index}@example.org");
+        html.push_str(&format!("<img src='cid:{cid}'>"));
+        parts.push(inline(&cid, "hidden.png", png(8, 3)));
+    }
+    html.push_str(&format!("</td></table></span><img src='cid:{visible}'>"));
+    let (c, before, after) = opened_and_saved(&html, parts);
+    assert_eq!(c.body.text().pictures(), vec![FIRST_ID, FIRST_ID + 1]);
+    assert_eq!(c.attachments.len(), cap - 1);
+    assert_eq!(after, before);
+}
+
+#[test]
+fn a_large_duplicate_past_the_input_cutoff_does_not_hide_a_tiny_picture() {
+    let cid = format!("pic-{FIRST_ID}.x");
+    let other = format!("pic-{}.x", FIRST_ID + 1);
+    let start = format!("<img src='cid:{cid}' width='1'><img src='cid:{other}'><!--");
+    // Discovery budgets seven bytes for each mark. The two full-size copies need
+    // thirteen each with their real ids, so the latter is beyond the final read.
+    let start_tags = start.find("<!--").unwrap();
+    let padding = mailcraft_html::MAX_INPUT - "<html><body>".len() - (start.len() - start_tags) - "-->".len() - 22;
+    let html = format!("{start}{}--><img src='cid:{cid}' width='120'>", "x".repeat(padding));
+    let parts = vec![inline(&cid, "dot.png", png(8, 1)), inline(&other, "other.png", png(8, 2))];
+    let (c, before, after) = opened_and_saved(&html, parts);
+    assert_eq!(c.body.text().pictures(), vec![FIRST_ID, FIRST_ID + 1]);
+    assert_eq!(c.pictures[0].width, Some(1));
+    assert_eq!(after, before);
+}

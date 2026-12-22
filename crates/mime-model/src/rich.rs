@@ -444,7 +444,13 @@ pub struct ImgRef {
 /// a block that is only `<br>` stays an empty paragraph. [`from_html`] still starts a paragraph
 /// at each `<br>`. Never for received mail.
 pub fn from_html_with_pictures(html: &str, claim: &mut dyn FnMut(&ImgRef) -> Option<u32>) -> RichText {
-    let (html, marked) = mark_pictures(html, claim);
+    from_html_with_selected_pictures(html, &|_| true, claim)
+}
+
+/// Read a draft while omitting picture candidates the caller has ruled out.
+/// Omitted copies do not take precedence over other copies of the same part.
+pub fn from_html_with_selected_pictures(html: &str, eligible: &dyn Fn(&ImgRef) -> bool, claim: &mut dyn FnMut(&ImgRef) -> Option<u32>) -> RichText {
+    let (html, marked) = mark_pictures(html, eligible, claim);
     read(&html, &marked, true, true, true)
 }
 
@@ -464,7 +470,7 @@ pub fn from_quote_with_pictures(html: &str, claim: &mut dyn FnMut(&ImgRef) -> Op
     if html.len() > mailcraft_html::MAX_INPUT {
         return None;
     }
-    let (html, marked) = mark_pictures(html, claim);
+    let (html, marked) = mark_pictures(html, &|_| true, claim);
     // A mark can be longer than the tag it stands for, and the read then cuts the tail.
     if marked.len(&html) > mailcraft_html::MAX_INPUT {
         return None;
@@ -498,12 +504,15 @@ pub fn from_quote_with_pictures(html: &str, claim: &mut dyn FnMut(&ImgRef) -> Op
 /// The tags stay in the HTML that is read: a mark written over a tag would leave the message's
 /// style sheet to match its rules (`img + span`, `:first-child`) against other elements, and hide
 /// or show other text than the reading did.
-fn mark_pictures(html: &str, claim: &mut dyn FnMut(&ImgRef) -> Option<u32>) -> (String, Marked) {
+fn mark_pictures(html: &str, eligible: &dyn Fn(&ImgRef) -> bool, claim: &mut dyn FnMut(&ImgRef) -> Option<u32>) -> (String, Marked) {
     // No more than the reading after this looks at.
     let html = cut(html, mailcraft_html::MAX_INPUT_WITH_PICTURES).replace(OBJECT, "");
     let mut marked = Marked::default();
-    let imgs: Vec<(std::ops::Range<usize>, ImgRef)> =
-        mailcraft_html::text_imgs(&html).iter().filter_map(|img| Some((img.start..img.end, img_ref(img)?))).collect();
+    let imgs: Vec<(std::ops::Range<usize>, ImgRef)> = mailcraft_html::text_imgs(&html)
+        .iter()
+        .filter_map(|img| Some((img.start..img.end, img_ref(img)?)))
+        .filter(|(_, img)| eligible(img))
+        .collect();
     let drawn: std::collections::HashSet<&str> = imgs.iter().filter(|(_, img)| !img.small).map(|(_, img)| img.cid.as_str()).collect();
     for (tag, img) in &imgs {
         if marked.in_place.len() >= mailcraft_model::rich::MAX_CHARS {
@@ -636,7 +645,7 @@ pub fn data_pictures_as_cid(html: &str) -> (String, Vec<DataImg>) {
 /// that address). Links hold to what a reader follows, as in [`from_html`], and `tables` says
 /// whether the cells of a table stay an editor object, as in [`from_html_for_compose`].
 pub fn from_html_with_pasted_pictures(html: &str, tables: bool, claim: &mut dyn FnMut(&ImgRef) -> Option<u32>) -> RichText {
-    let (html, marked) = mark_pictures(html, claim);
+    let (html, marked) = mark_pictures(html, &|_| true, claim);
     read(&html, &marked, tables, false, false)
 }
 
