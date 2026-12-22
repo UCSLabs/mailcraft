@@ -11,7 +11,9 @@ class MailcraftCli < Formula
   end
 
   def install
-    bin.write_exec_script libexec/"mailcraft-cli"
+    # The release zip has one top-level folder, which Homebrew's unpacker strips, so the binary
+    # lands at the build path's root, not under libexec/.
+    bin.write_exec_script "mailcraft-cli"
   end
 
   test do
