@@ -71,7 +71,7 @@ impl Client {
 
     /// Sends `operation` and judges the answer to the point of its response messages.
     pub async fn call<E: HttpExchange>(&self, exchange: &E, operation: &Element) -> Result<Reply, Error> {
-        self.negotiated(exchange, operation, false, None, &mut false).await
+        self.negotiated(exchange, operation, false, None, &mut false, &mut false).await
     }
 
     pub(crate) fn endpoint(&self) -> &str {
@@ -83,29 +83,42 @@ impl Client {
     }
 
     /// [`Client::call`] as one request and no more: no second try in an older version.
-    pub(crate) async fn call_single<E: HttpExchange>(&self, exchange: &E, operation: &Element, route: Option<&Route>) -> Result<Reply, Error> {
+    pub(crate) async fn call_single<E: HttpExchange>(
+        &self,
+        exchange: &E,
+        operation: &Element,
+        route: Option<&Route>,
+        heard: &mut bool,
+    ) -> Result<Reply, Error> {
         let request = self.request(operation)?;
         let request = if operation.is_optional() { request.optional() } else { request };
-        self.send(exchange, route.map_or(request.clone(), |route| route.on(request)), false).await
+        self.send(exchange, route.map_or(request.clone(), |route| route.on(request)), false, heard).await
     }
 
     /// [`Client::call`] for a request about a public folder, with the fields that route it.
-    /// `again` is set when this call was sent a second time, in an older version.
+    /// `again` is set when this call was sent a second time, in an older version; `heard` when the
+    /// service answered any of its requests ([`Client::send`]).
     pub(crate) async fn call_routed<E: HttpExchange>(
         &self,
         exchange: &E,
         operation: &Element,
         route: Option<&Route>,
         again: &mut bool,
+        heard: &mut bool,
     ) -> Result<Reply, Error> {
-        self.negotiated(exchange, operation, false, route, again).await
+        self.negotiated(exchange, operation, false, route, again, heard).await
     }
 
     /// [`Client::call`] for an operation that makes or sends something (`CreateItem`, `SendItem`,
     /// a move): the request is marked so that the program never sends it twice
     /// ([`HttpRequest::once`]), and an answer lost after it went out is [`TransportError::Lost`].
     pub async fn call_once<E: HttpExchange>(&self, exchange: &E, operation: &Element) -> Result<Reply, Error> {
-        self.negotiated(exchange, operation, true, None, &mut false).await
+        self.negotiated(exchange, operation, true, None, &mut false, &mut false).await
+    }
+
+    /// [`Client::call_once`], with `heard` set when the service answered ([`Client::send`]).
+    pub(crate) async fn call_once_heard<E: HttpExchange>(&self, exchange: &E, operation: &Element, heard: &mut bool) -> Result<Reply, Error> {
+        self.negotiated(exchange, operation, true, None, &mut false, heard).await
     }
 
     /// Sends `operation` in the version asked for now, and once more in [`Version::FALLBACK`] when
@@ -119,6 +132,7 @@ impl Client {
         once: bool,
         route: Option<&Route>,
         again: &mut bool,
+        heard: &mut bool,
     ) -> Result<Reply, Error> {
         let asked = self.version();
         let request = |version| {
@@ -135,20 +149,26 @@ impl Client {
         // A batch of changes is answered item by item: a busy item beside items that were done is
         // its own ([`Reply::busy_with_nothing_done`]).
         let batch = matches!(operation.name(), "m:MoveItem" | "m:CopyItem" | "m:DeleteItem");
-        match self.send(exchange, request(asked)?, batch).await {
+        // (The first request's answer that the version is unknown is the service's too: it stays
+        // heard whatever the request in the older version brings, CodeRabbit on #1270.)
+        match self.send(exchange, request(asked)?, batch, heard).await {
             Err(Error::Server(ResponseCode::InvalidServerVersion)) if asked > Version::FALLBACK => {
                 // (Another request of the same client may have lowered it already: either way it is the fallback.)
                 if self.version.compare_exchange(asked.index(), Version::FALLBACK.index(), Ordering::Relaxed, Ordering::Relaxed).is_ok() {
                     log::info!("ews: the server doesn't know {}; asking for {} from now on", asked.as_str(), Version::FALLBACK.as_str());
                 }
                 *again = true;
-                self.send(exchange, request(Version::FALLBACK)?, batch).await
+                self.send(exchange, request(Version::FALLBACK)?, batch, heard).await
             }
             other => other,
         }
     }
 
-    async fn send<E: HttpExchange>(&self, exchange: &E, request: HttpRequest, batch: bool) -> Result<Reply, Error> {
+    /// One request sent and its answer judged. `heard` is set when the answer is the service's own —
+    /// a SOAP envelope in a `200` or a `500`: an answer, a fault, a busy fault — which the sign-in
+    /// was taken to get; never by a refusal, a bare `429` or `503` that a gateway may send, or
+    /// anything that isn't SOAP (CodeRabbit on #1270).
+    async fn send<E: HttpExchange>(&self, exchange: &E, request: HttpRequest, batch: bool, heard: &mut bool) -> Result<Reply, Error> {
         let response = exchange.exchange(&request).await?;
         // A bare 429 or 503 to a request that is never sent twice is no word of the service: it
         // may have been done. Only a SOAP `ErrorServerBusy`, which comes before anything is done,
@@ -156,7 +176,11 @@ impl Client {
         if !request.is_repeatable() && matches!(response.status(), 429 | 503) && !matches!(Reply::parse(response.body()), Err(Error::Busy { .. })) {
             return Err(Error::Status(response.status()));
         }
-        let reply = Reply::judge(&response, request.max_response_bytes())?;
+        let judged = Reply::judge(&response, request.max_response_bytes());
+        if matches!(response.status(), 200 | 500) && matches!(judged, Ok(_) | Err(Error::Server(_) | Error::Busy { .. })) {
+            *heard = true;
+        }
+        let reply = judged?;
         match if batch { reply.busy_with_nothing_done() } else { reply.busy() } {
             Some(busy) => Err(busy),
             None => Ok(reply),

@@ -259,21 +259,24 @@ impl<E: HttpExchange> Run<'_, E> {
             }
             self.sends = self.sends.saturating_add(1);
             let mut again = false;
+            let mut heard = false;
             let called = if once {
-                self.client.call_once(self.exchange, operation).await
+                self.client.call_once_heard(self.exchange, operation, &mut heard).await
             } else if self.sends >= self.send_cap {
                 // (The last request allowed: not asked once more in an older version either.)
-                self.client.call_single(self.exchange, operation, self.route.as_ref()).await
+                self.client.call_single(self.exchange, operation, self.route.as_ref(), &mut heard).await
             } else {
-                self.client.call_routed(self.exchange, operation, self.route.as_ref(), &mut again).await
+                self.client.call_routed(self.exchange, operation, self.route.as_ref(), &mut again, &mut heard).await
             };
             // (Asked once more in an older version: that was a request too.)
             if again {
                 self.sends = self.sends.saturating_add(1);
             }
-            // (A fault the service sent in a SOAP answer is an answer too: the sign-in was taken to
-            // get it, CodeRabbit on #1270.)
-            if matches!(called, Ok(_) | Err(Error::Server(_))) {
+            // (Any answer of the service's own — a fault, a busy one, the first of two versions
+            // included — took the sign-in, whatever this call ends as: `heard` is set where the
+            // answer is read, before a busy one or an unknown version is turned into what the call
+            // returns, CodeRabbit on #1270.)
+            if heard {
                 self.answered = true;
             }
             let outcome = match called {

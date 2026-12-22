@@ -1323,12 +1323,38 @@ struct HierarchyRefuses {
     noted: std::cell::Cell<bool>,
     /// How often that word was forgotten.
     forgot: std::cell::Cell<u32>,
+    /// What the first request for the top is answered with instead (a status and a body), before
+    /// the top is refused.
+    first_top: Option<(u16, String)>,
+    /// Whether that first answer was given.
+    first_given: std::cell::Cell<bool>,
 }
 
 impl HierarchyRefuses {
     fn new(top_answers: bool, faults: bool, noted: bool) -> Self {
-        Self { standin: StandIn::new(), top_answers, faults, noted: std::cell::Cell::new(noted), forgot: std::cell::Cell::new(0) }
+        Self {
+            standin: StandIn::new(),
+            top_answers,
+            faults,
+            noted: std::cell::Cell::new(noted),
+            forgot: std::cell::Cell::new(0),
+            first_top: None,
+            first_given: std::cell::Cell::new(false),
+        }
     }
+
+    /// The top refused, after its first request is answered with `status` and `body`.
+    fn first_top(status: u16, body: String) -> Self {
+        Self { first_top: Some((status, body)), ..Self::new(false, false, false) }
+    }
+}
+
+/// A SOAP fault of the service naming `code`.
+fn soap_fault(code: &str) -> String {
+    crate::standin::envelope(&format!(
+        "<s:Fault><faultcode>s:Client</faultcode><faultstring>No</faultstring><detail>\
+         <e:ResponseCode xmlns:e=\"http://schemas.microsoft.com/exchange/services/2006/errors\">{code}</e:ResponseCode></detail></s:Fault>"
+    ))
 }
 
 impl HttpExchange for HierarchyRefuses {
@@ -1339,6 +1365,10 @@ impl HttpExchange for HierarchyRefuses {
             Ok(HttpResponse::new(401, Vec::new()))
         };
         if body.contains("<m:FindFolder") && body.contains("publicfoldersroot") {
+            if let Some((status, first)) = self.first_top.as_ref().filter(|_| !self.first_given.get()) {
+                self.first_given.set(true);
+                return Ok(HttpResponse::new(*status, first.clone().into_bytes()));
+            }
             if self.top_answers {
                 return Ok(HttpResponse::new(200, folders(&folder("pf-a", "Team", "IPF.Note", 1)).into_bytes()));
             }
@@ -1412,4 +1442,22 @@ fn a_sign_in_trouble_noted_before_the_hierarchy_stays() {
     let result = directory_over(&server, &asked);
     assert!(!result.auth_refused, "the calendars took the sign-in: {:?}", result.errors);
     assert!(server.noted.get() && server.forgot.get() == 0, "the earlier word stays");
+}
+
+/// A run that lists the public folders alone, whose first answer is the service saying it is
+/// busy (a SOAP `ErrorServerBusy`), or that it doesn't know the version asked for: the service
+/// answered, so the refusal of the request asked again fails the listing alone. A bare 503, which
+/// a gateway in front of the service may send, is no such answer (CodeRabbit on #1270).
+#[test]
+fn a_busy_or_version_answer_of_the_service_takes_the_sign_in_and_a_bare_503_doesnt() {
+    let asked = EwsDirectoryRequest { calendars: false, contacts: false, browse_public: true, browse_token: 9, ..request() };
+    for (status, body, taken) in
+        [(500, soap_fault("ErrorServerBusy"), true), (500, soap_fault("ErrorInvalidServerVersion"), true), (503, String::new(), false)]
+    {
+        let server = HierarchyRefuses::first_top(status, body.clone());
+        let result = directory_over(&server, &asked);
+        assert!(server.first_given.get(), "{status}: the first answer was given");
+        assert_eq!(result.auth_refused, !taken, "{status} {body}: {:?}", result.errors);
+        assert_eq!(result.errors.iter().any(|e| e.contains("turned the sign-in down for them")), taken, "{status}: {:?}", result.errors);
+    }
 }
