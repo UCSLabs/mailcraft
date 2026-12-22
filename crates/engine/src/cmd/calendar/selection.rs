@@ -541,7 +541,13 @@ fn checked(s: &Session, v: &Value) -> Result<Checked, CmdError> {
             ));
         }
         if cut {
-            super::writable_of(s, r.event.calendar, r.event.origin.account)?;
+            if *destination == r.event.calendar && remote::dav_addable_of(&s.mailbox, *destination, r.event.origin.account) {
+                // (At another time in the same calendar of a calendar server, as `calendar.move`.)
+                super::may_alter(s, &r.event)?;
+                super::document_kept(s, &r.event, false)?;
+            } else {
+                super::writable_of(s, r.event.calendar, r.event.origin.account)?;
+            }
             if r.event.recurrence.is_some() && *destination != r.event.calendar {
                 return Err(fail(
                     "One occurrence of a series can't be moved to another calendar than the rest of the series. Cut the whole series, or copy this day instead.",
@@ -572,7 +578,12 @@ fn checked(s: &Session, v: &Value) -> Result<Checked, CmdError> {
         } else {
             stays.push(false);
         }
-        super::writable(s, *destination)?;
+        if cut && *destination != r.event.calendar && super::served(s, *destination) {
+            super::fits_server(s, &Event { calendar: *destination, ..(*r.event).clone() })?;
+        }
+        // (Within its own calendar the row of the event's account decides, for a cut and a copy.)
+        let whose = if *destination == r.event.calendar { r.event.origin.account } else { 0 };
+        remote::writable_for_new_of(s, *destination, whose)?;
     }
     // A cut of which nothing would move moves nothing; one where some items stay where they are
     // (all-day ones on their days while the timed ones move within the day) moves the rest.
@@ -844,6 +855,7 @@ pub(super) fn delete_selected(s: &mut Session, v: &Value) -> CmdResult {
         // (As a single delete asks it: a calendar the account may only read, or a copy of one on
         // the web, #209.)
         super::may_alter(s, &r.event)?;
+        super::document_kept(s, &r.event, true)?;
         if let Some(day) = r.item.day {
             // Every day of this series that the batch takes, not just this one, has to fit.
             let more = resolved.iter().filter(|other| other.event.id == r.event.id && other.item.day.is_some()).count();

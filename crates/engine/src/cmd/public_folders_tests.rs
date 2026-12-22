@@ -1703,9 +1703,20 @@ fn an_undo_before_the_clock_was_set_keeps_the_downloaded_events() {
     s.run("account.edit", &json!({"id": account, "name": "Ada L."})).unwrap();
     crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, None, true)).unwrap();
     let calendar = s.mailbox.calendars.iter().find(|c| c.origin.account == account && c.origin.id == "pf-holidays").unwrap().id;
+    // (A deletion waiting to go, of an appointment gone on both sides, goes on waiting: only a
+    // change of an event the clock leaves behind stays behind with it (#1270 review).)
+    let deletion = mailcraft_model::remote::EventChange {
+        account,
+        kind: mailcraft_model::remote::EventChangeKind::Delete,
+        event: 9_999,
+        remote: "gone-on-the-server".into(),
+        ..Default::default()
+    };
+    s.mailbox.event_changes.push(deletion.clone());
     s.run("edit.undo", &json!({})).unwrap();
     assert!(s.mailbox.calendars.iter().any(|c| c.id == calendar), "the calendar stays with its open folder");
     assert!(s.mailbox.events.values().any(|e| e.calendar == calendar), "its events come over with their clock");
+    assert!(s.mailbox.event_changes.contains(&deletion), "the waiting deletion still waits: {:?}", s.mailbox.event_changes);
 }
 
 #[test]

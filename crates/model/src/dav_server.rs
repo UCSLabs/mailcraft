@@ -114,6 +114,10 @@ pub struct DavServer {
     /// What is known of each collection, at most [`DavServer::MAX_COLLECTIONS`]. Not a setting.
     #[serde(skip_serializing_if = "Vec::is_empty", deserialize_with = "crate::sync::lenient_list")]
     pub collections: Vec<DavCollectionState>,
+    /// The documents kept beside the mailbox say which ETag each came with (those an earlier version
+    /// kept don't). Not a setting.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub documents_by_etag: bool,
     /// What a later version wrote here that this one doesn't know, kept as it was so that saving
     /// here doesn't lose it.
     #[serde(flatten, skip_serializing_if = "serde_json::Map::is_empty")]

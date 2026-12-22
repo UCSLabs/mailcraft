@@ -635,6 +635,25 @@ pub struct EventChange {
     /// within one account.
     #[serde(skip_serializing_if = "is_no_id")]
     pub copy_account: Id,
+    /// For a calendar server (#209 D6): the event as each put of it went that brought no answer.
+    /// The server may have taken one of them, which the next read of the event shows. Oldest
+    /// first, [`MAX_TRIED`] at most, and empty once a read or an answer has settled it.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub tried: Vec<Event>,
+    /// For a calendar server (#209 D6): it was asked to delete the event, and no answer came, so
+    /// it may have. On a change, the deletion was undone here since.
+    #[serde(skip_serializing_if = "is_false")]
+    pub asked: bool,
+}
+
+/// Most versions of an event kept in [`EventChange::tried`].
+pub const MAX_TRIED: usize = 8;
+
+impl EventChange {
+    /// Whether the server may have taken something of this already, its answer lost.
+    pub fn unsettled(&self) -> bool {
+        self.asked || !self.tried.is_empty()
+    }
 }
 
 fn is_no_id(id: &Id) -> bool {

@@ -1020,16 +1020,20 @@ pub(crate) fn subscribed_as_now(out: &mut Mailbox, now: &Mailbox) {
 /// moved to this one again after the undo (`Session::settle_zone`): times by two clocks in one
 /// mailbox would be hours out.
 fn events_stay(out: &mut Mailbox, touched: &Touched, now: &Mailbox) {
-    if out.zone != now.zone {
-        // (A mailbox whose clock had not been set yet has no times of its own to keep apart:
-        // what the run between brought comes over with the clock they were stamped in — the one
-        // way of keeping them without times by two clocks (#1270 review).)
-        if !(out.zone.is_empty() && out.events.is_empty()) {
+    // (A mailbox whose clock had not been set yet has no times of its own to keep apart: what a
+    // shown public folder brought in the run between comes over with the clock it was stamped
+    // in — the one way of keeping it without times by two clocks (#1270 review). Anything else
+    // keeps the clock rule of #1674 and stays behind, as a calendar server's read does.)
+    let mine = |id: &Id| touched.changed_events.contains(id);
+    let clock_open = out.zone != now.zone;
+    if clock_open {
+        if !(out.zone.is_empty() && out.events.is_empty())
+            || !now.events.values().any(|e| !mine(&e.id) && crate::cmd::public_folders::holds_on_mirror(now, e))
+        {
             return;
         }
         out.zone.clone_from(&now.zone);
     }
-    let mine = |id: &Id| touched.changed_events.contains(id);
     // (One walk of both maps, as `touched` makes: an event the two share is as now already.)
     let mut since: Vec<(Id, Option<Arc<Event>>)> = Vec::new();
     let mut was = out.events.iter().peekable();
@@ -1067,6 +1071,7 @@ fn events_stay(out: &mut Mailbox, touched: &Touched, now: &Mailbox) {
     let mut calendars: BTreeSet<Id> = out.calendars.iter().map(|c| c.id).collect();
     for (id, e) in since {
         match e {
+            Some(e) if clock_open && !crate::cmd::public_folders::holds_on_mirror(now, &e) => {}
             Some(e) if calendars.contains(&e.calendar) => {
                 out.events.insert(id, e);
             }
@@ -1091,20 +1096,27 @@ fn events_stay(out: &mut Mailbox, touched: &Touched, now: &Mailbox) {
         }
     }
     // A calendar server's calendar that comes back without its events (#209) is read from the start,
-    // not from where a read had got to.
-    let back: BTreeSet<(Id, String)> = dav_back(out, now).map(|(account, href)| (account, href.to_string())).collect();
-    for account in &mut out.accounts {
-        let id = account.id;
-        for state in account.dav.iter_mut().flat_map(|d| &mut d.collections).filter(|state| back.contains(&(id, state.href.clone()))) {
-            state.sync_token.clear();
-            state.ctag.clear();
+    // not from where a read had got to. (Over a clock that was never set nothing but a public
+    // folder's events came: the rest is as the clock rule leaves it.)
+    if !clock_open {
+        let back: BTreeSet<(Id, String)> = dav_back(out, now).map(|(account, href)| (account, href.to_string())).collect();
+        for account in &mut out.accounts {
+            let id = account.id;
+            for state in account.dav.iter_mut().flat_map(|d| &mut d.collections).filter(|state| back.contains(&(id, state.href.clone()))) {
+                state.sync_token.clear();
+                state.ctag.clear();
+            }
         }
     }
     let accounts: BTreeSet<Id> = out.accounts.iter().map(|a| a.id).collect();
+    let kept: HashSet<Id> = if clock_open { out.events.keys().copied().collect() } else { HashSet::new() };
+    // (Over a clock never set, a change stays behind only with an event that does: one whose event
+    // is gone on both sides, a deletion waiting to go, goes on as on any undo.)
+    let comes = |account: Id, event: Id| accounts.contains(&account) && (!clock_open || kept.contains(&event) || !now.events.contains_key(&event));
     let then = std::mem::take(&mut out.event_changes);
-    out.event_changes = by_events(then, &now.event_changes, |c| c.event, mine, |c| accounts.contains(&c.account));
+    out.event_changes = by_events(then, &now.event_changes, |c| c.event, mine, |c| comes(c.account, c.event));
     let then = std::mem::take(&mut out.event_checks);
-    out.event_checks = by_events(then, &now.event_checks, |c| c.event, mine, |c| accounts.contains(&c.account));
+    out.event_checks = by_events(then, &now.event_checks, |c| c.event, mine, |c| comes(c.account, c.event));
 }
 
 /// The calendars from a calendar server (#209) that a listing brought since the change: the undo (or
@@ -1112,7 +1124,10 @@ fn events_stay(out: &mut Mailbox, touched: &Touched, now: &Mailbox) {
 /// brought into the others. Not one the change itself made or took away, nor one of an account that
 /// `out` has not or has under other settings, nor one `out` has no room for.
 fn dav_staying<'a>(out: &Mailbox, touched: &Touched, now: &'a Mailbox) -> Vec<&'a Calendar> {
-    let server = |mb: &Mailbox, id: Id| mb.account(id).and_then(|a| a.dav.as_ref().map(|d| d.identity(&a.email)));
+    let same = |id: Id| {
+        let (Some(was), Some(is)) = (out.account(id), now.account(id)) else { return false };
+        was.dav.as_ref().zip(is.dav.as_ref()).is_some_and(|(a, b)| !a.is_another_place(&was.email, b, &is.email))
+    };
     let of = |c: &Calendar| (c.origin.account, c.origin.id.clone());
     let have: HashSet<(Id, String)> = out.calendars.iter().map(of).collect();
     let since = |c: &&Calendar| {
@@ -1120,7 +1135,7 @@ fn dav_staying<'a>(out: &Mailbox, touched: &Touched, now: &'a Mailbox) -> Vec<&'
             && !touched.changed_calendars.contains(&c.id)
             && out.calendar(c.id).is_none()
             && !have.contains(&of(c))
-            && server(out, c.origin.account) == server(now, c.origin.account)
+            && same(c.origin.account)
     };
     let room = crate::cmd::dav_sync::MAX_CALENDARS.saturating_sub(out.calendars.len());
     now.calendars.iter().filter(since).take(room).collect()
@@ -1196,9 +1211,9 @@ pub(crate) fn event_as_then(then: &Mailbox, touched: &Touched, now: &Mailbox, id
         return false;
     }
     // (The clock rule of #1674, with the one case that can't mix clocks: a `then` whose clock was
-    // never set has no times of its own, and [`events_stay`] brings the event over together with
-    // the clock it came in on (#1270 review).)
-    let clock_open = then.zone.is_empty() && then.events.is_empty();
+    // never set has no times of its own, and [`events_stay`] brings a shown public folder's event
+    // over together with the clock it came in on (#1270 review).)
+    let clock_open = then.zone.is_empty() && then.events.is_empty() && crate::cmd::public_folders::holds_on_mirror(now, e);
     if then.zone != now.zone && !clock_open {
         return true;
     }
