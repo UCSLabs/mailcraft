@@ -2,11 +2,13 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! Writing mail: new messages, replies, forwards, drafts, sending.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
 use mailcraft_mime_model::rich::{Img, to_html_with};
+use mailcraft_model::auth_results;
 use mailcraft_model::rich::RichText;
+use mailcraft_model::sender_warnings::sender_domain;
 use mailcraft_model::signature::Picture;
 use mailcraft_model::sync::{DirectoryKind, DirectoryPerson, DraftKind, DraftOf, DraftState, MAX_CHECK_NAMES, MAX_RESOLVE_PEOPLE, ServerDraft};
 use mailcraft_model::{
@@ -15,6 +17,7 @@ use mailcraft_model::{
 };
 use serde_json::{Value, json};
 
+use super::colleagues::Held;
 use super::encrypting::SEALED_DRAFT;
 use super::followup::FollowUpPlan;
 use super::zimbra_mail::SENDING_NOT_BUILT;
@@ -87,7 +90,7 @@ pub fn specs() -> Vec<CommandSpec> {
             .when_writing(needs_compose),
         CommandSpec::new("compose.suggest", "Suggest Recipients", "Message › Names", suggest_command)
             .pure()
-            .params(r#"{"query": string, "limit"?: 1-20} — answers who the start of a name or address could be, those written to most lately first (each message in Sent Items and the Outbox counts 1, halved for every 90 days since it; an incoming From is not a send), then favourites and other contacts before anyone only seen in mail. The owner's own addresses are included. An address a delivery report says doesn't exist (status 5.1.1 or 5.1.10, for a message the owner sent there) is left out until mail comes from it, or it is written to without such a report. Junk E-mail and Drafts are left out, and a date after now counts as now"#),
+            .params(r#"{"query": string, "limit"?: 1-20} — answers who the start of a name or address could be, those written to most lately first (each message in Sent Items and the Outbox counts 1, halved for every 90 days since it; an incoming From is not a send), then favourites and other contacts before anyone only seen in mail. The owner's own addresses are included. An address a delivery report says doesn't exist (status 5.1.1 or 5.1.10, for a message the owner sent there) is left out until mail comes from it, or it is written to without such a report. Junk E-mail and Drafts are left out, and a date after now counts as now. It goes by the mail and the contacts alone: an organisation's address list the window holds, which the window's own suggestions go by as well, is neither read nor told here"#),
         CommandSpec::new("compose.replyTo", "Direct Replies To", "Options › More Options", reply_to)
             .pure()
             .params(r#"{"value": string} — the addresses replies to the message being written go to (its `Reply-To` line), separated by `;` or `,`, at most 20; "" sends replies to the sender again. Each must be an e-mail address"#)
@@ -2838,6 +2841,16 @@ impl Typed {
         Some(Typed { wanted, q })
     }
 
+    /// What was typed, in lower case.
+    pub(crate) fn text(&self) -> &str {
+        &self.q
+    }
+
+    /// Its words, folded; none for an address.
+    pub(crate) fn words(&self) -> &[String] {
+        &self.wanted
+    }
+
     /// Whether it is the start of the address, of the name, or of words of the name one after
     /// another, compared as the search compares them, ignoring case and accents (`gvoz` is
     /// Gvožđar, #308).
@@ -2858,8 +2871,26 @@ impl Typed {
 /// ([`super::undeliverable`]). Junk E-mail and Drafts are not a source, a date after now counts as
 /// now, and an incoming `From` is never counted as a send. What is worked out from the messages is
 /// kept per mailbox revision, so it can run on every key press.
+///
+/// It goes by the mail and the contacts alone: a window that holds an address list asks
+/// [`suggest_beside`].
 pub fn suggest(s: &Session, query: &str, limit: usize) -> Vec<Suggestion> {
-    rank_suggestions(s, query, limit, true)
+    suggest_beside(s, query, limit, &[])
+}
+
+/// [`suggest`], going by the address `lists` the window holds as well (#3181):
+///
+/// - Somebody in a list whose name or address fits is suggested too: by recent use when they were
+///   written to, else after everybody who was, or is in the contacts or the mail. An address
+///   without a name has its name of the list.
+/// - An address is left out when it is the organisation's ([`Session::organisation`]), a list
+///   speaks for its domain ([`Held::speaks_for`]) and no list has it as anybody's: they have
+///   left. Not the owner's own, and not one that mail came from in the last 90 days
+///   ([`writes_still`]): a working mailbox can be hidden from the list.
+///
+/// With no list it is [`suggest`].
+pub fn suggest_beside(s: &Session, query: &str, limit: usize, lists: &[Held]) -> Vec<Suggestion> {
+    rank_suggestions(s, query, limit, true, lists)
 }
 
 /// Who the search box offers: [`suggest`], without the owner's own addresses (each account's
@@ -2867,7 +2898,7 @@ pub fn suggest(s: &Session, query: &str, limit: usize) -> Vec<Suggestion> {
 /// `limit`, so they take none of its places; and with those a delivery report says don't exist,
 /// whose mail is still to be found.
 pub(crate) fn suggest_excluding_own(s: &Session, query: &str, limit: usize) -> Vec<Suggestion> {
-    rank_suggestions(s, query, limit, false)
+    rank_suggestions(s, query, limit, false, &[])
 }
 
 /// Addresses kept while suggesting. The candidate list and the send counts each stop here. A
@@ -2879,6 +2910,8 @@ pub(crate) const MAX_SUGGEST_TRACKED: usize = 32_768;
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum NameFrom {
     None,
+    /// An address list the window holds.
+    List,
     Mail,
     Account,
     Contact,
@@ -2993,12 +3026,13 @@ fn offer_name(person: &mut Candidate, name: &str, from: NameFrom, written: bool,
 
 /// `recipients`: who to write to ([`suggest`]), else whose mail to look for
 /// ([`suggest_excluding_own`]).
-fn rank_suggestions(s: &Session, query: &str, limit: usize, recipients: bool) -> Vec<Suggestion> {
+fn rank_suggestions(s: &Session, query: &str, limit: usize, recipients: bool, lists: &[Held]) -> Vec<Suggestion> {
     let Some(typed) = Typed::new(query) else { return Vec::new() };
     let limit = limit.clamp(1, 20);
     let (facts, account_names, mut people) = seed_candidates(s, &typed);
-    let counts = read_messages(s, &typed, &facts, &account_names, &mut people);
-    let own = if recipients { HashSet::new() } else { own_keys(s) };
+    let counts = read_messages(s, &typed, &facts, &account_names, &mut people, lists);
+    add_colleagues(&typed, limit, &facts, &counts.unknown, &mut people, lists);
+    let own = if recipients && lists.is_empty() { HashSet::new() } else { own_keys(s) };
     let mut ranked: Vec<Ranked> = Vec::new();
     for (key, person) in people {
         let hidden = if recipients { counts.unknown.contains(&key) } else { own.contains(&key) };
@@ -3029,8 +3063,81 @@ fn rank_suggestions(s: &Session, query: &str, limit: usize, recipients: bool) ->
             .then_with(|| a.name_key.cmp(&b.name_key))
             .then_with(|| a.email_key.cmp(&b.email_key))
     });
-    ranked.truncate(limit);
-    ranked.into_iter().map(|r| r.suggestion).collect()
+    if lists.is_empty() {
+        ranked.truncate(limit);
+        return ranked.into_iter().map(|r| r.suggestion).collect();
+    }
+    // (Looked at from the top, so that only those above the last one shown are.)
+    let organisation = s.organisation();
+    let has_left = |key: &str| {
+        lists.iter().any(|l| l.speaks_for(key))
+            && !lists.iter().any(|l| l.list.whose(key).is_some())
+            && sender_domain(key).is_some_and(|domain| organisation.is_inside(&domain))
+            && !own.contains(key)
+            && !writes_still(s, &counts, key)
+    };
+    ranked.into_iter().filter(|r| !has_left(&r.email_key)).take(limit).map(|r| r.suggestion).collect()
+}
+
+/// How long mail from an address of the organisation that its address list doesn't have says the
+/// address is in use, in seconds: 90 days.
+const IN_USE: i64 = 90 * 24 * 3600;
+
+/// The most messages of one address looked at for that, the latest.
+const MAX_ARRIVED: usize = 64;
+
+/// Whether mail came from the address `key` in the last 90 days that its server vouches for
+/// (`auth_results::vouched`, or `sent_inside` on an Exchange server): a `From` is anybody's to
+/// write. Junk E-mail never counts.
+fn writes_still(s: &Session, counts: &SendCounts, key: &str) -> bool {
+    let since = s.now().saturating_sub(IN_USE);
+    counts.arrived.get(key).is_some_and(|ids| {
+        ids.iter().rev().filter_map(|id| s.mailbox.message(*id)).any(|m| {
+            let account = s.mailbox.account(m.account);
+            crate::list::when(m) >= since && (auth_results::vouched(account, m) || auth_results::sent_inside(account, m))
+        })
+    })
+}
+
+/// The people of the lists `typed` fits who are in neither the mail nor the contacts: the first
+/// `limit` by name of each list, and no more, for they come last. Somebody already there under any
+/// of their addresses isn't added under another, unless that one is `unknown` and so not offered.
+fn add_colleagues(
+    typed: &Typed,
+    limit: usize,
+    facts: &HashMap<String, ContactFact>,
+    unknown: &HashSet<String>,
+    people: &mut HashMap<String, Candidate>,
+    lists: &[Held],
+) {
+    for held in lists {
+        let there: HashSet<u32> = people.keys().filter(|key| !unknown.contains(*key)).filter_map(|key| held.list.whose(key)).collect();
+        // (By name is the order they are in.)
+        let mut first: BTreeSet<u32> = BTreeSet::new();
+        let mut before = u32::MAX;
+        held.list.matching(typed, |at| {
+            if at >= before || there.contains(&at) {
+                return;
+            }
+            first.insert(at);
+            if first.len() > limit {
+                first.pop_last();
+            }
+            if first.len() >= limit {
+                before = first.last().copied().unwrap_or(u32::MAX);
+            }
+        });
+        for found in first.into_iter().filter_map(|at| held.list.person(at)) {
+            let key = found.email.to_lowercase();
+            let Some(person) = touch(people, &key, &found.email) else { continue };
+            if let Some(fact) = facts.get(&key) {
+                person.contact = true;
+                person.favorite |= fact.favorite;
+                offer_name(person, &fact.name, NameFrom::Contact, false, 0);
+            }
+            offer_name(person, &found.name, NameFrom::List, false, 0);
+        }
+    }
 }
 
 struct Ranked {
@@ -3132,6 +3239,7 @@ fn read_messages(
     facts: &HashMap<String, ContactFact>,
     account_names: &HashMap<String, String>,
     people: &mut HashMap<String, Candidate>,
+    lists: &[Held],
 ) -> Arc<SendCounts> {
     let (junk, drafts, outgoing) = folder_sets(s);
     let now = s.now();
@@ -3148,6 +3256,20 @@ fn read_messages(
             .unwrap_or(&seen.name);
         if people.contains_key(key) || typed.fits(shown, &seen.email) {
             note_fit(people, facts, account_names, key, &seen.name, &seen.email, false, seen.last.min(now));
+        }
+    }
+    // Somebody mail knows, by the name an address list has for them (mail may give none).
+    for held in lists {
+        for (key, seen) in &counts.seen {
+            let fits = || held.list.whose(key).and_then(|at| held.list.person(at)).is_some_and(|p| typed.fits(&p.name, ""));
+            if !people.contains_key(key) && fits() {
+                note_fit(people, facts, account_names, key, &seen.name, &seen.email, false, seen.last.min(now));
+            }
+        }
+        for (key, person) in people.iter_mut().filter(|(_, person)| person.name.is_empty()) {
+            if let Some(found) = held.list.whose(key).and_then(|at| held.list.person(at)) {
+                offer_name(person, &found.name, NameFrom::List, false, 0);
+            }
         }
     }
     // A name table that is full has left out addresses seen late: those are matched here, from
@@ -3268,6 +3390,9 @@ pub(crate) struct SendCounts {
     /// The addresses a delivery report says don't exist, by lower-cased address
     /// ([`super::undeliverable`]).
     unknown: HashSet<String>,
+    /// The mail that came from each address in the last 90 days, by lower-cased address: at most
+    /// the latest [`MAX_ARRIVED`] or so of each. Junk E-mail isn't in it.
+    arrived: HashMap<String, Vec<Id>>,
     /// The one name each address that may be suggested is shown with, by lower-cased address.
     seen: HashMap<String, Seen>,
     /// `seen` stopped taking new addresses at [`MAX_SUGGEST_TRACKED`].
@@ -3382,6 +3507,9 @@ fn send_counts(s: &Session, junk: &HashSet<Id>, drafts: &HashSet<Id>, outgoing: 
         }
         if !outgoing.contains(&m.folder) {
             reports.note(m, at);
+            if crate::list::when(m) >= at.saturating_sub(IN_USE) {
+                note_arrived(&mut counts.arrived, m);
+            }
             for a in std::iter::once(&m.from).chain(&m.to).chain(&m.cc) {
                 tally(&mut tallies, &mut counts.seen_full, a, m.date);
             }
@@ -3410,6 +3538,20 @@ fn send_counts(s: &Session, junk: &HashSet<Id>, drafts: &HashSet<Id>, outgoing: 
         **guard = Some((key, counts.clone()));
     }
     counts
+}
+
+fn note_arrived(arrived: &mut HashMap<String, Vec<Id>>, m: &Message) {
+    let full = arrived.len() >= MAX_SUGGEST_TRACKED;
+    with_lower(m.from.email.trim(), |key| {
+        if let Some(ids) = arrived.get_mut(key) {
+            if ids.len() >= MAX_ARRIVED.saturating_mul(2) {
+                ids.drain(..MAX_ARRIVED);
+            }
+            ids.push(m.id);
+        } else if !full {
+            arrived.insert(key.to_string(), vec![m.id]);
+        }
+    });
 }
 
 fn see_last(person: &mut Candidate, date: i64) {

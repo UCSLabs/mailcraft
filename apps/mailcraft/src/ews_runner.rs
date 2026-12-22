@@ -950,8 +950,10 @@ fn directory_person(c: Candidate) -> DirectoryPerson {
         phone: c.phone,
         mobile: c.mobile,
         office: c.office,
-        // (A look-up by name brings no certificates: the Offline Address Book does.)
+        // (A look-up by name brings no certificates and no other addresses: the Offline Address
+        // Book does.)
         certificates: Vec::new(),
+        other_addresses: Vec::new(),
     }
 }
 

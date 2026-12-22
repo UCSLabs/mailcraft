@@ -69,6 +69,20 @@ fn the_whole_list_comes_from_the_accounts_own_server_in_three_reads() {
     assert!(standin.state().writes.is_empty());
 }
 
+/// The other addresses an entry receives mail at come with it (#3181): those mail can go to, once
+/// each, without the main one.
+#[test]
+fn a_persons_other_addresses_come_with_them() {
+    let standin = StandIn::new();
+    let other = ["a.byron@example.org", "ADA@example.org", "A.Byron@example.org", "not an address", "ada@old.example.org"];
+    standin.state().directory = vec![Person { other_addresses: other.map(str::to_owned).into(), ..Person::new("Ada Lovelace", "ada@example.org") }];
+    let list = block_on(fetch(&standin, URL, ME, &Secret::new(AUTHORIZATION), &AtomicBool::new(false), None)).unwrap().unwrap().unwrap();
+    assert_eq!(list.people[0].other_addresses, ["a.byron@example.org", "ada@old.example.org"]);
+    // Not in what is logged.
+
+    assert!(!format!("{:?}", list.people[0]).contains("byron"));
+}
+
 /// A file that says it unpacks to more than a full file of the address book can need is refused
 /// from its header, before anything is unpacked or held.
 #[test]

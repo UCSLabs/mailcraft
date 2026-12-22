@@ -43,6 +43,9 @@ mod category_sweep_tests;
 mod category_tests;
 #[cfg(test)]
 mod clock_choice_tests;
+pub mod colleagues;
+#[cfg(test)]
+mod colleagues_tests;
 pub mod compose;
 #[cfg(test)]
 mod compose_send_counts_tests;
