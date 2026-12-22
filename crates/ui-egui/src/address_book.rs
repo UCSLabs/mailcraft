@@ -76,6 +76,15 @@ pub(crate) struct HeldList {
     version: u64,
 }
 
+/// Read from server pressed for an account (`ui.readOrganisation`), for the server and sign-in it
+/// had then ([`server_of`]): pointed at another since, the account is another mailbox, and the
+/// ask is nobody's. (Another mailbox opened, every ask goes: `MailApp::drop_secrets_if_replaced`.)
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct OrganisationAsk {
+    account: Id,
+    server: String,
+}
+
 /// The server and sign-in `account`'s list is downloaded with: its address, its EWS address, the
 /// user name and the certificate trusted for it (no password), or nothing when it has none.
 fn server_of(session: &mailcraft_engine::Session, account: Id) -> String {
@@ -249,6 +258,13 @@ impl MailApp {
         self.address_lists.iter().any(|h| h.pending.is_some())
     }
 
+    /// Read from server pressed for `account`, for its server and sign-in as they are now.
+    pub(crate) fn ask_organisation(&mut self, account: Id) {
+        let server = server_of(&self.session, account);
+        self.organisation_asked.retain(|a| a.account != account);
+        self.organisation_asked.push(OrganisationAsk { account, server });
+    }
+
     /// The Exchange server accounts whose list is downloaded though the Address Book isn't showing
     /// it, for their organisation ([`mailcraft_model::organisation`]): each whose server hasn't yet
     /// said what else its mailbox takes mail at (once, by itself), and each the owner asked to read
@@ -261,7 +277,7 @@ impl MailApp {
             .filter(|a| a.kind == mailcraft_model::AccountKind::Exchange && !a.is_archive() && !a.is_shared())
             .filter(|a| mailcraft_engine::cmd::ews_mail::has_address_list(mailbox, a.id))
             .filter_map(|a| {
-                let asked = self.organisation_asked.contains(&a.id);
+                let asked = self.organisation_asked.iter().any(|q| q.account == a.id);
                 (asked || a.server_addresses.is_none()).then_some((a.id, asked))
             })
             .collect()
@@ -305,9 +321,10 @@ impl MailApp {
         if self.address_book.as_ref().is_some_and(|book| gone.contains(&book.account)) {
             self.address_book = None;
         }
-        // (A read asked for an account that has gone since is nobody's.)
+        // (A read asked for an account that has gone since, or that has become another mailbox, is
+        // nobody's.)
         let mailbox = &self.session.mailbox;
-        self.organisation_asked.retain(|a| mailbox.account(*a).is_some());
+        self.organisation_asked.retain(|a| mailbox.account(a.account).is_some() && server_of(session, a.account) == a.server);
         let mut refused = Vec::new();
         let mut own = Vec::new();
         for held in &mut self.address_lists {
@@ -395,6 +412,9 @@ impl MailApp {
     /// owner's ask waits while one is on its way, which may have set out before it: it is asked
     /// for again once that has come. `quiet`: nobody asked for it (`Pending::quiet`).
     fn ask_whole_list(&mut self, account: Id, asked: bool, quiet: bool, now: f64, opening: u64) {
+        // While the mailbox's servers wait to be confirmed nothing reaches them: the owner's ask
+        // is kept until they are, and goes then.
+        let asked = asked && !self.unconfirmed;
         let due = match self.address_lists.iter().find(|h| h.account == account) {
             None => true,
             Some(h) if h.pending.is_some() => false,
@@ -429,7 +449,7 @@ impl MailApp {
         // The owner's ask is used up once it has set out, or has failed for good; one kept from
         // setting out by a missing password stays, to go once one has been typed.
         if asked && !matches!(started, Err((_, Some(Blocked::Password)))) {
-            self.organisation_asked.retain(|a| *a != account);
+            self.organisation_asked.retain(|a| a.account != account);
         }
         if !self.address_lists.iter().any(|h| h.account == account) {
             let server = server_of(&self.session, account);
@@ -473,13 +493,13 @@ impl MailApp {
                 held.error = Some(crate::send_receive::said());
                 held.blocked = Some(Blocked::Offline);
                 if pending.asked {
-                    asked.push(held.account);
+                    asked.push(OrganisationAsk { account: held.account, server: held.server.clone() });
                 }
             }
         }
-        for account in asked {
-            if !self.organisation_asked.contains(&account) {
-                self.organisation_asked.push(account);
+        for ask in asked {
+            if !self.organisation_asked.iter().any(|a| a.account == ask.account) {
+                self.organisation_asked.push(ask);
             }
         }
     }

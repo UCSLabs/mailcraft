@@ -230,8 +230,9 @@ fn never_read_and_read_as_none_are_told_apart_in_the_file() {
     let mut mb = Mailbox::default();
     mb.accounts.push(Account { server_addresses: None, ..exchange() });
     mb.accounts.push(Account { id: 2, server_addresses: Some(Vec::new()), ..exchange() });
-    let text = serde_json::to_string(&mb).unwrap_or_default();
-    let back: Mailbox = serde_json::from_str(&text).unwrap_or_default();
+    let text = serde_json::to_string(&mb).unwrap();
+    let back: Mailbox = serde_json::from_str(&text).unwrap();
+    assert_eq!(back.accounts.len(), 2);
     assert_eq!(back.accounts[0].server_addresses, None);
     assert_eq!(back.accounts[1].server_addresses, Some(Vec::new()));
 }
@@ -239,8 +240,11 @@ fn never_read_and_read_as_none_are_told_apart_in_the_file() {
 #[test]
 fn a_hostile_value_in_the_file_reads_as_never_read() {
     let text = r#"{"accounts":[{"id":1,"email":"avery@lumen.example","kind":"exchange","serverAddresses":{"x":1}}],"organisationDomains":7}"#;
-    let mb: Mailbox = serde_json::from_str(text).unwrap_or_default();
-    assert_eq!(mb.accounts.first().and_then(|a| a.server_addresses.clone()), None);
+    // (Read, not refused: a mailbox refused would read as an empty one, and pass for nothing.)
+    let mb: Mailbox = serde_json::from_str(text).unwrap();
+    let account = mb.accounts.iter().find(|a| a.id == 1);
+    assert!(account.is_some(), "the account is kept");
+    assert_eq!(account.and_then(|a| a.server_addresses.clone()), None);
     assert!(mb.organisation_domains.is_empty());
 }
 

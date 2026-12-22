@@ -165,9 +165,7 @@ pub(crate) fn ui_command(app: &mut MailApp, id: &str, p: &Value) -> Option<Resul
             }
         }
         for account in &accounts {
-            if !app.organisation_asked.contains(account) {
-                app.organisation_asked.push(*account);
-            }
+            app.ask_organisation(*account);
         }
         Ok(json!({"accounts": accounts}))
     })

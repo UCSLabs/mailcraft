@@ -313,15 +313,25 @@ fn a_look_up_of_the_accounts_own_address_that_fails_is_said_and_what_was_said_is
     assert!(result.address_list_unchanged);
     assert_eq!(result.own_addresses, None);
     assert!(result.error.as_deref().is_some_and(|e| e.contains("busy")), "{:?}", result.error);
-    // And through the window: Read from server leaves what was said before as it was.
+    // And through the window: Read from server leaves what was said before as it was. The read
+    // asked for sets out at once, and is waited for until it has come (never taken as come when
+    // it is still out).
+    server.standin.state().requests.clear();
     app.run("ui.readOrganisation", json!({})).unwrap();
+    app.poll_address_book(&ctx);
+    assert!(app.downloading_address_list(), "Read from server sets out");
+    let mut came = false;
     for _ in 0..5_000 {
         app.poll_address_book(&ctx);
         if !app.downloading_address_list() {
+            came = true;
             break;
         }
         std::thread::sleep(Duration::from_millis(2));
     }
+    assert!(came, "the read asked for never came");
+    // It did look the account's own address up, and the server was busy for it.
+    assert!(server.standin.state().requests.iter().any(|r| r.operation == "ResolveNames"));
     assert_eq!(app.session.mailbox.account(account).and_then(|a| a.server_addresses.clone()), Some(before));
 }
 

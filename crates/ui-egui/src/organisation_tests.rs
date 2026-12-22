@@ -404,3 +404,66 @@ fn read_from_server_without_a_password_goes_once_one_is_typed() {
     assert_eq!(asked.lock().unwrap().len(), 2, "once a press");
     assert!(super::organisation_errors(&app).is_empty());
 }
+
+/// Read from server kept for later (Work Offline was on) is the mailbox's it was pressed in:
+/// another mailbox opened meanwhile, whose account has the same id and whose server has said, is
+/// not read again for it.
+#[test]
+fn read_from_server_kept_for_later_is_not_another_mailboxs() {
+    let (mut app, account, asked, _) = window_answering(|_, request| Some(list(request.account, Some(vec!["avery@corvid.example"]))));
+    poll(&mut app);
+    assert_eq!(said(&app, account), Some(vec!["avery@corvid.example".to_string()]));
+    app.execute("sync.offline", json!({"value": true})).unwrap();
+    app.run("ui.readOrganisation", json!({})).unwrap();
+    poll(&mut app);
+    // The same file opened again: its account has the same id, and what its server said. Its
+    // servers confirmed and its password typed, as the owner's own would be.
+    let same = app.session.mailbox.clone();
+    app.session.replace_mailbox(same, None);
+    app.drop_secrets_if_replaced();
+    app.confirm_servers().unwrap();
+    app.passwords.insert(account, "an invented password".into());
+    app.execute("sync.offline", json!({"value": false})).unwrap();
+    poll(&mut app);
+    poll(&mut app);
+    assert_eq!(asked.lock().unwrap().len(), 1, "nobody asked to read this mailbox's account again");
+    assert!(app.organisation_asked.is_empty());
+}
+
+/// Read from server kept for later is the account's as it was then: pointed at another server
+/// meanwhile, the account is another mailbox, which the ask is not for.
+#[test]
+fn read_from_server_kept_for_later_goes_when_the_account_is_another_mailbox() {
+    let (mut app, account, _, _) = window_answering(|_, request| Some(list(request.account, Some(vec!["avery@corvid.example"]))));
+    poll(&mut app);
+    app.execute("sync.offline", json!({"value": true})).unwrap();
+    app.run("ui.readOrganisation", json!({})).unwrap();
+    poll(&mut app);
+    assert_eq!(app.organisation_asked.len(), 1);
+    app.execute("account.edit", json!({"id": account, "ews": {"url": "https://exchange.corvid.example/EWS/Exchange.asmx"}})).unwrap();
+    poll(&mut app);
+    assert!(app.organisation_asked.is_empty());
+}
+
+/// Read from server in a mailbox whose servers aren't confirmed yet reaches no server, and is kept
+/// until they are: it goes then.
+#[test]
+fn read_from_server_waits_for_the_servers_to_be_confirmed() {
+    let (mut app, account, asked, _) = window_answering(|_, request| Some(list(request.account, Some(vec!["avery@corvid.example"]))));
+    poll(&mut app);
+    assert_eq!(said(&app, account), Some(vec!["avery@corvid.example".to_string()]));
+    app.session.path = Some(std::path::PathBuf::from("crafted-organisation.mailcraft"));
+    app.judge_mailbox();
+    assert!(app.unconfirmed);
+    app.run("ui.readOrganisation", json!({})).unwrap();
+    poll(&mut app);
+    poll(&mut app);
+    assert_eq!(asked.lock().unwrap().len(), 1);
+    assert_eq!(app.organisation_asked.len(), 1, "kept until the servers are confirmed");
+    app.confirm_servers().unwrap();
+    poll(&mut app);
+    assert_eq!(asked.lock().unwrap().len(), 2);
+    poll(&mut app);
+    assert_eq!(asked.lock().unwrap().len(), 2, "once a press");
+    assert!(app.organisation_asked.is_empty());
+}

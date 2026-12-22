@@ -2594,7 +2594,7 @@ pub struct MailApp {
     pub(crate) address_lists: Vec<address_book::HeldList>,
     /// The Exchange server accounts whose server the owner asked to say again what else their
     /// mailbox takes mail at (`ui.readOrganisation`): their address list is downloaded at once.
-    pub(crate) organisation_asked: Vec<Id>,
+    pub(crate) organisation_asked: Vec<address_book::OrganisationAsk>,
     /// What this run knows of new versions ([`updates`]).
     pub(crate) updates: updates::Updates,
     /// The desktop alerts shown, and the mailbox as the last Send/Receive found it ([`alerts`]).
@@ -5371,6 +5371,8 @@ impl MailApp {
             // (Typed for the old mailbox's accounts, whose ids another mailbox may reuse.)
             self.client_secrets.clear();
             self.ews_refused.clear();
+            // (Read from server pressed for the old mailbox's accounts, whose ids another may reuse.)
+            self.organisation_asked.clear();
             self.jmap_send_asks.clear();
             self.ews_ask_again = None;
             self.ews_unreadable.clear();
