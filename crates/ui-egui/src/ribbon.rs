@@ -147,7 +147,8 @@ pub fn tabs(app: &MailApp) -> Vec<&'static str> {
 /// The id a control of the ribbon goes by in the hit map, from its key (for most, the id of the
 /// command it runs). The kinds: `ribbon` for a control, `ribbonMenu` for the `▾` half of one that
 /// both runs a command and opens a menu, `ribbonMore` for `…` and `ribbonMode` for the layout
-/// button (both with id 0), `ribbonBand` (id 0) for the band they are all in.
+/// button (both with id 0), `ribbonBand` (id 0) for the band they are all in, and in the classic
+/// layout `ribbonGroup` for a group's name and `ribbonGroupArea` for the whole group.
 pub fn hit_id(key: &str) -> u64 {
     key.bytes().fold(0xCBF2_9CE4_8422_2325u64, |h, b| (h ^ u64::from(b)).wrapping_mul(0x0000_0100_0000_01B3))
 }
@@ -1758,15 +1759,16 @@ fn folder_menu_scope(ui: &mut Ui, app: &mut MailApp, scope: FolderScope, message
                     ui.add_space(2.0);
                     ui.label(egui::RichText::new(heading).small().color(Tokens::get(ui.ctx()).text_dim));
                 }
-                let label = if searching {
+                let button = if searching {
                     // (A search's matches name their mailbox: the same place exists in each.)
-                    if many { format!("{} - {}", row.path, row.account) } else { row.path.clone() }
+                    egui::Button::new(if many { format!("{} - {}", row.path, row.account) } else { row.path.clone() })
                 } else if crate::rtl::is_rtl() {
-                    format!("{}{}", row.name, "    ".repeat(row.depth))
+                    // (The indent is room, not spaces, so it stays out of the accessible name.)
+                    egui::Button::new(crate::rtl::label_after_room(row.name.as_str(), crate::rtl::spaces_width(ui, 4 * row.depth)))
                 } else {
-                    format!("{}{name}", "    ".repeat(row.depth), name = row.name)
+                    egui::Button::new(format!("{}{name}", "    ".repeat(row.depth), name = row.name))
                 };
-                let button = egui::Button::new(label).selected(marked == Some(i)).min_size(vec2(200.0, 0.0));
+                let button = button.selected(marked == Some(i)).min_size(vec2(200.0, 0.0));
                 let response = ui.add_enabled(Some(row.id) != source, button);
                 if marked == Some(i) && (down || up) {
                     response.scroll_to_me(None);
@@ -2241,10 +2243,7 @@ pub(crate) fn size_menu(ui: &mut Ui, app: &mut MailApp) {
     for size in FONT_SIZES {
         let checked = now == Some(Some(size));
         // A number reads the same in every language.
-        let mark = egui::RichText::new("✓");
-        let mark = if checked { mark } else { mark.color(egui::Color32::TRANSPARENT) };
-        let button = if crate::rtl::is_rtl() { egui::Button::new((size.to_string(), mark)) } else { egui::Button::new((mark, size.to_string())) };
-        if ui.add_enabled(enabled, button.selected(checked).min_size(vec2(190.0, 0.0))).clicked() {
+        if ui.add_enabled(enabled, crate::rtl::check_button(size.to_string(), checked).min_size(vec2(190.0, 0.0))).clicked() {
             let _ = app.run("format.size", json!({"size": size}));
             ui.close();
         }
@@ -2298,14 +2297,7 @@ pub(crate) fn font_menu(ui: &mut Ui, app: &mut MailApp) {
         crate::rtl::menu_body(ui, |ui| {
             for family in shown.take(MOST_FONTS) {
                 let checked = chosen.as_deref() == Some(family.folded.as_str());
-                let mark = egui::RichText::new("✓");
-                let mark = if checked { mark } else { mark.color(egui::Color32::TRANSPARENT) };
-                let button = if crate::rtl::is_rtl() {
-                    egui::Button::new((family.name.as_str(), mark))
-                } else {
-                    egui::Button::new((mark, family.name.as_str()))
-                };
-                let button = button.selected(checked).min_size(vec2(190.0, 0.0));
+                let button = crate::rtl::check_button(family.name.as_str(), checked).min_size(vec2(190.0, 0.0));
                 if ui.add_enabled(enabled, button).clicked() {
                     // The family as it is named here, with a font of its kind after it for whoever
                     // doesn't have it: what its own file says it is (#1493).
@@ -3045,6 +3037,11 @@ fn classic(app: &mut MailApp, ui: &mut Ui, t: &Tokens, tab: &Tab, available: f32
         ui.data_mut(|d| d.insert_temp(egui::Id::NULL.with("ribbon_fit"), shown));
     }
     if crate::rtl::is_rtl() {
+        // The groups are drawn left to right after a pad that brings the last one drawn, the first
+        // group, to the band's right edge. The pad comes from the width the groups took on the last
+        // pass (the fit estimates the first time); when the drawn width differs, the pass is run
+        // again, so the first group is neither clipped nor short of the edge.
+        let used_id = ui.scope_id().with("rtl_classic_used");
         let gap = ui.spacing().item_spacing.x;
         let groups_w: f32 = (0..groups.len())
             .filter(|i| !plan.behind.contains(i))
@@ -3052,26 +3049,36 @@ fn classic(app: &mut MailApp, ui: &mut Ui, t: &Tokens, tab: &Tab, available: f32
             .sum();
         let more_w = if plan.behind.is_empty() { 0.0 } else { MORE_W + 2.0 + gap };
         let note_w = if plan.note { tab.note_width + fit::NOTE_GAP + gap } else { 0.0 };
-        let used = groups_w + more_w + note_w;
+        let used = ui.data(|d| d.get_temp::<f32>(used_id)).unwrap_or(groups_w + more_w + note_w);
         let pad = (available - used).max(0.0);
         if pad > 0.0 {
             ui.add_space(pad);
         }
-        if plan.note {
-            ui.allocate_ui_with_layout(vec2(tab.note_width, CONTENT_H), crate::rtl::column_layout(), |ui| {
-                ui.add(egui::Label::new(egui::RichText::new(tl!(tab.note)).color(t.text_dim).size(11.5)).wrap());
-            });
-            ui.add_space(fit::NOTE_GAP);
-        }
-        if !plan.behind.is_empty() {
-            classic_more(app, ui, t, &groups, &plan.behind);
-            ui.add_space(2.0);
-        }
-        for (i, group_of) in groups.iter().enumerate().rev() {
-            if !plan.behind.contains(&i) {
-                let stage = plan.stages.get(i).copied().unwrap_or(Stage::Full);
-                classic_group(app, ui, group_of, stage, widths.get(i).map(|w| w[0]), true);
-            }
+        let drawn = ui
+            .scope(|ui| {
+                if plan.note {
+                    ui.allocate_ui_with_layout(vec2(tab.note_width, CONTENT_H), crate::rtl::column_layout(), |ui| {
+                        ui.add(egui::Label::new(egui::RichText::new(tl!(tab.note)).color(t.text_dim).size(11.5)).wrap());
+                    });
+                    ui.add_space(fit::NOTE_GAP);
+                }
+                if !plan.behind.is_empty() {
+                    classic_more(app, ui, t, &groups, &plan.behind);
+                    ui.add_space(2.0);
+                }
+                for (i, group_of) in groups.iter().enumerate().rev() {
+                    if !plan.behind.contains(&i) {
+                        let stage = plan.stages.get(i).copied().unwrap_or(Stage::Full);
+                        classic_group(app, ui, group_of, stage, widths.get(i).map(|w| w[0]), true);
+                    }
+                }
+            })
+            .response
+            .rect
+            .width();
+        if (drawn - used).abs() > 0.5 {
+            ui.data_mut(|d| d.insert_temp(used_id, drawn));
+            ui.ctx().request_discard("right-to-left classic ribbon width");
         }
         return;
     }

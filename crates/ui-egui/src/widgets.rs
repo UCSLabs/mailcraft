@@ -206,6 +206,7 @@ pub fn group(ui: &mut Ui, title: &str, app: &mut MailApp, add: impl FnOnce(&mut 
     // The group's name, with room above it under the buttons' labels.
     let at = ui.painter().text(pos2(r.center().x, r.max.y - 8.0), Align2::CENTER_CENTER, title, regular(11.0), t.group_label);
     app.hit.add("ribbonGroup", key, at);
+    app.hit.add("ribbonGroupArea", key, r);
     if !rtl {
         group_end(ui, start.y);
     }
@@ -271,12 +272,8 @@ pub fn mi(ui: &mut Ui, app: &mut MailApp, label: &str, id: &str, params: Value) 
 
 /// A menu item with a check mark when `checked` (the current choice of several).
 pub fn mi_check(ui: &mut Ui, app: &mut MailApp, label: &str, checked: bool, id: &str, params: Value) {
-    // An invisible mark keeps the unchecked labels aligned with the checked one.
-    let mark = egui::RichText::new("✓");
-    let mark = if checked { mark } else { mark.color(Color32::TRANSPARENT) };
     let enabled = app.enabled(id);
-    let button = if crate::rtl::is_rtl() { egui::Button::new((tl!(label), mark)) } else { egui::Button::new((mark, tl!(label))) };
-    let resp = ui.add_enabled(enabled, button.selected(checked).min_size(vec2(190.0, 0.0)));
+    let resp = ui.add_enabled(enabled, crate::rtl::check_button(tl!(label), checked).min_size(vec2(190.0, 0.0)));
     if resp.clicked() {
         let _ = app.run(id, params);
         ui.close();

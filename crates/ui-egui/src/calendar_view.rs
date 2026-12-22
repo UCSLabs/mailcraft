@@ -1880,8 +1880,13 @@ fn calendar_menu(ui: &mut Ui, app: &mut MailApp, row: &CalendarRow, several: boo
         mi_check(ui, app, "Automatic", row.own_color.is_none(), "calendar.color", json!({"id": row.id, "color": null}));
         ui.separator();
         for (name, rgb) in calendar_settings::CALENDAR_COLORS {
-            let label = if crate::rtl::is_rtl() { format!("{}       ", tl!(name)) } else { format!("       {}", tl!(name)) };
-            let resp = ui.add(egui::Button::new(label).selected(row.own_color == Some(rgb)).min_size(vec2(170.0, 0.0)));
+            // (Room for the swatch; in Hebrew an empty atom, so it stays out of the accessible name.)
+            let button = if crate::rtl::is_rtl() {
+                egui::Button::new(crate::rtl::label_after_room(tl!(name), crate::rtl::spaces_width(ui, 7)))
+            } else {
+                egui::Button::new(format!("       {}", tl!(name)))
+            };
+            let resp = ui.add(button.selected(row.own_color == Some(rgb)).min_size(vec2(170.0, 0.0)));
             let swatch = Rect::from_center_size(pos2(crate::rtl::x_at(resp.rect, 15.0), resp.rect.center().y), vec2(12.0, 12.0));
             ui.painter().rect_filled(swatch, 3.0, c32(rgb));
             if resp.clicked() {

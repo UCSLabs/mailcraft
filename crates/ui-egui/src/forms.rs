@@ -1596,10 +1596,7 @@ mod event {
 
     /// A menu entry with a mark when it is the current choice. `true` when it was chosen.
     fn check_item(ui: &mut Ui, label: &str, checked: bool) -> bool {
-        // An invisible mark keeps the unchecked labels aligned with the checked one.
-        let mark = egui::RichText::new("✓");
-        let mark = if checked { mark } else { mark.color(egui::Color32::TRANSPARENT) };
-        let chosen = ui.add(egui::Button::new((mark, label)).selected(checked).min_size(vec2(190.0, 0.0))).clicked();
+        let chosen = ui.add(crate::rtl::check_button(label, checked).min_size(vec2(190.0, 0.0))).clicked();
         if chosen {
             ui.close();
         }

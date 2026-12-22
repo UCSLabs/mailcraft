@@ -170,6 +170,29 @@ pub fn checkbox<'a>(ui: &mut Ui, checked: &'a mut bool, atoms: impl egui::IntoAt
     }
 }
 
+/// A menu entry with a check mark (`✓`) before its label when `checked`: right of the label in
+/// Hebrew, left of it otherwise. An unchecked entry keeps an invisible mark so the labels line
+/// up.
+pub fn check_button<'a>(label: impl Into<egui::Atom<'a>>, checked: bool) -> egui::Button<'a> {
+    let mark = egui::RichText::new("✓");
+    let mark = if checked { mark } else { mark.color(egui::Color32::TRANSPARENT) };
+    let button = if is_rtl() { egui::Button::new((label.into(), mark)) } else { egui::Button::new((mark, label.into())) };
+    button.selected(checked)
+}
+
+/// `label` with `width` of empty room before it, right of it in Hebrew: for a nesting indent or
+/// a swatch painted over the room. In English the callers keep their leading spaces; in Hebrew
+/// trailing spaces would end up in the accessible name, so the room is an empty atom.
+pub fn label_after_room<'a>(label: impl Into<egui::Atom<'a>>, width: f32) -> egui::Atoms<'a> {
+    egui::IntoAtoms::into_atoms((label.into(), egui::Atom::custom(egui::IdSalt::new("rtl_label_room"), egui::vec2(width, 0.0))))
+}
+
+/// The width of `count` spaces in the button font, for [`label_after_room`].
+pub fn spaces_width(ui: &Ui, count: usize) -> f32 {
+    let font = egui::TextStyle::Button.resolve(ui.style());
+    ui.fonts_mut(|f| f.glyph_width(&font, ' ')) * count as f32
+}
+
 /// A popup menu anchored to `resp`: aligned to its trailing edge with RTL item layout in Hebrew,
 /// and egui's own [`egui::Popup::menu`] otherwise.
 pub fn popup_menu(resp: &egui::Response) -> egui::Popup<'_> {
@@ -183,13 +206,17 @@ pub fn context_menu(resp: &egui::Response, add: impl FnOnce(&mut Ui)) -> Option<
     if is_rtl() { egui::Popup::context_menu(resp).align(menu_align()).layout(menu_layout()).show(add) } else { resp.context_menu(add) }
 }
 
-/// A menu button or nested submenu button, mirroring the arrow (`◂`) and opening direction to the
-/// left when in Hebrew, with default [`egui::containers::menu::MenuConfig`].
+/// A menu button, or inside another menu a submenu button that opens on hover, mirroring the
+/// arrow (`◂`) and opening direction to the left when in Hebrew, with default
+/// [`egui::containers::menu::MenuConfig`].
 pub fn menu_button<'a, R>(ui: &mut Ui, atoms: impl egui::IntoAtoms<'a>, add: impl FnOnce(&mut Ui) -> R) -> InnerResponse<Option<R>> {
     menu_button_inner(ui, atoms, None, add)
 }
 
-/// Like [`menu_button`], with an explicit [`egui::containers::menu::MenuConfig`].
+/// Like [`menu_button`], with an explicit [`egui::containers::menu::MenuConfig`], and always a
+/// menu button that opens on click, also inside another menu: Font, Font Colour, Move and Rules
+/// have a search field and are [`egui::containers::menu::MenuButton`]s there in English too
+/// (#1493).
 pub fn menu_button_config<'a, R>(
     ui: &mut Ui,
     atoms: impl egui::IntoAtoms<'a>,
@@ -205,13 +232,11 @@ fn menu_button_inner<'a, R>(
     config: Option<egui::containers::menu::MenuConfig>,
     add: impl FnOnce(&mut Ui) -> R,
 ) -> InnerResponse<Option<R>> {
+    // Only a plain nested menu is a hover submenu; a configured one opens on click (#1493).
+    let submenu = config.is_none() && egui::containers::menu::is_in_menu(ui);
     if !is_rtl() {
-        let (response, inner) = if egui::containers::menu::is_in_menu(ui) {
-            let mut sub = egui::containers::menu::SubMenuButton::new(atoms);
-            if let Some(cfg) = config {
-                sub = sub.config(cfg);
-            }
-            sub.ui(ui, add)
+        let (response, inner) = if submenu {
+            egui::containers::menu::SubMenuButton::new(atoms).ui(ui, add)
         } else {
             let mut btn = egui::containers::menu::MenuButton::new(atoms);
             if let Some(cfg) = config {
@@ -222,7 +247,7 @@ fn menu_button_inner<'a, R>(
         return InnerResponse::new(inner.map(|i| i.inner), response);
     }
 
-    if !egui::containers::menu::is_in_menu(ui) {
+    if !submenu {
         let response = egui::Button::new(atoms).ui(ui);
         let cfg = config.unwrap_or_else(|| egui::containers::menu::MenuConfig::find(ui));
         let inner = popup_menu(&response)
@@ -243,7 +268,7 @@ fn menu_button_inner<'a, R>(
     let response = egui::Button::new(atoms).left_text(rtl_submenu_arrow_atom()).ui(ui);
     ui.style_mut().visuals.widgets.inactive = inactive;
 
-    let inner = rtl_submenu_show(ui, &response, config, add);
+    let inner = rtl_submenu_show(ui, &response, add);
     InnerResponse::new(inner.map(|i| i.inner), response)
 }
 
@@ -264,18 +289,21 @@ fn rtl_submenu_arrow_atom() -> egui::Atom<'static> {
     .into()
 }
 
-fn rtl_submenu_show<R>(
-    ui: &Ui,
-    button_response: &egui::Response,
-    config: Option<egui::containers::menu::MenuConfig>,
-    content: impl FnOnce(&mut Ui) -> R,
-) -> Option<InnerResponse<R>> {
+/// The right-to-left counterpart of egui 0.37's `SubMenu::show`
+/// (`egui/src/containers/menu.rs`), which only opens to the right: compare the two when egui is
+/// upgraded. Mirrored: the popup opens on the button's left, ArrowLeft enters the submenu and
+/// ArrowRight returns from it, and ArrowLeft on an ordinary entry inside it does nothing (egui's
+/// `MenuState::handle_keyboard` would take it back to the parent). As in egui, arrowing onto the
+/// button opens the submenu, and arrowing on to another entry of the same menu closes it; egui
+/// tracks that in the private `MenuState::arrow_focus`, so here it is worked out from the arrow
+/// keys and the focus changes they cause.
+fn rtl_submenu_show<R>(ui: &Ui, button_response: &egui::Response, content: impl FnOnce(&mut Ui) -> R) -> Option<InnerResponse<R>> {
     use egui::containers::menu::{MenuConfig, MenuState, SubMenu};
 
     let measurement_frame = egui::Frame::menu(ui.style());
     let id = SubMenu::id_from_widget_id(button_response.id);
     let (open_item, menu_id) = MenuState::from_ui(ui, |state, stack| (state.open_item, stack.unique_id));
-    let menu_config = config.unwrap_or_else(|| MenuConfig::find(ui));
+    let menu_config = MenuConfig::find(ui);
 
     let menu_root_response = ui.ctx().read_response(menu_id)?;
     let hover_pos = ui.ctx().pointer_hover_pos();
@@ -300,13 +328,32 @@ fn rtl_submenu_show<R>(
     }
     let enter = arrow_left || (focused && clicked_by_keyboard_or_access);
 
+    // Up/Down in this menu move focus on the next pass (`MenuState::handle_keyboard`); a button
+    // that gains focus right after one opens its submenu, without taking focus into it, and an
+    // open one closes when they move focus to another entry of this menu. Tab does neither.
+    let pass_nr = ui.ctx().cumulative_pass_nr();
+    let arrow_pass_id = menu_id.with("rtl_arrow_pass");
+    let focus_in_this_menu = || {
+        ui.memory(|mem| mem.focused()).is_some_and(|other| {
+            ui.ctx().viewport(|vp| vp.prev_pass.widgets.get(other).or_else(|| vp.this_pass.widgets.get(other)).map(|w| w.layer_id))
+                == Some(button_response.layer_id)
+        })
+    };
+    let up_or_down = ui.input(|i| i.modifiers.is_none() && (i.key_pressed(egui::Key::ArrowUp) || i.key_pressed(egui::Key::ArrowDown)));
+    if up_or_down && focus_in_this_menu() {
+        ui.ctx().data_mut(|d| d.insert_temp(arrow_pass_id, pass_nr));
+    }
+    let arrowed = ui.ctx().data(|d| d.get_temp::<u64>(arrow_pass_id)).is_some_and(|at| at + 2 >= pass_nr);
+    let focus_open = arrowed && focused && button_response.gained_focus();
+    let focus_moved_away = arrowed && button_response.lost_focus() && focus_in_this_menu();
+
     let pointer_changed = ui.input(|i| i.pointer.delta() != egui::Vec2::ZERO || i.pointer.any_click());
     let ignore_hover_id = id.with("rtl_ignore_hover");
     let focus_first_id = id.with("rtl_focus_first");
     let child_focused_id = id.with("rtl_child_focused");
     let (ignore_hover, prev_child_focused) = ui.ctx().data_mut(|d| {
         let val = d.get_temp_mut_or_default::<bool>(ignore_hover_id);
-        if enter {
+        if enter || focus_open {
             *val = true;
         } else if !was_open || pointer_changed {
             *val = false;
@@ -327,7 +374,7 @@ fn rtl_submenu_show<R>(
     });
 
     let returned_from_child_prev = was_open && !enter && !clicked && focused && prev_child_focused;
-    if is_open && (returned_from_child_prev || (clicked_by_keyboard_or_access && !enter)) {
+    if is_open && (returned_from_child_prev || focus_moved_away || (clicked_by_keyboard_or_access && !enter)) {
         set_open = Some(false);
         is_open = false;
         ui.ctx().data_mut(|d| {
@@ -336,7 +383,7 @@ fn rtl_submenu_show<R>(
         });
     }
 
-    let should_open = button_response.enabled() && (enter || (!was_open && clicked) || (is_hovered && !is_any_open));
+    let should_open = button_response.enabled() && (enter || focus_open || (!was_open && clicked) || (is_hovered && !is_any_open));
     if should_open {
         set_open = Some(true);
         is_open = true;
@@ -392,6 +439,12 @@ fn rtl_submenu_show<R>(
                     });
                     ui.request_repaint();
                     returned_right = true;
+                }
+                // Left is the "into" direction here: on an ordinary entry it does nothing, instead
+                // of egui's way back to the parent (a nested submenu button has already taken it).
+                let focus_in_entries = ui.memory(|mem| mem.focused()).is_some_and(|f| entries.contains(&f));
+                if focus_in_entries && ui.input(|i| i.modifiers.is_none() && i.key_pressed(egui::Key::ArrowLeft)) {
+                    ui.memory_mut(|mem| mem.move_focus(egui::FocusDirection::None));
                 }
                 let child_has_focus = !returned_right && ui.memory(|mem| mem.focused()).is_some_and(|f| entries.contains(&f));
                 ui.ctx().data_mut(|d| d.insert_temp(child_focused_id, child_has_focus));

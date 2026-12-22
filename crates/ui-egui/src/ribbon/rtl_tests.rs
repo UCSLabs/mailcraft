@@ -615,11 +615,17 @@ fn rtl_submenu_keyboard_navigation_enters_and_returns_with_arrow_right() {
     assert!(child_open, "Enter should open RTL submenu");
     assert_eq!(ctx.memory(|m| m.focused()), Some(c1), "Enter entry should focus first child item");
 
-    // Existing egui ArrowLeft return path still returns focus to parent submenu button.
+    // In a right-to-left submenu Left is the "into" direction: on an ordinary entry it does nothing.
     run(key(egui::Key::ArrowLeft), &mut parent_id, &mut sibling_id, &mut child1_id, &mut child2_id, &mut child_open);
     run(Vec::new(), &mut parent_id, &mut sibling_id, &mut child1_id, &mut child2_id, &mut child_open);
-    assert_eq!(ctx.memory(|m| m.focused()), Some(parent), "ArrowLeft inside child keeps egui return path to submenu button");
-    assert!(!child_open, "ArrowLeft return closes RTL submenu");
+    assert_eq!(ctx.memory(|m| m.focused()), Some(c1), "ArrowLeft on an ordinary entry keeps focus on it");
+    assert!(child_open, "ArrowLeft on an ordinary entry keeps the RTL submenu open");
+
+    // ArrowRight still returns to the parent submenu button and closes the child.
+    run(key(egui::Key::ArrowRight), &mut parent_id, &mut sibling_id, &mut child1_id, &mut child2_id, &mut child_open);
+    run(Vec::new(), &mut parent_id, &mut sibling_id, &mut child1_id, &mut child2_id, &mut child_open);
+    assert_eq!(ctx.memory(|m| m.focused()), Some(parent), "ArrowRight returns focus to submenu button");
+    assert!(!child_open, "ArrowRight return closes RTL submenu");
 
     // Pointer click opening does not move keyboard focus into the child.
     let parent_rect = ctx.read_response(parent).expect("parent button response").rect;
@@ -721,4 +727,133 @@ fn rtl_submenu_keeps_arrow_right_inside_focused_text_input() {
     run(Vec::new(), &mut query, &mut parent_id, &mut input_id, &mut item_id, &mut child_open);
     assert_eq!(ctx.memory(|m| m.focused()), Some(parent), "ArrowRight on ordinary submenu button should still return focus to parent");
     assert!(!child_open, "ArrowRight on ordinary submenu button should close RTL submenu");
+}
+
+#[test]
+fn rtl_submenu_opens_when_arrowed_onto_and_closes_when_arrowed_past() {
+    let _language = RestoreLanguage::hold();
+    crate::i18n::set_current(crate::i18n::Lang::Hebrew);
+
+    let ctx = egui::Context::default();
+    let mut ids: [Option<egui::Id>; 4] = [None; 4];
+    let mut child_open = false;
+
+    // ids: [entry before, submenu button, entry after, first child entry]
+    let run = |events: Vec<egui::Event>, ids: &mut [Option<egui::Id>; 4], child_open: &mut bool| {
+        let input = egui::RawInput { screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(900.0, 600.0))), events, ..Default::default() };
+        let mut out = ctx.run_ui(input, |ui| {
+            egui::Area::new(egui::Id::unique("rtl_submenu_arrow_anchor")).fixed_pos(pos2(550.0, 80.0)).show(ui.ctx(), |ui| {
+                let trigger = ui.button("Open");
+                crate::rtl::popup_menu(&trigger).open_memory(Some(egui::SetOpenCommand::Bool(true))).show(|ui| {
+                    ui.set_min_width(180.0);
+                    ids[0] = Some(ui.button("חדש").id);
+                    let sub = crate::rtl::menu_button(ui, "תיקייה", |ui| {
+                        ids[3] = Some(ui.button("דואר נכנס").id);
+                    });
+                    ids[1] = Some(sub.response.id);
+                    *child_open = sub.inner.is_some();
+                    ids[2] = Some(ui.button("הגדרות").id);
+                });
+            });
+        });
+        out.textures_delta.clear();
+    };
+    let key = |k: egui::Key| vec![egui::Event::Key { key: k, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::NONE }];
+
+    for _ in 0..3 {
+        run(Vec::new(), &mut ids, &mut child_open);
+    }
+    let [Some(before), Some(parent), Some(after), _] = ids else { panic!("menu entry ids: {ids:?}") };
+
+    ctx.memory_mut(|m| m.request_focus(before));
+    run(Vec::new(), &mut ids, &mut child_open);
+    assert!(!child_open, "nothing is open before the arrow keys move");
+
+    // ArrowDown onto the submenu button opens its submenu and leaves focus on the button.
+    run(key(egui::Key::ArrowDown), &mut ids, &mut child_open);
+    run(Vec::new(), &mut ids, &mut child_open);
+    run(Vec::new(), &mut ids, &mut child_open);
+    assert_eq!(ctx.memory(|m| m.focused()), Some(parent), "ArrowDown should focus the submenu button");
+    assert!(child_open, "arrowing onto the submenu button should open it");
+    assert_ne!(ctx.memory(|m| m.focused()), ids[3], "opening on focus must not move focus into the submenu");
+
+    // ArrowDown on to the next entry closes it.
+    run(key(egui::Key::ArrowDown), &mut ids, &mut child_open);
+    run(Vec::new(), &mut ids, &mut child_open);
+    run(Vec::new(), &mut ids, &mut child_open);
+    assert_eq!(ctx.memory(|m| m.focused()), Some(after), "ArrowDown should move on to the next entry");
+    assert!(!child_open, "arrowing past the submenu button should close it");
+}
+
+#[test]
+fn a_configured_menu_button_inside_a_menu_does_not_open_on_hover_in_english() {
+    let _language = RestoreLanguage::hold();
+    crate::i18n::set_current(crate::i18n::Lang::English);
+
+    let ctx = egui::Context::default();
+    // [Font (configured, #1493), Arrange (plain nested menu)]: (button rect, open)
+    let mut state: [(Option<Rect>, bool); 2] = [(None, false); 2];
+    let run = |events: Vec<egui::Event>, state: &mut [(Option<Rect>, bool); 2]| {
+        let input = egui::RawInput { screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(900.0, 600.0))), events, ..Default::default() };
+        let mut out = ctx.run_ui(input, |ui| {
+            egui::Area::new(egui::Id::unique("ltr_config_menu_anchor")).fixed_pos(pos2(100.0, 80.0)).show(ui.ctx(), |ui| {
+                let trigger = ui.button("More");
+                crate::rtl::popup_menu(&trigger).open_memory(Some(egui::SetOpenCommand::Bool(true))).show(|ui| {
+                    ui.set_min_width(180.0);
+                    let config = egui::containers::menu::MenuConfig::new().close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside);
+                    let font = crate::rtl::menu_button_config(ui, "Font", config, |ui| {
+                        let _ = ui.button("Calibri");
+                    });
+                    state[0] = (Some(font.response.rect), font.inner.is_some());
+                    let arrange = crate::rtl::menu_button(ui, "Arrange", |ui| {
+                        let _ = ui.button("By Date");
+                    });
+                    state[1] = (Some(arrange.response.rect), arrange.inner.is_some());
+                });
+            });
+        });
+        out.textures_delta.clear();
+    };
+
+    for _ in 0..3 {
+        run(Vec::new(), &mut state);
+    }
+    let (Some(font), Some(arrange)) = (state[0].0, state[1].0) else { panic!("menu buttons: {state:?}") };
+    // Font stays a menu button that opens on click, as before #2619 (#1493).
+    for _ in 0..3 {
+        run(vec![egui::Event::PointerMoved(font.center())], &mut state);
+    }
+    assert!(!state[0].1, "the configured menu must not open on hover in English");
+    // A plain nested menu is a hover submenu, so the hover above would have opened one.
+    for _ in 0..3 {
+        run(vec![egui::Event::PointerMoved(arrange.center())], &mut state);
+    }
+    assert!(state[1].1, "a plain nested menu opens on hover");
+    assert!(!state[0].1, "Font is still closed");
+}
+
+#[test]
+fn the_classic_ribbon_first_group_meets_the_band_right_edge_in_hebrew() {
+    let _language = RestoreLanguage::hold();
+    for width in [1400.0, 1000.0] {
+        let mut a = app("he");
+        a.execute("ui.ribbonMode", json!({"value": "classic"})).unwrap();
+        let mut h = window(a, width);
+        for (setup, group) in [(None, "New"), (Some(("mail.reply", "Message")), "Send")] {
+            if let Some((command, tab)) = setup {
+                let _ = h.state_mut().execute("mail.first", json!({}));
+                h.run_steps(2);
+                let _ = h.state_mut().execute(command, json!({}));
+                h.run_steps(2);
+                h.state_mut().execute("ui.tab", json!({"tab": tab})).unwrap();
+            }
+            h.run_steps(4);
+            let hit = &h.state().hit;
+            let band = hit.rect("ribbonBand", 0).expect("classic ribbonBand");
+            let first = hit.rect("ribbonGroupArea", hit_id(group)).unwrap_or_else(|| panic!("{group} group at {width}"));
+            // The commands have the sheet less its 8-point edge on the right in Hebrew.
+            let edge = band.max.x - 8.0;
+            assert!((first.max.x - edge).abs() <= 1.0, "{group} group ({first:?}) should end at the band's right edge ({edge}) at width {width}");
+        }
+    }
 }
