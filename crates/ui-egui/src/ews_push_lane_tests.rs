@@ -637,6 +637,63 @@ fn a_mark_stays_when_its_run_waits_for_a_save_that_fails() {
     }
 }
 
+/// A run that was to only go up, or to read the Inbox and the folder on screen, reads every
+/// folder while a change to the contacts waits to go up; when it waits for a save that fails and
+/// never goes, the marks it took are kept all the same (#3027 review).
+#[test]
+fn a_mark_stays_when_a_whole_run_for_a_change_waits_for_a_save_that_fails() {
+    use mailcraft_model::contact_sync::{ContactChange, ContactChangeKind, ContactFolder};
+    let (mut a, asked) = app_asked();
+    let ews = account(&mut a, "noor@example.org", "M1");
+    let folder = a.session.mailbox.add_contact_folder(ContactFolder::main(ews)).unwrap();
+    a.session.mailbox.contact_changes.push(ContactChange {
+        account: ews,
+        kind: ContactChangeKind::Delete,
+        folder,
+        remote: "contact-1".into(),
+        ..Default::default()
+    });
+    a.services.saver = Some(Box::new(FailingSaver::default()));
+    a.session.path = Some(std::path::PathBuf::from("kept.mailcraft"));
+    a.autosave = true;
+    let outbox = a.session.mailbox.folder_of_kind(ews, FolderKind::Outbox).expect("an Outbox");
+    let note = mailcraft_model::Message {
+        account: ews,
+        folder: outbox,
+        subject: "Agenda".into(),
+        to: vec![Address::new("", "kit@example.net")],
+        message_id: "agenda@example.org".into(),
+        ..Default::default()
+    };
+    a.session.mailbox.add_message(note).unwrap();
+    a.session.mailbox_changed();
+    for light in [true, false] {
+        let round = &mut a.session.driver.round;
+        if light {
+            round.light_next.insert(ews)
+        } else {
+            round.push_only_next.insert(ews)
+        };
+        round.queue.push_back((ews, true));
+        a.auto_sync();
+        assert!(a.send_gate.is_some(), "the run waits for the save");
+        assert!(a.session.driver.round.light_next.is_empty() && a.session.driver.round.push_only_next.is_empty(), "taken when handed over");
+        let failed = a.collect_saves();
+        assert!(failed.is_some());
+        a.send_gate_tick(failed.as_deref());
+        for _ in 0..4 {
+            a.poll_ews(&mut crate::ews_mail::EwsFrame::new(std::time::Duration::from_secs(3_600)));
+        }
+        assert!(a.sync_rx.is_none(), "the run ends");
+        assert!(asked.lock().unwrap().is_empty(), "nothing went");
+        let round = &a.session.driver.round;
+        assert!(if light { round.light_next.contains(&ews) } else { round.push_only_next.contains(&ews) }, "light: {light}: the mark is kept");
+        a.session.driver.round.light_next.clear();
+        a.session.driver.round.push_only_next.clear();
+        a.session.driver.round.queue.clear();
+    }
+}
+
 /// A change to the contacts or the calendar goes up only with a run of every folder: while one
 /// waits, a run that was to only go up, or to read the Inbox and the folder on screen, reads
 /// every folder, as it did before such runs were made lighter (#3027 review).

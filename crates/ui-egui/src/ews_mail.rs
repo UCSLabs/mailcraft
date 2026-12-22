@@ -380,6 +380,7 @@ impl MailApp {
         self.ews_run_said = false;
         self.ews_run_follows = follows;
         self.ews_run_marks = (push_only, light_next);
+        self.ews_run_took = (push_marked, light_marked);
         // (Something made here while the run is under way calls it off to go up first, as a Microsoft account's does.)
         self.sync_run = Some((account, Some(self.waiting_to_go(account)), false, quiet));
         self.sync_rx = Some(MailRun::Ews { account, opening: self.session.openings(), pieces });
@@ -393,13 +394,15 @@ impl MailApp {
         Ok(json!({"started": true, "account": account, "ews": true}))
     }
 
-    /// The round's marks that made the run of `whose` light, or only go up, go back for its next
-    /// run: one called off to go up first, or one that waited for the mailbox to be saved and
-    /// never went (#3027 review). (Read, not taken: the answer that stands in for a run that never
-    /// went is still the marked run's, and read no folder, so what File > Info says of them stays
-    /// as it was. The next run sets its own, [`MailApp::start_ews_mail`].)
+    /// The round's marks the run of `whose` took go back for its next run: one called off to go up
+    /// first, or one that waited for the mailbox to be saved and never went (#3027 review). All it
+    /// took, not only those it went by: one that read every folder because a change to the
+    /// calendar or the contacts waited to go up leaves them as they were too. (Read, not taken:
+    /// the answer that stands in for a run that never went is still the marked run's, and read no
+    /// folder, so what File > Info says of them stays as it was. The next run sets its own,
+    /// [`MailApp::start_ews_mail`].)
     fn put_run_marks_back(&mut self, whose: Id) {
-        let (push_only, light) = self.ews_run_marks;
+        let (push_only, light) = self.ews_run_took;
         if push_only {
             self.session.driver.round.push_only_next.insert(whose);
         }

@@ -2384,6 +2384,11 @@ pub struct MailApp {
     /// its server said there is new mail: called off to go up first, it starts again as the same
     /// kind of run, not a whole one (#2594).
     ews_run_marks: (bool, bool),
+    /// The round's marks the Exchange run under way took when it was handed over (only goes up,
+    /// light), whether or not it went by them: a run of every folder while a change to the calendar
+    /// or the contacts waits to go up takes them too, and they go back as they were if it never
+    /// goes (#3027 review).
+    ews_run_took: (bool, bool),
     /// Whether the Exchange server run under way reads every folder, and so the folder on screen
     /// next ([`ews_folder_look`]); a light run, an Inbox pass or a run that only goes up does not.
     ews_run_follows: bool,
@@ -2773,6 +2778,7 @@ impl MailApp {
             ews_run_said: false,
             ews_run_follows: false,
             ews_run_marks: (false, false),
+            ews_run_took: (false, false),
             ews_run_stopped: false,
             sync_password: None,
             sync_outgoing_password: None,
