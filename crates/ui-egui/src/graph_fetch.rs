@@ -498,7 +498,8 @@ impl MailApp {
     }
 
     /// Cancel: the background stops after the message in hand (at once where the host calls the
-    /// exchange under way off, as the browser's does), until the next Send/Receive.
+    /// exchange under way off, as the browser's does, and the desktop's for an Exchange server's
+    /// message), until the next Send/Receive.
     pub(crate) fn pause_fetch(&mut self) {
         self.session.sync_progress.full_paused = true;
         self.fetching.cancel.store(true, Ordering::Relaxed);

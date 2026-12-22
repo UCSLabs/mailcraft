@@ -388,3 +388,6 @@ Content-Disposition: attachment; filename=\"minutes.bin\"\r\nContent-Transfer-En
     assert!(app.session.driver.fetch.for_save.is_none(), "nothing of it is held once it is written");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[path = "ews_stop_tests.rs"]
+mod stop;

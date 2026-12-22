@@ -385,17 +385,21 @@ pub(crate) fn request_with(url: &Url, request: &Request<'_>, tls: Option<std::sy
 /// [`request_with`] for an answer that may take as long as it takes, so long as no more than
 /// `quiet` goes by without a byte of it ([`Waits::Quiet`]): connecting, and any one read or write,
 /// have `quiet` too, and the connection's own limit on how long it is kept
-/// ([`transport::Stream::without_cap`]) doesn't apply.
+/// ([`transport::Stream::without_cap`]) doesn't apply. `stop` is as for [`exchange_quiet`].
 pub(crate) fn request_quiet(
     url: &Url,
     request: &Request<'_>,
     tls: Option<std::sync::Arc<rustls::ClientConfig>>,
     quiet: Duration,
+    stop: &dyn Fn() -> bool,
 ) -> Result<Reply, NetError> {
     check_method(request.method)?;
+    if stop() {
+        return Err(listen::stopped());
+    }
     let mut stream = connect_with(url, quiet, tls)?;
     stream.without_cap(true);
-    exchange_waiting(&mut stream, url, request, false, Waits::Quiet(quiet)).map(|(reply, _)| reply)
+    exchange_quiet(&mut stream, url, request, false, quiet, stop).map(|(reply, _)| reply)
 }
 
 /// A method is a short word in capitals, and nothing else is sent as one.
@@ -431,19 +435,53 @@ pub(crate) fn connect_with(
 /// closes. Without `keep` the request says `Connection: close`, and the answer is never
 /// followed by another.
 pub(crate) fn exchange<S: Read + Write>(stream: &mut S, url: &Url, request: &Request<'_>, keep: bool) -> Result<(Reply, bool), NetError> {
-    exchange_waiting(stream, url, request, keep, Waits::Total)
+    let (started, patience) = write_request(stream, url, request, keep)?;
+    let (reply, reusable) = read_reply_kept(stream, started, patience, request.max_body.min(MAX_LARGE_BODY))?;
+    log::debug!("{} answered {} ({} bytes)", url.host, reply.status, reply.body.len());
+    Ok((reply, keep && reusable))
 }
 
-/// [`exchange`], its answer waited for as `waits` says.
-pub(crate) fn exchange_waiting<S: Read + Write>(
-    stream: &mut S,
+/// A connection whose answer is waited for while it comes ([`Waits::Quiet`]) and given up on as
+/// soon as `stop` says so, also in the middle of a TLS record: the read of an event stream
+/// ([`transport::Stream::read_watched`], #2405), for an answer that ends. The socket gives up a
+/// little at a time ([`listen::LOOK`]), so it is here that one read has all of `quiet`.
+struct Heard<'a, 's> {
+    stream: &'a mut transport::Stream<'s>,
+    quiet: Duration,
+    stop: &'a dyn Fn() -> bool,
+}
+
+impl Read for Heard<'_, '_> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        let silence = Silence::from(Instant::now(), self.quiet, Instant::now);
+        self.stream.read_heard(buf, &mut || !(self.stop)() && !silence.over())
+    }
+}
+
+/// [`exchange`] for an answer that may take as long as it takes, so long as no more than `quiet`
+/// goes by without a byte of it ([`Waits::Quiet`]). While it is waited for, `stop` is looked at a few
+/// times a second, and once it says so the exchange ends ([`listen::is_stopped`]); the connection,
+/// with an answer half read on it, is then good for nothing, and is for the caller to close.
+pub(crate) fn exchange_quiet(
+    stream: &mut transport::Stream<'_>,
     url: &Url,
     request: &Request<'_>,
     keep: bool,
-    waits: Waits,
+    quiet: Duration,
+    stop: &dyn Fn() -> bool,
 ) -> Result<(Reply, bool), NetError> {
+    // (A stop heard while connecting or signing in: the request doesn't go.)
+    if stop() {
+        return Err(listen::stopped());
+    }
     let (started, patience) = write_request(stream, url, request, keep)?;
-    let (reply, reusable) = read_reply_waiting(stream, started, patience, request.max_body.min(MAX_LARGE_BODY), waits, Instant::now)?;
+    stream.look_every(listen::LOOK).map_err(|e| NetError::Config(format!("the connection can't wait: {e}").into()))?;
+    let mut heard = Heard { stream, quiet, stop };
+    let max_body = request.max_body.min(MAX_LARGE_BODY);
+    let (reply, reusable) = match read_reply_waiting(&mut heard, started, patience, max_body, Waits::Quiet(quiet), Instant::now) {
+        Err(_) if stop() => return Err(listen::stopped()),
+        other => other?,
+    };
     log::debug!("{} answered {} ({} bytes)", url.host, reply.status, reply.body.len());
     Ok((reply, keep && reusable))
 }

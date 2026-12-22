@@ -31,6 +31,10 @@
 //! they did), so that the window stops and the account says it needs the certificate question. A
 //! certificate nobody may trust (expired, for another name) is told in words and never offered.
 //!
+//! **Stopping.** A run called off is over at its next request, but for a message being downloaded
+//! whole, whose answer may be very large and slow: that one is given up on where it is
+//! ([`Transport::with_stop`]), its connection is closed, and the message is left as not downloaded.
+//!
 //! **Waiting.** A busy server asks the run to wait; the thread sleeps in small steps, so that Cancel
 //! is heard, and gives up only when the run is called off.
 //!
@@ -124,6 +128,8 @@ pub(crate) struct Transport {
     auth_problem: Mutex<Option<AuthProblem>>,
     /// How many EWS requests the run has made, for its timings ([`Transport::requests_asked`]).
     asked: AtomicU32,
+    /// What calls the run off, looked at while a whole message comes ([`Transport::with_stop`]).
+    stop: Option<Arc<AtomicBool>>,
 }
 
 /// The host of an address (`mail.example.org` of `https://mail.example.org:444/EWS/…`), for the
@@ -146,7 +152,23 @@ impl Transport {
             sign_in: Mutex::new(SignIn::default()),
             auth_problem: Mutex::new(None),
             asked: AtomicU32::new(0),
+            stop: None,
         }
+    }
+
+    /// With what calls the run off: once it is set, the answer that carries a whole message
+    /// ([`quiet_for`]) is given up on, wherever it is, and its connection closed
+    /// ([`TransportError::Aborted`]). Any other request is waited for as ever, for 30 seconds at
+    /// most.
+    #[must_use]
+    pub(crate) fn with_stop(mut self, stop: &Arc<AtomicBool>) -> Self {
+        self.stop = Some(stop.clone());
+        self
+    }
+
+    /// Whether the run was called off.
+    fn stopped(&self) -> bool {
+        self.stop.as_ref().is_some_and(|stop| stop.load(Ordering::Relaxed))
     }
 
     /// With the key NTLM signs in with, for a server that offers it.
@@ -237,7 +259,7 @@ impl Transport {
             trusted: &self.trusted,
         };
         let answer = match quiet_for(request) {
-            Some(quiet) => mailcraft_net::https::send_quiet(&ask, quiet),
+            Some(quiet) => mailcraft_net::https::send_quiet(&ask, quiet, &|| self.stopped()),
             None => mailcraft_net::https::send(&ask),
         };
         answer.map_err(|error| self.judged_for(error, request))
@@ -316,6 +338,10 @@ impl Transport {
                 Some(connection) => connection,
                 None => Connection::open(request.url(), &self.trusted).map_err(|e| self.judged_for(e, request))?,
             };
+            // (Called off while it connected, which some servers take seconds over: no sign-in.)
+            if self.stopped() {
+                return Err(TransportError::Aborted);
+            }
             let hash = connection.end_point_hash();
             let context = ntlm::Context {
                 client_challenge: mailcraft_net::https::client_challenge().map_err(|_| TransportError::Other)?,
@@ -438,7 +464,7 @@ impl Transport {
                 trusted: &self.trusted,
             };
             let answer = match quiet_for(request) {
-                Some(quiet) => connection.send_quiet(&ask, quiet),
+                Some(quiet) => connection.send_quiet(&ask, quiet, &|| self.stopped()),
                 None => connection.send(&ask),
             };
             match answer {
@@ -492,6 +518,8 @@ impl Transport {
             }
             NetError::Tls { .. } => TransportError::Tls,
             NetError::Connect { .. } => TransportError::Unreachable,
+            // (The owner's doing, or a message no longer waited for: no failure of the server's.)
+            stopped if mailcraft_net::https::is_stopped(&stopped) => TransportError::Aborted,
             // (One answer past the limit is that message's own fault, not the server being out of reach.)
             too_long if mailcraft_net::https::is_too_long(&too_long) => TransportError::BodyTooLarge,
             other => {
@@ -741,7 +769,7 @@ pub(crate) fn run_fetch_with(request: &EwsFetchRequest, password: &str, cancel: 
             return GraphFetchResult { account: request.account, email: request.email.clone(), errors: vec![why.to_owned()], ..Default::default() };
         }
     };
-    let transport = Transport::new(&request.trusted).with_ntlm(ntlm_key(&request.username, &request.email, password));
+    let transport = Transport::new(&request.trusted).with_ntlm(ntlm_key(&request.username, &request.email, password)).with_stop(cancel);
     let mut pause = |ms: u32| wait(cancel, ms);
     let result = crate::block_on::block_on(mailcraft_ews::fetch_messages(&client, &transport, request, cancel, &mut pause));
     settled_fetch(result, transport.problem().as_ref(), transport.auth_problem())

@@ -130,17 +130,21 @@ pub fn send_with(request: &Request<'_>, patience: Duration) -> Result<Response, 
 /// [`send`] for an answer that may be very large (a message downloaded whole): it may take as
 /// long as it takes, so long as no more than `quiet` (at most a minute) goes by without a byte of
 /// it, and its size stays within [`Request::max_response`]. Connecting has `quiet` too.
-pub fn send_quiet(request: &Request<'_>, quiet: Duration) -> Result<Response, NetError> {
+///
+/// While the answer is waited for, `stop` is looked at a few times a second, and once it says so
+/// the call ends ([`is_stopped`]) and the connection is closed, whatever of the answer had come.
+/// (Connecting and the TLS handshake are not watched: a stop then is heard once they are over.)
+pub fn send_quiet(request: &Request<'_>, quiet: Duration, stop: &dyn Fn() -> bool) -> Result<Response, NetError> {
     let url = Url::parse(request.url)?;
     let pin = pin_of(request.trusted)?;
     let quiet = quiet.min(MOST_QUIET);
     let http_request =
         HttpRequest { method: request.method, headers: request.fields, body: Some(request.body), patience: quiet, max_body: request.max_response };
     if !url.secure {
-        return http::request_quiet(&url, &http_request, None, quiet).map(response);
+        return http::request_quiet(&url, &http_request, None, quiet, stop).map(response);
     }
     let (config, verifier) = crate::tls::pinned_config(pin).map_err(|reason| NetError::Tls { host: url.host.clone(), reason: reason.into() })?;
-    match http::request_quiet(&url, &http_request, Some(config), quiet) {
+    match http::request_quiet(&url, &http_request, Some(config), quiet, stop) {
         Ok(reply) => Ok(response(reply)),
         Err(error @ NetError::Tls { .. }) => Err(verifier.take_problem().map_or(error, |problem| NetError::Certificate(Box::new(problem)))),
         Err(other) => Err(other),
@@ -247,8 +251,9 @@ impl Connection {
 
     /// [`Connection::send`] for an answer that may be very large (a message downloaded whole), as
     /// [`send_quiet`] waits for one: as long as it takes, so long as no more than `quiet` (at most
-    /// a minute) goes by without a byte of it.
-    pub fn send_quiet(&mut self, request: &Request<'_>, quiet: Duration) -> Result<Response, NetError> {
+    /// a minute) goes by without a byte of it, and until `stop` says so ([`is_stopped`]). A
+    /// connection stopped so is not open any more ([`Connection::is_open`]).
+    pub fn send_quiet(&mut self, request: &Request<'_>, quiet: Duration, stop: &dyn Fn() -> bool) -> Result<Response, NetError> {
         if !self.open {
             return Err(http::closed());
         }
@@ -268,7 +273,7 @@ impl Connection {
         self.open = false;
         self.stream.wait_for(quiet).map_err(|e| NetError::Config(format!("the connection can't wait: {e}").into()))?;
         self.stream.without_cap(true);
-        let answer = http::exchange_waiting(&mut self.stream, &url, &http_request, true, http::Waits::Quiet(quiet));
+        let answer = http::exchange_quiet(&mut self.stream, &url, &http_request, true, quiet, stop);
         // (Any request after it waits as usual again.)
         self.stream.without_cap(false);
         let waits = self.stream.wait_for(PATIENCE);
@@ -381,7 +386,8 @@ pub fn listen(request: &Request<'_>, within: Duration, stop: &dyn Fn() -> bool) 
     Ok((response(head), Listening { flow }))
 }
 
-/// Whether an error of [`listen`] or [`Listening::next`] says that its `stop` ended it.
+/// Whether an error of [`send_quiet`], [`Connection::send_quiet`], [`listen`] or [`Listening::next`]
+/// says that its `stop` ended it.
 pub fn is_stopped(error: &NetError) -> bool {
     http::listen::is_stopped(error)
 }
