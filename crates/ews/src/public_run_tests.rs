@@ -2571,6 +2571,7 @@ fn a_public_calendar_whose_read_failed_is_said_to_be_unread() {
         list.calendars
     );
     assert!(result.public_unread, "a picked calendar couldn't be read, and the result says so");
+    assert!(result.public_only && !result.errors.is_empty(), "and that nothing else went wrong");
     assert!(list.complete, "the account's own list came whole all the same (#3184 review)");
     assert!(!result.events.iter().any(|d| d.calendar == "pf-holidays"), "no download for the failed read: the cached events stand");
 }
@@ -4109,8 +4110,31 @@ fn a_public_calendar_that_refuses_the_sign_in_is_not_the_accounts_refusal() {
     assert!(list.calendars.iter().any(|c| c.group != GROUP));
     assert!(list.complete, "that list is whole: one of them gone from the server goes here too");
     assert!(result.public_unread, "and the picked ones aren't said to be read");
+    assert!(!result.public_only, "nor is a refused sign-in one to try again for other days");
     assert_eq!(tried.load(std::sync::atomic::Ordering::SeqCst), 1);
     nothing_written(&server.inner);
+}
+
+/// An own calendar that couldn't be read beside a public one: the problems aren't the public
+/// folders' alone (#3184 review).
+#[test]
+fn an_own_problem_beside_a_public_one_is_not_the_public_folders_alone() {
+    let refused =
+        r#"<m:FindItemResponseMessage ResponseClass="Error"><m:ResponseCode>ErrorAccessDenied</m:ResponseCode></m:FindItemResponseMessage>"#;
+    for (own, only) in [(false, true), (true, false)] {
+        let server = Instead {
+            inner: PublicServer::new(),
+            instead: |body: &str| {
+                (body.contains("<m:FindItem") && (own || body.contains("Id=\"pf-")))
+                    .then(|| Ok(HttpResponse::new(200, response("FindItem", refused).into_bytes())))
+            },
+        };
+        let (result, _) = holidays_run(&server, |_| {});
+        assert!(result.public_unread && !result.errors.is_empty(), "{:?}", result.errors);
+        assert_eq!(result.public_only, only, "{:?}", result.errors);
+        let (result, _) = holidays_run(&server, |request| request.browse_public = true);
+        assert!(!result.public_only && !result.errors.is_empty(), "nor is it said beside a listing");
+    }
 }
 
 /// A pick whose id stands for an own calendar holds the own list back, also when the server turns

@@ -541,6 +541,37 @@ fn a_failing_public_calendar_takes_its_failure_wait_with_it() {
     assert!(!a.ews_calendar_tick_at(4.0), "and the selection that failed again keeps its own wait");
 }
 
+/// A public calendar that couldn't be read, where the account's own were, holds back the days of
+/// that read alone: other days are read at once, and the same ones wait a little longer each
+/// time (#3184 review).
+#[test]
+fn a_problem_of_a_public_calendar_alone_leaves_other_days_free() {
+    let (mut a, account, asked) = app(|request| {
+        let errors = vec!["Couldn't read Team / Holidays".into()];
+        EwsDirectoryResult { errors, public_unread: true, public_only: true, ..found(request) }
+    });
+    a.session.mailbox.account_mut(account).unwrap().opened_public = vec![mailcraft_model::PublicFolder {
+        id: "pf-holidays".into(),
+        name: "Team / Holidays".into(),
+        kind: mailcraft_model::PublicFolderKind::Calendar,
+    }];
+    assert!(a.ews_calendar_tick_at(0.0));
+    a.poll_ews_calendar(1.0);
+    assert_eq!(a.status_msg.as_ref().map(|(text, _)| text.as_str()), Some("Couldn't read Team / Holidays"), "the owner is told");
+    assert!(!a.ews_calendar_tick_at(30_000.0), "the same days wait their moment");
+    assert!(a.ews_calendar_tick_at(MINUTE + 2.0));
+    a.poll_ews_calendar(MINUTE + 3.0);
+    assert!(!a.ews_calendar_tick_at(2.5 * MINUTE), "and twice as long after the second time");
+    // Days the owner goes to that no read covered.
+    a.execute("view.goToDate", json!({"date": "2028-03-06"})).unwrap();
+    assert!(a.ews_calendar_tick_at(2.5 * MINUTE + 1.0), "the account's own days there aren't held back");
+    a.poll_ews_calendar(2.5 * MINUTE + 2.0);
+    let asked = asked.borrow();
+    assert_eq!(asked.len(), 3);
+    assert_ne!(asked[1].from, asked[2].from);
+    assert_eq!(titles(&a).len(), 2, "both stretches' own appointments are here");
+}
+
 /// Closing a public calendar takes its cache away, and opening it again restores the selection
 /// without the cache: the read of that selection is no read of what is shown now, and the first
 /// read after reopening starts at once (#1270 review).

@@ -1091,6 +1091,10 @@ impl<E: HttpExchange> Run<'_, E> {
         let mut masters_complete = false;
         let mut capped = false;
         let known_ids: std::collections::HashSet<&str> = known.iter().map(String::as_str).collect();
+        // (The series whose change of kind is told: those known, and those the listing names. The
+        // request knows only the ones with days in the stretch, and the mailbox may hold the
+        // others too (#3184 review).)
+        let mut expected: BTreeSet<String> = known.iter().cloned().collect();
         for _ in 0..MAX_PAGES {
             let find = directory::FindItems::new(folder.id.as_str(), offset, directory::MAX_PAGE);
             let find = if plain { find.plain() } else { find };
@@ -1122,6 +1126,9 @@ impl<E: HttpExchange> Run<'_, E> {
                     continue;
                 }
                 if series_ids.len() < MAX_SERIES {
+                    if item.kind == RemoteEventKind::SeriesMaster {
+                        expected.insert(item.id.clone());
+                    }
                     series_ids.push(item.id);
                 } else {
                     // (More than are read: the read is not whole.)
@@ -1150,7 +1157,7 @@ impl<E: HttpExchange> Run<'_, E> {
         // retirement it records takes that id back out again: the newest answer for an id is
         // its word, and a stop behind it must not leave the older one in force (#1270 review
         // round 38).)
-        let series_read = self.read_whole(&series_ids, room, by_name, known, &mut changed_kind, &wanted, answered_out, said_gone).await;
+        let series_read = self.read_whole(&series_ids, room, by_name, &expected, &mut changed_kind, &wanted, answered_out, said_gone).await;
         let (read, all_read, gone) = series_read?;
         // (What else was read whole to know what it is: not read again below, at that version.)
         let (masters, mut read_already): (Vec<RemoteEvent>, Vec<RemoteEvent>) =
@@ -1284,17 +1291,15 @@ impl<E: HttpExchange> Run<'_, E> {
         // moment, but an answer standing outside the stretch — a series that moved back out
         // between the listing and this read — says nothing that should clear a removal, and
         // keeping its copy would spend room on what the stretch doesn't want (#1270 review).
-        // A known series whose read of its own was refused is expected here too: the view
+        // A known or listed series whose read of its own was refused is expected here too: the view
         // listed it, and the answer coming back now is the newest word on its kind just as a
         // held master's would be (#1270 review round 38).)
-        let mut view_expected: Vec<String> = known.to_vec();
-        let extra: Vec<String> = read_masters.iter().filter(|id| !view_expected.iter().any(|held| held == *id)).cloned().collect();
-        view_expected.extend(extra);
+        expected.extend(read_masters.iter().cloned());
         let mut turned_kind: Vec<String> = Vec::new();
         // (The same recording into `answered_out`, the same retirement taking the id back out:
         // this read's answers are later than everything before them, and a stop inside it must
         // carry that order to the caller unbroken (#1270 review round 37 follow-up).)
-        let view_read = self.read_whole(&listed, room, &[], &view_expected, &mut turned_kind, &wanted, answered_out, said_gone).await;
+        let view_read = self.read_whole(&listed, room, &[], &expected, &mut turned_kind, &wanted, answered_out, said_gone).await;
         let (mut events, all_read, _) = view_read?;
         // (An item that couldn't be read whole is not here: the list isn't whole, so nothing
         // missing from it is taken for gone.)
@@ -1484,7 +1489,7 @@ impl<E: HttpExchange> Run<'_, E> {
     /// the run does). Each item kept spends `room`; once it is spent the rest is not read, and
     /// the read is not whole.
     /// `by_name` are the ids asked about although the listing didn't bring them, `expected`
-    /// every series id the engine holds for this read: an answer naming an expected id as
+    /// every series id the engine asked about or the listing named: an answer naming one as
     /// another kind goes into `changed_kind` — the listing may well have named it (#1270 review).
     /// `answered` collects the ids of every wanted item the server returned, before the room
     /// decides whether the copy fits: an answer is the server saying it has the appointment,
@@ -1494,7 +1499,7 @@ impl<E: HttpExchange> Run<'_, E> {
         ids: &[String],
         room: &mut EventsRoom,
         by_name: &[String],
-        expected: &[String],
+        expected: &BTreeSet<String>,
         changed_kind: &mut Vec<String>,
         wanted: &dyn Fn(&RemoteEvent) -> bool,
         answered: &mut BTreeSet<String>,
@@ -1550,7 +1555,7 @@ impl<E: HttpExchange> Run<'_, E> {
                         if let directory::Got::Item(event) = item
                             && !wanted(event)
                             && event.kind != RemoteEventKind::SeriesMaster
-                            && (expected.iter().any(|k| k == id) || answered.contains(id))
+                            && (expected.contains(id) || answered.contains(id))
                         {
                             answered.remove(id);
                             said_gone.insert(id.clone());
@@ -1587,7 +1592,7 @@ impl<E: HttpExchange> Run<'_, E> {
                                         // confirmation stopping the run must not leave this id's
                                         // older removal in force, and the stop still goes up
                                         // whole (#1270 review round 29).)
-                                        if expected.iter().any(|k| k == id)
+                                        if expected.contains(id)
                                             && let directory::Got::Item(event) = &got
                                             && wanted(event)
                                         {
@@ -1604,8 +1609,7 @@ impl<E: HttpExchange> Run<'_, E> {
                                         // them too (#1270 review round 36).)
                                         let mut kind_flip = false;
                                         if let directory::Got::Item(event) = &got {
-                                            kind_flip =
-                                                expected.iter().any(|k| k == id) && !wanted(event) && event.kind != RemoteEventKind::SeriesMaster;
+                                            kind_flip = expected.contains(id) && !wanted(event) && event.kind != RemoteEventKind::SeriesMaster;
                                         }
                                         if matches!(got, directory::Got::Gone) || kind_flip {
                                             // (The retirement supersedes every earlier answer
@@ -1906,7 +1910,7 @@ impl<E: HttpExchange> Run<'_, E> {
         // short may have missed the very occurrence: nothing is picked from it, it is tried later.)
         let mut room = EventsRoom::new();
         let (items, read_whole, _) =
-            self.read_whole(&ids, &mut room, &[], &[], &mut Vec::new(), &|_| true, &mut BTreeSet::new(), &mut BTreeSet::new()).await?;
+            self.read_whole(&ids, &mut room, &[], &BTreeSet::new(), &mut Vec::new(), &|_| true, &mut BTreeSet::new(), &mut BTreeSet::new()).await?;
         if room.spent() {
             return Err(Asked::Bad);
         }
@@ -2018,7 +2022,7 @@ fn took(
     changed_kind: &mut Vec<String>,
     room: &mut EventsRoom,
     by_name: &[String],
-    expected: &[String],
+    expected: &BTreeSet<String>,
     wanted: &dyn Fn(&RemoteEvent) -> bool,
 ) -> bool {
     let mut whole = true;
@@ -2050,7 +2054,7 @@ fn took(
                     }
                     let was_series = older.is_some_and(|older| older.kind == RemoteEventKind::SeriesMaster);
                     if event.kind != RemoteEventKind::SeriesMaster
-                        && (was_series || answered.contains(id) || said_gone.contains(id) || expected.iter().any(|k| k == id))
+                        && (was_series || answered.contains(id) || said_gone.contains(id) || expected.contains(id))
                     {
                         changed_kind.push(id.clone());
                         // (The same word the caller's `gone` gets from this vector — carried into

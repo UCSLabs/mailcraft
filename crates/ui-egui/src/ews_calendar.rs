@@ -492,7 +492,10 @@ impl MailApp {
         }
         // (A list or a calendar that came in part leaves the days to be read again.)
         let mut part = result.calendars.as_ref().is_some_and(|list| !list.complete) || result.events.iter().any(|download| !download.complete);
-        let mut came_whole = result.errors.is_empty() && result.busy_for.is_none();
+        // (So does a public calendar that couldn't be read, where the account's own were: other
+        // days of these don't wait for it (#3184 review).)
+        part |= result.public_only;
+        let mut came_whole = (result.errors.is_empty() || result.public_only) && result.busy_for.is_none();
         match apply_ews_directory(&mut self.session, &result) {
             Ok(said) => {
                 // (A calendar the merge refused is not read.)

@@ -3306,3 +3306,33 @@ fn a_cut_read_keeps_the_appointment_a_series_became() {
     let mut room = crate::directory_run::EventsRoom::for_tests(8, (1 << 20) - room.bytes - 10);
     assert_eq!(read(&mut room), [own(&long, "k", ""), own("s", "k2", ""), own("d", "k", "")]);
 }
+
+/// A series the listing names that the request didn't know, read as an appointment outside the
+/// stretch: the read says it is gone as a series, as the mailbox may hold it with no day in the
+/// stretch. So it is where only the stretch's own read answers for it (#3184 review).
+#[test]
+fn a_listed_series_nobody_asked_about_that_changed_its_kind_is_told() {
+    let item = |id: &str, year: u32, kind: &str| {
+        format!(
+            r#"<t:CalendarItem><t:ItemId Id="{id}" ChangeKey="k"/><t:Start>{year}-10-14T09:00:00Z</t:Start><t:End>{year}-10-14T10:00:00Z</t:End><t:CalendarItemType>{kind}</t:CalendarItemType></t:CalendarItem>"#
+        )
+    };
+    let (master, single) = (item("s", 2026, "RecurringMaster"), item("s", 2040, "Single"));
+    let (shown, moved) = (item("a", 2026, "Single"), item("a", 2040, "Single"));
+    for answers in [
+        vec![view(&master), whole(&[Some(single.clone())]), view("")],
+        vec![view(&master), whole(&[None]), view(&item("s", 2026, "Single")), whole(&[Some(single.clone())])],
+        // (An appointment that was never listed as a series is no change of kind.)
+        vec![view(""), view(&shown), whole(&[Some(moved)])],
+    ] {
+        let told = answers.len() != 3 || answers[0].contains("RecurringMaster");
+        let server = Script::new(&answers);
+        let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
+        let mut run = test_run(&client, &server);
+        let mut room = crate::directory_run::EventsRoom::for_tests(4, 1 << 20);
+        let read = crate::standin::block_on(run.read_events(&calendar_folder(), "", 0, 2_000_000_000, false, &[], &mut room)).unwrap().ok().unwrap();
+        assert!(read.events.is_empty());
+        assert_eq!(read.gone.iter().any(|id| id == "s"), told, "{:?}", read.gone);
+        assert!(!read.gone.iter().any(|id| id == "a"), "{:?}", read.gone);
+    }
+}

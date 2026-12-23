@@ -268,6 +268,11 @@ pub struct EwsDirectoryResult {
     /// as read, but the list of the account's own calendars is whole or not by its own word.
     #[serde(skip_serializing_if = "is_false")]
     pub public_unread: bool,
+    /// Every problem in `errors` is one of the calendars picked in the public folders: the
+    /// account's own calendars and address books were read without any. Not said when the server
+    /// turned the sign-in down for them, nor by a run asked to list the public folders.
+    #[serde(skip_serializing_if = "is_false")]
+    pub public_only: bool,
     /// The calendars and address books found in the public folders, when they were listed; `None`
     /// when they weren't asked for or couldn't be listed.
     #[serde(skip_serializing_if = "Option::is_none")]

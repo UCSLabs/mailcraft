@@ -329,6 +329,7 @@ impl<E: HttpExchange> Run<'_, E> {
         unlisted_own: &[String],
     ) -> Result<(), Asked> {
         let noted = self.exchange.sign_in_noted();
+        let own_well = out.errors.is_empty();
         let read = self.public_parts(request, out, events, unlisted_own).await;
         self.route = None;
         self.routes.clear();
@@ -342,6 +343,13 @@ impl<E: HttpExchange> Run<'_, E> {
                 }
                 picks_unread(request, out);
                 out.errors.push("Couldn't read the calendars in the public folders: the server turned the sign-in down for them".to_owned());
+                Ok(())
+            }
+            // (What went wrong is the public folders' alone. Not said of a refused sign-in: that
+            // one isn't to be tried again for every other month looked at. Nor of a run asked for the
+            // listing, whose refused sign-in comes this way too (#3184 review).)
+            Ok(()) => {
+                out.public_only = own_well && !out.errors.is_empty() && !request.browse_public;
                 Ok(())
             }
             other => other,
