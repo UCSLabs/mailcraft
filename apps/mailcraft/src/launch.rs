@@ -73,7 +73,14 @@ pub fn first_mailbox(sample: bool, chosen: Option<PathBuf>, progress: &OpenProgr
             } else {
                 None
             };
-            Arrival { unavailable: opened.unavailable, unchecked: opened.unchecked, damaged, trouble, ..Arrival::opened(opened.mailbox, Some(path)) }
+            Arrival {
+                unavailable: opened.unavailable,
+                again: opened.again,
+                unchecked: opened.unchecked,
+                damaged,
+                trouble,
+                ..Arrival::opened(opened.mailbox, Some(path))
+            }
         }
         Err(e) => {
             // Never write over a mailbox that couldn't be read: start empty, keep nothing, say why.

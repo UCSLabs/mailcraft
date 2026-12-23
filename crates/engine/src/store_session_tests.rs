@@ -36,6 +36,11 @@ fn undo_after_a_sweep_brings_back_the_files_of_a_message_read_before_it_was_dele
     assert!(!s.mailbox.message(victim).unwrap().attachments[i].is_loaded());
     // Shift+Delete, the autosave, the first sweep, then Ctrl+Z.
     s.run("mail.deletePermanently", &json!({"ids": [victim]})).unwrap();
+    // The message Shift+Delete went to is read in the reading pane (#2004), which Undo leaves.
+    let mut after = mb.clone();
+    if let Some(next) = s.sel.focus() {
+        after.message_mut(next).unwrap().read = true;
+    }
     save(&path, &s.mailbox).unwrap();
     sweep(&path, Duration::ZERO).unwrap();
     s.run("edit.undo", &json!({})).unwrap();
@@ -43,7 +48,7 @@ fn undo_after_a_sweep_brings_back_the_files_of_a_message_read_before_it_was_dele
     let was = mb.message(victim).unwrap();
     assert_eq!(s.content(victim, crate::Part::Attachment(i)).unwrap().as_slice(), was.attachments[i].data.as_slice());
     save(&path, &s.mailbox).unwrap();
-    assert!(whole(&path) == mb);
+    assert!(whole(&path) == after);
 }
 
 #[test]
@@ -1220,4 +1225,31 @@ fn mail_set_aside_by_a_listing_taken_without_a_command_keeps_its_content_through
     assert!(blob_file(&path, &file).exists(), "the content of mail seen again is kept until a save names it");
     clear_cache();
     assert_eq!(s.content(id, crate::Part::Attachment(0)).unwrap().as_slice(), file.as_slice());
+}
+
+/// #2939 review: arranged by Attachments, a picture found drawn inline stops sorting with files, so
+/// the list is built again rather than standing with the row where it was.
+#[test]
+fn arranged_by_attachments_a_picture_found_drawn_is_built_again() {
+    let mut mb = mailbox(12);
+    let ids: Vec<Id> = mb.messages.keys().copied().collect();
+    for &id in &ids {
+        let m = mb.message_mut(id).unwrap();
+        m.attachments.clear();
+        m.draft = false;
+    }
+    let id = ids[3];
+    let m = mb.message_mut(id).unwrap();
+    m.body.html = Some("<p>Hi <img src=\"cid:p@x.example\"></p>".into());
+    m.attachments.push(Attachment { content_id: "p@x.example".into(), ..Attachment::new("p.png", "image/png", b"\x89PNG\r\n\x1a\n".to_vec()) });
+    let mut s = Session::new(mb);
+    s.run("view.sort", &json!({"by": "attachments"})).unwrap();
+    let _ = s.rows();
+    assert!(crate::columns::sorts_with_files(s.mailbox.message(id).unwrap()));
+    let built = s.list_builds();
+    let seen = Message::clone(s.mailbox.message(id).unwrap());
+    s.note_drawn(id, &seen);
+    assert!(!crate::columns::sorts_with_files(s.mailbox.message(id).unwrap()));
+    let _ = s.rows();
+    assert_eq!(s.list_builds(), built + 1);
 }

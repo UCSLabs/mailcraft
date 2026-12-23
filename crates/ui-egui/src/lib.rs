@@ -74,6 +74,8 @@ mod attachment_preview_rtl_tests;
 #[cfg(test)]
 mod keep_pictures_tests;
 #[cfg(test)]
+mod refused_documents_tests;
+#[cfg(test)]
 mod rtl_dialogs_tests;
 #[cfg(test)]
 mod rtl_tests;
@@ -171,7 +173,11 @@ mod ews_info_tests;
 pub mod ews_mail;
 mod ews_push_lane;
 #[cfg(test)]
+mod ews_push_lane_gate_tests;
+#[cfg(test)]
 mod ews_push_lane_tests;
+#[cfg(test)]
+mod ews_send_while_reading_tests;
 pub mod ews_setup;
 #[cfg(test)]
 mod ews_sign_in_again_tests;
@@ -183,6 +189,9 @@ mod find_replace;
 mod folder_properties;
 #[cfg(test)]
 mod folder_search_tests;
+mod folder_tree;
+#[cfg(test)]
+mod folder_tree_tests;
 mod follow_up_tick;
 mod font_index;
 #[cfg(test)]
@@ -191,6 +200,8 @@ pub mod signature_files;
 
 #[cfg(test)]
 mod compose_signing_tests;
+#[cfg(test)]
+mod folders_view_tests;
 /// The fonts of this computer that text is drawn in: what a message asks for and what the
 /// composer offers, the index of what is installed and the faces read for it.
 pub(crate) mod fonts;
@@ -292,6 +303,8 @@ pub mod printing;
 mod printing_tests;
 mod problem_log;
 mod read_delay;
+#[cfg(test)]
+mod read_delay_pane_tests;
 pub mod reading;
 mod recent_attachments;
 mod reminder_dialog;
@@ -319,6 +332,8 @@ mod search_suggest;
 mod secret_field;
 #[cfg(test)]
 mod secret_field_tests;
+#[cfg(test)]
+mod secret_locked_tests;
 mod secret_read;
 #[cfg(test)]
 #[path = "secret_read_tests.rs"]
@@ -420,6 +435,9 @@ mod unkept_sign_in_tests;
 #[cfg(test)]
 mod update_switches_tests;
 pub mod updates;
+mod upright;
+#[cfg(test)]
+mod upright_tests;
 mod view_source;
 #[cfg(test)]
 mod view_source_fit_tests;
@@ -1016,16 +1034,125 @@ impl Delivered {
     }
 }
 
-pub use mailcraft_host::{SecretError, SecretStore, StoreTrouble};
+pub use mailcraft_host::{SecretError, SecretStore, StoreState, StoreTrouble};
+
+/// What [`Forgetting::forget`] couldn't show to be gone.
+#[derive(Default)]
+pub(crate) struct Stayed {
+    pub(crate) names: Vec<String>,
+    /// Those of them the store still has, or refused with no trouble of its own to tell. (Of the
+    /// others nothing says that there is an entry.)
+    pub(crate) there: Vec<String>,
+}
+
+/// What became of an entry that a forget went over while the store was being read.
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum Overtaken {
+    /// It is being deleted: how that ended isn't known yet.
+    Asked,
+    /// It may still be there: noted, if the read found it.
+    Stayed,
+    /// Gone, or given up by the owner: it stays so, whatever a later removal can't do.
+    Gone,
+}
+
+/// Deleting entries from the credential store, whose state is asked once for all of them (#3186).
+pub(crate) struct Forgetting<'a> {
+    store: &'a dyn SecretStore,
+    state: StoreState,
+}
+
+impl<'a> Forgetting<'a> {
+    /// `first`: one of the names to go. While the whole store is shut it is looked up once, which
+    /// lets the owner unlock the store; every further question could be one more dialog.
+    pub(crate) fn start(store: &'a dyn SecretStore, first: Option<&String>) -> Self {
+        // (Trouble from before says nothing of these.)
+        let _ = store.take_trouble();
+        let Some(first) = first else { return Self { store, state: StoreState::Open } };
+        let mut state = store.state();
+        if state == StoreState::Shut {
+            let _ = store.get(first);
+            let _ = store.take_trouble();
+            state = store.state();
+        }
+        Self { store, state }
+    }
+
+    /// Delete each of `keys`: those not shown to be gone, and why the store couldn't be used. The
+    /// ones not asked about come first and the ones that failed last, so that a later try begins
+    /// with those that didn't stop this one. An entry can fail for its own sake (one another
+    /// program made, on macOS), so one is passed over; but each failure may be a prompt
+    /// dismissed, so the second is the last.
+    pub(crate) fn forget(&self, mut keys: Vec<String>) -> (Stayed, Option<StoreTrouble>) {
+        let closed = match self.state {
+            StoreState::Shut => Some(StoreTrouble::Locked),
+            StoreState::Unreachable => Some(StoreTrouble::Unavailable),
+            StoreState::Open | StoreState::PartlyShut => None,
+        };
+        if closed.is_some() {
+            // (Another is looked up first the next time.)
+            if !keys.is_empty() {
+                keys.rotate_left(1);
+            }
+            return (Stayed { names: keys, there: Vec::new() }, closed);
+        }
+        let mut failed = Vec::new();
+        let mut done = Vec::new();
+        let mut there = Vec::new();
+        let mut trouble = None;
+        let mut keys = keys.into_iter();
+        for key in keys.by_ref() {
+            // (Found and deleted is gone. An older copy may still sit in a locked keyring: nothing
+            // tells of it, and a name kept for that would never go.)
+            let found = self.store.remove_found(&key);
+            let mut said = self.store.take_trouble();
+            // (Looked for again only without trouble: it may have been a prompt, dismissed.)
+            let back = said.is_none().then(|| self.store.read(&key));
+            said = said.or_else(|| self.store.take_trouble());
+            let gone = found.is_ok() && matches!(back, Some(Ok(None)));
+            if matches!(back, Some(Ok(Some(_)))) || (!gone && said.is_none()) {
+                there.push(key.clone());
+            }
+            if !gone || said.is_some() {
+                failed.push(key);
+            } else {
+                done.push((key, found == Ok(true)));
+            }
+            if said.is_some() && std::mem::replace(&mut trouble, said).is_some() {
+                break;
+            }
+        }
+        // (A store that locks itself meanwhile may answer with success and nothing, even between
+        // two pieces of one entry: then nothing here is shown to be gone. Not found is gone only in
+        // a store that is open as a whole, before and after.)
+        if !done.is_empty() {
+            let now = self.store.state();
+            let steady = now == StoreState::Open || now == self.state;
+            let open = now == StoreState::Open && self.state == StoreState::Open;
+            failed.extend(done.into_iter().filter(|(_, found)| !(open || (*found && steady))).map(|(key, _)| key));
+        }
+        (Stayed { names: keys.chain(failed).collect(), there }, trouble)
+    }
+}
+
+/// Delete each of `keys` from the credential store ([`Forgetting`]): those not shown to be gone.
+pub(crate) fn delete_and_check(store: &dyn SecretStore, keys: Vec<String>) -> Vec<String> {
+    Forgetting::start(store, keys.first()).forget(keys).0.names
+}
 
 /// What the owner is told when the system's credential store couldn't keep or give back a
 /// sign-in: in the status bar once, and under the switch in File › Options.
 pub fn store_trouble_notice(trouble: StoreTrouble) -> String {
     let why = match trouble {
-        StoreTrouble::Unavailable => tl!("No credential store answered (on Linux, GNOME Keyring or KWallet provides one)"),
+        StoreTrouble::Unavailable => tl!("The system's credential store didn't answer (on Linux, GNOME Keyring or KWallet provides one)"),
         StoreTrouble::Locked => tl!("The system's credential store is locked, or unlocking it was refused"),
     };
     i18n::fmt(tl!("{why}, so sign-ins aren't remembered: MailCraft asks again each time it starts."), &[("why", why)])
+}
+
+/// What giving up the names of entries that stayed means: on its button, and once it is done.
+pub(crate) fn names_forgotten() -> &'static str {
+    tl!("MailCraft no longer keeps track of these sign-ins. They may still be in the system's credential store, in entries named MailCraft.")
 }
 
 /// Whether bytes are an SVG drawing by how they begin, as the reading pane tells one that it
@@ -1799,7 +1926,12 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
     ),
     ("ui.microsoftClientId", "Microsoft Application ID", "File › Options", r#"{"value": string (empty: the build's own)}"#),
     ("ui.googleClientId", "Google Desktop Application ID", "File › Options", r#"{"value": string (empty: the build's own)}"#),
-    ("ui.rememberSignIn", "Remember Passwords and Sign-Ins", "File › Options", r#"{"value"?: bool (default: toggle)}"#),
+    (
+        "ui.rememberSignIn",
+        "Remember Passwords and Sign-Ins",
+        "File › Options",
+        r#"{"value"?: bool (default: toggle), "forgetNames"?: bool (by the owner alone, while it is off: no longer keep track of the entries that couldn't be removed)}"#,
+    ),
     ("ui.closeToTray", "Close to system tray", "File › Options › General", r#"{"value"?: bool (default: toggle)}"#),
     (
         "ui.dockBadge",
@@ -2182,6 +2314,11 @@ pub struct MailApp {
     secret_read: Option<(u64, std::sync::mpsc::Receiver<secret_read::SecretRead>)>,
     /// The opening, and whether remembering was on, when the store was last read by itself.
     secrets_asked: Option<(u64, bool)>,
+    /// The names of the entries noted when a forget of them all began ([`MailApp::secrets_forgotten`]).
+    secrets_noted: Vec<String>,
+    /// The names a forget went over while [`Self::secret_read`] was under way: what the read brings
+    /// of them is from before.
+    read_forgotten: std::collections::HashMap<String, Overtaken>,
     /// Send/Receive the owner asked for, held until the store has answered.
     sync_after_secrets: Vec<Value>,
     /// The open mailbox came from a file whose servers nobody has confirmed: nothing of it
@@ -2422,6 +2559,9 @@ pub struct MailApp {
     /// MailCraft's data was removed from this computer ([`data_removal`]): nothing is written
     /// or remembered from here on, and the window goes when its report is read.
     pub data_removed: bool,
+    /// The files are being removed on a thread of its own ([`data_removal::Removal`]): the window
+    /// shows how far it has got and doesn't close until it is done.
+    pub(crate) data_removal: Option<data_removal::Removal>,
     /// Save the mailbox by itself a moment after each change (on by default).
     pub autosave: bool,
     /// Open account setup when the app starts on a mailbox nobody has set up yet (the host turns
@@ -2540,6 +2680,8 @@ pub struct MailApp {
     /// the account, its name, when, and the lines, as texts said in the interface's language
     /// when they are shown (#872).
     sync_problems: Vec<(Id, String, String, Vec<mailcraft_i18n::Text>)>,
+    /// What the window has said of documents the computer refused to remove (#2816).
+    refused_docs: RefusedReport,
     /// The problem texts the log has had from each account's last run (`problem_log`).
     logged_problems: problem_log::ProblemLog,
     /// Send/Receive Progress, when it is open ([`sync_panel`]).
@@ -2667,6 +2809,8 @@ impl MailApp {
             client_secrets: Default::default(),
             secret_read: None,
             secrets_asked: None,
+            secrets_noted: Vec::new(),
+            read_forgotten: Default::default(),
             sync_after_secrets: Vec::new(),
             unconfirmed: false,
             shared_address_judged: None,
@@ -2766,6 +2910,7 @@ impl MailApp {
             in_tray: false,
             wants_main: false,
             data_removed: false,
+            data_removal: None,
             autosave: true,
             offer_setup: false,
             offer_graph_switch: false,
@@ -2809,6 +2954,7 @@ impl MailApp {
             hit: Default::default(),
             reminders: Default::default(),
             sync_problems: Vec::new(),
+            refused_docs: RefusedReport::default(),
             logged_problems: Default::default(),
             sync_panel: None,
             by_hand: false,
@@ -2931,6 +3077,7 @@ impl MailApp {
         }
         (v.sort, v.sort_descending, v.conversations, v.reading_pane, v.folder_pane, v.calendar, v.task_filter) =
             (saved.sort, saved.sort_descending, saved.conversations, saved.reading_pane, saved.folder_pane, saved.calendar, saved.task_filter);
+        v.then_by = mailcraft_engine::clean_then_by(v.sort, saved.then_by);
         // How People and Tasks are arranged, likewise.
         v.people_sort = saved.people_sort;
         v.task_sort = saved.task_sort;
@@ -2958,8 +3105,9 @@ impl MailApp {
 
     /// Whether a command exists and is enabled.
     pub fn enabled(&self, id: &str) -> bool {
-        // Nothing runs while the mailbox the window starts with is read.
-        if self.opening.is_some() {
+        // Nothing runs while the mailbox the window starts with is read, or MailCraft's data is
+        // being removed.
+        if self.opening.is_some() || self.data_removal.is_some() {
             return false;
         }
         match self.session.registry.get(id) {
@@ -3044,6 +3192,13 @@ impl MailApp {
         self.last_error = None;
         if self.opening.is_some() {
             return Err(opening::STILL_OPENING.into());
+        }
+        // MailCraft's data is being removed (#1876): nothing is asked or opened meanwhile, and the
+        // status bar says why (a box of its own would hold the quit after it).
+        if self.data_removal.is_some() {
+            let said = tl!("MailCraft's data is being removed").to_string();
+            self.status(said.clone());
+            return Err(said);
         }
         // Another window's mailbox is refused before anything is asked or read (#517).
         if let Some(e) = opening::claim_refused(self, id, &params) {
@@ -3216,7 +3371,8 @@ impl MailApp {
             updates::RESTART => self.restart_to_update(),
             updates::GO_BACK => self.go_back_a_version(),
             // Marking a key Verified and removing the owner's own key: the owner's press alone.
-            "ui.markKeyVerified" | "ui.removePrivateKey" => match security::owners_press(self, id, &params) {
+            // So is giving up the names of sign-ins that may still be in the store.
+            "ui.markKeyVerified" | "ui.removePrivateKey" | "ui.rememberSignIn" => match security::owners_press(self, id, &params) {
                 Some(r) => r,
                 None => self.execute(id, params),
             },
@@ -3229,6 +3385,10 @@ impl MailApp {
             // paste asks and keeping the cut with the question. The way in by `execute` is the
             // other one, and never asks.
             "ui.calendarPaste" => calendar_view::paste_owner(self, &params),
+            // By hand the files and the sign-ins go on a thread of their own, the window showing
+            // what is going (#1876); a script's `execute` waits for the report. (Its refusals are
+            // said below like any other.)
+            "ui.removeAllData" if !cfg!(target_arch = "wasm32") => self.start_data_removal(),
             _ => {
                 self.windows.place = place;
                 let r = self.execute(id, params);
@@ -3369,6 +3529,10 @@ impl MailApp {
         // A refusal belongs to the command running now. One left by an earlier command must not
         // be shown for this one, in a dialog or in the status bar.
         self.last_error = None;
+        // The files and sign-ins are going on their thread: nothing else runs until they are gone.
+        if self.data_removal.is_some() {
+            return Err(tl!("MailCraft's data is being removed").to_string());
+        }
         if self.opening.is_some() {
             return Err(opening::STILL_OPENING.into());
         }
@@ -3388,6 +3552,7 @@ impl MailApp {
         if matches!(id, "file.open" | "file.new") {
             opening::cancel_ahead(self);
         }
+        let was_open = self.session.mailbox_place();
         if let Some(r) = self.ui_command(id, &params) {
             return r;
         }
@@ -3450,6 +3615,11 @@ impl MailApp {
             let copied = self.swap_copied.take();
             if r.is_ok() {
                 opening::after_swap(self, copied);
+                // What the last mailbox's documents refused is not this one's; the same mailbox
+                // opened again keeps what was said, which nothing else will say again.
+                if id == "file.new" || self.session.mailbox_place() != was_open {
+                    self.forget_refused_documents();
+                }
             }
         }
         self.drop_secrets_if_replaced();
@@ -3944,19 +4114,16 @@ impl MailApp {
                 self.ui.dock_badge = value;
                 Ok(json!({"value": value}))
             }
+            // (The owner's press alone, through `run`: [`security::owners_press`].)
+            "ui.rememberSignIn" if p.get("forgetNames").and_then(Value::as_bool) == Some(true) => {
+                Err(tl!("Only you can stop tracking sign-ins, in the window").to_string())
+            }
             "ui.rememberSignIn" => {
                 let on = p.get("value").and_then(Value::as_bool).unwrap_or(!self.ui.remember_sign_in);
                 self.ui.remember_sign_in = on;
                 if !on {
                     // Switched off: what was kept goes too.
-                    let left = self.forget_every_secret();
-                    if !left.is_empty() {
-                        self.status(tln!(
-                            left.len(),
-                            "{n} remembered sign-in could not be removed from the credential store",
-                            "{n} remembered sign-ins could not be removed from the credential store"
-                        ));
-                    }
+                    self.stop_remembering();
                 }
                 Ok(json!({"value": on}))
             }
@@ -4166,15 +4333,7 @@ impl MailApp {
     /// its address and endpoints; login, transport security, ownership and OAuth registration
     /// also belong to its credential identity. Names, signatures and download preferences do not.
     fn same_sign_in_identity(before: &mailcraft_model::Account, after: &mailcraft_model::Account) -> bool {
-        before.id == after.id
-            && before.kind == after.kind
-            && before.shared_of == after.shared_of
-            && before.login() == after.login()
-            && Self::secret_key("refresh", before) == Self::secret_key("refresh", after)
-            && before.incoming.as_ref().map(|s| s.security) == after.incoming.as_ref().map(|s| s.security)
-            && before.outgoing.as_ref().map(|s| s.security) == after.outgoing.as_ref().map(|s| s.security)
-            && before.oauth.as_ref().map(|o| (o.provider, o.client_id.as_str(), o.tenant.as_str(), o.binding()))
-                == after.oauth.as_ref().map(|o| (o.provider, o.client_id.as_str(), o.tenant.as_str(), o.binding()))
+        mailcraft_host::job_sign_in::same_sign_in_identity(before, after)
     }
 
     /// Stop only this account's pending sign-in and remove its waiting text.
@@ -4290,15 +4449,17 @@ impl MailApp {
             let started = keys.clone();
             let retry = keys.clone();
             let job = std::thread::Builder::new().name("dav-forget".into()).spawn(move || {
-                let mut confirmed = Vec::new();
+                // (Each by itself, so that every one is tried: nothing queues a name again.)
+                let run = Forgetting::start(&*store, keys.first());
+                let (mut confirmed, mut trouble) = (Vec::new(), None);
                 for key in keys {
-                    // (`remove` says whether the store took it out and `read` whether it is still
-                    // there, which `get` can't tell from an entry it couldn't read.)
-                    if store.remove(&key).is_ok() && matches!(store.read(&key), Ok(None)) {
+                    let (left, said) = run.forget(vec![key.clone()]);
+                    trouble = trouble.or(said);
+                    if left.names.is_empty() {
                         confirmed.push(key);
                     }
                 }
-                let _ = send.send((confirmed, store.take_trouble()));
+                let _ = send.send((confirmed, trouble));
             });
             match job {
                 Ok(_) => {
@@ -4345,16 +4506,15 @@ impl MailApp {
         let mut waiting = Vec::new();
         for (receive, started) in std::mem::take(&mut self.dav_forgetting) {
             match receive.try_recv() {
-                Ok((confirmed, trouble)) => match trouble {
-                    Some(trouble) => self.note_secret_trouble(trouble),
-                    None => {
-                        // A name the settings give again, or that a password is held under now
-                        // (they were put back while the store was asked), is in use: it stays
-                        // noted, for Remove all data.
-                        let in_use = self.dav_keys_in_use();
-                        self.ui.remembered_keys.retain(|key| !confirmed.contains(key) || in_use.contains(key));
-                    }
-                },
+                Ok((confirmed, trouble)) => {
+                    // A name the settings give again, or that a password is held under now
+                    // (they were put back while the store was asked), is in use: it stays
+                    // noted, for Remove all data.
+                    let in_use = self.dav_keys_in_use();
+                    self.ui.remembered_keys.retain(|key| !confirmed.contains(key) || in_use.contains(key));
+                    let left: Vec<String> = started.into_iter().filter(|key| !confirmed.contains(key)).collect();
+                    self.say_what_stayed(&left, trouble);
+                }
                 Err(std::sync::mpsc::TryRecvError::Empty) => waiting.push((receive, started)),
                 // (The thread ended without an answer: the names stay noted.)
                 Err(std::sync::mpsc::TryRecvError::Disconnected) => {}
@@ -4466,30 +4626,103 @@ impl MailApp {
 
     /// Delete every entry MailCraft put in the credential store: those noted in `remembered_keys`
     /// (whichever mailbox they were for), those of this mailbox's accounts, and the old names.
-    /// Gives the names of the ones that are still there afterwards.
+    /// Gives the noted names of the ones that may still be there afterwards.
     pub(crate) fn forget_every_secret(&mut self) -> Vec<String> {
+        // (Without a store nothing is asked, so no name goes.)
+        let Some(store) = self.services.secrets.clone() else { return Vec::new() };
+        self.check_secret_store();
+        let keys = self.secret_keys_to_forget();
+        let (left, trouble) = Forgetting::start(&*store, keys.first()).forget(keys);
+        let left = self.secrets_forgotten(left);
+        match trouble {
+            Some(trouble) => self.note_secret_trouble(trouble),
+            // (The store works: what it said before is over.)
+            None => self.secrets_trouble = None,
+        }
+        left
+    }
+
+    /// Remembering is off: every entry goes, and the owner is told when some may have stayed. Run
+    /// again by the button beside that notice; never by itself, since a sign-in the owner has
+    /// remembered again meanwhile would go too (#3186).
+    pub(crate) fn stop_remembering(&mut self) {
+        self.forget_every_secret();
+        if let Some(said) = self.kept_notice() {
+            self.status(said);
+        }
+    }
+
+    /// What the owner is told, in the status bar and File › Options, while remembering is off and
+    /// entries of the credential store aren't known to be gone.
+    pub(crate) fn kept_notice(&self) -> Option<&'static str> {
+        (!self.ui.remember_sign_in && !self.ui.remembered_keys.is_empty()).then(|| {
+            tl!(
+                "Some remembered sign-ins may still be in the system's credential store. Unlock it if it is locked, then press Remove Sign-ins in File › Options."
+            )
+        })
+    }
+
+    /// The names [`Self::forget_every_secret`] deletes, with what the window keeps about them
+    /// taken (the work on the store itself is [`delete_and_check`], which may go on another thread).
+    pub(crate) fn secret_keys_to_forget(&mut self) -> Vec<String> {
         let mut keys: Vec<String> = std::mem::take(&mut self.ui.remembered_keys);
+        self.secrets_noted = keys.clone();
         for a in &self.session.mailbox.accounts {
             for kind in ["password", "refresh", "smtp", mailcraft_host::secrets::OAUTH_CLIENT] {
                 keys.extend(Self::secret_keys_of(kind, a));
             }
             keys.extend(Self::dav_secret_keys(a));
         }
-        keys.sort();
-        keys.dedup();
+        // (The subscribed calendars' addresses too: their names may have been given up.)
+        let subscribed = self.session.mailbox.calendars.iter().filter_map(|c| Some(c.subscription.as_ref()?.secret_name(c.id)));
+        keys.extend(subscribed.take(mailcraft_model::subscription::MAX_SUBSCRIBED));
+        // (In this order: the names a try before this one failed at are last.)
+        let mut seen = std::collections::HashSet::new();
+        keys.retain(|key| seen.insert(key.clone()));
         // A read of the store under way brought these from before the forget: not taken in, as
         // `forget_dav_entries` has it.
         if self.dav.secrets.is_reading() {
             self.dav.secrets.forgotten.extend(keys.iter().cloned());
         }
-        let Some(store) = &self.services.secrets else { return Vec::new() };
-        let mut left = Vec::new();
-        for key in keys {
-            store.delete(&key);
-            if store.get(&key).is_some() {
-                left.push(key);
+        self.read_overtaken(&keys, Overtaken::Asked);
+        keys
+    }
+
+    /// Stop Tracking: the names of what may still be in the store are given up, and a read of it
+    /// under way brings none back.
+    pub(crate) fn give_up_names(&mut self) -> Result<Value, String> {
+        if self.ui.remember_sign_in {
+            return Err(tl!("Turn remembering off first").to_string());
+        }
+        let names = std::mem::take(&mut self.ui.remembered_keys);
+        self.read_forgotten.values_mut().for_each(|became| *became = Overtaken::Gone);
+        self.read_overtaken(&names, Overtaken::Gone);
+        self.status(names_forgotten());
+        Ok(json!({"value": false}))
+    }
+
+    /// What `became` of `keys` in a forget: a read of the store under way brings them from before
+    /// it ([`Self::poll_secret_read`]).
+    fn read_overtaken<'k>(&mut self, keys: impl IntoIterator<Item = &'k String>, became: Overtaken) {
+        if self.secret_read.is_some() {
+            for key in keys {
+                let known = self.read_forgotten.entry(key.clone()).or_insert(became);
+                if *known != Overtaken::Gone {
+                    *known = became;
+                }
             }
         }
+    }
+
+    /// Note what is left once the entries were deleted, and give it to tell the owner of: the names
+    /// noted before and not shown to be gone, and the guessed ones that are there. Of the other
+    /// guessed ones nothing says there is an entry.
+    pub(crate) fn secrets_forgotten(&mut self, left: Stayed) -> Vec<String> {
+        let Stayed { names: mut left, there } = left;
+        self.read_overtaken(&left, Overtaken::Stayed);
+        self.read_forgotten.values_mut().filter(|became| **became == Overtaken::Asked).for_each(|became| *became = Overtaken::Gone);
+        let noted = std::mem::take(&mut self.secrets_noted);
+        left.retain(|key| noted.contains(key) || there.contains(key));
         self.ui.remembered_keys = left.clone();
         // The addresses of subscribed calendars already read stay in memory for the session (the
         // owner turned remembering off, not the calendars): they are off the store, not off the window.
@@ -4501,6 +4734,11 @@ impl MailApp {
     /// Tell the owner, once a session, when the system's credential store can't be used, so that
     /// being asked again at the next start is no surprise.
     pub(crate) fn check_secret_store(&mut self) {
+        // While MailCraft's data is removed the thread that asks the store hears what it says of itself
+        // (it goes in the report); taking it here would let the removal end with nothing said.
+        if self.data_removal.is_some() {
+            return;
+        }
         if let Some(trouble) = self.services.secrets.as_ref().and_then(|store| store.take_trouble()) {
             self.note_secret_trouble(trouble);
         }
@@ -4529,8 +4767,6 @@ impl MailApp {
     }
 
     fn forget_secrets(&mut self, a: &mailcraft_model::Account, with_dav: bool) {
-        let Some(store) = &self.services.secrets else { return };
-        let mut gone = Vec::new();
         let dav = if with_dav { Self::dav_secret_keys(a) } else { Vec::new() };
         // A read of the store under way brought these from before the forget: not taken in, as
         // `forget_dav_entries` has it (an Undo of the removal would otherwise bring them back).
@@ -4540,20 +4776,35 @@ impl MailApp {
         let named = ["password", "refresh", "smtp", mailcraft_host::secrets::OAUTH_CLIENT]
             .into_iter()
             .flat_map(|kind| Self::secret_keys_of(kind, a))
-            .chain(dav);
-        for key in named {
-            store.delete(&key);
-            if store.get(&key).is_none() {
-                gone.push(key);
-            }
-        }
-        for key in &gone {
+            .chain(dav)
+            .collect::<Vec<_>>();
+        for key in &named {
             self.secret_cache.remove(key);
         }
-        // (Taken here, the owner hears of it as `check_secret_store` would have said it.)
-        match store.take_trouble() {
-            Some(trouble) => self.note_secret_trouble(trouble),
-            None => self.ui.remembered_keys.retain(|key| !gone.contains(key)),
+        self.forget_entries(named);
+    }
+
+    /// Delete these entries, and the names of those that went from `remembered_keys`; the owner is
+    /// told when a noted one may have stayed.
+    pub(crate) fn forget_entries(&mut self, mut keys: Vec<String>) {
+        let Some(store) = self.services.secrets.clone() else { return };
+        // (The noted ones first: a store that is shut is asked about one alone.)
+        keys.sort_by_key(|key| !self.ui.remembered_keys.contains(key));
+        let (left, trouble) = Forgetting::start(&*store, keys.first()).forget(keys.clone());
+        let (stayed, gone): (Vec<_>, Vec<_>) = keys.iter().partition(|key| left.names.contains(key));
+        self.read_overtaken(stayed, Overtaken::Stayed);
+        self.read_overtaken(gone, Overtaken::Gone);
+        self.ui.remembered_keys.retain(|key| !keys.contains(key) || left.names.contains(key));
+        self.say_what_stayed(&left.names, trouble);
+    }
+
+    /// Say why the store couldn't be used, once a session, and when a noted one of `left` may stay.
+    fn say_what_stayed(&mut self, left: &[String], trouble: Option<StoreTrouble>) {
+        if let Some(trouble) = trouble {
+            self.note_secret_trouble(trouble);
+        }
+        if left.iter().any(|key| self.ui.remembered_keys.contains(key)) {
+            self.status(tl!("What was remembered may still be in the system's credential store, in entries named MailCraft."));
         }
     }
 
@@ -4563,18 +4814,7 @@ impl MailApp {
         for key in &keys {
             self.secret_cache.remove(key);
         }
-        let Some(store) = &self.services.secrets else { return };
-        let mut gone = Vec::new();
-        for key in keys {
-            store.delete(&key);
-            if store.get(&key).is_none() {
-                gone.push(key);
-            }
-        }
-        match store.take_trouble() {
-            Some(trouble) => self.note_secret_trouble(trouble),
-            None => self.ui.remembered_keys.retain(|key| !gone.contains(key)),
-        }
+        self.forget_entries(keys);
     }
 
     /// Forget only this account's outgoing (SMTP) password, including the in-memory cache, when
@@ -4585,18 +4825,7 @@ impl MailApp {
         for key in &keys {
             self.secret_cache.remove(key);
         }
-        let Some(store) = &self.services.secrets else { return };
-        let mut gone = Vec::new();
-        for key in keys {
-            store.delete(&key);
-            if store.get(&key).is_none() {
-                gone.push(key);
-            }
-        }
-        match store.take_trouble() {
-            Some(trouble) => self.note_secret_trouble(trouble),
-            None => self.ui.remembered_keys.retain(|key| !gone.contains(key)),
-        }
+        self.forget_entries(keys);
     }
 
     /// The sign-in settings as the host should use them: an account that names no application id
@@ -5291,6 +5520,11 @@ impl MailApp {
         mailcraft_engine::sync_driver::waiting_to_go(&self.session, account)
     }
 
+    /// [`Self::waiting_to_go`] at `now`, for two counts that have to be at one time (#2950).
+    pub(crate) fn waiting_to_go_at(&self, account: Id, now: i64) -> usize {
+        mailcraft_engine::sync_driver::waiting_to_go_at(&self.session, account, now)
+    }
+
     /// [`MailApp::waiting_to_go`] for the looks made every second and a half: no walk over every
     /// message while the mailbox is as it was at the last count
     /// ([`mailcraft_engine::sync_driver::waiting_to_go_looked`]).
@@ -5352,6 +5586,7 @@ impl MailApp {
             self.sync_outgoing_password = None;
             self.secret_cache.clear();
             self.secret_read = None;
+            self.read_forgotten.clear();
             self.secrets_asked = None;
             self.sync_after_secrets.clear();
             self.tokens.clear();
@@ -6558,6 +6793,11 @@ impl MailApp {
     /// (filed nowhere until the owner says so: Move to Folder, #515), a calendar or contact file is imported only
     /// once the owner says so, and a mailbox or a folder of mail as [`open_path`](Self::open_path).
     pub fn open_from_system(&mut self, what: &str) {
+        // Nothing is opened while MailCraft's data is being removed.
+        if self.data_removal.is_some() {
+            self.status(tl!("MailCraft's data is being removed"));
+            return;
+        }
         // Handed over while the mailbox opens: opened once it is.
         if opening::queue(self, what) {
             return;
@@ -6591,6 +6831,54 @@ impl MailApp {
             (self.status_msg, self.refused) = (said, refused);
         }
         r
+    }
+
+    /// What the computer refused when documents kept beside the mailbox were let go of (#2816),
+    /// found by the engine's documents thread after the command that asked had answered, goes in
+    /// the Send/Receive problems (the status bar's link and Send/Receive Progress) under a name of
+    /// its own: no message box, which is for what the owner has just done by hand, and nothing
+    /// Send/Receive writes over. At most [`MAX_REFUSED_SHOWN`] folders are named, however the
+    /// refusals arrive, and the rest are counted. Whether that thread was still busy when it
+    /// was asked: it may record a refusal after this, so the window is to look again.
+    pub(crate) fn note_refused_documents(&mut self) -> Noted {
+        #[cfg(not(target_arch = "wasm32"))]
+        let busy = mailcraft_engine::dav_raw::busy();
+        #[cfg(target_arch = "wasm32")]
+        let busy = false;
+        let found = self.session.take_refused_documents();
+        let report = &mut self.refused_docs;
+        let before = (report.named.len(), report.more.len());
+        for refused in found.named.into_iter().chain(found.more) {
+            // Already in the engine's one spelling (under the mailbox's place): kept as it is.
+            let folder = refused.folder;
+            if report.named.iter().any(|(named, _)| *named == folder) || report.more.contains(&folder) {
+                continue;
+            }
+            if report.named.len() < MAX_REFUSED_SHOWN {
+                report.named.push((folder, refused.said));
+            } else if report.more.len() < MAX_REFUSED_COUNTED {
+                report.more.insert(folder);
+            }
+        }
+        let added = (report.named.len(), report.more.len()) != before;
+        if added {
+            let mut lines: Vec<String> = report.named.iter().map(|(_, said)| said.clone()).collect();
+            if !report.more.is_empty() {
+                lines.push(self.session.refused_documents_more(report.more.len()));
+            }
+            self.sync_problems.retain(|(a, ..)| *a != REFUSED_DOCUMENTS);
+            self.keep_sync_problems(REFUSED_DOCUMENTS, &lines);
+            if let Some((_, name, ..)) = self.sync_problems.iter_mut().find(|(a, ..)| *a == REFUSED_DOCUMENTS) {
+                *name = tl!("Calendar and contacts documents").to_string();
+            }
+        }
+        Noted { busy, added }
+    }
+
+    /// A mailbox opened afresh starts with none of the last one's refusals.
+    fn forget_refused_documents(&mut self) {
+        self.refused_docs = RefusedReport::default();
+        self.sync_problems.retain(|(a, ..)| *a != REFUSED_DOCUMENTS);
     }
 
     /// The message box for what the owner did by hand and was refused (#152), once the frame is
@@ -6839,6 +7127,7 @@ impl MailApp {
             ctx.request_repaint();
         }
         security::tick(self, ctx.input(|i| i.viewport().focused.unwrap_or(true)));
+        self.poll_data_removal();
         self.data_removal_tick();
         if !self.data_removed {
             // Whether a new version is out, when the owner wants that known ([`updates`]).
@@ -7403,6 +7692,7 @@ impl MailApp {
         if !std::mem::take(&mut self.windows.dialog_shown) {
             dialogs::show(self, &ctx);
         }
+        self.show_data_removal(&ctx);
         close_to_tray::show(&ctx, self);
         reminders::show(self, &ctx);
         // What was chosen in a text's menu, once everything that has one is drawn.
@@ -7412,6 +7702,14 @@ impl MailApp {
         // While messages are dragged: the pointer for what is under it (#430).
         drag_pointer::apply(&ctx);
         self.by_hand = false;
+        let noted = self.note_refused_documents();
+        if noted.added {
+            // (The status bar and the problems list were drawn before this frame found it.)
+            ctx.request_repaint();
+        } else if noted.busy {
+            // The documents' thread doesn't wake the window: it may record a refusal after this.
+            ctx.request_repaint_after(std::time::Duration::from_secs(1));
+        }
         self.refusal();
         self.google_not_revoked_box();
         let title = format!("{} - MailCraft", self.title_stem());
@@ -7426,12 +7724,22 @@ impl MailApp {
         text_menu::finish(&ctx, menus);
     }
 
+    /// MailCraft's files and sign-ins are being removed on their thread ([`data_removal`]): the
+    /// window neither hides nor closes until it is done.
+    pub fn removing_data(&self) -> bool {
+        self.data_removal.is_some()
+    }
+
     /// The window's close button. MailCraft saves by itself, so closing only waits for a message
     /// being written: `false` keeps the window open and asks about it.
     pub fn close_requested(&mut self) -> bool {
         // What closing waited for being written lets this one close request through, and no
         // later one: held below by a question, the close the owner asks for next waits again for
         // whatever the saver is at by then.
+        // MailCraft's files are going: closing now would leave half of them. It quits when done.
+        if self.data_removal.is_some() {
+            return false;
+        }
         let (ready, anyway) = (std::mem::take(&mut self.close_ready), std::mem::take(&mut self.close_anyway));
         // Still opening: nothing to wait for or write.
         if self.opening.is_some() {
@@ -7703,6 +8011,31 @@ fn problem_line(said: &mailcraft_i18n::Text) -> String {
 /// ([`problem_line`] cuts the whole of it).
 fn bounded_problem(said: mailcraft_i18n::Text) -> mailcraft_i18n::Text {
     said.map_plain(&|value: String| if value.chars().count() > MAX_PROBLEM { value.chars().take(MAX_PROBLEM).collect() } else { value })
+}
+
+/// The "account" of the Send/Receive problems that are not an account's: documents kept beside
+/// the mailbox that the computer refused to remove (#2816). No account has the id 0.
+const REFUSED_DOCUMENTS: Id = 0;
+
+/// The most folders of refused documents the window names; the rest are counted.
+const MAX_REFUSED_SHOWN: usize = 32;
+
+/// The most folders past those it tells apart, so that one refused again is not counted twice.
+const MAX_REFUSED_COUNTED: usize = 4096;
+
+/// What the window has said of documents that were refused (#2816) for the mailbox now open.
+#[derive(Default)]
+pub(crate) struct RefusedReport {
+    /// The folders named, each with what was said of it.
+    named: Vec<(std::path::PathBuf, String)>,
+    more: std::collections::HashSet<std::path::PathBuf>,
+}
+
+/// What [`MailApp::note_refused_documents`] found: whether the documents' thread was still busy,
+/// and whether anything was added to what the window says.
+pub(crate) struct Noted {
+    pub(crate) busy: bool,
+    pub(crate) added: bool,
 }
 
 /// The most characters of a Send/Receive problem that are kept and shown.
