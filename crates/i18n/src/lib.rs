@@ -564,6 +564,7 @@ mod tests {
         expected.push("Português do Brasil (pré-visualização)");
         expected.push("Português europeu (pré-visualização)");
         expected.push("Türkçe (önizleme)");
+        expected.push("Русский (предварительный вариант)");
         assert_eq!(names, expected);
         assert_eq!(Lang::from_pref("auto", Some("de_AT.UTF-8")), Lang::German);
         assert_eq!(Lang::from_pref("auto", Some("es-MX")), Lang::Spanish);
