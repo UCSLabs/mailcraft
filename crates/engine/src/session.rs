@@ -6144,6 +6144,9 @@ impl Session {
         // forward the mailbox didn't really take would discard their answer for the mailbox that
         // still stands (#1270 review).)
         let openings = self.openings;
+        // (A public folder a refused step closed stays shown: a run on its way still brings its
+        // calendar (#3184 review).)
+        let closes = self.public_closes.clone();
         // (The file the mailbox is kept in goes back with it too: `file.open` with `data` clears
         // that path, and a step the run refuses after that point would leave the restored
         // mailbox without the file it saves back to (#1270 review round 22).)
@@ -6405,6 +6408,7 @@ impl Session {
                 // (With the mailbox back, its opening number goes back too: pending work keyed
                 // to the mailbox that stands stays keyed to it (#1270 review).)
                 self.openings = openings;
+                self.public_closes = closes;
                 self.path = path;
                 self.dirty = dirty;
                 self.driver.round.queue = in_line;

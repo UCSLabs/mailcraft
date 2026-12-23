@@ -6386,3 +6386,29 @@ fn a_run_from_before_the_close_brings_nothing_to_the_folder_picked_again() {
         assert!(shown(&s) && s.mailbox.events.values().any(|e| e.title == "Summer break"), "{ends}");
     }
 }
+
+/// An agent's close, or its undo of the opening, that is refused because the owner is changing an
+/// appointment of the folder closes nothing: the run on its way still brings the folder's
+/// calendar (#3184 review).
+#[test]
+fn a_refused_close_leaves_the_run_on_its_way_its_calendar() {
+    for ends in ["publicFolders.close", "edit.undo"] {
+        let (mut s, account) = session();
+        s.run("publicFolders.list", &json!({"account": account})).unwrap();
+        apply_browse(&mut s, result(account, Some(listing()), false));
+        s.run("publicFolders.open", &json!({"account": account, "id": "pf-holidays"})).unwrap();
+        let asked = crate::cmd::ews_directory::ews_directory_request(&s, account, None, None, Part::Whole, false).unwrap().public_selection;
+        let run = EwsDirectoryResult { public_selection: asked, ..result(account, None, true) };
+        crate::cmd::ews_directory::apply_ews_directory(&mut s, &run).unwrap();
+        let event = s.mailbox.events.values().find(|e| e.title == "Summer break").unwrap().id;
+        s.owner_changing = vec![event];
+        s.agent = Some(crate::agent::Class::ALL.to_vec());
+        let refused = s.run(ends, &json!({"id": "pf-holidays"}));
+        s.agent = None;
+        s.owner_changing = Vec::new();
+        assert!(refused.unwrap_err().to_string().contains("the owner is changing in the window"), "{ends}");
+        assert!(s.mailbox.event(event).is_some(), "{ends}");
+        let said = crate::cmd::ews_directory::apply_ews_directory(&mut s, &run).unwrap();
+        assert_eq!(said["calendarsTaken"], true, "{ends}: the folder was never closed");
+    }
+}

@@ -309,7 +309,9 @@ pub(crate) async fn sync_directory_after<E: HttpExchange>(
         // (A run stopped part way through the calendars lists only some of them: none is taken
         // for gone — `read_calendars` says so itself. One that stopped after them, in the address
         // books or the public folders' hierarchy, leaves the inventory of calendars as it was
-        // read, CodeRabbit on #1270.)
+        // read, CodeRabbit on #1270; not with public calendars picked, which it may not have come
+        // to.)
+        crate::public_run::picks_unread(request, &mut out);
         match stop {
             Asked::Stop(why) => stop_line(why, &mut out),
             Asked::Code(_) | Asked::Bad | Asked::TooLarge | Asked::Lost | Asked::Unreadable => {

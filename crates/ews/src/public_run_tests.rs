@@ -4117,6 +4117,15 @@ fn a_run_stopped_before_a_picked_calendar_came_is_not_whole() {
         assert!(result.errors.is_empty(), "stopping is no failure: {:?}", result.errors);
         assert!(!result.calendars.expect("the own calendars came").complete, "{at}");
     }
+    // Stopped in the account's address books, which are read before the public folders.
+    let contacts = |body: &str| body.contains("Id=\"contacts\"").then_some(Err(TransportError::Aborted));
+    let server = Instead { inner: PublicServer::new(), instead: contacts };
+    let (result, _) = holidays_run(&server, |_| {});
+    assert!(!server.inner.asked().iter().any(|body| reads_holidays(body)), "the run never came to it");
+    assert!(!result.calendars.expect("the own calendars came").complete, "stopped in the address books");
+    let server = Instead { inner: PublicServer::new(), instead: contacts };
+    let (result, _) = holidays_run(&server, |request| request.public.clear());
+    assert!(result.calendars.expect("the own calendars came").complete, "nothing was picked: the own list is whole");
     let server =
         Instead { inner: PublicServer::new(), instead: |body: &str| body.contains("publicfoldersroot").then_some(Err(TransportError::Aborted)) };
     let (result, _) = holidays_run(&server, |request| {

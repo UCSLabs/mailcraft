@@ -312,6 +312,17 @@ fn distinct_labels<S: Borrow<str> + Clone + PartialEq>(found: &mut [PublicFolder
     }
 }
 
+/// The run ended, or gave up on the public folders, with calendars picked there that it may not
+/// have read: the list of calendars may not say it is whole, or the days would count as read for
+/// them too (#3184 review).
+pub(crate) fn picks_unread(request: &EwsDirectoryRequest, out: &mut EwsDirectoryResult) {
+    if request.public.iter().any(|p| p.kind == PublicFolderKind::Calendar)
+        && let Some(list) = out.calendars.as_mut()
+    {
+        list.complete = false;
+    }
+}
+
 impl<E: HttpExchange> Run<'_, E> {
     /// The public folders' part of a directory run: the listing, when the owner asked for it, then
     /// the ones picked are read.
@@ -326,14 +337,6 @@ impl<E: HttpExchange> Run<'_, E> {
         let read = self.public_parts(request, out, events, unlisted_own).await;
         self.route = None;
         self.routes.clear();
-        // (Stopped with picked calendars still to be read, on the way to them included: the list
-        // may not say it is whole, or the days would count as read for them too.)
-        if matches!(read, Err(Asked::Stop(_)))
-            && request.public.iter().any(|p| p.kind == PublicFolderKind::Calendar)
-            && let Some(list) = out.calendars.as_mut()
-        {
-            list.complete = false;
-        }
         match read {
             // (The sign-in was taken by this run already, so the refusal is the public folders'
             // own, as it is for their listing below: the account's sign-in stands, and the rest of
@@ -342,6 +345,7 @@ impl<E: HttpExchange> Run<'_, E> {
                 if !noted {
                     self.exchange.forget_sign_in_trouble();
                 }
+                picks_unread(request, out);
                 out.errors.push("Couldn't read the calendars in the public folders: the server turned the sign-in down for them".to_owned());
                 Ok(true)
             }

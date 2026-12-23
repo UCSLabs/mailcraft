@@ -1923,3 +1923,59 @@ fn a_deletion_undone_on_its_way_makes_the_appointment_anew_not_a_mirrors_copy() 
     let waiting: Vec<_> = s.mailbox.event_changes.iter().map(|c| (c.kind, c.event)).collect();
     assert_eq!(waiting, [(mailcraft_model::remote::EventChangeKind::Create, event)]);
 }
+
+/// A change's answer that finds its appointment deleted meanwhile lands on nothing: not on a
+/// mirror's copy of the same server name, which the owner never changed (#3184 review).
+#[test]
+fn an_answer_whose_appointment_is_gone_leaves_a_mirrors_copy_alone() {
+    let (mut s, account) = session();
+    s.clock.now = Some(NOW);
+    let (copy, event) = a_mirrors_copy_and_the_appointment(&mut s, account);
+    s.run("calendar.edit", &json!({"id": event, "title": "Changed"})).unwrap();
+    let op = crate::cmd::remote::event_upload(&s, account).unwrap().ops.remove(0);
+    s.run("calendar.delete", &json!({"id": event})).unwrap();
+    let was = s.mailbox.event(copy).unwrap().clone();
+    let outcomes = vec![mailcraft_model::remote::EventOutcome {
+        op,
+        result: mailcraft_model::remote::EventResult::Done,
+        change_key: "ck-new".into(),
+        ..Default::default()
+    }];
+    let uploaded = mailcraft_model::remote::EventsUploaded { account, email: ME.into(), outcomes, ..Default::default() };
+    crate::cmd::remote::apply_event_outcomes(&mut s, &uploaded).unwrap();
+    assert_eq!(s.mailbox.event(copy).unwrap(), &was, "the copy is left as it is");
+    assert!(s.mailbox.event_checks.iter().all(|check| check.event != copy), "and nothing is looked up about it");
+    assert!(s.mailbox.event_changes.iter().any(|c| c.kind == mailcraft_model::remote::EventChangeKind::Delete), "the deletion still goes");
+}
+
+/// A damaged file can leave a mirror and two calendars of the account's own under one number: an
+/// appointment there can't be told from the mirror's, and the server's answer still finds it
+/// when only its name is known (#3184 review).
+#[test]
+fn an_answer_finds_an_appointment_that_can_not_be_told_from_a_mirrors() {
+    let (mut s, account) = session();
+    s.clock.now = Some(NOW);
+    let (calendar, event) = own_calendar_with_an_appointment(&mut s, account);
+    s.run("calendar.edit", &json!({"id": event, "title": "Changed"})).unwrap();
+    let mut op = crate::cmd::remote::event_upload(&s, account).unwrap().ops.remove(0);
+    let mut twin = s.mailbox.calendars.iter().find(|c| c.id == calendar).unwrap().clone();
+    twin.origin.id = "cal-twin".into();
+    s.mailbox.calendars.push(twin);
+    let at = s.mailbox.calendars.len();
+    mirror_row(&mut s, at, calendar, account, "pf-h");
+    assert!(crate::cmd::public_folders::holds_on_mirror(&s.mailbox, s.mailbox.event(event).unwrap()), "it can't be told");
+    // (The number the change was made under names nothing any more.)
+    op.event = 0;
+    for change in &mut s.mailbox.event_changes {
+        change.event = 0;
+    }
+    let outcomes = vec![mailcraft_model::remote::EventOutcome {
+        op,
+        result: mailcraft_model::remote::EventResult::Done,
+        change_key: "ck-new".into(),
+        ..Default::default()
+    }];
+    let uploaded = mailcraft_model::remote::EventsUploaded { account, email: ME.into(), outcomes, ..Default::default() };
+    crate::cmd::remote::apply_event_outcomes(&mut s, &uploaded).unwrap();
+    assert_eq!(s.mailbox.event(event).unwrap().origin.change_key, "ck-new");
+}

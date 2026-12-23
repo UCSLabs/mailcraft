@@ -2742,21 +2742,26 @@ fn responded(mailbox: &mut Mailbox, account: Id, outcome: &EventOutcome, now: Ti
 }
 
 /// The event here that `account`'s server calls `remote`: `id`, the one asked about, while it is
-/// still that; else the one that isn't a public folder's copy, which can carry the same name
-/// ([`super::public_folders::holds_on_mirror`]) and never has a change of its own.
+/// still that; else another of that name, one that is surely no public folder's copy first
+/// ([`super::public_folders::holds_on_mirror`]). A copy, which can carry the same name and has no
+/// change of its own, is never it: with the event gone there is none. One under a number that a
+/// damaged file gave a mirror and calendars of the account's own may be its own, and is found.
 fn event_called(mailbox: &Mailbox, account: Id, id: Id, remote: &str) -> Option<Id> {
     let is_it = |event: &Event| event.origin.account == account && event.origin.id == remote;
     if mailbox.event(id).is_some_and(is_it) {
         return Some(id);
     }
-    let mut copy = None;
+    let own_row = |c: &Calendar| c.origin.account == account && c.group != mailcraft_model::PUBLIC_GROUP;
+    let mut maybe = None;
     for event in mailbox.events.values().filter(|event| is_it(event)) {
         if !super::public_folders::holds_on_mirror(mailbox, event) {
             return Some(event.id);
         }
-        copy = copy.or(Some(event.id));
+        if maybe.is_none() && mailbox.calendars.iter().any(|c| c.id == event.calendar && own_row(c)) {
+            maybe = Some(event.id);
+        }
     }
-    copy
+    maybe
 }
 
 /// The answer to changing an event.
