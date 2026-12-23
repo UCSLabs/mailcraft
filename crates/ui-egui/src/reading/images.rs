@@ -491,11 +491,12 @@ impl Pictures {
         let Some(size) = size.filter(|_| !failed) else { return ready(have) };
         let max_side = u32::try_from(ctx.input(|i| i.max_texture_side)).unwrap_or(MAX_TEXTURE_SIDE);
         // The width the rectangle needs, in physical pixels (a picture is stretched to its
-        // rectangle, so a tall one in a narrow rectangle needs the width its height asks for),
-        // never wider than the widest the reading pane shows a picture.
+        // rectangle, so a tall one in a narrow rectangle needs the width its height asks for):
+        // a wide pane, and a message being written in a wide window, show one across all of it.
+        // (`kept_size` keeps it within the picture's own size and a texture's most.)
         let [w, h] = size.map(|v| v.max(1) as f32);
         let points = shown.x.max(shown.y * w / h);
-        let points = if points.is_finite() { points.clamp(1.0, super::MAX_BODY_WIDTH) } else { 1.0 };
+        let points = if points.is_finite() { points.clamp(1.0, MAX_TEXTURE_SIDE as f32) } else { 1.0 };
         let wanted = (points * ctx.pixels_per_point()).ceil().clamp(1.0, MAX_TEXTURE_SIDE as f32) as u32;
         let wanted = wanted.div_ceil(WIDTH_STEP).saturating_mul(WIDTH_STEP).min(MAX_TEXTURE_SIDE);
         let [kw, kh] = match &drawing {

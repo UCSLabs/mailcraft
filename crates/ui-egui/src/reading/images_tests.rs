@@ -152,3 +152,27 @@ fn textures_are_let_go_when_no_picture_has_been_shown_for_a_while() {
     harness.run_steps(40);
     assert!(held(&harness).1 > 0);
 }
+
+#[test]
+fn a_picture_shown_wider_than_a_column_of_text_is_given_a_texture_as_wide() {
+    // A screenshot pasted into a message in a wide window is drawn across all of it: a texture of
+    // a text column's width stretched over that is a blur.
+    let ctx = egui::Context::default();
+    let data = std::sync::Arc::new(crate::reading::tests::png(2560, 1440));
+    let mut pictures = Pictures::default();
+    for (shown, least) in [(1800.0, 1800), (2560.0, 2560), (4000.0, 2560)] {
+        let mut width = 0;
+        for _ in 0..3 {
+            let input = egui::RawInput { max_texture_side: Some(8_192), ..Default::default() };
+            let mut drawn = ctx.run_ui(input, |ui| {
+                if let crate::reading::images::Picture::Ready(texture) = pictures.texture(ui.ctx(), &data, egui::vec2(shown, shown * 9.0 / 16.0)) {
+                    width = texture.size()[0];
+                }
+            });
+            // (Nothing draws here: what was to go to the graphics card is let go of.)
+            drawn.textures_delta.clear();
+        }
+        // Never more than the picture has.
+        assert!((least..=2560).contains(&width), "shown {shown} wide from {width} pixels");
+    }
+}
