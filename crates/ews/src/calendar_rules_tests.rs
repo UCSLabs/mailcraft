@@ -338,6 +338,53 @@ fn a_calendar_is_listed_then_read_whole_and_an_item_that_fails_fails_alone() {
     assert!(asked.get(2).is_some_and(|sent| sent.contains("<m:GetItem") && sent.contains("item:Body") && sent.contains(r#"Id="a-2""#)), "{asked:?}");
 }
 
+/// A row of a batch that fails alone and is then read one at a time gives the item: the read is
+/// whole, and its removals count. Only a row that fails again — or is never asked again — leaves
+/// the calendar not whole (CodeRabbit on #3093).
+#[test]
+fn a_batch_row_recovered_by_its_own_read_leaves_the_calendar_whole() {
+    let single = |id: &str| {
+        format!(
+            r#"<t:CalendarItem><t:ItemId Id="{id}" ChangeKey="k"/><t:Subject>{id}</t:Subject><t:Body BodyType="Text">Notes</t:Body><t:Start>2026-10-14T09:00:00Z</t:Start><t:End>2026-10-14T10:00:00Z</t:End><t:CalendarItemType>Single</t:CalendarItemType></t:CalendarItem>"#
+        )
+    };
+    let listed = format!("{}{}", single("a-1"), single("a-2"));
+    let read_with = |answers: &[String]| {
+        let server = Script::new(answers);
+        let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
+        let mut run = test_run(&client, &server);
+        let Some(Ok(read)) = crate::standin::block_on(run.read_events(
+            &calendar_folder(),
+            "",
+            0,
+            2_000_000_000,
+            false,
+            &[],
+            &mut crate::directory_run::EventsRoom::new(),
+        )) else {
+            panic!("not read")
+        };
+        (read.events.iter().map(|e| e.id.clone()).collect::<Vec<_>>(), read.complete)
+    };
+    let (ids, complete) = read_with(&[view(""), view(&listed), whole(&[Some(single("a-1")), None]), whole(&[Some(single("a-2"))])]);
+    assert_eq!(ids, ["a-1", "a-2"], "the recovered row is kept");
+    assert!(complete, "every row was recovered: the read is whole");
+    let (ids, complete) = read_with(&[view(""), view(&listed), whole(&[Some(single("a-1")), None]), whole(&[None])]);
+    assert_eq!(ids, ["a-1"]);
+    assert!(!complete, "a row that fails again leaves the read not whole");
+    // (An answer with an item nobody asked for: the asked ones are read again and succeed, but
+    // the stranger — maybe a listed-out item that still stands — is settled by nobody.)
+    let (ids, complete) = read_with(&[
+        view(""),
+        view(&listed),
+        whole(&[Some(single("a-1")), Some(single("a-2")), Some(single("a-3"))]),
+        whole(&[Some(single("a-1"))]),
+        whole(&[Some(single("a-2"))]),
+    ]);
+    assert_eq!(ids, ["a-1", "a-2"], "the asked items are kept, the stranger is not");
+    assert!(!complete, "an answer that carried a stranger leaves the read not whole");
+}
+
 /// Send `ops` up through `server`, in one run: their outcomes.
 fn push_all(server: &Script, ops: Vec<EventOp>) -> Vec<EventOutcome> {
     let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
@@ -773,6 +820,7 @@ fn test_run<'a>(client: &'a crate::Client, server: &'a Script) -> crate::run::Ru
         needs_change_key: false,
         recipients_unsaid: false,
         one_at_a_time: crate::run::ONE_AT_A_TIME,
+        confirm_at_a_time: crate::run::CONFIRM_ONE_AT_A_TIME,
         answered: false,
         sends: 0,
         send_cap: usize::MAX,
@@ -1749,6 +1797,7 @@ fn a_stopped_retry_clears_the_removal_its_probe_had_answered() {
         needs_change_key: false,
         recipients_unsaid: false,
         one_at_a_time: crate::run::ONE_AT_A_TIME,
+        confirm_at_a_time: crate::run::CONFIRM_ONE_AT_A_TIME,
         answered: false,
         sends: 0,
         send_cap: usize::MAX,
@@ -1909,6 +1958,7 @@ fn a_stopped_retry_clears_the_removal_its_batch_had_listed() {
         needs_change_key: false,
         recipients_unsaid: false,
         one_at_a_time: crate::run::ONE_AT_A_TIME,
+        confirm_at_a_time: crate::run::CONFIRM_ONE_AT_A_TIME,
         answered: false,
         sends: 0,
         send_cap: usize::MAX,
@@ -1979,6 +2029,7 @@ fn a_stopped_retry_clears_the_removal_of_a_series_listed_as_a_single_of_the_stre
             needs_change_key: false,
             recipients_unsaid: false,
             one_at_a_time: crate::run::ONE_AT_A_TIME,
+            confirm_at_a_time: crate::run::CONFIRM_ONE_AT_A_TIME,
             answered: false,
             sends: 0,
             send_cap: usize::MAX,
@@ -2046,6 +2097,7 @@ fn a_stopped_confirmation_clears_the_removal_its_batch_had_answered() {
         needs_change_key: false,
         recipients_unsaid: false,
         one_at_a_time: crate::run::ONE_AT_A_TIME,
+        confirm_at_a_time: crate::run::CONFIRM_ONE_AT_A_TIME,
         answered: false,
         sends: 0,
         send_cap: usize::MAX,
@@ -2121,6 +2173,7 @@ fn a_stopped_confirmation_clears_the_removal_its_own_answer_had_lived() {
         needs_change_key: false,
         recipients_unsaid: false,
         one_at_a_time: crate::run::ONE_AT_A_TIME,
+        confirm_at_a_time: crate::run::CONFIRM_ONE_AT_A_TIME,
         answered: false,
         sends: 0,
         send_cap: usize::MAX,
@@ -2201,6 +2254,7 @@ fn a_stopped_retry_carries_the_removal_its_by_name_probe_had_confirmed() {
         needs_change_key: false,
         recipients_unsaid: false,
         one_at_a_time: crate::run::ONE_AT_A_TIME,
+        confirm_at_a_time: crate::run::CONFIRM_ONE_AT_A_TIME,
         answered: false,
         sends: 0,
         send_cap: usize::MAX,
@@ -2277,6 +2331,7 @@ fn a_stopped_retry_drops_the_removal_a_later_view_answer_contradicts() {
         needs_change_key: false,
         recipients_unsaid: false,
         one_at_a_time: crate::run::ONE_AT_A_TIME,
+        confirm_at_a_time: crate::run::CONFIRM_ONE_AT_A_TIME,
         answered: false,
         sends: 0,
         send_cap: usize::MAX,
@@ -2350,6 +2405,7 @@ fn a_stopped_retry_carries_the_removal_a_later_kind_change_confirmed() {
         needs_change_key: false,
         recipients_unsaid: false,
         one_at_a_time: crate::run::ONE_AT_A_TIME,
+        confirm_at_a_time: crate::run::CONFIRM_ONE_AT_A_TIME,
         answered: false,
         sends: 0,
         send_cap: usize::MAX,
@@ -2422,6 +2478,7 @@ fn a_stopped_retry_carries_the_kind_change_answered_before_the_view_listing_refu
         needs_change_key: false,
         recipients_unsaid: false,
         one_at_a_time: crate::run::ONE_AT_A_TIME,
+        confirm_at_a_time: crate::run::CONFIRM_ONE_AT_A_TIME,
         answered: false,
         sends: 0,
         send_cap: usize::MAX,
@@ -2514,6 +2571,7 @@ fn a_stopped_retry_keeps_the_standing_word_a_later_batch_answer_gave_after_a_ret
         needs_change_key: false,
         recipients_unsaid: false,
         one_at_a_time: crate::run::ONE_AT_A_TIME,
+        confirm_at_a_time: crate::run::CONFIRM_ONE_AT_A_TIME,
         answered: false,
         sends: 0,
         send_cap: usize::MAX,
@@ -2590,6 +2648,7 @@ fn the_views_answer_for_a_series_whose_own_read_was_refused_carries_its_kind_cha
         needs_change_key: false,
         recipients_unsaid: false,
         one_at_a_time: crate::run::ONE_AT_A_TIME,
+        confirm_at_a_time: crate::run::CONFIRM_ONE_AT_A_TIME,
         answered: false,
         sends: 0,
         send_cap: usize::MAX,
@@ -2661,6 +2720,7 @@ fn a_stopped_by_name_confirmation_carries_the_kind_change_of_a_listed_series_in_
         needs_change_key: false,
         recipients_unsaid: false,
         one_at_a_time: crate::run::ONE_AT_A_TIME,
+        confirm_at_a_time: crate::run::CONFIRM_ONE_AT_A_TIME,
         answered: false,
         sends: 0,
         send_cap: usize::MAX,
@@ -2779,6 +2839,7 @@ fn a_stopped_retry_with_no_download_before_it_publishes_the_removal_it_confirmed
         needs_change_key: false,
         recipients_unsaid: false,
         one_at_a_time: crate::run::ONE_AT_A_TIME,
+        confirm_at_a_time: crate::run::CONFIRM_ONE_AT_A_TIME,
         answered: false,
         sends: 0,
         send_cap: usize::MAX,
@@ -3077,6 +3138,7 @@ fn a_stopped_retry_carries_its_word_on_series_the_request_did_not_know() {
             needs_change_key: false,
             recipients_unsaid: false,
             one_at_a_time: crate::run::ONE_AT_A_TIME,
+            confirm_at_a_time: crate::run::CONFIRM_ONE_AT_A_TIME,
             answered: false,
             sends: 0,
             send_cap: usize::MAX,
@@ -3227,6 +3289,7 @@ fn a_listed_series_clears_its_removal_behind_thousands_of_others() {
         needs_change_key: false,
         recipients_unsaid: false,
         one_at_a_time: crate::run::ONE_AT_A_TIME,
+        confirm_at_a_time: crate::run::CONFIRM_ONE_AT_A_TIME,
         answered: false,
         sends: 0,
         send_cap: usize::MAX,

@@ -233,6 +233,49 @@ pub fn ews_directory_request(
     // The address books ride the same run: they are read whole, and what waits in the queue of
     // contact changes goes first (the days on screen read calendars alone).
     let contact_changes = super::contacts_remote::contact_upload(s, account).ok().filter(|upload| whole && !upload.ops.is_empty());
+    let contacts = whole && a.keeps_contacts();
+    // (What the mailbox holds in each of the account's own books, by the id a run reads the book
+    // under (empty: the main one): a listing of several pages asks about a held contact its
+    // listings step over before it lets the merge remove the copy (#1270 review).)
+    let contact_held = contacts.then(|| {
+        s.mailbox
+            .contact_folders
+            .iter()
+            // (Only the account's own books: another owner's main folder is named by the empty id
+            // too, and the run reads a book by that name (#3093 review).)
+            .filter(|f| f.account == account && f.owner.is_own())
+            .map(|f| mailcraft_model::sync::BookHeld {
+                book: f.remote.clone(),
+                cursor: f.confirm_cursor,
+                ids: {
+                    let mut ids: Vec<String> = s
+                        .mailbox
+                        .contacts
+                        .values()
+                        .filter(|c| c.origin.account == account && !c.origin.id.is_empty() && c.folder == f.id)
+                        .map(|c| c.origin.id.clone())
+                        .collect();
+                    // (A contact deleted here still carries its server id on the queued Delete:
+                    // the next read must keep asking about it. Left out, a listing that steps
+                    // over the contact could call its book complete around an id it never saw,
+                    // and the merge would drop the Delete that had not gone up yet — the server
+                    // had never been told (#1270 review round 36). A "not found" settles the
+                    // Delete; a body says it stands and holds the read not whole.)
+                    for note in s.mailbox.contact_changes.iter().filter(|n| {
+                        n.account == account
+                            && n.kind == mailcraft_model::contact_sync::ContactChangeKind::Delete
+                            && n.folder == f.id
+                            && !n.remote.is_empty()
+                    }) {
+                        if !ids.contains(&note.remote) {
+                            ids.push(note.remote.clone());
+                        }
+                    }
+                    ids
+                },
+            })
+            .collect()
+    });
     Ok(EwsDirectoryRequest {
         account,
         email: a.email.clone(),
@@ -256,6 +299,7 @@ pub fn ews_directory_request(
         public_to,
         changes,
         contact_changes,
+        contact_held,
         read_at: s.now(),
         background,
     })
@@ -444,6 +488,20 @@ pub fn apply_ews_directory(s: &mut Session, result: &EwsDirectoryResult) -> CmdR
     // The contacts merge through the same code a Microsoft account's do, folder by folder.
     let mut contacts = 0usize;
     for download in &result.contacts {
+        // (This book's confirmation cursor steps with this read alone — by what the read actually
+        // put to the server one at a time: the by-id window's head stands where this book's
+        // confirmations stopped working, so the days on screen and the other accounts' runs can't
+        // pin it, and a read that got little asks the next time where this one stopped (#1270
+        // review rounds 37–40). It steps only from where the read began: the same result taken
+        // in again, or a read that began before another moved the head on, steps it no further
+        // — a step taken twice would start the next window past ids nobody asked about.)
+        if let Some(f) = download.folder.as_ref()
+            && let Some(folder) =
+                s.mailbox.contact_folders.iter_mut().find(|cf| cf.account == download.account && cf.owner == f.owner && cf.remote == f.id.trim())
+            && folder.confirm_cursor == download.confirm_from
+        {
+            folder.confirm_cursor = download.confirm_from.saturating_add(u64::from(download.confirm_walked));
+        }
         contacts = contacts.saturating_add(download.contacts.len());
         if let Err(e) = super::remote::apply_contacts(s, download) {
             refused = refused.saturating_add(1);
@@ -451,6 +509,13 @@ pub fn apply_ews_directory(s: &mut Session, result: &EwsDirectoryResult) -> CmdR
         }
     }
     counts["contacts"] = json!(contacts);
+    // (A new contact whose answer was lost and that no whole read of its book has ruled in or out
+    // for a day goes up again, as a JMAP account's does: a book whose listing leaves out more
+    // held contacts than a refresh confirms never reads whole (CodeRabbit on #3093). Only a run
+    // the server answered about contacts counts: a stop before the first answer still leaves an
+    // empty, incomplete entry, and it checked nothing.)
+    let answered = result.contacts.iter().any(|list| list.complete || !list.contacts.is_empty() || !list.gone.is_empty() || list.confirm_walked > 0);
+    let released = answered && super::contacts_remote::release_unconfirmed(s, account);
     // The address books gone from the server: their folders go with them, and a change that
     // waited to go up stays here unfiled rather than being lost (as a Microsoft account's).
     let mut books_gone = false;
@@ -460,7 +525,7 @@ pub fn apply_ews_directory(s: &mut Session, result: &EwsDirectoryResult) -> CmdR
         said.extend(kept);
     }
     super::public_folders::after_run(s, result, &before);
-    if uploaded || contacts_sent || books_gone || result.calendars.is_some() || !result.events.is_empty() || !result.contacts.is_empty() {
+    if uploaded || contacts_sent || books_gone || released || result.calendars.is_some() || !result.events.is_empty() || !result.contacts.is_empty() {
         s.mailbox_changed();
     }
     said.truncate(20);
@@ -473,9 +538,15 @@ pub fn apply_ews_directory(s: &mut Session, result: &EwsDirectoryResult) -> CmdR
         "contactsUpdated": counts["contactsUpdated"],
         "refused": refused,
         "calendarsRefused": calendars_refused,
-        // The calendars came whole: their list taken in, none of them refused (#2416), and those
-        // picked in the public folders read and still the ones picked.
-        "calendarsTaken": list_taken && calendars_refused == 0 && !result.public_unread && closed_public.is_empty(),
+        // The calendars came whole: their list taken in, none of them refused (#2416), every stretch
+        // of events read whole — a row the reader couldn't pair leaves a hole and no error, and those
+        // days must be read again (CodeRabbit on #3093) — and those picked in the public folders read
+        // and still the ones picked.
+        "calendarsTaken": list_taken
+            && calendars_refused == 0
+            && result.events.iter().all(|download| download.complete)
+            && !result.public_unread
+            && closed_public.is_empty(),
         "errors": said,
         "busyFor": result.busy_for,
         "authRefused": result.auth_refused,

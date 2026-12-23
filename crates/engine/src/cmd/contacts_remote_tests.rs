@@ -1042,6 +1042,45 @@ fn a_new_contact_the_server_took_nothing_of_is_never_a_twin() {
     assert!(s.mailbox.contacts.values().any(|c| c.origin.id == "c-other"), "the server's Dee is taken in");
 }
 
+/// A body with no name to show is no line for the list — yet it is the server's word that the
+/// id stands: the whole list may not treat that id as gone and drop the Delete queued here for
+/// it, or the deletion vanishes from the queue while the server never heard it (#1270 review
+/// round 37).
+#[test]
+fn a_nameless_body_holds_its_queued_delete() {
+    let (mut s, account) = session();
+    let bo = called(&s, "Bo");
+    run(&mut s, "people.delete", json!({"id": bo}));
+    assert!(
+        s.mailbox.contact_changes.iter().any(|c| c.kind == ContactChangeKind::Delete && c.remote == "c-bo"),
+        "the Delete waits with the server's id"
+    );
+    // (The whole list answers Bo with a body that has no name at all: nothing to keep here,
+    // and no absence either.)
+    let nameless = RemoteContact { id: "c-bo".into(), change_key: "ck-c-bo-2".into(), ..Default::default() };
+    run(&mut s, "sync.applyContacts", json!({"download": download(account, vec![person("c-cy", "Cy"), nameless])}));
+    assert!(
+        s.mailbox.contact_changes.iter().any(|c| c.kind == ContactChangeKind::Delete && c.remote == "c-bo"),
+        "the server returned a body: the queued Delete waits for the server, not for the list"
+    );
+    assert!(s.mailbox.contacts.values().all(|c| c.origin.id != "c-bo"), "the nameless body is no contact to add");
+    let op = upload(&mut s, account).ops.remove(0);
+    assert_eq!((op.kind, op.remote.as_str()), (ContactChangeKind::Delete, "c-bo"), "the Delete still goes up");
+}
+
+/// A card shown here whose server copy, in a whole list, lost every name goes with the list's
+/// sweep as it always did: the body says the id stands, which holds a queued Delete back, but
+/// it is no reason to keep showing details the server no longer says (CodeRabbit on #3093).
+#[test]
+fn a_nameless_body_in_a_whole_list_takes_the_shown_card_away() {
+    let (mut s, account) = session();
+    assert!(s.mailbox.contacts.values().any(|c| c.origin.id == "c-bo"), "Bo is shown");
+    let nameless = RemoteContact { id: "c-bo".into(), change_key: "ck-c-bo-2".into(), ..Default::default() };
+    run(&mut s, "sync.applyContacts", json!({"download": download(account, vec![person("c-cy", "Cy"), nameless])}));
+    assert!(s.mailbox.contacts.values().all(|c| c.origin.id != "c-bo"), "the card whose server copy has nothing to show goes");
+    assert!(s.mailbox.contacts.values().any(|c| c.origin.id == "c-cy"), "the others stay");
+}
+
 #[test]
 fn a_successful_create_awaiting_confirmation_clears_the_previous_error() {
     let (mut s, account) = session();

@@ -155,6 +155,12 @@ impl Outcome {
 /// How many items, all told, a run asks for one at a time when the batch they were in failed.
 pub(crate) const ONE_AT_A_TIME: u32 = 200;
 
+/// How many contacts, all told, a run asks for one at a time to confirm an omission a listing
+/// claimed, apart from the budget everything else spends: calendar failures before a book is
+/// read must not leave its deletions unconfirmable, and a multi-id answer can't tell which of
+/// its contacts a "not found" means (#1270 review round 28).
+pub(crate) const CONFIRM_ONE_AT_A_TIME: u32 = 200;
+
 pub(crate) struct Run<'a, E: HttpExchange> {
     pub(crate) client: &'a Client,
     pub(crate) exchange: &'a E,
@@ -196,6 +202,10 @@ pub(crate) struct Run<'a, E: HttpExchange> {
     pub(crate) answered: bool,
     /// Where each picked public folder's items are, by folder id.
     pub(crate) routes: std::collections::HashMap<String, crate::routing::Route>,
+    /// The same allowance held apart for confirming omissions from a contacts listing, so a
+    /// spent run-wide budget can't leave a book's deletions unconfirmed ([`CONFIRM_ONE_AT_A_TIME`];
+    /// #1270 review round 28).
+    pub(crate) confirm_at_a_time: u32,
     /// Which store the run reads and writes the folders of (#1818): where its folder list is read
     /// from and where a folder made at the top goes.
     pub(crate) store: Store,
@@ -236,6 +246,7 @@ impl<'a, E: HttpExchange> Run<'a, E> {
             route: None,
             answered: false,
             routes: Default::default(),
+            confirm_at_a_time: crate::run::CONFIRM_ONE_AT_A_TIME,
             store: Store::Primary,
             on_screen: &no_folder,
             page: PAGE,

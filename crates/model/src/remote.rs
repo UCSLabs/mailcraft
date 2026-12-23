@@ -506,6 +506,21 @@ pub struct ContactsDownload {
     /// didn't make it ([`crate::contact_sync::ContactChange::unconfirmed`]).
     #[serde(skip_serializing_if = "is_zero_time")]
     pub read_at: Timestamp,
+    /// How many positions from the front of this book's by-id confirmation window this read
+    /// got an answer for — a row its own batch brought or a lookup it put to the server one
+    /// at a time, whatever the answer said: the engine steps the book's confirmation cursor by
+    /// this many ([`crate::contact_sync::ContactFolder::confirm_cursor`]), so the next
+    /// window's head stands behind the positions this book's confirmations settled and skips
+    /// no deletion the allowance couldn't reach (#1270 review rounds 38–39).
+    #[serde(skip_serializing_if = "is_zero")]
+    pub confirm_walked: u32,
+    /// Where this book's confirmation cursor stood when the read began: the cursor its
+    /// request carried ([`crate::sync::BookHeld::cursor`]). The engine steps the cursor only
+    /// while it still stands there, so the same result taken in twice, or a read that began
+    /// before another read of the book moved the cursor on, steps it no further
+    /// ([`ContactsDownload::confirm_walked`]).
+    #[serde(skip_serializing_if = "is_zero_u64")]
+    pub confirm_from: u64,
 }
 
 impl ContactsDownload {
@@ -684,6 +699,10 @@ impl EventChange {
     pub fn of_occurrence(&self) -> bool {
         self.remote.is_empty() && !self.series.is_empty() && self.kind != EventChangeKind::Create
     }
+}
+
+fn is_zero_u64(n: &u64) -> bool {
+    *n == 0
 }
 
 fn is_zero(n: &u32) -> bool {
