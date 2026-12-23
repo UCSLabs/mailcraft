@@ -37,6 +37,11 @@ impl Session {
         self.all_composing().find(|c| c.id == id)
     }
 
+    /// The message being written with this id, to mark it.
+    pub fn composing_by_id_mut(&mut self, id: u64) -> Option<&mut Compose> {
+        if self.compose.as_ref().is_some_and(|c| c.id == id) { self.compose.as_mut() } else { self.composing.iter_mut().find(|c| c.id == id) }
+    }
+
     /// The message being written that a call with `params` acts on: the one its `compose` id
     /// names (read as the command reads it, `3.0` too), else the current one. A `compose` that
     /// names none open is none.

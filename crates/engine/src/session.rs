@@ -986,6 +986,10 @@ pub struct Compose {
     /// is closed. Never read from a file: only [`Session::run`] sets it.
     #[serde(skip)]
     pub owner_changed: bool,
+    /// An agent or a script started this message (#1584). Save Draft keeps that on the draft, so
+    /// opening it later still leaves the original. Never read from a file.
+    #[serde(skip)]
+    pub agent_started: bool,
     /// It is in Drafts only because it was saved in the background (`compose.saveDraft` with
     /// `background`) and wasn't a draft when it was opened (#286): closing it with `discard`
     /// (Don't Save) takes that copy out of Drafts again. A draft opened from Drafts never is.

@@ -3487,6 +3487,11 @@ impl MailApp {
         let signature = self.session.signature_edit.as_ref().map(|e| e.signature.name.clone());
         let signature_change = signature_files::before_command(self, id, &params);
         signature_files::prepare(self);
+        // Closing saves first, then takes the compose away: mark an agent's message now so that
+        // save keeps the draft as one an agent started (#1584).
+        if mailcraft_engine::cmd::compose::leaves(id) {
+            self.mark_agent_composes_before_close(id, &params);
+        }
         let r = self.session.run(id, &params);
         if r.is_ok() {
             signature_files::after_command(self, id, &params, signature_change);
@@ -3513,6 +3518,11 @@ impl MailApp {
                 // opened again keeps what was said, which nothing else will say again.
                 if id == "file.new" || self.session.mailbox_place() != was_open {
                     self.forget_refused_documents();
+                    // Draft ids belong to the mailbox they were saved in (#1584).
+                    self.quote_auto_edited.clear();
+                    self.quote_owner_opened.clear();
+                    self.quote_agent_started.clear();
+                    self.quote_agent_drafts.clear();
                 }
             }
         }
@@ -3689,14 +3699,42 @@ impl MailApp {
         {
             self.quote_owner_opened.retain(|&kept| self.session.composing_by_id(kept).is_some());
             self.quote_agent_started.retain(|&kept| self.session.composing_by_id(kept).is_some());
-            let agent_draft = answer.get("draft").and_then(Value::as_u64).is_some_and(|d| self.quote_agent_drafts.contains(&d));
+            let agent_draft = answer
+                .get("draft")
+                .and_then(Value::as_u64)
+                .is_some_and(|d| self.quote_agent_drafts.contains(&d) || self.session.mailbox.message(d).is_some_and(|m| m.agent_started));
             if self.driven || self.session.agent.is_some() || agent_draft {
-                self.quote_agent_started.insert(compose);
+                self.mark_agent_compose(compose);
             } else if !self.quote_agent_started.contains(&compose) {
                 self.quote_owner_opened.insert(compose);
             }
         }
         r
+    }
+
+    /// Remember that `compose` was started by an agent or a script, on the message being written
+    /// and, once it is saved, on the draft (#1584).
+    fn mark_agent_compose(&mut self, compose: u64) {
+        self.quote_agent_started.insert(compose);
+        if let Some(c) = self.session.composing_by_id_mut(compose) {
+            c.agent_started = true;
+        }
+        if let Some(draft) = self.session.composing_by_id(compose).and_then(|c| c.draft) {
+            self.quote_agent_drafts.insert(draft);
+        }
+    }
+
+    /// Before a command that closes messages being written: those an agent started keep that
+    /// mark, so Save Draft on the way out writes it on the draft (#1584).
+    fn mark_agent_composes_before_close(&mut self, id: &str, params: &Value) {
+        let closing: Vec<u64> = mailcraft_engine::cmd::compose::closed_by(&self.session, id, params)
+            .iter()
+            .filter(|c| c.agent_started || self.quote_agent_started.contains(&c.id))
+            .map(|c| c.id)
+            .collect();
+        for compose in closing {
+            self.mark_agent_compose(compose);
+        }
     }
 
     /// Open a message from outside the message list (a task, a contact's recent mail): in Mail, in

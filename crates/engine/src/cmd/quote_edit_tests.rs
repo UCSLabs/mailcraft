@@ -504,6 +504,22 @@ fn opening_is_refused_on_a_plain_text_forward() {
     assert!(compose(&s).quote.is_some());
 }
 
+/// A draft an agent started keeps that on the saved message, including when close saves it.
+#[test]
+fn a_draft_an_agent_started_keeps_that_when_it_is_saved() {
+    let mut s = session();
+    let id = thread(&mut s, THREAD, Vec::new());
+    run(&mut s, "mail.forward", json!({"id": id}));
+    s.compose.as_mut().unwrap().agent_started = true;
+    run(&mut s, "compose.set", json!({"to": "maya@lumen.example"}));
+    run(&mut s, "compose.close", json!({}));
+    let draft = s.mailbox.messages.values().find(|m| m.draft && m.subject == "FW: Thread").map(|m| m.id).unwrap();
+    assert!(s.mailbox.message(draft).unwrap().agent_started);
+    run(&mut s, "mail.editDraft", json!({"id": draft}));
+    assert!(compose(&s).agent_started);
+    assert!(compose(&s).quote.is_some());
+}
+
 /// File › Options › Mail: edit the original in a reply or forward. Off unless the owner turns it on.
 #[test]
 fn edit_original_option_defaults_off_and_can_be_toggled() {
