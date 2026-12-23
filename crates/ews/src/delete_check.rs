@@ -165,7 +165,10 @@ impl<E: HttpExchange> Run<'_, E> {
                 if pages > MAX_ITEM_PAGES {
                     return Ok(Found::Unknown);
                 }
-                let op = SyncFolderItems::new(folder, &state, size, Shape::Lean);
+                // (The ids alone, all this needs of an item: Exchange 2010 refuses a page asked for with
+                // the recipients (#1349), and Zimbra leaves the ids out when anything else is asked for
+                // (#2045), so there a folder with mail in it could never be checked, #3189.)
+                let op = SyncFolderItems::new(folder, &state, size, Shape::Ids);
                 let page = match self.ask(&op.element(), &|reply| op.answer(reply)).await {
                     Ok(page) => page,
                     Err(Asked::TooLarge) if size > MIN_PAGE => {

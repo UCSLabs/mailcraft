@@ -68,7 +68,8 @@ pub enum Shape {
     /// The ids alone: for a server whose `SyncFolderItems` leaves an item's `ItemId` out when any
     /// other property is asked for (Zimbra's EWS does, in the `Default` and `AllProperties`
     /// shapes; it gives the id in `IdOnly`, with nothing else asked). What a list shows is then
-    /// asked item by item with `GetItem` ([`GetItemListed`]).
+    /// asked item by item with `GetItem` ([`GetItemListed`]). The check before a folder is deleted
+    /// for good asks in it on every server (#3189).
     Ids,
 }
 
