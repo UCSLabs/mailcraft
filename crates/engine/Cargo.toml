@@ -72,4 +72,6 @@ mailcraft-engine = { workspace = true, features = ["test-support"] }
 # Synthetic .pst files for the import's tests (the writer is a dev-only feature).
 mailcraft-pst = { workspace = true, features = ["test-writer"] }
 mailcraft-i18n = { workspace = true, features = ["test-support"] }
+# A strict in-process Exchange server, for whole runs taken in one after the other.
+mailcraft-ews = { workspace = true, features = ["stand-in"] }
 proptest = { workspace = true }
