@@ -22,16 +22,18 @@ for the same days as the account's own. A public address book is read as the acc
 whole at each Send/Receive, a contact that a listing of several pages leaves out asked for by its
 own id before it goes from here. The public address books have places of their own beside the
 account's 250 contacts folders, and room of their own beside the account's contacts in what one
-Send/Receive holds: books too big for it are read in part, which is said, and lose nothing here.
-Requests about the public folder tree carry the `X-AnchorMailbox` and `X-PublicFolderMailbox`
-routing headers, and requests about a ticked folder's items those of the mailbox that holds them,
-when the server says where they are. Autodiscover is asked at the host of the account's Exchange Web
-Services address and nowhere else: `GetUserSettings` for the hierarchy's two values, then the
-folder's replica list and a second Autodiscover request for its items. A server that doesn't say is
-asked without the headers; one that is busy and says for how long is waited for first. The routing
-has been tried against the stand-in server only. A public folder tree, or a ticked folder, that
-turns down a sign-in the same run's other requests were answered with fails the listing, or the
-reading of the ticked folders, only: the password is kept and the rest of the run goes on.
+Send/Receive holds: books too big for it are read in part, which is said, and nothing is taken for
+gone because it wasn't read. A contact made here that lies in a public book, or one of another
+account, stays when the book is taken off. Requests about the public folder tree carry the
+`X-AnchorMailbox` and `X-PublicFolderMailbox` routing headers, and requests about a ticked folder's
+items those of the mailbox that holds them, when the server says where they are. Autodiscover is
+asked at the host of the account's Exchange Web Services address and nowhere else: `GetUserSettings`
+for the hierarchy's two values, then the folder's replica list and a second Autodiscover request for
+its items. A server that doesn't say is asked without the headers; one that is busy and says for how
+long is waited for first. The routing has been tried against the stand-in server only. A public
+folder tree, or a ticked folder, that turns down a sign-in the same run's other requests were
+answered with fails the listing, or the reading of the ticked folders, only: the password is kept
+and the rest of the run goes on.
 
 ## Grommunio
 

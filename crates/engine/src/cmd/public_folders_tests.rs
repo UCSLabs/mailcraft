@@ -3431,7 +3431,7 @@ fn closing_a_mirror_takes_its_own_saved_deletion_when_a_number_is_shared() {
 }
 
 /// Closing a public book keeps a contact whose origin names another account and puts it in that
-/// account's own contacts folder; the book's own and the unmarked contacts leave with it
+/// account's own contacts folder; the book's own leave with it, and one no server named stays here
 /// (#1270, #1365 reviews).
 #[test]
 fn closing_a_public_book_rehomes_a_foreign_contact() {
@@ -7206,4 +7206,32 @@ fn closing_a_book_leaves_the_book_saved_under_its_number() {
             s.mailbox.contacts.values().filter(|c| Some(c.folder) == row(&s, account, stays)).map(|c| c.origin.id.as_str()).collect();
         assert_eq!(held, ["c-2"], "the next read has {stays} whole");
     }
+}
+
+/// A swap of mailboxes that leaves a public book's row behind takes what was read of the book with
+/// it, and never a contact that was made here: no server has one to bring back (#1263).
+#[test]
+fn a_swap_past_a_public_book_keeps_a_contact_made_here() {
+    use mailcraft_model::Contact;
+    use mailcraft_model::contact_sync::ContactFolder;
+    let (mut s, account) = session();
+    let held = |id: &str| Contact { folder: 60, origin: Origin { account, id: id.into(), ..Default::default() }, ..Default::default() };
+    let read = s.mailbox.add_contact(held("c-1"));
+    let made = s.mailbox.add_contact(held(""));
+    let gone = s.mailbox.clone();
+    s.mailbox.contact_folders.push(ContactFolder { id: 60, account, remote: "pf-book".into(), owner: FolderOwner::Public, ..Default::default() });
+    let with_book = s.mailbox.clone();
+    let here = |mb: &mailcraft_model::Mailbox, id: u64| mb.contact(id).map(|c| (c.folder, c.origin.account));
+    // (The book's row went with the swap, its contacts didn't.)
+    let mut swapped = gone.clone();
+    crate::cmd::public_folders::after_open_swap(&mut swapped, &with_book, account);
+    assert_eq!((here(&swapped, read), here(&swapped, made)), (None, Some((0, 0))));
+    // (The step's mailbox has the book, the present one doesn't, and keeps the contact here.)
+    let mut now = gone;
+    let kept = now.contact_mut(made).unwrap();
+    (kept.folder, kept.origin) = (0, Origin::default());
+    let _ = now.remove_contact(read);
+    let mut undone = with_book;
+    crate::cmd::contacts_remote::after_undo(&mut undone, &now, &Default::default());
+    assert_eq!((here(&undone, read), here(&undone, made)), (None, Some((0, 0))));
 }
