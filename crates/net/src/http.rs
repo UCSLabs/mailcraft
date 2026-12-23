@@ -355,14 +355,14 @@ fn with_memory_for<T>(most: usize, run: impl FnOnce() -> T) -> T {
 
 /// A body that is read into memory a piece at a time: at most `most` bytes, given room by [`make_room`].
 struct Held<'a> {
-    body: &'a mut Vec<u8>,
+    bytes: &'a mut Vec<u8>,
     most: usize,
 }
 
 impl Write for Held<'_> {
     fn write(&mut self, piece: &[u8]) -> std::io::Result<usize> {
-        make_room(self.body, piece.len(), self.most).map_err(|_| std::io::Error::from(ErrorKind::OutOfMemory))?;
-        self.body.extend_from_slice(piece);
+        make_room(self.bytes, piece.len(), self.most).map_err(|_| std::io::Error::from(ErrorKind::OutOfMemory))?;
+        self.bytes.extend_from_slice(piece);
         Ok(piece.len())
     }
 
@@ -1276,7 +1276,8 @@ fn read_chunks<R: Read>(reader: &mut Reader<'_, R>, max: usize) -> Result<Vec<u8
             return Err(too_long(max));
         }
         // (Straight into the body: no copy of each piece on the way.)
-        if reader.pour(u64::try_from(size).unwrap_or(u64::MAX), &mut Held { body: &mut body, most: max })? < u64::try_from(size).unwrap_or(u64::MAX) {
+        if reader.pour(u64::try_from(size).unwrap_or(u64::MAX), &mut Held { bytes: &mut body, most: max })? < u64::try_from(size).unwrap_or(u64::MAX)
+        {
             return Err(closed());
         }
         match reader.line(2)? {
