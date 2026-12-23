@@ -5005,7 +5005,7 @@ impl Mailbox {
     fn drop_mirror_copy(&mut self, id: Id) {
         match self.events.get_mut(&id) {
             Some(event) if event.origin.account != 0 && event.origin.id.is_empty() && event.origin.series.is_empty() => {
-                Arc::make_mut(event).origin = Default::default();
+                Arc::make_mut(event).origin = crate::Origin { original: event.origin.original, ..Default::default() };
             }
             _ => {
                 let _ = self.remove_event(id);
@@ -5184,13 +5184,7 @@ impl Mailbox {
                 .collect();
             if !unsent.is_empty() {
                 let home = self.own_calendar_or_new();
-                for id in unsent {
-                    if let Some(event) = self.events.get_mut(&id) {
-                        let event = Arc::make_mut(event);
-                        event.origin = Default::default();
-                        event.calendar = home;
-                    }
-                }
+                self.keep_here(&unsent, home);
             }
             let events: Vec<Id> = self
                 .events
@@ -5376,6 +5370,10 @@ impl Mailbox {
     }
 
     pub fn default_calendar(&self) -> Option<Id> {
+        self.default_calendar_row().map(|c| c.id)
+    }
+
+    fn default_calendar_row(&self) -> Option<&Calendar> {
         // (A copy of a calendar on the web, or one that may only be read: never where an event
         // goes unasked. A picked public folder's mirror is such a copy too, and worse: closing
         // the pick takes the calendar and everything standing on it, so an appointment repaired
@@ -5392,16 +5390,57 @@ impl Mailbox {
         // can't tell apart stands, and appointments repaired onto that id would leave with the
         // pick. So the fallback skips every id a mirror holds, not only the mirror rows.)
         let mirror_ids: HashSet<Id> = self.calendars.iter().filter(|c| is_mirror(c)).map(|c| c.id).collect();
-        self.calendars.iter().find(|c| !c.is_subscribed() && c.can_edit() && !is_mirror(c) && !mirror_ids.contains(&c.id)).map(|c| c.id)
+        self.calendars.iter().find(|c| !c.is_subscribed() && c.can_edit() && !is_mirror(c) && !mirror_ids.contains(&c.id))
     }
 
-    /// The first calendar that is this computer's alone: no server keeps it, none is a copy from
-    /// the web, and no server's calendar stands under its number. What the owner wrote and no
-    /// server has goes here when nothing is queued to send it: in a calendar a server keeps it
-    /// would leave with that calendar (#3184 review).
+    /// The first calendar that is this computer's alone: no server keeps it, it is no copy from the
+    /// web, and no such calendar stands under its number. What the owner wrote and no server has
+    /// goes here when nothing is queued to send it: in a calendar a server or the web fills it
+    /// would leave with what that brings (#3184 review).
     fn own_calendar(&self) -> Option<Id> {
-        let kept: HashSet<Id> = self.calendars.iter().filter(|c| !c.origin.is_local()).map(|c| c.id).collect();
-        self.calendars.iter().find(|c| c.id != 0 && c.origin.is_local() && !c.is_subscribed() && c.can_edit() && !kept.contains(&c.id)).map(|c| c.id)
+        let own = |c: &Calendar| c.origin.is_local() && !c.is_subscribed() && c.can_edit();
+        let others: HashSet<Id> = self.calendars.iter().filter(|c| !own(c)).map(|c| c.id).collect();
+        self.calendars.iter().find(|c| c.id != 0 && own(c) && !others.contains(&c.id)).map(|c| c.id)
+    }
+
+    /// Which appointments without a calendar stay on this computer ([`Self::keep_here`]) rather than
+    /// go to the default calendar: those no server ever named, unless one is queued to go up to the
+    /// account whose server keeps that calendar. In any other server's it would leave with the
+    /// calendar, whichever account it names itself (#3184 review).
+    fn stays_here(&self) -> impl Fn(&Event) -> bool + use<> {
+        let keeps = self.default_calendar_row().map_or(0, |c| c.origin.account);
+        let creates = self.event_changes.iter().filter(|c| c.kind == crate::remote::EventChangeKind::Create);
+        let goes_up: HashSet<Id> = creates.filter(|c| keeps == 0 || c.account == keeps).map(|c| c.event).collect();
+        move |e| e.origin.id.is_empty() && (e.origin.is_local() || (e.origin.series.is_empty() && !goes_up.contains(&e.id)))
+    }
+
+    /// File the appointments `ids` in the calendar `home`: for good on this computer
+    /// ([`Self::keep_here`]), or as they are.
+    fn file_under(&mut self, ids: &[Id], home: Id, for_good: bool) {
+        if for_good {
+            return self.keep_here(ids, home);
+        }
+        for id in ids {
+            if let Some(event) = self.events.get_mut(id) {
+                Arc::make_mut(event).calendar = home;
+            }
+        }
+    }
+
+    /// Appointments no server has are this computer's from now on, in the calendar `home`: what was
+    /// queued to send them named a calendar that is gone.
+    fn keep_here(&mut self, ids: &[Id], home: Id) {
+        use crate::remote::EventChangeKind::{Create, Update};
+        for id in ids {
+            if let Some(event) = self.events.get_mut(id) {
+                let event = Arc::make_mut(event);
+                // (Which day of an invitation it is stays with it, for that day's next message.)
+                event.origin = crate::Origin { original: event.origin.original, ..Default::default() };
+                event.calendar = home;
+            }
+        }
+        let ids: HashSet<Id> = ids.iter().copied().collect();
+        self.event_changes.retain(|c| !(matches!(c.kind, Create | Update) && c.remote.is_empty() && c.series.is_empty() && ids.contains(&c.event)));
     }
 
     /// [`Self::own_calendar`], made when there is none.
@@ -7774,6 +7813,7 @@ impl Mailbox {
                 .collect();
             // (Nor can one of another account be the mirror's: it is that account's, and closing
             // the pick would take it away. One whose account can't be told stays where it is.)
+            let stays_here = self.stays_here();
             let homeless: Vec<(Id, bool)> = self
                 .events
                 .values()
@@ -7784,23 +7824,19 @@ impl Mailbox {
                         None => false,
                     })
                 })
-                .map(|e| (e.id, split_meant(e) == Some(0)))
+                .map(|e| (e.id, stays_here(e)))
                 .collect();
             // (Where the mailbox has a calendar of its own, that is the home — the same one the
-            // orphan pass would have chosen; only when none stands does one get made. The
-            // mailbox's own appointments go to no calendar a server keeps, as there (#3184 review).)
-            let (own, others): (Vec<_>, Vec<_>) = homeless.into_iter().partition(|(_, own)| *own);
-            for (homeless, own) in [(own, true), (others, false)] {
+            // orphan pass would have chosen; only when none stands does one get made. What no
+            // server has goes to no calendar a server keeps, as there (#3184 review).)
+            let of = |own: bool| homeless.iter().filter(|(_, stays)| *stays == own).map(|(id, _)| *id).collect::<Vec<Id>>();
+            for (homeless, own) in [(of(true), true), (of(false), false)] {
                 if homeless.is_empty() {
                     continue;
                 }
                 let home = if own { self.own_calendar() } else { self.default_calendar() };
                 if let Some(home) = home {
-                    for (id, _) in homeless {
-                        if let Ok(e) = self.event_mut(id) {
-                            e.calendar = home;
-                        }
-                    }
+                    self.file_under(&homeless, home, own);
                     rehomed += 1;
                 } else {
                     while self.next_id < Id::MAX
@@ -7819,11 +7855,7 @@ impl Mailbox {
                             visible: true,
                             ..Default::default()
                         });
-                        for (id, _) in homeless {
-                            if let Ok(e) = self.event_mut(id) {
-                                e.calendar = fresh;
-                            }
-                        }
+                        self.file_under(&homeless, fresh, own);
                         rehomed += 1;
                     }
                 }
@@ -8158,21 +8190,18 @@ impl Mailbox {
         if (self.calendars.is_empty() && !self.events.is_empty()) || self.events.values().any(|e| !known.contains(&e.calendar)) {
             // (Orphans go to a calendar of the mailbox's own, made when there is none: never to one
             // that is a copy of a calendar on the web. One no server has goes to none a server
-            // keeps either: nothing is queued to send it, and it would leave with that calendar
+            // keeps either, unless it is queued to go up there: it would leave with that calendar
             // (#3184 review).)
-            let orphans = self.events.iter().filter(|(_, e)| !known.contains(&e.calendar));
-            let (own, others): (Vec<_>, Vec<_>) =
-                orphans.map(|(id, e)| (*id, e.origin.is_local() && e.origin.id.is_empty())).partition(|(_, own)| *own);
+            let stays_here = self.stays_here();
+            let orphans = || self.events.iter().filter(|(_, e)| !known.contains(&e.calendar));
+            let of = |own: bool| orphans().filter(|(_, e)| stays_here(e) == own).map(|(id, _)| *id).collect::<Vec<Id>>();
+            let (own, others) = (of(true), of(false));
             for (ids, own) in [(own, true), (others, false)] {
                 if ids.is_empty() {
                     continue;
                 }
                 let home = if own { self.own_calendar_or_new() } else { self.default_calendar_or_new() };
-                for (id, _) in ids {
-                    if let Some(e) = self.events.get_mut(&id) {
-                        Arc::make_mut(e).calendar = home;
-                    }
-                }
+                self.file_under(&ids, home, own);
             }
         }
         // The Favorites a server listed: one list an account, of folders that account has.

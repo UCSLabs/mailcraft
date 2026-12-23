@@ -1229,7 +1229,9 @@ impl<E: HttpExchange> Run<'_, E> {
                 // the retry; what those answer is newer, and takes it back (#3184 review). A day of
                 // a series has an id of its own, which no removal names.)
                 let whole_item = matches!(item.kind, RemoteEventKind::Single | RemoteEventKind::SeriesMaster);
-                if whole_item && item.start != 0 && wanted(&item) && (known_ids.contains(item.id.as_str()) || held.contains(item.id.as_str())) {
+                // (One this read itself said is gone is meant too, known or not.)
+                let of_note = known_ids.contains(item.id.as_str()) || held.contains(item.id.as_str()) || said_gone.contains(&item.id);
+                if whole_item && item.start != 0 && wanted(&item) && of_note {
                     answered_out.insert(item.id.clone());
                 }
                 // (A window later in the walk that names an item already walked: only a matching,
