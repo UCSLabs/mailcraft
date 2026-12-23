@@ -315,3 +315,18 @@ fn a_change_the_server_refused_is_saved_as_done_with() {
     assert!(marks(&mut s, EwsMailResult { changes: vec![done], ..piece(account) }));
     assert!(s.mailbox.queued.is_empty());
 }
+
+#[test]
+fn a_whole_run_that_finds_nothing_saves_that_a_message_put_back_is_one_run_nearer_to_any_other() {
+    let (standin, mut s, account) = read_in();
+    let put_back = s.mailbox.messages.values().find(|m| m.subject == "Kickoff").unwrap().id;
+    s.mailbox.message_mut(put_back).unwrap().returned = 2;
+    for left in [1, 0] {
+        s.dirty = false;
+        run(&mut s, &standin, account, false);
+        assert_eq!((s.mailbox.message(put_back).unwrap().returned, s.dirty), (left, true));
+    }
+    s.dirty = false;
+    run(&mut s, &standin, account, false);
+    assert!(!s.dirty);
+}
