@@ -839,11 +839,31 @@ fn a_sent_encrypted_message_keeps_the_encrypted_message_and_never_the_clear_text
     // (Under the header it went with, #3106.)
     assert!(kept.ends_with("\r\n\r\nMAMCAQE=\r\n") && kept.contains("To: maya@lumen.example\r\n"), "{kept}");
     assert!(kept.contains("Subject: Rota\r\n") && !kept.contains("4417"), "{kept}");
+    for field in [
+        "MIME-Version: 1.0",
+        "Content-Type: application/pkcs7-mime; smime-type=enveloped-data; name=\"smime.p7m\"",
+        "Content-Transfer-Encoding: base64",
+        "Content-Disposition: attachment; filename=\"smime.p7m\"",
+    ] {
+        let name = field.split(':').next().unwrap();
+        assert_eq!(kept.lines().filter(|l| l.starts_with(name)).collect::<Vec<_>>(), [field]);
+    }
     assert!(!sent.body.text.contains("4417") && sent.attachments.is_empty());
     assert!(sent.sealed.take().is_none(), "handed back once");
     // It can't be sent again as a new message: there is no text to send.
     let e = s.run("mail.resend", &json!({"id": id})).unwrap_err().to_string();
     assert!(e.contains("Encrypted"), "{e}");
+}
+
+/// CodeRabbit on #3208: under a header with more fields than are read, the kept message would no
+/// longer be told for an Encrypted one: its body alone is kept.
+#[test]
+fn a_header_too_large_to_read_past_is_not_put_over_a_sent_body() {
+    let body = Original::new(mailcraft_mime::smime_enveloped(b"0\x03\x02\x01\x01").unwrap()).unwrap();
+    let with = |fields: usize| Message { headers: vec![("X-Note".into(), "a".into()); fields], ..Default::default() };
+    let kept = |fields| super::account::under_its_header(&with(fields), body.clone());
+    assert!(kept(5) != body && mailcraft_mime::is_encrypted(&kept(5).data));
+    assert!(kept(5_000) == body);
 }
 
 /// Review of #1116: sent Encrypted, and what it went as isn't handed back here (the slot was lost,

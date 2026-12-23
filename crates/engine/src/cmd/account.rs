@@ -2562,14 +2562,17 @@ impl OnServer {
 
 /// `body`, what the Digitally signed or Encrypted message `m` went as, under the header it went
 /// with: kept as a message received is, so that its signature is checked for its sender, and it
-/// is saved whole (#3106). One that has a header with it (a received one sent again) stays as it is.
-fn under_its_header(m: &Message, body: mailcraft_model::Original) -> mailcraft_model::Original {
+/// is saved whole (#3106). One that has a header with it (a received one sent again) stays as it is,
+/// as does one whose header is so large that what it is would no longer be read after it.
+pub(super) fn under_its_header(m: &Message, body: mailcraft_model::Original) -> mailcraft_model::Original {
     let whole = Message { original: Some(body.clone()), draft: false, ..m.clone() };
     if mailcraft_mime::sender(&body.data) != mailcraft_mime::Sender::Missing || !mailcraft_mime_model::writes_original(&whole) {
         return body;
     }
     let opts = mailcraft_mime_model::WriteOptions { include_bcc: false, offset_minutes: mailcraft_time::local_offset_minutes(m.date) };
-    mailcraft_model::Original::new(mailcraft_mime_model::write_to_send(&whole, &opts)).unwrap_or(body)
+    let bytes = mailcraft_mime_model::write_to_send(&whole, &opts);
+    let still_told = mailcraft_mime::protection(&bytes) == mailcraft_mime::protection(&body.data);
+    mailcraft_model::Original::new(bytes).filter(|_| still_told).unwrap_or(body)
 }
 
 /// Sent messages leave the Outbox for Sent Items. One with a copy in the server's mailbox for
