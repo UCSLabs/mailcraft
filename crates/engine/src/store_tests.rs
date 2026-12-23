@@ -2151,6 +2151,9 @@ mod headers;
 #[path = "store_pack_tests.rs"]
 mod pack_tests;
 
+#[path = "store_sealed_tests.rs"]
+mod sealed;
+
 #[path = "store_original_tests.rs"]
 mod original;
 

@@ -19,6 +19,20 @@ send ([Problem reports](#problem-reports)).
   to, as with any mail program. Those files are protected as your other files are, by your
   operating system's user account (and its disk encryption, where you have that on). Mail travels
   between your computer and your provider only over encrypted connections.
+- **Encrypting the mailbox** is your choice (File › Info › Encryption, off unless you turn it on). Mail,
+  attachments, calendars and contacts are then encrypted on this computer, with a key kept in the
+  credential store and as a recovery key you write down. If both are lost, nobody can open the
+  mailbox, us included. Files MailCraft made beside the mailbox before that, older copies of it and
+  reports of imports, are deleted, after you are shown them. What can't be deleted, or may belong to
+  another mailbox in the same folder, stays readable, and File › Info lists it for as long as it is there.
+  If the computer stops in the middle, what is left of the unencrypted files stays readable too, until
+  you remove it in File › Info: MailCraft doesn't delete it by itself, because it can't be sure that it
+  isn't the only copy of some mail.
+  If you stop encrypting, the key stays in the credential store until you remove MailCraft's data, and
+  after that too if encrypted copies of the mailbox, or encrypted files beside one you keep, are still
+  there; the removal then names it. If only a link to an encrypted mailbox was in MailCraft's folder, the
+  mailbox and its key both stay. Settings, downloaded pictures, attachments you opened and what you export
+  aren't covered by it.
 - **Passwords and sign-in tokens** are kept in memory while the program runs. When you let the
   program remember a sign-in, the password or the refresh token goes to your operating system's
   credential store (Windows Credential Manager, the macOS keychain, or on Linux and FreeBSD the
@@ -27,7 +41,20 @@ send ([Problem reports](#problem-reports)).
   stays locked, nothing is remembered: you sign in each time the program starts, and the program
   says why. MailCraft notes the names (never the contents) of the entries it puts there in its
   settings, so that Remove MailCraft's data, and turning remembering off, can remove every one,
-  also those of mailboxes you opened earlier, and list any that could not be removed.
+  also those of mailboxes you opened earlier, and list any that could not be removed. When the
+  names themselves can't be read (their key is gone), removing the data says so.
+- **What your settings say about people**: the senders whose pictures you always download, the
+  mailbox files you opened lately, your recent searches, the words you added to the dictionary,
+  the names of the entries above. In the desktop app this part of the settings file is encrypted,
+  with a key kept in the credential store. If the store hasn't got that key any more, the encrypted
+  part is kept for when it has, and MailCraft tells you. Without a credential store, or while you
+  leave it locked, it is kept as plain text, in a file only you can read; that it is so is said only in
+  MailCraft's log. It is encrypted at the first start that finds the store open.
+- **Removing a Microsoft account**: your sign-in is deleted from this computer, but Microsoft has no
+  way for a program to take back its own token there. MailCraft offers Microsoft's page for removing
+  its access, and for a work or school account Sign out everywhere…, which asks Microsoft to end
+  every sign-in of yours, in every program and browser. Microsoft lets only an administrator of your
+  organisation allow that, once for everybody in it; until one has, it is refused.
 - **Accounts you link to GNOME on Linux**: for an account you link from GNOME Online Accounts,
   MailCraft asks GNOME for that account's mail passwords when it connects, keeps them only in
   memory, never stores them, and never asks GNOME for any sign-in token. The Flatpak build is
@@ -108,7 +135,7 @@ MailCraft connects only to these, over encrypted connections:
 | A public DNS-over-HTTPS resolver (Cloudflare, then Google) | When you press Connect while adding an account at a domain the program does not know: once for the domain's mail exchangers and twice for where its Exchange automatic setup is (the `_autodiscover._tcp` record and `autodiscover.<domain>`), and, when the exchangers name no provider the program knows, up to four times more for the DNS records that say where the domain's mail servers are (its `_imaps`, `_imap`, `_submissions` and `_submission` SRV records); and while an Exchange server account is set up | The domain of your address (the part after the @), never the mailbox name |
 | Your address's own domain, over HTTPS (`autoconfig.<domain>`, then `<domain>` at `/.well-known/autoconfig/…`) | Only when you press Connect while adding an account at a domain the program does not know and neither its mail exchangers nor its DNS records say where both its mail servers are; nothing is sent to the mail servers found until you have seen them and pressed Connect again | A request for the settings the domain publishes for mail programs, with the domain in the address and nothing else: not the mailbox name, no cookie, no sign-in |
 | Mozilla's ISP database (`autoconfig.thunderbird.net`) | Only after that, when neither the domain's DNS records nor what it publishes say where both its mail servers are | The domain of your address, and then, when its mail exchangers are in another domain (a hosting company's), that domain; never the mailbox name |
-| The web address of a picture in a message | Only when you ask for a message's pictures, for a sender or domain you chose to always download from, or for a sender in your contacts (not one an agent added, until you edit that contact) once you turn on File › Options › Download pictures in mail from people in my contacts (off unless you turn it on), and for these only mail that your own mail server, not the sender, says really came from the sender's domain; or for all mail, when you turn on File › Options › Download pictures in mail automatically | The address alone: no cookies, no referrer, no sign-in |
+| The web address of a picture in a message | Only when you ask for a message's pictures, for a sender or domain you chose to always download from, or for a sender in your contacts (not one an agent added, until you edit that contact) once you turn on File › Options › Download pictures in mail from people in my contacts (off unless you turn it on), and for these only mail that your own mail server, not the sender, says really came from the sender's domain; or for all mail, when you turn on File › Options › Download pictures in mail automatically | The address alone: no cookies, no referrer, no sign-in. An `http` address is asked for over `https`; only when no encrypted connection to that server can be made, and you then choose Download without encryption… for that message, over plain `http`, which others on the way can see and change |
 | The server of a JMAP account that stores every message encrypted and offers to fetch pictures, for a picture in a message of that account, instead of the picture's own address | When you ask for that message's pictures, as above | The picture's web address, and the account's password or access token as in the JMAP row above. That server fetches the picture, so the sender's server doesn't see your internet address; it can still tell that the message was opened. If it can't fetch one, the picture isn't downloaded at all. A message you move or copy out of the account is no longer asked for there. MailCraft knows that a server does this from the last Send/Receive that reached it: until the first one that says so, the pictures you ask for in that account are downloaded directly, as in the row for a picture's own address, and the sender's server sees your internet address |
 | The web address of a GIF you paste from Windows' emoji panel (Win + .): on Windows only, when the clipboard holds that picture's still frame as a bitmap beside HTML that is one picture at an `https://` address ending in `.gif`, in the desktop app | Only when you paste it (Ctrl+V or Paste) into a message being written (not a signature); never by itself, never on another system, and never in the browser build. The still frame is pasted at once and the GIF replaces it when it has come, so the window never waits; it is let go of after five seconds | The address alone, over HTTPS, to a public host only (never this computer or a private network, checked again for every redirect, five at most, each to HTTPS only: a redirect to a plain `http://` address is not followed): no cookies, no referrer, no sign-in. What comes back is kept only if it is a GIF of at most 5 MB; otherwise, or when the host does not answer, the still frame stays. Its server learns from which address the GIF was asked for, as with a picture of a message |
 | The address a mailing list gives for one-click unsubscribing (`List-Unsubscribe`, RFC 8058), in the desktop app | Only when you click Unsubscribe above a message from a list, or choose Unsubscribe from Their Lists for several messages, and say yes to the question; never by itself, and only for mail that your own mail server says really came from its sender's domain, with that sender's signature (DKIM) covering the unsubscribe headers, outside Junk E-mail and with no warning about its sender. A list that unsubscribes by mail gets a message from your account through your Outbox, after the same question; one that unsubscribes on a web page has it opened in your browser. Those two ways rest on your server's word for the sender's domain, not on a signature over the unsubscribe header, so the question shows where each request by mail goes and its subject (for one message, its text too), or the page's host, before anything goes; for several messages, only the requests by mail it listed are sent, and each web page is left to be opened from its own message | One request, over HTTPS, to a public address, with no redirect followed: the address the list gave (which may name you to the list, as its link would) and `List-Unsubscribe=One-Click`, nothing else: no cookies, no referrer, no sign-in |
@@ -173,9 +200,14 @@ computer, for you, and for nothing else:
   mailbox's calendar is read before you tick it in the calendar's folder list; the address you type goes only
   to your own Microsoft servers; either is read with your own sign-in, a calendar opened by address is kept on
   this computer only, and what you may see of it is up to its owner and your organisation;
+- reading the calendar of a Microsoft 365 group (`Group.Read.All`), only once you open one by its address:
+  Microsoft has no permission for a group's calendar alone, and this one would let a program read more of your
+  organisation's groups. MailCraft reads the calendar of the group you opened with it, and changes nothing;
+- signing a work or school account out everywhere (`User.RevokeSessions.All`), only if you choose that when you
+  remove the account: it ends every sign-in of that account, in every program and on every device;
 - keeping you signed in (a refresh token, stored as described above).
 
-All of these but the Favorites are on the page of a sign-in, so that you are asked once. When
+All of these but the Favorites, a group's calendar and signing out everywhere are on the page of a sign-in, so that you are asked once. When
 Microsoft's page won't have them all, it is asked again: a personal account is never asked for the
 shared mailboxes and calendars (it has none); a page that won't have some of the permissions is asked
 again without the shared mailboxes' and calendars', then without the to-dos' and the settings' too; an
@@ -184,6 +216,7 @@ asked again for a bit less, only (for an administrator's approval) once more for
 so that signing in for mail never waits on the rest.
 The Favorites' two (`MailboxConfigItem.Read`, `Mail.ReadBasic`) are asked for by themselves, only
 when you ask for them, because an organisation may need an administrator to approve them.
+So are `Group.Read.All` and `User.RevokeSessions.All`, for the same reason; mail never waits for either.
 
 An account that signed in before MailCraft asked for all of this on one page is asked by the
 program, when it first needs one it doesn't have, in one question ("Keep in Step with Outlook", or
@@ -299,9 +332,8 @@ not in a release yet are marked "when the app is released".
   mailbox is fetched again from your provider when you set up a new phone. Uninstalling the app
   removes everything it kept.
 - **Connections.** Every connection that carries your mail, a sign-in or anything of yours is
-  encrypted (TLS). The one exception is as on the desktop: a picture you allowed whose address
-  in the message is plain `http` is fetched over plain `http`, and nothing of yours travels with
-  that request but the address. The Android app's network security config and manifest allow no
+  encrypted (TLS). A picture you allowed whose address in the message is plain `http` is asked
+  for over `https`, and stays a placeholder when its server has none. The Android app's network security config and manifest allow no
   unencrypted traffic for the phone's own web stack (links open in the browser, which is the
   system's), and the app trusts only the system's own certificate authorities. As built today,
   the permissions the Android app asks of the phone are to use the network and to see whether it

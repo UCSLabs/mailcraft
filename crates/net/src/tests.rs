@@ -960,7 +960,7 @@ fn a_refusal_for_want_of_a_sign_in_holds_nothing() {
     let smtp = Fake::smtp(SmtpWorld { auth: true, ..smtp_world() });
     let mut asked = request(Account { username: String::new(), ..account(None, Some(&smtp)) }, local_folders());
     asked.outbox = vec![hello()];
-    asked.password = String::new();
+    asked.password = String::new().into();
     let result = sync(&asked);
     assert!(result.refused.is_empty() && result.sent.is_empty(), "{result:?}");
     assert!(result.errors[0].contains("530"), "{:?}", result.errors);

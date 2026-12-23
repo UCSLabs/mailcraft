@@ -528,6 +528,7 @@ fn info(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
         };
         ui.label(egui::RichText::new(place).color(t.text_dim));
     }
+    crate::mailbox_encryption::section(app, ui, t);
     if app.enabled("ui.downloadStoredMailbox")
         && tile(ui, "export", tl!("Download the Stored Mailbox"), tl!("What is kept in this browser now, as it is"), t)
         && let Err(e) = app.run("ui.downloadStoredMailbox", json!({}))

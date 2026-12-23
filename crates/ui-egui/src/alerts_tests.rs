@@ -832,3 +832,32 @@ fn held_mail_is_let_go_of_when_another_mailbox_is_opened() {
     assert!(app.alerts.held.is_none());
     assert!(shown_subjects(&recorder).is_empty());
 }
+
+/// The switch that hides names and subjects (D8): off unless turned on, and then nothing of a
+/// message or an appointment reaches the system, in an alert or in a window's title.
+#[test]
+fn names_and_subjects_can_be_left_out_of_alerts_and_titles() {
+    let (mut app, recorder, account, inbox) = window();
+    let ctx = egui::Context::default();
+    assert!(!app.ui.private_titles, "shown unless the owner hides them");
+    run(&mut app, &ctx, false, account, inbox, &[(3, "Rowan Pike", "Lunch?")]);
+    let title = app.title_stem();
+    assert_eq!(app.execute("ui.privateTitles", json!({})).unwrap(), json!({"value": true}));
+    run(&mut app, &ctx, false, account, inbox, &[(4, "Rowan Pike", "Secret plans")]);
+    reminders_due(&mut app, &[reminder("Visit to the clinic", "Ward 7")]);
+    let shown = recorder.shown.lock().unwrap().clone();
+    let said: Vec<_> = shown.iter().map(|a| (a.title.as_str(), a.body.as_str())).collect();
+    assert_eq!(said, [("Rowan Pike", "Lunch?"), ("New mail", "1 new message"), ("Reminders", "1 reminder is due")]);
+    // A click opens the same message all the same.
+    assert!(matches!(shown[1].opens, Opens::Message { .. }));
+    assert_ne!(app.title_stem(), title);
+    assert_eq!(app.title_stem(), "Mail");
+    // Several at once are counted as before.
+    let many = Planned { kind: AlertKind::Mail, title: "New mail".into(), body: "9 new messages".into(), opens: Opens::Folder { folder: inbox } };
+    assert_eq!(without_names(many.clone()), many);
+    let many = plan_reminders(&vec![reminder("x", "y"); AT_ONCE + 1], true, false).remove(0);
+    assert_eq!(without_names(many.clone()), many);
+    assert!(app.execute("ui.privateTitles", json!({"value": "yes"})).is_err());
+    assert_eq!(app.execute("ui.privateTitles", json!({"value": false})).unwrap(), json!({"value": false}));
+    assert_eq!(app.title_stem(), title);
+}
