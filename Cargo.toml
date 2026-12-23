@@ -210,3 +210,9 @@ debug = 0
 # Wayland file drops plus the clipboard on winit's one data device (rust-windowing/winit#4729),
 # so that files dropped on a window are attached (#523); and reading HTML and pictures from it (#1217).
 winit = { git = "https://github.com/UCSLabs/winit", rev = "1477b126a8c3d3d2add446c93492454ba833074d" }
+# wgpu 30.0.1 with one line changed (wgpu-hal's dx12/pipeline_desc.rs): the parts of a DirectX 12
+# pipeline's description are aligned to a pointer, not to 8 bytes, without which Windows refuses
+# every pipeline of a 32-bit program. wgpu brings its own crates (naga among them) from there.
+# Dropped when wgpu itself has it; until then a new version of wgpu needs the line put on it again.
+# Advisories are checked for the forks through xtask/forks, which names the same versions.
+wgpu = { git = "https://github.com/UCSLabs/wgpu", rev = "13897ba1a96323e7d77317a232e242d81d2ac67d" }

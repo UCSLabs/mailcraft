@@ -3315,6 +3315,12 @@ msgstr "Öneme Göre"
 #. interface
 #: crates/ui-egui/src/mail_view.rs
 #, fuzzy
+msgid "By Read"
+msgstr "Okunmaya göre"
+
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+#, fuzzy
 msgid "By Size"
 msgstr "Boyuta Göre"
 
@@ -8580,6 +8586,22 @@ msgstr "Yüksek olanlar üstte"
 msgid "Highlight"
 msgstr "Vurgu"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid ""
+"Highlight\n"
+"Unread"
+msgstr ""
+"Okunmamışları\n"
+"vurgula"
+
+#. command label
+#: crates/engine/src/cmd/view/display.rs
+#, fuzzy
+msgid "Highlight Unread Messages"
+msgstr "Okunmamış iletileri vurgula"
+
 #. command label
 #: crates/engine/src/cmd/graph_send.rs
 #, fuzzy
@@ -10712,6 +10734,12 @@ msgstr "Posta veya MailCraft kapatıldığında açık olan modül: Posta, Takvi
 msgid "MailCraft can now keep {account} in step with Microsoft through Microsoft Graph, the way Outlook on the web does, instead of IMAP. Your folders, flags, categories and drafts then match what you see in Outlook, and your mail keeps coming even where your organisation has turned IMAP off."
 msgstr "MailCraft artık {account} hesabını IMAP yerine web üzerindeki Outlook gibi Microsoft Graph üzerinden Microsoft ile eşzamanlı tutabilir. Böylece klasörleriniz, bayraklarınız, kategorileriniz ve taslaklarınız Outlook'ta gördüklerinizle eşleşir ve kuruluşunuz IMAP'i kapatmış olsa bile postalarınız gelmeye devam eder."
 
+#. what a command says
+#: crates/engine/src/sync_driver/free_busy.rs
+#, fuzzy
+msgid "MailCraft can't ask the server that keeps this calendar when other people are busy: only your own calendar is shown."
+msgstr "MailCraft, bu takvimi tutan sunucuya diğer kişilerin ne zaman meşgul olduğunu soramaz: yalnızca kendi takviminiz gösterilir."
+
 #. name
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
@@ -11571,6 +11599,12 @@ msgstr "Microsoft, MailCraft'ın bu posta kutusunu Outlook ile eşitlemesine izi
 #, fuzzy
 msgid "Microsoft doesn't offer this for this kind of account."
 msgstr "Microsoft bunu bu tür bir hesap için sunmuyor."
+
+#. what a command says
+#: crates/engine/src/sync_driver/free_busy.rs
+#, fuzzy
+msgid "Microsoft doesn't tell a personal account (Outlook.com) when other people are busy: only your own calendar is shown."
+msgstr "Microsoft, kişisel bir hesaba (Outlook.com) diğer kişilerin ne zaman meşgul olduğunu bildirmez: yalnızca kendi takviminiz gösterilir."
 
 #. name
 #: crates/model/src/sync.rs
@@ -13271,7 +13305,7 @@ msgid "Nobody, or more than one of your contacts, matches: {names}"
 msgstr "Şunlarla eşleşen kimse yok veya birden fazla kişiniz eşleşiyor: {names}"
 
 #. android, interface, name, what a command says
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsSummaries.kt crates/engine/src/cmd/tasks/status.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/date_picker.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/swipe.rs crates/ui-egui/src/tasks_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsSummaries.kt crates/engine/src/cmd/tasks/status.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/date_picker.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/swipe.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "None"
 msgstr "Yok"
@@ -15722,8 +15756,8 @@ msgstr "Aralık"
 msgid "React"
 msgstr "Tepki Ver"
 
-#. interface
-#: crates/ui-egui/src/advanced_search.rs
+#. interface, name
+#: crates/engine/src/session.rs crates/ui-egui/src/advanced_search.rs
 #, fuzzy
 msgid "Read"
 msgstr "Okundu"
@@ -15745,6 +15779,12 @@ msgstr "Daveti Oku"
 #, fuzzy
 msgid "Read again for each new message. If unavailable, the usual signature is used."
 msgstr "Her yeni iletide yeniden okunur. Kullanılamıyorsa olağan imza kullanılır."
+
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+#, fuzzy
+msgid "Read on top"
+msgstr "Okunanlar üstte"
 
 #. interface
 #: crates/ui-egui/src/advanced_search.rs
@@ -22877,6 +22917,12 @@ msgid "Theme"
 msgstr "Tema"
 
 #. interface
+#: crates/ui-egui/src/mail_view.rs
+#, fuzzy
+msgid "Then By"
+msgstr "Sonra"
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Then run it over the mail already in {folder}"
@@ -24813,6 +24859,12 @@ msgstr "Okunmamış"
 #, fuzzy
 msgid "Unread messages in the folder itself"
 msgstr "Klasörün kendisindeki okunmamış iletiler"
+
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+#, fuzzy
+msgid "Unread on top"
+msgstr "Okunmayanlar üstte"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -27845,8 +27897,8 @@ msgstr "Google ile oturum açmayı gerektirir"
 msgid "needs a Gmail account"
 msgstr "bir Gmail hesabı gerektirir"
 
-#. why a command can't run
-#: crates/engine/src/cmd/view.rs
+#. what a command says, why a command can't run
+#: crates/engine/src/cmd/folder.rs crates/engine/src/cmd/view.rs
 #, fuzzy
 msgid "needs two mailboxes at least (a shared mailbox counts)"
 msgstr "en az iki posta kutusu gerekir (paylaşılan posta kutusu sayılır)"
@@ -29588,6 +29640,12 @@ msgstr "ileti düz metin biçiminde; önce HTML biçimine geçirin"
 #, fuzzy
 msgid "the message isn't Encrypted"
 msgstr "ileti Şifreli değil"
+
+#. what a command says
+#: crates/engine/src/cmd/mail.rs
+#, fuzzy
+msgid "the message waits to be downloaded again from its server; an attachment can be removed once it has come"
+msgstr "ileti sunucusundan yeniden indirilmeyi bekliyor; ek, ileti geldikten sonra kaldırılabilir"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
@@ -32438,6 +32496,14 @@ msgid "{n} message is already here and is left out"
 msgid_plural "{n} messages are already here and are left out"
 msgstr[0] "{n} ileti zaten burada olduğu için hariç tutuldu"
 msgstr[1] "{n} ileti zaten burada olduğu için hariç tutuldu"
+
+#. interface
+#: crates/ui-egui/src/opening.rs
+#, fuzzy
+msgid "{n} message is downloaded again from its server."
+msgid_plural "{n} messages are downloaded again from their server."
+msgstr[0] "{n} ileti sunucusundan yeniden indiriliyor."
+msgstr[1] "{n} ileti sunucusundan yeniden indiriliyor."
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs

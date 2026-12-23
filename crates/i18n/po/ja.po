@@ -3306,6 +3306,12 @@ msgstr "重要度順"
 #. interface
 #: crates/ui-egui/src/mail_view.rs
 #, fuzzy
+msgid "By Read"
+msgstr "既読順"
+
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+#, fuzzy
 msgid "By Size"
 msgstr "サイズ順"
 
@@ -8557,6 +8563,22 @@ msgstr "高を上に表示"
 msgid "Highlight"
 msgstr "蛍光ペン"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid ""
+"Highlight\n"
+"Unread"
+msgstr ""
+"未読を\n"
+"強調"
+
+#. command label
+#: crates/engine/src/cmd/view/display.rs
+#, fuzzy
+msgid "Highlight Unread Messages"
+msgstr "未読メッセージを強調表示"
+
 #. command label
 #: crates/engine/src/cmd/graph_send.rs
 #, fuzzy
@@ -10687,6 +10709,12 @@ msgstr "メール、または MailCraft を閉じたときに開いていたモ�
 msgid "MailCraft can now keep {account} in step with Microsoft through Microsoft Graph, the way Outlook on the web does, instead of IMAP. Your folders, flags, categories and drafts then match what you see in Outlook, and your mail keeps coming even where your organisation has turned IMAP off."
 msgstr "MailCraft は、IMAP の代わりに、Outlook on the web と同じように Microsoft Graph 経由で{account}を Microsoft と同期できるようになりました。フォルダー、フラグ、分類項目、下書きが Outlook での表示と一致し、組織が IMAP を無効にしている場合でもメールを受信できます。"
 
+#. what a command says
+#: crates/engine/src/sync_driver/free_busy.rs
+#, fuzzy
+msgid "MailCraft can't ask the server that keeps this calendar when other people are busy: only your own calendar is shown."
+msgstr "MailCraft は、この予定表を保存しているサーバーに他のユーザーの空き時間情報を問い合わせできないため、自分の予定表のみが表示されます。"
+
 #. name
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
@@ -11544,6 +11572,12 @@ msgstr "Microsoft は MailCraft がこのメールボックスを Outlook と同
 #, fuzzy
 msgid "Microsoft doesn't offer this for this kind of account."
 msgstr "Microsoft は、この種類のアカウントではこれを提供していません。"
+
+#. what a command says
+#: crates/engine/src/sync_driver/free_busy.rs
+#, fuzzy
+msgid "Microsoft doesn't tell a personal account (Outlook.com) when other people are busy: only your own calendar is shown."
+msgstr "個人用アカウント (Outlook.com) では、Microsoft から他のユーザーの空き時間情報を取得できないため、自分の予定表のみが表示されます。"
 
 #. name
 #: crates/model/src/sync.rs
@@ -13243,7 +13277,7 @@ msgid "Nobody, or more than one of your contacts, matches: {names}"
 msgstr "連絡先に一致する人がいないか、複数います: {names}"
 
 #. android, interface, name, what a command says
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsSummaries.kt crates/engine/src/cmd/tasks/status.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/date_picker.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/swipe.rs crates/ui-egui/src/tasks_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsSummaries.kt crates/engine/src/cmd/tasks/status.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/date_picker.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/swipe.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "None"
 msgstr "なし"
@@ -15692,8 +15726,8 @@ msgstr "範囲"
 msgid "React"
 msgstr "リアクション"
 
-#. interface
-#: crates/ui-egui/src/advanced_search.rs
+#. interface, name
+#: crates/engine/src/session.rs crates/ui-egui/src/advanced_search.rs
 #, fuzzy
 msgid "Read"
 msgstr "開封済み"
@@ -15715,6 +15749,12 @@ msgstr "招待を読む"
 #, fuzzy
 msgid "Read again for each new message. If unavailable, the usual signature is used."
 msgstr "新しいメッセージのたびに読み込み直します。読み込めないときは、通常の署名が使われます。"
+
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+#, fuzzy
+msgid "Read on top"
+msgstr "既読を上に"
 
 #. interface
 #: crates/ui-egui/src/advanced_search.rs
@@ -22829,6 +22869,12 @@ msgid "Theme"
 msgstr "テーマ"
 
 #. interface
+#: crates/ui-egui/src/mail_view.rs
+#, fuzzy
+msgid "Then By"
+msgstr "次の条件"
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Then run it over the mail already in {folder}"
@@ -24754,6 +24800,12 @@ msgstr "未読"
 #, fuzzy
 msgid "Unread messages in the folder itself"
 msgstr "フォルダー自体の未読メッセージ"
+
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+#, fuzzy
+msgid "Unread on top"
+msgstr "未読を上に"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -27773,8 +27825,8 @@ msgstr "Google へのサインインが必要です"
 msgid "needs a Gmail account"
 msgstr "Gmail アカウントが必要です"
 
-#. why a command can't run
-#: crates/engine/src/cmd/view.rs
+#. what a command says, why a command can't run
+#: crates/engine/src/cmd/folder.rs crates/engine/src/cmd/view.rs
 #, fuzzy
 msgid "needs two mailboxes at least (a shared mailbox counts)"
 msgstr "メールボックスが 2 つ以上必要です (共有メールボックスも数えます)"
@@ -29516,6 +29568,12 @@ msgstr "メッセージはテキスト形式です。先に HTML 形式に切り
 #, fuzzy
 msgid "the message isn't Encrypted"
 msgstr "メッセージは暗号化されていません"
+
+#. what a command says
+#: crates/engine/src/cmd/mail.rs
+#, fuzzy
+msgid "the message waits to be downloaded again from its server; an attachment can be removed once it has come"
+msgstr "メッセージはサーバーからの再ダウンロードを待っています。届いた後で添付ファイルを削除できます"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
@@ -32290,6 +32348,13 @@ msgstr[0] "このスレッドのメッセージ {n} 通:"
 msgid "{n} message is already here and is left out"
 msgid_plural "{n} messages are already here and are left out"
 msgstr[0] "すでにここにあるメッセージ {n} 通を除外しました"
+
+#. interface
+#: crates/ui-egui/src/opening.rs
+#, fuzzy
+msgid "{n} message is downloaded again from its server."
+msgid_plural "{n} messages are downloaded again from their server."
+msgstr[0] "{n} 通のメッセージをサーバーから再ダウンロードします。"
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
