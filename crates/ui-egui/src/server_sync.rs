@@ -62,6 +62,23 @@ impl MailApp {
     /// doesn't cover it. Not again by itself once it went away unanswered in this session (the
     /// one that asked takes that as a no). Returns whether it asked.
     pub(crate) fn ask_sync(&mut self, account: Id) -> bool {
+        // (A no the owner gave is kept with the account, #1129; a not now, for this run.)
+        if self.sync_declined.contains(&account) {
+            self.sync_not_now(account);
+            return false;
+        }
+        // (A kept no holds back only what asked by itself: not this run's answer, so that the
+        // owner's own doing still asks, #1129 review.)
+        if self.session.mailbox.account(account).is_some_and(|a| a.skip_sync_question) {
+            self.sync_parts_wait(account);
+            return false;
+        }
+        self.put_sync_question(account)
+    }
+
+    /// The question an owner's own action brought (a meeting answer from a shared mailbox): a no
+    /// kept with the account doesn't hold it back, a not now in this run does (#1129 review).
+    pub(crate) fn ask_sync_for_action(&mut self, account: Id) -> bool {
         if self.sync_declined.contains(&account) {
             self.sync_not_now(account);
             return false;
@@ -118,8 +135,19 @@ impl MailApp {
         !self.sync_four_wait(account) && self.shared_sync_waits(account)
     }
 
+    /// Whether only sending a personal account's mail over SMTP waits (#2603): the question then
+    /// says only that.
+    fn sync_only_smtp(&self, account: Id) -> bool {
+        self.smtp_send_waiting(account) && !self.sync_four_wait(account) && !self.shared_sync_waits(account)
+    }
+
     /// File › Info's tip for Ask again, saying only what `account` keeps in step.
     pub(crate) fn sync_tip(&self, account: Id) -> &'static str {
+        if self.sync_only_smtp(account) {
+            return tl!(
+                "Ask for permission to send this account's mail through Outlook.com's mail server: Microsoft's page opens in your browser. Without it, mail waits in the Outbox."
+            );
+        }
         if self.sync_only_shared(account) {
             return tl!(
                 "Ask for permission to read and send from shared mailboxes and to read the calendars shared with you: Microsoft's page opens in your browser. Without it, nothing of them is read or sent."
@@ -149,6 +177,9 @@ impl MailApp {
     fn put_sync_question(&mut self, account: Id) -> bool {
         let Some(address) = self.session.mailbox.account(account).map(|a| a.email.trim().to_string()) else { return false };
         let text = match (self.sync_covers_lists(account), self.sync_tasks_kept(account)) {
+            _ if self.sync_only_smtp(account) => tl!(
+                "To send the mail of {address}, MailCraft needs your permission to send it through Outlook.com's mail server, which is the way Microsoft delivers it. Microsoft's page opens in your browser to ask you, once.\n\nUntil you allow it, your mail waits in the Outbox and nothing of it is sent."
+            ),
             _ if self.sync_only_shared(account) => tl!(
                 "To read and send from the shared mailboxes you open with {address}, and to show the calendars shared with you, MailCraft needs your permission. Microsoft's page opens in your browser to ask you, once, for everything MailCraft uses that you haven't allowed yet.\n\nUntil you allow it, nothing of those mailboxes and calendars is read, mail and meeting answers from a shared mailbox wait on this computer, and nothing is sent from your own address in their place."
             ),
@@ -177,6 +208,11 @@ impl MailApp {
                 "The same page asks to read and send from the shared mailboxes you have access to and to read the calendars shared with you, so that MailCraft doesn't have to ask again."
             ));
         }
+        // (And sending over SMTP, for a personal account kept in step through Graph: #2603.)
+        if !self.sync_only_smtp(account) && self.smtp_on_page(account) {
+            text.push_str("\n\n");
+            text.push_str(tl!("The same page asks to send your mail through Outlook.com's mail server, which is the way Microsoft delivers it."));
+        }
         // (And changing the contacts, for an account whose contacts Outlook keeps: #1917.)
         if self.session.mailbox.account(account).is_some_and(mailcraft_model::Account::keeps_contacts) {
             text.push_str(
@@ -186,15 +222,21 @@ impl MailApp {
             );
             text.push_str(tl!("The same page asks to change your contacts, so that contacts you make, change or delete here go to its server too."));
         }
-        let title = if self.sync_only_shared(account) { tl!("Shared Mailboxes and Calendars") } else { tl!("Keep in Step with Outlook") };
+        let title = if self.sync_only_smtp(account) {
+            tl!("Send Mail")
+        } else if self.sync_only_shared(account) {
+            tl!("Shared Mailboxes and Calendars")
+        } else {
+            tl!("Keep in Step with Outlook")
+        };
         let ask = Question {
             title: title.to_string(),
             text,
             action: tl!("Continue").to_string(),
             with: Value::Null,
-            more: Vec::new(),
+            more: vec![(tl!("No, Don't Ask Again").to_string(), json!({"confirmed": true, "decline": true}))],
             note: None,
-            cancel: None,
+            cancel: Some(tl!("Not Now").to_string()),
             tick: None,
             focus_action: false,
             calendar: None,
@@ -204,6 +246,55 @@ impl MailApp {
         self.sync_mark_asking(account);
         self.set_dialog(Some(Dialog::Confirm { command: "ui.allowSync".to_string(), params: json!({"account": account}), ask: Box::new(ask) }));
         true
+    }
+
+    /// The owner turned the question back on for `account` (Account Settings, #1129): a no given
+    /// in this run, or a Declined that waits, no longer holds it back. What is allowed is left.
+    pub(crate) fn sync_question_back_on(&mut self, account: Id) {
+        use crate::{auto_replies, rule_sync, task_sync};
+        self.sync_declined.remove(&account);
+        let driver = &mut self.session.driver;
+        if driver.tasks.perm.get(&account) == Some(&task_sync::Permission::Declined) {
+            driver.tasks.perm.insert(account, task_sync::Permission::Needed);
+        }
+        if driver.rules.perm.get(&account) == Some(&rule_sync::Permission::Declined) {
+            driver.rules.perm.insert(account, rule_sync::Permission::Needed);
+        }
+        if driver.auto_replies.perm.get(&account) == Some(&auto_replies::Permission::Declined) {
+            driver.auto_replies.perm.insert(account, auto_replies::Permission::Needed);
+        }
+        if self.category_sync.perm.get(&account) == Some(&task_sync::Permission::Declined) {
+            self.category_sync.perm.insert(account, task_sync::Permission::Needed);
+        }
+        for shared in self.shared_of(account) {
+            let perm = &mut self.session.driver.calendar.shared_perm;
+            if matches!(perm.get(&shared), Some(mailcraft_engine::sync_driver::SharedPermission::Declined)) {
+                perm.insert(shared, mailcraft_engine::sync_driver::SharedPermission::Needed);
+            }
+        }
+    }
+
+    /// The owner said no, and no again: kept with the account, so that the question isn't put at
+    /// the next start (#1129). Account Settings has the switch, File › Info Ask again asks.
+    pub(crate) fn decline_sync(&mut self, account: Id) -> Result<Value, String> {
+        let owner = self.session.mailbox.owner_of(account).map_or(account, |o| o.id);
+        self.execute("account.edit", json!({"id": owner, "askToKeepInStep": false}))?;
+        self.sync_not_now(owner);
+        Ok(json!({"declined": true, "account": owner}))
+    }
+
+    /// For a stand-in host (the screenshot example): the one question, put for the first Microsoft
+    /// account, or (`settings`) its Account Settings.
+    #[doc(hidden)]
+    pub fn stand_in_sync_question(&mut self, settings: bool) {
+        let owner = self.session.mailbox.accounts.iter().find(|a| a.kind == mailcraft_model::AccountKind::Microsoft && !a.is_shared()).map(|a| a.id);
+        if let Some(owner) = owner {
+            if settings {
+                let _ = self.run("account.add", json!({"id": owner}));
+            } else {
+                self.ask_sync_again(owner);
+            }
+        }
     }
 
     /// What waits for the owner is being asked.
@@ -219,6 +310,11 @@ impl MailApp {
     /// The question went away unanswered, or was put before: what waits takes it as a no.
     pub(crate) fn sync_not_now(&mut self, account: Id) {
         self.sync_declined.insert(account);
+        self.sync_parts_wait(account);
+    }
+
+    /// What waits for the question takes it as a no, without this run's answer being given.
+    fn sync_parts_wait(&mut self, account: Id) {
         self.tasks_sync_not_now(account);
         self.rules_sync_not_now(account);
         self.auto_replies_sync_not_now(account);
@@ -249,6 +345,10 @@ impl MailApp {
         self.sync_next = false;
         begun?;
         self.sync_declined.remove(&account);
+        // (Going ahead is a yes: the question is asked again when it is needed, #1129.)
+        if owner.skip_sync_question {
+            self.execute("account.edit", json!({"id": owner.id, "askToKeepInStep": true}))?;
+        }
         self.sync_mark_asking(account);
         self.session.sync_status =
             tl!("Allow MailCraft to keep this mailbox in step with Outlook on the page that opened in your browser…").to_string();
@@ -287,13 +387,37 @@ impl MailApp {
                     if let Some(kept) = self.tokens.get_mut(&account) {
                         kept.refresh = tokens.refresh.clone();
                     }
+                    // (And the Graph run's own, which the next run takes first: the newest is kept
+                    // in memory whether or not it may be remembered.)
+                    if let Some(kept) = self.graph_tokens.get_mut(&account) {
+                        kept.refresh = tokens.refresh.clone();
+                    } else if !self.tokens.contains_key(&account) {
+                        // (Neither has it, a sign-in not remembered whose Graph tokens went: its
+                        // refresh token alone is kept here, in memory, so that what runs next
+                        // starts from it and opens no second page. Never its access token, which
+                        // was for this page's permissions alone.)
+                        let refresh_only = Tokens {
+                            refresh: tokens.refresh.clone(),
+                            name: tokens.name.clone(),
+                            email: tokens.email.clone(),
+                            tenant: tokens.tenant.clone(),
+                            ..Default::default()
+                        };
+                        self.graph_tokens.insert(account, refresh_only);
+                    }
                 }
                 log::info!("sync: the owner allowed what his older sign-in lacked; the next jobs find out");
                 if tokens.sync_not_given {
                     // (Its page was asked again for the shared mailboxes' permissions alone: the
                     // organisation has no To Do lists or settings for this account to give, and
                     // that is not put again by itself.)
-                    let said = tl!("Your organisation doesn't let MailCraft keep this mailbox in step with Outlook");
+                    // (A personal account has no organisation: Microsoft said no, #2603.)
+                    let personal = self.session.mailbox.account(account).is_some_and(|a| a.oauth.as_ref().is_some_and(|o| o.is_personal(&a.email)));
+                    let said = if personal {
+                        tl!("Microsoft doesn't let MailCraft keep this mailbox in step with Outlook")
+                    } else {
+                        tl!("Your organisation doesn't let MailCraft keep this mailbox in step with Outlook")
+                    };
                     self.sync_declined.insert(account);
                     self.tasks_sync_refused(account, said);
                     self.rules_sync_refused(account, said);
@@ -319,6 +443,11 @@ impl MailApp {
                 if let Some(said) = said {
                     not_read(self, said);
                 }
+                // (A personal account's page that came back without sending over SMTP: the page
+                // was asked again without it, which `shared_not_given` says, #2603.)
+                if let Some(said) = self.smtp_send_answered(account, !tokens.shared_not_given) {
+                    self.status(said);
+                }
                 return;
             }
             Err(e) if e == NEEDS_APPROVAL => {
@@ -340,6 +469,7 @@ impl MailApp {
             }
             Err(e) if e == NO_BROWSER => {
                 let said = match (self.sync_covers_lists(account), self.sync_tasks_kept(account)) {
+                    _ if self.sync_only_smtp(account) => tl!("Mail waits in the Outbox for now: {error}"),
                     _ if only_shared => tl!("For now, nothing of shared mailboxes is read or sent: {error}"),
                     _ if self.sync_only_tasks(account) => tl!("Tasks stay on this computer for now: {error}"),
                     (true, false) => tl!(
@@ -396,6 +526,7 @@ impl MailApp {
             self.auto_replies_sync_part(account),
             self.categories_sync_part(account),
             self.shared_sync_part(account),
+            self.smtp_sync_part(account),
         ]
         .into_iter()
         .flatten()

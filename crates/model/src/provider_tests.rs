@@ -99,7 +99,7 @@ fn infomaniak_s_dav_server_is_found_from_its_mail_server_only() {
 }
 
 /// The hosts a preset names are exactly its two addresses' hosts: not a numbered one, not a
-/// look-alike (#1832: only these have a bare 401 answered).
+/// look-alike.
 #[test]
 fn a_preset_names_its_own_hosts_exactly() {
     let infomaniak = dav_by_imap_host("mail.infomaniak.com").unwrap();
@@ -242,5 +242,20 @@ fn every_preset_server_is_a_major_providers() {
     // A server of the owner's own, a bridge, and a look-alike stay theirs to trust.
     for host in ["127.0.0.1", "mail.example.org", "imap.mail.yahoo.com.evil.example", "notyahoo.com", "gmail.com.example", "webmail.com"] {
         assert!(!crate::is_major_provider_host(host), "{host}");
+    }
+}
+
+#[test]
+fn web_de_has_a_preset_of_its_own() {
+    let tls = Security::Tls;
+    for domain in ["web.de", "WEB.DE", " web.de "] {
+        let p = by_domain(domain).unwrap();
+        assert_eq!((p.service, p.oauth), ("WEB.DE", None), "{domain}");
+        assert_eq!(p.incoming, server("imap.web.de", 993, tls), "{domain}");
+        assert_eq!(p.outgoing, server("smtp.web.de", 587, Security::StartTls), "{domain}");
+    }
+    // Someone else's domain that merely ends like it is not WEB.DE's.
+    for domain in ["evilweb.de", "web.de.example", "xweb.de"] {
+        assert_eq!(by_domain(domain), None, "{domain}");
     }
 }

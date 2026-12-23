@@ -427,3 +427,28 @@ fn a_webcal_address_the_check_refuses_is_not_asked_for() {
         assert_eq!(look(address, "", ""), SubscriptionOutcome::Failed { failure: "address".into() }, "{address}");
     }
 }
+
+#[test]
+fn a_character_a_fold_splits_is_read_whole_and_the_rest_of_the_file_stays_utf8() {
+    // A writer that folds at 75 bytes can cut a character in two (RFC 5545 §3.1): one cut
+    // character made the whole file Windows-1252 when the server named no set (or US-ASCII, which
+    // is guessed the same way), and two U+FFFD when it named UTF-8 (by any of its names).
+    for named in ["", "; charset=utf-8", "; charset=US-ASCII", "; charset=unicode-1-1-utf-8"] {
+        with_server(
+            move |_, _| {
+                let body = b"BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nSUMMARY:Caf\xc3\xa9 with Zo\xc3\r\n \xab\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+                let mut out =
+                    format!("HTTP/1.1 200 OK\r\nContent-Type: text/calendar{named}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len())
+                        .into_bytes();
+                out.extend_from_slice(body);
+                out
+            },
+            |_, look| match look("https://calendar.example/c.ics", "", "", &quick()) {
+                Ok(Fetched::Changed { text, .. }) => {
+                    assert!(text.contains("Caf\u{e9} with Zo\u{eb}") && !text.contains('\u{fffd}'), "{named}: {text}")
+                }
+                other => panic!("{other:?}"),
+            },
+        );
+    }
+}

@@ -75,7 +75,7 @@ pub fn specs() -> Vec<CommandSpec> {
             .params(r#"{"account": number (the online archive, or the Exchange server account it belongs to)} — takes the account's online archive off the folder pane, and the server isn't asked about it again until account.archive.show; nothing of it was kept on this computer, and nothing on the server changes. Answers {"hidden": owner id}"#)
             .when(available),
         CommandSpec::new("account.archive.show", "Show Online Archive", "Folder Pane", show_archive)
-            .params(r#"{"account": number (an Exchange server account)} — shows the account's online archive again: takes effect at the next Send/Receive of the account (this starts none), which asks the server and adds it when there is one. For an archive the setup found kept in Exchange Online, the account's own server is asked once: one there is shown; none, and it is taken to be in Exchange Online again (said once more). Answers {"shown": owner id, "askingAgain": bool}"#)
+            .params(r#"{"account": number (an Exchange server account)} — shows the account's online archive again: takes effect at the next Send/Receive of the account (this starts none), which asks the server and adds it when there is one, or says that there is none. For an archive the setup found kept in Exchange Online, the account's own server is asked once: one there is shown; none, and it is taken to be in Exchange Online again (said once more). Answers {"shown": owner id, "askingAgain": bool}"#)
             .when(available),
     ]
 }
@@ -115,8 +115,16 @@ fn hide_archive(s: &mut Session, v: &Value) -> CmdResult {
 fn show_archive(s: &mut Session, v: &Value) -> CmdResult {
     let owner = archive_holder(s, v)?;
     let mut checking = false;
+    let held = s.mailbox.archive_of(owner).is_some();
     if let Some(server) = s.mailbox.account_mut(owner).ok().and_then(|a| a.ews.as_mut()) {
-        (server.archive_hidden, server.archive_absent, server.archive_recheck) = (false, 0, true);
+        // (What the server said of one that wasn't hidden stands until it answers: one more "none"
+        // settles it, and the way to ask stays. Not for one still shown: asking for it brings it no
+        // nearer to going, with the changes that wait in it.)
+        if server.archive_hidden || held {
+            (server.archive_hidden, server.archive_absent) = (false, 0);
+        }
+        server.archive_recheck = true;
+        server.archive_asked = server.archive_asked.wrapping_add(1);
         // An archive the setup found in Exchange Online: the account's own server is asked once
         // whether it has it after all (nothing goes to Microsoft), [`take_archive`] (#1834 review).
         if server.cloud_archive {
@@ -200,11 +208,14 @@ pub fn ews_mail_request(s: &Session, account: Id, light: bool) -> Result<EwsMail
     let inbox = mb.folder_of_kind(account, FolderKind::Inbox).and_then(server_id);
     // An online archive is read the way Outlook reads it (#1818): its folder list, and the mail of
     // the folder on screen when that is one of its folders (and of its Inbox); never all of it.
+    // (The Inbox is read first anyway.)
+    let on_screen = server_id(s.view.folder).filter(|id| Some(id) != inbox.as_ref());
     request.scope = if light || request.archive {
-        // (The Inbox is read anyway.)
-        let on_screen = server_id(s.view.folder).filter(|id| Some(id) != inbox.as_ref());
         EwsScope::Light { also: on_screen.into_iter().collect() }
     } else {
+        // A run of every folder reads the one on screen right after the Inbox, as Outlook's
+        // cached mode gives the folder the owner is looking at the first turn.
+        request.on_screen = on_screen.unwrap_or_default();
         EwsScope::All
     };
     request.changes = graph_mail::folder_changes(mb, account, MAX_FOLDER_CHANGES).0;
@@ -223,7 +234,13 @@ pub fn ews_mail_request(s: &Session, account: Id, light: bool) -> Result<EwsMail
     // kept in Exchange Online: such an archive is never shown, so nothing is asked about it. Once
     // the owner asked to show it, a light run asks too, until the server has answered (#1834
     // review: a host, or an agent, may only ever ask for light runs).
-    request.probe_archive = (request.list_folders || own.archive_recheck) && !request.archive && !own.archive_hidden && !own.cloud_archive;
+    // A server that said twice there is none is asked again once a week (#2683), or sooner when its
+    // last answer lies ahead of the clock. One that has an archive is asked in every such run, so
+    // that an archive taken away there doesn't stay here.
+    let rests = own.archive_absent >= 2 && (0..ARCHIVE_ABSENT_REST).contains(&s.now().saturating_sub(own.archive_absent_at));
+    request.probe_archive =
+        ((request.list_folders && !rests) || own.archive_recheck) && !request.archive && !own.archive_hidden && !own.cloud_archive;
+    request.archive_asked = own.archive_asked;
     let wanted = |id: &str| match &request.scope {
         EwsScope::All => true,
         EwsScope::Light { also } => inbox.as_deref() == Some(id) || also.iter().any(|a| a == id),
@@ -299,8 +316,11 @@ fn request(s: &mut Session, v: &Value) -> CmdResult {
     request.background = p::bool(v, "background").unwrap_or(false);
     super::graph_send::note_sends(s, &request.sends);
     // A run begins: nothing lost in an earlier one is held against it (one that reads nothing
-    // doesn't begin a read).
-    if !request.inbox_pass && !request.push_only {
+    // doesn't begin a read, and neither does a light look at the Inbox and the folder on screen:
+    // it never sweeps, and what a whole run of the mailbox noted as lost stays noted. An online
+    // archive's run is only ever light, and begins its own read).
+    let light_look = matches!(request.scope, EwsScope::Light { .. }) && !request.archive;
+    if !request.inbox_pass && !request.push_only && !light_look {
         s.ews_run_cut.remove(&account);
         s.ews_run_read.remove(&account);
     }
@@ -460,6 +480,9 @@ fn apply_ews_news(s: &mut Session, result: EwsMailResult) -> CmdResult {
     taken
 }
 
+/// How long a server that said twice there is no online archive isn't asked again, in seconds (#2683).
+const ARCHIVE_ABSENT_REST: i64 = 7 * mailcraft_time::DAY;
+
 /// What a run said of `owner`'s online archive (#1818): one that is there is added (unless the
 /// owner hid it); one the server said twice in a row is not there goes, with what was held of it
 /// (nothing of it is kept on the computer anyway). Whether the mailbox changed.
@@ -496,10 +519,11 @@ fn take_archive(s: &mut Session, owner: Id, seen: ArchiveSeen) -> bool {
         ArchiveSeen::Absent => server.archive_absent.saturating_add(1).min(2),
     };
     let mut changed = settled;
-    if absent != server.archive_absent
+    let absent_at = if absent == 0 { 0 } else { s.now() };
+    if (absent, absent_at) != (server.archive_absent, server.archive_absent_at)
         && let Some(server) = s.mailbox.account_mut(owner).ok().and_then(|a| a.ews.as_mut())
     {
-        server.archive_absent = absent;
+        (server.archive_absent, server.archive_absent_at) = (absent, absent_at);
         changed = true;
     }
     match (seen, have) {
@@ -624,8 +648,15 @@ fn take_in(s: &mut Session, result: EwsMailResult) -> CmdResult {
     errors.extend(unsigned.iter().cloned());
     s.graph_said.extend(unsigned);
     if let Some(deltas) = &result.folders {
-        let ews_down::FoldersTaken { removed, lost, kept } = ews_down::take_folders(&mut s.mailbox, account, deltas, &mut taken);
+        let ews_down::FoldersTaken { removed, lost, kept, joined } = ews_down::take_folders(&mut s.mailbox, account, deltas, &mut taken);
         down.removed = removed;
+        if let Some((old, new)) = joined {
+            if s.view.folder == old {
+                s.view.folder = new;
+            }
+            // (An undo could bring back what names the folder that went: a deleted rule, say, #2797.)
+            s.forget_history();
+        }
         // Mail only here that was in a folder the list leaves out is told, not moved quietly (#747).
         if let Some(kept) = kept {
             let line = s.interface_language.tn(
@@ -727,7 +758,17 @@ fn take_in(s: &mut Session, result: EwsMailResult) -> CmdResult {
         super::signature::follow_unedited(s, name);
     }
     // What the server said of an online archive (#1818).
-    let archived = result.archive.is_some_and(|seen| take_archive(s, account, seen));
+    let (asked, times) = s.mailbox.account(account).and_then(|a| a.ews.as_ref()).map_or((false, 0), |e| (e.archive_recheck, e.archive_asked));
+    // (An answer to a run that started before the owner last asked to show it says nothing: the
+    // next run asks again, #2683.)
+    let seen = result.archive.filter(|_| result.archive_asked == times);
+    let archived = seen.is_some_and(|seen| take_archive(s, account, seen));
+    // The owner asked for it, and there is none: they are told. (One in Exchange Online is told of
+    // by the host, `cloud_archive_told`.)
+    let no_archive = asked
+        && seen == Some(ArchiveSeen::Absent)
+        && s.mailbox.archive_of(account).is_none()
+        && s.mailbox.account(account).and_then(|a| a.ews.as_ref()).is_some_and(|e| !e.cloud_archive);
     if archived || taken != Taken::default() || down.took_anything() || !result.pages.is_empty() || threaded || signed.is_some() {
         s.mailbox_changed();
     }
@@ -805,6 +846,7 @@ fn take_in(s: &mut Session, result: EwsMailResult) -> CmdResult {
         "authRefused": result.auth_refused,
         "untrusted": result.untrusted,
         "unreadableFolders": blocked,
+        "noArchive": no_archive,
         "readFailed": read_failed,
         "calendarTaken": calendar_taken,
         "stopped": result.stopped,
@@ -842,6 +884,10 @@ mod tests;
 pub(crate) mod up_tests;
 
 #[cfg(test)]
+#[path = "ews_archive_join_tests.rs"]
+mod archive_join_tests;
+
+#[cfg(test)]
 #[path = "ews_sent_copy_tests.rs"]
 mod sent_copy_tests;
 
@@ -852,3 +898,7 @@ mod refused_send_tests;
 #[cfg(test)]
 #[path = "ews_well_known_tests.rs"]
 mod well_known_tests;
+
+#[cfg(test)]
+#[path = "ews_on_screen_tests.rs"]
+mod on_screen_tests;

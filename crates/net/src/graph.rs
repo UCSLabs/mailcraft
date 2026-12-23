@@ -2111,6 +2111,7 @@ fn postal(entry: &Value, name: &str, label: &str) -> PostalAddress {
         region: text(place, "state").to_string(),
         postal_code: text(place, "postalCode").to_string(),
         country: text(place, "countryOrRegion").to_string(),
+        ..Default::default()
     }
 }
 
@@ -2458,7 +2459,7 @@ pub use favorites::favorites;
 pub mod pace;
 
 pub mod mail;
-pub use mail::{fetch_messages, search_messages, sync_folders, sync_mail, sync_mail_renewing};
+pub use mail::{SmtpRoute, fetch_messages, search_messages, sync_folders, sync_mail, sync_mail_renewing, sync_mail_routed};
 
 mod check;
 pub use check::{CHECK_TITLE, CalendarCheck, CheckStep, STEPS as CHECK_STEPS, check_calendar, check_start, no_sign_in};

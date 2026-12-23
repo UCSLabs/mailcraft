@@ -180,6 +180,9 @@ pub enum Dialog {
     /// People › Merge Duplicates (#506, [`crate::merge_contacts`]): it only collects what to
     /// merge, then runs `people.merge`.
     MergeContacts(Box<crate::merge_contacts::MergeContacts>),
+    /// Folder › Clean Up › Senders (#1207, [`crate::senders`]): it only lets the owner tick
+    /// senders, then runs Unsubscribe, Delete All or Move All once it has closed.
+    Senders(Box<crate::senders::Senders>),
     /// An account's Digital signatures: the key it signs with, and whether always (#30).
     DigitalSignatures(Box<crate::digital_signatures::DigitalSignatures>),
     /// A smartcard's PIN, asked when a signature wanted it (#30).
@@ -374,6 +377,7 @@ impl Dialog {
             Dialog::ImportTree(_) => "importTree",
             Dialog::ImportPst(_) => "importPst",
             Dialog::MergeContacts(_) => "mergeContacts",
+            Dialog::Senders(_) => "senders",
             Dialog::DigitalSignatures(_) => "digitalSignatures",
             Dialog::SigningPin(_) => "signingPin",
             Dialog::EncryptStop(_) => "encryptStop",
@@ -570,6 +574,10 @@ pub(crate) fn open_dialog(app: &mut MailApp, name: &str, params: &Value) -> Opti
         app.session.compose.as_ref()?;
         let kind = if name == "attachItem" { crate::pick_item::PickKind::Message } else { crate::pick_item::PickKind::Contact };
         return Some(Dialog::Pick(Box::new(crate::pick_item::Pick::new(kind))));
+    }
+    if name == "senders" {
+        // (The engine counts; when it refuses, there is no dialog.)
+        return crate::senders::Senders::open(app, params).map(|d| Dialog::Senders(Box::new(d)));
     }
     if name == "digitalSignatures" {
         let account =
@@ -1990,13 +1998,22 @@ fn indented(ui: &mut Ui, by: i8, add: impl FnOnce(&mut Ui)) {
 ///    organizes, its cancellation (with a note), the answer to somebody else's invitation (with a
 ///    note), and declining an invitation that is being deleted (`decline`).
 /// 3. A change to the owner's own copy of somebody else's meeting, which nobody else hears of.
+///
+/// Nothing is asked about what the command refuses anyway: a change in a calendar that can only be
+/// read here ([`only_read`]). Where one answer makes it one that isn't refused, that is offered: a new
+/// meeting kept on this computer, or just one occurrence, which stays in its calendar.
 fn calendar_question(app: &MailApp, id: &str, params: &Value) -> Option<Question> {
     use mailcraft_engine::cmd::calendar::{Mail, mail_of};
+    let refused = only_read(app, id, params);
+    let makes = matches!(id, "calendar.new" | "calendar.newMeeting");
+    if refused && !makes && (id != "calendar.edit" || names_a_set(app, id, params)) {
+        return None;
+    }
     use mailcraft_engine::cmd::remote::keeper;
     let mb = &app.session.mailbox;
     let has = |key: &str| params.get(key).is_some_and(|v| !v.is_null());
     let note_hint = tl!("A note to go with it (optional)");
-    if matches!(id, "calendar.new" | "calendar.newMeeting") {
+    if makes {
         // A new meeting in a calendar an account's server keeps: the server sends the invitations.
         let Some(Mail::Invitation(n)) = mail_of(&app.session, id, params).filter(|_| has("title") && !has("send")) else { return None };
         let text = format!(
@@ -2005,6 +2022,10 @@ fn calendar_question(app: &MailApp, id: &str, params: &Value) -> Option<Question
             tl!("Send the invitation to them? The account's server sends it by mail as soon as the meeting is saved.")
         );
         let keep = tl!("Don't Send, Keep on This Computer");
+        if refused {
+            let text = format!("{} {}.", invited_line(n), tl!("This calendar can only be read: new items can't go to it"));
+            return Some(Question::new(tl!("New Meeting"), text, keep, json!({"send": false})));
+        }
         return Some(Question::new(tl!("Send This Invitation?"), text, tl!("Send"), json!({"send": true})).or(keep, json!({"send": false})));
     }
     // A batch of calendar items is asked about as the set it names, never as the one in focus:
@@ -2043,6 +2064,10 @@ fn calendar_question(app: &MailApp, id: &str, params: &Value) -> Option<Question
         None => day,
     };
     if let Some(day) = day.filter(|_| e.recurrence.is_some() && about_days && !has("scope") && !has("occurrence")) {
+        let one = json!({"scope": "occurrence", "occurrence": day.iso()});
+        if refused && only_read(app, id, &answered(params, &one, None)) {
+            return None;
+        }
         let title = match id {
             "calendar.delete" => tl!("Delete Recurring Item"),
             "calendar.move" => tl!("Move Recurring Item"),
@@ -2055,10 +2080,9 @@ fn calendar_question(app: &MailApp, id: &str, params: &Value) -> Option<Question
             tl!("\"{name}\" is one of a series. Do you mean just the one on {day}, or the entire series?"),
             &[("name", &name), ("day", &crate::dates::long(day))],
         );
-        let one = json!({"scope": "occurrence", "occurrence": day.iso()});
         return Some(Question::new(title, text, tl!("Just This One"), one).or(tl!("The Entire Series"), json!({"scope": "series"})));
     }
-    if opening {
+    if opening || refused {
         return None;
     }
     // 2. Mail to other people.
@@ -2121,6 +2145,39 @@ fn calendar_question(app: &MailApp, id: &str, params: &Value) -> Option<Question
         }
         _ => None,
     }
+}
+
+/// Whether the command would change what is in a calendar that can only be read here (a calendar
+/// server's, #209, say): it is refused, whatever the owner would answer. Opening an item changes
+/// nothing, and the answer to an invitation in a message goes by mail.
+fn only_read(app: &MailApp, id: &str, params: &Value) -> bool {
+    use mailcraft_engine::cmd::calendar::{about_one, current_calendar, may_alter, only_read};
+    use mailcraft_engine::p;
+    if id == "ui.openWindow" || params.get("message").is_some_and(|m| !m.is_null()) {
+        return false;
+    }
+    let (s, makes) = (&app.session, matches!(id, "calendar.new" | "calendar.newMeeting"));
+    // What it changes: a copy leaves the items as they are.
+    let events: Vec<Id> = if makes || (id == "calendar.paste" && p::bool(params, "cut") != Some(true)) {
+        Vec::new()
+    } else if names_a_set(app, id, params) {
+        set_items(app, id, params).into_iter().flatten().map(|item| item.id).collect()
+    } else {
+        p::id_strict(params, "id").ok().and_then(|id| id.or(s.sel.event)).into_iter().collect()
+    };
+    let events: Vec<_> = events.iter().filter_map(|id| s.mailbox.event(*id)).collect();
+    // And where it goes, for a command that puts it somewhere: not for a meeting that is said to be
+    // kept on this computer, nor for one occurrence, which stays with its series.
+    let into = match (id, p::id_strict(params, "calendar")) {
+        (_, Err(_)) => return false,
+        _ if makes && p::bool(params, "send") == Some(false) => None,
+        (_, Ok(None)) if makes => Some(current_calendar(s)),
+        ("calendar.edit", Ok(into)) => into.filter(|_| !events.iter().any(|e| about_one(s, e, params))),
+        (_, Ok(into)) => into.filter(|_| makes || id == "calendar.paste"),
+    };
+    // (A calendar server's series can't be changed from here, but deleted: which is meant is asked, #209 D6.)
+    let refused = |e: &mailcraft_model::Event| may_alter(s, e).is_err() && (id != "calendar.delete" || only_read(s, e.calendar));
+    into.is_some_and(|calendar| only_read(s, calendar)) || events.into_iter().any(refused)
 }
 
 /// Whether a command is what an appointment's form saves: `calendar.edit` with everything the
@@ -2204,6 +2261,8 @@ pub fn input_dialog(id: &str, params: &Value) -> Option<&'static str> {
         "people.edit" if empty => Some("editContact"),
         // Which contacts, and what the kept one has, are chosen in Merge Duplicates (#506).
         "people.merge" if !has("keep") => Some("mergeContacts"),
+        // The senders of a folder are a list to tick, in a dialog of their own (#1207).
+        "mail.senders" => Some("senders"),
         // Which contacts folder, and what to do about somebody there already (#1144).
         "people.moveToFolder" if !has("folder") => Some("moveContacts"),
         "tasks.new" if !has("title") => Some("task"),
@@ -2384,27 +2443,42 @@ pub(crate) fn scrim_layer() -> egui::LayerId {
     egui::LayerId::new(egui::Order::Middle, egui::Id::unique("dialog_scrim"))
 }
 
+/// The shade over the whole window, in `layer`, taking every click.
+pub(crate) fn scrim(ctx: &egui::Context, t: &Tokens, layer: egui::LayerId) {
+    let screen = ctx.content_rect();
+    egui::Area::new(layer.id).order(layer.order).fixed_pos(screen.min).show(ctx, |ui| {
+        let resp = ui.allocate_response(screen.size(), egui::Sense::click());
+        ui.painter().rect_filled(screen, 0.0, t.scrim);
+        resp
+    });
+}
+
 /// The frame shared by the dialogs: a centred window with a title. Returns `false` when it was
 /// closed with its close button.
 pub(crate) fn window(ctx: &egui::Context, title: &str, width: f32, add: impl FnOnce(&mut Ui)) -> bool {
+    window_in(ctx, egui::Id::unique("dialog"), true, title, width, add)
+}
+
+/// [`window`] under an id of its own, with or without the close button (without it the answer is
+/// always `true`).
+pub(crate) fn window_in(ctx: &egui::Context, id: egui::Id, closable: bool, title: &str, width: f32, add: impl FnOnce(&mut Ui)) -> bool {
     let mut open = true;
-    let id = egui::Id::unique("dialog");
     // A click on the scrim lifts it to the top of its order, over the dialog, where it would take
     // every click after (Escape alone still answered): the dialog goes back above it each frame.
     ctx.move_to_top(egui::LayerId::new(egui::Order::Middle, id));
-    egui::Window::new(egui::RichText::new(title).font(semibold(14.0)))
+    let window = egui::Window::new(egui::RichText::new(title).font(semibold(14.0)))
         .id(id)
-        .open(&mut open)
         .collapsible(false)
         .resizable(false)
         .anchor(Align2::CENTER_CENTER, vec2(0.0, -40.0))
         .default_width(width)
         .min_width(width)
-        .max_width(width)
-        .show(ctx, |ui| {
-            ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
-            add(ui);
-        });
+        .max_width(width);
+    let window = if closable { window.open(&mut open) } else { window };
+    window.show(ctx, |ui| {
+        ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
+        add(ui);
+    });
     open
 }
 
@@ -2482,14 +2556,13 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
     let enter = crate::keys::enter(ctx, layer);
     let t = Tokens::get(ctx);
     // A scrim: what is behind the dialog is out of reach until it is answered.
-    let screen = ctx.content_rect();
-    egui::Area::new(scrim_layer().id).order(scrim_layer().order).fixed_pos(screen.min).show(ctx, |ui| {
-        let resp = ui.allocate_response(screen.size(), egui::Sense::click());
-        ui.painter().rect_filled(screen, 0.0, t.scrim);
-        resp
-    });
+    scrim(ctx, &t, scrim_layer());
     let mut close = escape;
     let mut reopen: Option<Dialog> = None;
+    // What Senders runs once it has closed, so that the question or dialog it leads to is shown.
+    let mut then: Option<Vec<(String, Value)>> = None;
+    // The messages Senders' Move All moves: pinned in the Move Items it opens.
+    let mut moving: Option<Vec<mailcraft_model::Id>> = None;
     // The Verify dialog's answer, run with the dialog in its place (`ui.markKeyVerified` does
     // nothing without it).
     let mut mark: Option<Value> = None;
@@ -3031,7 +3104,8 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
         Dialog::ViewSource(source) => {
             let shown = if source.details { tl!("Details of {subject}") } else { tl!("Source of {subject}") };
             let title = crate::i18n::fmt(shown, &[("subject", &source.subject)]);
-            let open = window(ctx, &title, 720.0, |ui| close |= crate::view_source::show(ui, source, &t));
+            let opening = app.windows.dialog_gen;
+            let open = window(ctx, &title, 720.0, |ui| close |= crate::view_source::show(ui, source, &t, opening));
             close |= !open;
         }
         Dialog::Refused { text } => {
@@ -3353,6 +3427,11 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
             let open = window(ctx, tl!("Merge Duplicate Contacts"), crate::merge_contacts::WIDTH, |ui| done = dialog.show(app, ui, enter));
             close |= !open || done;
         }
+        Dialog::Senders(dialog) => {
+            let open = window(ctx, tl!("Senders"), crate::senders::WIDTH, |ui| then = dialog.show(app, ui, enter));
+            close |= !open || then.is_some();
+            moving = dialog.moving.take();
+        }
         Dialog::Print(dialog) => {
             let mut done = false;
             let open = window(ctx, tl!("Print"), crate::printing::WIDTH, |ui| done = dialog.show(app, ui, enter));
@@ -3468,6 +3547,15 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
     // Closed. The window that opened it does not keep the next dialog: one opened below, or by
     // the main window in the rest of this frame, belongs to whoever opens it.
     app.windows.dialog_for = None;
+    for (id, params) in then.into_iter().flatten() {
+        if let Err(e) = app.run(&id, params) {
+            app.status(e);
+            break;
+        }
+    }
+    if let (Some(ids), Some(Dialog::MoveItems(d))) = (moving, app.dialog.as_mut()) {
+        d.only(ids);
+    }
     // Command search hands over the command it picked.
     if let Some(Dialog::Commands { query: id, selected: usize::MAX }) = reopen {
         let id = match id.as_str() {

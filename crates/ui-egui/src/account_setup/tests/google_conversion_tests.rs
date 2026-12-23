@@ -496,7 +496,8 @@ fn a_conversion_answering_after_its_account_was_removed_is_revoked() {
     a.poll_sign_in();
     w.poll_sign_in(&mut a);
     assert!(w.error.contains("removed"), "{}", w.error);
-    assert_eq!(*sent.lock().unwrap(), vec!["synthetic-refresh-token".to_string()]);
+    // Its access token too (#2633).
+    assert_eq!(*sent.lock().unwrap(), vec!["synthetic-access-token".to_string(), "synthetic-refresh-token".to_string()]);
 }
 
 /// A late answer is judged by the Google client its page was opened with: another account that

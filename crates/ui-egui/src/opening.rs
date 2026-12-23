@@ -80,6 +80,8 @@ pub struct Arrival {
     pub path: Option<PathBuf>,
     /// Bodies and attachments that couldn't be read back from the content folder.
     pub unavailable: usize,
+    /// Messages among them with a part surely gone, asked of their server again whole (#3100).
+    pub again: usize,
     /// The content folder's files left on disk are still to be looked for: those missing aren't
     /// in `unavailable` yet (`mailcraft_engine::store::check_parts`, which the host runs once the
     /// window shows, [`MailApp::check_parts_later`]).
@@ -93,12 +95,20 @@ pub struct Arrival {
 impl Arrival {
     /// A mailbox read without trouble (or one that isn't kept anywhere, `path` none).
     pub fn opened(mailbox: Mailbox, path: Option<PathBuf>) -> Arrival {
-        Arrival { mailbox, path, unavailable: 0, unchecked: false, damaged: false, trouble: None }
+        Arrival { mailbox, path, unavailable: 0, again: 0, unchecked: false, damaged: false, trouble: None }
     }
 
     /// The file couldn't be read (`trouble` says why): an empty mailbox, kept nowhere.
     pub fn unreadable(trouble: Trouble) -> Arrival {
-        Arrival { mailbox: Mailbox::with_local_account("", ""), path: None, unavailable: 0, unchecked: false, damaged: false, trouble: Some(trouble) }
+        Arrival {
+            mailbox: Mailbox::with_local_account("", ""),
+            path: None,
+            unavailable: 0,
+            again: 0,
+            unchecked: false,
+            damaged: false,
+            trouble: Some(trouble),
+        }
     }
 }
 
@@ -210,9 +220,10 @@ pub(crate) struct Later {
     words_in: Option<u32>,
 }
 
-/// How many bodies and attachments the opening found missing, and whether the count is to be said
-/// (not when the mailbox file itself was damaged: that is said instead).
-type Said = (usize, bool);
+/// How many bodies and attachments the opening found missing, how many messages it asked of their
+/// server again for them (#3100), and whether the count is to be said (not when the mailbox file
+/// itself was damaged: that is said instead).
+type Said = (usize, usize, bool);
 
 /// Frames the window draws with its mailbox before the word index starts.
 pub const WORDS_AFTER_FRAMES: u32 = 5;
@@ -222,12 +233,13 @@ pub const BODY_BATCHES_A_FRAME: usize = 4;
 
 impl MailApp {
     /// Say how many bodies and attachments are missing from the mailbox's content folder once
-    /// the host's look for them (`rx`) is over, `known` of them having been found while opening
-    /// (only when `say`); the bodies among them read as unavailable from then on
+    /// the host's look for them (`rx`) is over, `known` of them having been found while opening,
+    /// and how many messages are downloaded again for them, `again` of them asked for while
+    /// opening (only when `say`); the bodies among them read as unavailable from then on
     /// ([`mailcraft_engine::Session::mark_unavailable`]). About the mailbox open now: one that
     /// takes its place before then hears nothing of it.
-    pub fn check_parts_later(&mut self, rx: Receiver<Missing>, known: usize, say: bool) {
-        self.later.parts = Some((rx, (known, say), self.session.openings()));
+    pub fn check_parts_later(&mut self, rx: Receiver<Missing>, known: usize, again: usize, say: bool) {
+        self.later.parts = Some((rx, (known, again, say), self.session.openings()));
     }
 
     /// Take in the bodies the opening left on disk as the host reads them (`rx`, in batches),
@@ -243,6 +255,25 @@ impl MailApp {
         self.session.index_words = false;
         self.later.words_in = Some(WORDS_AFTER_FRAMES);
     }
+}
+
+/// What the owner is told of the `missing` bodies and attachments of the mailbox just opened, and
+/// of the `again` messages downloaded again from their server for them (#3100).
+pub fn missing_content_notice(missing: usize, again: usize) -> String {
+    let mut said = crate::tln!(
+        missing,
+        "{n} body or attachment is missing from the mailbox's content folder, or damaged.",
+        "{n} bodies or attachments are missing from the mailbox's content folder, or damaged."
+    );
+    if again > 0 {
+        said.push(' ');
+        said.push_str(&crate::tln!(
+            again,
+            "{n} message is downloaded again from its server.",
+            "{n} messages are downloaded again from their server."
+        ));
+    }
+    said
 }
 
 /// Once a frame with the mailbox shown: take up what was left for after the first frames.
@@ -266,8 +297,8 @@ pub(crate) fn after(app: &mut MailApp, ctx: &egui::Context) {
         app.later.bodies = None;
     }
     // What is missing first: a body found missing is never taken in after it.
-    if let Some((rx, (known, say), _)) = &app.later.parts {
-        let say = *say;
+    if let Some((rx, (known, asked, say), _)) = &app.later.parts {
+        let (asked, say) = (*asked, *say);
         let found = match rx.try_recv() {
             Ok(missing) => Some(missing),
             Err(TryRecvError::Empty) => None,
@@ -278,12 +309,11 @@ pub(crate) fn after(app: &mut MailApp, ctx: &egui::Context) {
             let missing = known.saturating_add(found.count);
             app.later.parts = None;
             app.session.mark_unavailable(&found.refs);
+            // Those surely gone come again from a server that has their message (#3100), with
+            // those the opening asked for already.
+            let again = asked.saturating_add(app.session.ask_for_lost_content(&found.gone));
             if say && missing > 0 {
-                app.status(crate::tln!(
-                    missing,
-                    "{n} body or attachment is missing from the mailbox's content folder, or damaged.",
-                    "{n} bodies or attachments are missing from the mailbox's content folder, or damaged."
-                ));
+                app.status(missing_content_notice(missing, again));
             }
         }
     }

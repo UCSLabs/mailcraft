@@ -31,6 +31,7 @@ fn a_whole_session() {
             auth_plain: true,
             auth_login: true,
             auth_xoauth2: true,
+            auth_oauthbearer: false,
             size: Some(35_882_577),
             eight_bit_mime: true,
             dsn: false
@@ -246,6 +247,43 @@ fn an_unexpected_second_question_cancels_the_sign_in() {
 }
 
 #[test]
+fn only_a_permanent_refusal_of_sign_in_is_an_auth_error() {
+    // A 4xx says "try later" (RFC 4954 §6): the password isn't known to be wrong, so it must not
+    // look like a refused sign-in, whichever step of the exchange it comes at.
+    for (offer, replies) in [
+        ("AUTH PLAIN", "454 4.7.0 Temporary authentication failure\r\n"),
+        ("AUTH PLAIN", "421 4.3.2 Service shutting down\r\n"),
+        ("AUTH LOGIN", "454 4.7.0 Temporary authentication failure\r\n"),
+        ("AUTH LOGIN", "334 VXNlcm5hbWU6\r\n454 4.7.0 Temporary authentication failure\r\n"),
+        ("AUTH LOGIN", "334 VXNlcm5hbWU6\r\n334 UGFzc3dvcmQ6\r\n454 4.7.0 Temporary authentication failure\r\n"),
+        ("AUTH PLAIN", "432 4.7.12 A password transition is needed\r\n"),
+    ] {
+        let mut s = Script::new(format!("250-x\r\n250 {offer}\r\n{replies}"));
+        let mut smtp = Smtp::resume(&mut s);
+        smtp.hello("localhost").unwrap();
+        let err = smtp.auth("ada", "hunter2").unwrap_err();
+        assert!(matches!(err, ProtoError::Rejected(_)), "{offer} {replies:?}: {err:?}");
+        assert!(!format!("{err} {err:?}").contains("hunter2"));
+    }
+    // The same for an access token.
+    let mut s = Script::new("250-x\r\n250 AUTH XOAUTH2\r\n454 4.7.0 Temporary authentication failure\r\n");
+    let mut smtp = Smtp::resume(&mut s);
+    smtp.hello("localhost").unwrap();
+    assert!(matches!(smtp.auth_xoauth2("ada", "tok.en-123"), Err(ProtoError::Rejected(_))));
+    let reasons = STANDARD.encode(r#"{"status":"503","schemes":"bearer"}"#);
+    let mut s = Script::new(format!("250-x\r\n250 AUTH XOAUTH2\r\n334 {reasons}\r\n454 4.7.0 Try again later\r\n"));
+    let mut smtp = Smtp::resume(&mut s);
+    smtp.hello("localhost").unwrap();
+    assert!(matches!(smtp.auth_xoauth2("ada", "tok.en-123"), Err(ProtoError::Rejected(_))));
+
+    // A permanent refusal (5xx) is still a refused sign-in.
+    let mut s = Script::new("250-x\r\n250 AUTH PLAIN\r\n535 5.7.8 Authentication credentials invalid\r\n");
+    let mut smtp = Smtp::resume(&mut s);
+    smtp.hello("localhost").unwrap();
+    assert!(matches!(smtp.auth("ada", "hunter2"), Err(ProtoError::Auth(_))));
+}
+
+#[test]
 fn helo_is_the_fallback() {
     let mut s = Script::new("220 old.example.org\r\n502 what?\r\n250 old.example.org\r\n");
     let mut smtp = Smtp::connect(&mut s).unwrap();
@@ -273,11 +311,20 @@ fn extensions_are_read_whatever_their_case() {
     let ext = Smtp::resume(&mut s).hello("localhost").unwrap();
     assert_eq!(
         ext,
-        Extensions { starttls: true, auth_plain: true, auth_login: false, auth_xoauth2: false, size: Some(0), eight_bit_mime: true, dsn: false }
+        Extensions {
+            starttls: true,
+            auth_plain: true,
+            auth_login: false,
+            auth_xoauth2: false,
+            auth_oauthbearer: false,
+            size: Some(0),
+            eight_bit_mime: true,
+            dsn: false
+        }
     );
     let mut s = Script::new("250-x\r\n250 auth=login xoauth2 OAUTHBEARER\r\n");
     let ext = Smtp::resume(&mut s).hello("localhost").unwrap();
-    assert_eq!(ext, Extensions { auth_login: true, auth_xoauth2: true, ..Default::default() });
+    assert_eq!(ext, Extensions { auth_login: true, auth_xoauth2: true, auth_oauthbearer: true, ..Default::default() });
 }
 
 #[test]
