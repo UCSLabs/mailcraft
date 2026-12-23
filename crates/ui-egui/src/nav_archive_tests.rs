@@ -488,3 +488,51 @@ fn an_account_without_an_archive_offers_to_ask_again() {
         "the answer is said, and of which mailbox"
     );
 }
+
+#[test]
+fn folder_list_uses_pane_order_so_dav_accounts_reach_place_rows() {
+    use egui_kittest::kittest::Queryable;
+    use mailcraft_engine::Session;
+    use mailcraft_model::{Account, AccountKind, Calendar, Mailbox, Origin};
+
+    let mut mb = Mailbox::with_local_account("ada@example.org", "Ada");
+    let dav_id = mb.add_account(Account {
+        kind: AccountKind::Dav,
+        name: "Nextcloud".into(),
+        dav: Some(mailcraft_model::DavServer {
+            calendar_homes: vec!["https://dav.example.org/cal/".into()],
+            username: "ada".into(),
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+    let cal_id = mb.alloc_id();
+    mb.calendars.push(Calendar {
+        id: cal_id,
+        name: "DAV Work".into(),
+        origin: Origin { account: dav_id, id: "https://dav.example.org/cal/work/".into(), ..Default::default() },
+        ..Default::default()
+    });
+    let mut s = Session::new(mb);
+    s.view.folder_list = true;
+    let app = MailApp::new(s, crate::Services::default());
+
+    let ui_fn = |ui: &mut egui::Ui, app: &mut MailApp| {
+        folder_pane(app, ui);
+    };
+    let h = egui_kittest::Harness::builder()
+        .with_size(egui::vec2(320.0, 480.0))
+        .with_accessibility_check(false)
+        .allow_missing_glyphs()
+        .build_ui_state(ui_fn, app);
+    assert!(h.query_by_label("DAV Work").is_some(), "DAV calendar must appear in folder_list");
+
+    let mut app_mail = h.into_state();
+    app_mail.session.view.folder_list = false;
+    let h_mail = egui_kittest::Harness::builder()
+        .with_size(egui::vec2(320.0, 480.0))
+        .with_accessibility_check(false)
+        .allow_missing_glyphs()
+        .build_ui_state(ui_fn, app_mail);
+    assert!(h_mail.query_by_label("DAV Work").is_none(), "DAV calendar must not appear in Mail folder pane");
+}

@@ -96,7 +96,7 @@ fn escape_dav_part(value: &str) -> String {
     value.replace('%', "%25").replace('|', "%7C")
 }
 
-pub fn dav_secret_key(a: &mailcraft_model::Account, origin: &str) -> Option<String> {
+fn dav_secret_key_with(a: &mailcraft_model::Account, origin: &str, escape: bool) -> Option<String> {
     let dav = a.dav.as_ref()?;
     let origin = mailcraft_model::origin_of(origin)?;
     let raw_address = a.email.trim().to_ascii_lowercase();
@@ -106,10 +106,11 @@ pub fn dav_secret_key(a: &mailcraft_model::Account, origin: &str) -> Option<Stri
         "" => raw_address.as_str(),
         name => name,
     };
-    let address = escape_dav_part(&raw_address);
-    let origin = escape_dav_part(&origin);
-    let user = escape_dav_part(raw_user);
-    let pin = escape_dav_part(&dav.trusted.trim().to_ascii_lowercase());
+    let part = |s: &str| if escape { escape_dav_part(s) } else { s.to_string() };
+    let address = part(&raw_address);
+    let origin = part(&origin);
+    let user = part(raw_user);
+    let pin = part(&dav.trusted.trim().to_ascii_lowercase());
     if a.kind == mailcraft_model::AccountKind::Dav {
         Some(format!("{DAV_PASSWORD}:{address}|dav={origin}|user={user}|pin={pin}|id={}", a.id))
     } else {
@@ -117,10 +118,27 @@ pub fn dav_secret_key(a: &mailcraft_model::Account, origin: &str) -> Option<Stri
     }
 }
 
+pub fn dav_secret_key(a: &mailcraft_model::Account, origin: &str) -> Option<String> {
+    dav_secret_key_with(a, origin, true)
+}
+
+/// The pre-escaping DAV secret key for `origin`, when escaping changed at least one part (so
+/// existing credentials stored under an unescaped `%` or `|` can still be read and migrated).
+pub fn legacy_dav_secret_key(a: &mailcraft_model::Account, origin: &str) -> Option<String> {
+    let escaped = dav_secret_key_with(a, origin, true)?;
+    let unescaped = dav_secret_key_with(a, origin, false)?;
+    (unescaped != escaped).then_some(unescaped)
+}
+
 /// Every name the account's DAV passwords may be kept under, one per origin its settings name:
 /// for forgetting, never for reading.
 pub fn dav_secret_keys(a: &mailcraft_model::Account) -> Vec<String> {
-    a.dav.as_ref().into_iter().flat_map(|dav| dav.origins()).filter_map(|origin| dav_secret_key(a, &origin)).collect()
+    a.dav
+        .as_ref()
+        .into_iter()
+        .flat_map(|dav| dav.origins())
+        .flat_map(|origin| dav_secret_key(a, &origin).into_iter().chain(legacy_dav_secret_key(a, &origin)))
+        .collect()
 }
 
 /// What the client secret of an account that signs in with an own identity provider is kept

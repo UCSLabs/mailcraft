@@ -6653,15 +6653,47 @@ impl Mailbox {
                 if ch.account == old {
                     ch.account = new_id;
                 }
+                if let Some(base) = ch.base.as_deref_mut()
+                    && base.origin.account == old
+                {
+                    base.origin.account = new_id;
+                }
+                if let Some(unsure) = ch.unsure.as_deref_mut() {
+                    if let Some(sent) = unsure.sent.as_deref_mut()
+                        && sent.origin.account == old
+                    {
+                        sent.origin.account = new_id;
+                    }
+                    if let Some(card) = unsure.card.as_deref_mut()
+                        && card.origin.account == old
+                    {
+                        card.origin.account = new_id;
+                    }
+                }
             }
             for ch in &mut self.event_changes {
                 if ch.account == old {
                     ch.account = new_id;
                 }
+                if let Some(base) = ch.base.as_deref_mut()
+                    && base.origin.account == old
+                {
+                    base.origin.account = new_id;
+                }
+                for ev in &mut ch.tried {
+                    if ev.origin.account == old {
+                        ev.origin.account = new_id;
+                    }
+                }
             }
             for ck in &mut self.event_checks {
                 if ck.account == old {
                     ck.account = new_id;
+                }
+                if let Some(base) = ck.base.as_deref_mut()
+                    && base.origin.account == old
+                {
+                    base.origin.account = new_id;
                 }
             }
             for t in self.tasks.values_mut() {

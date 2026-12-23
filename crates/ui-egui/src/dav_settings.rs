@@ -450,13 +450,10 @@ impl DavSettings {
         self.homes(app).1
     }
 
-    /// Stops using the account's servers. Whether it did.
+    /// Stops using the account's servers. Whether it did (or opened its confirmation).
     pub(crate) fn stop(&mut self, app: &mut MailApp) -> bool {
-        match app.execute("account.davOff", json!({"id": self.account})) {
-            Ok(said) => {
-                say_lost(app, &said);
-                true
-            }
+        match app.run("account.davOff", json!({"id": self.account})) {
+            Ok(_) => true,
             Err(e) => {
                 self.error = e;
                 false

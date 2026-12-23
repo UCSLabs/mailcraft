@@ -1399,10 +1399,8 @@ pub fn folder_pane(app: &mut MailApp, ui: &mut Ui) {
             let folded_unread = unread_by_account(&app.session.mailbox, &counts, |a| folded.contains(&a));
             // And for each folded folder, what the rows under it would show (#2935).
             let hidden_unread = unread_under_folded(&app.session.mailbox, &counts, &folded);
-            let lists: Vec<(Id, String, Vec<(Folder, usize, bool)>)> = app
-                .session
-                .mailbox
-                .mail_pane_order()
+            let accounts = if app.session.view.folder_list { app.session.mailbox.pane_order() } else { app.session.mailbox.mail_pane_order() };
+            let lists: Vec<(Id, String, Vec<(Folder, usize, bool)>)> = accounts
                 .into_iter()
                 .map(|a| {
                     let rows = visible_in(trees.remove(&a.id).unwrap_or_default(), &folded);

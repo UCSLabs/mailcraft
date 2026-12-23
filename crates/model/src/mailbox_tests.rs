@@ -1696,6 +1696,106 @@ fn repair_default_account_excludes_dav_and_migrates_dav_refs_on_id_reassignment(
 }
 
 #[test]
+fn repair_remaps_account_ids_inside_kept_change_and_check_snapshots() {
+    let mut m = Mailbox::default();
+    let _mail = m.add_account(Account { kind: AccountKind::Imap, email: "ada@example.org".into(), ..Default::default() });
+    let old_dav_id = (1u64 << 53) + 42;
+    let other_id = 999u64;
+    m.accounts.push(Account {
+        id: old_dav_id,
+        kind: AccountKind::Dav,
+        name: "DAV".into(),
+        dav: Some(crate::DavServer { calendar_homes: vec!["https://dav.example.org/cal/".into()], username: "ada".into(), ..Default::default() }),
+        ..Default::default()
+    });
+    let cal_id = m.alloc_id();
+    m.calendars.push(Calendar {
+        id: cal_id,
+        name: "Work".into(),
+        origin: crate::Origin { account: old_dav_id, id: "https://dav.example.org/cal/work/".into(), ..Default::default() },
+        ..Default::default()
+    });
+    let cf_id = m.alloc_id();
+    m.contact_folders.push(crate::contact_sync::ContactFolder {
+        id: cf_id,
+        account: old_dav_id,
+        remote: "https://dav.example.org/cards/".into(),
+        name: "Team".into(),
+        writable: true,
+        ..Default::default()
+    });
+
+    let snap_contact = |acc| {
+        Box::new(crate::Contact {
+            id: 1,
+            folder: cf_id,
+            origin: crate::Origin { account: acc, id: "c1".into(), ..Default::default() },
+            ..Default::default()
+        })
+    };
+    let snap_event = |acc| crate::Event {
+        id: 2,
+        calendar: cal_id,
+        origin: crate::Origin { account: acc, id: "e1".into(), ..Default::default() },
+        ..Default::default()
+    };
+    m.contacts.insert(1, Arc::new(*snap_contact(old_dav_id)));
+    m.events.insert(2, Arc::new(snap_event(old_dav_id)));
+
+    m.contact_changes.push(crate::contact_sync::ContactChange {
+        account: old_dav_id,
+        kind: crate::contact_sync::ContactChangeKind::Change,
+        contact: 1,
+        folder: cf_id,
+        remote: "c1".into(),
+        base: Some(snap_contact(old_dav_id)),
+        unsure: Some(Box::new(crate::contact_sync::Unsure {
+            sent: Some(snap_contact(old_dav_id)),
+            card: Some(snap_contact(other_id)),
+            ..Default::default()
+        })),
+        ..Default::default()
+    });
+    m.event_changes.push(crate::remote::EventChange {
+        account: old_dav_id,
+        kind: crate::remote::EventChangeKind::Update,
+        event: 2,
+        remote: "e1".into(),
+        base: Some(Box::new(snap_event(old_dav_id))),
+        tried: vec![snap_event(old_dav_id), snap_event(other_id)],
+        ..Default::default()
+    });
+    m.event_checks.push(crate::remote::EventCheck {
+        account: old_dav_id,
+        kind: crate::remote::EventChangeKind::Delete,
+        event: 2,
+        remote: "e1".into(),
+        base: Some(Box::new(snap_event(old_dav_id))),
+        ..Default::default()
+    });
+
+    let _ = m.repair();
+    let new_dav_id = m.accounts.iter().find(|a| a.kind == AccountKind::Dav).unwrap().id;
+    assert_ne!(new_dav_id, old_dav_id);
+
+    let cc = &m.contact_changes[0];
+    assert_eq!(cc.account, new_dav_id);
+    assert_eq!(cc.base.as_ref().unwrap().origin.account, new_dav_id);
+    assert_eq!(cc.unsure.as_ref().unwrap().sent.as_ref().unwrap().origin.account, new_dav_id);
+    assert_eq!(cc.unsure.as_ref().unwrap().card.as_ref().unwrap().origin.account, other_id);
+
+    let ec = &m.event_changes[0];
+    assert_eq!(ec.account, new_dav_id);
+    assert_eq!(ec.base.as_ref().unwrap().origin.account, new_dav_id);
+    assert_eq!(ec.tried[0].origin.account, new_dav_id);
+    assert_eq!(ec.tried[1].origin.account, other_id);
+
+    let ek = &m.event_checks[0];
+    assert_eq!(ek.account, new_dav_id);
+    assert_eq!(ek.base.as_ref().unwrap().origin.account, new_dav_id);
+}
+
+#[test]
 fn dav_account_refuses_add_folder_and_moves_and_copies_into() {
     let mut m = Mailbox::default();
     let imap = m.add_account(Account { kind: AccountKind::Imap, email: "ada@example.org".into(), ..Default::default() });

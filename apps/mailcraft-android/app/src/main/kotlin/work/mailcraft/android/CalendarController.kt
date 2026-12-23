@@ -146,11 +146,14 @@ internal data class OpenedEvent(val event: EventDetailModel, val times: Moments?
 /** A time of a series, timed or all-day, has its own start and end from the core, or it is no longer there. */
 internal fun OpenedEvent.hasItsTime(): Boolean = times != null || !event.repeats
 
+/** The calendars the owner has, and the one new events go into by default. */
+internal data class CalendarChoices(val calendars: List<CalendarInfo>, val current: ULong = 0uL)
+
 /** What the controller needs of the core; a fake in the tests. */
 internal interface CalendarBackend {
     suspend fun events(range: DateRange): List<CalendarEvent>?
 
-    suspend fun calendars(): List<CalendarInfo>
+    suspend fun calendars(): CalendarChoices
 
     /** The event whole, with its time on [day], read together so that both are of one state of it. */
     suspend fun detail(id: ULong, day: LocalDate): OpenedEvent?
@@ -186,6 +189,7 @@ internal data class CalendarUiState(
     val today: LocalDate,
     val events: Loaded = Loaded.Loading,
     val calendars: List<CalendarInfo> = emptyList(),
+    val currentCalendar: ULong = 0uL,
     val page: CalendarPage = CalendarPage.Browse,
     val ask: Ask? = null,
     val notice: String? = null,
@@ -197,15 +201,20 @@ internal data class CalendarUiState(
     /** The days read for the view: its own and, for a swiped view, the pages beside it. */
     fun loadRange(weekStart: DayOfWeek): DateRange = CalendarPaging.loadRange(mode, anchor, weekStart)
 
+    fun preferredCalendar(): ULong =
+        calendars.firstOrNull { it.editable && it.id == currentCalendar }?.id
+            ?: calendars.firstOrNull { it.editable }?.id
+            ?: 0uL
+
     /**
      * A new event opened before the calendars were read has no calendar of its own, while the editor
-     * shows the first it can write to: the draft takes that one, so what is shown is what is saved.
+     * shows the default writable one: the draft takes that one, so what is shown is what is saved.
      */
     fun withCalendarChosen(): CalendarUiState {
         val editor = page as? CalendarPage.Editor ?: return this
         val d = editor.draft
-        val first = calendars.firstOrNull { it.editable }
-        val chosen = if (d.isNew && calendars.none { it.editable && it.id == d.calendar }) first?.id else null
+        val preferred = preferredCalendar()
+        val chosen = if (d.isNew && preferred != 0uL && calendars.none { it.editable && it.id == d.calendar }) preferred else null
         return if (chosen == null) this else copy(page = editor.copy(draft = d.copy(calendar = chosen)))
     }
 }
@@ -256,7 +265,7 @@ internal class CalendarController(
         val read = reads
         scope.launch {
             val events = backend.events(range)
-            val calendars = backend.calendars()
+            val choices = backend.calendars()
             _state.update { current ->
                 // Only the latest read of the range still shown is kept: the owner may have turned the
                 // page since, or a change may have been read again after this read began.
@@ -266,7 +275,8 @@ internal class CalendarController(
                     current.copy(
                         events = events?.let { Loaded.Ready(it) }
                             ?: Loaded.Failed(texts.t("The calendar could not be read.")),
-                        calendars = calendars,
+                        calendars = choices.calendars,
+                        currentCalendar = choices.current,
                     ).withCalendarChosen()
                 }
             }
@@ -319,7 +329,7 @@ internal class CalendarController(
 
     fun newEvent(day: LocalDate? = null) {
         val current = _state.value
-        val calendar = current.calendars.firstOrNull { it.editable }?.id ?: 0uL
+        val calendar = current.preferredCalendar()
         val draft = EventDraft.blank(day ?: current.anchor, now(), calendar)
         go { it.copy(page = CalendarPage.Editor(draft), notice = null) }
     }
@@ -487,16 +497,20 @@ internal class CoreCalendarBackend(private val core: Core, private val texts: Te
         null
     }
 
-    override suspend fun calendars(): List<CalendarInfo> = try {
-        core.calendars().calendars.map { CalendarInfo(
-            it.id,
-            it.account,
-            it.name,
-            OPAQUE or it.color.toInt(),
-            it.editable,
-        ) }
+    override suspend fun calendars(): CalendarChoices = try {
+        val list = core.calendars()
+        CalendarChoices(
+            calendars = list.calendars.map { CalendarInfo(
+                it.id,
+                it.account,
+                it.name,
+                OPAQUE or it.color.toInt(),
+                it.editable,
+            ) },
+            current = list.current,
+        )
     } catch (_: CoreException) {
-        emptyList()
+        CalendarChoices(emptyList())
     }
 
     override suspend fun detail(id: ULong, day: LocalDate): OpenedEvent? = try {

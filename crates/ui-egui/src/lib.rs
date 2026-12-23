@@ -3581,7 +3581,10 @@ impl MailApp {
         }
         // A calendar and contacts server changed or gone: what was kept for the old one is not
         // given to the new (#209).
-        if let (Ok(_), Some(before)) = (&r, &edited) {
+        if let (Ok(said), Some(before)) = (&r, &edited) {
+            if id == "account.davOff" {
+                crate::dav_settings::say_lost(self, said);
+            }
             self.drop_changed_dav_secrets(before);
         }
         // End a request as soon as its credential identity changes, using the same check as

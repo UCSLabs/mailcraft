@@ -572,8 +572,9 @@ fn dav_section(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
         app.session.mailbox.accounts_in_order().into_iter().filter(|a| a.kind == AccountKind::Dav).cloned().collect();
     let calendars = crate::dav_settings::editable_calendars(app);
     let folders = crate::dav_settings::editable_contact_folders(app);
+    let auto_contact_folder = mailcraft_engine::cmd::contacts_remote::automatic_contact_folder(&app.session);
     let show_default_cals = calendars.len() >= 2;
-    let show_default_contacts = folders.len() >= 2;
+    let show_default_contacts = folders.len() >= 2 || auto_contact_folder.is_err();
     if !app.session.dav_enabled && dav_accounts.is_empty() && !show_default_cals && !show_default_contacts {
         return;
     }
@@ -649,7 +650,7 @@ fn dav_section(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
         }
     }
     if show_default_contacts {
-        let engine_name = match mailcraft_engine::cmd::contacts_remote::automatic_contact_folder(&app.session) {
+        let engine_name = match auto_contact_folder {
             Ok(id) => folders.iter().find(|(fid, _)| *fid == id).map(|(_, n)| n.clone()).unwrap_or_else(|| tl!("On this computer").to_string()),
             Err(account_id) => app
                 .session

@@ -61,8 +61,8 @@ impl MailApp {
     /// The names the job would need from the store now: for each account whose servers have a
     /// password of their own, each origin read from ([`mailcraft_model::Account::dav_read_origins`])
     /// that has none in this session. None for an account that may have no calendar servers: its settings are never used (#2419).
-    fn dav_names_to_read(&self) -> Vec<String> {
-        let mut names = Vec::new();
+    fn dav_names_to_read(&self) -> Vec<(String, Option<String>)> {
+        let mut names: Vec<(String, Option<String>)> = Vec::new();
         for a in &self.session.mailbox.accounts {
             if !(a.may_have_dav() && a.dav_own_password()) {
                 continue;
@@ -75,9 +75,10 @@ impl MailApp {
                     && !self.secret_cache.contains_key(&key)
                     && !self.dav.secrets.asked.contains(&key)
                     && !self.dav_forget_pending(&key)
-                    && !names.contains(&key)
+                    && !names.iter().any(|(k, _)| k == &key)
                 {
-                    names.push(key);
+                    let legacy = mailcraft_host::secrets::legacy_dav_secret_key(a, &origin).filter(|old| !self.dav_forget_pending(old));
+                    names.push((key, legacy));
                 }
             }
         }
@@ -124,11 +125,25 @@ impl MailApp {
         if names.is_empty() {
             return false;
         }
-        self.dav.secrets.asked.extend(names.iter().cloned());
-        let in_read: HashSet<String> = names.iter().cloned().collect();
+        self.dav.secrets.asked.extend(names.iter().map(|(key, _)| key.clone()));
+        let in_read: HashSet<String> = names.iter().map(|(key, _)| key.clone()).collect();
         let (send, receive) = mpsc::channel();
         let job = std::thread::Builder::new().name("dav-secret-read".into()).spawn(move || {
-            let answers = names.into_iter().map(|key| (key.clone(), store.get(&key).filter(|s| !s.is_empty()))).collect();
+            let answers = names
+                .into_iter()
+                .map(|(key, legacy)| {
+                    let secret = store.get(&key).filter(|s| !s.is_empty()).or_else(|| {
+                        let old = legacy.as_deref()?;
+                        let found = store.get(old).filter(|s| !s.is_empty())?;
+                        // Migrate the pre-escaping key to the escaped key once read.
+                        if store.set(&key, &found).is_ok() {
+                            store.delete(old);
+                        }
+                        Some(found)
+                    });
+                    (key, secret)
+                })
+                .collect();
             let _ = send.send((answers, store.take_trouble()));
         });
         match job {

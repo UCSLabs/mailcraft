@@ -258,3 +258,23 @@ fn two_standalone_dav_accounts_with_same_origin_user_pin_have_distinct_keys_and_
     split.dav.as_mut().unwrap().trusted = "ab".into();
     assert_ne!(dav_secret_key(&injected, "https://dav.lumen.example/"), dav_secret_key(&split, "https://dav.lumen.example/"));
 }
+
+#[test]
+fn legacy_dav_secret_key_returns_unescaped_key_only_when_percent_or_pipe_present() {
+    use crate::{dav_secret_key, dav_secret_keys, secrets::legacy_dav_secret_key};
+
+    let mut plain = dav_account();
+    plain.dav.as_mut().unwrap().username = "ada".into();
+    assert_eq!(legacy_dav_secret_key(&plain, "https://dav.lumen.example/"), None);
+    assert_eq!(dav_secret_keys(&plain).len(), plain.dav.as_ref().unwrap().origins().len());
+
+    let mut pct = dav_account();
+    pct.dav.as_mut().unwrap().username = "ada%home".into();
+    let new_key = dav_secret_key(&pct, "https://dav.lumen.example/").unwrap();
+    let old_key = legacy_dav_secret_key(&pct, "https://dav.lumen.example/").unwrap();
+    assert!(new_key.contains("user=ada%25home"));
+    assert!(old_key.contains("user=ada%home"));
+    assert_ne!(new_key, old_key);
+    let keys = dav_secret_keys(&pct);
+    assert!(keys.contains(&new_key) && keys.contains(&old_key));
+}

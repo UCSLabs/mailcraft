@@ -345,22 +345,28 @@ pub fn current_calendar(s: &Session) -> Id {
     }
 }
 
+/// Whether `c` is a non-subscribed, editable calendar that `calendar.new` can write to now
+/// (skipping a DAV calendar when [`Session::dav_writes_on`] is false).
+fn is_writable_destination(s: &Session, c: &Calendar) -> bool {
+    !c.is_subscribed() && c.can_edit() && !only_read(s, c.id)
+}
+
 /// The calendar a new event goes into when `"calendar"` is omitted and no `default_calendar_id`
 /// is set: [`current_calendar`] if it is editable and non-subscribed, otherwise the first editable
 /// non-subscribed calendar, falling back to [`own_calendar`].
 pub fn automatic_event_calendar(s: &Session) -> Id {
     let cur = current_calendar(s);
-    if s.mailbox.calendar(cur).is_some_and(|c| !c.is_subscribed() && c.can_edit()) {
+    if s.mailbox.calendar(cur).is_some_and(|c| is_writable_destination(s, c)) {
         return cur;
     }
-    s.mailbox.calendars.iter().find(|c| !c.is_subscribed() && c.can_edit()).map(|c| c.id).unwrap_or_else(|| own_calendar(s))
+    s.mailbox.calendars.iter().find(|c| is_writable_destination(s, c)).map(|c| c.id).unwrap_or_else(|| own_calendar(s))
 }
 
 /// The calendar a new event goes into when `"calendar"` is omitted: `default_calendar_id` if it
 /// names a valid, non-subscribed, editable calendar, otherwise [`automatic_event_calendar`].
 pub fn default_event_calendar(s: &Session) -> Id {
     if let Some(id) = s.mailbox.default_calendar_id
-        && s.mailbox.calendar(id).is_some_and(|c| !c.is_subscribed() && c.can_edit())
+        && s.mailbox.calendar(id).is_some_and(|c| is_writable_destination(s, c))
     {
         return id;
     }

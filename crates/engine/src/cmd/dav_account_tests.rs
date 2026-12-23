@@ -473,6 +473,46 @@ fn wave2_dav_visibility_validation_agent_bind_and_automatic_defaults() {
 }
 
 #[test]
+fn default_and_automatic_event_calendar_skip_dav_when_dav_writes_off() {
+    let mut s = Session::new(mailcraft_model::Mailbox::with_local_account("ada@example.org", "Ada"));
+    s.dav_enabled = true;
+    s.dav_writes = false;
+    let local_cal = s.mailbox.calendars[0].id;
+    let dav_id = s.run("account.davAdd", &json!({"name": "WorkDAV", "calendarHomes": ["https://dav.example.org/cal/"], "username": "ada"})).unwrap()
+        ["id"]
+        .as_u64()
+        .unwrap();
+    if let Ok(a) = s.mailbox.account_mut(dav_id)
+        && let Some(dav) = a.dav.as_mut()
+    {
+        dav.collections.push(mailcraft_model::DavCollectionState {
+            href: "https://dav.example.org/cal/work/".into(),
+            read_only: false,
+            ..Default::default()
+        });
+    }
+    let dav_cal = s.mailbox.alloc_id();
+    s.mailbox.calendars.push(mailcraft_model::Calendar {
+        id: dav_cal,
+        name: "Work".into(),
+        origin: mailcraft_model::Origin { account: dav_id, id: "https://dav.example.org/cal/work/".into(), ..Default::default() },
+        ..Default::default()
+    });
+    s.view.in_calendar = dav_cal;
+    s.mailbox.default_calendar_id = Some(dav_cal);
+
+    assert!(super::calendar::only_read(&s, dav_cal));
+    assert!(!super::calendar::only_read(&s, local_cal));
+    assert_eq!(super::calendar::automatic_event_calendar(&s), local_cal);
+    assert_eq!(super::calendar::default_event_calendar(&s), local_cal);
+
+    s.dav_writes = true;
+    assert!(!super::calendar::only_read(&s, dav_cal));
+    assert_eq!(super::calendar::automatic_event_calendar(&s), dav_cal);
+    assert_eq!(super::calendar::default_event_calendar(&s), dav_cal);
+}
+
+#[test]
 fn account_add_replaces_placeholder_at_max_accounts_cap() {
     let mut s = Session::new(mailcraft_model::Mailbox::with_local_account("", ""));
     s.dav_enabled = true;

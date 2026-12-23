@@ -198,3 +198,37 @@ fn dav_section_hides_settings_button_when_dav_disabled() {
     assert!(h.query_by_label("Remove").is_some());
     assert!(h.query_by_label("Settings").is_none());
 }
+
+#[test]
+fn dav_section_shows_default_contacts_when_only_local_exists_and_automatic_is_remote_account() {
+    let mut a = test_app();
+    // Add a Microsoft account with no main contact folder yet -> automatic_contact_folder returns Err(ms_id),
+    // while editable_contact_folders only contains "On this computer" (len == 1).
+    let _ms_id = a.session.mailbox.add_account(mailcraft_model::Account {
+        kind: mailcraft_model::AccountKind::Exchange,
+        email: "ms@example.org".into(),
+        ..Default::default()
+    });
+    assert_eq!(crate::dav_settings::editable_contact_folders(&a).len(), 1);
+    assert!(mailcraft_engine::cmd::contacts_remote::automatic_contact_folder(&a.session).is_err());
+
+    let ui_fn = |ui: &mut egui::Ui, app: &mut MailApp| {
+        let ctx = ui.ctx().clone();
+        app.logic(&ctx);
+        let t = Tokens::get(&ctx);
+        dav_section(app, ui, &t);
+    };
+    let mut h = egui_kittest::Harness::builder()
+        .with_size(egui::vec2(640.0, 480.0))
+        .with_accessibility_check(false)
+        .allow_missing_glyphs()
+        .build_ui_state(ui_fn, a);
+
+    assert!(h.query_by_label("Change").is_some(), "Default contacts card must stay visible");
+    h.get_by_label("Change").click();
+    h.run_steps(2);
+    assert!(h.query_by_label("Automatic (ms@example.org)").is_some());
+    h.get_by_label("On this computer").click();
+    h.run_steps(2);
+    assert_eq!(h.state().session.mailbox.default_contact_folder_id, Some(0));
+}

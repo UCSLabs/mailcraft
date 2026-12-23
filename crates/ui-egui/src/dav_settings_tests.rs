@@ -1169,9 +1169,11 @@ fn changes_lost_with_the_server_before_are_named() {
         let said = a.status_msg.clone().map(|(text, _)| text).unwrap_or_default();
         assert!(said.ends_with(named) && said.contains("lost") == (n > 0), "{n}: {said}");
     }
-    // So they are when the servers aren't used any more.
+    // So they are when the servers aren't used any more (after confirming the removal).
     let (mut a, id) = waiting(1);
     assert!(DavSettings::open(&a, id).unwrap().stop(&mut a));
+    assert!(matches!(a.dialog, Some(crate::dialogs::Dialog::Confirm { .. })));
+    a.run("account.davOff", json!({"id": id, "confirmed": true})).unwrap();
     assert!(a.status_msg.clone().is_some_and(|(said, _)| said.contains("lost") && said.contains("Termin 1")));
 }
 
@@ -1788,4 +1790,21 @@ fn wave4_dav_labels_standalone_username_for_find_and_orphan_contact_folder() {
 fn the_preview_line_says_whether_calendars_are_only_read() {
     assert!(preview(false).contains("calendars and contacts are read-only"));
     assert!(preview(true).contains("appointments and contacts can be changed here"));
+}
+
+#[test]
+fn stop_opens_confirmation_dialog_when_dav_settings_closes() {
+    let (mut a, id) = app();
+    a.execute("account.davSet", json!({"id": id, "calendarHomes": [CAL], "contactHomes": [CARD]})).unwrap();
+    a.dialog = Some(crate::dialogs::Dialog::DavSettings(Box::new(DavSettings::open(&a, id).unwrap())));
+    let Some(crate::dialogs::Dialog::DavSettings(mut d)) = a.dialog.take() else {
+        panic!("expected DavSettings dialog");
+    };
+    assert!(d.stop(&mut a));
+    // Closing DavSettings must preserve the confirmation dialog opened by app.run("account.davOff", ...).
+    assert!(matches!(
+        &a.dialog,
+        Some(crate::dialogs::Dialog::Confirm { command, .. }) if command == "account.davOff"
+    ));
+    assert!(a.session.mailbox.account(id).and_then(|acc| acc.dav.as_ref()).is_some());
 }
