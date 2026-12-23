@@ -292,7 +292,7 @@ impl eframe::App for App {
     }
     fn raw_input_hook(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput) {
         // Use the zoom that measured the viewport, before the pass applies a pending zoom change.
-        self.0.ui.window = WindowGeometry::track(self.0.ui.window, raw, ctx.zoom_factor());
+        self.0.ui.window = self.6.saved_window(WindowGeometry::track(self.0.ui.window, raw, ctx.zoom_factor()));
         // On Linux and the BSDs, the desktop's light or dark preference (`desktop_theme`), for
         // "Use system setting": winit has none there.
         #[cfg(any(target_os = "linux", target_os = "freebsd", target_os = "openbsd", target_os = "netbsd", target_os = "dragonfly"))]
@@ -2027,7 +2027,10 @@ fn main() -> eframe::Result {
     let (prefs, settings_unread) = load_prefs();
     let close_to_tray = prefs.as_ref().is_some_and(|ui| ui.close_to_tray);
     let restored = prefs.as_ref().and_then(UiState::restored_window);
+    let mut maximize_when_shown = false;
     if let Some(window) = restored {
+        let (window, later) = tray::window_at_start(window, background);
+        maximize_when_shown = later;
         options.viewport = window.apply(options.viewport);
     }
     // Registered before the event loop starts, so it catches the Finder event that launched us as
@@ -2218,6 +2221,9 @@ fn main() -> eframe::Result {
                     let mut tray = tray::Tray::new(&cc.egui_ctx, tray::can_hide(cc));
                     if background {
                         tray.start_in_background(&cc.egui_ctx, std::time::Instant::now());
+                    }
+                    if maximize_when_shown {
+                        tray.maximize_when_shown();
                     }
                     tray
                 },

@@ -191,6 +191,7 @@ fn hidden_windows_remain_reachable_and_quit_keeps_using_the_apps_save_path() {
             settling: None,
             minimizing: 0,
             put_away: false,
+            maximize: false,
         };
         let mut app = MailApp::new(mailcraft_engine::Session::new(mailcraft_model::Mailbox::default()), mailcraft_ui_egui::Services::default());
         app.ui.close_to_tray = true;
@@ -439,6 +440,7 @@ fn a_window_the_owner_waits_for_brings_the_main_window_back_from_the_tray() {
         settling: None,
         minimizing: 0,
         put_away: false,
+        maximize: false,
     };
     let mut app = MailApp::new(mailcraft_engine::Session::new(mailcraft_model::Mailbox::default()), mailcraft_ui_egui::Services::default());
     app.ui.close_to_tray = true;
@@ -524,4 +526,47 @@ fn a_window_minimized_at_sign_in_called_forward_is_brought_up() {
     // Once brought up it is the owner's: a later request for the keyboard leaves it be.
     let commands = pumped(&ctx, &mut tray, &mut app, |ctx| ctx.send_viewport_cmd(ViewportCommand::Focus));
     assert!(!commands.contains(&ViewportCommand::Minimized(false)), "{commands:?}");
+}
+
+/// A window left maximized (#1373): a start at sign-in on Windows makes it at its normal size, as
+/// maximizing it there would show it and take the keyboard. It is maximized once it is shown, and
+/// saved as maximized whether or not it ever is.
+#[test]
+fn a_maximized_window_started_at_sign_in_is_maximized_only_once_it_is_shown() {
+    let saved = WindowGeometry { width: 1200.0, height: 800.0, maximized: true, ..Default::default() };
+    assert_eq!(window_at_start(saved, false), (saved, false), "an ordinary start opens it maximized");
+    let normal = WindowGeometry { maximized: false, ..saved };
+    assert_eq!(window_at_start(normal, true), (normal, false));
+    let (made, later) = window_at_start(saved, true);
+    assert_eq!((made.maximized, later), if cfg!(target_os = "windows") { (false, true) } else { (true, false) });
+    assert_eq!((made.width, made.height, made.position), (saved.width, saved.height, saved.position));
+
+    let ctx = Context::default();
+    let mut tray = Tray::new(&ctx, true);
+    let frame = |tray: &mut Tray, act: fn(&mut Tray, &Context)| {
+        let out = ctx.run_logic(&egui::RawInput::default(), |ctx| {
+            act(tray, ctx);
+            tray.after_frame_with_visibility(ctx, None);
+        });
+        out.viewport_commands.get(&egui::ViewportId::ROOT).cloned().unwrap_or_default()
+    };
+    let commands = frame(&mut tray, |tray, ctx| {
+        tray.start_in_background(ctx, std::time::Instant::now());
+        tray.maximize_when_shown();
+    });
+    let quiet = |commands: &[ViewportCommand]| !commands.iter().any(|c| matches!(c, ViewportCommand::Maximized(_) | ViewportCommand::Focus));
+    assert!(quiet(&commands), "{commands:?}");
+    assert!(quiet(&frame(&mut tray, |_, _| {})), "not while it is hidden");
+    assert_eq!(tray.saved_window(Some(normal)), Some(saved), "the hidden window's size isn't taken for the owner's wish");
+    assert_eq!(tray.saved_window(None), None);
+
+    let commands = frame(&mut tray, |tray, ctx| tray.show(ctx));
+    let at = |wanted: ViewportCommand| commands.iter().position(|c| *c == wanted);
+    assert!(
+        at(ViewportCommand::Visible(true)).is_some() && at(ViewportCommand::Visible(true)) < at(ViewportCommand::Maximized(true)),
+        "{commands:?}"
+    );
+    // From then on it is the owner's: made smaller, hidden and shown again, it stays so.
+    assert_eq!(tray.saved_window(Some(normal)), Some(normal));
+    assert!(!frame(&mut tray, |_, _| {}).contains(&ViewportCommand::Maximized(true)));
 }

@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 
 use egui::{Context, ViewportCommand};
 use mailcraft_ui_egui::MailApp;
+use mailcraft_ui_egui::window_geometry::WindowGeometry;
 
 #[cfg(any(target_os = "linux", target_os = "freebsd", target_os = "openbsd", target_os = "netbsd", target_os = "dragonfly"))]
 #[path = "tray_unix.rs"]
@@ -189,6 +190,17 @@ pub struct Tray {
     minimizing: u8,
     /// Started at sign-in and minimized, and the owner hasn't brought the window up since.
     put_away: bool,
+    /// Started at sign-in with a window that was maximized: it is, once it is first shown
+    /// ([`window_at_start`]).
+    maximize: bool,
+}
+
+/// How the window of this start is made, and whether it is maximized only once it is shown. On
+/// Windows maximizing a window shows it and gives it the keyboard, whatever it was asked to be made
+/// like, so a start at sign-in (`background`), which must do neither, makes it at its normal size.
+pub fn window_at_start(window: WindowGeometry, background: bool) -> (WindowGeometry, bool) {
+    let later = window.maximized && background && cfg!(target_os = "windows");
+    (WindowGeometry { maximized: window.maximized && !later, ..window }, later)
 }
 
 /// A desktop that may have no tray at all (GNOME without an extension, Wayland on its own) keeps
@@ -212,7 +224,19 @@ impl Tray {
             settling: None,
             minimizing: 0,
             put_away: false,
+            maximize: false,
         }
+    }
+
+    /// The window is maximized when it is first shown ([`window_at_start`]).
+    pub fn maximize_when_shown(&mut self) {
+        self.maximize = true;
+    }
+
+    /// The window as it is saved: one still to be maximized counts as maximized, so that a run whose
+    /// window never comes up doesn't lose it.
+    pub fn saved_window(&self, window: Option<WindowGeometry>) -> Option<WindowGeometry> {
+        window.map(|window| WindowGeometry { maximized: window.maximized || self.maximize, ..window })
     }
 
     /// A start at sign-in (`--background`, #1373): the window is hidden at once, in the pass whose
@@ -427,6 +451,9 @@ impl Tray {
         }
         if self.hidden {
             ctx.request_repaint_after(std::time::Duration::from_secs(1));
+        } else if std::mem::take(&mut self.maximize) {
+            // Shown in this frame, whatever showed it.
+            ctx.send_viewport_cmd(ViewportCommand::Maximized(true));
         }
     }
 }
