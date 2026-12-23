@@ -378,9 +378,11 @@ mod tests {
         assert_eq!(served.join().unwrap().len(), 2);
 
         // Any other answer from the new name is the answer: the old is not asked.
-        for status in ["403 Forbidden", "500 Oops"] {
+        // The answer's own error, not just any: one from a connection that never got there (the
+        // machine's ports run out) would leave the server waiting for a request forever.
+        for (status, why) in [("403 Forbidden", "GitHub asked to be asked later"), ("500 Oops", "GitHub answered 500")] {
             let (url, served) = answering_in_turn(vec![json_answer(status, "{}")]);
-            assert!(latest_of(&url, &[RENAMED_REPO, REPO], false).is_err());
+            assert_eq!(config(latest_of(&url, &[RENAMED_REPO, REPO], false)), why);
             assert_eq!(served.join().unwrap().len(), 1, "{status}");
         }
     }
@@ -432,7 +434,7 @@ mod tests {
         });
         assert_eq!(config(latest_at(&format!("http://127.0.0.1:{port}"), REPO, false)), "GitHub took too long to answer");
         // Nobody there at all.
-        let closed = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+        let (closed, _held) = crate::fake::refusing_port();
         assert_eq!(config(latest_at(&format!("http://127.0.0.1:{closed}"), REPO, false)), "GitHub couldn't be reached");
     }
 

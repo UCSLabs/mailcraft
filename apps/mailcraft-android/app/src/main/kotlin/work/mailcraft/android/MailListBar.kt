@@ -60,10 +60,10 @@ internal fun MailListBar(texts: Texts, query: MailQuery, actions: MailListAction
  */
 @Composable
 internal fun MailSearchField(texts: Texts, query: MailQuery, actions: MailListActions) {
-    var text by rememberSaveable(query.folder) { mutableStateOf(query.search) }
+    var text by rememberSaveable(query.folder, query.unified) { mutableStateOf(query.search) }
     // The search the box last sent (trimmed, as the query keeps it): a search of the query's that is
     // not that one came from elsewhere (the same folder chosen again clears it) and replaces the draft.
-    var sent by rememberSaveable(query.folder) { mutableStateOf(query.search) }
+    var sent by rememberSaveable(query.folder, query.unified) { mutableStateOf(query.search) }
     val focus = remember { FocusRequester() }
     // Opened by the search button (nothing searched yet): the keyboard comes up, ready to type.
     LaunchedEffect(Unit) { if (query.search.isEmpty()) runCatching { focus.requestFocus() } }

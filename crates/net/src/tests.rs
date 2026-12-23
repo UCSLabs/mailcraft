@@ -539,6 +539,32 @@ fn an_oauth_account_signs_in_with_its_token() {
 }
 
 #[test]
+fn a_temporary_sign_in_failure_is_not_a_refused_password() {
+    // "454 4.7.0" is "try later": the window forgets a saved password only when the run says the
+    // server refused it, so a busy server mustn't say so (#2079).
+    let smtp = Fake::smtp(SmtpWorld { busy_sign_in: true, ..smtp_world() });
+    let mut busy = request(account(None, Some(&smtp)), local_folders());
+    busy.outbox = vec![hello()];
+    let result = sync(&busy);
+    assert_eq!(result.auth_refused, Some(false), "{:?}", result.errors);
+    assert_eq!(result.errors.len(), 1, "{:?}", result.errors);
+    // The message waits for the next run.
+    assert!(result.sent.is_empty() && result.unsure.is_empty());
+    assert!(smtp.world().delivered.is_empty());
+    let error = send(&account(None, Some(&smtp)), PASSWORD, &hello()).unwrap_err();
+    assert!(!error.is_refused_sign_in(), "{error:?}");
+
+    // A wrong password still is one.
+    let smtp = Fake::smtp(smtp_world());
+    let mut wrong = request(account(None, Some(&smtp)), local_folders());
+    wrong.password = "not-the-password".into();
+    wrong.outbox = vec![hello()];
+    let result = sync(&wrong);
+    assert_eq!(result.auth_refused, Some(true), "{:?}", result.errors);
+    assert!(result.sent.is_empty());
+}
+
+#[test]
 fn google_xoauth2_reuses_imap_smtp_without_sending_a_password() {
     let (imap, smtp) = token_servers();
     let mut account = oauth_account(Some(&imap), Some(&smtp));
@@ -599,6 +625,7 @@ fn oauth_destinations_cannot_cross_providers_or_protocols() {
         let expected = match provider {
             OAuthProvider::Google => "Google OAuth access tokens may only be sent",
             OAuthProvider::Microsoft => "a Microsoft sign-in is only used",
+            OAuthProvider::Custom => "a sign-in with your identity provider",
         };
         for error in [test_account(&account, TOKEN).unwrap_err(), send(&account, TOKEN, &hello()).unwrap_err()] {
             assert!(matches!(&error, NetError::Config(why) if why.to_string().starts_with(expected)), "{provider:?}: {error:?}");
@@ -1469,19 +1496,14 @@ fn a_run_downloads_only_so_much() {
 
 #[test]
 fn a_server_that_is_not_there_is_an_error_line() {
-    // A port that was just free: nothing listens there. Another test running at the same time can
-    // take it in between, so a few fresh ports are tried; one where nobody answered must be found.
-    // A port can't be held without listening on it, which would answer, so it's retried instead.
-    let refused = (0..5).any(|_| {
-        let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
-        let mut nowhere = account(None, None);
-        nowhere.incoming = Some(Server { host: "127.0.0.1".into(), port, security: Security::None });
-        let result = sync(&request(nowhere.clone(), local_folders()));
-        result.errors.len() == 1
-            && result.errors[0].starts_with("Couldn't check for new mail: couldn't reach 127.0.0.1: ")
-            && matches!(test_account(&nowhere, PASSWORD), Err(NetError::Connect { .. }))
-    });
-    assert!(refused, "a port nobody listens on was never said to be unreachable");
+    // A port nothing listens on, held so that no other test or program can take it meanwhile.
+    let (port, _held) = crate::fake::refusing_port();
+    let mut nowhere = account(None, None);
+    nowhere.incoming = Some(Server { host: "127.0.0.1".into(), port, security: Security::None });
+    let result = sync(&request(nowhere.clone(), local_folders()));
+    assert_eq!(result.errors.len(), 1, "{:?}", result.errors);
+    assert!(result.errors[0].starts_with("Couldn't check for new mail: couldn't reach 127.0.0.1: "), "{:?}", result.errors);
+    assert!(matches!(test_account(&nowhere, PASSWORD), Err(NetError::Connect { .. })));
 }
 
 // ---- pushing what was changed here ----
@@ -1658,6 +1680,124 @@ fn a_move_is_one_step_on_a_server_that_can() {
     let again = sync(&pushing(&imap, &applied(&folders, &result), Vec::new()));
     assert_eq!((again.errors.len(), again.new_count(), downloads(&imap)), (0, 0, downloaded));
     assert!(again.folders.iter().all(|f| f.removed.is_empty()));
+}
+
+#[test]
+fn a_move_that_keeps_the_original_marks_it_deleted() {
+    // A server that says MOVE but only copies the message.
+    let imap = two_way(true, false);
+    imap.world().move_keeps_source = true;
+    let folders = without(synced_folders(&imap), "INBOX", &[1]);
+    let result = sync(&pushing(&imap, &folders, vec![moving(901, "INBOX", 1, "Projects", PROJECTS)]));
+    assert_eq!(result.errors, Vec::<String>::new());
+    assert_eq!(result.moved, [moved(901, "INBOX", 1, PROJECTS, 0, 0)]);
+    assert_eq!(changes(&imap), ["UID MOVE 1 \"Projects\"", "UID STORE 1 +FLAGS.SILENT (\\Deleted)"]);
+    assert!(on_server(&imap, "INBOX").into_iter().any(|(uid, flags)| uid == 1 && flags.contains("\\Deleted")));
+    // The next run doesn't bring it back.
+    let again = sync(&pushing(&imap, &applied(&folders, &result), Vec::new()));
+    assert_eq!((again.errors.len(), again.new_count()), (0, 0));
+}
+
+#[test]
+fn a_move_that_keeps_the_original_with_uidplus_removes_it() {
+    // A server that says MOVE and UIDPLUS but only copies the message: the original is marked
+    // deleted and removed by UID, so the next run doesn't bring it back.
+    let imap = two_way(true, true);
+    imap.world().move_keeps_source = true;
+    let folders = without(synced_folders(&imap), "INBOX", &[1]);
+    let result = sync(&pushing(&imap, &folders, vec![moving(901, "INBOX", 1, "Projects", PROJECTS)]));
+    assert_eq!(result.errors, Vec::<String>::new());
+    assert_eq!(result.moved, [moved(901, "INBOX", 1, PROJECTS, 2, 31)]);
+    assert_eq!(changes(&imap), ["UID MOVE 1 \"Projects\"", "UID STORE 1 +FLAGS.SILENT (\\Deleted)", "UID EXPUNGE 1"]);
+    assert!(!on_server(&imap, "INBOX").iter().any(|(uid, _)| *uid == 1));
+    // The next run doesn't bring it back.
+    let again = sync(&pushing(&imap, &applied(&folders, &result), Vec::new()));
+    assert_eq!((again.errors.len(), again.new_count()), (0, 0));
+}
+
+#[test]
+fn a_move_that_empties_the_source_needs_no_check() {
+    // A server that removes the original and refuses to look into the mailbox it emptied:
+    // STATUS says there is nothing left, so the refused check is no problem.
+    let imap = two_way(true, false);
+    imap.world().refuse_fetch_after_move = true;
+    let folders = without(synced_folders(&imap), "Sent Items", &[3]);
+    let result = sync(&pushing(&imap, &folders, vec![moving(902, "Sent Items", 3, "Projects", PROJECTS)]));
+    assert_eq!(result.errors, Vec::<String>::new());
+    assert_eq!(result.moved, [moved(902, "Sent Items", 3, PROJECTS, 0, 0)]);
+    assert_eq!(changes(&imap), ["UID MOVE 3 \"Projects\""]);
+    assert!(on_server(&imap, "Sent Items").is_empty());
+}
+
+#[test]
+fn a_source_check_the_server_refuses_is_reported() {
+    // MOVE keeps the original, and the server then refuses to say which messages stayed:
+    // the check can't be made, so the owner hears about it, but the completed move is kept
+    // and nothing is marked or expunged.
+    let imap = two_way(true, false);
+    imap.world().move_keeps_source = true;
+    imap.world().refuse_fetch_after_move = true;
+    let folders = without(synced_folders(&imap), "INBOX", &[1]);
+    let result = sync(&pushing(&imap, &folders, vec![moving(901, "INBOX", 1, "Projects", PROJECTS)]));
+    assert_eq!(result.errors.len(), 1, "{:?}", result.errors);
+    assert!(result.errors[0].contains("INBOX"), "{:?}", result.errors);
+    assert_eq!(result.moved, [moved(901, "INBOX", 1, PROJECTS, 0, 0)]);
+    assert_eq!(changes(&imap), ["UID MOVE 1 \"Projects\""]);
+    assert!(on_server(&imap, "INBOX").iter().any(|(uid, flags)| *uid == 1 && !flags.contains("\\Deleted")));
+}
+
+#[test]
+fn a_source_check_without_status_is_reported() {
+    // The refused check can't be settled by STATUS either: the move is kept, and the owner
+    // is told that the source could not be read.
+    let imap = two_way(true, false);
+    imap.world().move_keeps_source = true;
+    imap.world().refuse_fetch_after_move = true;
+    imap.world().refuse_status_after_move = true;
+    let folders = without(synced_folders(&imap), "INBOX", &[1]);
+    let result = sync(&pushing(&imap, &folders, vec![moving(901, "INBOX", 1, "Projects", PROJECTS)]));
+    assert_eq!(result.errors.len(), 1, "{:?}", result.errors);
+    assert!(result.errors[0].contains("INBOX"), "{:?}", result.errors);
+    assert_eq!(result.moved, [moved(901, "INBOX", 1, PROJECTS, 0, 0)]);
+    assert_eq!(changes(&imap), ["UID MOVE 1 \"Projects\""]);
+}
+
+#[test]
+fn gmail_moves_do_not_check_the_source_again() {
+    // Gmail's MOVE removes the source label and keeps the message in All Mail; its expunge
+    // semantics are label-based, so the source check is skipped.
+    let imap = two_way(true, true);
+    let folders = without(synced_folders(&imap), "INBOX", &[1]);
+    imap.world().gmail = true;
+    let before = imap.world().log.len();
+    let result = sync(&pushing(&imap, &folders, vec![moving(901, "INBOX", 1, "Projects", PROJECTS)]));
+    assert_eq!(result.errors, Vec::<String>::new());
+    assert_eq!(result.moved, [moved(901, "INBOX", 1, PROJECTS, 2, 31)]);
+    assert_eq!(changes(&imap), ["UID MOVE 1 \"Projects\""]);
+    // The log keeps each command's tag (`A12 UID MOVE ...`); take it off before looking. What
+    // follows the move here is still the push; the sync's own reading starts at STATUS/EXAMINE.
+    let log = imap.world().log.clone();
+    let commands: Vec<String> = log[before..].iter().filter_map(|line| line.split_once(' ').map(|(_, command)| command.to_string())).collect();
+    let moved_at = commands.iter().position(|command| command == "UID MOVE 1 \"Projects\"").expect("the move is not logged");
+    let pushed_after: Vec<&String> =
+        commands[moved_at + 1..].iter().take_while(|command| !command.starts_with("STATUS ") && !command.starts_with("EXAMINE ")).collect();
+    assert!(pushed_after.iter().all(|command| !command.starts_with("UID FETCH")), "{:?}", &commands[moved_at..]);
+    assert!(!on_server(&imap, "INBOX").iter().any(|(uid, _)| *uid == 1));
+}
+
+#[test]
+fn without_move_a_copy_out_of_all_mail_leaves_the_original_alone() {
+    // A server without MOVE whose source mailbox has the `\All` flag: copying adds the message
+    // elsewhere, and the original must stay, or the account would lose it.
+    let imap = two_way(false, true);
+    let mut folders = synced_folders(&imap);
+    let all = folders.iter_mut().find(|f| f.id == ARCHIVE).unwrap();
+    (all.remote, all.uid_validity, all.known_uids) = ("[Gmail]/All Mail".into(), 51, vec![1]);
+    let result = sync(&pushing(&imap, &folders, vec![moving(901, "[Gmail]/All Mail", 1, "Projects", PROJECTS)]));
+    assert_eq!(result.errors, Vec::<String>::new());
+    assert_eq!(changes(&imap), ["UID COPY 1 \"Projects\""]);
+    assert!(on_server(&imap, "[Gmail]/All Mail").iter().any(|(uid, _)| *uid == 1));
+    assert_eq!(server_uids(&imap, "Projects"), [1, 2]);
 }
 
 #[test]
@@ -2264,6 +2404,13 @@ fn a_copy_of_what_was_sent_is_kept_on_the_server() {
     assert_eq!(changes(&imap).iter().map(|c| c.split('{').next().unwrap().to_string()).collect::<Vec<_>>(), ["APPEND \"Sent Items\" (\\Seen) "; 2]);
     let kept: Vec<String> =
         imap.world().mailbox("Sent Items").messages.iter().skip(1).map(|m| String::from_utf8_lossy(&m.body).into_owned()).collect();
+    // Each copy carries the marker it is known by first (#2657); the rest is the message.
+    let marked = |copy: &str, id: u64| {
+        let marker = result.filing.iter().find(|(m, _)| *m == id).map(|(_, marker)| marker.clone()).unwrap();
+        assert!(marker.starts_with(mailcraft_model::sync::SENT_COPY_MARKER), "{marker}");
+        copy.strip_prefix(&format!("{}: {marker}\r\n", mailcraft_mime::PLACE_HEADER)).unwrap().to_string()
+    };
+    let kept = [marked(&kept[0], 501), marked(&kept[1], 503)];
     let went: Vec<String> = smtp.world().delivered.iter().map(|d| d.data.clone()).collect();
     // The sender's copy says who got a blind copy; what went out does not.
     assert!(kept[0].contains("Bcc: erin@example.org\r\n") && !went[0].to_lowercase().contains("bcc"), "{}", kept[0]);
@@ -2287,27 +2434,32 @@ fn a_copy_of_what_was_sent_is_kept_on_the_server() {
     let result = whole(&files_it_itself, Limits::in_pieces(), Host { files_sent: true, microsoft: false, gmail: false });
     assert_eq!(result.errors, Vec::<String>::new());
     assert_eq!((result.sent.as_slice(), result.filed.as_slice()), (&[9][..], &[9][..]));
+    // Nor is the mailbox told to keep one waiting to go up (#2657).
+    assert!(result.filing.is_empty(), "{:?}", result.filing);
     assert_eq!((sent(&imap, "APPEND"), server_uids(&imap, "Sent Items").len()), (2, 3));
     // Also when its incoming side can't be reached just now.
     imap.world().password = "changed".into();
     let result = whole(&files_it_itself, Limits::in_pieces(), Host { files_sent: true, microsoft: false, gmail: false });
     assert_eq!((result.errors.len(), result.sent.as_slice(), result.filed.as_slice()), (1, &[9][..], &[9][..]));
     // A server that doesn't, and can't be reached: the mailbox was told to expect the copy when
-    // the message went, and is told that it didn't get there.
+    // the message went, with the marker it goes up with, and it waits to go up: it is never
+    // said not to be going there (#2657).
     let all = pieces(&files_it_itself, Limits::in_pieces());
     assert_eq!(
-        all.iter().map(|piece| (piece.sent.len(), piece.filed.len(), piece.unfiled.len())).collect::<Vec<_>>(),
-        [(0, 0, 0), (1, 1, 0), (0, 0, 0), (0, 0, 1)]
+        all.iter().map(|piece| (piece.sent.len(), piece.filed.len(), piece.filing.len(), piece.unfiled.len())).collect::<Vec<_>>(),
+        [(0, 0, 0, 0), (1, 1, 1, 0), (0, 0, 0, 0), (0, 0, 0, 0)]
     );
     let result = sync(&files_it_itself);
-    assert_eq!((result.errors.len(), result.sent.as_slice(), result.filed.len(), result.unfiled.as_slice()), (1, &[9][..], 0, &[9][..]));
+    assert_eq!((result.errors.len(), result.sent.as_slice(), result.filed.as_slice(), result.unfiled.len()), (1, &[9][..], &[9][..], 0));
+    assert!(matches!(result.filing.as_slice(), [(9, marker)] if marker.starts_with(mailcraft_model::sync::SENT_COPY_MARKER)));
     imap.world().password = PASSWORD.into();
 
-    // A copy the server won't take is said, and the rest of the run goes on.
+    // A copy the server won't take is said, waits to go up, and the rest of the run goes on.
     imap.world().refuse = vec!["APPEND".into()];
     let result = sync(&files_it_itself);
     assert_eq!(result.errors, ["Couldn't keep a copy of \"Hello\" on the server: the server said: [SERVERBUG] that can't be done"]);
-    assert_eq!((result.sent.as_slice(), result.filed.len(), result.unfiled.as_slice(), result.folders.len()), (&[9][..], 0, &[9][..], 5));
+    assert_eq!((result.sent.as_slice(), result.filed.len(), result.unfiled.len(), result.folders.len()), (&[9][..], 1, 0, 5));
+    assert!(result.placed.is_empty());
     imap.world().refuse.clear();
     // A connection lost while the copy was on its way: it may have arrived all the same. Should
     // it show later, it is that message's copy, so the mailbox is told to expect it.
@@ -2321,6 +2473,13 @@ fn a_copy_of_what_was_sent_is_kept_on_the_server() {
     let result = sync(&files_it_itself);
     assert_eq!((result.errors.len(), result.sent.as_slice(), result.filed.len(), result.unfiled.as_slice()), (0, &[9][..], 0, &[9][..]));
     assert_eq!(sent(&imap, "APPEND"), 4);
+    // A copy that went is said to be there, where the server put it, carrying its marker.
+    imap.world().mailboxes.push(mailbox("Sent Items", "\\Sent", 99, Vec::new()));
+    let result = sync(&files_it_itself);
+    let [(9, marker)] = result.filing.as_slice() else { panic!("{:?}", result.filing) };
+    assert_eq!(result.placed.iter().map(|p| (p.message, p.uid, p.uid_validity, p.flags.read)).collect::<Vec<_>>(), [(9, 1, 99, true)]);
+    let copy = String::from_utf8_lossy(&imap.world().mailbox("Sent Items").messages[0].body).into_owned();
+    assert!(copy.starts_with(&format!("{}: {marker}\r\n", mailcraft_mime::PLACE_HEADER)), "{copy}");
 }
 
 #[test]
@@ -3133,6 +3292,10 @@ fn a_run_that_only_tells_brings_nothing_down() {
     assert_eq!(result.flagged.len(), 1, "the change went up");
     assert!(result.folders.is_empty(), "and nothing came down");
     assert_eq!(fetched(&imap), before, "no message was fetched");
+    // #2208: nor does it say every folder was read.
+    assert!(!result.read_through);
+    only.push_only = false;
+    assert!(sync(&only).read_through);
 }
 
 /// #276: a run says how long its phases took and how many commands it sent, by phase, with
@@ -3204,7 +3367,7 @@ mod protected_sync;
 
 /// An Encrypted message as the host hands it to a run: its body, and for each Bcc recipient a
 /// message of their own (#30 part 7), made here from a different body each.
-fn encrypted_for_bcc() -> Message {
+pub(crate) fn encrypted_for_bcc() -> Message {
     use mailcraft_model::encrypting::{BlindCopy, EncryptTo, Encryption};
     let to = |a: &str| vec![Address::new("", a)];
     let body = |der: &[u8]| mailcraft_model::Original::new(mailcraft_mime::smime_enveloped(der).unwrap()).unwrap();
@@ -3490,3 +3653,6 @@ fn checking_an_account_uses_the_outgoing_servers_own_password() {
     assert!(said.contains("This account signs in to its outgoing server, but the server offers no sign-in MailCraft supports."), "{said}");
     assert!(!said.contains("GNOME"), "{said}");
 }
+
+#[path = "special_folders_tests.rs"]
+mod special_folders;

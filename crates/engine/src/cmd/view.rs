@@ -12,8 +12,8 @@ use serde_json::{Value, json};
 use super::people;
 use super::tasks_remote::keeps_tasks;
 use super::{bad, done, fail, mac_or};
-use crate::session::{enum_code, parse_enum};
-use crate::{CalView, CmdResult, CommandSpec, Filter, Module, Pane, Scope, Session, SortBy, TaskFilter, ViewState, p};
+use crate::session::{MAX_THEN_BY, clean_then_by, enum_code, parse_enum};
+use crate::{CalView, CmdResult, CommandSpec, Filter, Module, Pane, Scope, Session, SortBy, SortKey, TaskFilter, ViewState, p};
 
 pub mod display;
 #[cfg(test)]
@@ -28,6 +28,10 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("view.calendar", "Calendar", "Navigation", calendar).reads().key("Mod+2"),
         CommandSpec::new("view.people", "People", "Navigation", people).reads().key("Mod+3"),
         CommandSpec::new("view.tasks", "Tasks", "Navigation", tasks).reads().key("Mod+4"),
+        CommandSpec::new("view.folders", "Folders", "Navigation", folders)
+            .reads()
+            .key("Mod+6")
+            .params("{} — Mail with the folder pane as Outlook's Folders view (#2727): each folder with an icon of its kind, and under each account its calendars, contacts folders and tasks, which open in Calendar, People or Tasks; view.mail (or another module) leaves it"),
         CommandSpec::new("view.readingPane", "Reading Pane", "View › Layout", reading_pane).reads().params(r#"{"value": "right"|"bottom"|"off"}"#),
         CommandSpec::new("view.gmailCategories", "Gmail Categories", "View › Layout", gmail_categories)
             .reads()
@@ -44,7 +48,7 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("view.conversations", "Show as Conversations", "View › Messages", conversations).reads().params(TOGGLE),
         CommandSpec::new("view.sort", "Arrange By", "View › Arrangement", sort)
             .reads()
-            .params(r#"{"by": "date"|"from"|"subject"|"size"|"importance"|"categories"|"attachments"|"flag", "descending"?: bool}"#),
+            .params(r#"{"by": "date"|"from"|"subject"|"size"|"importance"|"categories"|"attachments"|"flag"|"read", "descending"?: bool, "then"?: [{"by": as above but not "categories", "descending"?: bool}]} — `then` (at most 3 further keys, none twice) orders what `by` ranks alike; without it the list is arranged by `by` alone (#2828)"#),
         CommandSpec::new("view.columns", "Columns", "View › Arrangement", crate::columns::command)
             .reads()
             .params(r#"{"enabled"?: bool, "items"?: [{"column": "from"|"subject"|"date"|"size"|"importance"|"attachments"|"flag"|"categories"|"folder", "width": 36-800}]} — omit fields to read; Subject stays visible; items sets order"#),
@@ -111,10 +115,12 @@ pub fn specs() -> Vec<CommandSpec> {
 
 const TOGGLE: &str = r#"{"value"?: bool} (default: toggle)"#;
 /// For collapsing and expanding the message list's groups (#929).
-const GROUP: &str = r#"{"group"?: string (a heading as the list names it: "Last Month", "Older", a sender)} (default: the group the focus is in) — in the folder in view, kept for it; while something is searched for, every group shows whole"#;
+const GROUP: &str = r#"{"group"?: string (a heading as the list names it: "Last Month", "Older", a sender; where two groups have the same heading, the first), "id"?: number (a message of the list: the group its row is under)} (default: the group the focus is in) — in the folder in view, kept for it; while something is searched for, every group shows whole"#;
 
 fn module(s: &mut Session, m: Module) -> CmdResult {
     s.view.module = m;
+    // Mail, Calendar, People or Tasks leaves the Folders view (#2727).
+    s.view.folder_list = false;
     Ok(json!({"module": m}))
 }
 
@@ -132,6 +138,14 @@ fn people(s: &mut Session, _: &Value) -> CmdResult {
 
 fn tasks(s: &mut Session, _: &Value) -> CmdResult {
     module(s, Module::Tasks)
+}
+
+/// `view.folders` (#2727): Mail, with the folder pane as Outlook's Folders view. The pane shows
+/// even where the owner hid it, as the view is the pane; hiding it stays their choice for Mail.
+fn folders(s: &mut Session, _: &Value) -> CmdResult {
+    s.view.module = Module::Mail;
+    s.view.folder_list = true;
+    Ok(json!({"module": Module::Mail, "folders": true}))
 }
 
 fn reading_pane(s: &mut Session, v: &Value) -> CmdResult {
@@ -199,7 +213,13 @@ fn navigation_bar(s: &mut Session, v: &Value) -> CmdResult {
 }
 
 fn folder_pane(s: &mut Session, v: &Value) -> CmdResult {
-    s.view.folder_pane = p::bool(v, "value").unwrap_or(!s.view.folder_pane);
+    // In the Folders view the pane is the view, so it shows whatever Mail's choice is (#2727):
+    // hiding it there leaves the Folders view for Mail, with the pane hidden.
+    let shown = s.view.folder_pane || s.view.folder_list;
+    s.view.folder_pane = p::bool(v, "value").unwrap_or(!shown);
+    if !s.view.folder_pane {
+        s.view.folder_list = false;
+    }
     Ok(json!({"value": s.view.folder_pane}))
 }
 
@@ -210,12 +230,44 @@ fn conversations(s: &mut Session, v: &Value) -> CmdResult {
 
 fn sort(s: &mut Session, v: &Value) -> CmdResult {
     let by = parse_enum::<SortBy>(p::req_str(v, "by")?)
-        .ok_or_else(|| bad("`by` is date, from, subject, size, importance, categories, attachments or flag"))?;
+        .ok_or_else(|| bad("`by` is date, from, subject, size, importance, categories, attachments, flag or read"))?;
+    // Read before anything is changed: a refused key leaves the arrangement as it was.
+    let then = then_keys(v, by)?;
     // Names start at A; dates, sizes and importance start at the top.
     let natural = by.starts_high();
     s.view.sort_descending = p::bool(v, "descending").unwrap_or(if s.view.sort == by { s.view.sort_descending } else { natural });
     s.view.sort = by;
-    Ok(json!({"by": by, "descending": s.view.sort_descending}))
+    // An arrangement by one key (a column header, the menu) is by that key alone.
+    s.view.then_by = then;
+    Ok(json!({"by": by, "descending": s.view.sort_descending, "then": s.view.then_by}))
+}
+
+/// The `then` keys of `view.sort` (#2828): none when it isn't given. Refused, not trimmed, when it
+/// isn't a short list of keys: Categories only leads, and no key is used twice.
+fn then_keys(v: &Value, primary: SortBy) -> Result<Vec<SortKey>, crate::CmdError> {
+    let Some(list) = v.get("then").filter(|t| !t.is_null()) else { return Ok(Vec::new()) };
+    let list = list.as_array().ok_or_else(|| bad("`then` is a list of {by, descending}"))?;
+    if list.len() > MAX_THEN_BY {
+        return Err(bad("`then` takes at most 3 keys"));
+    }
+    let mut keys = Vec::new();
+    for item in list {
+        let by =
+            item.get("by").and_then(Value::as_str).and_then(parse_enum::<SortBy>).ok_or_else(|| bad("each `then` key has a `by`: a sort key"))?;
+        if by == SortBy::Categories {
+            return Err(bad("categories can only be the first key"));
+        }
+        let descending = match item.get("descending").filter(|d| !d.is_null()) {
+            None => by.starts_high(),
+            Some(d) => d.as_bool().ok_or_else(|| bad("`descending` is true or false"))?,
+        };
+        keys.push(SortKey { by, descending });
+    }
+    let cleaned = clean_then_by(primary, keys.iter().copied());
+    if cleaned.len() != keys.len() {
+        return Err(bad("a key can be used once"));
+    }
+    Ok(cleaned)
 }
 
 fn reverse_sort(s: &mut Session, _: &Value) -> CmdResult {
@@ -283,7 +335,7 @@ fn remove_favorite(s: &mut Session, v: &Value) -> CmdResult {
 /// and `cc:` the people a new message's recipients are suggested from, apart from the owner's own
 /// addresses ([`compose::suggest_excluding_own`](super::compose::suggest_excluding_own)): the
 /// contacts and the mail on this computer, nothing asked of a server. The owner's own addresses,
-/// and each account's sender addresses, come after everyone else, once each (`from:` one finds
+/// and each account's aliases (#1313: not its send-as addresses), come after everyone else, once each (`from:` one finds
 /// what was sent from it, `to:` what came to it). The window's list and `view.searchSuggestions`
 /// both ask this. With nothing typed, the searches run lately (`view.recentSearches`).
 pub fn search_suggestions(s: &Session, query: &str, cursor: usize) -> Vec<Suggestion> {
@@ -299,7 +351,7 @@ pub fn search_suggestions(s: &Session, query: &str, cursor: usize) -> Vec<Sugges
             let mut seen: HashSet<String> = people.iter().map(|p| p.email.to_lowercase()).collect();
             for account in &s.mailbox.accounts {
                 push_own(&mut people, &mut seen, &typed, &account.display_name, &account.email);
-                for sender in account.sender_addresses() {
+                for sender in account.aliases() {
                     push_own(&mut people, &mut seen, &typed, &sender.display_name, &sender.email);
                 }
             }
@@ -417,7 +469,7 @@ fn can_collapse_group(s: &Session) -> Option<&'static str> {
     match grouped_focus(s) {
         Some((rows, at)) => match rows.get(at) {
             Some(r) if r.folded.is_some() => Some("the group is collapsed"),
-            Some(r) if crate::list::heading_of(s, r.under.unwrap_or(r.id)).is_some() => None,
+            Some(r) if crate::list::group_of(s, r.under.unwrap_or(r.id)).is_some() => None,
             _ => Some("select a message in a list arranged in groups first"),
         },
         None if rows_not_built_yet(s) => None,
@@ -435,14 +487,25 @@ fn can_expand_group(s: &Session) -> Option<&'static str> {
     }
 }
 
-/// The group `v` names (`group`), else the one the focus is in.
+/// The group `v` names (`id`, else `group`), else the one the focus is in, as it is kept when it
+/// is collapsed ([`crate::Prefs::group_key`]).
 fn named_group(s: &mut Session, v: &Value) -> Result<String, crate::CmdError> {
+    // A message names its row's group whatever the heading says: the program's Pinned group and
+    // a sender called "Pinned" are two groups with one heading, and the window's heading names
+    // its own (#2289).
+    if v.get("id").is_some() {
+        let id = p::id(v, "id").ok_or_else(|| bad("`id` is a message of the list"))?;
+        let rows = s.rows();
+        let row = rows.iter().find(|r| r.id == id || r.members.contains(&id)).ok_or_else(|| bad("`id` is a message of the list"))?;
+        let of = row.under.unwrap_or(row.id);
+        return crate::list::group_of(s, of).ok_or_else(|| bad("the message is in no group"));
+    }
     if let Some(group) = v.get("group") {
         let group = group.as_str().map(str::trim).filter(|g| !g.is_empty()).ok_or_else(|| bad("`group` is a heading of the list"))?;
         if group.chars().count() > crate::Prefs::GROUP_CHARS {
             return Err(bad("`group` is a heading of the list, at most 254 characters"));
         }
-        return Ok(group.to_string());
+        return Ok(group_named(s, group));
     }
     // The group is the row's, not the selected message's: a conversation is listed under the
     // heading of the message on top of it, which needn't be the one selected (a newer reply came,
@@ -451,13 +514,38 @@ fn named_group(s: &mut Session, v: &Value) -> Result<String, crate::CmdError> {
     let rows = s.rows();
     let at = s.sel.focus_in(&rows).ok_or_else(|| bad("select a message in a group first, or name the `group`"))?;
     let row = rows.get(at).ok_or_else(|| bad("select a message in a group first, or name the `group`"))?;
-    crate::list::heading_of(s, row.under.unwrap_or(row.id)).ok_or_else(|| bad("the message selected is in no group"))
+    crate::list::group_of(s, row.under.unwrap_or(row.id)).ok_or_else(|| bad("the message selected is in no group"))
 }
 
-/// What `view.collapseGroup` and `view.expandGroup` answer: the folder and its collapsed groups.
+/// The group headed `heading` in the list in view, as it is kept (#2289): the first group of the
+/// list with that heading, else one kept collapsed under it in this arrangement, else the
+/// heading as a group of this arrangement would be kept (which the list doesn't have).
+fn group_named(s: &mut Session, heading: &str) -> String {
+    if let Some(key) = s.rows().iter().filter(|r| r.group.as_deref() == Some(heading)).find_map(|r| r.group_key.clone()) {
+        return key;
+    }
+    let here = s.view.sort.group_kind();
+    let kept = s.prefs.collapsed_in(s.view.folder).find(|k| {
+        let (kind, h) = crate::Prefs::split_group_key(k);
+        h == heading && kind.is_none_or(|kind| kind == here || kind == "pinned" || kind == crate::Prefs::ANY_KIND)
+    });
+    kept.map_or_else(|| crate::Prefs::group_key(here, heading), str::to_string)
+}
+
+/// What `view.collapseGroup` and `view.expandGroup` answer: the folder and the headings of the
+/// groups collapsed in it as the list is arranged now (#2289: a group of another arrangement
+/// folds nothing here).
 fn collapsed_now(s: &Session) -> CmdResult {
     let folder = s.view.folder;
-    Ok(json!({"folder": folder, "collapsed": s.prefs.collapsed_in(folder).collect::<Vec<_>>()}))
+    let here = s.view.sort.group_kind();
+    let collapsed: Vec<&str> = s
+        .prefs
+        .collapsed_in(folder)
+        .map(crate::Prefs::split_group_key)
+        .filter(|(kind, _)| kind.is_none_or(|kind| kind == here || kind == "pinned" || kind == crate::Prefs::ANY_KIND))
+        .map(|(_, heading)| heading)
+        .collect();
+    Ok(json!({"folder": folder, "collapsed": collapsed}))
 }
 
 /// Keeps `groups` collapsed in the folder in view, as many as may be kept (#929). `trim` says
@@ -479,7 +567,7 @@ fn collapse(s: &mut Session, groups: Vec<String>, trim: bool) -> CmdResult {
     if !trim {
         let rows = s.rows();
         let folder = s.view.folder;
-        let listed = |g: &str| rows.iter().any(|r| r.group.as_deref() == Some(g)) || s.prefs.is_collapsed(folder, g);
+        let listed = |g: &str| rows.iter().any(|r| r.group_key.as_deref() == Some(g)) || s.prefs.is_collapsed(folder, g);
         if !groups.iter().all(|g| listed(g)) {
             return Err(bad("`group` is a heading of the list"));
         }
@@ -496,8 +584,9 @@ fn collapse(s: &mut Session, groups: Vec<String>, trim: bool) -> CmdResult {
     // places all the same (#929). Named, it is refused, so that nobody is told a group collapsed
     // that didn't; from Collapse All it stays open and is counted with the rest that didn't fit,
     // because one sender's name of 255 characters would otherwise refuse the whole list (#1318).
-    let long = |g: &String| g.chars().count() > crate::Prefs::GROUP_CHARS;
+    let long = |g: &String| crate::Prefs::split_group_key(g).1.chars().count() > crate::Prefs::GROUP_CHARS;
     if !trim && let Some(name) = groups.iter().find(|g| long(g)) {
+        let name = crate::Prefs::split_group_key(name).1;
         return Err(failed!("the heading \"{group}\" is longer than 254 characters", group = name.chars().take(40).collect::<String>()));
     }
     // What is collapsed already takes no new place, and the order they came in is the list's: of
@@ -506,7 +595,7 @@ fn collapse(s: &mut Session, groups: Vec<String>, trim: bool) -> CmdResult {
     let mut new: Vec<String> = Vec::new();
     let mut unstorable = 0;
     for group in &groups {
-        if seen.insert(group.as_str()) && kept.is_none_or(|k| !k.contains(group)) {
+        if seen.insert(group.as_str()) && !prefs.is_collapsed(folder, group) {
             if long(group) {
                 unstorable += 1;
             } else {
@@ -554,7 +643,7 @@ fn collapse_group(s: &mut Session, v: &Value) -> CmdResult {
 /// `view.collapseAllGroups`: every group of the list in view, as many as may be kept (#929). What
 /// doesn't fit stays open and is counted in `left`.
 fn collapse_all_groups(s: &mut Session, _: &Value) -> CmdResult {
-    let groups = s.rows().iter().filter_map(|r| r.group.clone()).collect();
+    let groups = s.rows().iter().filter_map(|r| r.group_key.clone()).collect();
     collapse(s, groups, true)
 }
 
@@ -562,14 +651,8 @@ fn collapse_all_groups(s: &mut Session, _: &Value) -> CmdResult {
 fn expand_group(s: &mut Session, v: &Value) -> CmdResult {
     let folder = s.view.folder;
     let group = named_group(s, v)?;
-    if let Some(kept) = s.prefs.collapsed_groups.get_mut(&folder) {
-        let was = kept.remove(&group);
-        if kept.is_empty() {
-            s.prefs.collapsed_groups.remove(&folder);
-        }
-        if was {
-            s.groups_changed();
-        }
+    if s.prefs.expand_group(folder, &group) {
+        s.groups_changed();
     }
     collapsed_now(s)
 }
@@ -644,6 +727,19 @@ pub fn calendar_range(s: &Session) -> (mailcraft_time::Date, mailcraft_time::Dat
             let start = d.start_of_week(s.prefs.week_start);
             let first = i64::from(s.prefs.week_start.index());
             let days: Vec<i64> = super::calendar_settings::work_hours(s).days.iter().map(|w| (i64::from(w.index()) - first).rem_euclid(7)).collect();
+            // A week that starts in the middle of the working days (on Wednesday, say, with Monday
+            // to Friday): the run of them around the date, not the days off between its two ends.
+            // On a day off, the run before it.
+            if days.contains(&0)
+                && days.contains(&6)
+                && let Some(off) = (0..7).rev().find(|day| !days.contains(day))
+            {
+                // (From the date, not the week's start, which the calendar's first day can cut short.)
+                let today = (i64::from(d.weekday().index()) - first).rem_euclid(7);
+                let run = if today > off { off + 1 } else { off - 6 } - today;
+                let last = (0..off).rev().find(|day| days.contains(day)).unwrap_or(0);
+                return (d.add_days(run), d.add_days(run + 6 - off + last));
+            }
             match (days.iter().min(), days.iter().max()) {
                 (Some(lo), Some(hi)) => (start.add_days(*lo), start.add_days(*hi)),
                 _ => (start.add_days((7 - first).rem_euclid(7)), start.add_days((7 - first).rem_euclid(7) + 4)),

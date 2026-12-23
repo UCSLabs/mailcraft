@@ -53,6 +53,9 @@ serde_json = { workspace = true }
 log = { workspace = true }
 
 [dev-dependencies]
+# wgpu's stand-in for a graphics card (`noop`), whose device reports errors like a real one: the
+# start's error handling is tested on it. eframe's own version; in a test's build only.
+wgpu = { version = "30", default-features = false, features = ["noop"] }
 # The Graph run's seams, which the flow tests go through with a renewal of their own.
 mailcraft-host = { workspace = true, features = ["test-support"] }
 # The tests run the whole way of a calendar change, and of reading Outlook's Favorites, against
@@ -88,7 +91,7 @@ winresource = "0.1.34"
 # kAEOpenDocuments Apple event, which winit 0.30 doesn't handle. This audited crate (also used by
 # WordCraft, PdfCraft and PhotoCraft) registers the handler (Objective-C interop needs unsafe,
 # which our workspace forbids) behind a safe API. Pinned exactly: review the diff before bumping.
-fmv-macos-events = "=0.1.0"
+fmv-macos-events = "=0.2.0"
 # The menu bar at the top of the screen (`menubar.rs`, #253), made natively from the commands'
 # table. MIT OR Apache-2.0 (tauri's), already in the tree through the GUI stack: the same
 # version, with no default features (no image or serde).
@@ -106,9 +109,11 @@ objc2 = { version = "0.6", default-features = false, features = ["std"] }
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSBundle", "NSError", "NSLocale", "NSString"] }
 block2 = { version = "0.6", default-features = false, features = ["std"] }
 # AppKit's window, for one safe class call: no automatic window tabs (#253: the View menu's greyed
-# Show Tab Bar). The same project's bindings, already in the tree through winit and muda, with
-# the same features.
-objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSResponder", "NSWindow", "NSApplication"] }
+# Show Tab Bar), the application's Window and Help menus, read back once they are named
+# (`menubar.rs`), and the application's Dock tile, for the unread count on its icon
+# (`dock_badge.rs`, #2859). The same project's bindings, already in the tree through winit and
+# muda, with the same features.
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSResponder", "NSWindow", "NSApplication", "NSMenu", "NSDockTile"] }
 # Quitting the macOS way (`quit_macos.rs`): `-[NSApplication terminate:]` is scheduled on the main
 # queue, because eframe closing the window can crash AppKit (its Touch Bar). The scheduling is
 # `dispatch_async` on the main queue, from the same project as objc2 (MIT, Zlib or Apache-2.0),

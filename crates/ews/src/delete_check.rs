@@ -21,10 +21,9 @@ use crate::error::ResponseCode;
 use crate::hierarchy::SyncFolderHierarchy;
 use crate::http::HttpExchange;
 use crate::items::{Shape, SyncFolderItems};
-use crate::run::{Asked, MIN_PAGE, PAGE, Run};
+use crate::run::{Asked, MAX_HIERARCHY_PAGES, MIN_PAGE, PAGE, Run};
 
-/// Most pages of the folder list, and of all the items, the check reads.
-const MAX_LIST_PAGES: usize = 50;
+/// Most pages of all the items the check reads.
 const MAX_ITEM_PAGES: usize = MAX_SHOWN_MESSAGES / PAGE as usize + 1;
 /// Deepest a folder is followed.
 const MAX_DEPTH: usize = 64;
@@ -52,7 +51,8 @@ impl<E: HttpExchange> Run<'_, E> {
         let mut unreadable: HashSet<String> = HashSet::new();
         let mut state = String::new();
         let mut ended = false;
-        for _ in 0..MAX_LIST_PAGES {
+        // (No more pages than a run's read follows: a folder kept comes back only in that read.)
+        for _ in 0..MAX_HIERARCHY_PAGES {
             let op = SyncFolderHierarchy::new(&state);
             let page = match self.ask(&op.element(), &|reply| op.answer(reply)).await {
                 Ok(page) => page,
