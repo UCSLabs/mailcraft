@@ -693,7 +693,6 @@ const SETTINGS: &[&str] = &[
     "ui.downloadPicturesFromContacts",
     "ui.keepPictures",
     "ui.senderImages",
-    "ui.contactPicturesConfirmed",
     "ui.desktopAlerts",
     "ui.closeToTray",
     "ui.dockBadge",

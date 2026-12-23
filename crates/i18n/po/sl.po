@@ -2221,11 +2221,6 @@ msgid "Any other mail server"
 msgstr "Kateri koli drug poštni strežnik"
 
 #. interface
-#: crates/ui-egui/src/contact_pictures.rs
-msgid "Anybody can write a contact's address as the sender of a message. Off, their picture is shown beside any mail from their address. Never for Junk E-mail."
-msgstr ""
-
-#. interface
 #: crates/ui-egui/src/graph_switch.rs
 #, fuzzy
 msgid "Anything still waiting to go to the server goes first: mail in the Outbox, and flags and moves made while you were offline. If MailCraft can't reach the server, the switch waits until it can."
@@ -18698,11 +18693,6 @@ msgstr "Pokaži mapo stikov"
 msgid "Show Contacts Of"
 msgstr "Pokaži stike od"
 
-#. command label
-#: crates/ui-egui/src/lib.rs
-msgid "Show Contacts' Pictures Only for Confirmed Mail"
-msgstr ""
-
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
@@ -18792,11 +18782,6 @@ msgstr "Pokaži opravila od"
 #, fuzzy
 msgid "Show Training"
 msgstr "Pokaži šolanje"
-
-#. interface
-#: crates/ui-egui/src/contact_pictures.rs
-msgid "Show a contact's picture beside their mail only when your mail server confirms it is from them"
-msgstr ""
 
 #. interface
 #: crates/ui-egui/src/forms.rs

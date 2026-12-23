@@ -1442,11 +1442,6 @@ pub struct UiState {
     /// in the message list, from Gravatar, favicon.im and Google. Off unless the owner turns it on:
     /// asking tells those services whose pictures are looked at.
     pub sender_images: bool,
-    /// Show a contact's own picture beside mail that says it is from them only when the server
-    /// that took the mail in vouches for its sender (DMARC, as for sender images): anybody can
-    /// write a `From:`, and a forged one would wear the real person's face. On unless the owner
-    /// turns it off; off, the picture is shown as Outlook shows it, for any mail but Junk E-mail.
-    pub contact_pictures_confirmed: bool,
     /// Keep the pictures downloaded from the web on this computer's disk (#1346). On unless the
     /// owner turns it off: then they live in memory only, are fetched again when next needed.
     pub keep_pictures: bool,
@@ -1560,7 +1555,6 @@ impl Default for UiState {
             picture_senders: Vec::new(),
             picture_domains: Vec::new(),
             sender_images: false,
-            contact_pictures_confirmed: true,
             keep_pictures: true,
             attachment_previews: false,
             attachment_preview_without_warning: Default::default(),
@@ -2065,12 +2059,6 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
         "Show Sender Images",
         "File › Options",
         r#"{"value"?: bool (default: toggle)} — the pictures of the senders you know (your contacts, and whoever mail in Sent Items went to), and of those whose mail's pictures are downloaded (for all mail, the sender, the domain or the message), in the message list, from Gravatar, else their domain's icon from favicon.im or Google; never for mail in Junk E-mail"#,
-    ),
-    (
-        "ui.contactPicturesConfirmed",
-        "Show Contacts' Pictures Only for Confirmed Mail",
-        "File › Options",
-        r#"{"value"?: bool (default: toggle)} — on (the default): a contact's own picture is shown beside mail from them only when your mail server confirms the mail is from them (DMARC), as for sender images; off: beside any mail from their address, as Outlook shows it. Never for mail in Junk E-mail, and beside mail to them (the owner's own word) either way"#,
     ),
     (
         "ui.retryPictures",
@@ -4323,8 +4311,7 @@ impl MailApp {
                     .or_else(|| attachment_open::ui_command(self, id, p))
                     .or_else(|| nav::ui_command(self, id, p))
                     .or_else(|| report_problem::ui_command(self, id, p))
-                    .or_else(|| sender_images::ui_command(self, id, p))
-                    .or_else(|| contact_pictures::ui_command(self, id, p));
+                    .or_else(|| sender_images::ui_command(self, id, p));
             }
         })
     }

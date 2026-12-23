@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! Contacts' own pictures: decoded once within the caps, shown in People and on the contact form,
-//! and beside mail: from a contact only when the server vouches for them unless the owner turns
-//! that off (then as Outlook shows them), to a contact always, never in Junk E-mail.
+//! and beside mail: from a contact only when the server vouches for them, to a contact always,
+//! never in Junk E-mail, and never for a contact an agent made or gave the address to.
 
 use mailcraft_engine::Session;
 use mailcraft_model::{AccountKind, Contact, ContactPicture, FolderKind, Labeled, Mailbox, Security, Server};
@@ -141,18 +141,15 @@ fn another_mailbox_lets_go_of_the_old_ones_contacts_and_pictures() {
 }
 
 #[test]
-fn beside_mail_from_them_only_when_vouched_for_unless_turned_off_and_never_in_junk() {
+fn beside_mail_from_them_only_when_vouched_for_and_never_in_junk() {
     let (mut mailbox, inbox, junk) = mailbox();
     let account = mailbox.accounts[0].id;
     let under_junk = mailbox.add_folder(account, Some(junk), "Later").unwrap();
     mailbox.add_contact(pictured("Ada", " Ada@Example.org ", png(4, 4)));
-    let made_by_agent = mailbox.add_contact(pictured("Cy", "cy@example.org", png(4, 4)));
-    mailbox.contact_mut(made_by_agent).unwrap().by_agent = true;
     // (In the mailbox, as mail on the server is.)
     let shown: Vec<Message> = [
         mail(inbox, "ada@example.org", true),
         mail(inbox, "ADA@example.org", false),
-        mail(inbox, "cy@example.org", false),
         mail(junk, "ada@example.org", true),
         mail(under_junk, "ada@example.org", true),
         mail(inbox, "stranger@example.net", true),
@@ -167,25 +164,96 @@ fn beside_mail_from_them_only_when_vouched_for_unless_turned_off_and_never_in_ju
     let ctx = egui::Context::default();
     let looked =
         |app: &mut MailApp, ctx: &egui::Context| shown.iter().map(|m| on_mail(app, ctx, m, &m.from, Role::Sender).is_some()).collect::<Vec<_>>();
-    // By default only mail the server vouches for as theirs: a forged `From:` (the server says it
-    // failed DMARC) keeps the initials, whatever its case. In Junk E-mail or a folder under it,
-    // and for a stranger: initials.
-    assert!(app.ui.contact_pictures_confirmed);
-    assert_eq!(frames(&mut app, &ctx, 3, looked), Some(vec![true, false, false, false, false, false]));
+    // Only mail the server vouches for as theirs: a forged `From:` (the server says it failed
+    // DMARC) keeps the initials, whatever its case. In Junk E-mail or a folder under it, and for
+    // a stranger: initials. There is no switch to show it anyway.
+    assert_eq!(frames(&mut app, &ctx, 3, looked), Some(vec![true, false, false, false, false]));
+    assert!(app.run("ui.contactPicturesConfirmed", json!({"value": false})).is_err());
     // Whoever the owner's mail went to has theirs, with no server's word needed (the owner's own
     // mail isn't vouched for: it was never taken in).
     let mut sent = mail(inbox, "avery@lumen-works.example", false);
     sent.to = vec![Address::new("Ada", "ada@example.org")];
     let to = sent.to[0].clone();
     assert_eq!(frames(&mut app, &ctx, 1, |app, ctx| on_mail(app, ctx, &sent, &to, Role::Recipient).is_some()), Some(true));
-    // Turned off, as Outlook shows it: vouched for or not, a contact an agent made too; still
-    // never in Junk E-mail.
-    assert_eq!(app.run("ui.contactPicturesConfirmed", json!({"value": false})).unwrap(), json!({"value": false}));
-    assert_eq!(frames(&mut app, &ctx, 3, looked), Some(vec![true, true, true, false, false, false]));
-    assert_eq!(frames(&mut app, &ctx, 1, |app, ctx| on_mail(app, ctx, &sent, &to, Role::Recipient).is_some()), Some(true));
-    // And on again (no value: a toggle).
-    assert_eq!(app.run("ui.contactPicturesConfirmed", json!({})).unwrap(), json!({"value": true}));
-    assert_eq!(frames(&mut app, &ctx, 1, looked), Some(vec![true, false, false, false, false, false]));
+}
+
+/// A vCard of `name` at `email` with a picture, as a file to import.
+fn vcard(name: &str, email: &str) -> serde_json::Value {
+    let card = format!(
+        "BEGIN:VCARD\r\nVERSION:3.0\r\nFN:{name}\r\nEMAIL:{email}\r\nPHOTO;ENCODING=b;TYPE=PNG:{}\r\nEND:VCARD\r\n",
+        mailcraft_engine::cmd::base64_encode(&png(4, 4))
+    );
+    json!({"name": "contact.vcf", "data": mailcraft_engine::cmd::base64_encode(card.as_bytes())})
+}
+
+/// Run `id` as an agent's command runs, allowed nothing in advance.
+fn as_agent(app: &mut MailApp, id: &str, params: serde_json::Value) {
+    app.session.agent = Some(Vec::new());
+    let done = app.session.run(id, &params);
+    app.session.agent = None;
+    done.unwrap();
+}
+
+/// Mail from `from` the server vouches for, in the Inbox.
+fn vouched_mail(app: &mut MailApp, inbox: Id, from: &str) -> Message {
+    let id = app.session.mailbox.add_message(mail(inbox, from, true)).unwrap();
+    (**app.session.mailbox.messages.get(&id).unwrap()).clone()
+}
+
+#[test]
+fn a_contact_an_agent_made_has_no_picture_beside_mail_until_the_owner_edits_it() {
+    // A message could talk an agent into importing a card that puts a face to a stranger's
+    // address; the stranger's own mail passes the check for their own domain.
+    let (mailbox, inbox, _) = mailbox();
+    let mut app = app(mailbox);
+    as_agent(&mut app, "file.import", vcard("Cy", "cy@stranger.example"));
+    let cy = *app.session.mailbox.contacts.keys().next().unwrap();
+    assert!(app.session.mailbox.contact(cy).unwrap().by_agent && app.session.mailbox.contact(cy).unwrap().picture.is_some());
+    let m = vouched_mail(&mut app, inbox, "cy@stranger.example");
+    let ctx = egui::Context::default();
+    let beside = |app: &mut MailApp, ctx: &egui::Context| on_mail(app, ctx, &m, &m.from, Role::Sender).is_some();
+    assert_eq!(frames(&mut app, &ctx, 3, beside), Some(false));
+    // In People it is the contact's own picture, as the card has it.
+    assert_eq!(frames(&mut app, &ctx, 2, |app, ctx| of_contact(app, ctx, cy).is_some()), Some(true));
+    // The owner's edit confirms it.
+    app.session.run("people.edit", &json!({"id": cy, "notes": "met at the fair"})).unwrap();
+    assert!(!app.session.mailbox.contact(cy).unwrap().by_agent);
+    assert_eq!(frames(&mut app, &ctx, 3, beside), Some(true));
+}
+
+#[test]
+fn a_contact_with_a_picture_an_agent_gave_an_address_to_has_none_beside_its_mail() {
+    // The owner's contact, with a picture; an agent adds a stranger's address to it.
+    let (mut mailbox, inbox, _) = mailbox();
+    let ada = mailbox.add_contact(pictured("Ada", "ada@example.org", png(4, 4)));
+    let mut app = app(mailbox);
+    as_agent(
+        &mut app,
+        "people.edit",
+        json!({"id": ada, "emails": [{"label": "work", "value": "ada@example.org"}, {"label": "other", "value": "ada@stranger.example"}]}),
+    );
+    assert!(app.session.mailbox.contact(ada).unwrap().by_agent);
+    let ctx = egui::Context::default();
+    let shown = [vouched_mail(&mut app, inbox, "ada@stranger.example"), vouched_mail(&mut app, inbox, "ada@example.org")];
+    let looked =
+        |app: &mut MailApp, ctx: &egui::Context| shown.iter().map(|m| on_mail(app, ctx, m, &m.from, Role::Sender).is_some()).collect::<Vec<_>>();
+    // Neither the new address nor the old one: the contact as a whole is the agent's word now.
+    assert_eq!(frames(&mut app, &ctx, 3, looked), Some(vec![false, false]));
+    app.session.run("people.edit", &json!({"id": ada, "notes": "checked"})).unwrap();
+    assert_eq!(frames(&mut app, &ctx, 3, looked), Some(vec![true, true]));
+}
+
+#[test]
+fn a_lookalike_letter_is_not_the_address_it_looks_like() {
+    // The Kelvin sign lower-cases (as Unicode does it) to an ASCII k.
+    let (mut mailbox, inbox, _) = mailbox();
+    mailbox.add_contact(pictured("Kim", "kim@example.org", png(4, 4)));
+    let mut app = app(mailbox);
+    let ctx = egui::Context::default();
+    let m = vouched_mail(&mut app, inbox, "\u{212A}im@example.org");
+    assert_eq!("\u{212A}im@example.org".to_lowercase(), "kim@example.org");
+    assert_eq!(frames(&mut app, &ctx, 3, |app, ctx| contact_of(app, ctx, &m.from.email)), Some(None));
+    assert_eq!(frames(&mut app, &ctx, 1, |app, ctx| contact_of(app, ctx, "KIM@example.org").is_some()), Some(true));
 }
 
 #[test]
@@ -206,29 +274,6 @@ fn a_recipient_needs_no_servers_word_even_when_the_sender_has_the_same_address()
     });
     // As whoever it went to: shown. As its sender, not vouched for: the initials.
     assert_eq!(got, Some((true, false)));
-}
-
-#[test]
-fn a_value_that_is_not_true_or_false_is_refused_and_changes_nothing() {
-    let (mailbox, _, _) = mailbox();
-    let mut app = app(mailbox);
-    for junk in [json!({"value": "true"}), json!({"value": 1}), json!({"value": "false"}), json!({"value": []})] {
-        assert!(app.run("ui.contactPicturesConfirmed", junk.clone()).is_err(), "{junk}");
-        assert!(app.ui.contact_pictures_confirmed, "{junk}");
-    }
-    assert_eq!(app.run("ui.contactPicturesConfirmed", json!({"value": null})).unwrap(), json!({"value": false}));
-}
-
-#[test]
-fn the_check_is_kept_with_the_settings_and_on_for_settings_saved_before_it() {
-    let saved = serde_json::to_value(crate::UiState { contact_pictures_confirmed: false, ..Default::default() }).unwrap();
-    assert_eq!(saved["contactPicturesConfirmed"], json!(false));
-    let back: crate::UiState = serde_json::from_value(saved.clone()).unwrap();
-    assert!(!back.contact_pictures_confirmed);
-    // Settings written before the check was there: on.
-    let mut older = saved;
-    older.as_object_mut().unwrap().remove("contactPicturesConfirmed");
-    assert!(serde_json::from_value::<crate::UiState>(older).unwrap().contact_pictures_confirmed);
 }
 
 #[test]
@@ -257,8 +302,6 @@ fn a_contacts_picture_on_mail_leaves_the_sender_image_rules_as_they_are() {
     };
     let mut app = MailApp::new(Session::at(mailbox, NOW, 0), services);
     app.ui.sender_images = true;
-    // (With the contacts' own pictures shown as Outlook shows them.)
-    app.ui.contact_pictures_confirmed = false;
     let ctx = egui::Context::default();
     let looked = |app: &mut MailApp, ctx: &egui::Context| {
         shown
@@ -267,9 +310,9 @@ fn a_contacts_picture_on_mail_leaves_the_sender_image_rules_as_they_are() {
             .collect::<Vec<_>>()
     };
     let got = frames(&mut app, &ctx, 4, looked);
-    // Ada's own picture is shown although the server didn't vouch for her; a picture from the web
-    // still needs its word, and is never asked for Junk E-mail: nobody was asked anything.
-    assert_eq!(got, Some(vec![(true, false), (false, false), (false, false)]));
+    // Ada's own picture needs the server's word as a picture from the web does, and neither is
+    // asked for Junk E-mail: the initials everywhere, and nobody was asked anything.
+    assert_eq!(got, Some(vec![(false, false), (false, false), (false, false)]));
     assert!(asked.lock().unwrap().is_empty());
 }
 

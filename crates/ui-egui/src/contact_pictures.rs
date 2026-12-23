@@ -13,13 +13,20 @@
 //!
 //! Beside mail it is shown for whoever the mail is from or to that is one of the contacts, but
 //! never for mail in Junk E-mail (or a folder under it), where a forged `From:` is most at home.
-//! Beside mail from them, by default only when the server that took the mail in vouches for its
-//! sender (DMARC, [`crate::reading::remote::vouched`], as for a sender's picture from the web):
-//! anybody can write a `From:`, and a forgery should not wear the real person's face. The owner
-//! may turn that check off (`ui.contactPicturesConfirmed`), and the picture is then shown as
-//! Outlook shows it, whatever the server said of the sender. Whoever the mail went to is the
-//! owner's own word, and needs no server's. Nothing is fetched for it, so it tells nobody anything. A sender's picture from the web keeps its own,
-//! stricter rules ([`crate::sender_images`]).
+//! Beside mail from them, only when the server that took the mail in vouches for its sender
+//! (DMARC, [`crate::reading::remote::vouched`], as for a sender's picture from the web): anybody
+//! can write a `From:`, and a forgery must not wear the real person's face, so an unconfirmed
+//! sender keeps the initials, and there is no switch to show it anyway. Whoever the mail went to
+//! is the owner's own word, and needs no server's.
+//!
+//! Only the contacts the owner made or has confirmed are matched to mail: one an agent made, or
+//! gave an address to, until the owner edits it ([`mailcraft_model::Contact::by_agent`]), is
+//! not, as for downloading a contact's mail's pictures ([`crate::reading::remote::from_contact`]):
+//! a message could talk an agent into giving a stranger's address to a contact with a picture,
+//! and the stranger's own mail passes the check for their own domain. Addresses are compared as
+//! the server's word is, in ASCII lower case only ([`mailcraft_model::auth_results::sender`]), so
+//! a lookalike letter can't stand for another. Nothing is fetched for it, so it tells nobody
+//! anything. A sender's picture from the web keeps its own, stricter rules ([`crate::sender_images`]).
 
 use std::collections::HashMap;
 use std::sync::{Arc, Weak};
@@ -56,7 +63,8 @@ pub struct ContactPictures {
     /// though nothing asks for a picture again. (A weak one keeps its place in memory taken, so
     /// another contact can't come to the same place and pass for it.)
     contacts: Vec<(Id, Weak<Contact>)>,
-    /// The contact with a picture that each address (in lower case) is: the first by id.
+    /// The contact with a picture that each address (in ASCII lower case) is, of those the owner
+    /// made or confirmed: the first by id.
     by_address: HashMap<String, Id>,
     /// By contact, with the bytes the texture was made from (weak, as `contacts`) and the frame it
     /// was last on screen in.
@@ -91,7 +99,9 @@ fn update(app: &mut MailApp, ctx: &egui::Context) {
     }
     state.contacts = contacts.iter().map(|(id, c)| (*id, Arc::downgrade(c))).collect();
     state.by_address.clear();
-    for c in contacts.values().filter(|c| c.picture.is_some()) {
+    // Not a contact an agent made or gave an address to (`by_agent`): only the owner's word puts
+    // a face to an address.
+    for c in contacts.values().filter(|c| c.picture.is_some() && !c.by_agent) {
         for email in &c.emails {
             if let Some(key) = key(&email.value) {
                 state.by_address.entry(key).or_insert(c.id);
@@ -103,10 +113,12 @@ fn update(app: &mut MailApp, ctx: &egui::Context) {
     state.looks.retain(|id, (data, _, _)| pictures.get(id).is_some_and(|now| std::ptr::eq(data.as_ptr(), Arc::as_ptr(now))));
 }
 
-/// An address in lower case, as the index keeps it; none for one too long to be anybody's.
+/// An address as the index keeps it: ASCII lower case, as the server's word about a sender is
+/// compared ([`mailcraft_model::auth_results::sender`]: Unicode lower-casing would let a lookalike
+/// letter, the Kelvin sign, stand for an ASCII one); none for one that is no address, or too long
+/// to be anybody's.
 fn key(email: &str) -> Option<String> {
-    let email = email.trim();
-    (!email.is_empty() && email.len() <= MAX_ADDRESS).then(|| email.to_lowercase())
+    mailcraft_model::auth_results::sender(email).filter(|key| key.len() <= MAX_ADDRESS)
 }
 
 /// The picture of the contact `id`, decoded the first time it is shown (one a frame: another
@@ -172,36 +184,18 @@ pub enum Role {
 }
 
 /// The picture of the contact `who` is, beside the mail `m`, as its `role`: never in Junk E-mail,
-/// and as its sender, while the owner asks for it (`ui.contactPicturesConfirmed`, on by default),
-/// only when the server vouches for them. (By the role the row gives, not by the address: the
-/// owner's mail to themselves shows a recipient whose address is the sender's too.)
+/// and as its sender only when the server vouches for them. (By the role the row gives, not by
+/// the address: the owner's mail to themselves shows a recipient whose address is the sender's
+/// too.)
 pub fn on_mail(app: &mut MailApp, ctx: &egui::Context, m: &Message, who: &Address, role: Role) -> Option<egui::TextureHandle> {
     let id = contact_of(app, ctx, &who.email)?;
     if app.session.mailbox.in_junk(m.folder) {
         return None;
     }
-    if role == Role::Sender && app.ui.contact_pictures_confirmed && !crate::reading::remote::vouched(app.session.mailbox.account(m.account), m) {
+    if role == Role::Sender && !crate::reading::remote::vouched(app.session.mailbox.account(m.account), m) {
         return None;
     }
     of_contact(app, ctx, id)
-}
-
-/// The row of File › Options.
-pub fn options(app: &mut MailApp, ui: &mut egui::Ui, t: &crate::theme::Tokens) {
-    let mut on = app.ui.contact_pictures_confirmed;
-    if ui.checkbox(&mut on, tl!("Show a contact's picture beside their mail only when your mail server confirms it is from them")).changed() {
-        let _ = app.run("ui.contactPicturesConfirmed", serde_json::json!({"value": on}));
-    }
-    let said = tl!(
-        "Anybody can write a contact's address as the sender of a message. Off, their picture is shown beside any mail from their address. Never for Junk E-mail."
-    );
-    ui.label(egui::RichText::new(said).color(t.text_dim));
-}
-
-/// `ui.contactPicturesConfirmed`: a `value` that isn't true or false is refused, and the setting
-/// stays as it was.
-pub(crate) fn ui_command(app: &mut MailApp, id: &str, p: &serde_json::Value) -> Option<Result<serde_json::Value, String>> {
-    (id == "ui.contactPicturesConfirmed").then(|| crate::flip(&mut app.ui.contact_pictures_confirmed, p))
 }
 
 /// A picture, round, in place of the initials avatar of `radius` at `center`: on the avatars'
