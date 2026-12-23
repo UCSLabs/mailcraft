@@ -43,4 +43,14 @@ class RaisedTextTest {
         )
         assertEquals(listOf(up[1], up[1], up[1]), up.drop(1))
     }
+
+    /** A line break may be at the end of the large text, or inside any span. */
+    @Test
+    fun aSuperscriptIsRaisedByTheTextOfItsOwnLine() {
+        val after = shifts(BASE_SIZE, B.span("A\n", size = 48u), B.span("2").copy(rise = 33), B.span("x"))
+        assertEquals(0.33f * BASE_SIZE, after[1], 0.01f)
+        val broken = shifts(BASE_SIZE, B.span("A", size = 48u), B.span("1\n2").copy(rise = 33), B.span("x"))
+        assertEquals(0.33f * 48, broken[1], 0.01f)
+        assertEquals(0.33f * BASE_SIZE, broken[2], 0.01f)
+    }
 }

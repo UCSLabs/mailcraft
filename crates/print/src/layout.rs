@@ -38,10 +38,12 @@ const LINK: Rgb = Rgb(0x0b, 0x57, 0xd0);
 /// Something drawn on a page.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Op {
-    /// Glyphs (new ids of the face's subset) from `x` on the baseline `y`.
+    /// Glyphs (new ids of the face's subset) from `x` on the baseline `y`, in the line whose own
+    /// baseline is `line`: another for text that is raised or lowered.
     Text {
         x: f32,
         y: f32,
+        line: f32,
         face: usize,
         size: f32,
         glyphs: Vec<u16>,
@@ -85,9 +87,10 @@ pub(crate) enum Op {
 impl Op {
     fn moved(mut self, dx: f32, dy: f32) -> Op {
         match &mut self {
-            Op::Text { x, y, .. } => {
+            Op::Text { x, y, line, .. } => {
                 *x += dx;
                 *y += dy;
+                *line += dy;
             }
             Op::Rect { x, y, .. } | Op::Image { x, y, .. } | Op::Link { x, y, .. } => {
                 *x += dx;
@@ -111,13 +114,13 @@ pub(crate) struct Page {
 }
 
 impl Page {
-    /// Its text, a line for each baseline, top to bottom.
+    /// Its text, a line for each line's baseline, top to bottom.
     pub fn text(&self) -> String {
         let mut runs: Vec<(f32, f32, &str)> = self
             .ops
             .iter()
             .filter_map(|op| match op {
-                Op::Text { x, y, text, .. } => Some((*y, *x, text.as_str())),
+                Op::Text { x, line, text, .. } => Some((*line, *x, text.as_str())),
                 _ => None,
             })
             .collect();
@@ -285,7 +288,8 @@ fn header(ctx: &mut Ctx, doc: &Doc, width: f32) -> Vec<Slab> {
         for (n, mut line) in lines.into_iter().enumerate() {
             line.ops = line.ops.into_iter().map(|op| op.moved(indent, 0.0)).collect();
             if n == 0 && !own_lines {
-                let baseline = line.ops.iter().find_map(|op| if let Op::Text { y, .. } = op { Some(*y) } else { None }).unwrap_or(line.height * 0.8);
+                let baseline =
+                    line.ops.iter().find_map(|op| if let Op::Text { line, .. } = op { Some(*line) } else { None }).unwrap_or(line.height * 0.8);
                 line.ops.extend(label_line.ops(0.0, baseline, line.height));
             }
             out.push(line);
@@ -426,6 +430,7 @@ impl TextLine {
                 ops.push(Op::Text {
                     x: x0,
                     y,
+                    line,
                     face: run.face,
                     size: run.size,
                     glyphs: run.glyphs.clone(),

@@ -168,18 +168,18 @@ internal fun styled(
     links: Map<String, LinkInfo>,
     base: Int = BASE_SIZE,
 ): StyledText {
-    // What a superscript stands beside: the last text on the line before it, else the first after it.
-    var beside = spans.firstOrNull(::onLine)?.let(::sizeOf) ?: base
     val found = ArrayList<LinkRange>()
     val text = AnnotatedString.Builder()
-    for (span in spans) {
+    for ((span, parts) in spans.zip(raisedParts(spans, base))) {
         if (span.text.isEmpty()) continue
         val link = span.link?.let { links[it] }
         val start = text.length
-        if (onLine(span)) beside = sizeOf(span) ?: base
-        text.pushStyle(styleOf(span, paper, link != null).copy(baselineShift = shiftOf(span, beside, base)))
-        text.append(span.text)
-        text.pop()
+        val style = styleOf(span, paper, link != null)
+        for (part in parts) {
+            text.pushStyle(style.copy(baselineShift = part.shift))
+            text.append(part.text)
+            text.pop()
+        }
         if (link != null) found += LinkRange(start, text.length, link)
     }
     return StyledText(text.toAnnotatedString(), found)

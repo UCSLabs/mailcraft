@@ -69,6 +69,15 @@ fn cell_job(cell: &TableCell, tokens: &Tokens, fonts: &mut crate::fonts::Chooser
     (job, raised, background)
 }
 
+/// The text of a cell laid out, its superscripts and subscripts where they belong.
+fn lay_cell(fonts: &mut egui::epaint::text::FontsView<'_>, job: LayoutJob, raised: Option<&Pieces>) -> Arc<Galley> {
+    let laid = fonts.layout_job(job);
+    match raised {
+        Some(pieces) => crate::raised::lay_again(fonts, &laid, pieces, None),
+        None => laid,
+    }
+}
+
 /// A frame of typing in the cell `(row, index)` shown at `rect`: a text box over it, looking as
 /// the cell does. `click` puts the caret there. The text when it changed, and the box's answer.
 pub(super) fn edit_cell(
@@ -93,16 +102,18 @@ pub(super) fn edit_cell(
         // The look the new text will have once it is in the table.
         let shown = table.with_cell_text(row, index, typed.as_str());
         let mut fonts = crate::fonts::Chooser::new(ui.ctx());
-        let mut job = shown.as_ref().and_then(|t| t.rows().get(row)?.get(index)).map(|c| cell_job(c, tokens, &mut fonts).0).unwrap_or_default();
+        let cell = shown.as_ref().and_then(|t| t.rows().get(row)?.get(index));
+        let (mut job, mut raised) = cell.map(|c| cell_job(c, tokens, &mut fonts)).map(|(job, raised, _)| (job, raised)).unwrap_or_default();
         fonts.finish(ui.ctx());
         if job.text != typed.as_str() {
             job = LayoutJob::simple(typed.as_str().to_owned(), egui::FontId::proportional(super::BASE_SIZE), tokens.text, wrap);
+            raised = None;
         }
         // Each line keeps the cell's alignment, as it has in the table: the box places the lines
         // as a whole by the same alignment.
         job.halign = align;
         job.wrap.max_width = wrap;
-        ui.fonts_mut(|f| f.layout_job(job))
+        ui.fonts_mut(|f| lay_cell(f, job, raised.as_ref()))
     };
     let inner = rect.shrink(PADDING);
     let mut child = ui.new_child(egui::UiBuilder::new().max_rect(inner));
@@ -200,13 +211,7 @@ impl TableLayout {
         for ((row, index), end_row, column, end_column, mut job, raised, background) in cells {
             let (Some(&left), Some(&right)) = (xs.get(column), xs.get(end_column)) else { continue };
             job.wrap.max_width = (right - left - 2.0 * PADDING - mark_room).max(1.0);
-            let text = ctx.fonts_mut(|f| {
-                let laid = f.layout_job(job);
-                match &raised {
-                    Some(pieces) => crate::raised::lay_again(f, &laid, pieces, None),
-                    None => laid,
-                }
-            });
+            let text = ctx.fonts_mut(|f| lay_cell(f, job, raised.as_ref()));
             let Some(spanned) = heights.get_mut(row..end_row) else { continue };
             let missing = (text.size().y + 2.0 * PADDING - spanned.iter().sum::<f32>()).max(0.0);
             if let Some(last) = spanned.last_mut() {

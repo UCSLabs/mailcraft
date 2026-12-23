@@ -738,3 +738,11 @@ fn a_list_marker_is_not_raised_with_the_text_after_it() {
     assert!(at("1") < at("note"));
     assert_eq!(at("1."), at("note"));
 }
+
+/// The text of a page has a superscript in its line, where it is read.
+#[test]
+fn a_page_reads_a_superscript_in_its_line() {
+    let text =
+        page_text(&[doc("<p>Tuesday the 5<sup>th</sup> of May, H<sub>2</sub>O</p><p><sup>1</sup>note</p>")], &fonts(), &Options::default()).unwrap();
+    assert!(text[0].contains("Tuesday the 5th of May, H2O\n1note"), "{}", text[0]);
+}
