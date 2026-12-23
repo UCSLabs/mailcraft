@@ -3327,6 +3327,12 @@ msgstr "Po pomembnosti"
 #. interface
 #: crates/ui-egui/src/mail_view.rs
 #, fuzzy
+msgid "By Read"
+msgstr "Po prebranosti"
+
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+#, fuzzy
 msgid "By Size"
 msgstr "Po velikosti"
 
@@ -13382,7 +13388,7 @@ msgid "Nobody, or more than one of your contacts, matches: {names}"
 msgstr "Nihče ali več kot eden od vaših stikov se ujema: {names}"
 
 #. android, interface, name, what a command says
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsSummaries.kt crates/engine/src/cmd/tasks/status.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/date_picker.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/swipe.rs crates/ui-egui/src/tasks_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsSummaries.kt crates/engine/src/cmd/tasks/status.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/date_picker.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/swipe.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "None"
 msgstr "Brez"
@@ -15837,8 +15843,8 @@ msgstr "Obseg"
 msgid "React"
 msgstr "Odzovi se"
 
-#. interface
-#: crates/ui-egui/src/advanced_search.rs
+#. interface, name
+#: crates/engine/src/session.rs crates/ui-egui/src/advanced_search.rs
 #, fuzzy
 msgid "Read"
 msgstr "Prebrano"
@@ -15860,6 +15866,12 @@ msgstr "Preberi povabilo"
 #, fuzzy
 msgid "Read again for each new message. If unavailable, the usual signature is used."
 msgstr "Znova prebrano za vsako novo sporočilo. Če ni na voljo, se uporabi običajni podpis."
+
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+#, fuzzy
+msgid "Read on top"
+msgstr "Prebrana na vrhu"
 
 #. interface
 #: crates/ui-egui/src/advanced_search.rs
@@ -23058,6 +23070,12 @@ msgid "Theme"
 msgstr "Tema"
 
 #. interface
+#: crates/ui-egui/src/mail_view.rs
+#, fuzzy
+msgid "Then By"
+msgstr "Nato po"
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Then run it over the mail already in {folder}"
@@ -25034,6 +25052,12 @@ msgstr "Neprebrano"
 #, fuzzy
 msgid "Unread messages in the folder itself"
 msgstr "Neprebrana sporočila v sami mapi"
+
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+#, fuzzy
+msgid "Unread on top"
+msgstr "Neprebrana na vrhu"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
