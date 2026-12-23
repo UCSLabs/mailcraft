@@ -570,3 +570,26 @@ fn a_maximized_window_started_at_sign_in_is_maximized_only_once_it_is_shown() {
     assert_eq!(tray.saved_window(Some(normal)), Some(normal));
     assert!(!frame(&mut tray, |_, _| {}).contains(&ViewportCommand::Maximized(true)));
 }
+
+/// The icon of a window hidden at sign-in says that an account waits for its password (#1373).
+#[cfg(any(target_os = "linux", target_os = "freebsd", target_os = "openbsd", target_os = "netbsd", target_os = "dragonfly"))]
+#[test]
+fn a_hidden_windows_icon_says_that_an_account_waits_for_a_sign_in() {
+    let ctx = Context::default();
+    let mut tray = Tray::new(&ctx, true);
+    tray.configure(true, |signals| {
+        signals.online(true);
+        backend::Backend::stand_in()
+    });
+    tray.hidden = true;
+    let (session, ..) = unread_session();
+    let services = mailcraft_ui_egui::Services { sync: Some(Box::new(|_| std::sync::mpsc::channel().1)), ..Default::default() };
+    let mut app = MailApp::new(session, services);
+    app.background_start = true;
+    let _ = pumped(&ctx, &mut tray, &mut app, |_| {});
+    assert!(tray.hidden, "nothing comes up for it");
+    assert_eq!(tray.backend.as_ref().unwrap().sign_in(), 1);
+    app.session.driver.set_auto_sync(false);
+    let _ = pumped(&ctx, &mut tray, &mut app, |_| {});
+    assert_eq!(tray.backend.as_ref().unwrap().sign_in(), 0);
+}

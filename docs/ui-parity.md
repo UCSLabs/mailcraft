@@ -121,7 +121,8 @@ the keyboard, with the mailbox loaded and Send/Receive running; clicking the ico
 and closing it does what Close to system tray says, as in any other run: hidden in the tray, or quit. When the taskbar
 hasn't taken the icon within 30 seconds, or loses it later for as long, the window is shown (minimized
 on Linux and the BSDs, where a desktop may have no tray, and at once on Wayland alone, where a window can't be hidden), and a question that needs the owner
-(a sign-in, an error) brings the window back. A copy that was moved puts its entry right at its
+(a sign-in, an error) brings the window back. Accounts that Send/Receive leaves out until the owner
+signs in to them put an exclamation mark on the icon, and its tooltip says how many. A copy that was moved puts its entry right at its
 next start, Remove MailCraft's data and the `.msi`'s uninstall take it out (the uninstall for the account that runs it alone), and the sample and runs
 without settings never write it. A start at sign-in opens the usual mailbox, and leaves a MailCraft
 that already has it open alone; one running with another mailbox doesn't stop it.

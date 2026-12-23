@@ -9,12 +9,12 @@ use tray_icon::menu::MenuEvent;
 use tray_icon::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tray_icon::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
 
+use super::mark::{self, Look};
 #[cfg(target_os = "windows")]
 use super::{QUIT, SYNC};
 use super::{SHOW, Signals};
 use mailcraft_ui_egui::i18n::{self, Lang};
-
-const TOOLTIP: &str = "MailCraft";
+use mailcraft_ui_egui::menubar::tray_tooltip;
 
 /// Whose icon is in the tray now. tray-icon keeps the first click handler it is given for the whole
 /// run, so the handler looks here: an icon made again answers its clicks too.
@@ -37,8 +37,10 @@ pub struct Backend {
     sync: MenuItem,
     quit: MenuItem,
     lang: Lang,
-    icons: Option<[tray_icon::Icon; 2]>,
-    badged: bool,
+    icons: Option<[tray_icon::Icon; 4]>,
+    /// What the icon and its tooltip say now.
+    look: Look,
+    tooltip: String,
 }
 
 impl Backend {
@@ -49,20 +51,21 @@ impl Backend {
         let quit = MenuItem::with_id("mailcraft.tray.quit", quit, true, None);
         let build = || -> Result<_, Box<dyn std::error::Error>> {
             #[cfg(target_os = "macos")]
-            let [plain, badged] = super::template_icons();
+            let icons = super::template_icons();
             #[cfg(not(target_os = "macos"))]
-            let [plain, badged] = super::icons().ok_or("MailCraft icon couldn't be read")?;
-            let plain = to_icon(plain)?;
-            let badged = to_icon(badged)?;
+            let icons = super::icons().ok_or("MailCraft icon couldn't be read")?;
+            let [plain, unread, sign_in, both] = mark::all(icons, cfg!(target_os = "macos"));
+            let icons = [to_icon(plain)?, to_icon(unread)?, to_icon(sign_in)?, to_icon(both)?];
+            let first = Look::default().of(&icons).clone();
             let menu = Menu::new();
             menu.append_items(&[&show, &sync, &PredefinedMenuItem::separator(), &quit])?;
             let builder = TrayIconBuilder::new();
             #[cfg(target_os = "macos")]
-            let builder = builder.with_icon_templated(plain.clone());
+            let builder = builder.with_icon_templated(first);
             #[cfg(not(target_os = "macos"))]
-            let builder = builder.with_icon(plain.clone());
-            let icon = builder.with_tooltip(TOOLTIP).with_menu(Box::new(menu)).with_menu_on_left_click(cfg!(target_os = "macos")).build()?;
-            Ok((icon, [plain, badged]))
+            let builder = builder.with_icon(first);
+            let icon = builder.with_tooltip(tray_tooltip(0)).with_menu(Box::new(menu)).with_menu_on_left_click(cfg!(target_os = "macos")).build()?;
+            Ok((icon, icons))
         };
         let (icon, icons) = match build() {
             Ok((icon, icons)) => (Some(icon), Some(icons)),
@@ -88,20 +91,20 @@ impl Backend {
                 clicked();
             }
         }));
-        Self { icon, show, sync, quit, lang: i18n::current(), icons, badged: false }
+        Self { icon, show, sync, quit, lang: i18n::current(), icons, look: Look::default(), tooltip: tray_tooltip(0) }
     }
 
-    pub fn poll(&mut self, badged: bool) {
-        if self.badged != badged
-            && let (Some(icon), Some([plain, unread])) = (&self.icon, &self.icons)
+    pub fn poll(&mut self, look: Look) {
+        if self.look != look
+            && let (Some(icon), Some(icons)) = (&self.icon, &self.icons)
         {
-            let next = Some(if badged { unread } else { plain }.clone());
+            let next = Some(look.of(icons).clone());
             #[cfg(target_os = "macos")]
             let updated = icon.set_icon_templated(next);
             #[cfg(not(target_os = "macos"))]
             let updated = icon.set_icon(next);
             match updated {
-                Ok(()) => self.badged = badged,
+                Ok(()) => self.look = look,
                 Err(e) => log::debug!("tray icon couldn't be updated: {e}"),
             }
         }
@@ -112,6 +115,14 @@ impl Backend {
             self.show.set_text(show);
             self.sync.set_text(sync);
             self.quit.set_text(quit);
+        }
+        // (The shell takes no change while the taskbar is away: asked again until it does.)
+        let tooltip = tray_tooltip(look.sign_in);
+        if self.tooltip != tooltip
+            && let Some(icon) = &self.icon
+            && icon.set_tooltip(Some(&tooltip)).is_ok()
+        {
+            self.tooltip = tooltip;
         }
     }
     pub fn ready(&self) -> bool {
@@ -125,7 +136,7 @@ impl Backend {
     /// what it is already), and the owner can still click it.
     pub fn placed(&self) -> bool {
         #[cfg(target_os = "windows")]
-        return self.icon.as_ref().is_some_and(|icon| icon.rect().is_some() || icon.set_tooltip(Some(TOOLTIP)).is_ok());
+        return self.icon.as_ref().is_some_and(|icon| icon.rect().is_some() || icon.set_tooltip(Some(&self.tooltip)).is_ok());
         #[cfg(not(target_os = "windows"))]
         return self.icon.is_some();
     }

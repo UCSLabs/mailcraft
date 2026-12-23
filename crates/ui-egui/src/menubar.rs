@@ -316,6 +316,15 @@ pub fn tray_text() -> (String, String, String) {
     (tl!("Show MailCraft").to_string(), tl!("Send/Receive All Folders").to_string(), tl!("Quit MailCraft").to_string())
 }
 
+/// What the tray's icon says when it is pointed at: the program's name, and how many accounts wait
+/// for the owner to sign in ([`crate::MailApp::waiting_for_sign_in`]).
+pub fn tray_tooltip(waiting: usize) -> String {
+    if waiting == 0 {
+        return "MailCraft".to_string();
+    }
+    tln!(waiting, "MailCraft: {n} account waits for you to sign in", "MailCraft: {n} accounts wait for you to sign in")
+}
+
 /// The words of the app menu and the Window menu, whose items the system provides.
 pub struct AppText {
     pub about: String,

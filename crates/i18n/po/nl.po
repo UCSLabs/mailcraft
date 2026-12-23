@@ -10854,6 +10854,14 @@ msgid "MailCraft's search for your keys stopped without an answer. Try again."
 msgstr "De zoekopdracht van MailCraft naar uw sleutels is gestopt zonder antwoord. Probeer het opnieuw."
 
 #. interface
+#: crates/ui-egui/src/menubar.rs
+#, fuzzy
+msgid "MailCraft: {n} account waits for you to sign in"
+msgid_plural "MailCraft: {n} accounts wait for you to sign in"
+msgstr[0] "MailCraft: {n} account wacht tot u zich aanmeldt"
+msgstr[1] "MailCraft: {n} accounts wachten tot u zich aanmeldt"
+
+#. interface
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "Mailbox"
@@ -18990,8 +18998,8 @@ msgstr "Social"
 #. interface
 #: crates/ui-egui/src/sign_in_start.rs
 #, fuzzy
-msgid "Some accounts are kept in sync only once you have signed in to them after starting, because their passwords aren't remembered: JMAP accounts, and Exchange server accounts while \"Remember passwords and sign-ins on this computer\" is off."
-msgstr "Sommige accounts worden na het starten pas gesynchroniseerd als u zich erbij hebt aangemeld, omdat hun wachtwoorden niet worden onthouden: JMAP-accounts, en Exchange-serveraccounts zolang 'Wachtwoorden en aanmeldingen op deze computer onthouden' uit staat."
+msgid "Some accounts are kept in sync only once you have signed in to them after starting, because their passwords aren't remembered: JMAP accounts, and all other accounts while \"Remember passwords and sign-ins on this computer\" is off."
+msgstr "Sommige accounts worden na het starten pas gesynchroniseerd als u zich erbij hebt aangemeld, omdat hun wachtwoorden niet worden onthouden: JMAP-accounts, en alle andere accounts zolang 'Wachtwoorden en aanmeldingen op deze computer onthouden' uit staat."
 
 #. interface
 #: crates/ui-egui/src/reading.rs

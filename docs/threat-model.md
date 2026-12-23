@@ -826,7 +826,7 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
   from before the option opens its window at sign-in instead of starting in the tray, and can't turn
   it off itself: the owner turns it off in Task Manager's Startup apps. Started that way,
   MailCraft runs as any start does: nothing secret is on its command line, and accounts whose
-  passwords are kept in memory only (JMAP, and Exchange server while Remember passwords and sign-ins is off) don't
+  passwords are kept in memory only (JMAP, and every other while Remember passwords and sign-ins is off) don't
   sync until the owner signs in. A
   program running as the owner could change that value to start something else; that is malware
   running as the owner, out of scope below.

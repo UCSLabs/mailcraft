@@ -453,3 +453,37 @@ fn a_failed_change_is_no_longer_said_once_something_else_makes_the_list_as_asked
     assert_eq!(app.sign_in_start_state(now + 120_000.0), Some(Ok(SignInStart::Off)));
     assert_eq!(app.sign_in_start_failed, None);
 }
+
+#[test]
+fn the_tray_icon_says_how_many_accounts_wait_for_a_sign_in() {
+    assert_eq!(crate::menubar::tray_tooltip(0), "MailCraft");
+    assert_eq!(crate::menubar::tray_tooltip(1), "MailCraft: 1 account waits for you to sign in");
+    assert_eq!(crate::menubar::tray_tooltip(3), "MailCraft: 3 accounts wait for you to sign in");
+}
+
+/// The line under the ticked box says which accounts wait for a sign-in after every start: a JMAP
+/// account always, and any account with a server while sign-ins aren't remembered.
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn the_option_says_when_accounts_will_wait_for_a_sign_in() {
+    use egui_kittest::kittest::Queryable as _;
+    use mailcraft_model::{Account, AccountKind};
+    for (kind, remembers, said) in [
+        (AccountKind::Imap, true, false),
+        (AccountKind::Imap, false, true),
+        (AccountKind::Microsoft, false, true),
+        (AccountKind::Exchange, true, false),
+        (AccountKind::Exchange, false, true),
+        (AccountKind::Jmap, true, true),
+        (AccountKind::Local, false, false),
+    ] {
+        let list = Rc::new(RefCell::new(List { state: Some(SignInStart::On), ..List::default() }));
+        let mut app = app_with(&list);
+        app.ui.remember_sign_in = remembers;
+        app.session.mailbox.add_account(Account { kind, email: "avery@example.org".into(), ..Default::default() });
+        let mut harness = egui_kittest::Harness::new_ui_state(|ui, app: &mut MailApp| crate::sign_in_start::option(app, ui), app);
+        harness.run_steps(2);
+        let line = harness.query_by_label_contains("only once you have signed in to them");
+        assert_eq!(line.is_some(), said, "{kind:?}, remembered: {remembers}");
+    }
+}

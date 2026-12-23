@@ -11162,6 +11162,13 @@ msgid "MailCraft's search for your keys stopped without an answer. Try again."
 msgstr "MailCraft による鍵の検索が、応答のないまま停止しました。もう一度お試しください。"
 
 #. interface
+#: crates/ui-egui/src/menubar.rs
+#, fuzzy
+msgid "MailCraft: {n} account waits for you to sign in"
+msgid_plural "MailCraft: {n} accounts wait for you to sign in"
+msgstr[0] "MailCraft: {n} 個のアカウントがサインインを待っています"
+
+#. interface
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "Mailbox"
@@ -19529,8 +19536,8 @@ msgstr "ソーシャル"
 #. interface
 #: crates/ui-egui/src/sign_in_start.rs
 #, fuzzy
-msgid "Some accounts are kept in sync only once you have signed in to them after starting, because their passwords aren't remembered: JMAP accounts, and Exchange server accounts while \"Remember passwords and sign-ins on this computer\" is off."
-msgstr "一部のアカウントはパスワードが記憶されないため、起動後にサインインするまで同期されません: JMAP アカウント、および [このコンピューターにパスワードとサインインを記憶する] がオフの間の Exchange サーバー アカウントです。"
+msgid "Some accounts are kept in sync only once you have signed in to them after starting, because their passwords aren't remembered: JMAP accounts, and all other accounts while \"Remember passwords and sign-ins on this computer\" is off."
+msgstr "一部のアカウントはパスワードが記憶されないため、起動後にサインインするまで同期されません: JMAP アカウント、および [このコンピューターにパスワードとサインインを記憶する] がオフの間のその他すべてのアカウントです。"
 
 #. interface
 #: crates/ui-egui/src/reading.rs

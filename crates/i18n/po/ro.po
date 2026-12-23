@@ -11205,6 +11205,15 @@ msgid "MailCraft's search for your keys stopped without an answer. Try again."
 msgstr "Căutarea cheilor dvs. de către MailCraft s-a oprit fără răspuns. Încercați din nou."
 
 #. interface
+#: crates/ui-egui/src/menubar.rs
+#, fuzzy
+msgid "MailCraft: {n} account waits for you to sign in"
+msgid_plural "MailCraft: {n} accounts wait for you to sign in"
+msgstr[0] "MailCraft: {n} cont așteaptă să vă conectați"
+msgstr[1] "MailCraft: {n} conturi așteaptă să vă conectați"
+msgstr[2] "MailCraft: {n} de conturi așteaptă să vă conectați"
+
+#. interface
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "Mailbox"
@@ -19589,8 +19598,8 @@ msgstr "Rețele sociale"
 #. interface
 #: crates/ui-egui/src/sign_in_start.rs
 #, fuzzy
-msgid "Some accounts are kept in sync only once you have signed in to them after starting, because their passwords aren't remembered: JMAP accounts, and Exchange server accounts while \"Remember passwords and sign-ins on this computer\" is off."
-msgstr "Unele conturi sunt sincronizate abia după ce vă conectați la ele după pornire, deoarece parolele lor nu sunt memorate: conturile JMAP și conturile de server Exchange cât timp „Memorați parolele și conectările pe acest computer” este dezactivat."
+msgid "Some accounts are kept in sync only once you have signed in to them after starting, because their passwords aren't remembered: JMAP accounts, and all other accounts while \"Remember passwords and sign-ins on this computer\" is off."
+msgstr "Unele conturi sunt sincronizate abia după ce vă conectați la ele după pornire, deoarece parolele lor nu sunt memorate: conturile JMAP și toate celelalte conturi cât timp „Memorați parolele și conectările pe acest computer” este dezactivat."
 
 #. interface
 #: crates/ui-egui/src/reading.rs

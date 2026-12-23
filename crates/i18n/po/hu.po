@@ -11166,6 +11166,14 @@ msgid "MailCraft's search for your keys stopped without an answer. Try again."
 msgstr "MailCraft válasz nélkül megállt a kulcsaid keresése."
 
 #. interface
+#: crates/ui-egui/src/menubar.rs
+#, fuzzy
+msgid "MailCraft: {n} account waits for you to sign in"
+msgid_plural "MailCraft: {n} accounts wait for you to sign in"
+msgstr[0] "MailCraft: {n} fiók bejelentkezésre vár"
+msgstr[1] "MailCraft: {n} fiók bejelentkezésre vár"
+
+#. interface
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "Mailbox"
@@ -19527,8 +19535,8 @@ msgstr "Közösségi"
 #. interface
 #: crates/ui-egui/src/sign_in_start.rs
 #, fuzzy
-msgid "Some accounts are kept in sync only once you have signed in to them after starting, because their passwords aren't remembered: JMAP accounts, and Exchange server accounts while \"Remember passwords and sign-ins on this computer\" is off."
-msgstr "Egyes fiókok indítás után csak akkor szinkronizálódnak, ha bejelentkezett beléjük, mert a jelszavuk nincs megjegyezve: a JMAP-fiókok, valamint az Exchange-kiszolgálós fiókok, amíg a „Jelszavak és bejelentkezések megjegyzése ezen a számítógépen” ki van kapcsolva."
+msgid "Some accounts are kept in sync only once you have signed in to them after starting, because their passwords aren't remembered: JMAP accounts, and all other accounts while \"Remember passwords and sign-ins on this computer\" is off."
+msgstr "Egyes fiókok indítás után csak akkor szinkronizálódnak, ha bejelentkezett beléjük, mert a jelszavuk nincs megjegyezve: a JMAP-fiókok, valamint az összes többi fiók, amíg a „Jelszavak és bejelentkezések megjegyzése ezen a számítógépen” ki van kapcsolva."
 
 #. interface
 #: crates/ui-egui/src/reading.rs

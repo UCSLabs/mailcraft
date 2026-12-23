@@ -155,3 +155,44 @@ fn a_window_hidden_after_it_had_the_keyboard_is_not_taken_for_focused() {
     let alerts = shown.0.lock().unwrap().clone();
     assert_eq!(alerts.iter().map(|a| a.body.as_str()).collect::<Vec<_>>(), ["While hidden"]);
 }
+
+/// An account whose password isn't at hand is left out of the rounds that start by themselves, and
+/// nothing is asked: a window in the tray has its icon say so ([`MailApp::waiting_for_sign_in`]).
+#[test]
+fn an_account_left_out_for_want_of_its_password_is_counted_until_it_is_given() {
+    let (mut app, _, servers, account, _) = window();
+    let ctx = egui::Context::default();
+    assert_eq!(app.waiting_for_sign_in(), 0);
+    let password = app.passwords.remove(&account).unwrap();
+    frames(&mut app, &ctx, false);
+    assert!(servers.lock().unwrap().runs.is_empty() && app.dialog.is_none(), "left out, and nothing asked");
+    assert_eq!(app.waiting_for_sign_in(), 1);
+
+    // Nothing is said while it isn't known, or while nothing would start by itself anyway.
+    let (_send, receive) = mpsc::channel();
+    app.secret_read = Some((app.session.openings(), receive));
+    assert_eq!(app.waiting_for_sign_in(), 0, "the credential store hasn't answered");
+    app.secret_read = None;
+    app.session.driver.set_auto_sync(false);
+    assert_eq!(app.waiting_for_sign_in(), 0);
+    app.session.driver.set_auto_sync(true);
+
+    // An account without a server has no sign-in to wait for.
+    app.session.mailbox.add_account(mailcraft_model::Account::default());
+    assert_eq!(app.waiting_for_sign_in(), 1);
+    app.passwords.insert(account, password);
+    assert_eq!(app.waiting_for_sign_in(), 0);
+}
+
+#[test]
+fn a_password_turned_down_while_hidden_is_counted_without_a_question() {
+    let (mut app, _, servers, account, _) = window();
+    let ctx = egui::Context::default();
+    frames(&mut app, &ctx, false);
+    assert_eq!((servers.lock().unwrap().runs.len(), app.waiting_for_sign_in()), (1, 0));
+    let refused = SyncResult { account, auth_refused: Some(true), errors: vec!["the server turned the password down".into()], ..Default::default() };
+    servers.lock().unwrap().runs[0].1.send(refused).unwrap();
+    frames(&mut app, &ctx, false);
+    assert!(app.dialog.is_none());
+    assert_eq!(app.waiting_for_sign_in(), 1);
+}

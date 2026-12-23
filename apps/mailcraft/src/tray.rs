@@ -27,6 +27,10 @@ mod template;
 #[cfg(target_os = "macos")]
 use template::template_icons;
 
+#[path = "tray_mark.rs"]
+mod mark;
+use mark::Look;
+
 /// How long a start at sign-in waits for the system tray to take MailCraft's icon (#1373): the
 /// taskbar may come up after the programs it starts. Then the window is shown, so that MailCraft
 /// is never left running out of reach.
@@ -366,9 +370,8 @@ impl Tray {
         // A run started at sign-in has the icon whatever Close to system tray says: it is the way
         // to the window while that is hidden.
         self.configure(app.keeps_tray_icon() || self.waiting.is_some(), backend::Backend::start);
-        let unread = self.backend.is_some() && has_unread(&mut app.session);
         if let Some(backend) = &mut self.backend {
-            backend.poll(unread);
+            backend.poll(Look { unread: has_unread(&mut app.session), sign_in: app.waiting_for_sign_in() });
         }
         let pending = self.signals.pending.swap(0, Ordering::Relaxed);
         let sync = ctx.data_mut(|d| d.remove_temp::<bool>(egui::Id::unique("mailcraft.tray.sync"))).unwrap_or(false);
@@ -511,7 +514,7 @@ mod backend {
         pub fn start(_: std::sync::Arc<super::Signals>) -> Self {
             Self
         }
-        pub fn poll(&mut self, _: bool) {}
+        pub fn poll(&mut self, _: super::Look) {}
         pub fn ready(&self) -> bool {
             false
         }

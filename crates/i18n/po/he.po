@@ -11185,6 +11185,14 @@ msgid "MailCraft's search for your keys stopped without an answer. Try again."
 msgstr "החיפוש של MailCraft אחר המפתחות נעצר ללא תשובה. יש לנסות שוב."
 
 #. interface
+#: crates/ui-egui/src/menubar.rs
+#, fuzzy
+msgid "MailCraft: {n} account waits for you to sign in"
+msgid_plural "MailCraft: {n} accounts wait for you to sign in"
+msgstr[0] "MailCraft: חשבון {n} ממתין לכניסה שלך"
+msgstr[1] "MailCraft: {n} חשבונות ממתינים לכניסה שלך"
+
+#. interface
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "Mailbox"
@@ -19561,8 +19569,8 @@ msgstr "רשתות חברתיות"
 #. interface
 #: crates/ui-egui/src/sign_in_start.rs
 #, fuzzy
-msgid "Some accounts are kept in sync only once you have signed in to them after starting, because their passwords aren't remembered: JMAP accounts, and Exchange server accounts while \"Remember passwords and sign-ins on this computer\" is off."
-msgstr "חלק מהחשבונות מסונכרנים רק אחרי שנכנסת אליהם לאחר ההפעלה, כי הסיסמאות שלהם לא נשמרות: חשבונות JMAP, וחשבונות שרת Exchange כל עוד „שמירת סיסמאות ופרטי התחברות במחשב זה” כבויה."
+msgid "Some accounts are kept in sync only once you have signed in to them after starting, because their passwords aren't remembered: JMAP accounts, and all other accounts while \"Remember passwords and sign-ins on this computer\" is off."
+msgstr "חלק מהחשבונות מסונכרנים רק אחרי שנכנסת אליהם לאחר ההפעלה, כי הסיסמאות שלהם לא נשמרות: חשבונות JMAP, וכל שאר החשבונות כל עוד „שמירת סיסמאות ופרטי התחברות במחשב זה” כבויה."
 
 #. interface
 #: crates/ui-egui/src/reading.rs

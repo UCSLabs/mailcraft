@@ -11209,6 +11209,15 @@ msgid "MailCraft's search for your keys stopped without an answer. Try again."
 msgstr "Wyszukiwanie Twoich kluczy przez MailCraft zakończyło się bez odpowiedzi. Spróbuj ponownie."
 
 #. interface
+#: crates/ui-egui/src/menubar.rs
+#, fuzzy
+msgid "MailCraft: {n} account waits for you to sign in"
+msgid_plural "MailCraft: {n} accounts wait for you to sign in"
+msgstr[0] "MailCraft: {n} konto czeka na zalogowanie"
+msgstr[1] "MailCraft: {n} konta czekają na zalogowanie"
+msgstr[2] "MailCraft: {n} kont czeka na zalogowanie"
+
+#. interface
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "Mailbox"
@@ -19593,8 +19602,8 @@ msgstr "Społecznościowe"
 #. interface
 #: crates/ui-egui/src/sign_in_start.rs
 #, fuzzy
-msgid "Some accounts are kept in sync only once you have signed in to them after starting, because their passwords aren't remembered: JMAP accounts, and Exchange server accounts while \"Remember passwords and sign-ins on this computer\" is off."
-msgstr "Niektóre konta są synchronizowane dopiero po zalogowaniu się do nich po uruchomieniu, ponieważ ich hasła nie są zapamiętywane: konta JMAP oraz konta serwera Exchange, dopóki opcja „Zapamiętuj hasła i logowania na tym komputerze” jest wyłączona."
+msgid "Some accounts are kept in sync only once you have signed in to them after starting, because their passwords aren't remembered: JMAP accounts, and all other accounts while \"Remember passwords and sign-ins on this computer\" is off."
+msgstr "Niektóre konta są synchronizowane dopiero po zalogowaniu się do nich po uruchomieniu, ponieważ ich hasła nie są zapamiętywane: konta JMAP oraz wszystkie inne konta, dopóki opcja „Zapamiętuj hasła i logowania na tym komputerze” jest wyłączona."
 
 #. interface
 #: crates/ui-egui/src/reading.rs

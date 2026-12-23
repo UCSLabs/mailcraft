@@ -11234,6 +11234,16 @@ msgid "MailCraft's search for your keys stopped without an answer. Try again."
 msgstr "Iskanje vaših ključev v MailCraftu se je ustavilo brez odgovora. Poskusite znova."
 
 #. interface
+#: crates/ui-egui/src/menubar.rs
+#, fuzzy
+msgid "MailCraft: {n} account waits for you to sign in"
+msgid_plural "MailCraft: {n} accounts wait for you to sign in"
+msgstr[0] "MailCraft: {n} račun čaka na vašo prijavo"
+msgstr[1] "MailCraft: {n} računa čakata na vašo prijavo"
+msgstr[2] "MailCraft: {n} računi čakajo na vašo prijavo"
+msgstr[3] "MailCraft: {n} računov čaka na vašo prijavo"
+
+#. interface
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "Mailbox"
@@ -19628,8 +19638,8 @@ msgstr "Družabno"
 #. interface
 #: crates/ui-egui/src/sign_in_start.rs
 #, fuzzy
-msgid "Some accounts are kept in sync only once you have signed in to them after starting, because their passwords aren't remembered: JMAP accounts, and Exchange server accounts while \"Remember passwords and sign-ins on this computer\" is off."
-msgstr "Nekateri računi se po zagonu sinhronizirajo šele, ko se vanje prijavite, ker se njihova gesla ne shranijo: računi JMAP in računi strežnika Exchange, dokler je »Zapomni si gesla in prijave na tem računalniku« izklopljeno."
+msgid "Some accounts are kept in sync only once you have signed in to them after starting, because their passwords aren't remembered: JMAP accounts, and all other accounts while \"Remember passwords and sign-ins on this computer\" is off."
+msgstr "Nekateri računi se po zagonu sinhronizirajo šele, ko se vanje prijavite, ker se njihova gesla ne shranijo: računi JMAP in vsi drugi računi, dokler je »Zapomni si gesla in prijave na tem računalniku« izklopljeno."
 
 #. interface
 #: crates/ui-egui/src/reading.rs

@@ -13,11 +13,14 @@ fn published_pixmap_switches_between_the_same_plain_and_badged_artwork() {
     let [plain, badged] = super::super::icons().unwrap();
     let original = item.icon_pixmap();
     assert_eq!(original[0].data, sni_icon(plain).unwrap().data);
-    item.badged = true;
+    item.look = Look { unread: true, sign_in: 0 };
     let marked = item.icon_pixmap();
     assert_eq!(marked[0].data, sni_icon(badged).unwrap().data);
     assert_ne!(marked[0].data, original[0].data);
-    item.badged = false;
+    item.look = Look { unread: false, sign_in: 2 };
+    assert!(![&marked[0].data, &original[0].data].contains(&&item.icon_pixmap()[0].data), "a mark of its own");
+    assert!(ksni::Tray::tool_tip(&item).title.contains('2'));
+    item.look = Look::default();
     assert_eq!(item.icon_pixmap()[0].data, original[0].data);
 }
 

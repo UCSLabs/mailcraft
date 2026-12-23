@@ -11188,6 +11188,14 @@ msgid "MailCraft's search for your keys stopped without an answer. Try again."
 msgstr "MailCraft'ın anahtarlarınız için yaptığı arama yanıt alınmadan durdu. Tekrar deneyin."
 
 #. interface
+#: crates/ui-egui/src/menubar.rs
+#, fuzzy
+msgid "MailCraft: {n} account waits for you to sign in"
+msgid_plural "MailCraft: {n} accounts wait for you to sign in"
+msgstr[0] "MailCraft: {n} hesap oturum açmanızı bekliyor"
+msgstr[1] "MailCraft: {n} hesap oturum açmanızı bekliyor"
+
+#. interface
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "Mailbox"
@@ -19564,8 +19572,8 @@ msgstr "Sosyal"
 #. interface
 #: crates/ui-egui/src/sign_in_start.rs
 #, fuzzy
-msgid "Some accounts are kept in sync only once you have signed in to them after starting, because their passwords aren't remembered: JMAP accounts, and Exchange server accounts while \"Remember passwords and sign-ins on this computer\" is off."
-msgstr "Bazı hesaplar, parolaları hatırlanmadığı için başlatmadan sonra yalnızca onlarda oturum açtığınızda eşitlenir: JMAP hesapları ve \"Bu bilgisayarda parolaları ve oturum açma bilgilerini hatırla\" kapalıyken Exchange sunucusu hesapları."
+msgid "Some accounts are kept in sync only once you have signed in to them after starting, because their passwords aren't remembered: JMAP accounts, and all other accounts while \"Remember passwords and sign-ins on this computer\" is off."
+msgstr "Bazı hesaplar, parolaları hatırlanmadığı için başlatmadan sonra yalnızca onlarda oturum açtığınızda eşitlenir: JMAP hesapları ve \"Bu bilgisayarda parolaları ve oturum açma bilgilerini hatırla\" kapalıyken diğer tüm hesaplar."
 
 #. interface
 #: crates/ui-egui/src/reading.rs

@@ -11184,6 +11184,14 @@ msgid "MailCraft's search for your keys stopped without an answer. Try again."
 msgstr "A busca do MailCraft pelas suas chaves parou sem resposta. Tente de novo."
 
 #. interface
+#: crates/ui-egui/src/menubar.rs
+#, fuzzy
+msgid "MailCraft: {n} account waits for you to sign in"
+msgid_plural "MailCraft: {n} accounts wait for you to sign in"
+msgstr[0] "MailCraft: {n} conta aguarda que você entre"
+msgstr[1] "MailCraft: {n} contas aguardam que você entre"
+
+#. interface
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "Mailbox"
@@ -19560,8 +19568,8 @@ msgstr "Social"
 #. interface
 #: crates/ui-egui/src/sign_in_start.rs
 #, fuzzy
-msgid "Some accounts are kept in sync only once you have signed in to them after starting, because their passwords aren't remembered: JMAP accounts, and Exchange server accounts while \"Remember passwords and sign-ins on this computer\" is off."
-msgstr "Algumas contas só são sincronizadas depois que você entra nelas após o início, porque as senhas delas não são lembradas: contas JMAP e contas de servidor Exchange enquanto \"Lembrar senhas e entradas neste computador\" estiver desligado."
+msgid "Some accounts are kept in sync only once you have signed in to them after starting, because their passwords aren't remembered: JMAP accounts, and all other accounts while \"Remember passwords and sign-ins on this computer\" is off."
+msgstr "Algumas contas só são sincronizadas depois que você entra nelas após o início, porque as senhas delas não são lembradas: contas JMAP e todas as outras contas enquanto \"Lembrar senhas e entradas neste computador\" estiver desligado."
 
 #. interface
 #: crates/ui-egui/src/reading.rs
