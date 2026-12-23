@@ -10703,6 +10703,12 @@ msgstr "Email ou o módulo que estava aberto quando o MailCraft foi fechado: Ema
 msgid "MailCraft can now keep {account} in step with Microsoft through Microsoft Graph, the way Outlook on the web does, instead of IMAP. Your folders, flags, categories and drafts then match what you see in Outlook, and your mail keeps coming even where your organisation has turned IMAP off."
 msgstr "O MailCraft agora pode manter {account} em sincronia com a Microsoft pelo Microsoft Graph, como o Outlook na web, em vez de IMAP. Pastas, sinalizadores, categorias e rascunhos batem com o Outlook, e o email continua chegando mesmo onde a organização desligou o IMAP."
 
+#. what a command says
+#: crates/engine/src/sync_driver/free_busy.rs
+#, fuzzy
+msgid "MailCraft can't ask the server that keeps this calendar when other people are busy: only your own calendar is shown."
+msgstr "O MailCraft não pode perguntar ao servidor que guarda este calendário quando outras pessoas estão ocupadas: só seu calendário é mostrado."
+
 #. name
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
@@ -11616,6 +11622,12 @@ msgstr "A Microsoft não permite que o MailCraft mantenha esta caixa de correio 
 #, fuzzy
 msgid "Microsoft doesn't offer this for this kind of account."
 msgstr "A Microsoft não oferece isto para este tipo de conta."
+
+#. what a command says
+#: crates/engine/src/sync_driver/free_busy.rs
+#, fuzzy
+msgid "Microsoft doesn't tell a personal account (Outlook.com) when other people are busy: only your own calendar is shown."
+msgstr "A Microsoft não informa a uma conta pessoal (Outlook.com) quando outras pessoas estão ocupadas: só seu calendário é mostrado."
 
 #. name
 #: crates/model/src/sync.rs
@@ -27949,8 +27961,8 @@ msgstr "precisa entrar com o Google"
 msgid "needs a Gmail account"
 msgstr "precisa de uma conta Gmail"
 
-#. why a command can't run
-#: crates/engine/src/cmd/view.rs
+#. what a command says, why a command can't run
+#: crates/engine/src/cmd/folder.rs crates/engine/src/cmd/view.rs
 #, fuzzy
 msgid "needs two mailboxes at least (a shared mailbox counts)"
 msgstr "precisa de pelo menos duas caixas de correio (uma compartilhada conta)"
@@ -29692,6 +29704,12 @@ msgstr "a mensagem é texto sem formatação; mude para HTML primeiro"
 #, fuzzy
 msgid "the message isn't Encrypted"
 msgstr "a mensagem não está criptografada"
+
+#. what a command says
+#: crates/engine/src/cmd/mail.rs
+#, fuzzy
+msgid "the message waits to be downloaded again from its server; an attachment can be removed once it has come"
+msgstr "a mensagem aguarda ser baixada novamente do servidor; um anexo poderá ser removido quando ela chegar"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
@@ -32542,6 +32560,14 @@ msgid "{n} message is already here and is left out"
 msgid_plural "{n} messages are already here and are left out"
 msgstr[0] "{n} mensagem já está aqui e fica de fora"
 msgstr[1] "{n} mensagens já estão aqui e ficam de fora"
+
+#. interface
+#: crates/ui-egui/src/opening.rs
+#, fuzzy
+msgid "{n} message is downloaded again from its server."
+msgid_plural "{n} messages are downloaded again from their server."
+msgstr[0] "{n} mensagem é baixada novamente do servidor."
+msgstr[1] "{n} mensagens são baixadas novamente do servidor."
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs

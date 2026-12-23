@@ -10723,6 +10723,12 @@ msgstr "E-mail sau modulul deschis la închiderea MailCraft: E-mail, Calendar, P
 msgid "MailCraft can now keep {account} in step with Microsoft through Microsoft Graph, the way Outlook on the web does, instead of IMAP. Your folders, flags, categories and drafts then match what you see in Outlook, and your mail keeps coming even where your organisation has turned IMAP off."
 msgstr "MailCraft poate acum să sincronizeze {account} cu Microsoft prin Microsoft Graph, așa cum face Outlook pe web, în loc de IMAP. Dosarele, marcajele, categoriile și ciornele se vor potrivi cu ce vedeți în Outlook, iar e-mailurile vor continua să vină chiar și acolo unde organizația a dezactivat IMAP."
 
+#. what a command says
+#: crates/engine/src/sync_driver/free_busy.rs
+#, fuzzy
+msgid "MailCraft can't ask the server that keeps this calendar when other people are busy: only your own calendar is shown."
+msgstr "MailCraft nu poate întreba serverul care păstrează acest calendar când sunt ocupate alte persoane: se afișează doar calendarul dvs."
+
 #. name
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
@@ -11638,6 +11644,12 @@ msgstr "Microsoft nu permite MailCraft să sincronizeze această cutie poștală
 #, fuzzy
 msgid "Microsoft doesn't offer this for this kind of account."
 msgstr "Microsoft nu oferă aceasta pentru acest tip de cont."
+
+#. what a command says
+#: crates/engine/src/sync_driver/free_busy.rs
+#, fuzzy
+msgid "Microsoft doesn't tell a personal account (Outlook.com) when other people are busy: only your own calendar is shown."
+msgstr "Microsoft nu comunică unui cont personal (Outlook.com) când sunt ocupate alte persoane: se afișează doar calendarul dvs."
 
 #. name
 #: crates/model/src/sync.rs
@@ -28012,8 +28024,8 @@ msgstr "necesită conectare Google"
 msgid "needs a Gmail account"
 msgstr "necesită un cont Gmail"
 
-#. why a command can't run
-#: crates/engine/src/cmd/view.rs
+#. what a command says, why a command can't run
+#: crates/engine/src/cmd/folder.rs crates/engine/src/cmd/view.rs
 #, fuzzy
 msgid "needs two mailboxes at least (a shared mailbox counts)"
 msgstr "necesită cel puțin două cutii poștale (o cutie partajată se pune la socoteală)"
@@ -29754,6 +29766,12 @@ msgstr "mesajul este text simplu; treceți-l întâi la HTML"
 #, fuzzy
 msgid "the message isn't Encrypted"
 msgstr "mesajul nu este criptat"
+
+#. what a command says
+#: crates/engine/src/cmd/mail.rs
+#, fuzzy
+msgid "the message waits to be downloaded again from its server; an attachment can be removed once it has come"
+msgstr "mesajul așteaptă să fie descărcat din nou de pe serverul său; un atașament poate fi eliminat după ce sosește"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
@@ -32680,6 +32698,15 @@ msgid_plural "{n} messages are already here and are left out"
 msgstr[0] "{n} mesaj este deja aici și este omis"
 msgstr[1] "{n} mesaje sunt deja aici și sunt omise"
 msgstr[2] "{n} de mesaje sunt deja aici și sunt omise"
+
+#. interface
+#: crates/ui-egui/src/opening.rs
+#, fuzzy
+msgid "{n} message is downloaded again from its server."
+msgid_plural "{n} messages are downloaded again from their server."
+msgstr[0] "{n} mesaj este descărcat din nou de pe server."
+msgstr[1] "{n} mesaje sunt descărcate din nou de pe server."
+msgstr[2] "{n} de mesaje sunt descărcate din nou de pe server."
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs

@@ -1159,7 +1159,7 @@ impl Run<'_> {
                     Kind::AddressBook => mailcraft_vcard::mended(response.body()),
                     Kind::Calendar => mailcraft_charset::fold::mended(response.body()),
                 };
-                Ok(Got::Doc(etag, String::from_utf8_lossy(&whole).into_owned()))
+                Ok(text_of(&whole).map_or(Got::Never, |raw| Got::Doc(etag, raw)))
             }
             // (Not there, or refused for good: asking again brings the same.)
             Verdict::Gone | Verdict::Forbidden | Verdict::Other(405) => Ok(Got::Never),
@@ -1174,6 +1174,13 @@ impl Run<'_> {
         self.push(out, DavChange { href: href.to_string(), etag: etag.to_string(), raw: Some(raw), gone: false })?;
         if self.raw > self.limits.raw_bytes { Err(Fail::Stop(DavProblem::Limits)) } else { Ok(()) }
     }
+}
+
+/// A document's bytes as text; none when that is past the cap: a byte that isn't UTF-8 takes three
+/// as U+FFFD.
+fn text_of(bytes: &[u8]) -> Option<String> {
+    let text = String::from_utf8_lossy(bytes);
+    (text.len() <= MAX_READ).then(|| text.into_owned())
 }
 
 /// Whether a multistatus describes the address that was asked, with a status that says it is

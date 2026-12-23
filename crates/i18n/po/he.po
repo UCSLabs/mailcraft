@@ -10704,6 +10704,12 @@ msgstr "דואר, או המודול שהיה פתוח כש-MailCraft נסגר: �
 msgid "MailCraft can now keep {account} in step with Microsoft through Microsoft Graph, the way Outlook on the web does, instead of IMAP. Your folders, flags, categories and drafts then match what you see in Outlook, and your mail keeps coming even where your organisation has turned IMAP off."
 msgstr "כעת MailCraft יכול לסנכרן את {account} מול Microsoft באמצעות Microsoft Graph, בדומה ל־Outlook באינטרנט, במקום IMAP. התיקיות, הדגלים, הקטגוריות והטיוטות יתאימו למה שמוצג ב־Outlook, והדואר ימשיך להגיע גם אם הארגון כיבה את IMAP."
 
+#. what a command says
+#: crates/engine/src/sync_driver/free_busy.rs
+#, fuzzy
+msgid "MailCraft can't ask the server that keeps this calendar when other people are busy: only your own calendar is shown."
+msgstr "MailCraft אינה יכולה לשאול את השרת ששומר את לוח השנה הזה מתי אנשים אחרים עסוקים: מוצג רק לוח השנה המקומי."
+
 #. name
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
@@ -11617,6 +11623,12 @@ msgstr "Microsoft לא מאפשרת ל-MailCraft לסנכרן תיבת דואר 
 #, fuzzy
 msgid "Microsoft doesn't offer this for this kind of account."
 msgstr "Microsoft אינה מציעה אפשרות זו עבור סוג חשבון זה."
+
+#. what a command says
+#: crates/engine/src/sync_driver/free_busy.rs
+#, fuzzy
+msgid "Microsoft doesn't tell a personal account (Outlook.com) when other people are busy: only your own calendar is shown."
+msgstr "Microsoft אינה מוסרת לחשבון אישי (Outlook.com) מתי אנשים אחרים עסוקים: מוצג רק לוח השנה המקומי."
 
 #. name
 #: crates/model/src/sync.rs
@@ -27954,8 +27966,8 @@ msgstr "דורש כניסה באמצעות Google"
 msgid "needs a Gmail account"
 msgstr "דורש חשבון Gmail"
 
-#. why a command can't run
-#: crates/engine/src/cmd/view.rs
+#. what a command says, why a command can't run
+#: crates/engine/src/cmd/folder.rs crates/engine/src/cmd/view.rs
 #, fuzzy
 msgid "needs two mailboxes at least (a shared mailbox counts)"
 msgstr "נדרשות שתי תיבות דואר לפחות (תיבת דואר משותפת נספרת)"
@@ -29697,6 +29709,12 @@ msgstr "ההודעה היא טקסט רגיל; יש להעביר אותה תחי
 #, fuzzy
 msgid "the message isn't Encrypted"
 msgstr "ההודעה אינה מוצפנת"
+
+#. what a command says
+#: crates/engine/src/cmd/mail.rs
+#, fuzzy
+msgid "the message waits to be downloaded again from its server; an attachment can be removed once it has come"
+msgstr "ההודעה ממתינה להורדה מחדש מהשרת שלה; ניתן יהיה להסיר קובץ מצורף לאחר שתגיע"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
@@ -32547,6 +32565,14 @@ msgid "{n} message is already here and is left out"
 msgid_plural "{n} messages are already here and are left out"
 msgstr[0] "{n} הודעה כבר נמצאת כאן והיא הושמטה"
 msgstr[1] "{n} הודעות כבר נמצאות כאן והן הושמטו"
+
+#. interface
+#: crates/ui-egui/src/opening.rs
+#, fuzzy
+msgid "{n} message is downloaded again from its server."
+msgid_plural "{n} messages are downloaded again from their server."
+msgstr[0] "{n} הודעה מורדת שוב מהשרת שלה."
+msgstr[1] "{n} הודעות מורדות שוב מהשרת שלהן."
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
