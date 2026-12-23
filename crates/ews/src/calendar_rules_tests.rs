@@ -3090,7 +3090,8 @@ fn a_stopped_retry_carries_its_word_on_series_the_request_did_not_know() {
         let series = vec![mailcraft_model::remote::CalendarAsk { calendar: String::new(), series: vec!["t".to_owned()], ..Default::default() }];
         let request = mailcraft_model::sync::EwsDirectoryRequest { account: 1, from: 0, to: 2_000_000_000, series, ..Default::default() };
         let gone_before = if removed { vec!["s".to_owned()] } else { Vec::new() };
-        let events = vec![RemoteEvent { id: "s".to_owned(), ..Default::default() }];
+        // (Its days alone, where the room had no place for the series itself.)
+        let events = vec![RemoteEvent { id: "d".to_owned(), series: "s".to_owned(), ..Default::default() }];
         let had = mailcraft_model::remote::EventsDownload { events, gone: gone_before, ..Default::default() };
         let mut out = mailcraft_model::sync::EwsDirectoryResult { events: vec![had], ..Default::default() };
         let mut room = crate::directory_run::EventsRoom::for_tests(4, 1 << 20);
@@ -3161,4 +3162,147 @@ fn a_series_whose_last_answer_is_the_series_keeps_its_days() {
         let events: Vec<(&str, &str)> = read.events.iter().map(|e| (e.id.as_str(), e.series.as_str())).collect();
         assert_eq!(events, [("s", ""), ("d", "s")], "{known:?}");
     }
+}
+
+/// A series this read holds that the stretch then answers as an appointment within it is no
+/// series any more: its days stand on their own, whatever was said of it before (#3184 review).
+#[test]
+fn a_series_whose_last_answer_is_an_appointment_loses_its_days() {
+    let item = |id: &str, key: &str, year: u32, kind: &str| {
+        format!(
+            r#"<t:CalendarItem><t:ItemId Id="{id}" ChangeKey="{key}"/><t:UID>u</t:UID><t:Start>{year}-10-14T09:00:00Z</t:Start><t:End>{year}-10-14T10:00:00Z</t:End><t:CalendarItemType>{kind}</t:CalendarItemType></t:CalendarItem>"#
+        )
+    };
+    let (master, day) = (item("s", "k", 2026, "RecurringMaster"), item("d", "k", 2026, "Occurrence"));
+    let (moved, single) = (item("s", "k", 2040, "Single"), item("s", "k2", 2026, "Single"));
+    for first in [vec![Some(moved), Some(master.clone())], vec![Some(master.clone())]] {
+        let listed = view(&master.repeat(first.len()));
+        let server = Script::new(&[listed, whole(&first), view(&format!("{single}{day}")), whole(&[Some(single.clone()), Some(day.clone())])]);
+        let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
+        let mut run = test_run(&client, &server);
+        let mut room = crate::directory_run::EventsRoom::for_tests(4, 1 << 20);
+        let known = ["s".to_owned()];
+        let Some(Ok(read)) = crate::standin::block_on(run.read_events(&calendar_folder(), "", 0, 2_000_000_000, false, &known, &mut room)) else {
+            panic!("not read")
+        };
+        let events: Vec<(&str, &str)> = read.events.iter().map(|e| (e.id.as_str(), e.series.as_str())).collect();
+        assert_eq!(events, [("s", ""), ("d", "")]);
+        assert!(read.events.iter().all(|e| e.kind == mailcraft_model::remote::RemoteEventKind::Single));
+    }
+}
+
+/// However many series nobody asked about the listing names first, its word on one the older
+/// read removed is told when the retry is stopped (#3184 review).
+#[test]
+fn a_listed_series_clears_its_removal_behind_thousands_of_others() {
+    let master = |id: &str| {
+        format!(
+            r#"<t:CalendarItem><t:ItemId Id="{id}" ChangeKey="k"/><t:Start>2026-10-14T09:00:00Z</t:Start><t:End>2026-10-14T10:00:00Z</t:End><t:CalendarItemType>RecurringMaster</t:CalendarItemType></t:CalendarItem>"#
+        )
+    };
+    let page = |items: &str, last: bool| {
+        response(
+            "FindItem",
+            &format!(
+                r#"<m:FindItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:RootFolder IncludesLastItemInRange="{last}"><t:Items>{items}</t:Items></m:RootFolder></m:FindItemResponseMessage>"#
+            ),
+        )
+    };
+    let mut pages: VecDeque<String> = (0..51).map(|p| page(&(0..100).map(|n| master(&format!("o{p}-{n}"))).collect::<String>(), false)).collect();
+    pages.push_back(page(&master("s"), true));
+    let server = AfterAnswers401 { answers: Mutex::new(pages) };
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
+    static CANCEL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    let mut run = crate::run::Run {
+        client: &client,
+        exchange: &server,
+        cancel: &CANCEL,
+        wait: Box::leak(Box::new(|_| true)),
+        shape: crate::items::Shape::Full,
+        flag_lacking: false,
+        preview_lacking: false,
+        read_unsaid: false,
+        own: Default::default(),
+        reread_folders: false,
+        needs_change_key: false,
+        recipients_unsaid: false,
+        one_at_a_time: crate::run::ONE_AT_A_TIME,
+        answered: false,
+        sends: 0,
+        send_cap: usize::MAX,
+        route: None,
+        routes: Default::default(),
+        page: crate::run::PAGE,
+        page_said: false,
+        store: crate::folder::Store::Primary,
+        on_screen: &crate::run::no_folder,
+    };
+    let (from, to) = (0, 2_000_000_000);
+    let request = mailcraft_model::sync::EwsDirectoryRequest { account: 1, from, to, ..Default::default() };
+    let had = mailcraft_model::remote::EventsDownload { gone: vec!["s".to_owned()], ..Default::default() };
+    let mut out = mailcraft_model::sync::EwsDirectoryResult { events: vec![had], ..Default::default() };
+    let mut room = crate::directory_run::EventsRoom::for_tests(4, 1 << 20);
+    let cut =
+        [crate::directory_run::CutCalendar { folder: calendar_folder(), calendar: String::new(), group: String::new(), from, to, plain: false }];
+    let stopped = crate::standin::block_on(run.read_calendars_again(&request, &mut out, &mut room, &cut));
+    assert!(matches!(stopped, Some(Err(crate::run::Asked::Stop(crate::run::Stop::Auth)))));
+    assert!(server.answers.lock().unwrap().is_empty(), "the whole listing was read");
+    assert!(out.events[0].gone.is_empty(), "{:?}", out.events[0].gone);
+}
+
+/// A series this read holds that the stretch then answers as an appointment the room has no
+/// place for comes back, so that the read brings one of the two, and its days stay with it
+/// (#3184 review).
+#[test]
+fn a_series_that_comes_back_for_an_appointment_too_big_to_keep_has_its_days() {
+    let item = |id: &str, key: &str, kind: &str, title: &str| {
+        format!(
+            r#"<t:CalendarItem><t:ItemId Id="{id}" ChangeKey="{key}"/><t:UID>u</t:UID><t:Subject>{title}</t:Subject><t:Start>2026-10-14T09:00:00Z</t:Start><t:End>2026-10-14T10:00:00Z</t:End><t:CalendarItemType>{kind}</t:CalendarItemType></t:CalendarItem>"#
+        )
+    };
+    let (master, day) = (item("s", "k", "RecurringMaster", "S"), item("d", "k", "Occurrence", "S"));
+    let single = item("s", "k2", "Single", &"S".repeat(200));
+    let read = |second: &str, items: &[Option<String>], room: &mut crate::directory_run::EventsRoom| {
+        let server = Script::new(&[view(&master), whole(&[Some(master.clone())]), view(second), whole(items)]);
+        let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
+        let mut run = test_run(&client, &server);
+        crate::standin::block_on(run.read_events(&calendar_folder(), "", 0, 2_000_000_000, false, &[], room)).unwrap().ok().unwrap()
+    };
+    // (Room for the series and its day, not for the longer appointment beside the day.)
+    let mut room = crate::directory_run::EventsRoom::for_tests(4, 1 << 20);
+    read(&day, &[Some(day.clone())], &mut room);
+    let both = (1 << 20) - room.bytes;
+    let mut room = crate::directory_run::EventsRoom::for_tests(4, both + 20);
+    let read = read(&format!("{day}{single}"), &[Some(day.clone()), Some(single.clone())], &mut room);
+    let events: Vec<(&str, &str, &str)> = read.events.iter().map(|e| (e.id.as_str(), e.change_key.as_str(), e.series.as_str())).collect();
+    assert_eq!(events, [("s", "k", ""), ("d", "k", "s")]);
+    assert!(!read.complete, "which it is waits for the next read");
+}
+
+/// A series that became an appointment while another's day runs out of room: the appointment
+/// keeps its place, and the older series doesn't come back beside its day (#3184 review).
+#[test]
+fn a_cut_read_keeps_the_appointment_a_series_became() {
+    let item = |id: &str, key: &str, uid: &str, kind: &str| {
+        format!(
+            r#"<t:CalendarItem><t:ItemId Id="{id}" ChangeKey="{key}"/><t:UID>{uid}</t:UID><t:Start>2026-10-14T09:00:00Z</t:Start><t:End>2026-10-14T10:00:00Z</t:End><t:CalendarItemType>{kind}</t:CalendarItemType></t:CalendarItem>"#
+        )
+    };
+    let long = "t".repeat(60);
+    let masters = [item("s", "k", "u", "RecurringMaster"), item(&long, "k", "v", "RecurringMaster")];
+    let shown = [item("d", "k", "u", "Occurrence"), item("e", "k", "v", "Occurrence"), item("s", "k2", "u", "Single")];
+    let read = |room: &mut crate::directory_run::EventsRoom| {
+        let server =
+            Script::new(&[view(&masters.concat()), whole(&masters.clone().map(Some)), view(&shown.concat()), whole(&shown.clone().map(Some))]);
+        let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
+        let mut run = test_run(&client, &server);
+        let read = crate::standin::block_on(run.read_events(&calendar_folder(), "", 0, 2_000_000_000, false, &[], room)).unwrap().ok().unwrap();
+        read.events.into_iter().map(|e| (e.id, e.change_key, e.series)).collect::<Vec<_>>()
+    };
+    let mut room = crate::directory_run::EventsRoom::for_tests(8, 1 << 20);
+    let own = |id: &str, key: &str, series: &str| (id.to_owned(), key.to_owned(), series.to_owned());
+    assert_eq!(read(&mut room), [own(&long, "k", ""), own("s", "k2", ""), own("d", "k", ""), own("e", "k", &long)]);
+    // (Room for all of it but the series id of the other series' day.)
+    let mut room = crate::directory_run::EventsRoom::for_tests(8, (1 << 20) - room.bytes - 10);
+    assert_eq!(read(&mut room), [own(&long, "k", ""), own("s", "k2", ""), own("d", "k", "")]);
 }

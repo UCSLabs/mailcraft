@@ -4210,13 +4210,13 @@ fn a_series_named_over_and_over_is_noted_once() {
         class: String::new(),
         rights: Rights::Read,
     };
-    let (mut answered, mut gone) = Default::default();
+    let (held, mut answered, mut gone) = Default::default();
     let mut room = crate::directory_run::EventsRoom::of_public();
     let mut run = public_run(&client, &server);
     let known = ["s-a".to_owned()];
-    let read = run.read_events_answered(&folder, "pf-holidays", 1, 2_000_000_000, true, &known, &mut room, &mut answered, &mut gone);
+    let read = run.read_events_answered(&folder, "pf-holidays", 1, 2_000_000_000, true, &known, &held, &mut room, &mut answered, &mut gone);
     assert!(crate::standin::block_on(read).unwrap().is_err(), "the read failed after the listing");
-    assert_eq!(answered, std::collections::BTreeSet::from(["s-a".to_owned()]));
+    assert_eq!(answered.iter().collect::<Vec<_>>(), ["s-a"]);
 }
 
 /// Autodiscover gets busy between two mailboxes: a later folder in the first one is still read

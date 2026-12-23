@@ -746,6 +746,13 @@ impl<E: HttpExchange> Run<'_, E> {
             // stretch, recorded as the answers come: a later request stopping the retry takes the
             // trial with it and these with it unless they stand apart (#1270 review round 30).)
             let mut confirmed_gone: BTreeSet<String> = BTreeSet::new();
+            let held: HashSet<&str> = at
+                .and_then(|at| out.events.get(at))
+                .map(|old| {
+                    let copies = old.events.iter().flat_map(|event| [event.id.as_str(), event.series.as_str()]).filter(|id| !id.is_empty());
+                    copies.chain(old.gone.iter().map(String::as_str)).collect()
+                })
+                .unwrap_or_default();
             let read = self
                 .read_events_answered(
                     &short.folder,
@@ -754,6 +761,7 @@ impl<E: HttpExchange> Run<'_, E> {
                     short.to,
                     short.plain,
                     known,
+                    &held,
                     &mut again,
                     &mut newer,
                     &mut confirmed_gone,
@@ -1048,7 +1056,7 @@ impl<E: HttpExchange> Run<'_, E> {
         known: &[String],
         room: &mut EventsRoom,
     ) -> Result<EventsDownload, Asked> {
-        self.read_events_answered(folder, remote_id, from, to, plain, known, room, &mut BTreeSet::new(), &mut BTreeSet::new()).await
+        self.read_events_answered(folder, remote_id, from, to, plain, known, &HashSet::new(), room, &mut BTreeSet::new(), &mut BTreeSet::new()).await
     }
 
     /// As [`Run::read_events`], and `answered` gets the id of every series or appointment the
@@ -1064,6 +1072,9 @@ impl<E: HttpExchange> Run<'_, E> {
         to: i64,
         plain: bool,
         known: &[String],
+        // What the caller has a copy, a day or a removal of from an older read: the listing's word
+        // on these is told too, and on no other id nobody asked about (#3184 review).
+        held: &HashSet<&str>,
         room: &mut EventsRoom,
         answered_out: &mut BTreeSet<String>,
         said_gone: &mut BTreeSet<String>,
@@ -1102,10 +1113,9 @@ impl<E: HttpExchange> Run<'_, E> {
                 // removal of the same series must not delete what the server just listed
                 // (#1270 review round 20) — nor of one the request didn't know, which that read
                 // found by itself (#3184 review).)
-                // (Of those not known, only what the list says the kind or the days of, and no
-                // more than there are series read.)
+                // (Of one not known, only where the list says its kind or its days.)
                 let said = item.kind == RemoteEventKind::SeriesMaster || item.start != 0;
-                if known_ids.contains(item.id.as_str()) || (said && answered_out.len() < MAX_SERIES) {
+                if known_ids.contains(item.id.as_str()) || (said && held.contains(item.id.as_str())) {
                     answered_out.insert(item.id.clone());
                 }
                 if !maybe {
@@ -1316,20 +1326,31 @@ impl<E: HttpExchange> Run<'_, E> {
         // deletions. An occurrence may not stay linked to one of those: the download says the
         // series is no more, and a day pointing at its id would ask the engine to keep an event
         // of a series it was told to remove. Such an occurrence stands as an event of its own,
-        // like one whose master was never read (#1270 review). Not so for a master this read
-        // holds whose newest answer is that it stands: its removal goes below, and its days stay
-        // with it (#3184 review).)
-        let stands = |id: &str| read_masters.contains(id) && answered_out.contains(id);
-        let retired: std::collections::HashSet<&str> = download.gone.iter().map(String::as_str).filter(|id| !stands(id)).collect();
+        // like one whose master was never read (#1270 review). Not so for one whose newest answer
+        // is that it stands: its removal goes below, and its days stay with it (#3184 review).)
+        let retired: std::collections::HashSet<&str> = download.gone.iter().map(String::as_str).filter(|id| !answered_out.contains(*id)).collect();
         // (Charged by the room is every event of this list: the items read now, and the reused
         // ones, which kept their charge — the give back above let go of the copies not taken
         // over, and a reused event was taken out of that set before it.)
         events.append(&mut reused);
+        // (Nor to one that came back as an appointment: that copy takes the master's place below.
+        // Where the room has none for it, the master comes back, and its days with it (#3184
+        // review).)
+        let became: std::collections::HashSet<String> = events
+            .iter()
+            .filter(|event| event.kind != RemoteEventKind::SeriesMaster && read_masters.contains(&event.id))
+            .map(|event| event.id.clone())
+            .collect();
+        // (Those copies go first, so that a series id that doesn't fit below can't cost one its
+        // place when the days already stand on their own. The order is kept otherwise.)
+        if !became.is_empty() {
+            events.sort_by_key(|event| !became.contains(&event.id));
+        }
         // (Where the series id of an occurrence stops fitting: from there on nothing is kept.)
         let mut cut = events.len();
         for (at, event) in events.iter_mut().enumerate() {
             if matches!(event.kind, RemoteEventKind::Occurrence | RemoteEventKind::Exception) {
-                if let Some(master) = by_uid.get(&event.uid).filter(|master| !retired.contains(master.as_str())) {
+                if let Some(master) = by_uid.get(&event.uid).filter(|master| !retired.contains(master.as_str()) && !became.contains(*master)) {
                     // (The series id it is given is kept too: spent from the run's room. When it
                     // doesn't fit, neither this nor the rest is kept, and the read is not whole.)
                     if !room.spend_bytes(master.len().saturating_sub(event.series.len())) {
@@ -1449,7 +1470,7 @@ impl<E: HttpExchange> Run<'_, E> {
         // outside keeps its removal (#1270 review).)
         if !download.gone.is_empty() {
             let held: std::collections::HashSet<&str> =
-                download.events.iter().map(|event| event.id.as_str()).chain(answered_out.iter().map(|id| id.as_str())).collect();
+                download.events.iter().map(|event| event.id.as_str()).chain(answered_out.iter().map(String::as_str)).collect();
             download.gone.retain(|id| !held.contains(id.as_str()));
         }
         cap_download(&mut download);
@@ -2015,10 +2036,10 @@ fn took(
                     // standing outside the stretch, so the read says the server no longer has
                     // it as a series and the cached occurrences go with it (#1270 review).)
                     // (So does one this very read brought as a series a moment ago, or that an
-                    // earlier answer of it, the listing included, said stood, known here before
-                    // or not: `said_gone` may have it already, from the look over the batch.
-                    // Whatever copy the read kept of the id is the older word: it goes, and its
-                    // room comes back (#3184 review).)
+                    // earlier answer of it said stood, known here before or not (the listing's
+                    // word counts for what the caller knows or holds): `said_gone` may have it
+                    // already, from the look over the batch. Whatever copy the read kept of the
+                    // id is the older word: it goes, and its room comes back (#3184 review).)
                     let older = out.iter().position(|kept| kept.id == *id).map(|at| out.swap_remove(at));
                     if let Some(older) = &older {
                         // (A copy refused before this for want of room stays refused: the read is
