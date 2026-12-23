@@ -10936,6 +10936,18 @@ msgid "MailCraft needs your system browser to sign in. You can also use a Google
 msgstr "A MailCraft-nak szüksége van a rendszerböngészőjére, hogy bejelentkezzen. A Google alkalmazás jelszót is használhatja."
 
 #. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "MailCraft no longer keeps track of these sign-ins. They may still be in the system's credential store, in entries named MailCraft."
+msgstr "A MailCraft már nem követi ezeket a bejelentkezéseket. Még a rendszer hitelesítőadat-tárolójában lehetnek, MailCraft nevű bejegyzésekben."
+
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "MailCraft no longer keeps track of this key. It may still be in the system's credential store, in an entry named MailCraft."
+msgstr "A MailCraft már nem követi ezt a kulcsot. Még a rendszer hitelesítőadat-tárolójában lehet, egy MailCraft nevű bejegyzésben."
+
+#. interface
 #: crates/ui-egui/src/updates.rs
 #, fuzzy
 msgid "MailCraft now installs its updates itself. Turn this off in File › About."
@@ -12913,12 +12925,6 @@ msgstr "Nem építettek be hozzá hozzájáruló krediteket."
 msgid "No copies on this computer of mail its server has were found"
 msgstr "Nem találtak másolatot ezen a számítógépen a szervere"
 
-#. interface
-#: crates/ui-egui/src/lib.rs
-#, fuzzy
-msgid "No credential store answered (on Linux, GNOME Keyring or KWallet provides one)"
-msgstr "Nem válaszolt hiteles bolt (a Linux, a GNOME Keyring vagy a KWallet biztosít egyet)"
-
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt
 #, fuzzy
@@ -14300,6 +14306,12 @@ msgstr "Csak kérésre"
 #, fuzzy
 msgid "Only while MailCraft isn't the window in front, and only for the Inboxes of your own accounts."
 msgstr "Csak akkor, amikor a MailCraft ablaka nincs előtérben, és csak a saját fiókok Beérkezett üzenetek mappáihoz."
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Only you can stop tracking sign-ins, in the window"
+msgstr "Csak Ön szüntetheti meg a bejelentkezések követését, az ablakban"
 
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs
@@ -16238,6 +16250,12 @@ msgstr "Megosztott naptár eltávolítása"
 #, fuzzy
 msgid "Remove Shared Mailbox"
 msgstr "Megosztott postafiók eltávolítása"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Remove Sign-ins"
+msgstr "Bejelentkezések eltávolítása"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -19489,6 +19507,12 @@ msgid "Some of these invite the people to a new meeting and some tell them of a 
 msgstr "Ezek egy része új értekezletre hívja meg az embereket, más része változásról értesíti őket: vágja ki őket egyenként, hogy mindegyikre külön kérdezzünk rá. Semmi sem változott."
 
 #. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Some remembered sign-ins may still be in the system's credential store. Unlock it if it is locked, then press Remove Sign-ins in File › Options."
+msgstr "Néhány megjegyzett bejelentkezés még a rendszer hitelesítőadat-tárolójában lehet. Ha zárolva van, oldja fel, majd kattintson a Bejelentkezések eltávolítása gombra itt: Fájl › Beállítások."
+
+#. interface
 #: crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/reading/invitation.rs
 #, fuzzy
 msgid "Somebody"
@@ -19709,6 +19733,12 @@ msgstr "Még mindig indexel: néhány régebbi levelet lassabban keresnek"
 #, fuzzy
 msgid "Stop"
 msgstr "Állj!"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Stop Tracking"
+msgstr "Követés leállítása"
 
 #. command label
 #: crates/engine/src/cmd/dav_account.rs
@@ -22787,6 +22817,12 @@ msgstr "A rendszer hiteles boltja."
 #. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
+msgid "The system's credential store didn't answer (on Linux, GNOME Keyring or KWallet provides one)"
+msgstr "A rendszer hitelesítőadat-tárolója nem válaszolt (Linuxon a GNOME Keyring vagy a KWallet biztosítja)"
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
 msgid "The system's credential store is locked, or unlocking it was refused"
 msgstr "A rendszer hiteles boltja zárva van, vagy nem volt hajlandó kinyitni."
 
@@ -24673,6 +24709,12 @@ msgid "Turn on attachment previews in File › Options."
 msgstr "Kapcsolja be a melléklet előnézetét a File-ban › Beállítások."
 
 #. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Turn remembering off first"
+msgstr "Először kapcsolja ki a megjegyzést"
+
+#. interface
 #: crates/ui-egui/src/updates.rs
 #, fuzzy
 msgid "Turned off by your organisation"
@@ -24803,6 +24845,12 @@ msgstr "Visszavonás: {what}"
 #, fuzzy
 msgid "Unfolded"
 msgstr "Kinyitva"
+
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Unlock the store and try again, or let MailCraft stop keeping track of the key: it may then still be there."
+msgstr "Oldja fel a tárolót, és próbálja újra, vagy hagyja, hogy a MailCraft ne kövesse tovább a kulcsot: ekkor az még ott lehet."
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
@@ -25507,6 +25555,12 @@ msgstr "Ami ki lett vágva, azóta megváltozott; vágja ki újra a beillesztés
 #, fuzzy
 msgid "What was open when it was closed"
 msgstr "Ami bezáráskor nyitva volt"
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "What was remembered may still be in the system's credential store, in entries named MailCraft."
+msgstr "Amit a program megjegyzett, még a rendszer hitelesítőadat-tárolójában lehet, MailCraft nevű bejegyzésekben."
 
 #. interface
 #: crates/ui-egui/src/graph_fetch.rs
@@ -28724,6 +28778,12 @@ msgstr "néhány titkos másolatot kapó címzett már megkapta az üzenet sajá
 #, fuzzy
 msgid "someone@example.org or @example.org"
 msgstr "someone@ example.org or @ example.org"
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "something MailCraft kept there may still be there: unlock it if it is locked, look for entries named MailCraft and delete them"
+msgstr "valami, amit a MailCraft ott tárolt, még ott lehet: ha zárolva van, oldja fel, keresse meg a MailCraft nevű bejegyzéseket, és törölje őket"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -32870,14 +32930,6 @@ msgstr[0] "{n} probléma"
 msgstr[1] "{n} probléma"
 
 #. interface
-#: crates/ui-egui/src/lib.rs
-#, fuzzy
-msgid "{n} remembered sign-in could not be removed from the credential store"
-msgid_plural "{n} remembered sign-ins could not be removed from the credential store"
-msgstr[0] "{n} mentett bejelentkezés nem törölhető a hitelesítő adatok tárolójából"
-msgstr[1] "{n} mentett bejelentkezés nem törölhető a hitelesítő adatok tárolójából"
-
-#. interface
 #: crates/ui-egui/src/alerts.rs
 #, fuzzy
 msgid "{n} reminder is due"
@@ -33422,6 +33474,16 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Sorok"
+
+#, fuzzy
+#~ msgid "No credential store answered (on Linux, GNOME Keyring or KWallet provides one)"
+#~ msgstr "Nem válaszolt hiteles bolt (a Linux, a GNOME Keyring vagy a KWallet biztosít egyet)"
+
+#, fuzzy
+#~ msgid "{n} remembered sign-in could not be removed from the credential store"
+#~ msgid_plural "{n} remembered sign-ins could not be removed from the credential store"
+#~ msgstr[0] "{n} mentett bejelentkezés nem törölhető a hitelesítő adatok tárolójából"
+#~ msgstr[1] "{n} mentett bejelentkezés nem törölhető a hitelesítő adatok tárolójából"
 
 #, fuzzy
 #~ msgid "Preview: calendars are read-only for now."

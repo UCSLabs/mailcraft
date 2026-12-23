@@ -10929,6 +10929,18 @@ msgid "MailCraft needs your system browser to sign in. You can also use a Google
 msgstr "MailCraft 需要使用系统浏览器登录。您也可以使用 Google 应用密码。"
 
 #. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "MailCraft no longer keeps track of these sign-ins. They may still be in the system's credential store, in entries named MailCraft."
+msgstr "MailCraft 不再跟踪这些登录信息。它们可能仍在系统的凭证存储中，位于名为 MailCraft 的条目里。"
+
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "MailCraft no longer keeps track of this key. It may still be in the system's credential store, in an entry named MailCraft."
+msgstr "MailCraft 不再跟踪此密钥。它可能仍在系统的凭证存储中，位于名为 MailCraft 的条目里。"
+
+#. interface
 #: crates/ui-egui/src/updates.rs
 #, fuzzy
 msgid "MailCraft now installs its updates itself. Turn this off in File › About."
@@ -12905,12 +12917,6 @@ msgstr "此版本未内置贡献者名单。"
 msgid "No copies on this computer of mail its server has were found"
 msgstr "在此计算机上未找到服务器上已有邮件的副本"
 
-#. interface
-#: crates/ui-egui/src/lib.rs
-#, fuzzy
-msgid "No credential store answered (on Linux, GNOME Keyring or KWallet provides one)"
-msgstr "没有凭据存储响应（在 Linux 上，GNOME Keyring 或 KWallet 可提供凭据存储）"
-
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt
 #, fuzzy
@@ -14291,6 +14297,12 @@ msgstr "仅在我要求时"
 #, fuzzy
 msgid "Only while MailCraft isn't the window in front, and only for the Inboxes of your own accounts."
 msgstr "仅在 MailCraft 不是前台窗口时通知，且只适用于您自己账户的收件箱。"
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Only you can stop tracking sign-ins, in the window"
+msgstr "只有您本人可以在窗口中停止跟踪登录信息"
 
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs
@@ -16230,6 +16242,12 @@ msgstr "移除共享日历"
 #, fuzzy
 msgid "Remove Shared Mailbox"
 msgstr "移除共享邮箱"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Remove Sign-ins"
+msgstr "移除登录信息"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -19478,6 +19496,12 @@ msgid "Some of these invite the people to a new meeting and some tell them of a 
 msgstr "其中一些会邀请人们参加新会议，另一些会通知他们有更改：请逐个剪切，以便分别询问每一项。未做任何更改。"
 
 #. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Some remembered sign-ins may still be in the system's credential store. Unlock it if it is locked, then press Remove Sign-ins in File › Options."
+msgstr "部分记住的登录信息可能仍在系统的凭证存储中。如果它已锁定，请先解锁，然后在“文件 › 选项”中按“移除登录信息”。"
+
+#. interface
 #: crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/reading/invitation.rs
 #, fuzzy
 msgid "Somebody"
@@ -19698,6 +19722,12 @@ msgstr "仍在建立索引：某些较旧的邮件搜索速度较慢"
 #, fuzzy
 msgid "Stop"
 msgstr "停止"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Stop Tracking"
+msgstr "停止跟踪"
 
 #. command label
 #: crates/engine/src/cmd/dav_account.rs
@@ -22763,6 +22793,12 @@ msgstr "系统的凭证存储"
 #. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
+msgid "The system's credential store didn't answer (on Linux, GNOME Keyring or KWallet provides one)"
+msgstr "系统的凭证存储没有响应（在 Linux 上由 GNOME Keyring 或 KWallet 提供）"
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
 msgid "The system's credential store is locked, or unlocking it was refused"
 msgstr "系统的凭证存储已锁定，或解锁被拒绝"
 
@@ -24640,6 +24676,12 @@ msgid "Turn on attachment previews in File › Options."
 msgstr "请在“文件”→“选项”中启用附件预览。"
 
 #. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Turn remembering off first"
+msgstr "请先关闭记住功能"
+
+#. interface
 #: crates/ui-egui/src/updates.rs
 #, fuzzy
 msgid "Turned off by your organisation"
@@ -24770,6 +24812,12 @@ msgstr "撤销 {what}"
 #, fuzzy
 msgid "Unfolded"
 msgstr "已展开"
+
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Unlock the store and try again, or let MailCraft stop keeping track of the key: it may then still be there."
+msgstr "请解锁存储后重试，或让 MailCraft 停止跟踪此密钥：它可能仍在其中。"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
@@ -25469,6 +25517,12 @@ msgstr "剪切的内容此后已更改；请重新剪切后再粘贴"
 #, fuzzy
 msgid "What was open when it was closed"
 msgstr "关闭时打开的内容"
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "What was remembered may still be in the system's credential store, in entries named MailCraft."
+msgstr "记住的内容可能仍在系统的凭证存储中，位于名为 MailCraft 的条目里。"
 
 #. interface
 #: crates/ui-egui/src/graph_fetch.rs
@@ -28688,6 +28742,12 @@ msgstr "部分密送收件人已收到此邮件的副本，因此不能重新编
 #, fuzzy
 msgid "someone@example.org or @example.org"
 msgstr "someone@example.org 或 @example.org"
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "something MailCraft kept there may still be there: unlock it if it is locked, look for entries named MailCraft and delete them"
+msgstr "MailCraft 保存在那里的某些内容可能仍然存在：如果它已锁定，请先解锁，查找名为 MailCraft 的条目并将其删除"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -32711,13 +32771,6 @@ msgid_plural "{n} problems"
 msgstr[0] "{n} 个问题"
 
 #. interface
-#: crates/ui-egui/src/lib.rs
-#, fuzzy
-msgid "{n} remembered sign-in could not be removed from the credential store"
-msgid_plural "{n} remembered sign-ins could not be removed from the credential store"
-msgstr[0] "{n} 条已保存的登录凭据无法从凭据存储中删除"
-
-#. interface
 #: crates/ui-egui/src/alerts.rs
 #, fuzzy
 msgid "{n} reminder is due"
@@ -33235,6 +33288,15 @@ msgstr "−二进制"
 #, fuzzy
 msgid "−Lines"
 msgstr "−行"
+
+#, fuzzy
+#~ msgid "No credential store answered (on Linux, GNOME Keyring or KWallet provides one)"
+#~ msgstr "没有凭据存储响应（在 Linux 上，GNOME Keyring 或 KWallet 可提供凭据存储）"
+
+#, fuzzy
+#~ msgid "{n} remembered sign-in could not be removed from the credential store"
+#~ msgid_plural "{n} remembered sign-ins could not be removed from the credential store"
+#~ msgstr[0] "{n} 条已保存的登录凭据无法从凭据存储中删除"
 
 #, fuzzy
 #~ msgid "Preview: calendars are read-only for now."

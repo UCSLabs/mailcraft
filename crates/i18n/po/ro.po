@@ -10974,6 +10974,18 @@ msgid "MailCraft needs your system browser to sign in. You can also use a Google
 msgstr "MailCraft are nevoie de browserul sistemului pentru conectare. Puteți folosi și o parolă de aplicație Google."
 
 #. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "MailCraft no longer keeps track of these sign-ins. They may still be in the system's credential store, in entries named MailCraft."
+msgstr "MailCraft nu mai urmărește aceste conectări. Ele pot fi încă în depozitul de acreditări al sistemului, în intrări cu numele MailCraft."
+
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "MailCraft no longer keeps track of this key. It may still be in the system's credential store, in an entry named MailCraft."
+msgstr "MailCraft nu mai urmărește această cheie. Ea poate fi încă în depozitul de acreditări al sistemului, într-o intrare cu numele MailCraft."
+
+#. interface
 #: crates/ui-egui/src/updates.rs
 #, fuzzy
 msgid "MailCraft now installs its updates itself. Turn this off in File › About."
@@ -12958,12 +12970,6 @@ msgstr "În această copie nu au fost incluse mențiunile contribuitorilor."
 msgid "No copies on this computer of mail its server has were found"
 msgstr "Nu s-au găsit pe acest computer copii ale e-mailurilor pe care le are serverul"
 
-#. interface
-#: crates/ui-egui/src/lib.rs
-#, fuzzy
-msgid "No credential store answered (on Linux, GNOME Keyring or KWallet provides one)"
-msgstr "Nu a răspuns niciun depozit de acreditări (pe Linux, GNOME Keyring sau KWallet oferă unul)"
-
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt
 #, fuzzy
@@ -14346,6 +14352,12 @@ msgstr "Doar când cer"
 #, fuzzy
 msgid "Only while MailCraft isn't the window in front, and only for the Inboxes of your own accounts."
 msgstr "Doar cât timp MailCraft nu este fereastra din față și doar pentru dosarele Mesaje primite ale propriilor conturi."
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Only you can stop tracking sign-ins, in the window"
+msgstr "Numai dvs. puteți opri urmărirea conectărilor, în fereastră"
 
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs
@@ -16289,6 +16301,12 @@ msgstr "Eliminare calendar partajat"
 #, fuzzy
 msgid "Remove Shared Mailbox"
 msgstr "Eliminare cutie poștală partajată"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Remove Sign-ins"
+msgstr "Elimină conectările"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -19551,6 +19569,12 @@ msgid "Some of these invite the people to a new meeting and some tell them of a 
 msgstr "Unele invită oamenii la o întâlnire nouă, iar altele îi anunță de o schimbare: decupați-le pe rând, ca fiecare să fie întrebată separat. Nu s-a schimbat nimic."
 
 #. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Some remembered sign-ins may still be in the system's credential store. Unlock it if it is locked, then press Remove Sign-ins in File › Options."
+msgstr "Unele conectări memorate pot fi încă în depozitul de acreditări al sistemului. Deblocați-l dacă este blocat, apoi apăsați Elimină conectările în Fișier › Opțiuni."
+
+#. interface
 #: crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/reading/invitation.rs
 #, fuzzy
 msgid "Somebody"
@@ -19771,6 +19795,12 @@ msgstr "Indexarea continuă: unele e-mailuri mai vechi se caută mai încet"
 #, fuzzy
 msgid "Stop"
 msgstr "Oprire"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Stop Tracking"
+msgstr "Nu mai urmări"
 
 #. command label
 #: crates/engine/src/cmd/dav_account.rs
@@ -22862,6 +22892,12 @@ msgstr "Depozitul de acreditări al sistemului"
 #. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
+msgid "The system's credential store didn't answer (on Linux, GNOME Keyring or KWallet provides one)"
+msgstr "Depozitul de acreditări al sistemului nu a răspuns (pe Linux, îl oferă GNOME Keyring sau KWallet)"
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
 msgid "The system's credential store is locked, or unlocking it was refused"
 msgstr "Depozitul de acreditări al sistemului este blocat sau deblocarea a fost refuzată"
 
@@ -24761,6 +24797,12 @@ msgid "Turn on attachment previews in File › Options."
 msgstr "Activați previzualizarea atașamentelor din Fișier › Opțiuni."
 
 #. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Turn remembering off first"
+msgstr "Dezactivați mai întâi memorarea"
+
+#. interface
 #: crates/ui-egui/src/updates.rs
 #, fuzzy
 msgid "Turned off by your organisation"
@@ -24891,6 +24933,12 @@ msgstr "Anulare {what}"
 #, fuzzy
 msgid "Unfolded"
 msgstr "Extins"
+
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Unlock the store and try again, or let MailCraft stop keeping track of the key: it may then still be there."
+msgstr "Deblocați depozitul și încercați din nou sau lăsați MailCraft să nu mai urmărească cheia: aceasta poate fi încă acolo."
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
@@ -25600,6 +25648,12 @@ msgstr "Ce s-a decupat s-a schimbat între timp; decupați din nou pentru a lipi
 #, fuzzy
 msgid "What was open when it was closed"
 msgstr "Ce era deschis la închidere"
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "What was remembered may still be in the system's credential store, in entries named MailCraft."
+msgstr "Ceea ce a fost memorat poate fi încă în depozitul de acreditări al sistemului, în intrări cu numele MailCraft."
 
 #. interface
 #: crates/ui-egui/src/graph_fetch.rs
@@ -28824,6 +28878,12 @@ msgstr "unii destinatari Bcc au deja copia lor a acestui mesaj, deci nu poate fi
 #, fuzzy
 msgid "someone@example.org or @example.org"
 msgstr "cineva@example.org sau @example.org"
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "something MailCraft kept there may still be there: unlock it if it is locked, look for entries named MailCraft and delete them"
+msgstr "ceva ce a păstrat MailCraft acolo poate fi încă acolo: deblocați-l dacă este blocat, căutați intrările cu numele MailCraft și ștergeți-le"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -33092,15 +33152,6 @@ msgstr[1] "{n} probleme"
 msgstr[2] "{n} de probleme"
 
 #. interface
-#: crates/ui-egui/src/lib.rs
-#, fuzzy
-msgid "{n} remembered sign-in could not be removed from the credential store"
-msgid_plural "{n} remembered sign-ins could not be removed from the credential store"
-msgstr[0] "{n} conectare memorată nu a putut fi eliminată din depozitul de acreditări"
-msgstr[1] "{n} conectări memorate nu au putut fi eliminate din depozitul de acreditări"
-msgstr[2] "{n} de conectări memorate nu au putut fi eliminate din depozitul de acreditări"
-
-#. interface
 #: crates/ui-egui/src/alerts.rs
 #, fuzzy
 msgid "{n} reminder is due"
@@ -33672,6 +33723,17 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Linii"
+
+#, fuzzy
+#~ msgid "No credential store answered (on Linux, GNOME Keyring or KWallet provides one)"
+#~ msgstr "Nu a răspuns niciun depozit de acreditări (pe Linux, GNOME Keyring sau KWallet oferă unul)"
+
+#, fuzzy
+#~ msgid "{n} remembered sign-in could not be removed from the credential store"
+#~ msgid_plural "{n} remembered sign-ins could not be removed from the credential store"
+#~ msgstr[0] "{n} conectare memorată nu a putut fi eliminată din depozitul de acreditări"
+#~ msgstr[1] "{n} conectări memorate nu au putut fi eliminate din depozitul de acreditări"
+#~ msgstr[2] "{n} de conectări memorate nu au putut fi eliminate din depozitul de acreditări"
 
 #, fuzzy
 #~ msgid "Preview: calendars are read-only for now."
