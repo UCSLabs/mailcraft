@@ -879,6 +879,8 @@ fn an_order_given_elsewhere_moves_only_what_the_server_has() {
         ("w:a b h:a", "b x:a", "h:a b", "x:a b"),
         ("w:a b h:a", "x:a b", "h:a b", "x:a b"),
         ("w:a b h:a", "h:a b", "b h:a", "h:a b"),
+        // The one left goes where the one it was went.
+        ("w:a b h:a c", "b x:a c", "w:a b c h:a", "b c x:a"),
         ("", "a b", "b a", "a b"),
         ("a b", "", "b a", ""),
     ] {

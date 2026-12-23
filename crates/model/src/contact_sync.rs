@@ -477,8 +477,12 @@ pub fn same_entry(a: &PostalAddress, b: &PostalAddress) -> bool {
 /// Where in `there` each of `list` is (`same`), each at a place of its own: of several alike, first
 /// the one that is just the same.
 fn places<T: PartialEq>(list: &[T], there: &[T], same: impl Fn(&T, &T) -> bool) -> Vec<Option<usize>> {
-    let mut free: Vec<usize> = (0..there.len()).collect();
-    let mut places: Vec<Option<usize>> = vec![None; list.len()];
+    places_left(vec![None; list.len()], list, there, same)
+}
+
+/// [`places`] for those of `list` that have none in `places` yet, among what is left of `there`.
+fn places_left<T: PartialEq>(mut places: Vec<Option<usize>>, list: &[T], there: &[T], same: impl Fn(&T, &T) -> bool) -> Vec<Option<usize>> {
+    let mut free: Vec<usize> = (0..there.len()).filter(|i| !places.contains(&Some(*i))).collect();
     for exact in [true, false] {
         for (place, a) in places.iter_mut().zip(list).filter(|(place, _)| place.is_none()) {
             let is = |i: &usize| there.get(*i).is_some_and(|t| same(a, t) && (!exact || a == t));
@@ -488,37 +492,67 @@ fn places<T: PartialEq>(list: &[T], there: &[T], same: impl Fn(&T, &T) -> bool) 
     places
 }
 
+/// The most pairs of two lists that are weighed against each other, to bound the work; longer
+/// ones are taken as [`places`] pairs them off.
+const MAX_PAIRINGS: usize = 1 << 16;
+
+/// [`places`] of `list` in `known`, paired off from the top down; `None` when that leaves one out
+/// or parts two that are just the same: `list` was put in another order.
+fn in_order<T: PartialEq>(list: &[T], known: &[T], same: impl Fn(&T, &T) -> bool) -> Option<Vec<Option<usize>>> {
+    let any = places(list, known, &same);
+    let width = known.len().saturating_add(1);
+    let cells = list.len().saturating_add(1).saturating_mul(width);
+    if cells > MAX_PAIRINGS {
+        return any.iter().flatten().is_sorted().then_some(any);
+    }
+    // (How many pairs, and how many of them just the same: the most in order from `list[i]` and
+    // `known[j]` on.)
+    let mut most = vec![(0usize, 0usize); cells];
+    let at = |most: &[(usize, usize)], i: usize, j: usize| most.get(i * width + j).copied().unwrap_or_default();
+    let with = |(pairs, exact): (usize, usize), a: &T, k: &T| (pairs + 1, exact + usize::from(a == k));
+    for (i, a) in list.iter().enumerate().rev() {
+        for (j, k) in known.iter().enumerate().rev() {
+            let pair = if same(a, k) { with(at(&most, i + 1, j + 1), a, k) } else { (0, 0) };
+            let best = pair.max(at(&most, i + 1, j)).max(at(&most, i, j + 1));
+            if let Some(cell) = most.get_mut(i * width + j) {
+                *cell = best;
+            }
+        }
+    }
+    let all = any.iter().zip(list).filter_map(|(place, a)| Some((a, known.get((*place)?)?))).fold((0, 0), |sum, (a, k)| with(sum, a, k));
+    if at(&most, 0, 0) < all {
+        return None;
+    }
+    let mut out = vec![None; list.len()];
+    let (mut i, mut j) = (0, 0);
+    while let (Some(a), Some(k)) = (list.get(i), known.get(j)) {
+        let best = at(&most, i, j);
+        if same(a, k) && best == with(at(&most, i + 1, j + 1), a, k) {
+            if let Some(place) = out.get_mut(i) {
+                *place = Some(j);
+            }
+            (i, j) = (i + 1, j + 1);
+        } else if best == at(&most, i + 1, j) {
+            i += 1;
+        } else {
+            j += 1;
+        }
+    }
+    Some(out)
+}
+
 /// Whether what `list` and `known` both have (`same`) stands in another order in `list`: it can't be
 /// paired off from the top down without leaving one out, or parting two that are just the same.
 pub fn reordered<T: PartialEq>(list: &[T], known: &[T], same: impl Fn(&T, &T) -> bool) -> bool {
-    // (How many pairs, and how many of them just the same.)
-    let mut all = (0usize, 0usize);
-    for (place, a) in places(list, known, &same).into_iter().zip(list) {
-        if let Some(k) = place.and_then(|at| known.get(at)) {
-            all = (all.0.saturating_add(1), all.1.saturating_add(usize::from(a == k)));
-        }
-    }
-    // The most of them in order: for each of `known`, with those up to it.
-    let mut most = vec![(0usize, 0usize); known.len()];
-    for a in list {
-        let (mut above, mut left) = ((0usize, 0usize), (0, 0));
-        for (cell, k) in most.iter_mut().zip(known) {
-            let pair = if same(a, k) { (above.0.saturating_add(1), above.1.saturating_add(usize::from(a == k))) } else { (0, 0) };
-            above = *cell;
-            *cell = above.max(left).max(pair);
-            left = *cell;
-        }
-    }
-    most.last().is_some_and(|in_order| *in_order < all)
+    in_order(list, known, same).is_none()
 }
 
-/// Puts what `mine` shares with `theirs` (`same`) in the order it has there. What `theirs` doesn't
-/// have (new or corrected here) keeps its place in the list.
-pub fn put_in_order_of<T: Clone + PartialEq>(mine: &mut [T], theirs: &[T], same: impl Fn(&T, &T) -> bool) {
-    let places = places(mine, theirs, same);
+/// Puts what `mine` shares with `theirs` (`places`, there) in the order it has there. What `theirs`
+/// doesn't have (new or corrected here) keeps its place in the list.
+fn put_in_order_of<T: Clone>(mine: &mut [T], places: &[Option<usize>]) {
     let mut had: Vec<(usize, T)> = places.iter().zip(&*mine).filter_map(|(place, a)| Some(((*place)?, a.clone()))).collect();
     had.sort_by_key(|(place, _)| *place);
-    let slots = mine.iter_mut().zip(&places).filter(|(_, place)| place.is_some());
+    let slots = mine.iter_mut().zip(places).filter(|(_, place)| place.is_some());
     for ((slot, _), (_, a)) in slots.zip(had) {
         *slot = a;
     }
@@ -527,8 +561,14 @@ pub fn put_in_order_of<T: Clone + PartialEq>(mine: &mut [T], theirs: &[T], same:
 /// Puts the owner's list `mine` in the order of the server's, `theirs`, where that isn't the order
 /// the server was last known to have it in (`known`) and the owner didn't put it in another (#3041).
 pub fn in_their_order<T: Clone + PartialEq>(mine: &mut [T], known: &[T], theirs: &[T], same: impl Fn(&T, &T) -> bool) {
-    if !reordered(mine, known, &same) && reordered(theirs, known, &same) {
-        put_in_order_of(mine, theirs, same);
+    if let Some(was) = in_order(mine, known, &same)
+        && reordered(theirs, known, &same)
+    {
+        // (Of one value twice, each goes where the one it was in `known` went.)
+        let went = places(known, theirs, &same);
+        let through = was.into_iter().map(|k| went.get(k?).copied().flatten()).collect();
+        let places = places_left(through, mine, theirs, same);
+        put_in_order_of(mine, &places);
     }
 }
 
@@ -598,7 +638,8 @@ pub fn with_addresses_that_came(mine: &[PostalAddress], known: &[PostalAddress],
 pub fn addresses_merged(mine: &[PostalAddress], known: &[PostalAddress], theirs: &[PostalAddress]) -> Vec<PostalAddress> {
     let mut out = with_addresses_that_came(mine, known, theirs);
     if !reordered(mine, known, same_entry) {
-        put_in_order_of(&mut out, theirs, same_entry);
+        let places = places(&out, theirs, same_entry);
+        put_in_order_of(&mut out, &places);
     }
     out
 }
