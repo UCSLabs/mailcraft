@@ -243,11 +243,11 @@ fn the_folders_view_stays_the_main_windows() {
     let w = open(&mut h, "calendar");
     an_event(&h, w);
     assert_eq!(folders(&h), (Module::Mail, true), "opening and drawing it");
-    run_in(&mut h, w, "view.calendar");
+    run_in(&mut h, w, "view.calendar").unwrap();
     assert_eq!(folders(&h), (Module::Mail, true), "its own module");
-    run_in(&mut h, w, "view.mail");
+    run_in(&mut h, w, "view.mail").unwrap();
     assert_eq!(folders(&h), (Module::Mail, false), "Mail");
-    run_in(&mut h, w, "view.folders");
+    run_in(&mut h, w, "view.folders").unwrap();
     assert_eq!(folders(&h), (Module::Mail, true), "Folders");
     an_event(&h, w);
 }
@@ -439,14 +439,15 @@ fn new_appointment_in_it_is_refused_at_the_bound() {
 }
 
 /// Run a command as a click in the window numbered `w` does.
-fn run_in(h: &mut Harness, w: u64, command: &str) {
+fn run_in(h: &mut Harness, w: u64, command: &str) -> Result<Value, String> {
     let ctx = h.ctx.clone();
     let app = h.state_mut();
     let mut module = super::ModuleWindow::new(app, Module::Calendar);
     std::mem::swap(app.windows.module(w).expect("the window"), &mut module);
-    super::inside(app, &ctx, w, None, &mut module, |app| app.run(command, json!({}))).unwrap();
+    let answer = super::inside(app, &ctx, w, None, &mut module, |app| app.run(command, json!({})));
     std::mem::swap(app.windows.module(w).expect("the window"), &mut module);
     h.run_steps(3);
+    answer
 }
 
 /// A form with changes in the main window isn't lost to a dialog that comes up from elsewhere (a
@@ -500,7 +501,7 @@ fn a_dialog_of_the_main_window_stays() {
         run(&mut h, "ui.dialog", json!({"name": name}));
         let opened = h.state().dialog.as_ref().unwrap_or_else(|| panic!("{name} didn't open")).name();
         h.state_mut().status_msg = None;
-        run_in(&mut h, w, "view.goToDate");
+        assert!(run_in(&mut h, w, "view.goToDate").is_err(), "{name}");
         assert_eq!(h.state().dialog.as_ref().map(Dialog::name), Some(opened), "{name}");
         assert_eq!(crate::windows::dialog_owner(h.state()), None, "{name}");
         assert!(h.state().dialog_next.is_none() && h.state().status_msg.is_some(), "{name}");
@@ -513,11 +514,11 @@ fn a_dialog_of_the_main_window_stays() {
 fn a_dialog_of_its_own_stays() {
     let mut h = window();
     let w = open(&mut h, "calendar");
-    run_in(&mut h, w, "view.goToDate");
+    run_in(&mut h, w, "view.goToDate").unwrap();
     h.state_mut().windows.claim_dialog(DialogOwner::Module(w));
     let app = h.state_mut();
     app.by_hand = true;
-    app.run("folder.new", json!({})).unwrap();
+    assert!(app.run("folder.new", json!({})).is_err(), "nothing waits for an answer");
     app.by_hand = false;
     assert!(matches!(app.dialog, Some(Dialog::GoToDate { .. })) && app.windows.dialog_front);
     assert_eq!(crate::windows::dialog_owner(app), Some(DialogOwner::Module(w)));
@@ -604,6 +605,41 @@ fn typed_form(h: &mut Harness, w: u64) {
 
 fn has_typed(h: &Harness) -> bool {
     matches!(&h.state().dialog, Some(Dialog::Form(form)) if form.unsaved().is_some_and(|u| u["title"] == "Nadia"))
+}
+
+/// File › New and File › Open wait while a dialog is open in such a window, whatever it is: another
+/// mailbox would close the window, and take what was typed along without a question.
+#[test]
+fn another_mailbox_waits_for_a_dialog_in_it() {
+    use crate::control::{ControlRequest, Outcome};
+    let mut h = window();
+    run(&mut h, "ui.dismissReminder", json!({"all": true}));
+    let w = open(&mut h, "calendar");
+    let opening = h.state().session.openings();
+    for name in ["reportProblem", "folder", "rules", "contact"] {
+        let dialog = crate::dialogs::open_dialog(h.state_mut(), name, &json!({})).unwrap_or_else(|| panic!("no {name}"));
+        h.state_mut().set_dialog(Some(dialog));
+        h.state_mut().windows.claim_dialog(DialogOwner::Module(w));
+        h.run_steps(3);
+        let opened = h.state().dialog.as_ref().map(Dialog::name);
+        for command in ["file.new", "file.open"] {
+            h.state_mut().status_msg = None;
+            assert!(h.state_mut().run(command, json!({})).is_err(), "{name}: {command}");
+            assert_eq!(h.state().status_msg.as_ref().map(|(said, _)| said.as_str()), Some(crate::DIALOG_OPEN));
+            assert!(h.state().windows.dialog_front, "its window comes forward");
+            assert!(h.state_mut().execute(command, json!({"sample": true})).is_err(), "{name}: {command} by a script");
+            let (req, _rx) = ControlRequest::new("engine.execute", json!({"command": command, "params": {}}));
+            let req = req.from_agent(mailcraft_engine::agent::Class::ALL.to_vec());
+            assert!(!matches!(crate::control::handle(h.state_mut(), &egui::Context::default(), &req), Outcome::Pending), "{name}: by an agent");
+            h.run_steps(3);
+        }
+        assert_eq!((h.state().dialog.as_ref().map(Dialog::name), h.state().windows.len()), (opened, 1), "{name}");
+        assert_eq!(crate::windows::dialog_owner(h.state()), Some(DialogOwner::Module(w)), "{name}");
+        assert_eq!(h.state().session.openings(), opening, "{name}");
+        run(&mut h, "ui.closeDialog", json!({}));
+    }
+    run(&mut h, "file.new", json!({"sample": true}));
+    assert!(h.state().windows.is_empty() && h.state().session.openings() != opening);
 }
 
 /// Another mailbox closes the window, and what was typed in its form stays, in the main window.

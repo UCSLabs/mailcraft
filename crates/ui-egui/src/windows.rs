@@ -697,6 +697,20 @@ pub(crate) fn closes_dialog(app: &MailApp, p: &Value) -> bool {
     matches!(dialog_owner(app), Some(DialogOwner::Module(id)) if closing(&app.windows.open, p).is_ok_and(|closing| closing.contains(&id)))
 }
 
+/// Why File › New and File › Open wait: another mailbox closes the window that has the dialog, and
+/// what was typed in it would go unasked. That window comes forward.
+pub(crate) fn dialog_refuses(app: &mut MailApp, id: &str) -> Option<String> {
+    takes_the_dialog(app, id).then(|| {
+        app.windows.dialog_front = true;
+        tl!(crate::DIALOG_OPEN).to_string()
+    })
+}
+
+/// Whether `id` opens another mailbox while a module's window (#287) has the dialog.
+pub(crate) fn takes_the_dialog(app: &MailApp, id: &str) -> bool {
+    matches!(id, "file.new" | "file.open") && matches!(dialog_owner(app), Some(DialogOwner::Module(_)))
+}
+
 /// What another mailbox in view would lose (#494): the windows of appointments of this one close
 /// with it ([`show`]), and with them changes that aren't saved. Those being made stay.
 pub(crate) fn replacing_unsaved(app: &MailApp) -> Option<Value> {

@@ -279,6 +279,10 @@ fn overwrites(app: &MailApp, id: &str, params: &Value) -> Option<String> {
     if matches!(id, "file.new" | "file.open") && app.waits_for_save() {
         return Some(format!("`{id}` would wait for the mailbox to be saved first; nothing was done. Try again in a moment"));
     }
+    // (A form is set aside while the command runs, so that the command itself wouldn't see it.)
+    if crate::windows::takes_the_dialog(app, id) {
+        return Some(format!("`{id}` would close the window that has a dialog open; nothing was done. Try again once the owner has closed it"));
+    }
     let item = changing_in_the_dialog(app)?;
     (matches!(id, "file.new" | "file.open") || crate::windows::takes_away(app, id, params, item)).then(|| {
         format!(

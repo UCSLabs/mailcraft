@@ -426,7 +426,7 @@ fn keep_slot(ctx: &egui::Context, was: &Option<Slot>, mut now: Option<Slot>, min
 /// File, a menu, a window that lies over the calendar).
 fn has_keyboard(app: &MailApp, ctx: &egui::Context) -> bool {
     app.dialog.is_none()
-        && !app.ui.backstage
+        && !crate::keys::file_is_open(app)
         && crate::keys::active(ctx) == module_window::layer()
         && ctx.memory(|m| m.focused().is_none())
         && !egui::Popup::is_any_open(ctx)
@@ -1583,7 +1583,7 @@ fn clear_of_the_window(app: &MailApp, ctx: &egui::Context) -> bool {
         && crate::keys::active(ctx) == module_window::layer()
         && app.dialog.is_none()
         && app.asking.is_empty()
-        && !app.ui.backstage
+        && !crate::keys::file_is_open(app)
         && !egui::Popup::is_any_open(ctx)
         && (module_window::here() != 0 || !a_window_of_the_system_has_the_keyboard(app, ctx))
 }
@@ -1704,7 +1704,7 @@ pub(crate) fn ready_once_searched(app: &MailApp, id: &str) -> bool {
     if !searching || !waits_for_the_calendar(id) {
         return app.enabled(id);
     }
-    if app.session.view.module != mailcraft_engine::Module::Calendar || !app.asking.is_empty() || app.ui.backstage {
+    if app.session.view.module != mailcraft_engine::Module::Calendar || !app.asking.is_empty() || crate::keys::file_is_open(app) {
         return false;
     }
     match id {
@@ -3339,7 +3339,10 @@ fn keyboard(app: &mut MailApp, ui: &Ui, frame: &mut Frame, items: &[Item]) -> bo
     // Tab is egui's key for going from field to field, and by now it has given the keyboard to
     // one: what counts is whether the calendar had it before.
     let had = ctx.data(|d| d.get_temp::<bool>(module_window::id(KEYS_ID))).unwrap_or(false);
-    let open = app.dialog.is_none() && !app.ui.backstage && crate::keys::active(&ctx) == module_window::layer() && !egui::Popup::is_any_open(&ctx);
+    let open = app.dialog.is_none()
+        && !crate::keys::file_is_open(app)
+        && crate::keys::active(&ctx) == module_window::layer()
+        && !egui::Popup::is_any_open(&ctx);
     let mut moved = false;
     for event in events {
         match event {

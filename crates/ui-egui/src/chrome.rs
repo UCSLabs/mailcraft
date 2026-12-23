@@ -436,6 +436,8 @@ pub const STATUS_BAR_H: f32 = 30.0;
 pub(crate) const STATUS_TEXT: f32 = 12.0;
 /// The bar a Send/Receive under way fills, in the status bar.
 const SYNC_BAR: egui::Vec2 = egui::Vec2::new(120.0, 6.0);
+/// How long the status bar says a message, in milliseconds.
+pub(crate) const STATUS_MSG_MS: f64 = 6000.0;
 /// The most of the bar's width a message at its left takes, so the right side keeps room.
 const STATUS_MSG_SHARE: f32 = 0.45;
 
@@ -552,7 +554,7 @@ pub fn status_bar(app: &mut MailApp, ui: &mut Ui) {
                         }
                     }
                     if let Some((msg, at)) = &app.status_msg
-                        && crate::now_ms() - at < 6000.0
+                        && crate::now_ms() - at < STATUS_MSG_MS
                     {
                         let shown = st_most(ui, msg, t.accent_text, full_w * STATUS_MSG_SHARE);
                         app.hit.add("statusMessage", 0, shown.rect);

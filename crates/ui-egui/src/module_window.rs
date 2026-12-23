@@ -33,6 +33,9 @@ const TABS: [&str; 2] = ["Home", "View"];
 /// Height of the row with People's search box.
 const SEARCH_ROW: f32 = 36.0;
 
+/// Height of the row that says what became of something done in the window.
+const SAID_ROW: f32 = 26.0;
+
 thread_local! {
     /// The window of a module's own being laid out, by its number (0: the main window), and its layer.
     static HERE: std::cell::Cell<(u64, Option<LayerId>)> = const { std::cell::Cell::new((0, None)) };
@@ -75,6 +78,9 @@ pub(crate) struct ModuleWindow {
     pub(crate) opening: u64,
     /// The mailbox's revision its selection was last put right for.
     rev: u64,
+    /// What the status bar last said of something done in this window, and when: it is said here
+    /// too, since the main window may be minimized or on another monitor.
+    said: Option<(String, f64)>,
 }
 
 impl ModuleWindow {
@@ -96,6 +102,7 @@ impl ModuleWindow {
             address_book: None,
             opening: app.session.openings(),
             rev: app.session.rev(),
+            said: None,
         }
     }
 
@@ -164,7 +171,10 @@ impl ModuleWindow {
             }
             app.search_focus |= std::mem::take(&mut self.search_focus);
             app.session.normalize();
+            // (Not behind File.)
+            app.ui.backstage = false;
             if !ctx.embed_viewports() {
+                ctx.send_viewport_cmd_to(egui::ViewportId::ROOT, egui::ViewportCommand::Minimized(false));
                 ctx.send_viewport_cmd_to(egui::ViewportId::ROOT, egui::ViewportCommand::Focus);
             }
             ctx.request_repaint();
@@ -235,6 +245,7 @@ pub(crate) fn contents(app: &mut MailApp, ui: &mut Ui, window: u64, module: &mut
     let (dialog, dialog_gen) = (app.dialog.is_some(), app.windows.dialog_gen);
     let scope = app.hit.scope(window);
     let layer = embedded.then(|| ui.layer_id());
+    let (whole, status) = (ui.max_rect(), app.status_msg.clone());
     inside(app, &ctx, window, layer, module, |app| {
         if keys {
             crate::calendar_view::after_search(app, &ctx);
@@ -265,11 +276,32 @@ pub(crate) fn contents(app: &mut MailApp, ui: &mut Ui, window: u64, module: &mut
         }
     });
     module.tab = tab;
+    if app.status_msg != status {
+        module.said = app.status_msg.clone();
+    }
+    say(app, ui, module, &t, whole);
     app.hit.scope(scope);
     // A dialog that came up for what was done here is this window's, and acts on what it shows.
     if app.dialog.is_some() && (!dialog || app.windows.dialog_gen != dialog_gen) {
         app.windows.claim_dialog(DialogOwner::Module(window));
     }
+}
+
+/// What the status bar says of something done in the window, along its foot for as long as there.
+fn say(app: &mut MailApp, ui: &mut Ui, module: &mut ModuleWindow, t: &Tokens, whole: egui::Rect) {
+    module.said.take_if(|(_, at)| crate::now_ms() - *at >= crate::chrome::STATUS_MSG_MS);
+    let Some((said, _)) = &module.said else { return };
+    let foot = egui::Rect::from_min_max(egui::pos2(whole.min.x, whole.max.y - SAID_ROW), whole.max);
+    ui.painter().rect_filled(foot, 0.0, t.status_bar);
+    let text = egui::Label::new(egui::RichText::new(said).size(12.0).color(t.accent_text)).truncate().selectable(false);
+    ui.scope_builder(
+        egui::UiBuilder::new().max_rect(foot.shrink2(egui::vec2(12.0, 0.0))).layout(egui::Layout::left_to_right(egui::Align::Center)),
+        |ui| {
+            ui.add(text);
+        },
+    );
+    app.hit.add("statusMessage", 0, foot);
+    ui.ctx().request_repaint_after(std::time::Duration::from_millis(500));
 }
 
 #[cfg(test)]

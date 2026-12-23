@@ -2558,6 +2558,8 @@ fn answers_one_under_the_other(ui: &Ui, action: &str, more: &[(String, Value)], 
 pub fn show(app: &mut MailApp, ctx: &egui::Context) {
     let Some(mut dialog) = app.dialog.take() else { return };
     if std::mem::take(&mut app.windows.dialog_front) {
+        // (A request for the focus alone doesn't bring back a minimized window.)
+        ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
         ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
     }
     // Escape and Enter are the dialog's when it is on top: not while a list in it is open, or

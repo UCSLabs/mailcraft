@@ -167,8 +167,7 @@ impl MailApp {
         }
         let Some(secret) = self.jmap_secret(account) else {
             let dialog = dialogs::Dialog::open("password", self, &json!({"account": account}));
-            self.set_dialog(dialog);
-            return Ok(json!({"pending": "password"}));
+            return self.ask_in(dialog, "password");
         };
         // (Through the command: a run begins afresh, whatever one that never ended had read.)
         let request = self.session.run("sync.jmapRequest", &json!({"account": account, "background": quiet})).map_err(|e| e.to_string())?;
