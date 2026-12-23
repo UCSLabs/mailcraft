@@ -578,10 +578,11 @@ fn a_quiet_turn_waits_for_the_credential_store() {
 /// A run the program called off whose directory the server turned down: its listing piece settles
 /// the browse failed and says the refusal. A reload before the run's last piece doesn't ask the
 /// browse again — the run's end wouldn't either — so no quiet turn signs in again with the
-/// password the server refused (CodeRabbit on #1270).
+/// password the server refused (CodeRabbit on #1270). Nor when the run's thread ended before that
+/// piece, and the refusal with it.
 #[test]
 fn a_reload_after_a_refusal_doesnt_ask_the_browse_again() {
-    for beside in [false, true] {
+    for (beside, cut_short) in [(false, false), (true, false), (false, true), (true, true)] {
         let (mut a, account) = app_with_asked_browse(4);
         let (tx, rx) = std::sync::mpsc::channel();
         if beside {
@@ -597,17 +598,28 @@ fn a_reload_after_a_refusal_doesnt_ask_the_browse_again() {
             directory.auth_refused = true;
         }
         tx.send(piece).unwrap();
-        if beside {
-            a.poll_ews_extras(&mut crate::ews_mail::EwsFrame::new(std::time::Duration::from_secs(3_600)));
-        } else {
-            a.poll_ews(&mut crate::ews_mail::EwsFrame::new(std::time::Duration::from_secs(3_600)));
+        let mut tx = Some(tx);
+        for _ in 0..2 {
+            if beside {
+                a.poll_ews_extras(&mut crate::ews_mail::EwsFrame::new(std::time::Duration::from_secs(3_600)));
+            } else {
+                a.poll_ews(&mut crate::ews_mail::EwsFrame::new(std::time::Duration::from_secs(3_600)));
+            }
+            if cut_short {
+                tx = None;
+            }
         }
+        assert_eq!(a.sync_rx.is_none() && a.ews_extra.is_empty(), cut_short, "beside {beside}");
         let (mailbox, path) = (a.session.mailbox.clone(), a.session.path.clone());
         a.session.replace_mailbox(mailbox, path);
         a.drop_secrets_if_replaced();
         let listing = a.session.public_folders.get(&account).expect("the listing is kept");
-        assert!(listing.failed && !listing.asked, "beside {beside}: the refused browse stays failed: {listing:?}");
-        assert!(a.session.driver.round.round().is_empty(), "beside {beside}: nothing goes back in line: {:?}", a.session.driver.round.round());
+        assert!(listing.failed && !listing.asked, "beside {beside}, cut short {cut_short}: the refused browse stays failed: {listing:?}");
+        assert!(
+            a.session.driver.round.round().is_empty(),
+            "beside {beside}, cut short {cut_short}: nothing goes back in line: {:?}",
+            a.session.driver.round.round()
+        );
         drop(tx);
     }
 }
