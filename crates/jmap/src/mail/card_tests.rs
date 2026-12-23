@@ -739,6 +739,14 @@ fn copies_put_in_another_order_lose_nothing_they_hide() {
     let p = patch(&server, &values, &[ContactField::Addresses].into());
     let pref = |key: &str| p["addresses"][key]["pref"].as_u64();
     assert_eq!((pref("a2"), pref("a3"), pref("a1")), (Some(1), Some(2), Some(3)));
+    // The two copies alone change places: they look the same here, and not on the card.
+    let mut values = read(&server).unwrap();
+    assert!(patch(&server, &values, &[ContactField::Addresses].into()).is_empty());
+    values.addresses.swap(0, 1);
+    let p = patch(&server, &values, &[ContactField::Addresses].into());
+    let back = read(&json!({"id": "CC1", "addresses": p["addresses"]})).unwrap();
+    assert_eq!(back.addresses.iter().map(|a| a.key.as_str()).collect::<Vec<_>>(), ["a2", "a1", "a3"]);
+    assert_eq!([flat_of(&p["addresses"]["a1"]), flat_of(&p["addresses"]["a2"])], ["A", "B"]);
 }
 
 /// Another device puts an e-mail address or a number first while a label changed here waits: it

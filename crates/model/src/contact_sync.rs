@@ -468,9 +468,24 @@ pub fn same_value(a: &Labeled, b: &Labeled) -> bool {
     a.value.trim().eq_ignore_ascii_case(b.value.trim())
 }
 
-/// Whether two postal addresses are the same entry of the server's.
+/// Whether two postal addresses are the same entry of the server's: by its key or, from a server
+/// that gives none, by what they say.
 pub fn same_entry(a: &PostalAddress, b: &PostalAddress) -> bool {
-    !a.key.is_empty() && a.key == b.key
+    a.key == b.key && (!a.key.is_empty() || a.text() == b.text())
+}
+
+/// Where in `there` each of `list` is (`same`), each at a place of its own: of several alike, first
+/// the one that is just the same.
+fn places<T: PartialEq>(list: &[T], there: &[T], same: impl Fn(&T, &T) -> bool) -> Vec<Option<usize>> {
+    let mut free: Vec<usize> = (0..there.len()).collect();
+    let mut places: Vec<Option<usize>> = vec![None; list.len()];
+    for exact in [true, false] {
+        for (place, a) in places.iter_mut().zip(list).filter(|(place, _)| place.is_none()) {
+            let is = |i: &usize| there.get(*i).is_some_and(|t| same(a, t) && (!exact || a == t));
+            *place = free.iter().position(is).map(|at| free.remove(at));
+        }
+    }
+    places
 }
 
 /// Whether what `list` and `known` both have (`same`) stands in another order in `list`.
@@ -479,21 +494,19 @@ pub fn reordered<T: PartialEq>(list: &[T], known: &[T], same: impl Fn(&T, &T) ->
     let was: Vec<&T> = known.iter().filter(|k| list.iter().any(|a| same(a, k))).collect();
     // (One number under two labels: each still there, and at the other's place.)
     let swapped = |a: &T, k: &T| a != k && was.contains(&a) && ours.contains(&k);
-    ours.len() != was.len() || ours.iter().zip(&was).any(|(a, k)| !same(a, k) || swapped(a, k))
+    if ours.len() == was.len() && ours.iter().zip(&was).all(|(a, k)| same(a, k) && !swapped(a, k)) {
+        return false;
+    }
+    // (One of several alike is gone: whichever leaves the others in their order.)
+    let mut left = known.iter();
+    let mut had = places(list, known, same).into_iter().flatten().filter_map(|at| known.get(at));
+    had.any(|k| !left.any(|l| l == k))
 }
 
 /// Puts what `mine` shares with `theirs` (`same`) in the order it has there. What `theirs` doesn't
 /// have (new or corrected here) keeps its place in the list.
 pub fn put_in_order_of<T: Clone + PartialEq>(mine: &mut [T], theirs: &[T], same: impl Fn(&T, &T) -> bool) {
-    let mut free: Vec<usize> = (0..theirs.len()).collect();
-    let mut places: Vec<Option<usize>> = vec![None; mine.len()];
-    // (Each its own place there, of several alike first the one that is just the same.)
-    for exact in [true, false] {
-        for (place, a) in places.iter_mut().zip(&*mine).filter(|(place, _)| place.is_none()) {
-            let is = |i: &usize| theirs.get(*i).is_some_and(|t| same(a, t) && (!exact || a == t));
-            *place = free.iter().position(is).map(|at| free.remove(at));
-        }
-    }
+    let places = places(mine, theirs, same);
     let mut had: Vec<(usize, T)> = places.iter().zip(&*mine).filter_map(|(place, a)| Some(((*place)?, a.clone()))).collect();
     had.sort_by_key(|(place, _)| *place);
     let slots = mine.iter_mut().zip(&places).filter(|(_, place)| place.is_some());

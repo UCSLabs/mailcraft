@@ -396,14 +396,16 @@ fn a_lost_answer_loses_nothing() {
     }
 }
 
-/// #3041: numbers put in another order and, with the answer lost, back again: the owner's last
+/// #3041: numbers and addresses put in another order and, with the answer lost, back again: the owner's last
 /// order stands, and the server's own copy isn't taken for one somebody else made.
 #[test]
 fn an_order_taken_back_after_a_lost_answer_stands() {
     let mut d = desk("order");
     let id = d.ada();
     let put = |d: &mut Desk, numbers: [&str; 2]| {
-        d.s.run("people.edit", &json!({"id": id, "phones": numbers.map(|n| json!({"label": "work", "value": n}))})).unwrap();
+        let phones = numbers.map(|n| json!({"label": "work", "value": n}));
+        let addresses = numbers.map(|n| json!({"label": "work", "street": format!("{} Mill Lane", &n[7..])}));
+        d.s.run("people.edit", &json!({"id": id, "phones": phones, "addresses": addresses})).unwrap();
     };
     put(&mut d, ["+1 555 0100", "+1 555 0101"]);
     d.settle();
@@ -412,8 +414,10 @@ fn an_order_taken_back_after_a_lost_answer_stands() {
     put(&mut d, ["+1 555 0100", "+1 555 0101"]);
     d.settle();
     assert_eq!(d.here().phones.iter().map(|p| p.value.as_str()).collect::<Vec<_>>(), ["+1 555 0100", "+1 555 0101"]);
+    assert_eq!(d.here().addresses.iter().map(|a| a.street.as_str()).collect::<Vec<_>>(), ["0100 Mill Lane", "0101 Mill Lane"]);
     let there = d.server.one();
     assert!(there.find("555 0100") < there.find("555 0101"), "{there}");
+    assert!(there.find("0100 Mill Lane") < there.find("0101 Mill Lane"), "{there}");
 }
 
 #[test]

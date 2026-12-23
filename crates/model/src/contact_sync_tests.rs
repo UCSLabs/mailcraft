@@ -867,10 +867,14 @@ fn an_order_given_elsewhere_moves_only_what_the_server_has() {
         ("a b a", "a b a", "b a a", "b a a"),
         // One value twice: each has its own place there, and moved here, they stay as they are.
         ("a a b", "a a b", "a b a", "a b a"),
+        // One of them deleted here, the first or the last, moves nothing.
+        ("a b a", "a b", "b a a", "b a"),
+        ("a b a", "b a", "a a b", "a b"),
         ("w:a h:a b", "w:a h:a x:b", "h:a b w:a", "h:a x:b w:a"),
         ("w:a h:a b", "h:a w:a b", "b w:a h:a", "h:a w:a b"),
         ("w:a h:a b", "x:a h:a b", "b w:a h:a", "b x:a h:a"),
         ("w:a h:a b", "w:a h:a x:b", "h:a w:a b", "h:a w:a x:b"),
+        ("w:a h:a b", "h:a h:a b", "b w:a h:a", "b h:a h:a"),
         ("", "a b", "b a", "a b"),
         ("a b", "", "b a", ""),
     ] {
@@ -902,5 +906,13 @@ fn postal_addresses_go_in_the_servers_order_and_one_it_lacks_stays() {
     ] {
         let got = addresses_merged(&list(mine), &list(known), &list(theirs));
         assert_eq!(got.iter().map(|a| a.key.as_str()).collect::<Vec<_>>().join(" "), wanted, "{known} | {mine} | {theirs}");
+    }
+    // From a server that gives no keys: those that say the same are the same, one changed here stays.
+    for (known, mine, theirs, wanted) in [
+        (":a :b :c", ":a :new :c", ":c :b :a", ":c :new :a"),
+        (":a :b :c", ":b :a :c", ":c :b :a", ":b :a :c"),
+        (":a :b :a", ":a :b", ":b :a :a", ":b :a"),
+    ] {
+        assert_eq!(addresses_merged(&list(mine), &list(known), &list(theirs)), list(wanted), "{known} | {mine} | {theirs}");
     }
 }

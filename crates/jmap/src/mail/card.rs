@@ -17,7 +17,7 @@
 
 use mailcraft_model::Labeled;
 use mailcraft_model::PostalAddress;
-use mailcraft_model::contact_sync::{ContactField, ContactOp, addresses_merged, in_their_order, same_value};
+use mailcraft_model::contact_sync::{ContactField, ContactOp, addresses_merged, in_their_order, reordered, same_entry, same_value};
 use mailcraft_model::remote::RemoteContact;
 use mailcraft_time::Date;
 use serde_json::{Map, Value, json};
@@ -723,9 +723,11 @@ pub(super) fn patch(server: &Value, values: &RemoteContact, fields: &std::collec
         out.insert("phones".into(), rebuilt(server, "phones", "p", &filled(&values.phones), read, same, make));
     }
     let addresses: Vec<PostalAddress> = values.addresses.iter().filter(|a| !a.is_empty()).cloned().collect();
-    // (Which entry each is changes nothing the card says.)
+    // (Which entry each is changes nothing the card says, but two that say the same may hide
+    // different things: moved, they are written.)
     let said = |list: &[PostalAddress]| list.iter().map(PostalAddress::said).collect::<Vec<_>>();
-    if wants(F::Addresses) && said(&now.addresses) != said(&addresses) {
+    let moved = || reordered(&addresses, &now.addresses, |a, t| same_entry(a, t) && a.text() == t.text());
+    if wants(F::Addresses) && (said(&now.addresses) != said(&addresses) || moved()) {
         out.insert("addresses".into(), addresses_rebuilt(server, &addresses));
     }
     let sites: Vec<String> = values.websites.iter().map(|w| w.trim().to_string()).filter(|w| !w.is_empty()).collect();
