@@ -1731,6 +1731,10 @@ pub struct Session {
     /// Set while a command an agent asked for runs (with what the owner allowed it): what the
     /// command did is checked against that ([`crate::agent`]), and undone when it oversteps.
     pub agent: Option<Vec<crate::agent::Class>>,
+    /// A script is running commands (the CLI). A compose opened then is marked as started by an
+    /// agent or a script, so opening the draft later leaves the original (#1584). Never saved.
+    /// Not an agent: the CLI still runs as the owner, without an agent's allow list.
+    pub scripted: bool,
     /// The appointments, contacts and tasks the owner is changing in the window and hasn't saved,
     /// set by the window while an agent's command runs: a command that takes one away is undone,
     /// as the owner wasn't asked about it (#494). Never saved.
@@ -2157,6 +2161,7 @@ impl Session {
             jmap_read: Default::default(),
             jmap_calendars_read: Default::default(),
             agent: None,
+            scripted: false,
             owner_changing: Vec::new(),
             only_shown: None,
             saving: Saving::Asked,

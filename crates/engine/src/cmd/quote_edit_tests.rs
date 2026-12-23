@@ -523,6 +523,21 @@ fn a_draft_an_agent_started_keeps_that_when_it_is_saved() {
     assert!(compose(&s).quote.is_some());
 }
 
+/// The CLI runs as the owner, with no agent allow list, and still marks a forward it starts.
+#[test]
+fn a_scripted_forward_keeps_that_when_it_is_saved() {
+    let mut s = session();
+    let id = thread(&mut s, THREAD, Vec::new());
+    s.scripted = true;
+    run(&mut s, "mail.forward", json!({"id": id}));
+    s.scripted = false;
+    assert!(compose(&s).agent_started);
+    run(&mut s, "compose.set", json!({"to": "maya@lumen.example"}));
+    run(&mut s, "compose.close", json!({}));
+    let draft = s.mailbox.messages.values().find(|m| m.draft && m.subject == "FW: Thread").map(|m| m.id).unwrap();
+    assert!(s.mailbox.message(draft).unwrap().agent_started);
+}
+
 /// Content-IDs `a&b` and the literal `a&amp;b` are different parts. The picture's `src` is
 /// written with the character reference, as HTML writes it: conversion and the retention
 /// check must read the same id, or a web picture can be lost.
