@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! An Exchange server's folder list as `SyncFolderHierarchy` answers it: the name of a folder as
 //! its hierarchy says it (#454), where a line break or a tab parts words, as in every name coming
-//! in; and the flag that says a page is the last (#3001).
+//! in; the flag that says a page is the last (#3001); and how far a read afresh of it reads
+//! (#3087).
 
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
@@ -81,8 +82,9 @@ fn an_answer_without_the_flag_is_still_the_last_page() {
 }
 
 /// The stand-in, with the last-page flag of its folder list's answers rewritten, as a server that
-/// speaks EWS other than Exchange may write it: answer `n` (from 0) says `flags[n]`, and every
-/// answer after them the last of `flags`.
+/// speaks EWS other than Exchange may write it: answer `n` (from 0) of each read from the start (no
+/// `SyncState`) says `flags[n]`, and every answer after them the last of `flags`, so that each such
+/// read is as many pages long.
 pub(crate) struct Flagged<'a> {
     stand_in: &'a StandIn,
     flags: &'a [&'a str],
@@ -90,11 +92,13 @@ pub(crate) struct Flagged<'a> {
     /// folder it is made in; `None`: the top of the mailbox): only a later page has it.
     later: Option<(&'a str, Option<&'a str>)>,
     answers: AtomicUsize,
+    /// The answer the latest read from the start began with.
+    read_from: AtomicUsize,
 }
 
 impl<'a> Flagged<'a> {
     pub(crate) fn new(stand_in: &'a StandIn, flags: &'a [&'a str]) -> Self {
-        Self { stand_in, flags, later: None, answers: AtomicUsize::new(0) }
+        Self { stand_in, flags, later: None, answers: AtomicUsize::new(0), read_from: AtomicUsize::new(0) }
     }
 
     /// With a folder named `name` made in `parent` (`None`: the top of the mailbox) once the first
@@ -112,10 +116,18 @@ impl<'a> Flagged<'a> {
 impl HttpExchange for Flagged<'_> {
     async fn exchange(&self, request: &HttpRequest) -> Result<HttpResponse, TransportError> {
         let reply = self.stand_in.exchange(request).await?;
-        if !String::from_utf8_lossy(request.body()).contains("<m:SyncFolderHierarchy") {
+        let body = String::from_utf8_lossy(request.body()).into_owned();
+        if !body.contains("<m:SyncFolderHierarchy") {
             return Ok(reply);
         }
         let answer = self.answers.fetch_add(1, Ordering::SeqCst);
+        if !body.contains("<m:SyncState") {
+            self.read_from.store(answer, Ordering::SeqCst);
+        }
+        // (An answer that refuses the request, as a state the server doesn't know, is no page.)
+        if String::from_utf8_lossy(reply.body()).contains("ResponseClass=\"Error\"") {
+            return Ok(reply);
+        }
         if let Some((name, parent)) = self.later.filter(|_| answer == 0) {
             let mut s = self.stand_in.state();
             let made = s.add_folder(name);
@@ -125,7 +137,8 @@ impl HttpExchange for Flagged<'_> {
                 f.parent = parent.to_owned();
             }
         }
-        let says = self.flags.get(answer).or(self.flags.last()).copied().unwrap_or_default();
+        let page = answer.saturating_sub(self.read_from.load(Ordering::SeqCst));
+        let says = self.flags.get(page).or(self.flags.last()).copied().unwrap_or_default();
         let flag = format!("<m:IncludesLastFolderInRange>{says}</m:IncludesLastFolderInRange>");
         let text = String::from_utf8_lossy(reply.body()).replace("<m:IncludesLastFolderInRange>true</m:IncludesLastFolderInRange>", &flag);
         assert!(text.contains(&flag), "the stand-in's answer has the flag");
@@ -135,8 +148,14 @@ impl HttpExchange for Flagged<'_> {
 
 /// A run that lists the folders, from the start.
 fn run(server: &Flagged) -> EwsMailResult {
+    run_from(server, "")
+}
+
+/// A run that lists the folders, from the folder list's state `hierarchy` (empty: from the start).
+fn run_from(server: &Flagged, hierarchy: &str) -> EwsMailResult {
     let client = Client::new(URL, Secret::new(AUTHORIZATION)).unwrap();
-    let request = EwsMailRequest { email: "ada@example.org".into(), url: URL.into(), list_folders: true, ..Default::default() };
+    let request =
+        EwsMailRequest { email: "ada@example.org".into(), url: URL.into(), list_folders: true, hierarchy: hierarchy.into(), ..Default::default() };
     let mut all = EwsMailResult::default();
     block_on(sync_mail(&client, server, &request, &AtomicBool::new(false), &mut |_| true, &mut |piece| all.absorb(piece))).unwrap();
     all
@@ -181,4 +200,21 @@ fn a_folder_list_that_always_says_0_stops_at_the_most_pages_read() {
     assert!(all.folders.is_none() && all.hierarchy.is_empty() && !all.whole);
     assert!(all.pages.is_empty(), "{:?}", all.pages);
     assert!(all.errors.iter().any(|line| line == "Couldn't read the folders from the server"), "{:?}", all.errors);
+}
+
+/// A folder list whose state the server no longer knows is read afresh as far as any read from
+/// the start: the answer that refused the state is not one of its pages (CodeRabbit on #3142).
+/// Before, the two shared `MAX_HIERARCHY_PAGES`, so a list of that many pages wasn't read.
+#[test]
+fn a_folder_list_read_afresh_for_a_lost_state_reads_the_most_pages() {
+    let stand_in = with_mail();
+    let mut flags = vec!["false"; crate::run::MAX_HIERARCHY_PAGES - 1];
+    flags.push("true");
+    let server = Flagged::new(&stand_in, &flags);
+    // (A state of another epoch: the stand-in doesn't know it.)
+    let all = run_from(&server, "S9|h|1");
+    assert_eq!(server.answers(), crate::run::MAX_HIERARCHY_PAGES + 1, "{:?}", all.errors);
+    let deltas = all.folders.unwrap();
+    assert!(deltas.afresh && deltas.changed.iter().any(|f| f.name == "Inbox"), "{deltas:?}");
+    assert!(all.errors.is_empty() && !all.pages.is_empty(), "{:?}", all.errors);
 }

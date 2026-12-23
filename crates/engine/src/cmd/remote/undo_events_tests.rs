@@ -512,6 +512,57 @@ fn after_a_move_to_another_time_zone_an_undo_is_said_to_take_away_what_it_does()
     }
 }
 
+/// #3086: the step an undo or a redo after a move leaves is of the events it changed, not of every
+/// one whose clock time the move altered: what a download brings after it stays through the step.
+#[test]
+fn a_step_back_after_a_move_to_another_time_zone_keeps_what_a_download_brought_since() {
+    // Carried to London before the undo, or between the undo and the redo; "Dentist" is moved on
+    // the server after that, or deleted there.
+    for (undone_first, deleted) in [(false, false), (true, false), (false, true), (true, true)] {
+        let (mut s, account, first, _) = served_in_new_york();
+        run(&mut s, "calendar.edit", json!({"id": first, "title": "Mine"}));
+        if undone_first {
+            run(&mut s, "edit.undo", json!({}));
+        }
+        s.clock.zone = Zone::named("Europe/London");
+        let (step, back, after) = if undone_first { ("edit.redo", "edit.undo", "Budget review") } else { ("edit.undo", "edit.redo", "Mine") };
+        run(&mut s, step, json!({}));
+        assert_eq!(s.mailbox.zone, "Europe/London", "{step}");
+        // "Standup" is new there.
+        let standup = remote("e-3", "Standup", at(2026, 10, 15, 13, 0), 15);
+        let theirs = if deleted { vec![budget(), standup] } else { vec![budget(), dentist_moved(2), standup] };
+        download(&mut s, october(account, theirs));
+        run(&mut s, back, json!({}));
+        assert_eq!(title(&s, first).as_deref(), Some(after), "{back}");
+        if deleted {
+            assert!(!s.mailbox.events.values().any(|e| e.origin.id == "e-2"), "{back}");
+        } else {
+            assert_eq!(shown(&s, account, "e-2"), ("Dentist (moved)".to_string(), clock(2026, 10, 13, 20, 0), "ck-e-2-2".to_string()), "{back}");
+        }
+        assert_eq!(called(&s, account, "e-3").title, "Standup", "{back}");
+        // The server is told of the step's event alone.
+        let told: Vec<String> = ops(&s, account).into_iter().map(|(_, remote)| remote).filter(|remote| remote != "e-1").collect();
+        assert_eq!(told, Vec::<String>::new(), "{back}");
+    }
+}
+
+/// #3086: an event the undo after a move did take away, brought by a download before it, is of its
+/// step still: the redo brings it back.
+#[test]
+fn a_redo_after_a_move_to_another_time_zone_brings_back_what_the_undo_took_away() {
+    let (mut s, account, first, second) = served_in_new_york();
+    run(&mut s, "calendar.edit", json!({"id": first, "title": "Mine"}));
+    let standup = remote("e-3", "Standup", at(2026, 10, 15, 13, 0), 15);
+    download(&mut s, october(account, vec![budget(), dentist_moved(2), standup]));
+    let brought = called(&s, account, "e-3").id;
+    s.clock.zone = Zone::named("Europe/London");
+    run(&mut s, "edit.undo", json!({}));
+    assert_eq!((title(&s, second).as_deref(), s.mailbox.event(brought)), (Some("Dentist"), None));
+    run(&mut s, "edit.redo", json!({}));
+    assert_eq!((title(&s, second).as_deref(), title(&s, brought).as_deref()), (Some("Dentist (moved)"), Some("Standup")));
+    assert_eq!(title(&s, first).as_deref(), Some("Mine"));
+}
+
 #[test]
 fn an_agent_allowed_nothing_is_asked_before_an_undo_after_an_unsettled_zone_move_takes_an_event() {
     let (mut s, account, first, _) = served_in_new_york();
