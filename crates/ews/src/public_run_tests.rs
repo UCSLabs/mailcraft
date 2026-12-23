@@ -783,10 +783,10 @@ impl HttpExchange for PublicServer {
                 ),
             ))
         } else if find_folder && self.full && body.contains("msgfolderroot") {
-            // (The mailbox holds 100 calendars: the list is full before the public one is asked
-            // for, and the deep search of the mailbox finds them all at once.)
-            let many: String = (0..100).map(|i| folder(&format!("own-{i}"), &format!("Own {i}"), "IPF.Appointment", 0)).collect();
-            Some(folders_raw(&many, 100, true))
+            // (The mailbox holds 100 calendars, the main one with them: the list is full before the
+            // public one is asked for, and the deep search of the mailbox finds them all at once.)
+            let many: String = (0..99).map(|i| folder(&format!("own-{i}"), &format!("Own {i}"), "IPF.Appointment", 0)).collect();
+            Some(folders_raw(&many, 99, true))
         } else if find_folder && self.empty_promises_more && body.contains("publicfoldersroot") {
             // (A view of nine, ended at once, empty: the folders it counts stand behind a page
             // that brought nothing.)
@@ -2717,28 +2717,36 @@ fn a_picked_public_calendar_has_its_place_among_many_own_ones() {
     let public = vec![picked("pf-holidays", "Team / Holidays", PublicFolderKind::Calendar)];
     let result = run(&server, &EwsDirectoryRequest { public, ..request() });
     let list = result.calendars.unwrap();
-    // (The account has as many calendars as a list holds: one of them waits, not the picked
-    // public one, and the list says it isn't whole so the one left out is not taken for gone.)
-    assert_eq!(list.calendars.len(), mailcraft_model::remote::MAX_REMOTE_CALENDARS);
+    // (The account has as many calendars of its own as a list holds: the picked public one has a
+    // place beside them, and each of them is listed and read all the same (#3184 review).)
+    let own = |group: &str| group != mailcraft_model::PUBLIC_GROUP;
+    assert_eq!(list.calendars.iter().filter(|c| own(&c.group)).count(), mailcraft_model::remote::MAX_REMOTE_CALENDARS);
+    assert_eq!(result.events.iter().filter(|d| own(&d.group)).count(), mailcraft_model::remote::MAX_REMOTE_CALENDARS);
     assert!(list.calendars.iter().any(|c| c.id == "pf-holidays"));
-    assert!(!list.complete);
+    assert!(list.complete && !result.public_unread, "{:?}", result.errors);
     nothing_written(&server);
 }
 
 #[test]
 fn a_pick_whose_id_stands_for_an_own_calendar_the_list_left_out_is_refused() {
-    let server = PublicServer { full: true, ..PublicServer::new() };
-    // (The account's hundredth own calendar has no place left in the list: a pick carrying its
-    // id collides with it all the same — the run learned the id from the folder listing that
-    // read the inventory, even though the list itself doesn't carry it (#1270 review).)
-    let public = vec![picked("own-99", "Look-alike", PublicFolderKind::Calendar)];
-    let result = run(&server, &EwsDirectoryRequest { public, ..request() });
+    let server = PublicServer::new();
+    // (An own calendar past the last place has none in the list: a pick carrying its id collides
+    // with it all the same — the run learned the id from the folder listing that read the
+    // inventory, even though the list itself doesn't carry it (#1270 review).)
+    let public = vec![picked("own-100", "Look-alike", PublicFolderKind::Calendar)];
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
+    let request = EwsDirectoryRequest { public, ..request() };
+    let mut result = EwsDirectoryResult::default();
+    let mut events = crate::directory_run::EventsRoom::new();
+    let mut run = public_run(&client, &server);
+    let held = crate::standin::block_on(run.public_folders(&request, &mut result, &mut events, &["own-100".to_owned()])).unwrap().ok().unwrap();
+    assert!(held);
     let list = result.calendars.unwrap();
-    assert!(!list.calendars.iter().any(|c| c.id == "own-99" && c.group == mailcraft_model::PUBLIC_GROUP), "{:?}", list.calendars);
+    assert!(list.calendars.is_empty(), "{:?}", list.calendars);
     assert!(!list.complete, "the list says the pick didn't come through");
     assert!(result.errors.iter().any(|e| e.contains("its id stands for one of the account's own calendars")), "{:?}", result.errors);
     // (Nothing is asked for the refused pick: no download takes its id as a public calendar.)
-    assert!(!result.events.iter().any(|d| d.calendar == "own-99" && d.group == mailcraft_model::PUBLIC_GROUP), "{:?}", result.events);
+    assert!(result.events.is_empty(), "{:?}", result.events);
     nothing_written(&server);
 }
 

@@ -920,3 +920,38 @@ fn a_pick_undone_and_redone_during_a_read_does_not_take_its_wait_over() {
     a.poll_ews_calendar(3.0);
     assert!(!a.ews_calendar_tick_at(4.0));
 }
+
+/// The wait of a read that failed before the undo goes with the selection the undo ended, picked
+/// again or not; the wait of a selection nothing was closed in stays (#3184 review).
+#[test]
+fn a_pick_undone_and_redone_after_a_failed_read_waits_for_nothing() {
+    let (mut a, account, _) = app(|request| EwsDirectoryResult { errors: vec!["The server said no.".into()], ..found(request) });
+    let folder = mailcraft_model::PublicFolder { id: "pf-1".into(), name: "Holidays".into(), kind: mailcraft_model::PublicFolderKind::Calendar };
+    a.session.public_folders.entry(account).or_default().folders = Some(vec![folder]);
+    a.execute("publicFolders.open", json!({"account": account, "id": "pf-1"})).unwrap();
+    assert!(a.ews_calendar_tick_at(0.0));
+    a.poll_ews_calendar(1.0);
+    assert!(!a.ews_calendar_tick_at(2.0), "the failed read is waited out");
+    a.execute("edit.undo", json!({})).unwrap();
+    a.execute("edit.redo", json!({})).unwrap();
+    assert_eq!(a.ews_calendar_picks(account), ["pf-1"]);
+    assert!(a.ews_calendar_tick_at(3.0), "the folder picked again is read at once");
+}
+
+/// A Send/Receive that read a folder after it was undone and picked again is a read of what is
+/// shown now: the next look at the calendar doesn't take it for one of the selection that ended
+/// (#3184 review).
+#[test]
+fn a_run_after_an_undo_and_a_redo_counts_as_read() {
+    let (mut a, account, _) = app(found);
+    let folder = mailcraft_model::PublicFolder { id: "pf-1".into(), name: "Holidays".into(), kind: mailcraft_model::PublicFolderKind::Calendar };
+    a.session.public_folders.entry(account).or_default().folders = Some(vec![folder]);
+    a.execute("publicFolders.open", json!({"account": account, "id": "pf-1"})).unwrap();
+    a.ews_calendar_sweep(account);
+    a.execute("edit.undo", json!({})).unwrap();
+    a.execute("edit.redo", json!({})).unwrap();
+    let window = a.session.calendar_window();
+    a.ews_calendar_run_read(Some((account, window.0, window.1)), &["pf-1".to_owned()], &[], &json!({"calendarTaken": true}));
+    a.ews_calendar_sweep(account);
+    assert_eq!(a.ews_calendar.read[&account].len(), 1);
+}

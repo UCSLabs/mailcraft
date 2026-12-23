@@ -1258,7 +1258,8 @@ pub struct OpenedRefusal {
     pub why: OpenedWhy,
 }
 
-/// Most calendars one account is taken to have, and most categories a mailbox.
+/// Most calendars one account is taken to have (the public folders' beside them have a count of
+/// their own, [`crate::MAX_PUBLIC_FOLDERS`]), and most categories a mailbox.
 pub const MAX_REMOTE_CALENDARS: usize = 100;
 pub const MAX_REMOTE_CATEGORIES: usize = 200;
 
@@ -1318,18 +1319,25 @@ impl CalendarsDownload {
     }
 
     /// Cut to size: calendars without an id or said twice go, names are one line, the list is
-    /// capped, and one calendar at most is the main one.
+    /// capped, and one calendar at most is the main one. The calendars of public folders have
+    /// [`crate::MAX_PUBLIC_FOLDERS`] places beside those of the account's own (#3184 review). Past
+    /// them, one named so takes an own place: another kind of server may call a group of the
+    /// account's own calendars that, and none of those may be missing from a list that is whole.
     pub fn tidy(&mut self) {
         let mut seen: Vec<String> = Vec::new();
+        let (mut own, mut public) = (0usize, 0usize);
         let mut main = false;
         self.refused.retain(|refusal| crate::mailbox_address(&refusal.address).is_some());
         self.refused.truncate(crate::MAX_OPENED_CALENDARS);
         let listed = std::mem::take(&mut self.calendars);
         for mut calendar in listed {
             calendar.id = key(&calendar.id);
-            if calendar.id.is_empty() || seen.contains(&calendar.id) || seen.len() >= MAX_REMOTE_CALENDARS {
+            let beside = public < crate::MAX_PUBLIC_FOLDERS && crate::is_public_group(&calendar.group);
+            let (count, most) = if beside { (&mut public, crate::MAX_PUBLIC_FOLDERS) } else { (&mut own, MAX_REMOTE_CALENDARS) };
+            if calendar.id.is_empty() || seen.contains(&calendar.id) || *count >= most {
                 continue;
             }
+            *count = count.saturating_add(1);
             seen.push(calendar.id.clone());
             // (A server knows a calendar by its id: its names are kept as names are, #454.)
             calendar.name = crate::clean_name(&calendar.name).unwrap_or_default();

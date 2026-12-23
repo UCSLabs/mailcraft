@@ -580,9 +580,9 @@ impl<E: HttpExchange> Run<'_, E> {
         // Answers whether nothing but the room left the list short of whole.
     ) -> Result<bool, Asked> {
         let (default, folders, complete) = self.folders_of(DistinguishedFolder::Calendar, directory::CALENDAR_CLASS, mailbox).await?;
-        // (The picked public calendars go into the same list after these: their places are kept,
-        // or an account with as many calendars of its own would never show them.)
-        let places = mailcraft_model::remote::MAX_REMOTE_CALENDARS.saturating_sub(picked_calendars(request));
+        // (The picked public calendars go into the same list after these, in places of their own:
+        // picking one leaves none of the account's own out (#3184 review).)
+        let places = mailcraft_model::remote::MAX_REMOTE_CALENDARS;
         unlisted.extend(folders.iter().skip(places).map(|folder| folder.id.as_str().to_owned()));
         let mut list = CalendarsDownload {
             account: request.account,

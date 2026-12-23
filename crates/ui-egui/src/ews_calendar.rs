@@ -32,6 +32,7 @@ use std::sync::mpsc::{Receiver, TryRecvError};
 
 use mailcraft_engine::Module;
 use mailcraft_engine::cmd::ews_directory::{Part, apply_ews_directory, ews_directory_request};
+use mailcraft_engine::cmd::public_folders;
 use mailcraft_model::sync::{EwsDirectoryRequest, EwsDirectoryResult};
 use mailcraft_model::{AccountKind, Id};
 use mailcraft_time::Timestamp;
@@ -127,6 +128,9 @@ pub(crate) struct EwsCalendar {
     /// The caches (pick, mirror calendar) each account's picks had when last looked at: one that
     /// is gone takes the reads, waits and failures of its pick with it.
     caches: HashMap<Id, Vec<(String, Id)>>,
+    /// The selection number each account's picks had when last looked at: one closed since took
+    /// its waits with it, though it may be picked again by now.
+    looked: HashMap<Id, u64>,
     /// The picked calendars each account had when last looked at: a pick that is gone takes its
     /// waits with it even when it never had a cache to lose — closing an undownloaded folder and
     /// opening it again restores the very selection a failure was keyed by, and that failure must
@@ -210,7 +214,7 @@ impl MailApp {
     /// review).
     fn ews_calendar_job_lost(&self, job: &Job) -> bool {
         self.ews_calendar_caches_lost(job.account, &job.picks, &job.caches)
-            || mailcraft_engine::cmd::public_folders::closed_since(&self.session, job.selection, job.account, &job.picks)
+            || public_folders::closed_since(&self.session, job.selection, job.account, &job.picks)
     }
 
     /// A pick whose cache was removed since it was last looked at — closing the folder takes its
@@ -227,7 +231,11 @@ impl MailApp {
         let mut gone: Vec<String> = before.iter().filter(|cache| !now.contains(cache)).map(|(pick, _)| pick.clone()).collect();
         let now_picks = self.ews_calendar_picks(account);
         let before_picks = self.ews_calendar.picks.insert(account, now_picks.clone()).unwrap_or_default();
-        for pick in before_picks.iter().filter(|pick| !now_picks.contains(pick)) {
+        // (One closed and picked again since the last look stands in the selection as before: an
+        // undo and a redo do that without the close the dialog reports (#3184 review).)
+        let looked = self.ews_calendar.looked.insert(account, public_folders::selection_number(&self.session)).unwrap_or_default();
+        let closed = |pick: &String| public_folders::closed_since(&self.session, looked, account, std::slice::from_ref(pick));
+        for pick in before_picks.iter().filter(|pick| !now_picks.contains(pick) || closed(pick)) {
             if !gone.contains(pick) {
                 gone.push(pick.clone());
             }
@@ -403,6 +411,9 @@ impl MailApp {
             // closed — makes it a read of nothing that is shown.)
             && !self.ews_calendar_caches_lost(account, picks, caches)
         {
+            // (What was closed before this read is looked at first: seen only later, a pick closed
+            // and picked again would take this newer read with it.)
+            self.ews_calendar_sweep(account);
             self.ews_calendar_was_read_with(account, from, to, crate::now_ms(), picks.to_vec());
         }
     }

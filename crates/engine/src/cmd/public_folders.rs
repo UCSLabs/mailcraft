@@ -68,6 +68,11 @@ impl Closes {
     }
 }
 
+/// The selection number of now: what is closed from now on was closed since it.
+pub fn selection_number(s: &Session) -> u64 {
+    s.public_closes.number()
+}
+
 /// Whether one of `account`'s folders `picks` was taken off the list after the request that
 /// carried the selection number `asked`: its answer is about a selection that ended, though the
 /// same folders may be picked again.

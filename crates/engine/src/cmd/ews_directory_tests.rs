@@ -1000,9 +1000,8 @@ fn a_picked_public_calendar_keeps_its_place_in_the_series_ask() {
         ..Default::default()
     };
     apply_ews_directory(&mut s, &first).unwrap();
-    // The owner picks a public calendar. The next read makes room for it and leaves one own
-    // calendar out of its list — the one it left out keeps its place in the cache, and the
-    // cache now holds more calendars than one run asks about.
+    // The owner picks a public calendar, which stands beside them in the next read's list: the
+    // cache now holds one calendar more than one run asks about of the account's own.
     s.mailbox.account_mut(account).unwrap().opened_public = vec![mailcraft_model::PublicFolder {
         id: "pf-holidays".into(),
         name: "Team / Holidays".into(),
@@ -1015,8 +1014,8 @@ fn a_picked_public_calendar_keeps_its_place_in_the_series_ask() {
         calendars: Some(CalendarsDownload {
             account,
             email: ME.into(),
-            complete: false,
-            calendars: (0..mailcraft_model::remote::MAX_REMOTE_CALENDARS - 1)
+            complete: true,
+            calendars: (0..mailcraft_model::remote::MAX_REMOTE_CALENDARS)
                 .map(own_calendar)
                 .chain(std::iter::once(RemoteCalendar {
                     id: "pf-holidays".into(),

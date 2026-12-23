@@ -300,9 +300,12 @@ impl EwsDirectoryResult {
         // The caps for calendars and contacts folders hold for one account: a run reads the
         // account's own folders, and two accounts in one mailbox each bring their own — a
         // combined count over all of them would turn away what every single account is within.
-        let mut calendars = std::collections::HashMap::<Id, usize>::new();
+        // The public folders' calendars have their places beside them, as in the list of calendars.
+        let (mut calendars, mut public) = (std::collections::HashMap::<Id, usize>::new(), std::collections::HashMap::<Id, usize>::new());
         for download in &self.events {
-            bump(&mut calendars, download.account);
+            let beside =
+                crate::is_public_group(&download.group) && public.get(&download.account).copied().unwrap_or_default() < crate::MAX_PUBLIC_FOLDERS;
+            bump(if beside { &mut public } else { &mut calendars }, download.account);
         }
         if calendars.values().any(|n| *n > crate::remote::MAX_REMOTE_CALENDARS) {
             return Err(TOO_MANY);

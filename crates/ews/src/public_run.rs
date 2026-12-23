@@ -329,9 +329,9 @@ impl<E: HttpExchange> Run<'_, E> {
         unlisted_own: &[String],
     ) -> Result<bool, Asked> {
         let noted = self.exchange.sign_in_noted();
-        // (Whether a pick keeps the list of the account's own calendars from being whole: one it
-        // had no place for, or one whose id stands for an own calendar (#1365 review). Kept apart
-        // from the answer: a refusal that ends the picks takes none of it back (#3184 review).)
+        // (Whether a pick keeps the list of the account's own calendars from being whole: one
+        // whose id stands for an own calendar (#1365 review). Kept apart from the answer: a
+        // refusal that ends the picks takes none of it back (#3184 review).)
         let mut held = false;
         let read = self.public_parts(request, out, events, unlisted_own, &mut held).await;
         self.route = None;
@@ -594,8 +594,8 @@ impl<E: HttpExchange> Run<'_, E> {
         Ok((found, cut))
     }
 
-    /// The public calendars the owner picked, beside the account's own: one whose own list
-    /// couldn't be read this time waits for the next run, as there is no list to keep it in.
+    /// The public calendars the owner picked, beside the account's own. Where the account's own
+    /// list couldn't be read, they stand in one of theirs that never says it is whole.
     async fn read_public(
         &mut self,
         request: &EwsDirectoryRequest,
@@ -639,21 +639,6 @@ impl<E: HttpExchange> Run<'_, E> {
                         });
                     }
                     let Some(list) = out.calendars.as_mut() else { continue };
-                    // (One account's calendar list is capped; a public calendar past the last
-                    // place in it waits for the next run. The list then says it isn't whole, so
-                    // the one left out isn't taken for one the server removed — and its events,
-                    // which would come without a calendar to keep them read-only, aren't asked
-                    // for at all.)
-                    if list.calendars.len() >= mailcraft_model::remote::MAX_REMOTE_CALENDARS {
-                        list.complete = false;
-                        // (The owner picked it and sees nothing without this: the skip is said,
-                        // as a failed read is (#1365 review).)
-                        out.errors.push(
-                            "Couldn't read a calendar in the public folders: the account already has as many calendars as one run reads".to_owned(),
-                        );
-                        *held = true;
-                        continue;
-                    }
                     // (A server that hands out one folder id twice - this pick's id standing for
                     // one of the account's own calendars too, including one the capped list left
                     // out: taking the pick would put a second descriptor under the own one's id,

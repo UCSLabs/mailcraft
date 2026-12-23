@@ -112,3 +112,21 @@ fn a_servers_calendars_and_the_people_of_its_events_are_named_as_names_are() {
     assert_eq!(event.organizer.as_ref().map(|o| o.name.as_str()), Some("Bo Marsh"));
     assert_eq!(event.attendees.first().map(|a| a.address.name.as_str()), Some("Ada Lovelace"));
 }
+
+/// Picked public folders' calendars have places of their own: an account with as many calendars as
+/// one may have keeps each of them. A server that calls a group of an account's own calendars the
+/// same has none of them cut before the hundredth (#3184 review).
+#[test]
+fn public_calendars_take_no_place_of_an_accounts_own() {
+    let row = |id: String, group: &str| RemoteCalendar { id, group: group.into(), ..Default::default() };
+    let own = (0..remote::MAX_REMOTE_CALENDARS + 1).map(|n| row(format!("own-{n}"), "My Calendars"));
+    let public = (0..MAX_PUBLIC_FOLDERS).map(|n| row(format!("pf-{n}"), PUBLIC_GROUP));
+    let mut download = CalendarsDownload { account: 1, calendars: public.chain(own).collect(), ..Default::default() };
+    download.tidy();
+    let kept = |public: bool| download.calendars.iter().filter(|c| is_public_group(&c.group) == public).count();
+    assert_eq!((kept(false), kept(true)), (remote::MAX_REMOTE_CALENDARS, MAX_PUBLIC_FOLDERS));
+    let named_so = (0..remote::MAX_REMOTE_CALENDARS).map(|n| row(format!("own-{n}"), PUBLIC_GROUP));
+    let mut download = CalendarsDownload { account: 1, complete: true, calendars: named_so.collect(), ..Default::default() };
+    download.tidy();
+    assert_eq!(download.calendars.len(), remote::MAX_REMOTE_CALENDARS, "none is missing from a list that says it is whole");
+}
