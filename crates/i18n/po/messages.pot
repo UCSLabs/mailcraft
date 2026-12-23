@@ -16804,8 +16804,8 @@ msgstr ""
 msgid "Streamer mode is on"
 msgstr ""
 
-#. interface
-#: crates/ui-egui/src/backstage.rs
+#. command label, interface
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
 msgid "Streamer mode: hide MailCraft on"
 msgstr ""
 
@@ -21056,6 +21056,11 @@ msgid "Tuesday"
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/streamer.rs
+msgid "Turn off streamer mode"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/attachment_preview.rs
 msgid "Turn on attachment previews in File › Options."
 msgstr ""
@@ -21916,7 +21921,7 @@ msgstr ""
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
-msgid "While any screen is shared, MailCraft on this monitor shows a grey canvas and leaves your address out of its title. A monitor MailCraft can't name counts as this one."
+msgid "While any screen is shared, MailCraft on this monitor shows a grey canvas and leaves your address out of its title. A monitor MailCraft can't name counts as this one, and while this one isn't connected, every monitor does. A share can show a frame or so of mail as the window is moved by the system or comes back from the tray, and up to half a second as sharing starts."
 msgstr ""
 
 #. ribbon
@@ -26881,6 +26886,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/backstage.rs
 msgid "{line} · the server's certificate needs your say"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "{monitor} (not connected)"
 msgstr ""
 
 #. date and time

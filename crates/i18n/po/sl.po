@@ -20345,8 +20345,8 @@ msgstr "Shramba v tem telefonu"
 msgid "Streamer mode is on"
 msgstr "Način za pretakanje je vklopljen"
 
-#. interface
-#: crates/ui-egui/src/backstage.rs
+#. command label, interface
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Streamer mode: hide MailCraft on"
 msgstr "Način za pretakanje: skrij MailCraft na"
@@ -25512,6 +25512,12 @@ msgid "Tuesday"
 msgstr "torek"
 
 #. interface
+#: crates/ui-egui/src/streamer.rs
+#, fuzzy
+msgid "Turn off streamer mode"
+msgstr "Izklopi način za pretakanje"
+
+#. interface
 #: crates/ui-egui/src/attachment_preview.rs
 #, fuzzy
 msgid "Turn on attachment previews in File › Options."
@@ -26555,8 +26561,8 @@ msgstr "Katerim ključem GnuPG popolnoma zaupa, nazadnje prebrano: {when}. Znova
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
-msgid "While any screen is shared, MailCraft on this monitor shows a grey canvas and leaves your address out of its title. A monitor MailCraft can't name counts as this one."
-msgstr "Ko je kateri koli zaslon v skupni rabi, MailCraft na tem monitorju prikaže sivo ploskev in iz naslova okna izpusti vaš naslov. Monitor, ki ga MailCraft ne zna poimenovati, šteje kot ta."
+msgid "While any screen is shared, MailCraft on this monitor shows a grey canvas and leaves your address out of its title. A monitor MailCraft can't name counts as this one, and while this one isn't connected, every monitor does. A share can show a frame or so of mail as the window is moved by the system or comes back from the tray, and up to half a second as sharing starts."
+msgstr "Dokler je kateri koli zaslon v skupni rabi, MailCraft na tem monitorju prikaže sivo ploskev in iz naslova izpusti vaš naslov. Monitor, ki ga MailCraft ne zna poimenovati, šteje za tega, in dokler ta ni povezan, šteje vsak monitor. Pri skupni rabi se lahko pokaže sličica ali dve pošte, ko sistem premakne okno ali se to vrne iz sistemske vrstice, in do pol sekunde ob začetku skupne rabe."
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -32521,6 +32527,12 @@ msgstr "{line} · v zadnjem zagonu ni bilo mogoče prebrati: {folders}"
 msgid "{line} · the server's certificate needs your say"
 msgstr "{line} · potrdilo strežnika čaka na vašo odločitev"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "{monitor} (not connected)"
+msgstr "{monitor} (ni povezan)"
+
 #. date and time
 #: crates/i18n/src/date.rs
 #, fuzzy
@@ -34814,6 +34826,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Vrstice"
+
+#, fuzzy
+#~ msgid "While any screen is shared, MailCraft on this monitor shows a grey canvas and leaves your address out of its title. A monitor MailCraft can't name counts as this one."
+#~ msgstr "Ko je kateri koli zaslon v skupni rabi, MailCraft na tem monitorju prikaže sivo ploskev in iz naslova okna izpusti vaš naslov. Monitor, ki ga MailCraft ne zna poimenovati, šteje kot ta."
 
 #, fuzzy
 #~ msgid "An encrypted mailbox was kept here, and its encrypted content is still beside it. But its file is gone, or another one that isn't encrypted is in its place. A cloud drive may not have brought it here yet, or someone may have replaced it."

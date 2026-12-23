@@ -166,6 +166,7 @@ pub fn object(id: &str) -> Option<Object> {
         | "ui.privateTitles"
         | "ui.closeToTray"
         | "ui.dockBadge"
+        | "ui.streamerScreen"
         | "ui.repliesInWindow"
         | "ui.attachmentPictures"
         | "ui.swipeAction"

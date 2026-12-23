@@ -712,23 +712,35 @@ fn connected_monitors(frame: &eframe::Frame) -> (Vec<egui::Rect>, Option<egui::V
 }
 
 /// Streamer mode (`mailcraft_ui_egui::streamer`): the monitors to choose from, and whether the
-/// window is on the chosen one while a screen is shared. The watch for a shared screen starts
-/// only once a monitor is chosen.
+/// window is on the chosen one while a screen is shared. Offered only in a Wayland session once
+/// `pw-cli` has answered: X11 places a window on one monitor only, and what shares a screen there
+/// mostly doesn't go through PipeWire; where `pw-cli` can't run it would only ever hide. The watch
+/// for a shared screen runs only while a monitor is chosen.
 #[cfg(any(target_os = "linux", target_os = "freebsd"))]
 fn streamer(ctx: &egui::Context, frame: &eframe::Frame, app: &mut MailApp) {
     let Some(window) = frame.winit_window() else { return };
-    app.streamer_screens = Some(window.available_monitors().filter_map(|m| m.name()).take(16).collect());
+    if clipboard::wayland_display(window).is_none() || !screen_cast::works() {
+        app.streamer_screens = None;
+        (app.streamer_casting, app.streamer_hides) = (false, false);
+        return;
+    }
+    let connected: Vec<String> = window.available_monitors().filter_map(|m| m.name()).take(16).collect();
     use mailcraft_ui_egui::streamer::{Drag, hides};
     use winit::platform::wayland::WindowExtWayland as _;
-    let screen = &app.ui.streamer_screen;
+    let screen = app.ui.streamer_screen.clone();
     let casting = !screen.is_empty() && screen_cast::casting(ctx);
     // Every monitor the window is on, not only the first: half on the streamed one is on it.
     let on: Vec<Option<String>> = window.current_monitors().into_iter().map(|m| m.name()).collect();
     if !casting || (app.streamer_drag == Drag::Moving && !ctx.input(|i| i.pointer.any_down())) {
         app.streamer_drag = Drag::None;
     }
-    app.streamer_casting = casting;
-    app.streamer_hides = hides(screen, casting, &on, app.streamer_drag);
+    if std::mem::replace(&mut app.streamer_casting, casting) != casting {
+        // Here too, as the window's own frame doesn't run while it is minimized.
+        let title = app.window_title();
+        app.set_title(ctx, title);
+    }
+    app.streamer_hides = hides(&screen, casting, &on, &connected, app.streamer_drag);
+    app.streamer_screens = Some(connected);
 }
 
 /// The monitors connected now, in the system's pixels with each one's scale, for the windows of

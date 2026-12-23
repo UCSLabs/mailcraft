@@ -132,6 +132,7 @@ still opening"}`, whatever it is; ask `app.status` and try again once it says `o
 | `app.quit` | — | exit MailCraft, including when Close to system tray is enabled; saves and handles unsaved work first |
 | `ui.closeToTray` | `value?: bool` | set or toggle File › Options › General › Close to system tray (off by default); closing hides the desktop window only while a working tray is available; explicit Quit exits |
 | `ui.dockBadge` | `value?: bool` | set or toggle File › Options › General › Show the unread count on the Dock icon (on by default): on macOS, the number of unread messages in the Inboxes of the owner's own server accounts on MailCraft's Dock icon, the mail the tray's red dot stands for; while it is on, MailCraft asks macOS once for leave to show notifications, as the Dock draws the number only with it; the switch is kept on other systems and shows nothing there |
+| `ui.streamerScreen` | `value: string` | set File › Options › General › Streamer mode: the monitor's system name (`DP-1`), at most 64 characters, or empty for off; Linux and FreeBSD on Wayland: while any screen is shared, MailCraft on that monitor shows a grey canvas, and on every monitor its title names no account and desktop alerts only count |
 | *(any command id)* | its params | shorthand for `engine.execute` |
 
 ## The window's own commands

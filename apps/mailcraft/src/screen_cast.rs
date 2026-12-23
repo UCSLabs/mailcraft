@@ -1,12 +1,14 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! Whether a screen is being shared, for streamer mode (`mailcraft_ui_egui::streamer`): a
-//! compositor that shares a screen through PipeWire (GNOME, KDE, wlroots' portal) gives the
-//! stream a node of the class `Stream/Output/Video`. The nodes are listed with `pw-cli`, on a
-//! thread of its own, twice a second; nothing is sent anywhere. PipeWire doesn't say which
-//! monitor a stream shows, so the owner names it in Options.
+//! compositor that shares a screen through PipeWire gives the stream a node: of the class
+//! `Stream/Output/Video` (GNOME, KDE), or `Video/Source` named `xdpw-stream-…` or
+//! `xdph-streaming-…` (the wlroots and Hyprland portals; a camera is a `Video/Source` too, named
+//! otherwise). The nodes are listed with `pw-cli`, on a thread of its own, twice a second while
+//! streamer mode is on; nothing is sent anywhere. PipeWire doesn't say which monitor a stream
+//! shows, so the owner names it in Options.
 
-use std::sync::atomic::{AtomicU8, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 pub const NONE: u8 = 0;
@@ -20,6 +22,11 @@ static STATE: AtomicU8 = AtomicU8::new(UNKNOWN);
 static ANSWERED: AtomicU64 = AtomicU64::new(0);
 static SINCE: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
 static STARTED: std::sync::Once = std::sync::Once::new();
+/// When [`casting`] was last asked, in ms since [`SINCE`]: the watch runs `pw-cli` only while it is.
+static ASKED: AtomicU64 = AtomicU64::new(0);
+/// `pw-cli` has answered once ([`works`]), so streamer mode can tell a shared screen.
+static WORKS: AtomicBool = AtomicBool::new(false);
+static PROBED: std::sync::Once = std::sync::Once::new();
 /// How long "no screen is shared" holds: a `pw-cli` that hangs as sharing starts never says
 /// otherwise, so an answer older than this hides as an unknown one does. (It answers twice a second.)
 pub const FRESH_MS: u64 = 2000;
@@ -43,7 +50,9 @@ pub fn casting(ctx: &egui::Context) -> bool {
             log::warn!("couldn't start watching for a shared screen: {e}");
         }
     });
-    let age = now_ms().saturating_sub(ANSWERED.load(Ordering::Relaxed));
+    let now = now_ms();
+    ASKED.store(now, Ordering::Relaxed);
+    let age = now.saturating_sub(ANSWERED.load(Ordering::Relaxed));
     if !shows_mail(STATE.load(Ordering::Relaxed), age) {
         return true;
     }
@@ -52,10 +61,35 @@ pub fn casting(ctx: &egui::Context) -> bool {
     false
 }
 
+/// Whether `pw-cli` has answered once, so that streamer mode can be offered: where it can't run
+/// (not installed, no PipeWire) the option would only ever hide. Asks it once, on a thread.
+pub fn works() -> bool {
+    PROBED.call_once(|| {
+        let spawned = std::thread::Builder::new().name("screen cast probe".into()).spawn(|| {
+            if list_nodes().is_ok_and(|out| out.status.success()) {
+                WORKS.store(true, Ordering::Relaxed);
+            }
+        });
+        if let Err(e) = spawned {
+            log::warn!("couldn't ask pw-cli whether it runs: {e}");
+        }
+    });
+    WORKS.load(Ordering::Relaxed)
+}
+
+fn list_nodes() -> std::io::Result<std::process::Output> {
+    std::process::Command::new("pw-cli").args(["ls", "Node"]).stdin(std::process::Stdio::null()).output()
+}
+
 fn watch(ctx: &egui::Context) {
     let mut warned = false;
     loop {
-        let listing = std::process::Command::new("pw-cli").args(["ls", "Node"]).stdin(std::process::Stdio::null()).output();
+        // Streamer mode went Off (nobody asked for a second): no pw-cli until it is on again.
+        if now_ms().saturating_sub(ASKED.load(Ordering::Relaxed)) > 1000 {
+            std::thread::sleep(Duration::from_millis(500));
+            continue;
+        }
+        let listing = list_nodes();
         let now = match listing {
             Ok(out) if out.status.success() => {
                 if lists_a_cast(&String::from_utf8_lossy(&out.stdout)) {
@@ -79,7 +113,25 @@ fn watch(ctx: &egui::Context) {
     }
 }
 
-/// Whether `pw-cli ls Node`'s listing has a screen being shared.
+/// Whether `pw-cli ls Node`'s listing has a screen being shared. Each node starts with a line
+/// `id N, type …` and lists its properties after it.
 pub fn lists_a_cast(listing: &str) -> bool {
-    listing.lines().any(|line| line.trim() == "media.class = \"Stream/Output/Video\"")
+    let mut nodes: Vec<(Option<&str>, Option<&str>)> = Vec::new();
+    for line in listing.lines().map(str::trim) {
+        if line.starts_with("id ") {
+            nodes.push((None, None));
+        } else if let Some((key, value)) = line.split_once(" = ") {
+            let value = value.trim_matches('"');
+            match (key, nodes.last_mut()) {
+                ("media.class", Some(node)) => node.0 = Some(value),
+                ("node.name", Some(node)) => node.1 = Some(value),
+                _ => {}
+            }
+        }
+    }
+    nodes.iter().any(|&(class, name)| match class {
+        Some("Stream/Output/Video") => true,
+        Some("Video/Source") => name.is_some_and(|n| n.starts_with("xdpw-stream-") || n.starts_with("xdph-streaming-")),
+        _ => false,
+    })
 }

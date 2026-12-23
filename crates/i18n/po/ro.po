@@ -20306,8 +20306,8 @@ msgstr "Spațiu pe acest telefon"
 msgid "Streamer mode is on"
 msgstr "Modul streamer este activat"
 
-#. interface
-#: crates/ui-egui/src/backstage.rs
+#. command label, interface
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Streamer mode: hide MailCraft on"
 msgstr "Mod streamer: ascunde MailCraft pe"
@@ -25448,6 +25448,12 @@ msgid "Tuesday"
 msgstr "marți"
 
 #. interface
+#: crates/ui-egui/src/streamer.rs
+#, fuzzy
+msgid "Turn off streamer mode"
+msgstr "Dezactivează modul streamer"
+
+#. interface
 #: crates/ui-egui/src/attachment_preview.rs
 #, fuzzy
 msgid "Turn on attachment previews in File › Options."
@@ -26485,8 +26491,8 @@ msgstr "Cheile în care GnuPG are încredere deplină, citite ultima dată: {whe
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
-msgid "While any screen is shared, MailCraft on this monitor shows a grey canvas and leaves your address out of its title. A monitor MailCraft can't name counts as this one."
-msgstr "Cât timp un ecran este partajat, MailCraft pe acest monitor afișează o suprafață gri și omite adresa dvs. din titlu. Un monitor pe care MailCraft nu îl poate numi contează ca acesta."
+msgid "While any screen is shared, MailCraft on this monitor shows a grey canvas and leaves your address out of its title. A monitor MailCraft can't name counts as this one, and while this one isn't connected, every monitor does. A share can show a frame or so of mail as the window is moved by the system or comes back from the tray, and up to half a second as sharing starts."
+msgstr "Cât timp un ecran este partajat, MailCraft pe acest monitor afișează o suprafață gri și scoate adresa ta din titlu. Un monitor pe care MailCraft nu-l poate numi contează ca acesta, iar cât timp acesta nu este conectat, contează orice monitor. Partajarea poate arăta un cadru sau două de e-mail când sistemul mută fereastra sau ea revine din zona de notificare, și până la o jumătate de secundă la începutul partajării."
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -32443,6 +32449,12 @@ msgstr "{line} · nu au putut fi citite la ultima rulare: {folders}"
 msgid "{line} · the server's certificate needs your say"
 msgstr "{line} · certificatul serverului are nevoie de decizia dvs."
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "{monitor} (not connected)"
+msgstr "{monitor} (neconectat)"
+
 #. date and time
 #: crates/i18n/src/date.rs
 #, fuzzy
@@ -34587,6 +34599,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Linii"
+
+#, fuzzy
+#~ msgid "While any screen is shared, MailCraft on this monitor shows a grey canvas and leaves your address out of its title. A monitor MailCraft can't name counts as this one."
+#~ msgstr "Cât timp un ecran este partajat, MailCraft pe acest monitor afișează o suprafață gri și omite adresa dvs. din titlu. Un monitor pe care MailCraft nu îl poate numi contează ca acesta."
 
 #, fuzzy
 #~ msgid "An encrypted mailbox was kept here, and its encrypted content is still beside it. But its file is gone, or another one that isn't encrypted is in its place. A cloud drive may not have brought it here yet, or someone may have replaced it."

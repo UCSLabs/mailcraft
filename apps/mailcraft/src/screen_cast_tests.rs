@@ -17,6 +17,17 @@ fn a_camera_or_a_viewer_is_not_a_shared_screen() {
 }
 
 #[test]
+fn a_wlroots_or_hyprland_share_is_seen_and_a_camera_is_not() {
+    let wlr = "\tid 80, type PipeWire:Interface:Node/3\n \t\tnode.name = \"xdpw-stream-7\"\n \t\tmedia.class = \"Video/Source\"\n";
+    assert!(lists_a_cast(wlr));
+    let hypr = "\tid 81, type PipeWire:Interface:Node/3\n \t\tmedia.class = \"Video/Source\"\n \t\tnode.name = \"xdph-streaming-2\"\n";
+    assert!(lists_a_cast(hypr));
+    // A camera before a portal's other node: the name is the camera's own, not the next node's.
+    let camera = "\tid 30, type PipeWire:Interface:Node/3\n \t\tmedia.class = \"Video/Source\"\n \t\tnode.name = \"v4l2_input.usb-cam\"\n\tid 31, type PipeWire:Interface:Node/3\n \t\tnode.name = \"xdpw-stream-1\"\n \t\tmedia.class = \"Stream/Input/Video\"\n";
+    assert!(!lists_a_cast(camera));
+}
+
+#[test]
 fn no_share_holds_only_while_the_answer_is_fresh() {
     use crate::screen_cast::{CASTING, FRESH_MS, NONE, shows_mail};
     assert!(shows_mail(NONE, 0));

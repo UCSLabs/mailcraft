@@ -20277,8 +20277,8 @@ msgstr "Armazenamento neste telefone"
 msgid "Streamer mode is on"
 msgstr "O modo streamer está ativado"
 
-#. interface
-#: crates/ui-egui/src/backstage.rs
+#. command label, interface
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Streamer mode: hide MailCraft on"
 msgstr "Modo streamer: ocultar o MailCraft em"
@@ -25394,6 +25394,12 @@ msgid "Tuesday"
 msgstr "terça-feira"
 
 #. interface
+#: crates/ui-egui/src/streamer.rs
+#, fuzzy
+msgid "Turn off streamer mode"
+msgstr "Desativar o modo streamer"
+
+#. interface
 #: crates/ui-egui/src/attachment_preview.rs
 #, fuzzy
 msgid "Turn on attachment previews in File › Options."
@@ -26425,8 +26431,8 @@ msgstr "Quais chaves seu GnuPG confia plenamente, última leitura: {when}. É li
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
-msgid "While any screen is shared, MailCraft on this monitor shows a grey canvas and leaves your address out of its title. A monitor MailCraft can't name counts as this one."
-msgstr "Enquanto qualquer ecrã estiver a ser partilhado, o MailCraft neste monitor mostra uma área cinzenta e omite o seu endereço do título. Um monitor que o MailCraft não consegue nomear conta como este."
+msgid "While any screen is shared, MailCraft on this monitor shows a grey canvas and leaves your address out of its title. A monitor MailCraft can't name counts as this one, and while this one isn't connected, every monitor does. A share can show a frame or so of mail as the window is moved by the system or comes back from the tray, and up to half a second as sharing starts."
+msgstr "Enquanto qualquer ecrã estiver a ser partilhado, o MailCraft neste monitor mostra uma tela cinzenta e deixa o seu endereço fora do título. Um monitor que o MailCraft não consegue nomear conta como este e, enquanto este não estiver ligado, todos os monitores contam. A partilha pode mostrar uma imagem ou duas de correio quando o sistema move a janela ou ela volta da área de notificação, e até meio segundo quando a partilha começa."
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -32377,6 +32383,12 @@ msgstr "{line} · não pôde ser lido na última execução: {folders}"
 msgid "{line} · the server's certificate needs your say"
 msgstr "{line} · o certificado do servidor precisa da sua decisão"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "{monitor} (not connected)"
+msgstr "{monitor} (não ligado)"
+
 #. date and time
 #: crates/i18n/src/date.rs
 #, fuzzy
@@ -34372,6 +34384,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Linhas"
+
+#, fuzzy
+#~ msgid "While any screen is shared, MailCraft on this monitor shows a grey canvas and leaves your address out of its title. A monitor MailCraft can't name counts as this one."
+#~ msgstr "Enquanto qualquer ecrã estiver a ser partilhado, o MailCraft neste monitor mostra uma área cinzenta e omite o seu endereço do título. Um monitor que o MailCraft não consegue nomear conta como este."
 
 #, fuzzy
 #~ msgid "An encrypted mailbox was kept here, and its encrypted content is still beside it. But its file is gone, or another one that isn't encrypted is in its place. A cloud drive may not have brought it here yet, or someone may have replaced it."

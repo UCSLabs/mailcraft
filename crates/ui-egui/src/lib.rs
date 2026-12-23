@@ -2029,6 +2029,12 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
     ),
     ("ui.closeToTray", "Close to system tray", "File › Options › General", r#"{"value"?: bool (default: toggle)}"#),
     (
+        "ui.streamerScreen",
+        "Streamer mode: hide MailCraft on",
+        "File › Options › General",
+        r#"{"value": string (a monitor's system name, such as "DP-1"; empty: off)} — Linux and FreeBSD on Wayland: while any screen is shared, MailCraft on that monitor shows a grey canvas and its title names no account. Answers the monitor"#,
+    ),
+    (
         "ui.dockBadge",
         "Show the unread count on the Dock icon",
         "File › Options › General",
@@ -4288,6 +4294,14 @@ impl MailApp {
                     Some(_) => return Some(Err("value must be a boolean".into())),
                 };
                 self.ui.close_to_tray = value;
+                Ok(json!({"value": value}))
+            }
+            "ui.streamerScreen" => {
+                let value = match p.get("value") {
+                    Some(Value::String(value)) if value.chars().count() <= 64 && !value.chars().any(char::is_control) => value.clone(),
+                    _ => return Some(Err("value must be a monitor's name (at most 64 characters), or empty for off".into())),
+                };
+                self.ui.streamer_screen = value.clone();
                 Ok(json!({"value": value}))
             }
             "ui.dockBadge" => {
@@ -7857,7 +7871,9 @@ impl MailApp {
             // message), and agents' questions that time out, which leave the queue as they would.
             send_later::undo_bar(self, ui);
             agent_gate::expire(self, now_ms());
-            streamer::show(ui);
+            if streamer::show(ui, true) {
+                let _ = self.run("ui.streamerScreen", json!({"value": ""}));
+            }
             // This grey frame is drawn before the move starts.
             if self.streamer_drag == streamer::Drag::Asked {
                 ctx.send_viewport_cmd(egui::ViewportCommand::StartDrag);
@@ -7958,9 +7974,7 @@ impl MailApp {
         }
         self.refusal();
         self.google_not_revoked_box();
-        // While a screen is shared the title names no account on any monitor: the taskbar shows it
-        // on the streamed one too.
-        let title = if self.streamer_casting { "MailCraft".to_string() } else { format!("{} - MailCraft", self.title_stem()) };
+        let title = self.window_title();
         self.set_title(&ctx, title);
         // Pictures are kept as textures only while something on screen shows them.
         reading::images::Pictures::of(&ctx).lock().unwrap_or_else(|e| e.into_inner()).release_unseen(&ctx);
@@ -7976,8 +7990,15 @@ impl MailApp {
         self.data_removal.is_some() || self.mailbox_encryption.converting()
     }
 
-    /// The window's title; a viewport command schedules a repaint, so only a change is sent.
-    fn set_title(&mut self, ctx: &egui::Context, title: String) {
+    /// The window's title. While a screen is shared it names no account on any monitor: the
+    /// taskbar shows it on the streamed one too.
+    pub fn window_title(&self) -> String {
+        if self.streamer_casting { "MailCraft".to_string() } else { format!("{} - MailCraft", self.title_stem()) }
+    }
+
+    /// The window's title; a viewport command schedules a repaint, so only a change is sent. (The
+    /// host sends it too when a share starts or ends, as only `logic` runs while minimized.)
+    pub fn set_title(&mut self, ctx: &egui::Context, title: String) {
         if title != self.sent_title {
             ctx.send_viewport_cmd(egui::ViewportCommand::Title(title.clone()));
             self.sent_title = title;

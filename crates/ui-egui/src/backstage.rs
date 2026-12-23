@@ -798,14 +798,19 @@ fn choice_row<T: Copy + PartialEq>(
     app.hit.add(pick.hit, 0, rect);
 }
 
-/// A labelled row: the label on the left, the control after it.
 /// Options › Streamer mode: the monitor that is shared in streams, or Off. Shown where the host
-/// can tell that a screen is shared ([`crate::streamer`]).
+/// can tell that a screen is shared: a Wayland session where `pw-cli` answered ([`crate::streamer`]).
 fn streamer_row(app: &mut MailApp, ui: &mut Ui) {
     let Some(screens) = app.streamer_screens.clone() else { return };
     let label = tl!("Streamer mode: hide MailCraft on");
     let off = tl!("Off");
-    let current = if app.ui.streamer_screen.is_empty() { off.to_string() } else { app.ui.streamer_screen.clone() };
+    // A saved monitor that isn't connected (a dock can rename DP-1 to DP-5) hides on every monitor
+    // while a screen is shared ([`crate::streamer::hides`]), and says so here.
+    let current = match app.ui.streamer_screen.as_str() {
+        "" => off.to_string(),
+        screen if !screens.iter().any(|s| s == screen) => crate::i18n::fmt(tl!("{monitor} (not connected)"), &[("monitor", screen)]),
+        screen => screen.to_string(),
+    };
     row(ui, label, |ui| {
         let combo = egui::ComboBox::from_id_salt("opt_streamer_screen").selected_text(&current).show_ui(ui, |ui| {
             if ui.selectable_label(app.ui.streamer_screen.is_empty(), off).clicked() {
@@ -818,7 +823,7 @@ fn streamer_row(app: &mut MailApp, ui: &mut Ui) {
             }
         });
         let combo = combo.response.on_hover_text(tl!(
-            "While any screen is shared, MailCraft on this monitor shows a grey canvas and leaves your address out of its title. A monitor MailCraft can't name counts as this one."
+            "While any screen is shared, MailCraft on this monitor shows a grey canvas and leaves your address out of its title. A monitor MailCraft can't name counts as this one, and while this one isn't connected, every monitor does. A share can show a frame or so of mail as the window is moved by the system or comes back from the tray, and up to half a second as sharing starts."
         ));
         app.hit.add("optionStreamerScreen", 0, combo.rect);
         combo.widget_info(|| {
@@ -829,6 +834,7 @@ fn streamer_row(app: &mut MailApp, ui: &mut Ui) {
     });
 }
 
+/// A labelled row: the label on the left, the control after it.
 fn row(ui: &mut Ui, label: &str, add: impl FnOnce(&mut Ui)) {
     crate::rtl::line(ui, |ui| {
         let t = Tokens::get(ui.ctx());

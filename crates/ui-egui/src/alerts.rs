@@ -315,7 +315,9 @@ pub fn without_names(planned: Planned) -> Planned {
 
 /// Show what was planned, through the host when there is one; what was shown is remembered.
 fn show(app: &mut MailApp, planned: Vec<Planned>) {
-    let private = app.ui.private_titles;
+    // While a screen is shared (streamer mode), alerts say only that there is something: the
+    // desktop draws them on a monitor of its choice, the streamed one as like as not.
+    let private = app.ui.private_titles || app.streamer_casting;
     let planned: Vec<Planned> = planned.into_iter().map(|p| if private { without_names(p) } else { p }).collect();
     let Some(host) = &app.services.alert else { return };
     for p in planned {

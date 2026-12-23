@@ -20246,8 +20246,8 @@ msgstr "このスマートフォンの保存領域"
 msgid "Streamer mode is on"
 msgstr "ストリーマーモードがオンです"
 
-#. interface
-#: crates/ui-egui/src/backstage.rs
+#. command label, interface
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Streamer mode: hide MailCraft on"
 msgstr "ストリーマーモード: MailCraft を隠すモニター"
@@ -25338,6 +25338,12 @@ msgid "Tuesday"
 msgstr "火曜日"
 
 #. interface
+#: crates/ui-egui/src/streamer.rs
+#, fuzzy
+msgid "Turn off streamer mode"
+msgstr "ストリーマーモードをオフにする"
+
+#. interface
 #: crates/ui-egui/src/attachment_preview.rs
 #, fuzzy
 msgid "Turn on attachment previews in File › Options."
@@ -26364,8 +26370,8 @@ msgstr "GnuPG が完全に信頼する鍵 (最終読み取り: {when})。MailCra
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
-msgid "While any screen is shared, MailCraft on this monitor shows a grey canvas and leaves your address out of its title. A monitor MailCraft can't name counts as this one."
-msgstr "画面が共有されている間、このモニター上の MailCraft は灰色の画面を表示し、タイトルからアドレスを省きます。MailCraft が名前を取得できないモニターはこのモニターとして扱われます。"
+msgid "While any screen is shared, MailCraft on this monitor shows a grey canvas and leaves your address out of its title. A monitor MailCraft can't name counts as this one, and while this one isn't connected, every monitor does. A share can show a frame or so of mail as the window is moved by the system or comes back from the tray, and up to half a second as sharing starts."
+msgstr "画面が共有されている間、このモニター上の MailCraft は灰色の画面を表示し、タイトルからアドレスを省きます。MailCraft が名前を取得できないモニターはこのモニターとみなし、このモニターが接続されていない間はすべてのモニターをそうみなします。システムがウィンドウを移動したときやトレイから戻ったときに 1 フレーム程度、共有の開始時には最大 0.5 秒ほどメールが見えることがあります。"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -32305,6 +32311,12 @@ msgstr "{line} · 前回の実行で読み取れませんでした: {folders}"
 msgid "{line} · the server's certificate needs your say"
 msgstr "{line} · サーバーの証明書について確認が必要です"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "{monitor} (not connected)"
+msgstr "{monitor}（未接続）"
+
 #. date and time
 #: crates/i18n/src/date.rs
 #, fuzzy
@@ -34151,6 +34163,10 @@ msgstr "−バイナリ"
 #, fuzzy
 msgid "−Lines"
 msgstr "−行"
+
+#, fuzzy
+#~ msgid "While any screen is shared, MailCraft on this monitor shows a grey canvas and leaves your address out of its title. A monitor MailCraft can't name counts as this one."
+#~ msgstr "画面が共有されている間、このモニター上の MailCraft は灰色の画面を表示し、タイトルからアドレスを省きます。MailCraft が名前を取得できないモニターはこのモニターとして扱われます。"
 
 #, fuzzy
 #~ msgid "An encrypted mailbox was kept here, and its encrypted content is still beside it. But its file is gone, or another one that isn't encrypted is in its place. A cloud drive may not have brought it here yet, or someone may have replaced it."

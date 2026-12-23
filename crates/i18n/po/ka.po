@@ -20277,8 +20277,8 @@ msgstr "ამ ტელეფონის მეხსიერება"
 msgid "Streamer mode is on"
 msgstr "სტრიმერის რეჟიმი ჩართულია"
 
-#. interface
-#: crates/ui-egui/src/backstage.rs
+#. command label, interface
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Streamer mode: hide MailCraft on"
 msgstr "სტრიმერის რეჟიმი: MailCraft-ის დამალვა ეკრანზე"
@@ -25393,6 +25393,12 @@ msgid "Tuesday"
 msgstr "სამშაბათი"
 
 #. interface
+#: crates/ui-egui/src/streamer.rs
+#, fuzzy
+msgid "Turn off streamer mode"
+msgstr "სტრიმერის რეჟიმის გამორთვა"
+
+#. interface
 #: crates/ui-egui/src/attachment_preview.rs
 #, fuzzy
 msgid "Turn on attachment previews in File › Options."
@@ -26427,8 +26433,8 @@ msgstr "რომელ გასაღებებს ენდობა თქ
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
-msgid "While any screen is shared, MailCraft on this monitor shows a grey canvas and leaves your address out of its title. A monitor MailCraft can't name counts as this one."
-msgstr "სანამ რომელიმე ეკრანი გაზიარებულია, MailCraft ამ მონიტორზე აჩვენებს ნაცრისფერ ფონს და სათაურში თქვენს მისამართს არ აჩვენებს. მონიტორი, რომლის სახელსაც MailCraft ვერ იგებს, ამ მონიტორად ითვლება."
+msgid "While any screen is shared, MailCraft on this monitor shows a grey canvas and leaves your address out of its title. A monitor MailCraft can't name counts as this one, and while this one isn't connected, every monitor does. A share can show a frame or so of mail as the window is moved by the system or comes back from the tray, and up to half a second as sharing starts."
+msgstr "სანამ რომელიმე ეკრანი გაზიარებულია, MailCraft ამ მონიტორზე აჩვენებს ნაცრისფერ ზედაპირს და სათაურიდან ტოვებს თქვენს მისამართს. მონიტორი, რომლის სახელსაც MailCraft ვერ იგებს, ამ მონიტორად ითვლება, და სანამ ეს მონიტორი არ არის დაკავშირებული, ყველა მონიტორი ითვლება. გაზიარებისას შეიძლება ფოსტის ერთი-ორი კადრი გამოჩნდეს, როცა სისტემა ფანჯარას გადაადგილებს ან ის სისტემური უჯრიდან ბრუნდება, და ნახევარ წამამდე გაზიარების დაწყებისას."
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -32380,6 +32386,12 @@ msgstr "{line} · ბოლო გაშვებისას წაკითხ
 msgid "{line} · the server's certificate needs your say"
 msgstr "{line} · სერვერის სერტიფიკატს თქვენი გადაწყვეტილება სჭირდება"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "{monitor} (not connected)"
+msgstr "{monitor} (არ არის დაკავშირებული)"
+
 #. date and time
 #: crates/i18n/src/date.rs
 #, fuzzy
@@ -34375,6 +34387,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−სტრ."
+
+#, fuzzy
+#~ msgid "While any screen is shared, MailCraft on this monitor shows a grey canvas and leaves your address out of its title. A monitor MailCraft can't name counts as this one."
+#~ msgstr "სანამ რომელიმე ეკრანი გაზიარებულია, MailCraft ამ მონიტორზე აჩვენებს ნაცრისფერ ფონს და სათაურში თქვენს მისამართს არ აჩვენებს. მონიტორი, რომლის სახელსაც MailCraft ვერ იგებს, ამ მონიტორად ითვლება."
 
 #, fuzzy
 #~ msgid "An encrypted mailbox was kept here, and its encrypted content is still beside it. But its file is gone, or another one that isn't encrypted is in its place. A cloud drive may not have brought it here yet, or someone may have replaced it."

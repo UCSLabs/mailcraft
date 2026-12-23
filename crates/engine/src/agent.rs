@@ -699,6 +699,7 @@ const SETTINGS: &[&str] = &[
     "ui.privateTitles",
     "ui.closeToTray",
     "ui.dockBadge",
+    "ui.streamerScreen",
     "ui.repliesInWindow",
     "ui.attachmentPictures",
     "ui.swipeAction",

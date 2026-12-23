@@ -122,6 +122,13 @@ whether or not the tray is on, and nothing at zero (File › Options › General
 count on the Dock icon, on by default; #2859). Windows' taskbar button and Linux launchers have
 no number yet.
 
+Streamer mode (#2918, Linux and FreeBSD on Wayland, offered once `pw-cli` answers): File › Options
+› General names the monitor that is streamed. While any screen is shared through PipeWire (GNOME,
+KDE, the wlroots and Hyprland portals), MailCraft on that monitor, even partly, shows a grey
+"Streamer mode is on" canvas with a button that turns it off; message, compose and Reminders
+windows do wherever they are; the title names no account and desktop alerts only count. A saved
+monitor that isn't connected hides on every monitor. Outlook has no such mode.
+
 The generated Windows and Linux/BSD tray icons at enlarged and 24 px sizes (artwork preview):
 
 ![Plain and unread MailCraft tray icons on light and dark backgrounds](images/tray-unread-badge.png)
