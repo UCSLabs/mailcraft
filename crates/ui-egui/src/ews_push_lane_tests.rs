@@ -565,6 +565,25 @@ fn a_mark_stays_when_its_run_doesnt_start() {
     assert!(a.session.driver.round.light_next.is_empty());
 }
 
+/// A mark a run that didn't start left is for the account's next run by news or by a change here:
+/// the round that begins by itself reads every folder all the same (#3027 review).
+#[test]
+fn the_automatic_round_reads_whole_after_a_marked_run_that_didnt_start() {
+    let (mut a, asked) = app_asked();
+    let ews = account(&mut a, "noor@example.org", "M1");
+    a.session.mailbox.account_mut(ews).unwrap().ews.as_mut().unwrap().url = String::new();
+    a.session.driver.round.light_next.insert(ews);
+    a.session.driver.round.queue.push_back((ews, true));
+    a.auto_sync();
+    assert!(asked.lock().unwrap().is_empty() && a.session.driver.round.light_next.contains(&ews), "nothing started");
+    a.session.mailbox.account_mut(ews).unwrap().ews.as_mut().unwrap().url = URL.into();
+    // The round is due (the first one is at once), and its account's turn comes.
+    for _ in 0..4 {
+        a.auto_sync();
+    }
+    assert_eq!(*asked.lock().unwrap(), [(false, false, true)], "every folder, the calendar and the contacts");
+}
+
 /// A background saver that writes nothing and says each save failed.
 #[derive(Clone, Default)]
 struct FailingSaver(Arc<Mutex<Vec<(std::path::PathBuf, u64)>>>);

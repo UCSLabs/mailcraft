@@ -226,18 +226,35 @@ fn version(s: &Session) -> (u64, u64) {
     (s.openings(), s.restored())
 }
 
-/// Keep where `result`'s calendars are read up to (#2594), for a result that went through: each
-/// calendar's in place of the one kept, unless it was read for less of the calendar, within the
-/// kept one's stretch (a read of the days on screen) -- the one kept, older, says more has
+/// Whether a change made here to an appointment of `account` still waits: a read passes over what
+/// its server has of that one, a newer version from another device too. (One on its way to another
+/// account's calendar is that account's change. A meeting being forwarded is taken in as ever.)
+fn own_change_waits(mb: &Mailbox, account: Id) -> bool {
+    mb.event_changes.iter().any(|change| {
+        (change.account == account && change.kind != mailcraft_model::remote::EventChangeKind::Forward)
+            || (!change.replaces.is_empty() && change.base.as_deref().is_some_and(|base| base.origin.account == account))
+    })
+}
+
+/// Keep where `result`'s calendars are read up to (#2594), when all up to there was `taken` in:
+/// each calendar's in place of the one kept, unless it was read for less of the calendar, within
+/// the kept one's stretch (a read of the days on screen) -- the one kept, older, says more has
 /// changed, never less.
-fn keep_calendar_states(s: &mut Session, result: &EwsDirectoryResult) {
+fn keep_calendar_states(s: &mut Session, result: &EwsDirectoryResult, taken: bool) {
     let Some(email) = s.mailbox.account(result.account).map(|a| a.email.clone()) else { return };
     let at = version(s);
     let entry = s.ews_calendar_states.entry(result.account).or_insert_with(|| (at, email.clone(), Vec::new()));
     if entry.0 != at || entry.1 != email {
         *entry = (at, email, Vec::new());
     }
-    for state in result.calendar_states.iter().take(mailcraft_model::remote::MAX_REMOTE_CALENDARS) {
+    // One read whole that comes with nothing of where it is at: the server wouldn't answer for the
+    // state it was asked with (it no longer knows it, say). That one isn't asked with again.
+    entry.2.retain(|kept| {
+        let said = result.calendar_states.iter().any(|state| state.calendar == kept.calendar);
+        said || !result.events.iter().any(|download| download.calendar == kept.calendar && download.complete && !download.unchanged)
+    });
+    let states = if taken { result.calendar_states.as_slice() } else { &[] };
+    for state in states.iter().take(mailcraft_model::remote::MAX_REMOTE_CALENDARS) {
         let room = entry.2.len() < mailcraft_model::remote::MAX_REMOTE_CALENDARS;
         match entry.2.iter_mut().find(|kept| kept.calendar == state.calendar) {
             // (Within the one kept, and not the same stretch: a read of the days on screen.)
@@ -342,6 +359,7 @@ pub fn apply_ews_directory(s: &mut Session, result: &EwsDirectoryResult) -> CmdR
         list_taken = applied.get("complete").and_then(Value::as_bool) != Some(false) && applied.get("skipped").and_then(Value::as_u64) == Some(0);
     }
     let mut events = 0usize;
+    let own_waits = own_change_waits(&s.mailbox, account);
     // (Folders and calendars the merge refused: what is said of them is beside what is only told.
     // The calendars' own are counted apart too: an address book refused is no calendar not taken.)
     let mut refused = 0usize;
@@ -365,9 +383,14 @@ pub fn apply_ews_directory(s: &mut Session, result: &EwsDirectoryResult) -> CmdR
     }
     counts["events"] = json!(events);
     let calendars_refused = refused;
-    if refused == 0 && result.whole() {
-        keep_calendar_states(s, result);
-    }
+    // Where the calendars are read up to moves on only when everything up to there was taken in.
+    // While a change made here waited (or one that was sent is still looked for), a newer version
+    // of that appointment was passed over: should the server refuse the change, the calendar is to
+    // be found changed since, and read, not found unchanged with the old version here. Seen as the
+    // events are taken in, not as the run is asked for: a change made during the read counts, and
+    // so does one gone by the next run (#3027 review).
+    let still_looked_for = s.mailbox.event_checks.iter().any(|check| check.account == account);
+    keep_calendar_states(s, result, refused == 0 && result.whole() && !own_waits && !still_looked_for);
     // The contacts merge through the same code a Microsoft account's do, folder by folder.
     let mut contacts = 0usize;
     for download in &result.contacts {

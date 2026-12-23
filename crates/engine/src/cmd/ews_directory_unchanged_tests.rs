@@ -382,3 +382,192 @@ fn a_calendar_the_list_no_longer_has_is_read_whole_when_it_comes_back() {
     apply_ews_directory(&mut s, &other_calendar(account, "AAMkTeam", "Sprint review", false, "S4")).unwrap();
     assert!(s.mailbox.events.values().any(|e| e.title == "Sprint review"));
 }
+
+/// The event of [`result`] as another device changed it: a newer version, under another title.
+const MOVED: &str = "Budget review, moved";
+
+/// What a server whose folders are at `at` answers `asked` with, `contacts` in the address book:
+/// what was asked from there hasn't changed; the rest is read whole, the event as another device
+/// changed it.
+fn answer(asked: &EwsDirectoryRequest, at: &str, contacts: Vec<RemoteContact>) -> EwsDirectoryResult {
+    let (from, to) = (asked.from, asked.to);
+    let kept = asked.calendar_states.iter().find(|c| c.calendar.is_empty() && c.state == at);
+    let mut r = result(asked.account, kept.is_some(), at, from, to);
+    r.calendars_unchanged_since = kept.cloned().into_iter().collect();
+    for event in r.events.iter_mut().flat_map(|d| d.events.iter_mut()) {
+        (event.title, event.change_key) = (MOVED.into(), "CK2".into());
+    }
+    let same = asked.contact_states.iter().find(|c| c.state == at);
+    r.contacts[0].complete = same.is_none();
+    r.contacts[0].contacts = if same.is_some() { Vec::new() } else { contacts };
+    r.contacts_unchanged_since = same.cloned().into_iter().collect();
+    r
+}
+
+/// The next whole request, for the same days each time.
+fn asks(s: &Session, account: Id) -> EwsDirectoryRequest {
+    ews_directory_request(s, account, Some(1_000), Some(9_000), Part::Whole, false).unwrap()
+}
+
+/// `r`, saying the changes `asked` took up came to `outcome`.
+fn told(mut r: EwsDirectoryResult, asked: &EwsDirectoryRequest, outcome: mailcraft_model::remote::EventResult) -> EwsDirectoryResult {
+    use mailcraft_model::remote::{EventOutcome, EventsUploaded};
+    let ops = asked.changes.as_ref().expect("the edit goes up").ops.clone();
+    assert_eq!(ops.len(), 1);
+    let outcomes = ops.into_iter().map(|op| EventOutcome { op, result: outcome, ..Default::default() }).collect();
+    r.uploaded = Some(EventsUploaded { account: r.account, email: ME.into(), outcomes, ..Default::default() });
+    r
+}
+
+/// A mailbox read up to `S1`, and the event's id.
+fn read_once() -> (Session, Id, Id) {
+    let (mut s, account) = session();
+    s.clock.now = Some(1_000_000);
+    let mut first = result(account, false, "S1", 1_000, 9_000);
+    first.events[0].events[0].change_key = "CK1".into();
+    first.contacts[0].contacts[0].change_key = "CK1".into();
+    apply_ews_directory(&mut s, &first).unwrap();
+    let event = s.mailbox.events.keys().copied().next().unwrap();
+    (s, account, event)
+}
+
+fn title(s: &Session, event: Id) -> String {
+    s.mailbox.event(event).unwrap().title.clone()
+}
+
+/// An appointment changed here and on another device: while the change here waits, a read passes
+/// over the newer version. Where the calendar is read up to stays where it was, so that once the
+/// server refuses the change, the newer version arrives (#3027 review).
+#[test]
+fn a_newer_version_passed_over_while_an_edit_waits_arrives_once_the_edit_is_refused() {
+    use mailcraft_model::remote::EventResult;
+    let (mut s, account, event) = read_once();
+    s.run("calendar.edit", &json!({"id": event, "title": "Budget and forecast"})).unwrap();
+    // The upload gets a passing error, and the calendar is read all the same.
+    let asked = asks(&s, account);
+    apply_ews_directory(&mut s, &told(answer(&asked, "S2", Vec::new()), &asked, EventResult::Failed)).unwrap();
+    assert_eq!(title(&s, event), "Budget and forecast", "the change here waits");
+    // Later it goes up again, and is refused.
+    s.clock.now = Some(1_100_000);
+    let asked = asks(&s, account);
+    apply_ews_directory(&mut s, &told(answer(&asked, "S2", Vec::new()), &asked, EventResult::Refused)).unwrap();
+    assert!(s.mailbox.event_changes.is_empty());
+    assert_eq!(title(&s, event), MOVED);
+    // Nothing waits: found unchanged from then on.
+    assert_eq!(asks(&s, account).calendar_states, vec![state("S2", 1_000, 9_000)]);
+}
+
+/// The same with a change made while the calendar was being read: the run was asked for before it.
+#[test]
+fn a_newer_version_passed_over_for_an_edit_made_during_the_read_arrives_once_the_edit_is_refused() {
+    use mailcraft_model::remote::EventResult;
+    let (mut s, account, event) = read_once();
+    let asked = asks(&s, account);
+    assert!(asked.changes.is_none());
+    s.run("calendar.edit", &json!({"id": event, "title": "Budget and forecast"})).unwrap();
+    apply_ews_directory(&mut s, &answer(&asked, "S2", Vec::new())).unwrap();
+    assert_eq!(title(&s, event), "Budget and forecast");
+    let asked = asks(&s, account);
+    apply_ews_directory(&mut s, &told(answer(&asked, "S2", Vec::new()), &asked, EventResult::Refused)).unwrap();
+    assert_eq!(title(&s, event), MOVED);
+}
+
+/// Nor is it lost when the run that brings the refusal can't read the calendar: the run after it,
+/// with no change waiting any more, still reads it. So too when the owner takes the change back.
+#[test]
+fn a_newer_version_passed_over_arrives_with_a_later_run_when_no_edit_waits_any_more() {
+    use mailcraft_model::remote::EventResult;
+    for refused in [true, false] {
+        let (mut s, account, event) = read_once();
+        s.run("calendar.edit", &json!({"id": event, "title": "Budget and forecast"})).unwrap();
+        let asked = asks(&s, account);
+        apply_ews_directory(&mut s, &answer(&asked, "S2", Vec::new())).unwrap();
+        if refused {
+            let mut unread = told(answer(&asked, "S2", Vec::new()), &asked, EventResult::Refused);
+            (unread.calendars, unread.events, unread.calendar_states) = (None, Vec::new(), Vec::new());
+            unread.calendars_unchanged_since.clear();
+            unread.errors.push("Couldn't read the calendar from the server".into());
+            apply_ews_directory(&mut s, &unread).unwrap();
+        } else {
+            s.run("calendar.edit", &json!({"id": event, "title": "Budget review"})).unwrap();
+        }
+        assert!(s.mailbox.event_changes.is_empty(), "refused: {refused}");
+        assert_eq!(title(&s, event), "Budget review", "the old version is back");
+        let asked = asks(&s, account);
+        apply_ews_directory(&mut s, &answer(&asked, "S2", Vec::new())).unwrap();
+        assert_eq!(title(&s, event), MOVED, "refused: {refused}");
+    }
+}
+
+/// An appointment on its way from this account's calendar to another account's is passed over as a
+/// deleted one is: where the calendar is read up to waits for that as well.
+#[test]
+fn a_move_to_another_accounts_calendar_holds_where_the_calendar_is_read_up_to() {
+    let (mut s, account, event) = read_once();
+    let base = s.mailbox.event(event).cloned().map(Box::new);
+    s.mailbox.event_changes.push(mailcraft_model::remote::EventChange {
+        account: account + 1_000,
+        replaces: "event-1".into(),
+        base,
+        ..Default::default()
+    });
+    let asked = asks(&s, account);
+    apply_ews_directory(&mut s, &answer(&asked, "S2", Vec::new())).unwrap();
+    assert_eq!(asks(&s, account).calendar_states, vec![state("S1", 1_000, 9_000)]);
+}
+
+/// A contact deleted here and changed on another device: the read passes over the newer version,
+/// so the folder stays at the position it was at, and the contact comes back as it is on the
+/// server when the deletion is refused, or taken back here (#3027 review).
+#[test]
+fn a_newer_version_of_a_deleted_contact_arrives_once_the_deletion_is_refused_or_undone() {
+    use mailcraft_model::contact_sync::{ContactOutcome, ContactResult, ContactsUploaded};
+    let there = |change_key: &str, name: &str| {
+        vec![RemoteContact { id: "contact-1".into(), display_name: name.into(), change_key: change_key.into(), ..Default::default() }]
+    };
+    let name = |s: &Session| s.mailbox.contacts.values().map(|c| c.name()).collect::<Vec<_>>();
+    let at = |s: &Session| asks(s, s.mailbox.accounts.iter().find(|a| a.email == ME).unwrap().id).contact_states[0].state.clone();
+    for refused in [true, false] {
+        let (mut s, account, _) = read_once();
+        let contact = s.mailbox.contacts.keys().copied().next().unwrap();
+        s.run("people.delete", &json!({"id": contact})).unwrap();
+        // Something else changed in the folder: nothing newer of the deleted one is passed over.
+        let asked = asks(&s, account);
+        apply_ews_directory(&mut s, &answer(&asked, "S2", there("CK1", "Kit Lee"))).unwrap();
+        assert_eq!((name(&s).len(), at(&s).as_str()), (0, "S2"));
+        // Now it is changed there.
+        let asked = asks(&s, account);
+        apply_ews_directory(&mut s, &answer(&asked, "S3", there("CK3", "Kit Lee-Hart"))).unwrap();
+        assert_eq!((name(&s).len(), at(&s).as_str()), (0, "S2"), "deleted here still");
+        if refused {
+            let ops = asked.contact_changes.as_ref().expect("the deletion goes up").ops.clone();
+            let outcomes = ops.into_iter().map(|op| ContactOutcome { op, result: ContactResult::Refused, ..Default::default() }).collect();
+            let uploaded = ContactsUploaded { account, email: ME.into(), outcomes, ..Default::default() };
+            super::super::contacts_remote::apply_contact_outcomes(&mut s, &uploaded).unwrap();
+        } else {
+            s.run("edit.undo", &json!({})).unwrap();
+        }
+        assert_eq!(name(&s), ["Kit Lee"], "refused: {refused}: the old version is back");
+        let asked = asks(&s, account);
+        apply_ews_directory(&mut s, &answer(&asked, "S3", there("CK3", "Kit Lee-Hart"))).unwrap();
+        assert_eq!((name(&s), at(&s).as_str()), (vec!["Kit Lee-Hart".to_owned()], "S3"), "refused: {refused}");
+    }
+}
+
+/// A calendar read whole that comes with nothing of where it is at, asked with a kept one, is one
+/// the server wouldn't answer for (it no longer knows it, say): that one is dropped, even by a run
+/// that didn't go through, and not asked with again (#3027 review).
+#[test]
+fn a_state_the_server_wouldnt_answer_for_is_not_asked_with_again() {
+    let (mut s, account, _) = read_once();
+    let mut lost = result(account, false, "S2", 1_000, 9_000);
+    lost.calendar_states.clear();
+    // Not read to its end: where it was read up to before stands.
+    lost.events[0].complete = false;
+    apply_ews_directory(&mut s, &lost).unwrap();
+    assert_eq!(asks(&s, account).calendar_states, vec![state("S1", 1_000, 9_000)]);
+    lost.events[0].complete = true;
+    lost.errors.push("Couldn't read the contacts from the server".into());
+    apply_ews_directory(&mut s, &lost).unwrap();
+    assert!(asks(&s, account).calendar_states.is_empty());
+}

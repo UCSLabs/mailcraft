@@ -407,7 +407,6 @@ impl FindContacts {
     }
 
     /// The operation as the schema has it.
-    /// The operation: the items' ids alone, as many changes as a page may hold.
     pub fn element(&self) -> Element {
         let shape = Element::new("m:ItemShape").child(Element::new("t:BaseShape").text("IdOnly"));
         let page = Element::new("m:IndexedPageItemView")

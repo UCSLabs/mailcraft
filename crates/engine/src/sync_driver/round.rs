@@ -156,14 +156,21 @@ impl RoundDriver {
         auto_sync && minutes != 0.0 && (self.last_auto == 0.0 || now - self.last_auto >= minutes * 60_000.0)
     }
 
-    /// A round of `accounts`, in this order, begins at `now`, nobody having asked for it.
+    /// A round of `accounts`, in this order, begins at `now`, nobody having asked for it. It reads
+    /// each of them whole ([`RoundDriver::begin_round`]).
     pub fn begin_auto_round(&mut self, accounts: &[Id], now: f64) {
         self.last_auto = now;
-        self.queue = accounts.iter().map(|a| (*a, true)).collect();
+        self.begin_round(accounts, true);
     }
 
-    /// A round the owner asked for: `accounts` in this order, `quiet` as the caller says.
+    /// A round the owner asked for: `accounts` in this order, `quiet` as the caller says. It reads
+    /// each of them whole: a mark that a run of theirs that didn't start left, to only go up or to
+    /// read the Inbox and the folder on screen, goes (#3027 review).
     pub fn begin_round(&mut self, accounts: &[Id], quiet: bool) {
+        for account in accounts {
+            self.push_only_next.remove(account);
+            self.light_next.remove(account);
+        }
         self.queue = accounts.iter().map(|a| (*a, quiet)).collect();
     }
 
